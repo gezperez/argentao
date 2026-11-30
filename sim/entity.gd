@@ -112,6 +112,16 @@ var sure_blow := false
 var regen := 0
 ## A strike from the sky being gathered: {"ability", "at", "centre"} or empty.
 var rain := {}
+## Threat on this fighter, by entity id (docs/PEOPLE.md 6.2), and the one it
+## is fighting now (-1: none).
+var threat := {}
+var target_id := -1
+## Attack tokens held on this character, by attacker id: {"kind", "until"}
+## (PEOPLE 6.3). Only characters hand them out.
+var tokens := {}
+## The character who struck this creature first and so owns the fight
+## (IAO's claim, PEOPLE 6.4); -1 when unclaimed.
+var claimed_by := -1
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}
@@ -147,6 +157,7 @@ func to_dict() -> Dictionary:
 		"bank": bank.duplicate(), "bank_gold": bank_gold,
 		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
 		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
+		"tokens": tokens.duplicate(true),
 	}
 
 
@@ -161,6 +172,7 @@ func to_npc_dict() -> Dictionary:
 		"ability_ready": ability_ready.duplicate(), "flank_until": flank_until, "sure_blow": sure_blow,
 		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
 		"gaze": _vec_dict(gaze), "rain": _vec_dict(rain),
+		"threat": threat.duplicate(), "target_id": target_id, "tokens": tokens.duplicate(true), "claimed_by": claimed_by,
 	}
 
 
@@ -195,6 +207,21 @@ func from_npc_dict(d: Dictionary) -> void:
 	hurt_player = bool(d.get("hurt_player", false))
 	gaze = _dict_vec(d.get("gaze", {}))
 	rain = _dict_vec(d.get("rain", {}))
+	_load_fight(d)
+
+
+## Threat, target, tokens and claim: the state of a fight, kept by id (JSON
+## turns the keys into text and the numbers into floats).
+func _load_fight(d: Dictionary) -> void:
+	threat = {}
+	for key in d.get("threat", {}):
+		threat[int(key)] = float(d["threat"][key])
+	target_id = int(d.get("target_id", -1))
+	tokens = {}
+	for key in d.get("tokens", {}):
+		var tk: Dictionary = d["tokens"][key]
+		tokens[int(key)] = {"kind": str(tk.get("kind", "melee")), "until": int(tk.get("until", 0))}
+	claimed_by = int(d.get("claimed_by", -1))
 
 
 ## Vector2i values in a small dictionary, to and from JSON-friendly lists.
@@ -315,6 +342,10 @@ func from_dict(d: Dictionary) -> void:
 	if typeof(powers) == TYPE_DICTIONARY:
 		for key in powers:
 			effect_power[str(key)] = int(powers[key])
+	tokens = {}
+	for key in d.get("tokens", {}):
+		var tk: Dictionary = d["tokens"][key]
+		tokens[int(key)] = {"kind": str(tk.get("kind", "melee")), "until": int(tk.get("until", 0))}
 	skill_base = {}
 	var bases = d.get("skill_base", null)
 	if typeof(bases) == TYPE_DICTIONARY:

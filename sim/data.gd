@@ -1196,6 +1196,20 @@ const MAX_LEVEL := 50
 ## A newcomer cannot pass this level before sailing from the Isle of First
 ## Light (IAO's island cap, docs/WORLD.md 2.1).
 const ISLE_LEVEL_CAP := 15
+## Who fights whom (docs/PEOPLE.md 6). A fighter switches target only when
+## another passes the current one's threat by this share (in melee range /
+## at range). Threat fades by THREAT_DECAY at each decision; standing in
+## aggro range adds THREAT_NEAR. Decisions come every DECISION_TICKS.
+const THREAT_SWITCH_MELEE := 1.1
+const THREAT_SWITCH_RANGED := 1.3
+const THREAT_DECAY := 0.95
+const THREAT_NEAR := 0.5
+const DECISION_TICKS := 10
+## Attack tokens a character hands out: so many at once in melee and at
+## range; a token lasts TOKEN_TICKS unless renewed by attacking.
+const MELEE_TOKENS := 3
+const RANGED_TOKENS := 2
+const TOKEN_TICKS := 60
 ## Faction points (docs/FACTIONS.md 5.1): a soldier pays SOLDIER_POINTS_BASE
 ## plus a third of its level, at most SOLDIER_POINTS_MAX. Nothing for victims
 ## below POINTS_MIN_LEVEL or more than POINTS_LEVEL_GAP levels below the

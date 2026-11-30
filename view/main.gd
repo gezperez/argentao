@@ -2275,6 +2275,11 @@ func _paint_overlay(ci: Control) -> void:
 		if e.hp < e.max_hp:
 			ci.draw_rect(Rect2(top + Vector2(-23, -2), Vector2(46, 6)), Color.BLACK)
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))
+		# IAO's claim ring: the creature you are fighting is yours.
+		if e.claimed_by == world.player.id and e.alive:
+			var claim_feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.95))
+			ci.draw_arc(claim_feet, 18.0, 0.0, TAU, 24, Color.BLACK, 4.0)
+			ci.draw_arc(claim_feet, 18.0, 0.0, TAU, 24, Color("7fd07f"), 2.0)
 		if e.effects.has("paralysed"):
 			# A broken ring turning slowly at the creature's feet.
 			var feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))

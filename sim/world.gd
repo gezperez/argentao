@@ -1760,10 +1760,21 @@ func unequip(e, slot: String) -> bool:
 
 
 func _can_harm(a, b) -> bool:
-	if a.id == b.id or a.kind == b.kind:
+	if a.id == b.id:
 		return false
-	var npc = a if a.kind == "npc" else b
-	var pc = b if npc == a else a
+	var ca: bool = is_character(a)
+	var cb: bool = is_character(b)
+	if ca and cb:
+		# Characters fighting each other comes with the adventurers (P5).
+		return false
+	if not ca and not cb:
+		# Soldiers of opposite sides fight each other; creatures do not.
+		return a.faction != "" and b.faction != "" and enemies(a, b)
+	var npc = b if ca else a
+	var pc = a if ca else b
+	# IAO's claim: a creature someone of your side is fighting is theirs.
+	if ca and npc.faction == "" and _claimed_by_other(npc, pc):
+		return false
 	if npc.faction != "":
 		# Soldiers fight the other side only. An Unsworn may still strike a
 		# soldier of the Host, its own side, out in the open (FACTIONS 2).
@@ -1783,7 +1794,7 @@ static func side_group(side_id: String) -> String:
 
 
 static func _group_of(e) -> String:
-	return side_group(e.side) if e.kind == "player" else side_group(e.faction)
+	return side_group(e.side) if is_character(e) else side_group(e.faction)
 
 
 ## Whether two entities are on opposite sides.
@@ -1796,9 +1807,12 @@ static func enemies(a, b) -> bool:
 ## Whether a creature means to attack `target`: beasts always, soldiers
 ## only the other side.
 func hostile_to(e, target) -> bool:
-	if e.kind != "npc" or not e.alive:
+	if e.kind != "npc" or not e.alive or target == null or target == e or not target.alive:
 		return false
-	return e.hostile or (e.faction != "" and enemies(e, target))
+	if e.faction != "":
+		return enemies(e, target)
+	# Creatures fight characters, not each other nor soldiers.
+	return e.hostile and is_character(target)
 
 
 ## A town of the other side: its guards fight you and nobody serves you.
@@ -1832,6 +1846,15 @@ func _damage(target, dmg: int, source) -> void:
 		target.first_blow_tick = tick
 	if target.kind == "player" and source.kind == "npc":
 		source.hurt_player = true
+	if source != target:
+		# Threat on the one hit (PEOPLE 6.2), and the first character to strike
+		# a creature claims it (6.4).
+		if target.kind == "npc":
+			target.threat[source.id] = float(target.threat.get(source.id, 0.0)) + float(dmg)
+		if is_character(source) and target.kind == "npc" and target.faction == "":
+			var owner = entities.get(target.claimed_by)
+			if owner == null or not owner.alive:
+				target.claimed_by = source.id
 	target.hp -= dmg
 	_emit("hit", {
 		"pos": target.pos, "amount": dmg,
@@ -1895,8 +1918,13 @@ func _kill(target, killer) -> void:
 		return
 	target.respawn_in = int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS))
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
+	target.threat.clear()
+	target.target_id = -1
+	target.tokens.clear()
+	target.claimed_by = -1
 	var earned: int = Combat.kill_xp(killer, target) if killer.kind == "player" else int(target.xp_reward)
-	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned]
+	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned] if killer.kind == "player" \
+		else "The %s falls to the %s." % [target.display_name, killer.display_name]
 	var dropped: bool = gold > 0
 	drop_on_ground(target.pos, "", 0, gold)
 	for drop in Data.NPCS[target.template].get("drops", []):
@@ -1915,6 +1943,8 @@ func _kill(target, killer) -> void:
 				killer.concord_kills += 1
 				if killer.pardon_left > 0:
 					killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
+	if not is_character(killer):
+		return
 	var levels: int = Combat.grant_xp(killer, earned)
 	if levels > 0:
 		_emit("level", {"pos": killer.pos, "text": "You reached level %d!" % killer.level})
@@ -1966,8 +1996,19 @@ func step() -> void:
 	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)
 
 
+## The zone's possible targets this tick: characters and soldiers (creatures
+## are never anyone's target but a character's, and a character is never a
+## creature's prey unless listed here).
+var _fighters: Array = []
+
+
 ## One tick of the zone in use.
 func _step_zone() -> void:
+	_fighters.clear()
+	for id in entities:
+		var f = entities[id]
+		if f.alive and (is_character(f) or f.faction != ""):
+			_fighters.append(f)
 	if tick % TICKS_PER_SECOND == 0:
 		for at in ground.keys():
 			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
@@ -1978,6 +2019,9 @@ func _step_zone() -> void:
 		if not e.alive:
 			if e.kind != "player":
 				_tick_respawn(e)
+			elif e.ghost and e.move_cd > 0:
+				# A ghost walks on: its step timer still runs.
+				e.move_cd -= 1
 			continue
 		if e.move_cd > 0:
 			e.move_cd -= 1
@@ -2043,61 +2087,157 @@ func _free_near(origin: Vector2i) -> Vector2i:
 
 
 func _ai(e) -> void:
-	var p = player
-	# Off in another zone the player is out of reach.
-	if p == null or p.zone != map.name or not hostile_to(e, p):
-		if e.hostile and e.move_cd == 0 and rng.randf() < 0.03:
+	var p = _choose_target(e)
+	if p == null:
+		if (e.hostile or e.faction != "") and e.move_cd == 0 and rng.randf() < 0.03:
 			var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
 			if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
 				try_move(e, wander)
 		return
-	# Creatures leave you be in a town; a side's soldiers fight its enemies
-	# in their own town too.
-	var reachable_here: bool = not map.is_safe(p.pos) or (e.faction != "" and map.side == e.faction)
-	var engaged: bool = p.alive and reachable_here and distance(e.pos, p.pos) <= e.aggro_range
-	if engaged:
-		if _use_abilities(e, p):
-			return
-		var d: Vector2i = p.pos - e.pos
-		if absi(d.x) + absi(d.y) == 1:
-			e.flank_until = -1
-			e.heading = d
-			try_attack(e)
-			return
-		# Archers and casters strike from where they stand when they can.
-		var ranged_id: String = Data.NPCS[e.template].get("casts", "")
-		if ranged_id != "" and e.cast_cd == 0 and distance(e.pos, p.pos) <= int(Data.CREATURE_SPELLS[ranged_id]["range"]):
-			if try_cast(e, ranged_id, p.pos):
-				e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-				e.move_cd = maxi(e.move_cd, e.move_delay)
-				return
-		if e.move_cd > 0:
-			return
-		# Next to the target but at a diagonal: take a moment before stepping
-		# round to face it. Without this a creature mirrors every sidestep
-		# and the character can never get past it.
-		if absi(d.x) == 1 and absi(d.y) == 1:
-			if e.flank_until < 0:
-				e.flank_until = tick + e.move_delay
-			if tick < e.flank_until:
-				return
-		e.flank_until = -1
-		var dir_to: Vector2i = path_step(e, p.pos, e.aggro_range + 4)
-		if dir_to != Vector2i.ZERO and try_move(e, dir_to):
-			return
-		var step_x := Vector2i(signi(d.x), 0)
-		var step_y := Vector2i(0, signi(d.y))
-		var first: Vector2i = step_x if absi(d.x) >= absi(d.y) else step_y
-		var second: Vector2i = step_y if first == step_x else step_x
-		if first != Vector2i.ZERO and try_move(e, first):
-			return
-		if second != Vector2i.ZERO:
-			try_move(e, second)
+	if _use_abilities(e, p):
 		return
-	if e.move_cd == 0 and rng.randf() < 0.03:
-		var dir: Vector2i = DIRS[rng.randi_range(0, 3)]
-		if distance(e.pos + dir, e.home) <= WANDER_RADIUS:
-			try_move(e, dir)
+	var d: Vector2i = p.pos - e.pos
+	if absi(d.x) + absi(d.y) == 1:
+		e.flank_until = -1
+		e.heading = d
+		# Hold one of the target's melee tokens to strike; without one, wait
+		# a moment (it may well pick someone else at its next decision).
+		if _take_token(e, p, "melee"):
+			try_attack(e)
+		return
+	# Archers and casters strike from where they stand when they can.
+	var ranged_id: String = Data.NPCS[e.template].get("casts", "")
+	if ranged_id != "" and e.cast_cd == 0 and distance(e.pos, p.pos) <= int(Data.CREATURE_SPELLS[ranged_id]["range"]):
+		if _take_token(e, p, "ranged") and try_cast(e, ranged_id, p.pos):
+			e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+			e.move_cd = maxi(e.move_cd, e.move_delay)
+			return
+	if e.move_cd > 0:
+		return
+	# Next to the target but at a diagonal: take a moment before stepping
+	# round to face it. Without this a creature mirrors every sidestep
+	# and the character can never get past it.
+	if absi(d.x) == 1 and absi(d.y) == 1:
+		if e.flank_until < 0:
+			e.flank_until = tick + e.move_delay
+		if tick < e.flank_until:
+			return
+	e.flank_until = -1
+	var dir_to: Vector2i = path_step(e, p.pos, e.aggro_range + 4)
+	if dir_to != Vector2i.ZERO and try_move(e, dir_to):
+		return
+	var step_x := Vector2i(signi(d.x), 0)
+	var step_y := Vector2i(0, signi(d.y))
+	var first: Vector2i = step_x if absi(d.x) >= absi(d.y) else step_y
+	var second: Vector2i = step_y if first == step_x else step_x
+	if first != Vector2i.ZERO and try_move(e, first):
+		return
+	if second != Vector2i.ZERO:
+		try_move(e, second)
+
+
+# --- who fights whom (docs/PEOPLE.md 6) ----------------------------------------
+
+## Whether a creature belongs to another character of the same side, who is
+## still fighting it and not in trouble (below half health they may be
+## helped).
+func _claimed_by_other(creature, pc) -> bool:
+	if creature.claimed_by < 0 or creature.claimed_by == pc.id:
+		return false
+	var owner = entities.get(creature.claimed_by)
+	if owner == null or not owner.alive or distance(owner.pos, creature.pos) > 12:
+		return false
+	if enemies(owner, pc):
+		return false
+	return owner.hp * 2 >= owner.max_hp
+
+
+## A player, or (later) an adventurer: someone with a side, skills and gear.
+static func is_character(e) -> bool:
+	return e.kind == "player" or e.kind == "adventurer"
+
+
+## Whether `t` may be fought by `e` here: alive, in this zone, an enemy of it,
+## and not sheltered by a town (a side's soldiers fight in their own town).
+func _valid_target(e, t) -> bool:
+	if t == null or t == e or not t.alive or not entities.has(t.id):
+		return false
+	if not hostile_to(e, t):
+		return false
+	return not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+
+
+## The fighter's target, from its threat table (PEOPLE 6.2). Every
+## DECISION_TICKS it adds a little threat for whoever stands in its aggro
+## range, lets old threat fade, and switches only when another clearly
+## passes the current target.
+func _choose_target(e):
+	var current = entities.get(e.target_id) if e.target_id >= 0 else null
+	if current != null and not _valid_target(e, current):
+		current = null
+	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
+	# with no target yet.
+	var deciding: bool = (tick + e.id) % Data.DECISION_TICKS == 0 or (current == null and not e.threat.is_empty())
+	if not deciding:
+		return current
+	for id in e.threat.keys():
+		var t = entities.get(id)
+		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
+			e.threat.erase(id)
+		else:
+			e.threat[id] = float(e.threat[id]) * Data.THREAT_DECAY
+	for t in _fighters:
+		if t != e and distance(e.pos, t.pos) <= e.aggro_range and _valid_target(e, t):
+			e.threat[t.id] = float(e.threat.get(t.id, 0.0)) + Data.THREAT_NEAR
+	var best = null
+	var best_threat := 0.0
+	for id in e.threat:
+		if float(e.threat[id]) > best_threat:
+			best = entities.get(id)
+			best_threat = float(e.threat[id])
+	if best == null:
+		_set_target(e, null)
+		return null
+	if current != null and best != current:
+		var margin: float = Data.THREAT_SWITCH_MELEE if distance(e.pos, current.pos) <= 1 else Data.THREAT_SWITCH_RANGED
+		if best_threat < float(e.threat.get(current.id, 0.0)) * margin:
+			best = current
+	_set_target(e, best)
+	return best
+
+
+func _set_target(e, t) -> void:
+	var new_id: int = t.id if t != null else -1
+	if new_id == e.target_id:
+		return
+	# Hand back any token held on the old target.
+	var old = entities.get(e.target_id) if e.target_id >= 0 else null
+	if old != null:
+		old.tokens.erase(e.id)
+	e.target_id = new_id
+
+
+## Takes (or renews) one of a character's attack tokens (PEOPLE 6.3).
+## Bosses need none; soldiers fighting soldiers need none.
+func _take_token(e, t, kind: String) -> bool:
+	if e.boss or not is_character(t):
+		return true
+	for id in t.tokens.keys():
+		var held = entities.get(id)
+		if held == null or not held.alive or int(t.tokens[id]["until"]) < tick:
+			t.tokens.erase(id)
+	if t.tokens.has(e.id):
+		t.tokens[e.id]["until"] = tick + Data.TOKEN_TICKS
+		return true
+	var limit: int = Data.MELEE_TOKENS if kind == "melee" else Data.RANGED_TOKENS
+	var used := 0
+	for id in t.tokens:
+		if t.tokens[id]["kind"] == kind:
+			used += 1
+	if used >= limit:
+		return false
+	t.tokens[e.id] = {"kind": kind, "until": tick + Data.TOKEN_TICKS}
+	return true
 
 
 ## Fury, gaze and charge: the abilities a creature chooses to use, rather
@@ -2272,16 +2412,18 @@ func _rain_falls(e) -> void:
 	var centre: Vector2i = e.rain["centre"]
 	e.rain = {}
 	_emit("rain", {"pos": centre, "radius": int(sp["radius"]), "ability": sp["name"]})
-	var p = player
-	if p == null or not p.alive or p.zone != map.name:
-		return
-	var far: int = distance(p.pos, centre)
-	if far > int(sp["radius"]):
-		return
-	var raw: int = int(rng.randi_range(int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
-	_damage(p, Combat.resist(rng, p, maxi(1, raw)), e)
-	if p.alive:
-		apply_effect(p, sp["effect"], int(sp["ticks"]), int(sp.get("power", 0)), e)
+	for id in entities.keys():
+		var p = entities.get(id)
+		if p == null or not p.alive or not hostile_to(e, p):
+			continue
+		var far: int = distance(p.pos, centre)
+		if far > int(sp["radius"]):
+			continue
+		var raw: int = int(rng.randi_range(int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
+		var dmg: int = Combat.resist(rng, p, maxi(1, raw)) if is_character(p) else maxi(1, raw)
+		_damage(p, dmg, e)
+		if p.alive:
+			apply_effect(p, sp["effect"], int(sp["ticks"]), int(sp.get("power", 0)), e)
 
 
 ## Leaps at a target 2 to `range` tiles away along a row or column, over

@@ -390,6 +390,60 @@ before anything is ever settled by chance.
   so you can tell. When one dies in the open, the bag is worth running to,
   and other adventurers may run for it too.
 
+### 7.6 Sessions: people log in and out (owner, 2026-11-30)
+
+"They should not always be the same ones: now and then some log out and
+others log in." Like a real server, the world has many more characters
+than are ever online at once.
+
+- **Accounts and characters.** The roster holds about **3,000 characters
+  belonging to about 1,800 "players"** (some players have two or three
+  characters, never two online at once). At most about 1,000 are online
+  together once the world has grown (600 at first, 7.3).
+- **Who is online follows the clock of your own computer**, as a real
+  server's population follows the hour: fewest at 5 in the morning (about
+  35% of the peak), rising through the day, most between 8 pm and
+  midnight. Weekends a little busier. Time stops when the game is closed,
+  but when you play at night the towns are fuller than in the morning.
+  Tests set the hour themselves.
+- **Each player has habits**, set at birth and saved: the hours they like
+  to play, how often (most days, a few times a week, rarely) and for how
+  long (a short visit of 20 to 40 minutes, a usual 1 to 2 hours, or a long
+  grind of 3 to 5). Friends (the same small group) tend to come and go
+  together and play side by side (parties, P5).
+- **Logging in.** Every few seconds the world compares how many are online
+  with what the hour calls for. When short, it picks offline characters
+  whose habits fit the hour and brings them in **where they logged out**
+  (or at the nearest free tile, or in their home town if that spot is now
+  inside a fight). They fade in, as a character appearing.
+- **Logging out is never abrupt.** A character whose session is over
+  first finishes what it is doing: it does not leave mid-fight; it walks
+  to a town if it is close, or else stands out of danger for **10 seconds**
+  (as Argentum makes a player wait to log out in the field) and then fades
+  out. A ghost may log out as a ghost and come back one.
+- **While offline they stay as they were**: same level, gear, gold, place.
+  Only online characters live, level up and die, as real players do. A bag
+  dropped by someone who then logs out stays on the ground (and you may
+  find it).
+- **New players and old ones.** Now and then someone creates a new
+  character, who starts on the Isle (keeping the level pyramid, 7.4). Some
+  stop playing for good after a while; their characters stay in the roster
+  and rarely, or never, come back.
+- **What you notice:** the faces in Valemoor change through the evening;
+  the hunter you passed an hour ago is gone and someone new is at the
+  merchant; at night the Marches fill with fights, in the morning they are
+  quiet. Friends of yours from an earlier session may show up again
+  (later: a friends list).
+- **Cost:** offline characters are records; logging in and out is
+  creating and removing a body. Online caps per zone (7.3) still hold: a
+  login into a full zone waits until someone leaves it.
+- **Tests:** at a fixed hour the online count tracks the curve; nobody
+  logs out mid-fight or in danger without the 10 seconds; a character logs
+  in where it logged out with the same state; the same player never has
+  two characters online; over a simulated evening most faces change.
+
+This belongs to **P4** (the roster), which now also builds sessions.
+
 ### 7.5 Determinism
 
 Each record has its own seeded RNG stream, so a saved game reloads into the
@@ -399,7 +453,14 @@ same world and tests stay reproducible.
 
 ## 8. Build phases
 
-**P1: everyone can fight everyone.** Generalise combat (6.1), threat tables
+**P1: everyone can fight everyone.** *Built 2026-11-30:* `World.is_character`,
+`_choose_target` (threat with decay, nearness, switch margins; decisions
+every 10 ticks, staggered; only characters and soldiers scanned),
+`_take_token` (3 melee, 2 ranged per character; bosses and soldier-on-soldier
+fights need none), claims (`claimed_by`, the green ring under yours),
+soldiers of the two sides fighting each other in the Marches, rain hitting
+everyone it is hostile to, kills by soldiers giving no levels. Fight state
+is saved. The whole world costs about 1.7 ms a tick. Planned as: Generalise combat (6.1), threat tables
 (6.2), attack tokens (6.3), claims (6.4). Creatures and soldiers pick
 targets from their threat table. Tests: a wolf pack on three characters
 spreads out; threat switching follows the margins; a boss ignores tokens;
@@ -419,7 +480,8 @@ runs ten minutes headless with nobody stuck and every errand finished; the
 merchant serves one at a time; you are never blocked by a friendly walker
 for more than a second. The robot photographs a busy Valemoor.
 
-**P4: the roster and the world off-screen** (600 adventurers). Records, online and offline,
+**P4: the roster and sessions** (600 online at most, about 3,000 characters;
+7.6: logging in and out by the hour of your clock and each player's habits). Records, online and offline,
 crossing over, travel and harbours, births on the Isle, saving. Tests: an
 hour of offline time moves levels and zones plausibly (no level-1 in the
 Rime Caverns); entering a zone shows its people; save and load gives the

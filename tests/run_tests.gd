@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -2542,6 +2542,8 @@ func test_armies() -> void:
 	# Captains and generals pay their own points.
 	var k = open_world()
 	var hero = k.player
+	hero.max_hp = 1000000
+	hero.hp = hero.max_hp
 	hero.side = "concord"
 	hero.level = 40
 	hero.newcomer = false
@@ -2613,7 +2615,7 @@ func test_persistent_world() -> void:
 	# Events from other zones stay out of the player's way.
 	w.events.clear()
 	run(w, 200)
-	check(w.events.all(func(ev): return ev.get("zone", "") == p.zone or ev["type"] == "travel"), "events from elsewhere are marked with their zone")
+	check(w.events.all(func(ev): return ev.has("zone") and w.zones.has(ev["zone"])), "every event is marked with the zone it happened in")
 
 
 ## IAO's ghost (owner, 2026-11-30): dying off the Isle leaves you a ghost
@@ -2642,6 +2644,17 @@ func test_ghost() -> void:
 		if not moved and w.try_move(p, d):
 			moved = true
 	check(moved, "a ghost walks")
+	# And keeps walking: twenty steps across the field, not just one.
+	var walked := 0
+	for i in range(400):
+		w.step()
+		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
+			if p.move_cd == 0 and w.try_move(p, d):
+				walked += 1
+				break
+		if walked >= 20:
+			break
+	check(walked >= 20, "a ghost keeps walking, step after step (%d steps)" % walked)
 	check(not w.try_attack(p) and not w.try_pickup(p), "but cannot fight or pick anything up")
 	p.inventory["red_potion"] = 1
 	check(not w.use_item(p, "red_potion"), "nor use anything")
@@ -2691,6 +2704,90 @@ func test_ghost() -> void:
 	w2.load_state(JSON.parse_string(text))
 	check(w2.player.ghost and not w2.player.alive and w2.entity_at(w2.player.pos) != w2.player, "a ghost comes back a ghost after loading")
 	check(not w2.nearest_priest().is_empty(), "and the way to a priest can be found")
+
+
+## A stand-in second character for tests until adventurers exist (P2).
+func stand_in(w, at: Vector2i, side: String = "concord"):
+	var e = w.spawn_npc("bandit", at)
+	e.kind = "adventurer"
+	e.hostile = false
+	e.side = side
+	e.faction = ""
+	e.max_hp = 100000
+	e.hp = e.max_hp
+	return e
+
+
+## docs/PEOPLE.md 6 (P1): threat tables, attack tokens, claims, and fights
+## that do not all land on the player.
+func test_everyone_fights() -> void:
+	# Tokens: four wolves round one character, only three bite at once.
+	var w = open_world()
+	var p = w.player
+	p.max_hp = 1000000
+	p.hp = p.max_hp
+	p.skills["evasion"] = 0
+	var wolves: Array = []
+	for d in World.DIRS:
+		wolves.append(w.spawn_npc("wolf", p.pos + d))
+	var biters := {}
+	for i in range(120):
+		w.step()
+		for id in p.tokens:
+			biters[id] = true
+		if p.tokens.size() > Data.MELEE_TOKENS:
+			break
+	check(p.tokens.size() <= Data.MELEE_TOKENS and biters.size() >= Data.MELEE_TOKENS, "four wolves round you: no more than three hold a token to bite (%d)" % p.tokens.size())
+	# A boss needs no token.
+	var b = w.spawn_npc("greymane", w._free_near(p.pos + Vector2i(3, 3)))
+	check(w._take_token(b, p, "melee"), "a boss strikes whatever the tokens say")
+	# Threat: a wolf on A stays on A when B barely touches it, turns to B when B hits hard.
+	var t = open_world()
+	var a_char = t.player
+	a_char.max_hp = 1000000
+	a_char.hp = a_char.max_hp
+	var wolf = t.spawn_npc("wolf", a_char.pos + Vector2i(1, 0))
+	var b_char = stand_in(t, a_char.pos + Vector2i(2, 0))
+	wolf.threat = {a_char.id: 50.0}
+	wolf.target_id = a_char.id
+	t._damage(wolf, 2, b_char)
+	t.tick = (t.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - wolf.id % Data.DECISION_TICKS
+	check(t._choose_target(wolf) == a_char, "a light blow from someone else does not turn it (threats %s)" % str(wolf.threat))
+	wolf.max_hp = 100000
+	wolf.hp = wolf.max_hp
+	t._damage(wolf, 80, b_char)
+	t.tick += Data.DECISION_TICKS
+	check(t._choose_target(wolf) == b_char, "a heavy one does")
+	# Creatures fight characters, not soldiers; soldiers of two sides fight each other.
+	var s1 = open_world()
+	var cs = s1.spawn_npc("concord_soldier", Vector2i(12, 12))
+	var es = s1.spawn_npc("ember_soldier", Vector2i(14, 12))
+	var hound = s1.spawn_npc("war_hound", Vector2i(12, 14))
+	check(s1.hostile_to(cs, es) and s1.hostile_to(es, cs) and not s1.hostile_to(hound, cs), "soldiers of two sides are enemies; creatures leave soldiers be")
+	s1.occupancy.erase(s1.player.pos)
+	s1.entities.erase(s1.player.id)
+	var fallen := false
+	for i in range(3000):
+		s1.step()
+		if not cs.alive or not es.alive:
+			fallen = true
+			break
+	check(fallen, "a Concord and an Ember soldier fight it out on their own")
+	check(cs.level == 30 and es.level == 30, "and no soldier levels up from it")
+	# Claims: a creature you are fighting cannot be taken by your own side.
+	var c = open_world()
+	var me = c.player
+	me.max_hp = 1000
+	me.hp = me.max_hp
+	var prey = c.spawn_npc("wolf", me.pos + Vector2i(1, 0))
+	c._damage(prey, 1, me)
+	check(prey.claimed_by == me.id, "striking a creature first claims it")
+	var friend = stand_in(c, prey.pos + Vector2i(1, 0), "concord")
+	var foe = stand_in(c, prey.pos + Vector2i(0, 1), "unsworn")
+	check(not c._can_harm(friend, prey), "someone of your side cannot take it")
+	check(c._can_harm(foe, prey), "an enemy of your side can")
+	me.hp = me.max_hp / 2 - 1
+	check(c._can_harm(friend, prey), "below half health, your side may help you with it")
 
 
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level
