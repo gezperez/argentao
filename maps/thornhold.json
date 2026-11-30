@@ -3746,6 +3746,34 @@
 				75
 			],
 			"template": "concord_patrol"
+		},
+		{
+			"pos": [
+				83,
+				10
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				82,
+				77
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				38,
+				72
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				40,
+				84
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Thornhold",

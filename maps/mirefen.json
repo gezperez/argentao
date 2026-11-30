@@ -3814,6 +3814,34 @@
 				30
 			],
 			"template": "bull_toad"
+		},
+		{
+			"pos": [
+				63,
+				58
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				43,
+				33
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				71,
+				60
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				42,
+				12
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Mirefen",

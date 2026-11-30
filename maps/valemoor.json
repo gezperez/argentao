@@ -3088,6 +3088,34 @@
 				90
 			],
 			"template": "greymane"
+		},
+		{
+			"pos": [
+				20,
+				49
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				54,
+				83
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				44,
+				87
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				11,
+				35
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Valemoor",

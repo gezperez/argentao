@@ -1945,6 +1945,34 @@
 				74
 			],
 			"template": "wraith"
+		},
+		{
+			"pos": [
+				34,
+				20
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				32,
+				9
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				11,
+				54
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				72,
+				20
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Barrow Hills",

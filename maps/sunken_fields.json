@@ -2999,6 +2999,34 @@
 				24
 			],
 			"template": "ghoul"
+		},
+		{
+			"pos": [
+				40,
+				36
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				44,
+				20
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				60,
+				53
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				63,
+				13
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Sunken Fields",

@@ -3196,6 +3196,34 @@
 				55
 			],
 			"template": "ember_raider"
+		},
+		{
+			"pos": [
+				61,
+				13
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				62,
+				41
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				75,
+				29
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				59,
+				76
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Greyrock Pass",

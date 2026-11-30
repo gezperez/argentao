@@ -3075,6 +3075,34 @@
 				18
 			],
 			"template": "frost_wisp"
+		},
+		{
+			"pos": [
+				60,
+				11
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				64,
+				10
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				85,
+				64
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				25,
+				51
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Frostmarch",

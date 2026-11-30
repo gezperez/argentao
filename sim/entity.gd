@@ -122,6 +122,17 @@ var tokens := {}
 ## The character who struck this creature first and so owns the fight
 ## (IAO's claim, PEOPLE 6.4); -1 when unclaimed.
 var claimed_by := -1
+## An adventurer's personality (0-1: boldness, greed, loyalty), wealth, the
+## kit it restocks after a death, what it is doing, where it means to loot,
+## and the tick it may next speak (docs/PEOPLE.md 3.1, 4).
+var bold := 0.5
+var greedy := 0.5
+var loyal := 0.5
+var rich := false
+var kit := {}
+var activity := ""
+var loot_at := Vector2i(-1, -1)
+var speak_ready := 0
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}
@@ -167,13 +178,40 @@ func to_npc_dict() -> Dictionary:
 	return {
 		"id": id, "template": template, "pos": [pos.x, pos.y], "home": [home.x, home.y],
 		"heading": [heading.x, heading.y], "hp": hp, "alive": alive, "respawn_in": respawn_in,
-		"move_cd": move_cd, "attack_cd": attack_cd, "cast_cd": cast_cd,
+		"move_cd": move_cd, "attack_cd": attack_cd, "cast_cd": cast_cd, "item_cd": item_cd, "mana": mana, "sta": sta,
 		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "effect_source": effect_source.duplicate(),
 		"ability_ready": ability_ready.duplicate(), "flank_until": flank_until, "sure_blow": sure_blow,
 		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
 		"gaze": _vec_dict(gaze), "rain": _vec_dict(rain),
 		"threat": threat.duplicate(), "target_id": target_id, "tokens": tokens.duplicate(true), "claimed_by": claimed_by,
 	}
+
+
+## An adventurer: the character as the player saves it, plus its mind.
+func to_adventurer_dict() -> Dictionary:
+	var d: Dictionary = to_npc_dict()
+	d["character"] = to_dict()
+	d["mind"] = {"bold": bold, "greedy": greedy, "loyal": loyal, "rich": rich, "kit": kit.duplicate(true),
+		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready}
+	return d
+
+
+func load_mind(m: Dictionary) -> void:
+	bold = float(m.get("bold", 0.5))
+	greedy = float(m.get("greedy", 0.5))
+	loyal = float(m.get("loyal", 0.5))
+	rich = bool(m.get("rich", false))
+	kit = {}
+	var k = m.get("kit", {})
+	if typeof(k) == TYPE_DICTIONARY and k.has("equipment"):
+		var eq := {}
+		for slot in k["equipment"]:
+			eq[str(slot)] = str(k["equipment"][slot])
+		kit = {"equipment": eq, "red": int(k.get("red", 0)), "blue": int(k.get("blue", 0)), "arrows": int(k.get("arrows", 0))}
+	activity = str(m.get("activity", ""))
+	var la = m.get("loot_at", [-1, -1])
+	loot_at = Vector2i(int(la[0]), int(la[1]))
+	speak_ready = int(m.get("speak_ready", 0))
 
 
 ## Restores what to_npc_dict saved onto a creature freshly made from its template.
@@ -188,6 +226,9 @@ func from_npc_dict(d: Dictionary) -> void:
 	move_cd = int(d.get("move_cd", 0))
 	attack_cd = int(d.get("attack_cd", 0))
 	cast_cd = int(d.get("cast_cd", 0))
+	item_cd = int(d.get("item_cd", 0))
+	mana = int(d.get("mana", mana))
+	sta = int(d.get("sta", sta))
 	effects = {}
 	for key in d.get("effects", {}):
 		if Data.EFFECTS.has(str(key)):
@@ -215,7 +256,7 @@ func from_npc_dict(d: Dictionary) -> void:
 func _load_fight(d: Dictionary) -> void:
 	threat = {}
 	for key in d.get("threat", {}):
-		threat[int(key)] = float(d["threat"][key])
+		threat[int(key)] = int(d["threat"][key])
 	target_id = int(d.get("target_id", -1))
 	tokens = {}
 	for key in d.get("tokens", {}):

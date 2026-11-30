@@ -2966,6 +2966,34 @@
 				40
 			],
 			"template": "concord_patrol"
+		},
+		{
+			"pos": [
+				44,
+				11
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				62,
+				57
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				83,
+				21
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				79,
+				34
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Saltmere",

@@ -26,8 +26,14 @@ static func attr(e, key: String) -> int:
 	return int(e.attrs.get(key, Data.BASE_ATTRIBUTE))
 
 
+## A player or an adventurer: a character with a class, skills and gear. The
+## combat rules treat them alike (docs/PEOPLE.md 1.5).
+static func is_char(e) -> bool:
+	return e.kind == "player" or e.kind == "adventurer"
+
+
 static func class_mod(e, key: String) -> float:
-	if e.kind != "player":
+	if not is_char(e):
 		return 1.0
 	return float(Data.CLASSES[e.class_id]["mods"][key])
 
@@ -52,7 +58,7 @@ static func _skill_power(e, skill_key: String, mod: float) -> float:
 
 ## Fighting with no weapon, or with knuckles. Only characters fight this way.
 static func is_unarmed(e) -> bool:
-	if e.kind != "player":
+	if not is_char(e):
 		return false
 	if not e.equipment.has("weapon"):
 		return true
@@ -67,7 +73,7 @@ static func unarmed_mod(e) -> float:
 ## The bare-fist roll. A class with a "fist" entry hits harder as it levels;
 ## everyone else has the plain FIST range.
 static func fist_range(e) -> Vector2i:
-	if e.kind != "player" or not Data.CLASSES[e.class_id].has("fist"):
+	if not is_char(e) or not Data.CLASSES[e.class_id].has("fist"):
 		return Vector2i(FIST_MIN, FIST_MAX)
 	var f: Array = Data.CLASSES[e.class_id]["fist"]
 	return Vector2i(int(f[0] + f[2] * int(e.level)), int(f[1] + f[3] * int(e.level)))
@@ -76,7 +82,7 @@ static func fist_range(e) -> Vector2i:
 ## How hard the entity is to parry: weapon skill (Brawling when unarmed), more
 ## agility the more skilled.
 static func attack_power(e) -> float:
-	if e.kind != "player":
+	if not is_char(e):
 		return float(e.skills.get("melee", 0))
 	if is_unarmed(e):
 		return _skill_power(e, "brawling", unarmed_mod(e)) + _level_edge(e) + bonus(e, "melee")
@@ -85,7 +91,7 @@ static func attack_power(e) -> float:
 
 ## The same idea for a bow, from the Archery skill and the class's way with bows.
 static func ranged_power(e) -> float:
-	if e.kind != "player":
+	if not is_char(e):
 		return float(e.skills.get("melee", 0))
 	return _skill_power(e, "archery", class_mod(e, "attack")) * class_mod(e, "ranged") + _level_edge(e)
 
@@ -129,7 +135,7 @@ static func resist_share(e) -> float:
 ## How hard the entity is to hit. A shield adds half the wearer's shield skill.
 static func evasion_power(e) -> float:
 	var tactics: int = int(e.skills.get("evasion", 0))
-	if e.kind != "player":
+	if not is_char(e):
 		return float(tactics)
 	var power: float = (tactics + tactics / 33.0 * attr(e, "agility")) * class_mod(e, "evasion") + _level_edge(e)
 	return power + bonus(e, "evasion")
@@ -144,7 +150,7 @@ static func hit_chance(attacker, defender) -> float:
 ## Chance that a blow which would land is stopped on the shield. It grows with
 ## the Shields skill and, a little, with level; the class's aptitude scales it.
 static func block_chance(defender) -> float:
-	if defender.kind != "player" or not defender.equipment.has("shield"):
+	if not is_char(defender) or not defender.equipment.has("shield"):
 		return 0.0
 	var skill: int = mini(int(defender.skills.get("defense", 0)), SKILL_CAP)
 	var chance: float = Data.BLOCK_BASE + skill * Data.BLOCK_PER_SKILL + maxi(0, int(defender.level) - 1) * Data.BLOCK_PER_LEVEL
@@ -174,7 +180,7 @@ static func _melee_damage(e, weapon_roll: int, weapon_max: int, own_roll: int) -
 
 ## Lowest and highest damage of one blow before the target's armor.
 static func damage_range(e) -> Vector2i:
-	if e.kind != "player":
+	if not is_char(e):
 		return Vector2i(int(e.min_hit), int(e.max_hit))
 	var w: Vector2i = weapon_range(e)
 	return Vector2i(_melee_damage(e, w.x, w.y, int(e.min_hit)), _melee_damage(e, w.y, w.y, int(e.max_hit)))
@@ -189,7 +195,7 @@ static func attack_max(e) -> int:
 
 
 static func roll_damage(rng: RandomNumberGenerator, e) -> int:
-	if e.kind != "player":
+	if not is_char(e):
 		return rng.randi_range(e.min_hit, e.max_hit)
 	var w: Vector2i = weapon_range(e)
 	return _melee_damage(e, rng.randi_range(w.x, w.y), w.y, rng.randi_range(e.min_hit, e.max_hit))
@@ -204,20 +210,20 @@ static func _slot_def(e, slot: String) -> Vector2i:
 
 ## What a blow to the body can lose to armor plus shield, as (min, max).
 static func body_defense(e) -> Vector2i:
-	if e.kind != "player":
+	if not is_char(e):
 		return Vector2i(int(e.armor), int(e.armor))
 	return _slot_def(e, "armor") + _slot_def(e, "shield")
 
 
 static func head_defense(e) -> Vector2i:
-	if e.kind != "player":
+	if not is_char(e):
 		return Vector2i(int(e.armor), int(e.armor))
 	return _slot_def(e, "helmet")
 
 
 ## Rolls where the blow lands (one in six hits the head) and what is absorbed.
 static func absorb(rng: RandomNumberGenerator, defender) -> int:
-	if defender.kind != "player":
+	if not is_char(defender):
 		return int(defender.armor)
 	var part: Vector2i = head_defense(defender) if rng.randi_range(1, 6) == 1 else body_defense(defender)
 	return rng.randi_range(part.x, part.y)
@@ -233,7 +239,7 @@ static func bane(e) -> String:
 ## Chance that a blow with a stabbing weapon lands a deep wound. Classes
 ## trained for it are far better at it; others manage it now and then.
 static func stab_chance(e) -> float:
-	if e.kind != "player" or not e.equipment.has("weapon") or not Data.ITEMS[e.equipment["weapon"]].get("stab", false):
+	if not is_char(e) or not e.equipment.has("weapon") or not Data.ITEMS[e.equipment["weapon"]].get("stab", false):
 		return 0.0
 	return float(Data.CLASSES[e.class_id]["mods"].get("stab", 0.06))
 
@@ -242,7 +248,7 @@ static func stab_chance(e) -> float:
 ## trained in it, only while unarmed. It grows mainly with Brawling and
 ## slightly with level.
 static func paralyse_chance(e) -> float:
-	if e.kind != "player" or not Data.CLASSES[e.class_id].get("paralyse", false) or not is_unarmed(e):
+	if not is_char(e) or not Data.CLASSES[e.class_id].get("paralyse", false) or not is_unarmed(e):
 		return 0.0
 	var skill: int = mini(int(e.skills.get("brawling", 0)), SKILL_CAP)
 	var chance: float = Data.PARALYSE_BASE + skill * Data.PARALYSE_PER_SKILL + maxi(0, int(e.level) - 1) * Data.PARALYSE_PER_LEVEL
@@ -288,7 +294,7 @@ static func sell_price(e, item_id: String) -> int:
 
 
 static func can_use(e, item_id: String) -> bool:
-	return e.kind != "player" or not Data.ITEMS[item_id].get("forbidden", []).has(e.class_id)
+	return not is_char(e) or not Data.ITEMS[item_id].get("forbidden", []).has(e.class_id)
 
 
 ## Faction gear is worn only in its army, at the rank it asks.
@@ -304,7 +310,7 @@ static func army_allows(e, item_id: String) -> bool:
 ## skill that starts at 0 that is 100 / MAX_LEVEL points a level. A skill
 ## already above its cap is kept, it only stops rising.
 static func skill_cap(e, skill: String) -> int:
-	if e.kind != "player":
+	if not is_char(e):
 		return SKILL_CAP
 	var base: int = clampi(int(e.skill_base.get(skill, 0)), 0, SKILL_CAP)
 	var reach: float = float(mini(int(e.level), Data.MAX_LEVEL)) / float(Data.MAX_LEVEL)
@@ -321,7 +327,7 @@ static func practice_needed(value: int) -> int:
 ## with the skill. Nothing is earned while the skill is at its level's cap.
 ## Returns whether the skill went up. (`rng` is unused: practice is certain.)
 static func try_raise(_rng: RandomNumberGenerator, e, skill: String, success: bool = true) -> bool:
-	if e.kind != "player":
+	if not is_char(e):
 		return false
 	var v: int = int(e.skills.get(skill, 0))
 	if v >= mini(SKILL_CAP, skill_cap(e, skill)):

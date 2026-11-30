@@ -2995,6 +2995,34 @@
 				46
 			],
 			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				14,
+				30
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				82,
+				20
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				65,
+				40
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				42,
+				18
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Ashen Dunes",

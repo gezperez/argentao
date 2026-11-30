@@ -2985,6 +2985,34 @@
 				62
 			],
 			"template": "frost_wisp"
+		},
+		{
+			"pos": [
+				14,
+				63
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				68,
+				86
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				31,
+				54
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				36,
+				49
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Rimewood",

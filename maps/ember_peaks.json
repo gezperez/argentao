@@ -1882,6 +1882,34 @@
 				27
 			],
 			"template": "drake"
+		},
+		{
+			"pos": [
+				22,
+				43
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				39,
+				72
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				52,
+				15
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				83,
+				58
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Ember Peaks",

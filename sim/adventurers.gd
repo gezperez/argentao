@@ -1,0 +1,157 @@
+extends RefCounted
+## Makes adventurers (docs/PEOPLE.md 3.1): characters like you, controlled by
+## the game. Node-free and seeded, like the rest of sim/.
+
+const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
+
+## Name parts by race, our own (no names from IAO or AO).
+const NAME_PARTS := {
+	"human": [["Al", "Bran", "Ced", "Dor", "Ed", "Gar", "Hal", "Jor", "Kel", "Mar", "Ner", "Os", "Ral", "Ser", "Tam", "Wil"],
+		["ric", "wyn", "an", "en", "mund", "dric", "ias", "on", "ard", "ell", "is", "o"]],
+	"elf": [["Ae", "Cel", "Ela", "Fae", "Ith", "Lir", "Mel", "Nae", "Sil", "Thal", "Yl", "Ari"],
+		["ndril", "wen", "rion", "lith", "thas", "riel", "nor", "lis", "dhel", "anor"]],
+	"dwarf": [["Bal", "Dur", "Gim", "Kor", "Mor", "Nor", "Thor", "Brak", "Grun", "Hald", "Rok", "Dwal"],
+		["in", "ak", "grim", "dun", "rik", "um", "ok", "bur", "nar", "ek"]],
+	"halfling": [["Bil", "Dod", "Fen", "Mer", "Pip", "Rob", "Sam", "Tob", "Wil", "Lob", "Ned", "Pod"],
+		["bo", "do", "kin", "ry", "pin", "by", "wick", "lo", "die", "ton"]],
+	"orc": [["Gor", "Mak", "Ruk", "Thra", "Ug", "Zog", "Brug", "Krag", "Narg", "Skar", "Urz", "Gash"],
+		["ash", "ok", "gul", "rak", "nash", "dug", "mok", "zar", "ug", "th"]],
+}
+## How often each class turns up among adventurers.
+const CLASS_WEIGHTS := {"warrior": 20, "paladin": 12, "gladiator": 12, "hunter": 14, "mage": 14, "cleric": 14, "rogue": 14}
+## One in this many carries the best its level can buy (PEOPLE 7.4).
+const RICH_ONE_IN := 10
+## The combat skills an adventurer has practised, by class.
+const PRACTISED := ["melee", "evasion", "defense", "archery", "magic", "resistance", "brawling"]
+
+
+static func _pick_weighted(rng: RandomNumberGenerator, weights: Dictionary) -> String:
+	var total := 0
+	for k in weights:
+		total += int(weights[k])
+	var roll: int = rng.randi_range(1, total)
+	for k in weights:
+		roll -= int(weights[k])
+		if roll <= 0:
+			return k
+	return weights.keys()[0]
+
+
+static func make_name(rng: RandomNumberGenerator, race: String) -> String:
+	var parts: Array = NAME_PARTS.get(race, NAME_PARTS["human"])
+	return str(parts[0][rng.randi_range(0, parts[0].size() - 1)]) + str(parts[1][rng.randi_range(0, parts[1].size() - 1)])
+
+
+## A description of a new adventurer for a place with this level band: class,
+## race, name, level (low levels likelier, as on a real server), side,
+## personality and wealth.
+static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: String) -> Dictionary:
+	var cls: String = _pick_weighted(rng, CLASS_WEIGHTS)
+	var races: Array = Data.RACES.keys()
+	var race: String = races[rng.randi_range(0, races.size() - 1)]
+	var lo: int = maxi(1, band.x)
+	var hi: int = maxi(lo, band.y)
+	# Squaring a fair roll leans toward the bottom of the band.
+	var level: int = lo + int(floor(pow(rng.randf(), 1.6) * float(hi - lo + 1)))
+	level = clampi(level, lo, hi)
+	var side: String = "concord"
+	if landmass != "isle" and rng.randf() < 0.4:
+		side = "unsworn"
+	return {
+		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,
+		"bold": rng.randf(), "greedy": rng.randf(), "loyal": rng.randf(),
+		"rich": rng.randi_range(1, RICH_ONE_IN) == 1,
+		"newcomer": landmass == "isle",
+	}
+
+
+## Levels, skills, gear, potions and gold for a fresh adventurer.
+static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
+	e.side = spec["side"]
+	e.newcomer = spec.get("newcomer", false)
+	e.bold = float(spec["bold"])
+	e.greedy = float(spec["greedy"])
+	e.loyal = float(spec["loyal"])
+	e.rich = bool(spec["rich"])
+	var target: int = int(spec["level"])
+	if e.newcomer:
+		target = mini(target, Data.ISLE_LEVEL_CAP)
+	for i in range(target - 1):
+		Combat.grant_xp(e, Combat.xp_for_level(e.level))
+	e.xp = rng.randi_range(0, maxi(0, Combat.xp_for_level(e.level) / 2))
+	# Skills as practised by someone of this level: most of the way to the cap.
+	for key in PRACTISED:
+		if _uses(e.class_id, key):
+			e.skills[key] = int(Combat.skill_cap(e, key) * rng.randf_range(0.55, 0.85))
+	e.inventory = {}
+	e.equipment = {}
+	for slot in ["weapon", "shield", "helmet", "armor"]:
+		var best: String = _choose_gear(e, slot, rng)
+		if best != "":
+			e.equipment[slot] = best
+	var reds: int = rng.randi_range(4, 9) + (10 if e.rich else 0)
+	e.inventory["red_potion"] = reds
+	if e.max_mana > 0:
+		e.inventory["blue_potion"] = rng.randi_range(2, 5) + (6 if e.rich else 0)
+	if Combat.is_ranged(e):
+		e.inventory["arrow"] = 200 + (200 if e.rich else 0)
+	e.gold = (rng.randi_range(5000, 15000) if e.rich else rng.randi_range(10, 30) * e.level)
+	e.hp = e.max_hp
+	e.mana = e.max_mana
+	e.sta = e.max_sta
+	# The kit it restocks from its bank after a death (P2 stands in for the
+	# walk to the bank: PEOPLE 6.7).
+	e.kit = {"equipment": e.equipment.duplicate(), "red": reds, "blue": int(e.inventory.get("blue_potion", 0)),
+		"arrows": int(e.inventory.get("arrow", 0))}
+
+
+static func _uses(class_id: String, skill: String) -> bool:
+	match skill:
+		"melee": return class_id in ["warrior", "paladin", "rogue", "cleric"]
+		"brawling": return class_id == "gladiator"
+		"archery": return class_id == "hunter"
+		"magic": return int(Data.CLASSES[class_id]["mana"]) > 0
+		"defense": return class_id in ["warrior", "paladin", "cleric"]
+	return true
+
+
+## The gear an adventurer wears in a slot: among what its class may use at its
+## level, a middling piece for most and the best for the rich. Hunters carry
+## bows, mages staves; nobody gets faction gear.
+static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
+	var options: Array = []
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		if item.get("slot", "") != slot or item.has("army") or int(item.get("price", 0)) <= 0:
+			continue
+		if int(item.get("level", 1)) > e.level or not Combat.can_use(e, id):
+			continue
+		if slot == "weapon":
+			var ranged: bool = item.get("ranged", false)
+			if (e.class_id == "hunter") != ranged:
+				continue
+			if e.class_id == "mage" and int(item.get("spell_bonus", 0)) <= 0:
+				continue
+			if e.class_id == "gladiator" and not item.get("knuckles", false):
+				continue
+		options.append(id)
+	if options.is_empty():
+		return ""
+	options.sort_custom(func(a, b): return int(Data.ITEMS[a]["price"]) < int(Data.ITEMS[b]["price"]))
+	if e.rich:
+		return options[-1]
+	var at: int = clampi(int(options.size() * rng.randf_range(0.35, 0.8)), 0, options.size() - 1)
+	return options[at]
+
+
+## Back from the dead (P2: at its camp, restocked from its bank).
+static func restock(e) -> void:
+	if typeof(e.kit) != TYPE_DICTIONARY or e.kit.is_empty():
+		return
+	e.equipment = e.kit["equipment"].duplicate()
+	e.inventory["red_potion"] = maxi(int(e.inventory.get("red_potion", 0)), int(e.kit["red"]))
+	if int(e.kit["blue"]) > 0:
+		e.inventory["blue_potion"] = maxi(int(e.inventory.get("blue_potion", 0)), int(e.kit["blue"]))
+	if int(e.kit["arrows"]) > 0:
+		e.inventory["arrow"] = maxi(int(e.inventory.get("arrow", 0)), int(e.kit["arrows"]))

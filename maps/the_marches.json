@@ -3965,6 +3965,34 @@
 				3
 			],
 			"template": "ember_general"
+		},
+		{
+			"pos": [
+				70,
+				58
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				38,
+				68
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				85,
+				70
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				60,
+				40
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "the Marches",

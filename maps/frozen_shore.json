@@ -2179,6 +2179,34 @@
 				88
 			],
 			"template": "snow_warg"
+		},
+		{
+			"pos": [
+				17,
+				78
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				22,
+				64
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				77,
+				79
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				26,
+				18
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Frozen Shore",

@@ -6,15 +6,21 @@ const Entity = preload("res://sim/entity.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
+const Adventurers = preload("res://sim/adventurers.gd")
+const Brain = preload("res://sim/brain.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
 const REGEN_INTERVAL := 40
 const NPC_RESPAWN_TICKS := 20 * TICKS_PER_SECOND
 const PLAYER_RESPAWN_TICKS := 3 * TICKS_PER_SECOND
+const ADVENTURER_RESPAWN_TICKS := 30 * TICKS_PER_SECOND
 const WANDER_RADIUS := 6
 ## Loot left on the ground disappears after five minutes.
 const LOOT_TICKS := 300 * TICKS_PER_SECOND
+## A kill's drop belongs to the killer this long; nobody else picks it up
+## before then (so nobody steals your loot either).
+const LOOT_OWNED_TICKS := 30 * TICKS_PER_SECOND
 const GATHER_DELAY := 30
 ## Ticks between two consumables, so potions cannot be drunk all at once.
 const ITEM_DELAY := 12
@@ -154,17 +160,17 @@ static func place_name(m) -> String:
 
 # --- setup -----------------------------------------------------------------
 
-## Creates the player. Every skill starts at 0 and is earned by use.
-func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = ""):
+## A character as the rules make one at level 1: the class and race give
+## health, mana, stamina, hits, starting gear; every skill starts at 0.
+## Shared by the player and adventurers (docs/PEOPLE.md 3.1).
+func _new_character(kind: String, class_id: String, race_id: String, char_name: String):
 	var c: Dictionary = Data.CLASSES[class_id]
 	var e = Entity.new()
-	e.kind = "player"
+	e.kind = kind
 	e.class_id = class_id
 	e.race_id = race_id
 	e.zone = map.name
 	e.display_name = char_name.strip_edges() if char_name.strip_edges() != "" else c["name"]
-	# Every new character starts on the Isle of First Light (docs/WORLD.md 2.1).
-	e.newcomer = true
 	e.color = c["color"]
 	for key in Data.ATTRIBUTES:
 		e.attrs[key] = Data.BASE_ATTRIBUTE + int(Data.RACES[race_id]["mods"].get(key, 0))
@@ -194,10 +200,18 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 	e.gold = 30
 	e.move_delay = c["move_delay"]
 	e.attack_delay = c.get("attack_delay", ATTACK_DELAY)
-	e.home = at
-	# The first quick slots hold the potions the class starts with.
 	for i in range(Data.HOTBAR_SLOTS):
 		e.hotbar.append({})
+	return e
+
+
+## Creates the player. Every skill starts at 0 and is earned by use.
+func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = ""):
+	var e = _new_character("player", class_id, race_id, char_name)
+	# Every new character starts on the Isle of First Light (docs/WORLD.md 2.1).
+	e.newcomer = true
+	e.home = at
+	# The first quick slots hold the potions the class starts with.
 	var next_slot := 0
 	for item_id in ["red_potion", "blue_potion"]:
 		if e.inventory.has(item_id):
@@ -207,6 +221,17 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 	player = e
 	visited[map.name] = true
 	reveal()
+	return e
+
+
+## Creates an adventurer from a description made by Adventurers.describe
+## (docs/PEOPLE.md 3.1): a character of its class, race and level, with skills,
+## gear, potions and gold to match, and a personality.
+func spawn_adventurer(spec: Dictionary, at: Vector2i):
+	var e = _new_character("adventurer", spec["class"], spec["race"], spec["name"])
+	Adventurers.outfit(e, spec, rng)
+	e.home = at
+	_place(e, at)
 	return e
 
 
@@ -249,7 +274,12 @@ func spawn_npc(template: String, at: Vector2i):
 
 func populate() -> void:
 	for s in map.spawns:
-		if is_walkable(s["pos"]):
+		if not is_walkable(s["pos"]):
+			continue
+		if s["template"] == "adventurer":
+			# Adventurers of the place's levels (docs/PEOPLE.md P2).
+			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
+		else:
 			spawn_npc(s["template"], s["pos"])
 
 
@@ -346,6 +376,24 @@ func is_walkable(p: Vector2i) -> bool:
 
 static func distance(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## An adventurer says something fitting (docs/PEOPLE.md 4.3), at most once
+## every Brain.SPEAK_EVERY ticks.
+func speak(e, situation: String) -> void:
+	if e.kind != "adventurer" or tick < e.speak_ready or not Data.SPEECH.has(situation):
+		return
+	var lines: Array = Data.SPEECH[situation]
+	var line: String = str(lines[rng.randi_range(0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
+	e.speak_ready = tick + Brain.SPEAK_EVERY
+	_emit("speech", {"pos": e.pos, "id": e.id, "name": e.display_name, "text": line})
+
+
+## A message for the player only: adventurers following the same rules do
+## not fill the console with "You..." lines.
+func _tell(e, text: String) -> void:
+	if e.kind == "player":
+		_emit("info", {"text": text})
 
 
 ## Every event carries the zone it happened in; the view shows only those
@@ -556,17 +604,21 @@ func try_attack(e) -> bool:
 		return false
 	if _blocked(e, "attack"):
 		return false
-	if e.kind == "player" and Combat.is_ranged(e):
+	if is_character(e) and Combat.is_ranged(e):
 		e.attack_cd = ATTACK_DELAY / 2
 		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
 		return false
 	e.attack_cd = int(round(e.attack_delay * _cooldown_scale(e, true)))
-	if e.kind == "player":
+	if is_character(e):
 		if e.sta < ATTACK_STAMINA:
-			_emit("info", {"text": "You are too tired to fight."})
+			if e.kind == "player":
+				_emit("info", {"text": "You are too tired to fight."})
 			return false
 		e.sta -= ATTACK_STAMINA
 	var target = entity_at(e.pos + e.heading)
+	if target != null and target.alive and e.kind == "player" and target.kind == "npc" and _claimed_by_other(target, e):
+		_tell(e, "That one is %s's fight." % entities[target.claimed_by].display_name)
+		return true
 	if target == null or not target.alive or not _can_harm(e, target):
 		return true
 	if peaceful(e, target):
@@ -574,10 +626,10 @@ func try_attack(e) -> bool:
 			_emit("info", {"text": "You cannot fight inside the town."})
 		return true
 	var dmg: int = Combat.roll_melee(rng, e, target)
-	if e.kind == "player":
+	if is_character(e):
 		Combat.try_raise(rng, e, "brawling" if Combat.is_unarmed(e) else "melee", dmg >= 0)
 	# Every blow aimed at a character trains its Tactics; a dodge teaches most.
-	if target.kind == "player":
+	if is_character(target):
 		Combat.try_raise(rng, target, "evasion", dmg < 0)
 	if dmg < 0:
 		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
@@ -632,19 +684,19 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		return false
 	var ammo_id: String = bow["ammo"]
 	if int(e.inventory.get(ammo_id, 0)) <= 0:
-		_emit("info", {"text": "You are out of %ss." % Data.ITEMS[ammo_id]["name"].to_lower()})
+		_tell(e, "You are out of %ss." % Data.ITEMS[ammo_id]["name"].to_lower())
 		return false
 	if distance(e.pos, target.pos) > int(bow["range"]):
-		_emit("info", {"text": "Too far away."})
+		_tell(e, "Too far away.")
 		return false
 	if not has_los(e.pos, target.pos):
-		_emit("info", {"text": "You cannot see the target."})
+		_tell(e, "You cannot see the target.")
 		return false
 	if peaceful(e, target):
-		_emit("info", {"text": "You cannot fight inside the town."})
+		_tell(e, "You cannot fight inside the town.")
 		return false
 	if e.sta < ATTACK_STAMINA:
-		_emit("info", {"text": "You are too tired to fight."})
+		_tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= ATTACK_STAMINA
 	e.attack_cd = ATTACK_DELAY
@@ -664,23 +716,23 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## Characters cast from Data.SPELLS, creatures from Data.CREATURE_SPELLS;
 ## neither can use the other's (docs/CREATURES.md 3.2).
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
-	var book: Dictionary = Data.SPELLS if e.kind == "player" else Data.CREATURE_SPELLS
+	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
 	if not e.alive or e.cast_cd > 0 or not book.has(spell_id):
 		return false
 	if _blocked(e, "cast"):
 		return false
 	var spell: Dictionary = book[spell_id]
-	if e.kind != "player" and spell.get("kind", "bolt") != "bolt":
+	if not is_character(e) and spell.get("kind", "bolt") != "bolt":
 		return false
-	if e.kind == "player":
+	if is_character(e):
 		if not Data.CLASSES[e.class_id]["spells"].has(spell_id):
-			_emit("info", {"text": "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]]})
+			_tell(e, "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]])
 			return false
 		if e.level < int(spell.get("level", 1)):
-			_emit("info", {"text": "You need level %d to cast %s." % [int(spell["level"]), spell["name"]]})
+			_tell(e, "You need level %d to cast %s." % [int(spell["level"]), spell["name"]])
 			return false
-	if e.kind == "player" and e.mana < int(spell.get("mana", 0)):
-		_emit("info", {"text": "Not enough mana."})
+	if is_character(e) and e.mana < int(spell.get("mana", 0)):
+		_tell(e, "Not enough mana.")
 		return false
 	if spell.has("heal_min"):
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
@@ -696,15 +748,15 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return false
 	if distance(e.pos, target.pos) > int(spell["range"]):
 		if e.kind == "player":
-			_emit("info", {"text": "Too far away."})
+			_tell(e, "Too far away.")
 		return false
 	if peaceful(e, target):
 		if e.kind == "player":
-			_emit("info", {"text": "You cannot fight inside the town."})
+			_tell(e, "You cannot fight inside the town.")
 		return false
 	if not has_los(e.pos, target.pos):
 		if e.kind == "player":
-			_emit("info", {"text": "You cannot see the target."})
+			_tell(e, "You cannot see the target.")
 		return false
 	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
 	e.cast_cd = int(spell["cooldown"])
@@ -713,7 +765,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	var dmg: int
 	if spell.get("physical", false):
 		dmg = maxi(1, raw - Combat.absorb(rng, target))
-	elif target.kind == "player":
+	elif is_character(target):
 		dmg = Combat.resist(rng, target, raw)
 	else:
 		dmg = maxi(1, raw - Combat.absorb(rng, target) / 2 - target.ward)
@@ -739,7 +791,7 @@ func use_item(e, item_id: String) -> bool:
 		_emit("heal", {"pos": e.pos, "amount": item["heal"]})
 	if item.has("mana"):
 		e.mana = mini(e.max_mana, e.mana + int(item["mana"]))
-		_emit("info", {"text": "You recover %d mana." % int(item["mana"])})
+		_tell(e, "You recover %d mana." % int(item["mana"]))
 	return true
 
 
@@ -820,10 +872,10 @@ func try_gather(e) -> bool:
 	var g: Dictionary = GATHER[tile]
 	e.attack_cd = GATHER_DELAY
 	if e.sta < GATHER_STAMINA:
-		_emit("info", {"text": "You are too tired to work."})
+		_tell(e, "You are too tired to work.")
 		return false
 	if int(e.inventory.get(g["tool"], 0)) <= 0:
-		_emit("info", {"text": "You need a %s for that." % Data.ITEMS[g["tool"]]["name"].to_lower()})
+		_tell(e, "You need a %s for that." % Data.ITEMS[g["tool"]]["name"].to_lower())
 		return false
 	e.sta -= GATHER_STAMINA
 	var skill: int = int(e.skills.get(g["skill"], 0))
@@ -834,7 +886,7 @@ func try_gather(e) -> bool:
 		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
 		return true
 	if not add_item(e, g["item"]):
-		_emit("info", {"text": "Your bag is full."})
+		_tell(e, "Your bag is full.")
 		return true
 	_emit("gather", {"pos": e.pos + e.heading, "text": "+1 %s" % Data.ITEMS[g["item"]]["name"]})
 	return true
@@ -1622,9 +1674,18 @@ func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> voi
 	ground[at] = pile
 
 
+## True when the pile at `at` is still someone else's kill.
+func loot_owned_by_other(e, at: Vector2i) -> bool:
+	var pile: Dictionary = ground.get(at, {})
+	return int(pile.get("owner", -1)) >= 0 and int(pile["owner"]) != e.id and tick < int(pile.get("owned_until", 0))
+
+
 ## Picks up everything on the entity's own tile. Items that do not fit stay.
 func try_pickup(e) -> bool:
 	if not e.alive or not ground.has(e.pos):
+		return false
+	if loot_owned_by_other(e, e.pos):
+		_tell(e, "That is someone else's kill; leave it to them for now.")
 		return false
 	var pile: Dictionary = ground[e.pos]
 	var got: Array[String] = []
@@ -1644,9 +1705,9 @@ func try_pickup(e) -> bool:
 	if pile["items"].is_empty():
 		ground.erase(e.pos)
 	if not got.is_empty():
-		_emit("info", {"text": "You pick up: %s." % ", ".join(got)})
+		_tell(e, "You pick up: %s." % ", ".join(got))
 	if left_behind:
-		_emit("info", {"text": "Your bag is full."})
+		_tell(e, "Your bag is full.")
 	return not got.is_empty()
 
 
@@ -1726,24 +1787,24 @@ func equip(e, item_id: String) -> bool:
 	if not item.has("slot"):
 		return false
 	if not Combat.can_use(e, item_id):
-		_emit("info", {"text": "A %s cannot use a %s." % [Data.CLASSES[e.class_id]["name"], item["name"].to_lower()]})
+		_tell(e, "A %s cannot use a %s." % [Data.CLASSES[e.class_id]["name"], item["name"].to_lower()])
 		return false
 	if not Combat.army_allows(e, item_id):
 		_emit("info", {"text": "Only %s of %s may wear the %s." % [
 			Data.RANKS[item["army"]][int(item["rank"]) - 1] + "s and above", Data.ARMIES[item["army"]]["name"], item["name"]]})
 		return false
-	if e.kind == "player" and e.level < int(item.get("level", 1)):
-		_emit("info", {"text": "You need level %d to use a %s." % [int(item["level"]), item["name"].to_lower()]})
+	if is_character(e) and e.level < int(item.get("level", 1)):
+		_tell(e, "You need level %d to use a %s." % [int(item["level"]), item["name"].to_lower()])
 		return false
 	var slot: String = item["slot"]
 	var old: String = e.equipment.get(slot, "")
 	_take(e, item_id)
 	if old != "" and not add_item(e, old):
 		add_item(e, item_id)
-		_emit("info", {"text": "Your bag is full."})
+		_tell(e, "Your bag is full.")
 		return false
 	e.equipment[slot] = item_id
-	_emit("info", {"text": "You equip the %s." % item["name"]})
+	_tell(e, "You equip the %s." % item["name"])
 	return true
 
 
@@ -1752,10 +1813,10 @@ func unequip(e, slot: String) -> bool:
 		return false
 	var item_id: String = e.equipment[slot]
 	if not add_item(e, item_id):
-		_emit("info", {"text": "Your bag is full."})
+		_tell(e, "Your bag is full.")
 		return false
 	e.equipment.erase(slot)
-	_emit("info", {"text": "You remove the %s." % Data.ITEMS[item_id]["name"]})
+	_tell(e, "You remove the %s." % Data.ITEMS[item_id]["name"])
 	return true
 
 
@@ -1850,7 +1911,7 @@ func _damage(target, dmg: int, source) -> void:
 		# Threat on the one hit (PEOPLE 6.2), and the first character to strike
 		# a creature claims it (6.4).
 		if target.kind == "npc":
-			target.threat[source.id] = float(target.threat.get(source.id, 0.0)) + float(dmg)
+			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		if is_character(source) and target.kind == "npc" and target.faction == "":
 			var owner = entities.get(target.claimed_by)
 			if owner == null or not owner.alive:
@@ -1874,6 +1935,9 @@ func _kill(target, killer) -> void:
 	target.hp = 0
 	target.alive = false
 	occupancy.erase(target.pos)
+	if target.kind == "adventurer":
+		_adventurer_dies(target)
+		return
 	if target.kind == "player":
 		target.respawn_in = PLAYER_RESPAWN_TICKS
 		# Dying on the Isle of First Light costs nothing (IAO's island).
@@ -1922,9 +1986,9 @@ func _kill(target, killer) -> void:
 	target.target_id = -1
 	target.tokens.clear()
 	target.claimed_by = -1
-	var earned: int = Combat.kill_xp(killer, target) if killer.kind == "player" else int(target.xp_reward)
+	var earned: int = Combat.kill_xp(killer, target) if is_character(killer) else int(target.xp_reward)
 	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned] if killer.kind == "player" \
-		else "The %s falls to the %s." % [target.display_name, killer.display_name]
+		else "The %s falls to %s." % [target.display_name, killer.display_name if is_character(killer) else "the " + killer.display_name]
 	var dropped: bool = gold > 0
 	drop_on_ground(target.pos, "", 0, gold)
 	for drop in Data.NPCS[target.template].get("drops", []):
@@ -1933,6 +1997,9 @@ func _kill(target, killer) -> void:
 			dropped = true
 	if dropped:
 		text += " It left something on the ground."
+		if ground.has(target.pos) and not ground[target.pos].get("bag", false):
+			ground[target.pos]["owner"] = killer.id
+			ground[target.pos]["owned_until"] = tick + LOOT_OWNED_TICKS
 	_emit("death", {"pos": target.pos, "text": text})
 	if killer.kind == "player":
 		_count_kill(killer, target.template)
@@ -1946,8 +2013,42 @@ func _kill(target, killer) -> void:
 	if not is_character(killer):
 		return
 	var levels: int = Combat.grant_xp(killer, earned)
+	if killer.kind == "adventurer":
+		if levels > 0:
+			speak(killer, "level")
+		elif rng.randf() < 0.15:
+			speak(killer, "kill")
+		return
 	if levels > 0:
 		_emit("level", {"pos": killer.pos, "text": "You reached level %d!" % killer.level})
+
+
+## An adventurer's death (docs/PEOPLE.md 6.7): out in the open it drops all
+## it carries and wears but permanent gear, and its purse if under 10,000
+## gold, in a bag where it fell. It comes back at its camp after a while,
+## restocked from its bank (P2 stands in for the ghost's walk to a priest).
+func _adventurer_dies(e) -> void:
+	speak(e, "died")
+	e.respawn_in = ADVENTURER_RESPAWN_TICKS
+	e.activity = ""
+	e.target_id = -1
+	if map.is_safe(e.pos) and not enemy_town(e):
+		return
+	for item_id in e.inventory.keys():
+		if not Data.ITEMS.get(item_id, {}).get("permanent", false):
+			drop_on_ground(e.pos, item_id, int(e.inventory[item_id]), 0)
+			e.inventory.erase(item_id)
+	for slot in e.equipment.keys():
+		if not Data.ITEMS.get(e.equipment[slot], {}).get("permanent", false):
+			drop_on_ground(e.pos, e.equipment[slot], 1, 0)
+			e.equipment.erase(slot)
+	if e.gold > 0 and e.gold < Data.GOLD_KEPT_FROM:
+		drop_on_ground(e.pos, "", 0, e.gold)
+		e.gold = 0
+	if ground.has(e.pos):
+		ground[e.pos]["bag"] = true
+		ground[e.pos]["expires"] = -1
+	_emit("death", {"pos": e.pos, "text": "%s has died." % e.display_name})
 
 
 ## Faction points for killing a soldier (docs/FACTIONS.md 5.1): kept in the
@@ -2042,6 +2143,8 @@ func _step_zone() -> void:
 			e.hp = mini(e.max_hp, e.hp + e.regen)
 		if e.kind == "npc":
 			_ai(e)
+		elif e.kind == "adventurer":
+			Brain.think(self, e)
 
 
 func _tick_respawn(e) -> void:
@@ -2070,6 +2173,8 @@ func _tick_respawn(e) -> void:
 	e.attack_cd = 0
 	e.cast_cd = 0
 	occupancy[at] = e.id
+	if e.kind == "adventurer":
+		Adventurers.restock(e)
 	if e.kind == "player":
 		var where: String = map.town if map.town != "" else map.title
 		_emit("info", {"text": "You wake up in %s." % where})
@@ -2185,22 +2290,22 @@ func _choose_target(e):
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
 			e.threat.erase(id)
 		else:
-			e.threat[id] = float(e.threat[id]) * Data.THREAT_DECAY
+			e.threat[id] = int(e.threat[id]) * Data.THREAT_DECAY_PCT / 100
 	for t in _fighters:
 		if t != e and distance(e.pos, t.pos) <= e.aggro_range and _valid_target(e, t):
-			e.threat[t.id] = float(e.threat.get(t.id, 0.0)) + Data.THREAT_NEAR
+			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
 	var best = null
-	var best_threat := 0.0
+	var best_threat := 0
 	for id in e.threat:
-		if float(e.threat[id]) > best_threat:
+		if int(e.threat[id]) > best_threat:
 			best = entities.get(id)
-			best_threat = float(e.threat[id])
+			best_threat = int(e.threat[id])
 	if best == null:
 		_set_target(e, null)
 		return null
 	if current != null and best != current:
-		var margin: float = Data.THREAT_SWITCH_MELEE if distance(e.pos, current.pos) <= 1 else Data.THREAT_SWITCH_RANGED
-		if best_threat < float(e.threat.get(current.id, 0.0)) * margin:
+		var margin: int = Data.THREAT_SWITCH_MELEE_PCT if distance(e.pos, current.pos) <= 1 else Data.THREAT_SWITCH_RANGED_PCT
+		if best_threat * 100 < int(e.threat.get(current.id, 0)) * margin:
 			best = current
 	_set_target(e, best)
 	return best
@@ -2347,22 +2452,37 @@ func _load_world(state: Dictionary) -> void:
 				occupancy.erase(entities[id].pos)
 				entities.erase(id)
 		for d in state["zones"][zone_name].get("entities", []):
-			if typeof(d) != TYPE_DICTIONARY or not Data.NPCS.has(str(d.get("template", ""))):
+			if typeof(d) != TYPE_DICTIONARY:
 				continue
-			var e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
-			if e == null:
+			var e = null
+			if typeof(d.get("character")) == TYPE_DICTIONARY:
+				var ch: Dictionary = d["character"]
+				if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
+					continue
+				e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
+				e.from_dict(ch)
+				e.load_mind(d.get("mind", {}))
+			elif Data.NPCS.has(str(d.get("template", ""))):
+				e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
+				if e == null:
+					continue
+				occupancy.erase(e.pos)
+				entities.erase(e.id)
+			else:
 				continue
-			occupancy.erase(e.pos)
-			entities.erase(e.id)
 			e.from_npc_dict(d)
 			e.id = int(d.get("id", e.id))
 			if e.id == player.id:
 				e.id = _next_id
 				_next_id += 1
 			entities[e.id] = e
-			if e.alive:
-				occupancy[e.pos] = e.id
 			top_id = maxi(top_id, e.id)
+		# Rebuilt once all are in: a dead creature may lie where a live one
+		# stands, and placing it must not take the live one's tile.
+		occupancy.clear()
+		for id in entities:
+			if entities[id].alive and not entities[id].ghost:
+				occupancy[entities[id].pos] = id
 		# Act in the saved order (the player's place in it included).
 		var order = state["zones"][zone_name].get("order", [])
 		if typeof(order) == TYPE_ARRAY and not order.is_empty():
@@ -2386,7 +2506,8 @@ func _load_world(state: Dictionary) -> void:
 				if Data.ITEMS.has(str(item_id)):
 					items[str(item_id)] = int(pile["items"][item_id])
 			ground[Vector2i(int(pile["pos"][0]), int(pile["pos"][1]))] = {"items": items, "gold": int(pile.get("gold", 0)),
-				"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false))}
+				"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false)),
+				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))}
 	_next_id = maxi(int(state.get("next_id", 0)), top_id + 1)
 	if state.has("rng"):
 		rng.state = str(state["rng"]).to_int()
@@ -2531,13 +2652,16 @@ func save_state() -> Dictionary:
 		var dump: Array = []
 		for id in z["entities"]:
 			var e = z["entities"][id]
-			if e.kind != "player":
+			if e.kind == "adventurer":
+				dump.append(e.to_adventurer_dict())
+			elif e.kind != "player":
 				dump.append(e.to_npc_dict())
 		var piles: Array = []
 		for at in z["ground"]:
 			var pile: Dictionary = z["ground"][at]
 			piles.append({"pos": [at.x, at.y], "items": pile["items"].duplicate(), "gold": int(pile["gold"]),
-				"expires": int(pile["expires"]), "bag": pile.get("bag", false)})
+				"expires": int(pile["expires"]), "bag": pile.get("bag", false),
+				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))})
 		# The order things act in each tick, the player included, so a loaded
 		# world goes on exactly as the saved one would have.
 		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys()}

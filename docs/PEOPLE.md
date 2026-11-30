@@ -467,7 +467,20 @@ spreads out; threat switching follows the margins; a boss ignores tokens;
 soldiers of two sides fight each other in the Marches; existing tests and
 the robot stay green (you are still attacked when alone).
 
-**P2: adventurers in one zone.** The `adventurer` kind, the utility layer
+**P2: adventurers in one zone.** *Built 2026-11-30:* `sim/adventurers.gd`
+makes them (class by weight, race, an original name, a level leaning low in
+the area's band, Concord or 40% Unsworn off the Isle, boldness, greed,
+loyalty, one in ten rich with the best gear its level buys and 5k-15k gold)
+and `sim/brain.gd` runs them (drink at 40%, flee by boldness, fight, assist
+a friend, rest, loot, hunt unclaimed prey of a fitting level near their
+camp, roam; archers and casters keep range, cornered archers shoot
+point-blank). Four per area in the open. They talk in bubbles. When one
+dies, everything not permanent falls in a bag, and so does its gold under
+10,000. It comes back at its camp after 30 s, restocked. A kill's drop is
+the killer's for 30 s: nobody else can pick it up. F3 shows what each one
+is doing. Adventurers are saved whole, and the world loads exactly as it
+was. 84 adventurers in the whole world cost about 3.7 ms a tick.
+Planned as: the `adventurer` kind, the utility layer
 and the Hunt, Fight, Flee, Assist and Heal activities; combat micro;
 courage; a debug overlay. Tests: an adventurer drinks at 40%, flees by its
 boldness, assists an ally, keeps range as a caster, does not steal a

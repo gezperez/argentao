@@ -1325,6 +1325,34 @@
 				69
 			],
 			"template": "boar"
+		},
+		{
+			"pos": [
+				31,
+				13
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				40,
+				49
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				58,
+				18
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				83,
+				65
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Southfields",

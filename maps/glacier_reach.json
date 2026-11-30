@@ -2174,6 +2174,34 @@
 				70
 			],
 			"template": "rime_crawler"
+		},
+		{
+			"pos": [
+				32,
+				63
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				22,
+				55
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				21,
+				20
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				46,
+				24
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Glacier Reach",

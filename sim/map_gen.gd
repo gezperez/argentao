@@ -17,6 +17,9 @@ const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0),
 ## Tiles at each end of a shared edge that stay closed, so corners never
 ## lead anywhere.
 const EDGE_CORNER := 3
+## Adventurers placed in an area unless its spec says otherwise (P2; P4's
+## roster and sessions replace this).
+const ADVENTURERS_PER_AREA := 4
 ## Closed stretches along an open edge: how many, and how long.
 const EDGE_BREAKS := Vector2i(2, 4)
 const EDGE_BREAK_LEN := Vector2i(3, 9)
@@ -168,6 +171,8 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 	var near: int = 12 if m.town != "" else 6
 	for entry in spec["creatures"]:
 		_scatter(m, rng, open, taken, str(entry[0]), int(entry[1]), near, 200)
+	# Adventurers hunting here (docs/PEOPLE.md P2): a few camps in the field.
+	_scatter(m, rng, open, taken, "adventurer", int(spec.get("adventurers", ADVENTURERS_PER_AREA)), near, 40)
 	return m
 
 

@@ -1195,6 +1195,34 @@
 				60
 			],
 			"template": "rat"
+		},
+		{
+			"pos": [
+				24,
+				57
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				30,
+				30
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				45,
+				18
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				28,
+				86
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Wreck Beach",

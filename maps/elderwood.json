@@ -4141,6 +4141,34 @@
 				49
 			],
 			"template": "hedge_mage"
+		},
+		{
+			"pos": [
+				54,
+				15
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				41,
+				82
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				65,
+				20
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				41,
+				27
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Elderwood",

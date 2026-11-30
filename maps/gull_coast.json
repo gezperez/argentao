@@ -2037,6 +2037,34 @@
 				46
 			],
 			"template": "grey_wolf"
+		},
+		{
+			"pos": [
+				36,
+				49
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				27,
+				78
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				40,
+				8
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				41,
+				34
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Gull Coast",

@@ -1200,16 +1200,32 @@ const ISLE_LEVEL_CAP := 15
 ## another passes the current one's threat by this share (in melee range /
 ## at range). Threat fades by THREAT_DECAY at each decision; standing in
 ## aggro range adds THREAT_NEAR. Decisions come every DECISION_TICKS.
-const THREAT_SWITCH_MELEE := 1.1
-const THREAT_SWITCH_RANGED := 1.3
-const THREAT_DECAY := 0.95
-const THREAT_NEAR := 0.5
+## Threat is kept in hundredths, as whole numbers, so a saved world loads to
+## the exact same values (decimals lose their last digit through JSON).
+const THREAT_SWITCH_MELEE_PCT := 110
+const THREAT_SWITCH_RANGED_PCT := 130
+const THREAT_DECAY_PCT := 95
+const THREAT_NEAR := 50
 const DECISION_TICKS := 10
 ## Attack tokens a character hands out: so many at once in melee and at
 ## range; a token lasts TOKEN_TICKS unless renewed by attacking.
 const MELEE_TOKENS := 3
 const RANGED_TOKENS := 2
 const TOKEN_TICKS := 60
+## What adventurers say (docs/PEOPLE.md 4.3), our own words, by situation.
+## "{side}" becomes their side's greeting word.
+const SPEECH := {
+	"greet": ["Well met.", "{side} keep you!", "Good hunting.", "Watch yourself out there."],
+	"out_of_potions": ["Out of potions again...", "Last potion gone.", "I need to restock."],
+	"flee": ["Too many!", "I'm out of here!", "Not today!"],
+	"assist": ["Hold on, I'm coming!", "I've got your back!", "Over here, beast!"],
+	"help": ["Help me, over here!", "A hand, anyone?"],
+	"level": ["Finally, another level!", "Stronger every day.", "Level up!"],
+	"kill": ["Down you go.", "Another one.", "Too easy."],
+	"loot_bag": ["Mine!", "Finders keepers.", "Somebody's bad day..."],
+	"died": ["Ugh...", "Not again..."],
+}
+const SIDE_WORDS := {"concord": "Dawn", "unsworn": "The road", "host": "Ash"}
 ## Faction points (docs/FACTIONS.md 5.1): a soldier pays SOLDIER_POINTS_BASE
 ## plus a third of its level, at most SOLDIER_POINTS_MAX. Nothing for victims
 ## below POINTS_MIN_LEVEL or more than POINTS_LEVEL_GAP levels below the

@@ -361,6 +361,34 @@
 				67
 			],
 			"template": "sea_serpent"
+		},
+		{
+			"pos": [
+				78,
+				61
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				24,
+				37
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				71,
+				41
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				71,
+				57
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "the Black Isles",

@@ -2,6 +2,8 @@ extends SceneTree
 ## Headless test runner:  godot --headless --path . --script res://tests/run_tests.gd
 
 const GameMap = preload("res://sim/game_map.gd")
+const Adventurers = preload("res://sim/adventurers.gd")
+const Brain = preload("res://sim/brain.gd")
 const MapGen = preload("res://sim/map_gen.gd")
 const World = preload("res://sim/world.gd")
 const Tiles = preload("res://sim/tiles.gd")
@@ -22,7 +24,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -450,7 +452,7 @@ func test_map_generation() -> void:
 	for s in m.spawns:
 		if not reach.has(s["pos"]):
 			all_ok = false
-		if Data.NPCS[s["template"]]["hostile"]:
+		if s["template"] != "adventurer" and Data.NPCS[s["template"]]["hostile"]:
 			hostile += 1
 			if m.is_safe(s["pos"]):
 				all_ok = false
@@ -1834,6 +1836,8 @@ func test_world() -> void:
 		var in_band := true
 		var hostile := 0
 		for s2 in m.spawns:
+			if s2["template"] == "adventurer":
+				continue
 			var n: Dictionary = Data.NPCS[s2["template"]]
 			if n["hostile"]:
 				hostile += 1
@@ -2748,7 +2752,7 @@ func test_everyone_fights() -> void:
 	a_char.hp = a_char.max_hp
 	var wolf = t.spawn_npc("wolf", a_char.pos + Vector2i(1, 0))
 	var b_char = stand_in(t, a_char.pos + Vector2i(2, 0))
-	wolf.threat = {a_char.id: 50.0}
+	wolf.threat = {a_char.id: 5000}
 	wolf.target_id = a_char.id
 	t._damage(wolf, 2, b_char)
 	t.tick = (t.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - wolf.id % Data.DECISION_TICKS
@@ -2788,6 +2792,160 @@ func test_everyone_fights() -> void:
 	check(c._can_harm(foe, prey), "an enemy of your side can")
 	me.hp = me.max_hp / 2 - 1
 	check(c._can_harm(friend, prey), "below half health, your side may help you with it")
+
+
+## docs/PEOPLE.md P2: adventurers that hunt, drink, flee, help and die like
+## you, by the same rules.
+func adventurer_at(w, at: Vector2i, cls: String, level: int, side: String = "concord", extra: Dictionary = {}):
+	var spec := {"class": cls, "race": "human", "name": "Testa", "level": level, "side": side,
+		"bold": 0.5, "greedy": 0.5, "loyal": 1.0, "rich": false, "newcomer": false}
+	for k in extra:
+		spec[k] = extra[k]
+	return w.spawn_adventurer(spec, at)
+
+
+func test_adventurers() -> void:
+	# Made like a character: level, skills, gear for the class.
+	var w = open_world()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var levels_ok := true
+	var low := 0
+	for i in range(200):
+		var spec: Dictionary = Adventurers.describe(rng, Vector2i(10, 30), "mainland")
+		if int(spec["level"]) < 10 or int(spec["level"]) > 30:
+			levels_ok = false
+		if int(spec["level"]) <= 20:
+			low += 1
+	check(levels_ok and low > 120, "described adventurers stay in the band, more low than high (%d of 200 at 10-20)" % low)
+	var hunter = adventurer_at(w, Vector2i(12, 12), "hunter", 12)
+	check(hunter.kind == "adventurer" and hunter.level == 12 and Combat.is_ranged(hunter) and int(hunter.inventory.get("arrow", 0)) >= 200,
+		"a level 12 hunter carries a bow and arrows")
+	check(int(hunter.skills["archery"]) > 0 and int(hunter.skills["archery"]) <= Combat.skill_cap(hunter, "archery"), "with Archery practised up to its cap at most")
+	var rich = adventurer_at(w, Vector2i(14, 14), "warrior", 20, "concord", {"rich": true})
+	var poor = adventurer_at(w, Vector2i(16, 16), "warrior", 20)
+	check(rich.gold >= 5000 and int(Data.ITEMS[rich.equipment["armor"]]["price"]) >= int(Data.ITEMS[poor.equipment["armor"]]["price"]),
+		"a rich one carries gold and the best armour its level allows")
+	# A kill's drop is the killer's for a while: nobody else takes it.
+	var kw = open_world()
+	var taker = adventurer_at(kw, Vector2i(10, 10), "warrior", 10, "concord", {"greedy": 1.0})
+	var kill_prey = kw.spawn_npc("wolf", Vector2i(30, 30))
+	kill_prey.gold_min = 50
+	kill_prey.gold_max = 50
+	kill_prey.hp = 1
+	kw._kill(kill_prey, kw.player)
+	var kspot: Vector2i = kill_prey.pos
+	check(kw.ground.has(kspot) and int(kw.ground[kspot].get("owner", -1)) == kw.player.id, "a kill's drop is marked as the killer's")
+	kw.occupancy.erase(taker.pos)
+	taker.pos = kspot
+	var gold_before: int = taker.gold
+	check(not kw.try_pickup(taker) and taker.gold == gold_before, "nobody else can pick it up while it is fresh")
+	check(Brain._nearby_pile(kw, taker).x < 0, "and adventurers do not go for it")
+	kw.tick += kw.LOOT_OWNED_TICKS
+	check(kw.try_pickup(taker) and taker.gold == gold_before + 50, "after a while it is anyone's")
+	# Drinks at 40%.
+	var d = open_world()
+	var a = adventurer_at(d, Vector2i(10, 10), "warrior", 10)
+	a.hp = int(a.max_hp * 0.3)
+	var pots: int = int(a.inventory["red_potion"])
+	a.item_cd = 0
+	Brain.think(d, a)
+	check(int(a.inventory["red_potion"]) == pots - 1 and a.hp > int(a.max_hp * 0.3), "below 40% health it drinks a red potion")
+	# Flees when low with no potions and something on it.
+	var f = open_world()
+	var timid = adventurer_at(f, Vector2i(10, 10), "warrior", 10, "concord", {"bold": 0.0})
+	timid.inventory.erase("red_potion")
+	var wolf = f.spawn_npc("wolf", Vector2i(11, 10))
+	wolf.target_id = timid.id
+	timid.hp = int(timid.max_hp * 0.2)
+	f.tick = (f.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - timid.id % Data.DECISION_TICKS
+	Brain.think(f, timid)
+	check(timid.activity == "flee", "low on health with no potions and a wolf on it, a timid one flees")
+	var bold_one = adventurer_at(f, Vector2i(14, 14), "warrior", 10, "concord", {"bold": 1.0})
+	bold_one.inventory.erase("red_potion")
+	var wolf2 = f.spawn_npc("wolf", Vector2i(15, 14))
+	wolf2.target_id = bold_one.id
+	bold_one.hp = int(bold_one.max_hp * 0.2)
+	Brain._decide(f, bold_one)
+	check(bold_one.activity == "fight", "a bold one at the same health fights on")
+	# Hunts creatures of its level and keeps range as a hunter.
+	var h = open_world()
+	h.occupancy.erase(h.player.pos)
+	h.entities.erase(h.player.id)
+	var archer = adventurer_at(h, Vector2i(4, 12), "hunter", 5)
+	var prey = h.spawn_npc("wolf", Vector2i(10, 12))
+	var shots := 0
+	for i in range(600):
+		h.step()
+		if not prey.alive:
+			break
+	check(not prey.alive, "a hunter kills a wolf of its level (%s, wolf hp %d, arrows %d, hunter %s %s)" % [archer.activity, prey.hp, int(archer.inventory.get("arrow", 0)), archer.pos, archer.alive])
+	# Helps a friend of its side.
+	var g = open_world()
+	var helper = adventurer_at(g, Vector2i(5, 8), "warrior", 10)
+	var friend = stand_in(g, Vector2i(9, 9), "concord")
+	var biter = g.spawn_npc("wolf", Vector2i(10, 9))
+	biter.target_id = friend.id
+	Brain._decide(g, helper)
+	check(helper.activity == "fight" and helper.target_id == biter.id, "a loyal one helps a friend under attack")
+	# Never takes a creature you have claimed.
+	var c = open_world()
+	var me = c.player
+	var mine = c.spawn_npc("wolf", me.pos + Vector2i(1, 0))
+	c._damage(mine, 1, me)
+	var neighbour = adventurer_at(c, me.pos + Vector2i(3, 0), "warrior", 5)
+	check(Brain._find_prey(c, neighbour) != mine, "an adventurer of your side leaves your creature alone")
+	# Dies like you: a bag where it fell, its small purse in it; back later, restocked.
+	var k = open_world()
+	var victim = adventurer_at(k, Vector2i(10, 10), "warrior", 10)
+	victim.gold = 500
+	var fell: Vector2i = victim.pos
+	var kit_armor: String = victim.equipment["armor"]
+	k._kill(victim, victim)
+	check(not victim.alive and victim.equipment.is_empty() and victim.gold == 0, "a dead adventurer loses its gear and its purse under 10,000")
+	check(k.ground.has(fell) and k.ground[fell]["bag"] and int(k.ground[fell]["gold"]) == 500, "into a bag where it fell")
+	run(k, World.ADVENTURER_RESPAWN_TICKS + 2)
+	check(victim.alive and victim.equipment.get("armor", "") == kit_armor and int(victim.inventory.get("red_potion", 0)) > 0, "it comes back later, restocked from its bank")
+	var r2 = adventurer_at(k, Vector2i(14, 14), "warrior", 30, "concord", {"rich": true})
+	r2.gold = 12000
+	k._kill(r2, r2)
+	check(r2.gold == 12000, "a purse of 10,000 or more is kept")
+	# The shipped world has adventurers hunting; none stuck after two minutes.
+	var sw = shipped_world()
+	sw.player.max_hp = 100000000
+	sw.player.hp = sw.player.max_hp
+	var advs: Array = []
+	var start := {}
+	for zone_name in sw.zones:
+		for id in sw.zones[zone_name]["entities"]:
+			var e = sw.zones[zone_name]["entities"][id]
+			if e.kind == "adventurer":
+				advs.append(e)
+				start[e.id] = [e.pos, total_xp(e)]
+	check(advs.size() >= 40, "the world has adventurers (%d)" % advs.size())
+	run(sw, 2400)
+	var stuck := 0
+	var levelled := 0
+	for e in advs:
+		if e.alive and e.pos == start[e.id][0] and total_xp(e) == start[e.id][1] and e.activity != "rest":
+			stuck += 1
+		if total_xp(e) > start[e.id][1]:
+			levelled += 1
+	check(stuck <= advs.size() / 10, "after two minutes nearly all have moved or fought (%d stuck of %d)" % [stuck, advs.size()])
+	check(levelled >= advs.size() / 3, "and many earned experience (%d of %d)" % [levelled, advs.size()])
+	# Adventurers are saved with the world and come back the same.
+	var text: String = JSON.stringify(sw.save_state())
+	var sw2 = shipped_world()
+	sw2.load_state(JSON.parse_string(text))
+	var same := true
+	for e in advs:
+		var back = null
+		for zone_name in sw2.zones:
+			if sw2.zones[zone_name]["entities"].has(e.id):
+				back = sw2.zones[zone_name]["entities"][e.id]
+		if back == null or back.kind != "adventurer" or back.display_name != e.display_name or back.level != e.level or back.gold != e.gold or back.pos != e.pos:
+			same = false
+	check(same, "adventurers are saved with the world and come back the same")
 
 
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level

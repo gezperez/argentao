@@ -98,6 +98,12 @@ var _filter_buttons := {}
 var _filters := {"combat": true, "talk": true, "system": true}
 var _log_kinds: Array[String] = []
 var _map_open := false
+## Speech bubbles over adventurers: id -> {"text", "ttl"}; and the AI debug
+## overlay (F3).
+var _bubbles := {}
+var _debug_ai := false
+const BUBBLE_SECONDS := 3.0
+const MAX_BUBBLES := 3
 const AUTOSAVE_SECONDS := 30.0
 var _autosave_left := AUTOSAVE_SECONDS
 ## The map screen's tab ("world", "area", "dungeon"), the World tab's cursor
@@ -816,6 +822,10 @@ func _process(delta: float) -> void:
 	if steps == 5:
 		_acc = 0.0
 	_drain_events()
+	for bid in _bubbles.keys():
+		_bubbles[bid]["ttl"] = float(_bubbles[bid]["ttl"]) - delta
+		if float(_bubbles[bid]["ttl"]) <= 0.0:
+			_bubbles.erase(bid)
 	_autosave_left -= delta
 	if _autosave_left <= 0.0:
 		autosave()
@@ -942,6 +952,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not world.try_pickup(p):
 					_say("There is nothing here to pick up.")
 			KEY_F5: autosave()
+			KEY_F3: _debug_ai = not _debug_ai
 			KEY_M:
 				set_sound(not sound_on)
 				_say("Sound on." if sound_on else "Sound off.")
@@ -1158,6 +1169,20 @@ func _drain_events() -> void:
 				_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 			"refused":
 				_say(ev["text"], BAND_ABOVE)
+			"speech":
+				_say("%s: %s" % [ev["name"], ev["text"]], Color("d8d8e8"), "talk")
+				# At most a few bubbles at once, the nearest first.
+				if _bubbles.size() >= MAX_BUBBLES:
+					var far_id := -1
+					var far_d := -1
+					for bid in _bubbles:
+						var be = world.entities.get(bid)
+						var bd: int = World.distance(be.pos, world.player.pos) if be != null else 999
+						if bd > far_d:
+							far_d = bd
+							far_id = bid
+					_bubbles.erase(far_id)
+				_bubbles[int(ev["id"])] = {"text": ev["text"], "ttl": BUBBLE_SECONDS}
 			"rain":
 				_float(at, str(ev["ability"]).to_upper(), Color("bfe6ff"))
 			"question":
@@ -2177,7 +2202,10 @@ func _paint_minimap(ci: Control, box: Rect2) -> void:
 	for id in world.entities:
 		var e = world.entities[id]
 		if e.alive and e != p and world.distance(e.pos, p.pos) <= 14:
-			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), Color("e0463c") if e.hostile else Color("7fc4ff"))
+			var dot: Color = Color("e0463c") if e.hostile else Color("7fc4ff")
+			if e.kind == "adventurer":
+				dot = Color("ff6a5a") if World.enemies(e, p) else Color("7fe0a0")
+			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), dot)
 	ci.draw_rect(Rect2(drawn.position + Vector2(p.pos) * scale - Vector2(2, 2), Vector2(4.5, 4.5)), Color.WHITE)
 	ci.draw_rect(box, BRASS_DIM, false, 2.0)
 
@@ -2265,8 +2293,27 @@ func _paint_overlay(ci: Control) -> void:
 		if not screen.has_point(top):
 			continue
 		var name_col: Color = Color("ff9a8a") if e.hostile else (Color("ffffff") if e.kind == "player" else Color("bfe6ff"))
+		if e.kind == "adventurer":
+			# Adventurers' names in their side's colour (FACTIONS 2); red for an enemy of yours.
+			name_col = Color("ff6a5a") if World.enemies(e, world.player) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))
+			if e.rich:
+				name_col = name_col.lerp(Color("ffd24d"), 0.35)
 		ci.draw_string_outline(_font, top + Vector2(-70, -6), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, 4, Color.BLACK)
 		ci.draw_string(_font, top + Vector2(-70, -6), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, name_col)
+		# What an adventurer says, in a bubble over its head (PEOPLE 4.3).
+		if _bubbles.has(e.id):
+			var said: String = str(_bubbles[e.id]["text"])
+			var bw: float = minf(220.0, 14.0 + said.length() * 6.6)
+			var bub := Rect2(top + Vector2(-bw * 0.5, -46), Vector2(bw, 20))
+			ci.draw_rect(bub, Color(1, 1, 1, 0.9))
+			ci.draw_rect(bub, Color(0, 0, 0, 0.6), false, 1.0)
+			ci.draw_string(_font, bub.position + Vector2(0, 14), said, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(0.1, 0.1, 0.12))
+		# What it is thinking, for debugging (F3, PEOPLE 4.3).
+		if _debug_ai and e.kind == "adventurer":
+			var tgt = world.entities.get(e.target_id)
+			var line: String = "%s%s  L%d" % [e.activity, (": " + tgt.display_name) if tgt != null else "", e.level]
+			ci.draw_string_outline(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
+			ci.draw_string(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color("b0ffb0"))
 		# An army's title over the name, in its colour (FACTIONS 5.3).
 		if e.kind == "player" and e.army != "":
 			var title_col: Color = Color("9fc4ff") if e.army == "dawn_guard" else Color("ff8a6a")
@@ -2387,7 +2434,7 @@ func _draw_actor(e) -> void:
 	# What the player holds is drawn as separate layers over a bare body, so
 	# the sprite always shows the weapon and shield actually equipped.
 	var layers: Array = []
-	if e.kind == "player":
+	if World.is_character(e):
 		look = "%s_%s" % [e.class_id, e.race_id]
 		var size_tag: String = "s" if e.race_id in ["dwarf", "halfling"] else "n"
 		if e.equipment.has("weapon"):
@@ -2396,7 +2443,7 @@ func _draw_actor(e) -> void:
 		if e.equipment.has("shield"):
 			layers.append(_art.texture("shield_%s_%s_%d" % [size_tag, dir_name, frame]))
 	tex = _art.texture("actor_%s_%s_%d" % [look, dir_name, frame])
-	if tex == null and e.kind == "player":
+	if tex == null and World.is_character(e):
 		tex = _art.texture("actor_%s_%s_%d" % [e.class_id, dir_name, frame])
 		layers.clear()
 	# A ghost is drawn pale and see-through, bobbing a little, without its gear.

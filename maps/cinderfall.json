@@ -2079,6 +2079,34 @@
 				8
 			],
 			"template": "ember_soldier"
+		},
+		{
+			"pos": [
+				50,
+				79
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				68,
+				23
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				23,
+				29
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				24,
+				22
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Cinderfall",

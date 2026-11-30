@@ -1227,6 +1227,34 @@
 				40
 			],
 			"template": "bandit_archer"
+		},
+		{
+			"pos": [
+				44,
+				36
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				35,
+				41
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				12,
+				30
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				22,
+				77
+			],
+			"template": "adventurer"
 		}
 	],
 	"title": "Greywood",
