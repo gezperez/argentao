@@ -61,6 +61,8 @@ var bestiary := {}
 ## Quick slots, fired by the number keys. Each is {} (empty) or
 ## {"kind": "item" | "spell", "id": String}.
 var hotbar: Array = []
+## Status effects: effect name -> ticks left (see Data.EFFECTS).
+var effects := {}
 
 var move_delay := 6
 var move_cd := 0
@@ -87,6 +89,7 @@ func to_dict() -> Dictionary:
 		"equipment": equipment.duplicate(),
 		"bank": bank.duplicate(), "bank_gold": bank_gold,
 		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
+		"effects": effects.duplicate(),
 	}
 
 
@@ -155,3 +158,7 @@ func from_dict(d: Dictionary) -> void:
 				hotbar.append({"kind": str(slot["kind"]), "id": str(slot["id"])})
 			else:
 				hotbar.append({})
+	effects = {}
+	var active = d.get("effects", {})
+	for key in active:
+		effects[str(key)] = int(active[key])

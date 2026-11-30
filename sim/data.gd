@@ -106,7 +106,8 @@ const SIGHT := 9
 ##                   "forbidden" lists the classes that cannot use it,
 ##                   "level" is the character level needed to equip it,
 ##                   "magic_resist" removes that many percent of magic damage
-##   weapons         "stab": a chance, by class, of a much harder blow;
+##   weapons         "knuckles": the wearer fights unarmed (Brawling skill);
+##                   "stab": a chance, by class, of a much harder blow;
 ##                   "bane": a family of creature it hits a quarter harder
 ##   weapons         "look" picks the sprite drawn in the hand (default: sword)
 const ITEMS := {
@@ -153,7 +154,15 @@ const ITEMS := {
 	"blessed_mace": {"look": "axe", "name": "Blessed mace", "slot": "weapon", "min_hit": 3, "max_hit": 6, "bane": "undead",
 		"level": 3, "price": 190, "forbidden": ["mage", "rogue", "hunter"]},
 	"twin_blades": {"look": "dagger", "name": "Twin blades", "slot": "weapon", "min_hit": 4, "max_hit": 6, "melee": 6, "stab": true,
-		"level": 5, "price": 230, "forbidden": ["mage", "cleric", "paladin", "hunter"]},
+		"level": 5, "price": 230, "forbidden": ["mage", "cleric", "paladin", "hunter", "gladiator", "warrior"]},
+	"leather_wraps": {"look": "knuckles", "knuckles": true, "name": "Leather wraps", "slot": "weapon", "min_hit": 1, "max_hit": 2,
+		"price": 25},
+	"iron_knuckles": {"look": "knuckles", "knuckles": true, "name": "Iron knuckles", "slot": "weapon", "min_hit": 3, "max_hit": 5,
+		"level": 4, "price": 120},
+	"spiked_knuckles": {"look": "knuckles", "knuckles": true, "name": "Spiked knuckles", "slot": "weapon", "min_hit": 3, "max_hit": 5,
+		"melee": 4, "level": 8, "price": 280},
+	"steel_cestus": {"look": "knuckles", "knuckles": true, "name": "Steel cestus", "slot": "weapon", "min_hit": 4, "max_hit": 7,
+		"melee": 6, "level": 12, "price": 480},
 	"hide": {"name": "Hide", "price": 6},
 	"silk": {"name": "Spider silk", "price": 10},
 }
@@ -173,6 +182,9 @@ const RECIPES := {
 	"war_axe": {"needs": {"iron_ore": 7, "wood": 2}, "skill": 8},
 	"tower_shield": {"needs": {"iron_ore": 6, "wood": 4}, "skill": 10},
 	"plate_armor": {"needs": {"iron_ore": 14, "hide": 2}, "skill": 15},
+	"iron_knuckles": {"needs": {"iron_ore": 3}, "skill": 3},
+	"spiked_knuckles": {"needs": {"iron_ore": 4, "hide": 1}, "skill": 6},
+	"steel_cestus": {"needs": {"iron_ore": 8, "hide": 2}, "skill": 12},
 }
 
 ## kind "kill": slay `count` creatures of template `target`.
@@ -210,7 +222,7 @@ const QUESTS := {
 
 ## What the merchant sells.
 const SHOP: Array[String] = [
-	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "dagger", "short_bow",
+	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "dagger", "iron_knuckles", "short_bow",
 	"iron_sword", "blessed_mace", "twin_blades", "oak_staff", "mage_robe", "warded_circlet",
 	"wooden_shield", "leather_cap", "leather_armor", "chain_mail",
 ]
@@ -239,14 +251,51 @@ const FEATS := {"fast": "killed in twelve seconds", "clean": "killed without bei
 const STAB_MULTIPLIER := 1.6
 const BANE_MULTIPLIER := 1.25
 
+## Status effects. Each blocks some actions while it lasts.
+const EFFECTS := {
+	"paralysed": {"name": "Paralysed", "blocks": ["move", "attack", "cast", "shoot", "gather"]},
+	"steadied": {"name": "Steadied", "blocks": []},
+}
+## Fighting unarmed (no weapon, or knuckles) for a class with no "unarmed" mod.
+const UNARMED_MOD_DEFAULT := 0.6
+## Paralysing blows: 5%, plus a fifth of a point per point of Brawling (the
+## main driver: +20% at 100), plus a fifth of a point per level above the
+## first (a slight push: +3.8% at level 20), never above PARALYSE_CAP.
+## Paralysis lasts three seconds.
+const PARALYSE_BASE := 0.05
+const PARALYSE_PER_SKILL := 0.002
+const PARALYSE_PER_LEVEL := 0.002
+const PARALYSE_CAP := 0.35
+
+## Shield block: a blow that would land is stopped. 5%, plus a fifth of a
+## point per point of Shields skill, plus a fifth of a point per level above
+## the first, times the class's shield aptitude ("mods.shield"), never above
+## BLOCK_CAP.
+const BLOCK_BASE := 0.05
+const BLOCK_PER_SKILL := 0.002
+const BLOCK_PER_LEVEL := 0.002
+const BLOCK_CAP := 0.4
+## Characters gain this much attack and evasion power per level above the first.
+const LEVEL_POWER := 1.0
+## Each level the attacker is above the defender adds this to its chance to
+## land a blow (and each level below takes it away), up to LEVEL_GAP_CAP.
+const LEVEL_GAP_PER_LEVEL := 0.01
+const LEVEL_GAP_CAP := 0.1
+const PARALYSE_TICKS := 60
+## Bosses shake off harmful effects in this share of the time.
+const BOSS_EFFECT_SHARE := 0.5
+## After a paralysis ends the creature cannot be paralysed again for this long,
+## so a lucky run of blows cannot hold it for ever.
+const STEADIED_TICKS := 40
+
 const ATTRIBUTES: Array[String] = ["strength", "agility", "intelligence", "constitution", "charisma"]
 const BASE_ATTRIBUTE := 18
 ## Skill points a new character may spread over the fighting skills.
 const CREATION_POINTS := 10
-const CREATION_SKILLS: Array[String] = ["melee", "evasion", "defense", "archery", "magic"]
+const CREATION_SKILLS: Array[String] = ["melee", "evasion", "defense", "archery", "magic", "brawling"]
 const SKILL_LABELS := {
 	"melee": "Weapons", "evasion": "Tactics", "defense": "Shields", "magic": "Magic",
-	"archery": "Archery", "resistance": "Resistance",
+	"archery": "Archery", "resistance": "Resistance", "brawling": "Brawling",
 	"woodcutting": "Woodcutting", "mining": "Mining", "fishing": "Fishing", "smithing": "Smithing",
 }
 
@@ -278,7 +327,12 @@ const RACES := {
 }
 
 ## "mods" multiply the character's attack power, melee damage, evasion power
-## and shield use; "ranged" further scales both attack and damage with a bow. A class with no "mana" never has any, whatever its race.
+## and shield use; "ranged" further scales both attack and damage with a bow.
+## A class with no "mana" never has any, whatever its race.
+## Fighting unarmed: "mods.unarmed" scales attack power and damage (default
+## UNARMED_MOD_DEFAULT); "brawling" is the starting Brawling skill; "paralyse"
+## lets unarmed hits paralyse; "fist" is [min, max, min per level, max per
+## level] for the bare-fist roll (default FIST_MIN..FIST_MAX).
 const CLASSES := {
 	"wanderer": {
 		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85}, "defense": 15, "archery": 12,
@@ -292,11 +346,11 @@ const CLASSES := {
 	"warrior": {
 		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8}, "defense": 30, "archery": 10,
 		"name": "Warrior", "about": "Tough and hard-hitting. No magic at all.",
-		"hp": 130, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
-		"melee": 42, "evasion": 20, "magic": 5, "move_delay": 4,
-		"hp_gain": 14, "mana_gain": 0, "spells": [],
+		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
+		"melee": 42, "evasion": 26, "magic": 5, "move_delay": 4,
+		"hp_gain": 16, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 5},
-		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap"}, "color": "b5402f",
+		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
 	},
 	"mage": {
 		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5}, "defense": 0, "archery": 0,
@@ -344,12 +398,13 @@ const CLASSES := {
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
 	},
 	"gladiator": {
-		"mods": {"attack": 1.05, "damage": 1.0, "evasion": 1.1, "shield": 0.4, "ranged": 0.7, "stab": 0.2}, "defense": 5, "archery": 5,
-		"name": "Gladiator", "about": "Light, fast and relentless. Swings quicker than anyone and strikes deep with short blades.",
-		"hp": 110, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
-		"melee": 40, "evasion": 32, "magic": 0, "move_delay": 4,
-		"hp_gain": 11, "mana_gain": 0, "spells": [],
+		"mods": {"attack": 0.9, "damage": 0.9, "evasion": 0.95, "shield": 0.4, "ranged": 0.7, "unarmed": 1.0},
+		"defense": 5, "archery": 5, "brawling": 40, "paralyse": true, "fist": [1, 2, 0.1, 0.2],
+		"name": "Gladiator", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
+		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
+		"melee": 15, "evasion": 24, "magic": 0, "move_delay": 4,
+		"hp_gain": 10, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 4},
-		"equipment": {"weapon": "dagger", "armor": "leather_armor"}, "color": "b87a3a",
+		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",
 	},
 }

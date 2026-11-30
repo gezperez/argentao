@@ -17,12 +17,12 @@ const FIGHTS := 120
 const TIERS := [
 	{"level": 1, "skill": 0, "gear": {}, "potions": 3},
 	{"level": 6, "skill": 22, "potions": 5, "gear": {
-		"weapon": ["long_bow", "iron_sword", "oak_staff", "dagger"],
+		"weapon": ["long_bow", "iron_sword", "oak_staff", "dagger", "iron_knuckles"],
 		"armor": ["chain_mail", "mage_robe", "leather_armor"],
 		"helmet": ["iron_helm", "leather_cap"], "shield": ["wooden_shield"],
 	}},
 	{"level": 12, "skill": 50, "potions": 8, "gear": {
-		"weapon": ["long_bow", "steel_sword", "war_axe", "iron_sword", "oak_staff", "dagger"],
+		"weapon": ["long_bow", "steel_sword", "war_axe", "iron_sword", "oak_staff", "dagger", "steel_cestus", "spiked_knuckles"],
 		"armor": ["plate_armor", "chain_mail", "mage_robe", "leather_armor"],
 		"helmet": ["iron_helm", "warded_circlet", "leather_cap"], "shield": ["tower_shield", "wooden_shield"],
 	}},
@@ -42,6 +42,8 @@ func _init() -> void:
 			header += "%-12s" % foe.substr(0, 11)
 		print(header)
 		for class_id in Data.CLASSES:
+			if OS.get_environment("BALANCE_CLASSES") != "" and not OS.get_environment("BALANCE_CLASSES").split(",").has(class_id):
+				continue
 			var row := "%-9s" % class_id
 			for foe in foes:
 				var r: Vector2 = duel_many(class_id, foe, TIERS[tier])
@@ -66,7 +68,7 @@ func build(w, class_id: String, tier: Dictionary):
 	Combat.grant_xp(p, 0)
 	while p.level < int(tier["level"]):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
-	for key in ["melee", "evasion", "defense", "archery", "magic", "resistance"]:
+	for key in ["melee", "evasion", "defense", "archery", "magic", "resistance", "brawling"]:
 		if int(p.skills[key]) > 0 or key == "resistance":
 			p.skills[key] = mini(100, int(p.skills[key]) + int(tier["skill"]))
 	for slot in tier["gear"]:
@@ -80,7 +82,10 @@ func build(w, class_id: String, tier: Dictionary):
 			if slot == "weapon":
 				var wants_bow: bool = class_id == "hunter"
 				var wants_staff: bool = class_id == "mage"
+				var wants_fists: bool = Data.CLASSES[class_id].get("paralyse", false)
 				if item.get("ranged", false) != wants_bow or item.has("spell_bonus") != wants_staff:
+					continue
+				if item.get("knuckles", false) != wants_fists:
 					continue
 			p.equipment[slot] = item_id
 			break

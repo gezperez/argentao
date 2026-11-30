@@ -30,6 +30,8 @@ var clicks := 0
 ## warrior campaign turns this off and has to survive on its own.
 var top_up := true
 var first_share := 0.0
+var stun_shot := false
+var player_sound = null
 
 
 func _initialize() -> void:
@@ -39,6 +41,13 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
+	# Run with sound off, as a new player would, and put the player's own
+	# setting back at the end.
+	var settings := ConfigFile.new()
+	if settings.load("user://settings.cfg") == OK:
+		player_sound = settings.get_value("audio", "sound_on", null)
+	settings.set_value("audio", "sound_on", false)
+	settings.save("user://settings.cfg")
 	Engine.time_scale = 3.0
 	_start_game()
 	_run()
@@ -56,6 +65,7 @@ func _run() -> void:
 	await frames(10)
 	await part_creation()
 	await part_panels()
+	await part_sound()
 	await part_slots_and_map()
 	await part_town()
 	await part_save_and_reload()
@@ -161,6 +171,21 @@ func part_panels() -> void:
 	await tap(KEY_1)
 	check("1 drinks a red potion", p.hp > hp - 40 and int(p.inventory.get("red_potion", 0)) == 2, "hp %d" % p.hp)
 	p.hp = p.max_hp
+
+
+func part_sound() -> void:
+	section("Sound switch")
+	check("sound starts off", not main.sound_on and AudioServer.is_bus_mute(0))
+	check("the button says so", main._sound_button != null and main._sound_button.text.begins_with("Sound off"), main._sound_button.text)
+	check("clicked the Sound button", await click_button(main._side, "Sound off"))
+	check("it turns sound on", main.sound_on and not AudioServer.is_bus_mute(0) and main._sound_button.text.begins_with("Sound on"))
+	var saved := ConfigFile.new()
+	saved.load(main.SETTINGS_PATH)
+	check("and the choice is remembered", bool(saved.get_value("audio", "sound_on", false)))
+	await tap(KEY_M)
+	check("M turns it off again", not main.sound_on and AudioServer.is_bus_mute(0) and main._sound_button.text.begins_with("Sound off"))
+	saved.load(main.SETTINGS_PATH)
+	check("and that is remembered too", not bool(saved.get_value("audio", "sound_on", true)))
 
 
 func part_slots_and_map() -> void:
@@ -761,7 +786,7 @@ func part_warrior_campaign() -> void:
 			await tap(KEY_ENTER)
 		await tap(KEY_ESCAPE)
 		check("equipped the reward shield from the keyboard menu", p.equipment.get("shield", "") == "wooden_shield")
-		check("a shield gives a block chance and more evasion", Combat.block_chance(p) > 0.0)
+		check("a shield gives a block chance", Combat.block_chance(p) > 0.0)
 	# Targeting keys, for the classes that use them.
 	var near = nearest_hostile(["wolf", "boar"])
 	if near != null:
@@ -792,15 +817,33 @@ func part_gladiator() -> void:
 	var w = main.world
 	var p = w.player
 	check("the character is a gladiator called Varro", p.class_id == "gladiator" and p.display_name == "Varro")
-	check("it starts with a dagger and leather armor", p.equipment.get("weapon", "") == "dagger" and p.equipment.get("armor", "") == "leather_armor")
+	check("it starts in leather wraps and leather armor", p.equipment.get("weapon", "") == "leather_wraps" and p.equipment.get("armor", "") == "leather_armor")
+	check("so it fights unarmed", Combat.is_unarmed(p) and Combat.paralyse_chance(p) > 0.0)
+	check("the wraps are drawn on its hands", main._art.texture("weapon_knuckles_n_d_0") != null)
 	check("and swings faster than the usual sixteen ticks", p.attack_delay < 16, str(p.attack_delay))
 	check("the bestiary starts empty", p.bestiary.is_empty())
 	await shot("gladiator")
 	check("walked to the warden", await walk_next_to(npc("warden")))
 	await tap(KEY_E)
 	check("took the wolf quest", p.quests.has("wolves"))
+	var brawling_before: int = int(p.skills["brawling"])
 	var r: Dictionary = await hunt("wolves", "wolf", 3)
-	check("three wolves fell to the gladiator", r["kills"] == 3, str(r["kills"]))
+	check("three wolves fell to its fists", r["kills"] == 3, str(r["kills"]))
+	# Paralysis and skill gains are chances per hit, so keep fighting wolves
+	# until both have been seen (each is near certain within ten more).
+	var paralyses: int = r["paralysed"]
+	var told: int = r["told"]
+	var extra := 0
+	while (paralyses == 0 or int(p.skills["brawling"]) == brawling_before) and extra < 10:
+		var kills: int = int(p.bestiary.get("wolf", {}).get("kills", 0))
+		var more: Dictionary = await hunt("", "wolf", kills + 1, func(): return int(p.bestiary.get("wolf", {}).get("kills", 0)))
+		paralyses += more["paralysed"]
+		told += more["told"]
+		extra += 1
+	note("%d paralyses seen, Brawling %d -> %d, %d extra wolves needed" % [paralyses, brawling_before, int(p.skills["brawling"]), extra])
+	check("its blows paralysed a creature in the real game", paralyses > 0)
+	check("and the console said so each time", told == paralyses, "%d of %d reported" % [told, paralyses])
+	check("fighting trained Brawling", int(p.skills["brawling"]) > brawling_before, "%d -> %d" % [brawling_before, int(p.skills["brawling"])])
 	check("the bestiary recorded them", p.bestiary.has("wolf") and int(p.bestiary["wolf"]["kills"]) >= 3, str(p.bestiary.get("wolf", {})))
 	check("and at least one feat was earned", p.bestiary.has("wolf") and (p.bestiary["wolf"]["fast"] or p.bestiary["wolf"]["clean"] or p.bestiary["wolf"]["spree"]))
 	await tap(KEY_B)
@@ -811,7 +854,8 @@ func part_gladiator() -> void:
 	await shot("bestiary")
 	await tap(KEY_K)
 	await frames(4)
-	check("K swaps it for the character sheet", main._book.visible and main._book_mode == "sheet" and main._book_label.text.contains("Chance to stab"))
+	check("K swaps it for the character sheet", main._book.visible and main._book_mode == "sheet")
+	check("the sheet shows Brawling and the chance to paralyse", main._book_label.text.contains("Brawling") and main._book_label.text.contains("Chance to paralyse"))
 	await shot("sheet")
 	await tap(KEY_K)
 	await frames(2)
@@ -840,15 +884,35 @@ func adjacent_hostile():
 ## Fights with the keyboard until a kill quest reaches its goal: walks toward
 ## the nearest quest creature, swings at whatever stands next to it, drinks a
 ## potion below 45% health, and picks up loot. No health is handed out here.
-func hunt(quest_id: String, template: String, goal: int) -> Dictionary:
+## `counter`, when given, replaces the quest's progress as the number to
+## reach: for fighting past the end of a quest. Paralyses seen on nearby
+## creatures are counted, and whether the console reported each one.
+func hunt(quest_id: String, template: String, goal: int, counter: Callable = Callable()) -> Dictionary:
 	var w = main.world
 	var p = w.player
 	top_up = false
-	var stats := {"kills": 0, "deaths": 0, "potions": 0, "blows": 0, "lowest": 100, "looted": 0}
+	var stats := {"kills": 0, "deaths": 0, "potions": 0, "blows": 0, "lowest": 100, "looted": 0, "paralysed": 0, "told": 0}
+	var count: Callable = counter if counter.is_valid() else func(): return int(p.quests[quest_id]["progress"])
+	var stunned := {}
 	var last_hp: int = p.hp
 	var budget := 20000
-	while int(p.quests[quest_id]["progress"]) < goal and budget > 0:
+	while int(count.call()) < goal and budget > 0:
 		budget -= 1
+		for id in w.entities:
+			var near = w.entities[id]
+			var now: bool = near.alive and near.effects.has("paralysed") and w.distance(near.pos, p.pos) <= 2
+			if now and not stunned.get(id, false):
+				stats["paralysed"] += 1
+				await frames(2)
+				if main._console.text.contains("The %s is paralysed." % near.display_name):
+					stats["told"] += 1
+				else:
+					note("paralysed %s at %s, %d tiles away, effects %s; last log lines: %s; console filters %s" % [
+						near.display_name, near.pos, w.distance(near.pos, p.pos), near.effects, str(main._log.slice(-4)), main._filters])
+				if not stun_shot:
+					stun_shot = true
+					await shot("paralysed")
+			stunned[id] = now
 		if not p.alive:
 			stats["deaths"] += 1
 			await wait_until(func(): return p.alive)
@@ -891,9 +955,10 @@ func hunt(quest_id: String, template: String, goal: int) -> Dictionary:
 			continue
 		await step_toward(prey.pos)
 	top_up = true
-	stats["kills"] = int(p.quests[quest_id]["progress"])
-	note("%s: %d of %d killed, %d blows taken, lowest health %d%%, %d potions drunk, %d deaths, %d piles looted, level %d" % [
-		quest_id, stats["kills"], goal, stats["blows"], stats["lowest"], stats["potions"], stats["deaths"], stats["looted"], p.level])
+	stats["kills"] = int(count.call())
+	note("%s: %d of %d killed, %d blows taken, lowest health %d%%, %d potions drunk, %d deaths, %d piles looted, %d paralyses, level %d" % [
+		quest_id if quest_id != "" else template, stats["kills"], goal, stats["blows"], stats["lowest"], stats["potions"],
+		stats["deaths"], stats["looted"], stats["paralysed"], p.level])
 	return stats
 
 
@@ -926,7 +991,18 @@ func menu_to(prefix: String) -> bool:
 	return false
 
 
+func restore_sound_setting() -> void:
+	var settings := ConfigFile.new()
+	settings.load("user://settings.cfg")
+	if player_sound == null:
+		settings.erase_section_key("audio", "sound_on")
+	else:
+		settings.set_value("audio", "sound_on", player_sound)
+	settings.save("user://settings.cfg")
+
+
 func part_quit() -> void:
+	restore_sound_setting()
 	section("Closing the window")
 	await shot("final")
 	print("\n%d checks passed, %d failed. Screenshots: %s" % [passed, failed, out_dir])

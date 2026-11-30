@@ -56,14 +56,15 @@ These are decisions already made. Do not reopen them.
 godot --path ~/Apps/argentao                                              # play
 godot --headless --path . --script res://tests/run_tests.gd               # rule tests
 godot --path . --script res://tools/playtest.gd                           # play-test robot (needs a window, ~3 min)
-godot --headless --path . --script res://tools/balance.gd                 # class vs creature simulator
+godot --headless --path . --script res://tools/balance.gd                 # class vs creature duels (BALANCE_CLASSES=warrior,gladiator to narrow)
+godot --headless --path . --script res://tools/compare_classes.gd         # melee balance targets (section 5.10); exit 0 = all met
 godot --headless --path . --script res://tools/build_maps.gd              # regenerate maps/*.json
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 46 tests / 837 checks / 0 failures. Robot: 236
-checks passed in most runs before the latest additions; see 6.1 for one
-intermittent failure and re-run it after any change.
+Current results: rule tests 50 tests / 923 checks / 0 failures. Robot: 253 of
+254 checks on its last full run; the one failure is 6.8 (intermittent, not
+reproduced in three focused runs). `compare_classes.gd`: all targets met.
 
 ### 3.2 Layout
 
@@ -107,13 +108,10 @@ intermittent failure and re-run it after any change.
 
 ### 3.4 Uncommitted work
 
-The working tree is far ahead of `f57995b`. Uncommitted and in use:
-creature levels and families, bestiary, item level tiers, stab and bane and
-percentage magic resist, the Gladiator class (dagger version, see 7.1), the
-dark brass theme, the full interface rebuild, quick slots, console filters,
-map exploration and map screen, spell icons, the redraw fix, the experience
-rule change, and many new tests and robot checks. Ask the owner to push
-before starting large work, so there is a clean base.
+Last push: `4c99bfb`. Uncommitted on top of it: the Gladiator redesign
+(7.1), the status-effect system, Brawling and knuckles, the melee rebalance
+and `tools/compare_classes.gd` (5.10), and the sound switch (5.9). Ask the
+owner to push before starting large work, so there is a clean base.
 
 ## 4. How to work here
 
@@ -180,22 +178,47 @@ Class `mods` multiply attack power, damage, evasion, shield use and ranged.
 Health and mana come from class plus constitution and intelligence.
 
 ### 5.3 Combat (all in `sim/combat.gd`)
-- Hit chance = 50% + (attack power - evasion power) x 0.4%, clamped 10..90%.
+- Hit chance = 50% + (attack power - evasion power) x 0.4% + level gap,
+  clamped 10..90%. Level gap = (attacker level - defender level) x 1%,
+  capped at plus or minus 10% (`LEVEL_GAP_*`): being above a creature makes
+  your blows land more and its blows miss more; a higher-level boss lands
+  more on you. Owner's request. Experience is not affected (rule 2.6).
 - Attack power = weapon skill, plus agility x tier (tier 0 below skill 31,
-  then 1, 2, 3 at 31, 61, 91), times the class modifier, plus 2.5 per level
-  above 12.
+  then 1, 2, 3 at 31, 61, 91), times the class modifier, plus 1 per level
+  above the first (`LEVEL_POWER`). Evasion power gets the same level term.
 - Damage = (3 x weapon roll + weapon max / 5 x (strength - 15) + own roll)
   x class modifier.
 - Armor absorbs a random amount in its min..max range; one blow in six lands
   on the head (helmet), the rest on the body (armor + shield). Minimum 1.
-- Shield: adds half the Shields skill to evasion; a missed blow may be
-  "blocked", which trains the skill.
+- Shield block: a blow that would land is stopped. Chance = (5% + Shields x
+  0.2% + (level - 1) x 0.2%) x the class's `mods.shield`, capped at 40%
+  (`BLOCK_*`). Every blow taken with a shield up trains Shields. Shields no
+  longer add to evasion. Owner's request, same shape as paralysis. Before
+  this, a block only relabelled a blow that had already missed and stopped
+  no damage.
 - Stab (weapons with `"stab"`): chance by class (`mods.stab`, default 6%),
   x1.6 damage. Bane: +25% against a creature family.
 - Bows need ammunition; arrows and spells need line of sight.
 - Magic on the player: Resistance skill removes up to half, then warded gear
   removes its percentage.
 - Stamina: swings and gathering cost it.
+- Unarmed (no weapon, or a weapon with `"knuckles"`): attack power uses the
+  Brawling skill and `mods.unarmed` (default 0.6) in place of Weapons and
+  `mods.attack`/`mods.damage`. The roll is the fist range (`FIST_MIN..MAX`,
+  or the class's `"fist"`: [min, max, per-level min, per-level max]) plus
+  the knuckles' own range. Unarmed swings train Brawling.
+- Paralysis (class with `"paralyse": true`, unarmed only): each hit has
+  5% + Brawling x 0.2% + (level - 1) x 0.2%, capped at 35%, to paralyse
+  for 3 s. The owner asked for it to grow with both, the skill mainly and
+  the level slightly (Brawling 100 at level 20: 28.8%). Bosses: half as long.
+  After a paralysis the creature is "steadied" for 2 s and cannot be
+  paralysed again. Constants in `sim/data.gd` (`PARALYSE_*`,
+  `BOSS_EFFECT_SHARE`, `STEADIED_TICKS`).
+- Status effects (`Data.EFFECTS`): `entity.effects` maps name to ticks
+  left; each effect lists the actions it blocks (`move`, `attack`, `cast`,
+  `shoot`, `gather`). `World.apply_effect`, `has_effect`, `_blocked`,
+  ticked in `step`, cleared on death and respawn, saved. Events `effect`
+  and `effect_end`. Reuse this for any slow, poison or daze.
 
 ### 5.4 Progression
 Skills rise by use. `xp_for_level(level) = round(60 x level^1.5)`. Creatures
@@ -236,8 +259,42 @@ base64. Ten quick slots per character hold items or spells, saved.
   Cochin, Georgia).
 - Keys: WASD/arrows move, Space attack, F gather, G pick up, E talk/trade,
   Tab menu, T target, R shoot/cast, H Mend, I/O tabs, B bestiary,
-  K character, N map, M music, F5 save, F9 new character, Esc close menu.
+  K character, N map, M sound on/off (default off), F5 save, F9 new character, Esc close menu.
   In a menu a number key puts the highlighted item or spell on that slot.
+
+### 5.10 Melee balance targets (owner's direction)
+
+The owner's rule: **the Gladiator deals the most damage; the Warrior has
+more stats and is clearly the sturdier.** Measured by
+`tools/compare_classes.gd` at four stages (level 1, 6, 12, 20, with skills
+and gear of that tier), against wolf, bandit, skeleton, ghoul and boss:
+
+| Target | Range | Now (L1 / L6 / L12 / L20) |
+|---|---|---|
+| Gladiator damage per second / Warrior's | 1.20 to 1.45 | 1.43 / 1.25 / 1.23 / 1.39 |
+| Warrior health / Gladiator's | at least 1.2 | 1.33 / 1.42 / 1.47 / 1.51 |
+| How long the Warrior lasts / the Gladiator (health / damage taken per second) | at least 1.5 | 1.67 / 2.04 / 2.12 / 2.20 |
+
+The last row ignores paralysis, which protects the Gladiator in practice;
+`tools/balance.gd` duels include it. In those duels (after the block and
+level-gap rules) the Warrior beats the level 12 boss 99% of the time using
+about a full health bar; the Gladiator wins 97% using about one and a half. A first version of this table targeted damage taken per second
+alone (at least 1.3x); it was changed because at level 1 that ignored the
+Warrior's extra health.
+
+What was changed to get there: Gladiator `mods.unarmed` 1.15 to 1.0, fist
+growth slowed to `[1, 2, 0.1, 0.2]`, evasion `mods.evasion` 1.1 to 0.95 and
+Tactics 32 to 24, health 110 to 105 (+10 a level); Warrior health 130 to 140
+(+16 a level), Tactics 20 to 26, starts with leather armor and a wooden
+shield; iron knuckles 2-3 to 3-5.
+
+Rules for future tuning: change numbers only in `sim/data.gd`, run
+`compare_classes.gd` and `BALANCE_CLASSES=warrior,paladin,gladiator
+balance.gd`, and keep the table above current. **The Paladin is the weakest
+melee class at every stage** (less damage than the Warrior and no tougher),
+and the block rule made it weaker: it lost the evasion its shield gave. It
+now beats the level 12 boss 86% of the time (was 98%) and, at level 1, a
+level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 
 ## 6. Known problems
 
@@ -252,65 +309,44 @@ base64. Ten quick slots per character hold items or spells, saved.
    is the part furthest from the owner's taste.
 3. **Helmets and armor do not show on the character**; only weapon and
    shield are layered, and shields only front and back.
-4. **The Gladiator is the wrong design** (see 7.1).
-5. **Balance is a first guess.** Mid and late creatures were tuned once by
-   simulator; nothing was tuned after the bestiary's bonus experience.
+4. **Paladin balance** (see 5.10).
+5. **Balance is a first guess** outside the melee targets. Mid and late
+   creatures were tuned once by simulator; nothing was tuned after the
+   bestiary's bonus experience.
    Fighting skills also rise slowly early on: a Warrior can kill five wolves
    without gaining a point of Weapons (about 8% per swing at skill 46).
 6. **No README section for the newest keys in one place**; the README table
    is roughly current but check it when adding keys.
 7. **`assets/` is large in git** (about 1,900 files with imports).
+8. **Intermittent: a paralysis not found in the console.** Once in about
+   five full robot runs, `part_gladiator` saw a creature paralysed but not
+   the line "The X is paralysed." in the console. Not reproduced in three
+   focused runs (five paralyses, all reported). The robot now prints the
+   creature, its effects, the last log lines and the console filters when
+   this happens; read that note before changing anything.
 
 ## 7. Roadmap
 
 Build in this order unless the owner says otherwise. Each item lists what to
 build, where, and how to prove it works.
 
-### 7.1 Gladiator redesign: the unarmed fighter (owner's request, do first)
+### 7.1 Gladiator redesign: DONE (paralysis); combos open
 
-**What the owner wants:** a melee class that does not use weapons. It fights
-with knuckles and has a chance to paralyse creatures; that chance grows with
-a skill for unarmed combat.
+Built: status effects, Brawling, four knuckles (leather wraps, iron
+knuckles, spiked knuckles, steel cestus; the last three can be forged),
+unarmed combat, paralysis with the boss and steadied rules, sheet lines, a
+console line and a turning ring under paralysed creatures, a knuckles layer
+on the hands, rule tests (`test_gladiator`, `test_brawling`,
+`test_effects`, including measured paralysis rates) and a keyboard
+Gladiator in the robot that must see a paralysis in the real game. Twin
+blades are now a Rogue and Wanderer weapon. See 5.3 and 5.10.
 
-**Design (our own numbers):**
-
-- New skill `brawling` ("Brawling"), trained by landing or missing unarmed
-  blows. Add it to `SKILL_LABELS`, `CREATION_SKILLS`, the character sheet.
-- New item trait `"knuckles": true` on weapon-slot items. A character is
-  *unarmed* when the weapon slot is empty **or** holds knuckles. Add
-  `Combat.is_unarmed(e)`.
-- Unarmed blows use `brawling` instead of `melee` for attack power, and a
-  class modifier `mods.unarmed` (Gladiator 1.15; others 0.6). Unarmed damage
-  uses a fist roll that grows with level for the Gladiator
-  (`2 + level / 2 .. 5 + level`), plus the knuckles' min/max.
-- **Paralysis:** on an unarmed hit, chance = `5% + brawling / 5`
-  (so 5% at skill 0, 25% at 100), Gladiator only (others 0). The target is
-  paralysed for 3 seconds: cannot move, attack or cast. Bosses are immune or
-  halve the duration; decide and test.
-- **Two hands** (optional second step): Space is the right hand (damage),
-  a second key is the left (faster, weaker). Two short sequences give a
-  temporary bonus: left-left-right raises damage and speed per hit landed,
-  up to five charges, lost on a miss or three seconds without a hit;
-  right-right-left gives armor for a few seconds. Build paralysis first and
-  ship it; add combos after the owner has played it.
-- Gladiator loses `stab` and the dagger start; starts with basic knuckles.
-  It may still equip daggers (then it is not unarmed and loses the above).
-- Add three or four knuckle items across the level ladder, with icons.
-- Remove `twin_blades` or give it to the Rogue.
-
-**Needs first: a status-effect system.** There is none. Add to `entity.gd`
-`effects := {}` (name -> ticks left), tick them down in `World.step`, and
-check them in `try_move`, `try_attack`, `try_cast`, `try_shoot`,
-`try_gather` and `_ai`. Emit events when applied and when they end. Save
-them. Draw a marker over affected creatures in the overlay. Build it
-generally: 7.3 and spells will reuse it (slow, poison, daze).
-
-**Prove it:** rule tests for `is_unarmed`, brawling training, chance at skill
-0 / 50 / 100 measured over many rolls, paralysed creatures neither move nor
-attack for the duration and resume after, other classes never paralyse,
-boss rule, save round trip. Robot: a keyboard Gladiator campaign that kills
-wolves bare-handed and observes at least one paralysis event. Balance run
-for Gladiator against Warrior at all three tiers.
+Not built, waiting for the owner (section 8): the two-hand combos. Design,
+if wanted: Space is the right hand (damage), a second key the left
+(faster, weaker); left-left-right gives a charge per following hit (up to
+five, each +2% damage and a slightly faster swing, lost on a miss or after
+three seconds without a hit); right-right-left gives extra armor for a few
+seconds. Build it on the status-effect system.
 
 ### 7.2 Close the known problems
 6.1 first (measure, then fix), then update `tools/balance.gd` gear lists and
@@ -402,9 +438,64 @@ to go through the seam; the robot reaches into `main.world` and will need
 the in-process implementation kept for tests; saves need a version number
 and migration once a world lives for months.
 
+### 7.9 The full skill set (owner's list, plan only)
+
+The owner supplied the skill list they want the game to grow toward: 30
+skills. This maps it onto ours. Skill *ideas* are genre staples; names,
+formulas and numbers here are ours. Each new skill follows the house shape
+already used by paralysis and block: **a base, plus the skill (main
+driver), plus a little per level, capped**, trained by use through
+`Combat.try_raise`, saved in `entity.skills`, listed in
+`Data.SKILL_LABELS`, shown on the character sheet (K), with rule tests and
+a robot check that the effect happens in the real game.
+
+**Already built (11):** Tactics (`evasion`), Weapons (`melee`), Brawling
+(`brawling`, martial arts), Shields (`defense`), Archery (`archery`,
+projectile weapons), Magic (`magic`), Resistance (`resistance`, magic
+resistance), Fishing, Mining, Woodcutting, Smithing.
+
+**Resistance, as it stands** (the owner asked for this; it exists): spells
+cast at the character (creatures with `"casts"` in `Data.NPCS`, today the
+Hedge Mage's Hex and the Wraith's Chill) lose `Resistance / 2` percent
+(half at 100), then warded gear removes its `magic_resist` percent (cap
+75%). Armor does nothing against magic; physical shots (the Bandit
+Archer's) ignore Resistance and are stopped by armor. Every spell that hits
+trains it. Open choice for the owner (section 8): give it the house level
+term like block and paralysis.
+
+**To add, in order of value for a single-player game:**
+
+| # | Skill | What it does here | Needs first |
+|---|---|---|---|
+| 1 | Meditation | A key to sit and meditate: mana returns much faster while still; interrupted by moving or being hit. | Nothing |
+| 2 | Survival | Faster health and stamina recovery out of combat; better results from food. Later: campfires. | Nothing (food: 7.3 cook) |
+| 3 | Stabbing | Turns stab from a class number into a skill: chance = base + skill + level, class aptitude scales it. | Nothing |
+| 4 | Thrown weapons | Throwing knives and axes: consumable, ranged, uses the shot code with its own skill. | Items, art |
+| 5 | Hiding | Stand still to hide: creatures lose track; the first blow from hiding hits harder. Rogue and Hunter aptitude. | A "hidden" status effect |
+| 6 | Herbalism (botany) | Gather herbs and roots from trees and plants for alchemy and cooking. | Herb resource (7.3) |
+| 7 | Alchemy, Carpentry, Tailoring | Crafting trades at their artisans (7.3); each recipe list gated by its skill. | 7.3 |
+| 8 | Luck | Small bonus to drop chances and rare finds. Passive, trained by killing and gathering. | Nothing |
+| 9 | Taming | Tame a beast as a companion that follows and fights. | Companion AI |
+| 10 | Riding | Mounts: faster travel. | Taming or stables, mount art |
+| 11 | Enchanting, Disenchanting | Add a property to gear from materials; break gear down into materials. | Item instances with properties |
+| 12 | Music | Instruments that calm or slow creatures, or buff the player. | A class that wants it |
+| 13 | Spell power (magic attack) | Only if Magic is split into casting and power; otherwise merge into Magic. | A decision |
+| 14 | Navigation | Boats on water maps. | Sea maps, boats |
+
+**Skip in single player unless the owner says otherwise:** Leadership
+(parties of players) and Stealing (other players; against townsfolk it
+would need a crime system).
+
+**Decisions this needs (section 8):** whether skills are capped by
+character level, so a level 5 character cannot have 100 in anything;
+how creation points are spread once there are 25+ skills (the creation
+screen shows six today); and whether gathering skills should share the same
+cap.
+
 ## 8. Questions only the owner can answer
 
-1. Gladiator: should bosses be immune to paralysis, or just resist it?
+1. Gladiator: bosses currently *resist* paralysis (half as long). Keep that,
+   or make them immune? (One constant: `BOSS_EFFECT_SHARE`.)
 2. Gladiator: build the two-hand combos, or keep it to paralysis?
 3. Server mode: what should change in the world while you are away?
    (respawns only, or also prices, weather, events, creatures growing
@@ -414,6 +505,10 @@ and migration once a world lives for months.
    up to eight potions and sometimes dying once. Harder, easier, or right?
 6. Should hunger and thirst exist? The interface left room; the rules have
    none.
+7. Resistance: should it also grow slightly with level, like block and
+   paralysis do now?
+8. Skills (7.9): cap each skill by character level? Which of the new skills
+   first? Keep Leadership and Stealing out?
 
 ## 9. How to add things (recipes for common changes)
 

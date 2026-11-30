@@ -19,7 +19,7 @@ const WALK_CYCLE: Array[int] = [1, 0, 2, 0]
 ## How many texture variants each tile has (water uses them as animation frames).
 const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2}
 const EVENT_SOUNDS := {
-	"miss": "miss", "block": "gather", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
+	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel",
 }
 const SAVE_PATH := "user://save.json"
@@ -45,6 +45,7 @@ const BAR_HEALTH := Color("b3262b")
 const BAR_MANA := Color("2f5fc4")
 const BAR_STAMINA := Color("c9a24a")
 const BAR_XP := Color("7d5fd0")
+const PARALYSED_COLOUR := Color("8fe3ff")
 const MAP_DIR := "res://maps/"
 ## The first map is where a new character starts and where the dead wake up.
 const MAPS: Array[String] = ["overworld", "crypt"]
@@ -101,6 +102,11 @@ var _layer: CanvasLayer
 var _overlay: Control
 var _players: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
+## All sound, music and effects alike. Off unless the player turns it on; the
+## choice is kept in SETTINGS_PATH between sessions.
+var sound_on := false
+var _sound_button: Button
+const SETTINGS_PATH := "user://settings.cfg"
 var _portrait: TextureRect
 var _next_player := 0
 var _creation: PanelContainer
@@ -160,6 +166,10 @@ func _ready() -> void:
 		tune.loop_end = int(tune.get_length() * tune.mix_rate)
 		_music.stream = tune
 		_music.play()
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH) == OK:
+		sound_on = bool(settings.get_value("audio", "sound_on", false))
+	_apply_sound()
 
 	_layer = CanvasLayer.new()
 	add_child(_layer)
@@ -239,7 +249,9 @@ func _show_creation() -> void:
 
 	_draft_left = _heading("", 16)
 	box.add_child(_draft_left)
-	var points_row := HBoxContainer.new()
+	# Three skills to a row, so the creation screen stays inside the window.
+	var points_row := GridContainer.new()
+	points_row.columns = 9
 	_draft_points = {}
 	for skill in Data.CREATION_SKILLS:
 		var minus := _small_button("-", _spend.bind(skill, -1))
@@ -586,13 +598,16 @@ func _build_interface() -> void:
 	menu.position = Vector2(4, 520)
 	menu.add_theme_constant_override("h_separation", 4)
 	menu.add_theme_constant_override("v_separation", 4)
-	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Save  F5", KEY_F5], ["Music  M", KEY_M], ["New  F9", KEY_F9]]:
+	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Save  F5", KEY_F5], ["Sound  M", KEY_M], ["New  F9", KEY_F9]]:
 		var item := Button.new()
 		item.text = entry[0]
 		item.focus_mode = Control.FOCUS_NONE
 		item.custom_minimum_size = Vector2(144, 26)
 		item.pressed.connect(_press_key.bind(entry[1]))
 		menu.add_child(item)
+		if entry[1] == KEY_M:
+			_sound_button = item
+	_apply_sound()
 	side_root.add_child(menu)
 
 	_chrome = Overlay.new()
@@ -825,8 +840,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("There is nothing here to pick up.")
 			KEY_F5: _save_game()
 			KEY_M:
-				_music.stream_paused = not _music.stream_paused
-				_say("Music off." if _music.stream_paused else "Music on.")
+				set_sound(not sound_on)
+				_say("Sound on." if sound_on else "Sound off.")
 			KEY_F9:
 				if FileAccess.file_exists(save_path):
 					DirAccess.remove_absolute(save_path)
@@ -949,6 +964,23 @@ func _fire_at_target() -> void:
 
 # --- events, HUD, persistence ----------------------------------------------
 
+## Turns all sound on or off and remembers the choice.
+func set_sound(on: bool) -> void:
+	sound_on = on
+	_apply_sound()
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("audio", "sound_on", on)
+	settings.save(SETTINGS_PATH)
+
+
+## Mutes the master bus when sound is off, and labels the button to match.
+func _apply_sound() -> void:
+	AudioServer.set_bus_mute(0, not sound_on)
+	if _sound_button != null:
+		_sound_button.text = "Sound %s  M" % ("on" if sound_on else "off")
+
+
 func _play(sound_name: String) -> void:
 	var stream = _art.sound(sound_name)
 	if stream == null:
@@ -983,6 +1015,11 @@ func _drain_events() -> void:
 				_float(at, "blocked", Color("9fc4ff"))
 			"stab":
 				_float(at + Vector2(0, -14), "STAB!", Color("ff9a3d"))
+			"effect":
+				if ev["effect"] == "paralysed":
+					_float(at + Vector2(0, -24), "PARALYSED", PARALYSED_COLOUR)
+					var line: String = "You are paralysed." if ev["on_player"] else "The %s is paralysed." % ev["target"]
+					_say(line, PARALYSED_COLOUR, "combat")
 			"heal":
 				_float(at, "+%d" % int(ev["amount"]), Color("6be07a"))
 			"level":
@@ -1034,6 +1071,8 @@ func _update_hud() -> void:
 		if p.quests[qid]["state"] == "active":
 			var q: Dictionary = Data.QUESTS[qid]
 			lines.append("Quest: %s %d/%d" % [q["name"], world.quest_progress(p, qid), int(q["count"])])
+	if p.effects.has("paralysed"):
+		lines.append("You are paralysed.")
 	if not p.alive:
 		lines.append("You are dead...")
 	elif world.ground.has(p.pos):
@@ -1064,15 +1103,19 @@ func _refresh_book() -> void:
 		for key in Data.ATTRIBUTES:
 			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
 		sheet.append("")
-		for key in ["melee", "evasion", "defense", "archery", "magic", "resistance", "woodcutting", "mining", "fishing", "smithing"]:
+		for key in ["melee", "brawling", "evasion", "defense", "archery", "magic", "resistance", "woodcutting", "mining", "fishing", "smithing"]:
 			sheet.append("%s  %d" % [Data.SKILL_LABELS[key], int(p.skills.get(key, 0))])
 		sheet.append("")
 		sheet.append("Damage per blow  %d to %d" % [Combat.attack_min(p), Combat.attack_max(p)])
 		sheet.append("Armor on the body  %d to %d" % [Combat.body_defense(p).x, Combat.body_defense(p).y])
 		sheet.append("Armor on the head  %d to %d" % [Combat.head_defense(p).x, Combat.head_defense(p).y])
 		sheet.append("Attack power  %d      Evasion power  %d" % [int(Combat.attack_power(p)), int(Combat.evasion_power(p))])
+		if Combat.is_unarmed(p):
+			sheet.append("Fighting unarmed: Brawling sets your attack")
 		if Combat.stab_chance(p) > 0.0:
 			sheet.append("Chance to stab  %d%%" % int(round(Combat.stab_chance(p) * 100.0)))
+		if Combat.paralyse_chance(p) > 0.0:
+			sheet.append("Chance to paralyse  %d%%" % int(round(Combat.paralyse_chance(p) * 100.0)))
 		if Combat.bonus(p, "magic_resist") > 0:
 			sheet.append("Magic warded off by gear  %d%%" % Combat.bonus(p, "magic_resist"))
 		_book_label.text = "\n".join(sheet)
@@ -1569,6 +1612,13 @@ func _paint_overlay(ci: Control) -> void:
 		if e.hp < e.max_hp:
 			ci.draw_rect(Rect2(top + Vector2(-23, -2), Vector2(46, 6)), Color.BLACK)
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))
+		if e.effects.has("paralysed"):
+			# A broken ring turning slowly at the creature's feet.
+			var feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
+			for k in range(6):
+				var from_angle: float = k * TAU / 6.0 + world.tick * 0.06
+				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, Color.BLACK, 5.0)
+				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, PARALYSED_COLOUR, 2.5)
 	for f in _floaters:
 		var at: Vector2 = _to_screen(f["pos"])
 		if not screen.has_point(at):

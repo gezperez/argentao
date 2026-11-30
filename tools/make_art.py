@@ -326,6 +326,16 @@ def weapon(c, kind, d, bob):
         c.line(x + 5, y - 4, x - 2, y + 12, WOOD, 3)
         c.line(x - 2, y - 20, x - 2, y + 12, (232, 228, 214), 1)
         return
+    if kind == "knuckles":
+        band = (158, 160, 172)
+        if d == "r":
+            c.ell(35, 65 + bob, 4.5, 3.5, band, 0.5)
+            c.rect(32, 62 + bob, 7, 2, tone(band, 0.3))
+        else:
+            for x in (16, 48):
+                c.ell(x, 64 + bob, 5, 3.5, band, 0.5)
+                c.rect(x - 4, 61 + bob, 8, 2, tone(band, 0.3))
+        return
     if d == "r":
         hx, hy = 35, 64 + bob
         if kind == "staff":
@@ -554,7 +564,7 @@ LOOKS = {
                "hat": "cap", "hat_color": (72, 100, 44), "weapon": "bow", "cape": (72, 100, 44)},
     "gladiator": {"skin": (206, 158, 116), "hair": (40, 30, 26), "tunic": (140, 62, 44), "legs": (206, 158, 116),
                   "boots": (112, 76, 40), "belt": (196, 152, 62), "pauldrons": (196, 152, 62), "hat": "helm",
-                  "hat_color": (196, 152, 62), "weapon": "dagger"},
+                  "hat_color": (196, 152, 62), "weapon": "knuckles"},
     # town folk
     "merchant": {"skin": SKIN, "hair": (130, 80, 40), "tunic": (214, 172, 56), "robe": True, "hat": "cap",
                  "hat_color": (150, 40, 44), "beard": (130, 80, 40)},
@@ -638,7 +648,7 @@ RACE_LOOKS = {
     "halfling": {"skin": (238, 204, 164), "scale": 0.82},
     "orc": {"skin": (124, 164, 98), "tusks": True},
 }
-WEAPON_KINDS = ("sword", "dagger", "staff", "axe", "bow")
+WEAPON_KINDS = ("sword", "dagger", "staff", "axe", "bow", "knuckles")
 
 
 def player_sprites(art):
@@ -926,7 +936,31 @@ def spell_icons():
     return out
 
 
+def icon_knuckles(col=None, spikes=False):
+    """Knuckles: four rings on a grip. With no colour, leather hand wraps."""
+    c = Canvas(64, 64)
+    if col is None:
+        leather = (150, 108, 66)
+        c.rect(14, 20, 36, 26, leather, 0.5)
+        for y in (25, 31, 37, 43):
+            c.line(14, y, 50, y - 4, tone(leather, -0.3), 2)
+        c.rect(12, 44, 40, 4, tone(leather, -0.2))
+        return c.outline()
+    c.rect(11, 36, 42, 12, tone(col, -0.15), 0.5)
+    for k in range(4):
+        x = 17 + k * 10
+        if spikes:
+            c.poly([(x - 2, 20), (x, 8), (x + 2, 20)], tone(col, 0.25))
+        c.ell(x, 27, 5.5, 6.5, col, 0.6)
+        c.ell(x, 27, 2.4, 3.0, (36, 30, 28))
+    return c.outline()
+
+
 ITEMS = {
+    "leather_wraps": lambda: icon_knuckles(None),
+    "iron_knuckles": lambda: icon_knuckles((150, 152, 164)),
+    "spiked_knuckles": lambda: icon_knuckles((150, 152, 164), True),
+    "steel_cestus": lambda: icon_knuckles((214, 222, 238), True),
     "blessed_mace": icon_mace,
     "twin_blades": icon_twin,
     "short_bow": icon_bow,

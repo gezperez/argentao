@@ -32,28 +32,62 @@ static func class_mod(e, key: String) -> float:
 	return float(Data.CLASSES[e.class_id]["mods"][key])
 
 
+## Characters grow a little more accurate and harder to hit with every level.
 static func _level_edge(e) -> float:
-	return 2.5 * maxi(int(e.level) - 12, 0)
+	return Data.LEVEL_POWER * maxi(int(e.level) - 1, 0)
 
 
-static func _skill_power(e, skill_key: String) -> float:
+## Up to plus or minus LEVEL_GAP_CAP on the chance to land a blow, by how many
+## levels the attacker is above (or below) the defender.
+static func level_gap(attacker, defender) -> float:
+	var gap: int = int(attacker.level) - int(defender.level)
+	return clampf(gap * Data.LEVEL_GAP_PER_LEVEL, -Data.LEVEL_GAP_CAP, Data.LEVEL_GAP_CAP)
+
+
+static func _skill_power(e, skill_key: String, mod: float) -> float:
 	var skill: int = int(e.skills.get(skill_key, 0))
 	var tier: int = 0 if skill < 31 else (1 if skill < 61 else (2 if skill < 91 else 3))
-	return (skill + tier * attr(e, "agility")) * class_mod(e, "attack")
+	return (skill + tier * attr(e, "agility")) * mod
 
 
-## How hard the entity is to parry: weapon skill, more agility the more skilled.
+## Fighting with no weapon, or with knuckles. Only characters fight this way.
+static func is_unarmed(e) -> bool:
+	if e.kind != "player":
+		return false
+	if not e.equipment.has("weapon"):
+		return true
+	return bool(Data.ITEMS[e.equipment["weapon"]].get("knuckles", false))
+
+
+## How well the class fights unarmed: it scales both attack power and damage.
+static func unarmed_mod(e) -> float:
+	return float(Data.CLASSES[e.class_id]["mods"].get("unarmed", Data.UNARMED_MOD_DEFAULT))
+
+
+## The bare-fist roll. A class with a "fist" entry hits harder as it levels;
+## everyone else has the plain FIST range.
+static func fist_range(e) -> Vector2i:
+	if e.kind != "player" or not Data.CLASSES[e.class_id].has("fist"):
+		return Vector2i(FIST_MIN, FIST_MAX)
+	var f: Array = Data.CLASSES[e.class_id]["fist"]
+	return Vector2i(int(f[0] + f[2] * int(e.level)), int(f[1] + f[3] * int(e.level)))
+
+
+## How hard the entity is to parry: weapon skill (Brawling when unarmed), more
+## agility the more skilled.
 static func attack_power(e) -> float:
 	if e.kind != "player":
 		return float(e.skills.get("melee", 0))
-	return _skill_power(e, "melee") + _level_edge(e) + bonus(e, "melee")
+	if is_unarmed(e):
+		return _skill_power(e, "brawling", unarmed_mod(e)) + _level_edge(e) + bonus(e, "melee")
+	return _skill_power(e, "melee", class_mod(e, "attack")) + _level_edge(e) + bonus(e, "melee")
 
 
 ## The same idea for a bow, from the Archery skill and the class's way with bows.
 static func ranged_power(e) -> float:
 	if e.kind != "player":
 		return float(e.skills.get("melee", 0))
-	return _skill_power(e, "archery") * class_mod(e, "ranged") + _level_edge(e)
+	return _skill_power(e, "archery", class_mod(e, "attack")) * class_mod(e, "ranged") + _level_edge(e)
 
 
 static func is_ranged(e) -> bool:
@@ -61,7 +95,7 @@ static func is_ranged(e) -> bool:
 
 
 static func shot_chance(attacker, defender) -> float:
-	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004, 0.1, 0.9)
+	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9)
 
 
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
@@ -91,28 +125,34 @@ static func evasion_power(e) -> float:
 	if e.kind != "player":
 		return float(tactics)
 	var power: float = (tactics + tactics / 33.0 * attr(e, "agility")) * class_mod(e, "evasion") + _level_edge(e)
-	if e.equipment.has("shield"):
-		power += int(e.skills.get("defense", 0)) * class_mod(e, "shield") / 2.0
 	return power + bonus(e, "evasion")
 
 
+## Chance that a blow lands: 50%, moved by attack power against evasion power
+## and by the level gap, never below 10% or above 90%.
 static func hit_chance(attacker, defender) -> float:
-	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004, 0.1, 0.9)
+	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9)
 
 
-## Chance that a blow which missed a shield-bearer was caught on the shield.
+## Chance that a blow which would land is stopped on the shield. It grows with
+## the Shields skill and, a little, with level; the class's aptitude scales it.
 static func block_chance(defender) -> float:
-	if not defender.equipment.has("shield"):
+	if defender.kind != "player" or not defender.equipment.has("shield"):
 		return 0.0
-	var shields: float = float(defender.skills.get("defense", 0))
-	var tactics: float = float(defender.skills.get("evasion", 0))
-	if shields + tactics <= 0.0:
-		return 0.1
-	return clampf(shields / (shields + tactics), 0.1, 0.9)
+	var skill: int = mini(int(defender.skills.get("defense", 0)), SKILL_CAP)
+	var chance: float = Data.BLOCK_BASE + skill * Data.BLOCK_PER_SKILL + maxi(0, int(defender.level) - 1) * Data.BLOCK_PER_LEVEL
+	return minf(chance * class_mod(defender, "shield"), Data.BLOCK_CAP)
 
 
-## The weapon in hand as (min, max), or bare fists.
+## The weapon in hand as (min, max). Unarmed, it is the fist roll plus any
+## knuckles worn.
 static func weapon_range(e) -> Vector2i:
+	if is_unarmed(e):
+		var fists: Vector2i = fist_range(e)
+		if e.equipment.has("weapon"):
+			var worn: Dictionary = Data.ITEMS[e.equipment["weapon"]]
+			fists += Vector2i(int(worn.get("min_hit", 0)), int(worn.get("max_hit", 0)))
+		return fists
 	if not e.equipment.has("weapon"):
 		return Vector2i(FIST_MIN, FIST_MAX)
 	var item: Dictionary = Data.ITEMS[e.equipment["weapon"]]
@@ -121,7 +161,8 @@ static func weapon_range(e) -> Vector2i:
 
 static func _melee_damage(e, weapon_roll: int, weapon_max: int, own_roll: int) -> int:
 	var might: float = (weapon_max / 5.0) * maxi(0, attr(e, "strength") - 15)
-	return int((3 * weapon_roll + might + own_roll) * class_mod(e, "damage"))
+	var mod: float = unarmed_mod(e) if is_unarmed(e) else class_mod(e, "damage")
+	return int((3 * weapon_roll + might + own_roll) * mod)
 
 
 ## Lowest and highest damage of one blow before the target's armor.
@@ -188,6 +229,17 @@ static func stab_chance(e) -> float:
 	if e.kind != "player" or not e.equipment.has("weapon") or not Data.ITEMS[e.equipment["weapon"]].get("stab", false):
 		return 0.0
 	return float(Data.CLASSES[e.class_id]["mods"].get("stab", 0.06))
+
+
+## Chance that an unarmed hit leaves the creature paralysed: only for classes
+## trained in it, only while unarmed. It grows mainly with Brawling and
+## slightly with level.
+static func paralyse_chance(e) -> float:
+	if e.kind != "player" or not Data.CLASSES[e.class_id].get("paralyse", false) or not is_unarmed(e):
+		return 0.0
+	var skill: int = mini(int(e.skills.get("brawling", 0)), SKILL_CAP)
+	var chance: float = Data.PARALYSE_BASE + skill * Data.PARALYSE_PER_SKILL + maxi(0, int(e.level) - 1) * Data.PARALYSE_PER_LEVEL
+	return minf(chance, Data.PARALYSE_CAP)
 
 
 ## Returns the damage dealt, or -1 on a miss.

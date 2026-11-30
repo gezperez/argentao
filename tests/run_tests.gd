@@ -26,7 +26,7 @@ func _init() -> void:
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
-		"test_exploration", "test_quick_slots", "test_save_round_trip", "test_map_generation",
+		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
 		var before := _failures
@@ -36,11 +36,11 @@ func _init() -> void:
 	quit(1 if _failures > 0 else 0)
 
 
-func check(cond: bool, what: String) -> void:
+func check(cond: bool, what: String, detail: String = "") -> void:
 	_checks += 1
 	if not cond:
 		_failures += 1
-		print("    assertion failed: " + what)
+		print("    assertion failed: " + what + (("  [" + detail + "]") if detail != "" else ""))
 
 
 func open_world(seed_value: int = 1):
@@ -451,7 +451,8 @@ func test_combat_rules() -> void:
 	var low: float = Combat.attack_power(p)
 	p.skills["melee"] = 31
 	check(Combat.attack_power(p) >= low + 18.0, "passing skill 30 brings agility into attack power")
-	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - 15.0) * 0.004, 0.1, 0.9)), "hit chance is 50% moved by the power difference")
+	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - 15.0) * 0.004 - 0.01, 0.1, 0.9)),
+		"hit chance is 50% moved by the power difference and by the level gap (a level 1 character against a level 2 wolf: -1%)")
 	p.skills["melee"] = 100
 	wolf.skills["evasion"] = 0
 	check(is_equal_approx(Combat.hit_chance(p, wolf), 0.9), "nobody hits more than nine times in ten")
@@ -469,8 +470,26 @@ func test_combat_rules() -> void:
 	check(Combat.weapon_range(p) == Vector2i(Combat.FIST_MIN, Combat.FIST_MAX), "no weapon means fists")
 	p.level = 20
 	var old: float = Combat.evasion_power(p)
-	p.level = 12
-	check(old == Combat.evasion_power(p) + 20.0, "levels past twelve add power")
+	var old_attack: float = Combat.attack_power(p)
+	p.level = 10
+	check(is_equal_approx(old, Combat.evasion_power(p) + 10.0) and is_equal_approx(old_attack, Combat.attack_power(p) + 10.0),
+		"each level adds a point of attack and of evasion power, from the start")
+	# The level gap: being above a creature helps both ways, and is capped.
+	p.skills["melee"] = 60
+	p.skills["evasion"] = 30
+	var foe = w.spawn_npc("bandit", Vector2i(11, 11))
+	p.level = 5
+	var even_hit: float = Combat.hit_chance(p, foe)
+	var even_miss: float = 1.0 - Combat.hit_chance(foe, p)
+	p.level = 10
+	check(Combat.hit_chance(p, foe) > even_hit, "five levels above a creature, your blows land more often")
+	check(1.0 - Combat.hit_chance(foe, p) > even_miss, "and its blows miss you more often")
+	check(is_equal_approx(Combat.level_gap(p, foe), 0.05) and is_equal_approx(Combat.level_gap(foe, p), -0.05), "one point per level of gap, each way")
+	p.level = 60
+	check(is_equal_approx(Combat.level_gap(p, foe), Data.LEVEL_GAP_CAP), "never more than the cap")
+	var boss = w.spawn_npc("bone_knight", Vector2i(12, 12))
+	p.level = 5
+	check(Combat.level_gap(boss, p) > 0.0, "a higher-level boss lands more on you")
 	# Armor: every blow loses a roll inside the armor's range, never less than 1 gets through.
 	p.equipment = {"armor": "chain_mail", "helmet": "leather_cap"}
 	var rng := RandomNumberGenerator.new()
@@ -488,15 +507,53 @@ func test_combat_rules() -> void:
 	for i in range(100):
 		worst = maxi(worst, Combat.roll_melee(rng, wolf, p))
 	check(worst == 1, "a hit that armor fully absorbs still does 1")
-	# Shields
+	# Shields: block grows with the Shields skill and a little with level.
+	p.level = 1
 	check(Combat.block_chance(p) == 0.0, "no shield, no block")
 	p.equipment["shield"] = "wooden_shield"
-	p.skills["defense"] = 30
-	p.skills["evasion"] = 30
-	check(is_equal_approx(Combat.block_chance(p), 0.5), "block chance weighs shield skill against tactics")
-	var with_shield: float = Combat.evasion_power(p)
+	p.skills["defense"] = 0
+	check(is_equal_approx(Combat.block_chance(p), 0.05), "a warrior with no Shields skill blocks 5%")
+	p.skills["defense"] = 50
+	check(is_equal_approx(Combat.block_chance(p), 0.15), "15% at Shields 50")
+	p.level = 21
+	check(is_equal_approx(Combat.block_chance(p), 0.19), "19% at Shields 50 and level 21")
+	p.skills["defense"] = 100
+	p.level = 200
+	check(is_equal_approx(Combat.block_chance(p), Data.BLOCK_CAP), "never above the cap")
+	p.level = 21
+	p.skills["defense"] = 50
+	var bare_evasion: float = Combat.evasion_power(p)
 	p.equipment.erase("shield")
-	check(with_shield == Combat.evasion_power(p) + 15.0, "a shield adds half the shield skill to evasion")
+	check(is_equal_approx(bare_evasion, Combat.evasion_power(p)), "a shield blocks rather than adding to dodging")
+	var glad = new_char("gladiator").player
+	glad.equipment["shield"] = "wooden_shield"
+	glad.skills["defense"] = 50
+	glad.level = 21
+	check(Combat.block_chance(glad) < 0.19 * 0.5, "a class with little shield aptitude blocks far less with the same skill")
+	check(Combat.block_chance(w.spawn_npc("wolf", Vector2i(13, 13))) == 0.0, "creatures never block")
+	# Measured in the world: blocks stop blows that would have landed.
+	var bw = new_char("warrior")
+	var guard = bw.player
+	guard.skills["defense"] = 100
+	guard.skills["evasion"] = 0
+	guard.level = 20
+	var biter = bw.spawn_npc("bandit", Vector2i(6, 5))
+	biter.skills["melee"] = 1000
+	biter.heading = Vector2i(-1, 0)
+	var landed := 0
+	var blocked := 0
+	for i in range(3000):
+		guard.hp = guard.max_hp
+		biter.attack_cd = 0
+		bw.events.clear()
+		bw.try_attack(biter)
+		for ev in bw.events:
+			if ev["type"] == "block":
+				blocked += 1
+			elif ev["type"] == "hit":
+				landed += 1
+	var rate: float = float(blocked) / float(maxi(1, blocked + landed))
+	check(absf(rate - Combat.block_chance(guard)) < 0.03, "measured: %.3f of sure hits blocked, expected %.3f" % [rate, Combat.block_chance(guard)])
 	# Spells
 	var caster = new_char("mage").player
 	var plain: Vector2i = Combat.spell_range(caster, Data.SPELLS["spark"], "min", "max")
@@ -919,14 +976,20 @@ func test_gladiator() -> void:
 	var k = new_char("warrior").player
 	check(g.attack_delay < k.attack_delay, "a gladiator swings faster than a warrior")
 	check(g.max_mana == 0 and Data.CLASSES["gladiator"]["spells"].is_empty(), "and has no magic")
-	check(Combat.stab_chance(g) > Combat.stab_chance(k), "it is trained to stab with its short blade")
-	check(Combat.evasion_power(g) > Combat.evasion_power(k), "and is harder to hit")
+	check(g.equipment.get("weapon", "") == "leather_wraps" and Combat.is_unarmed(g), "it starts fighting unarmed, in leather wraps")
+	check(int(g.skills["brawling"]) == 40 and int(k.skills["brawling"]) == 5, "it starts trained in Brawling; others barely")
+	# The warrior is the sturdier of the two (targets in docs/PLAN.md and tools/compare_classes.gd).
+	check(k.max_hp >= g.max_hp * 1.2 and Combat.evasion_power(k) > Combat.evasion_power(g), "the warrior has more health and dodges better")
+	check(Combat.body_defense(k).y > Combat.body_defense(g).y, "and starts better armored, with a shield")
 	w.add_item(g, "plate_armor")
 	w.add_item(g, "tower_shield")
-	g.level = 20
-	check(not w.equip(g, "plate_armor") and not w.equip(g, "tower_shield"), "but cannot wear heavy plate or a tower shield")
 	w.add_item(g, "twin_blades")
-	check(w.equip(g, "twin_blades"), "twin blades are its weapon")
+	g.level = 20
+	check(not w.equip(g, "plate_armor") and not w.equip(g, "tower_shield"), "it cannot wear heavy plate or a tower shield")
+	check(not w.equip(g, "twin_blades"), "and twin blades are a rogue's weapon now")
+	w.add_item(g, "dagger")
+	check(w.equip(g, "dagger") and not Combat.is_unarmed(g), "it may still pick up a dagger")
+	check(Combat.paralyse_chance(g) == 0.0 and is_equal_approx(Combat.stab_chance(g), 0.06), "but then it neither paralyses nor stabs well")
 	# Swing rate measured, not assumed: count swings over the same time.
 	var counts := {}
 	for id in ["gladiator", "warrior"]:
@@ -940,6 +1003,194 @@ func test_gladiator() -> void:
 			cw.step()
 		counts[id] = swings
 	check(counts["gladiator"] > counts["warrior"], "over the same time it gets more swings in (%d vs %d)" % [counts["gladiator"], counts["warrior"]])
+
+
+## A creature that stands still, cannot dodge, and will not die or fight back.
+func dummy_for(w, at: Vector2i):
+	var dummy = w.spawn_npc("skeleton", at)
+	dummy.max_hp = 10000000
+	dummy.hp = dummy.max_hp
+	dummy.skills["evasion"] = -500
+	dummy.aggro_range = 0
+	dummy.move_delay = 0
+	return dummy
+
+
+## Swings unarmed at a dummy and returns {"hits", "paralyses"}. The dummy's
+## effects are cleared before each swing so every hit gets a fair chance.
+func swing_at_dummy(class_id: String, brawling: int, swings: int) -> Dictionary:
+	var w = new_char(class_id)
+	var g = w.player
+	var dummy = dummy_for(w, Vector2i(6, 5))
+	g.heading = Vector2i(1, 0)
+	var hits := 0
+	var paralyses := 0
+	for i in range(swings):
+		g.skills["brawling"] = brawling
+		g.sta = g.max_sta
+		g.attack_cd = 0
+		dummy.effects.clear()
+		w.events.clear()
+		w.try_attack(g)
+		for ev in w.events:
+			if ev["type"] == "hit":
+				hits += 1
+			elif ev["type"] == "effect" and ev["effect"] == "paralysed":
+				paralyses += 1
+	return {"hits": hits, "paralyses": paralyses}
+
+
+func test_brawling() -> void:
+	var w = new_char("gladiator")
+	var g = w.player
+	g.level = 20
+	check(Combat.is_unarmed(g), "knuckles count as fighting unarmed")
+	g.equipment.erase("weapon")
+	check(Combat.is_unarmed(g), "so do bare hands")
+	w.add_item(g, "iron_sword")
+	g.equipment["weapon"] = "iron_sword"
+	check(not Combat.is_unarmed(g), "a sword does not")
+	check(not Combat.is_unarmed(w.spawn_npc("wolf", Vector2i(10, 10))), "creatures are never 'unarmed' in this sense")
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].get("knuckles", false):
+			check(Data.ITEMS[id]["slot"] == "weapon" and Data.ITEMS[id]["look"] == "knuckles", "%s is worn in the hand and drawn as knuckles" % id)
+	# Attack power comes from Brawling when unarmed, from Weapons otherwise.
+	g.skills["brawling"] = 100
+	g.skills["melee"] = 0
+	var armed: float = Combat.attack_power(g)
+	g.equipment["weapon"] = "leather_wraps"
+	check(Combat.attack_power(g) > armed + 100.0, "unarmed, Brawling drives attack power (%d vs %d)" % [int(Combat.attack_power(g)), int(armed)])
+	var warrior = new_char("warrior").player
+	warrior.level = 20
+	warrior.equipment = {"weapon": "leather_wraps"}
+	warrior.skills["brawling"] = 100
+	check(Combat.attack_power(warrior) < Combat.attack_power(g), "a class not trained for it gets less from the same Brawling")
+	check(Combat.attack_max(warrior) < Combat.attack_max(g), "and hits softer with the same knuckles")
+	# The gladiator's fists grow with level; everyone else's stay the same.
+	var young = new_char("gladiator").player
+	check(Combat.fist_range(young) == Vector2i(1, 2), "a new gladiator's fists roll 1 to 2")
+	check(Combat.fist_range(g) == Vector2i(3, 6), "a level 20 gladiator's roll 3 to 6")
+	check(Combat.fist_range(warrior) == Vector2i(Combat.FIST_MIN, Combat.FIST_MAX), "a warrior's fists do not grow")
+	check(Combat.weapon_range(young) == Combat.fist_range(young) + Vector2i(1, 2), "knuckles add their own roll to the fists")
+	# Training follows the way of fighting.
+	var tw = new_char("gladiator")
+	var tg = tw.player
+	dummy_for(tw, Vector2i(6, 5))
+	tg.heading = Vector2i(1, 0)
+	for i in range(300):
+		tg.sta = tg.max_sta
+		tg.attack_cd = 0
+		tw.try_attack(tg)
+	check(int(tg.skills["brawling"]) > 40 and int(tg.skills["melee"]) == 15, "unarmed swings train Brawling, not Weapons (%d, %d)" % [int(tg.skills["brawling"]), int(tg.skills["melee"])])
+	tg.level = 20
+	tw.add_item(tg, "dagger")
+	tw.equip(tg, "dagger")
+	var brawl: int = int(tg.skills["brawling"])
+	for i in range(300):
+		tg.sta = tg.max_sta
+		tg.attack_cd = 0
+		tw.try_attack(tg)
+	check(int(tg.skills["melee"]) > 15 and int(tg.skills["brawling"]) == brawl, "a dagger trains Weapons instead")
+	# The chance to paralyse, by the formula and by measurement.
+	var c = new_char("gladiator").player
+	for pair in [[0, 0.05], [50, 0.15], [100, 0.25], [150, 0.25]]:
+		c.skills["brawling"] = pair[0]
+		check(is_equal_approx(Combat.paralyse_chance(c), pair[1]), "at Brawling %d the chance is %d%%" % [pair[0], int(pair[1] * 100)])
+	check(Combat.paralyse_chance(warrior) == 0.0, "a warrior's fists never paralyse")
+	# Level adds a little on top of the skill.
+	c.skills["brawling"] = 0
+	c.level = 11
+	check(is_equal_approx(Combat.paralyse_chance(c), 0.07), "ten levels add two points (%.3f)" % Combat.paralyse_chance(c))
+	c.skills["brawling"] = 50
+	c.level = 20
+	check(is_equal_approx(Combat.paralyse_chance(c), 0.188), "Brawling 50 at level 20 gives 18.8%% (%.3f)" % Combat.paralyse_chance(c))
+	check(Combat.paralyse_chance(c) - 0.15 < 0.15 - 0.05, "and the skill still matters more than the level")
+	c.skills["brawling"] = 100
+	c.level = 100
+	check(is_equal_approx(Combat.paralyse_chance(c), Data.PARALYSE_CAP), "it never passes the cap")
+	c.level = 1
+	for pair in [[0, 0.05, 0.02], [100, 0.25, 0.035]]:
+		var r: Dictionary = swing_at_dummy("gladiator", pair[0], 3000)
+		var rate: float = float(r["paralyses"]) / float(maxi(1, r["hits"]))
+		check(r["hits"] > 2000 and absf(rate - pair[1]) < pair[2], "measured at Brawling %d: %.3f of %d hits paralysed" % [pair[0], rate, r["hits"]])
+	var none: Dictionary = swing_at_dummy("warrior", 100, 1500)
+	check(none["hits"] > 1000 and none["paralyses"] == 0, "a warrior fighting unarmed never paralyses (%d hits)" % none["hits"])
+
+
+func test_effects() -> void:
+	for id in Data.EFFECTS:
+		for action in Data.EFFECTS[id]["blocks"]:
+			check(["move", "attack", "cast", "shoot", "gather"].has(action), "%s blocks a real action" % id)
+	# A paralysed creature next to the player neither strikes nor walks.
+	var w = new_char("warrior")
+	var p = w.player
+	p.skills["evasion"] = 0
+	var wolf = w.spawn_npc("wolf", Vector2i(6, 5))
+	wolf.skills["melee"] = 500
+	w.events.clear()
+	check(w.apply_effect(wolf, "paralysed", 60), "a creature can be paralysed")
+	check(w.events.any(func(ev): return ev["type"] == "effect" and ev["effect"] == "paralysed"), "and the world says so")
+	run(w, 59)
+	check(p.hp == p.max_hp and wolf.pos == Vector2i(6, 5), "for three seconds it neither bites nor moves")
+	check(w.has_effect(wolf, "paralysed"), "it is still paralysed on the last tick")
+	w.events.clear()
+	run(w, 1)
+	check(not w.has_effect(wolf, "paralysed") and w.has_effect(wolf, "steadied"), "then it wears off and the creature is steadied")
+	check(w.events.any(func(ev): return ev["type"] == "effect_end"), "the end is announced too")
+	check(not w.apply_effect(wolf, "paralysed", 60), "a steadied creature cannot be paralysed again at once")
+	run(w, 80)
+	check(p.hp < p.max_hp, "freed, it bites again")
+	check(not w.has_effect(wolf, "steadied") and w.apply_effect(wolf, "paralysed", 60), "once steadiness wears off it can be paralysed again")
+	check(not w.apply_effect(wolf, "paralysed", 10) and int(wolf.effects["paralysed"]) == 60, "a shorter paralysis does not cut a longer one short")
+	check(not w.apply_effect(wolf, "dizzy", 60), "an unknown effect is refused")
+	# A paralysed creature further away does not chase.
+	var cw = new_char("warrior")
+	var far = cw.spawn_npc("wolf", Vector2i(9, 5))
+	cw.apply_effect(far, "paralysed", 60)
+	run(cw, 55)
+	check(far.pos == Vector2i(9, 5), "a paralysed creature does not chase")
+	# Bosses resist.
+	var boss = cw.spawn_npc("bone_knight", Vector2i(2, 12))
+	check(cw.apply_effect(boss, "paralysed", 60) and int(boss.effects["paralysed"]) == 30, "a boss shakes paralysis off in half the time")
+	# A paralysed character can do nothing.
+	var kw = new_char("cleric")
+	var k = kw.player
+	kw.map.set_tile(Vector2i(5, 6), Tiles.TREE)
+	kw.add_item(k, "hatchet")
+	var foe = kw.spawn_npc("bandit", Vector2i(6, 5))
+	foe.aggro_range = 0
+	check(kw.apply_effect(k, "paralysed", 100), "a character can be paralysed")
+	check(not kw.try_move(k, Vector2i(-1, 0)) and k.pos == Vector2i(5, 5), "it cannot move")
+	k.heading = Vector2i(1, 0)
+	check(not kw.try_attack(k) and foe.hp == foe.max_hp, "or attack")
+	check(not kw.try_cast(k, "spark", foe.pos) and k.mana == k.max_mana, "or cast")
+	k.heading = Vector2i(0, 1)
+	check(not kw.try_gather(k) and not k.inventory.has("wood"), "or work")
+	var hw = new_char("hunter")
+	var target = hw.spawn_npc("boar", Vector2i(8, 5))
+	target.aggro_range = 0
+	hw.apply_effect(hw.player, "paralysed", 100)
+	check(not hw.try_shoot(hw.player, target.pos) and int(hw.player.inventory["arrow"]) == 80, "or shoot")
+	var text: String = JSON.stringify(kw.save_state())
+	var kw2 = new_char("cleric")
+	kw2.load_state(JSON.parse_string(text))
+	check(int(kw2.player.effects.get("paralysed", 0)) == 100 and typeof(kw2.player.effects["paralysed"]) == TYPE_INT, "effects are saved")
+	# Death clears effects.
+	w.apply_effect(wolf, "paralysed", 60)
+	wolf.hp = 1
+	p.heading = Vector2i(1, 0)
+	p.skills["melee"] = 500
+	wolf.skills["evasion"] = -500
+	for i in range(40):
+		if not wolf.alive:
+			break
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		w.try_attack(p)
+	check(not wolf.alive and wolf.effects.is_empty(), "a creature that dies loses its effects",
+		"alive %s, effects %s, at %s, tile holds %s" % [wolf.alive, wolf.effects, wolf.pos, w.entity_at(wolf.pos)])
+	run(w, World.NPC_RESPAWN_TICKS + 5)
+	check(wolf.alive and wolf.effects.is_empty(), "and comes back without them")
 
 
 func test_exploration() -> void:

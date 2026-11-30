@@ -139,7 +139,7 @@ func spawn_player(
 	e.armor = 0
 	e.skills = {
 		"melee": c["melee"], "evasion": c["evasion"], "magic": c["magic"], "defense": c["defense"],
-		"archery": c.get("archery", 0), "resistance": 0,
+		"archery": c.get("archery", 0), "resistance": 0, "brawling": c.get("brawling", 5),
 		"woodcutting": 0, "mining": 0, "fishing": 0, "smithing": 0,
 	}
 	var left: int = Data.CREATION_POINTS
@@ -303,11 +303,60 @@ func _emit(type: String, data: Dictionary = {}) -> void:
 	events.append(data)
 
 
+# --- status effects --------------------------------------------------------
+
+func has_effect(e, effect: String) -> bool:
+	return int(e.effects.get(effect, 0)) > 0
+
+
+## True when one of the entity's effects stops it doing this action.
+func _blocked(e, action: String) -> bool:
+	for effect in e.effects:
+		if Data.EFFECTS[effect]["blocks"].has(action):
+			return true
+	return false
+
+
+## Puts an effect on an entity for a number of ticks. Bosses shake off
+## harmful effects faster; a steadied creature cannot be paralysed; a longer
+## run of the same effect is not cut short. Returns whether it took hold.
+func apply_effect(e, effect: String, ticks: int) -> bool:
+	if not e.alive or not Data.EFFECTS.has(effect):
+		return false
+	if effect == "paralysed" and has_effect(e, "steadied"):
+		return false
+	var lasts: int = ticks
+	if e.boss and not Data.EFFECTS[effect]["blocks"].is_empty():
+		lasts = maxi(1, int(ticks * Data.BOSS_EFFECT_SHARE))
+	if int(e.effects.get(effect, 0)) >= lasts:
+		return false
+	e.effects[effect] = lasts
+	_emit("effect", {
+		"pos": e.pos, "effect": effect, "ticks": lasts,
+		"target": e.display_name, "on_player": e.kind == "player",
+	})
+	return true
+
+
+func _tick_effects(e) -> void:
+	for effect in e.effects.keys():
+		var left: int = int(e.effects[effect]) - 1
+		if left > 0:
+			e.effects[effect] = left
+			continue
+		e.effects.erase(effect)
+		_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+		if effect == "paralysed":
+			e.effects["steadied"] = Data.STEADIED_TICKS
+
+
 # --- actions ---------------------------------------------------------------
 
 ## Turns the entity and, if the tile is free, steps onto it.
 func try_move(e, dir: Vector2i) -> bool:
 	if not e.alive or e.move_cd > 0 or e.move_delay <= 0:
+		return false
+	if _blocked(e, "move"):
 		return false
 	e.heading = dir
 	var target: Vector2i = e.pos + dir
@@ -336,6 +385,8 @@ func try_move(e, dir: Vector2i) -> bool:
 func try_attack(e) -> bool:
 	if not e.alive or e.attack_cd > 0:
 		return false
+	if _blocked(e, "attack"):
+		return false
 	if e.kind == "player" and Combat.is_ranged(e):
 		e.attack_cd = ATTACK_DELAY / 2
 		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
@@ -355,21 +406,28 @@ func try_attack(e) -> bool:
 		return true
 	var dmg: int = Combat.roll_melee(rng, e, target)
 	if e.kind == "player":
-		Combat.try_raise(rng, e, "melee")
+		Combat.try_raise(rng, e, "brawling" if Combat.is_unarmed(e) else "melee")
 	if dmg < 0:
 		if target.kind == "player":
 			Combat.try_raise(rng, target, "evasion")
-			if rng.randf() < Combat.block_chance(target):
-				Combat.try_raise(rng, target, "defense")
-				_emit("block", {"pos": target.pos})
-				return true
 		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
+	# A blow that would land can still be stopped on a shield. Every blow
+	# taken with a shield up trains the Shields skill.
+	var guard: float = Combat.block_chance(target)
+	if guard > 0.0:
+		Combat.try_raise(rng, target, "defense")
+		if rng.randf() < guard:
+			_emit("block", {"pos": target.pos})
+			return true
 	var deep: float = Combat.stab_chance(e)
 	if deep > 0.0 and rng.randf() < deep:
 		dmg = int(dmg * Data.STAB_MULTIPLIER)
 		_emit("stab", {"pos": target.pos})
 	_damage(target, dmg, e)
+	var stun: float = Combat.paralyse_chance(e)
+	if stun > 0.0 and target.alive and rng.randf() < stun:
+		apply_effect(target, "paralysed", Data.PARALYSE_TICKS)
 	return true
 
 
@@ -387,6 +445,8 @@ func has_los(a: Vector2i, b: Vector2i) -> bool:
 ## Looses an arrow at the creature on a tile. Needs a bow in hand and ammo.
 func try_shoot(e, target_pos: Vector2i) -> bool:
 	if not e.alive or e.attack_cd > 0 or not Combat.is_ranged(e):
+		return false
+	if _blocked(e, "shoot"):
 		return false
 	var bow: Dictionary = Data.ITEMS[e.equipment["weapon"]]
 	var target = entity_at(target_pos)
@@ -425,6 +485,8 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	if not e.alive or e.cast_cd > 0 or not Data.SPELLS.has(spell_id):
+		return false
+	if _blocked(e, "cast"):
 		return false
 	var spell: Dictionary = Data.SPELLS[spell_id]
 	if e.kind == "player":
@@ -556,6 +618,8 @@ func _take(e, item_id: String) -> void:
 ## Works the tile the entity faces: chops a tree, mines a rock or fishes.
 func try_gather(e) -> bool:
 	if not e.alive or e.attack_cd > 0:
+		return false
+	if _blocked(e, "gather"):
 		return false
 	var tile: int = map.get_tile(e.pos + e.heading)
 	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
@@ -886,6 +950,7 @@ func _damage(target, dmg: int, source) -> void:
 
 
 func _kill(target, killer) -> void:
+	target.effects.clear()
 	target.hp = 0
 	target.alive = false
 	occupancy.erase(target.pos)
@@ -943,6 +1008,8 @@ func step() -> void:
 			e.cast_cd -= 1
 		if e.item_cd > 0:
 			e.item_cd -= 1
+		if not e.effects.is_empty():
+			_tick_effects(e)
 		if tick % (REGEN_INTERVAL / 4) == 0:
 			e.sta = mini(e.max_sta, e.sta + 2)
 		if tick % REGEN_INTERVAL == 0:
@@ -963,6 +1030,7 @@ func _tick_respawn(e) -> void:
 		e.respawn_in = TICKS_PER_SECOND
 		return
 	e.alive = true
+	e.effects.clear()
 	e.first_blow_tick = -1
 	e.hurt_player = false
 	e.hp = e.max_hp
