@@ -507,6 +507,11 @@ func _begin() -> void:
 	world.player.gender = _draft["gender"]
 	world.player.head = int(_draft["head"])
 	world.player.origin = _draft["city"]
+	# You start in your city (PLAN 7.3a), its training grounds a road away.
+	if world.zones.has(_draft["city"]):
+		world.travel(_draft["city"], world.zones[_draft["city"]]["map"].spawn)
+		world.player.home_zone = _draft["city"]
+		_say("Welcome to %s. A road inside the walls leads to its training grounds, where a trainer waits." % Data.ORIGIN_CITIES[_draft["city"]]["name"])
 	if not quiet_world:
 		world.start_sessions()
 

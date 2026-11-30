@@ -58,7 +58,8 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 	# Concord or Host by birth (FACTIONS 11); a few have turned renegade.
 	var side: String = "concord" if rng.randf() < 0.58 else "host"
 	var former := ""
-	if landmass != "isle" and rng.randf() < 0.06:
+	var beginner: bool = landmass == "isle" or landmass.begins_with("grounds_")
+	if not beginner and rng.randf() < 0.06:
 		former = side
 		side = "unsworn"
 	# Army members among them (P5): some Concord veterans serve in the Dawn
@@ -75,7 +76,7 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,
 		"bold": rng.randf(), "greedy": rng.randf(), "loyal": rng.randf(),
 		"rich": rng.randi_range(1, RICH_ONE_IN) == 1,
-		"newcomer": landmass == "isle",
+		"newcomer": beginner,
 	}
 
 

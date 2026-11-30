@@ -66,5 +66,11 @@ func is_blocked(p: Vector2i) -> bool:
 	return not in_bounds(p) or Tiles.blocks(get_tile(p))
 
 
+## Beginner ground: the Isle of First Light, or a city's training grounds
+## (and their dungeons): no fights between characters, free deaths.
+func beginner() -> bool:
+	return landmass == "isle" or landmass.begins_with("grounds_")
+
+
 func is_safe(p: Vector2i) -> bool:
 	return safe_rect.has_point(p)

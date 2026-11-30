@@ -447,8 +447,27 @@ Add a herb resource tile.
 - **Keyboard:** Tab and Enter throughout.
 - **City of origin:** saved on the character (`origin`); the Isle's ship
   takes a newcomer home to it.
-- *Waiting:* the start in the city itself and the training grounds (step
-  3).
+- *Training grounds built 2026-11-30 (Phase W, step 3):*
+  - **Start:** you begin in your city of origin. A road (an exit inside the
+    walls) leads to its training grounds, on a landmass of their own:
+    - Thornhold: Kingsmeadow and Oakshade.
+    - Saltmere: Tidegrass and the Saltmarsh.
+    - Cinderfall: Emberfield and the Cinder Barrens.
+  - **What each city's grounds hold:**
+    - A fields area (levels 1-8) with a camp, a Trainer and a priest.
+    - A wilds area (6-12).
+    - Two small dungeons: cellars with the Rat Matron, and a hollow with
+      the Broodmother.
+    - Exactly the Isle's creatures, so every start is equal.
+  - **The Trainer** gives the same quests everywhere: wolves, Greymane,
+    bandits, the Broodmother.
+  - **Beginner ground** (`GameMap.beginner()`): the Isle and every
+    `grounds_*` landmass. No fights between characters there, and free
+    deaths.
+  - **Leaving:** a newcomer who walks out of a town into the open field of
+    a world area stops being a beginner.
+  - **Adventurers** born in a city's grounds are of its faction.
+  - The Isle stays, reached by ship as before.
 One screen like IAO's creation window (our own art and words), in
 place of today's list of buttons:
 - **Name** at the top, with a short note on choosing a fitting name.

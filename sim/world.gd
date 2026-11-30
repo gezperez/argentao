@@ -561,6 +561,11 @@ func try_move(e, dir: Vector2i) -> bool:
 	_push_ghost(e)
 	if e.kind == "player":
 		reveal()
+		# A newcomer walking out of town into the world beyond the training
+		# grounds leaves its beginner days behind (PLAN 7.3a).
+		if e.newcomer and not map.beginner() and not map.is_safe(target) and map.kind == "area":
+			e.newcomer = false
+			_emit("info", {"text": "You leave the training grounds behind. From here on, dying costs you, and other characters may fight you."})
 		# Walking into a town makes it the place to wake after dying, unless
 		# it belongs to the other side.
 		if map.is_safe(target) and map.town != "" and not enemy_town(e):
@@ -1891,7 +1896,7 @@ func _can_harm(a, b) -> bool:
 		# Characters at war (P5, PEOPLE 6.6): never on the Isle nor as a
 		# ghost; the Concord only strikes the other side; the Unsworn and the
 		# Host strike anyone. Towns keep their law (`peaceful`).
-		if a.ghost or b.ghost or map.landmass == "isle":
+		if a.ghost or b.ghost or map.beginner():
 			return false
 		# Safe mode off: you may strike anyone, your own included (and become
 		# a renegade for it, FACTIONS 11).
@@ -2030,8 +2035,8 @@ func _kill(target, killer) -> void:
 	if target.kind == "player":
 		target.respawn_in = PLAYER_RESPAWN_TICKS
 		# Dying on the Isle of First Light costs nothing (IAO's island).
-		if map.landmass == "isle":
-			_emit("death", {"pos": target.pos, "text": "You died. On the Isle of First Light you lose nothing."})
+		if map.beginner():
+			_emit("death", {"pos": target.pos, "text": "You died. On the Isle of First Light you lose nothing." if map.landmass == "isle" else "You died. In the training grounds you lose nothing."})
 			return
 		# Off the Isle you walk as a ghost until a priest raises you (IAO).
 		target.ghost = true

@@ -162,6 +162,9 @@ func part_creation() -> void:
 	if main.world == null:
 		return
 	var p = main.world.player
+	check("it starts in its city of origin, Thornhold, as one of the Concord", p.zone == "thornhold" and main.world.map.is_safe(p.pos) and p.side == "concord" and p.home_zone == "thornhold", p.zone)
+	await shot("start_in_city")
+	await to_isle()
 	check("the character is a dwarf hunter called Tester", p.race_id == "dwarf" and p.class_id == "hunter" and p.display_name == "Tester",
 		"%s %s %s" % [p.race_id, p.class_id, p.display_name])
 	var all_zero := true
@@ -380,7 +383,7 @@ func part_save_and_reload() -> void:
 	_start_game()
 	await frames(10)
 	check("the game opened straight into the world", main.world != null and main._creation == null)
-	check("it greets you back", main._log.size() > 0 and main._log[-1] == "Welcome back.", str(main._log.slice(-2)))
+	check("it greets you back", main._log.slice(-4).has("Welcome back."), str(main._log.slice(-4)))
 	if main.world == null:
 		return
 	var q = main.world.player
@@ -709,6 +712,8 @@ func part_new_character() -> void:
 	check("a new world started", main.world != null)
 	if main.world == null:
 		return
+	check("it starts in Saltmere", main.world.player.zone == "saltmere", main.world.player.zone)
+	await to_isle()
 	var p = main.world.player
 	check("the new character is a human cleric at level 1", p.class_id == "cleric" and p.race_id == "human" and p.level == 1 and p.xp == 0)
 	check("with its own starting gear, not the old character's", p.equipment.get("shield", "") == "wooden_shield" and not p.inventory.has("arrow"))
@@ -946,6 +951,7 @@ func part_keyboard_warrior() -> void:
 	await tap(KEY_ENTER)
 	await wait_until(func(): return main.world != null, 120)
 	check("Enter on Create started the world", main.world != null)
+	await to_isle()
 	if main.world == null:
 		return
 	var w = main.world
@@ -1129,6 +1135,7 @@ func part_gladiator() -> void:
 	await tap(KEY_ENTER)
 	await wait_until(func(): return main.world != null, 120)
 	check("the world started", main.world != null)
+	await to_isle()
 	if main.world == null:
 		return
 	var w = main.world
@@ -1734,3 +1741,13 @@ func walk_next_to(e) -> bool:
 		if await face_tile(e.pos) and main.world.entity_at(main.world.player.pos + main.world.player.heading) == e:
 			return true
 	return false
+
+
+## The rest of the run plays the Isle's tutorial: a new character starts in
+## its city (PLAN 7.3a), so the robot sails it to Wreck Beach first.
+func to_isle() -> void:
+	if main.world == null:
+		return
+	main.world.travel("wreck_beach", main.world.zones["wreck_beach"]["map"].spawn)
+	main.world.player.home_zone = "wreck_beach"
+	await frames(5)

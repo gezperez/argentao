@@ -73,7 +73,7 @@ static func _zones_for(w, level: int) -> Array:
 			continue
 		var area: Dictionary = WorldSpec.AREAS[id]
 		var band: Array = area["levels"]
-		var isle: bool = area["landmass"] == "isle"
+		var isle: bool = area["landmass"] == "isle" or str(area["landmass"]).begins_with("grounds_")
 		if isle != (level < Data.ISLE_LEVEL_CAP):
 			continue
 		if level >= int(band[0]) - 2 and level <= int(band[1]) + 4:
@@ -112,6 +112,11 @@ static func _new_character(w, rng: RandomNumberGenerator, player: int, level: in
 		return
 	var zone: String = zones[rng.randi_range(0, zones.size() - 1)]
 	var spec: Dictionary = Adventurers.describe(rng, Vector2i(level, level), WorldSpec.AREAS[zone]["landmass"])
+	# Born in a city's grounds: of that city's faction.
+	var city: String = str(WorldSpec.AREAS[zone].get("grounds_of", ""))
+	if city != "" and Data.ORIGIN_CITIES.has(city):
+		spec["side"] = Data.ORIGIN_CITIES[city]["faction"]
+		spec["former_side"] = ""
 	w.roster["chars"].append({"id": -1, "player": player, "spec": spec, "zone": zone, "pos": [-1, -1],
 		"body": null, "online": false})
 
@@ -249,7 +254,8 @@ static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator)
 	if gid < 0 or leader == null:
 		return 0
 	var came := 0
-	var isle: bool = WorldSpec.AREAS.get(str(c["zone"]), {}).get("landmass", "") == "isle"
+	var lm: String = str(WorldSpec.AREAS.get(str(c["zone"]), {}).get("landmass", ""))
+	var isle: bool = lm == "isle" or lm.begins_with("grounds_")
 	for pidx in range(gid, mini(gid + 4, w.roster["players"].size())):
 		var q: Dictionary = w.roster["players"][pidx]
 		if pidx == int(c["player"]) or int(q.get("group", -1)) != gid or int(q["online"]) >= 0 or q["quit"]:
@@ -258,7 +264,11 @@ static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator)
 			continue
 		# Their character nearest the leader's level that may stand here.
 		var best := -1
+		var grounds_side: String = str(Data.ORIGIN_CITIES.get(str(WorldSpec.AREAS.get(str(c["zone"]), {}).get("grounds_of", "")), {}).get("faction", ""))
 		for fidx in _chars_of(w, pidx):
+			# Into a city's grounds only a character of that city's faction.
+			if grounds_side != "" and str(w.roster["chars"][fidx]["spec"].get("side", "")) != grounds_side:
+				continue
 			var lv: int = int(w.roster["chars"][fidx]["spec"].get("level", 1))
 			var body = w.roster["chars"][fidx]["body"]
 			if typeof(body) == TYPE_DICTIONARY:

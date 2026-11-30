@@ -46,6 +46,23 @@ func _init() -> void:
 					here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 					there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 
+	# Training grounds (PLAN 7.3a): a road inside each starting city's walls
+	# leads out to its grounds' camp, and back.
+	for id in WorldSpec.AREAS:
+		var g: String = WorldSpec.AREAS[id].get("grounds", "")
+		if g == "" or not maps.has(g):
+			continue
+		var city = maps[id]
+		var fields = maps[g]
+		var road := Vector2i(city.safe_rect.position.x + 2, city.safe_rect.position.y + 2)
+		var back := Vector2i(fields.safe_rect.position.x + 2, fields.safe_rect.position.y + 2)
+		for m in [[city, road], [fields, back]]:
+			m[0].set_tile(m[1], Tiles.ROAD)
+			m[0].set_tile(m[1] + Vector2i(1, 0), Tiles.FLOOR)
+			m[0].spawns = m[0].spawns.filter(func(s): return s["pos"] != m[1] and s["pos"] != m[1] + Vector2i(1, 0))
+		city.exits[road] = {"to": g, "at": back + Vector2i(1, 0), "kind": "path"}
+		fields.exits[back] = {"to": id, "at": road + Vector2i(1, 0), "kind": "path"}
+
 	# Dungeons: the entrance leads to floor 1's stairs up; each floor's stairs
 	# down lead to the next floor's stairs up, and back.
 	var dungeons: Array = []

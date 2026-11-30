@@ -14,6 +14,9 @@ const LANDMASSES := {
 	"isle": {"title": "the Isle of First Light", "grid": [3, 2]},
 	"mainland": {"title": "the Mainland", "grid": [5, 4]},
 	"black_isles": {"title": "the Black Isles", "grid": [1, 1]},
+	"grounds_thornhold": {"title": "Thornhold's training grounds", "grid": [2, 1]},
+	"grounds_saltmere": {"title": "Saltmere's training grounds", "grid": [2, 1]},
+	"grounds_cinderfall": {"title": "Cinderfall's training grounds", "grid": [2, 1]},
 }
 ## The Isle's level cap: a newcomer cannot pass this level before sailing.
 const ISLE_CAP := 15
@@ -49,17 +52,56 @@ const AREAS := {
 		"creatures": [["boar", 8], ["bandit", 12], ["spider", 8], ["bandit_archer", 6]],
 		"dungeon": "spider_hollow",
 	},
+	# Thornhold's training grounds (PLAN 7.3a): the same creatures as the Isle's.
+	"thornhold_fields": {
+		"title": "Kingsmeadow", "landmass": "grounds_thornhold", "grid": [0, 0], "levels": [1, 8], "biome": "meadow",
+		"town": "Kingsmeadow Camp", "folk": ["trainer", "priest"], "grounds_of": "thornhold",
+		"creatures": [["rat", 8], ["beetle", 10], ["wolf", 12], ["greymane", 1], ["adder", 8], ["giant_rat", 6], ["boar", 6]],
+		"dungeon": "thornhold_cellars",
+	},
+	"thornhold_wilds": {
+		"title": "Oakshade", "landmass": "grounds_thornhold", "grid": [1, 0], "levels": [6, 12], "biome": "forest", "town": "",
+		"folk": [], "grounds_of": "thornhold",
+		"creatures": [["boar", 8], ["bandit", 12], ["spider", 8], ["bandit_archer", 6]],
+		"dungeon": "thornhold_hollow",
+	},
+	# Saltmere's training grounds (PLAN 7.3a): the same creatures as the Isle's.
+	"saltmere_fields": {
+		"title": "Tidegrass", "landmass": "grounds_saltmere", "grid": [0, 0], "levels": [1, 8], "biome": "meadow",
+		"town": "Tidegrass Camp", "folk": ["trainer", "priest"], "grounds_of": "saltmere",
+		"creatures": [["rat", 8], ["beetle", 10], ["wolf", 12], ["greymane", 1], ["adder", 8], ["giant_rat", 6], ["boar", 6]],
+		"dungeon": "saltmere_cellars",
+	},
+	"saltmere_wilds": {
+		"title": "The Saltmarsh", "landmass": "grounds_saltmere", "grid": [1, 0], "levels": [6, 12], "biome": "marsh", "town": "",
+		"folk": [], "grounds_of": "saltmere",
+		"creatures": [["boar", 8], ["bandit", 12], ["spider", 8], ["bandit_archer", 6]],
+		"dungeon": "saltmere_hollow",
+	},
+	# Cinderfall's training grounds (PLAN 7.3a): the same creatures as the Isle's.
+	"cinderfall_fields": {
+		"title": "Emberfield", "landmass": "grounds_cinderfall", "grid": [0, 0], "levels": [1, 8], "biome": "plain",
+		"town": "Emberfield Camp", "folk": ["trainer", "priest"], "grounds_of": "cinderfall",
+		"creatures": [["rat", 8], ["beetle", 10], ["wolf", 12], ["greymane", 1], ["adder", 8], ["giant_rat", 6], ["boar", 6]],
+		"dungeon": "cinderfall_cellars",
+	},
+	"cinderfall_wilds": {
+		"title": "The Cinder Barrens", "landmass": "grounds_cinderfall", "grid": [1, 0], "levels": [6, 12], "biome": "desert", "town": "",
+		"folk": [], "grounds_of": "cinderfall",
+		"creatures": [["boar", 8], ["bandit", 12], ["spider", 8], ["bandit_archer", 6]],
+		"dungeon": "cinderfall_hollow",
+	},
 	# The Mainland, docs/WORLD.md 2.2. "side" is the side a town belongs to:
 	# "concord", "host" or "free" (docs/FACTIONS.md 3).
 	"thornhold": {
-		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "levels": [15, 20], "biome": "moor",
+		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "grounds": "thornhold_fields", "levels": [15, 20], "biome": "moor",
 		"town": "Thornhold", "side": "concord", "harbour": true,
 		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner"],
 		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
 		"dungeon": "",
 	},
 	"saltmere": {
-		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "levels": [15, 20], "biome": "coast",
+		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "levels": [15, 20], "biome": "coast",
 		"town": "Saltmere", "side": "concord", "harbour": true,
 		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest"],
 		"creatures": [["hermit_crab", 12], ["smuggler", 10], ["grey_wolf", 8], ["concord_patrol", 3]],
@@ -144,7 +186,7 @@ const AREAS := {
 		"dungeon": "",
 	},
 	"cinderfall": {
-		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "levels": [34, 40], "biome": "volcanic",
+		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "grounds": "cinderfall_fields", "levels": [34, 40], "biome": "volcanic",
 		"town": "Cinderfall", "side": "host",
 		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord", "ember_confessor"],
 		"creatures": [["cinder_hound", 10], ["salamander", 8], ["fire_imp", 6], ["ember_soldier", 4]],
@@ -168,6 +210,42 @@ const AREAS := {
 ## id -> dungeon. Floors go down in order; each floor's band starts higher
 ## than the one above it. The last floor holds the boss.
 const DUNGEONS := {
+	"thornhold_cellars": {
+		"title": "the Mill Cellars", "floors": [
+			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
+			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+		],
+	},
+	"thornhold_hollow": {
+		"title": "the Oakshade Burrows", "floors": [
+			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
+		],
+	},
+	"saltmere_cellars": {
+		"title": "the Smugglers' Cellars", "floors": [
+			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
+			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+		],
+	},
+	"saltmere_hollow": {
+		"title": "the Brine Hollow", "floors": [
+			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
+		],
+	},
+	"cinderfall_cellars": {
+		"title": "the Kiln Cellars", "floors": [
+			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
+			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+		],
+	},
+	"cinderfall_hollow": {
+		"title": "the Ashweb Hollow", "floors": [
+			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
+		],
+	},
 	"old_cellars": {
 		"title": "the Old Cellars", "floors": [
 			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},

@@ -675,6 +675,15 @@ const NPCS := {
 		"quests": ["ore"],
 		"idle": "The forge is yours.",
 	},
+	# The trainer at each city's training grounds (PLAN 7.3a): the same first
+	# quests everywhere.
+	"trainer": {
+		"name": "Trainer", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "4f6b2f",
+		"quests": ["g_wolves", "g_pack", "g_bandits", "g_brood"],
+		"idle": "You are ready for the world beyond the grounds. Go well.",
+	},
 	"castaway_elder": {
 		"name": "Old Corrin", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -1059,6 +1068,39 @@ const QUESTS := {
 		"remind": "The harbour master is at the quay in town.",
 		"done": "Ready to sail, are you? Then answer me two things first.",
 		"xp": 3000, "gold": 50,
+	},
+	# The training grounds' quests (one per step, the same in every city).
+	"g_wolves": {
+		"name": "Thin the pack", "kind": "kill", "target": "wolf", "count": 5,
+		"hint": "Kill 5 wolves in the training grounds",
+		"offer": "First things first: the wolves out in the fields. Kill five and come back.",
+		"remind": "The wolves are still out there.",
+		"done": "Good. Your blade knows what it is for now.",
+		"xp": 500, "gold": 40,
+	},
+	"g_pack": {
+		"name": "Greymane", "kind": "kill", "target": "greymane", "count": 1,
+		"hint": "Hunt down Greymane, the pack leader, in the fields",
+		"offer": "The pack has a leader, Greymane. He grows mad when wounded. End him.",
+		"remind": "Greymane still leads the pack.",
+		"done": "Greymane! Not many manage that so early.",
+		"xp": 700, "gold": 60,
+	},
+	"g_bandits": {
+		"name": "Road tax", "kind": "kill", "target": "bandit", "count": 4,
+		"hint": "Kill 4 bandits in the wilds beyond the fields",
+		"offer": "Bandits hold the wilds further out. Deal with four of them.",
+		"remind": "The wilds are not safe yet.",
+		"done": "That is a fighter's work. Take this shield.",
+		"xp": 2500, "gold": 80, "item": "wooden_shield",
+	},
+	"g_brood": {
+		"name": "The Broodmother", "kind": "kill", "target": "broodmother", "count": 1,
+		"hint": "Kill the Broodmother at the bottom of the hollow in the wilds",
+		"offer": "The spiders of the wilds breed from one mother, deep in the hollow. Kill her, and the grounds have nothing more to teach you.",
+		"remind": "The Broodmother still lives below the wilds.",
+		"done": "Then you are ready for the world. Go well.",
+		"xp": 5000, "gold": 200,
 	},
 	"crypt": {
 		"name": "What sleeps below", "kind": "kill", "target": "bone_knight", "count": 1,

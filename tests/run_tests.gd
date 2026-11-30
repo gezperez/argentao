@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -3014,8 +3014,16 @@ func test_isle() -> void:
 			harbour_on[m.landmass] = true
 		for at in m.exits:
 			var there = w.zones[m.exits[at]["to"]]["map"]
+			# The road between a city and its training grounds is the one way
+			# across landmasses on foot (PLAN 7.3a).
+			if str(m.exits[at]["kind"]) == "path":
+				check(there.landmass.begins_with("grounds_") or m.landmass.begins_with("grounds_"), "%s: its road leads to or from training grounds" % name)
+				continue
 			check(there.landmass == m.landmass, "%s: its %s stays on %s" % [name, m.exits[at]["kind"], m.landmass])
-	check(harbour_on.size() == WorldSpec.LANDMASSES.size(), "every landmass has a harbour (%s)" % str(harbour_on.keys()))
+	for lm in WorldSpec.LANDMASSES:
+		# Training grounds are reached by road from their city, not by ship.
+		if not lm.begins_with("grounds_"):
+			check(harbour_on.has(lm), "%s has a harbour" % lm)
 	# The level cap.
 	for i in range(40):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
@@ -3319,6 +3327,14 @@ func test_sessions() -> void:
 			w.log_out(other)
 	a.party = -1
 	a.threat.clear()
+	# And no creature nearby to keep it fighting.
+	for id in w.entities.keys():
+		var near = w.entities.get(id)
+		if near != null and near.kind == "npc" and w.distance(near.pos, a.pos) <= 16:
+			w.occupancy.erase(near.pos)
+			w.entities.erase(id)
+	a.target_id = -1
+	a.activity = ""
 	var spot: Vector2i = w._free_near(a.pos + Vector2i(1, 0))
 	var wolf = w.spawn_npc("wolf", spot)
 	wolf.max_hp = 100000
@@ -3676,3 +3692,93 @@ func test_events_h2() -> void:
 	check(d.event.is_empty() and int(raider.points.get("host", 0)) == before + Events.CARAVAN_POINTS and int(raider.reputation.get("host", 0)) == Events.CARAVAN_REPUTATION,
 		"plundered: the Host side who were there get 150 points and 40 reputation")
 	check(not d.zones["saltmere"]["entities"].has(wagon.id), "and the wreck is cleared away")
+
+
+## Phase W step 3 (PLAN 7.3a): each starting city has its own training
+## grounds, alike in strength, with the Isle's beginner rules.
+func test_training_grounds() -> void:
+	var w = shipped_world()
+	var counts := {}
+	for city in Data.ORIGIN_CITIES:
+		var cm = w.zones[city]["map"]
+		var road := Vector2i(-1, -1)
+		for at in cm.exits:
+			if str(cm.exits[at]["kind"]) == "path":
+				road = at
+		check(road.x >= 0 and cm.is_safe(road) and str(cm.exits[road]["to"]) == city + "_fields", "%s has a road inside its walls to its training grounds" % city)
+		var fields = w.zones[city + "_fields"]["map"]
+		var wilds = w.zones[city + "_wilds"]["map"]
+		check(fields.beginner() and wilds.beginner() and fields.town != "", "%s's grounds are beginner ground, with a camp" % city)
+		var back := false
+		for at in fields.exits:
+			if str(fields.exits[at]["kind"]) == "path" and str(fields.exits[at]["to"]) == city:
+				back = true
+		check(back, "and a road back to %s" % city)
+		var crossing := false
+		for at in fields.exits:
+			if str(fields.exits[at]["to"]) == city + "_wilds":
+				crossing = true
+		check(crossing, "%s's fields open onto its wilds" % city)
+		var mix := {}
+		for zone in [city + "_fields", city + "_wilds"]:
+			for s in w.zones[zone]["map"].spawns:
+				if s["template"] != "adventurer" and not Data.NPCS[s["template"]].get("townsfolk", false):
+					mix[s["template"]] = int(mix.get(s["template"], 0)) + 1
+		counts[city] = mix
+		var trainer := false
+		for s in fields.spawns:
+			if s["template"] == "trainer":
+				trainer = true
+		check(trainer, "%s's camp has a trainer" % city)
+	check(counts["thornhold"] == counts["saltmere"] and counts["saltmere"] == counts["cinderfall"], "every city's grounds hold the same creatures, so no start is easier (%s)" % str(counts["thornhold"]))
+	# The road there and back.
+	var p = w.player
+	p.newcomer = true
+	p.side = "host"
+	w.travel("cinderfall", w.zones["cinderfall"]["map"].spawn)
+	var road2 := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if str(w.map.exits[at]["kind"]) == "path":
+			road2 = at
+	w.occupancy.erase(p.pos)
+	p.pos = road2 + Vector2i(1, 0)
+	w.occupancy[p.pos] = p.id
+	p.move_cd = 0
+	w.try_move(p, Vector2i(-1, 0))
+	check(p.zone == "cinderfall_fields" and p.newcomer, "walking onto the road takes you to the grounds' camp, still a beginner")
+	# Beginner rules there: no fights between characters, free deaths.
+	var other = adventurer_at(w, w._free_near(p.pos + Vector2i(3, 0)), "warrior", 5, "concord")
+	check(not w._can_harm(p, other) and not w._can_harm(other, p), "nobody fights other characters in the grounds")
+	p.gold = 50
+	var bag: int = p.inventory.size()
+	w._kill(p, p)
+	check(not p.ghost and p.gold == 50 and p.inventory.size() == bag, "dying there costs nothing")
+	# The trainer's first quest.
+	var t = shipped_world()
+	t.travel("thornhold_fields", t.zones["thornhold_fields"]["map"].spawn)
+	check(face_npc(t, "trainer") and t.talk(t.player) and t.player.quests.has("g_wolves"), "the trainer hands out the first quest")
+	# Out of the city's town into its open field: no longer a beginner.
+	var c = shipped_world()
+	var q = c.player
+	q.newcomer = true
+	c.travel("thornhold", c.zones["thornhold"]["map"].spawn)
+	var r: Rect2i = c.map.safe_rect
+	var gate := Vector2i(r.position.x + r.size.x / 2, r.end.y - 1)
+	c.occupancy.erase(q.pos)
+	q.pos = gate
+	c.occupancy[gate] = q.id
+	q.move_cd = 0
+	c.try_move(q, Vector2i(0, 1))
+	check(not q.newcomer, "walking out of town into the world beyond ends the beginner days")
+	# Adventurers born in a city's grounds belong to its faction.
+	var s = session_world(300, 21.0)
+	var wrong := 0
+	var born := 0
+	for e in online_bodies(s):
+		var zone: String = str(s.roster["chars"][e.record]["zone"])
+		var city: String = str(WorldSpec.AREAS.get(zone, {}).get("grounds_of", ""))
+		if city != "":
+			born += 1
+			if e.side != Data.ORIGIN_CITIES[city]["faction"]:
+				wrong += 1
+	check(born > 0 and wrong == 0, "adventurers in a city's grounds are of its faction (%d there)" % born)

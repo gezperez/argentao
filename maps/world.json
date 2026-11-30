@@ -69,6 +69,108 @@
 			"town": ""
 		},
 		{
+			"biome": "meadow",
+			"dungeon": "thornhold_cellars",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": false,
+			"id": "thornhold_fields",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				1,
+				8
+			],
+			"title": "Kingsmeadow",
+			"town": "Kingsmeadow Camp"
+		},
+		{
+			"biome": "forest",
+			"dungeon": "thornhold_hollow",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": false,
+			"id": "thornhold_wilds",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				6,
+				12
+			],
+			"title": "Oakshade",
+			"town": ""
+		},
+		{
+			"biome": "meadow",
+			"dungeon": "saltmere_cellars",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": false,
+			"id": "saltmere_fields",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				1,
+				8
+			],
+			"title": "Tidegrass",
+			"town": "Tidegrass Camp"
+		},
+		{
+			"biome": "marsh",
+			"dungeon": "saltmere_hollow",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": false,
+			"id": "saltmere_wilds",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				6,
+				12
+			],
+			"title": "The Saltmarsh",
+			"town": ""
+		},
+		{
+			"biome": "plain",
+			"dungeon": "cinderfall_cellars",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": false,
+			"id": "cinderfall_fields",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				1,
+				8
+			],
+			"title": "Emberfield",
+			"town": "Emberfield Camp"
+		},
+		{
+			"biome": "desert",
+			"dungeon": "cinderfall_hollow",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": false,
+			"id": "cinderfall_wilds",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				6,
+				12
+			],
+			"title": "The Cinder Barrens",
+			"town": ""
+		},
+		{
 			"biome": "moor",
 			"dungeon": "",
 			"grid": [
@@ -386,6 +488,84 @@
 			"title": "Spider Hollow"
 		},
 		{
+			"entrance": "thornhold_fields",
+			"floors": [
+				"thornhold_cellars_1",
+				"thornhold_cellars_2"
+			],
+			"id": "thornhold_cellars",
+			"levels": [
+				3,
+				9
+			],
+			"title": "the Mill Cellars"
+		},
+		{
+			"entrance": "thornhold_wilds",
+			"floors": [
+				"thornhold_hollow_1",
+				"thornhold_hollow_2"
+			],
+			"id": "thornhold_hollow",
+			"levels": [
+				9,
+				15
+			],
+			"title": "the Oakshade Burrows"
+		},
+		{
+			"entrance": "saltmere_fields",
+			"floors": [
+				"saltmere_cellars_1",
+				"saltmere_cellars_2"
+			],
+			"id": "saltmere_cellars",
+			"levels": [
+				3,
+				9
+			],
+			"title": "the Smugglers' Cellars"
+		},
+		{
+			"entrance": "saltmere_wilds",
+			"floors": [
+				"saltmere_hollow_1",
+				"saltmere_hollow_2"
+			],
+			"id": "saltmere_hollow",
+			"levels": [
+				9,
+				15
+			],
+			"title": "the Brine Hollow"
+		},
+		{
+			"entrance": "cinderfall_fields",
+			"floors": [
+				"cinderfall_cellars_1",
+				"cinderfall_cellars_2"
+			],
+			"id": "cinderfall_cellars",
+			"levels": [
+				3,
+				9
+			],
+			"title": "the Kiln Cellars"
+		},
+		{
+			"entrance": "cinderfall_wilds",
+			"floors": [
+				"cinderfall_hollow_1",
+				"cinderfall_hollow_2"
+			],
+			"id": "cinderfall_hollow",
+			"levels": [
+				9,
+				15
+			],
+			"title": "the Ashweb Hollow"
+		},
+		{
 			"entrance": "barrow_hills",
 			"floors": [
 				"sunken_crypt_1",
@@ -463,6 +643,27 @@
 			],
 			"title": "the Black Isles"
 		},
+		"grounds_cinderfall": {
+			"grid": [
+				2,
+				1
+			],
+			"title": "Cinderfall's training grounds"
+		},
+		"grounds_saltmere": {
+			"grid": [
+				2,
+				1
+			],
+			"title": "Saltmere's training grounds"
+		},
+		"grounds_thornhold": {
+			"grid": [
+				2,
+				1
+			],
+			"title": "Thornhold's training grounds"
+		},
 		"isle": {
 			"grid": [
 				3,
@@ -483,6 +684,12 @@
 		"valemoor",
 		"southfields",
 		"greywood",
+		"thornhold_fields",
+		"thornhold_wilds",
+		"saltmere_fields",
+		"saltmere_wilds",
+		"cinderfall_fields",
+		"cinderfall_wilds",
 		"thornhold",
 		"saltmere",
 		"gull_coast",
@@ -504,6 +711,18 @@
 		"old_cellars_2",
 		"spider_hollow_1",
 		"spider_hollow_2",
+		"thornhold_cellars_1",
+		"thornhold_cellars_2",
+		"thornhold_hollow_1",
+		"thornhold_hollow_2",
+		"saltmere_cellars_1",
+		"saltmere_cellars_2",
+		"saltmere_hollow_1",
+		"saltmere_hollow_2",
+		"cinderfall_cellars_1",
+		"cinderfall_cellars_2",
+		"cinderfall_hollow_1",
+		"cinderfall_hollow_2",
 		"sunken_crypt_1",
 		"sunken_crypt_2",
 		"sunken_crypt_3",
