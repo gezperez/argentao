@@ -54,6 +54,12 @@ static func _act(w, e) -> void:
 			_return(w, e)
 		"rest":
 			pass
+		"follow":
+			var leader = _leader(w, e)
+			if leader == null:
+				e.activity = ""
+			else:
+				_step_toward(w, e, leader.pos)
 		_:
 			_roam(w, e)
 
@@ -77,6 +83,11 @@ static func _flee_at(e) -> float:
 ## The utility layer, kept to plain rules: survival first, then the fight it
 ## is in, then helping a friend, then resting, looting, and hunting.
 static func _decide(w, e) -> void:
+	# Grudges fade: threat from other characters drops a tenth a decision.
+	for id in e.threat.keys():
+		e.threat[id] = int(e.threat[id]) * 9 / 10
+		if int(e.threat[id]) < 50:
+			e.threat.erase(id)
 	var seen: Dictionary = _scan(w, e)
 	var foes: Array = seen["foes"]
 	var hp_share: float = float(e.hp) / float(maxi(1, e.max_hp))
@@ -87,7 +98,7 @@ static func _decide(w, e) -> void:
 		e.activity = "flee"
 		return
 	var current = w.entities.get(e.target_id) if e.target_id >= 0 else null
-	if current != null and current.alive and w._can_harm(e, current) and w.distance(e.pos, current.pos) <= HUNT_RADIUS + 4:
+	if current != null and current.alive and w._can_harm(e, current) and not w.peaceful(e, current) and w.distance(e.pos, current.pos) <= HUNT_RADIUS + 4:
 		e.activity = "fight"
 		return
 	if not foes.is_empty():
@@ -98,14 +109,32 @@ static func _decide(w, e) -> void:
 		return
 	if e.activity == "return" and w.distance(e.pos, e.home) > ROAM_RADIUS / 2:
 		return
-	# Help a friend of its side who is being attacked nearby (loyalty decides).
+	# A party sticks together: the leader's fight is everyone's (P5).
+	var leader = _leader(w, e)
+	if leader != null:
+		var lt = w.entities.get(leader.target_id) if leader.target_id >= 0 else null
+		if lt != null and lt.alive and w._can_harm(e, lt) and not w.peaceful(e, lt):
+			_engage(w, e, lt)
+			return
+		if w.distance(e.pos, leader.pos) > 4:
+			e.target_id = -1
+			e.activity = "follow"
+			return
+	# Help a friend of its side who is being attacked nearby (loyalty decides;
+	# a party member always helps).
 	var ally_foe = seen["ally_foe"]
-	if ally_foe != null and w.rng.randf() < 0.4 + e.loyal * 0.6:
+	if ally_foe != null and (e.party >= 0 or w.rng.randf() < 0.4 + e.loyal * 0.6):
 		w.speak(e, "assist")
 		_engage(w, e, ally_foe)
 		return
 	if hp_share < REST_BELOW and e.activity != "fight":
 		e.activity = "rest"
+		return
+	# Someone of the other side in reach, and the odds look good (courage).
+	var foe_char = _brave_enough(w, e, seen, hp_share)
+	if foe_char != null:
+		w.speak(e, "taunt")
+		_engage(w, e, foe_char)
 		return
 	if e.activity == "rest" and hp_share < REST_UNTIL:
 		return
@@ -148,9 +177,28 @@ static func _scan(w, e) -> Dictionary:
 	var ally_foe = null
 	var prey = null
 	var prey_d := 999
+	var enemies_near: Array = []
+	var allies := 0
+	var hostiles := 0
 	for id in w.entities:
 		var c = w.entities[id]
-		if not c.alive or c.kind != "npc":
+		if not c.alive or c == e:
+			continue
+		if w.is_character(c):
+			# Other characters (P5): who struck it, who it could fight, friends.
+			if c.ghost or w.distance(c.pos, e.pos) > 10:
+				continue
+			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
+			if harms and int(e.threat.get(c.id, 0)) > 0 and w.distance(c.pos, e.pos) <= 8:
+				foes.append(c)
+			elif harms:
+				enemies_near.append(c)
+			if w._can_harm(c, e):
+				hostiles += 1
+			elif not w.enemies(c, e):
+				allies += 1
+			continue
+		if c.kind != "npc":
 			continue
 		var d: int = w.distance(c.pos, e.pos)
 		if d > HUNT_RADIUS:
@@ -168,7 +216,8 @@ static func _scan(w, e) -> Dictionary:
 				prey = c
 				prey_d = d
 	foes.sort_custom(func(a, b): return w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos))
-	return {"foes": foes, "ally_foe": ally_foe, "prey": prey}
+	enemies_near.sort_custom(func(a, b): return w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos))
+	return {"foes": foes, "ally_foe": ally_foe, "prey": prey, "enemies": enemies_near, "allies": allies, "hostiles": hostiles}
 
 
 ## Creatures and enemies fighting this adventurer now.
@@ -498,3 +547,37 @@ static func _logging_out(w, e) -> bool:
 		e.logout_at = w.tick + Sessions.LOGOUT_TICKS
 	e.activity = "logout"
 	return true
+
+
+# --- the sides at war and parties (P5) ------------------------------------------
+
+## The courage rule (PEOPLE 6.6): its level and health, with its friends
+## near, against the enemy's with theirs. Bold ones take worse odds; an
+## Unsworn picks on another of its own side only when greedy and much the
+## stronger. Returns the character to attack, or null.
+static func _brave_enough(w, e, seen: Dictionary, hp_share: float):
+	if hp_share < REST_BELOW:
+		return null
+	var need: float = 1.3 - 0.6 * e.bold
+	var mine: float = float(e.level) * hp_share * float(1 + int(seen["allies"]))
+	for c in seen["enemies"]:
+		var theirs: float = float(c.level) * (float(c.hp) / float(maxi(1, c.max_hp))) * float(maxi(1, int(seen["hostiles"])))
+		var bar: float = need
+		if not w.enemies(e, c):
+			if e.greedy <= 0.5:
+				continue
+			bar += 0.4
+		if mine / maxf(1.0, theirs) >= bar:
+			return c
+	return null
+
+
+## The leader of its party when that is someone else, alive and here.
+static func _leader(w, e):
+	if e.party < 0 or e.party == e.id:
+		return null
+	var l = w.entities.get(e.party)
+	if l == null or not l.alive:
+		e.party = -1
+		return null
+	return l

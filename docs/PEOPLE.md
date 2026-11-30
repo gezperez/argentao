@@ -530,13 +530,40 @@ hour of offline time moves levels and zones plausibly (no level-1 in the
 Rime Caverns); entering a zone shows its people; save and load gives the
 same world.
 
-**P5: the sides at war.** Enemy-side adventurers by the courage rule,
+**P5: the sides at war.** *Built 2026-11-30:* characters (you and
+adventurers) fight each other out of town and off the Isle: the Concord
+only strikes the Unsworn and the Host; the Unsworn and the Host strike
+anyone. The towns' law still holds. Struck by a character, an adventurer
+fights back (threat that fades a tenth per decision). **Courage:** level
+times health times (1 + friends near) against the enemy's, with everyone
+hostile counted. The bold need odds of 0.7, the timid 1.3, and an Unsworn
+picking on its own side needs more and must be greedy. Kills between
+characters pay points: 5 + level/5, +10 for an army's member, at most
+25, a quarter for one's own side, nothing below level 13 or more than 5
+levels down, and once per victim every 10 minutes. Unsworn kills of
+Concord count toward the pardon's wait. **Parties:** about a third of
+players are in groups of 2-4 with the same hours. When one logs in,
+friends often follow next to them, with their character nearest the
+leader's level. Members follow the leader, take on the leader's target and
+always help each other. **Armies:** 40% of Concord adventurers at 45+
+serve in the Dawn Guard, and 40% of Unsworn at 50 in the Ember Host, each
+at a rank with matching points (titles over their names; army gear later).
+In the Marches the sides fight to the death on their own.
+*Performance:* with about 600 online the game keeps 20 ticks a second at
+about 115 fps on average. A world step costs about 20 ms in the game
+(11 ms headless), so a frame with a step can take about 40 ms.
+**Follow-up:** spread one tick's zones over the frames between ticks, and
+step far zones less often (7, fallback).
+Planned as: Enemy-side adventurers by the courage rule,
 faction points for kills between sides, parties of 2-4, armies' members
 among them. Tests: kill rules and points; a party travels and fights
 together; the Marches see skirmishes on their own.
 
 Then **Phase H**'s events, with adventurers taking part by side, and
-**Phase W**, growing the world toward IAO's size and the roster to 1,000.
+**Phase W**, growing the world toward IAO's size and the roster to 1,000. Phase W also gives each
+city of origin its own training grounds for levels 1-15, with matching
+creatures, in place of the shared Isle (owner, 2026-11-30; docs/PLAN.md
+7.3a). Adventurers are then born in their city's grounds.
 
 **Later (owner, 2026-11-30: keep it in the plan):** talking to
 adventurers. Trading with them (they sell spare loot and potions, buy what

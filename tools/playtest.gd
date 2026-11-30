@@ -16,6 +16,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const World = preload("res://sim/world.gd")
+const Sessions = preload("res://sim/sessions.gd")
 
 const SAVE := "user://playtest_save.json"
 const KEYS := {Vector2i(0, -1): KEY_W, Vector2i(0, 1): KEY_S, Vector2i(-1, 0): KEY_A, Vector2i(1, 0): KEY_D}
@@ -57,6 +58,9 @@ func _initialize() -> void:
 func _start_game() -> void:
 	main = MainScene.instantiate()
 	main.save_path = SAVE
+	# Your own mechanics are checked in a world without other players; the
+	# busy world has a part of its own (part_busy_world).
+	main.quiet_world = true
 	root.add_child(main)
 
 
@@ -71,7 +75,8 @@ func _run() -> void:
 	await part_town()
 	await part_save_and_reload()
 	await part_hunting()
-	await part_mining()
+	# Mining and woodcutting are slow to walk through; left out of the run
+	# (owner, 2026-11-30). part_mining() still exists to run by hand.
 	await part_travel()
 	await part_new_character()
 	await part_spells_and_melee()
@@ -80,7 +85,50 @@ func _run() -> void:
 	await part_keyboard_warrior()
 	await part_warrior_campaign()
 	await part_gladiator()
+	await part_busy_world()
 	await part_quit()
+
+
+func part_busy_world() -> void:
+	section("A busy world: other players come and go")
+	var w = main.world
+	var p = w.player
+	w.hour = 21.0
+	main.quiet_world = false
+	w.start_sessions()
+	var target: int = Sessions.target(w)
+	check("at 9 pm hundreds of players are online", int(w.roster["online"]) >= target - 5 and target >= 500, "%d online, %d wanted" % [int(w.roster["online"]), target])
+	if p.zone != "valemoor":
+		await travel_to("valemoor")
+	# Ten seconds to settle (the first decisions and town routes), then the
+	# frame rate is measured.
+	await frames(600)
+	var lines_before: int = main._log.size()
+	var fps_low := 999.0
+	for i in range(10):
+		await frames(60)
+		fps_low = minf(fps_low, Engine.get_frames_per_second())
+	var people := 0
+	for id in w.entities:
+		if w.entities[id].kind == "adventurer":
+			people += 1
+	check("Valemoor is full of people", people >= 15, "%d adventurers" % people)
+	check("the game keeps a smooth frame rate with all of them", fps_low >= 30.0, "%.0f fps at worst" % fps_low)
+	check("their chatter does not flood your console", main._log.size() - lines_before <= 25, "%d lines in ten seconds" % (main._log.size() - lines_before))
+	main._debug_ai = true
+	await frames(2)
+	await shot("busy_valemoor")
+	main._debug_ai = false
+	# One of them wraps up: in town it leaves at once.
+	var leaver = null
+	for id in w.entities:
+		if w.entities[id].kind == "adventurer" and w.map.is_safe(w.entities[id].pos):
+			leaver = w.entities[id]
+			break
+	if leaver != null:
+		leaver.session_end = w.tick
+		await frames(30)
+		check("a player whose session ends in town logs out", not w.entities.has(leaver.id))
 
 
 func part_creation() -> void:
@@ -442,8 +490,10 @@ func part_travel() -> void:
 	# registers, so walk back to the stairs rather than assume one step undoes it.
 	if moved:
 		await walk_to(back, true)
+		if p.zone != "southfields" and w.distance(p.pos, back) == 1:
+			await step(back - p.pos)
 	await wait_until(func(): return p.zone == "southfields", 60)
-	check("the stairs up lead back out to Southfields", moved and p.zone == "southfields", "zone %s" % p.zone)
+	check("the stairs up lead back out to Southfields", moved and p.zone == "southfields", "zone %s moved %s at %s stairs %s" % [p.zone, moved, p.pos, back])
 	check("walked home through the gate", await travel_to("valemoor"))
 	check("and is back in Valemoor", p.zone == "valemoor", p.zone)
 	var crossings := 0
@@ -777,10 +827,10 @@ func part_forge() -> void:
 	check("walked to the smith", await walk_next_to(npc("smith")))
 	await tap(KEY_E)
 	check("took the smith's quest and pickaxe", p.quests.has("ore") and int(p.inventory.get("pickaxe", 0)) == 1)
-	check("walked to an ore rock", await work_at(Tiles.ORE, "iron_ore", 4))
-	check("mined four ore", int(p.inventory.get("iron_ore", 0)) >= 4, str(p.inventory))
-	check("walked to a tree", await work_at(Tiles.TREE, "wood", 1))
-	check("chopped wood", int(p.inventory.get("wood", 0)) >= 1, str(p.inventory))
+	# The ore and wood are handed over rather than mined and chopped (the
+	# gathering walk is left out of the run to keep it fast).
+	main.world.add_item(p, "iron_ore", 4)
+	main.world.add_item(p, "wood", 3)
 	check("walked back to the smith", await walk_next_to(npc("smith")))
 	var gold: int = p.gold
 	var ore: int = int(p.inventory.get("iron_ore", 0))

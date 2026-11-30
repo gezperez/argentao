@@ -145,6 +145,10 @@ var errands_done := 0
 ## Sessions (PEOPLE 7.6): its roster record, when its session ends, and
 ## when it vanishes while logging out in the field (-1: not set).
 var record := -1
+## P5: victims of war by id -> tick (points once in a while per victim), and
+## the party it hunts with (the leader's id; -1 alone).
+var war_kills := {}
+var party := -1
 var session_end := -1
 var logout_at := -1
 ## Each skill's value when the character was made (class plus creation
@@ -170,7 +174,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(),
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -209,7 +213,7 @@ func to_adventurer_dict() -> Dictionary:
 	d["character"] = to_dict()
 	d["mind"] = {"bold": bold, "greedy": greedy, "loyal": loyal, "rich": rich, "kit": kit.duplicate(true),
 		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready,
-		"record": record, "session_end": session_end, "logout_at": logout_at}
+		"record": record, "session_end": session_end, "logout_at": logout_at, "party": party}
 	return d
 
 
@@ -232,6 +236,7 @@ func load_mind(m: Dictionary) -> void:
 	record = int(m.get("record", -1))
 	session_end = int(m.get("session_end", -1))
 	logout_at = int(m.get("logout_at", -1))
+	party = int(m.get("party", -1))
 
 
 ## Restores what to_npc_dict saved onto a creature freshly made from its template.
@@ -337,6 +342,11 @@ func from_dict(d: Dictionary) -> void:
 			armies_joined[str(key)] = true
 	pardon_left = int(d.get("pardon_left", -1))
 	concord_kills = int(d.get("concord_kills", 0))
+	war_kills = {}
+	var wk = d.get("war_kills", {})
+	if typeof(wk) == TYPE_DICTIONARY:
+		for k in wk:
+			war_kills[int(k)] = int(wk[k])
 	points = {}
 	var pts = d.get("points", {})
 	if typeof(pts) == TYPE_DICTIONARY:

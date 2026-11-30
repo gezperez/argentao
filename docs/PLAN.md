@@ -428,6 +428,97 @@ Each is an NPC with `crafter` generalised to a `"trade"` id, its own recipe
 list, a gold fee per craft, and a skill. Cap trade skills by character level.
 Add a herb resource tile.
 
+### 7.3a Character creation screen, IAO-style (owner, 2026-11-30; to build)
+One screen like IAO's creation window (our own art and words), in
+place of today's list of buttons:
+- **Name** at the top, with a short note on choosing a fitting name.
+- **Class**, **gender** and **race** as drop-down lists; **head**: arrows
+  through the heads of that race and gender (needs head sprites per race
+  and gender: art pass, 7.5).
+- **Attributes shown, not assigned:** Strength, Agility, Intelligence,
+  Charisma and Constitution, each with the race's modifier (e.g. "+3") and
+  the final value, updating as race and class change, so you can see
+  which race suits which class. **No points to spend** (owner): the values
+  come straight from the base and the race. A line under them says what
+  the class leans on (warrior: Strength and Constitution; mage:
+  Intelligence...), the best races for it marked.
+- **A portrait** in the middle: the class's figure in the chosen race and
+  gender, with the class's one-line description.
+- **City of origin, which is also your side** (owner): the list shows the
+  towns of each side, grouped: the Concord (Thornhold, Saltmere) and no
+  one, the Unsworn (Eldergrove, Duskwater, Rimeholt, Gallowsport). The Host's Cinderfall
+  is not offered: you join the Host later, as today. Picking a city sets
+  your side and your home, and a line says what it means ("The Concord:
+  the Dawn Guard, the knights' towns; enemies of the Unsworn and the
+  Host").
+- **Back** and **Create**; Create stays disabled until a name and a city
+  are chosen. All keyboard-friendly (Tab through the fields, arrows in the
+  lists, Enter to create), like the rest of the game.
+- Not taken from IAO: the pet or familiar box (no pets in our design).
+
+What it changes in the rules (owner, 2026-11-30): **you start in the city
+you chose**, not on a shared Isle. **Each city of origin has its own
+training grounds next to it**, playing the part the Isle of First Light
+plays today:
+- One or two areas beside the city (and a small first dungeon) for
+  levels 1 to about 15, where nobody fights other characters (as on the
+  Isle today: no player kills while you learn).
+- **Creatures equal or similar in strength** in every starting region, so
+  no city is an easier start. The families are the same, dressed for the
+  place: rats, crabs, wolves and boars near Thornhold; marsh rats, leeches
+  and bog wolves near Duskwater; snow hares, ice wolves and frost boars
+  near Rimeholt, and so on. Each has the same levels, hit points, damage,
+  experience and drops as its counterpart: one table of beginner families
+  (`Data.STARTER_FAMILIES`) and a skin per region.
+- The same first quests in every city (the warden's wolves, the smith's
+  ore and forge, the first dungeon), told with that city's names, so the
+  tutorial is the same wherever you start.
+- Leaving the training grounds works like leaving the Isle today: past
+  level 15 you are moved on (the level cap of a beginner area). The harder
+  areas of that region, and the rest of the world, open up from there.
+- The Isle of First Light stays only if it is useful for something else
+  (decide when building); otherwise its content (Valemoor, Wreck Beach,
+  Southfields, Greywood, the cellars and the hollow) becomes the
+  Concord's training grounds near Thornhold, and the other cities get
+  their own copies.
+- The harbour master's "Whom do you follow?" (FACTIONS 4) goes away: the
+  side is chosen at creation. Choosing the Unsworn at creation is free and
+  is not a change of side.
+- Adventurers (PEOPLE 7.6) are born in the training grounds of their own
+  city too, so each city has its newcomers.
+
+This is world work: it belongs with Phase W (growing the world), since
+each of the six cities needs one or two new areas and a small dungeon.
+Tests: every race and class shows its attribute values; the city sets the
+side and the home town and puts you in its training grounds; the starting
+regions' creatures match in level, health, damage and experience; nobody
+fights other characters there; Create needs a name and a city; the robot
+creates a character with the keyboard only.
+
+### 7.3b Mines in dungeons: bronze, silver, gold (owner, 2026-11-30; to build)
+Ore moves underground. Some dungeon floors get **mine chambers**: a room
+or two of rock faces among the creatures, placed by the dungeon generator
+(a `"mines"` entry on the floor in `sim/world_spec.gd`). The rock is told
+apart by colour, and each metal is its own rock, a separate tile:
+- **Bronze rock** (new tile `BRONZE_ORE`): the easiest, from Mining 0; on
+  the upper floors (the Old Cellars, Spider Hollow).
+- **Silver rock** (`SILVER_ORE`): needs more Mining (about 30) and gives
+  ore more slowly; on middle floors (the Sunken Crypt, Old Catacombs).
+- **Gold rock** (`GOLD_ORE`): the hardest (Mining about 60), slowest and
+  rarest; on deep floors (the Rime Caverns, Ember Deep).
+
+Harder rock: a lower chance per swing at the same skill, more stamina per
+swing, and a longer wait before the face gives ore again. Each gives its
+own ore (`bronze_ore`, `silver_ore`, `gold_ore`), which the smith works
+into better gear: bronze for low-level weapons and armour, silver and gold
+for higher tiers and the forging of jewellery later. Today's surface
+`ORE` rocks and `iron_ore` either become bronze or stay as a small
+tutorial vein near Valemoor (decide when building). Tests: each rock needs
+its skill; bronze yields more often than silver, and silver more often
+than gold, at the same skill; the mine chambers exist on the floors listed.
+The robot's mining walk stays out of the default run (owner: keep runs
+fast).
+
 ### 7.4 Bigger dungeons (superseded by docs/WORLD.md)
 Several linked areas per dungeon, a locked door with a key or lever, a
 mid-boss, the boss at the end, a chest. Needs door and chest tiles, keys as

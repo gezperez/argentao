@@ -18,6 +18,11 @@ var _failures := 0
 var _checks := 0
 
 
+## Slow tests left out of the default run (owner, 2026-11-30); run them by
+## name, e.g. TESTS=test_gathering.
+const OPTIONAL: Array[String] = ["test_gathering"]
+
+
 func _init() -> void:
 	for t in [
 		"test_move_and_cooldown", "test_wall_blocks_but_turns", "test_occupancy_blocks",
@@ -25,18 +30,21 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_slip_past_creature",
-		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_slip_past_creature",
+		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
  "test_save_round_trip", "test_map_generation",
 		"test_determinism",
-	]:
-		# TESTS=test_a,test_b runs only those.
+	] + OPTIONAL:
+		# TESTS=test_a,test_b runs only those (also the slow ones left out of
+		# the default run: test_gathering).
 		var only: String = OS.get_environment("TESTS")
 		if only != "" and not (t in only.split(",")):
+			continue
+		if only == "" and t in OPTIONAL:
 			continue
 		var before := _failures
 		call(t)
@@ -3264,6 +3272,13 @@ func test_sessions() -> void:
 			break
 	var zone: String = w.roster["chars"][a.record]["zone"]
 	w._use_zone(zone)
+	# Alone in its zone, so no other character's fight holds it (P5).
+	for id in w.entities.keys():
+		var other = w.entities.get(id)
+		if other != null and other.kind == "adventurer" and other != a:
+			w.log_out(other)
+	a.party = -1
+	a.threat.clear()
 	var spot: Vector2i = w._free_near(a.pos + Vector2i(1, 0))
 	var wolf = w.spawn_npc("wolf", spot)
 	wolf.max_hp = 100000
@@ -3317,3 +3332,98 @@ func test_sessions() -> void:
 		w.step()
 		w2.step()
 	check(world_snapshot(w) == world_snapshot(w2), "and goes on exactly as the saved one would have")
+
+
+## P5 (docs/PEOPLE.md 6.6): characters at war, courage, points, parties.
+func test_war() -> void:
+	var w = open_world()
+	var c1 = adventurer_at(w, Vector2i(10, 10), "warrior", 30, "concord")
+	var c2 = adventurer_at(w, Vector2i(12, 10), "warrior", 30, "concord")
+	var u1 = adventurer_at(w, Vector2i(10, 12), "warrior", 30, "unsworn")
+	var u2 = adventurer_at(w, Vector2i(12, 12), "warrior", 30, "unsworn")
+	check(not w._can_harm(c1, c2) and w._can_harm(c1, u1), "the Concord strikes only the other side")
+	check(w._can_harm(u1, c1) and w._can_harm(u1, u2), "the Unsworn strike anyone")
+	w.map.landmass = "isle"
+	check(not w._can_harm(u1, c1), "nobody fights other characters on the Isle")
+	w.map.landmass = ""
+	# Struck by an Unsworn, a Concord adventurer turns on it.
+	w._damage(c1, 5, u1)
+	w.tick = (w.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - c1.id % Data.DECISION_TICKS
+	Brain.think(w, c1)
+	check(c1.target_id == u1.id and c1.activity == "fight", "struck by an enemy, it fights back")
+	# Courage: a lone weak Unsworn leaves three strong Concord knights alone;
+	# a strong bold one goes for a lone weak Concord.
+	var k = open_world()
+	k.occupancy.erase(k.player.pos)
+	k.player.pos = Vector2i(19, 0)
+	k.occupancy[k.player.pos] = k.player.id
+	var weak = adventurer_at(k, Vector2i(5, 15), "warrior", 15, "unsworn", {"bold": 0.0})
+	for i in range(3):
+		adventurer_at(k, Vector2i(9 + i, 15), "warrior", 40, "concord")
+	check(Brain._brave_enough(k, weak, Brain._scan(k, weak), 1.0) == null, "a lone weak Unsworn does not charge three Concord knights")
+	var b = open_world()
+	b.occupancy.erase(b.player.pos)
+	b.player.pos = Vector2i(1, 1)
+	b.occupancy[b.player.pos] = b.player.id
+	var brute = adventurer_at(b, Vector2i(5, 15), "warrior", 40, "unsworn", {"bold": 1.0})
+	var lone = adventurer_at(b, Vector2i(9, 15), "warrior", 20, "concord")
+	check(Brain._brave_enough(b, brute, Brain._scan(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
+	# Points for kills between sides: once in a while per victim, none for the weak.
+	var p = open_world()
+	var killer = adventurer_at(p, Vector2i(5, 5), "warrior", 30, "unsworn")
+	var victim = adventurer_at(p, Vector2i(6, 5), "warrior", 30, "concord")
+	var before: int = int(killer.points.get("host", 0))
+	p._kill(victim, killer)
+	var got: int = int(killer.points.get("host", 0)) - before
+	check(got == World.war_points_for(killer, victim) and got > 0, "killing a Concord pays the Unsworn points (%d)" % got)
+	victim.alive = true
+	victim.hp = victim.max_hp
+	p._kill(victim, killer)
+	check(int(killer.points.get("host", 0)) - before == got, "the same victim pays nothing again so soon")
+	var small = adventurer_at(p, Vector2i(8, 5), "warrior", 10, "concord")
+	check(World.war_points_for(killer, small) == 0, "nor does one far below")
+	var kin = adventurer_at(p, Vector2i(9, 5), "warrior", 30, "unsworn")
+	check(World.war_points_for(killer, kin) == World.war_points_for(killer, victim) / 4, "one of its own side pays a quarter")
+	# Parties: friends log in together and keep together.
+	var s = session_world(300, 21.0)
+	var leaders := {}
+	var members: Array = []
+	for e in online_bodies(s):
+		if e.party >= 0 and e.party != e.id:
+			members.append(e)
+	check(members.size() >= 5, "friends log in together as parties (%d members)" % members.size())
+	for t in range(400):
+		s.step()
+	var close := 0
+	var counted := 0
+	for e in members:
+		var z: String = s.roster["chars"][e.record]["zone"]
+		var l = s.zones[z]["entities"].get(e.party)
+		if l != null and l.alive and e.alive and s.zones[z]["entities"].has(e.id):
+			counted += 1
+			if World.distance(l.pos, e.pos) <= 8:
+				close += 1
+	check(counted > 0 and close * 10 >= counted * 7, "and keep close to their leader (%d of %d)" % [close, counted])
+	var soldiers := 0
+	for c in s.roster["chars"]:
+		if str(c["spec"].get("army", "")) != "":
+			soldiers += 1
+	check(soldiers > 20, "some of them serve in the armies (%d)" % soldiers)
+	# The Marches: two sides meet and fight on their own.
+	var m = MapLoader.load_file("res://maps/the_marches.json")
+	var mw = World.new(3, m)
+	mw.spawn_player(m.spawn, "warrior")
+	var field := Vector2i(-1, -1)
+	for y in range(10, m.height - 10, 3):
+		for x in range(10, m.width - 10, 3):
+			var t := Vector2i(x, y)
+			if field.x < 0 and not m.is_blocked(t) and not m.is_safe(t) and World.distance(t, m.spawn) > 20:
+				field = t
+	for i in range(3):
+		adventurer_at(mw, mw._free_near(field + Vector2i(i, 0)), "warrior", 30, "concord", {"bold": 1.0})
+		adventurer_at(mw, mw._free_near(field + Vector2i(i, 3)), "warrior", 30, "unsworn", {"bold": 1.0})
+	for t in range(2400):
+		mw.step()
+		if int(mw.stats.get("pvp_kills", 0)) > 0:
+			break
+	check(int(mw.stats.get("pvp_kills", 0)) > 0, "in the Marches the two sides fight to the death on their own")

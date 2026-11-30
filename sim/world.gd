@@ -22,6 +22,8 @@ const LOOT_TICKS := 300 * TICKS_PER_SECOND
 ## A kill's drop belongs to the killer this long; nobody else picks it up
 ## before then (so nobody steals your loot either).
 const LOOT_OWNED_TICKS := 30 * TICKS_PER_SECOND
+## The same victim pays points again only after this long.
+const WAR_REPEAT_TICKS := 10 * 60 * TICKS_PER_SECOND
 const GATHER_DELAY := 30
 ## Ticks between two consumables, so potions cannot be drunk all at once.
 const ITEM_DELAY := 12
@@ -81,8 +83,12 @@ var hour := 20.0
 var weekend := false
 var online_peak: int = Sessions.PEAK
 var roster := {}
+## Lookups built from the roster (not saved).
+var roster_index := {}
 ## Time spent per kind of mind, in microseconds, when profiling.
 var profile := false
+## Counts kept for tests and the debug overlay ("pvp_kills").
+var stats := {}
 var prof := {}
 
 
@@ -1849,8 +1855,14 @@ func _can_harm(a, b) -> bool:
 	var ca: bool = is_character(a)
 	var cb: bool = is_character(b)
 	if ca and cb:
-		# Characters fighting each other comes with the adventurers (P5).
-		return false
+		# Characters at war (P5, PEOPLE 6.6): never on the Isle nor as a
+		# ghost; the Concord only strikes the other side; the Unsworn and the
+		# Host strike anyone. Towns keep their law (`peaceful`).
+		if a.ghost or b.ghost or map.landmass == "isle":
+			return false
+		if a.side == "concord":
+			return side_group(b.side) == "host"
+		return side_group(a.side) == "host"
 	if not ca and not cb:
 		# Soldiers of opposite sides fight each other; creatures do not.
 		return a.faction != "" and b.faction != "" and enemies(a, b)
@@ -1933,7 +1945,7 @@ func _damage(target, dmg: int, source) -> void:
 	if source != target:
 		# Threat on the one hit (PEOPLE 6.2), and the first character to strike
 		# a creature claims it (6.4).
-		if target.kind == "npc":
+		if target.kind == "npc" or (target.kind == "adventurer" and is_character(source)):
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		if is_character(source) and target.kind == "npc" and target.faction == "":
 			var owner = entities.get(target.claimed_by)
@@ -1958,6 +1970,9 @@ func _kill(target, killer) -> void:
 	target.hp = 0
 	target.alive = false
 	occupancy.erase(target.pos)
+	# Characters killed by characters: the war's points (P5).
+	if is_character(target) and is_character(killer) and killer != target:
+		_war_points(killer, target)
 	if target.kind == "adventurer":
 		_adventurer_dies(target)
 		return
@@ -2096,6 +2111,37 @@ func _faction_points(killer, victim) -> void:
 	_emit("info", {"text": "+%d faction points (%d)." % [pts, killer.points[wallet]]})
 
 
+## Points for killing a character of the other side (PEOPLE 6.6, adapted
+## from FACTIONS 5.1): 5 plus a fifth of its level, 10 more for an army's
+## member, at most 25; a quarter for one of your own side (Unsworn on
+## Unsworn); nothing for one too low or killed again within ten minutes.
+static func war_points_for(killer, victim) -> int:
+	if victim.level < Data.POINTS_MIN_LEVEL or killer.level - victim.level > Data.POINTS_LEVEL_GAP:
+		return 0
+	var pts: int = mini(25, 5 + victim.level / 5 + (10 if victim.army != "" else 0))
+	if not enemies(killer, victim):
+		pts = int(pts * Data.POINTS_OWN_SIDE)
+	return pts
+
+
+func _war_points(killer, victim) -> void:
+	stats["pvp_kills"] = int(stats.get("pvp_kills", 0)) + 1
+	var last: int = int(killer.war_kills.get(victim.id, -999999))
+	killer.war_kills[victim.id] = tick
+	if tick - last < WAR_REPEAT_TICKS:
+		return
+	var pts: int = war_points_for(killer, victim)
+	if victim.side == "concord" and killer.side == "unsworn":
+		killer.concord_kills += 1
+		if killer.pardon_left > 0:
+			killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
+	if pts <= 0:
+		return
+	var wallet: String = side_group(killer.side)
+	killer.points[wallet] = int(killer.points.get(wallet, 0)) + pts
+	_tell(killer, "+%d faction points (%d)." % [pts, killer.points[wallet]])
+
+
 # --- tick ------------------------------------------------------------------
 
 ## One tick of the whole world (docs/PEOPLE.md, Phase M): every zone runs,
@@ -2103,6 +2149,14 @@ func _faction_points(killer, victim) -> void:
 ## without you and is where you left it when you come back. The world stops
 ## only when the game is closed.
 func step() -> void:
+	var t_step: int = Time.get_ticks_usec() if profile else 0
+	_step()
+	if profile:
+		prof["step"] = int(prof.get("step", 0)) + Time.get_ticks_usec() - t_step
+		prof["steps"] = int(prof.get("steps", 0)) + 1
+
+
+func _step() -> void:
 	tick += 1
 	# The pardon's wait counts play time.
 	if player != null and player.pardon_left > 0:
@@ -2836,6 +2890,11 @@ func flow(goal: Vector2i) -> PackedInt32Array:
 	var field := PackedInt32Array()
 	field.resize(map.width * map.height)
 	field.fill(-1)
+	# A goal in town needs routes only in and around the town: walkers from
+	# further off search their own way in (walk_to). Much cheaper to build.
+	var bounds := Rect2i(0, 0, map.width, map.height)
+	if map.town != "" and map.is_safe(goal):
+		bounds = map.safe_rect.grow(6).intersection(bounds)
 	# Folk who never move (merchant, banker...) are walls to walk around.
 	var still := {}
 	for id in entities:
@@ -2851,7 +2910,7 @@ func flow(goal: Vector2i) -> PackedInt32Array:
 			var next: int = field[p.y * map.width + p.x] + 1
 			for d in DIRS:
 				var n: Vector2i = p + d
-				if not map.in_bounds(n) or map.is_blocked(n) or map.exits.has(n) or still.has(n) or field[n.y * map.width + n.x] >= 0:
+				if not bounds.has_point(n) or map.is_blocked(n) or map.exits.has(n) or still.has(n) or field[n.y * map.width + n.x] >= 0:
 					continue
 				field[n.y * map.width + n.x] = next
 				queue.append(n)
@@ -2922,10 +2981,15 @@ func walk_to(e, goal: Vector2i) -> bool:
 	var field: PackedInt32Array = flow(goal)
 	var here: int = field[e.pos.y * map.width + e.pos.x] if map.in_bounds(e.pos) else -1
 	if here < 0:
-		# Off the field (it was standing where nobody can walk to): any way closer.
-		var d: Vector2i = goal - e.pos
-		var dir := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-		return dir != Vector2i.ZERO and try_move(e, dir)
+		# Outside the routes (far from town): its own search, then any way closer.
+		var dir: Vector2i = path_step(e, goal, mini(24, distance(e.pos, goal) + 6))
+		if dir == Vector2i.ZERO:
+			var d: Vector2i = goal - e.pos
+			dir = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+		if dir != Vector2i.ZERO and try_move(e, dir):
+			return true
+		e.move_cd = 5
+		return false
 	for d in DIRS:
 		var n: Vector2i = e.pos + d
 		if not map.in_bounds(n) or field[n.y * map.width + n.x] != here - 1:
@@ -2983,8 +3047,16 @@ func book(e, kind: String) -> void:
 	e.errand = kind
 	e.booked = tick
 	var q: Array = spot_queue(kind)
-	if not q.has(e.id):
-		q.append(e.id)
+	# Kept in the order a loaded world rebuilds it: by when, then by id
+	# (rejoining takes a new place, not the old one).
+	q.erase(e.id)
+	var at: int = q.size()
+	for i in range(q.size()):
+		var o = entities.get(q[i])
+		if o != null and (o.booked > e.booked or (o.booked == e.booked and o.id > e.id)):
+			at = i
+			break
+	q.insert(at, e.id)
 
 
 func unbook(e) -> void:

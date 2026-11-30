@@ -124,8 +124,22 @@ static func build(w) -> void:
 	w.roster = {"players": [], "chars": [], "rng": "", "online": 0}
 	for i in range(PLAYERS):
 		_new_player(w, rng)
-	for i in range(PLAYERS):
-		_new_character(w, rng, i)
+	# Friends (P5): about a third of the players belong to a small group
+	# of 2-4 who like the same hours and come online together.
+	var i := 0
+	while i < PLAYERS:
+		if rng.randf() < 0.15:
+			var size: int = rng.randi_range(2, 4)
+			var gid: int = i
+			for k in range(size):
+				if i + k < PLAYERS:
+					w.roster["players"][i + k]["group"] = gid
+					w.roster["players"][i + k]["hour"] = w.roster["players"][gid]["hour"]
+			i += size
+		else:
+			i += 1
+	for i2 in range(PLAYERS):
+		_new_character(w, rng, i2)
 	while w.roster["chars"].size() < CHARACTERS:
 		_new_character(w, rng, rng.randi_range(0, PLAYERS - 1))
 	# Bodies already walking about get a record and a player of their own.
@@ -185,6 +199,7 @@ static func check(w, fill: bool = false) -> void:
 			length = rng.randi_range(length / 6, length)
 		if w.log_in(idx, length, rng):
 			logins += 1
+			logins += _bring_friends(w, idx, length, rng)
 	# Too many for the hour: a few wrap up their session.
 	var over: int = int(w.roster["online"]) - want
 	if over > 10:
@@ -209,3 +224,58 @@ static func check(w, fill: bool = false) -> void:
 		var q: Dictionary = players[rng.randi_range(0, players.size() - 1)]
 		q["quit"] = true
 	w.roster["rng"] = str(rng.state)
+
+
+## Characters of a player, by player index (built once, kept up to date).
+static func _chars_of(w, player: int) -> Array:
+	if w.roster_index.get("n", -1) != w.roster["chars"].size():
+		var by := {}
+		for idx in range(w.roster["chars"].size()):
+			var pl: int = int(w.roster["chars"][idx]["player"])
+			if not by.has(pl):
+				by[pl] = []
+			by[pl].append(idx)
+		w.roster_index = {"n": w.roster["chars"].size(), "by_player": by}
+	return w.roster_index["by_player"].get(player, [])
+
+
+## When someone of a group logs in, friends often follow, next to them, and
+## hunt as a party led by the first (P5). Returns how many came.
+static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator) -> int:
+	var c: Dictionary = w.roster["chars"][idx]
+	var p: Dictionary = w.roster["players"][int(c["player"])]
+	var gid: int = int(p.get("group", -1))
+	var leader = w.body_of(idx)
+	if gid < 0 or leader == null:
+		return 0
+	var came := 0
+	var isle: bool = WorldSpec.AREAS.get(str(c["zone"]), {}).get("landmass", "") == "isle"
+	for pidx in range(gid, mini(gid + 4, w.roster["players"].size())):
+		var q: Dictionary = w.roster["players"][pidx]
+		if pidx == int(c["player"]) or int(q.get("group", -1)) != gid or int(q["online"]) >= 0 or q["quit"]:
+			continue
+		if rng.randf() > 0.6 or int(w.roster["online"]) >= target(w):
+			continue
+		# Their character nearest the leader's level that may stand here.
+		var best := -1
+		for fidx in _chars_of(w, pidx):
+			var lv: int = int(w.roster["chars"][fidx]["spec"].get("level", 1))
+			var body = w.roster["chars"][fidx]["body"]
+			if typeof(body) == TYPE_DICTIONARY:
+				lv = int(body["character"].get("level", lv))
+			if isle != (lv < Data.ISLE_LEVEL_CAP):
+				continue
+			if best < 0 or absi(lv - leader.level) < absi(int(w.roster["chars"][best]["spec"].get("level", 1)) - leader.level):
+				best = fidx
+		if best < 0:
+			continue
+		var f: Dictionary = w.roster["chars"][best]
+		f["zone"] = c["zone"]
+		f["pos"] = [leader.pos.x, leader.pos.y]
+		if w.log_in(best, length, rng):
+			var body = w.body_of(best)
+			leader.party = leader.id
+			body.party = leader.id
+			body.home = leader.home
+			came += 1
+	return came

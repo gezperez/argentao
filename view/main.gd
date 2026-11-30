@@ -102,6 +102,8 @@ var _map_open := false
 ## overlay (F3).
 var _bubbles := {}
 var _debug_ai := false
+## No other players at all (the play-test robot's checks of your own mechanics).
+var quiet_world := false
 const BUBBLE_SECONDS := 3.0
 const MAX_BUBBLES := 3
 const AUTOSAVE_SECONDS := 30.0
@@ -232,7 +234,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	var first = MapLoader.load_file(MAP_DIR + start + ".json")
 	world = World.new(WORLD_SEED, first)
 	# Other players come and go by the hour of this computer's clock (P4).
-	world.sessions = true
+	world.sessions = not quiet_world
 	_sync_clock()
 	world.spawn_player(first.spawn, class_id, race_id, char_name)
 	world.populate()
@@ -391,7 +393,8 @@ func _begin() -> void:
 	_creation.queue_free()
 	_creation = null
 	_start_world(_draft["class"], _draft["race"], _draft["name"])
-	world.start_sessions()
+	if not quiet_world:
+		world.start_sessions()
 
 
 ## Which tile a click in the world means. A walking creature already stands
@@ -1193,7 +1196,9 @@ func _drain_events() -> void:
 			"refused":
 				_say(ev["text"], BAND_ABOVE)
 			"speech":
-				_say("%s: %s" % [ev["name"], ev["text"]], Color("d8d8e8"), "talk")
+				# Bubbles for everyone in sight; the console only for those near you.
+				if typeof(ev.get("pos")) != TYPE_VECTOR2I or World.distance(ev["pos"], world.player.pos) <= 6:
+					_say("%s: %s" % [ev["name"], ev["text"]], Color("d8d8e8"), "talk")
 				# At most a few bubbles at once, the nearest first.
 				if _bubbles.size() >= MAX_BUBBLES:
 					var far_id := -1
@@ -2340,7 +2345,7 @@ func _paint_overlay(ci: Control) -> void:
 			ci.draw_string_outline(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
 			ci.draw_string(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color("b0ffb0"))
 		# An army's title over the name, in its colour (FACTIONS 5.3).
-		if e.kind == "player" and e.army != "":
+		if (e.kind == "player" or e.kind == "adventurer") and e.army != "":
 			var title_col: Color = Color("9fc4ff") if e.army == "dawn_guard" else Color("ff8a6a")
 			ci.draw_string_outline(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 4, Color.BLACK)
 			ci.draw_string(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, title_col)

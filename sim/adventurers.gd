@@ -58,7 +58,17 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 	var side: String = "concord"
 	if landmass != "isle" and rng.randf() < 0.4:
 		side = "unsworn"
+	# Army members among them (P5): some Concord veterans serve in the Dawn
+	# Guard, some Unsworn at the top in the Ember Host, at a rank of their own.
+	var army := ""
+	var rank := 0
+	for army_id in Data.ARMIES:
+		var a: Dictionary = Data.ARMIES[army_id]
+		if side == str(a["side"]) and level >= int(a["level"]) and rng.randf() < 0.4:
+			army = army_id
+			rank = clampi(1 + (level - int(a["level"])) * 2 + rng.randi_range(0, 3), 1, Data.MAX_RANK)
 	return {
+		"army": army, "rank": rank,
 		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,
 		"bold": rng.randf(), "greedy": rng.randf(), "loyal": rng.randf(),
 		"rich": rng.randi_range(1, RICH_ONE_IN) == 1,
@@ -74,6 +84,11 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	e.greedy = float(spec["greedy"])
 	e.loyal = float(spec["loyal"])
 	e.rich = bool(spec["rich"])
+	e.army = str(spec.get("army", ""))
+	e.rank = int(spec.get("rank", 0))
+	if e.army != "":
+		var wallet: String = "concord" if e.side == "concord" else "host"
+		e.points[wallet] = int(Data.ARMIES[e.army]["points"]) + (e.rank - 1) * Data.RANK_STEP
 	var target: int = int(spec["level"])
 	if e.newcomer:
 		target = mini(target, Data.ISLE_LEVEL_CAP)

@@ -1240,6 +1240,7 @@ const SPEECH := {
 	"greet": ["Well met.", "{side} keep you!", "Good hunting.", "Watch yourself out there."],
 	"out_of_potions": ["Out of potions again...", "Last potion gone.", "I need to restock."],
 	"flee": ["Too many!", "I'm out of here!", "Not today!"],
+	"taunt": ["Run back to your towers!", "This road is mine.", "You picked the wrong path.", "{side} take you!", "Your purse or your life!"],
 	"assist": ["Hold on, I'm coming!", "I've got your back!", "Over here, beast!"],
 	"help": ["Help me, over here!", "A hand, anyone?"],
 	"level": ["Finally, another level!", "Stronger every day.", "Level up!"],
