@@ -874,6 +874,9 @@ func test_roster() -> void:
 		for s in maps[name].spawns:
 			seen[s["template"]] = true
 	for id in Data.NPCS:
+		# Event-only figures (the caravan) appear when their event starts.
+		if Data.NPCS[id].get("event_only", false):
+			continue
 		check(seen.has(id), "%s appears somewhere in the world" % id)
 	check(Data.NPCS.size() >= 14 and Data.ITEMS.size() >= 28, "a broad roster (%d creatures and folk, %d items)" % [Data.NPCS.size(), Data.ITEMS.size()])
 
@@ -3050,6 +3053,15 @@ func test_isle() -> void:
 	var towns: Array = w.harbour_question()["options"].map(func(o): return o[0])
 	check(towns == ["thornhold", "saltmere", "later"], "a follower of the Concord, for Thornhold or Saltmere (%s)" % str(towns))
 	check(not w.answer_harbour("cinderfall"), "not to the other faction's town")
+	# With a city of origin chosen at creation, that is where the ship goes.
+	p.origin = "saltmere"
+	w.answer_harbour("later")
+	w.talk(p)
+	towns = w.harbour_question()["options"].map(func(o): return o[0])
+	check(towns == ["saltmere", "later"], "one from Saltmere sails home to Saltmere (%s)" % str(towns))
+	p.origin = ""
+	w.answer_harbour("later")
+	w.talk(p)
 	check(w.answer_harbour("thornhold"), "choosing a town")
 	check(p.zone == "thornhold" and w.map.landmass == "mainland", "sails the character there (%s)" % p.zone)
 	check(p.side == "concord", "as a follower of the Concord")

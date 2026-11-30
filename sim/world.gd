@@ -1193,9 +1193,12 @@ func harbour_question() -> Dictionary:
 	return {"text": "Where do you sail?", "options": options}
 
 
-## The Mainland harbours a side may sail to from the Isle.
+## The Mainland harbours a side may sail to from the Isle (a newcomer with
+## a city of origin: that city).
 func sail_options(side_id: String) -> Array:
 	var found: Array = []
+	if player != null and player.newcomer and player.origin != "" and zones.has(player.origin) and Data.ORIGIN_CITIES.get(player.origin, {}).get("faction", "") == side_id:
+		return [player.origin]
 	for zone_name in Data.SIDE_HOMES.get(side_id, []):
 		if zones.has(zone_name) and zones[zone_name]["map"].town != "":
 			found.append(zone_name)
@@ -3047,7 +3050,12 @@ func _walk_goal(e) -> Vector2i:
 	if e.wait_until > tick:
 		return Vector2i(-1, -1)
 	if e.booked >= 0 and town_spots().has(e.errand):
-		return town_spots()[e.errand]["tile"]
+		var tile: Vector2i = town_spots()[e.errand]["tile"]
+		# Waiting its turn a couple of tiles off: it is staying put.
+		var q: Array = spot_queue(e.errand)
+		if (q.is_empty() or q[0] != e.id) and distance(e.pos, tile) <= 2:
+			return Vector2i(-1, -1)
+		return tile
 	if is_townsfolk(e) and e.errand != "":
 		return e.goal
 	return Vector2i(-1, -1)

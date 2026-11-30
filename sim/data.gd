@@ -740,7 +740,7 @@ const NPCS := {
 	"caravan": {
 		"level": 30, "family": "humanoid", "side": "concord", "name": "Supply Caravan", "hp": 2500, "min_hit": 0, "max_hit": 0, "armor": 12,
 		"melee": 0, "evasion": 10, "move_delay": 8, "aggro": 0,
-		"xp": 0, "gold": [0, 0], "hostile": false, "color": "8a6a3a", "drops": [], "respawn": 99999999,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "8a6a3a", "drops": [], "respawn": 99999999, "event_only": true,
 	},
 	"citizen": {
 		"name": "Citizen", "hp": 30, "min_hit": 1, "max_hit": 1, "armor": 0,
@@ -1335,6 +1335,22 @@ const RANKS := {
 ## origin; the Unsworn are renegades, made in play, never chosen.
 const SIDE_HOMES := {"concord": ["thornhold", "saltmere"], "host": ["cinderfall"]}
 const SIDE_NAMES := {"concord": "the Concord", "host": "the Ember Host", "unsworn": "no one: a renegade"}
+## The cities you may start from (PLAN 7.3a): each faction's own towns;
+## the free towns are kept for exploring.
+const ORIGIN_CITIES := {
+	"thornhold": {"name": "Thornhold", "faction": "concord", "about": "The Concord's capital, seat of the Dawn Guard."},
+	"saltmere": {"name": "Saltmere", "faction": "concord", "about": "The Concord's port of trade on the southern coast."},
+	"cinderfall": {"name": "Cinderfall", "faction": "host", "about": "The Ember Host's town among the ash and lava."},
+}
+## What each class leans on, for the creation screen's advice.
+const CLASS_ATTRIBUTES := {
+	"wanderer": ["strength", "intelligence"], "warrior": ["strength", "constitution"], "mage": ["intelligence", "charisma"],
+	"rogue": ["agility", "strength"], "cleric": ["intelligence", "constitution"], "paladin": ["strength", "intelligence"],
+	"hunter": ["agility", "constitution"], "gladiator": ["agility", "strength"],
+}
+const GENDERS := {"male": {"name": "Male"}, "female": {"name": "Female"}}
+## Heads to pick from per race and gender (art for them comes later).
+const HEADS := 4
 const FACTIONS := {
 	"concord": {"name": "The Concord", "about": "The knights' realm: the Dawn Guard, Thornhold and Saltmere. Enemies of the Host and of renegades."},
 	"host": {"name": "The Ember Host", "about": "The warband of the ash lands: Cinderfall. Enemies of the Concord and of renegades."},

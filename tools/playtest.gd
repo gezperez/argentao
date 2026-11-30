@@ -137,12 +137,15 @@ func part_creation() -> void:
 	await shot("creation")
 	check("clicked race Dwarf", await click_button(main._creation, "Dwarf"))
 	check("clicked class Hunter", await click_button(main._creation, "Hunter"))
-	check("the faction choice offers the Concord and the Ember Host, no renegades", await click_button(main._creation, "The Ember Host") and main._draft["faction"] == "host")
-	check("clicked faction The Concord", await click_button(main._creation, "The Concord") and main._draft["faction"] == "concord")
+	check("Create waits for a name and a city", main._create_button.disabled)
+	check("the cities of origin are the factions' own: Cinderfall makes one of the Host", await click_button(main._creation, "Cinderfall") and main._draft["faction"] == "host")
+	check("clicked Thornhold: the Concord", await click_button(main._creation, "Thornhold") and main._draft["faction"] == "concord")
+	check("no free town and no renegades on offer", find_buttons(main._creation, "Eldergrove").is_empty() and find_buttons(main._creation, "Unsworn").is_empty())
+	check("the attributes are shown, with the race's changes", find_nodes(main._creation, "Label").any(func(l): return l.text == "Agility") and find_nodes(main._creation, "Label").any(func(l): return l.text == "+3"))
 	check("there are no skill points to hand out", find_buttons(main._creation, "+").is_empty() and find_buttons(main._creation, "-").is_empty())
 	var says_zero := false
 	for label in find_nodes(main._creation, "Label"):
-		if label.text.begins_with("Every skill starts at 0"):
+		if label.text.contains("Every skill starts at 0"):
 			says_zero = true
 	check("the screen says every skill starts at 0", says_zero)
 	var edits: Array = find_nodes(main._creation, "LineEdit")
@@ -150,7 +153,7 @@ func part_creation() -> void:
 	await type_text("Tester")
 	check("the name field took the typing", main._draft["name"] == "Tester", main._draft["name"])
 	await shot("creation_filled")
-	check("clicked Begin", await click_button(main._creation, "Begin"))
+	check("clicked Create", await click_button(main._creation, "Create"))
 	for i in range(60):
 		if main.world != null:
 			break
@@ -695,7 +698,10 @@ func part_new_character() -> void:
 	if main._creation == null:
 		return
 	check("clicked class Cleric", await click_button(main._creation, "Cleric"))
-	check("clicked Begin", await click_button(main._creation, "Begin"))
+	await click_control(find_nodes(main._creation, "LineEdit")[0])
+	await type_text("Mira")
+	check("clicked Saltmere", await click_button(main._creation, "Saltmere"))
+	check("clicked Create", await click_button(main._creation, "Create"))
 	for i in range(60):
 		if main.world != null:
 			break
@@ -934,10 +940,12 @@ func part_keyboard_warrior() -> void:
 	check("Tab reached the Warrior button", await focus_on("Warrior"))
 	await tap(KEY_SPACE)
 	check("Space chose Warrior", main._draft["class"] == "warrior")
-	check("Tab reached Begin", await focus_on("Begin"))
+	check("Tab reached Thornhold", await focus_on("Thornhold"))
+	await tap(KEY_ENTER)
+	check("Tab reached Create", await focus_on("Create"))
 	await tap(KEY_ENTER)
 	await wait_until(func(): return main.world != null, 120)
-	check("Enter on Begin started the world", main.world != null)
+	check("Enter on Create started the world", main.world != null)
 	if main.world == null:
 		return
 	var w = main.world
@@ -1115,7 +1123,9 @@ func part_gladiator() -> void:
 	await type_text("Varro")
 	check("Tab reached the Gladiator button", await focus_on("Gladiator"))
 	await tap(KEY_ENTER)
-	check("Tab reached Begin", await focus_on("Begin"))
+	check("Tab reached Thornhold", await focus_on("Thornhold"))
+	await tap(KEY_ENTER)
+	check("Tab reached Create", await focus_on("Create"))
 	await tap(KEY_ENTER)
 	await wait_until(func(): return main.world != null, 120)
 	check("the world started", main.world != null)

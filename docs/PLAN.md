@@ -428,7 +428,27 @@ Each is an NPC with `crafter` generalised to a `"trade"` id, its own recipe
 list, a gold fee per craft, and a skill. Cap trade skills by character level.
 Add a herb resource tile.
 
-### 7.3a Character creation screen, IAO-style (owner, 2026-11-30; to build)
+### 7.3a Character creation screen, IAO-style (owner, 2026-11-30)
+
+*Screen built 2026-11-30 (Phase W, step 2):*
+- **Layout:** name on top, then three columns:
+  - **Left:** class, gender and race buttons, and head arrows. Gender and
+    head are stored on the character and wait for art.
+  - **Middle:** the portrait with the class and race descriptions, and the
+    city of origin: Thornhold or Saltmere for the Concord, Cinderfall for
+    the Host. The city sets the faction, and a line says what it means.
+  - **Right:** the note on names and what the character starts with.
+- **Attributes:** shown, not assigned. Each shows the race's change in
+  green or red and the final value; the class's main attributes are
+  highlighted; a line names what the class leans on and the two best races
+  for it.
+- **Buttons:** Back, and Create, which stays disabled until a name and a
+  city are chosen.
+- **Keyboard:** Tab and Enter throughout.
+- **City of origin:** saved on the character (`origin`); the Isle's ship
+  takes a newcomer home to it.
+- *Waiting:* the start in the city itself and the training grounds (step
+  3).
 One screen like IAO's creation window (our own art and words), in
 place of today's list of buttons:
 - **Name** at the top, with a short note on choosing a fitting name.

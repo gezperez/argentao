@@ -149,6 +149,12 @@ var _creation: PanelContainer
 ## The character being built on the creation screen.
 var _draft := {"name": "", "race": "human", "class": "warrior"}
 var _draft_summary: Label
+var _attr_box: GridContainer
+var _advice: Label
+var _class_about: Label
+var _city_line: Label
+var _head_label: Label
+var _create_button: Button
 ## The second column: what the merchant, vault or forge offers.
 var _offer_box: VBoxContainer
 var _offer_scroll: ScrollContainer
@@ -267,52 +273,111 @@ func _show_creation() -> void:
 	world = null
 	_hud.text = ""
 	_set_interface_visible(false)
-	_draft = {"name": "", "race": "human", "class": "warrior", "faction": "concord"}
+	_draft = {"name": "", "race": "human", "class": "warrior", "faction": "", "city": "", "gender": "male", "head": 0}
 	_creation = PanelContainer.new()
 	_creation.theme = _theme
-	_creation.position = Vector2(170, 40)
-	_creation.custom_minimum_size = Vector2(940, 0)
+	_creation.position = Vector2(120, 30)
+	_creation.custom_minimum_size = Vector2(1040, 0)
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
 	_creation.add_child(box)
-	box.add_child(_heading("Create your character", 24))
-
+	# IAO's creation window, in our words (PLAN 7.3a): name on top, then
+	# characteristics and attributes, the portrait and city, and advice.
+	var title := _heading("Character", 26)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
 	var name_row := HBoxContainer.new()
 	name_row.add_child(_heading("Name", 16))
 	var name_edit := LineEdit.new()
 	name_edit.max_length = 16
-	name_edit.placeholder_text = "leave empty to use the class name"
-	name_edit.custom_minimum_size = Vector2(320, 0)
-	name_edit.text_changed.connect(func(text): _draft["name"] = text)
+	name_edit.placeholder_text = "your character's name"
+	name_edit.custom_minimum_size = Vector2(420, 0)
+	name_edit.text_changed.connect(func(text): _draft["name"] = text.strip_edges(); _update_draft())
 	name_row.add_child(name_edit)
 	box.add_child(name_row)
 
-	box.add_child(_heading("Race", 16))
-	box.add_child(_choice_row(Data.RACES, "race"))
-	box.add_child(_heading("Class", 16))
-	box.add_child(_choice_row(Data.CLASSES, "class"))
-	# Your faction (FACTIONS 11): the Concord or the Ember Host. Renegades
-	# are made in play, never chosen.
-	box.add_child(_heading("Faction", 16))
-	box.add_child(_choice_row(Data.FACTIONS, "faction"))
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 18)
+	box.add_child(columns)
 
-	box.add_child(_heading("Every skill starts at 0 and grows as you use it: fighting, being hit, casting, working.", 13))
+	# Left: characteristics and attributes.
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(360, 0)
+	columns.add_child(left)
+	left.add_child(_heading("Characteristics", 18))
+	left.add_child(_heading("Class", 15))
+	left.add_child(_choice_row(Data.CLASSES, "class", 4))
+	left.add_child(_heading("Gender", 15))
+	left.add_child(_choice_row(Data.GENDERS, "gender", 2))
+	left.add_child(_heading("Race", 15))
+	left.add_child(_choice_row(Data.RACES, "race", 3))
+	var head_row := HBoxContainer.new()
+	head_row.add_child(_heading("Head", 15))
+	head_row.add_child(_small_button("<", func(): _draft["head"] = posmod(int(_draft["head"]) - 1, Data.HEADS); _update_draft()))
+	_head_label = Label.new()
+	head_row.add_child(_head_label)
+	head_row.add_child(_small_button(">", func(): _draft["head"] = posmod(int(_draft["head"]) + 1, Data.HEADS); _update_draft()))
+	left.add_child(head_row)
+	left.add_child(_heading("Attributes", 18))
+	_attr_box = GridContainer.new()
+	_attr_box.columns = 3
+	left.add_child(_attr_box)
+	_advice = Label.new()
+	_advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_advice.custom_minimum_size = Vector2(340, 0)
+	left.add_child(_advice)
 
-	var preview := HBoxContainer.new()
+	# Middle: the portrait, and the city of origin (which is the faction).
+	var middle := VBoxContainer.new()
+	middle.custom_minimum_size = Vector2(300, 0)
+	columns.add_child(middle)
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(128, 192)
-	_portrait.stretch_mode = TextureRect.STRETCH_SCALE
+	_portrait.custom_minimum_size = Vector2(140, 190)
+	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	preview.add_child(_portrait)
+	middle.add_child(_portrait)
+	_class_about = Label.new()
+	_class_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_class_about.custom_minimum_size = Vector2(290, 0)
+	middle.add_child(_class_about)
+	middle.add_child(_heading("City of origin", 18))
+	middle.add_child(_choice_row(Data.ORIGIN_CITIES, "city", 3))
+	_city_line = Label.new()
+	_city_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_city_line.custom_minimum_size = Vector2(290, 0)
+	middle.add_child(_city_line)
+
+	# Right: a word on names, and what the character starts with.
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(320, 0)
+	columns.add_child(right)
+	var note := Label.new()
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(310, 0)
+	note.text = "Choose your name with care: this is a world of magic and adventure. Every skill starts at 0 and grows as you use it: fighting, being hit, casting, working."
+	right.add_child(note)
 	_draft_summary = Label.new()
-	preview.add_child(_draft_summary)
-	box.add_child(preview)
-	var begin := Button.new()
-	begin.text = "Begin"
-	begin.focus_mode = Control.FOCUS_ALL
-	begin.pressed.connect(_begin)
-	box.add_child(begin)
-	box.add_child(_heading("Keyboard: Tab and the arrow keys move, Enter or Space chooses.", 13))
+	_draft_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_draft_summary.custom_minimum_size = Vector2(310, 0)
+	right.add_child(_draft_summary)
+
+	var bottom := HBoxContainer.new()
+	var back := Button.new()
+	back.text = "Back"
+	back.focus_mode = Control.FOCUS_ALL
+	back.pressed.connect(func(): _creation.queue_free(); _creation = null; _show_creation())
+	bottom.add_child(back)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(spacer)
+	_create_button = Button.new()
+	_create_button.text = "Create"
+	_create_button.focus_mode = Control.FOCUS_ALL
+	_create_button.pressed.connect(_begin)
+	bottom.add_child(_create_button)
+	box.add_child(bottom)
+	box.add_child(_heading("Keyboard: Tab and the arrow keys move, Enter or Space chooses. Create needs a name and a city.", 13))
 	_layer.add_child(_creation)
 	name_edit.grab_focus.call_deferred()
 	_centre_creation.call_deferred()
@@ -323,7 +388,7 @@ func _show_creation() -> void:
 func _centre_creation() -> void:
 	if _creation != null:
 		_creation.reset_size()
-		_creation.position = Vector2((get_viewport_rect().size.x - _creation.size.x) * 0.5, 44.0)
+		_creation.position = Vector2((get_viewport_rect().size.x - _creation.size.x) * 0.5, maxf(8.0, (get_viewport_rect().size.y - _creation.size.y) * 0.5))
 
 
 func _heading(text: String, size: int) -> Label:
@@ -344,9 +409,10 @@ func _small_button(text: String, action: Callable) -> Button:
 	return button
 
 
-## A row of mutually exclusive buttons, one per entry of a data table.
-func _choice_row(table: Dictionary, field: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
+## Mutually exclusive buttons, one per entry of a data table, in a grid.
+func _choice_row(table: Dictionary, field: String, columns: int = 8) -> GridContainer:
+	var row := GridContainer.new()
+	row.columns = columns
 	var group := ButtonGroup.new()
 	for id in table:
 		var button := Button.new()
@@ -354,7 +420,7 @@ func _choice_row(table: Dictionary, field: String) -> HBoxContainer:
 		button.toggle_mode = true
 		button.button_group = group
 		button.focus_mode = Control.FOCUS_ALL
-		button.button_pressed = _draft[field] == id
+		button.button_pressed = str(_draft.get(field, "")) == id
 		button.pressed.connect(_pick.bind(field, id))
 		row.add_child(button)
 	return row
@@ -368,14 +434,45 @@ func _pick(field: String, id: String) -> void:
 ## Builds the drafted character in a scratch world so the screen shows the
 ## real numbers the rules produce, not a copy of the formulas.
 func _update_draft() -> void:
+	if _creation == null or _portrait == null:
+		return
+	if _draft.get("city", "") != "":
+		_draft["faction"] = Data.ORIGIN_CITIES[_draft["city"]]["faction"]
 	var scratch = World.new(0, MapLoader.GameMap.new(3, 3))
 	var p = scratch.spawn_player(Vector2i(1, 1), _draft["class"], _draft["race"], "")
 	_portrait.texture = _art.texture("actor_%s_%s_d_0" % [_draft["class"], _draft["race"]])
 	var race: Dictionary = Data.RACES[_draft["race"]]
 	var cls: Dictionary = Data.CLASSES[_draft["class"]]
-	var attrs: Array[String] = []
+	_head_label.text = "  %s %d of %d  " % [Data.GENDERS[_draft["gender"]]["name"], int(_draft["head"]) + 1, Data.HEADS]
+	# Attributes: shown, not assigned (owner): the race's change and the value.
+	for child in _attr_box.get_children():
+		child.queue_free()
+	var leans: Array = Data.CLASS_ATTRIBUTES.get(_draft["class"], [])
 	for key in Data.ATTRIBUTES:
-		attrs.append("%s %d" % [key.capitalize(), int(p.attrs[key])])
+		var name_label := Label.new()
+		name_label.text = key.capitalize()
+		if leans.has(key):
+			name_label.add_theme_color_override("font_color", BRASS)
+		_attr_box.add_child(name_label)
+		var mod: int = int(race.get("mods", {}).get(key, 0))
+		var mod_label := Label.new()
+		mod_label.text = ("%+d" % mod) if mod != 0 else "0"
+		mod_label.add_theme_color_override("font_color", Color("8fd18f") if mod > 0 else (Color("e08a7a") if mod < 0 else Color("b0b0b0")))
+		_attr_box.add_child(mod_label)
+		var value := Label.new()
+		value.text = str(int(p.attrs[key]))
+		_attr_box.add_child(value)
+	# Which races suit the class best: the most on what it leans on.
+	var ranked: Array = Data.RACES.keys()
+	ranked.sort_custom(func(a, b): return _lean_score(a, leans) > _lean_score(b, leans))
+	_advice.text = "The %s leans on %s. Best races for it: %s, %s." % [cls["name"], " and ".join(leans.map(func(k): return str(k).capitalize())),
+		Data.RACES[ranked[0]]["name"], Data.RACES[ranked[1]]["name"]]
+	_class_about.text = "%s: %s\n%s: %s" % [cls["name"], cls["about"], race["name"], race["about"]]
+	if _draft["city"] == "":
+		_city_line.text = "Choose a city: it is also your faction. The Concord starts in Thornhold or Saltmere, the Ember Host in Cinderfall."
+	else:
+		var city: Dictionary = Data.ORIGIN_CITIES[_draft["city"]]
+		_city_line.text = "%s %s" % [city["about"], Data.FACTIONS[city["faction"]]["about"]]
 	var gear: Array[String] = []
 	for slot in p.equipment:
 		gear.append(Data.ITEMS[p.equipment[slot]]["name"])
@@ -383,10 +480,7 @@ func _update_draft() -> void:
 	for id in cls["spells"]:
 		spells.append(Data.SPELLS[id]["name"])
 	_draft_summary.text = "\n".join([
-		"%s: %s" % [race["name"], race["about"]],
-		"%s: %s" % [cls["name"], cls["about"]],
 		"",
-		"   ".join(attrs),
 		"Health %d (+%d per level)   Mana %d (+%d per level)   Stamina %d" % [p.max_hp, p.hp_gain, p.max_mana, p.mana_gain, p.max_sta],
 		"Damage %d-%d   Attack power %d   Evasion power %d" % [
 			Combat.attack_min(p), Combat.attack_max(p), int(Combat.attack_power(p)), int(Combat.evasion_power(p)),
@@ -394,12 +488,25 @@ func _update_draft() -> void:
 		"Starts with: %s" % ", ".join(gear),
 		"Spells: %s" % (", ".join(spells) if not spells.is_empty() else "none"),
 	])
+	_create_button.disabled = _draft["name"] == "" or _draft["city"] == ""
+
+
+func _lean_score(race_id: String, leans: Array) -> int:
+	var total := 0
+	for key in leans:
+		total += int(Data.RACES[race_id].get("mods", {}).get(key, 0))
+	return total
 
 
 func _begin() -> void:
+	if _draft["name"] == "" or _draft["city"] == "":
+		return
 	_creation.queue_free()
 	_creation = null
 	_start_world(_draft["class"], _draft["race"], _draft["name"], _draft.get("faction", "concord"))
+	world.player.gender = _draft["gender"]
+	world.player.head = int(_draft["head"])
+	world.player.origin = _draft["city"]
 	if not quiet_world:
 		world.start_sessions()
 

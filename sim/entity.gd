@@ -158,6 +158,10 @@ var carrying := ""
 ## The faction a renegade left (for the pardon), or "".
 var safe_mode := true
 var former_side := ""
+## Chosen at creation: looks (art later) and the city of origin.
+var gender := "male"
+var head := 0
+var origin := ""
 var party := -1
 var session_end := -1
 var logout_at := -1
@@ -184,7 +188,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "gender": gender, "head": head, "origin": origin,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -357,6 +361,9 @@ func from_dict(d: Dictionary) -> void:
 	carrying = str(d.get("carrying", ""))
 	safe_mode = bool(d.get("safe_mode", true))
 	former_side = str(d.get("former_side", ""))
+	gender = str(d.get("gender", "male"))
+	head = int(d.get("head", 0))
+	origin = str(d.get("origin", ""))
 	reputation = {}
 	var rp = d.get("reputation", {})
 	if typeof(rp) == TYPE_DICTIONARY:
