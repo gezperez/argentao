@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -1614,16 +1614,17 @@ func test_crafting() -> void:
 	var p = w.player
 	w.add_item(p, "wood", 10)
 	w.add_item(p, "iron_ore", 30)
-	check(not w.craft(p, "wooden_shield"), "no forging away from the smith")
+	check(not w.craft(p, "iron_sword"), "no forging away from the smith")
 	w.spawn_npc("smith", Vector2i(6, 5))
 	p.heading = Vector2i(1, 0)
-	check(w.craft(p, "wooden_shield"), "a shield is forged")
-	check(p.inventory["wood"] == 6 and p.inventory["wooden_shield"] == 1, "materials are consumed")
+	check(not w.craft(p, "wooden_shield"), "a wooden shield is the carpenter's work now (PLAN 7.3)")
+	check(w.craft(p, "iron_sword"), "a sword is forged")
+	check(p.inventory["wood"] == 9 and p.inventory["iron_ore"] == 26 and p.inventory["iron_sword"] == 1, "materials are consumed")
 	check(int(p.practice.get("smithing", 0)) == Data.PRACTICE_SUCCESS and p.skills["smithing"] == 0, "each piece forged is practice toward Smithing")
 	check(not w.craft(p, "steel_sword") and not p.inventory.has("steel_sword"), "advanced pieces need skill")
-	check(p.inventory["iron_ore"] == 30, "a refused craft costs nothing")
+	check(p.inventory["iron_ore"] == 26, "a refused craft costs nothing")
 	p.skills["smithing"] = 10
-	check(w.craft(p, "steel_sword") and p.inventory["iron_ore"] == 20 and p.inventory["wood"] == 4, "with skill it works")
+	check(w.craft(p, "steel_sword") and p.inventory["iron_ore"] == 16 and p.inventory["wood"] == 7, "with skill it works")
 	p.inventory["wood"] = 0
 	check(not w.craft(p, "iron_sword"), "missing materials stop the craft")
 	check(not w.craft(p, "red_potion"), "only known recipes can be forged")
@@ -4022,3 +4023,112 @@ func test_assassin() -> void:
 		dealt[x.class_id] = float(total) / float(maxi(1, stabs))
 		w.events.clear()
 	check(dealt["assassin"] > dealt["rogue"], "its deep wounds hurt more (%.1f vs %.1f a stab)" % [dealt["assassin"], dealt["rogue"]])
+
+
+## Stands the character in front of a new artisan of `template`.
+func artisan(w, template: String):
+	var p = w.player
+	var a = w.spawn_npc(template, p.pos + Vector2i(1, 0))
+	p.heading = Vector2i(1, 0)
+	return a
+
+
+## The trades (PLAN 7.3): Herbalism and Alchemy, Carpentry, Tailoring,
+## Cooking, and Throwing.
+func test_trades() -> void:
+	var maps: Dictionary = all_maps()
+	var seen := {}
+	for name in maps:
+		for s2 in maps[name].spawns:
+			seen[s2["template"]] = true
+	check(seen.has("carpenter") and seen.has("tailor") and seen.has("alchemist") and seen.has("cook"), "every artisan works in some town")
+	var vm = maps["valemoor"]
+	var herbs := 0
+	for y in range(vm.height):
+		for x in range(vm.width):
+			if vm.get_tile(Vector2i(x, y)) == Tiles.HERB:
+				herbs += 1
+	check(herbs >= 10 and not Tiles.blocks(Tiles.HERB), "herb patches grow in the fields and can be walked over (%d in Valemoor)" % herbs)
+	# Herbalism: a sickle, a herb, then the patch rests.
+	var w = open_world()
+	var p = w.player
+	var patch: Vector2i = p.pos + Vector2i(0, 1)
+	w.map.set_tile(patch, Tiles.HERB)
+	p.heading = Vector2i(0, 1)
+	check(not w.try_gather(p), "herbs need a sickle")
+	p.inventory["sickle"] = 1
+	var got := {}
+	for i in range(200):
+		w.zones[w.map.name]["worked"] = {}
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		w.try_gather(p)
+	for h in ["redleaf", "bluebell", "sunroot"]:
+		got[h] = int(p.inventory.get(h, 0))
+	check(got["redleaf"] > got["bluebell"] and got["bluebell"] > got["sunroot"] and got["sunroot"] > 0, "redleaf is common, bluebell less, sunroot rare (%s)" % str(got.values()))
+	check(int(p.practice.get("herbalism", 0)) > 0 or int(p.skills["herbalism"]) > 0, "and gathering trains Herbalism")
+	# Alchemy at the alchemist, not at the smith.
+	var smith = artisan(w, "smith")
+	var reds: int = int(p.inventory.get("red_potion", 0))
+	check(not w.craft(p, "red_potion"), "the smith brews no potions")
+	w.occupancy.erase(smith.pos)
+	w.entities.erase(smith.id)
+	artisan(w, "alchemist")
+	p.inventory["redleaf"] = 4
+	check(w.craft(p, "red_potion") and int(p.inventory.get("red_potion", 0)) == reds + 2 and int(p.inventory["redleaf"]) == 2,
+		"two redleaf brew two red potions at the alchemist")
+	check(int(p.practice.get("alchemy", 0)) > 0 or int(p.skills["alchemy"]) > 0, "brewing trains Alchemy")
+	check(not w.craft(p, "greater_red_potion"), "the greater potions need more Alchemy")
+	# Antidote cures poison.
+	p.inventory["antidote"] = 1
+	w.apply_effect(p, "poisoned", 200, 3)
+	p.item_cd = 0
+	check(w.use_item(p, "antidote") and not p.effects.has("poisoned"), "an antidote cures poison")
+	# Carpentry and Tailoring each at their own bench.
+	var c = open_world()
+	var q = c.player
+	artisan(c, "carpenter")
+	q.inventory["wood"] = 3
+	check(c.craft(q, "arrow") and int(q.inventory.get("arrow", 0)) >= 15, "the carpenter makes the arrows now")
+	check(int(q.practice.get("carpentry", 0)) > 0 or int(q.skills["carpentry"]) > 0, "training Carpentry")
+	var t = open_world()
+	var r = t.player
+	artisan(t, "tailor")
+	r.inventory["hide"] = 4
+	r.inventory.erase("leather_armor")
+	check(t.craft(r, "leather_armor") and int(r.inventory.get("leather_armor", 0)) == 1, "the tailor sews leather armour from hides")
+	# Cooking: food restores stamina; the stew leaves you well fed.
+	var k = open_world()
+	var cook = k.player
+	artisan(k, "cook")
+	cook.skills["cooking"] = 30
+	cook.inventory["raw_fish"] = 2
+	cook.inventory["raw_meat"] = 2
+	cook.inventory["redleaf"] = 1
+	check(k.craft(cook, "hunters_stew") and int(cook.inventory.get("hunters_stew", 0)) == 1, "the cook makes a hunter's stew")
+	cook.sta = 0
+	cook.item_cd = 0
+	k.use_item(cook, "hunters_stew")
+	check(cook.sta >= 60 and cook.effects.has("well_fed"), "eating it restores stamina and leaves you well fed")
+	cook.hp = 10
+	run(k, World.TICKS_PER_SECOND * 3)
+	check(cook.hp >= 13, "well fed, health comes back each second")
+	check(Data.NPCS["wolf"]["drops"].any(func(d): return d[0] == "raw_meat"), "beasts leave meat to cook")
+	# Throwing: knives from the bag, no bow.
+	var h = open_world()
+	var thrower = h.player
+	thrower.inventory["throwing_knife"] = 20
+	var mark = h.spawn_npc("wolf", thrower.pos + Vector2i(3, 0))
+	mark.max_hp = 100000
+	mark.hp = 100000
+	thrower.item_cd = 0
+	check(not h.use_item(thrower, "throwing_knife") and int(thrower.inventory["throwing_knife"]) == 20, "a thrown weapon is not used up as an item")
+	for i in range(15):
+		thrower.attack_cd = 0
+		thrower.sta = thrower.max_sta
+		h.try_throw(thrower, "throwing_knife", mark.pos)
+	check(int(thrower.inventory["throwing_knife"]) == 5 and mark.hp < 100000, "knives are thrown and some hit (%d hp lost)" % (100000 - mark.hp))
+	check(int(thrower.practice.get("throwing", 0)) > 0 or int(thrower.skills["throwing"]) > 0, "throwing trains Throwing")
+	var far = h.spawn_npc("wolf", thrower.pos + Vector2i(8, 0))
+	thrower.attack_cd = 0
+	check(not h.try_throw(thrower, "throwing_knife", far.pos), "out of throwing range")

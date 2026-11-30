@@ -182,12 +182,12 @@ func part_panels() -> void:
 	section("Bag panel")
 	var p = main.world.player
 	check("the side panel starts on the Inventory tab", main._tab == "inventory" and main._bag_grid.visible)
-	await tap(KEY_O)
-	check("O switches to the Spells tab", main._tab == "spells" and main._spell_box.visible and not main._bag_grid.visible)
+	await tap(KEY_U)
+	check("U switches to the Spells tab", main._tab == "spells" and main._spell_box.visible and not main._bag_grid.visible)
 	check("a hunter is told it knows no spells", find_nodes(main._spell_box, "Label").size() == 1)
 	check("clicked the Inventory tab", await click_button(main._side, "Inventory"))
 	check("the click brought the bag back", main._tab == "inventory" and main._bag_grid.visible)
-	await tap(KEY_O)
+	await tap(KEY_U)
 	await tap(KEY_I)
 	check("I does the same from the keyboard", main._tab == "inventory")
 	check("the bag shows twenty squares", main._bag_grid.get_child_count() == Data.MAX_STACKS and Data.MAX_STACKS == 20)
@@ -732,7 +732,7 @@ func part_spells_and_melee() -> void:
 	section("Spells and melee")
 	var w = main.world
 	var p = w.player
-	await tap(KEY_O)
+	await tap(KEY_U)
 	await tap(KEY_TAB)
 	check("Tab opens the menu on the Spells tab when that is showing", main._menu and main._tab == "spells")
 	check("moved the highlight to Spark", await menu_to("Spark"))
@@ -857,15 +857,21 @@ func part_forge() -> void:
 	await tap(KEY_E)
 	check("E now opens the forge", main._trade == "forge", main._trade)
 	await shot("forge")
+	check("the forge lists no arrows: they are the carpenter's", find_buttons(main._layer, "Arrow x15").is_empty())
+	check("clicked a recipe with no materials", await click_button(main._layer, "Iron helm"))
+	check("nothing is forged without them", not p.inventory.has("iron_helm"))
+	await tap(KEY_E)
+	check("E closes the forge", main._trade == "")
+	# The carpenter's workbench (PLAN 7.3).
+	check("walked to the carpenter", await walk_next_to(npc("carpenter")))
+	await tap(KEY_E)
+	check("E opens the carpenter's workbench", main._trade == "forge" and world_trade() == "carpentry")
 	var wood: int = int(p.inventory.get("wood", 0))
 	check("clicked the arrow recipe", await click_button(main._layer, "Arrow"))
 	check("one wood became fifteen arrows", int(p.inventory.get("arrow", 0)) == 15 and int(p.inventory.get("wood", 0)) == wood - 1, str(p.inventory))
-	check("forging earned practice toward Smithing", int(p.practice.get("smithing", 0)) > 0 or int(p.skills["smithing"]) > 0, str(p.practice))
-	check("the log reports fifteen arrows, not one", str(main._log).contains("You forge 15 arrows."), str(main._log.slice(-2)))
-	check("clicked a recipe with no materials", await click_button(main._layer, "Plate armor"))
-	check("nothing is forged without them", not p.inventory.has("plate_armor"))
+	check("working wood earned practice toward Carpentry", int(p.practice.get("carpentry", 0)) > 0 or int(p.skills["carpentry"]) > 0, str(p.practice))
+	check("the log reports fifteen arrows, not one", str(main._log).contains("You make 15 arrows."), str(main._log.slice(-2)))
 	await tap(KEY_E)
-	check("E closes the forge", main._trade == "")
 
 
 ## A new character starts at the castaways' camp; the town is a walk south.
@@ -1792,3 +1798,7 @@ func part_meditate_and_hide() -> void:
 	if free != Vector2i.ZERO:
 		await step(free)
 		check("moving gives it away", not p.hidden)
+
+
+func world_trade() -> String:
+	return main.world.crafter_trade(main.world.player)

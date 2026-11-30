@@ -192,6 +192,17 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 				break
 			var at: Vector2i = inside.pop_at(rng.randi_range(0, inside.size() - 1))
 			m.spawns.append({"template": Data.TOWNSFOLK[rng.randi_range(0, Data.TOWNSFOLK.size() - 1)], "pos": at})
+	# Herb patches (PLAN 7.3): many in green country, few in snow, sand and ash.
+	var herbs: int = 30 if m.biome in ["meadow", "forest", "marsh", "moor", "plain"] else 10
+	var placed := 0
+	var guard := 0
+	while placed < herbs and guard < herbs * 50 and not open.is_empty():
+		guard += 1
+		var p: Vector2i = open[rng.randi_range(0, open.size() - 1)]
+		if m.get_tile(p) in [Tiles.GRASS, Tiles.DIRT, Tiles.SNOW, Tiles.SAND, Tiles.ASH] and not taken.has(p):
+			m.set_tile(p, Tiles.HERB)
+			taken[p] = true
+			placed += 1
 	return m
 
 

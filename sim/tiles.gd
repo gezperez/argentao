@@ -28,12 +28,14 @@ const LAVA := 14
 const BRONZE_ORE := 15
 const SILVER_ORE := 16
 const GOLD_ORE := 17
+## A herb patch in the fields (PLAN 7.3): walkable, gathered with a sickle.
+const HERB := 18
 
 
 ## Arrows and spells cannot pass these. Water blocks walking but not sight.
 static func blocks_sight(tile: int) -> bool:
-	return tile == TREE or tile == PINE or tile == WALL or tile == ORE or tile >= BRONZE_ORE
+	return tile == TREE or tile == PINE or tile == WALL or tile == ORE or (tile >= BRONZE_ORE and tile <= GOLD_ORE)
 
 
 static func blocks(tile: int) -> bool:
-	return tile == WATER or tile == LAVA or tile == TREE or tile == PINE or tile == WALL or tile == ORE or tile >= BRONZE_ORE
+	return tile == WATER or tile == LAVA or tile == TREE or tile == PINE or tile == WALL or tile == ORE or (tile >= BRONZE_ORE and tile <= GOLD_ORE)

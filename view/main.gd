@@ -59,6 +59,7 @@ const TILE_NAMES := {
 	Tiles.SNOW: "tile_snow", Tiles.PINE: "tile_pine",
 	Tiles.SAND: "tile_sand", Tiles.ASH: "tile_ash", Tiles.LAVA: "tile_lava",
 	Tiles.BRONZE_ORE: "tile_ore", Tiles.SILVER_ORE: "tile_ore", Tiles.GOLD_ORE: "tile_ore",
+	Tiles.HERB: "tile_grass",
 }
 ## The metal flecks drawn over a mine's rock faces (PLAN 7.3b).
 const ORE_FLECKS := {Tiles.BRONZE_ORE: Color("c98a3e"), Tiles.SILVER_ORE: Color("d8dde6"), Tiles.GOLD_ORE: Color("f2c64a")}
@@ -70,6 +71,7 @@ const TILE_COLORS := {
 	Tiles.SNOW: Color("dfe6ee"), Tiles.PINE: Color("3a5a4a"),
 	Tiles.SAND: Color("d8c08a"), Tiles.ASH: Color("4a4444"), Tiles.LAVA: Color("e0501a"),
 	Tiles.BRONZE_ORE: Color("b9a37a"), Tiles.SILVER_ORE: Color("b9a37a"), Tiles.GOLD_ORE: Color("b9a37a"),
+	Tiles.HERB: Color("4f8a3c"),
 }
 const BAND_BELOW := Color("7fc46a")
 const BAND_NEAR := Color("e0c050")
@@ -1051,6 +1053,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
 			world.try_shoot(p, aimed)
+		elif _throwable(p) != "" and spell == "":
+			# No bow and no attack spell: a click throws, one knife or axe a
+			# throw, like an arrow from a bow.
+			world.try_throw(p, _throwable(p), aimed)
 		elif spell == "":
 			_say("You know no attack spell.")
 		else:
@@ -1213,6 +1219,14 @@ func _cycle_target() -> void:
 
 ## R looses an arrow or the attack spell at the target, picking the nearest
 ## creature first if there is none.
+## The best thrown weapon in the bag the character can use, or "".
+func _throwable(p) -> String:
+	for id in ["throwing_axe", "throwing_knife"]:
+		if int(p.inventory.get(id, 0)) > 0 and p.level >= int(Data.ITEMS[id].get("level", 1)):
+			return id
+	return ""
+
+
 func _fire_at_target() -> void:
 	var p = world.player
 	if not _target_valid():
@@ -1223,6 +1237,9 @@ func _fire_at_target() -> void:
 		return
 	if Combat.is_ranged(p):
 		world.try_shoot(p, _target.pos)
+	elif _throwable(p) != "":
+		# No bow: throw a knife or an axe from the bag (Throwing, PLAN 7.9).
+		world.try_throw(p, _throwable(p), _target.pos)
 	elif _attack_spell(p) == "":
 		_say("You know no attack spell.")
 	else:
@@ -1527,7 +1544,7 @@ func _refresh_panel() -> void:
 		_target = null
 	_trade_win.visible = _trade != ""
 	var sig: String = "%s|%s|%s|%d|%s|%d|%d|%s|%s|%d|%s" % [
-		p.inventory, p.equipment, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get("smithing", 0)),
+		p.inventory, p.equipment, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get(world.crafter_trade(p) if world.crafter_trade(p) != "" else "smithing", 0)),
 		_tab, _chosen_spell, p.level, p.hotbar,
 	]
 	if sig == _panel_sig:
@@ -1563,10 +1580,18 @@ func _refresh_panel() -> void:
 			_panel_button("%s x%d" % [Data.ITEMS[id]["name"], int(p.bank[id])], world.withdraw.bind(p, id), "item_" + id)
 		bag_action = world.deposit
 	elif _trade == "forge":
-		_panel_title("Forge - Smithing %d" % int(p.skills.get("smithing", 0)))
-		var smithing: int = int(p.skills.get("smithing", 0))
+		# Each artisan's own trade (PLAN 7.3): the smith's forge, the
+		# carpenter's workbench, the tailor's loom, the alchemist's still, the
+		# cook's kitchen.
+		var trade: String = world.crafter_trade(p)
+		if trade == "":
+			trade = "smithing"
+		var smithing: int = int(p.skills.get(trade, 0))
+		_panel_title("%s - %s %d" % [Data.TRADES[trade]["name"], Data.SKILL_LABELS[trade], smithing])
 		for id in Data.RECIPES:
 			var recipe: Dictionary = Data.RECIPES[id]
+			if str(recipe.get("trade", "smithing")) != trade:
+				continue
 			# Only what is within reach: up to 10 points above your Smithing
 			# (the mines' recipes show up as you get better).
 			if int(recipe["skill"]) > smithing + 10:
@@ -2594,6 +2619,14 @@ func _paint_overlay(ci: Control) -> void:
 		ci.draw_string(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, f["color"])
 
 
+## A herb patch: a tuft of leaves with a red and a blue flower.
+func _draw_herb(origin: Vector2) -> void:
+	for leaf in [Vector2(10, 22), Vector2(16, 18), Vector2(22, 22), Vector2(13, 26), Vector2(19, 26)]:
+		draw_circle(origin + leaf, 3.5, Color("2f6a2a"))
+	draw_circle(origin + Vector2(12, 17), 2.5, Color("d0463a"))
+	draw_circle(origin + Vector2(21, 16), 2.5, Color("5a7ad8"))
+
+
 func _draw_flecks(origin: Vector2, colour: Color) -> void:
 	for f in [Vector2(19, 21), Vector2(11, 20), Vector2(17, 13), Vector2(22, 16), Vector2(14, 25)]:
 		draw_circle(origin + f, 2.4, colour)
@@ -2611,6 +2644,8 @@ func _draw_tile(p: Vector2i) -> void:
 		draw_texture_rect(tex, rect, false)
 		if ORE_FLECKS.has(tile):
 			_draw_flecks(origin, ORE_FLECKS[tile])
+		if tile == Tiles.HERB:
+			_draw_herb(origin)
 		return
 	var shade: float = 1.0 - float(((p.x * 73856093) ^ (p.y * 19349663)) & 7) * 0.012
 	var base: Color = TILE_COLORS[tile]

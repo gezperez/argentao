@@ -421,6 +421,42 @@ seconds. Build it on the status-effect system.
 re-tune after the bestiary's bonus experience.
 
 ### 7.3 More trades and artisans
+
+*Built 2026-11-30 (owner's pick):*
+- **The trades:** every recipe belongs to a trade (`Data.RECIPES[...]["trade"]`,
+  `Data.TRADES`). Each artisan (NPC with `"trade"`) works only its own,
+  trained by its own skill: the smith's Forge (Smithing), the carpenter's
+  Workbench (Carpentry), the tailor's Loom (Tailoring), the alchemist's
+  Still (Alchemy), the cook's Kitchen (Cooking). The panel lists recipes up
+  to 10 points above your skill.
+- **Where the artisans are:** in most towns and in every training grounds'
+  camp (`FOLK_SPOTS` grew to 12).
+- **Herbalism:** herb patches (tile `HERB`, walkable) grow in the fields,
+  30 an area in green country and 10 elsewhere. Gathered with F and a
+  sickle (sold by merchants): redleaf 60%, bluebell 35%, sunroot 5% (more
+  with skill). A patch rests 45 s after giving.
+- **Alchemy:**
+  - 2 redleaf: 2 red potions. 2 bluebell: 2 blue potions.
+  - Antidote: cures poison.
+  - Greater red and blue potions (90 health, 75 mana), with sunroot.
+- **Carpentry:** arrows, short, long, composite and war bows, the wooden
+  shield and the staves. They are no longer forged.
+- **Tailoring:** leather cap and armour, studded and shadow leather, mage,
+  silk and archmage's robes, from hides and spider silk.
+- **Cooking:**
+  - Cooked fish and roast meat: health and stamina.
+  - Hunter's stew: "Well fed" for 2 minutes, with health back each second
+    and stamina twice as fast.
+  - Beasts (wolf, boar, bear...) drop raw meat.
+- **Throwing:**
+  - Throwing knives (smith, 10 for one iron ore; sold too) and throwing
+    axes (level 10).
+  - Thrown with R, or by clicking a creature, when you have no bow, one
+    used up a throw like an arrow.
+  - Range 5 and 4. The chance grows with Throwing; rogues, assassins and
+    hunters are a little better. Every throw trains it.
+
+*Original plan:*
 Alchemist (potions from gathered herbs), carpenter (bows, shields, arrows:
 move those recipes off the smith), tailor (cloth and leather), cook (food
 that restores stamina or grants a short effect via the status system).

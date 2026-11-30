@@ -53,7 +53,7 @@ const NPCS := {
 		"level": 3, "family": "beast", "name": "Wolf", "hp": 56, "min_hit": 4, "max_hit": 9, "armor": 0,
 		"melee": 12, "evasion": 12, "move_delay": 7, "aggro": 6,
 		"xp": 29, "gold": [0, 6], "hostile": true, "color": "8a8f98",
-		"drops": [["red_potion", 0.15], ["hide", 0.4], ["leather_cap", 0.06]],
+		"drops": [["raw_meat", 0.35], ["red_potion", 0.15], ["hide", 0.4], ["leather_cap", 0.06]],
 	},
 	"bandit": {
 		"level": 8, "family": "humanoid", "name": "Bandit", "hp": 104, "min_hit": 7, "max_hit": 15, "armor": 1,
@@ -73,7 +73,7 @@ const NPCS := {
 		"level": 6, "family": "beast", "name": "Boar", "hp": 98, "min_hit": 6, "max_hit": 14, "armor": 1,
 		"melee": 22, "evasion": 13, "move_delay": 6, "aggro": 4,
 		"xp": 60, "gold": [0, 0], "hostile": true, "color": "7a563a",
-		"drops": [["hide", 0.6]],
+		"drops": [["raw_meat", 0.35], ["hide", 0.6]],
 		"abilities": ["charge"],
 	},
 	"spider": {
@@ -142,7 +142,7 @@ const NPCS := {
 		"level": 15, "family": "beast", "name": "Grey Wolf", "hp": 180, "min_hit": 10, "max_hit": 18, "armor": 1,
 		"melee": 32, "evasion": 36, "move_delay": 7, "aggro": 6,
 		"xp": 199, "gold": [0, 8], "hostile": true, "color": "7c808a",
-		"drops": [["hide", 0.5], ["red_potion", 0.12]],
+		"drops": [["raw_meat", 0.35], ["hide", 0.5], ["red_potion", 0.12]],
 		"abilities": ["fury"],
 	},
 	"hermit_crab": {
@@ -218,7 +218,7 @@ const NPCS := {
 		"level": 22, "family": "beast", "name": "Brown Bear", "hp": 447, "min_hit": 15, "max_hit": 27, "armor": 4,
 		"melee": 43, "evasion": 36, "move_delay": 7, "aggro": 5,
 		"xp": 474, "gold": [0, 0], "hostile": true, "color": "6a4a2a",
-		"drops": [["hide", 0.9], ["red_potion", 0.15]],
+		"drops": [["raw_meat", 0.35], ["hide", 0.9], ["red_potion", 0.15]],
 		"abilities": ["rend"],
 	},
 	"thornback": {
@@ -246,7 +246,7 @@ const NPCS := {
 		"level": 26, "family": "beast", "name": "Mountain Goat", "hp": 286, "min_hit": 14, "max_hit": 25, "armor": 3,
 		"melee": 49, "evasion": 60, "move_delay": 6, "aggro": 5,
 		"xp": 387, "gold": [0, 0], "hostile": true, "color": "d8d4c8",
-		"drops": [["hide", 0.7]],
+		"drops": [["raw_meat", 0.35], ["hide", 0.7]],
 		"abilities": ["charge"],
 	},
 	"rock_golem": {
@@ -274,7 +274,7 @@ const NPCS := {
 		"level": 26, "family": "beast", "name": "Frost Wolf", "hp": 286, "min_hit": 14, "max_hit": 25, "armor": 2,
 		"melee": 49, "evasion": 60, "move_delay": 7, "aggro": 6,
 		"xp": 387, "gold": [0, 10], "hostile": true, "color": "c8d4e0",
-		"drops": [["hide", 0.6], ["red_potion", 0.12]],
+		"drops": [["raw_meat", 0.35], ["hide", 0.6], ["red_potion", 0.12]],
 		"abilities": ["fury", "frost_bite"],
 	},
 	"snow_troll": {
@@ -442,7 +442,7 @@ const NPCS := {
 		"level": 36, "family": "beast", "name": "Dune Rhino", "hp": 676, "min_hit": 20, "max_hit": 36, "armor": 10,
 		"melee": 63, "evasion": 57, "move_delay": 7, "aggro": 5,
 		"xp": 860, "gold": [0, 0], "hostile": true, "color": "9a8a7a",
-		"drops": [["hide", 1.0]],
+		"drops": [["raw_meat", 0.35], ["hide", 1.0]],
 		"abilities": ["charge"],
 	},
 	"tomb_mummy": {
@@ -677,6 +677,31 @@ const NPCS := {
 	},
 	# The trainer at each city's training grounds (PLAN 7.3a): the same first
 	# quests everywhere.
+	# Artisans (PLAN 7.3): each works one trade ("trade"), like the smith.
+	"carpenter": {
+		"name": "Carpenter", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "trade": "carpentry", "color": "8a6a40",
+		"idle": "Good wood, straight grain. That is the whole secret.",
+	},
+	"tailor": {
+		"name": "Tailor", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "trade": "tailoring", "color": "9a5a7a",
+		"idle": "Hides and silk, and I will dress you for the road.",
+	},
+	"alchemist": {
+		"name": "Alchemist", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "trade": "alchemy", "color": "5a8a7a",
+		"idle": "Redleaf for the blood, bluebell for the mind.",
+	},
+	"cook": {
+		"name": "Cook", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "trade": "cooking", "color": "b08050",
+		"idle": "Nobody fights well on an empty stomach.",
+	},
 	"trainer": {
 		"name": "Trainer", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -921,6 +946,21 @@ const ITEMS := {
 		"forbidden": ["warrior", "paladin", "rogue", "hunter", "gladiator", "wanderer"]},
 	"red_potion": {"name": "Red potion", "heal": 35, "price": 20},
 	"blue_potion": {"name": "Blue potion", "mana": 30, "price": 25},
+	# Trades (PLAN 7.3): the alchemist's stronger potions and the antidote,
+	# the cook's food, the herbalist's herbs, and thrown weapons.
+	"greater_red_potion": {"name": "Greater red potion", "heal": 90, "price": 80},
+	"greater_blue_potion": {"name": "Greater blue potion", "mana": 75, "price": 90},
+	"antidote": {"name": "Antidote", "cures": ["poisoned"], "price": 30},
+	"redleaf": {"name": "Redleaf", "price": 5},
+	"bluebell": {"name": "Bluebell", "price": 6},
+	"sunroot": {"name": "Sunroot", "price": 30},
+	"raw_meat": {"name": "Raw meat", "heal": 6, "price": 4},
+	"cooked_fish": {"name": "Cooked fish", "heal": 30, "stamina": 25, "price": 15},
+	"roast_meat": {"name": "Roast meat", "heal": 40, "stamina": 35, "price": 18},
+	"hunters_stew": {"name": "Hunter's stew", "heal": 30, "stamina": 60, "effect": "well_fed", "effect_ticks": 2400, "price": 40},
+	"sickle": {"name": "Sickle", "price": 30},
+	"throwing_knife": {"name": "Throwing knife", "throw": true, "min_hit": 2, "max_hit": 5, "range": 5, "price": 3, "bundle": 10},
+	"throwing_axe": {"name": "Throwing axe", "throw": true, "min_hit": 4, "max_hit": 8, "range": 4, "level": 10, "price": 10, "bundle": 5},
 	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
 	"iron_sword": {"level": 4, "name": "Iron sword", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160,
 		"forbidden": ["mage"]},
@@ -1007,33 +1047,59 @@ const ITEMS := {
 ## What the smith can forge: materials consumed and Smithing skill required.
 const RECIPES := {
 	# From the dungeon mines (PLAN 7.3b): the higher tiers.
-	"knight_sword": {"needs": {"bronze_ore": 6, "iron_ore": 4, "wood": 1}, "skill": 30},
-	"battle_axe": {"needs": {"bronze_ore": 6, "iron_ore": 4, "wood": 2}, "skill": 30},
-	"studded_cestus": {"needs": {"bronze_ore": 5, "hide": 3}, "skill": 30},
-	"kite_shield": {"needs": {"bronze_ore": 5, "wood": 3}, "skill": 30},
-	"great_helm": {"needs": {"bronze_ore": 6, "iron_ore": 2}, "skill": 35},
-	"full_plate": {"needs": {"bronze_ore": 10, "iron_ore": 8}, "skill": 40},
-	"runed_sword": {"needs": {"silver_ore": 6, "gold_ore": 1, "wood": 1}, "skill": 60},
-	"great_axe": {"needs": {"silver_ore": 6, "gold_ore": 1, "wood": 2}, "skill": 60},
-	"dragonbone_cestus": {"needs": {"silver_ore": 5, "gold_ore": 1, "hide": 4}, "skill": 60},
-	"runed_plate": {"needs": {"silver_ore": 10, "gold_ore": 3}, "skill": 70},
-	"runed_circlet": {"needs": {"silver_ore": 3, "gold_ore": 2}, "skill": 60},
-	"wooden_shield": {"needs": {"wood": 4}, "skill": 0},
-	"iron_sword": {"needs": {"iron_ore": 4, "wood": 1}, "skill": 0},
-	"chain_mail": {"needs": {"iron_ore": 8}, "skill": 5},
-	"steel_sword": {"needs": {"iron_ore": 10, "wood": 2}, "skill": 10},
-	"arrow": {"needs": {"wood": 1}, "skill": 0, "makes": 15},
-	"leather_armor": {"needs": {"hide": 4}, "skill": 0},
-	"short_bow": {"needs": {"wood": 5, "silk": 1}, "skill": 2},
-	"dagger": {"needs": {"iron_ore": 2}, "skill": 2},
-	"iron_helm": {"needs": {"iron_ore": 5}, "skill": 4},
-	"long_bow": {"needs": {"wood": 8, "silk": 3}, "skill": 8},
-	"war_axe": {"needs": {"iron_ore": 7, "wood": 2}, "skill": 8},
-	"tower_shield": {"needs": {"iron_ore": 6, "wood": 4}, "skill": 10},
-	"plate_armor": {"needs": {"iron_ore": 14, "hide": 2}, "skill": 15},
-	"iron_knuckles": {"needs": {"iron_ore": 3}, "skill": 3},
-	"spiked_knuckles": {"needs": {"iron_ore": 4, "hide": 1}, "skill": 6},
-	"steel_cestus": {"needs": {"iron_ore": 8, "hide": 2}, "skill": 12},
+	"knight_sword": {"needs": {"bronze_ore": 6, "iron_ore": 4, "wood": 1}, "trade": "smithing", "skill": 30},
+	"battle_axe": {"needs": {"bronze_ore": 6, "iron_ore": 4, "wood": 2}, "trade": "smithing", "skill": 30},
+	"studded_cestus": {"needs": {"bronze_ore": 5, "hide": 3}, "trade": "smithing", "skill": 30},
+	"kite_shield": {"needs": {"bronze_ore": 5, "wood": 3}, "trade": "smithing", "skill": 30},
+	"great_helm": {"needs": {"bronze_ore": 6, "iron_ore": 2}, "trade": "smithing", "skill": 35},
+	"full_plate": {"needs": {"bronze_ore": 10, "iron_ore": 8}, "trade": "smithing", "skill": 40},
+	"runed_sword": {"needs": {"silver_ore": 6, "gold_ore": 1, "wood": 1}, "trade": "smithing", "skill": 60},
+	"great_axe": {"needs": {"silver_ore": 6, "gold_ore": 1, "wood": 2}, "trade": "smithing", "skill": 60},
+	"dragonbone_cestus": {"needs": {"silver_ore": 5, "gold_ore": 1, "hide": 4}, "trade": "smithing", "skill": 60},
+	"runed_plate": {"needs": {"silver_ore": 10, "gold_ore": 3}, "trade": "smithing", "skill": 70},
+	"runed_circlet": {"needs": {"silver_ore": 3, "gold_ore": 2}, "trade": "smithing", "skill": 60},
+	"wooden_shield": {"needs": {"wood": 4}, "trade": "carpentry", "skill": 0},
+	"iron_sword": {"needs": {"iron_ore": 4, "wood": 1}, "trade": "smithing", "skill": 0},
+	"chain_mail": {"needs": {"iron_ore": 8}, "trade": "smithing", "skill": 5},
+	"steel_sword": {"needs": {"iron_ore": 10, "wood": 2}, "trade": "smithing", "skill": 10},
+	"arrow": {"needs": {"wood": 1}, "trade": "carpentry", "skill": 0, "makes": 15},
+	"leather_armor": {"needs": {"hide": 4}, "trade": "tailoring", "skill": 0},
+	"short_bow": {"needs": {"wood": 5, "silk": 1}, "trade": "carpentry", "skill": 2},
+	"dagger": {"needs": {"iron_ore": 2}, "trade": "smithing", "skill": 2},
+	"iron_helm": {"needs": {"iron_ore": 5}, "trade": "smithing", "skill": 4},
+	"long_bow": {"needs": {"wood": 8, "silk": 3}, "trade": "carpentry", "skill": 8},
+	"war_axe": {"needs": {"iron_ore": 7, "wood": 2}, "trade": "smithing", "skill": 8},
+	"tower_shield": {"needs": {"iron_ore": 6, "wood": 4}, "trade": "smithing", "skill": 10},
+	"plate_armor": {"needs": {"iron_ore": 14, "hide": 2}, "trade": "smithing", "skill": 15},
+	"iron_knuckles": {"needs": {"iron_ore": 3}, "trade": "smithing", "skill": 3},
+	"spiked_knuckles": {"needs": {"iron_ore": 4, "hide": 1}, "trade": "smithing", "skill": 6},
+	"steel_cestus": {"needs": {"iron_ore": 8, "hide": 2}, "trade": "smithing", "skill": 12},
+	# Carpentry (the carpenter): bows, staves, shields of wood.
+	"composite_bow": {"needs": {"wood": 10, "silk": 4, "bronze_ore": 2}, "trade": "carpentry", "skill": 30},
+	"war_bow": {"needs": {"wood": 14, "silk": 6, "silver_ore": 2}, "trade": "carpentry", "skill": 55},
+	"oak_staff": {"needs": {"wood": 6}, "trade": "carpentry", "skill": 5},
+	"ash_staff": {"needs": {"wood": 10, "bronze_ore": 2}, "trade": "carpentry", "skill": 30},
+	"runed_staff": {"needs": {"wood": 12, "silver_ore": 2, "gold_ore": 1}, "trade": "carpentry", "skill": 60},
+	# Tailoring (the tailor): hides and silk.
+	"leather_cap": {"needs": {"hide": 2}, "trade": "tailoring", "skill": 0},
+	"mage_robe": {"needs": {"silk": 4}, "trade": "tailoring", "skill": 5},
+	"studded_leather": {"needs": {"hide": 6, "iron_ore": 2}, "trade": "tailoring", "skill": 25},
+	"silk_robe": {"needs": {"silk": 8}, "trade": "tailoring", "skill": 25},
+	"shadow_leather": {"needs": {"hide": 8, "silk": 4}, "trade": "tailoring", "skill": 45},
+	"archmage_robe": {"needs": {"silk": 12, "gold_ore": 1}, "trade": "tailoring", "skill": 50},
+	# Alchemy (the alchemist): herbs into potions.
+	"red_potion": {"needs": {"redleaf": 2}, "trade": "alchemy", "skill": 0, "makes": 2},
+	"blue_potion": {"needs": {"bluebell": 2}, "trade": "alchemy", "skill": 5, "makes": 2},
+	"antidote": {"needs": {"redleaf": 1, "bluebell": 1}, "trade": "alchemy", "skill": 15},
+	"greater_red_potion": {"needs": {"redleaf": 3, "sunroot": 1}, "trade": "alchemy", "skill": 30},
+	"greater_blue_potion": {"needs": {"bluebell": 3, "sunroot": 1}, "trade": "alchemy", "skill": 35},
+	# Cooking (the cook): fish and meat.
+	"cooked_fish": {"needs": {"raw_fish": 1}, "trade": "cooking", "skill": 0},
+	"roast_meat": {"needs": {"raw_meat": 1}, "trade": "cooking", "skill": 5},
+	"hunters_stew": {"needs": {"raw_meat": 2, "raw_fish": 1, "redleaf": 1}, "trade": "cooking", "skill": 25},
+	# Thrown weapons (the smith).
+	"throwing_knife": {"needs": {"iron_ore": 1}, "trade": "smithing", "skill": 3, "makes": 10},
+	"throwing_axe": {"needs": {"iron_ore": 2, "wood": 1}, "trade": "smithing", "skill": 12, "makes": 5},
 }
 
 ## kind "kill": slay `count` creatures of template `target`.
@@ -1183,7 +1249,7 @@ const SHOPS := {
 }
 ## What the merchant sells in Valemoor, and anywhere without a list.
 const SHOP: Array[String] = [
-	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "dagger", "iron_knuckles", "short_bow",
+	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "sickle", "throwing_knife", "dagger", "iron_knuckles", "short_bow",
 	"iron_sword", "blessed_mace", "twin_blades", "oak_staff", "mage_robe", "warded_circlet",
 	"wooden_shield", "leather_cap", "leather_armor", "chain_mail",
 ]
@@ -1220,6 +1286,8 @@ const BANE_MULTIPLIER := 1.25
 const EFFECTS := {
 	"paralysed": {"name": "Paralysed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "e6d24a"},
 	"steadied": {"name": "Steadied", "blocks": []},
+	# From the cook's stew: health back each second, stamina twice as fast.
+	"well_fed": {"name": "Well fed", "blocks": [], "regen": 1, "icon": "e0b050"},
 	"poisoned": {"name": "Poisoned", "blocks": [], "harmful": true, "dot": true, "icon": "6fcf4a"},
 	"bleeding": {"name": "Bleeding", "blocks": [], "harmful": true, "dot": true, "icon": "d8423a"},
 	"slowed": {"name": "Slowed", "blocks": [], "harmful": true, "slow": 1.5, "icon": "7ab8f0"},
@@ -1489,6 +1557,8 @@ const SKILL_LABELS := {
 	"archery": "Archery", "resistance": "Resistance", "brawling": "Brawling",
 	"woodcutting": "Woodcutting", "mining": "Mining", "fishing": "Fishing", "smithing": "Smithing",
 	"meditation": "Meditation", "survival": "Survival", "stabbing": "Stabbing", "luck": "Luck", "hiding": "Hiding",
+	"herbalism": "Herbalism", "alchemy": "Alchemy", "carpentry": "Carpentry", "tailoring": "Tailoring", "cooking": "Cooking",
+	"throwing": "Throwing",
 }
 ## New skills (PLAN 7.9). Meditation: mana each second while meditating, a
 ## share of the most mana, growing with the skill.
@@ -1516,6 +1586,19 @@ const HIDE_CAP := 0.9
 const HIDE_TRY_TICKS := 15
 const HIDE_STAMINA := 2
 const AMBUSH_MULTIPLIER := 1.5
+## The trades (PLAN 7.3): each artisan's craft, its skill, and the word
+## for working it.
+const TRADES := {
+	"smithing": {"name": "Forge", "verb": "forge"}, "carpentry": {"name": "Workbench", "verb": "make"},
+	"tailoring": {"name": "Loom", "verb": "sew"}, "alchemy": {"name": "Still", "verb": "brew"},
+	"cooking": {"name": "Kitchen", "verb": "cook"},
+}
+## Herbalism: what a herb patch gives (chance in a hundred, in order).
+const HERBS := [["redleaf", 60], ["bluebell", 35], ["sunroot", 5]]
+## Throwing: hit chance and the class's knack for it.
+const THROW_BASE := 0.5
+const THROW_PER_SKILL := 0.004
+const THROW_APTITUDE := {"assassin": 0.1, "rogue": 0.1, "hunter": 0.05}
 
 ## Each race shifts the base attributes. What the attributes do:
 ##   strength      extra melee damage          agility    attack and evasion power

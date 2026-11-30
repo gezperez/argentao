@@ -49,6 +49,8 @@ const GATHER := {
 	Tiles.BRONZE_ORE: {"skill": "mining", "tool": "pickaxe", "item": "bronze_ore", "min": 0, "chance": 0.30, "stamina": 4, "rest": 20 * 20},
 	Tiles.SILVER_ORE: {"skill": "mining", "tool": "pickaxe", "item": "silver_ore", "min": 30, "chance": 0.15, "stamina": 6, "rest": 60 * 20},
 	Tiles.GOLD_ORE: {"skill": "mining", "tool": "pickaxe", "item": "gold_ore", "min": 60, "chance": 0.07, "stamina": 8, "rest": 180 * 20},
+	# Herbalism (PLAN 7.3): a patch gives a herb (Data.HERBS), then rests.
+	Tiles.HERB: {"skill": "herbalism", "tool": "sickle", "item": "herb", "chance": 0.45, "stamina": 2, "rest": 45 * 20},
 	Tiles.WATER: {"skill": "fishing", "tool": "fishing_rod", "item": "raw_fish"},
 }
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
@@ -499,6 +501,9 @@ func _tick_effects(e) -> void:
 		if not e.alive:
 			return
 		var info: Dictionary = Data.EFFECTS[effect]
+		# Good effects that mend (the cook's stew): health back each second.
+		if int(info.get("regen", 0)) > 0 and tick % TICKS_PER_SECOND == 0:
+			e.hp = mini(e.max_hp, e.hp + int(info["regen"]))
 		# Poison and bleeding bite once a second.
 		if info.get("dot", false) and tick % TICKS_PER_SECOND == 0:
 			var source = entities.get(int(e.effect_source.get(effect, -1)), e)
@@ -851,7 +856,8 @@ func use_item(e, item_id: String) -> bool:
 	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0 or not Data.ITEMS.has(item_id):
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
-	if item.has("slot") or e.item_cd > 0:
+	# Gear is worn and thrown weapons are thrown (R), not used up here.
+	if item.has("slot") or item.get("throw", false) or e.item_cd > 0:
 		return false
 	e.item_cd = ITEM_DELAY
 	_take(e, item_id)
@@ -861,6 +867,16 @@ func use_item(e, item_id: String) -> bool:
 	if item.has("mana"):
 		e.mana = mini(e.max_mana, e.mana + int(item["mana"]))
 		_tell(e, "You recover %d mana." % int(item["mana"]))
+	if item.has("stamina"):
+		e.sta = mini(e.max_sta, e.sta + int(item["stamina"]))
+	for cured in item.get("cures", []):
+		if e.effects.has(cured):
+			e.effects.erase(cured)
+			e.effect_power.erase(cured)
+			_tell(e, "The %s is gone." % str(Data.EFFECTS[cured]["name"]).to_lower())
+	if item.has("effect"):
+		apply_effect(e, str(item["effect"]), int(item.get("effect_ticks", 600)))
+		_tell(e, "You feel %s." % str(Data.EFFECTS[str(item["effect"])]["name"]).to_lower())
 	return true
 
 
@@ -973,15 +989,18 @@ func try_gather(e) -> bool:
 	if not found:
 		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
 		return true
-	if not add_item(e, g["item"]):
+	var got_item: String = g["item"]
+	if got_item == "herb":
+		got_item = _pick_herb(e)
+	if not add_item(e, got_item):
 		_tell(e, "Your bag is full.")
 		return true
 	var extra := 0
 	if rng.randf() < mini(int(e.skills.get("luck", 0)), Combat.SKILL_CAP) * 0.002:
-		if add_item(e, g["item"]):
+		if add_item(e, got_item):
 			extra = 1
 	Combat.try_raise(rng, e, "luck", extra > 0)
-	_emit("gather", {"pos": e.pos + e.heading, "text": "+%d %s" % [1 + extra, Data.ITEMS[g["item"]]["name"]]})
+	_emit("gather", {"pos": e.pos + e.heading, "text": "+%d %s" % [1 + extra, Data.ITEMS[got_item]["name"]]})
 	return true
 
 
@@ -997,9 +1016,14 @@ func craft(e, item_id: String) -> bool:
 	if not facing_crafter(e) or not Data.RECIPES.has(item_id):
 		return false
 	var recipe: Dictionary = Data.RECIPES[item_id]
+	# Each artisan works one trade (PLAN 7.3), trained by its own skill.
+	var trade: String = crafter_trade(e)
+	if str(recipe.get("trade", "smithing")) != trade:
+		return false
+	var verb: String = str(Data.TRADES[trade]["verb"])
 	var label: String = Data.ITEMS[item_id]["name"]
-	if int(e.skills.get("smithing", 0)) < int(recipe["skill"]):
-		_emit("info", {"text": "You need Smithing %d to forge a %s." % [int(recipe["skill"]), label]})
+	if int(e.skills.get(trade, 0)) < int(recipe["skill"]):
+		_emit("info", {"text": "You need %s %d to %s a %s." % [Data.SKILL_LABELS[trade], int(recipe["skill"]), verb, label]})
 		return false
 	for need in recipe["needs"]:
 		if int(e.inventory.get(need, 0)) < int(recipe["needs"][need]):
@@ -1011,12 +1035,20 @@ func craft(e, item_id: String) -> bool:
 	var made: int = int(recipe.get("makes", 1))
 	if not add_item(e, item_id, made):
 		drop_on_ground(e.pos, item_id, made, 0)
-	Combat.try_raise(rng, e, "smithing", true)
+	Combat.try_raise(rng, e, trade, true)
 	if made > 1:
-		_emit("info", {"text": "You forge %d %ss." % [made, label.to_lower()]})
+		_emit("info", {"text": "You %s %d %ss." % [verb, made, label.to_lower()]})
 	else:
-		_emit("info", {"text": "You forge a %s." % label.to_lower()})
+		_emit("info", {"text": "You %s a %s." % [verb, label.to_lower()]})
 	return true
+
+
+## The trade of the artisan the character faces ("" when none).
+func crafter_trade(e) -> String:
+	var target = entity_at(e.pos + e.heading)
+	if target == null or not target.alive or not target.crafter:
+		return ""
+	return str(Data.NPCS.get(target.template, {}).get("trade", "smithing"))
 
 
 # --- bestiary --------------------------------------------------------------
@@ -2369,7 +2401,7 @@ func _step_zone() -> void:
 		if not e.effects.is_empty():
 			_tick_effects(e)
 		if tick % (REGEN_INTERVAL / 4) == 0:
-			e.sta = mini(e.max_sta, e.sta + 2)
+			e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
 		if tick % REGEN_INTERVAL == 0:
 			e.hp = mini(e.max_hp, e.hp + 1)
 			e.mana = mini(e.max_mana, e.mana + 2)
@@ -3574,3 +3606,63 @@ func _still_broken(e, why: String) -> void:
 		e.hidden = false
 		_tell(e, "You are seen!" if why == "hit" else "You leave your hiding place.")
 		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+
+
+# --- herbs and thrown weapons (PLAN 7.3, 7.9) ----------------------------------
+
+## Which herb a patch gives: mostly redleaf, often bluebell, rarely sunroot
+## (a little likelier with Herbalism).
+func _pick_herb(e) -> String:
+	var skill: int = mini(int(e.skills.get("herbalism", 0)), Combat.SKILL_CAP)
+	var roll: float = rng.randf() * 100.0
+	var rare: float = 5.0 + skill * 0.05
+	if roll < rare:
+		return "sunroot"
+	if roll < rare + 35.0:
+		return "bluebell"
+	return "redleaf"
+
+
+## Throws a knife or an axe from the bag at whoever stands on `target_pos`:
+## no bow needed, short range, its own skill (Throwing).
+func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
+	if not e.alive or e.attack_cd > 0 or _blocked(e, "shoot"):
+		return false
+	var item: Dictionary = Data.ITEMS.get(item_id, {})
+	if not item.get("throw", false) or int(e.inventory.get(item_id, 0)) <= 0:
+		return false
+	if e.level < int(item.get("level", 1)):
+		_tell(e, "You need level %d to throw that well." % int(item["level"]))
+		return false
+	var target = entity_at(target_pos)
+	if target == null or not target.alive or not _can_harm(e, target):
+		return false
+	if distance(e.pos, target.pos) > int(item.get("range", 4)):
+		_tell(e, "Too far to throw.")
+		return false
+	if not has_los(e.pos, target.pos):
+		_tell(e, "You cannot see the target.")
+		return false
+	if peaceful(e, target):
+		_tell(e, "You cannot fight inside the town.")
+		return false
+	if e.sta < ATTACK_STAMINA:
+		_tell(e, "You are too tired to fight.")
+		return false
+	e.sta -= ATTACK_STAMINA
+	e.attack_cd = ATTACK_DELAY
+	_act_breaks_stillness(e)
+	_take(e, item_id)
+	var d: Vector2i = target.pos - e.pos
+	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+	_emit("shot", {"from": e.pos, "to": target.pos})
+	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
+	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.THROW_APTITUDE.get(e.class_id, 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
+	var hit: bool = rng.randf() < chance
+	Combat.try_raise(rng, e, "throwing", hit)
+	if not hit:
+		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+		return true
+	var dmg: int = rng.randi_range(int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
+	_damage(target, maxi(1, dmg), e)
+	return true
