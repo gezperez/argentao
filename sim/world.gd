@@ -514,7 +514,10 @@ func craft(e, item_id: String) -> bool:
 	if not add_item(e, item_id, made):
 		drop_on_ground(e.pos, item_id, made, 0)
 	e.skills["smithing"] = mini(Combat.SKILL_CAP, int(e.skills.get("smithing", 0)) + 1)
-	_emit("info", {"text": "You forge a %s." % label})
+	if made > 1:
+		_emit("info", {"text": "You forge %d %ss." % [made, label.to_lower()]})
+	else:
+		_emit("info", {"text": "You forge a %s." % label.to_lower()})
 	return true
 
 

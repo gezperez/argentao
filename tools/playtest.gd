@@ -55,6 +55,10 @@ func _run() -> void:
 	await part_hunting()
 	await part_mining()
 	await part_travel()
+	await part_new_character()
+	await part_spells_and_melee()
+	await part_forge()
+	await part_death()
 	await part_quit()
 
 
@@ -206,7 +210,7 @@ func part_hunting() -> void:
 		if w.distance(p.pos, prey.pos) > 5 or not w.has_los(p.pos, prey.pos) or w.map.is_safe(p.pos):
 			await walk_toward(prey.pos, 4)
 		died_at = prey.pos
-		await click_tile(prey.pos)
+		await click_entity(prey)
 		await frames(8)
 	check("clicking the creature shot arrows", int(p.inventory.get("arrow", 0)) < arrows, "%d -> %d" % [arrows, int(p.inventory.get("arrow", 0))])
 	check("the creature died", not prey.alive)
@@ -226,17 +230,8 @@ func part_mining() -> void:
 	section("Mining")
 	var w = main.world
 	var p = w.player
-	var rock: Vector2i = nearest_tile(Tiles.ORE)
-	check("there is an ore rock on the map", rock.x >= 0)
-	if rock.x < 0:
-		return
-	check("walked up to the rock", await walk_next_to_tile(rock))
-	await face(rock - p.pos)
-	for i in range(40):
-		p.hp = p.max_hp
-		await hold(KEY_F, 20)
-		if int(p.inventory.get("iron_ore", 0)) >= 2:
-			break
+	check("there is an ore rock within reach", nearest_tile(Tiles.ORE).x >= 0)
+	check("walked up to the rock and faced it", await work_at(Tiles.ORE, "iron_ore", 1))
 	check("holding F mined ore", int(p.inventory.get("iron_ore", 0)) >= 1, str(p.inventory))
 	check("mining trained the skill or used stamina", int(p.skills["mining"]) > 0 or p.sta < p.max_sta)
 	await shot("mining")
@@ -279,6 +274,197 @@ func part_travel() -> void:
 		] + ", log: %s" % str(main._log.slice(-4)))
 
 
+func part_new_character() -> void:
+	section("Starting over with F9")
+	check("the earlier save is still on disk", FileAccess.file_exists(SAVE))
+	await tap(KEY_F9)
+	await frames(5)
+	check("F9 returns to the creation screen", main.world == null and main._creation != null)
+	check("and deletes the save", not FileAccess.file_exists(SAVE))
+	if main._creation == null:
+		return
+	check("clicked class Cleric", await click_button(main._creation, "Cleric"))
+	check("clicked Begin", await click_button(main._creation, "Begin"))
+	for i in range(60):
+		if main.world != null:
+			break
+		await process_frame
+	check("a new world started", main.world != null)
+	if main.world == null:
+		return
+	var p = main.world.player
+	check("the new character is a human cleric at level 1", p.class_id == "cleric" and p.race_id == "human" and p.level == 1 and p.xp == 0)
+	check("with its own starting gear, not the old character's", p.equipment.get("shield", "") == "wooden_shield" and not p.inventory.has("arrow"))
+	check("and no quests carried over", p.quests.is_empty())
+	check("the creatures of the old world are back", nearest_hostile(["wolf"]) != null)
+	await shot("cleric")
+
+
+func part_spells_and_melee() -> void:
+	section("Spells and melee")
+	var w = main.world
+	var p = w.player
+	p.hp = p.max_hp - 30
+	var mana: int = p.mana
+	await tap(KEY_H)
+	check("H casts Mend", p.hp > p.max_hp - 30 and p.mana == mana - 15, "hp %d mana %d" % [p.hp, p.mana])
+	var prey = nearest_hostile(["wolf", "boar"])
+	check("there is something to fight", prey != null)
+	if prey == null:
+		return
+	await walk_toward(prey.pos, 5)
+	p.mana = p.max_mana
+	p.cast_cd = 0
+	var before_hp: int = prey.hp
+	mana = p.mana
+	await click_entity(prey)
+	await frames(4)
+	check("left click casts the attack spell", p.mana < mana and (prey.hp < before_hp or not prey.alive), "mana %d->%d, creature %d->%d" % [mana, p.mana, before_hp, prey.hp])
+	# Wait on the game's own cooldown, not on a number of frames: how many
+	# game ticks pass per frame depends on the display's refresh rate.
+	await wait_until(func(): return p.cast_cd == 0)
+	if prey.alive and w.distance(p.pos, prey.pos) <= 6 and w.has_los(p.pos, prey.pos) and not w.map.is_safe(p.pos) and not w.map.is_safe(prey.pos):
+		mana = p.mana
+		var aimed_at: Vector2i = prey.pos
+		var screen_at: Vector2 = main._to_screen(main._visual_pos(prey) + Vector2(main.TILE * 0.5, main.TILE * 0.3))
+		var world_at: Vector2 = main.get_canvas_transform().affine_inverse() * screen_at
+		var resolved: Vector2i = main._target_tile(world_at)
+		var there = w.entity_at(resolved)
+		var facts: String = "player %s, cast_cd %d before, click at screen %s -> tile %s holding %s, attack spell '%s', player alive %s" % [
+			p.pos, p.cast_cd, screen_at.round(), resolved, (there.template if there != null else "nobody"), main._attack_spell(p), p.alive]
+		await click_entity(prey, MOUSE_BUTTON_RIGHT)
+		var under = root.gui_get_hovered_control()
+		await frames(4)
+		check("right click casts it too", p.mana < mana, "mana %d->%d, aimed at %s, creature now at %s; %s; control under cursor: %s; game said: %s" % [
+			mana, p.mana, aimed_at, prey.pos, facts, (under.get_class() + " " + str(under.get_path()) if under != null else "none"), str(main._log.slice(-1))])
+	else:
+		note("no clear right-click shot at the creature this run, so that cast was not tried")
+	await shot("spell")
+	# Finish it (or the next one) by hand.
+	if not prey.alive:
+		prey = nearest_hostile(["wolf", "boar"])
+	var low_sta: int = p.sta
+	var swings := 0
+	for i in range(400):
+		if not prey.alive:
+			break
+		p.hp = p.max_hp
+		var d: Vector2i = prey.pos - p.pos
+		if absi(d.x) + absi(d.y) == 1:
+			if p.heading != d:
+				await face(d)
+			await hold(KEY_SPACE, 6)
+			swings += 1
+			low_sta = mini(low_sta, p.sta)
+		elif w.distance(p.pos, prey.pos) > 6:
+			await walk_toward(prey.pos, 3)
+		else:
+			await frames(4)
+	check("holding Space next to a creature kills it", not prey.alive, "swings %d, creature hp %d" % [swings, prey.hp])
+	check("swinging used stamina", low_sta < p.max_sta, "lowest %d of %d" % [low_sta, p.max_sta])
+	check("the fight is in the message log", str(main._log).contains("You killed"), str(main._log.slice(-3)))
+	await shot("melee")
+
+
+func part_forge() -> void:
+	section("The forge, from nothing")
+	var w = main.world
+	var p = w.player
+	check("walked to the merchant", await walk_next_to(npc("merchant")))
+	await tap(KEY_E)
+	check("bought a hatchet", await click_button(main._panel, "Hatchet") and int(p.inventory.get("hatchet", 0)) == 1, "gold %d" % p.gold)
+	await tap(KEY_E)
+	check("walked to the smith", await walk_next_to(npc("smith")))
+	await tap(KEY_E)
+	check("took the smith's quest and pickaxe", p.quests.has("ore") and int(p.inventory.get("pickaxe", 0)) == 1)
+	check("walked to an ore rock", await work_at(Tiles.ORE, "iron_ore", 4))
+	check("mined four ore", int(p.inventory.get("iron_ore", 0)) >= 4, str(p.inventory))
+	check("walked to a tree", await work_at(Tiles.TREE, "wood", 1))
+	check("chopped wood", int(p.inventory.get("wood", 0)) >= 1, str(p.inventory))
+	check("walked back to the smith", await walk_next_to(npc("smith")))
+	var gold: int = p.gold
+	var ore: int = int(p.inventory.get("iron_ore", 0))
+	await tap(KEY_E)
+	check("E hands the ore in", p.quests["ore"]["state"] == "done" and p.gold == gold + 60, "state %s gold %d" % [p.quests["ore"]["state"], p.gold])
+	check("exactly four ore were taken", int(p.inventory.get("iron_ore", 0)) == ore - 4, "%d -> %d" % [ore, int(p.inventory.get("iron_ore", 0))])
+	await tap(KEY_E)
+	check("E now opens the forge", main._trade == "forge", main._trade)
+	await shot("forge")
+	var wood: int = int(p.inventory.get("wood", 0))
+	check("clicked the arrow recipe", await click_button(main._panel, "Arrow"))
+	check("one wood became fifteen arrows", int(p.inventory.get("arrow", 0)) == 15 and int(p.inventory.get("wood", 0)) == wood - 1, str(p.inventory))
+	check("smithing went up", int(p.skills["smithing"]) == 1)
+	check("the log reports fifteen arrows, not one", str(main._log).contains("You forge 15 arrows."), str(main._log.slice(-2)))
+	check("clicked a recipe with no materials", await click_button(main._panel, "Plate armor"))
+	check("nothing is forged without them", not p.inventory.has("plate_armor"))
+	await tap(KEY_E)
+	check("E closes the forge", main._trade == "")
+
+
+func part_death() -> void:
+	section("Dying and waking up")
+	var w = main.world
+	var p = w.player
+	var foe = nearest_hostile(["wolf", "boar", "bandit", "spider"])
+	check("there is something dangerous out there", foe != null)
+	if foe == null:
+		return
+	await walk_toward(foe.pos, 2)
+	var gold: int = p.gold
+	var fell_at := Vector2i(-1, -1)
+	for i in range(1500):
+		if not p.alive:
+			break
+		p.hp = mini(p.hp, 3)
+		p.sta = 0
+		fell_at = p.pos
+		if w.distance(p.pos, foe.pos) > 6 or not foe.alive:
+			foe = nearest_hostile(["wolf", "boar", "bandit", "spider"])
+			await step_toward(foe.pos)
+		else:
+			await process_frame
+	check("a creature killed the character", not p.alive)
+	if p.alive:
+		return
+	await frames(3)
+	check("the HUD says so", main._hud.text.contains("You are dead"), main._hud.text)
+	check("a tenth of the gold was lost", p.gold == gold - gold / 10, "%d -> %d" % [gold, p.gold])
+	await shot("dead")
+	await hold(KEY_D, 10)
+	check("the dead cannot walk", not p.alive and p.pos == fell_at)
+	await wait_until(func(): return p.alive)
+	check("the character woke up", p.alive and p.hp == p.max_hp, "hp %d" % p.hp)
+	check("in the safe town", w.map.is_safe(p.pos), str(p.pos))
+	if gold / 10 > 0:
+		check("the lost gold lies where it fell", w.ground.has(fell_at) and int(w.ground[fell_at]["gold"]) >= gold / 10, str(w.ground.get(fell_at, "nothing")))
+	await shot("woke_up")
+
+
+## Walks to the nearest reachable tile of a kind and holds F there until the
+## bag holds `count` of `item_id`. Returns whether it got next to the tile.
+func work_at(tile: int, item_id: String, count: int) -> bool:
+	var p = main.world.player
+	var at: Vector2i = nearest_tile(tile)
+	if at.x < 0 or not await face_tile(at):
+		return false
+	for i in range(120):
+		if int(p.inventory.get(item_id, 0)) >= count:
+			break
+		p.hp = p.max_hp
+		if p.heading != at - p.pos and not await face_tile(at):
+			return false
+		await hold(KEY_F, 20)
+	return true
+
+
+func step_toward(goal: Vector2i) -> void:
+	var path: Array = route(goal, false)
+	if path.is_empty():
+		await frames(5)
+	else:
+		await step(path[0] - main.world.player.pos)
+
+
 func part_quit() -> void:
 	section("Closing the window")
 	await shot("final")
@@ -286,6 +472,11 @@ func part_quit() -> void:
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
 	if failed > 0:
+		# Silence the game before a hard stop, so the exit itself is clean.
+		main._music.stop()
+		for player in main._players:
+			player.stop()
+		await frames(30)
 		quit(1)
 		return
 	# With everything passing, leave the way a player does: close the window.
@@ -322,6 +513,15 @@ func shot(label: String) -> void:
 
 
 # --- input -------------------------------------------------------------------
+
+## Waits until the game reaches a state, however many frames that takes.
+func wait_until(condition: Callable, limit: int = 1800) -> bool:
+	for i in range(limit):
+		if condition.call():
+			return true
+		await process_frame
+	return false
+
 
 func frames(n: int) -> void:
 	for i in range(n):
@@ -363,14 +563,14 @@ func type_text(text: String) -> void:
 ## One click: move, press and release, handed to the game in a single step so
 ## that the real mouse cursor, if it happens to be over the window, cannot
 ## slip a movement in between and cancel it.
-func click_at(pos: Vector2) -> void:
+func click_at(pos: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 	var move := InputEventMouseMotion.new()
 	move.position = pos
 	move.global_position = pos
 	root.push_input(move, true)
 	for pressed in [true, false]:
 		var ev := InputEventMouseButton.new()
-		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.button_index = button
 		ev.pressed = pressed
 		ev.position = pos
 		ev.global_position = pos
@@ -382,8 +582,13 @@ func click_control(c: Control) -> void:
 	await click_at(c.get_global_rect().get_center())
 
 
-func click_tile(tile: Vector2i) -> void:
-	await click_at(main._to_screen(Vector2(tile) * main.TILE + Vector2(main.TILE, main.TILE) * 0.5))
+## Clicks a creature where it is drawn on screen, which is where a player aims.
+func click_entity(e, button: int = MOUSE_BUTTON_LEFT) -> void:
+	await click_at(main._to_screen(main._visual_pos(e) + Vector2(main.TILE * 0.5, main.TILE * 0.3)), button)
+
+
+func click_tile(tile: Vector2i, button: int = MOUSE_BUTTON_LEFT) -> void:
+	await click_at(main._to_screen(Vector2(tile) * main.TILE + Vector2(main.TILE, main.TILE) * 0.5), button)
 
 
 func find_nodes(from: Node, type_name: String) -> Array:
@@ -522,6 +727,19 @@ func face(d: Vector2i) -> void:
 	await hold(KEYS[d], 4)
 
 
+func _arrived(goal: Vector2i, onto: bool, stop_within: int) -> bool:
+	var w = main.world
+	var p = w.player
+	if stop_within > 0:
+		return w.distance(p.pos, goal) <= stop_within and w.has_los(p.pos, goal) and not w.map.is_safe(p.pos)
+	if onto:
+		return p.pos == goal
+	return absi(p.pos.x - goal.x) + absi(p.pos.y - goal.y) == 1
+
+
+## Walks by pressing direction keys, re-planning after every step. A held key
+## can carry the character one tile too far before its release registers, so
+## arrival only counts once the character has stopped and is still in place.
 func _walk(goal: Vector2i, onto: bool, stop_within: int) -> bool:
 	var w = main.world
 	var p = w.player
@@ -529,13 +747,13 @@ func _walk(goal: Vector2i, onto: bool, stop_within: int) -> bool:
 	for i in range(600):
 		if p.zone != zone:
 			return true
-		if stop_within > 0 and w.distance(p.pos, goal) <= stop_within and w.has_los(p.pos, goal) and not w.map.is_safe(p.pos):
-			return true
+		if _arrived(goal, onto, stop_within):
+			await frames(3)
+			if p.zone != zone or _arrived(goal, onto, stop_within):
+				return true
+			continue
 		var path: Array = route(goal, onto)
 		if path.is_empty():
-			var there: bool = p.pos == goal if onto else absi(p.pos.x - goal.x) + absi(p.pos.y - goal.y) == 1
-			if there:
-				return true
 			await frames(10)
 			continue
 		p.hp = p.max_hp
@@ -555,11 +773,26 @@ func walk_next_to_tile(goal: Vector2i) -> bool:
 	return await _walk(goal, false, 0)
 
 
+## Walks beside a tile and turns to face it; retries if a step overshot.
+func face_tile(tile: Vector2i) -> bool:
+	var p = main.world.player
+	for attempt in range(6):
+		if not await _walk(tile, false, 0):
+			return false
+		var d: Vector2i = tile - p.pos
+		if KEYS.has(d):
+			await face(d)
+			await frames(2)
+			if p.heading == tile - p.pos:
+				return true
+	return false
+
+
 ## Walks beside a character and turns to face them.
 func walk_next_to(e) -> bool:
 	if e == null:
 		return false
-	if not await _walk(e.pos, false, 0):
-		return false
-	await face(e.pos - main.world.player.pos)
-	return main.world.entity_at(main.world.player.pos + main.world.player.heading) == e
+	for attempt in range(4):
+		if await face_tile(e.pos) and main.world.entity_at(main.world.player.pos + main.world.player.heading) == e:
+			return true
+	return false

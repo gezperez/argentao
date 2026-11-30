@@ -44,8 +44,9 @@ godot --headless --path . --script res://tests/run_tests.gd
 
 `tools/playtest.gd` opens the real game and plays it through real input: it clicks the
 creation screen, types a name, walks around town, buys and sells, banks, takes quests,
-saves and reloads, hunts with a bow, mines, travels to the crypt and back, then closes
-the window. It checks the result of each step and saves screenshots. It needs a window,
+saves and reloads, hunts with a bow, mines, travels to the crypt and back; then starts a
+second character with F9 and casts spells, fights in melee, earns the forge and crafts,
+dies and wakes up in town; and finally closes the window. It checks the result of each step and saves screenshots. It needs a window,
 uses its own save file, and exits with 0 only if every check passed:
 
 ```bash

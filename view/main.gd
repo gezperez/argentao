@@ -319,6 +319,29 @@ func _begin() -> void:
 	_start_world(_draft["class"], _draft["race"], _draft["name"], _draft["points"])
 
 
+## Which tile a click in the world means. A walking creature already stands
+## on its next tile in the rules while its sprite is still sliding there, so
+## a click is matched against where creatures are drawn, not only the grid:
+## clicking a creature's sprite targets that creature wherever it "is".
+func _target_tile(world_pos: Vector2) -> Vector2i:
+	var best = null
+	var best_d := INF
+	for id in world.entities:
+		var e = world.entities[id]
+		if not e.alive or e == world.player:
+			continue
+		var origin: Vector2 = _visual_pos(e)
+		var body := Rect2(origin + Vector2(-3, -TILE * 0.5), Vector2(TILE + 6, TILE * 1.5 + 3))
+		if body.has_point(world_pos):
+			var d: float = world_pos.distance_squared_to(origin + Vector2(TILE * 0.5, TILE * 0.25))
+			if d < best_d:
+				best_d = d
+				best = e
+	if best != null:
+		return best.pos
+	return Vector2i(floori(world_pos.x / TILE), floori(world_pos.y / TILE))
+
+
 ## The strongest attack spell this character can cast right now, or "".
 func _attack_spell(p) -> String:
 	var best := ""
@@ -336,7 +359,8 @@ func _notification(what: int) -> void:
 		_music.stop()
 		for player in _players:
 			player.stop()
-		await get_tree().create_timer(0.15).timeout
+		# Real time, whatever the game speed: the audio thread needs it.
+		await get_tree().create_timer(0.3, true, false, true).timeout
 		get_tree().quit()
 
 
@@ -413,20 +437,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var p = world.player
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var m: Vector2 = get_canvas_transform().affine_inverse() * event.position
+		var aimed: Vector2i = _target_tile(get_canvas_transform().affine_inverse() * event.position)
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
-			world.try_shoot(p, Vector2i(floori(m.x / TILE), floori(m.y / TILE)))
+			world.try_shoot(p, aimed)
 		elif spell == "":
 			_say("You know no attack spell.")
 		else:
-			world.try_cast(p, spell, Vector2i(floori(m.x / TILE), floori(m.y / TILE)))
+			world.try_cast(p, spell, aimed)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		# Right click always casts, so a bow user who knows spells can still use them.
-		var aim: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		var chosen: String = _attack_spell(p)
 		if chosen != "":
-			world.try_cast(p, chosen, Vector2i(floori(aim.x / TILE), floori(aim.y / TILE)))
+			world.try_cast(p, chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_1: world.use_item(p, "red_potion")
@@ -587,7 +610,9 @@ func _refresh_panel() -> void:
 			var parts: Array[String] = []
 			for need in recipe["needs"]:
 				parts.append("%d %s" % [int(recipe["needs"][need]), Data.ITEMS[need]["name"].to_lower()])
-			var line: String = "%s: %s" % [Data.ITEMS[id]["name"], ", ".join(parts)]
+			var made: int = int(recipe.get("makes", 1))
+			var product: String = Data.ITEMS[id]["name"] if made == 1 else "%s x%d" % [Data.ITEMS[id]["name"], made]
+			var line: String = "%s: %s" % [product, ", ".join(parts)]
 			if int(recipe["skill"]) > 0:
 				line += "  (skill %d)" % int(recipe["skill"])
 			_panel_button(line, world.craft.bind(p, id), "item_" + id)
