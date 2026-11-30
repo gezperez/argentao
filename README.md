@@ -40,6 +40,18 @@ godot --headless --path . --script res://tests/run_tests.gd
 - `view/` draws the simulation state and turns input into simulation calls. It holds no rules.
 - `tests/` is a headless test runner over `sim/`.
 
+## Play-test robot
+
+`tools/playtest.gd` opens the real game and plays it through real input: it clicks the
+creation screen, types a name, walks around town, buys and sells, banks, takes quests,
+saves and reloads, hunts with a bow, mines, travels to the crypt and back, then closes
+the window. It checks the result of each step and saves screenshots. It needs a window,
+uses its own save file, and exits with 0 only if every check passed:
+
+```bash
+godot --path . --script res://tools/playtest.gd
+```
+
 ## Balance
 
 `tools/balance.gd` plays every class against every hostile creature with a simple bot, at

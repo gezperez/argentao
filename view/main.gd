@@ -23,8 +23,14 @@ const EVENT_SOUNDS := {
 	"gather": "gather", "spell": "spell", "travel": "travel",
 }
 const SAVE_PATH := "user://save.json"
+## Where this run saves. The play-test robot points it at its own file.
+var save_path := SAVE_PATH
 const WORLD_SEED := 20261130
 const MAX_LOG := 7
+const PANEL_WIDTH := 264.0
+const PANEL_TOP := 64.0
+## Tallest a panel column may be before it scrolls.
+const PANEL_MAX_HEIGHT := 640.0
 const MAP_DIR := "res://maps/"
 ## The first map is where a new character starts and where the dead wake up.
 const MAPS: Array[String] = ["overworld", "crypt"]
@@ -65,6 +71,12 @@ var _draft_summary: Label
 var _draft_points: Dictionary = {}
 var _draft_left: Label
 var _panel_box: VBoxContainer
+## The second column: what the merchant, vault or forge offers.
+var _offer_box: VBoxContainer
+var _panel_scroll: ScrollContainer
+var _offer_scroll: ScrollContainer
+## Where _panel_title and _panel_button currently add their rows.
+var _panel_target: VBoxContainer
 var _panel_sig := ""
 var _inv_open := true
 ## "" (just the bag), "shop" or "bank".
@@ -100,17 +112,29 @@ func _ready() -> void:
 	_layer.add_child(_overlay)
 	_hud = _make_label(Vector2(12, 8))
 	_layer.add_child(_hud)
-	_log_label = _make_label(Vector2(12, 540))
+	_log_label = _make_label(Vector2(12, 520))
 	_layer.add_child(_log_label)
+	# Two columns that each scroll, so a long shop list or a full bag can
+	# never run off the bottom of the window.
 	_panel = PanelContainer.new()
-	_panel.position = Vector2(1016, 64)
-	_panel.custom_minimum_size = Vector2(252, 0)
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Color(0.09, 0.09, 0.11, 0.94)
+	backing.set_corner_radius_all(4)
+	backing.set_content_margin_all(6)
+	_panel.add_theme_stylebox_override("panel", backing)
 	_layer.add_child(_panel)
-	_panel_box = VBoxContainer.new()
-	_panel.add_child(_panel_box)
+	var columns := HBoxContainer.new()
+	_panel.add_child(columns)
+	_offer_scroll = _make_column()
+	columns.add_child(_offer_scroll)
+	_offer_box = _offer_scroll.get_child(0)
+	_panel_scroll = _make_column()
+	columns.add_child(_panel_scroll)
+	_panel_box = _panel_scroll.get_child(0)
+	_panel_target = _panel_box
 
-	if FileAccess.file_exists(SAVE_PATH):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if FileAccess.file_exists(save_path):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
 			_start_world(str(data["player"].get("class_id", "wanderer")), str(data["player"].get("race_id", "human")))
 			if world.load_state(data):
@@ -316,6 +340,16 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 
+func _make_column() -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	return scroll
+
+
 func _make_label(at: Vector2) -> Label:
 	var label := Label.new()
 	label.position = at
@@ -379,7 +413,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var p = world.player
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var m: Vector2 = get_global_mouse_position()
+		var m: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
 			world.try_shoot(p, Vector2i(floori(m.x / TILE), floori(m.y / TILE)))
@@ -389,7 +423,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			world.try_cast(p, spell, Vector2i(floori(m.x / TILE), floori(m.y / TILE)))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		# Right click always casts, so a bow user who knows spells can still use them.
-		var aim: Vector2 = get_global_mouse_position()
+		var aim: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		var chosen: String = _attack_spell(p)
 		if chosen != "":
 			world.try_cast(p, chosen, Vector2i(floori(aim.x / TILE), floori(aim.y / TILE)))
@@ -416,8 +450,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_music.stream_paused = not _music.stream_paused
 				_say("Music off." if _music.stream_paused else "Music on.")
 			KEY_F9:
-				if FileAccess.file_exists(SAVE_PATH):
-					DirAccess.remove_absolute(SAVE_PATH)
+				if FileAccess.file_exists(save_path):
+					DirAccess.remove_absolute(save_path)
 				_show_creation()
 
 
@@ -521,11 +555,13 @@ func _refresh_panel() -> void:
 	if sig == _panel_sig:
 		return
 	_panel_sig = sig
-	for child in _panel_box.get_children():
-		_panel_box.remove_child(child)
-		child.queue_free()
+	for box in [_panel_box, _offer_box]:
+		for child in box.get_children():
+			box.remove_child(child)
+			child.queue_free()
 	var bag_action: Callable = world.activate_item
 	var bag_title := "Bag %d/%d - click to use" % [p.inventory.size(), Data.MAX_STACKS]
+	_panel_target = _offer_box
 	if _trade == "shop":
 		_panel_title("Merchant - click to buy")
 		for id in Data.SHOP:
@@ -555,12 +591,13 @@ func _refresh_panel() -> void:
 			if int(recipe["skill"]) > 0:
 				line += "  (skill %d)" % int(recipe["skill"])
 			_panel_button(line, world.craft.bind(p, id), "item_" + id)
-	else:
-		_panel_title("Equipment - click to remove")
-		for slot in Data.SLOTS:
-			var worn: String = p.equipment.get(slot, "")
-			var label: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
-			_panel_button("%s: %s" % [slot.capitalize(), label], world.unequip.bind(p, slot), "item_" + worn)
+	# The right-hand column is always the character: gear, then the bag.
+	_panel_target = _panel_box
+	_panel_title("Equipment - click to remove")
+	for slot in Data.SLOTS:
+		var worn: String = p.equipment.get(slot, "")
+		var label: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
+		_panel_button("%s: %s" % [slot.capitalize(), label], world.unequip.bind(p, slot), "item_" + worn)
 	_panel_title(bag_title)
 	for id in p.inventory:
 		var item: Dictionary = Data.ITEMS[id]
@@ -568,14 +605,27 @@ func _refresh_panel() -> void:
 		if _trade == "shop":
 			text += "   +%dg" % Combat.sell_price(p, id) if not item.get("no_sell", false) else "   (not bought)"
 		_panel_button(text, bag_action.bind(p, id), "item_" + id)
+	# Size each column to its content, up to the cap, and pin the panel to
+	# the right edge of the window.
+	_offer_scroll.visible = _trade != ""
+	var width := 0.0
+	for scroll in [_offer_scroll, _panel_scroll]:
+		if not scroll.visible:
+			continue
+		var box: VBoxContainer = scroll.get_child(0)
+		var wanted: Vector2 = box.get_combined_minimum_size()
+		var column_width: float = maxf(PANEL_WIDTH, wanted.x) + 14.0
+		scroll.custom_minimum_size = Vector2(column_width, minf(wanted.y, PANEL_MAX_HEIGHT))
+		width += column_width + 4.0
 	_panel.reset_size()
+	_panel.position = Vector2(get_viewport_rect().size.x - width - 16.0, PANEL_TOP)
 
 
 func _panel_title(text: String) -> void:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_color_override("font_color", Color("ffd98a"))
-	_panel_box.add_child(label)
+	_panel_target.add_child(label)
 
 
 func _panel_button(text: String, action: Callable, icon_name: String = "") -> void:
@@ -588,11 +638,11 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
-	_panel_box.add_child(button)
+	_panel_target.add_child(button)
 
 
 func _save_game() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
 		_say("Could not save.")
 		return

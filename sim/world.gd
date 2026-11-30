@@ -228,6 +228,9 @@ func try_move(e, dir: Vector2i) -> bool:
 		return false
 	if e.kind == "npc" and e.hostile and map.is_safe(target):
 		return false
+	# Creatures never stand on a way out, or they could trap the player.
+	if e.kind == "npc" and map.exits.has(target):
+		return false
 	occupancy.erase(e.pos)
 	e.prev_pos = e.pos
 	e.pos = target
@@ -904,6 +907,8 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 			if n == goal:
 				return step_dir
 			if map.is_blocked(n) or occupancy.has(n) or (avoid_safe and map.is_safe(n)):
+				continue
+			if e.kind == "npc" and map.exits.has(n):
 				continue
 			first[n] = step_dir
 			queue.append(n)

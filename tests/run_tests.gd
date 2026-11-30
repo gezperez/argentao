@@ -24,7 +24,7 @@ func _init() -> void:
 		"test_classes", "test_dungeon_generation", "test_shipped_maps",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
-		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_save_round_trip", "test_map_generation",
+		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear", "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
 		var before := _failures
@@ -726,6 +726,33 @@ func test_roster() -> void:
 	for id in Data.NPCS:
 		check(seen.has(id), "%s appears somewhere in the world" % id)
 	check(Data.NPCS.size() >= 14 and Data.ITEMS.size() >= 28, "a broad roster (%d creatures and folk, %d items)" % [Data.NPCS.size(), Data.ITEMS.size()])
+
+
+func test_exits_stay_clear() -> void:
+	# A corridor whose only way to the player runs over the exit tile.
+	var w = new_char("warrior")
+	var p = w.player
+	for y in range(0, 14):
+		for x in range(0, 14):
+			if y != 5:
+				w.map.set_tile(Vector2i(x, y), Tiles.WALL)
+	var door := Vector2i(7, 5)
+	w.map.exits[door] = {"to": "nowhere", "at": Vector2i(1, 1)}
+	var wolf = w.spawn_npc("wolf", Vector2i(10, 5))
+	var stood_on_door := false
+	for i in range(400):
+		w.step()
+		if wolf.pos == door:
+			stood_on_door = true
+	check(not stood_on_door, "a chasing creature never stands on an exit")
+	check(wolf.pos.x > door.x, "so it stays on its side of the door (%s)" % wolf.pos)
+	check(not w.try_move(wolf, Vector2i(-1, 0)) or wolf.pos != door, "and cannot be pushed onto it either")
+	check(w.path_step(wolf, p.pos, 12) == Vector2i.ZERO, "its pathfinding does not route over the exit")
+	var over = MapLoader.load_file("res://maps/overworld.json")
+	var crypt = MapLoader.load_file("res://maps/crypt.json")
+	for m in [over, crypt]:
+		for s in m.spawns:
+			check(not m.exits.has(s["pos"]), "no creature starts on an exit in %s" % m.name)
 
 
 func kill_in_front(w, template: String) -> void:
