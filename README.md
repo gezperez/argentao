@@ -24,7 +24,8 @@ godot --headless --path . --script res://tests/run_tests.gd
 | Left click | Cast Spark on a creature |
 | H | Cast Mend on yourself |
 | 1 / 2 | Drink a red / blue potion |
-| E / R | Buy a red / blue potion from the merchant you face |
+| I | Show or hide the bag; click an item to use or equip it, click a slot to remove it |
+| E | Trade with the merchant you face; click to buy, click your items to sell |
 | F5 | Save |
 
 ## Layout

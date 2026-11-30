@@ -30,6 +30,8 @@ var max_hit := 1
 var armor := 0
 var skills := {"melee": 0, "evasion": 0, "magic": 0}
 var inventory := {}
+## slot name -> item id
+var equipment := {}
 
 var move_delay := 6
 var move_cd := 0
@@ -50,6 +52,7 @@ func to_dict() -> Dictionary:
 		"max_hp": max_hp, "hp": hp, "max_mana": max_mana, "mana": mana,
 		"min_hit": min_hit, "max_hit": max_hit, "armor": armor,
 		"skills": skills.duplicate(), "inventory": inventory.duplicate(),
+		"equipment": equipment.duplicate(),
 	}
 
 
@@ -76,3 +79,7 @@ func from_dict(d: Dictionary) -> void:
 	var inv = d.get("inventory", {})
 	for key in inv:
 		inventory[str(key)] = int(inv[key])
+	equipment = {}
+	var eq = d.get("equipment", {})
+	for key in eq:
+		equipment[str(key)] = str(eq[key])

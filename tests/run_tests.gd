@@ -6,6 +6,7 @@ const MapGen = preload("res://sim/map_gen.gd")
 const World = preload("res://sim/world.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Combat = preload("res://sim/combat.gd")
+const Data = preload("res://sim/data.gd")
 
 var _failures := 0
 var _checks := 0
@@ -16,7 +17,8 @@ func _init() -> void:
 		"test_move_and_cooldown", "test_wall_blocks_but_turns", "test_occupancy_blocks",
 		"test_melee_kills_and_rewards", "test_spell_rules", "test_ai_chases_and_hits",
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
-		"test_vendor", "test_potion", "test_save_round_trip", "test_map_generation",
+		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
+		"test_pathfinding_around_wall", "test_drops", "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
 		var before := _failures
@@ -197,6 +199,88 @@ func test_potion() -> void:
 	check(not w.use_item(p, "red_potion"), "cannot use a potion you do not have")
 
 
+func test_equipment() -> void:
+	var w = open_world()
+	var p = w.player
+	check(p.equipment["weapon"] == "rusty_sword", "player starts with a sword in hand")
+	var base_max: int = Combat.attack_max(p)
+	w.add_item(p, "iron_sword")
+	check(w.activate_item(p, "iron_sword"), "gear is equipped from the bag")
+	check(p.equipment["weapon"] == "iron_sword", "the new weapon is worn")
+	check(p.inventory.get("rusty_sword", 0) == 1 and not p.inventory.has("iron_sword"), "the old weapon goes back to the bag")
+	check(Combat.attack_max(p) == base_max + 4, "a better weapon raises damage")
+	var armor_before: int = Combat.defense(p)
+	w.add_item(p, "chain_mail")
+	w.equip(p, "chain_mail")
+	check(Combat.defense(p) == armor_before + 4, "armor raises defense")
+	check(Combat.bonus(p, "evasion") == -5, "heavy armor lowers evasion")
+	check(w.unequip(p, "armor"), "gear can be removed")
+	check(Combat.defense(p) == armor_before and p.inventory["chain_mail"] == 1, "removing gear restores stats and returns it")
+	check(not w.unequip(p, "armor"), "an empty slot cannot be removed")
+	check(not w.use_item(p, "iron_sword"), "gear is not a consumable")
+	check(not w.equip(p, "red_potion"), "a potion cannot be worn")
+
+
+func test_selling_and_bag_limit() -> void:
+	var w = open_world()
+	var p = w.player
+	w.add_item(p, "leather_cap")
+	check(not w.try_sell(p, "leather_cap"), "cannot sell without a merchant")
+	w.spawn_npc("merchant", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	var gold: int = p.gold
+	check(w.try_sell(p, "leather_cap"), "selling to the merchant works")
+	check(p.gold == gold + 17 and not p.inventory.has("leather_cap"), "half price is paid and the item is gone")
+	p.inventory = {}
+	for i in range(Data.MAX_STACKS):
+		p.inventory["filler_%d" % i] = 1
+	check(not w.add_item(p, "leather_cap"), "a full bag refuses a new stack")
+	p.gold = 500
+	check(not w.try_buy(p, "leather_cap") and p.gold == 500, "buying with a full bag costs nothing")
+	check(not w.unequip(p, "weapon") and p.equipment.has("weapon"), "gear stays on when the bag is full")
+
+
+func test_pathfinding_around_wall() -> void:
+	var w = open_world()
+	var p = w.player
+	p.skills["evasion"] = 0
+	# A wall between the two, open only at its top end.
+	for y in range(2, 9):
+		w.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 5))
+	wolf.skills["melee"] = 100
+	check(w.path_step(wolf, p.pos, 10) != Vector2i.ZERO, "a route around the wall exists")
+	run(w, 400)
+	var d: Vector2i = wolf.pos - p.pos
+	check(absi(d.x) + absi(d.y) == 1, "wolf walks around the wall to reach the player")
+	var boxed = open_world()
+	for q in [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]:
+		boxed.map.set_tile(q, Tiles.WALL)
+	var far = boxed.spawn_npc("wolf", Vector2i(9, 5))
+	check(boxed.path_step(far, boxed.player.pos, 10) == Vector2i.ZERO, "no route to a walled-in target")
+
+
+func test_drops() -> void:
+	var found := false
+	for seed_value in range(1, 40):
+		var w = open_world(seed_value)
+		var p = w.player
+		p.skills["melee"] = 100
+		p.inventory = {}
+		var bandit = w.spawn_npc("bandit", Vector2i(6, 5))
+		bandit.hp = 1
+		p.heading = Vector2i(1, 0)
+		for i in range(200):
+			if not bandit.alive:
+				break
+			w.try_attack(p)
+			w.step()
+		if not p.inventory.is_empty():
+			found = true
+			break
+	check(found, "creatures sometimes drop items into the bag")
+
+
 func test_save_round_trip() -> void:
 	var w = open_world()
 	var p = w.player
@@ -205,6 +289,7 @@ func test_save_round_trip() -> void:
 	p.xp = 12
 	p.skills["melee"] = 61
 	p.inventory["blue_potion"] = 9
+	p.equipment["helmet"] = "leather_cap"
 	w.try_move(p, Vector2i(0, 1))
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = open_world()
@@ -214,6 +299,7 @@ func test_save_round_trip() -> void:
 	check(q.skills["melee"] == 61 and q.inventory["blue_potion"] == 9, "skills and items are restored")
 	check(q.pos == p.pos and w2.entity_at(q.pos) == q, "position and occupancy are restored")
 	check(typeof(q.gold) == TYPE_INT, "numbers come back as integers")
+	check(q.equipment.get("helmet", "") == "leather_cap" and q.equipment.get("weapon", "") == "rusty_sword", "equipment is restored")
 	check(not w2.load_state({}), "garbage is rejected")
 
 

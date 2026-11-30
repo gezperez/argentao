@@ -41,11 +41,12 @@ func spawn_player(at: Vector2i):
 	e.hp = 100
 	e.max_mana = 60
 	e.mana = 60
-	e.min_hit = 5
-	e.max_hit = 10
+	e.min_hit = 3
+	e.max_hit = 7
 	e.armor = 1
 	e.skills = {"melee": 30, "evasion": 25, "magic": 30}
 	e.inventory = {"red_potion": 3, "blue_potion": 2}
+	e.equipment = {"weapon": "rusty_sword"}
 	e.gold = 30
 	e.move_delay = 4
 	e.home = at
@@ -168,7 +169,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		if e.kind == "player":
 			_emit("info", {"text": "Not enough mana."})
 		return false
-	var bonus: int = int(e.skills["magic"]) / 10
+	var bonus: int = Combat.magic_bonus(e)
 	if spell.has("heal_min"):
 		var amount: int = rng.randi_range(spell["heal_min"], spell["heal_max"]) + bonus
 		e.mana -= int(spell["mana"])
@@ -201,7 +202,9 @@ func use_item(e, item_id: String) -> bool:
 	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0 or not Data.ITEMS.has(item_id):
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
-	e.inventory[item_id] = int(e.inventory[item_id]) - 1
+	if item.has("slot"):
+		return false
+	_take(e, item_id)
 	if item.has("heal"):
 		e.hp = mini(e.max_hp, e.hp + int(item["heal"]))
 		_emit("heal", {"pos": e.pos, "amount": item["heal"]})
@@ -221,9 +224,83 @@ func try_buy(e, item_id: String) -> bool:
 	if e.gold < int(item["price"]):
 		_emit("info", {"text": "You need %d gold for a %s." % [int(item["price"]), item["name"]]})
 		return false
+	if not add_item(e, item_id):
+		_emit("info", {"text": "Your bag is full."})
+		return false
 	e.gold -= int(item["price"])
-	e.inventory[item_id] = int(e.inventory.get(item_id, 0)) + 1
 	_emit("info", {"text": "You buy a %s for %d gold." % [item["name"], int(item["price"])]})
+	return true
+
+
+## Sells one item to the vendor the entity is facing, for half its price.
+func try_sell(e, item_id: String) -> bool:
+	if not facing_vendor(e) or int(e.inventory.get(item_id, 0)) <= 0:
+		return false
+	var item: Dictionary = Data.ITEMS[item_id]
+	var value: int = int(item["price"]) / 2
+	_take(e, item_id)
+	e.gold += value
+	_emit("info", {"text": "You sell a %s for %d gold." % [item["name"], value]})
+	return true
+
+
+func facing_vendor(e) -> bool:
+	var target = entity_at(e.pos + e.heading)
+	return target != null and target.alive and target.vendor
+
+
+## Adds to the bag. Fails when a new stack is needed and the bag is full.
+func add_item(e, item_id: String, count: int = 1) -> bool:
+	if not e.inventory.has(item_id) and e.inventory.size() >= Data.MAX_STACKS:
+		return false
+	e.inventory[item_id] = int(e.inventory.get(item_id, 0)) + count
+	return true
+
+
+func _take(e, item_id: String) -> void:
+	var left: int = int(e.inventory.get(item_id, 0)) - 1
+	if left > 0:
+		e.inventory[item_id] = left
+	else:
+		e.inventory.erase(item_id)
+
+
+## Uses a consumable or equips a piece of gear, whichever the item is.
+func activate_item(e, item_id: String) -> bool:
+	if not Data.ITEMS.has(item_id):
+		return false
+	if Data.ITEMS[item_id].has("slot"):
+		return equip(e, item_id)
+	return use_item(e, item_id)
+
+
+func equip(e, item_id: String) -> bool:
+	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0:
+		return false
+	var item: Dictionary = Data.ITEMS[item_id]
+	if not item.has("slot"):
+		return false
+	var slot: String = item["slot"]
+	var old: String = e.equipment.get(slot, "")
+	_take(e, item_id)
+	if old != "" and not add_item(e, old):
+		add_item(e, item_id)
+		_emit("info", {"text": "Your bag is full."})
+		return false
+	e.equipment[slot] = item_id
+	_emit("info", {"text": "You equip the %s." % item["name"]})
+	return true
+
+
+func unequip(e, slot: String) -> bool:
+	if not e.alive or not e.equipment.has(slot):
+		return false
+	var item_id: String = e.equipment[slot]
+	if not add_item(e, item_id):
+		_emit("info", {"text": "Your bag is full."})
+		return false
+	e.equipment.erase(slot)
+	_emit("info", {"text": "You remove the %s." % Data.ITEMS[item_id]["name"]})
 	return true
 
 
@@ -259,9 +336,9 @@ func _kill(target, killer) -> void:
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
 	killer.gold += gold
 	var text: String = "You killed the %s (+%d xp, +%d gold)." % [target.display_name, target.xp_reward, gold]
-	if rng.randf() < 0.2:
-		killer.inventory["red_potion"] = int(killer.inventory.get("red_potion", 0)) + 1
-		text += " It dropped a Red potion."
+	for drop in Data.NPCS[target.template].get("drops", []):
+		if rng.randf() < float(drop[1]) and add_item(killer, drop[0]):
+			text += " It dropped a %s." % Data.ITEMS[drop[0]]["name"]
 	_emit("death", {"pos": target.pos, "text": text})
 	var levels: int = Combat.grant_xp(killer, target.xp_reward)
 	if levels > 0:
@@ -338,6 +415,9 @@ func _ai(e) -> void:
 			return
 		if e.move_cd > 0:
 			return
+		var dir_to: Vector2i = path_step(e, p.pos, e.aggro_range + 4)
+		if dir_to != Vector2i.ZERO and try_move(e, dir_to):
+			return
 		var step_x := Vector2i(signi(d.x), 0)
 		var step_y := Vector2i(0, signi(d.y))
 		var first: Vector2i = step_x if absi(d.x) >= absi(d.y) else step_y
@@ -351,6 +431,31 @@ func _ai(e) -> void:
 		var dir: Vector2i = DIRS[rng.randi_range(0, 3)]
 		if distance(e.pos + dir, e.home) <= WANDER_RADIUS:
 			try_move(e, dir)
+
+
+## First step of the shortest walkable route from `e` to `goal`, searching at
+## most `radius` tiles out. Returns Vector2i.ZERO when there is no route.
+func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
+	var start: Vector2i = e.pos
+	var first := {start: Vector2i.ZERO}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	var avoid_safe: bool = e.kind == "npc" and e.hostile
+	while head < queue.size():
+		var p: Vector2i = queue[head]
+		head += 1
+		for d in DIRS:
+			var n: Vector2i = p + d
+			if first.has(n) or distance(n, start) > radius:
+				continue
+			var step_dir: Vector2i = d if p == start else first[p]
+			if n == goal:
+				return step_dir
+			if map.is_blocked(n) or occupancy.has(n) or (avoid_safe and map.is_safe(n)):
+				continue
+			first[n] = step_dir
+			queue.append(n)
+	return Vector2i.ZERO
 
 
 # --- persistence -----------------------------------------------------------

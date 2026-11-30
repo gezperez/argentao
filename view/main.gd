@@ -7,6 +7,7 @@ const World = preload("res://sim/world.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const Combat = preload("res://sim/combat.gd")
+const Data = preload("res://sim/data.gd")
 
 const TILE := 32
 const SAVE_PATH := "user://save.json"
@@ -31,6 +32,11 @@ var _log_label: Label
 var _log: Array[String] = []
 var _floaters: Array = []
 var _font: Font
+var _panel: PanelContainer
+var _panel_box: VBoxContainer
+var _panel_sig := ""
+var _inv_open := true
+var _shop_open := false
 
 
 func _ready() -> void:
@@ -51,8 +57,14 @@ func _ready() -> void:
 	layer.add_child(_hud)
 	_log_label = _make_label(Vector2(12, 540))
 	layer.add_child(_log_label)
+	_panel = PanelContainer.new()
+	_panel.position = Vector2(1016, 64)
+	_panel.custom_minimum_size = Vector2(252, 0)
+	layer.add_child(_panel)
+	_panel_box = VBoxContainer.new()
+	_panel.add_child(_panel_box)
 	_say("WASD/arrows move - Space attack - click a creature to cast Spark - H Mend")
-	_say("1/2 drink potions - E/R buy from the merchant you face - F5 save")
+	_say("1/2 drink potions - I bag - E trade with the merchant you face - F5 save")
 
 
 func _make_label(at: Vector2) -> Label:
@@ -82,6 +94,7 @@ func _process(delta: float) -> void:
 	_floaters = _floaters.filter(func(f): return f["ttl"] > 0.0)
 	_camera.position = _visual_pos(world.player) + Vector2(TILE, TILE) * 0.5
 	_update_hud()
+	_refresh_panel()
 	queue_redraw()
 
 
@@ -114,8 +127,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1: world.use_item(p, "red_potion")
 			KEY_2: world.use_item(p, "blue_potion")
 			KEY_H: world.try_cast(p, "mend", p.pos)
-			KEY_E: world.try_buy(p, "red_potion")
-			KEY_R: world.try_buy(p, "blue_potion")
+			KEY_I: _inv_open = not _inv_open
+			KEY_E:
+				if world.facing_vendor(p):
+					_shop_open = not _shop_open
+				else:
+					_say("Face the merchant to trade.")
 			KEY_F5: _save_game()
 
 
@@ -158,12 +175,64 @@ func _update_hud() -> void:
 	_hud.text = "%s  Lv %d   HP %d/%d   Mana %d/%d   XP %d/%d   Gold %d\n" % [
 		p.display_name, p.level, p.hp, p.max_hp, p.mana, p.max_mana,
 		p.xp, Combat.xp_for_level(p.level), p.gold,
-	] + "Melee %d  Evasion %d  Magic %d   Red x%d  Blue x%d   %s" % [
+	] + "Melee %d  Evasion %d  Magic %d   Hit %d-%d  Armor %d   %s" % [
 		p.skills["melee"], p.skills["evasion"], p.skills["magic"],
-		int(p.inventory.get("red_potion", 0)), int(p.inventory.get("blue_potion", 0)), zone,
+		Combat.attack_min(p), Combat.attack_max(p), Combat.defense(p), zone,
 	]
 	if not p.alive:
 		_hud.text += "\nYou are dead..."
+
+
+## Rebuilds the bag / shop panel, but only when what it shows has changed.
+func _refresh_panel() -> void:
+	var p = world.player
+	if _shop_open and not world.facing_vendor(p):
+		_shop_open = false
+	_panel.visible = _inv_open or _shop_open
+	var sig: String = "%s|%s|%s|%s|%d" % [p.inventory, p.equipment, _inv_open, _shop_open, p.gold]
+	if sig == _panel_sig:
+		return
+	_panel_sig = sig
+	for child in _panel_box.get_children():
+		_panel_box.remove_child(child)
+		child.queue_free()
+	if _shop_open:
+		_panel_title("Merchant - click to buy")
+		for id in Data.SHOP:
+			var item: Dictionary = Data.ITEMS[id]
+			_panel_button("%s   %dg" % [item["name"], int(item["price"])], world.try_buy.bind(p, id))
+		_panel_title("Your bag - click to sell")
+	else:
+		_panel_title("Equipment - click to remove")
+		for slot in Data.SLOTS:
+			var worn: String = p.equipment.get(slot, "")
+			var label: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
+			_panel_button("%s: %s" % [slot.capitalize(), label], world.unequip.bind(p, slot))
+		_panel_title("Bag %d/%d - click to use" % [p.inventory.size(), Data.MAX_STACKS])
+	for id in p.inventory:
+		var item: Dictionary = Data.ITEMS[id]
+		var text: String = "%s x%d" % [item["name"], int(p.inventory[id])]
+		if _shop_open:
+			_panel_button("%s   +%dg" % [text, int(item["price"]) / 2], world.try_sell.bind(p, id))
+		else:
+			_panel_button(text, world.activate_item.bind(p, id))
+	_panel.reset_size()
+
+
+func _panel_title(text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", Color("ffd98a"))
+	_panel_box.add_child(label)
+
+
+func _panel_button(text: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = text
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(action)
+	_panel_box.add_child(button)
 
 
 func _save_game() -> void:
