@@ -1357,7 +1357,7 @@ retune other things to compensate.
 6. Frenzy: the next `attack_cd` after a blow is three quarters of the
    usual; after 200 ticks it is back; a second use while it runs is
    refused. The same for a hunter's shot.
-7. Hunter and gladiator have both; paladin, mage, cleric, rogue and
+7. Hunter and gladiator have both; paladin, mage, cleric, assassin and
    wanderer have neither; a level 7 warrior cannot cast Break Free.
 8. Aimed at a friend's tile, Break Free still acts on the caster only.
 9. `spell_ready` and a running `frenzy` survive a save round trip.
@@ -2119,7 +2119,7 @@ passes untouched. After this `sim/brain.gd` is deleted: move
 Needs H1 (menders), A5 (packs).
 
 - **Role** from class, in `Data.CLASSES[id]["role"]`: `front` (warrior,
-  paladin, gladiator, wanderer), `back` (hunter, mage, rogue, assassin),
+  paladin, gladiator, wanderer), `back` (hunter, mage, assassin),
   `mender` (cleric). Check the class list in `Data.CLASSES` and give
   every class one. `docs/CLASSES.md` plans seven more classes and gives
   each its role (berserker, mercenary, monk: `front`; druid, bard,
