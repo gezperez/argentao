@@ -3,6 +3,7 @@ extends RefCounted
 ## ticks and reports what happened through `events`, so it runs headless.
 
 const Entity = preload("res://sim/entity.gd")
+const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 
@@ -12,13 +13,30 @@ const REGEN_INTERVAL := 40
 const NPC_RESPAWN_TICKS := 20 * TICKS_PER_SECOND
 const PLAYER_RESPAWN_TICKS := 3 * TICKS_PER_SECOND
 const WANDER_RADIUS := 6
+## Loot left on the ground disappears after five minutes.
+const LOOT_TICKS := 300 * TICKS_PER_SECOND
+const GATHER_DELAY := 30
+const ATTACK_STAMINA := 5
+const GATHER_STAMINA := 3
+## What can be worked on, by the tile the entity faces.
+const GATHER := {
+	Tiles.TREE: {"skill": "woodcutting", "tool": "hatchet", "item": "wood"},
+	Tiles.ORE: {"skill": "mining", "tool": "pickaxe", "item": "iron_ore"},
+	Tiles.WATER: {"skill": "fishing", "tool": "fishing_rod", "item": "raw_fish"},
+}
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 
 var map
+## Every map in the game, by name. Only the zone the player is in is simulated;
+## `map`, `entities`, `occupancy` and `ground` always point at that zone.
+var zones := {}
+var start_zone := ""
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var entities := {}
 var occupancy := {}
+## Loot piles: Vector2i -> {"items": {id: count}, "gold": int, "expires": tick}.
+var ground := {}
 var player = null
 ## Drained by the view each frame. Each event is a Dictionary with a "type".
 var events: Array = []
@@ -26,29 +44,107 @@ var _next_id := 1
 
 
 func _init(seed_value: int, game_map) -> void:
-	map = game_map
 	rng.seed = seed_value
+	map = game_map
+	start_zone = game_map.name
+	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground}
+
+
+# --- zones -----------------------------------------------------------------
+
+## Registers another map and fills it with its creatures.
+func add_zone(game_map) -> void:
+	var current: String = map.name
+	zones[game_map.name] = {"map": game_map, "entities": {}, "occupancy": {}, "ground": {}}
+	_use_zone(game_map.name)
+	populate()
+	_use_zone(current)
+
+
+func _use_zone(zone_name: String) -> void:
+	var z: Dictionary = zones[zone_name]
+	map = z["map"]
+	entities = z["entities"]
+	occupancy = z["occupancy"]
+	ground = z["ground"]
+
+
+## Moves the player's registration to another zone without placing them.
+func _switch_zone(zone_name: String) -> void:
+	if occupancy.get(player.pos, -1) == player.id:
+		occupancy.erase(player.pos)
+	entities.erase(player.id)
+	_use_zone(zone_name)
+	entities[player.id] = player
+	player.zone = zone_name
+
+
+## Sends the player to a tile on another map (or the nearest free one).
+func travel(zone_name: String, at: Vector2i) -> bool:
+	if player == null or not zones.has(zone_name):
+		return false
+	_switch_zone(zone_name)
+	var dest: Vector2i = at
+	if not is_walkable(dest):
+		dest = _free_near(at)
+		if dest.x < 0:
+			dest = at
+	player.pos = dest
+	player.prev_pos = dest
+	occupancy[dest] = player.id
+	_emit("travel", {"text": "You enter %s." % map.title})
+	return true
 
 
 # --- setup -----------------------------------------------------------------
 
-func spawn_player(at: Vector2i):
+## Creates the player. `points` spreads Data.CREATION_POINTS over the fighting
+## skills, e.g. {"melee": 6, "evasion": 4}; anything over the allowance is ignored.
+func spawn_player(
+	at: Vector2i, class_id: String = "wanderer", race_id: String = "human",
+	char_name: String = "", points: Dictionary = {}
+):
+	var c: Dictionary = Data.CLASSES[class_id]
 	var e = Entity.new()
 	e.kind = "player"
-	e.display_name = "Wanderer"
-	e.color = "3f7fd9"
-	e.max_hp = 100
-	e.hp = 100
-	e.max_mana = 60
-	e.mana = 60
-	e.min_hit = 3
-	e.max_hit = 7
-	e.armor = 1
-	e.skills = {"melee": 30, "evasion": 25, "magic": 30}
-	e.inventory = {"red_potion": 3, "blue_potion": 2}
-	e.equipment = {"weapon": "rusty_sword"}
+	e.class_id = class_id
+	e.race_id = race_id
+	e.zone = map.name
+	e.display_name = char_name.strip_edges() if char_name.strip_edges() != "" else c["name"]
+	e.color = c["color"]
+	for key in Data.ATTRIBUTES:
+		e.attrs[key] = Data.BASE_ATTRIBUTE + int(Data.RACES[race_id]["mods"].get(key, 0))
+	var con: int = e.attrs["constitution"] - Data.BASE_ATTRIBUTE
+	var wit: int = e.attrs["intelligence"] - Data.BASE_ATTRIBUTE
+	e.max_hp = maxi(20, int(c["hp"]) + con * 4)
+	e.hp_gain = maxi(2, int(c["hp_gain"]) + con / 2)
+	if int(c["mana"]) > 0:
+		e.max_mana = maxi(10, int(c["mana"]) + wit * 5)
+		e.mana_gain = maxi(1, int(c["mana_gain"]) + wit / 2)
+	else:
+		e.max_mana = 0
+		e.mana_gain = 0
+	e.max_sta = 60 + e.attrs["constitution"] * 2
+	e.hp = e.max_hp
+	e.mana = e.max_mana
+	e.sta = e.max_sta
+	e.min_hit = c["min_hit"]
+	e.max_hit = c["max_hit"]
+	e.armor = 0
+	e.skills = {
+		"melee": c["melee"], "evasion": c["evasion"], "magic": c["magic"], "defense": c["defense"],
+		"archery": c.get("archery", 0), "resistance": 0,
+		"woodcutting": 0, "mining": 0, "fishing": 0, "smithing": 0,
+	}
+	var left: int = Data.CREATION_POINTS
+	for key in Data.CREATION_SKILLS:
+		var spend: int = clampi(int(points.get(key, 0)), 0, left)
+		e.skills[key] = int(e.skills[key]) + spend
+		left -= spend
+	e.inventory = c["inventory"].duplicate()
+	e.equipment = c["equipment"].duplicate()
 	e.gold = 30
-	e.move_delay = 4
+	e.move_delay = c["move_delay"]
 	e.home = at
 	_place(e, at)
 	player = e
@@ -75,6 +171,8 @@ func spawn_npc(template: String, at: Vector2i):
 	e.gold_max = t["gold"][1]
 	e.hostile = t["hostile"]
 	e.vendor = t.get("vendor", false)
+	e.banker = t.get("banker", false)
+	e.crafter = t.get("crafter", false)
 	e.home = at
 	_place(e, at)
 	return e
@@ -134,6 +232,9 @@ func try_move(e, dir: Vector2i) -> bool:
 	occupancy[target] = e.id
 	e.move_cd = e.move_delay
 	e.moved_tick = tick
+	if e.kind == "player" and map.exits.has(target):
+		var exit: Dictionary = map.exits[target]
+		travel(exit["to"], exit["at"])
 	return true
 
 
@@ -141,7 +242,16 @@ func try_move(e, dir: Vector2i) -> bool:
 func try_attack(e) -> bool:
 	if not e.alive or e.attack_cd > 0:
 		return false
+	if e.kind == "player" and Combat.is_ranged(e):
+		e.attack_cd = ATTACK_DELAY / 2
+		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
+		return false
 	e.attack_cd = ATTACK_DELAY
+	if e.kind == "player":
+		if e.sta < ATTACK_STAMINA:
+			_emit("info", {"text": "You are too tired to fight."})
+			return false
+		e.sta -= ATTACK_STAMINA
 	var target = entity_at(e.pos + e.heading)
 	if target == null or not target.alive or not _can_harm(e, target):
 		return true
@@ -155,6 +265,60 @@ func try_attack(e) -> bool:
 	if dmg < 0:
 		if target.kind == "player":
 			Combat.try_raise(rng, target, "evasion")
+			if rng.randf() < Combat.block_chance(target):
+				Combat.try_raise(rng, target, "defense")
+				_emit("block", {"pos": target.pos})
+				return true
+		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+		return true
+	_damage(target, dmg, e)
+	return true
+
+
+## True when nothing solid stands on the straight line between two tiles.
+func has_los(a: Vector2i, b: Vector2i) -> bool:
+	var steps: int = maxi(absi(b.x - a.x), absi(b.y - a.y))
+	for i in range(1, steps):
+		var t: float = float(i) / float(steps)
+		var p := Vector2i(roundi(lerpf(a.x, b.x, t)), roundi(lerpf(a.y, b.y, t)))
+		if Tiles.blocks_sight(map.get_tile(p)):
+			return false
+	return true
+
+
+## Looses an arrow at the creature on a tile. Needs a bow in hand and ammo.
+func try_shoot(e, target_pos: Vector2i) -> bool:
+	if not e.alive or e.attack_cd > 0 or not Combat.is_ranged(e):
+		return false
+	var bow: Dictionary = Data.ITEMS[e.equipment["weapon"]]
+	var target = entity_at(target_pos)
+	if target == null or not target.alive or not _can_harm(e, target):
+		return false
+	var ammo_id: String = bow["ammo"]
+	if int(e.inventory.get(ammo_id, 0)) <= 0:
+		_emit("info", {"text": "You are out of %ss." % Data.ITEMS[ammo_id]["name"].to_lower()})
+		return false
+	if distance(e.pos, target.pos) > int(bow["range"]):
+		_emit("info", {"text": "Too far away."})
+		return false
+	if not has_los(e.pos, target.pos):
+		_emit("info", {"text": "You cannot see the target."})
+		return false
+	if map.is_safe(e.pos) or map.is_safe(target.pos):
+		_emit("info", {"text": "You cannot fight inside the town."})
+		return false
+	if e.sta < ATTACK_STAMINA:
+		_emit("info", {"text": "You are too tired to fight."})
+		return false
+	e.sta -= ATTACK_STAMINA
+	e.attack_cd = ATTACK_DELAY
+	_take(e, ammo_id)
+	var d: Vector2i = target.pos - e.pos
+	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+	_emit("shot", {"from": e.pos, "pos": target.pos})
+	Combat.try_raise(rng, e, "archery")
+	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id)
+	if dmg < 0:
 		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
 	_damage(target, dmg, e)
@@ -165,13 +329,19 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	if not e.alive or e.cast_cd > 0 or not Data.SPELLS.has(spell_id):
 		return false
 	var spell: Dictionary = Data.SPELLS[spell_id]
-	if e.mana < int(spell["mana"]):
-		if e.kind == "player":
-			_emit("info", {"text": "Not enough mana."})
+	if e.kind == "player":
+		if not Data.CLASSES[e.class_id]["spells"].has(spell_id):
+			_emit("info", {"text": "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]]})
+			return false
+		if e.level < int(spell.get("level", 1)):
+			_emit("info", {"text": "You need level %d to cast %s." % [int(spell["level"]), spell["name"]]})
+			return false
+	if e.kind == "player" and e.mana < int(spell["mana"]):
+		_emit("info", {"text": "Not enough mana."})
 		return false
-	var bonus: int = Combat.magic_bonus(e)
 	if spell.has("heal_min"):
-		var amount: int = rng.randi_range(spell["heal_min"], spell["heal_max"]) + bonus
+		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+		var amount: int = rng.randi_range(heal.x, heal.y)
 		e.mana -= int(spell["mana"])
 		e.cast_cd = int(spell["cooldown"])
 		e.hp = mini(e.max_hp, e.hp + amount)
@@ -189,11 +359,23 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		if e.kind == "player":
 			_emit("info", {"text": "You cannot fight inside the town."})
 		return false
-	e.mana -= int(spell["mana"])
+	if not has_los(e.pos, target.pos):
+		if e.kind == "player":
+			_emit("info", {"text": "You cannot see the target."})
+		return false
+	e.mana = maxi(0, e.mana - int(spell["mana"]))
 	e.cast_cd = int(spell["cooldown"])
-	var dmg: int = rng.randi_range(spell["min"], spell["max"]) + bonus
+	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
+	var raw: int = rng.randi_range(power.x, power.y)
+	var dmg: int
+	if spell.get("physical", false):
+		dmg = maxi(1, raw - Combat.absorb(rng, target))
+	elif target.kind == "player":
+		dmg = Combat.resist(rng, target, raw)
+	else:
+		dmg = maxi(1, raw - Combat.absorb(rng, target) / 2)
 	Combat.try_raise(rng, e, "magic")
-	_emit("spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
+	_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
 	_damage(target, dmg, e)
 	return true
 
@@ -221,23 +403,28 @@ func try_buy(e, item_id: String) -> bool:
 		_emit("info", {"text": "There is nobody to trade with here."})
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
-	if e.gold < int(item["price"]):
-		_emit("info", {"text": "You need %d gold for a %s." % [int(item["price"]), item["name"]]})
+	var count: int = int(item.get("bundle", 1))
+	var price: int = Combat.buy_price(e, item_id) * count
+	if e.gold < price:
+		_emit("info", {"text": "You need %d gold for a %s." % [price, item["name"]]})
 		return false
-	if not add_item(e, item_id):
+	if not add_item(e, item_id, count):
 		_emit("info", {"text": "Your bag is full."})
 		return false
-	e.gold -= int(item["price"])
-	_emit("info", {"text": "You buy a %s for %d gold." % [item["name"], int(item["price"])]})
+	e.gold -= price
+	_emit("info", {"text": "You buy a %s for %d gold." % [item["name"], price]})
 	return true
 
 
-## Sells one item to the vendor the entity is facing, for half its price.
+## Sells one item to the vendor the entity is facing, for about half its price.
 func try_sell(e, item_id: String) -> bool:
 	if not facing_vendor(e) or int(e.inventory.get(item_id, 0)) <= 0:
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
-	var value: int = int(item["price"]) / 2
+	if item.get("no_sell", false):
+		_emit("info", {"text": "The merchant does not buy those."})
+		return false
+	var value: int = Combat.sell_price(e, item_id)
 	_take(e, item_id)
 	e.gold += value
 	_emit("info", {"text": "You sell a %s for %d gold." % [item["name"], value]})
@@ -265,6 +452,235 @@ func _take(e, item_id: String) -> void:
 		e.inventory.erase(item_id)
 
 
+# --- gathering and crafting ------------------------------------------------
+
+## Works the tile the entity faces: chops a tree, mines a rock or fishes.
+func try_gather(e) -> bool:
+	if not e.alive or e.attack_cd > 0:
+		return false
+	var tile: int = map.get_tile(e.pos + e.heading)
+	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
+		return false
+	var g: Dictionary = GATHER[tile]
+	e.attack_cd = GATHER_DELAY
+	if e.sta < GATHER_STAMINA:
+		_emit("info", {"text": "You are too tired to work."})
+		return false
+	if int(e.inventory.get(g["tool"], 0)) <= 0:
+		_emit("info", {"text": "You need a %s for that." % Data.ITEMS[g["tool"]]["name"].to_lower()})
+		return false
+	e.sta -= GATHER_STAMINA
+	var skill: int = int(e.skills.get(g["skill"], 0))
+	e.skills[g["skill"]] = skill
+	Combat.try_raise(rng, e, g["skill"])
+	if rng.randf() >= clampf(0.35 + skill * 0.006, 0.0, 0.95):
+		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
+		return true
+	if not add_item(e, g["item"]):
+		_emit("info", {"text": "Your bag is full."})
+		return true
+	_emit("gather", {"pos": e.pos + e.heading, "text": "+1 %s" % Data.ITEMS[g["item"]]["name"]})
+	return true
+
+
+func facing_crafter(e) -> bool:
+	var target = entity_at(e.pos + e.heading)
+	return target != null and target.alive and target.crafter
+
+
+## Forges an item at the smith the entity is facing.
+func craft(e, item_id: String) -> bool:
+	if not facing_crafter(e) or not Data.RECIPES.has(item_id):
+		return false
+	var recipe: Dictionary = Data.RECIPES[item_id]
+	var label: String = Data.ITEMS[item_id]["name"]
+	if int(e.skills.get("smithing", 0)) < int(recipe["skill"]):
+		_emit("info", {"text": "You need Smithing %d to forge a %s." % [int(recipe["skill"]), label]})
+		return false
+	for need in recipe["needs"]:
+		if int(e.inventory.get(need, 0)) < int(recipe["needs"][need]):
+			_emit("info", {"text": "You lack the materials for a %s." % label})
+			return false
+	for need in recipe["needs"]:
+		for i in range(int(recipe["needs"][need])):
+			_take(e, need)
+	var made: int = int(recipe.get("makes", 1))
+	if not add_item(e, item_id, made):
+		drop_on_ground(e.pos, item_id, made, 0)
+	e.skills["smithing"] = mini(Combat.SKILL_CAP, int(e.skills.get("smithing", 0)) + 1)
+	_emit("info", {"text": "You forge a %s." % label})
+	return true
+
+
+# --- quests ----------------------------------------------------------------
+
+## True when the character the entity faces still has a quest to give or collect.
+func has_quest_for(e) -> bool:
+	var npc = entity_at(e.pos + e.heading)
+	if npc == null or not npc.alive or npc.kind != "npc":
+		return false
+	for qid in Data.NPCS[npc.template].get("quests", []):
+		if not e.quests.has(qid) or e.quests[qid]["state"] != "done":
+			return true
+	return false
+
+
+func quest_progress(e, qid: String) -> int:
+	var q: Dictionary = Data.QUESTS[qid]
+	if q["kind"] == "fetch":
+		return mini(int(e.inventory.get(q["target"], 0)), int(q["count"]))
+	return int(e.quests[qid]["progress"])
+
+
+## Talks to the character the entity faces: takes, checks or hands in a quest.
+func talk(e) -> bool:
+	var npc = entity_at(e.pos + e.heading)
+	if npc == null or not npc.alive or npc.kind != "npc":
+		return false
+	var info: Dictionary = Data.NPCS[npc.template]
+	if not info.has("quests"):
+		return false
+	for qid in info["quests"]:
+		var q: Dictionary = Data.QUESTS[qid]
+		if not e.quests.has(qid):
+			e.quests[qid] = {"state": "active", "progress": 0}
+			if q.has("gives") and not add_item(e, q["gives"]):
+				drop_on_ground(e.pos, q["gives"], 1, 0)
+			_emit("talk", {"text": "%s: %s" % [npc.display_name, q["offer"]]})
+			return true
+		if e.quests[qid]["state"] == "done":
+			continue
+		if quest_progress(e, qid) >= int(q["count"]):
+			_finish_quest(e, qid, npc)
+		else:
+			_emit("talk", {"text": "%s: %s (%d/%d)" % [
+				npc.display_name, q["remind"], quest_progress(e, qid), int(q["count"]),
+			]})
+		return true
+	_emit("talk", {"text": "%s: %s" % [npc.display_name, info.get("idle", "Safe travels.")]})
+	return true
+
+
+func _finish_quest(e, qid: String, npc) -> void:
+	var q: Dictionary = Data.QUESTS[qid]
+	if q["kind"] == "fetch":
+		for i in range(int(q["count"])):
+			_take(e, q["target"])
+	e.quests[qid]["state"] = "done"
+	e.gold += int(q.get("gold", 0))
+	var reward: String = "+%d xp, +%d gold" % [int(q.get("xp", 0)), int(q.get("gold", 0))]
+	if q.has("item"):
+		if not add_item(e, q["item"]):
+			drop_on_ground(e.pos, q["item"], 1, 0)
+		reward += ", %s" % Data.ITEMS[q["item"]]["name"]
+	_emit("talk", {"text": "%s: %s (%s)" % [npc.display_name, q["done"], reward]})
+	if Combat.grant_xp(e, int(q.get("xp", 0))) > 0:
+		_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
+
+
+func _count_kill(e, template: String) -> void:
+	for qid in e.quests:
+		var q: Dictionary = Data.QUESTS[qid]
+		var st: Dictionary = e.quests[qid]
+		if st["state"] == "active" and q["kind"] == "kill" and q["target"] == template and int(st["progress"]) < int(q["count"]):
+			st["progress"] = int(st["progress"]) + 1
+			_emit("info", {"text": "%s: %d/%d" % [q["name"], int(st["progress"]), int(q["count"])]})
+
+
+# --- ground loot -----------------------------------------------------------
+
+## Adds items and/or gold to the pile on a tile and refreshes its lifetime.
+func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> void:
+	if (item_id == "" or count <= 0) and gold <= 0:
+		return
+	var pile: Dictionary = ground.get(at, {"items": {}, "gold": 0})
+	if item_id != "" and count > 0:
+		pile["items"][item_id] = int(pile["items"].get(item_id, 0)) + count
+	pile["gold"] = int(pile["gold"]) + maxi(gold, 0)
+	pile["expires"] = tick + LOOT_TICKS
+	ground[at] = pile
+
+
+## Picks up everything on the entity's own tile. Items that do not fit stay.
+func try_pickup(e) -> bool:
+	if not e.alive or not ground.has(e.pos):
+		return false
+	var pile: Dictionary = ground[e.pos]
+	var got: Array[String] = []
+	if int(pile["gold"]) > 0:
+		e.gold += int(pile["gold"])
+		got.append("%d gold" % int(pile["gold"]))
+		pile["gold"] = 0
+	var left_behind := false
+	for item_id in pile["items"].keys():
+		var count: int = int(pile["items"][item_id])
+		if add_item(e, item_id, count):
+			pile["items"].erase(item_id)
+			var label: String = Data.ITEMS[item_id]["name"]
+			got.append(label if count == 1 else "%s x%d" % [label, count])
+		else:
+			left_behind = true
+	if pile["items"].is_empty():
+		ground.erase(e.pos)
+	if not got.is_empty():
+		_emit("info", {"text": "You pick up: %s." % ", ".join(got)})
+	if left_behind:
+		_emit("info", {"text": "Your bag is full."})
+	return not got.is_empty()
+
+
+# --- bank ------------------------------------------------------------------
+
+func facing_banker(e) -> bool:
+	var target = entity_at(e.pos + e.heading)
+	return target != null and target.alive and target.banker
+
+
+## Moves one item from the bag into the vault.
+func deposit(e, item_id: String) -> bool:
+	if not facing_banker(e) or int(e.inventory.get(item_id, 0)) <= 0:
+		return false
+	if not e.bank.has(item_id) and e.bank.size() >= Data.BANK_STACKS:
+		_emit("info", {"text": "Your vault is full."})
+		return false
+	_take(e, item_id)
+	e.bank[item_id] = int(e.bank.get(item_id, 0)) + 1
+	return true
+
+
+## Moves one item from the vault into the bag.
+func withdraw(e, item_id: String) -> bool:
+	if not facing_banker(e) or int(e.bank.get(item_id, 0)) <= 0:
+		return false
+	if not add_item(e, item_id):
+		_emit("info", {"text": "Your bag is full."})
+		return false
+	var left: int = int(e.bank[item_id]) - 1
+	if left > 0:
+		e.bank[item_id] = left
+	else:
+		e.bank.erase(item_id)
+	return true
+
+
+func deposit_gold(e, amount: int) -> bool:
+	if not facing_banker(e) or amount <= 0 or amount > e.gold:
+		return false
+	e.gold -= amount
+	e.bank_gold += amount
+	_emit("info", {"text": "You deposit %d gold." % amount})
+	return true
+
+
+func withdraw_gold(e, amount: int) -> bool:
+	if not facing_banker(e) or amount <= 0 or amount > e.bank_gold:
+		return false
+	e.bank_gold -= amount
+	e.gold += amount
+	_emit("info", {"text": "You withdraw %d gold." % amount})
+	return true
+
+
 ## Uses a consumable or equips a piece of gear, whichever the item is.
 func activate_item(e, item_id: String) -> bool:
 	if not Data.ITEMS.has(item_id):
@@ -279,6 +695,9 @@ func equip(e, item_id: String) -> bool:
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
 	if not item.has("slot"):
+		return false
+	if not Combat.can_use(e, item_id):
+		_emit("info", {"text": "A %s cannot use a %s." % [Data.CLASSES[e.class_id]["name"], item["name"].to_lower()]})
 		return false
 	var slot: String = item["slot"]
 	var old: String = e.equipment.get(slot, "")
@@ -329,17 +748,24 @@ func _kill(target, killer) -> void:
 	if target.kind == "player":
 		var lost: int = target.gold / 10
 		target.gold -= lost
+		drop_on_ground(target.pos, "", 0, lost)
 		target.respawn_in = PLAYER_RESPAWN_TICKS
-		_emit("death", {"pos": target.pos, "text": "You died and lost %d gold." % lost})
+		_emit("death", {"pos": target.pos, "text": "You died and dropped %d gold where you fell." % lost})
 		return
 	target.respawn_in = NPC_RESPAWN_TICKS
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
-	killer.gold += gold
-	var text: String = "You killed the %s (+%d xp, +%d gold)." % [target.display_name, target.xp_reward, gold]
+	var text: String = "You killed the %s (+%d xp)." % [target.display_name, target.xp_reward]
+	var dropped: bool = gold > 0
+	drop_on_ground(target.pos, "", 0, gold)
 	for drop in Data.NPCS[target.template].get("drops", []):
-		if rng.randf() < float(drop[1]) and add_item(killer, drop[0]):
-			text += " It dropped a %s." % Data.ITEMS[drop[0]]["name"]
+		if rng.randf() < float(drop[1]):
+			drop_on_ground(target.pos, drop[0], 1, 0)
+			dropped = true
+	if dropped:
+		text += " It left something on the ground."
 	_emit("death", {"pos": target.pos, "text": text})
+	if killer.kind == "player":
+		_count_kill(killer, target.template)
 	var levels: int = Combat.grant_xp(killer, target.xp_reward)
 	if levels > 0:
 		_emit("level", {"pos": killer.pos, "text": "You reached level %d!" % killer.level})
@@ -349,10 +775,19 @@ func _kill(target, killer) -> void:
 
 func step() -> void:
 	tick += 1
-	for id in entities.keys():
-		var e = entities[id]
+	if tick % TICKS_PER_SECOND == 0:
+		for at in ground.keys():
+			if int(ground[at]["expires"]) <= tick:
+				ground.erase(at)
+	# The player's respawn can change zone, so it is settled before the loop.
+	if player != null and not player.alive:
+		_tick_respawn(player)
+	var here: Dictionary = entities
+	for id in here.keys():
+		var e = here[id]
 		if not e.alive:
-			_tick_respawn(e)
+			if e.kind != "player":
+				_tick_respawn(e)
 			continue
 		if e.move_cd > 0:
 			e.move_cd -= 1
@@ -360,6 +795,8 @@ func step() -> void:
 			e.attack_cd -= 1
 		if e.cast_cd > 0:
 			e.cast_cd -= 1
+		if tick % (REGEN_INTERVAL / 4) == 0:
+			e.sta = mini(e.max_sta, e.sta + 2)
 		if tick % REGEN_INTERVAL == 0:
 			e.hp = mini(e.max_hp, e.hp + 1)
 			e.mana = mini(e.max_mana, e.mana + 2)
@@ -371,6 +808,8 @@ func _tick_respawn(e) -> void:
 	e.respawn_in -= 1
 	if e.respawn_in > 0:
 		return
+	if e.kind == "player" and map.name != start_zone:
+		_switch_zone(start_zone)
 	var at: Vector2i = _free_near(map.spawn if e.kind == "player" else e.home)
 	if at.x < 0:
 		e.respawn_in = TICKS_PER_SECOND
@@ -378,6 +817,7 @@ func _tick_respawn(e) -> void:
 	e.alive = true
 	e.hp = e.max_hp
 	e.mana = e.max_mana
+	e.sta = e.max_sta
 	e.pos = at
 	e.prev_pos = at
 	e.move_cd = 0
@@ -400,7 +840,7 @@ func _free_near(origin: Vector2i) -> Vector2i:
 
 
 func _ai(e) -> void:
-	if e.vendor:
+	if not e.hostile:
 		return
 	var p = player
 	var engaged: bool = (
@@ -413,6 +853,13 @@ func _ai(e) -> void:
 			e.heading = d
 			try_attack(e)
 			return
+		# Archers and casters strike from where they stand when they can.
+		var ranged_id: String = Data.NPCS[e.template].get("casts", "")
+		if ranged_id != "" and e.cast_cd == 0 and distance(e.pos, p.pos) <= int(Data.SPELLS[ranged_id]["range"]):
+			if try_cast(e, ranged_id, p.pos):
+				e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+				e.move_cd = maxi(e.move_cd, e.move_delay)
+				return
 		if e.move_cd > 0:
 			return
 		var dir_to: Vector2i = path_step(e, p.pos, e.aggro_range + 4)
@@ -469,6 +916,9 @@ func load_state(state: Dictionary) -> bool:
 		return false
 	occupancy.erase(player.pos)
 	player.from_dict(state["player"])
+	if zones.has(player.zone) and player.zone != map.name:
+		_switch_zone(player.zone)
+	player.zone = map.name
 	if not is_walkable(player.pos):
 		var at: Vector2i = _free_near(map.spawn)
 		player.pos = at

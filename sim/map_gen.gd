@@ -13,6 +13,8 @@ static func generate(seed_value: int, w: int = 96, h: int = 96):
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var m = GameMap.new(w, h)
+	m.name = "overworld"
+	m.title = "Valemoor"
 
 	_blobs(m, rng, Tiles.DIRT, 14, 2, 5)
 	_blobs(m, rng, Tiles.WATER, 7, 2, 4)
@@ -25,6 +27,14 @@ static func generate(seed_value: int, w: int = 96, h: int = 96):
 				m.set_tile(p, Tiles.TREE)
 			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < 0.07:
 				m.set_tile(p, Tiles.TREE)
+
+	# A few outcrops of ore rock out in the wilds.
+	for i in range(8):
+		var c := Vector2i(rng.randi_range(6, w - 7), rng.randi_range(6, h - 7))
+		for n in range(3):
+			var p: Vector2i = c + Vector2i(rng.randi_range(-1, 1), rng.randi_range(-1, 1))
+			if m.get_tile(p) == Tiles.GRASS or m.get_tile(p) == Tiles.DIRT:
+				m.set_tile(p, Tiles.ORE)
 
 	var town := Rect2i((w - TOWN_W) / 2, (h - TOWN_H) / 2, TOWN_W, TOWN_H)
 	_build_town(m, town)
@@ -40,10 +50,17 @@ static func generate(seed_value: int, w: int = 96, h: int = 96):
 				open.append(p)
 
 	m.spawns.append({"template": "merchant", "pos": m.spawn + Vector2i(3, -2)})
+	m.spawns.append({"template": "banker", "pos": m.spawn + Vector2i(-4, -2)})
+	m.spawns.append({"template": "warden", "pos": m.spawn + Vector2i(0, -4)})
+	m.spawns.append({"template": "smith", "pos": m.spawn + Vector2i(6, 3)})
 	var taken := {}
 	_scatter(m, rng, open, taken, "wolf", 14, 10, 30)
 	_scatter(m, rng, open, taken, "bandit", 9, 20, 40)
 	_scatter(m, rng, open, taken, "skeleton", 6, 30, 200)
+	_scatter(m, rng, open, taken, "boar", 9, 9, 28)
+	_scatter(m, rng, open, taken, "spider", 7, 24, 44)
+	_scatter(m, rng, open, taken, "bandit_archer", 5, 22, 42)
+	_scatter(m, rng, open, taken, "hedge_mage", 4, 32, 200)
 	return m
 
 

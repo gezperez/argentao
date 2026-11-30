@@ -1,0 +1,85 @@
+extends RefCounted
+## Reads and writes maps as JSON files, one character per tile.
+##
+##   .  grass     ,  dirt     ~  water     T  tree
+##   #  wall      _  floor    >  stairs    o  ore rock
+
+const GameMap = preload("res://sim/game_map.gd")
+const Tiles = preload("res://sim/tiles.gd")
+
+const CHARS := {
+	".": Tiles.GRASS, ",": Tiles.DIRT, "~": Tiles.WATER, "T": Tiles.TREE,
+	"#": Tiles.WALL, "_": Tiles.FLOOR, ">": Tiles.STAIRS, "o": Tiles.ORE,
+}
+
+
+static func from_dict(d: Dictionary):
+	var rows: Array = d.get("rows", [])
+	if rows.is_empty():
+		return null
+	var m = GameMap.new(str(rows[0]).length(), rows.size())
+	m.name = str(d.get("name", "overworld"))
+	m.title = str(d.get("title", m.name))
+	for y in range(m.height):
+		var row: String = str(rows[y])
+		for x in range(m.width):
+			var tile: int = Tiles.WALL
+			if x < row.length():
+				tile = CHARS.get(row[x], Tiles.GRASS)
+			m.set_tile(Vector2i(x, y), tile)
+	var s: Array = d.get("safe", [0, 0, 0, 0])
+	m.safe_rect = Rect2i(int(s[0]), int(s[1]), int(s[2]), int(s[3]))
+	m.spawn = _vec(d.get("spawn", [0, 0]))
+	for entry in d.get("spawns", []):
+		m.spawns.append({"template": str(entry["template"]), "pos": _vec(entry["pos"])})
+	for entry in d.get("exits", []):
+		m.exits[_vec(entry["pos"])] = {"to": str(entry["to"]), "at": _vec(entry["at"])}
+	return m
+
+
+static func to_dict(m) -> Dictionary:
+	var letters := {}
+	for ch in CHARS:
+		letters[CHARS[ch]] = ch
+	var rows: Array[String] = []
+	for y in range(m.height):
+		var row := ""
+		for x in range(m.width):
+			row += letters[m.get_tile(Vector2i(x, y))]
+		rows.append(row)
+	var spawns: Array = []
+	for entry in m.spawns:
+		spawns.append({"template": entry["template"], "pos": [entry["pos"].x, entry["pos"].y]})
+	var exits: Array = []
+	for at in m.exits:
+		var e: Dictionary = m.exits[at]
+		exits.append({"pos": [at.x, at.y], "to": e["to"], "at": [e["at"].x, e["at"].y]})
+	return {
+		"name": m.name, "title": m.title,
+		"safe": [m.safe_rect.position.x, m.safe_rect.position.y, m.safe_rect.size.x, m.safe_rect.size.y],
+		"spawn": [m.spawn.x, m.spawn.y],
+		"spawns": spawns, "exits": exits, "rows": rows,
+	}
+
+
+## Returns the map, or null when the file is missing or malformed.
+static func load_file(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(data) != TYPE_DICTIONARY:
+		return null
+	return from_dict(data)
+
+
+static func save_file(m, path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(to_dict(m), "\t"))
+	f.close()
+	return true
+
+
+static func _vec(a) -> Vector2i:
+	return Vector2i(int(a[0]), int(a[1]))

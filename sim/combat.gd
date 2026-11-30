@@ -1,9 +1,17 @@
 extends RefCounted
-## Combat and progression formulas. Pure functions over entities.
+## Combat, item and progression rules. Pure functions over entities.
+##
+## Players: attack and evasion power come from skill, agility, class and
+## level; damage comes mostly from the weapon, scaled by strength and class;
+## armor absorbs a random amount within its range. Creatures use the fixed
+## numbers in their template.
 
 const Data = preload("res://sim/data.gd")
 
 const SKILL_CAP := 100
+## Rolled when a character fights with bare hands.
+const FIST_MIN := 1
+const FIST_MAX := 3
 
 
 ## Sum of one bonus across everything the entity has equipped.
@@ -14,39 +22,193 @@ static func bonus(e, key: String) -> int:
 	return total
 
 
-static func attack_min(e) -> int:
-	return int(e.min_hit) + bonus(e, "min_hit")
+static func attr(e, key: String) -> int:
+	return int(e.attrs.get(key, Data.BASE_ATTRIBUTE))
 
 
-static func attack_max(e) -> int:
-	return int(e.max_hit) + bonus(e, "max_hit")
+static func class_mod(e, key: String) -> float:
+	if e.kind != "player":
+		return 1.0
+	return float(Data.CLASSES[e.class_id]["mods"][key])
 
 
-static func defense(e) -> int:
-	return int(e.armor) + bonus(e, "armor")
+static func _level_edge(e) -> float:
+	return 2.5 * maxi(int(e.level) - 12, 0)
 
 
-static func magic_bonus(e) -> int:
-	return (int(e.skills["magic"]) + bonus(e, "magic")) / 10
+static func _skill_power(e, skill_key: String) -> float:
+	var skill: int = int(e.skills.get(skill_key, 0))
+	var tier: int = 0 if skill < 31 else (1 if skill < 61 else (2 if skill < 91 else 3))
+	return (skill + tier * attr(e, "agility")) * class_mod(e, "attack")
+
+
+## How hard the entity is to parry: weapon skill, more agility the more skilled.
+static func attack_power(e) -> float:
+	if e.kind != "player":
+		return float(e.skills.get("melee", 0))
+	return _skill_power(e, "melee") + _level_edge(e) + bonus(e, "melee")
+
+
+## The same idea for a bow, from the Archery skill and the class's way with bows.
+static func ranged_power(e) -> float:
+	if e.kind != "player":
+		return float(e.skills.get("melee", 0))
+	return _skill_power(e, "archery") * class_mod(e, "ranged") + _level_edge(e)
+
+
+static func is_ranged(e) -> bool:
+	return e.equipment.has("weapon") and Data.ITEMS[e.equipment["weapon"]].get("ranged", false)
+
+
+static func shot_chance(attacker, defender) -> float:
+	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004, 0.1, 0.9)
+
+
+## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
+## added to the bow's before the usual weapon multiplier.
+static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String) -> int:
+	if rng.randf() > shot_chance(attacker, defender):
+		return -1
+	var w: Vector2i = weapon_range(attacker)
+	var ammo: Dictionary = Data.ITEMS[ammo_id]
+	var roll: int = rng.randi_range(w.x, w.y) + rng.randi_range(int(ammo.get("min_hit", 0)), int(ammo.get("max_hit", 0)))
+	var raw: int = _melee_damage(attacker, roll, w.y, rng.randi_range(attacker.min_hit, attacker.max_hit))
+	return maxi(1, int(raw * class_mod(attacker, "ranged")) - absorb(rng, defender))
+
+
+## Magic that lands on a player: the Resistance skill removes up to half of
+## it, then warded gear takes a flat amount. Being hit trains the skill.
+static func resist(rng: RandomNumberGenerator, defender, raw: int) -> int:
+	var skill: int = mini(int(defender.skills.get("resistance", 0)), SKILL_CAP)
+	try_raise(rng, defender, "resistance")
+	return maxi(1, int(raw * (1.0 - skill / 200.0)) - bonus(defender, "magic_def"))
+
+
+## How hard the entity is to hit. A shield adds half the wearer's shield skill.
+static func evasion_power(e) -> float:
+	var tactics: int = int(e.skills.get("evasion", 0))
+	if e.kind != "player":
+		return float(tactics)
+	var power: float = (tactics + tactics / 33.0 * attr(e, "agility")) * class_mod(e, "evasion") + _level_edge(e)
+	if e.equipment.has("shield"):
+		power += int(e.skills.get("defense", 0)) * class_mod(e, "shield") / 2.0
+	return power + bonus(e, "evasion")
 
 
 static func hit_chance(attacker, defender) -> float:
-	var atk: int = int(attacker.skills["melee"]) + bonus(attacker, "melee")
-	var def: int = int(defender.skills["evasion"]) + bonus(defender, "evasion")
-	return clampf(0.6 + (atk - def) * 0.01, 0.1, 0.95)
+	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004, 0.1, 0.9)
+
+
+## Chance that a blow which missed a shield-bearer was caught on the shield.
+static func block_chance(defender) -> float:
+	if not defender.equipment.has("shield"):
+		return 0.0
+	var shields: float = float(defender.skills.get("defense", 0))
+	var tactics: float = float(defender.skills.get("evasion", 0))
+	if shields + tactics <= 0.0:
+		return 0.1
+	return clampf(shields / (shields + tactics), 0.1, 0.9)
+
+
+## The weapon in hand as (min, max), or bare fists.
+static func weapon_range(e) -> Vector2i:
+	if not e.equipment.has("weapon"):
+		return Vector2i(FIST_MIN, FIST_MAX)
+	var item: Dictionary = Data.ITEMS[e.equipment["weapon"]]
+	return Vector2i(int(item.get("min_hit", FIST_MIN)), int(item.get("max_hit", FIST_MAX)))
+
+
+static func _melee_damage(e, weapon_roll: int, weapon_max: int, own_roll: int) -> int:
+	var might: float = (weapon_max / 5.0) * maxi(0, attr(e, "strength") - 15)
+	return int((3 * weapon_roll + might + own_roll) * class_mod(e, "damage"))
+
+
+## Lowest and highest damage of one blow before the target's armor.
+static func damage_range(e) -> Vector2i:
+	if e.kind != "player":
+		return Vector2i(int(e.min_hit), int(e.max_hit))
+	var w: Vector2i = weapon_range(e)
+	return Vector2i(_melee_damage(e, w.x, w.y, int(e.min_hit)), _melee_damage(e, w.y, w.y, int(e.max_hit)))
+
+
+static func attack_min(e) -> int:
+	return damage_range(e).x
+
+
+static func attack_max(e) -> int:
+	return damage_range(e).y
+
+
+static func roll_damage(rng: RandomNumberGenerator, e) -> int:
+	if e.kind != "player":
+		return rng.randi_range(e.min_hit, e.max_hit)
+	var w: Vector2i = weapon_range(e)
+	return _melee_damage(e, rng.randi_range(w.x, w.y), w.y, rng.randi_range(e.min_hit, e.max_hit))
+
+
+static func _slot_def(e, slot: String) -> Vector2i:
+	if not e.equipment.has(slot):
+		return Vector2i.ZERO
+	var item: Dictionary = Data.ITEMS[e.equipment[slot]]
+	return Vector2i(int(item.get("min_def", 0)), int(item.get("max_def", 0)))
+
+
+## What a blow to the body can lose to armor plus shield, as (min, max).
+static func body_defense(e) -> Vector2i:
+	if e.kind != "player":
+		return Vector2i(int(e.armor), int(e.armor))
+	return _slot_def(e, "armor") + _slot_def(e, "shield")
+
+
+static func head_defense(e) -> Vector2i:
+	if e.kind != "player":
+		return Vector2i(int(e.armor), int(e.armor))
+	return _slot_def(e, "helmet")
+
+
+## Rolls where the blow lands (one in six hits the head) and what is absorbed.
+static func absorb(rng: RandomNumberGenerator, defender) -> int:
+	if defender.kind != "player":
+		return int(defender.armor)
+	var part: Vector2i = head_defense(defender) if rng.randi_range(1, 6) == 1 else body_defense(defender)
+	return rng.randi_range(part.x, part.y)
 
 
 ## Returns the damage dealt, or -1 on a miss.
 static func roll_melee(rng: RandomNumberGenerator, attacker, defender) -> int:
 	if rng.randf() > hit_chance(attacker, defender):
 		return -1
-	var raw: int = rng.randi_range(attack_min(attacker), attack_max(attacker))
-	return maxi(1, raw - defense(defender))
+	return maxi(1, roll_damage(rng, attacker) - absorb(rng, defender))
+
+
+## Spells grow three percent per caster level, plus any staff bonus.
+static func spell_scale(e) -> float:
+	return (1.0 + 0.03 * int(e.level)) * (1.0 + bonus(e, "spell_bonus") / 100.0)
+
+
+static func spell_range(e, spell: Dictionary, low: String, high: String) -> Vector2i:
+	var k: float = spell_scale(e)
+	return Vector2i(int(int(spell[low]) * k), int(int(spell[high]) * k))
+
+
+## Prices move one percent per point of charisma away from the base.
+static func buy_price(e, item_id: String) -> int:
+	var factor: float = 1.0 - (attr(e, "charisma") - Data.BASE_ATTRIBUTE) * 0.01
+	return maxi(1, int(round(int(Data.ITEMS[item_id]["price"]) * factor)))
+
+
+static func sell_price(e, item_id: String) -> int:
+	var factor: float = 0.5 + (attr(e, "charisma") - Data.BASE_ATTRIBUTE) * 0.01
+	return maxi(1, int(int(Data.ITEMS[item_id]["price"]) * clampf(factor, 0.2, 0.8)))
+
+
+static func can_use(e, item_id: String) -> bool:
+	return e.kind != "player" or not Data.ITEMS[item_id].get("forbidden", []).has(e.class_id)
 
 
 ## Skills rise by use; the higher the skill, the rarer the gain.
 static func try_raise(rng: RandomNumberGenerator, e, skill: String) -> bool:
-	var v: int = int(e.skills[skill])
+	var v: int = int(e.skills.get(skill, 0))
 	if v >= SKILL_CAP:
 		return false
 	var chance: float = 0.25 / (1.0 + float(v) / 20.0)
@@ -67,11 +229,13 @@ static func grant_xp(e, amount: int) -> int:
 	while e.xp >= xp_for_level(e.level):
 		e.xp -= xp_for_level(e.level)
 		e.level += 1
-		e.max_hp += 10
-		e.max_mana += 5
+		e.max_hp += int(e.hp_gain)
+		e.max_mana += int(e.mana_gain)
+		e.max_sta += 3
 		e.min_hit += 1
 		e.max_hit += 1
 		e.hp = e.max_hp
 		e.mana = e.max_mana
+		e.sta = e.max_sta
 		gained += 1
 	return gained

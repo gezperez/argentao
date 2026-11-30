@@ -21,12 +21,16 @@ godot --headless --path . --script res://tests/run_tests.gd
 |---|---|
 | WASD / arrows | Move one tile, or turn to face a blocked tile |
 | Space | Melee attack the tile you face |
-| Left click | Cast Spark on a creature |
+| Left click | Shoot a creature with a bow in hand; otherwise cast your attack spell at it |
+| Right click | Cast your attack spell, even with a bow in hand |
 | H | Cast Mend on yourself |
 | 1 / 2 | Drink a red / blue potion |
 | I | Show or hide the bag; click an item to use or equip it, click a slot to remove it |
-| E | Trade with the merchant you face; click to buy, click your items to sell |
+| E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge) |
+| G | Pick up the loot on your tile |
+| F (hold) | Gather from the tile you face: chop a tree, mine a rock, fish in water (needs the tool) |
 | F5 | Save |
+| F9 | Delete the save and create a new character |
 
 ## Layout
 
@@ -35,8 +39,29 @@ godot --headless --path . --script res://tests/run_tests.gd
 - `view/` draws the simulation state and turns input into simulation calls. It holds no rules.
 - `tests/` is a headless test runner over `sim/`.
 
+## Maps
+
+Maps are JSON files in `maps/`, one character per tile (legend at the top of
+`sim/map_loader.gd`), with their creature spawns and exits. Edit them by hand, or
+regenerate the shipped ones:
+
+```bash
+godot --headless --path . --script res://tools/build_maps.gd
+```
+
+To add a map, list its name in `MAPS` in `view/main.gd` and link it with exits.
+
 ## Art
 
-All visuals are requested by logical name (`tile_grass`, `actor_wolf`, ...). A PNG with that
-name in `assets/` replaces the built-in art drawn in code; nothing else changes. Only add art
-you have the rights to use, and keep its licence next to it.
+The art and sound effects in `assets/` are original to this project and are produced by a
+script, so they can be changed and regenerated:
+
+```bash
+python3 tools/make_art.py
+```
+
+Every visual is requested by logical name (`tile_grass_0`, `actor_wolf_d_1`, `item_wood`, ...).
+The view uses the PNG with that name in `assets/` and falls back to simple shapes drawn in code
+when there is none, so art can be replaced file by file. Actors are 64x96 with four directions
+(`d`, `u`, `l`, `r`) and three frames; tiles and item icons are 64x64. Only add art you have the
+rights to use, and keep its licence next to it.

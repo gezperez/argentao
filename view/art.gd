@@ -25,3 +25,16 @@ func texture(logical_name: String):
 			tex = ImageTexture.create_from_image(img)
 	_cache[logical_name] = tex
 	return tex
+
+
+## Returns an AudioStream from assets/sfx/, or null when there is none.
+func sound(logical_name: String):
+	var key: String = "sfx/" + logical_name
+	if _cache.has(key):
+		return _cache[key]
+	var stream = null
+	var path: String = ASSET_DIR + key + ".wav"
+	if ResourceLoader.exists(path):
+		stream = load(path)
+	_cache[key] = stream
+	return stream

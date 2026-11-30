@@ -3,53 +3,320 @@ extends RefCounted
 
 const NPCS := {
 	"wolf": {
-		"name": "Wolf", "hp": 30, "min_hit": 2, "max_hit": 6, "armor": 0,
+		"name": "Wolf", "hp": 40, "min_hit": 3, "max_hit": 7, "armor": 0,
 		"melee": 20, "evasion": 15, "move_delay": 7, "aggro": 6,
 		"xp": 18, "gold": [0, 4], "hostile": true, "color": "8a8f98",
-		"drops": [["red_potion", 0.15], ["leather_cap", 0.06]],
+		"drops": [["red_potion", 0.15], ["hide", 0.4], ["leather_cap", 0.06]],
 	},
 	"bandit": {
-		"name": "Bandit", "hp": 55, "min_hit": 4, "max_hit": 9, "armor": 1,
+		"name": "Bandit", "hp": 70, "min_hit": 5, "max_hit": 11, "armor": 1,
 		"melee": 35, "evasion": 25, "move_delay": 8, "aggro": 7,
 		"xp": 40, "gold": [5, 20], "hostile": true, "color": "a8543a",
 		"drops": [["red_potion", 0.2], ["rusty_sword", 0.12], ["leather_armor", 0.08]],
 	},
 	"skeleton": {
-		"name": "Skeleton", "hp": 80, "min_hit": 6, "max_hit": 12, "armor": 2,
+		"name": "Skeleton", "hp": 105, "min_hit": 7, "max_hit": 14, "armor": 2,
 		"melee": 45, "evasion": 20, "move_delay": 10, "aggro": 5,
 		"xp": 70, "gold": [8, 30], "hostile": true, "color": "e4e0cf",
 		"drops": [["blue_potion", 0.2], ["wooden_shield", 0.1], ["iron_sword", 0.08]],
+	},
+	"boar": {
+		"name": "Boar", "hp": 55, "min_hit": 4, "max_hit": 9, "armor": 1,
+		"melee": 28, "evasion": 12, "move_delay": 6, "aggro": 4,
+		"xp": 26, "gold": [0, 0], "hostile": true, "color": "7a563a",
+		"drops": [["hide", 0.6]],
+	},
+	"spider": {
+		"name": "Spider", "hp": 60, "min_hit": 6, "max_hit": 10, "armor": 0,
+		"melee": 38, "evasion": 32, "move_delay": 5, "aggro": 6,
+		"xp": 48, "gold": [0, 0], "hostile": true, "color": "3a3340",
+		"drops": [["silk", 0.5]],
+	},
+	"bandit_archer": {
+		"name": "Bandit Archer", "hp": 55, "min_hit": 3, "max_hit": 7, "armor": 0,
+		"melee": 25, "evasion": 28, "move_delay": 8, "aggro": 8,
+		"xp": 55, "gold": [6, 24], "hostile": true, "color": "8a6a3a", "casts": "arrow_shot",
+		"drops": [["arrow", 0.6], ["short_bow", 0.1], ["red_potion", 0.15]],
+	},
+	"hedge_mage": {
+		"name": "Hedge Mage", "hp": 65, "min_hit": 2, "max_hit": 5, "armor": 0,
+		"melee": 20, "evasion": 25, "move_delay": 9, "aggro": 7,
+		"xp": 85, "gold": [15, 45], "hostile": true, "color": "6a3a8a", "casts": "hex",
+		"drops": [["blue_potion", 0.35], ["mage_robe", 0.06], ["warded_circlet", 0.05]],
+	},
+	"wraith": {
+		"name": "Wraith", "hp": 120, "min_hit": 7, "max_hit": 13, "armor": 3,
+		"melee": 48, "evasion": 40, "move_delay": 7, "aggro": 7,
+		"xp": 140, "gold": [20, 50], "hostile": true, "color": "9ad0e0", "casts": "chill",
+		"drops": [["blue_potion", 0.3], ["warded_circlet", 0.1]],
+	},
+	"ghoul": {
+		"name": "Ghoul", "hp": 140, "min_hit": 9, "max_hit": 17, "armor": 2,
+		"melee": 50, "evasion": 25, "move_delay": 8, "aggro": 6,
+		"xp": 110, "gold": [12, 40], "hostile": true, "color": "6f8f6a",
+		"drops": [["red_potion", 0.25], ["leather_armor", 0.1], ["wooden_shield", 0.1]],
+	},
+	"bone_knight": {
+		"name": "Bone Knight", "hp": 340, "min_hit": 14, "max_hit": 26, "armor": 4,
+		"melee": 65, "evasion": 30, "move_delay": 9, "aggro": 7,
+		"xp": 400, "gold": [80, 160], "hostile": true, "color": "c9c2a3",
+		"drops": [["chain_mail", 0.5], ["iron_sword", 0.5], ["blue_potion", 1.0]],
 	},
 	"merchant": {
 		"name": "Merchant", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "color": "d9b23c",
 	},
+	"warden": {
+		"name": "Warden", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "2f6b4f",
+		"quests": ["wolves", "bandits", "crypt"],
+		"idle": "Valemoor sleeps easier because of you.",
+	},
+	"smith": {
+		"name": "Smith", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "color": "5a5148",
+		"quests": ["ore"],
+		"idle": "The forge is yours.",
+	},
+	"banker": {
+		"name": "Banker", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "banker": true, "color": "7a4fb5",
+	},
 }
+
+const BANK_STACKS := 40
 
 const SLOTS: Array[String] = ["weapon", "shield", "helmet", "armor"]
 const MAX_STACKS := 16
 
-## Equipment bonuses use the keys min_hit, max_hit, armor, melee, evasion, magic.
+## Item logic:
+##   weapons         min_hit / max_hit, rolled on every swing
+##   armor, helmets  min_def / max_def, rolled when a blow lands on that part
+##   shields         min_def / max_def (added to the body roll) and a block chance
+##   any gear        "melee" / "evasion" add to attack / evasion power,
+##                   "spell_bonus" adds that many percent to spell damage,
+##                   "forbidden" lists the classes that cannot use it
 const ITEMS := {
 	"red_potion": {"name": "Red potion", "heal": 35, "price": 20},
 	"blue_potion": {"name": "Blue potion", "mana": 30, "price": 25},
 	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
-	"iron_sword": {"name": "Iron sword", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160},
-	"oak_staff": {"name": "Oak staff", "slot": "weapon", "min_hit": 1, "max_hit": 2, "magic": 40, "price": 140},
-	"wooden_shield": {"name": "Wooden shield", "slot": "shield", "armor": 1, "evasion": 8, "price": 70},
-	"leather_cap": {"name": "Leather cap", "slot": "helmet", "armor": 1, "price": 35},
-	"leather_armor": {"name": "Leather armor", "slot": "armor", "armor": 2, "price": 90},
-	"chain_mail": {"name": "Chain mail", "slot": "armor", "armor": 4, "evasion": -5, "price": 260},
+	"iron_sword": {"name": "Iron sword", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160,
+		"forbidden": ["mage"]},
+	"oak_staff": {"name": "Oak staff", "slot": "weapon", "min_hit": 1, "max_hit": 2, "spell_bonus": 15, "price": 140,
+		"forbidden": ["warrior", "paladin", "rogue"]},
+	"wooden_shield": {"name": "Wooden shield", "slot": "shield", "min_def": 1, "max_def": 2, "price": 70,
+		"forbidden": ["mage"]},
+	"leather_cap": {"name": "Leather cap", "slot": "helmet", "min_def": 1, "max_def": 3, "price": 35},
+	"leather_armor": {"name": "Leather armor", "slot": "armor", "min_def": 1, "max_def": 3, "price": 90},
+	"chain_mail": {"name": "Chain mail", "slot": "armor", "min_def": 3, "max_def": 6, "evasion": -5, "price": 260,
+		"forbidden": ["mage", "rogue"]},
+	"steel_sword": {"name": "Steel sword", "slot": "weapon", "min_hit": 6, "max_hit": 10, "melee": 8, "price": 420,
+		"forbidden": ["mage", "cleric"]},
+	"hatchet": {"name": "Hatchet", "price": 30},
+	"pickaxe": {"name": "Pickaxe", "price": 30},
+	"fishing_rod": {"name": "Fishing rod", "price": 30},
+	"wood": {"name": "Wood", "price": 4},
+	"iron_ore": {"name": "Iron ore", "price": 8},
+	"raw_fish": {"name": "Fish", "heal": 12, "price": 6},
+	# Ranged weapons need "ammo" in the bag; one piece is used per shot and
+	# its own damage roll is added to the bow's.
+	"short_bow": {"name": "Short bow", "slot": "weapon", "min_hit": 2, "max_hit": 4, "ranged": true, "range": 6,
+		"ammo": "arrow", "price": 90, "forbidden": ["mage"]},
+	"long_bow": {"name": "Long bow", "slot": "weapon", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
+		"ammo": "arrow", "price": 280, "forbidden": ["mage", "cleric"]},
+	"arrow": {"name": "Arrow", "min_hit": 1, "max_hit": 2, "price": 1, "bundle": 20, "no_sell": true},
+	"dagger": {"name": "Dagger", "slot": "weapon", "min_hit": 2, "max_hit": 4, "melee": 8, "price": 70},
+	"war_axe": {"name": "War axe", "slot": "weapon", "min_hit": 5, "max_hit": 9, "price": 300,
+		"forbidden": ["mage", "cleric", "hunter"]},
+	"iron_helm": {"name": "Iron helm", "slot": "helmet", "min_def": 2, "max_def": 5, "price": 150,
+		"forbidden": ["mage"]},
+	"warded_circlet": {"name": "Warded circlet", "slot": "helmet", "min_def": 0, "max_def": 1, "magic_def": 4, "price": 220},
+	"tower_shield": {"name": "Tower shield", "slot": "shield", "min_def": 2, "max_def": 4, "evasion": -3, "price": 240,
+		"forbidden": ["mage", "rogue", "hunter"]},
+	"mage_robe": {"name": "Mage robe", "slot": "armor", "min_def": 1, "max_def": 2, "spell_bonus": 10, "magic_def": 2,
+		"price": 200, "forbidden": ["warrior", "paladin", "hunter"]},
+	"plate_armor": {"name": "Plate armor", "slot": "armor", "min_def": 5, "max_def": 9, "evasion": -10, "price": 600,
+		"forbidden": ["mage", "rogue", "hunter", "cleric"]},
+	"hide": {"name": "Hide", "price": 6},
+	"silk": {"name": "Spider silk", "price": 10},
+}
+
+## What the smith can forge: materials consumed and Smithing skill required.
+const RECIPES := {
+	"wooden_shield": {"needs": {"wood": 4}, "skill": 0},
+	"iron_sword": {"needs": {"iron_ore": 4, "wood": 1}, "skill": 0},
+	"chain_mail": {"needs": {"iron_ore": 8}, "skill": 5},
+	"steel_sword": {"needs": {"iron_ore": 10, "wood": 2}, "skill": 10},
+	"arrow": {"needs": {"wood": 1}, "skill": 0, "makes": 15},
+	"leather_armor": {"needs": {"hide": 4}, "skill": 0},
+	"short_bow": {"needs": {"wood": 5, "silk": 1}, "skill": 2},
+	"dagger": {"needs": {"iron_ore": 2}, "skill": 2},
+	"iron_helm": {"needs": {"iron_ore": 5}, "skill": 4},
+	"long_bow": {"needs": {"wood": 8, "silk": 3}, "skill": 8},
+	"war_axe": {"needs": {"iron_ore": 7, "wood": 2}, "skill": 8},
+	"tower_shield": {"needs": {"iron_ore": 6, "wood": 4}, "skill": 10},
+	"plate_armor": {"needs": {"iron_ore": 14, "hide": 2}, "skill": 15},
+}
+
+## kind "kill": slay `count` creatures of template `target`.
+## kind "fetch": hand over `count` of item `target`.
+const QUESTS := {
+	"wolves": {
+		"name": "Thin the pack", "kind": "kill", "target": "wolf", "count": 5,
+		"offer": "Wolves are taking our sheep. Kill five of them and I will pay you.",
+		"remind": "The wolves are still out there.",
+		"done": "That will keep the flocks safe. Here is your pay.",
+		"xp": 60, "gold": 40,
+	},
+	"bandits": {
+		"name": "Road tax", "kind": "kill", "target": "bandit", "count": 4,
+		"offer": "Bandits hold the roads further out. Deal with four of them.",
+		"remind": "The roads are not safe yet.",
+		"done": "Travellers will thank you. Take this shield.",
+		"xp": 150, "gold": 80, "item": "wooden_shield",
+	},
+	"crypt": {
+		"name": "What sleeps below", "kind": "kill", "target": "bone_knight", "count": 1,
+		"offer": "Something stirs in the crypt to the north-east. Find the Bone Knight and end it.",
+		"remind": "The Bone Knight still walks the crypt.",
+		"done": "You have done what a company of soldiers could not.",
+		"xp": 500, "gold": 300,
+	},
+	"ore": {
+		"name": "Feed the forge", "kind": "fetch", "target": "iron_ore", "count": 4,
+		"offer": "Take this pickaxe. Bring me four lumps of iron ore and you may use my forge.",
+		"remind": "I still need that ore. Look for the speckled rocks in the wilds.",
+		"done": "Good ore. The forge is yours whenever you like.",
+		"xp": 120, "gold": 60, "gives": "pickaxe",
+	},
 }
 
 ## What the merchant sells.
 const SHOP: Array[String] = [
-	"red_potion", "blue_potion", "iron_sword", "oak_staff",
+	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "dagger", "short_bow",
+	"iron_sword", "oak_staff", "mage_robe", "warded_circlet",
 	"wooden_shield", "leather_cap", "leather_armor", "chain_mail",
 ]
 
+## A spell with "range" is an attack; one with "heal_min" heals the caster.
 const SPELLS := {
-	"spark": {"name": "Spark", "mana": 12, "min": 8, "max": 16, "range": 7, "cooldown": 20},
-	"mend": {"name": "Mend", "mana": 15, "heal_min": 18, "heal_max": 28, "cooldown": 30},
+	"spark": {"name": "Spark", "mana": 12, "min": 12, "max": 20, "range": 7, "cooldown": 20},
+	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30},
+	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "level": 3},
+	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4},
+	# Used by creatures (see "casts" in NPCS). "physical" ones are stopped by
+	# armor; the others by the Resistance skill and warded gear.
+	"hex": {"name": "Hex", "mana": 0, "min": 9, "max": 16, "range": 6, "cooldown": 50},
+	"chill": {"name": "Chill", "mana": 0, "min": 14, "max": 24, "range": 6, "cooldown": 45},
+	"arrow_shot": {"name": "Arrow", "mana": 0, "min": 8, "max": 14, "range": 7, "cooldown": 40, "physical": true},
+}
+
+const ATTRIBUTES: Array[String] = ["strength", "agility", "intelligence", "constitution", "charisma"]
+const BASE_ATTRIBUTE := 18
+## Skill points a new character may spread over the fighting skills.
+const CREATION_POINTS := 10
+const CREATION_SKILLS: Array[String] = ["melee", "evasion", "defense", "archery", "magic"]
+const SKILL_LABELS := {
+	"melee": "Weapons", "evasion": "Tactics", "defense": "Shields", "magic": "Magic",
+	"archery": "Archery", "resistance": "Resistance",
+	"woodcutting": "Woodcutting", "mining": "Mining", "fishing": "Fishing", "smithing": "Smithing",
+}
+
+## Each race shifts the base attributes. What the attributes do:
+##   strength      extra melee damage          agility    attack and evasion power
+##   intelligence  mana                        constitution  health and stamina
+##   charisma      prices at the merchant
+const RACES := {
+	"human": {
+		"name": "Human", "about": "No strengths, no weaknesses.",
+		"mods": {},
+	},
+	"elf": {
+		"name": "Elf", "about": "Quick and clever, but slight.",
+		"mods": {"agility": 3, "intelligence": 2, "charisma": 2, "strength": -1, "constitution": -2},
+	},
+	"dwarf": {
+		"name": "Dwarf", "about": "Strong and very hardy. Poor with magic.",
+		"mods": {"strength": 3, "constitution": 4, "agility": -2, "intelligence": -4, "charisma": -1},
+	},
+	"halfling": {
+		"name": "Halfling", "about": "Nimble and well liked, but weak.",
+		"mods": {"agility": 4, "charisma": 3, "intelligence": 1, "strength": -4},
+	},
+	"orc": {
+		"name": "Orc", "about": "Brutally strong. Clumsy, dull and disliked.",
+		"mods": {"strength": 5, "constitution": 2, "agility": -1, "intelligence": -4, "charisma": -4},
+	},
+}
+
+## "mods" multiply the character's attack power, melee damage, evasion power
+## and shield use; "ranged" further scales both attack and damage with a bow. A class with no "mana" never has any, whatever its race.
+const CLASSES := {
+	"wanderer": {
+		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85}, "defense": 15, "archery": 12,
+		"name": "Wanderer", "about": "Balanced. Handy with a blade and knows a little magic.",
+		"hp": 100, "mana": 60, "min_hit": 1, "max_hit": 3, "armor": 1,
+		"melee": 30, "evasion": 25, "magic": 30, "move_delay": 4,
+		"hp_gain": 10, "mana_gain": 5, "spells": ["spark", "mend"],
+		"inventory": {"red_potion": 3, "blue_potion": 2},
+		"equipment": {"weapon": "rusty_sword"}, "color": "3f7fd9",
+	},
+	"warrior": {
+		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8}, "defense": 30, "archery": 10,
+		"name": "Warrior", "about": "Tough and hard-hitting. No magic at all.",
+		"hp": 130, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
+		"melee": 42, "evasion": 20, "magic": 5, "move_delay": 4,
+		"hp_gain": 14, "mana_gain": 0, "spells": [],
+		"inventory": {"red_potion": 5},
+		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap"}, "color": "b5402f",
+	},
+	"mage": {
+		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5}, "defense": 0, "archery": 0,
+		"name": "Mage", "about": "Fragile, with strong ranged spells. Learns Firebolt at level 3.",
+		"hp": 70, "mana": 110, "min_hit": 1, "max_hit": 2, "armor": 0,
+		"melee": 15, "evasion": 20, "magic": 45, "move_delay": 4,
+		"hp_gain": 6, "mana_gain": 12, "spells": ["spark", "mend", "firebolt"],
+		"inventory": {"red_potion": 2, "blue_potion": 5},
+		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
+	},
+	"rogue": {
+		"mods": {"attack": 0.9, "damage": 0.85, "evasion": 1.15, "shield": 0.5, "ranged": 0.9}, "defense": 5, "archery": 15,
+		"name": "Rogue", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
+		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
+		"melee": 34, "evasion": 42, "magic": 15, "move_delay": 3,
+		"hp_gain": 9, "mana_gain": 4, "spells": ["mend"],
+		"inventory": {"red_potion": 4, "blue_potion": 1},
+		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
+	},
+	"cleric": {
+		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6}, "defense": 20, "archery": 0,
+		"name": "Cleric", "about": "A healer who can hold a line. Learns Greater Mend at level 4.",
+		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
+		"melee": 25, "evasion": 20, "magic": 38, "move_delay": 4,
+		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend"],
+		"inventory": {"red_potion": 2, "blue_potion": 3},
+		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "d8d2b0",
+	},
+	"paladin": {
+		"mods": {"attack": 0.9, "damage": 0.95, "evasion": 0.85, "shield": 1.0, "ranged": 0.6}, "defense": 28, "archery": 5,
+		"name": "Paladin", "about": "A sturdy fighter with a little healing magic.",
+		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
+		"melee": 36, "evasion": 20, "magic": 15, "move_delay": 4,
+		"hp_gain": 12, "mana_gain": 4, "spells": ["mend"],
+		"inventory": {"red_potion": 4, "blue_potion": 1},
+		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "c9b458",
+	},
+	"hunter": {
+		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15}, "defense": 5, "archery": 40,
+		"name": "Hunter", "about": "Deadly with a bow from a distance. No magic.",
+		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
+		"melee": 22, "evasion": 28, "magic": 0, "move_delay": 4,
+		"hp_gain": 9, "mana_gain": 0, "spells": [],
+		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
+		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
+	},
 }
