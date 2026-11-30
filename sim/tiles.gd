@@ -15,12 +15,16 @@ const ORE := 7
 const ROAD := 8
 ## Stairs leading up, out of a dungeon floor. Walkable; carries an exit.
 const STAIRS_UP := 9
+## Snow-covered ground in the north. Walkable.
+const SNOW := 10
+## A snow-laden pine: blocks like a tree and can be felled for wood.
+const PINE := 11
 
 
 ## Arrows and spells cannot pass these. Water blocks walking but not sight.
 static func blocks_sight(tile: int) -> bool:
-	return tile == TREE or tile == WALL or tile == ORE
+	return tile == TREE or tile == PINE or tile == WALL or tile == ORE
 
 
 static func blocks(tile: int) -> bool:
-	return tile == WATER or tile == TREE or tile == WALL or tile == ORE
+	return tile == WATER or tile == TREE or tile == PINE or tile == WALL or tile == ORE

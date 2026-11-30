@@ -28,7 +28,13 @@ const BIOMES := {
 	"coast": [0.03, 8, 3],
 	"marsh": [0.05, 12, 22],
 	"rock": [0.02, 32, 2],
+	"snow": [0.06, 10, 4],
+	"snow_forest": [0.16, 6, 3],
+	"ice": [0.03, 6, 10],
+	"frozen_coast": [0.03, 6, 3],
 }
+## Biomes under snow: grass becomes snow and trees become snow-laden pines.
+const SNOW_BIOMES: Array[String] = ["snow", "snow_forest", "ice", "frozen_coast"]
 ## The coast biome: rows of sea along each side with no neighbour, then a
 ## strip of beach.
 const SEA_ROWS := 16
@@ -68,7 +74,7 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 				m.set_tile(p, Tiles.TREE)
 			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < float(look[0]):
 				m.set_tile(p, Tiles.TREE)
-	if m.biome == "coast":
+	if m.biome in ["coast", "frozen_coast"]:
 		_coast(m, WorldSpec.neighbours(area_id))
 	# A few outcrops of ore rock.
 	for i in range(8):
@@ -121,6 +127,15 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 						best = p
 		m.set_tile(best, Tiles.STAIRS)
 		m.set_meta("entrance", best)
+
+	if m.biome in SNOW_BIOMES:
+		for y in range(h):
+			for x in range(w):
+				var t := Vector2i(x, y)
+				if m.get_tile(t) == Tiles.GRASS:
+					m.set_tile(t, Tiles.SNOW)
+				elif m.get_tile(t) == Tiles.TREE:
+					m.set_tile(t, Tiles.PINE)
 
 	var open: Array[Vector2i] = []
 	var apron: Rect2i = town.grow(2) if m.town != "" else Rect2i(centre - Vector2i(4, 4), Vector2i(8, 8))

@@ -102,6 +102,32 @@ const AREAS := {
 		"creatures": [["mountain_goat", 10], ["rock_golem", 6], ["thornback", 8], ["ember_raider", 5]],
 		"dungeon": "",
 	},
+	# The north, docs/WORLD.md 2.2.
+	"frostmarch": {
+		"title": "Frostmarch", "landmass": "mainland", "grid": [2, 0], "levels": [26, 32], "biome": "snow",
+		"town": "Rimeholt", "side": "free",
+		"folk": ["merchant", "banker", "north_smith"],
+		"creatures": [["frost_wolf", 12], ["snow_troll", 6], ["frost_slime", 6], ["frost_wisp", 6]],
+		"dungeon": "",
+	},
+	"rimewood": {
+		"title": "Rimewood", "landmass": "mainland", "grid": [3, 0], "levels": [28, 34], "biome": "snow_forest", "town": "",
+		"folk": [],
+		"creatures": [["snow_leopard", 8], ["snow_troll", 6], ["rime_skeleton", 8], ["frost_wisp", 6]],
+		"dungeon": "",
+	},
+	"frozen_shore": {
+		"title": "Frozen Shore", "landmass": "mainland", "grid": [4, 0], "levels": [30, 36], "biome": "frozen_coast", "town": "",
+		"folk": [],
+		"creatures": [["walrus", 10], ["frost_slime", 8], ["snow_warg", 8]],
+		"dungeon": "",
+	},
+	"glacier_reach": {
+		"title": "Glacier Reach", "landmass": "mainland", "grid": [1, 0], "levels": [36, 44], "biome": "ice", "town": "",
+		"folk": [],
+		"creatures": [["polar_bear", 8], ["frost_giant", 6], ["winter_shaman", 5], ["rime_crawler", 8]],
+		"dungeon": "rime_caverns",
+	},
 }
 
 ## id -> dungeon. Floors go down in order; each floor's band starts higher
@@ -124,6 +150,13 @@ const DUNGEONS := {
 			{"levels": [22, 26], "rooms": 8, "creatures": ["skeleton", "ghoul"]},
 			{"levels": [26, 30], "rooms": 9, "creatures": ["wraith", "bone_guard"]},
 			{"levels": [30, 34], "rooms": 9, "creatures": ["bone_guard", "barrow_wight"], "boss": "bone_knight"},
+		],
+	},
+	"rime_caverns": {
+		"title": "the Rime Caverns", "floors": [
+			{"levels": [36, 40], "rooms": 9, "creatures": ["rime_crawler", "polar_bear", "frost_giant"]},
+			{"levels": [40, 44], "rooms": 9, "creatures": ["ice_golem", "winter_shaman", "rime_hound"]},
+			{"levels": [44, 50], "rooms": 10, "creatures": ["rime_hound", "ice_wyvern", "banshee"], "boss": "rime_wyrm"},
 		],
 	},
 	"old_catacombs": {

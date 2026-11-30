@@ -32,6 +32,7 @@ const GATHER_STAMINA := 3
 ## What can be worked on, by the tile the entity faces.
 const GATHER := {
 	Tiles.TREE: {"skill": "woodcutting", "tool": "hatchet", "item": "wood"},
+	Tiles.PINE: {"skill": "woodcutting", "tool": "hatchet", "item": "wood"},
 	Tiles.ORE: {"skill": "mining", "tool": "pickaxe", "item": "iron_ore"},
 	Tiles.WATER: {"skill": "fishing", "tool": "fishing_rod", "item": "raw_fish"},
 }
@@ -239,6 +240,7 @@ func spawn_npc(template: String, at: Vector2i):
 	e.control = float(t.get("control", Data.BOSS_EFFECT_SHARE if e.boss else 1.0))
 	e.shrug = float(t.get("shrug", 0.0))
 	e.ward = int(t.get("ward", 0))
+	e.regen = int(t.get("regen", 0))
 	e.home = at
 	_place(e, at)
 	return e
@@ -641,6 +643,9 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	Combat.try_raise(rng, e, "magic")
 	_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
 	_damage(target, dmg, e)
+	# Some creature bolts also chill or stun.
+	if spell.has("effect") and target.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+		apply_effect(target, spell["effect"], int(spell["effect_ticks"]), 0, e)
 	return true
 
 
@@ -1521,6 +1526,7 @@ func _kill(target, killer) -> void:
 	target.effect_power.clear()
 	target.effect_source.clear()
 	target.gaze = {}
+	target.rain = {}
 	target.hp = 0
 	target.alive = false
 	occupancy.erase(target.pos)
@@ -1641,6 +1647,8 @@ func step() -> void:
 		if tick % REGEN_INTERVAL == 0:
 			e.hp = mini(e.max_hp, e.hp + 1)
 			e.mana = mini(e.max_mana, e.mana + 2)
+		if e.regen > 0 and tick % TICKS_PER_SECOND == 0:
+			e.hp = mini(e.max_hp, e.hp + e.regen)
 		if e.kind == "npc":
 			_ai(e)
 
@@ -1745,6 +1753,12 @@ func _ai(e) -> void:
 func _use_abilities(e, p) -> bool:
 	if e.abilities.is_empty():
 		return false
+	# A strike from the sky being gathered: hold the spell, then let it fall.
+	if not e.rain.is_empty():
+		if tick < int(e.rain["at"]):
+			return true
+		_rain_falls(e)
+		return true
 	# A gaze being gathered: hold still, then turn the target to stone if it
 	# is still in sight and in range.
 	if not e.gaze.is_empty():
@@ -1777,11 +1791,49 @@ func _use_abilities(e, p) -> bool:
 				if _charge(e, p, sp):
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
 					return true
+			"rain":
+				if distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
+					e.rain = {"ability": ability, "at": tick + int(sp["warn"]), "centre": p.pos}
+					e.ability_ready[ability] = tick + int(sp["cooldown"])
+					_emit("ability", {"pos": e.pos, "ability": ability, "centre": p.pos, "radius": int(sp["radius"]),
+						"text": "The %s calls down %s!" % [e.display_name, str(sp["name"]).to_lower()]})
+					return true
 			"pounce":
 				if _pounce(e, p, sp):
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
 					return true
 	return false
+
+
+## The patches of ground about to be struck: [{"centre", "radius", "left"}],
+## for the view to mark them while they gather.
+func marked_ground() -> Array:
+	var marks: Array = []
+	for id in entities:
+		var e = entities[id]
+		if e.alive and not e.rain.is_empty():
+			var sp: Dictionary = Data.CREATURE_SPELLS[e.rain["ability"]]
+			marks.append({"centre": e.rain["centre"], "radius": int(sp["radius"]), "left": int(e.rain["at"]) - tick})
+	return marks
+
+
+## The strike lands: everyone in the patch takes damage, less the further
+## from its centre, and the effect.
+func _rain_falls(e) -> void:
+	var sp: Dictionary = Data.CREATURE_SPELLS[e.rain["ability"]]
+	var centre: Vector2i = e.rain["centre"]
+	e.rain = {}
+	_emit("rain", {"pos": centre, "radius": int(sp["radius"]), "ability": sp["name"]})
+	var p = player
+	if p == null or not p.alive or p.zone != map.name:
+		return
+	var far: int = distance(p.pos, centre)
+	if far > int(sp["radius"]):
+		return
+	var raw: int = int(rng.randi_range(int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
+	_damage(p, Combat.resist(rng, p, maxi(1, raw)), e)
+	if p.alive:
+		apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
 
 
 ## Leaps at a target 2 to `range` tiles away along a row or column, over

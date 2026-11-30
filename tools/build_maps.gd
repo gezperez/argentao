@@ -43,8 +43,8 @@ func _init() -> void:
 					here.exits[t] = {"to": other, "at": _arrival(t, side, there), "kind": "gate"}
 					crossings += 1
 				else:
-					here.set_tile(t, Tiles.TREE)
-					there.set_tile(mirror, Tiles.TREE)
+					here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
+					there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 
 	# Dungeons: the entrance leads to floor 1's stairs up; each floor's stairs
 	# down lead to the next floor's stairs up, and back.

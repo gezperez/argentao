@@ -501,7 +501,14 @@ the Sunken Crypt (3 floors); the healer.
 
 **Phase E: the north (26-50).** Frostmarch, Rimewood, Frozen Shore,
 Glacier Reach, Rimeholt; snow and ice tiles and creatures; the Rime
-Caverns.
+Caverns. *Built 2026-11-30:* tiles `SNOW` and `PINE` (snow biomes turn
+grass and trees into them; pines are felled for wood), Rimeholt (free, with
+a smith and a cold-weather shop), the Rime Caverns (36-40, 40-44, 44-50;
+the last floor's band reaches 50 so the Rime Wyrm sits inside it), and
+seventeen frost creatures. New abilities: regeneration (snow troll), bolts
+that carry an effect (frost bolt slows, thrown rock dazes), frost bite,
+and frost rain, a 5x5 strike marked on the ground before it falls
+(`World.marked_ground`).
 
 **Phase F: the Marches, the Host lands and the endgame (28-55).** The
 Marches, Ashen Dunes, Cinderfall, Ember Peaks, the Black Isles and

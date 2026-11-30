@@ -100,6 +100,10 @@ var ability_ready := {}
 var gaze := {}
 ## Set by a pounce: the creature's next landed blow cannot be blocked.
 var sure_blow := false
+## Health a creature regains every second (snow trolls), 0 for most.
+var regen := 0
+## A strike from the sky being gathered: {"ability", "at", "centre"} or empty.
+var rain := {}
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}

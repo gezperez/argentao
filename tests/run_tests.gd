@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -2306,6 +2306,69 @@ func test_change_sides() -> void:
 	var w2 = shipped_world()
 	w2.load_state(JSON.parse_string(text))
 	check(w2.player.side_changes == 2 and w2.player.side == "concord", "changes of side are saved")
+
+
+## The north (docs/WORLD.md Phase E): snow ground, Rimeholt, and the frost
+## creatures' tricks.
+func test_north() -> void:
+	var w = shipped_world()
+	var fm = w.zones["frostmarch"]["map"]
+	var snow := 0
+	var grass := 0
+	var pines := 0
+	for y in range(fm.height):
+		for x in range(fm.width):
+			match fm.get_tile(Vector2i(x, y)):
+				Tiles.SNOW: snow += 1
+				Tiles.GRASS: grass += 1
+				Tiles.PINE: pines += 1
+	check(snow > 2000 and grass == 0 and pines > 50, "Frostmarch lies under snow among pines (%d snow, %d grass, %d pines)" % [snow, grass, pines])
+	check(fm.town == "Rimeholt" and fm.side == "free", "with Rimeholt, a free town")
+	check(Tiles.blocks(Tiles.PINE) and Tiles.blocks_sight(Tiles.PINE) and not Tiles.blocks(Tiles.SNOW), "pines block like trees, snow is open ground")
+	check(World.GATHER.has(Tiles.PINE), "and pines can be felled for wood")
+	# A snow troll heals itself.
+	var t = open_world()
+	var troll = t.spawn_npc("snow_troll", Vector2i(15, 15))
+	troll.hp = 10
+	run(t, World.TICKS_PER_SECOND * 3)
+	check(troll.hp >= 10 + 3 * troll.regen, "a snow troll regenerates %d a second (%d)" % [troll.regen, troll.hp])
+	# A frost bolt can chill.
+	var b = open_world()
+	var q = b.player
+	q.max_hp = 100000
+	q.hp = q.max_hp
+	var wisp = b.spawn_npc("frost_wisp", Vector2i(9, 5))
+	var chilled := false
+	for i in range(20):
+		wisp.cast_cd = 0
+		q.effects.clear()
+		b.try_cast(wisp, "frost_bolt", q.pos)
+		if q.effects.has("slowed"):
+			chilled = true
+	check(chilled, "a frost wisp's bolt can slow you")
+	# Frost rain: marked first, then strikes the patch, less far from its centre.
+	var r = open_world()
+	var hero = r.player
+	hero.max_hp = 100000
+	hero.hp = hero.max_hp
+	var wyvern = r.spawn_npc("ice_wyvern", Vector2i(9, 5))
+	check(r._use_abilities(wyvern, hero) and r.marked_ground().size() == 1, "the wyvern marks the ground first")
+	var before: int = hero.hp
+	check(r.marked_ground()[0]["centre"] == hero.pos and r.marked_ground()[0]["radius"] == 2, "a 5x5 patch round where you stood")
+	r.tick += int(Data.CREATURE_SPELLS["frost_rain"]["warn"])
+	r._use_abilities(wyvern, hero)
+	check(hero.hp < before and hero.effects.has("slowed") and r.marked_ground().is_empty(), "then the rain falls on you and slows you")
+	# Stepping out of the patch in time avoids it.
+	wyvern.ability_ready.clear()
+	hero.effects.clear()
+	r._use_abilities(wyvern, hero)
+	r.occupancy.erase(hero.pos)
+	hero.pos += Vector2i(0, 3)
+	r.occupancy[hero.pos] = hero.id
+	before = hero.hp
+	r.tick += int(Data.CREATURE_SPELLS["frost_rain"]["warn"])
+	r._use_abilities(wyvern, hero)
+	check(hero.hp == before and not hero.effects.has("slowed"), "stepping out of the marked patch in time avoids it")
 
 
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level

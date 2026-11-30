@@ -203,6 +203,74 @@
 			],
 			"title": "Greyrock Pass",
 			"town": ""
+		},
+		{
+			"biome": "snow",
+			"dungeon": "",
+			"grid": [
+				2,
+				0
+			],
+			"harbour": false,
+			"id": "frostmarch",
+			"landmass": "mainland",
+			"levels": [
+				26,
+				32
+			],
+			"title": "Frostmarch",
+			"town": "Rimeholt"
+		},
+		{
+			"biome": "snow_forest",
+			"dungeon": "",
+			"grid": [
+				3,
+				0
+			],
+			"harbour": false,
+			"id": "rimewood",
+			"landmass": "mainland",
+			"levels": [
+				28,
+				34
+			],
+			"title": "Rimewood",
+			"town": ""
+		},
+		{
+			"biome": "frozen_coast",
+			"dungeon": "",
+			"grid": [
+				4,
+				0
+			],
+			"harbour": false,
+			"id": "frozen_shore",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				36
+			],
+			"title": "Frozen Shore",
+			"town": ""
+		},
+		{
+			"biome": "ice",
+			"dungeon": "rime_caverns",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": false,
+			"id": "glacier_reach",
+			"landmass": "mainland",
+			"levels": [
+				36,
+				44
+			],
+			"title": "Glacier Reach",
+			"town": ""
 		}
 	],
 	"dungeons": [
@@ -258,6 +326,20 @@
 				26
 			],
 			"title": "the Old Catacombs"
+		},
+		{
+			"entrance": "glacier_reach",
+			"floors": [
+				"rime_caverns_1",
+				"rime_caverns_2",
+				"rime_caverns_3"
+			],
+			"id": "rime_caverns",
+			"levels": [
+				36,
+				50
+			],
+			"title": "the Rime Caverns"
 		}
 	],
 	"landmasses": {
@@ -289,6 +371,10 @@
 		"mirefen",
 		"elderwood",
 		"greyrock_pass",
+		"frostmarch",
+		"rimewood",
+		"frozen_shore",
+		"glacier_reach",
 		"old_cellars_1",
 		"old_cellars_2",
 		"spider_hollow_1",
@@ -297,7 +383,10 @@
 		"sunken_crypt_2",
 		"sunken_crypt_3",
 		"old_catacombs_1",
-		"old_catacombs_2"
+		"old_catacombs_2",
+		"rime_caverns_1",
+		"rime_caverns_2",
+		"rime_caverns_3"
 	],
 	"start": "wreck_beach"
 }

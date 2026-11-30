@@ -10,7 +10,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const CHARS := {
 	".": Tiles.GRASS, ",": Tiles.DIRT, "~": Tiles.WATER, "T": Tiles.TREE,
 	"#": Tiles.WALL, "_": Tiles.FLOOR, ">": Tiles.STAIRS, "o": Tiles.ORE,
-	"=": Tiles.ROAD, "<": Tiles.STAIRS_UP,
+	"=": Tiles.ROAD, "<": Tiles.STAIRS_UP, "*": Tiles.SNOW, "^": Tiles.PINE,
 }
 
 

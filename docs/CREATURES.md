@@ -256,6 +256,12 @@ experience 7.5 L^1.21).
 
 ---
 
+*Northern step built 2026-11-30 (WORLD Phase E):* frost wolf, snow troll
+(regenerates), frost slime, frost wisp, walrus, snow leopard, rime skeleton,
+snow warg, rime crawler, polar bear, frost giant (thrown rock), ice golem,
+winter shaman and ice wyvern (frost rain), rime hound, banshee, and the Rime
+Wyrm. A drake drawing (a body with beating wings) joins the art script.
+
 ## 5. Owner's answers (2026-11-30)
 
 1. Status effects on you show as icons over the health bar, as in IAO.

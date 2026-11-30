@@ -17,7 +17,7 @@ const Overlay = preload("res://view/overlay.gd")
 const DIR_NAMES := {Vector2i(0, 1): "d", Vector2i(0, -1): "u", Vector2i(-1, 0): "l", Vector2i(1, 0): "r"}
 const WALK_CYCLE: Array[int] = [1, 0, 2, 0]
 ## How many texture variants each tile has (water uses them as animation frames).
-const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2}
+const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2, Tiles.SNOW: 2}
 const EVENT_SOUNDS := {
 	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel",
@@ -56,12 +56,14 @@ const TILE_NAMES := {
 	Tiles.TREE: "tile_tree", Tiles.WALL: "tile_wall", Tiles.FLOOR: "tile_floor",
 	Tiles.STAIRS: "tile_stairs", Tiles.ORE: "tile_ore",
 	Tiles.ROAD: "tile_road", Tiles.STAIRS_UP: "tile_stairs_up",
+	Tiles.SNOW: "tile_snow", Tiles.PINE: "tile_pine",
 }
 const TILE_COLORS := {
 	Tiles.GRASS: Color("4f8a3c"), Tiles.DIRT: Color("8a6f47"), Tiles.WATER: Color("2f6fb0"),
 	Tiles.TREE: Color("4f8a3c"), Tiles.WALL: Color("6d6f78"), Tiles.FLOOR: Color("b9a37a"),
 	Tiles.STAIRS: Color("2a2622"), Tiles.ORE: Color("4f8a3c"),
 	Tiles.ROAD: Color("9a8058"), Tiles.STAIRS_UP: Color("4a443c"),
+	Tiles.SNOW: Color("dfe6ee"), Tiles.PINE: Color("3a5a4a"),
 }
 const BAND_BELOW := Color("7fc46a")
 const BAND_NEAR := Color("e0c050")
@@ -1133,6 +1135,8 @@ func _drain_events() -> void:
 				_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 			"refused":
 				_say(ev["text"], BAND_ABOVE)
+			"rain":
+				_float(at, str(ev["ability"]).to_upper(), Color("bfe6ff"))
 			"question":
 				_say(ev["text"], Color("9fd8ff"), "talk")
 			"info":
@@ -1560,11 +1564,23 @@ func _draw() -> void:
 		var head: Vector2 = s["from"].lerp(s["to"], clampf(t + 0.25, 0.0, 1.0))
 		draw_line(s["from"].lerp(s["to"], t), head, s["color"], 1.5)
 
+	# Ground about to be struck (frost rain and the like): a pulsing blue
+	# patch, brighter as the strike nears.
+	for mark in world.marked_ground():
+		var mc: Vector2i = mark["centre"]
+		var rad: int = int(mark["radius"])
+		var area := Rect2(Vector2(mc - Vector2i(rad, rad)) * TILE, Vector2(rad * 2 + 1, rad * 2 + 1) * TILE)
+		var glow: float = 0.18 + 0.12 * sin(world.tick * 0.6) + 0.25 * (1.0 - clampf(float(mark["left"]) / 20.0, 0.0, 1.0))
+		draw_rect(area, Color(0.55, 0.8, 1.0, glow))
+		draw_rect(area, Color(0.75, 0.9, 1.0, 0.9), false, 2.0)
+		draw_rect(Rect2(Vector2(mc) * TILE, Vector2(TILE, TILE)), Color(0.85, 0.95, 1.0, 0.5))
+
 	# Tree canopies are drawn last so actors walk behind them.
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
-			if world.map.get_tile(Vector2i(x, y)) == Tiles.TREE and world.map.in_bounds(Vector2i(x, y)):
-				_draw_canopy(Vector2i(x, y))
+			var top: int = world.map.get_tile(Vector2i(x, y))
+			if (top == Tiles.TREE or top == Tiles.PINE) and world.map.in_bounds(Vector2i(x, y)):
+				_draw_canopy(Vector2i(x, y), top == Tiles.PINE)
 
 
 
@@ -2284,8 +2300,8 @@ func _draw_loot(at: Vector2i, pile: Dictionary) -> void:
 		draw_circle(origin + Vector2(22, 24), 3.5, Color("f2c230"))
 
 
-func _draw_canopy(p: Vector2i) -> void:
-	var leaves = _art.texture("canopy")
+func _draw_canopy(p: Vector2i, pine: bool = false) -> void:
+	var leaves = _art.texture("canopy_pine" if pine else "canopy")
 	if leaves != null:
 		draw_texture_rect(leaves, Rect2(Vector2(p) * TILE + Vector2(-8, -34), Vector2(48, 48)), false)
 		return

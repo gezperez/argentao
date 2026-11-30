@@ -364,7 +364,9 @@ func part_mining() -> void:
 	check("there is an ore rock within reach", nearest_tile(Tiles.ORE).x >= 0)
 	check("walked up to the rock and faced it", await work_at(Tiles.ORE, "iron_ore", 1))
 	check("holding F mined ore", int(p.inventory.get("iron_ore", 0)) >= 1, str(p.inventory))
-	check("mining trained the skill or used stamina", int(p.skills["mining"]) > 0 or p.sta < p.max_sta)
+	# Every swing of the pickaxe is practice; the point itself comes by chance.
+	check("mining trained the skill", int(p.skills["mining"]) > 0 or int(p.practice.get("mining", 0)) > 0,
+		"skill %d practice %d" % [int(p.skills["mining"]), int(p.practice.get("mining", 0))])
 	await shot("mining")
 
 

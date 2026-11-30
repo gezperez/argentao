@@ -312,6 +312,37 @@ def tree_base():
     return c.blit(trunk)
 
 
+def snow(seed):
+    rng = random.Random(300 + seed)
+    c = Canvas(64, 64)
+    base = (222, 230, 238)
+    speckle(c, base, rng, 0.05, 0.4)
+    for _ in range(10):
+        x, y, r = rng.randrange(4, 60), rng.randrange(4, 60), rng.choice((2, 3, 4))
+        c.ell(x, y + 1, r + 1, r * 0.6, tone(base, -0.08))
+        c.ell(x, y, r, r * 0.5, tone(base, 0.06))
+    return c
+
+
+def pine_base():
+    c = snow(1)
+    c.ell(32, 54, 18, 6, (0, 0, 0, 60))
+    trunk = Canvas(64, 64)
+    bark = (70, 50, 36)
+    trunk.rect(28, 30, 8, 24, bark, 0.5)
+    trunk.outline()
+    return c.blit(trunk)
+
+
+def canopy_pine():
+    c = Canvas(96, 96)
+    leaf = (34, 70, 56)
+    for i, (y, w) in enumerate(((22, 14), (38, 22), (54, 30), (70, 36))):
+        c.poly([(48, y - 14), (48 - w, y + 10), (48 + w, y + 10)], tone(leaf, -0.05 * i))
+        c.poly([(48, y - 12), (48 - w + 6, y + 4), (48 + w - 6, y + 4)], (236, 242, 248))
+    return c.outline()
+
+
 def canopy():
     c = Canvas(96, 96)
     leaf = (34, 76, 40)
@@ -652,6 +683,21 @@ LOOKS = {
                   "boots": (60, 46, 30), "eye": (220, 230, 90), "pauldrons": (60, 90, 40)},
     "rock_golem": {"skin": (138, 132, 120), "bald": True, "tunic": (120, 114, 104), "legs": (120, 114, 104),
                    "boots": (100, 96, 88), "plate": (150, 144, 132), "pauldrons": (150, 144, 132), "eye": (240, 170, 60)},
+    "snow_troll": {"skin": (138, 156, 170), "bald": True, "tunic": (110, 120, 128), "legs": (110, 120, 128),
+                   "boots": (90, 100, 108), "eye": (240, 220, 120), "pauldrons": (200, 210, 220), "weapon": "axe"},
+    "frost_giant": {"skin": (170, 200, 222), "hair": (230, 240, 250), "beard": (230, 240, 250), "tunic": (70, 100, 130),
+                    "plate": (150, 180, 200), "pauldrons": (150, 180, 200), "hat": "helm", "hat_color": (150, 180, 200),
+                    "weapon": "greatsword", "eye": (120, 200, 255)},
+    "winter_shaman": {"skin": (220, 200, 180), "hair": (240, 240, 245), "tunic": (220, 230, 240), "robe": True,
+                      "hat": "hood", "hat_color": (180, 200, 220), "weapon": "staff", "beard": (240, 240, 245)},
+    "ice_golem": {"skin": (176, 216, 240), "bald": True, "tunic": (150, 196, 226), "legs": (150, 196, 226),
+                  "boots": (130, 176, 206), "plate": (200, 230, 250), "pauldrons": (200, 230, 250), "eye": (60, 140, 255)},
+    "rime_skeleton": {"kind": "skeleton", "skin": (214, 228, 238), "tunic": (70, 90, 110), "legs": (214, 228, 238),
+                      "boots": (180, 200, 214), "weapon": "sword", "glow": (120, 200, 255)},
+    "banshee": {"skin": (226, 234, 240), "hair": (240, 244, 248), "tunic": (190, 204, 216), "robe": True, "hat": "hood",
+                "hat_color": (170, 186, 200), "eye": (255, 255, 255), "boots": (190, 204, 216), "legs": (190, 204, 216)},
+    "north_smith": {"skin": (214, 176, 140), "hair": (60, 50, 44), "tunic": (90, 96, 110), "belt": (58, 40, 28),
+                    "beard": (60, 50, 44), "weapon": "axe", "hat": "cap", "hat_color": (120, 70, 60)},
     "bone_knight": {"kind": "skeleton", "skin": BONE, "tunic": (46, 38, 62), "legs": (60, 56, 76),
                     "boots": (40, 36, 52), "plate": (84, 78, 110), "pauldrons": (84, 78, 110), "hat": "helm",
                     "hat_color": (84, 78, 110), "horns": True, "glow": (236, 60, 52), "cape": (120, 30, 40),
@@ -668,13 +714,25 @@ BIG_BEASTS = {
     "mountain_goat": {"fur": (216, 212, 200), "eye": (40, 30, 20), "tusk": True, "size": 1.0},
     "grey_wolf": {"fur": (112, 116, 128), "eye": (240, 200, 80), "size": 1.05},
     "lynx": {"fur": (184, 154, 106), "eye": (120, 200, 90), "size": 0.95},
+    "frost_wolf": {"fur": (200, 212, 224), "eye": (120, 200, 255), "size": 1.05},
+    "snow_warg": {"fur": (232, 236, 240), "eye": (255, 120, 80), "size": 1.2},
+    "rime_hound": {"fur": (150, 200, 232), "eye": (255, 255, 255), "size": 1.15},
+    "polar_bear": {"fur": (238, 238, 232), "eye": (30, 30, 30), "size": 1.4},
+    "snow_leopard": {"fur": (226, 224, 214), "eye": (120, 200, 90), "size": 1.0},
+}
+DRAKES = {
+    "ice_wyvern": {"body": (150, 200, 236), "wing": (110, 160, 210), "eye": (255, 255, 255), "size": 1.15},
+    "rime_wyrm": {"body": (110, 170, 226), "wing": (70, 120, 190), "eye": (255, 230, 120), "size": 1.5},
 }
 BLOBS = {
     "bog_slime": {"body": (90, 122, 58), "eye": (230, 240, 120), "slime": True},
     "bull_toad": {"body": (104, 122, 58), "eye": (240, 190, 50), "slime": False},
+    "frost_slime": {"body": (168, 214, 240), "eye": (60, 120, 220), "slime": True},
+    "walrus": {"body": (132, 104, 84), "eye": (30, 20, 16), "slime": False},
 }
 WISPS = {
     "marsh_wisp": {"core": (220, 255, 210), "glow": (140, 230, 150)},
+    "frost_wisp": {"core": (230, 244, 255), "glow": (140, 190, 255)},
 }
 SNAKES = {
     "adder": {"body": (96, 118, 60), "mark": (54, 64, 34), "eye": (240, 200, 60)},
@@ -688,6 +746,7 @@ SPIDERS = {
     "broodmother": {"body": (46, 34, 52), "mark": (220, 50, 70), "eye": (255, 90, 60), "size": 1.25},
     "hermit_crab": {"body": (170, 96, 58), "mark": (226, 200, 150), "eye": (30, 20, 20), "leg": 0.8, "size": 0.9},
     "carapace_beetle": {"body": (106, 90, 42), "mark": (180, 150, 70), "eye": (230, 220, 120), "leg": 0.6, "size": 1.0},
+    "rime_crawler": {"body": (140, 176, 196), "mark": (220, 240, 250), "eye": (60, 140, 255), "leg": 1.15},
     "cave_weaver": {"body": (128, 120, 106), "mark": (200, 190, 170), "eye": (240, 80, 60), "leg": 1.2},
     "shore_crab": {"body": (196, 84, 56), "mark": (236, 150, 110), "eye": (30, 20, 20), "leg": 0.75, "size": 0.7},
 }
@@ -797,6 +856,24 @@ def wisp(P, d, f):
         c.ell(32, 56 + bob, r, r, (g[0], g[1], g[2], a))
     c.ell(32, 56 + bob, 5, 5, P["core"])
     return c
+
+
+def drake(P, d, f):
+    """A winged drake: a wolf-like body with two wings that beat."""
+    if d == "l":
+        return drake(P, "r", f).mirror()
+    body = wolf({"fur": P["body"], "eye": P["eye"]}, d, f)
+    c = Canvas(64, 96)
+    beat = (-6 if f == 1 else 4 if f == 2 else 0)
+    w = P["wing"]
+    if d in ("r", "l"):
+        c.poly([(30, 62), (14, 34 + beat), (40, 46)], w)
+        c.poly([(34, 62), (50, 30 + beat), (46, 50)], tone(w, -0.15))
+    else:
+        c.poly([(28, 60), (4, 40 + beat), (22, 70)], w)
+        c.poly([(36, 60), (60, 40 + beat), (42, 70)], w)
+    c.outline()
+    return c.blit(body) if d != "u" else body.blit(c)
 
 
 def shrink(c, k):
@@ -1274,6 +1351,10 @@ def build():
     art["tile_ore"] = ore()
     art["tile_tree"] = tree_base()
     art["canopy"] = canopy()
+    for i in range(2):
+        art["tile_snow_%d" % i] = snow(i)
+    art["tile_pine"] = pine_base()
+    art["canopy_pine"] = canopy_pine()
     art["loot"] = loot()
     for name, look in LOOKS.items():
         for d in "durl":
@@ -1293,6 +1374,10 @@ def build():
         for d in "durl":
             for f in range(3):
                 art["actor_%s_%s_%d" % (name, d, f)] = shrink(wolf(look, d, f), look["size"])
+    for name, look in DRAKES.items():
+        for d in "durl":
+            for f in range(3):
+                art["actor_%s_%s_%d" % (name, d, f)] = shrink(drake(look, d, f), look["size"])
     for name, look in BLOBS.items():
         for d in "durl":
             for f in range(3):

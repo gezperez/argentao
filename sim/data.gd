@@ -270,6 +270,125 @@ const NPCS := {
 		"drops": [["blue_potion", 0.35], ["warded_circlet", 0.08]],
 		"abilities": ["dread_touch"], "control": 0.8,
 	},
+	"frost_wolf": {
+		"level": 26, "family": "beast", "name": "Frost Wolf", "hp": 286, "min_hit": 14, "max_hit": 25, "armor": 2,
+		"melee": 49, "evasion": 60, "move_delay": 7, "aggro": 6,
+		"xp": 387, "gold": [0, 10], "hostile": true, "color": "c8d4e0",
+		"drops": [["hide", 0.6], ["red_potion", 0.12]],
+		"abilities": ["fury", "frost_bite"],
+	},
+	"snow_troll": {
+		"level": 30, "family": "troll", "name": "Snow Troll", "hp": 580, "min_hit": 18, "max_hit": 32, "armor": 5,
+		"melee": 55, "evasion": 48, "move_delay": 8, "aggro": 5,
+		"xp": 689, "gold": [10, 40], "hostile": true, "color": "8a9aa8",
+		"drops": [["red_potion", 0.3], ["hide", 0.4]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW, "regen": 6,
+	},
+	"frost_slime": {
+		"level": 30, "family": "slime", "name": "Frost Slime", "hp": 837, "min_hit": 7, "max_hit": 12, "armor": 3,
+		"melee": 44, "evasion": 123, "move_delay": 10, "aggro": 4,
+		"xp": 643, "gold": [0, 10], "hostile": true, "color": "a8d8f0",
+		"drops": [["blue_potion", 0.2]],
+		"abilities": ["frost_bite"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"frost_wisp": {
+		"level": 30, "family": "wisp", "name": "Frost Wisp", "hp": 258, "min_hit": 6, "max_hit": 11, "armor": 0,
+		"melee": 27, "evasion": 75, "move_delay": 7, "aggro": 8,
+		"xp": 552, "gold": [0, 16], "hostile": true, "color": "b8e0ff", "casts": "frost_bolt",
+		"drops": [["blue_potion", 0.35]],
+		"control": 0.8, "ward": 30,
+	},
+	"walrus": {
+		"level": 32, "family": "beast", "name": "Walrus", "hp": 476, "min_hit": 14, "max_hit": 25, "armor": 6,
+		"melee": 52, "evasion": 44, "move_delay": 10, "aggro": 4,
+		"xp": 596, "gold": [0, 0], "hostile": true, "color": "8a6a54",
+		"drops": [["hide", 0.8], ["raw_fish", 0.5]],
+		"abilities": ["charge"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"snow_leopard": {
+		"level": 32, "family": "feline", "name": "Snow Leopard", "hp": 289, "min_hit": 15, "max_hit": 28, "armor": 2,
+		"melee": 63, "evasion": 102, "move_delay": 6, "aggro": 6,
+		"xp": 547, "gold": [0, 0], "hostile": true, "color": "e0e0d8",
+		"drops": [["hide", 0.7]],
+		"abilities": ["pounce", "rend"], "attack_delay": CREATURE_ATTACK_FAST,
+	},
+	"rime_skeleton": {
+		"level": 33, "family": "undead", "name": "Rime Skeleton", "hp": 349, "min_hit": 16, "max_hit": 28, "armor": 7,
+		"melee": 59, "evasion": 75, "move_delay": 9, "aggro": 6,
+		"xp": 516, "gold": [15, 50], "hostile": true, "color": "cfe0ec",
+		"drops": [["blue_potion", 0.2], ["iron_helm", 0.05]],
+		"abilities": ["frost_bite"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"snow_warg": {
+		"level": 34, "family": "beast", "name": "Snow Warg", "hp": 358, "min_hit": 16, "max_hit": 29, "armor": 3,
+		"melee": 60, "evasion": 77, "move_delay": 6, "aggro": 7,
+		"xp": 535, "gold": [0, 0], "hostile": true, "color": "e8ecf0",
+		"drops": [["hide", 0.8]],
+		"abilities": ["fury", "frost_bite"],
+	},
+	"rime_crawler": {
+		"level": 37, "family": "arachnid", "name": "Rime Crawler", "hp": 384, "min_hit": 17, "max_hit": 30, "armor": 4,
+		"melee": 65, "evasion": 83, "move_delay": 6, "aggro": 6,
+		"xp": 592, "gold": [0, 0], "hostile": true, "color": "9ab8c8",
+		"drops": [["silk", 0.6]],
+		"abilities": ["venom_2", "frost_bite"],
+	},
+	"polar_bear": {
+		"level": 40, "family": "beast", "name": "Polar Bear", "hp": 738, "min_hit": 21, "max_hit": 38, "armor": 8,
+		"melee": 68, "evasion": 63, "move_delay": 7, "aggro": 5,
+		"xp": 976, "gold": [0, 0], "hostile": true, "color": "f0f0ec",
+		"drops": [["hide", 1.0], ["red_potion", 0.2]],
+		"abilities": ["rend", "charge"],
+	},
+	"frost_giant": {
+		"level": 40, "family": "giant", "name": "Frost Giant", "hp": 738, "min_hit": 21, "max_hit": 38, "armor": 9,
+		"melee": 68, "evasion": 63, "move_delay": 9, "aggro": 7,
+		"xp": 976, "gold": [40, 110], "hostile": true, "color": "a0c0d8", "casts": "thrown_rock",
+		"drops": [["plate_armor", 0.04], ["tower_shield", 0.05], ["blue_potion", 0.3]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"ice_golem": {
+		"level": 42, "family": "golem", "name": "Ice Golem", "hp": 769, "min_hit": 22, "max_hit": 39, "armor": 14,
+		"melee": 71, "evasion": 66, "move_delay": 10, "aggro": 5,
+		"xp": 1036, "gold": [0, 30], "hostile": true, "color": "b0d8f0",
+		"drops": [["iron_ore", 1.0]],
+		"abilities": ["crush", "frost_bite"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"winter_shaman": {
+		"level": 42, "family": "humanoid", "name": "Winter Shaman", "hp": 342, "min_hit": 7, "max_hit": 13, "armor": 3,
+		"melee": 36, "evasion": 103, "move_delay": 8, "aggro": 8,
+		"xp": 829, "gold": [40, 120], "hostile": true, "color": "d8e8f8", "casts": "frost_bolt",
+		"drops": [["blue_potion", 0.4], ["mage_robe", 0.06], ["warded_circlet", 0.06]],
+		"abilities": ["frost_rain"], "control": 0.8, "ward": 20,
+	},
+	"rime_hound": {
+		"level": 44, "family": "beast", "name": "Rime Hound", "hp": 444, "min_hit": 18, "max_hit": 34, "armor": 5,
+		"melee": 74, "evasion": 98, "move_delay": 6, "aggro": 7,
+		"xp": 731, "gold": [0, 0], "hostile": true, "color": "9ad0f0",
+		"drops": [["hide", 0.8]],
+		"abilities": ["fury", "frost_bite"], "attack_delay": CREATURE_ATTACK_FAST,
+	},
+	"ice_wyvern": {
+		"level": 44, "family": "drake", "name": "Ice Wyvern", "hp": 444, "min_hit": 18, "max_hit": 34, "armor": 6,
+		"melee": 74, "evasion": 98, "move_delay": 6, "aggro": 8,
+		"xp": 731, "gold": [30, 90], "hostile": true, "color": "a0d8f8",
+		"drops": [["blue_potion", 0.4], ["red_potion", 0.4]],
+		"abilities": ["frost_rain"], "control": 0.4, "shrug": 0.65,
+	},
+	"banshee": {
+		"level": 45, "family": "spirit", "name": "Banshee", "hp": 453, "min_hit": 19, "max_hit": 34, "armor": 4,
+		"melee": 75, "evasion": 100, "move_delay": 7, "aggro": 8,
+		"xp": 751, "gold": [30, 90], "hostile": true, "color": "e0e8f0", "casts": "chill",
+		"drops": [["blue_potion", 0.4], ["warded_circlet", 0.08]],
+		"abilities": ["dread_touch", "venom_3"], "control": 0.8,
+	},
+	"rime_wyrm": {
+		"level": 50, "family": "drake", "boss": true, "name": "Rime Wyrm", "hp": 1979, "min_hit": 26, "max_hit": 47, "armor": 14,
+		"melee": 98, "evasion": 121, "move_delay": 7, "aggro": 9,
+		"xp": 4264, "gold": [300, 600], "hostile": true, "color": "80c0f0",
+		"drops": [["plate_armor", 0.6], ["tower_shield", 0.5], ["blue_potion", 1.0]],
+		"abilities": ["frost_rain", "charge", "frost_bite"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.65,
+	},
 	# Faction soldiers (docs/FACTIONS.md). "side" makes them friends of their
 	# side and enemies of the other: they attack and can be attacked only by
 	# characters of the other side, and pay faction points when killed.
@@ -327,6 +446,12 @@ const NPCS := {
 		"xp": 0, "gold": [0, 0], "hostile": false, "color": "3a5a9a",
 		"quests": ["crypt"],
 		"idle": "Thornhold stands. For now.",
+	},
+	"north_smith": {
+		"name": "Smith", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "color": "6a6a74",
+		"idle": "Cold iron rings truest.",
 	},
 	"free_speaker": {
 		"name": "Free Speaker", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
@@ -559,6 +684,8 @@ const SHOPS := {
 		"leather_cap", "leather_armor", "chain_mail"],
 	"elderwood": ["red_potion", "blue_potion", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
 		"warded_circlet", "steel_cestus", "leather_armor"],
+	"frostmarch": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
+		"long_bow", "iron_helm", "chain_mail", "plate_armor", "tower_shield", "warded_circlet"],
 	"mirefen": ["red_potion", "blue_potion", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles"],
 }
 ## What the merchant sells in Valemoor, and anywhere without a list.
@@ -627,6 +754,10 @@ const CREATURE_ATTACK_SLOW := 21
 ##     knocks it back a tile and dazes it.
 ##   "pounce": leaps at a target 2 to "range" tiles away along a row or
 ##     column, landing next to it; its next blow cannot be blocked.
+##   "rain": marks a 5x5 patch ("radius" 2) round the target for "warn"
+##     ticks, then strikes it: damage less "falloff" per tile from the centre,
+##     and "effect" (a magic attack: the Resistance skill helps).
+##   A "bolt" may carry "effect" with "effect_chance" and "effect_ticks".
 ##   "gaze": in sight within "range", a warning for "warn" ticks, then the
 ##     target turns to stone for "ticks" if it is still in sight.
 ## "cooldown" is in ticks.
@@ -645,6 +776,10 @@ const CREATURE_SPELLS := {
 	"crush": {"name": "Crush", "kind": "on_hit", "chance": 0.2, "effect": "dazed", "ticks": 20, "power": 0},
 	"dread_touch": {"name": "Dread", "kind": "on_hit", "chance": 0.2, "effect": "dread", "ticks": 40, "power": 0},
 	"wisp_bolt": {"name": "Wisp Light", "kind": "bolt", "min": 16, "max": 26, "range": 6, "cooldown": 40},
+	"frost_bite": {"name": "Frost Bite", "kind": "on_hit", "chance": 0.25, "effect": "slowed", "ticks": 60, "power": 0},
+	"frost_bolt": {"name": "Frost Bolt", "kind": "bolt", "min": 24, "max": 38, "range": 6, "cooldown": 45, "effect": "slowed", "effect_chance": 0.5, "effect_ticks": 60},
+	"thrown_rock": {"name": "Thrown Rock", "kind": "bolt", "min": 30, "max": 48, "range": 5, "cooldown": 80, "physical": true, "effect": "dazed", "effect_chance": 0.3, "effect_ticks": 20},
+	"frost_rain": {"name": "Frost Rain", "kind": "rain", "range": 6, "radius": 2, "warn": 20, "cooldown": 240, "min": 40, "max": 60, "falloff": 0.15, "effect": "slowed", "ticks": 60},
 	"stone_gaze": {"name": "Stone Gaze", "kind": "gaze", "range": 5, "cooldown": 300, "warn": 20, "effect": "stone", "ticks": 40},
 }
 ## Fighting unarmed (no weapon, or knuckles) for a class with no "unarmed" mod.
