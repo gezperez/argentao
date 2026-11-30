@@ -90,6 +90,17 @@ steadied.
 
 ## 3. Our creature model
 
+### 3.0 Movement (owner's report, 2026-11-30)
+
+- **Creatures walk a little slower than characters**, as in IAO:
+  characters take 3-4 ticks a tile, creatures at least 6
+  (`World.CREATURE_MIN_MOVE_DELAY`, applied when a creature is made).
+- **A creature at a diagonal to its target waits one of its steps before
+  stepping round to face it** (`Entity.flank_until`). Without this a
+  creature mirrored every sidestep and a person could never get past one
+  (`test_slip_past_creature` plays it with human timing, a decision every
+  0.4 s, and fails without the wait). Face to face, fights are unchanged.
+
 ### 3.1 New fields on a creature template
 
 | Field | Meaning | Default |

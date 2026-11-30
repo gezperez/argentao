@@ -19,6 +19,15 @@ const GATHER_DELAY := 30
 ## Ticks between two consumables, so potions cannot be drunk all at once.
 const ITEM_DELAY := 12
 const ATTACK_STAMINA := 5
+## IAO-style dungeon level requirement (WORLD.md 4.5): a dungeon floor can
+## be entered from this many levels below its lowest creature level. Below
+## that, the way down refuses with a message. Open edges never refuse.
+const ENTRY_GAP := 5
+## Ticks between two "you need level N" messages while pushing at a door.
+const REFUSE_MESSAGE_TICKS := TICKS_PER_SECOND * 2
+## Creatures walk at least this slowly (ticks per tile). Characters take 3
+## or 4, so a creature is always a little slower than you, as in IAO.
+const CREATURE_MIN_MOVE_DELAY := 6
 const GATHER_STAMINA := 3
 ## What can be worked on, by the tile the entity faces.
 const GATHER := {
@@ -36,6 +45,7 @@ var start_zone := ""
 ## The maps the character has set foot on (map name -> true). The world map
 ## shows these in full.
 var visited := {}
+var _refused_tick := -1000
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var entities := {}
@@ -104,6 +114,27 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 	var first: bool = not visited.has(map.name)
 	visited[map.name] = true
 	_emit("travel", {"text": "You enter %s." % place_name(map), "zone": map.name, "first": first})
+	return true
+
+
+## The level a dungeon floor asks for: its lowest creature level less
+## ENTRY_GAP, never below 1.
+static func entry_level(m) -> int:
+	return maxi(1, m.levels.x - ENTRY_GAP)
+
+
+## Refuses a way down into a dungeon floor the character is too low for,
+## with a message (not every tick). Returns true when it refused.
+func _refuse_entry(exit: Dictionary) -> bool:
+	if not exit.get("kind", "gate") in ["entrance", "down"] or not zones.has(exit["to"]):
+		return false
+	var there = zones[exit["to"]]["map"]
+	var need: int = entry_level(there)
+	if player.level >= need:
+		return false
+	if tick - _refused_tick >= REFUSE_MESSAGE_TICKS:
+		_refused_tick = tick
+		_emit("refused", {"zone": exit["to"], "text": "You must be level %d to enter %s." % [need, place_name(there)]})
 	return true
 
 
@@ -183,7 +214,7 @@ func spawn_npc(template: String, at: Vector2i):
 	e.max_hit = t["max_hit"]
 	e.armor = t["armor"]
 	e.skills = {"melee": t["melee"], "evasion": t["evasion"], "magic": 0}
-	e.move_delay = t["move_delay"]
+	e.move_delay = maxi(int(t["move_delay"]), CREATURE_MIN_MOVE_DELAY) if int(t["move_delay"]) > 0 else 0
 	e.aggro_range = t["aggro"]
 	e.xp_reward = t["xp"]
 	e.gold_min = t["gold"][0]
@@ -364,6 +395,8 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.heading = dir
 	var target: Vector2i = e.pos + dir
 	if not is_walkable(target):
+		return false
+	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
 	if e.kind == "npc" and e.hostile and map.is_safe(target):
 		return false
@@ -1079,6 +1112,7 @@ func _ai(e) -> void:
 	if engaged:
 		var d: Vector2i = p.pos - e.pos
 		if absi(d.x) + absi(d.y) == 1:
+			e.flank_until = -1
 			e.heading = d
 			try_attack(e)
 			return
@@ -1091,6 +1125,15 @@ func _ai(e) -> void:
 				return
 		if e.move_cd > 0:
 			return
+		# Next to the target but at a diagonal: take a moment before stepping
+		# round to face it. Without this a creature mirrors every sidestep
+		# and the character can never get past it.
+		if absi(d.x) == 1 and absi(d.y) == 1:
+			if e.flank_until < 0:
+				e.flank_until = tick + e.move_delay
+			if tick < e.flank_until:
+				return
+		e.flank_until = -1
 		var dir_to: Vector2i = path_step(e, p.pos, e.aggro_range + 4)
 		if dir_to != Vector2i.ZERO and try_move(e, dir_to):
 			return

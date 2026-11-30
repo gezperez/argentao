@@ -70,7 +70,7 @@ const NPCS := {
 	},
 	"spider": {
 		"level": 6, "family": "arachnid", "name": "Spider", "hp": 60, "min_hit": 6, "max_hit": 10, "armor": 0,
-		"melee": 17, "evasion": 18, "move_delay": 5, "aggro": 6,
+		"melee": 17, "evasion": 18, "move_delay": 6, "aggro": 6,
 		"xp": 48, "gold": [0, 0], "hostile": true, "color": "3a3340",
 		"drops": [["silk", 0.5]],
 	},

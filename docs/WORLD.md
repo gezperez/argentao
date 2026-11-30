@@ -415,12 +415,20 @@ Standing next to a gate or a dungeon entrance, the HUD line shows where it
 leads and its band: "East: Greywood, levels 3-6". This is what lets a
 player decide before crossing.
 
-### 4.5 Danger warning
+### 4.5 Dungeon level requirement (IAO-style)
 
-Stepping through a gate into an area whose minimum level is 5 or more above
-the character's level asks once: "Ashen Road is for levels 12-16. You are
-level 4. Go on? (Enter / Esc)". The player can always go; the warning only
-appears the first time.
+Owner's direction (2026-11-30), replacing a confirm box that froze the
+character while creatures kept hitting: as in IAO, a dungeon floor the
+character is too low for simply refuses.
+- Each floor asks for its lowest creature level less 5
+  (`World.entry_level`, `ENTRY_GAP`), never below 1. The Sunken Crypt
+  (9-20) asks for level 4.
+- Stepping on its entrance or stairs down below that level does nothing but
+  print "You must be level 4 to enter the Sunken Crypt, floor 1." (at most
+  every two seconds while pushing). The character stays free to move.
+- The signpost next to the door adds "(needs level 4)".
+- Open edges between areas never refuse; the place line's colour and the
+  signposts show the danger.
 
 ---
 
@@ -438,9 +446,14 @@ place line, entering banner, signposts. The Sunken Crypt is attached to
 Thornhold with one floor until Phase D.
 
 
-**Phase B: the map screen and open edges.**
-- World, Area and Dungeon tabs (4.2), one World view per landmass; danger
-  warning (4.5).
+**Phase B: the map screen and open edges.** *Built 2026-11-30.* Open edges
+(`MapGen.edge_pattern`, shared by both areas; about 78 of 96 tiles open per
+side, closed at corners and in a few tree stretches; crossings that cannot
+be walked to on both sides are closed by `build_maps.gd`); the map screen's
+World, Area and Dungeon tabs (Tab and Shift+Tab, arrows, Enter, N or Esc;
+the character does not walk while it is open); the IAO-style dungeon level requirement (4.5). Planned as:
+- World, Area and Dungeon tabs (4.2), one World view per landmass; dungeon
+  level requirement (4.5).
 - Edge crossings IAO-style: most of each shared edge is open (water, cliffs
   and trees break it up); stepping off the edge lands on the matching tile
   of the neighbour. Roads stay, as guides between towns.

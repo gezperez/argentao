@@ -1,10 +1,11 @@
 extends RefCounted
 ## Area generator: one outdoor map of the world from its spec in
 ## sim/world_spec.gd. Biome ground and features, a walled town in the centre
-## when the area has one, gates in the middle of each side that touches a
-## neighbouring area, roads from each gate to the centre (which also make
-## every gate reachable), a dungeon entrance when the area has a dungeon, and
-## the area's creatures. tools/build_maps.gd links gates and entrances.
+## when the area has one, open edges on each side that touches a neighbouring
+## area (IAO-style: most of the edge can be crossed, broken here and there by
+## trees), a road from the middle of each such side to the centre, a dungeon
+## entrance when the area has a dungeon, and the area's creatures.
+## tools/build_maps.gd links the edges and entrances.
 
 const GameMap = preload("res://sim/game_map.gd")
 const Tiles = preload("res://sim/tiles.gd")
@@ -13,6 +14,12 @@ const WorldSpec = preload("res://sim/world_spec.gd")
 const TOWN_W := 22
 const TOWN_H := 14
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+## Tiles at each end of a shared edge that stay closed, so corners never
+## lead anywhere.
+const EDGE_CORNER := 3
+## Closed stretches along an open edge: how many, and how long.
+const EDGE_BREAKS := Vector2i(2, 4)
+const EDGE_BREAK_LEN := Vector2i(3, 9)
 ## Ground features by biome: [tree density, dirt patches, water patches].
 const BIOMES := {
 	"meadow": [0.07, 14, 7],
@@ -23,8 +30,8 @@ const BIOMES := {
 
 ## `spec` is an entry of WorldSpec.AREAS; `area_id` its id. With no spec, the
 ## start area is built (handy for tests). Returns the map; for an area with a
-## dungeon, `entrance` holds the entrance tile, and `gate_tiles` maps each
-## side to its two edge tiles.
+## dungeon, `entrance` holds the entrance tile, and `edge_open` maps each side
+## with a neighbour to its open edge tiles.
 static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "", w: int = 96, h: int = 96):
 	if spec.is_empty():
 		area_id = WorldSpec.START
@@ -71,12 +78,16 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 				m.set_tile(Vector2i(x, y), Tiles.DIRT)
 	m.spawn = town.position + town.size / 2 if m.town != "" else centre
 
-	# Gates and roads: a road two tiles wide from the middle of each side
-	# that touches a neighbour, in to the town wall or the clearing.
-	var gate_tiles := {}
-	for side in WorldSpec.neighbours(area_id):
-		gate_tiles[side] = _road(m, side, town if m.town != "" else Rect2i(centre - Vector2i(3, 3), Vector2i(6, 6)))
-	m.set_meta("gate_tiles", gate_tiles)
+	# Open edges and roads. Each side that touches a neighbour is opened
+	# along most of its length, in a pattern both areas share (so a crossing
+	# lines up with an open tile on the other side), and a road two tiles
+	# wide runs from its middle in to the town wall or the clearing.
+	var edge_open := {}
+	var neighbours: Dictionary = WorldSpec.neighbours(area_id)
+	for side in neighbours:
+		_road(m, side, town if m.town != "" else Rect2i(centre - Vector2i(3, 3), Vector2i(6, 6)))
+		edge_open[side] = _open_edge(m, side, edge_pattern(area_id, neighbours[side], w if side in ["north", "south"] else h))
+	m.set_meta("edge_open", edge_open)
 
 	var reach: Dictionary = reachable(m, m.spawn)
 	var roads := {}
@@ -101,8 +112,9 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 
 	var open: Array[Vector2i] = []
 	var apron: Rect2i = town.grow(2) if m.town != "" else Rect2i(centre - Vector2i(4, 4), Vector2i(8, 8))
-	for y in range(1, h - 1):
-		for x in range(1, w - 1):
+	# Creatures keep off the two outer rings, where travellers arrive.
+	for y in range(2, h - 2):
+		for x in range(2, w - 2):
 			var p := Vector2i(x, y)
 			if reach.has(p) and not apron.has_point(p) and m.get_tile(p) != Tiles.STAIRS:
 				open.append(p)
@@ -118,13 +130,62 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 	return m
 
 
-## Lays a road from the middle of `side` in to `goal`, opening the edge.
-## Returns the two edge tiles of the road (the gate).
-static func _road(m, side: String, goal: Rect2i) -> Array:
+## Which tiles along the edge two areas share are open, the same for both
+## (true = open). Seeded by the pair of area ids, so either area computes it.
+static func edge_pattern(a: String, b: String, length: int) -> Array:
+	var pair: Array = [a, b]
+	pair.sort()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s|%s" % pair)
+	var open: Array = []
+	open.resize(length)
+	for i in range(length):
+		open[i] = i >= EDGE_CORNER and i < length - EDGE_CORNER
+	for k in range(rng.randi_range(EDGE_BREAKS.x, EDGE_BREAKS.y)):
+		var run: int = rng.randi_range(EDGE_BREAK_LEN.x, EDGE_BREAK_LEN.y)
+		var at: int = rng.randi_range(EDGE_CORNER, length - EDGE_CORNER - run)
+		for i in range(at, at + run):
+			# The road in the middle always stays open.
+			if absi(i - length / 2) > 2:
+				open[i] = false
+	return open
+
+
+## Opens one side by `pattern`: open tiles and the tile just inside them are
+## cleared to ground; closed ones are trees. Returns the open edge tiles.
+static func _open_edge(m, side: String, pattern: Array) -> Array:
+	var tiles: Array = []
+	for i in range(pattern.size()):
+		var edge: Vector2i
+		var inside: Vector2i
+		match side:
+			"north":
+				edge = Vector2i(i, 0)
+				inside = Vector2i(i, 1)
+			"south":
+				edge = Vector2i(i, m.height - 1)
+				inside = Vector2i(i, m.height - 2)
+			"west":
+				edge = Vector2i(0, i)
+				inside = Vector2i(1, i)
+			_:
+				edge = Vector2i(m.width - 1, i)
+				inside = Vector2i(m.width - 2, i)
+		if not pattern[i]:
+			m.set_tile(edge, Tiles.TREE)
+			continue
+		for t in [edge, inside]:
+			if m.is_blocked(t):
+				m.set_tile(t, Tiles.GRASS)
+		tiles.append(edge)
+	return tiles
+
+
+## Lays a road two tiles wide from the middle of `side` in to `goal`.
+static func _road(m, side: String, goal: Rect2i) -> void:
 	var w: int = m.width
 	var h: int = m.height
 	var tiles: Array = []
-	var gate: Array = []
 	var cx: int = w / 2
 	var cy: int = h / 2
 	match side:
@@ -132,25 +193,20 @@ static func _road(m, side: String, goal: Rect2i) -> Array:
 			for y in range(0, goal.position.y):
 				for x in [cx - 1, cx]:
 					tiles.append(Vector2i(x, y))
-			gate = [Vector2i(cx - 1, 0), Vector2i(cx, 0)]
 		"south":
 			for y in range(goal.end.y, h):
 				for x in [cx - 1, cx]:
 					tiles.append(Vector2i(x, y))
-			gate = [Vector2i(cx - 1, h - 1), Vector2i(cx, h - 1)]
 		"west":
 			for x in range(0, goal.position.x):
 				for y in [cy - 1, cy]:
 					tiles.append(Vector2i(x, y))
-			gate = [Vector2i(0, cy - 1), Vector2i(0, cy)]
 		"east":
 			for x in range(goal.end.x, w):
 				for y in [cy - 1, cy]:
 					tiles.append(Vector2i(x, y))
-			gate = [Vector2i(w - 1, cy - 1), Vector2i(w - 1, cy)]
 	for t in tiles:
 		m.set_tile(t, Tiles.ROAD)
-	return gate
 
 
 ## Flood fill over walkable tiles. Returns a set as {Vector2i: true}.

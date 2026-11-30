@@ -94,6 +94,15 @@ var _filter_buttons := {}
 var _filters := {"combat": true, "talk": true, "system": true}
 var _log_kinds: Array[String] = []
 var _map_open := false
+## The map screen's tab ("world", "area", "dungeon"), the World tab's cursor
+## (a grid cell), the area the Area tab shows, and the dungeon and floor the
+## Dungeon tab shows.
+var _map_tab := "area"
+var _map_cursor := Vector2i.ZERO
+var _map_area := ""
+var _map_dungeon := ""
+var _map_floor := 0
+const MAP_TABS: Array[String] = ["world", "area", "dungeon"]
 var world_index := {}
 ## The "you enter" banner over the view: {"title", "sub", "colour", "ttl"}.
 var _banner := {}
@@ -219,6 +228,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_log_colours.clear()
 	_log_kinds.clear()
 	_map_open = false
+	_map_tab = "area"
 	_chosen_spell = ""
 	_tab = "inventory"
 	_acc = 0.0
@@ -754,6 +764,8 @@ func signposts() -> Array[String]:
 				line = "Up: %s" % _place(there)
 			_:
 				line = "Down: %s, levels %d-%d" % [_place(there), there.levels.x, there.levels.y]
+				if p.level < World.entry_level(there):
+					line += " (needs level %d)" % World.entry_level(there)
 		if not lines.has(line):
 			lines.append(line)
 	return lines
@@ -817,7 +829,7 @@ func _process(delta: float) -> void:
 
 func _held_input() -> void:
 	var p = world.player
-	if _menu:
+	if _menu or _map_open:
 		return
 	var dir := Vector2i.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -840,6 +852,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if world == null:
 		return
 	var p = world.player
+	if event is InputEventKey and event.pressed and _map_open:
+		_map_key(event.physical_keycode, event.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and _menu:
 		_menu_key(event.physical_keycode)
 		get_viewport().set_input_as_handled()
@@ -863,7 +879,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
 				_use_hot(HOT_KEYS.find(event.physical_keycode))
-			KEY_N: _map_open = not _map_open
+			KEY_N: open_map("area")
 			KEY_H: world.try_cast(p, "mend", p.pos)
 			KEY_I: _show_tab("inventory")
 			KEY_O: _show_tab("spells")
@@ -1093,6 +1109,8 @@ func _drain_events() -> void:
 				if there.town != "":
 					sub_line = "the town of %s is safe" % there.town
 				_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
+			"refused":
+				_say(ev["text"], BAND_ABOVE)
 			"info":
 				_say(ev["text"])
 	world.events.clear()
@@ -1538,7 +1556,11 @@ func _paint_bar(ci: Control, at: Vector2, size: Vector2, value: int, full: int, 
 ## A picture of the map, one pixel per tile, showing only what the character
 ## has seen. It is redrawn whenever more of the map becomes known.
 func _minimap_texture():
-	var m = world.map
+	return _map_texture(world.map)
+
+
+## The same picture for any map (the map screen shows other areas and floors).
+func _map_texture(m):
 	var seen: PackedByteArray = world.explored.get(m.name, PackedByteArray())
 	var known: int = seen.count(1)
 	if _mini.has(m.name) and _mini_seen.get(m.name, -1) == known:
@@ -1559,40 +1581,323 @@ func _minimap_texture():
 	return _mini[m.name]
 
 
-## The map screen: the whole of the current map as far as it is known, with
-## the character, the ways out and the people worth finding marked on it.
+## The map screen (key N): three tabs over the game view.
+##   World: the grid of areas; visited ones in full, their unvisited
+##     neighbours as "?", a cursor to look at any of them.
+##   Area: one area (the current one, or the one picked on the World tab):
+##     explored tiles, you, edges with where they lead, people, entrances.
+##   Dungeon: the floors of a known dungeon, with the chosen floor drawn.
+## Tab and Shift+Tab switch tabs; arrows move the cursor or pick the floor;
+## Enter on the World tab opens that area; N or Esc closes.
+func open_map(tab: String) -> void:
+	if _map_open and _map_tab == tab:
+		_map_open = false
+		return
+	_map_open = true
+	_map_tab = tab
+	_map_area = world.map.name if world.map.kind == "area" else _area_of(world.map)
+	_map_cursor = _area_grid(_map_area)
+	if world.map.kind == "floor":
+		_map_dungeon = world.map.dungeon
+		_map_floor = world.map.floor - 1
+	elif _map_dungeon == "" or not known_dungeons().has(_map_dungeon):
+		var known: Array = known_dungeons()
+		_map_dungeon = known[0] if known.size() > 0 else ""
+		_map_floor = 0
+
+
+func _map_key(code: int, shift: bool) -> void:
+	match code:
+		KEY_N, KEY_ESCAPE:
+			_map_open = false
+		KEY_TAB:
+			var i: int = MAP_TABS.find(_map_tab)
+			_map_tab = MAP_TABS[(i + (MAP_TABS.size() - 1 if shift else 1)) % MAP_TABS.size()]
+		KEY_UP, KEY_W, KEY_DOWN, KEY_S, KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
+			var d := Vector2i.ZERO
+			match code:
+				KEY_UP, KEY_W: d = Vector2i(0, -1)
+				KEY_DOWN, KEY_S: d = Vector2i(0, 1)
+				KEY_LEFT, KEY_A: d = Vector2i(-1, 0)
+				_: d = Vector2i(1, 0)
+			if _map_tab == "world":
+				var grid: Array = world_index.get("grid", [1, 1])
+				_map_cursor = Vector2i(clampi(_map_cursor.x + d.x, 0, int(grid[0]) - 1), clampi(_map_cursor.y + d.y, 0, int(grid[1]) - 1))
+			elif _map_tab == "dungeon":
+				var known: Array = known_dungeons()
+				if d.x != 0 and known.size() > 0:
+					_map_dungeon = known[(known.find(_map_dungeon) + d.x + known.size()) % known.size()]
+					_map_floor = 0
+				elif d.y != 0:
+					_map_floor = clampi(_map_floor + d.y, 0, maxi(0, dungeon_floors(_map_dungeon).size() - 1))
+		KEY_ENTER, KEY_KP_ENTER:
+			if _map_tab == "world":
+				var id: String = area_at(_map_cursor)
+				if id != "" and world.visited.has(id):
+					_map_area = id
+					_map_tab = "area"
+
+
+## Areas listed in maps/world.json, by id.
+func index_area(id: String) -> Dictionary:
+	for a in world_index.get("areas", []):
+		if a["id"] == id:
+			return a
+	return {}
+
+
+func area_at(cell: Vector2i) -> String:
+	for a in world_index.get("areas", []):
+		if int(a["grid"][0]) == cell.x and int(a["grid"][1]) == cell.y:
+			return str(a["id"])
+	return ""
+
+
+func _area_grid(id: String) -> Vector2i:
+	var a: Dictionary = index_area(id)
+	return Vector2i(int(a["grid"][0]), int(a["grid"][1])) if not a.is_empty() else Vector2i.ZERO
+
+
+## The area a dungeon floor is entered from.
+func _area_of(m) -> String:
+	for d in world_index.get("dungeons", []):
+		if d["id"] == m.dungeon:
+			return str(d["entrance"])
+	return world.start_zone
+
+
+func dungeon_floors(id: String) -> Array:
+	for d in world_index.get("dungeons", []):
+		if d["id"] == id:
+			return d["floors"]
+	return []
+
+
+## Dungeons the character knows of: a floor visited, or the entrance seen.
+func known_dungeons() -> Array:
+	var known: Array = []
+	for d in world_index.get("dungeons", []):
+		var found := false
+		for f in d["floors"]:
+			if world.visited.has(f):
+				found = true
+		var area = world.zones[d["entrance"]]["map"] if world.zones.has(d["entrance"]) else null
+		if area != null and not found:
+			for at in area.exits:
+				if area.exits[at]["kind"] == "entrance" and seen_on(area, at):
+					found = true
+		if found:
+			known.append(str(d["id"]))
+	return known
+
+
+## Whether the character has seen tile `at` of map `m` (any map, not only the current one).
+func seen_on(m, at: Vector2i) -> bool:
+	var flags: PackedByteArray = world.explored.get(m.name, PackedByteArray())
+	return flags.size() == m.width * m.height and m.in_bounds(at) and flags[at.y * m.width + at.x] == 1
+
+
+func seen_share(m) -> float:
+	var flags: PackedByteArray = world.explored.get(m.name, PackedByteArray())
+	return float(flags.count(1)) / float(maxi(1, m.width * m.height))
+
+
+## Which areas the World tab shows: visited ones, and "?" for the unvisited
+## neighbours of visited ones. Returns id -> "visited" or "unknown".
+func world_cells() -> Dictionary:
+	var cells := {}
+	for a in world_index.get("areas", []):
+		if world.visited.has(a["id"]):
+			cells[str(a["id"])] = "visited"
+	for id in cells.keys():
+		var g: Vector2i = _area_grid(id)
+		for d in World.DIRS:
+			var other: String = area_at(g + d)
+			if other != "" and not cells.has(other):
+				cells[other] = "unknown"
+	return cells
+
+
 func _paint_map(ci: Control) -> void:
-	var p = world.player
-	var m = world.map
 	var window := Rect2(VIEW.position + Vector2(70, 26), VIEW.size - Vector2(140, 110))
 	ci.draw_rect(window, INK)
 	ci.draw_rect(window, BRASS_DIM, false, 2.0)
-	ci.draw_string(_serif, window.position + Vector2(0, 28), str(m.title).capitalize(), HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 22, BRASS)
-	var inner := Rect2(window.position + Vector2(16, 42), window.size - Vector2(32, 84))
-	var scale: float = floorf(minf(inner.size.x / m.width, inner.size.y / m.height))
-	var drawn := Rect2(inner.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
+	# Tab strip.
+	var tab_w: float = 130.0
+	var x0: float = window.position.x + (window.size.x - tab_w * MAP_TABS.size()) * 0.5
+	for i in range(MAP_TABS.size()):
+		var t: String = MAP_TABS[i]
+		var r := Rect2(Vector2(x0 + i * tab_w, window.position.y + 8.0), Vector2(tab_w - 8.0, 24.0))
+		var on: bool = t == _map_tab
+		ci.draw_rect(r, BRASS_DIM.darkened(0.3) if on else Color(0.05, 0.045, 0.04))
+		ci.draw_rect(r, BRASS if on else BRASS_DIM, false, 1.0)
+		ci.draw_string(_serif, r.position + Vector2(0, 17), t.capitalize(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, BRASS if on else PARCHMENT)
+	var inner := Rect2(window.position + Vector2(16, 44), window.size - Vector2(32, 92))
+	var legend := ""
+	match _map_tab:
+		"world":
+			legend = _paint_world_tab(ci, inner)
+		"dungeon":
+			legend = _paint_dungeon_tab(ci, inner)
+		_:
+			var m = world.zones[_map_area]["map"] if world.zones.has(_map_area) else world.map
+			legend = _paint_area_tab(ci, inner, m)
+	ci.draw_string(_font, Vector2(window.position.x, window.end.y - 30.0), legend, HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 12, PARCHMENT)
+	ci.draw_string(_font, Vector2(window.position.x, window.end.y - 12.0), "Tab: next tab   Arrows: move   Enter: open   N or Esc: close",
+		HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 11, BRASS_DIM.lightened(0.3))
+
+
+func _paint_world_tab(ci: Control, inner: Rect2) -> String:
+	var grid: Array = world_index.get("grid", [1, 1])
+	var cols: int = int(grid[0])
+	var rows: int = int(grid[1])
+	var cell := Vector2(floorf(inner.size.x / cols), floorf(minf(inner.size.y / rows, inner.size.x / cols * 0.62)))
+	var origin: Vector2 = inner.get_center() - Vector2(cols, rows) * cell * 0.5
+	var cells: Dictionary = world_cells()
+	var here: String = world.map.name if world.map.kind == "area" else _area_of(world.map)
+	var home: String = world.player.home_zone if world.player.home_zone != "" else world.start_zone
+	var boxes := {}
+	for id in cells:
+		var g: Vector2i = _area_grid(id)
+		boxes[id] = Rect2(origin + Vector2(g) * cell + Vector2(10, 10), cell - Vector2(20, 20))
+	# Roads between neighbouring cells first, under the boxes.
+	for id in cells:
+		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var other: String = area_at(_area_grid(id) + d)
+			if boxes.has(other):
+				ci.draw_line(boxes[id].get_center(), boxes[other].get_center(), BRASS_DIM, 3.0)
+	for id in cells:
+		var a: Dictionary = index_area(id)
+		var r: Rect2 = boxes[id]
+		var known: bool = cells[id] == "visited"
+		ci.draw_rect(r, Color(0.09, 0.08, 0.06) if known else Color(0.04, 0.036, 0.03))
+		ci.draw_rect(r, BRASS_DIM, false, 1.5)
+		if not known:
+			ci.draw_string(_serif, r.position + Vector2(0, r.size.y * 0.5 + 8), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, BRASS_DIM)
+			continue
+		var lv := Vector2i(int(a["levels"][0]), int(a["levels"][1]))
+		var title: String = str(a["title"]) + (" *" if str(a["town"]) != "" else "")
+		ci.draw_string(_serif, r.position + Vector2(0, 22), title, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, BRASS)
+		ci.draw_string(_font, r.position + Vector2(0, 40), "levels %d-%d" % [lv.x, lv.y], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, band_colour(lv))
+		var marks: Array[String] = []
+		if str(a["dungeon"]) != "" and known_dungeons().has(str(a["dungeon"])):
+			marks.append("v dungeon")
+		if id == home:
+			marks.append("home")
+		if marks.size() > 0:
+			ci.draw_string(_font, r.position + Vector2(0, 57), "  ".join(marks), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, PARCHMENT)
+		if id == here:
+			ci.draw_string(_font, r.position + Vector2(0, r.size.y - 8), "@ you are here", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color.WHITE)
+	# Cursor.
+	var cur := Rect2(origin + Vector2(_map_cursor) * cell + Vector2(4, 4), cell - Vector2(8, 8))
+	ci.draw_rect(cur, Color.WHITE, false, 2.0)
+	var picked: String = area_at(_map_cursor)
+	if picked == "" or not cells.has(picked):
+		return "Cursor: unexplored land.    @ you   * town   v dungeon   ? not yet visited"
+	if cells[picked] == "unknown":
+		return "Cursor: a place you have not been to yet. A way leads there from next door."
+	var info: Dictionary = index_area(picked)
+	var m = world.zones[picked]["map"]
+	var parts: Array[String] = ["%s, levels %d-%d" % [info["title"], int(info["levels"][0]), int(info["levels"][1])], "%d%% explored" % int(round(seen_share(m) * 100.0))]
+	if str(info["town"]) != "":
+		parts.append("town of %s" % info["town"])
+	if str(info["dungeon"]) != "" and known_dungeons().has(str(info["dungeon"])):
+		parts.append(_dungeon_title(str(info["dungeon"])))
+	return "Cursor: " + "  ·  ".join(parts) + "    (Enter: open)"
+
+
+func _dungeon_title(id: String) -> String:
+	for d in world_index.get("dungeons", []):
+		if d["id"] == id:
+			var t: String = str(d["title"])
+			return t.substr(0, 1).to_upper() + t.substr(1)
+	return id
+
+
+## One map drawn to fit `inner`: explored tiles, the edges with where they
+## lead, entrances and stairs, people, and you when you are on it.
+func _paint_area_tab(ci: Control, inner: Rect2, m) -> String:
+	var title: String = _place(m)
+	ci.draw_string(_serif, Vector2(inner.position.x, inner.position.y + 14), "%s   levels %d-%d" % [title, m.levels.x, m.levels.y],
+		HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 17, BRASS)
+	var area := Rect2(inner.position + Vector2(0, 24), inner.size - Vector2(0, 24))
+	var scale: float = floorf(minf(area.size.x / m.width, area.size.y / m.height))
+	var drawn := Rect2(area.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
 	ci.draw_rect(drawn, Color(0.02, 0.018, 0.016))
-	ci.draw_texture_rect(_minimap_texture(), drawn, false)
+	ci.draw_texture_rect(_map_texture(m), drawn, false)
 	ci.draw_rect(drawn, BRASS_DIM, false, 1.0)
+	var sides := {}
 	for at in m.exits:
-		if world.is_explored(at):
-			var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
+		var e: Dictionary = m.exits[at]
+		var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
+		if e.get("kind", "gate") == "gate":
+			ci.draw_rect(Rect2(drawn.position + Vector2(at) * scale, Vector2(scale, scale)), BRASS)
+			sides[edge_side(m, at)] = e["to"]
+		elif seen_on(m, at):
 			ci.draw_rect(Rect2(spot - Vector2(5, 5), Vector2(10, 10)), BRASS)
-			var leads: String = "to " + str(world.zones[m.exits[at]["to"]]["map"].title) if world.zones.has(m.exits[at]["to"]) else "a way out"
+			var to = world.zones[e["to"]]["map"] if world.zones.has(e["to"]) else null
+			var leads: String = ("down to " if e["kind"] != "up" else "up to ") + (_place(to) if to != null else "?")
 			ci.draw_string_outline(_font, spot + Vector2(9, 5), leads, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
 			ci.draw_string(_font, spot + Vector2(9, 5), leads, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BRASS)
-	for id in world.entities:
-		var e = world.entities[id]
-		if e.kind == "npc" and not e.hostile and e.alive and world.is_explored(e.pos):
-			var spot: Vector2 = drawn.position + (Vector2(e.pos) + Vector2(0.5, 0.5)) * scale
-			ci.draw_rect(Rect2(spot - Vector2(3, 3), Vector2(6, 6)), Color("7fc4ff"))
-			ci.draw_string_outline(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color.BLACK)
-			ci.draw_string(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("bfe6ff"))
-	var here: Vector2 = drawn.position + (Vector2(p.pos) + Vector2(0.5, 0.5)) * scale
-	ci.draw_circle(here, 5.0, Color.BLACK)
-	ci.draw_circle(here, 3.5, Color.WHITE)
-	var legend: String = "You are the white dot.   Brass squares are ways out.   Blue marks are people.   %d%% of this map seen.   N closes." % int(round(world.explored_share() * 100.0))
-	ci.draw_string(_font, Vector2(window.position.x, window.end.y - 14.0), legend, HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 12, PARCHMENT)
+	# One label per open edge, in the middle of that side.
+	for side in sides:
+		var there = world.zones[sides[side]]["map"] if world.zones.has(sides[side]) else null
+		if there == null:
+			continue
+		var text: String = "%s %d-%d" % [_place(there), there.levels.x, there.levels.y]
+		var pos: Vector2
+		var align := HORIZONTAL_ALIGNMENT_CENTER
+		match side:
+			"north": pos = Vector2(drawn.position.x, drawn.position.y + 16)
+			"south": pos = Vector2(drawn.position.x, drawn.end.y - 8)
+			"west":
+				pos = Vector2(drawn.position.x + 6, drawn.get_center().y - 10)
+				align = HORIZONTAL_ALIGNMENT_LEFT
+			_:
+				pos = Vector2(drawn.position.x, drawn.get_center().y - 10)
+				align = HORIZONTAL_ALIGNMENT_RIGHT
+		ci.draw_string_outline(_font, pos, text, align, drawn.size.x - 6, 13, 4, Color.BLACK)
+		ci.draw_string(_font, pos, text, align, drawn.size.x - 6, 13, band_colour(there.levels))
+	if m == world.map:
+		for id in world.entities:
+			var e = world.entities[id]
+			if e.kind == "npc" and not e.hostile and e.alive and world.is_explored(e.pos):
+				var spot: Vector2 = drawn.position + (Vector2(e.pos) + Vector2(0.5, 0.5)) * scale
+				ci.draw_rect(Rect2(spot - Vector2(3, 3), Vector2(6, 6)), Color("7fc4ff"))
+				ci.draw_string_outline(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color.BLACK)
+				ci.draw_string(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("bfe6ff"))
+		var here: Vector2 = drawn.position + (Vector2(world.player.pos) + Vector2(0.5, 0.5)) * scale
+		ci.draw_circle(here, 5.0, Color.BLACK)
+		ci.draw_circle(here, 3.5, Color.WHITE)
+	return "%d%% of this map seen.   White dot: you.   Brass edges: ways to the next area.   Blue: people." % int(round(seen_share(m) * 100.0))
+
+
+func _paint_dungeon_tab(ci: Control, inner: Rect2) -> String:
+	var known: Array = known_dungeons()
+	if _map_dungeon == "" or not known.has(_map_dungeon):
+		ci.draw_string(_serif, inner.get_center(), "You have not found a dungeon yet.", HORIZONTAL_ALIGNMENT_CENTER, -1, 16, PARCHMENT)
+		return "Dungeons appear here once you have seen their entrance."
+	var floors: Array = dungeon_floors(_map_dungeon)
+	ci.draw_string(_serif, Vector2(inner.position.x, inner.position.y + 14), "%s   (%d of %d known; Left/Right: other dungeons)" % [_dungeon_title(_map_dungeon), known.find(_map_dungeon) + 1, known.size()],
+		HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 17, BRASS)
+	var list_x: float = inner.position.x
+	for i in range(floors.size()):
+		var f = world.zones[floors[i]]["map"]
+		var reached: bool = world.visited.has(f.name)
+		var y: float = inner.position.y + 50.0 + i * 26.0
+		var line: String = "Floor %d   %d-%d   %s" % [i + 1, f.levels.x, f.levels.y, ("explored %d%%" % int(round(seen_share(f) * 100.0))) if reached else "not reached"]
+		if world.map == f:
+			line += "   <- you"
+		if i == _map_floor:
+			ci.draw_rect(Rect2(Vector2(list_x - 4, y - 16), Vector2(270, 22)), BRASS_DIM.darkened(0.3))
+		ci.draw_string(_font, Vector2(list_x, y), line, HORIZONTAL_ALIGNMENT_LEFT, 270, 13, band_colour(f.levels) if reached else PARCHMENT.darkened(0.3))
+	var chosen = world.zones[floors[_map_floor]]["map"]
+	var box := Rect2(inner.position + Vector2(290, 30), inner.size - Vector2(290, 30))
+	if world.visited.has(chosen.name):
+		_paint_area_tab(ci, box, chosen)
+	else:
+		ci.draw_string(_font, box.get_center(), "Not reached yet.", HORIZONTAL_ALIGNMENT_CENTER, -1, 14, PARCHMENT)
+	return "Up/Down: choose a floor.   Floors you have not reached are listed but not drawn."
 
 
 ## Everything on the interface that is drawn rather than clicked: the minimap
@@ -1638,7 +1943,7 @@ func _paint_chrome(ci: Control) -> void:
 	_paint_minimap(ci, box)
 	if _map_open:
 		_paint_map(ci)
-	if not _banner.is_empty():
+	if not _banner.is_empty() and not _map_open:
 		_paint_banner(ci)
 
 
@@ -1656,6 +1961,8 @@ func _paint_minimap(ci: Control, box: Rect2) -> void:
 		var e: Dictionary = m.exits[at]
 		var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
 		if e.get("kind", "gate") == "gate":
+			# Open edges: a brass line along the edge, one label per side.
+			ci.draw_rect(Rect2(drawn.position + Vector2(at) * scale, Vector2(maxf(scale, 1.5), maxf(scale, 1.5))), BRASS)
 			var side: String = edge_side(m, at)
 			if labelled.has(side) or not world.zones.has(e["to"]):
 				continue
@@ -1670,12 +1977,11 @@ func _paint_minimap(ci: Control, box: Rect2) -> void:
 				"south":
 					pos = Vector2(drawn.position.x, drawn.end.y - 3.0)
 				"west":
-					pos = Vector2(drawn.position.x + 2.0, spot.y + 12.0)
+					pos = Vector2(drawn.position.x + 2.0, drawn.get_center().y + 3.0)
 					align = HORIZONTAL_ALIGNMENT_LEFT
 				_:
-					pos = Vector2(drawn.position.x, spot.y + 12.0)
+					pos = Vector2(drawn.position.x, drawn.get_center().y + 3.0)
 					align = HORIZONTAL_ALIGNMENT_RIGHT
-			ci.draw_rect(Rect2(spot - Vector2(2, 2), Vector2(4, 4)), BRASS)
 			ci.draw_string_outline(_font, pos, name_text, align, drawn.size.x - 4.0, 9, 3, Color.BLACK)
 			ci.draw_string(_font, pos, name_text, align, drawn.size.x - 4.0, 9, band_colour(there.levels))
 		elif world.is_explored(at):

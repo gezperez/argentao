@@ -9,6 +9,7 @@ const MapGen = preload("res://sim/map_gen.gd")
 const DungeonGen = preload("res://sim/dungeon_gen.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
+const Tiles = preload("res://sim/tiles.gd")
 
 const SEED := 20261130
 const DIR := "res://maps/"
@@ -21,17 +22,29 @@ func _init() -> void:
 		maps[id] = MapGen.generate(SEED + i * 101, WorldSpec.AREAS[id], id)
 		i += 1
 
-	# Gates: each edge tile leads to the matching tile one step inside the
-	# neighbour's opposite gate. All areas are the same size, so the tiles
-	# line up.
+	# Open edges: each open edge tile leads to the tile just inside the same
+	# spot of the neighbour's opposite edge (both areas share the pattern, so
+	# that spot is open too). A crossing is kept only when its edge tile can
+	# be walked to on both sides; otherwise both ends are closed with trees.
+	var reach := {}
+	for id in WorldSpec.AREAS:
+		reach[id] = MapGen.reachable(maps[id], maps[id].spawn)
+	var crossings := 0
 	for id in WorldSpec.AREAS:
 		var here = maps[id]
-		var gates: Dictionary = here.get_meta("gate_tiles")
+		var open: Dictionary = here.get_meta("edge_open")
 		var sides: Dictionary = WorldSpec.neighbours(id)
-		for side in gates:
-			var there = maps[sides[side]]
-			for t in gates[side]:
-				here.exits[t] = {"to": there.name, "at": _arrival(t, side, there), "kind": "gate"}
+		for side in open:
+			var other: String = sides[side]
+			var there = maps[other]
+			for t in open[side]:
+				var mirror: Vector2i = _mirror(t, side, there)
+				if reach[id].has(t) and reach[other].has(mirror):
+					here.exits[t] = {"to": other, "at": _arrival(t, side, there), "kind": "gate"}
+					crossings += 1
+				else:
+					here.set_tile(t, Tiles.TREE)
+					there.set_tile(mirror, Tiles.TREE)
 
 	# Dungeons: the entrance leads to floor 1's stairs up; each floor's stairs
 	# down lead to the next floor's stairs up, and back.
@@ -88,12 +101,25 @@ func _init() -> void:
 		if file.ends_with(".json") and file != "world.json" and not maps.has(file.get_basename()):
 			DirAccess.remove_absolute(DIR + file)
 			stale += 1
-	print("%d maps written (%d areas, %d dungeon floors), %d stale files removed" % [
-		maps.size(), WorldSpec.AREAS.size(), maps.size() - WorldSpec.AREAS.size(), stale])
+	print("%d maps written (%d areas, %d dungeon floors), %d edge crossings, %d stale files removed" % [
+		maps.size(), WorldSpec.AREAS.size(), maps.size() - WorldSpec.AREAS.size(), crossings, stale])
 	quit(0 if ok else 1)
 
 
-## Where a step through gate tile `t` on side `side` lands in `there`.
+## The edge tile of `there` facing edge tile `t` on side `side` of this area.
+static func _mirror(t: Vector2i, side: String, there) -> Vector2i:
+	match side:
+		"north":
+			return Vector2i(t.x, there.height - 1)
+		"south":
+			return Vector2i(t.x, 0)
+		"west":
+			return Vector2i(there.width - 1, t.y)
+		_:
+			return Vector2i(0, t.y)
+
+
+## Where a step through edge tile `t` on side `side` lands in `there`.
 static func _arrival(t: Vector2i, side: String, there) -> Vector2i:
 	match side:
 		"north":

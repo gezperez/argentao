@@ -15,6 +15,7 @@ const MainScene = preload("res://scenes/main.tscn")
 const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
+const World = preload("res://sim/world.gd")
 
 const SAVE := "user://playtest_save.json"
 const KEYS := {Vector2i(0, -1): KEY_W, Vector2i(0, 1): KEY_S, Vector2i(-1, 0): KEY_A, Vector2i(1, 0): KEY_D}
@@ -414,16 +415,93 @@ func part_travel() -> void:
 	check("the stairs up lead back out to Southfields", moved and p.zone == "southfields", "zone %s" % p.zone)
 	check("walked home through the gate", await travel_to("valemoor"))
 	check("and is back in Valemoor", p.zone == "valemoor", p.zone)
+	var crossings := 0
+	for at in w.map.exits:
+		if w.map.exits[at]["to"] == "southfields":
+			crossings += 1
+	check("the edge to Southfields is open along most of its length (IAO-style)", crossings >= 48, "%d crossings" % crossings)
+	await part_map_screen()
+	await part_danger()
 
 
-## The nearest way out of the current map that leads to `zone`.
+## The map screen's three tabs, all by keyboard.
+func part_map_screen() -> void:
+	section("The map screen: World, Area and Dungeon tabs")
+	var w = main.world
+	var p = w.player
+	await tap(KEY_N)
+	check("N opens the map on the Area tab, on this area", main._map_open and main._map_tab == "area" and main._map_area == p.zone, "%s %s" % [main._map_tab, main._map_area])
+	var before: Vector2i = p.pos
+	await hold(KEY_D, 20)
+	check("arrows and WASD do not walk the character while the map is open", p.pos == before, "%s -> %s" % [before, p.pos])
+	await tap(KEY_TAB)
+	check("Tab moves to the Dungeon tab", main._map_tab == "dungeon")
+	check("it knows the Old Cellars, found earlier", main.known_dungeons().has("old_cellars") and main._map_dungeon == "old_cellars", str(main.known_dungeons()))
+	await tap(KEY_DOWN)
+	check("Down picks floor 2", main._map_floor == 1)
+	await shot("map_dungeon")
+	await tap(KEY_TAB)
+	check("Tab again: the World tab", main._map_tab == "world")
+	var cells: Dictionary = main.world_cells()
+	check("it shows the areas visited", cells.get("valemoor", "") == "visited" and cells.get("southfields", "") == "visited", str(cells))
+	check("and a ? for neighbours not yet visited", cells.get("greywood", "") == "unknown" or w.visited.has("greywood"), str(cells))
+	check("the cursor starts on this area", main.area_at(main._map_cursor) == p.zone, str(main._map_cursor))
+	await tap(KEY_LEFT)
+	check("Left moves the cursor to Southfields", main.area_at(main._map_cursor) == "southfields", str(main._map_cursor))
+	await shot("map_world")
+	await tap(KEY_ENTER)
+	check("Enter opens Southfields on the Area tab", main._map_tab == "area" and main._map_area == "southfields", "%s %s" % [main._map_tab, main._map_area])
+	await shot("map_area_other")
+	await tap(KEY_TAB, true)
+	check("Shift+Tab goes back to the World tab", main._map_tab == "world")
+	await tap(KEY_ESCAPE)
+	check("Esc closes the map", not main._map_open)
+
+
+## IAO-style: a dungeon far above the character refuses with a message.
+func part_danger() -> void:
+	section("A dungeon too high for the character")
+	var w = main.world
+	var p = w.player
+	check("travelled to Thornhold", await travel_to("thornhold"))
+	var door := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if w.map.exits[at]["kind"] == "entrance":
+			door = at
+	var crypt = w.zones[w.map.exits[door]["to"]]["map"] if door.x >= 0 else null
+	check("Thornhold has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
+	if crypt == null or p.level >= World.entry_level(crypt):
+		return
+	await walk_toward(door, 1)
+	await frames(3)
+	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % World.entry_level(crypt)), main._hud.text)
+	var d: Vector2i = door - p.pos
+	if absi(d.x) + absi(d.y) == 1:
+		await hold(KEYS[d], 12)
+	check("pushing at the door does not go in", p.zone == "thornhold")
+	check("the console says the level needed", main._log.size() > 0 and main._log[-1] == "You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt), main._log[-1] if main._log.size() > 0 else "")
+	await shot("refused")
+	var at: Vector2i = p.pos
+	await hold(KEYS[-d] if absi(d.x) + absi(d.y) == 1 else KEY_S, 6)
+	check("and the character can simply walk away", p.pos != at)
+	check("walked back home", await travel_to("valemoor"))
+
+
+## The way out to `zone` closest to the character. Along an open edge it
+## keeps to the road, as a person following the signposts would.
 func nearest_exit_to(zone: String) -> Vector2i:
 	var w = main.world
 	var best := Vector2i(-1, -1)
+	var on_road := false
 	for at in w.map.exits:
-		if w.map.exits[at]["to"] == zone:
-			if best.x < 0 or w.distance(at, w.player.pos) < w.distance(best, w.player.pos):
-				best = at
+		if w.map.exits[at]["to"] != zone:
+			continue
+		var road: bool = w.map.get_tile(at) == Tiles.ROAD
+		if road and not on_road:
+			best = at
+			on_road = true
+		elif road == on_road and (best.x < 0 or w.distance(at, w.player.pos) < w.distance(best, w.player.pos)):
+			best = at
 	return best
 
 
@@ -1197,19 +1275,20 @@ func frames(n: int) -> void:
 		await process_frame
 
 
-func _key(code: int, pressed: bool, unicode: int = 0) -> void:
+func _key(code: int, pressed: bool, unicode: int = 0, shift: bool = false) -> void:
 	var ev := InputEventKey.new()
 	ev.physical_keycode = code
 	ev.keycode = code
 	ev.unicode = unicode
 	ev.pressed = pressed
+	ev.shift_pressed = shift
 	Input.parse_input_event(ev)
 
 
-func tap(code: int) -> void:
-	_key(code, true)
+func tap(code: int, shift: bool = false) -> void:
+	_key(code, true, 0, shift)
 	await frames(3)
-	_key(code, false)
+	_key(code, false, 0, shift)
 	await frames(3)
 
 

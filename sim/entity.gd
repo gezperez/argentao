@@ -74,6 +74,9 @@ var practice := {}
 
 var move_delay := 6
 var move_cd := 0
+## A creature that finds its target at a diagonal waits until this tick
+## before stepping round to face it (-1: not waiting). Not saved.
+var flank_until := -1
 var attack_cd := 0
 var cast_cd := 0
 var item_cd := 0

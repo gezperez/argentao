@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -139,6 +139,57 @@ func test_ai_chases_and_hits() -> void:
 	var d: Vector2i = wolf.pos - p.pos
 	check(absi(d.x) + absi(d.y) == 1, "wolf closes to melee range")
 	check(p.hp < p.max_hp, "wolf damages the player")
+
+
+## The owner's report (2026-11-30): a creature in your way mirrors every
+## sidestep, so you can never get past. A person steps aside, then walks on.
+func test_slip_past_creature() -> void:
+	# As in the report: caught between two creatures on a road, the player
+	# dodges up and down (back to the road each time) trying to get east.
+	for template in ["wolf", "spider", "boar", "bandit"]:
+		for alternate in [false, true]:
+			var w = open_world()
+			var p = w.player
+			p.hp = 100000
+			p.max_hp = 100000
+			var foe = w.spawn_npc(template, Vector2i(6, 5))
+			w.spawn_npc(template, Vector2i(4, 5))
+			run(w, 10)
+			var start_x: int = foe.pos.x
+			var past := false
+			var side := Vector2i(0, -1)
+			for t in range(400):
+				# A person decides about every 0.4 s (8 ticks), not every tick.
+				if t % 8 != 0:
+					w.step()
+					continue
+				# Step aside when something is in front, otherwise walk east.
+				if w.entity_at(p.pos + Vector2i(1, 0)) != null:
+					if w.try_move(p, side):
+						if alternate:
+							side = -side
+					elif p.move_cd == 0:
+						side = -side
+				else:
+					w.try_move(p, Vector2i(1, 0))
+				w.step()
+				if p.pos.x > start_x + 1:
+					past = true
+					break
+			check(past, "a character can slip past two %ss in its way (%s)" % [template, "dodging up and down" if alternate else "stepping aside"])
+	# Creatures are always a little slower than characters.
+	var slowest_class := 0
+	for c in Data.CLASSES:
+		slowest_class = maxi(slowest_class, int(Data.CLASSES[c]["move_delay"]))
+	var w2 = open_world()
+	var fastest := 1000
+	for id in Data.NPCS:
+		if Data.NPCS[id]["hostile"]:
+			var e = w2.spawn_npc(id, Vector2i(10, 10))
+			fastest = mini(fastest, e.move_delay)
+			w2.occupancy.erase(e.pos)
+			w2.entities.erase(e.id)
+	check(fastest > slowest_class, "every creature walks slower than every class (%d ticks a tile against %d)" % [fastest, slowest_class])
 
 
 func test_safe_zone() -> void:
@@ -1741,6 +1792,22 @@ func test_world() -> void:
 				if maps[id].exits[at]["to"] == other and maps[id].exits[at]["kind"] == "gate":
 					joined = true
 			check(joined, "%s has a gate %s to %s" % [id, side, other])
+			# IAO-style open edges: most of the shared edge can be crossed,
+			# the same number of crossings each way, and never at a corner.
+			var here_count := 0
+			var corner := false
+			for at in maps[id].exits:
+				if maps[id].exits[at]["to"] == other and maps[id].exits[at]["kind"] == "gate":
+					here_count += 1
+					var along: int = at.x if side in ["north", "south"] else at.y
+					if along < MapGen.EDGE_CORNER or along >= 96 - MapGen.EDGE_CORNER:
+						corner = true
+			var back_count := 0
+			for at in maps[other].exits:
+				if maps[other].exits[at]["to"] == id and maps[other].exits[at]["kind"] == "gate":
+					back_count += 1
+			check(here_count >= 48 and here_count == back_count and not corner,
+				"%s -> %s: an open edge, %d crossings each way, none at a corner" % [id, other, here_count])
 	# Dungeons: the entrance is in its area, floors go down in order and
 	# each floor's band starts above the one before.
 	for d in index["dungeons"]:
@@ -1818,6 +1885,57 @@ func test_visited() -> void:
 	var w2 = shipped_world()
 	w2.load_state(JSON.parse_string(text))
 	check(w2.visited.has("greywood") and w2.visited.has("old_cellars_1") and w2.visited.has(WorldSpec.START), "visits are saved")
+
+
+## IAO-style: a dungeon floor too far above the character just refuses,
+## with a message. No question, no waiting.
+func test_dungeon_level() -> void:
+	var w = shipped_world()
+	var p = w.player
+	var thorn = w.zones["thornhold"]["map"]
+	var door := Vector2i(-1, -1)
+	for at in thorn.exits:
+		if thorn.exits[at]["kind"] == "entrance":
+			door = at
+	var crypt = w.zones[thorn.exits[door]["to"]]["map"]
+	var need: int = World.entry_level(crypt)
+	check(need == crypt.levels.x - World.ENTRY_GAP and need > 1, "the crypt (levels %d-%d) asks for level %d" % [crypt.levels.x, crypt.levels.y, need])
+	var step := Vector2i.ZERO
+	var stand := Vector2i(-1, -1)
+	for d in World.DIRS:
+		if not thorn.is_blocked(door - d) and not thorn.exits.has(door - d):
+			stand = door - d
+			step = d
+			break
+	w.travel("thornhold", stand)
+	w.events.clear()
+	run(w, p.move_delay)
+	check(not w.try_move(p, step) and p.zone == "thornhold" and p.pos == stand, "a level 1 character cannot go down")
+	var said: Array = w.events.filter(func(ev): return ev["type"] == "refused")
+	check(said.size() == 1 and said[0]["text"] == "You must be level %d to enter the Sunken Crypt, floor 1." % need, said[0]["text"] if said.size() > 0 else "no message")
+	for i in range(8):
+		run(w, p.move_delay)
+		w.try_move(p, step)
+	check(w.events.filter(func(ev): return ev["type"] == "refused").size() == 1, "pushing at the door does not repeat the message every step")
+	var away := false
+	for d in World.DIRS:
+		if d != step and not away:
+			away = w.try_move(p, d)
+	check(away and p.zone == "thornhold", "and the character is free to walk away")
+	p.level = need
+	w.travel("thornhold", stand)
+	run(w, p.move_delay)
+	check(w.try_move(p, step) and p.zone == crypt.name, "at level %d it goes down" % need)
+	# Open edges never refuse, whatever the level.
+	p.level = 1
+	w.travel(WorldSpec.START, w.zones[WorldSpec.START]["map"].spawn)
+	var edge := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if w.map.exits[at]["to"] == "thornhold":
+			edge = at
+	w.travel(WorldSpec.START, edge + Vector2i(0, 1))
+	run(w, p.move_delay)
+	check(w.try_move(p, Vector2i(0, -1)) and p.zone == "thornhold", "open edges let anyone through")
 
 
 func snapshot(w) -> String:

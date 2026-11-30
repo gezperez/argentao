@@ -34,6 +34,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 | E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |
 | G | Pick up the loot on your tile |
 | F (hold) | Gather from the tile you face: chop a tree, mine a rock, fish in water (needs the tool) |
+| N | Open or close the map: Tab and Shift+Tab switch World / Area / Dungeon, arrows move the cursor or pick a floor, Enter opens the area under the cursor, Esc closes |
 | M | Sound on or off (all music and effects; off by default, remembered between sessions) |
 | F5 | Save |
 | F9 | Delete the save and create a new character |
@@ -74,7 +75,8 @@ The world is laid out in `sim/world_spec.gd`: areas on a grid (each with its lev
 biome, town and creatures) and dungeons with their floors. `tools/build_maps.gd` turns it
 into `maps/`: one JSON file per area and per dungeon floor (one character per tile; legend
 at the top of `sim/map_loader.gd`) and `maps/world.json`, the index the game loads.
-To change the world, edit the spec and rebuild:
+Neighbouring areas are joined along most of their shared edge, as in ImperiumAO, with a
+road through the middle. To change the world, edit the spec and rebuild:
 
 ```bash
 godot --headless --path . --script res://tools/build_maps.gd
