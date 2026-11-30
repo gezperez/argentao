@@ -601,6 +601,13 @@ LOOKS = {
     "banker": {"skin": (240, 206, 176), "hair": (60, 60, 70), "tunic": (118, 78, 176), "robe": True, "belt": GOLD},
     "warden": {"skin": (204, 160, 122), "hair": (50, 40, 32), "tunic": (46, 106, 78), "hat": "hood",
                "hat_color": (38, 84, 62), "cape": (38, 84, 62), "weapon": "sword"},
+    "castaway_elder": {"skin": (214, 172, 136), "hair": (200, 200, 196), "tunic": (138, 120, 88), "robe": True,
+                       "beard": (210, 210, 204), "weapon": "staff"},
+    "marshal": {"skin": (220, 182, 146), "hair": (70, 54, 40), "tunic": (52, 84, 150), "plate": (190, 196, 210),
+                "pauldrons": (190, 196, 210), "hat": "helm", "hat_color": (190, 196, 210), "cape": (40, 60, 120),
+                "weapon": "sword", "shield": (52, 84, 150)},
+    "harbour_master": {"skin": (206, 160, 122), "hair": (90, 90, 96), "tunic": (40, 70, 120), "hat": "cap",
+                       "hat_color": (30, 44, 80), "beard": (150, 150, 156), "belt": (200, 170, 90)},
     "smith": {"skin": (198, 150, 116), "bald": True, "tunic": (92, 82, 74), "belt": (58, 40, 28),
               "beard": (40, 34, 30), "weapon": "axe"},
     # creatures
@@ -625,12 +632,20 @@ WOLVES = {
     "wolf": {"fur": (132, 136, 148), "eye": (240, 214, 80)},
     "boar": {"fur": (124, 88, 60), "eye": (30, 22, 22), "tusk": True},
 }
+## Larger wolves, drawn as a wolf and grown by "size".
+BIG_BEASTS = {
+    "greymane": {"fur": (176, 178, 186), "eye": (250, 120, 60), "size": 1.2},
+}
+SNAKES = {
+    "adder": {"body": (96, 118, 60), "mark": (54, 64, 34), "eye": (240, 200, 60)},
+}
 SPIDERS = {
     "spider": {"body": (62, 54, 70), "mark": (200, 60, 60), "eye": (240, 60, 60)},
     "beetle": {"body": (60, 74, 42), "mark": (120, 150, 70), "eye": (230, 220, 120), "leg": 0.55, "size": 0.8},
     "cellar_spider": {"body": (140, 126, 106), "mark": (90, 70, 50), "eye": (40, 30, 20), "leg": 1.15, "size": 0.75},
     "web_lurker": {"body": (74, 58, 92), "mark": (190, 170, 220), "eye": (250, 220, 90), "leg": 1.1},
     "broodmother": {"body": (46, 34, 52), "mark": (220, 50, 70), "eye": (255, 90, 60), "size": 1.25},
+    "shore_crab": {"body": (196, 84, 56), "mark": (236, 150, 110), "eye": (30, 20, 20), "leg": 0.75, "size": 0.7},
 }
 SMALL_BEASTS = {
     "rat": {"fur": (122, 106, 92), "eye": (210, 60, 60), "size": 0.55},
@@ -670,6 +685,41 @@ def spider(P, d, f):
         c.rect(ex + 1, ey - 1, 2, 2, P["eye"])
     return c.outline()
 
+
+
+def snake(P, d, f):
+    """A snake coiled in an S, its head toward d; f sways the body."""
+    if d == "l":
+        return snake(P, "r", f).mirror()
+    c = Canvas(64, 96)
+    body, mark = P["body"], P["mark"]
+    c.ell(32, 88, 18, 4, (0, 0, 0, 70))
+    sway = (2 if f == 1 else -2 if f == 2 else 0)
+    pts = []
+    for i in range(14):
+        t = i / 13.0
+        if d == "r":
+            x = 12 + t * 40
+            y = 80 + math.sin(t * 2 * math.pi + sway * 0.3) * 6
+        else:
+            x = 32 + math.sin(t * 2 * math.pi + sway * 0.3) * 9
+            y = 66 + (t * 20 if d == "d" else (1 - t) * 20)
+        pts.append((x, y))
+    for i, (x, y) in enumerate(pts):
+        r = 3 + 3 * (i / 13.0)
+        c.ell(int(x), int(y), int(r) + 1, int(r), body, 0.5)
+        if i % 3 == 1:
+            c.ell(int(x), int(y) - 1, 2, 1, mark)
+    hx, hy = pts[-1]
+    hx, hy = int(hx), int(hy) - 4
+    c.ell(hx, hy, 6, 5, tone(body, 0.1), 0.5)
+    if d == "u":
+        return c.outline()
+    c.rect(hx - 3 if d == "d" else hx + 1, hy - 2, 2, 2, P["eye"])
+    if d == "d":
+        c.rect(hx + 1, hy - 2, 2, 2, P["eye"])
+    c.line(hx + (4 if d == "r" else 0), hy + 3, hx + (8 if d == "r" else 0), hy + (3 if d == "r" else 8), (200, 40, 50))
+    return c.outline()
 
 
 def shrink(c, k):
@@ -1162,6 +1212,14 @@ def build():
             for f in range(3):
                 img = spider(look, d, f)
                 art["actor_%s_%s_%d" % (name, d, f)] = shrink(img, look["size"]) if "size" in look else img
+    for name, look in BIG_BEASTS.items():
+        for d in "durl":
+            for f in range(3):
+                art["actor_%s_%s_%d" % (name, d, f)] = shrink(wolf(look, d, f), look["size"])
+    for name, look in SNAKES.items():
+        for d in "durl":
+            for f in range(3):
+                art["actor_%s_%s_%d" % (name, d, f)] = snake(look, d, f)
     for name, look in SMALL_BEASTS.items():
         for d in "durl":
             for f in range(3):

@@ -1,16 +1,35 @@
 {
 	"areas": [
 		{
-			"biome": "meadow",
+			"biome": "coast",
 			"dungeon": "",
 			"grid": [
-				2,
-				2
+				1,
+				0
 			],
-			"id": "valemoor",
+			"harbour": false,
+			"id": "wreck_beach",
+			"landmass": "isle",
 			"levels": [
 				1,
 				3
+			],
+			"title": "Wreck Beach",
+			"town": "the Castaways' Camp"
+		},
+		{
+			"biome": "meadow",
+			"dungeon": "",
+			"grid": [
+				1,
+				1
+			],
+			"harbour": true,
+			"id": "valemoor",
+			"landmass": "isle",
+			"levels": [
+				1,
+				5
 			],
 			"title": "Valemoor",
 			"town": "Valemoor"
@@ -19,13 +38,15 @@
 			"biome": "meadow",
 			"dungeon": "old_cellars",
 			"grid": [
-				1,
-				2
+				0,
+				1
 			],
+			"harbour": false,
 			"id": "southfields",
+			"landmass": "isle",
 			"levels": [
-				1,
-				3
+				3,
+				8
 			],
 			"title": "Southfields",
 			"town": ""
@@ -34,13 +55,15 @@
 			"biome": "forest",
 			"dungeon": "spider_hollow",
 			"grid": [
-				3,
-				2
+				2,
+				1
 			],
+			"harbour": false,
 			"id": "greywood",
+			"landmass": "isle",
 			"levels": [
-				3,
-				6
+				6,
+				12
 			],
 			"title": "Greywood",
 			"town": ""
@@ -49,13 +72,15 @@
 			"biome": "moor",
 			"dungeon": "sunken_crypt",
 			"grid": [
-				2,
+				1,
 				1
 			],
+			"harbour": true,
 			"id": "thornhold",
+			"landmass": "mainland",
 			"levels": [
-				5,
-				9
+				9,
+				14
 			],
 			"title": "Thornhold",
 			"town": "Thornhold"
@@ -70,8 +95,8 @@
 			],
 			"id": "old_cellars",
 			"levels": [
-				1,
-				5
+				3,
+				9
 			],
 			"title": "the Old Cellars"
 		},
@@ -83,8 +108,8 @@
 			],
 			"id": "spider_hollow",
 			"levels": [
-				4,
-				9
+				9,
+				15
 			],
 			"title": "Spider Hollow"
 		},
@@ -101,11 +126,24 @@
 			"title": "the Sunken Crypt"
 		}
 	],
-	"grid": [
-		5,
-		4
-	],
+	"landmasses": {
+		"isle": {
+			"grid": [
+				3,
+				2
+			],
+			"title": "the Isle of First Light"
+		},
+		"mainland": {
+			"grid": [
+				5,
+				4
+			],
+			"title": "the Mainland"
+		}
+	},
 	"maps": [
+		"wreck_beach",
 		"valemoor",
 		"southfields",
 		"greywood",
@@ -116,5 +154,5 @@
 		"spider_hollow_2",
 		"sunken_crypt_1"
 	],
-	"start": "valemoor"
+	"start": "wreck_beach"
 }

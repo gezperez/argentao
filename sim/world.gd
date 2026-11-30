@@ -46,6 +46,9 @@ var start_zone := ""
 ## shows these in full.
 var visited := {}
 var _refused_tick := -1000
+## The Isle harbour master's open question: {"step": "side"} or
+## {"step": "town", "side": ...}, or empty.
+var harbour_ask := {}
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var entities := {}
@@ -156,6 +159,8 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 	e.race_id = race_id
 	e.zone = map.name
 	e.display_name = char_name.strip_edges() if char_name.strip_edges() != "" else c["name"]
+	# Every new character starts on the Isle of First Light (docs/WORLD.md 2.1).
+	e.newcomer = true
 	e.color = c["color"]
 	for key in Data.ATTRIBUTES:
 		e.attrs[key] = Data.BASE_ATTRIBUTE + int(Data.RACES[race_id]["mods"].get(key, 0))
@@ -226,6 +231,11 @@ func spawn_npc(template: String, at: Vector2i):
 	e.level = t.get("level", 1)
 	e.family = t.get("family", "")
 	e.boss = t.get("boss", false)
+	e.abilities = t.get("abilities", []).duplicate()
+	e.attack_delay = int(t.get("attack_delay", Data.CREATURE_ATTACK_NORMAL))
+	e.control = float(t.get("control", Data.BOSS_EFFECT_SHARE if e.boss else 1.0))
+	e.shrug = float(t.get("shrug", 0.0))
+	e.ward = int(t.get("ward", 0))
 	e.home = at
 	_place(e, at)
 	return e
@@ -351,20 +361,34 @@ func _blocked(e, action: String) -> bool:
 	return false
 
 
-## Puts an effect on an entity for a number of ticks. Bosses shake off
-## harmful effects faster; a steadied creature cannot be paralysed; a longer
-## run of the same effect is not cut short. Returns whether it took hold.
-func apply_effect(e, effect: String, ticks: int) -> bool:
+## Puts an effect on an entity for a number of ticks. Harmful effects are
+## shortened by the target's control share (bosses take half by default) and
+## can be shrugged off; a steadied creature cannot be paralysed; a longer run
+## of the same effect is not cut short. Damage-over-time effects carry a
+## power (damage per second) that adds up to `stacks` times. Returns whether
+## it took hold.
+func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, stacks: int = 1) -> bool:
 	if not e.alive or not Data.EFFECTS.has(effect):
 		return false
 	if effect == "paralysed" and has_effect(e, "steadied"):
 		return false
+	var info: Dictionary = Data.EFFECTS[effect]
 	var lasts: int = ticks
-	if e.boss and not Data.EFFECTS[effect]["blocks"].is_empty():
-		lasts = maxi(1, int(ticks * Data.BOSS_EFFECT_SHARE))
-	if int(e.effects.get(effect, 0)) >= lasts:
-		return false
-	e.effects[effect] = lasts
+	if info.get("harmful", false):
+		if e.shrug > 0.0 and rng.randf() < e.shrug:
+			_emit("shrug", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+			return false
+		lasts = maxi(1, int(ticks * e.control))
+	if info.get("dot", false):
+		var current: int = int(e.effect_power.get(effect, 0)) if e.effects.has(effect) else 0
+		e.effect_power[effect] = mini(current + power, power * stacks) if stacks > 1 else maxi(current, power)
+		if source != null:
+			e.effect_source[effect] = source.id
+		e.effects[effect] = maxi(int(e.effects.get(effect, 0)), lasts)
+	else:
+		if int(e.effects.get(effect, 0)) >= lasts:
+			return false
+		e.effects[effect] = lasts
 	_emit("effect", {
 		"pos": e.pos, "effect": effect, "ticks": lasts,
 		"target": e.display_name, "on_player": e.kind == "player",
@@ -374,14 +398,36 @@ func apply_effect(e, effect: String, ticks: int) -> bool:
 
 func _tick_effects(e) -> void:
 	for effect in e.effects.keys():
+		if not e.alive:
+			return
+		var info: Dictionary = Data.EFFECTS[effect]
+		# Poison and bleeding bite once a second.
+		if info.get("dot", false) and tick % TICKS_PER_SECOND == 0:
+			var source = entities.get(int(e.effect_source.get(effect, -1)), e)
+			_damage(e, maxi(1, int(e.effect_power.get(effect, 1))), source if source != null else e)
+			if not e.alive:
+				return
 		var left: int = int(e.effects[effect]) - 1
 		if left > 0:
 			e.effects[effect] = left
 			continue
 		e.effects.erase(effect)
+		e.effect_power.erase(effect)
+		e.effect_source.erase(effect)
 		_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
 		if effect == "paralysed":
 			e.effects["steadied"] = Data.STEADIED_TICKS
+
+
+## How much longer cooldowns run for an entity: slowed makes them longer,
+## a fury makes attacks quicker.
+func _cooldown_scale(e, attacking: bool) -> float:
+	var k := 1.0
+	for effect in e.effects:
+		k *= float(Data.EFFECTS[effect].get("slow", 1.0))
+		if attacking:
+			k *= float(Data.EFFECTS[effect].get("haste", 1.0))
+	return k
 
 
 # --- actions ---------------------------------------------------------------
@@ -407,7 +453,7 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.prev_pos = e.pos
 	e.pos = target
 	occupancy[target] = e.id
-	e.move_cd = e.move_delay
+	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
 	e.moved_tick = tick
 	if e.kind == "player":
 		reveal()
@@ -430,7 +476,7 @@ func try_attack(e) -> bool:
 		e.attack_cd = ATTACK_DELAY / 2
 		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
 		return false
-	e.attack_cd = e.attack_delay
+	e.attack_cd = int(round(e.attack_delay * _cooldown_scale(e, true)))
 	if e.kind == "player":
 		if e.sta < ATTACK_STAMINA:
 			_emit("info", {"text": "You are too tired to fight."})
@@ -469,6 +515,12 @@ func try_attack(e) -> bool:
 	var stun: float = Combat.paralyse_chance(e)
 	if stun > 0.0 and target.alive and rng.randf() < stun:
 		apply_effect(target, "paralysed", Data.PARALYSE_TICKS)
+	# A creature's on-hit abilities: venom, rending, rooting.
+	if e.kind == "npc" and target.alive:
+		for ability in e.abilities:
+			var sp: Dictionary = Data.CREATURE_SPELLS[ability]
+			if sp["kind"] == "on_hit" and rng.randf() < float(sp["chance"]):
+				apply_effect(target, sp["effect"], int(sp["ticks"]), int(sp.get("power", 0)), e, int(sp.get("stacks", 1)))
 	return true
 
 
@@ -524,12 +576,17 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	return true
 
 
+## Characters cast from Data.SPELLS, creatures from Data.CREATURE_SPELLS;
+## neither can use the other's (docs/CREATURES.md 3.2).
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
-	if not e.alive or e.cast_cd > 0 or not Data.SPELLS.has(spell_id):
+	var book: Dictionary = Data.SPELLS if e.kind == "player" else Data.CREATURE_SPELLS
+	if not e.alive or e.cast_cd > 0 or not book.has(spell_id):
 		return false
 	if _blocked(e, "cast"):
 		return false
-	var spell: Dictionary = Data.SPELLS[spell_id]
+	var spell: Dictionary = book[spell_id]
+	if e.kind != "player" and spell.get("kind", "bolt") != "bolt":
+		return false
 	if e.kind == "player":
 		if not Data.CLASSES[e.class_id]["spells"].has(spell_id):
 			_emit("info", {"text": "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]]})
@@ -537,13 +594,13 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		if e.level < int(spell.get("level", 1)):
 			_emit("info", {"text": "You need level %d to cast %s." % [int(spell["level"]), spell["name"]]})
 			return false
-	if e.kind == "player" and e.mana < int(spell["mana"]):
+	if e.kind == "player" and e.mana < int(spell.get("mana", 0)):
 		_emit("info", {"text": "Not enough mana."})
 		return false
 	if spell.has("heal_min"):
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
 		var amount: int = rng.randi_range(heal.x, heal.y)
-		e.mana -= int(spell["mana"])
+		e.mana -= int(spell.get("mana", 0))
 		e.cast_cd = int(spell["cooldown"])
 		e.hp = mini(e.max_hp, e.hp + amount)
 		Combat.try_raise(rng, e, "magic")
@@ -564,7 +621,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		if e.kind == "player":
 			_emit("info", {"text": "You cannot see the target."})
 		return false
-	e.mana = maxi(0, e.mana - int(spell["mana"]))
+	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
 	e.cast_cd = int(spell["cooldown"])
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 	var raw: int = rng.randi_range(power.x, power.y)
@@ -574,7 +631,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	elif target.kind == "player":
 		dmg = Combat.resist(rng, target, raw)
 	else:
-		dmg = maxi(1, raw - Combat.absorb(rng, target) / 2)
+		dmg = maxi(1, raw - Combat.absorb(rng, target) / 2 - target.ward)
 	Combat.try_raise(rng, e, "magic")
 	_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
 	_damage(target, dmg, e)
@@ -724,6 +781,16 @@ func craft(e, item_id: String) -> bool:
 
 ## Notes a kill in the player's bestiary, pays out ranks and feats reached,
 ## and returns any bonus experience earned.
+## The kills needed for each bestiary mark of a kind of creature.
+static func marks_for(template: String) -> Array:
+	var n: Dictionary = Data.NPCS.get(template, {})
+	if n.has("marks"):
+		return n["marks"]
+	if n.get("boss", false):
+		return Data.BOSS_MARKS
+	return Data.BESTIARY_TIERS.map(func(t): return int(t[0]))
+
+
 func _record_kill(killer, creature) -> int:
 	var id: String = creature.template
 	if not killer.bestiary.has(id):
@@ -731,7 +798,8 @@ func _record_kill(killer, creature) -> int:
 	var entry: Dictionary = killer.bestiary[id]
 	entry["kills"] = int(entry["kills"]) + 1
 	var bonus := 0
-	while int(entry["rank"]) < Data.BESTIARY_TIERS.size() and int(entry["kills"]) >= int(Data.BESTIARY_TIERS[int(entry["rank"])][0]):
+	var marks: Array = marks_for(id)
+	while int(entry["rank"]) < Data.BESTIARY_TIERS.size() and int(entry["kills"]) >= int(marks[int(entry["rank"])]):
 		var tier: Array = Data.BESTIARY_TIERS[int(entry["rank"])]
 		var gold: int = int(tier[2]) * maxi(1, int(creature.level))
 		entry["rank"] = int(entry["rank"]) + 1
@@ -770,6 +838,8 @@ func has_quest_for(e) -> bool:
 
 func quest_progress(e, qid: String) -> int:
 	var q: Dictionary = Data.QUESTS[qid]
+	if q["kind"] == "visit":
+		return 1 if e.quests[qid]["state"] == "done" else 0
 	if q["kind"] == "fetch":
 		return mini(int(e.inventory.get(q["target"], 0)), int(q["count"]))
 	return int(e.quests[qid]["progress"])
@@ -781,6 +851,14 @@ func talk(e) -> bool:
 	if npc == null or not npc.alive or npc.kind != "npc":
 		return false
 	var info: Dictionary = Data.NPCS[npc.template]
+	# A "visit" quest is handed in to the person it sends you to.
+	for qid in e.quests:
+		var vq: Dictionary = Data.QUESTS[qid]
+		if vq["kind"] == "visit" and vq["target"] == npc.template and e.quests[qid]["state"] == "active":
+			_finish_quest(e, qid, npc)
+			return true
+	if info.get("harbour", false):
+		return _harbour(e, npc)
 	if not info.has("quests"):
 		return false
 	for qid in info["quests"]:
@@ -804,11 +882,206 @@ func talk(e) -> bool:
 	return true
 
 
+## Harbours on the other landmass, in the order of the world spec.
+func harbours_abroad() -> Array:
+	var found: Array = []
+	for zone_name in zones:
+		var m = zones[zone_name]["map"]
+		if m.harbour and m.landmass != map.landmass:
+			found.append(zone_name)
+	return found
+
+
+## Sails to `zone_name` (a harbour town on another landmass), landing at its
+## town centre. The first voyage from the Isle ends the newcomer's cap.
+func sail(zone_name: String) -> bool:
+	if player == null or not zones.has(zone_name):
+		return false
+	var there = zones[zone_name]["map"]
+	if not there.harbour or there.landmass == map.landmass:
+		return false
+	var from_isle: bool = map.landmass == "isle"
+	travel(zone_name, there.spawn)
+	if from_isle and player.newcomer:
+		player.newcomer = false
+		_emit("info", {"text": "You leave the Isle of First Light behind. From here on, dying costs you."})
+	player.home_zone = zone_name
+	return true
+
+
+## The harbour master: takes the character to the other landmass. (The
+## Isle's harbour master asks for a side and a home town first: Phase C,
+## docs/FACTIONS.md 4.)
+func _harbour(e, npc) -> bool:
+	var abroad: Array = harbours_abroad()
+	if abroad.is_empty():
+		_emit("talk", {"text": "%s: No ship sails from here today." % npc.display_name})
+		return true
+	# A newcomer leaving the Isle answers two questions first (FACTIONS 4).
+	if map.landmass == "isle" and e.newcomer:
+		harbour_ask = {"step": "side"}
+		_emit("question", {"text": "%s: %s" % [npc.display_name, harbour_question()["text"]]})
+		return true
+	var to: String = e.home_zone if abroad.has(e.home_zone) else abroad[0]
+	_emit("talk", {"text": "%s: All aboard for %s!" % [npc.display_name, zones[to]["map"].town]})
+	sail(to)
+	return true
+
+
+## The harbour master's open question: {"text", "options": [[id, label]]},
+## or empty when none is open.
+func harbour_question() -> Dictionary:
+	if harbour_ask.is_empty():
+		return {}
+	if harbour_ask["step"] == "side":
+		return {"text": "Whom do you follow?", "options": [
+			["concord", "The Concord"], ["unsworn", "No one: Unsworn"], ["later", "Not yet"]]}
+	var options: Array = []
+	for zone_name in sail_options(str(harbour_ask["side"])):
+		options.append([zone_name, zones[zone_name]["map"].town])
+	options.append(["later", "Not yet"])
+	return {"text": "Where do you sail?", "options": options}
+
+
+## The Mainland harbours a side may sail to from the Isle.
+func sail_options(side_id: String) -> Array:
+	var found: Array = []
+	for zone_name in Data.SIDE_HOMES.get(side_id, []):
+		if zones.has(zone_name) and zones[zone_name]["map"].harbour:
+			found.append(zone_name)
+	if found.is_empty():
+		for zone_name in zones:
+			var m = zones[zone_name]["map"]
+			if m.harbour and m.landmass == "mainland":
+				found.append(zone_name)
+	return found
+
+
+## Answers the open harbour question with an option id. Choosing a side
+## leads to the town question; choosing a town sets the side and sails.
+## "later" closes it; the question is asked again next time.
+func answer_harbour(option: String) -> bool:
+	if harbour_ask.is_empty():
+		return false
+	if option == "later":
+		harbour_ask = {}
+		_emit("talk", {"text": "Harbour Master: Come back when you are ready."})
+		return true
+	if harbour_ask["step"] == "side":
+		if not Data.SIDE_HOMES.has(option):
+			return false
+		harbour_ask = {"step": "town", "side": option}
+		_emit("question", {"text": "Harbour Master: %s" % harbour_question()["text"]})
+		return true
+	if not sail_options(str(harbour_ask["side"])).has(option):
+		return false
+	player.side = str(harbour_ask["side"])
+	harbour_ask = {}
+	_emit("talk", {"text": "Harbour Master: %s it is. You sail as one who follows %s." % [zones[option]["map"].town, Data.SIDE_NAMES[player.side]]})
+	sail(option)
+	return true
+
+
+## The quest the card follows: the last one taken that is still open.
+func tracked_quest(e) -> String:
+	var last := ""
+	for qid in e.quests:
+		if e.quests[qid]["state"] == "active":
+			last = qid
+	return last
+
+
+## Where to find someone or something: in the current zone the nearest
+## living one, otherwise the first zone (this landmass first) whose map
+## places it. Returns {"zone", "pos"} or empty.
+func locate(template: String) -> Dictionary:
+	var best = null
+	for id in entities:
+		var n = entities[id]
+		if n.kind == "npc" and n.alive and n.template == template:
+			if best == null or distance(n.pos, player.pos) < distance(best.pos, player.pos):
+				best = n
+	if best != null:
+		return {"zone": map.name, "pos": best.pos}
+	for pass_ in [true, false]:
+		for zone_name in zones:
+			var m = zones[zone_name]["map"]
+			if (m.landmass == map.landmass) != pass_:
+				continue
+			for s in m.spawns:
+				if s["template"] == template:
+					return {"zone": zone_name, "pos": s["pos"]}
+	return {}
+
+
+## Where a quest sends the character next: the creature or person it
+## names, the ore for a fetch, or back to whoever gave it once done.
+func quest_goal(e, qid: String) -> Dictionary:
+	var q: Dictionary = Data.QUESTS[qid]
+	if q["kind"] == "visit":
+		return locate(q["target"])
+	if quest_progress(e, qid) < int(q["count"]):
+		if q["kind"] == "kill":
+			return locate(q["target"])
+		var best := Vector2i(-1, -1)
+		for y in range(map.height):
+			for x in range(map.width):
+				var t := Vector2i(x, y)
+				if map.get_tile(t) == Tiles.ORE and (best.x < 0 or distance(t, e.pos) < distance(best, e.pos)):
+					best = t
+		if best.x >= 0:
+			return {"zone": map.name, "pos": best}
+	for template in Data.NPCS:
+		if Data.NPCS[template].get("quests", []).has(qid):
+			return locate(template)
+	return {}
+
+
+## The tile in the current map to head for to reach zone `goal`: the nearest
+## way out on the shortest route there, or the harbour master when only a
+## ship gets there. (-1, -1) when there is no way.
+func way_toward(goal: String) -> Vector2i:
+	if goal == map.name or not zones.has(goal):
+		return Vector2i(-1, -1)
+	var prev := {map.name: ""}
+	var queue: Array = [map.name]
+	while not queue.is_empty():
+		var here: String = queue.pop_front()
+		if here == goal:
+			break
+		for at in zones[here]["map"].exits:
+			var to: String = zones[here]["map"].exits[at]["to"]
+			if not prev.has(to) and zones.has(to):
+				prev[to] = here
+				queue.append(to)
+	if not prev.has(goal):
+		var master: Dictionary = locate("harbour_master")
+		return master["pos"] if not master.is_empty() and master["zone"] == map.name else Vector2i(-1, -1)
+	var hop: String = goal
+	while prev[hop] != map.name:
+		hop = prev[hop]
+	# Along an open edge, the road crossing; otherwise the closest by
+	# straight-line distance (tile steps would tie along a whole edge).
+	var best := Vector2i(-1, -1)
+	var best_road := false
+	for at in map.exits:
+		if map.exits[at]["to"] != hop:
+			continue
+		var road: bool = map.get_tile(at) == Tiles.ROAD
+		var closer: bool = best.x < 0 or Vector2(at - player.pos).length_squared() < Vector2(best - player.pos).length_squared()
+		if (road and not best_road) or (road == best_road and closer):
+			best = at
+			best_road = road
+	return best
+
+
 func _finish_quest(e, qid: String, npc) -> void:
 	var q: Dictionary = Data.QUESTS[qid]
 	if q["kind"] == "fetch":
 		for i in range(int(q["count"])):
 			_take(e, q["target"])
+	if q["kind"] == "visit":
+		e.quests[qid]["progress"] = 1
 	e.quests[qid]["state"] = "done"
 	e.gold += int(q.get("gold", 0))
 	var reward: String = "+%d xp, +%d gold" % [int(q.get("xp", 0)), int(q.get("gold", 0))]
@@ -993,14 +1266,21 @@ func _damage(target, dmg: int, source) -> void:
 
 func _kill(target, killer) -> void:
 	target.effects.clear()
+	target.effect_power.clear()
+	target.effect_source.clear()
+	target.gaze = {}
 	target.hp = 0
 	target.alive = false
 	occupancy.erase(target.pos)
 	if target.kind == "player":
+		target.respawn_in = PLAYER_RESPAWN_TICKS
+		# Dying on the Isle of First Light costs nothing (IAO's island).
+		if map.landmass == "isle":
+			_emit("death", {"pos": target.pos, "text": "You died. On the Isle of First Light you lose nothing."})
+			return
 		var lost: int = target.gold / 10
 		target.gold -= lost
 		drop_on_ground(target.pos, "", 0, lost)
-		target.respawn_in = PLAYER_RESPAWN_TICKS
 		_emit("death", {"pos": target.pos, "text": "You died and dropped %d gold where you fell." % lost})
 		return
 	target.respawn_in = NPC_RESPAWN_TICKS
@@ -1074,6 +1354,8 @@ func _tick_respawn(e) -> void:
 		return
 	e.alive = true
 	e.effects.clear()
+	e.ability_ready.clear()
+	e.gaze = {}
 	e.first_blow_tick = -1
 	e.hurt_player = false
 	e.hp = e.max_hp
@@ -1110,6 +1392,8 @@ func _ai(e) -> void:
 		and distance(e.pos, p.pos) <= e.aggro_range
 	)
 	if engaged:
+		if _use_abilities(e, p):
+			return
 		var d: Vector2i = p.pos - e.pos
 		if absi(d.x) + absi(d.y) == 1:
 			e.flank_until = -1
@@ -1118,7 +1402,7 @@ func _ai(e) -> void:
 			return
 		# Archers and casters strike from where they stand when they can.
 		var ranged_id: String = Data.NPCS[e.template].get("casts", "")
-		if ranged_id != "" and e.cast_cd == 0 and distance(e.pos, p.pos) <= int(Data.SPELLS[ranged_id]["range"]):
+		if ranged_id != "" and e.cast_cd == 0 and distance(e.pos, p.pos) <= int(Data.CREATURE_SPELLS[ranged_id]["range"]):
 			if try_cast(e, ranged_id, p.pos):
 				e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 				e.move_cd = maxi(e.move_cd, e.move_delay)
@@ -1150,6 +1434,85 @@ func _ai(e) -> void:
 		var dir: Vector2i = DIRS[rng.randi_range(0, 3)]
 		if distance(e.pos + dir, e.home) <= WANDER_RADIUS:
 			try_move(e, dir)
+
+
+## Fury, gaze and charge: the abilities a creature chooses to use, rather
+## than ones that ride on its blows. Returns true when it spent its turn.
+func _use_abilities(e, p) -> bool:
+	if e.abilities.is_empty():
+		return false
+	# A gaze being gathered: hold still, then turn the target to stone if it
+	# is still in sight and in range.
+	if not e.gaze.is_empty():
+		if tick < int(e.gaze["at"]):
+			return true
+		var sp: Dictionary = Data.CREATURE_SPELLS[e.gaze["ability"]]
+		e.gaze = {}
+		if p.alive and distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
+			apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
+		return true
+	for ability in e.abilities:
+		var sp: Dictionary = Data.CREATURE_SPELLS[ability]
+		if tick < int(e.ability_ready.get(ability, 0)):
+			continue
+		match sp["kind"]:
+			"fury":
+				if e.hp * 2 < e.max_hp and not has_effect(e, "fury"):
+					apply_effect(e, "fury", int(sp["ticks"]))
+					# Once per life.
+					e.ability_ready[ability] = 1 << 40
+					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s flies into a fury!" % e.display_name})
+			"gaze":
+				var far: int = distance(e.pos, p.pos)
+				if far <= int(sp["range"]) and has_los(e.pos, p.pos):
+					e.gaze = {"ability": ability, "at": tick + int(sp["warn"])}
+					e.ability_ready[ability] = tick + int(sp["cooldown"])
+					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s fixes its eyes on you!" % e.display_name})
+					return true
+			"charge":
+				if _charge(e, p, sp):
+					e.ability_ready[ability] = tick + int(sp["cooldown"])
+					return true
+	return false
+
+
+## Runs straight at a target 2 to `range` tiles away along a row or column,
+## stops next to it, knocks it back a tile when there is room, and dazes it.
+func _charge(e, target, sp: Dictionary) -> bool:
+	var d: Vector2i = target.pos - e.pos
+	if d.x != 0 and d.y != 0:
+		return false
+	var far: int = absi(d.x) + absi(d.y)
+	if far < 2 or far > int(sp["range"]):
+		return false
+	var step := Vector2i(signi(d.x), signi(d.y))
+	var stop: Vector2i = target.pos - step
+	for i in range(1, far):
+		var t: Vector2i = e.pos + step * i
+		if not is_walkable(t) or map.is_safe(t) or map.exits.has(t):
+			return false
+	if map.is_safe(target.pos):
+		return false
+	# Knock the target back a tile when there is room; the charger then
+	# takes the tile it stood on, otherwise stops in front of it.
+	var back: Vector2i = target.pos + step
+	if is_walkable(back) and not map.is_safe(back) and not map.exits.has(back):
+		stop = target.pos
+		occupancy.erase(target.pos)
+		target.prev_pos = target.pos
+		target.pos = back
+		occupancy[back] = target.id
+		target.moved_tick = tick
+	occupancy.erase(e.pos)
+	e.prev_pos = e.pos
+	e.pos = stop
+	occupancy[stop] = e.id
+	e.heading = step
+	e.moved_tick = tick
+	e.move_cd = e.move_delay
+	_emit("ability", {"pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
+	apply_effect(target, sp["effect"], int(sp["ticks"]), 0, e)
+	return true
 
 
 ## First step of the shortest walkable route from `e` to `goal`, searching at

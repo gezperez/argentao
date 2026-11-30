@@ -459,6 +459,25 @@ the character does not walk while it is open); the IAO-style dungeon level requi
   of the neighbour. Roads stay, as guides between towns.
 
 **Phase C: the Isle of First Light** (with FACTIONS 10, first part).
+*In progress 2026-11-30.* Built: landmasses (`WorldSpec.LANDMASSES`,
+`GameMap.landmass`, one World tab per landmass with PgUp/PgDn), Wreck Beach
+(coast biome: sea on its open sides) with the castaways' camp as the start,
+Thornhold moved to the Mainland (re-banded 9-14 until Phase D), the Isle's
+bands and creatures re-levelled to 1-15, the level 15 cap for newcomers
+(`Entity.newcomer`, `Data.ISLE_LEVEL_CAP`), free deaths on the Isle, and
+harbour masters in Valemoor and Thornhold who sail between the two. The
+tutorial quest line: Old Corrin at the camp (crabs, then the road south),
+the warden (wolves, Greymane, the smith, bandits, the Broodmother, the
+harbour), the smith (ore); "visit" quests handed in to the person they
+send you to; quest experience set so the Isle ends at level 13-15
+(`test_tutorial`). The quest card (top right of the view, with the quest's
+"hint") and IAO's quest arrow (over the goal, or at the view's edge
+pointing at the way out toward it, or at the harbour master when only a
+ship gets there: `World.quest_goal`, `way_toward`). The Isle harbour master
+asks a newcomer whom they follow (Concord or Unsworn) and where to sail
+(`harbour_question`, `answer_harbour`; Saltmere, Eldergrove and Duskwater
+are offered once Phase D builds them, until then every side may sail to
+Thornhold). The crypt quest moved to a Marshal in Thornhold. Planned as:
 - Landmasses in the spec and `world.json`; `wreck_beach` (coast tiles,
   shore crab); Thornhold leaves the Isle.
 - Isle rules: level 15 cap, free deaths, waking at the nearest safe place;

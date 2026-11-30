@@ -99,6 +99,8 @@ var _map_open := false
 ## Dungeon tab shows.
 var _map_tab := "area"
 var _map_cursor := Vector2i.ZERO
+## The landmass the World tab shows ("isle", "mainland").
+var _map_land := ""
 var _map_area := ""
 var _map_dungeon := ""
 var _map_floor := 0
@@ -829,7 +831,7 @@ func _process(delta: float) -> void:
 
 func _held_input() -> void:
 	var p = world.player
-	if _menu or _map_open:
+	if _menu or _map_open or not world.harbour_ask.is_empty():
 		return
 	var dir := Vector2i.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -852,6 +854,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if world == null:
 		return
 	var p = world.player
+	if event is InputEventKey and event.pressed and not world.harbour_ask.is_empty():
+		# The harbour master's question takes the keys until it is answered.
+		var options: Array = world.harbour_question()["options"]
+		var pick: int = HOT_KEYS.find(event.physical_keycode)
+		if event.physical_keycode == KEY_ESCAPE:
+			world.answer_harbour("later")
+		elif pick >= 0 and pick < options.size():
+			world.answer_harbour(str(options[pick][0]))
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and _map_open:
 		_map_key(event.physical_keycode, event.shift_pressed)
 		get_viewport().set_input_as_handled()
@@ -1087,10 +1099,18 @@ func _drain_events() -> void:
 			"stab":
 				_float(at + Vector2(0, -14), "STAB!", Color("ff9a3d"))
 			"effect":
-				if ev["effect"] == "paralysed":
-					_float(at + Vector2(0, -24), "PARALYSED", PARALYSED_COLOUR)
-					var line: String = "You are paralysed." if ev["on_player"] else "The %s is paralysed." % ev["target"]
-					_say(line, PARALYSED_COLOUR, "combat")
+				var info: Dictionary = Data.EFFECTS.get(ev["effect"], {})
+				if info.get("harmful", false) or ev["effect"] == "fury":
+					var tint: Color = Color(str(info.get("icon", "e6d24a")))
+					var word: String = str(info.get("name", ev["effect"])).to_lower()
+					_float(at + Vector2(0, -24), word.to_upper(), tint)
+					var line: String = ("You are %s." % word) if ev["on_player"] else ("The %s is %s." % [ev["target"], word])
+					_say(line, tint, "combat")
+			"shrug":
+				_float(at + Vector2(0, -24), "resisted", Color("cfd3da"))
+			"ability":
+				_float(at + Vector2(0, -36), str(Data.CREATURE_SPELLS.get(ev["ability"], {}).get("name", "")).to_upper(), BAND_ABOVE)
+				_say(ev["text"], BAND_ABOVE, "combat")
 			"heal":
 				_float(at, "+%d" % int(ev["amount"]), Color("6be07a"))
 			"level":
@@ -1111,6 +1131,8 @@ func _drain_events() -> void:
 				_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 			"refused":
 				_say(ev["text"], BAND_ABOVE)
+			"question":
+				_say(ev["text"], Color("9fd8ff"), "talk")
 			"info":
 				_say(ev["text"])
 	world.events.clear()
@@ -1149,8 +1171,10 @@ func _update_hud() -> void:
 		if p.quests[qid]["state"] == "active":
 			var q: Dictionary = Data.QUESTS[qid]
 			lines.append("Quest: %s %d/%d" % [q["name"], world.quest_progress(p, qid), int(q["count"])])
-	if p.effects.has("paralysed"):
-		lines.append("You are paralysed.")
+	for effect in p.effects:
+		var info: Dictionary = Data.EFFECTS[effect]
+		if info.get("harmful", false):
+			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(p.effects[effect]) / World.TICKS_PER_SECOND)])
 	if not p.alive:
 		lines.append("You are dead...")
 	elif world.ground.has(p.pos):
@@ -1212,7 +1236,7 @@ func _refresh_book() -> void:
 		var rank: String = "unranked" if int(entry["rank"]) == 0 else str(Data.BESTIARY_TIERS[int(entry["rank"]) - 1][1])
 		var next: String = ""
 		if int(entry["rank"]) < Data.BESTIARY_TIERS.size():
-			next = ", next rank at %d" % int(Data.BESTIARY_TIERS[int(entry["rank"])][0])
+			next = ", next rank at %d" % int(World.marks_for(id)[int(entry["rank"])])
 		lines.append("%s  -  level %d %s%s" % [n["name"], int(n["level"]), n["family"], "  (boss)" if n.get("boss", false) else ""])
 		lines.append("    %d killed, %s%s" % [int(entry["kills"]), rank, next])
 		for feat in Data.FEATS:
@@ -1538,6 +1562,59 @@ func _draw() -> void:
 
 
 
+## The quest card (IAO puts it under the minimap; here it sits at the top
+## right of the game view, under the console): the quest followed, its
+## progress and where to go. The arrow in the view points the way.
+func _paint_quest_card(ci: Control) -> void:
+	var p = world.player
+	var qid: String = world.tracked_quest(p)
+	if qid == "":
+		return
+	var q: Dictionary = Data.QUESTS[qid]
+	var done: bool = world.quest_progress(p, qid) >= int(q["count"]) and q["kind"] != "visit"
+	var box := Rect2(Vector2(VIEW.end.x - 318.0, VIEW.position.y + 10.0), Vector2(306.0, 50.0))
+	ci.draw_rect(box, Color(INK.r, INK.g, INK.b, 0.82))
+	ci.draw_rect(box, BRASS_DIM, false, 1.5)
+	var title: String = q["name"]
+	if q["kind"] != "visit":
+		title += "  %d/%d" % [world.quest_progress(p, qid), int(q["count"])]
+	ci.draw_string(_serif, box.position + Vector2(10, 19), title, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20, 15, BRASS)
+	var hint: String = "Done: go back to whoever gave it" if done else str(q["hint"])
+	ci.draw_string(_font, box.position + Vector2(10, 39), hint, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20, 12, PARCHMENT)
+
+
+## The harbour master's question, answered with the number keys or Esc.
+func _paint_harbour(ci: Control) -> void:
+	var ask: Dictionary = world.harbour_question()
+	var options: Array = ask["options"]
+	var box := Rect2(VIEW.get_center() - Vector2(240, 40 + options.size() * 12), Vector2(480, 64 + options.size() * 24))
+	ci.draw_rect(box, Color(INK.r, INK.g, INK.b, 0.95))
+	ci.draw_rect(box, BRASS, false, 2.0)
+	ci.draw_string(_serif, box.position + Vector2(0, 30), "Harbour Master: " + str(ask["text"]), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, BRASS)
+	for i in range(options.size()):
+		var label: String = "%d   %s" % [i + 1, options[i][1]] if options[i][0] != "later" else "Esc   %s" % options[i][1]
+		ci.draw_string(_font, box.position + Vector2(40, 58 + i * 24), label, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 80, 15, PARCHMENT)
+
+
+## Badges for the effects on the character, right-aligned ending at `right`
+## (IAO shows them over the health bar): a coloured square with the effect's
+## first letter and the seconds left.
+func _paint_status_badges(ci: Control, right: Vector2) -> void:
+	var p = world.player
+	var x: float = right.x
+	for effect in p.effects:
+		var info: Dictionary = Data.EFFECTS[effect]
+		if not info.has("icon"):
+			continue
+		var secs: int = ceili(float(p.effects[effect]) / World.TICKS_PER_SECOND)
+		var box := Rect2(Vector2(x - 34.0, right.y), Vector2(32.0, 16.0))
+		var tint := Color(str(info["icon"]))
+		ci.draw_rect(box, tint.darkened(0.55))
+		ci.draw_rect(box, tint, false, 1.0)
+		ci.draw_string(_font, box.position + Vector2(0, 12), "%s %d" % [str(info["name"]).substr(0, 1), secs], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 11, tint.lightened(0.3))
+		x -= 36.0
+
+
 ## A framed bar with its value written on it.
 func _paint_bar(ci: Control, at: Vector2, size: Vector2, value: int, full: int, colour: Color, label: String) -> void:
 	var slot := Rect2(at, size)
@@ -1596,6 +1673,7 @@ func open_map(tab: String) -> void:
 	_map_open = true
 	_map_tab = tab
 	_map_area = world.map.name if world.map.kind == "area" else _area_of(world.map)
+	_map_land = str(index_area(_map_area).get("landmass", ""))
 	_map_cursor = _area_grid(_map_area)
 	if world.map.kind == "floor":
 		_map_dungeon = world.map.dungeon
@@ -1621,7 +1699,7 @@ func _map_key(code: int, shift: bool) -> void:
 				KEY_LEFT, KEY_A: d = Vector2i(-1, 0)
 				_: d = Vector2i(1, 0)
 			if _map_tab == "world":
-				var grid: Array = world_index.get("grid", [1, 1])
+				var grid: Array = land_grid()
 				_map_cursor = Vector2i(clampi(_map_cursor.x + d.x, 0, int(grid[0]) - 1), clampi(_map_cursor.y + d.y, 0, int(grid[1]) - 1))
 			elif _map_tab == "dungeon":
 				var known: Array = known_dungeons()
@@ -1630,6 +1708,16 @@ func _map_key(code: int, shift: bool) -> void:
 					_map_floor = 0
 				elif d.y != 0:
 					_map_floor = clampi(_map_floor + d.y, 0, maxi(0, dungeon_floors(_map_dungeon).size() - 1))
+		KEY_PAGEUP, KEY_PAGEDOWN:
+			# Switch landmass on the World tab, among those set foot on.
+			var lands: Array = known_lands()
+			if _map_tab == "world" and lands.size() > 1:
+				var i: int = lands.find(_map_land)
+				_map_land = lands[(i + (1 if code == KEY_PAGEDOWN else lands.size() - 1)) % lands.size()]
+				_map_cursor = Vector2i.ZERO
+				for a in world_index.get("areas", []):
+					if a["landmass"] == _map_land and world.visited.has(a["id"]):
+						_map_cursor = _area_grid(str(a["id"]))
 		KEY_ENTER, KEY_KP_ENTER:
 			if _map_tab == "world":
 				var id: String = area_at(_map_cursor)
@@ -1646,9 +1734,25 @@ func index_area(id: String) -> Dictionary:
 	return {}
 
 
+## The grid of the landmass the World tab shows.
+func land_grid() -> Array:
+	return world_index.get("landmasses", {}).get(_map_land, {}).get("grid", [1, 1])
+
+
+## Landmasses with at least one visited area, in the index's order.
+func known_lands() -> Array:
+	var lands: Array = []
+	for land in world_index.get("landmasses", {}):
+		for a in world_index.get("areas", []):
+			if a["landmass"] == land and world.visited.has(a["id"]) and not lands.has(land):
+				lands.append(land)
+	return lands
+
+
+## The area at a cell of the World tab's landmass.
 func area_at(cell: Vector2i) -> String:
 	for a in world_index.get("areas", []):
-		if int(a["grid"][0]) == cell.x and int(a["grid"][1]) == cell.y:
+		if a["landmass"] == _map_land and int(a["grid"][0]) == cell.x and int(a["grid"][1]) == cell.y:
 			return str(a["id"])
 	return ""
 
@@ -1707,7 +1811,7 @@ func seen_share(m) -> float:
 func world_cells() -> Dictionary:
 	var cells := {}
 	for a in world_index.get("areas", []):
-		if world.visited.has(a["id"]):
+		if a["landmass"] == _map_land and world.visited.has(a["id"]):
 			cells[str(a["id"])] = "visited"
 	for id in cells.keys():
 		var g: Vector2i = _area_grid(id)
@@ -1748,7 +1852,12 @@ func _paint_map(ci: Control) -> void:
 
 
 func _paint_world_tab(ci: Control, inner: Rect2) -> String:
-	var grid: Array = world_index.get("grid", [1, 1])
+	var land_title: String = str(world_index.get("landmasses", {}).get(_map_land, {}).get("title", ""))
+	var more: String = "   (PgUp/PgDn: other lands)" if known_lands().size() > 1 else ""
+	ci.draw_string(_serif, Vector2(inner.position.x, inner.position.y + 14), land_title.substr(0, 1).to_upper() + land_title.substr(1) + more,
+		HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 17, BRASS)
+	inner = Rect2(inner.position + Vector2(0, 24), inner.size - Vector2(0, 24))
+	var grid: Array = land_grid()
 	var cols: int = int(grid[0])
 	var rows: int = int(grid[1])
 	var cell := Vector2(floorf(inner.size.x / cols), floorf(minf(inner.size.y / rows, inner.size.x / cols * 0.62)))
@@ -1782,6 +1891,8 @@ func _paint_world_tab(ci: Control, inner: Rect2) -> String:
 		var marks: Array[String] = []
 		if str(a["dungeon"]) != "" and known_dungeons().has(str(a["dungeon"])):
 			marks.append("v dungeon")
+		if a.get("harbour", false):
+			marks.append("harbour")
 		if id == home:
 			marks.append("home")
 		if marks.size() > 0:
@@ -1917,6 +2028,7 @@ func _paint_chrome(ci: Control) -> void:
 		ci.draw_string(_serif, Vector2(x, 124.0), "Worn", HORIZONTAL_ALIGNMENT_LEFT, w, 14, BRASS_DIM.lightened(0.3))
 		ci.draw_string(_serif, Vector2(x, 204.0), "Bag  %d / %d" % [p.inventory.size(), Data.MAX_STACKS], HORIZONTAL_ALIGNMENT_LEFT, w, 14, BRASS_DIM.lightened(0.3))
 	ci.draw_string(_serif, Vector2(x, 446.0), "Gold  %d" % p.gold, HORIZONTAL_ALIGNMENT_LEFT, w, 17, BRASS)
+	_paint_status_badges(ci, Vector2(x + w, 432.0))
 	_paint_bar(ci, Vector2(x, 456.0), Vector2(w, 18.0), p.hp, p.max_hp, BAR_HEALTH, "Health")
 	if p.max_mana > 0:
 		_paint_bar(ci, Vector2(x, 478.0), Vector2(w, 18.0), p.mana, p.max_mana, BAR_MANA, "Mana")
@@ -1945,6 +2057,10 @@ func _paint_chrome(ci: Control) -> void:
 		_paint_map(ci)
 	if not _banner.is_empty() and not _map_open:
 		_paint_banner(ci)
+	if not _map_open:
+		_paint_quest_card(ci)
+	if not world.harbour_ask.is_empty():
+		_paint_harbour(ci)
 
 
 ## The minimap: explored tiles, the character, creatures in sight, ways out,
@@ -2016,6 +2132,47 @@ func _to_screen(world_pos: Vector2) -> Vector2:
 
 
 ## Names, health bars and floating numbers, drawn unscaled so text stays sharp.
+## The tile the quest card's arrow points at: the quest's goal when it is on
+## this map, otherwise the way out toward it (or the harbour master).
+func quest_arrow_tile() -> Vector2i:
+	var qid: String = world.tracked_quest(world.player)
+	if qid == "":
+		return Vector2i(-1, -1)
+	var goal: Dictionary = world.quest_goal(world.player, qid)
+	if goal.is_empty():
+		return Vector2i(-1, -1)
+	if goal["zone"] == world.map.name:
+		return goal["pos"]
+	return world.way_toward(goal["zone"])
+
+
+## IAO's quest arrow: over the goal when it is on screen, otherwise at the
+## edge of the view pointing toward it.
+func _paint_quest_arrow(ci: Control) -> void:
+	var t: Vector2i = quest_arrow_tile()
+	if t.x < 0 or not world.player.alive:
+		return
+	var at: Vector2 = _to_screen(Vector2(t) * TILE + Vector2(TILE * 0.5, -TILE * 0.1))
+	# Clear of the quick-slot bar along the bottom of the view.
+	var inner := Rect2(VIEW.position + Vector2(36, 36), VIEW.size - Vector2(72, 36 + 96))
+	var gold := Color("ffd24d")
+	if inner.has_point(at):
+		var bob: float = sin(world.tick * 0.25) * 4.0
+		var tip: Vector2 = at + Vector2(0, -26 + bob)
+		var tri := PackedVector2Array([tip, tip + Vector2(-9, -14), tip + Vector2(9, -14)])
+		ci.draw_colored_polygon(tri, Color.BLACK)
+		ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -3), tip + Vector2(-6, -12), tip + Vector2(6, -12)]), gold)
+		return
+	var centre: Vector2 = inner.get_center()
+	var dir: Vector2 = (at - centre).normalized()
+	var k: float = minf(absf(inner.size.x * 0.5 / maxf(absf(dir.x), 0.001)), absf(inner.size.y * 0.5 / maxf(absf(dir.y), 0.001)))
+	var pin: Vector2 = centre + dir * k
+	var side := Vector2(-dir.y, dir.x)
+	var head := PackedVector2Array([pin + dir * 14.0, pin - dir * 8.0 + side * 10.0, pin - dir * 8.0 - side * 10.0])
+	ci.draw_colored_polygon(head, Color.BLACK)
+	ci.draw_colored_polygon(PackedVector2Array([pin + dir * 10.0, pin - dir * 5.0 + side * 7.0, pin - dir * 5.0 - side * 7.0]), gold)
+
+
 func _paint_overlay(ci: Control) -> void:
 	if world == null:
 		return
@@ -2044,6 +2201,7 @@ func _paint_overlay(ci: Control) -> void:
 				var from_angle: float = k * TAU / 6.0 + world.tick * 0.06
 				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, Color.BLACK, 5.0)
 				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, PARALYSED_COLOUR, 2.5)
+	_paint_quest_arrow(ci)
 	for f in _floaters:
 		var at: Vector2 = _to_screen(f["pos"])
 		if not screen.has_point(at):

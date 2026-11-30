@@ -117,7 +117,7 @@ func part_creation() -> void:
 			all_zero = false
 	check("every skill starts at 0", all_zero, str(p.skills))
 	check("and each can rise 2 points at level 1", Combat.skill_cap(p, "archery") == 2 and Combat.skill_cap(p, "melee") == 2)
-	check("it stands in the safe town", main.world.map.is_safe(p.pos))
+	check("it wakes in the castaways' camp on Wreck Beach, the Isle's start", p.zone == "wreck_beach" and main.world.map.is_safe(p.pos), p.zone)
 	await shot("in_town")
 
 
@@ -234,6 +234,7 @@ func part_town() -> void:
 	section("Town: merchant, banker, warden, smith")
 	var w = main.world
 	var p = w.player
+	await walk_to_valemoor()
 	check("walked to the merchant", await walk_next_to(npc("merchant")))
 	await tap(KEY_E)
 	check("E opens the shop", main._trade == "shop", main._trade)
@@ -371,19 +372,19 @@ func part_travel() -> void:
 	var w = main.world
 	var p = w.player
 	check("all that walking filled in more of the map", w.explored_share() > first_share + 0.05, "%.3f -> %.3f" % [first_share, w.explored_share()])
-	check("the place line names the area and its levels", main.zone_title() == "Valemoor, levels 1-3" or main.zone_title() == "Valemoor (safe)", main.zone_title())
+	check("the place line names the area and its levels", main.zone_title() == "Valemoor, levels 1-5" or main.zone_title() == "Valemoor (safe)", main.zone_title())
 	var gate: Vector2i = nearest_exit_to("southfields")
 	check("Valemoor has a gate west to Southfields", gate.x >= 0)
 	if gate.x < 0:
 		return
 	await walk_toward(gate, 2)
 	await frames(3)
-	check("near the gate, a signpost says where it leads", main._hud.text.contains("West: Southfields, levels 1-3"), main._hud.text)
+	check("near the gate, a signpost says where it leads", main._hud.text.contains("West: Southfields, levels 3-8"), main._hud.text)
 	check("walked through the gate", await walk_to(gate, true))
 	await wait_until(func(): return p.zone == "southfields", 60)
 	check("it leads into Southfields", p.zone == "southfields", p.zone)
 	check("a banner names the new place", str(main._banner.get("title", "")) == "Southfields", str(main._banner))
-	check("the place line shows its levels", main.zone_title() == "Southfields, levels 1-3", main.zone_title())
+	check("the place line shows its levels", main.zone_title() == "Southfields, levels 3-8", main.zone_title())
 	check("the visit is recorded", w.visited.has("southfields"))
 	await shot("southfields")
 	var entrance := Vector2i(-1, -1)
@@ -463,7 +464,20 @@ func part_danger() -> void:
 	section("A dungeon too high for the character")
 	var w = main.world
 	var p = w.player
-	check("travelled to Thornhold", await travel_to("thornhold"))
+	# Thornhold is on the Mainland: a ship from Valemoor's harbour.
+	check("walked to Valemoor's harbour master", await travel_to("valemoor") and await walk_next_to(npc("harbour_master")))
+	await tap(KEY_E)
+	check("a newcomer is asked whom they follow", w.harbour_question().get("text", "") == "Whom do you follow?")
+	await shot("harbour_side")
+	var before: Vector2i = p.pos
+	await hold(KEY_D, 10)
+	check("the character waits while the question is open", p.pos == before)
+	await tap(KEY_1)
+	check("1: the Concord; then where to sail", w.harbour_question().get("text", "") == "Where do you sail?")
+	await tap(KEY_1)
+	await wait_until(func(): return p.zone == "thornhold", 60)
+	check("1: Thornhold. He sails the character there, on the Mainland", p.zone == "thornhold" and w.map.landmass == "mainland" and p.side == "concord", p.zone)
+	check("which ends the newcomer's level cap", not p.newcomer)
 	var door := Vector2i(-1, -1)
 	for at in w.map.exits:
 		if w.map.exits[at]["kind"] == "entrance":
@@ -484,7 +498,10 @@ func part_danger() -> void:
 	var at: Vector2i = p.pos
 	await hold(KEYS[-d] if absi(d.x) + absi(d.y) == 1 else KEY_S, 6)
 	check("and the character can simply walk away", p.pos != at)
-	check("walked back home", await travel_to("valemoor"))
+	check("walked to Thornhold's harbour master", await walk_next_to(npc("harbour_master")))
+	await tap(KEY_E)
+	await wait_until(func(): return p.zone == "valemoor", 60)
+	check("and sailed back to Valemoor", p.zone == "valemoor", p.zone)
 
 
 ## The way out to `zone` closest to the character. Along an open edge it
@@ -570,8 +587,9 @@ func part_new_character() -> void:
 	check("the new character is a human cleric at level 1", p.class_id == "cleric" and p.race_id == "human" and p.level == 1 and p.xp == 0)
 	check("with its own starting gear, not the old character's", p.equipment.get("shield", "") == "wooden_shield" and not p.inventory.has("arrow"))
 	check("and no quests carried over", p.quests.is_empty())
-	check("the creatures of the old world are back", nearest_hostile(["wolf"]) != null)
+	check("the creatures of the old world are back", nearest_hostile(["shore_crab", "rat"]) != null)
 	await shot("cleric")
+	await walk_to_valemoor()
 
 
 func part_spells_and_melee() -> void:
@@ -601,13 +619,22 @@ func part_spells_and_melee() -> void:
 	check("there is something to fight", prey != null)
 	if prey == null:
 		return
-	await walk_toward(prey.pos, 5)
-	p.mana = p.max_mana
-	p.cast_cd = 0
 	var before_hp: int = prey.hp
-	mana = p.mana
-	await click_entity(prey)
-	await frames(4)
+	# Like a person: get within range and in plain sight, then click; try
+	# again if the creature stepped away as the click landed.
+	for attempt in range(4):
+		prey = nearest_hostile(["wolf", "boar"])
+		await walk_toward(prey.pos, 4)
+		p.mana = p.max_mana
+		p.cast_cd = 0
+		before_hp = prey.hp
+		mana = p.mana
+		if not main.world.has_los(p.pos, prey.pos) or main.world.map.is_safe(p.pos):
+			await walk_toward(prey.pos, 2)
+		await click_entity(prey)
+		await frames(4)
+		if p.mana < mana:
+			break
 	check("left click casts the attack spell", p.mana < mana and (prey.hp < before_hp or not prey.alive), "mana %d->%d, creature %d->%d" % [mana, p.mana, before_hp, prey.hp])
 	# Wait on the game's own cooldown, not on a number of frames: how many
 	# game ticks pass per frame depends on the display's refresh rate.
@@ -705,6 +732,12 @@ func part_forge() -> void:
 	check("E closes the forge", main._trade == "")
 
 
+## A new character starts at the castaways' camp; the town is a walk south.
+func walk_to_valemoor() -> void:
+	var p = main.world.player
+	check("walked south from the camp to Valemoor", await travel_to("valemoor"), p.zone)
+
+
 func part_death() -> void:
 	section("Dying and waking up")
 	var w = main.world
@@ -732,15 +765,13 @@ func part_death() -> void:
 		return
 	await frames(3)
 	check("the HUD says so", main._hud.text.contains("You are dead"), main._hud.text)
-	check("a tenth of the gold was lost", p.gold == gold - gold / 10, "%d -> %d" % [gold, p.gold])
+	check("on the Isle, dying costs nothing", p.gold == gold and main._log[-1].contains("lose nothing"), "%d -> %d" % [gold, p.gold])
 	await shot("dead")
 	await hold(KEY_D, 10)
 	check("the dead cannot walk", not p.alive and p.pos == fell_at)
 	await wait_until(func(): return p.alive)
 	check("the character woke up", p.alive and p.hp == p.max_hp, "hp %d" % p.hp)
 	check("in the safe town", w.map.is_safe(p.pos), str(p.pos))
-	if gold / 10 > 0:
-		check("the lost gold lies where it fell", w.ground.has(fell_at) and int(w.ground[fell_at]["gold"]) >= gold / 10, str(w.ground.get(fell_at, "nothing")))
 	await shot("woke_up")
 
 
@@ -795,6 +826,7 @@ func part_keyboard_warrior() -> void:
 		"%s %s %s" % [p.race_id, p.class_id, p.display_name])
 	check("starting with Weapons at 0, like every skill", int(p.skills["melee"]) == 0)
 	await shot("warrior")
+	await walk_to_valemoor()
 
 	var stood: Vector2i = p.pos
 	p.hp = p.max_hp - 60
@@ -885,7 +917,22 @@ func part_warrior_campaign() -> void:
 	await tap(KEY_E)
 	check("E hands the quest in for its reward", p.quests["wolves"]["state"] == "done" and p.gold == gold + 40, "gold %d -> %d" % [gold, p.gold])
 	await tap(KEY_E)
-	check("E again takes the next quest", p.quests.has("bandits"))
+	check("E again takes the next quest: Greymane, the pack leader", p.quests.has("pack"))
+
+	section("Greymane, the pack leader")
+	r = await hunt("pack", "greymane", 1)
+	check("Greymane fell", r["kills"] == 1, "%d killed, %d deaths" % [r["kills"], r["deaths"]])
+	check("walked back to the warden", await walk_next_to(npc("warden")))
+	await tap(KEY_E)
+	check("E hands Greymane in", p.quests["pack"]["state"] == "done")
+	await tap(KEY_E)
+	check("the warden sends the character to the smith", p.quests.has("smithy") and w.tracked_quest(p) == "smithy")
+	check("walked to the smith", await walk_next_to(npc("smith")))
+	await tap(KEY_E)
+	check("E at the smith hands the visit in there", p.quests["smithy"]["state"] == "done")
+	check("walked back to the warden", await walk_next_to(npc("warden")))
+	await tap(KEY_E)
+	check("and the warden gives the bandit quest", p.quests.has("bandits"))
 
 	section("Then four bandits, out past the archers and spiders")
 	# Sell the hides, then spend everything on potions, all from the keyboard.
@@ -963,6 +1010,7 @@ func part_gladiator() -> void:
 	check("and swings faster than the usual sixteen ticks", p.attack_delay < 16, str(p.attack_delay))
 	check("the bestiary starts empty", p.bestiary.is_empty())
 	await shot("gladiator")
+	await walk_to_valemoor()
 	check("walked to the warden", await walk_next_to(npc("warden")))
 	await tap(KEY_E)
 	check("took the wolf quest", p.quests.has("wolves"))

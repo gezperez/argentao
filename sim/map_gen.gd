@@ -25,7 +25,12 @@ const BIOMES := {
 	"meadow": [0.07, 14, 7],
 	"forest": [0.16, 10, 5],
 	"moor": [0.04, 26, 6],
+	"coast": [0.03, 8, 3],
 }
+## The coast biome: rows of sea along each side with no neighbour, then a
+## strip of beach.
+const SEA_ROWS := 16
+const BEACH_ROWS := 4
 
 
 ## `spec` is an entry of WorldSpec.AREAS; `area_id` its id. With no spec, the
@@ -46,6 +51,8 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 	m.biome = spec["biome"]
 	m.town = spec["town"]
 	m.grid = Vector2i(int(spec["grid"][0]), int(spec["grid"][1]))
+	m.landmass = spec.get("landmass", "")
+	m.harbour = spec.get("harbour", false)
 	var look: Array = BIOMES.get(m.biome, BIOMES["meadow"])
 
 	_blobs(m, rng, Tiles.DIRT, int(look[1]), 2, 5)
@@ -58,6 +65,8 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 				m.set_tile(p, Tiles.TREE)
 			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < float(look[0]):
 				m.set_tile(p, Tiles.TREE)
+	if m.biome == "coast":
+		_coast(m, WorldSpec.neighbours(area_id))
 	# A few outcrops of ore rock.
 	for i in range(8):
 		var c := Vector2i(rng.randi_range(6, w - 7), rng.randi_range(6, h - 7))
@@ -207,6 +216,27 @@ static func _road(m, side: String, goal: Rect2i) -> void:
 					tiles.append(Vector2i(x, y))
 	for t in tiles:
 		m.set_tile(t, Tiles.ROAD)
+
+
+## Sea along every side without a neighbour, then a beach strip.
+static func _coast(m, neighbours: Dictionary) -> void:
+	for side in WorldSpec.SIDES:
+		if neighbours.has(side):
+			continue
+		for depth in range(SEA_ROWS + BEACH_ROWS):
+			var tile: int = Tiles.WATER if depth < SEA_ROWS else Tiles.DIRT
+			var length: int = m.width if side in ["north", "south"] else m.height
+			for i in range(length):
+				var p: Vector2i
+				match side:
+					"north": p = Vector2i(i, depth)
+					"south": p = Vector2i(i, m.height - 1 - depth)
+					"west": p = Vector2i(depth, i)
+					_: p = Vector2i(m.width - 1 - depth, i)
+				# Only the sea's own rows go under water; the beach must not
+				# cover sea already laid by another side.
+				if tile == Tiles.WATER or m.get_tile(p) != Tiles.WATER:
+					m.set_tile(p, tile)
 
 
 ## Flood fill over walkable tiles. Returns a set as {Vector2i: true}.

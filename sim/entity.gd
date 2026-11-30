@@ -1,6 +1,8 @@
 extends RefCounted
 ## One actor in the world: the player or a creature.
 
+const Data = preload("res://sim/data.gd")
+
 var id := 0
 var kind := "npc"
 var template := ""
@@ -13,6 +15,12 @@ var zone := ""
 ## The map whose town the character last walked into; it wakes there after
 ## dying. "" means the world's starting map.
 var home_zone := ""
+## A character who has not yet sailed from the Isle of First Light; capped at
+## Data.ISLE_LEVEL_CAP until then. Creatures are never newcomers.
+var newcomer := false
+## The side the character follows (docs/FACTIONS.md): "concord" (everyone is
+## born a citizen) or "unsworn" (chosen when leaving the Isle).
+var side := "concord"
 var display_name := ""
 var color := "ffffff"
 
@@ -66,6 +74,21 @@ var bestiary := {}
 var hotbar: Array = []
 ## Status effects: effect name -> ticks left (see Data.EFFECTS).
 var effects := {}
+## Damage per second of each damage-over-time effect, and who caused it
+## (entity id), for the effects that have one.
+var effect_power := {}
+var effect_source := {}
+## Creature abilities (ids in Data.CREATURE_SPELLS), the share of control
+## effects it takes (1.0 full, 0.4 short), its chance to shrug one off, and
+## the flat damage it takes off each spell.
+var abilities: Array = []
+var control := 1.0
+var shrug := 0.0
+var ward := 0
+## Ability id -> the tick it can be used again.
+var ability_ready := {}
+## A gaze being gathered: {"ability", "target", "at"} or empty.
+var gaze := {}
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}
@@ -89,7 +112,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "side": side,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -100,7 +123,7 @@ func to_dict() -> Dictionary:
 		"equipment": equipment.duplicate(),
 		"bank": bank.duplicate(), "bank_gold": bank_gold,
 		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
-		"effects": effects.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
+		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
 	}
 
 
@@ -110,6 +133,8 @@ func from_dict(d: Dictionary) -> void:
 	class_id = str(d.get("class_id", class_id))
 	zone = str(d.get("zone", zone))
 	home_zone = str(d.get("home_zone", ""))
+	newcomer = bool(d.get("newcomer", false))
+	side = str(d.get("side", "concord"))
 	hp_gain = int(d.get("hp_gain", hp_gain))
 	mana_gain = int(d.get("mana_gain", mana_gain))
 	var p = d.get("pos", [pos.x, pos.y])
@@ -173,7 +198,13 @@ func from_dict(d: Dictionary) -> void:
 	effects = {}
 	var active = d.get("effects", {})
 	for key in active:
-		effects[str(key)] = int(active[key])
+		if Data.EFFECTS.has(str(key)):
+			effects[str(key)] = int(active[key])
+	effect_power = {}
+	var powers = d.get("effect_power", {})
+	if typeof(powers) == TYPE_DICTIONARY:
+		for key in powers:
+			effect_power[str(key)] = int(powers[key])
 	skill_base = {}
 	var bases = d.get("skill_base", null)
 	if typeof(bases) == TYPE_DICTIONARY:

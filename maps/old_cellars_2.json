@@ -20,10 +20,12 @@
 		-1,
 		-1
 	],
+	"harbour": false,
 	"kind": "floor",
+	"landmass": "isle",
 	"levels": [
-		3,
-		5
+		5,
+		9
 	],
 	"name": "old_cellars_2",
 	"rows": [

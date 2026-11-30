@@ -25,6 +25,8 @@ static func from_dict(d: Dictionary):
 	m.levels = _vec(d.get("levels", [0, 0]))
 	m.biome = str(d.get("biome", ""))
 	m.town = str(d.get("town", ""))
+	m.landmass = str(d.get("landmass", ""))
+	m.harbour = bool(d.get("harbour", false))
 	m.grid = _vec(d.get("grid", [-1, -1]))
 	m.dungeon = str(d.get("dungeon", ""))
 	m.floor = int(d.get("floor", 0))
@@ -64,7 +66,7 @@ static func to_dict(m) -> Dictionary:
 		exits.append({"pos": [at.x, at.y], "to": e["to"], "at": [e["at"].x, e["at"].y], "kind": e.get("kind", "gate")})
 	return {
 		"name": m.name, "title": m.title, "kind": m.kind,
-		"levels": [m.levels.x, m.levels.y], "biome": m.biome, "town": m.town,
+		"levels": [m.levels.x, m.levels.y], "biome": m.biome, "town": m.town, "landmass": m.landmass, "harbour": m.harbour,
 		"grid": [m.grid.x, m.grid.y], "dungeon": m.dungeon, "floor": m.floor,
 		"safe": [m.safe_rect.position.x, m.safe_rect.position.y, m.safe_rect.size.x, m.safe_rect.size.y],
 		"spawn": [m.spawn.x, m.spawn.y],

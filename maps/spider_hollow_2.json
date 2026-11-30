@@ -20,10 +20,12 @@
 		-1,
 		-1
 	],
+	"harbour": false,
 	"kind": "floor",
+	"landmass": "isle",
 	"levels": [
-		6,
-		9
+		12,
+		15
 	],
 	"name": "spider_hollow_2",
 	"rows": [
@@ -91,7 +93,7 @@
 				16,
 				34
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
@@ -105,7 +107,7 @@
 				27,
 				34
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
@@ -126,14 +128,14 @@
 				31,
 				22
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
 				43,
 				12
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [

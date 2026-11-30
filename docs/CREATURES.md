@@ -106,7 +106,7 @@ steadied.
 | Field | Meaning | Default |
 |---|---|---|
 | `role` | `fodder`, `standard`, `brute`, `elite`, `miniboss`, `boss`: scales health and experience | `standard` |
-| `attack_delay` | ticks between blows; 28 fast, 40 normal, 52 slow (20 ticks a second) | 40 |
+| `attack_delay` | ticks between blows; 12 fast, 16 normal, 21 slow (IAO's 1.4 / 2 / 2.6 s, on our 16-tick swing) | 16 |
 | `abilities` | list of ability ids (3.2), each with a chance per blow or a cooldown | none |
 | `control` | share of paralysis and other control it takes: 1.0, 0.8, 0.6 or 0.4 | 1.0 (boss 0.5 today) |
 | `shrug` | chance to ignore a control effect entirely: 0, 0.2, 0.4, 0.65 or 0.8 | 0 |
@@ -166,7 +166,7 @@ don't exist yet.
 | **Canines** | fast, Fury | wolf (4, Isle), Greymane, a pack leader (mini-boss 5, Isle, new), grey wolf (15, Thornhold, new), frost wolf (26, Frostmarch, new), snow warg (34, Glacier Reach, new, Frost Breath), rime hound (44, Rime Caverns, new) |
 | **Big cats** | fast attacks, high evasion, Pounce, Rend | lynx (20, Elderwood, new), dune stalker (35, Ashen Dunes, new), snow leopard (32, Rimewood, new) |
 | **Large beasts** | lots of health and armour, Charge | boar (6, Isle), brown bear (22, Barrow Hills, new, Rend), mountain goat (26, Greyrock Pass, new), polar bear (40, Glacier Reach, new, Rend and Charge), dune rhino (36, Ashen Dunes, new) |
-| **Serpents** | poison | adder (5, Isle, new, Venom I), marsh viper (18, Mirefen, new, Venom II), sand cobra (30, Ashen Dunes, new, Venom II), basilisk (36, Ashen Dunes, new, Venom II and Stone Gaze), sea serpent (47, Black Isles, new, Frost Rain) |
+| **Serpents** | poison | adder (5, Isle, Venom I), marsh viper (18, Mirefen, new, Venom II), sand cobra (30, Ashen Dunes, new, Venom II), basilisk (36, Ashen Dunes, new, Venom II and Stone Gaze), sea serpent (47, Black Isles, new, Frost Rain) |
 | **Arachnids** | poison, webs, from holes | cellar spider (4), spider (9, Isle, Venom I), web lurker (12, Isle, Root), Broodmother (boss 15), cave weaver (24, Old Catacombs, new, Venom II), black widow (34, Greyrock Pass, new, Venom III) |
 | **Slimes** | barely hit, huge health and evasion | bog slime (18, Mirefen, new), mud slime (24, Sunken Fields, new), frost slime (30, Frozen Shore, new) |
 | **Amphibians** | poison skin | swamp toad (16, Mirefen, new, Venom I), bull toad (22, Mirefen, new) |
@@ -213,6 +213,18 @@ shape:
 ---
 
 ## 4. Build order
+
+*Step 1 built 2026-11-30 (WORLD Phase C):* `Data.CREATURE_SPELLS` (creature
+bolts moved out of `Data.SPELLS`), effects poisoned, bleeding, slowed,
+stone, dread, rooted, dazed and fury; Venom I-III, Rend, Root, Fury, Charge
+and Stone Gaze; creature attack speed, `control` and `shrug` (bosses keep
+0.5), `ward`; status badges over the health bar. On the Isle: adder (Venom
+I), spiders (Venom I), web lurker (Root), Broodmother (Venom II, Root),
+Greymane and the Rat Matron (Fury), boar (Charge), bandit (Rend). Shore
+crab, adder and Greymane are new. The Isle's creatures were moved to their
+1-15 levels along the curves of the creatures already tuned (health
+18.5 L^0.84, top hit 3.6 L^0.59, attack 4 L^0.77, evasion 2.9 L^0.93,
+experience 7.5 L^1.21).
 
 1. **Model and abilities** (with WORLD Phase C): `Data.CREATURE_SPELLS`
    split out of `Data.SPELLS`; status icons over the health bar (poisoned,

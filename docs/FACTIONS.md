@@ -249,7 +249,8 @@ Unsworn take part on the Host's side, as in IAO.
 
 - **With WORLD Phase C (the Isle):** `side` on the character (everyone
   starts Concord), the harbour master's two questions, Isle deaths cost
-  nothing.
+  nothing. *Built 2026-11-30* (`Entity.side`, `Data.SIDE_HOMES`,
+  `World.harbour_question`, `answer_harbour`).
 - **With WORLD Phase D (temperate west and coast):** town sides and the law
   in them; the death-loss table and the bag at the place of death (gold no
   longer lost); Concord guards and patrols; Eldergrove and Duskwater;

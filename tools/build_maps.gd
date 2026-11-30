@@ -58,6 +58,7 @@ func _init() -> void:
 		var floors: Array = []
 		for n in range(1, WorldSpec.DUNGEONS[dungeon_id]["floors"].size() + 1):
 			floors.append(DungeonGen.generate(SEED + 5000 + k * 31 + n, dungeon_id, n))
+			floors[-1].landmass = area.landmass
 		k += 1
 		var entrance: Vector2i = area.get_meta("entrance")
 		area.exits[entrance] = {"to": floors[0].name, "at": floors[0].spawn, "kind": "entrance"}
@@ -86,11 +87,11 @@ func _init() -> void:
 	for id in WorldSpec.AREAS:
 		var a: Dictionary = WorldSpec.AREAS[id]
 		areas.append({
-			"id": id, "title": a["title"], "grid": a["grid"], "levels": a["levels"],
-			"biome": a["biome"], "town": a["town"], "dungeon": a["dungeon"],
+			"id": id, "title": a["title"], "landmass": a["landmass"], "grid": a["grid"], "levels": a["levels"],
+			"biome": a["biome"], "town": a["town"], "dungeon": a["dungeon"], "harbour": a.get("harbour", false),
 		})
 	var index := {
-		"start": WorldSpec.START, "grid": [WorldSpec.GRID.x, WorldSpec.GRID.y],
+		"start": WorldSpec.START, "landmasses": WorldSpec.LANDMASSES,
 		"areas": areas, "dungeons": dungeons, "maps": maps.keys(),
 	}
 	var f := FileAccess.open(DIR + "world.json", FileAccess.WRITE)

@@ -14,6 +14,11 @@ var levels := Vector2i.ZERO
 var biome := ""
 ## The town's name, or "" when the map has none.
 var town := ""
+## The landmass this map belongs to ("isle", "mainland"); dungeon floors
+## take their entrance's.
+var landmass := ""
+## A town with a harbour master, from which ships sail between landmasses.
+var harbour := false
 ## Position on the world grid (areas only).
 var grid := Vector2i(-1, -1)
 ## The dungeon this floor belongs to and its number from 1 (floors only).

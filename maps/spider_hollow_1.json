@@ -4,7 +4,7 @@
 	"exits": [
 		{
 			"at": [
-				76,
+				73,
 				82
 			],
 			"kind": "up",
@@ -32,10 +32,12 @@
 		-1,
 		-1
 	],
+	"harbour": false,
 	"kind": "floor",
+	"landmass": "isle",
 	"levels": [
-		4,
-		7
+		9,
+		12
 	],
 	"name": "spider_hollow_1",
 	"rows": [
@@ -96,70 +98,70 @@
 				21,
 				10
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
 				18,
 				10
 			],
-			"template": "cellar_spider"
+			"template": "spider"
 		},
 		{
 			"pos": [
 				20,
 				32
 			],
-			"template": "cellar_spider"
+			"template": "spider"
 		},
 		{
 			"pos": [
 				36,
 				5
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
 				36,
 				14
 			],
-			"template": "cellar_spider"
+			"template": "spider"
 		},
 		{
 			"pos": [
 				36,
 				11
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
 				38,
 				36
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
 				8,
 				30
 			],
-			"template": "cellar_spider"
+			"template": "spider"
 		},
 		{
 			"pos": [
 				26,
 				14
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		},
 		{
 			"pos": [
 				26,
 				13
 			],
-			"template": "spider"
+			"template": "web_lurker"
 		}
 	],
 	"title": "Spider Hollow",

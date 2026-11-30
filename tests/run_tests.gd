@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -314,6 +314,9 @@ func test_pathfinding_around_wall() -> void:
 	var w = open_world()
 	var p = w.player
 	p.skills["evasion"] = 0
+	# Enough health to outlast the walk: this is about the route, not the fight.
+	p.max_hp = 100000
+	p.hp = p.max_hp
 	# A wall between the two, open only at its top end.
 	for y in range(2, 9):
 		w.map.set_tile(Vector2i(7, y), Tiles.WALL)
@@ -506,8 +509,8 @@ func test_combat_rules() -> void:
 	var low: float = Combat.attack_power(p)
 	p.skills["melee"] = 31
 	check(Combat.attack_power(p) >= low + 18.0, "passing skill 30 brings agility into attack power")
-	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - float(wolf.skills["evasion"])) * 0.004 - 0.01, 0.1, 0.9)),
-		"hit chance is 50% moved by the power difference and by the level gap (a level 1 character against a level 2 wolf: -1%)")
+	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - float(wolf.skills["evasion"])) * 0.004 - 0.01 * (wolf.level - p.level), 0.1, 0.9)),
+		"hit chance is 50% moved by the power difference and by the level gap (one point per level the wolf is above you)")
 	p.skills["melee"] = 100
 	wolf.skills["evasion"] = 0
 	check(is_equal_approx(Combat.hit_chance(p, wolf), 0.9), "nobody hits more than nine times in ten")
@@ -533,10 +536,10 @@ func test_combat_rules() -> void:
 	p.skills["melee"] = 60
 	p.skills["evasion"] = 30
 	var foe = w.spawn_npc("bandit", Vector2i(11, 11))
-	p.level = 5
+	p.level = foe.level
 	var even_hit: float = Combat.hit_chance(p, foe)
 	var even_miss: float = 1.0 - Combat.hit_chance(foe, p)
-	p.level = 10
+	p.level = foe.level + 5
 	check(Combat.hit_chance(p, foe) > even_hit, "five levels above a creature, your blows land more often")
 	check(1.0 - Combat.hit_chance(foe, p) > even_miss, "and its blows miss you more often")
 	check(is_equal_approx(Combat.level_gap(p, foe), 0.05) and is_equal_approx(Combat.level_gap(foe, p), -0.05), "one point per level of gap, each way")
@@ -824,11 +827,21 @@ func test_roster() -> void:
 		for drop in n.get("drops", []):
 			check(Data.ITEMS.has(drop[0]) and float(drop[1]) > 0.0 and float(drop[1]) <= 1.0, "%s drops a real item" % id)
 		if n.has("casts"):
-			check(Data.SPELLS.has(n["casts"]) and Data.SPELLS[n["casts"]].has("range"), "%s uses a real attack spell" % id)
+			check(Data.CREATURE_SPELLS.has(n["casts"]) and Data.CREATURE_SPELLS[n["casts"]]["kind"] == "bolt", "%s casts a real creature spell" % id)
+		for ability in n.get("abilities", []):
+			check(Data.CREATURE_SPELLS.has(ability), "%s: its %s is a creature ability" % [id, ability])
+		# IAO's rule of thumb: plain fights early, more tricks later.
+		var count: int = n.get("abilities", []).size()
+		if n.get("hostile", false):
+			check((int(n["level"]) >= 5 or count == 0) and (int(n["level"]) >= 15 or count <= 1),
+				"%s (level %d) has %d abilities: none below 5, at most one below 15" % [id, int(n["level"]), count])
 		for qid in n.get("quests", []):
 			check(Data.QUESTS.has(qid), "%s gives a real quest" % id)
 		if n["hostile"]:
 			check(int(n["min_hit"]) <= int(n["max_hit"]) and int(n["hp"]) > 0 and int(n["xp"]) > 0, "%s has sane numbers" % id)
+	# Creature spells and character spells never share an id (owner's rule).
+	for spell_id in Data.CREATURE_SPELLS:
+		check(not Data.SPELLS.has(spell_id), "%s is a creature spell only" % spell_id)
 	for id in Data.ITEMS:
 		var item: Dictionary = Data.ITEMS[id]
 		if item.get("ranged", false):
@@ -882,7 +895,7 @@ func test_levels_and_families() -> void:
 		if Data.NPCS[id]["hostile"]:
 			check(int(Data.NPCS[id].get("level", 0)) > 0 and str(Data.NPCS[id].get("family", "")) != "", "%s has a level and a family" % id)
 	var wolf = w.spawn_npc("wolf", Vector2i(9, 9))
-	check(wolf.level == 2 and wolf.family == "beast" and not wolf.boss, "a creature carries its level and family")
+	check(wolf.level == int(Data.NPCS["wolf"]["level"]) and wolf.family == "beast" and not wolf.boss, "a creature carries its level and family")
 	check(w.spawn_npc("bone_knight", Vector2i(11, 11)).boss, "the boss is marked as one")
 	check(Combat.kill_xp(p, wolf) == wolf.xp_reward, "a creature gives its full experience")
 	for level in [5, 10, 20, 40, 60]:
@@ -901,11 +914,20 @@ func test_levels_and_families() -> void:
 	var kw = open_world()
 	var hero = kw.player
 	hero.level = 30
+	hero.newcomer = false
 	var before: int = hero.xp
 	kill_in_front(kw, "wolf")
-	check(hero.xp - before >= 18 or hero.level > 30, "a kill adds experience even far above the creature's level (%d)" % (hero.xp - before))
+	check(hero.xp - before >= int(Data.NPCS["wolf"]["xp"]) or hero.level > 30, "a kill adds experience even far above the creature's level (%d)" % (hero.xp - before))
 	# The order of the world: tougher creatures are higher level.
 	check(int(Data.NPCS["wolf"]["level"]) < int(Data.NPCS["bandit"]["level"]) and int(Data.NPCS["ghoul"]["level"]) < int(Data.NPCS["bone_knight"]["level"]), "levels rise with danger")
+
+
+## All the experience a character has earned, across level-ups.
+func total_xp(e) -> int:
+	var total: int = e.xp
+	for level in range(1, e.level):
+		total += Combat.xp_for_level(level)
+	return total
 
 
 func test_bestiary() -> void:
@@ -918,20 +940,27 @@ func test_bestiary() -> void:
 	check(p.bestiary.has("wolf") and p.bestiary["wolf"]["kills"] == 1, "a kill is written down")
 	check(p.bestiary["wolf"]["fast"] and p.bestiary["wolf"]["clean"], "a quick, unhurt kill earns both feats")
 	check(p.bestiary["wolf"]["rank"] == 0 and p.gold == gold, "one kill is not a rank")
-	for i in range(4):
+	for i in range(8):
 		kill_in_front(w, "wolf")
-	check(p.bestiary["wolf"]["rank"] == 1, "five kills reach the first rank")
-	check(p.gold == gold + 5 * 2, "which pays gold by the creature's level (%d)" % (p.gold - gold))
-	check(p.bestiary["wolf"]["spree"], "five quick kills in a row are a spree")
+	check(p.bestiary["wolf"]["rank"] == 0 and not p.bestiary["wolf"]["spree"], "nine kills are not yet a mark nor a spree")
+	kill_in_front(w, "wolf")
+	check(p.bestiary["wolf"]["rank"] == 1, "ten kills reach the bronze mark (IAO's)")
+	check(p.gold == gold + 5 * int(Data.NPCS["wolf"]["level"]), "which pays gold by the creature's level (%d)" % (p.gold - gold))
+	check(p.bestiary["wolf"]["spree"], "ten kills within ten minutes are a spree")
+	check(World.marks_for("wolf") == [10, 50, 250] and World.marks_for("greymane") == Data.BOSS_MARKS, "bosses have their own, lower marks")
+	var bw = open_world()
+	kill_in_front(bw, "greymane")
+	check(bw.player.bestiary["greymane"]["rank"] == 1, "one kill of a boss is its bronze mark")
 	check(not p.bestiary.has("bandit"), "other creatures are tracked separately")
 	# Feats pay once: three feats on a wolf are three extra wolves' worth of experience.
 	var w2 = open_world()
 	var q = w2.player
 	kill_in_front(w2, "wolf")
-	var first: int = q.xp + (q.level - 1) * 100000
-	check(first == 18 * 3, "the first kill paid for itself and two feats (%d)" % first)
+	var first: int = total_xp(q)
+	var wolf_xp: int = int(Data.NPCS["wolf"]["xp"])
+	check(first == wolf_xp * 3, "the first kill paid for itself and two feats (%d)" % first)
 	kill_in_front(w2, "wolf")
-	check(q.xp + (q.level - 1) * 100000 == first + 18 or q.level > 1, "the second paid only for itself")
+	check(total_xp(q) == first + wolf_xp, "the second paid only for itself")
 	# A slow, bloody kill earns no feat.
 	var w3 = open_world()
 	var r = w3.player
@@ -956,7 +985,7 @@ func test_bestiary() -> void:
 	var w4 = open_world()
 	w4.load_state(JSON.parse_string(text))
 	var back: Dictionary = w4.player.bestiary["wolf"]
-	check(back["kills"] == 5 and back["rank"] == 1 and back["spree"] and typeof(back["kills"]) == TYPE_INT, "the bestiary is saved")
+	check(back["kills"] == 10 and back["rank"] == 1 and back["spree"] and typeof(back["kills"]) == TYPE_INT, "the bestiary is saved")
 	check(Data.BESTIARY_TIERS.size() == 3 and Data.FEATS.size() == 3, "three ranks and three feats")
 
 
@@ -1212,7 +1241,8 @@ func test_effects() -> void:
 	check(far.pos == Vector2i(9, 5), "a paralysed creature does not chase")
 	# Bosses resist.
 	var boss = cw.spawn_npc("bone_knight", Vector2i(2, 12))
-	check(cw.apply_effect(boss, "paralysed", 60) and int(boss.effects["paralysed"]) == 30, "a boss shakes paralysis off in half the time")
+	check(boss.control <= Data.BOSS_EFFECT_SHARE and cw.apply_effect(boss, "paralysed", 60) and int(boss.effects["paralysed"]) == int(60 * boss.control),
+		"a boss shakes paralysis off in half the time or less (%.1f)" % boss.control)
 	# A paralysed character can do nothing.
 	var kw = new_char("cleric")
 	var k = kw.player
@@ -1281,6 +1311,7 @@ func test_skill_caps() -> void:
 	check(not Combat.try_raise(rng, p, "melee") and p.skills["melee"] == 90, "a skill already above its cap is kept but does not rise")
 	# Levels stop at the maximum.
 	var top = new_char("gladiator").player
+	top.newcomer = false
 	for i in range(80):
 		Combat.grant_xp(top, Combat.xp_for_level(top.level))
 	check(top.level == Data.MAX_LEVEL and top.xp == 0, "no level beyond %d (reached %d)" % [Data.MAX_LEVEL, top.level])
@@ -1471,9 +1502,17 @@ func test_kill_quests() -> void:
 	w.talk(p)
 	check(p.quests["wolves"]["state"] == "done", "a finished quest is handed in")
 	check(p.gold == gold + 40 and (p.xp != xp or p.level != level), "the reward is paid")
-	check(not p.quests.has("bandits"), "the next quest is not taken automatically")
+	check(not p.quests.has("pack"), "the next quest is not taken automatically")
 	w.talk(p)
-	check(p.quests.has("bandits") and p.quests["bandits"]["state"] == "active", "talking again offers the next quest")
+	check(p.quests.has("pack") and p.quests["pack"]["state"] == "active", "talking again offers the next quest")
+	kill_in_front(w, "greymane")
+	p.heading = Vector2i(0, -1)
+	w.talk(p)
+	check(p.quests["pack"]["state"] == "done", "Greymane's quest is handed in")
+	# "Iron and fire" is a visit, handed in to the smith; mark it done here.
+	p.quests["smithy"] = {"state": "done", "progress": 1}
+	w.talk(p)
+	check(p.quests.has("bandits") and p.quests["bandits"]["state"] == "active", "then the bandits")
 	for i in range(4):
 		kill_in_front(w, "bandit")
 	p.heading = Vector2i(0, -1)
@@ -1561,7 +1600,8 @@ func test_crafting() -> void:
 			check(Data.ITEMS.has(need), "recipe %s uses a real material" % id)
 	for qid in Data.QUESTS:
 		var q: Dictionary = Data.QUESTS[qid]
-		check(Data.NPCS.has(q["target"]) if q["kind"] == "kill" else Data.ITEMS.has(q["target"]), "quest %s has a real target" % qid)
+		check(Data.NPCS.has(q["target"]) if q["kind"] in ["kill", "visit"] else Data.ITEMS.has(q["target"]), "quest %s has a real target" % qid)
+		check(str(q.get("hint", "")) != "", "quest %s has a line for the quest card" % qid)
 
 
 ## A two-zone world: a 20x20 field linked at (10, 10) to a small cave.
@@ -1826,12 +1866,13 @@ func test_world() -> void:
 				if above.exits[at]["kind"] == "down" and above.exits[at]["to"] == below.name:
 					down = true
 			check(down, "%s: stairs down from floor %d to %d" % [d["id"], k, k + 1])
-	# The start offers more than one way forward, each a different band.
+	# The Isle's hub, Valemoor, offers more than one way forward, each a
+	# different band.
 	var bands := {}
-	for side in WorldSpec.neighbours(WorldSpec.START):
-		var a: Array = WorldSpec.AREAS[WorldSpec.neighbours(WorldSpec.START)[side]]["levels"]
+	for side in WorldSpec.neighbours("valemoor"):
+		var a: Array = WorldSpec.AREAS[WorldSpec.neighbours("valemoor")[side]]["levels"]
 		bands["%d-%d" % [a[0], a[1]]] = true
-	check(WorldSpec.neighbours(WorldSpec.START).size() >= 3 and bands.size() >= 2, "the start has several ways forward of different difficulty")
+	check(WorldSpec.neighbours("valemoor").size() >= 3 and bands.size() >= 2, "Valemoor has several ways forward of different difficulty")
 
 
 func test_home_town() -> void:
@@ -1887,6 +1928,280 @@ func test_visited() -> void:
 	check(w2.visited.has("greywood") and w2.visited.has("old_cellars_1") and w2.visited.has(WorldSpec.START), "visits are saved")
 
 
+## docs/CREATURES.md 3.2: each creature ability does what its row says.
+func test_creature_abilities() -> void:
+	var w = open_world()
+	var p = w.player
+	p.max_hp = 100000
+	p.hp = p.max_hp
+	# Venom: poisoned, a bite every second, then it ends.
+	var adder = w.spawn_npc("adder", Vector2i(12, 12))
+	check(w.apply_effect(p, "poisoned", 100, 4, adder) and int(p.effect_power["poisoned"]) == 4, "venom poisons with its power")
+	w.events.clear()
+	run(w, World.TICKS_PER_SECOND * 3)
+	var bites: Array = w.events.filter(func(ev): return ev["type"] == "hit" and ev["on_player"])
+	check(bites.size() == 3 and bites.all(func(ev): return int(ev["amount"]) == 4), "poison bites 4 a second, three times in 3 seconds (%d bites)" % bites.size())
+	run(w, 100)
+	check(not p.effects.has("poisoned") and not p.effect_power.has("poisoned"), "and wears off")
+	# Rend stacks twice, no more.
+	var bandit = w.spawn_npc("bandit", Vector2i(14, 14))
+	for i in range(4):
+		w.apply_effect(p, "bleeding", 80, 3, bandit, 2)
+	check(int(p.effect_power["bleeding"]) == 6, "rending stacks to twice its power (%d)" % int(p.effect_power["bleeding"]))
+	p.effects.clear()
+	p.effect_power.clear()
+	# Slowed: longer cooldowns after moving and swinging.
+	w.apply_effect(p, "slowed", 100)
+	run(w, p.move_delay + 2)
+	w.try_move(p, Vector2i(0, 1))
+	check(p.move_cd == int(round(p.move_delay * 1.5)), "slowed: a step takes half as long again (%d)" % p.move_cd)
+	p.effects.clear()
+	# Root: no walking, but still fighting.
+	w.apply_effect(p, "rooted", 60)
+	run(w, p.move_delay + 2)
+	var at: Vector2i = p.pos
+	check(not w.try_move(p, Vector2i(1, 0)) and p.pos == at, "rooted: cannot walk")
+	check(w.try_attack(p), "but can still swing")
+	p.effects.clear()
+	# Stone and dread.
+	w.apply_effect(p, "stone", 40)
+	check(not w.try_attack(p) and not w.try_move(p, Vector2i(1, 0)), "stone: nothing at all")
+	p.effects.clear()
+	run(w, 20)
+	w.apply_effect(p, "dread", 40)
+	check(not w.try_attack(p), "dread: no attacking")
+	run(w, p.move_delay + 2)
+	check(w.try_move(p, Vector2i(0, 1)), "but walking away is fine")
+	p.effects.clear()
+	# Fury below half health, once a life.
+	var mane = w.spawn_npc("greymane", Vector2i(3, 3))
+	mane.hp = mane.max_hp / 2 - 1
+	w._use_abilities(mane, p)
+	check(mane.effects.has("fury"), "below half health Greymane flies into a fury")
+	var swing_cd: float = mane.attack_delay * w._cooldown_scale(mane, true)
+	check(swing_cd < mane.attack_delay, "and swings faster")
+	mane.effects.clear()
+	w._use_abilities(mane, p)
+	check(not mane.effects.has("fury"), "only once a life")
+	# Charge: in a straight line, stops next to you, knocks you back, dazes.
+	var cw = open_world()
+	var q = cw.player
+	q.max_hp = 100000
+	q.hp = q.max_hp
+	var boar = cw.spawn_npc("boar", Vector2i(9, 5))
+	check(cw._use_abilities(boar, q), "a boar in line charges")
+	check(boar.pos == Vector2i(5, 5) and q.pos == Vector2i(4, 5), "it knocks you back a tile and takes your place (boar %s, you %s)" % [boar.pos, q.pos])
+	check(q.effects.has("dazed"), "and dazes you")
+	check(not cw._use_abilities(boar, q), "then it waits for its cooldown")
+	# Stone gaze: a warning, then stone if still in sight.
+	var gw = open_world()
+	var r = gw.player
+	var looker = gw.spawn_npc("adder", Vector2i(8, 5))
+	looker.abilities = ["stone_gaze"]
+	gw.events.clear()
+	check(gw._use_abilities(looker, r) and gw.events.filter(func(ev): return ev["type"] == "ability").size() == 1, "the gaze is announced before it lands")
+	check(not r.effects.has("stone"), "nothing happens at once")
+	gw.tick += int(Data.CREATURE_SPELLS["stone_gaze"]["warn"])
+	gw._use_abilities(looker, r)
+	check(r.effects.has("stone"), "then you turn to stone")
+	r.effects.clear()
+	looker.ability_ready.clear()
+	gw._use_abilities(looker, r)
+	gw.map.set_tile(Vector2i(6, 5), Tiles.WALL)
+	gw.tick += int(Data.CREATURE_SPELLS["stone_gaze"]["warn"])
+	gw._use_abilities(looker, r)
+	check(not r.effects.has("stone"), "breaking line of sight in time saves you")
+	# Control share and shrug.
+	var sw = open_world()
+	var tough = sw.spawn_npc("wolf", Vector2i(9, 9))
+	tough.control = 0.4
+	sw.apply_effect(tough, "paralysed", 60)
+	check(int(tough.effects["paralysed"]) == 24, "a 0.4-control creature is paralysed for 40% of the time")
+	tough.effects.clear()
+	tough.shrug = 0.8
+	var took := 0
+	for i in range(200):
+		tough.effects.clear()
+		if sw.apply_effect(tough, "rooted", 30):
+			took += 1
+	check(took > 20 and took < 60, "one that shrugs 80%% of the time takes about one in five (%d of 200)" % took)
+	# Creatures and characters keep to their own spells.
+	var mw = new_char("mage")
+	var caster = mw.spawn_npc("hedge_mage", Vector2i(9, 9))
+	check(not mw.try_cast(mw.player, "hex", caster.pos), "a character cannot cast a creature spell")
+	check(not mw.try_cast(caster, "spark", mw.player.pos), "a creature cannot cast a character spell")
+	# Ward takes a flat amount off each spell.
+	caster.ward = 1000
+	var before: int = caster.hp
+	mw.player.mana = 1000
+	mw.try_cast(mw.player, "spark", caster.pos)
+	check(caster.hp == before - 1 or caster.hp == before, "a ward of 1000 leaves a spell at its minimum (%d)" % (before - caster.hp))
+
+
+## Puts the character next to a person of this kind in the current zone,
+## facing them. Returns whether one was found.
+func face_npc(w, template: String) -> bool:
+	var p = w.player
+	for id in w.entities:
+		var n = w.entities[id]
+		if n.kind == "npc" and n.template == template and n.alive:
+			for d in World.DIRS:
+				if w.is_walkable(n.pos - d):
+					w.occupancy.erase(p.pos)
+					p.pos = n.pos - d
+					w.occupancy[p.pos] = p.id
+					p.heading = d
+					return true
+	return false
+
+
+## Moves the character to open ground outside any town, with room east of
+## it for kill_in_front.
+func step_outside(w) -> void:
+	var p = w.player
+	for y in range(4, w.map.height - 4):
+		for x in range(4, w.map.width - 4):
+			var t := Vector2i(x, y)
+			if w.is_walkable(t) and w.is_walkable(t + Vector2i(1, 0)) and not w.map.is_safe(t) and not w.map.is_safe(t + Vector2i(1, 0)) \
+					and not w.map.exits.has(t) and not w.map.exits.has(t + Vector2i(1, 0)):
+				w.occupancy.erase(p.pos)
+				p.pos = t
+				w.occupancy[t] = p.id
+				return
+
+
+## The Isle's tutorial (docs/WORLD.md 2.1): the quests run in order from
+## Old Corrin to the harbour master, the card's goal points the way, and
+## the experience brings a newcomer close to the level 15 cap.
+func test_tutorial() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.max_hp = 100000
+	p.hp = p.max_hp
+	check(face_npc(w, "castaway_elder") and w.talk(p) and p.quests.has("shore"), "Old Corrin, at the camp, gives the first quest")
+	check(w.tracked_quest(p) == "shore", "the card follows it")
+	var goal: Dictionary = w.quest_goal(p, "shore")
+	check(goal.get("zone", "") == "wreck_beach" and w.entity_at(goal["pos"]) != null and w.entity_at(goal["pos"]).template == "shore_crab",
+		"and points at a shore crab on the beach")
+	step_outside(w)
+	for i in range(5):
+		kill_in_front(w, "shore_crab")
+	goal = w.quest_goal(p, "shore")
+	check(w.entity_at(goal.get("pos", Vector2i(-1, -1))) != null and w.entity_at(goal["pos"]).template == "castaway_elder", "done: the card points back to Corrin")
+	face_npc(w, "castaway_elder")
+	w.talk(p)
+	w.talk(p)
+	check(p.quests["shore"]["state"] == "done" and w.tracked_quest(p) == "to_valemoor", "then sends the character south")
+	goal = w.quest_goal(p, "to_valemoor")
+	check(goal.get("zone", "") == "valemoor", "the warden is in Valemoor")
+	var way: Vector2i = w.way_toward("valemoor")
+	check(way.x >= 0 and w.map.exits.has(way) and w.map.exits[way]["to"] == "valemoor" and w.map.get_tile(way) == Tiles.ROAD,
+		"and the card points at the road out there (%s)" % way)
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn)
+	face_npc(w, "warden")
+	w.talk(p)
+	check(p.quests["to_valemoor"]["state"] == "done" and not p.quests.has("wolves"), "the warden takes the visit, and nothing more at once")
+	var order: Array = []
+	var steps := {"wolves": "wolf", "pack": "greymane", "bandits": "bandit", "brood": "broodmother"}
+	for i in range(12):
+		face_npc(w, "warden")
+		w.talk(p)
+		var qid: String = w.tracked_quest(p)
+		if qid == "" or order.has(qid):
+			continue
+		order.append(qid)
+		var q: Dictionary = Data.QUESTS[qid]
+		if q["kind"] == "kill":
+			step_outside(w)
+			for k in range(int(q["count"])):
+				kill_in_front(w, q["target"])
+		elif q["kind"] == "visit":
+			check(face_npc(w, q["target"]) and w.talk(p) and p.quests[qid]["state"] == "done", "%s is handed in to the %s" % [qid, q["target"]])
+			if q["target"] == "smith":
+				# The smith's own quest: mine the ore, bring it.
+				face_npc(w, "smith")
+				w.talk(p)
+				p.inventory["iron_ore"] = 4
+				face_npc(w, "smith")
+				w.talk(p)
+		if qid == "set_sail":
+			break
+	check(order == ["wolves", "pack", "smithy", "bandits", "brood", "set_sail"], "the warden's quests run in order (%s)" % str(order))
+	check(p.level >= 13 and p.level <= Data.ISLE_LEVEL_CAP, "the tutorial and its kills bring a newcomer to level %d (13 to %d expected)" % [p.level, Data.ISLE_LEVEL_CAP])
+
+
+## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level
+## cap until you sail, free deaths, and a harbour master to the Mainland.
+func test_isle() -> void:
+	var w = shipped_world()
+	var p = w.player
+	check(p.zone == "wreck_beach" and w.map.landmass == "isle" and w.map.is_safe(p.pos), "a new character wakes in the castaways' camp on the Isle")
+	check(p.newcomer, "as a newcomer")
+	# Landmasses: edges join only areas of the same landmass; floors belong
+	# to their entrance's; each landmass has a harbour.
+	var harbour_on := {}
+	for name in w.zones:
+		var m = w.zones[name]["map"]
+		check(m.landmass in ["isle", "mainland"], "%s is on a landmass (%s)" % [name, m.landmass])
+		if m.harbour:
+			harbour_on[m.landmass] = true
+		for at in m.exits:
+			var there = w.zones[m.exits[at]["to"]]["map"]
+			check(there.landmass == m.landmass, "%s: its %s stays on %s" % [name, m.exits[at]["kind"], m.landmass])
+	check(harbour_on.has("isle") and harbour_on.has("mainland"), "both landmasses have a harbour")
+	# The level cap.
+	for i in range(40):
+		Combat.grant_xp(p, Combat.xp_for_level(p.level))
+	check(p.level == Data.ISLE_LEVEL_CAP and p.xp == 0, "a newcomer stops at level %d (%d)" % [Data.ISLE_LEVEL_CAP, p.level])
+	Combat.grant_xp(p, 100000)
+	check(p.level == Data.ISLE_LEVEL_CAP and p.xp == 0, "and gains nothing more there")
+	# Dying on the Isle costs nothing.
+	w.travel("southfields", w.zones["southfields"]["map"].spawn)
+	p.gold = 100
+	p.hp = 1
+	w._kill(p, p)
+	check(p.gold == 100 and not w.ground.has(p.pos), "dying on the Isle loses no gold")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	check(p.alive and w.map.landmass == "isle" and w.map.is_safe(p.pos), "and wakes in a safe place on the Isle (%s)" % p.zone)
+	# The harbour master sails to the Mainland.
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn)
+	var master = null
+	for id in w.entities:
+		if w.entities[id].kind == "npc" and w.entities[id].template == "harbour_master":
+			master = w.entities[id]
+	check(master != null and w.map.is_safe(master.pos), "Valemoor has a harbour master in town")
+	if master == null:
+		return
+	var spot: Vector2i = w._free_near(master.pos + Vector2i(0, 1))
+	w.occupancy.erase(p.pos)
+	p.pos = spot
+	w.occupancy[spot] = p.id
+	p.heading = master.pos - spot
+	if absi(p.heading.x) + absi(p.heading.y) != 1:
+		p.heading = Vector2i(0, -1)
+	check(w.talk(p) and w.harbour_question()["text"] == "Whom do you follow?", "a newcomer is asked whom they follow")
+	check(w.answer_harbour("later") and w.harbour_question().is_empty() and p.zone == "valemoor", "'Not yet' leaves things as they were")
+	w.talk(p)
+	check(not w.answer_harbour("host"), "the Ember Host is not offered")
+	check(w.answer_harbour("unsworn") and w.harbour_question()["text"] == "Where do you sail?", "choosing a side asks where to sail")
+	var towns: Array = w.harbour_question()["options"].map(func(o): return o[0])
+	check(towns.has("thornhold") and towns.has("later"), "offering the Mainland harbours there are (%s)" % str(towns))
+	check(w.answer_harbour("thornhold"), "choosing a town")
+	check(p.zone == "thornhold" and w.map.landmass == "mainland", "sails the character there (%s)" % p.zone)
+	check(p.side == "unsworn", "as one who follows no one")
+	check(not p.newcomer and p.home_zone == "thornhold", "no longer a newcomer, with Thornhold as home")
+	Combat.grant_xp(p, Combat.xp_for_level(p.level))
+	check(p.level == Data.ISLE_LEVEL_CAP + 1, "and now levels go on past %d" % Data.ISLE_LEVEL_CAP)
+	# On the Mainland, death costs gold again.
+	p.gold = 100
+	w._kill(p, p)
+	check(p.gold == 90, "on the Mainland dying costs gold")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	w2.load_state(JSON.parse_string(text))
+	check(not w2.player.newcomer and w2.player.side == "unsworn", "having sailed, and the side, are saved")
+
+
 ## IAO-style: a dungeon floor too far above the character just refuses,
 ## with a message. No question, no waiting.
 func test_dungeon_level() -> void:
@@ -1928,14 +2243,14 @@ func test_dungeon_level() -> void:
 	check(w.try_move(p, step) and p.zone == crypt.name, "at level %d it goes down" % need)
 	# Open edges never refuse, whatever the level.
 	p.level = 1
-	w.travel(WorldSpec.START, w.zones[WorldSpec.START]["map"].spawn)
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn)
 	var edge := Vector2i(-1, -1)
 	for at in w.map.exits:
-		if w.map.exits[at]["to"] == "thornhold":
+		if w.map.exits[at]["to"] == "greywood":
 			edge = at
-	w.travel(WorldSpec.START, edge + Vector2i(0, 1))
+	w.travel("valemoor", edge + Vector2i(-1, 0))
 	run(w, p.move_delay)
-	check(w.try_move(p, Vector2i(0, -1)) and p.zone == "thornhold", "open edges let anyone through")
+	check(w.try_move(p, Vector2i(1, 0)) and p.zone == "greywood", "open edges let anyone through")
 
 
 func snapshot(w) -> String:

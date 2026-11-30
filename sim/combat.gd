@@ -334,9 +334,13 @@ static func xp_for_level(level: int) -> int:
 
 ## Adds experience and applies level-ups. Returns the number of levels gained.
 static func grant_xp(e, amount: int) -> int:
+	var cap: int = level_cap(e)
+	if e.level >= cap:
+		e.xp = 0
+		return 0
 	e.xp += amount
 	var gained := 0
-	while e.level < Data.MAX_LEVEL and e.xp >= xp_for_level(e.level):
+	while e.level < cap and e.xp >= xp_for_level(e.level):
 		e.xp -= xp_for_level(e.level)
 		e.level += 1
 		e.max_hp += int(e.hp_gain)
@@ -348,6 +352,12 @@ static func grant_xp(e, amount: int) -> int:
 		e.mana = e.max_mana
 		e.sta = e.max_sta
 		gained += 1
-	if e.level >= Data.MAX_LEVEL:
+	if e.level >= cap:
 		e.xp = 0
 	return gained
+
+
+## The highest level the character can reach now: the Isle's cap for a
+## newcomer who has not sailed yet, otherwise the game's.
+static func level_cap(e) -> int:
+	return Data.ISLE_LEVEL_CAP if e.get("newcomer") == true else Data.MAX_LEVEL
