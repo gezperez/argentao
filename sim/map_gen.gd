@@ -26,6 +26,8 @@ const BIOMES := {
 	"forest": [0.16, 10, 5],
 	"moor": [0.04, 26, 6],
 	"coast": [0.03, 8, 3],
+	"marsh": [0.05, 12, 22],
+	"rock": [0.02, 32, 2],
 }
 ## The coast biome: rows of sea along each side with no neighbour, then a
 ## strip of beach.
@@ -53,6 +55,7 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 	m.grid = Vector2i(int(spec["grid"][0]), int(spec["grid"][1]))
 	m.landmass = spec.get("landmass", "")
 	m.harbour = spec.get("harbour", false)
+	m.side = spec.get("side", "")
 	var look: Array = BIOMES.get(m.biome, BIOMES["meadow"])
 
 	_blobs(m, rng, Tiles.DIRT, int(look[1]), 2, 5)

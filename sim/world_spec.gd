@@ -48,14 +48,59 @@ const AREAS := {
 		"creatures": [["boar", 8], ["bandit", 12], ["spider", 8], ["bandit_archer", 6]],
 		"dungeon": "spider_hollow",
 	},
-	# The Mainland's first town. Phase D gives it its region and re-bands it
-	# to 15-20 with new creatures (docs/WORLD.md 2.2).
+	# The Mainland, docs/WORLD.md 2.2. "side" is the side a town belongs to:
+	# "concord", "host" or "free" (docs/FACTIONS.md 3).
 	"thornhold": {
-		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "levels": [9, 14], "biome": "moor",
-		"town": "Thornhold", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "marshal"],
-		"creatures": [["bandit_archer", 8], ["hedge_mage", 8], ["skeleton", 10], ["ghoul", 4]],
+		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "levels": [15, 20], "biome": "moor",
+		"town": "Thornhold", "side": "concord", "harbour": true,
+		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner"],
+		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
+		"dungeon": "",
+	},
+	"saltmere": {
+		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "levels": [15, 20], "biome": "coast",
+		"town": "Saltmere", "side": "concord", "harbour": true,
+		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard"],
+		"creatures": [["hermit_crab", 12], ["smuggler", 10], ["grey_wolf", 8], ["concord_patrol", 3]],
+		"dungeon": "",
+	},
+	"gull_coast": {
+		"title": "Gull Coast", "landmass": "mainland", "grid": [0, 2], "levels": [15, 18], "biome": "coast", "town": "",
+		"folk": [],
+		"creatures": [["hermit_crab", 14], ["smuggler", 8], ["grey_wolf", 6]],
+		"dungeon": "",
+	},
+	"barrow_hills": {
+		"title": "Barrow Hills", "landmass": "mainland", "grid": [0, 1], "levels": [22, 28], "biome": "moor", "town": "",
+		"folk": [],
+		"creatures": [["skeleton", 12], ["brown_bear", 6], ["ghoul", 8], ["wraith", 6]],
 		"dungeon": "sunken_crypt",
+	},
+	"sunken_fields": {
+		"title": "Sunken Fields", "landmass": "mainland", "grid": [2, 2], "levels": [20, 26], "biome": "meadow", "town": "",
+		"folk": [],
+		"creatures": [["highwayman", 10], ["carapace_beetle", 8], ["bull_toad", 8], ["ghoul", 4]],
+		"dungeon": "old_catacombs",
+	},
+	"mirefen": {
+		"title": "Mirefen", "landmass": "mainland", "grid": [2, 1], "levels": [18, 24], "biome": "marsh",
+		"town": "Duskwater", "side": "free",
+		"folk": ["merchant", "banker"],
+		"creatures": [["marsh_viper", 10], ["bog_slime", 8], ["marsh_wisp", 8], ["bull_toad", 6]],
+		"dungeon": "",
+	},
+	"elderwood": {
+		"title": "Elderwood", "landmass": "mainland", "grid": [3, 1], "levels": [15, 21], "biome": "forest",
+		"town": "Eldergrove", "side": "free",
+		"folk": ["merchant", "banker", "free_speaker"],
+		"creatures": [["grey_wolf", 10], ["lynx", 8], ["carapace_beetle", 6], ["hedge_mage", 4]],
+		"dungeon": "",
+	},
+	"greyrock_pass": {
+		"title": "Greyrock Pass", "landmass": "mainland", "grid": [4, 1], "levels": [24, 30], "biome": "rock", "town": "",
+		"folk": [],
+		"creatures": [["mountain_goat", 10], ["rock_golem", 6], ["thornback", 8], ["ember_raider", 5]],
+		"dungeon": "",
 	},
 }
 
@@ -74,16 +119,23 @@ const DUNGEONS := {
 			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
 		],
 	},
-	# One floor for now; docs/WORLD.md moves it to Barrow Hills with three.
 	"sunken_crypt": {
 		"title": "the Sunken Crypt", "floors": [
-			{"levels": [9, 20], "rooms": 9, "creatures": ["skeleton", "ghoul", "wraith"], "boss": "bone_knight"},
+			{"levels": [22, 26], "rooms": 8, "creatures": ["skeleton", "ghoul"]},
+			{"levels": [26, 30], "rooms": 9, "creatures": ["wraith", "bone_guard"]},
+			{"levels": [30, 34], "rooms": 9, "creatures": ["bone_guard", "barrow_wight"], "boss": "bone_knight"},
+		],
+	},
+	"old_catacombs": {
+		"title": "the Old Catacombs", "floors": [
+			{"levels": [18, 22], "rooms": 8, "creatures": ["bone_rat", "skeleton"]},
+			{"levels": [22, 26], "rooms": 9, "creatures": ["skeleton", "cave_weaver", "ghoul"], "boss": "catacomb_warden"},
 		],
 	},
 }
 
 ## Where townsfolk stand, relative to the town centre, in "folk" order.
-const FOLK_SPOTS: Array[Vector2i] = [Vector2i(3, -2), Vector2i(-4, -2), Vector2i(0, -4), Vector2i(6, 3), Vector2i(-6, 3)]
+const FOLK_SPOTS: Array[Vector2i] = [Vector2i(3, -2), Vector2i(-4, -2), Vector2i(0, -4), Vector2i(6, 3), Vector2i(-6, 3), Vector2i(-9, 0), Vector2i(9, 0), Vector2i(0, 4)]
 
 const SIDES := {"north": Vector2i(0, -1), "south": Vector2i(0, 1), "west": Vector2i(-1, 0), "east": Vector2i(1, 0)}
 const OPPOSITE := {"north": "south", "south": "north", "west": "east", "east": "west"}

@@ -70,7 +70,7 @@
 		},
 		{
 			"biome": "moor",
-			"dungeon": "sunken_crypt",
+			"dungeon": "",
 			"grid": [
 				1,
 				1
@@ -79,11 +79,130 @@
 			"id": "thornhold",
 			"landmass": "mainland",
 			"levels": [
-				9,
-				14
+				15,
+				20
 			],
 			"title": "Thornhold",
 			"town": "Thornhold"
+		},
+		{
+			"biome": "coast",
+			"dungeon": "",
+			"grid": [
+				1,
+				2
+			],
+			"harbour": true,
+			"id": "saltmere",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				20
+			],
+			"title": "Saltmere",
+			"town": "Saltmere"
+		},
+		{
+			"biome": "coast",
+			"dungeon": "",
+			"grid": [
+				0,
+				2
+			],
+			"harbour": false,
+			"id": "gull_coast",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				18
+			],
+			"title": "Gull Coast",
+			"town": ""
+		},
+		{
+			"biome": "moor",
+			"dungeon": "sunken_crypt",
+			"grid": [
+				0,
+				1
+			],
+			"harbour": false,
+			"id": "barrow_hills",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				28
+			],
+			"title": "Barrow Hills",
+			"town": ""
+		},
+		{
+			"biome": "meadow",
+			"dungeon": "old_catacombs",
+			"grid": [
+				2,
+				2
+			],
+			"harbour": false,
+			"id": "sunken_fields",
+			"landmass": "mainland",
+			"levels": [
+				20,
+				26
+			],
+			"title": "Sunken Fields",
+			"town": ""
+		},
+		{
+			"biome": "marsh",
+			"dungeon": "",
+			"grid": [
+				2,
+				1
+			],
+			"harbour": false,
+			"id": "mirefen",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				24
+			],
+			"title": "Mirefen",
+			"town": "Duskwater"
+		},
+		{
+			"biome": "forest",
+			"dungeon": "",
+			"grid": [
+				3,
+				1
+			],
+			"harbour": false,
+			"id": "elderwood",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				21
+			],
+			"title": "Elderwood",
+			"town": "Eldergrove"
+		},
+		{
+			"biome": "rock",
+			"dungeon": "",
+			"grid": [
+				4,
+				1
+			],
+			"harbour": false,
+			"id": "greyrock_pass",
+			"landmass": "mainland",
+			"levels": [
+				24,
+				30
+			],
+			"title": "Greyrock Pass",
+			"town": ""
 		}
 	],
 	"dungeons": [
@@ -114,16 +233,31 @@
 			"title": "Spider Hollow"
 		},
 		{
-			"entrance": "thornhold",
+			"entrance": "barrow_hills",
 			"floors": [
-				"sunken_crypt_1"
+				"sunken_crypt_1",
+				"sunken_crypt_2",
+				"sunken_crypt_3"
 			],
 			"id": "sunken_crypt",
 			"levels": [
-				9,
-				20
+				22,
+				34
 			],
 			"title": "the Sunken Crypt"
+		},
+		{
+			"entrance": "sunken_fields",
+			"floors": [
+				"old_catacombs_1",
+				"old_catacombs_2"
+			],
+			"id": "old_catacombs",
+			"levels": [
+				18,
+				26
+			],
+			"title": "the Old Catacombs"
 		}
 	],
 	"landmasses": {
@@ -148,11 +282,22 @@
 		"southfields",
 		"greywood",
 		"thornhold",
+		"saltmere",
+		"gull_coast",
+		"barrow_hills",
+		"sunken_fields",
+		"mirefen",
+		"elderwood",
+		"greyrock_pass",
 		"old_cellars_1",
 		"old_cellars_2",
 		"spider_hollow_1",
 		"spider_hollow_2",
-		"sunken_crypt_1"
+		"sunken_crypt_1",
+		"sunken_crypt_2",
+		"sunken_crypt_3",
+		"old_catacombs_1",
+		"old_catacombs_2"
 	],
 	"start": "wreck_beach"
 }

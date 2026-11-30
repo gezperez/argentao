@@ -606,6 +606,19 @@ LOOKS = {
     "marshal": {"skin": (220, 182, 146), "hair": (70, 54, 40), "tunic": (52, 84, 150), "plate": (190, 196, 210),
                 "pauldrons": (190, 196, 210), "hat": "helm", "hat_color": (190, 196, 210), "cape": (40, 60, 120),
                 "weapon": "sword", "shield": (52, 84, 150)},
+    "concord_guard": {"skin": (226, 190, 150), "hair": (60, 46, 34), "tunic": (52, 82, 160), "plate": (200, 206, 220),
+                      "pauldrons": (200, 206, 220), "hat": "helm", "hat_color": (200, 206, 220), "cape": (40, 60, 140),
+                      "weapon": "greatsword"},
+    "concord_patrol": {"skin": (220, 182, 146), "hair": (90, 64, 40), "tunic": (66, 96, 170), "hat": "helm",
+                       "hat_color": (170, 176, 190), "weapon": "sword", "shield": (60, 90, 160)},
+    "ember_raider": {"skin": (200, 150, 116), "hair": (30, 24, 20), "tunic": (150, 44, 34), "hat": "hood",
+                     "hat_color": (40, 24, 20), "cape": (60, 20, 16), "weapon": "axe", "eye": (250, 140, 40)},
+    "free_speaker": {"skin": (210, 176, 140), "hair": (150, 150, 160), "tunic": (120, 120, 132), "cape": (90, 90, 100),
+                     "hat": "hood", "hat_color": (100, 100, 112), "weapon": "staff"},
+    "pardoner": {"skin": (236, 206, 170), "hair": (230, 220, 180), "tunic": (236, 226, 170), "robe": True,
+                 "belt": GOLD, "beard": (230, 220, 180)},
+    "healer": {"skin": (236, 206, 170), "hair": (180, 150, 110), "tunic": (232, 226, 200), "robe": True,
+               "hat": "hood", "hat_color": (210, 200, 170), "belt": (170, 60, 60)},
     "harbour_master": {"skin": (206, 160, 122), "hair": (90, 90, 96), "tunic": (40, 70, 120), "hat": "cap",
                        "hat_color": (30, 44, 80), "beard": (150, 150, 156), "belt": (200, 170, 90)},
     "smith": {"skin": (198, 150, 116), "bald": True, "tunic": (92, 82, 74), "belt": (58, 40, 28),
@@ -623,6 +636,22 @@ LOOKS = {
                  "weapon": "sword"},
     "ghoul": {"kind": "ghoul", "skin": (128, 158, 120), "bald": True, "tunic": (92, 80, 66), "legs": (74, 66, 56),
               "boots": (128, 158, 120), "eye": (236, 214, 70)},
+    "highwayman": {"skin": (214, 170, 132), "hair": (40, 30, 24), "tunic": (122, 52, 40), "hat": "hood",
+                   "hat_color": (70, 30, 26), "cape": (70, 30, 26), "weapon": "sword", "eye": (30, 20, 20)},
+    "smuggler": {"skin": (198, 158, 122), "hair": (60, 46, 34), "tunic": (86, 74, 58), "hat": "cap",
+                 "hat_color": (50, 44, 40), "weapon": "dagger", "belt": (140, 100, 50), "eye": (30, 20, 20)},
+    "barrow_wight": {"skin": (190, 214, 226), "bald": True, "tunic": (70, 92, 110), "robe": True, "hat": "hood",
+                     "hat_color": (52, 70, 88), "eye": (200, 240, 255), "boots": (70, 92, 110), "legs": (70, 92, 110)},
+    "bone_guard": {"kind": "skeleton", "skin": BONE, "tunic": (60, 56, 64), "legs": BONE, "boots": (190, 186, 166),
+                   "plate": (120, 116, 104), "hat": "helm", "hat_color": (120, 116, 104), "weapon": "axe",
+                   "shield": (90, 84, 74)},
+    "catacomb_warden": {"kind": "skeleton", "skin": BONE, "tunic": (50, 44, 40), "legs": (70, 64, 58),
+                        "boots": (50, 44, 40), "plate": (100, 92, 80), "pauldrons": (100, 92, 80), "hat": "helm",
+                        "hat_color": (100, 92, 80), "glow": (120, 230, 140), "cape": (60, 70, 50), "weapon": "greatsword"},
+    "thornback": {"skin": (86, 110, 58), "bald": True, "tunic": (70, 56, 36), "legs": (70, 56, 36),
+                  "boots": (60, 46, 30), "eye": (220, 230, 90), "pauldrons": (60, 90, 40)},
+    "rock_golem": {"skin": (138, 132, 120), "bald": True, "tunic": (120, 114, 104), "legs": (120, 114, 104),
+                   "boots": (100, 96, 88), "plate": (150, 144, 132), "pauldrons": (150, 144, 132), "eye": (240, 170, 60)},
     "bone_knight": {"kind": "skeleton", "skin": BONE, "tunic": (46, 38, 62), "legs": (60, 56, 76),
                     "boots": (40, 36, 52), "plate": (84, 78, 110), "pauldrons": (84, 78, 110), "hat": "helm",
                     "hat_color": (84, 78, 110), "horns": True, "glow": (236, 60, 52), "cape": (120, 30, 40),
@@ -635,9 +664,21 @@ WOLVES = {
 ## Larger wolves, drawn as a wolf and grown by "size".
 BIG_BEASTS = {
     "greymane": {"fur": (176, 178, 186), "eye": (250, 120, 60), "size": 1.2},
+    "brown_bear": {"fur": (110, 74, 44), "eye": (30, 20, 16), "size": 1.3},
+    "mountain_goat": {"fur": (216, 212, 200), "eye": (40, 30, 20), "tusk": True, "size": 1.0},
+    "grey_wolf": {"fur": (112, 116, 128), "eye": (240, 200, 80), "size": 1.05},
+    "lynx": {"fur": (184, 154, 106), "eye": (120, 200, 90), "size": 0.95},
+}
+BLOBS = {
+    "bog_slime": {"body": (90, 122, 58), "eye": (230, 240, 120), "slime": True},
+    "bull_toad": {"body": (104, 122, 58), "eye": (240, 190, 50), "slime": False},
+}
+WISPS = {
+    "marsh_wisp": {"core": (220, 255, 210), "glow": (140, 230, 150)},
 }
 SNAKES = {
     "adder": {"body": (96, 118, 60), "mark": (54, 64, 34), "eye": (240, 200, 60)},
+    "marsh_viper": {"body": (66, 96, 60), "mark": (170, 150, 60), "eye": (250, 120, 60)},
 }
 SPIDERS = {
     "spider": {"body": (62, 54, 70), "mark": (200, 60, 60), "eye": (240, 60, 60)},
@@ -645,12 +686,16 @@ SPIDERS = {
     "cellar_spider": {"body": (140, 126, 106), "mark": (90, 70, 50), "eye": (40, 30, 20), "leg": 1.15, "size": 0.75},
     "web_lurker": {"body": (74, 58, 92), "mark": (190, 170, 220), "eye": (250, 220, 90), "leg": 1.1},
     "broodmother": {"body": (46, 34, 52), "mark": (220, 50, 70), "eye": (255, 90, 60), "size": 1.25},
+    "hermit_crab": {"body": (170, 96, 58), "mark": (226, 200, 150), "eye": (30, 20, 20), "leg": 0.8, "size": 0.9},
+    "carapace_beetle": {"body": (106, 90, 42), "mark": (180, 150, 70), "eye": (230, 220, 120), "leg": 0.6, "size": 1.0},
+    "cave_weaver": {"body": (128, 120, 106), "mark": (200, 190, 170), "eye": (240, 80, 60), "leg": 1.2},
     "shore_crab": {"body": (196, 84, 56), "mark": (236, 150, 110), "eye": (30, 20, 20), "leg": 0.75, "size": 0.7},
 }
 SMALL_BEASTS = {
     "rat": {"fur": (122, 106, 92), "eye": (210, 60, 60), "size": 0.55},
     "giant_rat": {"fur": (94, 80, 72), "eye": (230, 70, 60), "size": 0.75},
     "rat_matron": {"fur": (74, 62, 56), "eye": (255, 80, 60), "size": 1.0},
+    "bone_rat": {"fur": (214, 206, 186), "eye": (120, 230, 140), "size": 0.65},
 }
 
 
@@ -720,6 +765,38 @@ def snake(P, d, f):
         c.rect(hx + 1, hy - 2, 2, 2, P["eye"])
     c.line(hx + (4 if d == "r" else 0), hy + 3, hx + (8 if d == "r" else 0), hy + (3 if d == "r" else 8), (200, 40, 50))
     return c.outline()
+
+
+def blob(P, d, f):
+    """A slime or a squat toad: a round body that squashes as it moves."""
+    c = Canvas(64, 96)
+    body = P["body"]
+    squash_y = (3 if f == 1 else -2 if f == 2 else 0)
+    c.ell(32, 88, 20, 4, (0, 0, 0, 80))
+    c.ell(32, 74 + squash_y // 2, 20 + squash_y, 15 - squash_y, body, 0.6)
+    c.ell(26, 68, 6, 4, tone(body, 0.35))
+    if not P.get("slime"):
+        for x in (18, 46):
+            c.ell(x, 84, 6, 3, tone(body, -0.2))
+    if d != "u":
+        ex = {"d": 0, "r": 8, "l": -8}[d]
+        c.ell(25 + ex, 64 + squash_y // 2, 4, 4, (250, 250, 240))
+        c.ell(39 + ex, 64 + squash_y // 2, 4, 4, (250, 250, 240))
+        c.rect(24 + ex, 63 + squash_y // 2, 2, 3, P["eye"] if P.get("slime") else DARK)
+        c.rect(38 + ex, 63 + squash_y // 2, 2, 3, P["eye"] if P.get("slime") else DARK)
+    return c.outline()
+
+
+def wisp(P, d, f):
+    """A floating ball of light with a soft halo; it bobs."""
+    c = Canvas(64, 96)
+    bob = (-3 if f == 1 else 3 if f == 2 else 0)
+    c.ell(32, 88, 10, 3, (0, 0, 0, 50))
+    g = P["glow"]
+    for r, a in ((16, 60), (12, 110), (8, 190)):
+        c.ell(32, 56 + bob, r, r, (g[0], g[1], g[2], a))
+    c.ell(32, 56 + bob, 5, 5, P["core"])
+    return c
 
 
 def shrink(c, k):
@@ -1216,6 +1293,14 @@ def build():
         for d in "durl":
             for f in range(3):
                 art["actor_%s_%s_%d" % (name, d, f)] = shrink(wolf(look, d, f), look["size"])
+    for name, look in BLOBS.items():
+        for d in "durl":
+            for f in range(3):
+                art["actor_%s_%s_%d" % (name, d, f)] = blob(look, d, f)
+    for name, look in WISPS.items():
+        for d in "durl":
+            for f in range(3):
+                art["actor_%s_%s_%d" % (name, d, f)] = wisp(look, d, f)
     for name, look in SNAKES.items():
         for d in "durl":
             for f in range(3):

@@ -251,7 +251,12 @@ Unsworn take part on the Host's side, as in IAO.
   starts Concord), the harbour master's two questions, Isle deaths cost
   nothing. *Built 2026-11-30* (`Entity.side`, `Data.SIDE_HOMES`,
   `World.harbour_question`, `answer_harbour`).
-- **With WORLD Phase D (temperate west and coast):** town sides and the law
+- **With WORLD Phase D (temperate west and coast):** *built 2026-11-30*
+  (`World.enemies`, `hostile_to`, `peaceful`, `enemy_town`, `serves`,
+  death bags, `points_for`, `renounce`, `pardon`; Concord guards in
+  Thornhold and Saltmere, Concord patrols on their land, Ember raiders in
+  Greyrock Pass so a Concord character has someone to earn points from
+  before the Host lands exist). Town sides and the law
   in them; the death-loss table and the bag at the place of death (gold no
   longer lost); Concord guards and patrols; Eldergrove and Duskwater;
   renouncing and the pardon; faction points from enemy-side NPCs.

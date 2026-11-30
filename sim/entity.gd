@@ -21,6 +21,15 @@ var newcomer := false
 ## The side the character follows (docs/FACTIONS.md): "concord" (everyone is
 ## born a citizen) or "unsworn" (chosen when leaving the Isle).
 var side := "concord"
+## A creature's side ("concord", "host"), from its template; "" for most.
+var faction := ""
+## Faction points earned, kept per side (FACTIONS 5.1): {"concord": n, "host": n}.
+var points := {}
+## Changes of side so far, play ticks left before the pardon (-1: none asked),
+## and Concord soldiers killed since renouncing (each lengthens the wait).
+var side_changes := 0
+var pardon_left := -1
+var concord_kills := 0
 var display_name := ""
 var color := "ffffff"
 
@@ -89,6 +98,8 @@ var ward := 0
 var ability_ready := {}
 ## A gaze being gathered: {"ability", "target", "at"} or empty.
 var gaze := {}
+## Set by a pounce: the creature's next landed blow cannot be blocked.
+var sure_blow := false
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}
@@ -112,7 +123,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "side": side,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "side": side, "points": points.duplicate(), "side_changes": side_changes, "pardon_left": pardon_left, "concord_kills": concord_kills,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -135,6 +146,14 @@ func from_dict(d: Dictionary) -> void:
 	home_zone = str(d.get("home_zone", ""))
 	newcomer = bool(d.get("newcomer", false))
 	side = str(d.get("side", "concord"))
+	side_changes = int(d.get("side_changes", 0))
+	pardon_left = int(d.get("pardon_left", -1))
+	concord_kills = int(d.get("concord_kills", 0))
+	points = {}
+	var pts = d.get("points", {})
+	if typeof(pts) == TYPE_DICTIONARY:
+		for key in pts:
+			points[str(key)] = int(pts[key])
 	hp_gain = int(d.get("hp_gain", hp_gain))
 	mana_gain = int(d.get("mana_gain", mana_gain))
 	var p = d.get("pos", [pos.x, pos.y])

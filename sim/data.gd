@@ -63,9 +63,9 @@ const NPCS := {
 		"abilities": ["rend"],
 	},
 	"skeleton": {
-		"level": 9, "family": "undead", "name": "Skeleton", "hp": 150, "min_hit": 10, "max_hit": 18, "armor": 3,
-		"melee": 28, "evasion": 19, "move_delay": 10, "aggro": 5,
-		"xp": 110, "gold": [8, 30], "hostile": true, "color": "e4e0cf",
+		"level": 22, "family": "undead", "name": "Skeleton", "hp": 318, "min_hit": 17, "max_hit": 30, "armor": 5,
+		"melee": 56, "evasion": 44, "move_delay": 10, "aggro": 5,
+		"xp": 324, "gold": [16, 61], "hostile": true, "color": "e4e0cf",
 		"drops": [["blue_potion", 0.2], ["wooden_shield", 0.1], ["iron_sword", 0.08]],
 		"attack_delay": CREATURE_ATTACK_SLOW,
 	},
@@ -90,29 +90,29 @@ const NPCS := {
 		"drops": [["arrow", 0.6], ["short_bow", 0.1], ["red_potion", 0.15]],
 	},
 	"hedge_mage": {
-		"level": 9, "family": "humanoid", "name": "Hedge Mage", "hp": 90, "min_hit": 2, "max_hit": 5, "armor": 0,
-		"melee": 9, "evasion": 19, "move_delay": 9, "aggro": 7,
-		"xp": 120, "gold": [15, 45], "hostile": true, "color": "6a3a8a", "casts": "hex",
+		"level": 17, "family": "humanoid", "name": "Hedge Mage", "hp": 154, "min_hit": 3, "max_hit": 7, "armor": 0,
+		"melee": 15, "evasion": 34, "move_delay": 9, "aggro": 7,
+		"xp": 259, "gold": [25, 75], "hostile": true, "color": "6a3a8a", "casts": "hex",
 		"drops": [["blue_potion", 0.35], ["mage_robe", 0.06], ["warded_circlet", 0.05]],
 	},
 	"wraith": {
-		"level": 15, "family": "spirit", "name": "Wraith", "hp": 200, "min_hit": 12, "max_hit": 20, "armor": 4,
-		"melee": 34, "evasion": 36, "move_delay": 7, "aggro": 7,
-		"xp": 260, "gold": [20, 50], "hostile": true, "color": "9ad0e0", "casts": "chill",
+		"level": 26, "family": "spirit", "name": "Wraith", "hp": 317, "min_hit": 17, "max_hit": 28, "armor": 6,
+		"melee": 52, "evasion": 60, "move_delay": 7, "aggro": 7,
+		"xp": 506, "gold": [31, 78], "hostile": true, "color": "9ad0e0", "casts": "chill",
 		"drops": [["blue_potion", 0.3], ["warded_circlet", 0.1]],
 		"control": 0.8,
 	},
 	"ghoul": {
-		"level": 13, "family": "undead", "name": "Ghoul", "hp": 240, "min_hit": 15, "max_hit": 26, "armor": 4,
-		"melee": 37, "evasion": 28, "move_delay": 8, "aggro": 6,
-		"xp": 220, "gold": [12, 40], "hostile": true, "color": "6f8f6a",
+		"level": 24, "family": "undead", "name": "Ghoul", "hp": 402, "min_hit": 22, "max_hit": 37, "armor": 6,
+		"melee": 59, "evasion": 50, "move_delay": 8, "aggro": 6,
+		"xp": 462, "gold": [20, 65], "hostile": true, "color": "6f8f6a",
 		"drops": [["red_potion", 0.25], ["leather_armor", 0.1], ["wooden_shield", 0.1]],
 		"abilities": ["venom_2"], "attack_delay": CREATURE_ATTACK_SLOW,
 	},
 	"bone_knight": {
-		"level": 20, "family": "undead", "boss": true, "name": "Bone Knight", "hp": 900, "min_hit": 26, "max_hit": 44, "armor": 8,
-		"melee": 55, "evasion": 44, "move_delay": 9, "aggro": 7,
-		"xp": 1500, "gold": [80, 160], "hostile": true, "color": "c9c2a3",
+		"level": 34, "family": "undead", "boss": true, "name": "Bone Knight", "hp": 1405, "min_hit": 36, "max_hit": 60, "armor": 11,
+		"melee": 83, "evasion": 72, "move_delay": 9, "aggro": 7,
+		"xp": 2851, "gold": [122, 245], "hostile": true, "color": "c9c2a3",
 		"drops": [["chain_mail", 0.5], ["iron_sword", 0.5], ["blue_potion", 1.0]],
 		"abilities": ["charge", "rend"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4,
 	},
@@ -137,6 +137,163 @@ const NPCS := {
 		"xp": 260, "gold": [10, 30], "hostile": true, "color": "b0b2ba",
 		"drops": [["hide", 1.0], ["leather_cap", 0.3], ["red_potion", 0.5]],
 		"abilities": ["fury"], "attack_delay": CREATURE_ATTACK_FAST, "control": 0.8,
+	},
+	"grey_wolf": {
+		"level": 15, "family": "beast", "name": "Grey Wolf", "hp": 180, "min_hit": 10, "max_hit": 18, "armor": 1,
+		"melee": 32, "evasion": 36, "move_delay": 7, "aggro": 6,
+		"xp": 199, "gold": [0, 8], "hostile": true, "color": "7c808a",
+		"drops": [["hide", 0.5], ["red_potion", 0.12]],
+		"abilities": ["fury"],
+	},
+	"hermit_crab": {
+		"level": 16, "family": "crustacean", "name": "Hermit Crab", "hp": 266, "min_hit": 9, "max_hit": 17, "armor": 6,
+		"melee": 30, "evasion": 23, "move_delay": 9, "aggro": 3,
+		"xp": 258, "gold": [0, 0], "hostile": true, "color": "b0603a",
+		"drops": [["raw_fish", 0.3]],
+		"attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"smuggler": {
+		"level": 18, "family": "humanoid", "name": "Smuggler", "hp": 210, "min_hit": 11, "max_hit": 20, "armor": 3,
+		"melee": 37, "evasion": 43, "move_delay": 8, "aggro": 7,
+		"xp": 248, "gold": [18, 50], "hostile": true, "color": "5a4a3a",
+		"drops": [["red_potion", 0.25], ["dagger", 0.05], ["leather_armor", 0.05]],
+		"abilities": ["rend"],
+	},
+	"marsh_viper": {
+		"level": 18, "family": "serpent", "name": "Marsh Viper", "hp": 178, "min_hit": 11, "max_hit": 20, "armor": 1,
+		"melee": 41, "evasion": 60, "move_delay": 7, "aggro": 5,
+		"xp": 272, "gold": [0, 0], "hostile": true, "color": "4a6a3a",
+		"drops": [["red_potion", 0.1]],
+		"abilities": ["venom_2"],
+	},
+	"bog_slime": {
+		"level": 18, "family": "slime", "name": "Bog Slime", "hp": 545, "min_hit": 5, "max_hit": 9, "armor": 2,
+		"melee": 30, "evasion": 77, "move_delay": 10, "aggro": 4,
+		"xp": 347, "gold": [0, 6], "hostile": true, "color": "5a7a3a",
+		"drops": [["blue_potion", 0.15]],
+		"attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"bone_rat": {
+		"level": 18, "family": "vermin", "name": "Bone Rat", "hp": 147, "min_hit": 9, "max_hit": 16, "armor": 1,
+		"melee": 33, "evasion": 43, "move_delay": 6, "aggro": 5,
+		"xp": 173, "gold": [0, 4], "hostile": true, "color": "d8d0b8",
+		"drops": [["red_potion", 0.08]],
+	},
+	"highwayman": {
+		"level": 20, "family": "humanoid", "name": "Highwayman", "hp": 229, "min_hit": 12, "max_hit": 21, "armor": 4,
+		"melee": 40, "evasion": 47, "move_delay": 8, "aggro": 7,
+		"xp": 281, "gold": [25, 70], "hostile": true, "color": "7a3a2a",
+		"drops": [["red_potion", 0.25], ["iron_sword", 0.05], ["chain_mail", 0.03]],
+		"abilities": ["rend"],
+	},
+	"lynx": {
+		"level": 20, "family": "feline", "name": "Lynx", "hp": 195, "min_hit": 12, "max_hit": 21, "armor": 1,
+		"melee": 44, "evasion": 66, "move_delay": 6, "aggro": 6,
+		"xp": 310, "gold": [0, 0], "hostile": true, "color": "b89a6a",
+		"drops": [["hide", 0.6]],
+		"abilities": ["pounce"], "attack_delay": CREATURE_ATTACK_FAST,
+	},
+	"carapace_beetle": {
+		"level": 20, "family": "insect", "name": "Carapace Beetle", "hp": 321, "min_hit": 10, "max_hit": 19, "armor": 7,
+		"melee": 36, "evasion": 28, "move_delay": 9, "aggro": 4,
+		"xp": 338, "gold": [0, 0], "hostile": true, "color": "6a5a2a",
+		"drops": [["iron_ore", 0.3]],
+		"attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"marsh_wisp": {
+		"level": 20, "family": "wisp", "name": "Marsh Wisp", "hp": 183, "min_hit": 5, "max_hit": 8, "armor": 0,
+		"melee": 20, "evasion": 52, "move_delay": 7, "aggro": 8,
+		"xp": 338, "gold": [0, 12], "hostile": true, "color": "9ae0a0", "casts": "wisp_bolt",
+		"drops": [["blue_potion", 0.3]],
+		"control": 0.8, "ward": 30,
+	},
+	"bull_toad": {
+		"level": 22, "family": "amphibian", "name": "Bull Toad", "hp": 447, "min_hit": 15, "max_hit": 27, "armor": 2,
+		"melee": 43, "evasion": 36, "move_delay": 8, "aggro": 4,
+		"xp": 474, "gold": [0, 0], "hostile": true, "color": "6a7a3a",
+		"drops": [["red_potion", 0.12]],
+		"abilities": ["venom_1"],
+	},
+	"brown_bear": {
+		"level": 22, "family": "beast", "name": "Brown Bear", "hp": 447, "min_hit": 15, "max_hit": 27, "armor": 4,
+		"melee": 43, "evasion": 36, "move_delay": 7, "aggro": 5,
+		"xp": 474, "gold": [0, 0], "hostile": true, "color": "6a4a2a",
+		"drops": [["hide", 0.9], ["red_potion", 0.15]],
+		"abilities": ["rend"],
+	},
+	"thornback": {
+		"level": 24, "family": "plant", "name": "Thornback", "hp": 374, "min_hit": 12, "max_hit": 21, "armor": 5,
+		"melee": 42, "evasion": 33, "move_delay": 10, "aggro": 4,
+		"xp": 421, "gold": [0, 0], "hostile": true, "color": "4a6a2a",
+		"drops": [["wood", 0.5]],
+		"abilities": ["root", "venom_1"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"cave_weaver": {
+		"level": 24, "family": "arachnid", "name": "Cave Weaver", "hp": 267, "min_hit": 13, "max_hit": 23, "armor": 2,
+		"melee": 46, "evasion": 56, "move_delay": 6, "aggro": 6,
+		"xp": 351, "gold": [0, 0], "hostile": true, "color": "8a8070",
+		"drops": [["silk", 0.6]],
+		"abilities": ["venom_2"],
+	},
+	"catacomb_warden": {
+		"level": 26, "family": "undead", "boss": true, "name": "Catacomb Warden", "hp": 1142, "min_hit": 18, "max_hit": 32, "armor": 8,
+		"melee": 59, "evasion": 66, "move_delay": 8, "aggro": 7,
+		"xp": 1933, "gold": [90, 180], "hostile": true, "color": "b8b098",
+		"drops": [["chain_mail", 0.4], ["steel_sword", 0.3], ["blue_potion", 1.0]],
+		"abilities": ["charge", "rend"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.5,
+	},
+	"mountain_goat": {
+		"level": 26, "family": "beast", "name": "Mountain Goat", "hp": 286, "min_hit": 14, "max_hit": 25, "armor": 3,
+		"melee": 49, "evasion": 60, "move_delay": 6, "aggro": 5,
+		"xp": 387, "gold": [0, 0], "hostile": true, "color": "d8d4c8",
+		"drops": [["hide", 0.7]],
+		"abilities": ["charge"],
+	},
+	"rock_golem": {
+		"level": 28, "family": "golem", "name": "Rock Golem", "hp": 547, "min_hit": 17, "max_hit": 31, "armor": 10,
+		"melee": 52, "evasion": 45, "move_delay": 10, "aggro": 5,
+		"xp": 634, "gold": [0, 20], "hostile": true, "color": "8a8478",
+		"drops": [["iron_ore", 0.8]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"bone_guard": {
+		"level": 30, "family": "undead", "name": "Bone Guard", "hp": 451, "min_hit": 13, "max_hit": 24, "armor": 9,
+		"melee": 49, "evasion": 41, "move_delay": 9, "aggro": 6,
+		"xp": 552, "gold": [20, 60], "hostile": true, "color": "d0c8b0",
+		"drops": [["chain_mail", 0.06], ["tower_shield", 0.04], ["blue_potion", 0.2]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"barrow_wight": {
+		"level": 30, "family": "spirit", "name": "Barrow Wight", "hp": 322, "min_hit": 15, "max_hit": 27, "armor": 4,
+		"melee": 55, "evasion": 69, "move_delay": 7, "aggro": 7,
+		"xp": 460, "gold": [25, 70], "hostile": true, "color": "a0b8c8", "casts": "chill",
+		"drops": [["blue_potion", 0.35], ["warded_circlet", 0.08]],
+		"abilities": ["dread_touch"], "control": 0.8,
+	},
+	# Faction soldiers (docs/FACTIONS.md). "side" makes them friends of their
+	# side and enemies of the other: they attack and can be attacked only by
+	# characters of the other side, and pay faction points when killed.
+	"concord_guard": {
+		"level": 40, "family": "humanoid", "side": "concord", "name": "Concord Guard", "hp": 2400, "min_hit": 30, "max_hit": 48, "armor": 12,
+		"melee": 120, "evasion": 90, "move_delay": 6, "aggro": 8,
+		"xp": 600, "gold": [0, 0], "hostile": false, "color": "3a5aa8",
+		"drops": [],
+		"idle": "Move along, citizen.",
+	},
+	"concord_patrol": {
+		"level": 18, "family": "humanoid", "side": "concord", "name": "Concord Patrol", "hp": 240, "min_hit": 9, "max_hit": 17, "armor": 6,
+		"melee": 38, "evasion": 34, "move_delay": 7, "aggro": 7,
+		"xp": 160, "gold": [10, 30], "hostile": false, "color": "4a6ab0",
+		"drops": [["red_potion", 0.3], ["iron_helm", 0.03]],
+		"idle": "The roads are watched. Travel safe.",
+	},
+	"ember_raider": {
+		"level": 26, "family": "humanoid", "side": "host", "name": "Ember Raider", "hp": 420, "min_hit": 13, "max_hit": 24, "armor": 7,
+		"melee": 52, "evasion": 48, "move_delay": 7, "aggro": 8,
+		"xp": 260, "gold": [20, 60], "hostile": false, "color": "a03a2a",
+		"drops": [["red_potion", 0.3], ["war_axe", 0.04]],
+		"abilities": ["rend"],
+		"idle": "The Host remembers who stands aside.",
 	},
 	"merchant": {
 		"name": "Merchant", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
@@ -170,6 +327,24 @@ const NPCS := {
 		"xp": 0, "gold": [0, 0], "hostile": false, "color": "3a5a9a",
 		"quests": ["crypt"],
 		"idle": "Thornhold stands. For now.",
+	},
+	"free_speaker": {
+		"name": "Free Speaker", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "renounce": true, "color": "9a9aa6",
+		"idle": "No crown, no host. Only the road.",
+	},
+	"pardoner": {
+		"name": "Keeper of the Dawn Shrine", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "pardon": true, "color": "e8d890",
+		"idle": "The Dawn keeps no grudges against those who keep faith.",
+	},
+	"healer": {
+		"name": "Healer", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "healer": true, "color": "e0d8b0",
+		"idle": "Rest easy. You are whole.",
 	},
 	"harbour_master": {
 		"name": "Harbour Master", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
@@ -375,7 +550,18 @@ const QUESTS := {
 	},
 }
 
-## What the merchant sells.
+## What each town's merchant sells (docs/WORLD.md 2.4), by area id. Towns
+## not listed sell the Valemoor list, SHOP.
+const SHOPS := {
+	"thornhold": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "spiked_knuckles",
+		"long_bow", "blessed_mace", "iron_helm", "chain_mail", "tower_shield", "plate_armor"],
+	"saltmere": ["red_potion", "blue_potion", "arrow", "fishing_rod", "dagger", "twin_blades", "short_bow", "long_bow",
+		"leather_cap", "leather_armor", "chain_mail"],
+	"elderwood": ["red_potion", "blue_potion", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
+		"warded_circlet", "steel_cestus", "leather_armor"],
+	"mirefen": ["red_potion", "blue_potion", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles"],
+}
+## What the merchant sells in Valemoor, and anywhere without a list.
 const SHOP: Array[String] = [
 	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "dagger", "iron_knuckles", "short_bow",
 	"iron_sword", "blessed_mace", "twin_blades", "oak_staff", "mage_robe", "warded_circlet",
@@ -439,6 +625,8 @@ const CREATURE_ATTACK_SLOW := 21
 ##   "fury": below half health, the creature goes into a fury (faster blows).
 ##   "charge": runs in a straight line at a target 2 to "range" tiles away,
 ##     knocks it back a tile and dazes it.
+##   "pounce": leaps at a target 2 to "range" tiles away along a row or
+##     column, landing next to it; its next blow cannot be blocked.
 ##   "gaze": in sight within "range", a warning for "warn" ticks, then the
 ##     target turns to stone for "ticks" if it is still in sight.
 ## "cooldown" is in ticks.
@@ -453,6 +641,10 @@ const CREATURE_SPELLS := {
 	"root": {"name": "Root", "kind": "on_hit", "chance": 0.2, "effect": "rooted", "ticks": 60, "power": 0},
 	"fury": {"name": "Fury", "kind": "fury", "effect": "fury", "ticks": 200},
 	"charge": {"name": "Charge", "kind": "charge", "range": 4, "cooldown": 200, "effect": "dazed", "ticks": 20},
+	"pounce": {"name": "Pounce", "kind": "pounce", "range": 3, "cooldown": 120},
+	"crush": {"name": "Crush", "kind": "on_hit", "chance": 0.2, "effect": "dazed", "ticks": 20, "power": 0},
+	"dread_touch": {"name": "Dread", "kind": "on_hit", "chance": 0.2, "effect": "dread", "ticks": 40, "power": 0},
+	"wisp_bolt": {"name": "Wisp Light", "kind": "bolt", "min": 16, "max": 26, "range": 6, "cooldown": 40},
 	"stone_gaze": {"name": "Stone Gaze", "kind": "gaze", "range": 5, "cooldown": 300, "warn": 20, "effect": "stone", "ticks": 40},
 }
 ## Fighting unarmed (no weapon, or knuckles) for a class with no "unarmed" mod.
@@ -486,9 +678,32 @@ const MAX_LEVEL := 50
 ## A newcomer cannot pass this level before sailing from the Isle of First
 ## Light (IAO's island cap, docs/WORLD.md 2.1).
 const ISLE_LEVEL_CAP := 15
-## Where each side may sail from the Isle (docs/FACTIONS.md 4). Towns not
+## Faction points (docs/FACTIONS.md 5.1): a soldier pays SOLDIER_POINTS_BASE
+## plus a third of its level, at most SOLDIER_POINTS_MAX. Nothing for victims
+## below POINTS_MIN_LEVEL or more than POINTS_LEVEL_GAP levels below the
+## killer; a quarter for one of the killer's own side.
+const SOLDIER_POINTS_BASE := 10
+const SOLDIER_POINTS_MAX := 20
+const POINTS_MIN_LEVEL := 13
+const POINTS_LEVEL_GAP := 5
+const POINTS_OWN_SIDE := 0.25
+## Changing sides (docs/FACTIONS.md 6). Renouncing the Concord: from
+## RENOUNCE_LEVEL, for RENOUNCE_GOLD, at Eldergrove. The pardon back: a wait of
+## PARDON_TICKS of play, PARDON_PER_KILL more for each Concord soldier killed
+## since renouncing, at most PARDON_MAX_TICKS; or PARDON_GOLD_PER_HOUR per
+## hour left. The wallet left behind loses SIDE_CHANGE_LOSS[n] on the n-th
+## change (the last value for every change after).
+const RENOUNCE_LEVEL := 25
+const RENOUNCE_GOLD := 3000
+const PARDON_TICKS := 2 * 3600 * 20
+const PARDON_PER_KILL := 5 * 60 * 20
+const PARDON_MAX_TICKS := 10 * 3600 * 20
+const PARDON_GOLD_PER_HOUR := 1000
+const SIDE_CHANGE_LOSS := [0.15, 0.25, 0.35, 0.45, 0.55, 0.60]
+## Where each side may sail from the Isle (docs/FACTIONS.md 4), by area id
+## (Eldergrove is in Elderwood, Duskwater in Mirefen). Towns not
 ## built yet are skipped; if a side has none, every Mainland harbour is offered.
-const SIDE_HOMES := {"concord": ["thornhold", "saltmere"], "unsworn": ["eldergrove", "duskwater"]}
+const SIDE_HOMES := {"concord": ["thornhold", "saltmere"], "unsworn": ["elderwood", "mirefen"]}
 const SIDE_NAMES := {"concord": "the Concord", "unsworn": "no one (Unsworn)"}
 ## Magic resistance: half a point of damage removed per point of Resistance
 ## (the main driver: 50% at 100), plus a fifth of a point per level above the

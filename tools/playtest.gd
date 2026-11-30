@@ -319,14 +319,15 @@ func part_hunting() -> void:
 	section("Hunting with the bow")
 	var w = main.world
 	var p = w.player
-	var prey = nearest_hostile(["wolf", "boar"])
-	check("there is a wolf or boar to hunt", prey != null)
+	# At level 1 a person hunts wolves, not the level 6 boars.
+	var prey = nearest_hostile(["wolf"])
+	check("there is a wolf to hunt", prey != null)
 	if prey == null:
 		return
 	var arrows: int = int(p.inventory["arrow"])
 	var xp: int = p.xp + p.level * 100000
 	var died_at := Vector2i(-1, -1)
-	for attempt in range(60):
+	for attempt in range(100):
 		if not prey.alive:
 			break
 		p.hp = p.max_hp
@@ -478,12 +479,13 @@ func part_danger() -> void:
 	await wait_until(func(): return p.zone == "thornhold", 60)
 	check("1: Thornhold. He sails the character there, on the Mainland", p.zone == "thornhold" and w.map.landmass == "mainland" and p.side == "concord", p.zone)
 	check("which ends the newcomer's level cap", not p.newcomer)
+	check("walked west from Thornhold into Barrow Hills, where the crypt is", await travel_to("barrow_hills"), p.zone)
 	var door := Vector2i(-1, -1)
 	for at in w.map.exits:
 		if w.map.exits[at]["kind"] == "entrance":
 			door = at
 	var crypt = w.zones[w.map.exits[door]["to"]]["map"] if door.x >= 0 else null
-	check("Thornhold has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
+	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
 	if crypt == null or p.level >= World.entry_level(crypt):
 		return
 	await walk_toward(door, 1)
@@ -492,12 +494,13 @@ func part_danger() -> void:
 	var d: Vector2i = door - p.pos
 	if absi(d.x) + absi(d.y) == 1:
 		await hold(KEYS[d], 12)
-	check("pushing at the door does not go in", p.zone == "thornhold")
+	check("pushing at the door does not go in", p.zone == "barrow_hills")
 	check("the console says the level needed", main._log.size() > 0 and main._log[-1] == "You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt), main._log[-1] if main._log.size() > 0 else "")
 	await shot("refused")
 	var at: Vector2i = p.pos
 	await hold(KEYS[-d] if absi(d.x) + absi(d.y) == 1 else KEY_S, 6)
 	check("and the character can simply walk away", p.pos != at)
+	check("walked back to Thornhold", await travel_to("thornhold"), p.zone)
 	check("walked to Thornhold's harbour master", await walk_next_to(npc("harbour_master")))
 	await tap(KEY_E)
 	await wait_until(func(): return p.zone == "valemoor", 60)

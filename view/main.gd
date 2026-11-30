@@ -702,7 +702,7 @@ func zone_title() -> String:
 		return ""
 	var m = world.map
 	if m.town != "" and m.is_safe(world.player.pos):
-		return "%s (safe)" % m.town
+		return "%s (%s)" % [m.town, "enemy town" if world.enemy_town(world.player) else "safe"]
 	return "%s, levels %d-%d" % [_place(m), m.levels.x, m.levels.y]
 
 
@@ -831,7 +831,7 @@ func _process(delta: float) -> void:
 
 func _held_input() -> void:
 	var p = world.player
-	if _menu or _map_open or not world.harbour_ask.is_empty():
+	if _menu or _map_open or not world.question().is_empty():
 		return
 	var dir := Vector2i.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -854,14 +854,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if world == null:
 		return
 	var p = world.player
-	if event is InputEventKey and event.pressed and not world.harbour_ask.is_empty():
-		# The harbour master's question takes the keys until it is answered.
-		var options: Array = world.harbour_question()["options"]
+	if event is InputEventKey and event.pressed and not world.question().is_empty():
+		# An open question (the harbour master, the Free Speaker, the shrine)
+		# takes the keys until it is answered: number keys choose, Esc closes.
+		var options: Array = world.question()["options"]
 		var pick: int = HOT_KEYS.find(event.physical_keycode)
 		if event.physical_keycode == KEY_ESCAPE:
-			world.answer_harbour("later")
+			world.answer("later")
 		elif pick >= 0 and pick < options.size():
-			world.answer_harbour(str(options[pick][0]))
+			world.answer(str(options[pick][0]))
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and _map_open:
@@ -1127,7 +1128,8 @@ func _drain_events() -> void:
 				var there = world.zones[ev["zone"]]["map"] if world.zones.has(str(ev.get("zone", ""))) else world.map
 				var sub_line: String = "levels %d-%d" % [there.levels.x, there.levels.y]
 				if there.town != "":
-					sub_line = "the town of %s is safe" % there.town
+					sub_line = "the town of %s is safe" % there.town if there.side in ["", "free"] or World.side_group(world.player.side) == there.side \
+						else "the town of %s is your enemy's" % there.town
 				_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 			"refused":
 				_say(ev["text"], BAND_ABOVE)
@@ -1202,6 +1204,10 @@ func _refresh_book() -> void:
 	if _book_mode == "sheet":
 		var sheet: Array[String] = []
 		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
+		var follows: String = "Follows the Concord" if p.side == "concord" else "Unsworn: follows no one"
+		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
+		if p.pardon_left > 0:
+			sheet.append("Pardon in %s of play" % World._play_time(p.pardon_left))
 		sheet.append("")
 		for key in Data.ATTRIBUTES:
 			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
@@ -1285,7 +1291,7 @@ func _refresh_panel() -> void:
 	_panel_target = _offer_box
 	if _trade == "shop":
 		_panel_title("Merchant")
-		for id in Data.SHOP:
+		for id in world.shop_list():
 			var item: Dictionary = Data.ITEMS[id]
 			var bundle: int = int(item.get("bundle", 1))
 			var label_text: String = item["name"] if bundle == 1 else "%s x%d" % [item["name"], bundle]
@@ -1585,12 +1591,12 @@ func _paint_quest_card(ci: Control) -> void:
 
 ## The harbour master's question, answered with the number keys or Esc.
 func _paint_harbour(ci: Control) -> void:
-	var ask: Dictionary = world.harbour_question()
+	var ask: Dictionary = world.question()
 	var options: Array = ask["options"]
 	var box := Rect2(VIEW.get_center() - Vector2(240, 40 + options.size() * 12), Vector2(480, 64 + options.size() * 24))
 	ci.draw_rect(box, Color(INK.r, INK.g, INK.b, 0.95))
 	ci.draw_rect(box, BRASS, false, 2.0)
-	ci.draw_string(_serif, box.position + Vector2(0, 30), "Harbour Master: " + str(ask["text"]), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, BRASS)
+	ci.draw_string(_serif, box.position + Vector2(0, 30), "%s: %s" % [ask["speaker"], ask["text"]], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 16, BRASS)
 	for i in range(options.size()):
 		var label: String = "%d   %s" % [i + 1, options[i][1]] if options[i][0] != "later" else "Esc   %s" % options[i][1]
 		ci.draw_string(_font, box.position + Vector2(40, 58 + i * 24), label, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 80, 15, PARCHMENT)
@@ -1895,10 +1901,11 @@ func _paint_world_tab(ci: Control, inner: Rect2) -> String:
 			marks.append("harbour")
 		if id == home:
 			marks.append("home")
-		if marks.size() > 0:
-			ci.draw_string(_font, r.position + Vector2(0, 57), "  ".join(marks), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, PARCHMENT)
 		if id == here:
-			ci.draw_string(_font, r.position + Vector2(0, r.size.y - 8), "@ you are here", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color.WHITE)
+			marks.push_front("@ you")
+		if marks.size() > 0:
+			ci.draw_string(_font, r.position + Vector2(0, minf(57.0, r.size.y - 6.0)), "  ".join(marks), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11,
+				Color.WHITE if id == here else PARCHMENT)
 	# Cursor.
 	var cur := Rect2(origin + Vector2(_map_cursor) * cell + Vector2(4, 4), cell - Vector2(8, 8))
 	ci.draw_rect(cur, Color.WHITE, false, 2.0)
@@ -2059,7 +2066,7 @@ func _paint_chrome(ci: Control) -> void:
 		_paint_banner(ci)
 	if not _map_open:
 		_paint_quest_card(ci)
-	if not world.harbour_ask.is_empty():
+	if not world.question().is_empty():
 		_paint_harbour(ci)
 
 

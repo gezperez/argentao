@@ -487,7 +487,14 @@ Thornhold). The crypt quest moved to a Marshal in Thornhold. Planned as:
 - Harbour master: choose a side and a home town, sail.
 
 **Phase D: the Concord heartland and the free east (15-34)** (with FACTIONS
-10, second part). Thornhold, Saltmere, Gull Coast, Barrow Hills, Sunken
+10, second part). *Built 2026-11-30:* the eight areas and four towns of
+section 2.2 (marsh and rock biomes; Thornhold, Saltmere, Eldergrove,
+Duskwater with their sides), the Old Catacombs (2 floors) and the Sunken
+Crypt moved to Barrow Hills with 3 floors, nineteen new creatures and the
+undead re-levelled to 22-34, per-town shops (`Data.SHOPS`), the healer in
+Thornhold, the Free Speaker in Eldergrove and the Dawn Shrine in Thornhold.
+The Catacombs' shortcut tunnel between Thornhold and Saltmere waits. Planned
+as: Thornhold, Saltmere, Gull Coast, Barrow Hills, Sunken
 Fields, Elderwood, Mirefen, Greyrock Pass; towns Thornhold, Saltmere,
 Eldergrove, Duskwater with their own shops and sides; the Old Catacombs and
 the Sunken Crypt (3 floors); the healer.

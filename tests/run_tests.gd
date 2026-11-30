@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -222,8 +222,10 @@ func test_player_death_and_respawn() -> void:
 		w.step()
 		ticks += 1
 	check(not p.alive, "player dies")
-	check(p.gold == 90, "player loses a tenth of their gold")
-	check(w.ground.has(Vector2i(5, 5)) and w.ground[Vector2i(5, 5)]["gold"] == 10, "the lost gold lies where the player fell")
+	check(p.gold == 100, "gold is never lost (IAO)")
+	check(p.inventory.is_empty() and p.equipment.is_empty(), "everything carried and worn is dropped out in the open")
+	var bag: Dictionary = w.ground.get(Vector2i(5, 5), {})
+	check(bag.get("bag", false) and int(bag["expires"]) == -1 and bag["items"].size() > 0, "into a bag that stays where the player fell")
 	run(w, World.PLAYER_RESPAWN_TICKS + 2)
 	check(p.alive and p.hp == p.max_hp, "player respawns at full health")
 	check(World.distance(p.pos, w.map.spawn) <= 5, "player respawns at the spawn point")
@@ -406,7 +408,7 @@ func test_bank() -> void:
 		if not p.alive:
 			break
 		w.step()
-	check(not p.alive and p.gold == 180 and p.bank_gold == 50, "the vault is safe from death")
+	check(not p.alive and p.gold == 200 and p.bank_gold == 50, "the vault and carried gold are safe from death")
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = open_world()
 	w2.load_state(JSON.parse_string(text))
@@ -2130,6 +2132,182 @@ func test_tutorial() -> void:
 	check(p.level >= 13 and p.level <= Data.ISLE_LEVEL_CAP, "the tutorial and its kills bring a newcomer to level %d (13 to %d expected)" % [p.level, Data.ISLE_LEVEL_CAP])
 
 
+## The Mainland's towns (docs/WORLD.md 2.2-2.4) and the lynx's pounce.
+func test_mainland() -> void:
+	var w = shipped_world()
+	var p = w.player
+	var sides := {}
+	for name in w.zones:
+		var m = w.zones[name]["map"]
+		if m.landmass == "mainland" and m.town != "":
+			sides[m.town] = m.side
+	check(sides.get("Thornhold", "") == "concord" and sides.get("Saltmere", "") == "concord"
+		and sides.get("Eldergrove", "") == "free" and sides.get("Duskwater", "") == "free", "the four towns and their sides (%s)" % str(sides))
+	# The healer in Thornhold mends for gold.
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	check(face_npc(w, "healer"), "Thornhold has a healer")
+	p.hp = p.max_hp - 40
+	p.gold = 100
+	w.apply_effect(p, "poisoned", 100, 3)
+	var price: int = World.heal_price(p)
+	check(price == 20 and w.talk(p) and p.hp == p.max_hp and p.gold == 80 and not p.effects.has("poisoned"),
+		"40 health and a poison mended for 20 gold (%d)" % price)
+	p.hp = p.max_hp - 40
+	p.gold = 5
+	w.talk(p)
+	check(p.hp == p.max_hp - 40 and p.gold == 5, "not without the gold")
+	# Each town has its own shop list.
+	check(w.shop_list().has("plate_armor") and not Data.SHOP.has("plate_armor"), "Thornhold's merchant sells plate, Valemoor's does not")
+	check(face_npc(w, "merchant"), "Thornhold has a merchant")
+	p.gold = 100000
+	check(not w.try_buy(p, "fishing_rod"), "and will not sell what is not on its list")
+	check(w.try_buy(p, "steel_sword"), "but sells what is")
+	# An Unsworn newcomer sails for Eldergrove and lands in town.
+	var u = shipped_world()
+	u.travel("valemoor", u.zones["valemoor"]["map"].spawn)
+	face_npc(u, "harbour_master")
+	u.talk(u.player)
+	u.answer_harbour("unsworn")
+	check(u.answer_harbour("elderwood") and u.player.zone == "elderwood" and u.map.is_safe(u.player.pos) and u.player.side == "unsworn",
+		"an Unsworn newcomer lands in Eldergrove, safe in town (%s)" % u.player.zone)
+	# Pounce: a lynx two to three tiles away in a line leaps next to you, and
+	# its next blow cannot be blocked.
+	var lw = open_world()
+	var q = lw.player
+	var lynx = lw.spawn_npc("lynx", Vector2i(8, 5))
+	check(lw._use_abilities(lynx, q) and lynx.pos == Vector2i(6, 5) and lynx.sure_blow, "the lynx pounces next to you")
+	check(not lw._use_abilities(lynx, q), "then waits for its cooldown")
+
+
+## docs/FACTIONS.md 2-3 and 5.1: who fights whom, the law in towns, and
+## faction points.
+func test_faction_law() -> void:
+	# A citizen of the Concord in Thornhold: the guards are friends.
+	var w = shipped_world()
+	var p = w.player
+	p.side = "concord"
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	var guard = null
+	for id in w.entities:
+		if w.entities[id].template == "concord_guard":
+			guard = w.entities[id]
+	check(guard != null and not w.hostile_to(guard, p) and not w._can_harm(p, guard), "a Concord citizen and the guards leave each other be")
+	check(not w.enemy_town(p) and w.serves(p), "and the town serves them")
+	# An Unsworn in Thornhold: an enemy town.
+	var u = shipped_world()
+	var q = u.player
+	q.side = "unsworn"
+	q.max_hp = 100000
+	q.hp = q.max_hp
+	var home_before: String = q.home_zone
+	u.travel("thornhold", u.zones["thornhold"]["map"].spawn)
+	check(u.enemy_town(q) and not u.serves(q), "Thornhold will not serve an Unsworn")
+	check(face_npc(u, "merchant") and not u.try_buy(q, "red_potion"), "its merchant refuses to sell")
+	var g2 = null
+	for id in u.entities:
+		if u.entities[id].template == "concord_guard":
+			g2 = u.entities[id]
+	check(u.hostile_to(g2, q) and u._can_harm(q, g2), "its guards and the Unsworn are enemies")
+	# Put the Unsworn next to a guard, inside the town: the guard attacks.
+	u.occupancy.erase(q.pos)
+	q.pos = u._free_near(g2.pos + Vector2i(1, 0))
+	u.occupancy[q.pos] = q.id
+	var hp: int = q.hp
+	run(u, 200)
+	check(q.hp < hp, "a guard fights an enemy even inside its own town")
+	q.pos = u.map.spawn
+	u.try_move(q, Vector2i(0, 1))
+	check(q.home_zone == home_before, "an enemy town never becomes home")
+	# A free town: nobody fights.
+	var f = shipped_world()
+	var r = f.player
+	r.side = "unsworn"
+	f.travel("elderwood", f.zones["elderwood"]["map"].spawn)
+	var patrol = f.spawn_npc("concord_patrol", f.map.spawn + Vector2i(1, 0))
+	check(f.peaceful(patrol, r) and not f.enemy_town(r), "in a free town even enemies keep the peace")
+	# Faction points.
+	var k = open_world()
+	var hero = k.player
+	hero.side = "unsworn"
+	hero.level = 15
+	hero.newcomer = false
+	kill_in_front(k, "concord_patrol")
+	check(int(hero.points.get("host", 0)) == 16, "an Unsworn earns 10 + level/3 for a Concord patrol (%d)" % int(hero.points.get("host", 0)))
+	hero.level = 30
+	kill_in_front(k, "concord_patrol")
+	check(int(hero.points.get("host", 0)) == 16, "nothing for one more than five levels below")
+	hero.level = 26
+	kill_in_front(k, "ember_raider")
+	check(int(hero.points.get("host", 0)) == 16 + 4, "a quarter for one of its own side (%d)" % int(hero.points.get("host", 0)))
+	var c = open_world()
+	var cit = c.player
+	cit.side = "concord"
+	cit.level = 26
+	cit.newcomer = false
+	check(c._can_harm(cit, c.spawn_npc("ember_raider", Vector2i(12, 12))) and not c._can_harm(cit, c.spawn_npc("concord_patrol", Vector2i(14, 14))),
+		"a Concord citizen may strike the Host, never the Concord")
+	kill_in_front(c, "ember_raider")
+	check(int(cit.points.get("concord", 0)) == 18, "and earns points in the Concord's wallet (%d)" % int(cit.points.get("concord", 0)))
+	var text: String = JSON.stringify(c.save_state())
+	var c2 = open_world()
+	c2.load_state(JSON.parse_string(text))
+	check(int(c2.player.points.get("concord", 0)) == 18, "points are saved")
+
+
+## docs/FACTIONS.md 6: renouncing the Concord and the pardon back.
+func test_change_sides() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.side = "concord"
+	p.points = {"concord": 1000}
+	w.travel("elderwood", w.zones["elderwood"]["map"].spawn)
+	check(face_npc(w, "free_speaker"), "Eldergrove has a Free Speaker")
+	p.level = 20
+	w.talk(p)
+	check(w.question().is_empty() and p.side == "concord", "below level 25 he will not hear it")
+	p.level = 25
+	p.gold = 100
+	w.talk(p)
+	check(w.question().get("speaker", "") == "Free Speaker", "at 25 he asks to confirm")
+	w.answer("yes")
+	check(p.side == "concord" and p.gold == 100, "but not without the gold")
+	p.gold = 5000
+	w.talk(p)
+	w.answer("yes")
+	check(p.side == "unsworn" and p.gold == 2000 and p.home_zone == "elderwood", "renounced: Unsworn, 3000 gold, Eldergrove is home")
+	check(int(p.points["concord"]) == 850 and p.side_changes == 1, "the Concord wallet kept 85%% (%d)" % int(p.points["concord"]))
+	# Killing Concord soldiers lengthens the pardon.
+	var k = open_world()
+	var h = k.player
+	h.side = "unsworn"
+	h.level = 18
+	h.newcomer = false
+	kill_in_front(k, "concord_patrol")
+	check(h.concord_kills == 1 and World.pardon_wait(h) == Data.PARDON_TICKS + Data.PARDON_PER_KILL, "each Concord soldier killed adds to the wait")
+	# The pardon in Thornhold.
+	p.points["host"] = 400
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	check(face_npc(w, "pardoner"), "Thornhold has the Dawn Shrine")
+	w.talk(p)
+	check(w.question().get("speaker", "") == "Keeper", "the keeper offers the pardon")
+	w.answer("yes")
+	check(p.pardon_left == Data.PARDON_TICKS, "asking starts the wait (%d)" % p.pardon_left)
+	w.talk(p)
+	check(w.question()["options"][0][0] == "pay", "while waiting, paying to hasten it is offered")
+	w.answer("later")
+	p.pardon_left = 3
+	run(w, 3)
+	check(p.pardon_left == 0, "the wait runs with play time")
+	w.talk(p)
+	check(p.side == "concord" and p.home_zone == "thornhold", "then the pardon: back to the Concord, Thornhold home")
+	check(int(p.points["host"]) == 300 and int(p.points["concord"]) == 850 and p.side_changes == 2, "the Host wallet kept 75%% on the second change (%d)" % int(p.points["host"]))
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.side_changes == 2 and w2.player.side == "concord", "changes of side are saved")
+
+
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level
 ## cap until you sail, free deaths, and a harbour master to the Mainland.
 func test_isle() -> void:
@@ -2185,21 +2363,41 @@ func test_isle() -> void:
 	check(not w.answer_harbour("host"), "the Ember Host is not offered")
 	check(w.answer_harbour("unsworn") and w.harbour_question()["text"] == "Where do you sail?", "choosing a side asks where to sail")
 	var towns: Array = w.harbour_question()["options"].map(func(o): return o[0])
-	check(towns.has("thornhold") and towns.has("later"), "offering the Mainland harbours there are (%s)" % str(towns))
+	check(towns == ["elderwood", "mirefen", "later"], "the Unsworn may sail for Eldergrove or Duskwater (%s)" % str(towns))
+	w.answer_harbour("later")
+	w.talk(p)
+	w.answer_harbour("concord")
+	towns = w.harbour_question()["options"].map(func(o): return o[0])
+	check(towns == ["thornhold", "saltmere", "later"], "a follower of the Concord, for Thornhold or Saltmere (%s)" % str(towns))
 	check(w.answer_harbour("thornhold"), "choosing a town")
 	check(p.zone == "thornhold" and w.map.landmass == "mainland", "sails the character there (%s)" % p.zone)
-	check(p.side == "unsworn", "as one who follows no one")
+	check(p.side == "concord", "as a follower of the Concord")
 	check(not p.newcomer and p.home_zone == "thornhold", "no longer a newcomer, with Thornhold as home")
 	Combat.grant_xp(p, Combat.xp_for_level(p.level))
 	check(p.level == Data.ISLE_LEVEL_CAP + 1, "and now levels go on past %d" % Data.ISLE_LEVEL_CAP)
-	# On the Mainland, death costs gold again.
+	# On the Mainland, in your own town, death costs nothing; out in the
+	# open everything you carry goes into a bag.
 	p.gold = 100
+	var carried: int = p.inventory.size()
 	w._kill(p, p)
-	check(p.gold == 90, "on the Mainland dying costs gold")
+	check(p.gold == 100 and p.inventory.size() == carried, "dying in your side's town costs nothing")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn)
+	w._kill(p, p)
+	check(p.gold == 100 and p.inventory.is_empty() and w.ground.has(p.pos) and w.ground[p.pos]["bag"], "out in the open everything but gold lies in a bag")
+	var text_bag: String = JSON.stringify(w.save_state())
+	var wb = shipped_world()
+	wb.load_state(JSON.parse_string(text_bag))
+	var found := false
+	for at in wb.zones["barrow_hills"]["ground"]:
+		if wb.zones["barrow_hills"]["ground"][at].get("bag", false):
+			found = true
+	check(found, "the bag is saved with the game")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = shipped_world()
 	w2.load_state(JSON.parse_string(text))
-	check(not w2.player.newcomer and w2.player.side == "unsworn", "having sailed, and the side, are saved")
+	check(not w2.player.newcomer and w2.player.side == "concord", "having sailed, and the side, are saved")
 
 
 ## IAO-style: a dungeon floor too far above the character just refuses,
@@ -2207,7 +2405,7 @@ func test_isle() -> void:
 func test_dungeon_level() -> void:
 	var w = shipped_world()
 	var p = w.player
-	var thorn = w.zones["thornhold"]["map"]
+	var thorn = w.zones["barrow_hills"]["map"]
 	var door := Vector2i(-1, -1)
 	for at in thorn.exits:
 		if thorn.exits[at]["kind"] == "entrance":
@@ -2222,10 +2420,10 @@ func test_dungeon_level() -> void:
 			stand = door - d
 			step = d
 			break
-	w.travel("thornhold", stand)
+	w.travel("barrow_hills", stand)
 	w.events.clear()
 	run(w, p.move_delay)
-	check(not w.try_move(p, step) and p.zone == "thornhold" and p.pos == stand, "a level 1 character cannot go down")
+	check(not w.try_move(p, step) and p.zone == "barrow_hills" and p.pos == stand, "a level 1 character cannot go down")
 	var said: Array = w.events.filter(func(ev): return ev["type"] == "refused")
 	check(said.size() == 1 and said[0]["text"] == "You must be level %d to enter the Sunken Crypt, floor 1." % need, said[0]["text"] if said.size() > 0 else "no message")
 	for i in range(8):
@@ -2236,9 +2434,9 @@ func test_dungeon_level() -> void:
 	for d in World.DIRS:
 		if d != step and not away:
 			away = w.try_move(p, d)
-	check(away and p.zone == "thornhold", "and the character is free to walk away")
+	check(away and p.zone == "barrow_hills", "and the character is free to walk away")
 	p.level = need
-	w.travel("thornhold", stand)
+	w.travel("barrow_hills", stand)
 	run(w, p.move_delay)
 	check(w.try_move(p, step) and p.zone == crypt.name, "at level %d it goes down" % need)
 	# Open edges never refuse, whatever the level.

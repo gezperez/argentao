@@ -34,6 +34,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 | E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |
 | G | Pick up the loot on your tile |
 | F (hold) | Gather from the tile you face: chop a tree, mine a rock, fish in water (needs the tool) |
+| 1-9 / Esc | When someone asks you something (the harbour master, the Free Speaker, the Dawn Shrine): pick an answer, or close |
 | N | Open or close the map: Tab and Shift+Tab switch World / Area / Dungeon, arrows move the cursor or pick a floor, Enter opens the area under the cursor, Esc closes |
 | M | Sound on or off (all music and effects; off by default, remembered between sessions) |
 | F5 | Save |

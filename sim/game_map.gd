@@ -19,6 +19,8 @@ var town := ""
 var landmass := ""
 ## A town with a harbour master, from which ships sail between landmasses.
 var harbour := false
+## The side the town belongs to: "concord", "host", "free", or "" (no town).
+var side := ""
 ## Position on the world grid (areas only).
 var grid := Vector2i(-1, -1)
 ## The dungeon this floor belongs to and its number from 1 (floors only).

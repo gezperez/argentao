@@ -49,6 +49,8 @@ var _refused_tick := -1000
 ## The Isle harbour master's open question: {"step": "side"} or
 ## {"step": "town", "side": ...}, or empty.
 var harbour_ask := {}
+## Another open question from a townsperson: {"kind": "renounce" | "pardon"}.
+var ask := {}
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var entities := {}
@@ -231,6 +233,7 @@ func spawn_npc(template: String, at: Vector2i):
 	e.level = t.get("level", 1)
 	e.family = t.get("family", "")
 	e.boss = t.get("boss", false)
+	e.faction = t.get("side", "")
 	e.abilities = t.get("abilities", []).duplicate()
 	e.attack_delay = int(t.get("attack_delay", Data.CREATURE_ATTACK_NORMAL))
 	e.control = float(t.get("control", Data.BOSS_EFFECT_SHARE if e.boss else 1.0))
@@ -444,7 +447,8 @@ func try_move(e, dir: Vector2i) -> bool:
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
-	if e.kind == "npc" and e.hostile and map.is_safe(target):
+	# Creatures keep out of towns; soldiers keep to their own side's towns.
+	if e.kind == "npc" and map.is_safe(target) and (e.hostile or (e.faction != "" and map.side != e.faction)):
 		return false
 	# Creatures never stand on a way out, or they could trap the player.
 	if e.kind == "npc" and map.exits.has(target):
@@ -457,8 +461,9 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.moved_tick = tick
 	if e.kind == "player":
 		reveal()
-		# Walking into a town makes it the place to wake after dying.
-		if map.is_safe(target) and map.town != "":
+		# Walking into a town makes it the place to wake after dying, unless
+		# it belongs to the other side.
+		if map.is_safe(target) and map.town != "" and not enemy_town(e):
 			e.home_zone = map.name
 		if map.exits.has(target):
 			var exit: Dictionary = map.exits[target]
@@ -485,7 +490,7 @@ func try_attack(e) -> bool:
 	var target = entity_at(e.pos + e.heading)
 	if target == null or not target.alive or not _can_harm(e, target):
 		return true
-	if map.is_safe(e.pos) or map.is_safe(target.pos):
+	if peaceful(e, target):
 		if e.kind == "player":
 			_emit("info", {"text": "You cannot fight inside the town."})
 		return true
@@ -500,7 +505,8 @@ func try_attack(e) -> bool:
 		return true
 	# A blow that would land can still be stopped on a shield. Every blow
 	# taken with a shield up trains the Shields skill.
-	var guard: float = Combat.block_chance(target)
+	var guard: float = 0.0 if e.sure_blow else Combat.block_chance(target)
+	e.sure_blow = false
 	if guard > 0.0:
 		var stopped: bool = rng.randf() < guard
 		Combat.try_raise(rng, target, "defense", stopped)
@@ -555,7 +561,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	if not has_los(e.pos, target.pos):
 		_emit("info", {"text": "You cannot see the target."})
 		return false
-	if map.is_safe(e.pos) or map.is_safe(target.pos):
+	if peaceful(e, target):
 		_emit("info", {"text": "You cannot fight inside the town."})
 		return false
 	if e.sta < ATTACK_STAMINA:
@@ -613,7 +619,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		if e.kind == "player":
 			_emit("info", {"text": "Too far away."})
 		return false
-	if map.is_safe(e.pos) or map.is_safe(target.pos):
+	if peaceful(e, target):
 		if e.kind == "player":
 			_emit("info", {"text": "You cannot fight inside the town."})
 		return false
@@ -657,9 +663,14 @@ func use_item(e, item_id: String) -> bool:
 
 ## Buys one item from the vendor the entity is facing.
 func try_buy(e, item_id: String) -> bool:
+	if not serves(e):
+		return false
 	var target = entity_at(e.pos + e.heading)
 	if target == null or not target.vendor or not Data.ITEMS.has(item_id):
 		_emit("info", {"text": "There is nobody to trade with here."})
+		return false
+	if not shop_list().has(item_id):
+		_emit("info", {"text": "This merchant does not sell that."})
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
 	var count: int = int(item.get("bundle", 1))
@@ -677,6 +688,8 @@ func try_buy(e, item_id: String) -> bool:
 
 ## Sells one item to the vendor the entity is facing, for about half its price.
 func try_sell(e, item_id: String) -> bool:
+	if not serves(e):
+		return false
 	if not facing_vendor(e) or int(e.inventory.get(item_id, 0)) <= 0:
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
@@ -752,6 +765,8 @@ func facing_crafter(e) -> bool:
 
 ## Forges an item at the smith the entity is facing.
 func craft(e, item_id: String) -> bool:
+	if not serves(e):
+		return false
 	if not facing_crafter(e) or not Data.RECIPES.has(item_id):
 		return false
 	var recipe: Dictionary = Data.RECIPES[item_id]
@@ -859,6 +874,12 @@ func talk(e) -> bool:
 			return true
 	if info.get("harbour", false):
 		return _harbour(e, npc)
+	if info.get("healer", false):
+		return _heal_for_gold(e, npc)
+	if info.get("renounce", false):
+		return _offer_renounce(e, npc)
+	if info.get("pardon", false):
+		return _offer_pardon(e, npc)
 	if not info.has("quests"):
 		return false
 	for qid in info["quests"]:
@@ -882,6 +903,37 @@ func talk(e) -> bool:
 	return true
 
 
+## Gold the healer asks to mend a character: one per two points of health
+## missing (docs/WORLD.md 2.4).
+static func heal_price(e) -> int:
+	return ceili(float(e.max_hp - e.hp) / 2.0)
+
+
+func _heal_for_gold(e, npc) -> bool:
+	if not serves(e):
+		return true
+	var price: int = heal_price(e)
+	if price <= 0:
+		_emit("talk", {"text": "%s: %s" % [npc.display_name, Data.NPCS[npc.template]["idle"]]})
+		return true
+	if e.gold < price:
+		_emit("talk", {"text": "%s: Healing you would cost %d gold. Come back with it." % [npc.display_name, price]})
+		return true
+	e.gold -= price
+	e.hp = e.max_hp
+	e.effects.erase("poisoned")
+	e.effects.erase("bleeding")
+	e.effect_power.clear()
+	_emit("heal", {"pos": e.pos, "amount": price})
+	_emit("talk", {"text": "%s: There. That will be %d gold." % [npc.display_name, price]})
+	return true
+
+
+## What the merchant here sells.
+func shop_list() -> Array:
+	return Data.SHOPS.get(map.name, Data.SHOP)
+
+
 ## Harbours on the other landmass, in the order of the world spec.
 func harbours_abroad() -> Array:
 	var found: Array = []
@@ -898,7 +950,9 @@ func sail(zone_name: String) -> bool:
 	if player == null or not zones.has(zone_name):
 		return false
 	var there = zones[zone_name]["map"]
-	if not there.harbour or there.landmass == map.landmass:
+	# Ships put in at harbours; leaving the Isle, the captain lands you at the
+	# town you chose, harbour or not (as IAO's ship does).
+	if there.town == "" or there.landmass == map.landmass:
 		return false
 	var from_isle: bool = map.landmass == "isle"
 	travel(zone_name, there.spawn)
@@ -947,7 +1001,7 @@ func harbour_question() -> Dictionary:
 func sail_options(side_id: String) -> Array:
 	var found: Array = []
 	for zone_name in Data.SIDE_HOMES.get(side_id, []):
-		if zones.has(zone_name) and zones[zone_name]["map"].harbour:
+		if zones.has(zone_name) and zones[zone_name]["map"].town != "":
 			found.append(zone_name)
 	if found.is_empty():
 		for zone_name in zones:
@@ -979,6 +1033,137 @@ func answer_harbour(option: String) -> bool:
 	harbour_ask = {}
 	_emit("talk", {"text": "Harbour Master: %s it is. You sail as one who follows %s." % [zones[option]["map"].town, Data.SIDE_NAMES[player.side]]})
 	sail(option)
+	return true
+
+
+## Whatever question is open, from the harbour master or anyone else:
+## {"speaker", "text", "options": [[id, label]]}, or empty.
+func question() -> Dictionary:
+	if not harbour_ask.is_empty():
+		var hq: Dictionary = harbour_question()
+		hq["speaker"] = "Harbour Master"
+		return hq
+	match ask.get("kind", ""):
+		"renounce":
+			return {"speaker": "Free Speaker", "text": "Renounce the Concord for %d gold? You lose part of your Concord points." % Data.RENOUNCE_GOLD,
+				"options": [["yes", "Renounce (%d gold)" % Data.RENOUNCE_GOLD], ["later", "Not now"]]}
+		"pardon_wait":
+			var hours: int = ceili(float(player.pardon_left) / (3600.0 * TICKS_PER_SECOND))
+			return {"speaker": "Keeper", "text": "Your pardon needs %s more of faith. Or pay to hasten it." % _play_time(player.pardon_left),
+				"options": [["pay", "Pay %d gold" % (hours * Data.PARDON_GOLD_PER_HOUR)], ["later", "Wait"]]}
+		"pardon":
+			return {"speaker": "Keeper", "text": "Ask the Concord's pardon? It takes %s of play." % _play_time(pardon_wait(player)),
+				"options": [["yes", "Ask for pardon"], ["later", "Not now"]]}
+	return {}
+
+
+## Answers the open question. "later" always closes it.
+func answer(option: String) -> bool:
+	if not harbour_ask.is_empty():
+		return answer_harbour(option)
+	var kind: String = ask.get("kind", "")
+	if kind == "":
+		return false
+	ask = {}
+	if option == "later":
+		return true
+	match kind:
+		"renounce":
+			return option == "yes" and renounce(player)
+		"pardon":
+			if option == "yes":
+				player.pardon_left = pardon_wait(player)
+				_emit("talk", {"text": "Keeper: Then keep faith for %s, and come back." % _play_time(player.pardon_left)})
+				return true
+		"pardon_wait":
+			if option == "pay":
+				return pay_pardon(player)
+	return false
+
+
+static func _play_time(ticks: int) -> String:
+	var minutes: int = ceili(float(ticks) / (60.0 * TICKS_PER_SECOND))
+	return "%dh %02dm" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d minutes" % minutes
+
+
+func _offer_renounce(e, npc) -> bool:
+	if e.side != "concord":
+		_emit("talk", {"text": "%s: You follow no crown already." % npc.display_name})
+		return true
+	if e.level < Data.RENOUNCE_LEVEL:
+		_emit("talk", {"text": "%s: Come back at level %d. Renouncing is not done lightly." % [npc.display_name, Data.RENOUNCE_LEVEL]})
+		return true
+	ask = {"kind": "renounce"}
+	_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
+	return true
+
+
+func _offer_pardon(e, npc) -> bool:
+	if e.side == "concord":
+		_emit("talk", {"text": "%s: %s" % [npc.display_name, Data.NPCS[npc.template]["idle"]]})
+		return true
+	if e.side != "unsworn" or e.level < Data.RENOUNCE_LEVEL:
+		_emit("talk", {"text": "%s: The pardon is for the Unsworn of level %d and above." % [npc.display_name, Data.RENOUNCE_LEVEL]})
+		return true
+	if e.pardon_left == 0:
+		pardon(e)
+		return true
+	ask = {"kind": "pardon_wait" if e.pardon_left > 0 else "pardon"}
+	_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
+	return true
+
+
+## The wait for a pardon: PARDON_TICKS, plus PARDON_PER_KILL for each Concord
+## soldier killed since renouncing, capped.
+static func pardon_wait(e) -> int:
+	return mini(Data.PARDON_MAX_TICKS, Data.PARDON_TICKS + Data.PARDON_PER_KILL * int(e.concord_kills))
+
+
+## Leaving a side: the wallet left behind loses its share; the change counts.
+static func _change_side(e, to: String) -> void:
+	var from_wallet: String = side_group(e.side)
+	var loss: float = Data.SIDE_CHANGE_LOSS[mini(e.side_changes, Data.SIDE_CHANGE_LOSS.size() - 1)]
+	if e.points.has(from_wallet):
+		e.points[from_wallet] = int(round(int(e.points[from_wallet]) * (1.0 - loss)))
+	e.side_changes += 1
+	e.side = to
+
+
+## Concord to Unsworn, at the Free Speaker in Eldergrove.
+func renounce(e) -> bool:
+	if e.side != "concord" or e.level < Data.RENOUNCE_LEVEL:
+		return false
+	if e.gold < Data.RENOUNCE_GOLD:
+		_emit("talk", {"text": "Free Speaker: Freedom costs %d gold. You have %d." % [Data.RENOUNCE_GOLD, e.gold]})
+		return false
+	e.gold -= Data.RENOUNCE_GOLD
+	_change_side(e, "unsworn")
+	e.concord_kills = 0
+	e.pardon_left = -1
+	e.home_zone = "elderwood"
+	_emit("talk", {"text": "Free Speaker: Then you follow no one. Eldergrove is your home now."})
+	return true
+
+
+func pay_pardon(e) -> bool:
+	var hours: int = ceili(float(e.pardon_left) / (3600.0 * TICKS_PER_SECOND))
+	var price: int = hours * Data.PARDON_GOLD_PER_HOUR
+	if e.pardon_left <= 0 or e.gold < price:
+		_emit("talk", {"text": "Keeper: That would be %d gold." % price})
+		return false
+	e.gold -= price
+	e.pardon_left = 0
+	return pardon(e)
+
+
+## Unsworn back to the Concord, once the wait is over.
+func pardon(e) -> bool:
+	if e.side != "unsworn" or e.pardon_left != 0:
+		return false
+	_change_side(e, "concord")
+	e.pardon_left = -1
+	e.home_zone = "thornhold"
+	_emit("talk", {"text": "Keeper: The Dawn takes you back. Thornhold is your home again."})
 	return true
 
 
@@ -1113,7 +1298,8 @@ func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> voi
 	if item_id != "" and count > 0:
 		pile["items"][item_id] = int(pile["items"].get(item_id, 0)) + count
 	pile["gold"] = int(pile["gold"]) + maxi(gold, 0)
-	pile["expires"] = tick + LOOT_TICKS
+	# A death bag stays until picked up; other piles fade after a while.
+	pile["expires"] = -1 if pile.get("bag", false) else tick + LOOT_TICKS
 	ground[at] = pile
 
 
@@ -1154,6 +1340,8 @@ func facing_banker(e) -> bool:
 
 ## Moves one item from the bag into the vault.
 func deposit(e, item_id: String) -> bool:
+	if not serves(e):
+		return false
 	if not facing_banker(e) or int(e.inventory.get(item_id, 0)) <= 0:
 		return false
 	if not e.bank.has(item_id) and e.bank.size() >= Data.BANK_STACKS:
@@ -1166,6 +1354,8 @@ func deposit(e, item_id: String) -> bool:
 
 ## Moves one item from the vault into the bag.
 func withdraw(e, item_id: String) -> bool:
+	if not serves(e):
+		return false
 	if not facing_banker(e) or int(e.bank.get(item_id, 0)) <= 0:
 		return false
 	if not add_item(e, item_id):
@@ -1180,6 +1370,8 @@ func withdraw(e, item_id: String) -> bool:
 
 
 func deposit_gold(e, amount: int) -> bool:
+	if not serves(e):
+		return false
 	if not facing_banker(e) or amount <= 0 or amount > e.gold:
 		return false
 	e.gold -= amount
@@ -1189,6 +1381,8 @@ func deposit_gold(e, amount: int) -> bool:
 
 
 func withdraw_gold(e, amount: int) -> bool:
+	if not serves(e):
+		return false
 	if not facing_banker(e) or amount <= 0 or amount > e.bank_gold:
 		return false
 	e.bank_gold -= amount
@@ -1246,7 +1440,65 @@ func _can_harm(a, b) -> bool:
 	if a.id == b.id or a.kind == b.kind:
 		return false
 	var npc = a if a.kind == "npc" else b
+	var pc = b if npc == a else a
+	if npc.faction != "":
+		# Soldiers fight the other side only. An Unsworn may still strike a
+		# soldier of the Host, its own side, out in the open (FACTIONS 2).
+		return enemies(npc, pc) or (npc.faction == "host" and pc.side == "unsworn")
 	return npc.hostile
+
+
+# --- sides and the law (docs/FACTIONS.md) ------------------------------------
+
+## "concord" or "host" (the Unsworn count with the Host), or "".
+static func side_group(side_id: String) -> String:
+	if side_id == "concord":
+		return "concord"
+	if side_id in ["unsworn", "host"]:
+		return "host"
+	return ""
+
+
+static func _group_of(e) -> String:
+	return side_group(e.side) if e.kind == "player" else side_group(e.faction)
+
+
+## Whether two entities are on opposite sides.
+static func enemies(a, b) -> bool:
+	var ga: String = _group_of(a)
+	var gb: String = _group_of(b)
+	return ga != "" and gb != "" and ga != gb
+
+
+## Whether a creature means to attack `target`: beasts always, soldiers
+## only the other side.
+func hostile_to(e, target) -> bool:
+	if e.kind != "npc" or not e.alive:
+		return false
+	return e.hostile or (e.faction != "" and enemies(e, target))
+
+
+## A town of the other side: its guards fight you and nobody serves you.
+func enemy_town(e) -> bool:
+	return map.side in ["concord", "host"] and side_group(e.side) != map.side
+
+
+## No fighting where either stands in a town, except a side's town where
+## its own people and their enemies meet (FACTIONS 3).
+func peaceful(a, b) -> bool:
+	if not (map.is_safe(a.pos) or map.is_safe(b.pos)):
+		return false
+	if map.side in ["concord", "host"]:
+		return not enemies(a, b)
+	return true
+
+
+## Whether the townsfolk here will deal with the character; says why not.
+func serves(e) -> bool:
+	if enemy_town(e):
+		_emit("info", {"text": "\"We don't deal with your kind here.\""})
+		return false
+	return true
 
 
 func _damage(target, dmg: int, source) -> void:
@@ -1278,10 +1530,31 @@ func _kill(target, killer) -> void:
 		if map.landmass == "isle":
 			_emit("death", {"pos": target.pos, "text": "You died. On the Isle of First Light you lose nothing."})
 			return
-		var lost: int = target.gold / 10
-		target.gold -= lost
-		drop_on_ground(target.pos, "", 0, lost)
-		_emit("death", {"pos": target.pos, "text": "You died and dropped %d gold where you fell." % lost})
+		# In a free town or one of your side's, nothing is lost. Anywhere else
+		# everything carried and worn that is not permanent lies in a bag
+		# where you fell, until you come back for it. Gold is never lost
+		# (IAO, docs/FACTIONS.md 3).
+		if map.is_safe(target.pos) and not enemy_town(target):
+			_emit("death", {"pos": target.pos, "text": "You died, but in town you lose nothing."})
+			return
+		var dropped := 0
+		for item_id in target.inventory.keys():
+			if Data.ITEMS.get(item_id, {}).get("permanent", false):
+				continue
+			drop_on_ground(target.pos, item_id, int(target.inventory[item_id]), 0)
+			dropped += int(target.inventory[item_id])
+			target.inventory.erase(item_id)
+		for slot in target.equipment.keys():
+			var worn: String = target.equipment[slot]
+			if Data.ITEMS.get(worn, {}).get("permanent", false):
+				continue
+			drop_on_ground(target.pos, worn, 1, 0)
+			dropped += 1
+			target.equipment.erase(slot)
+		if ground.has(target.pos):
+			ground[target.pos]["bag"] = true
+			ground[target.pos]["expires"] = -1
+		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell; your gold is safe." % dropped})
 		return
 	target.respawn_in = NPC_RESPAWN_TICKS
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
@@ -1299,9 +1572,35 @@ func _kill(target, killer) -> void:
 	if killer.kind == "player":
 		_count_kill(killer, target.template)
 		earned += _record_kill(killer, target)
+		if target.faction != "":
+			_faction_points(killer, target)
+			if target.faction == "concord" and killer.side == "unsworn":
+				killer.concord_kills += 1
+				if killer.pardon_left > 0:
+					killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
 	var levels: int = Combat.grant_xp(killer, earned)
 	if levels > 0:
 		_emit("level", {"pos": killer.pos, "text": "You reached level %d!" % killer.level})
+
+
+## Faction points for killing a soldier (docs/FACTIONS.md 5.1): kept in the
+## wallet of the killer's side.
+static func points_for(killer, victim) -> int:
+	if victim.faction == "" or victim.level < Data.POINTS_MIN_LEVEL or killer.level - victim.level > Data.POINTS_LEVEL_GAP:
+		return 0
+	var base: int = mini(Data.SOLDIER_POINTS_MAX, Data.SOLDIER_POINTS_BASE + victim.level / 3)
+	if not enemies(killer, victim):
+		base = int(base * Data.POINTS_OWN_SIDE)
+	return base
+
+
+func _faction_points(killer, victim) -> void:
+	var pts: int = points_for(killer, victim)
+	if pts <= 0:
+		return
+	var wallet: String = side_group(killer.side)
+	killer.points[wallet] = int(killer.points.get(wallet, 0)) + pts
+	_emit("info", {"text": "+%d faction points (%d)." % [pts, killer.points[wallet]]})
 
 
 # --- tick ------------------------------------------------------------------
@@ -1310,8 +1609,13 @@ func step() -> void:
 	tick += 1
 	if tick % TICKS_PER_SECOND == 0:
 		for at in ground.keys():
-			if int(ground[at]["expires"]) <= tick:
+			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
 				ground.erase(at)
+	# The pardon's wait counts play time.
+	if player != null and player.pardon_left > 0:
+		player.pardon_left -= 1
+		if player.pardon_left == 0:
+			_emit("info", {"text": "Your pardon is ready at the Dawn Shrine in Thornhold."})
 	# The player's respawn can change zone, so it is settled before the loop.
 	if player != null and not player.alive:
 		_tick_respawn(player)
@@ -1384,13 +1688,13 @@ func _free_near(origin: Vector2i) -> Vector2i:
 
 
 func _ai(e) -> void:
-	if not e.hostile:
-		return
 	var p = player
-	var engaged: bool = (
-		e.hostile and p != null and p.alive and not map.is_safe(p.pos)
-		and distance(e.pos, p.pos) <= e.aggro_range
-	)
+	if p == null or not hostile_to(e, p):
+		return
+	# Creatures leave you be in a town; a side's soldiers fight its enemies
+	# in their own town too.
+	var reachable_here: bool = not map.is_safe(p.pos) or (e.faction != "" and map.side == e.faction)
+	var engaged: bool = p.alive and reachable_here and distance(e.pos, p.pos) <= e.aggro_range
 	if engaged:
 		if _use_abilities(e, p):
 			return
@@ -1473,7 +1777,36 @@ func _use_abilities(e, p) -> bool:
 				if _charge(e, p, sp):
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
 					return true
+			"pounce":
+				if _pounce(e, p, sp):
+					e.ability_ready[ability] = tick + int(sp["cooldown"])
+					return true
 	return false
+
+
+## Leaps at a target 2 to `range` tiles away along a row or column, over
+## open ground, landing next to it; its next blow cannot be blocked.
+func _pounce(e, target, sp: Dictionary) -> bool:
+	var d: Vector2i = target.pos - e.pos
+	if d.x != 0 and d.y != 0:
+		return false
+	var far: int = absi(d.x) + absi(d.y)
+	if far < 2 or far > int(sp["range"]) or map.is_safe(target.pos):
+		return false
+	var step := Vector2i(signi(d.x), signi(d.y))
+	var land: Vector2i = target.pos - step
+	if not is_walkable(land) or map.is_safe(land) or map.exits.has(land) or not has_los(e.pos, target.pos):
+		return false
+	occupancy.erase(e.pos)
+	e.prev_pos = e.pos
+	e.pos = land
+	occupancy[land] = e.id
+	e.heading = step
+	e.moved_tick = tick
+	e.move_cd = e.move_delay
+	e.sure_blow = true
+	_emit("ability", {"pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
+	return true
 
 
 ## Runs straight at a target 2 to `range` tiles away along a row or column,
@@ -1522,7 +1855,7 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 	var first := {start: Vector2i.ZERO}
 	var queue: Array[Vector2i] = [start]
 	var head := 0
-	var avoid_safe: bool = e.kind == "npc" and e.hostile
+	var avoid_safe: bool = e.kind == "npc" and (e.hostile or (e.faction != "" and map.side != e.faction))
 	while head < queue.size():
 		var p: Vector2i = queue[head]
 		head += 1
@@ -1548,7 +1881,14 @@ func save_state() -> Dictionary:
 	var seen := {}
 	for zone_name in explored:
 		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
-	return {"version": 1, "player": player.to_dict(), "explored": seen, "visited": visited.keys()}
+	# Death bags stay until picked up, saved with the game.
+	var bags: Array = []
+	for zone_name in zones:
+		var piles: Dictionary = zones[zone_name]["ground"]
+		for at in piles:
+			if piles[at].get("bag", false):
+				bags.append({"zone": zone_name, "pos": [at.x, at.y], "items": piles[at]["items"].duplicate()})
+	return {"version": 1, "player": player.to_dict(), "explored": seen, "visited": visited.keys(), "bags": bags}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -1584,5 +1924,14 @@ func load_state(state: Dictionary) -> bool:
 			if zones.has(str(zone_name)):
 				visited[str(zone_name)] = true
 	visited[map.name] = true
+	for bag in state.get("bags", []):
+		if typeof(bag) != TYPE_DICTIONARY or not zones.has(str(bag.get("zone", ""))):
+			continue
+		var at := Vector2i(int(bag["pos"][0]), int(bag["pos"][1]))
+		var items := {}
+		for item_id in bag.get("items", {}):
+			if Data.ITEMS.has(str(item_id)):
+				items[str(item_id)] = int(bag["items"][item_id])
+		zones[str(bag["zone"])]["ground"][at] = {"items": items, "gold": 0, "expires": -1, "bag": true}
 	reveal()
 	return true
