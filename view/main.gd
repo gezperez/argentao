@@ -77,6 +77,15 @@ var _panel_scroll: ScrollContainer
 var _offer_scroll: ScrollContainer
 ## Where _panel_title and _panel_button currently add their rows.
 var _panel_target: VBoxContainer
+## Keyboard menu: when on, the direction keys move a highlight through the
+## side panel instead of moving the character. Column 0 is what the merchant,
+## vault or forge offers; column 1 is the character's gear and bag.
+var _menu := false
+var _menu_col := 1
+var _menu_row := 0
+var _col_buttons: Array = [[], []]
+## The creature picked with T (or by clicking it); R shoots or casts at it.
+var _target = null
 var _panel_sig := ""
 var _inv_open := true
 ## "" (just the bag), "shop" or "bank".
@@ -157,11 +166,13 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 		world.add_zone(MapLoader.load_file(MAP_DIR + MAPS[i] + ".json"))
 	_acc = 0.0
 	_trade = ""
+	_menu = false
+	_target = null
 	_panel_sig = ""
 	_floaters.clear()
 	_log.clear()
-	_say("WASD/arrows move - Space attack - click a creature to shoot or cast - H Mend - F gather")
-	_say("1/2 potions - I bag - G pick up - E talk or trade - M music - F5 save - F9 new character")
+	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - H Mend - F gather")
+	_say("1/2 potions - Tab bag menu - G pick up - E talk or trade - M music - F5 save - F9 new")
 
 
 func _show_creation() -> void:
@@ -218,10 +229,12 @@ func _show_creation() -> void:
 	box.add_child(preview)
 	var begin := Button.new()
 	begin.text = "Begin"
-	begin.focus_mode = Control.FOCUS_NONE
+	begin.focus_mode = Control.FOCUS_ALL
 	begin.pressed.connect(_begin)
 	box.add_child(begin)
+	box.add_child(_heading("Keyboard: Tab and the arrow keys move, Enter or Space chooses.", 13))
 	_layer.add_child(_creation)
+	name_edit.grab_focus.call_deferred()
 	_update_draft()
 	queue_redraw()
 
@@ -237,7 +250,7 @@ func _heading(text: String, size: int) -> Label:
 func _small_button(text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
+	button.focus_mode = Control.FOCUS_ALL
 	button.custom_minimum_size = Vector2(28, 0)
 	button.pressed.connect(action)
 	return button
@@ -252,7 +265,7 @@ func _choice_row(table: Dictionary, field: String) -> HBoxContainer:
 		button.text = table[id]["name"]
 		button.toggle_mode = true
 		button.button_group = group
-		button.focus_mode = Control.FOCUS_NONE
+		button.focus_mode = Control.FOCUS_ALL
 		button.button_pressed = _draft[field] == id
 		button.pressed.connect(_pick.bind(field, id))
 		row.add_child(button)
@@ -415,6 +428,8 @@ func _process(delta: float) -> void:
 
 func _held_input() -> void:
 	var p = world.player
+	if _menu:
+		return
 	var dir := Vector2i.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 		dir = Vector2i(0, -1)
@@ -436,8 +451,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if world == null:
 		return
 	var p = world.player
+	if event is InputEventKey and event.pressed and _menu:
+		_menu_key(event.physical_keycode)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var aimed: Vector2i = _target_tile(get_canvas_transform().affine_inverse() * event.position)
+		_target = world.entity_at(aimed) if world.entity_at(aimed) != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
 			world.try_shoot(p, aimed)
@@ -456,7 +476,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: world.use_item(p, "blue_potion")
 			KEY_H: world.try_cast(p, "mend", p.pos)
 			KEY_I: _inv_open = not _inv_open
+			KEY_TAB:
+				_inv_open = true
+				_open_menu(1)
+			KEY_T: _cycle_target()
+			KEY_R: _fire_at_target()
 			KEY_E:
+				var was: String = _trade
 				if world.facing_vendor(p):
 					_trade = "" if _trade == "shop" else "shop"
 				elif world.facing_banker(p):
@@ -465,6 +491,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_trade = "" if _trade == "forge" else "forge"
 				elif not world.talk(p):
 					_say("There is nobody to talk to here.")
+				# Opening a shop, vault or forge hands the keys to its list.
+				if _trade != "" and was == "":
+					_open_menu(0)
 			KEY_G:
 				if not world.try_pickup(p):
 					_say("There is nothing here to pick up.")
@@ -476,6 +505,108 @@ func _unhandled_input(event: InputEvent) -> void:
 				if FileAccess.file_exists(save_path):
 					DirAccess.remove_absolute(save_path)
 				_show_creation()
+
+
+# --- keyboard menu and targeting ---------------------------------------------
+
+func _open_menu(column: int) -> void:
+	_menu = true
+	_menu_col = column
+	_menu_row = 0
+	_panel_sig = ""
+	_say("Menu: arrows move, Enter chooses, Esc closes.")
+
+
+func _close_menu() -> void:
+	_menu = false
+	_trade = ""
+	_menu_highlight()
+
+
+func _menu_key(code: int) -> void:
+	match code:
+		KEY_UP, KEY_W: _menu_row -= 1
+		KEY_DOWN, KEY_S: _menu_row += 1
+		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
+			if not _col_buttons[1 - _menu_col].is_empty():
+				_menu_col = 1 - _menu_col
+				_menu_row = 0
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			var list: Array = _col_buttons[_menu_col]
+			if _menu_row >= 0 and _menu_row < list.size():
+				list[_menu_row].pressed.emit()
+		KEY_ESCAPE, KEY_TAB, KEY_E:
+			_close_menu()
+			return
+	_menu_highlight()
+
+
+## Keeps the highlight on a real row and paints it.
+func _menu_highlight() -> void:
+	if _menu and _col_buttons[_menu_col].is_empty():
+		_menu_col = 1 - _menu_col
+	var count: int = _col_buttons[_menu_col].size()
+	if count > 0:
+		_menu_row = posmod(_menu_row, count)
+	for column in range(2):
+		for i in range(_col_buttons[column].size()):
+			var button: Button = _col_buttons[column][i]
+			var chosen: bool = _menu and column == _menu_col and i == _menu_row
+			button.modulate = Color(1.0, 0.86, 0.35) if chosen else Color.WHITE
+			if chosen:
+				(_offer_scroll if column == 0 else _panel_scroll).ensure_control_visible(button)
+
+
+## The row the keyboard highlight is on, or null. Used by the play-test robot.
+func menu_selection():
+	if not _menu or _menu_row < 0 or _menu_row >= _col_buttons[_menu_col].size():
+		return null
+	return _col_buttons[_menu_col][_menu_row]
+
+
+func _hostiles_in_reach() -> Array:
+	var p = world.player
+	var found: Array = []
+	for id in world.entities:
+		var e = world.entities[id]
+		if e.alive and e.kind == "npc" and e.hostile and world.distance(e.pos, p.pos) <= 9:
+			found.append(e)
+	found.sort_custom(func(a, b): return world.distance(a.pos, p.pos) < world.distance(b.pos, p.pos))
+	return found
+
+
+func _target_valid() -> bool:
+	return _target != null and _target.alive and world.entities.has(_target.id) and world.distance(_target.pos, world.player.pos) <= 9
+
+
+## T picks the nearest creature, then the next nearest on each press.
+func _cycle_target() -> void:
+	var near: Array = _hostiles_in_reach()
+	if near.is_empty():
+		_target = null
+		_say("Nothing to target nearby.")
+		return
+	var at: int = near.find(_target)
+	_target = near[(at + 1) % near.size()] if _target_valid() else near[0]
+	_say("Target: %s." % _target.display_name)
+
+
+## R looses an arrow or the attack spell at the target, picking the nearest
+## creature first if there is none.
+func _fire_at_target() -> void:
+	var p = world.player
+	if not _target_valid():
+		var near: Array = _hostiles_in_reach()
+		_target = near[0] if not near.is_empty() else null
+	if _target == null:
+		_say("Nothing to target nearby.")
+		return
+	if Combat.is_ranged(p):
+		world.try_shoot(p, _target.pos)
+	elif _attack_spell(p) == "":
+		_say("You know no attack spell.")
+	else:
+		world.try_cast(p, _attack_spell(p), _target.pos)
 
 
 # --- events, HUD, persistence ----------------------------------------------
@@ -571,6 +702,8 @@ func _refresh_panel() -> void:
 		_trade = ""
 	if _trade == "forge" and not world.facing_crafter(p):
 		_trade = ""
+	if _target != null and not _target_valid():
+		_target = null
 	_panel.visible = _inv_open or _trade != ""
 	var sig: String = "%s|%s|%s|%s|%d|%s|%d|%d" % [
 		p.inventory, p.equipment, _inv_open, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get("smithing", 0)),
@@ -578,6 +711,7 @@ func _refresh_panel() -> void:
 	if sig == _panel_sig:
 		return
 	_panel_sig = sig
+	_col_buttons = [[], []]
 	for box in [_panel_box, _offer_box]:
 		for child in box.get_children():
 			box.remove_child(child)
@@ -644,6 +778,7 @@ func _refresh_panel() -> void:
 		width += column_width + 4.0
 	_panel.reset_size()
 	_panel.position = Vector2(get_viewport_rect().size.x - width - 16.0, PANEL_TOP)
+	_menu_highlight()
 
 
 func _panel_title(text: String) -> void:
@@ -663,6 +798,7 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
+	_col_buttons[0 if _panel_target == _offer_box else 1].append(button)
 	_panel_target.add_child(button)
 
 
@@ -738,6 +874,10 @@ func _paint_overlay(ci: Control) -> void:
 	if world == null:
 		return
 	var screen: Rect2 = Rect2(Vector2(-80, -80), get_viewport_rect().size + Vector2(160, 160))
+	if _target_valid():
+		var feet: Vector2 = _to_screen(_visual_pos(_target) + Vector2(TILE * 0.5, TILE * 0.9))
+		ci.draw_arc(feet, 24.0, 0.0, TAU, 28, Color.BLACK, 5.0)
+		ci.draw_arc(feet, 24.0, 0.0, TAU, 28, Color("ffd24d"), 2.5)
 	for id in world.entities:
 		var e = world.entities[id]
 		if not e.alive:

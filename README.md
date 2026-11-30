@@ -25,8 +25,11 @@ godot --headless --path . --script res://tests/run_tests.gd
 | Right click | Cast your attack spell, even with a bow in hand |
 | H | Cast Mend on yourself |
 | 1 / 2 | Drink a red / blue potion |
-| I | Show or hide the bag; click an item to use or equip it, click a slot to remove it |
-| E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge) |
+| I | Show or hide the bag |
+| Tab | Open the bag as a keyboard menu: arrows move the highlight, Enter uses or equips, Esc closes |
+| T | Target the nearest creature; press again for the next one |
+| R | Shoot or cast at the target (picks the nearest creature if there is none) |
+| E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |
 | G | Pick up the loot on your tile |
 | F (hold) | Gather from the tile you face: chop a tree, mine a rock, fish in water (needs the tool) |
 | M | Music on or off |

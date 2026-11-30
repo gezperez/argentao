@@ -14,6 +14,7 @@ extends SceneTree
 const MainScene = preload("res://scenes/main.tscn")
 const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
 
 const SAVE := "user://playtest_save.json"
 const KEYS := {Vector2i(0, -1): KEY_W, Vector2i(0, 1): KEY_S, Vector2i(-1, 0): KEY_A, Vector2i(1, 0): KEY_D}
@@ -24,6 +25,10 @@ var out_dir := ""
 var passed := 0
 var failed := 0
 var shots := 0
+var clicks := 0
+## Long walks normally refill health so menus can be tested in peace. The
+## warrior campaign turns this off and has to survive on its own.
+var top_up := true
 
 
 func _initialize() -> void:
@@ -59,6 +64,8 @@ func _run() -> void:
 	await part_spells_and_melee()
 	await part_forge()
 	await part_death()
+	await part_keyboard_warrior()
+	await part_warrior_campaign()
 	await part_quit()
 
 
@@ -155,9 +162,11 @@ func part_town() -> void:
 	await shot("bank")
 	check("clicked Withdraw all gold", await click_button(main._panel, "Withdraw all gold"))
 	check("the gold is carried again", p.gold == gold and p.bank_gold == 0)
-	await hold(KEYS[Vector2i(0, 1)], 20)
-	await frames(3)
-	check("walking away closes the vault", main._trade == "", main._trade)
+	var stood: Vector2i = p.pos
+	await hold(KEYS[Vector2i(0, 1)], 12)
+	check("while the vault is open the keys drive its menu, not the character", p.pos == stood and main._trade == "bank")
+	await tap(KEY_ESCAPE)
+	check("Esc closes the vault and gives the keys back", main._trade == "" and not main._menu, main._trade)
 
 	check("walked to the warden", await walk_next_to(npc("warden")))
 	await tap(KEY_E)
@@ -465,6 +474,259 @@ func step_toward(goal: Vector2i) -> void:
 		await step(path[0] - main.world.player.pos)
 
 
+func part_keyboard_warrior() -> void:
+	section("A Warrior made and equipped with the keyboard only")
+	var clicks_before: int = clicks
+	await tap(KEY_F9)
+	await wait_until(func(): return main._creation != null, 120)
+	await frames(4)
+	check("the name field has the keyboard from the start", root.gui_get_focus_owner() is LineEdit)
+	await type_text("Brakka")
+	check("Tab reached the Orc button", await focus_on("Orc"))
+	await tap(KEY_ENTER)
+	check("Enter chose Orc", main._draft["race"] == "orc", main._draft["race"])
+	check("Tab reached the Warrior button", await focus_on("Warrior"))
+	await tap(KEY_SPACE)
+	check("Space chose Warrior", main._draft["class"] == "warrior")
+	var plus: Array = find_buttons(main._creation, "+")
+	check("Tab reached the first + button", await focus_on_control(plus[0]))
+	for i in range(4):
+		await tap(KEY_ENTER)
+	check("Enter spent four points on Weapons", int(main._draft["points"].get("melee", 0)) == 4, str(main._draft["points"]))
+	check("Tab reached Begin", await focus_on("Begin"))
+	await tap(KEY_ENTER)
+	await wait_until(func(): return main.world != null, 120)
+	check("Enter on Begin started the world", main.world != null)
+	if main.world == null:
+		return
+	var w = main.world
+	var p = w.player
+	check("the character is an orc warrior called Brakka", p.race_id == "orc" and p.class_id == "warrior" and p.display_name == "Brakka",
+		"%s %s %s" % [p.race_id, p.class_id, p.display_name])
+	check("with the four points in Weapons", int(p.skills["melee"]) == 46, str(p.skills["melee"]))
+	await shot("warrior")
+
+	var stood: Vector2i = p.pos
+	p.hp = p.max_hp - 60
+	var potions: int = int(p.inventory["red_potion"])
+	await tap(KEY_TAB)
+	check("Tab opens the bag as a menu", main._menu and main._panel.visible)
+	check("moved the highlight to the potion", await menu_to("Red potion"))
+	await tap(KEY_ENTER)
+	check("Enter drank it", p.hp > p.max_hp - 60 and int(p.inventory["red_potion"]) == potions - 1, "hp %d" % p.hp)
+	check("moved the highlight to the helmet slot", await menu_to("Helmet: Leather cap"))
+	await tap(KEY_ENTER)
+	check("Enter took the cap off", not p.equipment.has("helmet"))
+	check("moved the highlight to the cap in the bag", await menu_to("Leather cap x1"))
+	check("and on screen that row, and only that row, is lit", await highlight_is_on_screen())
+	await shot("bag_menu")
+	await tap(KEY_ENTER)
+	check("Enter put it back on", p.equipment.get("helmet", "") == "leather_cap")
+	check("the character stood still while the menu had the keys", p.pos == stood)
+	await tap(KEY_ESCAPE)
+	check("Esc closes the menu", not main._menu)
+	await step(Vector2i(0, 1))
+	check("and the keys move the character again", p.pos != stood)
+
+	check("walked to the merchant", await walk_next_to(npc("merchant")))
+	await tap(KEY_E)
+	check("E opens the shop as a menu on the merchant's goods", main._trade == "shop" and main._menu and main._menu_col == 0)
+	var gold: int = p.gold
+	potions = int(p.inventory["red_potion"])
+	check("moved the highlight to Red potion", await menu_to("Red potion"))
+	check("on screen the merchant's potion row is the lit one", await highlight_is_on_screen())
+	await tap(KEY_ENTER)
+	check("Enter bought one", p.gold == gold - Combat.buy_price(p, "red_potion") and int(p.inventory["red_potion"]) == potions + 1, "gold %d" % p.gold)
+	await tap(KEY_RIGHT)
+	check("Right moves to the bag column", main._menu_col == 1)
+	gold = p.gold
+	check("moved the highlight to the potions in the bag", await menu_to("Red potion x"))
+	check("on screen the bag's potion row is now the lit one", await highlight_is_on_screen())
+	await shot("shop_menu")
+	await tap(KEY_ENTER)
+	check("Enter sold one", p.gold > gold and int(p.inventory["red_potion"]) == potions, "gold %d" % p.gold)
+	await tap(KEY_ESCAPE)
+	check("Esc closes the shop", main._trade == "" and not main._menu)
+
+	check("walked to the banker", await walk_next_to(npc("banker")))
+	await tap(KEY_E)
+	gold = p.gold
+	check("the highlight starts on Deposit all gold", main.menu_selection() != null and main.menu_selection().text.begins_with("Deposit all gold"))
+	await tap(KEY_ENTER)
+	check("Enter deposited it", p.gold == 0 and p.bank_gold == gold)
+	check("moved the highlight to Withdraw", await menu_to("Withdraw all gold"))
+	await tap(KEY_ENTER)
+	check("Enter withdrew it", p.gold == gold and p.bank_gold == 0)
+	await tap(KEY_ESCAPE)
+
+	check("walked to the warden", await walk_next_to(npc("warden")))
+	await tap(KEY_E)
+	check("E takes the wolf quest", p.quests.has("wolves"))
+	check("no mouse click was used in this whole part", clicks == clicks_before, "%d clicks" % (clicks - clicks_before))
+
+
+func part_warrior_campaign() -> void:
+	section("The Warrior fights for a living: five wolves, no help")
+	var w = main.world
+	var p = w.player
+	var clicks_before: int = clicks
+	var r: Dictionary = await hunt("wolves", "wolf", 5)
+	check("five wolves fell to the sword", r["kills"] == 5, str(r["kills"]))
+	check("the wolves fought back", r["blows"] > 0)
+	check("the fighting raised the character's level", p.level >= 2, "level %d" % p.level)
+	check("and trained its fighting skills", int(p.skills["melee"]) > 46 or int(p.skills["evasion"]) > 20,
+		"weapons %d tactics %d" % [int(p.skills["melee"]), int(p.skills["evasion"])])
+	check("loot was picked up with G", r["looted"] > 0 and (p.gold > 30 or int(p.inventory.get("hide", 0)) > 0), "gold %d bag %s" % [p.gold, p.inventory])
+	await shot("after_wolves")
+	check("walked back to the warden", await walk_next_to(npc("warden")))
+	var gold: int = p.gold
+	await tap(KEY_E)
+	check("E hands the quest in for its reward", p.quests["wolves"]["state"] == "done" and p.gold == gold + 40, "gold %d -> %d" % [gold, p.gold])
+	await tap(KEY_E)
+	check("E again takes the next quest", p.quests.has("bandits"))
+
+	section("Then four bandits, out past the archers and spiders")
+	# Sell the hides, then spend everything on potions, all from the keyboard.
+	check("walked to the merchant", await walk_next_to(npc("merchant")))
+	await tap(KEY_E)
+	if p.inventory.has("hide"):
+		await tap(KEY_RIGHT)
+		while p.inventory.has("hide") and await menu_to("Hide x"):
+			await tap(KEY_ENTER)
+		await tap(KEY_LEFT)
+	var bought := 0
+	if await menu_to("Red potion"):
+		while p.gold >= Combat.buy_price(p, "red_potion") and bought < 12:
+			await tap(KEY_ENTER)
+			bought += 1
+	await tap(KEY_ESCAPE)
+	note("went out at level %d with %d red potions and %d gold" % [p.level, int(p.inventory.get("red_potion", 0)), p.gold])
+	check("stocked up on potions by keyboard", bought > 0 and int(p.inventory.get("red_potion", 0)) >= bought)
+	var level_before: int = p.level
+	r = await hunt("bandits", "bandit", 4)
+	check("four bandits fell", r["kills"] == 4, "%d killed, %d deaths" % [r["kills"], r["deaths"]])
+	check("it took real damage doing it", r["blows"] > 5 and r["lowest"] < 90, "%d blows, lowest %d%%" % [r["blows"], r["lowest"]])
+	check("the 1 key drank potions in the fight", r["potions"] > 0 or r["lowest"] >= 45, "%d potions, lowest %d%%" % [r["potions"], r["lowest"]])
+	check("the harder fights raised the level again", p.level > level_before, "level %d" % p.level)
+	await shot("after_bandits")
+	if r["kills"] == 4:
+		check("walked home to the warden", await walk_next_to(npc("warden")))
+		var shields: int = int(p.inventory.get("wooden_shield", 0))
+		await tap(KEY_E)
+		check("E hands the bandit quest in for gold and a shield", p.quests["bandits"]["state"] == "done" and int(p.inventory.get("wooden_shield", 0)) == shields + 1)
+		await tap(KEY_TAB)
+		if await menu_to("Wooden shield x"):
+			await tap(KEY_ENTER)
+		await tap(KEY_ESCAPE)
+		check("equipped the reward shield from the keyboard menu", p.equipment.get("shield", "") == "wooden_shield")
+		check("a shield gives a block chance and more evasion", Combat.block_chance(p) > 0.0)
+	# Targeting keys, for the classes that use them.
+	var near = nearest_hostile(["wolf", "boar"])
+	if near != null:
+		await walk_toward(near.pos, 5)
+		await tap(KEY_T)
+		check("T targets the nearest creature", main._target != null and main._target.hostile)
+		await tap(KEY_R)
+		check("R tells a warrior it has nothing to cast", str(main._log).contains("You know no attack spell."), str(main._log.slice(-2)))
+	check("no mouse click was used in the campaign either", clicks == clicks_before, "%d clicks" % (clicks - clicks_before))
+	await shot("warrior_done")
+
+
+func adjacent_hostile():
+	var w = main.world
+	var p = w.player
+	for d in DIRS:
+		var e = w.entity_at(p.pos + d)
+		if e != null and e.alive and e.kind == "npc" and e.hostile:
+			return e
+	return null
+
+
+## Fights with the keyboard until a kill quest reaches its goal: walks toward
+## the nearest quest creature, swings at whatever stands next to it, drinks a
+## potion below 45% health, and picks up loot. No health is handed out here.
+func hunt(quest_id: String, template: String, goal: int) -> Dictionary:
+	var w = main.world
+	var p = w.player
+	top_up = false
+	var stats := {"kills": 0, "deaths": 0, "potions": 0, "blows": 0, "lowest": 100, "looted": 0}
+	var last_hp: int = p.hp
+	var budget := 20000
+	while int(p.quests[quest_id]["progress"]) < goal and budget > 0:
+		budget -= 1
+		if not p.alive:
+			stats["deaths"] += 1
+			await wait_until(func(): return p.alive)
+			last_hp = p.hp
+			continue
+		if p.hp < last_hp:
+			stats["blows"] += 1
+		last_hp = p.hp
+		stats["lowest"] = mini(stats["lowest"], p.hp * 100 / p.max_hp)
+		if p.hp * 100 < p.max_hp * 45 and int(p.inventory.get("red_potion", 0)) > 0 and p.item_cd == 0:
+			await tap(KEY_1)
+			stats["potions"] += 1
+			last_hp = p.hp
+			continue
+		var foe = adjacent_hostile()
+		if foe != null:
+			var d: Vector2i = foe.pos - p.pos
+			if p.heading != d:
+				await face(d)
+			await hold(KEY_SPACE, 5)
+			continue
+		if w.ground.has(p.pos):
+			await tap(KEY_G)
+			stats["looted"] += 1
+			continue
+		var pile := Vector2i(-1, -1)
+		for at in w.ground:
+			if w.distance(at, p.pos) <= 3:
+				pile = at
+		if pile.x >= 0 and not route(pile, true).is_empty():
+			await step(route(pile, true)[0] - p.pos)
+			continue
+		var prey = nearest_hostile([template])
+		if prey == null:
+			await frames(20)
+			continue
+		await step_toward(prey.pos)
+	top_up = true
+	stats["kills"] = int(p.quests[quest_id]["progress"])
+	note("%s: %d of %d killed, %d blows taken, lowest health %d%%, %d potions drunk, %d deaths, %d piles looted, level %d" % [
+		quest_id, stats["kills"], goal, stats["blows"], stats["lowest"], stats["potions"], stats["deaths"], stats["looted"], p.level])
+	return stats
+
+
+## Presses Tab until the keyboard focus is on a control, as a player would.
+func focus_on_control(target: Control) -> bool:
+	for i in range(80):
+		if root.gui_get_focus_owner() == target:
+			return true
+		await tap(KEY_TAB)
+	return false
+
+
+func focus_on(label: String) -> bool:
+	for i in range(80):
+		var owner = root.gui_get_focus_owner()
+		if owner is Button and owner.text == label:
+			return true
+		await tap(KEY_TAB)
+	return false
+
+
+## Presses Down in the keyboard menu until the highlighted row starts with
+## `prefix`. The column must already be the right one.
+func menu_to(prefix: String) -> bool:
+	for i in range(60):
+		var row = main.menu_selection()
+		if row != null and row.text.begins_with(prefix):
+			return true
+		await tap(KEY_DOWN)
+	return false
+
+
 func part_quit() -> void:
 	section("Closing the window")
 	await shot("final")
@@ -506,10 +768,50 @@ func check(what: String, ok: bool, detail: String = "") -> void:
 		print("   FAIL  %s%s" % [what, ("  [" + detail + "]") if detail != "" else ""])
 
 
-func shot(label: String) -> void:
+## What is on screen right now. A window hidden behind others may skip
+## drawing, so a fresh frame is forced before the pixels are read.
+func screen_image() -> Image:
 	await frames(2)
+	RenderingServer.force_draw()
+	return root.get_texture().get_image()
+
+
+func shot(label: String) -> void:
 	shots += 1
-	root.get_texture().get_image().save_png("%s/%02d_%s.png" % [out_dir, shots, label])
+	(await screen_image()).save_png("%s/%02d_%s.png" % [out_dir, shots, label])
+
+
+## Counts gold-coloured text pixels in a button's label area, as drawn.
+func gold_pixels(image: Image, button: Control) -> int:
+	var scale: Vector2 = Vector2(image.get_size()) / root.get_visible_rect().size
+	var area: Rect2 = button.get_global_rect()
+	var count := 0
+	for y in range(int((area.position.y + 4) * scale.y), int((area.end.y - 4) * scale.y)):
+		for x in range(int((area.position.x + 34) * scale.x), int((area.end.x - 6) * scale.x)):
+			if x < 0 or y < 0 or x >= image.get_width() or y >= image.get_height():
+				continue
+			var c: Color = image.get_pixel(x, y)
+			if c.r > 0.8 and c.g > 0.62 and c.g < 0.95 and c.b < 0.55:
+				count += 1
+	return count
+
+
+## True when the keyboard highlight is painted on the selected row and on no
+## other row: read from the screen itself, not from the game's own state.
+func highlight_is_on_screen() -> bool:
+	var chosen = main.menu_selection()
+	if chosen == null:
+		return false
+	var image: Image = await screen_image()
+	if gold_pixels(image, chosen) < 20:
+		print("   note  the selected row \"%s\" is not gold on screen" % chosen.text)
+		return false
+	for column in main._col_buttons:
+		for b in column:
+			if b != chosen and gold_pixels(image, b) >= 20:
+				print("   note  a row that is not selected, \"%s\", is gold on screen" % b.text)
+				return false
+	return true
 
 
 # --- input -------------------------------------------------------------------
@@ -564,6 +866,7 @@ func type_text(text: String) -> void:
 ## that the real mouse cursor, if it happens to be over the window, cannot
 ## slip a movement in between and cancel it.
 func click_at(pos: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
+	clicks += 1
 	var move := InputEventMouseMotion.new()
 	move.position = pos
 	move.global_position = pos
@@ -756,7 +1059,8 @@ func _walk(goal: Vector2i, onto: bool, stop_within: int) -> bool:
 		if path.is_empty():
 			await frames(10)
 			continue
-		p.hp = p.max_hp
+		if top_up:
+			p.hp = p.max_hp
 		await step(path[0] - p.pos)
 	return false
 
