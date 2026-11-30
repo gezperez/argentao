@@ -133,7 +133,8 @@ const AREAS := {
 	"the_marches": {
 		"title": "the Marches", "landmass": "mainland", "grid": [3, 2], "levels": [28, 34], "biome": "plain", "town": "",
 		"folk": [],
-		"creatures": [["war_hound", 10], ["deserter", 8], ["concord_soldier", 6], ["ember_soldier", 6]],
+		"creatures": [["war_hound", 10], ["deserter", 8], ["concord_soldier", 6], ["ember_soldier", 6],
+			["concord_captain", 2], ["ember_captain", 2], ["concord_general", 1], ["ember_general", 1]],
 		"dungeon": "",
 	},
 	"ashen_dunes": {
@@ -145,7 +146,7 @@ const AREAS := {
 	"cinderfall": {
 		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "levels": [34, 40], "biome": "volcanic",
 		"town": "Cinderfall", "side": "host",
-		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard"],
+		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord"],
 		"creatures": [["cinder_hound", 10], ["salamander", 8], ["fire_imp", 6], ["ember_soldier", 4]],
 		"dungeon": "",
 	},

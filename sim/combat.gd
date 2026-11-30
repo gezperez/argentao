@@ -291,6 +291,14 @@ static func can_use(e, item_id: String) -> bool:
 	return e.kind != "player" or not Data.ITEMS[item_id].get("forbidden", []).has(e.class_id)
 
 
+## Faction gear is worn only in its army, at the rank it asks.
+static func army_allows(e, item_id: String) -> bool:
+	var item: Dictionary = Data.ITEMS[item_id]
+	if not item.has("army"):
+		return true
+	return e.get("army") == item["army"] and int(e.get("rank")) >= int(item["rank"])
+
+
 ## The highest a character's skill can be trained at its level. It climbs
 ## evenly from the skill's starting value to 100 at Data.MAX_LEVEL; for a
 ## skill that starts at 0 that is 100 / MAX_LEVEL points a level. A skill

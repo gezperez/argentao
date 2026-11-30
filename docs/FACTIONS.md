@@ -264,7 +264,16 @@ Unsworn take part on the Host's side, as in IAO.
   guards; a Concord character is attacked and refused service there),
   Concord and Ember soldiers in the Marches.
 - **Phase G: armies.** Dawn Guard and Ember Host, recruiters, 15 ranks,
-  faction gear, the Host's fort and generals.
+  faction gear, the Host's fort and generals. *Built 2026-11-30:*
+  `Data.ARMIES`, `RANKS`, 58 faction items (five weapon kinds in five
+  tiers and two armour tiers, plate or robe, per army; 10% over the best
+  bought or forged gear, 5% more per tier; permanent, unsellable, kept on
+  death, worn only in the army at its rank), the Marshal in Thornhold and
+  the Warlord in Cinderfall (join, one promotion per talk, collect owed
+  gear, leave), the joining experience paid once per army, titles over
+  the name, captains (100 points) and generals (300, back after 20
+  minutes) in the Marches. Renouncing leaves the Dawn Guard; the pardon
+  leaves the Host.
 - **Phase H: events and reputation.** Event clock, Relic, Caravan, Border;
   reputation and its perks; meditation glow colours.
 

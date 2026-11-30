@@ -1051,10 +1051,10 @@ def icon_sword(blade, guard=GOLD):
     return c.outline()
 
 
-def icon_staff():
+def icon_staff(gem=(110, 220, 232)):
     c = Canvas(64, 64)
     c.line(12, 56, 44, 18, WOOD, 4)
-    c.ell(48, 14, 8, 8, (110, 220, 232), 0.7)
+    c.ell(48, 14, 8, 8, gem, 0.7)
     c.rect(44, 10, 3, 3, (240, 255, 255))
     return c.outline()
 
@@ -1202,9 +1202,8 @@ def icon_tower():
     return c.outline()
 
 
-def icon_robe():
+def icon_robe(cloth=(104, 78, 196)):
     c = Canvas(64, 64)
-    cloth = (104, 78, 196)
     c.poly([(22, 10), (42, 10), (58, 26), (50, 32), (44, 28), (50, 58), (14, 58), (20, 28), (14, 32), (6, 26)], cloth)
     c.poly([(26, 10), (38, 10), (32, 22)], tone(cloth, -0.35))
     c.rect(20, 34, 24, 3, GOLD)
@@ -1484,6 +1483,19 @@ def build():
         art["spell_" + name] = img
     for name, make in ITEMS.items():
         art["item_" + name] = make()
+    # Faction gear (docs/FACTIONS.md 5.4): the Dawn Guard in gold and blue,
+    # the Ember Host in red and black.
+    for prefix, metal, cloth in (("dawn", (232, 214, 140), (70, 110, 200)), ("ember", (160, 60, 40), (120, 30, 24))):
+        for t in range(1, 6):
+            shine = tone(metal, 0.06 * (t - 1))
+            art["item_%s_sword_%d" % (prefix, t)] = icon_sword(shine, cloth)
+            art["item_%s_knuckles_%d" % (prefix, t)] = icon_knuckles(shine, t >= 3)
+            art["item_%s_dagger_%d" % (prefix, t)] = icon_dagger()
+            art["item_%s_staff_%d" % (prefix, t)] = icon_staff(shine)
+            art["item_%s_bow_%d" % (prefix, t)] = icon_bow(True)
+        for t in (1, 2):
+            art["item_%s_plate_%d" % (prefix, t)] = icon_armor(tone(metal, -0.1 * (2 - t)), False)
+            art["item_%s_robe_%d" % (prefix, t)] = icon_robe(tone(cloth, 0.1 * t))
     return art
 
 

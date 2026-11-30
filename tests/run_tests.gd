@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -2434,6 +2434,102 @@ func test_south() -> void:
 	check(sw._use_abilities(siren, hero) and hero.pos == start + Vector2i(2, 0) and hero.effects.has("dazed"), "a siren's song pulls you two steps toward her (%s)" % hero.pos)
 	# The basilisk carries the stone gaze.
 	check(Data.NPCS["basilisk"]["abilities"].has("stone_gaze"), "the basilisk turns to stone with a look")
+
+
+## docs/FACTIONS.md 5: the Dawn Guard and the Ember Host.
+func test_armies() -> void:
+	var w = shipped_world("warrior")
+	var p = w.player
+	p.newcomer = false
+	p.side = "concord"
+	p.points = {"concord": 2000}
+	p.level = 44
+	p.quests["crypt"] = {"state": "done", "progress": 1}
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	check(face_npc(w, "marshal") and w.talk(p) and w.question().is_empty(), "below level 45 the Marshal turns you away")
+	p.level = 45
+	w.talk(p)
+	check(w.question().get("text", "").contains("Sworn Blade"), "at 45 with 2000 points he offers a place, as Sworn Blade")
+	var xp_before: int = total_xp(p)
+	check(w.answer("yes") and p.army == "dawn_guard" and p.rank == 1, "joined the Dawn Guard at rank 1")
+	check(World.army_title(p) == "Sworn Blade of the Dawn Guard", "titled %s" % World.army_title(p))
+	check(int(p.inventory.get("dawn_sword_1", 0)) == 1 and int(p.inventory.get("dawn_plate_1", 0)) == 1, "with the sword and plate of the first tier")
+	check(total_xp(p) >= xp_before + Data.JOIN_XP, "and the joining experience")
+	check(w.equip(p, "dawn_sword_1") and w.equip(p, "dawn_plate_1"), "a member can wear them")
+	# Promotion: one rank per talk, with gear at rank 4.
+	p.points["concord"] = World.points_for_rank("dawn_guard", 5)
+	face_npc(w, "marshal")
+	w.talk(p)
+	w.answer("promote")
+	check(p.rank == 2, "asking for promotion gives one rank, not all at once")
+	for r in range(2):
+		w.talk(p)
+		w.answer("promote")
+	check(p.rank == 4 and int(p.inventory.get("dawn_sword_2", 0)) == 1, "at rank 4 the second-tier sword comes")
+	check(not p.equipment.values().has("dawn_sword_1") and int(p.inventory.get("dawn_sword_1", 0)) == 0, "and replaces the first")
+	w.talk(p)
+	w.answer("promote")
+	w.talk(p)
+	check(not w.answer("promote") and p.rank == 5, "no rank beyond the points")
+	# Faction gear is not lost on death, nor worn by outsiders.
+	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn)
+	w._kill(p, p)
+	check(p.equipment.values().has("dawn_plate_1") and int(p.inventory.get("dawn_sword_2", 0)) == 1, "faction gear stays on death")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	var other = shipped_world("warrior").player
+	other.level = 50
+	other.inventory["dawn_sword_1"] = 1
+	check(not Combat.army_allows(other, "dawn_sword_1"), "an outsider cannot wear it")
+	# Leaving the Dawn Guard is free; the gear stays but comes off.
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	face_npc(w, "marshal")
+	p.gold = 10
+	w.talk(p)
+	check(w.answer("leave") and p.army == "" and p.side == "concord" and p.gold == 10, "leaving the Dawn Guard is free; still a citizen")
+	check(not p.equipment.values().has("dawn_plate_1") and int(p.inventory.get("dawn_plate_1", 0)) == 1, "the gear comes off and stays in the bag")
+	check(not w.equip(p, "dawn_plate_1"), "and cannot be worn outside the army")
+	var xp_rejoin: int = total_xp(p)
+	w.talk(p)
+	w.answer("yes")
+	check(p.army == "dawn_guard" and total_xp(p) == xp_rejoin, "rejoining gives no joining experience twice (%d)" % (total_xp(p) - xp_rejoin))
+	# The Ember Host: Unsworn, level 50, 3000 points; leaving costs gold.
+	var h = shipped_world("gladiator")
+	var q = h.player
+	q.newcomer = false
+	q.side = "unsworn"
+	q.level = 50
+	q.points = {"host": 3000}
+	h.travel("cinderfall", h.zones["cinderfall"]["map"].spawn)
+	check(face_npc(h, "warlord"), "Cinderfall has the Warlord")
+	h.talk(q)
+	check(h.answer("yes") and q.army == "ember_host" and int(q.inventory.get("ember_knuckles_1", 0)) == 1, "a gladiator joins the Host and gets its knuckles")
+	q.gold = 100
+	h.talk(q)
+	check(not h.answer("leave") and q.army == "ember_host", "leaving the Host costs gold")
+	# A full bag holds a joining back.
+	var f = shipped_world("warrior")
+	var r = f.player
+	r.newcomer = false
+	r.level = 45
+	r.points = {"concord": 2000}
+	r.quests["crypt"] = {"state": "done", "progress": 1}
+	for i in range(Data.MAX_STACKS):
+		r.inventory["filler_%d" % i] = 1
+	f.travel("thornhold", f.zones["thornhold"]["map"].spawn)
+	face_npc(f, "marshal")
+	f.talk(r)
+	check(not f.answer("yes") and r.army == "", "no room in the bag: no joining yet")
+	# Captains and generals pay their own points.
+	var k = open_world()
+	var hero = k.player
+	hero.side = "concord"
+	hero.level = 40
+	hero.newcomer = false
+	kill_in_front(k, "ember_captain")
+	check(int(hero.points.get("concord", 0)) == 100, "an Ember captain is worth 100 points (%d)" % int(hero.points.get("concord", 0)))
+	kill_in_front(k, "ember_general")
+	check(int(hero.points.get("concord", 0)) == 400, "a general 300")
+	check(int(Data.NPCS["ember_general"]["respawn"]) == 24000, "and a general returns only after twenty minutes")
 
 
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level

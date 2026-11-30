@@ -1214,6 +1214,9 @@ func _refresh_book() -> void:
 		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
 		if p.pardon_left > 0:
 			sheet.append("Pardon in %s of play" % World._play_time(p.pardon_left))
+		if p.army != "":
+			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d points" % World.points_for_rank(p.army, p.rank + 1)
+			sheet.append("%s (rank %d of %d, %s)" % [World.army_title(p), p.rank, Data.MAX_RANK, next_rank])
 		sheet.append("")
 		for key in Data.ATTRIBUTES:
 			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
@@ -2216,6 +2219,11 @@ func _paint_overlay(ci: Control) -> void:
 		var name_col: Color = Color("ff9a8a") if e.hostile else (Color("ffffff") if e.kind == "player" else Color("bfe6ff"))
 		ci.draw_string_outline(_font, top + Vector2(-70, -6), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, 4, Color.BLACK)
 		ci.draw_string(_font, top + Vector2(-70, -6), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, name_col)
+		# An army's title over the name, in its colour (FACTIONS 5.3).
+		if e.kind == "player" and e.army != "":
+			var title_col: Color = Color("9fc4ff") if e.army == "dawn_guard" else Color("ff8a6a")
+			ci.draw_string_outline(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 4, Color.BLACK)
+			ci.draw_string(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, title_col)
 		if e.hp < e.max_hp:
 			ci.draw_rect(Rect2(top + Vector2(-23, -2), Vector2(46, 6)), Color.BLACK)
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))

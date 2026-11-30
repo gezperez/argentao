@@ -28,6 +28,11 @@ var points := {}
 ## Changes of side so far, play ticks left before the pardon (-1: none asked),
 ## and Concord soldiers killed since renouncing (each lengthens the wait).
 var side_changes := 0
+## The army served ("dawn_guard", "ember_host" or ""), the rank in it, and
+## the armies joined at least once (the joining experience is paid once).
+var army := ""
+var rank := 0
+var armies_joined := {}
 var pardon_left := -1
 var concord_kills := 0
 var display_name := ""
@@ -127,7 +132,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "side": side, "points": points.duplicate(), "side_changes": side_changes, "pardon_left": pardon_left, "concord_kills": concord_kills,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -151,6 +156,13 @@ func from_dict(d: Dictionary) -> void:
 	newcomer = bool(d.get("newcomer", false))
 	side = str(d.get("side", "concord"))
 	side_changes = int(d.get("side_changes", 0))
+	army = str(d.get("army", ""))
+	rank = int(d.get("rank", 0))
+	armies_joined = {}
+	var joined = d.get("armies_joined", {})
+	if typeof(joined) == TYPE_DICTIONARY:
+		for key in joined:
+			armies_joined[str(key)] = true
 	pardon_left = int(d.get("pardon_left", -1))
 	concord_kills = int(d.get("concord_kills", 0))
 	points = {}

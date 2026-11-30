@@ -3923,6 +3923,48 @@
 				75
 			],
 			"template": "ember_soldier"
+		},
+		{
+			"pos": [
+				58,
+				8
+			],
+			"template": "concord_captain"
+		},
+		{
+			"pos": [
+				60,
+				82
+			],
+			"template": "concord_captain"
+		},
+		{
+			"pos": [
+				36,
+				22
+			],
+			"template": "ember_captain"
+		},
+		{
+			"pos": [
+				91,
+				8
+			],
+			"template": "ember_captain"
+		},
+		{
+			"pos": [
+				80,
+				8
+			],
+			"template": "concord_general"
+		},
+		{
+			"pos": [
+				30,
+				3
+			],
+			"template": "ember_general"
 		}
 	],
 	"title": "the Marches",
