@@ -1027,7 +1027,8 @@ func test_item_tiers_and_traits() -> void:
 		if Data.ITEMS[id].has("level"):
 			tiers += 1
 			# Gear, or a thrown weapon with a level to use it well.
-			check((Data.ITEMS[id].has("slot") or Data.ITEMS[id].get("throw", false)) and int(Data.ITEMS[id]["level"]) > 1, "%s is gear with a real level" % id)
+			var leveled: bool = Data.ITEMS[id].has("slot") or Data.ITEMS[id].get("throw", false) or Data.ITEMS[id].get("mount", false) or Data.ITEMS[id].get("boat", false)
+			check(leveled and int(Data.ITEMS[id]["level"]) > 1, "%s is gear (or a mount, boat, thrown weapon) with a real level" % id)
 	check(tiers >= 10, "gear forms a ladder (%d tiered pieces)" % tiers)
 	# Stabbing: only with a stabbing weapon, and far likelier for the classes trained in it.
 	check(Combat.stab_chance(p) == 0.0, "a sword does not stab")
