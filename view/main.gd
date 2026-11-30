@@ -1281,6 +1281,21 @@ func _update_hud() -> void:
 		var left: int = maxi(0, (int(ev["ends"]) - world.tick) / World.TICKS_PER_SECOND)
 		lines.append("The Border (the Marches): Concord %ds, Host %ds of %ds - %d:%02d left" % [
 			int(ev["progress"]["concord"]), int(ev["progress"]["host"]), World.Events.BORDER_HOLD, left / 60, left % 60])
+	if not world.event.is_empty() and str(world.event["kind"]) in ["relic", "caravan"]:
+		var ev2: Dictionary = world.event
+		var left2: int = maxi(0, (int(ev2["ends"]) - world.tick) / World.TICKS_PER_SECOND)
+		var where: String = str(world.zones[World.Events.zone_of(world)]["map"].title) if world.zones.has(World.Events.zone_of(world)) else ""
+		if str(ev2["kind"]) == "relic":
+			var holder = World.Events.carrier(world)
+			var state: String = ("carried by %s" % holder.display_name) if holder != null else "buried, dig it up with F"
+			if p.carrying == "relic":
+				var drop: Dictionary = World.Events.relic_drop(world, World.side_group(p.side))
+				state = "you carry it: bring it outside %s" % (world.zones[drop["zone"]]["map"].town if not drop.is_empty() else "a town of your side")
+			lines.append("The Relic (%s): %s - %d:%02d left" % [where, state, left2 / 60, left2 % 60])
+		else:
+			var cv = World.Events.caravan(world)
+			var hp_txt: String = ("%d%%" % int(100.0 * cv.hp / cv.max_hp)) if cv != null else "lost"
+			lines.append("The Caravan (%s): health %s - %d:%02d left" % [where, hp_txt, left2 / 60, left2 % 60])
 	if _menu:
 		lines.append("Menu: arrows move, Enter chooses, Esc closes.")
 	lines.append_array(signposts())
@@ -1698,6 +1713,13 @@ func _draw() -> void:
 		var zone_rect := Rect2(Vector2(br.position) * TILE, Vector2(br.size) * TILE)
 		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.12 + 0.05 * sin(world.tick * 0.2)))
 		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.9), false, 3.0)
+
+	# The Relic's mark while it lies in this area: a gold cross.
+	if not world.event.is_empty() and str(world.event["kind"]) == "relic" and int(world.event["carrier"]) < 0 and str(world.event["zone"]) == world.map.name:
+		var mark := Vector2(int(world.event["at"][0]), int(world.event["at"][1])) * TILE
+		var gold := Color(1.0, 0.82, 0.3, 0.75 + 0.25 * sin(world.tick * 0.3))
+		draw_line(mark + Vector2(6, 6), mark + Vector2(TILE - 6, TILE - 6), gold, 4.0)
+		draw_line(mark + Vector2(TILE - 6, 6), mark + Vector2(6, TILE - 6), gold, 4.0)
 
 	# Tree canopies are drawn last so actors walk behind them.
 	for y in range(y0, y1 + 1):

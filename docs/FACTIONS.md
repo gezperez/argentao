@@ -226,7 +226,33 @@ The title shows before the army's name: "Knight of the Dawn Guard".
   - A line in the HUD shows the counts.
 - **Adventurers answer:** level 20 or more in the Marches, by loyalty.
 - **Saving:** the event is saved with the world.
-- *H2, next:* the Relic and the Caravan.
+- *H2, built 2026-11-30:*
+  - **The clock** now picks among the three events.
+  - **The Relic:**
+    - Buried in an open area of the Mainland, its mark a gold cross;
+      eight digs with F bring it up.
+    - The carrier can't enter towns, go underground or take a ship.
+    - A squad of 3 soldiers of the other side hunts the carrier and
+      follows from area to area.
+    - When the carrier falls, the Relic lies there, one dig from being
+      taken.
+    - Brought to just outside Thornhold (Concord) or Cinderfall (Host
+      side), it pays the carrier 200 points and 60 reputation.
+    - Lost after 40 minutes.
+  - **The Caravan:**
+    - A Supply Caravan (2,500 health, does not fight) leaves Saltmere's
+      north gate with 3 Concord soldiers.
+    - 4 Host soldiers wait halfway to the edge.
+    - It rolls about a tile a second, slower when hurt, crosses into
+      Thornhold's area and makes for its south gate.
+    - Everyone within 8 tiles takes part. On arrival the Concord side earns
+      150 points and 40 reputation, scaled by the health left; if it is
+      plundered, the Host side earns them in full.
+    - 25 minutes.
+  - **Adventurers who answer:** they strike the enemy's carrier or caravan,
+    or go to the mark or beside the caravan.
+  - *Not yet:* a Host caravan to a Host fort (no fort yet), adventurers
+    carrying the Relic between areas.
 
 A world clock starts an event about every 20-30 minutes of play, one at a
 time. The console announces it (System filter) and the minimap and map

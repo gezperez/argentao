@@ -56,9 +56,7 @@ static func _act(w, e) -> void:
 		"rest":
 			pass
 		"event":
-			var r: Rect2i = Events.rect_of(w)
-			if not r.has_point(e.pos):
-				_step_toward(w, e, r.position + r.size / 2, true)
+			_event(w, e)
 		"follow":
 			var leader = _leader(w, e)
 			if leader == null:
@@ -593,3 +591,21 @@ static func _leader(w, e):
 		e.party = -1
 		return null
 	return l
+
+
+## Taking part in a faction event (Phase H): strike the enemy's carrier or
+## caravan; otherwise go where it happens (into the Border's crossing, to
+## the Relic's mark, beside the caravan).
+static func _event(w, e) -> void:
+	var t = Events.target_for(w, e)
+	if t != null and w.distance(e.pos, t.pos) <= HUNT_RADIUS:
+		_engage(w, e, t)
+		return
+	if str(w.event.get("kind", "")) == "border":
+		var r: Rect2i = Events.rect_of(w)
+		if not r.has_point(e.pos):
+			_step_toward(w, e, r.position + r.size / 2, true)
+		return
+	var goal: Vector2i = Events.point(w)
+	if goal.x >= 0 and w.distance(e.pos, goal) > 2:
+		_step_toward(w, e, goal)

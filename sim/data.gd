@@ -729,6 +729,12 @@ const NPCS := {
 	},
 	# Townsfolk (docs/PEOPLE.md 3.2): they walk town errands, never fight,
 	# and step aside for you.
+	# The Caravan event's wagon (FACTIONS 7): it rolls, it does not fight.
+	"caravan": {
+		"level": 30, "family": "humanoid", "side": "concord", "name": "Supply Caravan", "hp": 2500, "min_hit": 0, "max_hit": 0, "armor": 12,
+		"melee": 0, "evasion": 10, "move_delay": 8, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "8a6a3a", "drops": [], "respawn": 99999999,
+	},
 	"citizen": {
 		"name": "Citizen", "hp": 30, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 8, "aggro": 0,

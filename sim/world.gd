@@ -529,6 +529,12 @@ func try_move(e, dir: Vector2i) -> bool:
 		return false
 	e.heading = dir
 	var target: Vector2i = e.pos + dir
+	# Carrying the Relic: no towns, no going underground (FACTIONS 7).
+	if e.carrying != "" and (map.is_safe(target) or (map.exits.has(target) and str(map.exits[target].get("kind", "gate")) != "gate")):
+		if e.kind == "player" and tick - _refused_tick >= REFUSE_MESSAGE_TICKS:
+			_refused_tick = tick
+			_emit("info", {"text": "Not with the Relic: bring it to just outside a town of your side."})
+		return false
 	if not is_walkable(target):
 		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
 		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and yields(entities.get(occupancy[target]), e):
@@ -901,6 +907,9 @@ func try_gather(e) -> bool:
 		return false
 	if _blocked(e, "gather"):
 		return false
+	# Digging up an event's Relic (FACTIONS 7) is gathering too.
+	if Events.try_dig(self, e):
+		return true
 	var tile: int = map.get_tile(e.pos + e.heading)
 	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
 		return false
@@ -1124,6 +1133,9 @@ func harbours_abroad() -> Array:
 ## town centre. The first voyage from the Isle ends the newcomer's cap.
 func sail(zone_name: String) -> bool:
 	if player == null or not zones.has(zone_name):
+		return false
+	if player.carrying != "":
+		_emit("info", {"text": "No ship will take the Relic aboard."})
 		return false
 	var there = zones[zone_name]["map"]
 	# Ships put in at harbours; leaving the Isle, the captain lands you at the
@@ -1979,6 +1991,9 @@ func _kill(target, killer) -> void:
 	target.hp = 0
 	target.alive = false
 	occupancy.erase(target.pos)
+	# A carrier drops the Relic where it falls.
+	if target.carrying == "relic":
+		Events.drop_relic(self, target)
 	# Characters killed by characters: the war's points (P5).
 	if is_character(target) and is_character(killer) and killer != target:
 		_war_points(killer, target)
@@ -2270,6 +2285,8 @@ func _step_zone() -> void:
 			if is_townsfolk(e):
 				Brain.townsfolk(self, e)
 				what = "townsfolk"
+			elif e.template == "caravan":
+				pass
 			else:
 				_ai(e)
 				what = "creatures"
@@ -3294,3 +3311,29 @@ func _adventurer_from_dict(d: Dictionary):
 	e.load_mind(d.get("mind", {}))
 	e.from_npc_dict(d)
 	return e
+
+
+## Moves an entity to another zone, at the free tile nearest `at` there
+## (an event's caravan, escort or hunting squad crossing an edge).
+func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
+	if not zones.has(zone_name):
+		return
+	var current: String = map.name
+	var from: Dictionary = zones[current] if zones[current]["entities"].has(e.id) else {}
+	for z in zones:
+		if zones[z]["entities"].get(e.id) == e:
+			from = zones[z]
+	if not from.is_empty():
+		if from["occupancy"].get(e.pos, -1) == e.id:
+			from["occupancy"].erase(e.pos)
+		from["entities"].erase(e.id)
+	_use_zone(zone_name)
+	var spot: Vector2i = _free_near(at)
+	if spot.x < 0:
+		spot = at
+	e.pos = spot
+	e.prev_pos = spot
+	e.home = spot
+	entities[e.id] = e
+	occupancy[spot] = e.id
+	_use_zone(current)

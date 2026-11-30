@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -3541,3 +3541,98 @@ func test_events() -> void:
 
 func m_blocked(w, t: Vector2i) -> bool:
 	return w.map.is_blocked(t) or w.map.is_safe(t)
+
+
+## A world of a few bare zones (no creatures), the player in the first.
+func bare_world(names: Array):
+	var first = MapLoader.load_file("res://maps/%s.json" % names[0])
+	var w = World.new(5, first)
+	w.spawn_player(first.spawn, "warrior")
+	w.player.side = "concord"
+	for i in range(1, names.size()):
+		var m = MapLoader.load_file("res://maps/%s.json" % names[i])
+		w.zones[m.name] = {"map": m, "entities": {}, "occupancy": {}, "ground": {}}
+	return w
+
+
+## Phase H2 (docs/FACTIONS.md 7): the Relic and the Caravan.
+func test_events_h2() -> void:
+	# The Relic: dug up, carried, hunted, dropped, delivered.
+	var w = bare_world(["the_marches", "thornhold", "cinderfall"])
+	check(Events.start(w, "relic") and str(w.event["zone"]) == "the_marches", "the Relic is buried in open country")
+	var at := Vector2i(int(w.event["at"][0]), int(w.event["at"][1]))
+	var p = w.player
+	place(w, p, w._free_near(at + Vector2i(-1, 0)))
+	p.heading = at - p.pos
+	var digs := 0
+	while p.carrying == "" and digs < 20:
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		w.try_gather(p)
+		digs += 1
+	check(p.carrying == "relic" and digs == Events.RELIC_DIG_HITS, "it takes eight digs to bring it up (%d)" % digs)
+	var hunters := 0
+	for id in w.event["squad"]:
+		var s = w.entities.get(int(id))
+		if s != null and s.faction == "host" and int(s.threat.get(p.id, 0)) > 0:
+			hunters += 1
+	check(hunters == Events.RELIC_SQUAD, "a Host squad comes after the carrier")
+	check(not w.sail("saltmere"), "no ship takes the Relic aboard")
+	# Into Thornhold's area: the squad follows; the town stays shut to it.
+	var drop: Dictionary = Events.relic_drop(w, "concord")
+	w.travel("thornhold", drop["at"] + Vector2i(0, 12))
+	Events.tick(w)
+	check(str(w.event["squad_zone"]) == "thornhold" and w.zones["thornhold"]["entities"].has(int(w.event["squad"][0])), "the squad follows the carrier into the next area")
+	var town: Rect2i = w.map.safe_rect
+	place(w, p, Vector2i(town.position.x + town.size.x / 2, town.end.y))
+	p.move_cd = 0
+	check(not w.try_move(p, Vector2i(0, -1)), "a carrier cannot walk into a town")
+	# Falling drops it where it fell; one dig picks it up again.
+	var fell: Vector2i = p.pos
+	w._kill(p, w.zones["thornhold"]["entities"][int(w.event["squad"][0])])
+	check(p.carrying == "" and int(w.event["carrier"]) == -1 and str(w.event["zone"]) == "thornhold" and Vector2i(int(w.event["at"][0]), int(w.event["at"][1])) == fell and int(w.event["hits"]) == 1,
+		"its carrier falls and the Relic lies there, one dig from being taken")
+	var b = adventurer_at(w, w._free_near(fell + Vector2i(1, 0)), "warrior", 30, "concord")
+	b.heading = fell - b.pos
+	w.try_gather(b)
+	check(b.carrying == "relic", "and someone else picks it up")
+	place(w, b, drop["at"])
+	var pts: int = int(b.points.get("concord", 0))
+	Events.tick(w)
+	check(w.event.is_empty() and b.carrying == "" and int(b.points.get("concord", 0)) == pts + Events.RELIC_POINTS and int(b.reputation.get("concord", 0)) == Events.RELIC_REPUTATION,
+		"brought just outside Thornhold: 200 points and 60 reputation")
+	# The Caravan: rolls from Saltmere into Thornhold's area and to its gate.
+	var c = bare_world(["saltmere", "thornhold"])
+	check(Events.start(c, "caravan"), "the Caravan sets out from Saltmere")
+	var cv = Events.caravan(c)
+	check(cv != null and cv.faction == "concord" and c.event["escort"].size() == Events.ESCORT and c.event["ambush"].size() >= 3,
+		"with an escort of three, and ambushers waiting on the road")
+	for id in c.event["ambush"]:
+		var a = c.zones["saltmere"]["entities"].get(int(id))
+		if a != null:
+			c.zones["saltmere"]["occupancy"].erase(a.pos)
+			c.zones["saltmere"]["entities"].erase(a.id)
+	var crossed := false
+	var arrived := false
+	for t in range(900):
+		Events.tick(c)
+		if not c.event.is_empty() and str(c.event["zone"]) == "thornhold":
+			crossed = true
+		if c.event.is_empty():
+			arrived = true
+			break
+	check(crossed and arrived, "it crosses into Thornhold's area and reaches the town (%s, %s)" % [crossed, arrived])
+	# Ambushed: whoever of the Host side was there shares the spoils.
+	var d = bare_world(["saltmere", "thornhold"])
+	d.player.side = "unsworn"
+	Events.start(d, "caravan")
+	var wagon = Events.caravan(d)
+	d._use_zone("saltmere")
+	var raider = adventurer_at(d, d._free_near(wagon.pos + Vector2i(0, -3)), "warrior", 30, "unsworn")
+	Events.tick(d)
+	d._kill(wagon, raider)
+	var before: int = int(raider.points.get("host", 0))
+	Events.tick(d)
+	check(d.event.is_empty() and int(raider.points.get("host", 0)) == before + Events.CARAVAN_POINTS and int(raider.reputation.get("host", 0)) == Events.CARAVAN_REPUTATION,
+		"plundered: the Host side who were there get 150 points and 40 reputation")
+	check(not d.zones["saltmere"]["entities"].has(wagon.id), "and the wreck is cleared away")
