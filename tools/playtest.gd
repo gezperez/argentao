@@ -294,13 +294,23 @@ func part_save_and_reload() -> void:
 	var where: Vector2i = p.pos
 	main.world.set_hot(p, 8, "item", "leather_cap")
 	var share: float = main.world.explored_share()
-	await tap(KEY_F5)
-	check("F5 wrote the save file", FileAccess.file_exists(SAVE))
+	# Nothing to press: the game saves itself every half minute, on changing
+	# zone, on losing focus and on closing.
+	if FileAccess.file_exists(SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	main._autosave_left = 0.05
+	await frames(10)
+	check("the game saved itself without a key", FileAccess.file_exists(SAVE))
+	main.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await frames(2)
+	check("and again on losing focus, with the whole world in it",
+		FileAccess.file_exists(SAVE) and JSON.parse_string(FileAccess.get_file_as_string(SAVE)).get("zones", {}).size() == main.world.zones.size())
 	main.queue_free()
 	await frames(5)
 	_start_game()
 	await frames(10)
 	check("the game opened straight into the world", main.world != null and main._creation == null)
+	check("it greets you back", main._log.size() > 0 and main._log[-1] == "Welcome back.", str(main._log.slice(-2)))
 	if main.world == null:
 		return
 	var q = main.world.player
@@ -490,7 +500,13 @@ func part_danger() -> void:
 	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
 	if crypt == null or p.level >= World.entry_level(crypt):
 		return
-	await walk_toward(door, 1)
+	# Stand square in front of the door (not at a diagonal) to push at it.
+	var front := Vector2i(-1, -1)
+	for dd in DIRS:
+		var t: Vector2i = door - dd
+		if not w.map.is_blocked(t) and not w.map.exits.has(t) and (front.x < 0 or w.distance(t, p.pos) < w.distance(front, p.pos)):
+			front = t
+	await walk_to(front if front.x >= 0 else door, false)
 	await frames(3)
 	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % World.entry_level(crypt)), main._hud.text)
 	var d: Vector2i = door - p.pos
@@ -502,6 +518,7 @@ func part_danger() -> void:
 	var at: Vector2i = p.pos
 	await hold(KEYS[-d] if absi(d.x) + absi(d.y) == 1 else KEY_S, 6)
 	check("and the character can simply walk away", p.pos != at)
+	await part_ghost()
 	check("walked back to Thornhold", await travel_to("thornhold"), p.zone)
 	check("walked to Thornhold's harbour master", await walk_next_to(npc("harbour_master")))
 	await tap(KEY_E)
@@ -509,6 +526,34 @@ func part_danger() -> void:
 	await tap(KEY_1)
 	await wait_until(func(): return p.zone == "valemoor", 60)
 	check("and sailed back to Valemoor", p.zone == "valemoor", p.zone)
+
+
+## IAO's ghost: dying off the Isle leaves you a ghost who walks to a priest
+## and right-clicks it from beside it. (One liberty: the robot is struck
+## down on the spot rather than waiting for a creature to do it.)
+func part_ghost() -> void:
+	section("Dying on the Mainland: a ghost walks to a priest")
+	var w = main.world
+	var p = w.player
+	w._kill(p, p)
+	await frames(3)
+	check("the dead walk as a ghost", p.ghost and not p.alive)
+	check("the HUD says what to do", main._hud.text.contains("right-click"), main._hud.text)
+	await shot("ghost")
+	var before: Vector2i = p.pos
+	await hold(KEY_D, 8)
+	await hold(KEY_A, 8)
+	check("a ghost walks with the usual keys", p.pos != before or p.prev_pos != before)
+	top_up = false
+	check("walked as a ghost to Thornhold", await travel_to("thornhold"), p.zone)
+	var healer = npc("healer")
+	check("walked beside Thornhold's healer", healer != null and await walk_next_to(healer))
+	await tap(KEY_E)
+	check("talking does nothing for a ghost", p.ghost)
+	await click_entity(healer, MOUSE_BUTTON_RIGHT)
+	await frames(4)
+	check("a right click on the healer from beside it brings the character back", p.alive and not p.ghost and p.hp == p.max_hp)
+	top_up = true
 
 
 ## The way out to `zone` closest to the character. Along an open edge it

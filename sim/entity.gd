@@ -18,6 +18,9 @@ var home_zone := ""
 ## A character who has not yet sailed from the Isle of First Light; capped at
 ## Data.ISLE_LEVEL_CAP until then. Creatures are never newcomers.
 var newcomer := false
+## Dead and walking as a ghost (IAO): sees everything, touches nothing,
+## until a priest brings it back. Not alive, and on no tile anyone else needs.
+var ghost := false
 ## The side the character follows (docs/FACTIONS.md): "concord" (everyone is
 ## born a citizen) or "unsworn" (chosen when leaving the Isle).
 var side := "concord"
@@ -132,7 +135,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -147,6 +150,77 @@ func to_dict() -> Dictionary:
 	}
 
 
+## A creature or townsperson as it stands now, for the world save (its
+## template gives the rest).
+func to_npc_dict() -> Dictionary:
+	return {
+		"id": id, "template": template, "pos": [pos.x, pos.y], "home": [home.x, home.y],
+		"heading": [heading.x, heading.y], "hp": hp, "alive": alive, "respawn_in": respawn_in,
+		"move_cd": move_cd, "attack_cd": attack_cd, "cast_cd": cast_cd,
+		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "effect_source": effect_source.duplicate(),
+		"ability_ready": ability_ready.duplicate(), "flank_until": flank_until, "sure_blow": sure_blow,
+		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
+		"gaze": _vec_dict(gaze), "rain": _vec_dict(rain),
+	}
+
+
+## Restores what to_npc_dict saved onto a creature freshly made from its template.
+func from_npc_dict(d: Dictionary) -> void:
+	pos = Vector2i(int(d["pos"][0]), int(d["pos"][1]))
+	prev_pos = pos
+	home = Vector2i(int(d["home"][0]), int(d["home"][1]))
+	heading = Vector2i(int(d.get("heading", [0, 1])[0]), int(d.get("heading", [0, 1])[1]))
+	hp = int(d.get("hp", hp))
+	alive = bool(d.get("alive", true))
+	respawn_in = int(d.get("respawn_in", 0))
+	move_cd = int(d.get("move_cd", 0))
+	attack_cd = int(d.get("attack_cd", 0))
+	cast_cd = int(d.get("cast_cd", 0))
+	effects = {}
+	for key in d.get("effects", {}):
+		if Data.EFFECTS.has(str(key)):
+			effects[str(key)] = int(d["effects"][key])
+	effect_power = {}
+	for key in d.get("effect_power", {}):
+		effect_power[str(key)] = int(d["effect_power"][key])
+	effect_source = {}
+	for key in d.get("effect_source", {}):
+		effect_source[str(key)] = int(d["effect_source"][key])
+	ability_ready = {}
+	for key in d.get("ability_ready", {}):
+		ability_ready[str(key)] = int(d["ability_ready"][key])
+	flank_until = int(d.get("flank_until", -1))
+	sure_blow = bool(d.get("sure_blow", false))
+	first_blow_tick = int(d.get("first_blow_tick", -1))
+	hurt_player = bool(d.get("hurt_player", false))
+	gaze = _dict_vec(d.get("gaze", {}))
+	rain = _dict_vec(d.get("rain", {}))
+
+
+## Vector2i values in a small dictionary, to and from JSON-friendly lists.
+static func _vec_dict(src: Dictionary) -> Dictionary:
+	var out := {}
+	for key in src:
+		var v = src[key]
+		out[key] = [v.x, v.y] if typeof(v) == TYPE_VECTOR2I else v
+	return out
+
+
+static func _dict_vec(src) -> Dictionary:
+	var out := {}
+	if typeof(src) != TYPE_DICTIONARY:
+		return out
+	for key in src:
+		var v = src[key]
+		if key == "centre" and typeof(v) == TYPE_ARRAY:
+			out[key] = Vector2i(int(v[0]), int(v[1]))
+		elif typeof(v) == TYPE_FLOAT:
+			out[key] = int(v)
+		else:
+			out[key] = v
+	return out
+
+
 ## Accepts data that went through JSON, where every number is a float.
 func from_dict(d: Dictionary) -> void:
 	display_name = str(d.get("display_name", display_name))
@@ -154,6 +228,7 @@ func from_dict(d: Dictionary) -> void:
 	zone = str(d.get("zone", zone))
 	home_zone = str(d.get("home_zone", ""))
 	newcomer = bool(d.get("newcomer", false))
+	ghost = bool(d.get("ghost", false))
 	side = str(d.get("side", "concord"))
 	side_changes = int(d.get("side_changes", 0))
 	army = str(d.get("army", ""))

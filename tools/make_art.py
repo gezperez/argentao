@@ -684,6 +684,8 @@ LOOKS = {
                      "hat": "hood", "hat_color": (100, 100, 112), "weapon": "staff"},
     "pardoner": {"skin": (236, 206, 170), "hair": (230, 220, 180), "tunic": (236, 226, 170), "robe": True,
                  "belt": GOLD, "beard": (230, 220, 180)},
+    "priest": {"skin": (232, 200, 166), "hair": (200, 196, 190), "tunic": (244, 238, 214), "robe": True,
+               "belt": GOLD, "hat": "hood", "hat_color": (230, 220, 190), "weapon": "staff"},
     "healer": {"skin": (236, 206, 170), "hair": (180, 150, 110), "tunic": (232, 226, 200), "robe": True,
                "hat": "hood", "hat_color": (210, 200, 170), "belt": (170, 60, 60)},
     "harbour_master": {"skin": (206, 160, 122), "hair": (90, 90, 96), "tunic": (40, 70, 120), "hat": "cap",

@@ -115,7 +115,8 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 			dest = at
 	player.pos = dest
 	player.prev_pos = dest
-	occupancy[dest] = player.id
+	if not player.ghost:
+		occupancy[dest] = player.id
 	reveal()
 	var first: bool = not visited.has(map.name)
 	visited[map.name] = true
@@ -140,7 +141,7 @@ func _refuse_entry(exit: Dictionary) -> bool:
 		return false
 	if tick - _refused_tick >= REFUSE_MESSAGE_TICKS:
 		_refused_tick = tick
-		_emit("refused", {"zone": exit["to"], "text": "You must be level %d to enter %s." % [need, place_name(there)]})
+		_emit("refused", {"to_zone": exit["to"], "text": "You must be level %d to enter %s." % [need, place_name(there)]})
 	return true
 
 
@@ -347,8 +348,11 @@ static func distance(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
+## Every event carries the zone it happened in; the view shows only those
+## from the player's zone (the rest of the world runs on regardless).
 func _emit(type: String, data: Dictionary = {}) -> void:
 	data["type"] = type
+	data["zone"] = data.get("zone", map.name)
 	events.append(data)
 
 
@@ -439,8 +443,10 @@ func _cooldown_scale(e, attacking: bool) -> float:
 
 ## Turns the entity and, if the tile is free, steps onto it.
 func try_move(e, dir: Vector2i) -> bool:
-	if not e.alive or e.move_cd > 0 or e.move_delay <= 0:
+	if (not e.alive and not e.ghost) or e.move_cd > 0 or e.move_delay <= 0:
 		return false
+	if e.ghost:
+		return _ghost_move(e, dir)
 	if _blocked(e, "move"):
 		return false
 	e.heading = dir
@@ -461,6 +467,7 @@ func try_move(e, dir: Vector2i) -> bool:
 	occupancy[target] = e.id
 	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
 	e.moved_tick = tick
+	_push_ghost(e)
 	if e.kind == "player":
 		reveal()
 		# Walking into a town makes it the place to wake after dying, unless
@@ -470,6 +477,76 @@ func try_move(e, dir: Vector2i) -> bool:
 		if map.exits.has(target):
 			var exit: Dictionary = map.exits[target]
 			travel(exit["to"], exit["at"])
+	return true
+
+
+## A ghost walks where it likes among the living's free tiles, and through
+## every way out, but takes up no tile: the living walk over it.
+func _ghost_move(e, dir: Vector2i) -> bool:
+	e.heading = dir
+	var target: Vector2i = e.pos + dir
+	if not is_walkable(target):
+		return false
+	if map.exits.has(target) and _refuse_entry(map.exits[target]):
+		return false
+	e.prev_pos = e.pos
+	e.pos = target
+	e.move_cd = e.move_delay
+	e.moved_tick = tick
+	reveal()
+	if map.exits.has(target):
+		var exit: Dictionary = map.exits[target]
+		travel(exit["to"], exit["at"])
+	return true
+
+
+## Someone stepped onto the tile where the player's ghost stands: the ghost
+## is moved to the tile they came from, as IAO does ("te corre").
+func _push_ghost(mover) -> void:
+	var p = player
+	if p == null or not p.ghost or mover == p or p.zone != map.name or p.pos != mover.pos:
+		return
+	p.prev_pos = p.pos
+	p.pos = mover.prev_pos
+	p.moved_tick = tick
+	_emit("info", {"text": "Something living passes through you."})
+
+
+## IAO's way back: a ghost standing beside a priest or healer (any of the
+## eight tiles round them) right-clicks them and lives again.
+func touch_priest(e, at: Vector2i) -> bool:
+	if not e.ghost:
+		return false
+	var npc = entity_at(at)
+	if npc == null or npc.kind != "npc" or not npc.alive or not Data.NPCS[npc.template].get("healer", false):
+		return false
+	if distance(e.pos, npc.pos) > 1:
+		_emit("info", {"text": "Stand beside the %s." % npc.display_name.to_lower()})
+		return false
+	_emit("talk", {"text": "%s: Come back to the living." % npc.display_name})
+	return resurrect(e)
+
+
+## A priest brings a ghost back to life where it stands (or the nearest free
+## tile), with full health.
+func resurrect(e) -> bool:
+	if not e.ghost:
+		return false
+	var at: Vector2i = e.pos if is_walkable(e.pos) else _free_near(e.pos)
+	if at.x < 0:
+		return false
+	e.ghost = false
+	e.alive = true
+	e.hp = e.max_hp
+	e.mana = e.max_mana
+	e.sta = e.max_sta
+	e.effects.clear()
+	e.effect_power.clear()
+	e.pos = at
+	e.prev_pos = at
+	occupancy[at] = e.id
+	_emit("heal", {"pos": at, "amount": e.max_hp})
+	_emit("info", {"text": "You live again."})
 	return true
 
 
@@ -871,6 +948,11 @@ func talk(e) -> bool:
 	if npc == null or not npc.alive or npc.kind != "npc":
 		return false
 	var info: Dictionary = Data.NPCS[npc.template]
+	# A ghost is heard by nobody; a priest raises it with a right click
+	# from beside it (IAO), not by talk (`touch_priest`).
+	if e.ghost:
+		_emit("info", {"text": "The living cannot hear you. Stand beside a priest and right-click them."})
+		return true
 	# A "visit" quest is handed in to the person it sends you to.
 	for qid in e.quests:
 		var vq: Dictionary = Data.QUESTS[qid]
@@ -1389,6 +1471,21 @@ func pardon(e) -> bool:
 	return true
 
 
+## The nearest priest or healer: in this zone if there is one, otherwise
+## the first zone on this landmass that has one. {"zone", "pos"} or empty.
+func nearest_priest() -> Dictionary:
+	var best := {}
+	for template in ["priest", "healer"]:
+		var found: Dictionary = locate(template)
+		if found.is_empty():
+			continue
+		if found["zone"] == map.name and (best.is_empty() or best["zone"] != map.name or distance(found["pos"], player.pos) < distance(best["pos"], player.pos)):
+			best = found
+		elif best.is_empty():
+			best = found
+	return best
+
+
 ## The quest the card follows: the last one taken that is still open.
 func tracked_quest(e) -> String:
 	var last := ""
@@ -1721,6 +1818,9 @@ func peaceful(a, b) -> bool:
 
 ## Whether the townsfolk here will deal with the character; says why not.
 func serves(e) -> bool:
+	if e.ghost:
+		_emit("info", {"text": "The living cannot hear you. Find a priest."})
+		return false
 	if enemy_town(e):
 		_emit("info", {"text": "\"We don't deal with your kind here.\""})
 		return false
@@ -1757,12 +1857,15 @@ func _kill(target, killer) -> void:
 		if map.landmass == "isle":
 			_emit("death", {"pos": target.pos, "text": "You died. On the Isle of First Light you lose nothing."})
 			return
+		# Off the Isle you walk as a ghost until a priest raises you (IAO).
+		target.ghost = true
+		target.respawn_in = 0
 		# In a free town or one of your side's, nothing is lost. Anywhere else
 		# everything carried and worn that is not permanent lies in a bag
 		# where you fell, until you come back for it. Gold is never lost
 		# (IAO, docs/FACTIONS.md 3).
 		if map.is_safe(target.pos) and not enemy_town(target):
-			_emit("death", {"pos": target.pos, "text": "You died, but in town you lose nothing."})
+			_emit("death", {"pos": target.pos, "text": "You died, but in town you lose nothing. You are a ghost: find a priest."})
 			return
 		var dropped := 0
 		for item_id in target.inventory.keys():
@@ -1788,7 +1891,7 @@ func _kill(target, killer) -> void:
 		if ground.has(target.pos):
 			ground[target.pos]["bag"] = true
 			ground[target.pos]["expires"] = -1
-		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell, %s." % [dropped, gold_line]})
+		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell, %s. You are a ghost: find a priest." % [dropped, gold_line]})
 		return
 	target.respawn_in = int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS))
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
@@ -1841,20 +1944,34 @@ func _faction_points(killer, victim) -> void:
 
 # --- tick ------------------------------------------------------------------
 
+## One tick of the whole world (docs/PEOPLE.md, Phase M): every zone runs,
+## not only the player's, with the same rules, so a fight left behind goes on
+## without you and is where you left it when you come back. The world stops
+## only when the game is closed.
 func step() -> void:
 	tick += 1
-	if tick % TICKS_PER_SECOND == 0:
-		for at in ground.keys():
-			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
-				ground.erase(at)
 	# The pardon's wait counts play time.
 	if player != null and player.pardon_left > 0:
 		player.pardon_left -= 1
 		if player.pardon_left == 0:
 			_emit("info", {"text": "Your pardon is ready at the Dawn Shrine in Thornhold."})
 	# The player's respawn can change zone, so it is settled before the loop.
-	if player != null and not player.alive:
+	# A ghost has no timer: it waits for a priest.
+	if player != null and not player.alive and not player.ghost:
 		_tick_respawn(player)
+	var home_zone: String = map.name
+	for zone_name in zones:
+		_use_zone(zone_name)
+		_step_zone()
+	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)
+
+
+## One tick of the zone in use.
+func _step_zone() -> void:
+	if tick % TICKS_PER_SECOND == 0:
+		for at in ground.keys():
+			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
+				ground.erase(at)
 	var here: Dictionary = entities
 	for id in here.keys():
 		var e = here[id]
@@ -1927,7 +2044,12 @@ func _free_near(origin: Vector2i) -> Vector2i:
 
 func _ai(e) -> void:
 	var p = player
-	if p == null or not hostile_to(e, p):
+	# Off in another zone the player is out of reach.
+	if p == null or p.zone != map.name or not hostile_to(e, p):
+		if e.hostile and e.move_cd == 0 and rng.randf() < 0.03:
+			var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
+			if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
+				try_move(e, wander)
 		return
 	# Creatures leave you be in a town; a side's soldiers fight its enemies
 	# in their own town too.
@@ -2070,6 +2192,67 @@ func _pull(target, toward: Vector2i, steps: int) -> void:
 		target.moved_tick = tick
 
 
+## Puts back every zone's creatures, people and piles from a version 2 save,
+## in place of the freshly populated world.
+func _load_world(state: Dictionary) -> void:
+	var current: String = map.name
+	tick = int(state.get("tick", tick))
+	var top_id: int = player.id
+	for zone_name in state["zones"]:
+		if not zones.has(zone_name):
+			continue
+		_use_zone(zone_name)
+		for id in entities.keys():
+			if entities[id] != player:
+				occupancy.erase(entities[id].pos)
+				entities.erase(id)
+		for d in state["zones"][zone_name].get("entities", []):
+			if typeof(d) != TYPE_DICTIONARY or not Data.NPCS.has(str(d.get("template", ""))):
+				continue
+			var e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
+			if e == null:
+				continue
+			occupancy.erase(e.pos)
+			entities.erase(e.id)
+			e.from_npc_dict(d)
+			e.id = int(d.get("id", e.id))
+			if e.id == player.id:
+				e.id = _next_id
+				_next_id += 1
+			entities[e.id] = e
+			if e.alive:
+				occupancy[e.pos] = e.id
+			top_id = maxi(top_id, e.id)
+		# Act in the saved order (the player's place in it included).
+		var order = state["zones"][zone_name].get("order", [])
+		if typeof(order) == TYPE_ARRAY and not order.is_empty():
+			var sorted := {}
+			for raw in order:
+				var id: int = int(raw)
+				if id == int(state.get("player_id", -1)) and entities.has(player.id):
+					sorted[player.id] = player
+				elif entities.has(id):
+					sorted[id] = entities[id]
+			for id in entities:
+				if not sorted.has(id):
+					sorted[id] = entities[id]
+			entities.clear()
+			for id in sorted:
+				entities[id] = sorted[id]
+		ground.clear()
+		for pile in state["zones"][zone_name].get("ground", []):
+			var items := {}
+			for item_id in pile.get("items", {}):
+				if Data.ITEMS.has(str(item_id)):
+					items[str(item_id)] = int(pile["items"][item_id])
+			ground[Vector2i(int(pile["pos"][0]), int(pile["pos"][1]))] = {"items": items, "gold": int(pile.get("gold", 0)),
+				"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false))}
+	_next_id = maxi(int(state.get("next_id", 0)), top_id + 1)
+	if state.has("rng"):
+		rng.state = str(state["rng"]).to_int()
+	_use_zone(current)
+
+
 ## The patches of ground about to be struck: [{"centre", "radius", "left"}],
 ## for the view to mark them while they gather.
 func marked_ground() -> Array:
@@ -2198,14 +2381,27 @@ func save_state() -> Dictionary:
 	var seen := {}
 	for zone_name in explored:
 		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
-	# Death bags stay until picked up, saved with the game.
-	var bags: Array = []
+	# The whole world as it stands (Phase M): every creature and person in
+	# every zone, every pile on the ground, the clock and the dice.
+	var world_zones := {}
 	for zone_name in zones:
-		var piles: Dictionary = zones[zone_name]["ground"]
-		for at in piles:
-			if piles[at].get("bag", false):
-				bags.append({"zone": zone_name, "pos": [at.x, at.y], "items": piles[at]["items"].duplicate(), "gold": int(piles[at]["gold"])})
-	return {"version": 1, "player": player.to_dict(), "explored": seen, "visited": visited.keys(), "bags": bags}
+		var z: Dictionary = zones[zone_name]
+		var dump: Array = []
+		for id in z["entities"]:
+			var e = z["entities"][id]
+			if e.kind != "player":
+				dump.append(e.to_npc_dict())
+		var piles: Array = []
+		for at in z["ground"]:
+			var pile: Dictionary = z["ground"][at]
+			piles.append({"pos": [at.x, at.y], "items": pile["items"].duplicate(), "gold": int(pile["gold"]),
+				"expires": int(pile["expires"]), "bag": pile.get("bag", false)})
+		# The order things act in each tick, the player included, so a loaded
+		# world goes on exactly as the saved one would have.
+		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys()}
+	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
+	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
+		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -2220,11 +2416,12 @@ func load_state(state: Dictionary) -> bool:
 		var at: Vector2i = _free_near(map.spawn)
 		player.pos = at
 		player.prev_pos = at
-	player.alive = player.hp > 0
-	if not player.alive:
+	player.alive = player.hp > 0 and not player.ghost
+	if not player.alive and not player.ghost:
 		player.hp = player.max_hp
 		player.alive = true
-	occupancy[player.pos] = player.id
+	if player.alive:
+		occupancy[player.pos] = player.id
 	while player.hotbar.size() < Data.HOTBAR_SLOTS:
 		player.hotbar.append({})
 	var seen = state.get("explored", {})
@@ -2241,6 +2438,8 @@ func load_state(state: Dictionary) -> bool:
 			if zones.has(str(zone_name)):
 				visited[str(zone_name)] = true
 	visited[map.name] = true
+	if typeof(state.get("zones")) == TYPE_DICTIONARY:
+		_load_world(state)
 	for bag in state.get("bags", []):
 		if typeof(bag) != TYPE_DICTIONARY or not zones.has(str(bag.get("zone", ""))):
 			continue

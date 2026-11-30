@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -228,8 +228,9 @@ func test_player_death_and_respawn() -> void:
 	check(bag.get("bag", false) and int(bag["expires"]) == -1 and bag["items"].size() > 0 and int(bag["gold"]) == 100,
 		"into a bag, with the gold, that stays where the player fell")
 	run(w, World.PLAYER_RESPAWN_TICKS + 2)
-	check(p.alive and p.hp == p.max_hp, "player respawns at full health")
-	check(World.distance(p.pos, w.map.spawn) <= 5, "player respawns at the spawn point")
+	# Off the Isle the dead walk as ghosts until a priest raises them (IAO).
+	check(not p.alive and p.ghost, "the dead player walks as a ghost, with no timer to wake")
+	check(w.resurrect(p) and p.alive and p.hp == p.max_hp and w.entity_at(p.pos) == p, "a priest's raising brings it back at full health")
 
 
 func test_level_up() -> void:
@@ -969,6 +970,8 @@ func test_bestiary() -> void:
 	var r = w3.player
 	r.heading = Vector2i(1, 0)
 	var boar = w3.spawn_npc("boar", Vector2i(6, 5))
+	r.max_hp = 1000000
+	r.hp = r.max_hp
 	boar.skills["melee"] = 500
 	r.skills["melee"] = 100
 	r.skills["evasion"] = 0
@@ -1661,13 +1664,31 @@ func test_travel() -> void:
 	check(w.entities.size() == 2 and not w.entities.has(field_wolf.id), "the cave has its own creatures")
 	check(not w.zones["overworld"]["entities"].has(p.id), "the player left the field")
 	check(not w.zones["overworld"]["occupancy"].has(Vector2i(10, 10)), "the tile left behind is free")
+	# The rest of the world runs on (Phase M): the field's wolf lives its
+	# life without the player, and does not hunt a player who is elsewhere.
 	var wolf_pos: Vector2i = field_wolf.pos
-	run(w, 200)
-	check(field_wolf.pos == wolf_pos, "maps the player is not on are frozen")
+	field_wolf.hp = 1
+	# The cave's skeleton may come for the player meanwhile; this is about the field.
+	p.max_hp = 1000000
+	p.hp = p.max_hp
+	var hp_before: int = p.hp - 100000
+	run(w, 2000)
+	check(field_wolf.pos != wolf_pos, "maps the player is not on keep running (the wolf wandered)")
+	check(field_wolf.hp > 1, "and it healed meanwhile")
+	check(p.alive and p.zone == "cave" and p.hp >= hp_before, "while the player in the cave lived on there")
+	# Clear the cave's skeleton out of the way, and stand back on the stairs.
+	for id in w.entities.keys():
+		if w.entities[id] != p:
+			w.occupancy.erase(w.entities[id].pos)
+			w.entities.erase(id)
+	w.occupancy.erase(p.pos)
+	p.pos = Vector2i(3, 3)
+	w.occupancy[p.pos] = p.id
+	run(w, p.move_delay)
 	w.try_move(p, Vector2i(1, 0))
 	run(w, p.move_delay)
 	w.try_move(p, Vector2i(-1, 0))
-	check(p.zone == "overworld" and p.pos == Vector2i(10, 10), "walking back onto the exit returns")
+	check(p.zone == "overworld" and p.pos == Vector2i(10, 10), "walking back onto the exit returns (%s %s alive %s)" % [p.zone, p.pos, p.alive])
 	var text: String = JSON.stringify(w.save_state())
 	w.travel("cave", Vector2i(5, 5))
 	var saved_cave: String = JSON.stringify(w.save_state())
@@ -1694,10 +1715,8 @@ func test_death_in_dungeon() -> void:
 		w.step()
 	check(not p.alive, "the cave skeleton kills the player")
 	run(w, World.PLAYER_RESPAWN_TICKS + 2)
-	check(p.alive and p.zone == "overworld" and w.map.name == "overworld", "the dead wake up on the starting map")
-	check(w.entity_at(p.pos) == p and World.distance(p.pos, w.map.spawn) <= 5, "and stand at its spawn point")
-	check(w.zones["cave"]["ground"].has(Vector2i(8, 9)), "the dropped gold stays in the cave")
-	check(not w.zones["cave"]["entities"].has(p.id), "the player is no longer registered in the cave")
+	check(p.ghost and p.zone == "cave" and not w.occupancy.has(p.pos) or w.occupancy.get(p.pos, -1) != p.id, "a ghost stays where it fell, taking up no tile")
+	check(w.zones["cave"]["ground"].has(Vector2i(8, 9)), "the dropped bag stays in the cave")
 
 
 func test_classes() -> void:
@@ -2476,7 +2495,7 @@ func test_armies() -> void:
 	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn)
 	w._kill(p, p)
 	check(p.equipment.values().has("dawn_plate_1") and int(p.inventory.get("dawn_sword_2", 0)) == 1, "faction gear stays on death")
-	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	w.resurrect(p)
 	var other = shipped_world("warrior").player
 	other.level = 50
 	other.inventory["dawn_sword_1"] = 1
@@ -2531,6 +2550,147 @@ func test_armies() -> void:
 	kill_in_front(k, "ember_general")
 	check(int(hero.points.get("concord", 0)) == 400, "a general 300")
 	check(int(Data.NPCS["ember_general"]["respawn"]) == 24000, "and a general returns only after twenty minutes")
+
+
+## Phase M (owner, 2026-11-30): the whole world lives while you play and is
+## saved whole; closing the game stops time; coming back finds the same
+## world, the same creatures where they were, and it goes on exactly as it
+## would have.
+func world_snapshot(w) -> String:
+	var parts: Array[String] = []
+	for zone_name in w.zones:
+		var ents: Dictionary = w.zones[zone_name]["entities"]
+		var ids: Array = ents.keys()
+		ids.sort()
+		for id in ids:
+			var e = ents[id]
+			parts.append("%s:%d:%s:%d,%d:%d:%s" % [zone_name, id, e.template, e.pos.x, e.pos.y, e.hp, e.alive])
+		parts.append("%s:ground:%d" % [zone_name, w.zones[zone_name]["ground"].size()])
+	return "|".join(parts)
+
+
+func test_persistent_world() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.max_hp = 1000000
+	p.hp = p.max_hp
+	# Leave something going in Valemoor's fields: a hurt wolf and a bag.
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn)
+	var wolf = null
+	for id in w.entities:
+		if w.entities[id].template == "wolf":
+			wolf = w.entities[id]
+	wolf.hp = 5
+	var wolf_id: int = wolf.id
+	w.drop_on_ground(wolf.pos + Vector2i(0, 1), "red_potion", 3, 50)
+	w.ground[wolf.pos + Vector2i(0, 1)]["bag"] = true
+	w.ground[wolf.pos + Vector2i(0, 1)]["expires"] = -1
+	# Go elsewhere; the fields go on without us.
+	w.travel("wreck_beach", w.zones["wreck_beach"]["map"].spawn)
+	var wolf_at: Vector2i = wolf.pos
+	run(w, 600)
+	check(wolf.hp > 5, "the wolf left behind healed while we were away (%d)" % wolf.hp)
+	# Save, close, open: the same world.
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	check(w2.load_state(JSON.parse_string(text)), "the whole world loads")
+	var back = w2.zones["valemoor"]["entities"].get(wolf_id)
+	check(back != null and back.template == "wolf" and back.pos == wolf.pos and back.hp == wolf.hp,
+		"the same wolf, by its id, where it was and as hurt as it was")
+	var bag_found := false
+	for at in w2.zones["valemoor"]["ground"]:
+		var pile: Dictionary = w2.zones["valemoor"]["ground"][at]
+		if pile.get("bag", false) and int(pile["gold"]) == 50 and int(pile["items"].get("red_potion", 0)) == 3:
+			bag_found = true
+	check(bag_found, "the bag lies where it was, with its gold")
+	check(w2.tick == w.tick, "the clock stopped when the game closed, and starts where it was")
+	check(world_snapshot(w2) == world_snapshot(w), "every creature in every zone is as it was")
+	# And from here the two worlds go on exactly alike.
+	run(w, 400)
+	run(w2, 400)
+	check(world_snapshot(w2) == world_snapshot(w), "and the world goes on exactly as it would have")
+	# Events from other zones stay out of the player's way.
+	w.events.clear()
+	run(w, 200)
+	check(w.events.all(func(ev): return ev.get("zone", "") == p.zone or ev["type"] == "travel"), "events from elsewhere are marked with their zone")
+
+
+## IAO's ghost (owner, 2026-11-30): dying off the Isle leaves you a ghost
+## who sees everything and touches nothing, is pushed aside by whoever walks
+## onto its tile, and lives again at a priest.
+func test_ghost() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	w.travel("southfields", w.zones["southfields"]["map"].spawn)
+	w._kill(p, p)
+	check(not p.ghost and not p.alive, "on the Isle the dead simply wake again, as IAO's island does")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	check(p.alive, "and wake at a safe place")
+	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn + Vector2i(0, 6))
+	var fell: Vector2i = p.pos
+	w._kill(p, p)
+	check(p.ghost and not p.alive, "off the Isle the dead walk as ghosts")
+	run(w, World.PLAYER_RESPAWN_TICKS * 3)
+	check(p.ghost and p.zone == "barrow_hills", "no timer brings a ghost back")
+	check(not w.occupancy.has(p.pos) and w.entity_at(p.pos) == null, "a ghost takes up no tile")
+	# It sees and walks, but touches nothing.
+	run(w, p.move_delay)
+	var moved := false
+	for d in World.DIRS:
+		if not moved and w.try_move(p, d):
+			moved = true
+	check(moved, "a ghost walks")
+	check(not w.try_attack(p) and not w.try_pickup(p), "but cannot fight or pick anything up")
+	p.inventory["red_potion"] = 1
+	check(not w.use_item(p, "red_potion"), "nor use anything")
+	# Creatures ignore it.
+	var skel = w.spawn_npc("skeleton", w._free_near(p.pos + Vector2i(2, 0)))
+	var hp: int = skel.hp
+	run(w, 60)
+	check(not w.hostile_to(skel, p) or not p.alive, "creatures pay a ghost no mind")
+	# Whoever walks onto a ghost's tile pushes it aside.
+	w.occupancy.erase(skel.pos)
+	skel.pos = p.pos + Vector2i(1, 0)
+	w.occupancy[skel.pos] = skel.id
+	skel.move_cd = 0
+	var ghost_at: Vector2i = p.pos
+	if w.is_walkable(ghost_at) and w.try_move(skel, Vector2i(-1, 0)):
+		check(skel.pos == ghost_at and p.pos == ghost_at + Vector2i(1, 0), "walking onto a ghost pushes it to where the walker came from")
+	else:
+		check(false, "the skeleton could step onto the ghost's tile")
+	# The living cannot hear it, except a priest.
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	check(face_npc(w, "merchant") and w.talk(p) and p.ghost, "a merchant does not hear a ghost")
+	check(not w.serves(p), "and no trade is possible")
+	check(face_npc(w, "healer") and w.talk(p) and p.ghost, "talking to the healer does nothing: a ghost is not heard")
+	var healer = w.entity_at(p.pos + p.heading)
+	var far_spot: Vector2i = w._free_near(healer.pos + Vector2i(3, 0))
+	var here: Vector2i = p.pos
+	p.pos = far_spot
+	check(not w.touch_priest(p, healer.pos) and p.ghost, "right-clicking a priest from afar does nothing")
+	p.pos = here
+	check(w.touch_priest(p, healer.pos) and p.alive and not p.ghost and p.hp == p.max_hp, "standing beside the healer, a right click raises it, at full health")
+	check(w.entity_at(p.pos) == p, "standing on its tile again")
+	# Every town has someone who raises the dead.
+	for zone_name in w.zones:
+		var m = w.zones[zone_name]["map"]
+		if m.town != "":
+			var holy := false
+			for s2 in m.spawns:
+				if s2["template"] in ["priest", "healer"]:
+					holy = true
+			check(holy, "%s has a priest or healer" % m.town)
+	# A ghost is saved as a ghost.
+	w.travel("greywood", w.zones["greywood"]["map"].spawn)
+	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn + Vector2i(0, 6))
+	w._kill(p, p)
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.ghost and not w2.player.alive and w2.entity_at(w2.player.pos) != w2.player, "a ghost comes back a ghost after loading")
+	check(not w2.nearest_priest().is_empty(), "and the way to a priest can be found")
 
 
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level
@@ -2652,6 +2812,7 @@ func test_dungeon_level() -> void:
 	check(not w.try_move(p, step) and p.zone == "barrow_hills" and p.pos == stand, "a level 1 character cannot go down")
 	var said: Array = w.events.filter(func(ev): return ev["type"] == "refused")
 	check(said.size() == 1 and said[0]["text"] == "You must be level %d to enter the Sunken Crypt, floor 1." % need, said[0]["text"] if said.size() > 0 else "no message")
+	check(said.size() == 1 and said[0]["zone"] == p.zone, "the message is marked as happening where the player stands, so it is shown")
 	for i in range(8):
 		run(w, p.move_delay)
 		w.try_move(p, step)

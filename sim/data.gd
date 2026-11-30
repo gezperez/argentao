@@ -707,6 +707,14 @@ const NPCS := {
 		"xp": 0, "gold": [0, 0], "hostile": false, "pardon": true, "color": "e8d890",
 		"idle": "The Dawn keeps no grudges against those who keep faith.",
 	},
+	# A town priest (IAO's Sacerdote): brings ghosts back to life, for free,
+	# and mends the living for gold like the healer.
+	"priest": {
+		"name": "Priest", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "healer": true, "color": "f0e8c8",
+		"idle": "Walk in the light.",
+	},
 	"healer": {
 		"name": "Healer", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,

@@ -98,6 +98,8 @@ var _filter_buttons := {}
 var _filters := {"combat": true, "talk": true, "system": true}
 var _log_kinds: Array[String] = []
 var _map_open := false
+const AUTOSAVE_SECONDS := 30.0
+var _autosave_left := AUTOSAVE_SECONDS
 ## The map screen's tab ("world", "area", "dungeon"), the World tab's cursor
 ## (a grid cell), the area the Area tab shows, and the dungeon and floor the
 ## Dungeon tab shows.
@@ -207,7 +209,7 @@ func _ready() -> void:
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
 			_start_world(str(data["player"].get("class_id", "wanderer")), str(data["player"].get("race_id", "human")))
 			if world.load_state(data):
-				_say("Save loaded.")
+				_say("Welcome back.")
 			return
 	_show_creation()
 
@@ -421,7 +423,11 @@ func _attack_spell(p) -> String:
 ## Closing the window: silence everything first and give the audio thread a
 ## moment to let go of what it was playing, then quit.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		autosave()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# Time stops while the game is closed; the world is kept just as it is.
+		autosave()
 		_music.stop()
 		for player in _players:
 			player.stop()
@@ -594,7 +600,7 @@ func _build_interface() -> void:
 	menu.position = Vector2(4, 524)
 	menu.add_theme_constant_override("h_separation", 4)
 	menu.add_theme_constant_override("v_separation", 4)
-	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Save  F5", KEY_F5], ["Sound  M", KEY_M], ["New  F9", KEY_F9]]:
+	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Sound  M", KEY_M], ["New  F9", KEY_F9]]:
 		var item := Button.new()
 		item.text = entry[0]
 		item.focus_mode = Control.FOCUS_NONE
@@ -810,6 +816,9 @@ func _process(delta: float) -> void:
 	if steps == 5:
 		_acc = 0.0
 	_drain_events()
+	_autosave_left -= delta
+	if _autosave_left <= 0.0:
+		autosave()
 	for f in _floaters:
 		f["ttl"] -= delta
 		f["pos"] += Vector2(0, -28) * delta
@@ -887,6 +896,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_say("You know no attack spell.")
 		else:
 			world.try_cast(p, spell, aimed)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and p.ghost:
+		# A ghost right-clicks a priest beside it to live again (IAO).
+		world.touch_priest(p, _target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		# Right click always casts, so a bow user who knows spells can still use them.
 		var chosen: String = _attack_spell(p)
@@ -912,7 +924,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: _fire_at_target()
 			KEY_E:
 				var was: String = _trade
-				if world.facing_vendor(p):
+				# Nobody hears a ghost (a priest is right-clicked instead).
+				if p.ghost:
+					world.talk(p)
+				elif world.facing_vendor(p):
 					_trade = "" if _trade == "shop" else "shop"
 				elif world.facing_banker(p):
 					_trade = "" if _trade == "bank" else "bank"
@@ -926,7 +941,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G:
 				if not world.try_pickup(p):
 					_say("There is nothing here to pick up.")
-			KEY_F5: _save_game()
+			KEY_F5: autosave()
 			KEY_M:
 				set_sound(not sound_on)
 				_say("Sound on." if sound_on else "Sound off.")
@@ -1080,7 +1095,13 @@ func _play(sound_name: String) -> void:
 
 
 func _drain_events() -> void:
+	var saving := false
 	for ev in world.events:
+		# The rest of the world runs on; only the player's zone is shown.
+		if str(ev.get("zone", world.map.name)) != world.map.name:
+			continue
+		if ev["type"] == "travel":
+			saving = true
 		if ev["type"] == "hit":
 			_play("hurt" if ev["on_player"] else "hit")
 		elif EVENT_SOUNDS.has(ev["type"]):
@@ -1144,6 +1165,8 @@ func _drain_events() -> void:
 			"info":
 				_say(ev["text"])
 	world.events.clear()
+	if saving:
+		autosave()
 
 
 func _float(at: Vector2, text: String, col: Color) -> void:
@@ -1184,7 +1207,7 @@ func _update_hud() -> void:
 		if info.get("harmful", false):
 			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(p.effects[effect]) / World.TICKS_PER_SECOND)])
 	if not p.alive:
-		lines.append("You are dead...")
+		lines.append("You are a ghost. Stand beside a priest and right-click them." if p.ghost else "You are dead...")
 	elif world.ground.has(p.pos):
 		lines.append("There is loot here - press G to pick it up.")
 	if _menu:
@@ -1515,14 +1538,26 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 	_panel_target.add_child(button)
 
 
-func _save_game() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
+## The game saves itself (owner, 2026-11-30: never having to save): every
+## AUTOSAVE_SECONDS, on changing zone, when the window loses focus and when it
+## closes. The whole world is written to a temporary file first and then put
+## in place, so a crash mid-write never spoils the save.
+func autosave() -> void:
+	# Never while dead: a save is always of a living character.
+	if world == null or (not world.player.alive and not world.player.ghost):
+		return
+	var tmp: String = save_path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		_say("Could not save.")
 		return
 	f.store_string(JSON.stringify(world.save_state()))
 	f.close()
-	_say("Game saved.")
+	var err: int = DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(save_path))
+	if err != OK:
+		_say("Could not save.")
+		return
+	_autosave_left = AUTOSAVE_SECONDS
 
 
 # --- drawing ---------------------------------------------------------------
@@ -1557,7 +1592,7 @@ func _draw() -> void:
 	var actors: Array = []
 	for id in world.entities:
 		var e = world.entities[id]
-		if e.alive and e.pos.x >= x0 and e.pos.x <= x1 and e.pos.y >= y0 and e.pos.y <= y1:
+		if (e.alive or e.ghost) and e.pos.x >= x0 and e.pos.x <= x1 and e.pos.y >= y0 and e.pos.y <= y1:
 			actors.append(e)
 	actors.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for e in actors:
@@ -1594,6 +1629,13 @@ func _draw() -> void:
 ## progress and where to go. The arrow in the view points the way.
 func _paint_quest_card(ci: Control) -> void:
 	var p = world.player
+	if p.ghost:
+		var gbox := Rect2(Vector2(VIEW.end.x - 318.0, VIEW.position.y + 10.0), Vector2(306.0, 50.0))
+		ci.draw_rect(gbox, Color(0.08, 0.1, 0.16, 0.85))
+		ci.draw_rect(gbox, Color("9fc4ff"), false, 1.5)
+		ci.draw_string(_serif, gbox.position + Vector2(10, 19), "You are a ghost", HORIZONTAL_ALIGNMENT_LEFT, gbox.size.x - 20, 15, Color("bfe0ff"))
+		ci.draw_string(_font, gbox.position + Vector2(10, 39), "Stand beside a priest (the arrow) and right-click them", HORIZONTAL_ALIGNMENT_LEFT, gbox.size.x - 20, 12, PARCHMENT)
+		return
 	var qid: String = world.tracked_quest(p)
 	if qid == "":
 		return
@@ -2163,6 +2205,12 @@ func _to_screen(world_pos: Vector2) -> Vector2:
 ## The tile the quest card's arrow points at: the quest's goal when it is on
 ## this map, otherwise the way out toward it (or the harbour master).
 func quest_arrow_tile() -> Vector2i:
+	# A ghost is shown the way to the nearest priest instead.
+	if world.player.ghost:
+		var holy: Dictionary = world.nearest_priest()
+		if holy.is_empty():
+			return Vector2i(-1, -1)
+		return holy["pos"] if holy["zone"] == world.map.name else world.way_toward(holy["zone"])
 	var qid: String = world.tracked_quest(world.player)
 	if qid == "":
 		return Vector2i(-1, -1)
@@ -2178,7 +2226,7 @@ func quest_arrow_tile() -> Vector2i:
 ## edge of the view pointing toward it.
 func _paint_quest_arrow(ci: Control) -> void:
 	var t: Vector2i = quest_arrow_tile()
-	if t.x < 0 or not world.player.alive:
+	if t.x < 0 or not (world.player.alive or world.player.ghost):
 		return
 	var at: Vector2 = _to_screen(Vector2(t) * TILE + Vector2(TILE * 0.5, -TILE * 0.1))
 	# Clear of the quick-slot bar along the bottom of the view.
@@ -2211,7 +2259,7 @@ func _paint_overlay(ci: Control) -> void:
 		ci.draw_arc(feet, 24.0, 0.0, TAU, 28, Color("ffd24d"), 2.5)
 	for id in world.entities:
 		var e = world.entities[id]
-		if not e.alive:
+		if not e.alive and not e.ghost:
 			continue
 		var top: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, -TILE * 0.5))
 		if not screen.has_point(top):
@@ -2346,6 +2394,11 @@ func _draw_actor(e) -> void:
 	if tex == null and e.kind == "player":
 		tex = _art.texture("actor_%s_%s_%d" % [e.class_id, dir_name, frame])
 		layers.clear()
+	# A ghost is drawn pale and see-through, bobbing a little, without its gear.
+	if e.ghost and tex != null:
+		var bob: float = sin(world.tick * 0.15) * 2.0
+		draw_texture_rect(tex, Rect2(rect.position + Vector2(0, -3 + bob), rect.size), false, Color(0.75, 0.88, 1.0, 0.45))
+		return
 	if tex != null:
 		if dir_name == "u":
 			for layer in layers:

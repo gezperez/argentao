@@ -299,6 +299,33 @@ zone is left for a long while (offline bags fade after 30 minutes).
 
 ## 7. Population and the world off-screen
 
+**Phase M, built 2026-11-30 (owner: "never having to save"; "if I come back
+to where they were fighting, the same ones should be there"; "time stops
+when the game is closed"):**
+- **The whole world runs every tick, with the full rules**, not only your
+  zone (`World.step` steps every zone). Measured: 39 zones and about 900
+  creatures cost about 1.4 ms a tick on an Apple Silicon Mac, some 3% of a
+  core at 20 ticks a second. A fight you leave goes on without you and is
+  where it ended (or still going) when you return.
+- **The save is the whole world**: every creature and person in every zone
+  (by id, where, how hurt, effects, cooldowns, abilities, targets), every
+  pile on the ground, the clock, the dice's state and the order things act
+  in. A loaded world goes on *exactly* as the saved one would have
+  (`test_persistent_world`).
+- **The game saves itself** every 30 seconds, on changing zone, on losing
+  focus and on closing, to a temporary file put in place afterwards (a
+  crash never spoils the save). There is no save key or button any more.
+- **Time stops while the game is closed** (owner's choice, and the usual
+  practice for single-player persistent worlds): you come back to the world
+  just as you left it, at once, with nothing lost while away.
+- Events from other zones are marked with their zone; the view shows only
+  yours.
+
+The "offline" layer below is therefore **only a fallback**: if the full
+population ever costs more than the tick allows, zones far from you will
+step in batches (several ticks at once, less often) with the same rules,
+before anything is ever settled by chance.
+
 ### 7.1 Records and bodies
 
 - The world keeps a **roster**: one record per adventurer (and per

@@ -26,14 +26,14 @@ const ISLE_CAP := 15
 const AREAS := {
 	"wreck_beach": {
 		"title": "Wreck Beach", "landmass": "isle", "grid": [1, 0], "levels": [1, 3], "biome": "coast",
-		"town": "the Castaways' Camp", "folk": ["castaway_elder"],
+		"town": "the Castaways' Camp", "folk": ["castaway_elder", "priest"],
 		"creatures": [["shore_crab", 14], ["rat", 10]],
 		"dungeon": "",
 	},
 	"valemoor": {
 		"title": "Valemoor", "landmass": "isle", "grid": [1, 1], "levels": [1, 5], "biome": "meadow",
 		"town": "Valemoor", "harbour": true,
-		"folk": ["merchant", "banker", "warden", "smith", "harbour_master"],
+		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest"],
 		"creatures": [["rat", 10], ["beetle", 12], ["wolf", 12], ["greymane", 1]],
 		"dungeon": "",
 	},
@@ -61,7 +61,7 @@ const AREAS := {
 	"saltmere": {
 		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "levels": [15, 20], "biome": "coast",
 		"town": "Saltmere", "side": "concord", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard"],
+		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest"],
 		"creatures": [["hermit_crab", 12], ["smuggler", 10], ["grey_wolf", 8], ["concord_patrol", 3]],
 		"dungeon": "",
 	},
@@ -86,14 +86,14 @@ const AREAS := {
 	"mirefen": {
 		"title": "Mirefen", "landmass": "mainland", "grid": [2, 1], "levels": [18, 24], "biome": "marsh",
 		"town": "Duskwater", "side": "free",
-		"folk": ["merchant", "banker"],
+		"folk": ["merchant", "banker", "priest"],
 		"creatures": [["marsh_viper", 10], ["bog_slime", 8], ["marsh_wisp", 8], ["bull_toad", 6]],
 		"dungeon": "",
 	},
 	"elderwood": {
 		"title": "Elderwood", "landmass": "mainland", "grid": [3, 1], "levels": [15, 21], "biome": "forest",
 		"town": "Eldergrove", "side": "free",
-		"folk": ["merchant", "banker", "free_speaker"],
+		"folk": ["merchant", "banker", "free_speaker", "priest"],
 		"creatures": [["grey_wolf", 10], ["lynx", 8], ["carapace_beetle", 6], ["hedge_mage", 4]],
 		"dungeon": "",
 	},
@@ -107,7 +107,7 @@ const AREAS := {
 	"frostmarch": {
 		"title": "Frostmarch", "landmass": "mainland", "grid": [2, 0], "levels": [26, 32], "biome": "snow",
 		"town": "Rimeholt", "side": "free",
-		"folk": ["merchant", "banker", "north_smith"],
+		"folk": ["merchant", "banker", "north_smith", "priest"],
 		"creatures": [["frost_wolf", 12], ["snow_troll", 6], ["frost_slime", 6], ["frost_wisp", 6]],
 		"dungeon": "",
 	},
@@ -159,7 +159,7 @@ const AREAS := {
 	"black_isles": {
 		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "levels": [44, 50], "biome": "isle",
 		"town": "Gallowsport", "side": "free", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master"],
+		"folk": ["merchant", "banker", "harbour_master", "priest"],
 		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],
 		"dungeon": "drowned_hold",
 	},

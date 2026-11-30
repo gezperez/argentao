@@ -80,6 +80,16 @@ pardon wait counts play time, not real time.
   sight and its merchants, banker and smith refuse to serve you.
 - **Free towns:** no fighting at all, everyone is served.
 
+**Death is a ghost (IAO, owner 2026-11-30):** off the Isle the dead walk
+as ghosts. A ghost sees everything and walks anywhere (through ways out
+too) but touches nothing: no fighting, using, picking up, trading or
+talking. Creatures pay it no mind, and it takes up no tile: whoever walks
+onto it pushes it to the tile they came from. There is no timer: you live
+again by standing beside a priest or healer (every town has one) and
+right-clicking them, which brings you back at full health. The quest arrow
+points to the nearest one meanwhile. On the Isle you still wake by yourself
+after a few seconds, as on IAO's island. A ghost is saved as a ghost.
+
 **What you lose when you die (IAO rule):**
 
 | Where you die | You lose |
