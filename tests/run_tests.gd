@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_new_quests", "test_horses_and_tickets", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -2491,7 +2491,8 @@ func test_south() -> void:
 	w.talk(p)
 	var dest: Array = w.question().get("options", []).map(func(o): return o[0])
 	check(dest.has("valemoor") and dest.has("black_isles"), "Saltmere's harbour master asks where to (%s)" % str(dest))
-	check(w.answer("black_isles") and p.zone == "black_isles", "and sails to the Black Isles")
+	p.gold += 1000
+	check(w.answer("black_isles") and p.zone == "black_isles", "and sails to the Black Isles, ticket paid")
 	# Burning, from a salamander's blow or a fire bolt.
 	var b = open_world()
 	var q = b.player
@@ -3693,6 +3694,23 @@ func test_events_h2() -> void:
 			arrived = true
 			break
 	check(crossed and arrived, "it crosses into Thornhold's area and reaches the town (%s, %s)" % [crossed, arrived])
+	# The Host's road: Cinderfall to its fort, Ashgate, on the Cinder Coast.
+	var hc = bare_world(["cinderfall", "cinder_coast"])
+	hc.player.side = "host"
+	check(Events.start_caravan(hc, "host") and Events.caravan(hc).faction == "host", "the Host has a caravan of its own")
+	for id in hc.event["ambush"]:
+		var a2 = hc.zones["cinderfall"]["entities"].get(int(id))
+		check(a2 == null or a2.faction == "concord", "waylaid by Concord soldiers")
+		if a2 != null:
+			hc.zones["cinderfall"]["occupancy"].erase(a2.pos)
+			hc.zones["cinderfall"]["entities"].erase(a2.id)
+	var reached := false
+	for t in range(1200):
+		Events.tick(hc)
+		if hc.event.is_empty():
+			reached = true
+			break
+	check(reached and hc.zones["cinder_coast"]["map"].town == "Ashgate" and hc.zones["cinder_coast"]["map"].side == "host", "and it reaches the fort of Ashgate")
 	# Ambushed: whoever of the Host side was there shares the spoils.
 	var d = bare_world(["saltmere", "thornhold"])
 	d.player.side = "host"
@@ -4135,3 +4153,114 @@ func test_trades() -> void:
 	var far = h.spawn_npc("wolf", thrower.pos + Vector2i(8, 0))
 	thrower.attack_cd = 0
 	check(not h.try_throw(thrower, "throwing_knife", far.pos), "out of throwing range")
+
+
+## Quests of the new towns, and the factions' quartermasters (points and
+## reputation, one faction only, repeatable).
+func test_new_quests() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.level = 30
+	w.travel("southwood", w.zones["southwood"]["map"].spawn)
+	check(face_npc(w, "ranger") and w.talk(p) and p.quests.has("sw_weavers"), "Southwatch's ranger has work in Southwood")
+	for i in range(8):
+		w._count_kill(p, "cave_weaver")
+	var gold: int = p.gold
+	w.talk(p)
+	check(p.quests["sw_weavers"]["state"] == "done" and p.gold == gold + 300, "eight weavers later, the ranger pays")
+	w.travel("obsidian_coast", w.zones["obsidian_coast"]["map"].spawn)
+	check(face_npc(w, "steward") and w.talk(p) and p.quests.has("br_drakes"), "Blackreach's steward has work on the Obsidian Coast")
+	check(Data.QUESTS["br_matriarch"]["target"] == "obsidian_matriarch" and Data.QUESTS["sw_rootwarden"]["target"] == "rootwarden", "and the new bosses are quest targets")
+	# The Concord's quartermaster in Saltmere.
+	p.side = "concord"
+	p.points = {"concord": 0}
+	p.reputation = {}
+	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
+	check(face_npc(w, "concord_quartermaster") and w.talk(p) and p.quests.has("fq_concord_captain"), "the Concord's quartermaster gives its people a war quest")
+	w._count_kill(p, "ember_captain")
+	w.talk(p)
+	check(int(p.points["concord"]) == 120 and int(p.reputation.get("concord", 0)) == 60, "paid in faction points and reputation (%s, %s)" % [str(p.points), str(p.reputation)])
+	w.talk(p)
+	check(p.quests.has("fq_concord_soldiers"), "then the standing order: five Ember soldiers")
+	for i in range(5):
+		w._count_kill(p, "ember_soldier")
+	w.talk(p)
+	check(p.quests["fq_concord_soldiers"]["state"] == "done" and int(p.points["concord"]) == 180, "done once")
+	w.talk(p)
+	check(p.quests.has("fq_concord_soldiers") and p.quests["fq_concord_soldiers"]["state"] == "active", "and it can be taken again")
+	# One of the Host gets nothing from the Concord.
+	var h = shipped_world()
+	h.player.side = "host"
+	h.travel("saltmere", h.zones["saltmere"]["map"].spawn)
+	face_npc(h, "concord_quartermaster")
+	h.talk(h.player)
+	check(not h.player.quests.has("fq_concord_captain") and not h.player.quests.has("fq_concord_soldiers"), "the Concord's quartermaster has no work for the Host")
+	h.travel("cinder_coast", h.zones["cinder_coast"]["map"].spawn)
+	check(face_npc(h, "host_quartermaster") and h.talk(h.player) and h.player.quests.has("fq_host_captain"), "the Host's quartermaster is in Ashgate")
+
+
+## Horses and ship tickets (PLAN 7.10).
+func test_horses_and_tickets() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.level = 12
+	p.gold = 6000
+	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
+	check(face_npc(w, "stable_master") and w.shop_list(p).has("riding_horse") and not w.shop_list(p).has("red_potion"), "the stable master sells horses, nothing else")
+	check(w.try_buy(p, "riding_horse") and int(p.inventory.get("riding_horse", 0)) == 1 and p.gold == 6000 - Combat.buy_price(p, "riding_horse"), "a riding horse for its price")
+	check(not w.try_ride(p) and p.mounted == "", "nobody mounts in town")
+	# Out in the field.
+	var f = open_world()
+	var r = f.player
+	r.level = 12
+	r.inventory["riding_horse"] = 1
+	r.inventory["war_horse"] = 1
+	var dmg_foot: Vector2i = Combat.damage_range(r)
+	var def_foot: Vector2i = Combat.body_defense(r)
+	check(f.try_ride(r) and r.mounted == "riding_horse", "J mounts the best horse its level allows (not the war horse at 12)")
+	check(Combat.damage_range(r).x > dmg_foot.x and Combat.body_defense(r).x > def_foot.x, "a horse adds damage and armour")
+	var half: int = Combat.mount_bonus(r, "hit")
+	r.skills["riding"] = 100
+	check(Combat.mount_bonus(r, "def") >= half, "and more with Riding")
+	r.move_cd = 0
+	f.try_move(r, Vector2i(1, 0))
+	var mounted_cd: int = r.move_cd
+	check(mounted_cd < r.move_delay, "riding is faster (%d ticks a step against %d)" % [mounted_cd, r.move_delay])
+	check(int(r.practice.get("riding", 0)) > 0 or int(r.skills["riding"]) > 0, "and trains Riding")
+	check(not f.try_meditate(r) and not f.try_hide(r), "no meditating or hiding on horseback")
+	check(f.try_ride(r) and r.mounted == "", "J again dismounts")
+	# Into town, or down a dungeon: off the horse.
+	var t = shipped_world()
+	var q = t.player
+	q.newcomer = false
+	q.level = 12
+	q.inventory["riding_horse"] = 1
+	t.travel("southfields", t.zones["southfields"]["map"].spawn)
+	t.try_ride(q)
+	check(q.mounted == "riding_horse", "mounted in the fields")
+	t.travel("old_cellars_1", t.zones["old_cellars_1"]["map"].spawn)
+	check(q.mounted == "", "and off the horse going underground")
+	# Dying keeps the horse.
+	t.travel("southfields", t.zones["southfields"]["map"].spawn)
+	t.try_ride(q)
+	t._kill(q, q)
+	check(q.mounted == "" and int(q.inventory.get("riding_horse", 0)) == 1, "dying keeps the horse (never dropped)")
+	# Ship tickets.
+	var s = shipped_world()
+	var sp = s.player
+	check(s.ticket_price("isle", "mainland", sp) == 300 and s.ticket_price("mainland", "isle", sp) == 300, "a passage between the Isle and the Mainland costs 300")
+	sp.newcomer = false
+	sp.gold = 100
+	s.travel("thornhold", s.zones["thornhold"]["map"].spawn)
+	check(not s.sail("valemoor") and sp.zone == "thornhold" and sp.gold == 100, "no ticket, no passage")
+	sp.gold = 1000
+	check(s.sail("valemoor") and sp.zone == "valemoor" and sp.gold == 700, "with the fare it sails (1000 -> %d)" % sp.gold)
+	sp.reputation = {"concord": Data.REPUTATION_FULL}
+	s.travel("thornhold", s.zones["thornhold"]["map"].spawn)
+	check(s.ticket_price("mainland", "isle", sp) < 300, "reputation buys cheaper passage from your own towns")
+	var n = shipped_world()
+	n.player.gold = 0
+	n.travel("valemoor", n.zones["valemoor"]["map"].spawn)
+	check(n.sail("thornhold") and n.player.zone == "thornhold", "a newcomer's first passage off the Isle is free")

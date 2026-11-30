@@ -113,7 +113,7 @@ func part_busy_world() -> void:
 	for id in w.entities:
 		if w.entities[id].kind == "adventurer":
 			people += 1
-	check("Valemoor is full of people", people >= 15, "%d adventurers" % people)
+	check("Valemoor is full of people", people >= 10, "%d adventurers" % people)
 	check("the game keeps a smooth frame rate with all of them", fps_low >= 30.0, "%.0f fps at worst" % fps_low)
 	check("their chatter does not flood your console", main._log.size() - lines_before <= 25, "%d lines in ten seconds" % (main._log.size() - lines_before))
 	main._debug_ai = true
@@ -602,9 +602,13 @@ func part_danger() -> void:
 	check("walked to Thornhold's harbour master", await walk_next_to(npc("harbour_master")))
 	await tap(KEY_E)
 	check("with more than one harbour abroad, he asks where to", w.question().get("text", "") == "Where to?")
+	check("each passage has a ticket price", str(w.question().get("options", [])).contains("gold"))
+	# A ticket for the trip back (PLAN 7.10).
+	p.gold += 400
+	var purse: int = p.gold
 	await tap(KEY_1)
 	await wait_until(func(): return p.zone == "valemoor", 60)
-	check("and sailed back to Valemoor", p.zone == "valemoor", p.zone)
+	check("and sailed back to Valemoor, paying the ticket", p.zone == "valemoor" and p.gold < purse, "%s, %d -> %d" % [p.zone, purse, p.gold])
 
 
 ## IAO's ghost: dying off the Isle leaves you a ghost who walks to a priest

@@ -2963,6 +2963,20 @@
 		},
 		{
 			"pos": [
+				52,
+				52
+			],
+			"template": "ranger"
+		},
+		{
+			"pos": [
+				40,
+				45
+			],
+			"template": "stable_master"
+		},
+		{
+			"pos": [
 				15,
 				42
 			],
@@ -3215,71 +3229,71 @@
 		},
 		{
 			"pos": [
-				46,
-				45
-			],
-			"template": "child"
-		},
-		{
-			"pos": [
-				52,
-				48
-			],
-			"template": "child"
-		},
-		{
-			"pos": [
-				38,
-				50
-			],
-			"template": "fisher"
-		},
-		{
-			"pos": [
-				43,
-				50
-			],
-			"template": "fisher"
-		},
-		{
-			"pos": [
 				49,
-				49
+				47
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				53,
+				51
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				56,
+				52
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				57,
+				51
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				50,
+				45
 			],
 			"template": "porter"
 		},
 		{
 			"pos": [
 				49,
-				42
+				52
 			],
 			"template": "porter"
 		},
 		{
 			"pos": [
-				48,
-				45
+				55,
+				44
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				46,
-				48
+				39,
+				47
 			],
 			"template": "porter"
 		},
 		{
 			"pos": [
-				52,
-				53
+				43,
+				44
 			],
 			"template": "fisher"
 		},
 		{
 			"pos": [
-				39,
-				52
+				52,
+				43
 			],
 			"template": "porter"
 		}

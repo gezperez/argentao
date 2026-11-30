@@ -27,6 +27,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 | 1 / 2 | Drink a red / blue potion |
 | I / U | Show the Inventory or the Spells tab of the side panel |
 | F6 | Meditate: sit and recover mana faster (more with the Meditation skill); press again, move, or be hit to stand up. The aura changes every 10 levels |
+| J | Mount or dismount your best horse (bought from a stable master; kept when you die): faster, a little more damage and armour, growing with Riding. Not in towns or dungeons |
 | O | Try to hide (a chance that grows with the Hiding skill; keep pressing). Hidden, creatures lose track of you and your next blow hits harder; moving, acting or being hit gives you away |
 | Tab | Open the bag as a keyboard menu: arrows move the highlight, Enter uses or equips, Esc closes |
 | B | Open the bestiary: creatures you have killed, their rank, feats and drops |

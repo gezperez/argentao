@@ -36,7 +36,7 @@ const AREAS := {
 	"valemoor": {
 		"title": "Valemoor", "landmass": "isle", "grid": [1, 1], "levels": [1, 5], "biome": "meadow",
 		"town": "Valemoor", "harbour": true,
-		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist"],
+		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist", "stable_master"],
 		"creatures": [["rat", 10], ["beetle", 12], ["wolf", 12], ["greymane", 1]],
 		"dungeon": "",
 	},
@@ -103,7 +103,7 @@ const AREAS := {
 	"saltmere": {
 		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "levels": [15, 20], "biome": "coast",
 		"town": "Saltmere", "side": "concord", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest", "alchemist", "cook", "tailor", "carpenter"],
+		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest", "alchemist", "cook", "tailor", "carpenter", "concord_quartermaster", "stable_master"],
 		"creatures": [["hermit_crab", 12], ["smuggler", 10], ["grey_wolf", 8], ["concord_patrol", 3]],
 		"dungeon": "",
 	},
@@ -135,7 +135,7 @@ const AREAS := {
 	"elderwood": {
 		"title": "Elderwood", "landmass": "mainland", "grid": [3, 1], "levels": [15, 21], "biome": "forest",
 		"town": "Eldergrove", "side": "free",
-		"folk": ["merchant", "banker", "free_speaker", "priest", "tailor", "alchemist"],
+		"folk": ["merchant", "banker", "free_speaker", "priest", "tailor", "alchemist", "stable_master"],
 		"creatures": [["grey_wolf", 10], ["lynx", 8], ["carapace_beetle", 6], ["hedge_mage", 4]],
 		"dungeon": "",
 	},
@@ -149,7 +149,7 @@ const AREAS := {
 	"frostmarch": {
 		"title": "Frostmarch", "landmass": "mainland", "grid": [2, 0], "levels": [26, 32], "biome": "snow",
 		"town": "Rimeholt", "side": "free",
-		"folk": ["merchant", "banker", "north_smith", "priest", "carpenter", "cook"],
+		"folk": ["merchant", "banker", "north_smith", "priest", "carpenter", "cook", "stable_master"],
 		"creatures": [["frost_wolf", 12], ["snow_troll", 6], ["frost_slime", 6], ["frost_wisp", 6]],
 		"dungeon": "",
 	},
@@ -188,7 +188,7 @@ const AREAS := {
 	"cinderfall": {
 		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "grounds": "cinderfall_fields", "levels": [34, 40], "biome": "volcanic",
 		"town": "Cinderfall", "side": "host",
-		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord", "ember_confessor", "alchemist", "carpenter", "tailor", "cook"],
+		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord", "ember_confessor", "alchemist", "carpenter", "tailor", "cook", "stable_master"],
 		"creatures": [["cinder_hound", 10], ["salamander", 8], ["fire_imp", 6], ["ember_soldier", 4]],
 		"dungeon": "",
 	},
@@ -243,7 +243,7 @@ const AREAS := {
 	},
 	"obsidian_coast": {
 		"title": "the Obsidian Coast", "landmass": "mainland", "grid": [5, 3], "levels": [44, 50], "biome": "volcanic",
-		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook"],
+		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "steward", "stable_master"],
 		"creatures": [["ash_giant", 6], ["drake", 6], ["flame_wraith", 6], ["elder_drake", 3], ["infernal", 2]],
 		"dungeon": "obsidian_vault",
 	},
@@ -255,7 +255,7 @@ const AREAS := {
 	},
 	"southwood": {
 		"title": "Southwood", "landmass": "mainland", "grid": [1, 4], "levels": [22, 28], "biome": "forest",
-		"town": "Southwatch", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook"],
+		"town": "Southwatch", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "ranger", "stable_master"],
 		"creatures": [["brown_bear", 8], ["thornback", 8], ["cave_weaver", 8], ["wraith", 4], ["bull_toad", 4]],
 		"dungeon": "rootdeep",
 	},
@@ -273,7 +273,7 @@ const AREAS := {
 	},
 	"cinder_coast": {
 		"title": "the Cinder Coast", "landmass": "mainland", "grid": [4, 4], "levels": [40, 46], "biome": "volcanic",
-		"town": "", "folk": [],
+		"town": "Ashgate", "side": "host", "folk": ["merchant", "banker", "healer", "priest", "smith", "host_guard", "host_guard", "host_quartermaster", "stable_master"],
 		"creatures": [["fire_imp", 8], ["reef_crab", 8], ["cutthroat", 6]],
 		"dungeon": "",
 	},
@@ -295,30 +295,29 @@ const AREAS := {
 ## id -> dungeon. Floors go down in order; each floor's band starts higher
 ## than the one above it. The last floor holds the boss.
 const DUNGEONS := {
-	# Phase W step 7: dungeons for the new areas (their last guardians are
-	# strong creatures of the place until bosses of their own are designed).
+	# Phase W step 7: dungeons for the new areas, each with a boss of its own.
 	"rootdeep": {
 		"title": "the Rootdeep", "floors": [
 			{"levels": [22, 26], "rooms": 8, "creatures": ["cave_weaver", "thornback"]},
-			{"levels": [24, 30], "rooms": 9, "creatures": ["wraith", "cave_weaver"], "boss": "rock_golem"},
+			{"levels": [24, 30], "rooms": 9, "creatures": ["wraith", "cave_weaver"], "boss": "rootwarden"},
 		],
 	},
 	"highcrag_mines": {
 		"title": "the Highcrag Mines", "floors": [
 			{"levels": [28, 32], "rooms": 8, "mines": "silver", "creatures": ["rock_golem", "bone_guard"]},
-			{"levels": [30, 34], "rooms": 9, "creatures": ["barrow_wight", "bone_guard"], "boss": "rime_skeleton"},
+			{"levels": [30, 34], "rooms": 9, "creatures": ["barrow_wight", "bone_guard"], "boss": "stone_foreman"},
 		],
 	},
 	"sunken_tomb": {
 		"title": "the Sunken Tomb", "floors": [
 			{"levels": [34, 38], "rooms": 8, "creatures": ["tomb_mummy", "dune_stalker"]},
-			{"levels": [36, 40], "rooms": 9, "creatures": ["tomb_mummy", "basilisk"], "boss": "salamander"},
+			{"levels": [36, 40], "rooms": 9, "creatures": ["tomb_mummy", "basilisk"], "boss": "sand_king"},
 		],
 	},
 	"obsidian_vault": {
 		"title": "the Obsidian Vault", "floors": [
 			{"levels": [44, 48], "rooms": 8, "creatures": ["drake", "flame_wraith"]},
-			{"levels": [46, 50], "rooms": 9, "mines": "gold", "creatures": ["flame_wraith", "infernal"], "boss": "elder_drake"},
+			{"levels": [46, 50], "rooms": 9, "mines": "gold", "creatures": ["flame_wraith", "infernal"], "boss": "obsidian_matriarch"},
 		],
 	},
 	"thornhold_cellars": {

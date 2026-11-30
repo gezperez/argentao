@@ -627,6 +627,136 @@ than gold, at the same skill; the mine chambers exist on the floors listed.
 The robot's mining walk stays out of the default run (owner: keep runs
 fast).
 
+### 7.9b Bosses, the Host's caravan, new quests, HUD (owner's pick, built 2026-11-30)
+
+- **Bosses of the new dungeons:**
+  - The **Rootwarden** (the Rootdeep, 30): roots, crush, venom; it
+    regenerates.
+  - The **Stone Foreman** (the Highcrag Mines, 34): stone gaze, crush,
+    charge.
+  - The **Sand King** (the Sunken Tomb, 40): dread touch, rend, stone
+    gaze.
+  - The **Obsidian Matriarch** (the Obsidian Vault, 50): fire rain,
+    charge, burn.
+
+  They drop the new ores and gear.
+- **The Caravan has two roads** (`Events.CARAVAN_ROUTES`):
+  - Concord: Saltmere to Thornhold.
+  - Host: Cinderfall to its new fort town **Ashgate**, on the Cinder
+    Coast.
+
+  The Host's wagon is guarded by Ember soldiers and waylaid by Concord
+  ones. The wagon picks the gate facing the way it came on arrival, and
+  its escort makes way for it.
+- **Quests:**
+  - **Southwatch's Ranger:** weavers, wraiths, the Rootwarden, the Stone
+    Foreman.
+  - **Blackreach's Steward:** drakes, infernals, the Sand King, the
+    Obsidian Matriarch.
+  - **The Quartermasters** (Concord in Saltmere, Host in Ashgate): a
+    captain to kill, then a standing order (5 enemy soldiers). They pay
+    faction points and reputation.
+  - **Quest rules:** a quest can be for one faction only (`"side"`) and
+    repeatable (`"repeat"`), and pay `"points"` and `"reputation"`.
+- **HUD and sheet:**
+  - Badges at the bottom left of the view: SAFE or UNSAFE, MEDITATING,
+    HIDDEN, WELL FED, RELIC, RENEGADE, BEGINNER.
+  - The character sheet groups the 23 skills: Combat, Body and mind,
+    Gathering, Trades.
+
+### 7.10 Mounts and boats (owner, 2026-11-30; analysis, to build)
+
+The owner's direction: no paid ship passages. Instead **horses** (mounts
+for now) and **boats**, both bought with gold.
+
+**Horses: analysis.**
+- **Where you get one:** a **stable master** (new NPC) in the faction
+  cities and some free towns sells horses in tiers that need a level and
+  cost real gold:
+  - Riding horse: level 10, about 5,000.
+  - War horse: level 25, about 15,000.
+  - Destrier: level 40, about 40,000.
+
+  The horse goes in a new equipment slot, **Mount**, as a permanent item
+  that is never dropped on death (see the questions).
+- **Mounting:** a key (proposed **J**) mounts and dismounts. You cannot
+  mount in a town (its safe area), on a dungeon floor, as a ghost, or in
+  the middle of a fight. Walking into a town or down into a dungeon
+  dismounts you by itself, with a line in the console.
+- **Riding** (the skill on the owner's list, 7.9):
+  - **Speed:** a horse cuts the time a step takes by 30-45% by tier.
+  - **Damage:** +1 to +4 to melee hits by tier, scaled by Riding.
+  - **Armour:** +1 to +4 to body armour by tier.
+  - **Training:** every minute ridden trains Riding, and Riding makes the
+    bonuses grow toward the tier's full value.
+  - **Ranged:** bows and spells work mounted.
+- **What it touches:**
+  - `try_move` (speed).
+  - `Combat.attack_min`/`max` and `body_defense` (bonuses).
+  - Exits into dungeons and towns (dismount).
+  - The view: a rider is drawn on a horse; the horse is a placeholder
+    until the art pass.
+  - Saving: the mount and whether you are mounted.
+  - Adventurers can ride later (AI work, owner's).
+- **Balance:** the damage and armour bonuses join `compare_classes.gd`.
+
+**Boats: analysis.** Water blocks walking today. Two levels:
+1. **A boat for inland and coastal water:**
+   - **Where you get one:** a **shipwright** (new NPC) in harbour towns
+     sells a Rowboat (about 3,000), which also goes in the Mount slot.
+   - **Using it:** carrying one, walking into water from the shore puts
+     you in the boat. You move over water tiles, and stepping onto land
+     leaves the boat at the shore.
+   - **Navigation** (on the skill list): it trains while sailing and
+     makes the boat faster.
+   - **Fishing from the boat** reaches fish further out.
+   - **Danger:** sea creatures (sea serpents, reef crabs) attack boats
+     near them.
+2. **Ships for the open sea between landmasses:** today the Isle, the
+   Mainland and the Black Isles are separate grids joined only by harbour
+   masters. Without paid passages, the way between them is by water:
+   - **Sea areas** (new maps, mostly water with islets and reefs) between
+     the landmasses' harbours, where a **ship** is needed (the Rowboat is
+     for coasts).
+   - A **Sloop** (about 12,000, Navigation 20) and a **Galleon** (about
+     40,000, Navigation 50, faster, sturdier) at the shipwright.
+   - Harbour masters stop selling passages and point you to the shipwright.
+   - The **Spy ships** event (FACTIONS 7) fits here later.
+
+**M1 built 2026-11-30 (horses and tickets):**
+- **The horses** are bag items, `"mount"` and permanent:
+  - Riding horse: level 10, 5,000; steps take 70% of the time; +1 hit,
+    +1 armour.
+  - War horse: level 25, 15,000; 62%; +2, +3.
+  - Destrier: level 40, 40,000; 55%; +4, +4.
+
+  The bonuses are half with Riding 0 and full with Riding 100. Riding
+  trains with every step ridden.
+- **Stable masters** (`"sells"`: a vendor list of their own) are in
+  Saltmere, Cinderfall, Valemoor, Eldergrove, Rimeholt, Southwatch,
+  Blackreach and Ashgate.
+- **J** mounts the best horse your level allows, or dismounts:
+  - Not in a town, a dungeon, as a ghost, mid-fight, meditating or hidden.
+  - Walking into a town or going underground dismounts you.
+  - Dying dismounts you and keeps the horse.
+  - The horse is drawn under the rider (art later), with a MOUNTED badge.
+- **Ship tickets:**
+  - Isle and Mainland 300, Mainland and Black Isles 900, Isle and Black
+    Isles 1,100.
+  - A newcomer's first passage off the Isle is free.
+  - Reputation takes up to 20% off in your faction's towns.
+  - The harbour master's list shows each price.
+
+**Next:** M2, the rowboat on coasts and lakes, then M3, sea areas and ships
+(quick trips between harbour cities can come later, owner). M3 is world work, like Phase W.
+
+**Owner's answers (2026-11-30):**
+- **On death:** mounts and ships are **kept** (permanent, never dropped).
+- **Key:** M if free; it is not (sound), so **J**.
+- **Harbour masters:** they stay and sell **ship tickets** (a price per
+  trip). Quick trips between harbour cities can come later. Your own
+  boats and ships are for the water you sail yourself.
+
 ### 7.4 Bigger dungeons (superseded by docs/WORLD.md)
 Several linked areas per dungeon, a locked door with a key or lever, a
 mid-boss, the boss at the end, a chest. Needs door and chest tiles, keys as

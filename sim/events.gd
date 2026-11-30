@@ -207,8 +207,6 @@ const RELIC_AREAS: Array[String] = ["gull_coast", "barrow_hills", "sunken_fields
 const CARAVAN_TICKS := 25 * 60 * 20
 const CARAVAN_POINTS := 150
 const CARAVAN_REPUTATION := 40
-const CARAVAN_FROM := "saltmere"
-const CARAVAN_TO := "thornhold"
 const ESCORT := 3
 const AMBUSH := 4
 ## Being within this many tiles of the caravan counts as taking part.
@@ -411,55 +409,88 @@ static func _end(w) -> void:
 	w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
 
 
-static func start_caravan(w) -> bool:
-	if not w.zones.has(CARAVAN_FROM) or not w.zones.has(CARAVAN_TO):
+## The Caravan's two roads (FACTIONS 7): each side's supplies to a town of
+## its own, guarded by its soldiers and waylaid by the other side's.
+const CARAVAN_ROUTES := {
+	"concord": {"from": "saltmere", "to": "thornhold", "wagon": "caravan", "escort": "concord_soldier", "ambush": "ember_soldier",
+		"words": "Concord supplies leave Saltmere for Thornhold"},
+	"host": {"from": "cinderfall", "to": "cinder_coast", "wagon": "host_caravan", "escort": "ember_soldier", "ambush": "concord_soldier",
+		"words": "the Host's supplies leave Cinderfall for the fort of Ashgate"},
+}
+
+
+static func _other(side: String) -> String:
+	return "host" if side == "concord" else "concord"
+
+
+static func start_caravan(w, side: String = "") -> bool:
+	var sides: Array = []
+	for s2 in CARAVAN_ROUTES:
+		if w.zones.has(CARAVAN_ROUTES[s2]["from"]) and w.zones.has(CARAVAN_ROUTES[s2]["to"]):
+			sides.append(s2)
+	if sides.is_empty():
 		return false
+	if side == "" or not sides.has(side):
+		side = sides[w.rng.randi_range(0, sides.size() - 1)]
+	var route: Dictionary = CARAVAN_ROUTES[side]
 	var current: String = w.map.name
-	w._use_zone(CARAVAN_FROM)
-	var r: Rect2i = w.map.safe_rect
-	var gate := Vector2i(r.position.x + r.size.x / 2, r.position.y + 1)
+	w._use_zone(route["from"])
+	var exit_at: Vector2i = _caravan_exit(w, route["to"])
+	var gate: Vector2i = _gate_toward(w, exit_at)
 	var at: Vector2i = w._free_near(gate)
-	var cv = w.spawn_npc("caravan", at)
+	var cv = w.spawn_npc(route["wagon"], at)
 	cv.home = at
 	var escort: Array = []
 	for i in range(ESCORT):
-		var s = w.spawn_npc("concord_soldier", w._free_near(at + Vector2i(i - 1, 1)))
+		var s = w.spawn_npc(route["escort"], w._free_near(at + Vector2i(i - 1, 1)))
 		s.guard_post = true
 		s.home = cv.pos
 		escort.append(s.id)
-	# Ambushers wait halfway along the road to the north edge.
-	var exit_at: Vector2i = _caravan_exit(w)
+	# Ambushers wait halfway along the road to the edge.
 	var mid: Vector2i = (gate + exit_at) / 2
 	var ambush: Array = []
 	for i in range(AMBUSH):
 		var spot: Vector2i = w._free_near(mid + Vector2i(i * 2 - 3, 0))
 		if spot.x < 0:
 			continue
-		var a = w.spawn_npc("ember_soldier", spot)
+		var a = w.spawn_npc(route["ambush"], spot)
 		a.guard_post = true
 		a.home = spot
 		ambush.append(a.id)
 	w._use_zone(current)
-	w.event = {"kind": "caravan", "zone": CARAVAN_FROM, "caravan": cv.id, "escort": escort, "ambush": ambush,
+	w.event = {"kind": "caravan", "side": side, "zone": route["from"], "caravan": cv.id, "escort": escort, "ambush": ambush,
 		"ends": w.tick + CARAVAN_TICKS, "contrib": {}}
-	_announce(w, "The Caravan: Concord supplies leave Saltmere for Thornhold. Escort them, or ambush them on the road.")
+	_announce(w, "The Caravan: %s. Escort them, or ambush them on the road." % route["words"])
 	return true
 
 
-## The crossing from Saltmere's north edge to Thornhold nearest the town.
-static func _caravan_exit(w) -> Vector2i:
+## The crossing from the zone in use to `to` nearest its centre.
+static func _caravan_exit(w, to: String) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	for at in w.map.exits:
-		if str(w.map.exits[at]["to"]) == CARAVAN_TO and (best.x < 0 or w.distance(at, w.map.spawn) < w.distance(best, w.map.spawn)):
+		if str(w.map.exits[at]["to"]) == to and (best.x < 0 or w.distance(at, w.map.spawn) < w.distance(best, w.map.spawn)):
 			best = at
 	return best
 
 
+## The town gate of the zone in use that faces `toward` (inside the wall).
+static func _gate_toward(w, toward: Vector2i) -> Vector2i:
+	var r: Rect2i = w.map.safe_rect
+	var cx: int = r.position.x + r.size.x / 2
+	var cy: int = r.position.y + r.size.y / 2
+	var d: Vector2i = toward - Vector2i(cx, cy)
+	if absi(d.y) >= absi(d.x):
+		return Vector2i(cx, r.position.y + 1) if d.y < 0 else Vector2i(cx, r.end.y - 2)
+	return Vector2i(r.position.x + 1, cy) if d.x < 0 else Vector2i(r.end.x - 2, cy)
+
+
 static func _caravan_second(w) -> void:
 	var ev: Dictionary = w.event
+	var side: String = str(ev.get("side", "concord"))
+	var route: Dictionary = CARAVAN_ROUTES[side]
 	var cv = caravan(w)
 	if cv == null or not cv.alive:
-		_end_caravan(w, "host")
+		_end_caravan(w, _other(side))
 		return
 	var zone: String = str(ev["zone"])
 	var current: String = w.map.name
@@ -473,8 +504,8 @@ static func _caravan_second(w) -> void:
 	var share: float = float(cv.hp) / float(maxi(1, cv.max_hp))
 	if w.rng.randf() < 0.4 + 0.6 * share:
 		cv.move_cd = 0
-		if zone == CARAVAN_FROM:
-			var exit_at: Vector2i = _caravan_exit(w)
+		if zone == route["from"]:
+			var exit_at: Vector2i = _caravan_exit(w, route["to"])
 			if w.steps_to(cv.pos, exit_at) >= 0 and w.steps_to(cv.pos, exit_at) <= 1:
 				var to: Vector2i = w.map.exits[exit_at]["at"]
 				var moved: Array = [cv]
@@ -483,21 +514,29 @@ static func _caravan_second(w) -> void:
 					if s != null and s.alive:
 						moved.append(s)
 				for m in moved:
-					w.move_to_zone(m, CARAVAN_TO, to)
-				ev["zone"] = CARAVAN_TO
+					w.move_to_zone(m, route["to"], to)
+				ev["zone"] = route["to"]
+				# The gate it makes for is settled on arrival, facing the way in.
+				w._use_zone(route["to"])
+				var g: Vector2i = _gate_toward(w, to)
+				ev["gate"] = [g.x, g.y]
 				w._use_zone(current)
 				return
 			w.walk_to(cv, exit_at)
 		else:
+			# Into the town by the gate facing the way it came: the road to
+			# the gate first (routes over the whole area), then in.
 			var r: Rect2i = w.map.safe_rect
-			var gate := Vector2i(r.position.x + r.size.x / 2, r.end.y - 2)
-			var outside := Vector2i(gate.x, r.end.y + 2)
+			var gate: Vector2i = Vector2i(int(ev["gate"][0]), int(ev["gate"][1])) if ev.has("gate") else _gate_toward(w, cv.pos)
+			var outward: Vector2i = gate - (r.position + r.size / 2)
+			var step_out := Vector2i(signi(outward.x), signi(outward.y)) if absi(outward.x) != absi(outward.y) else Vector2i(0, signi(outward.y))
+			var outside: Vector2i = gate + step_out * 4
 			if w.distance(cv.pos, gate) <= 1:
 				w._use_zone(current)
-				_end_caravan(w, "concord")
+				_end_caravan(w, side)
 				return
-			# The road to the gate first (routes over the whole area), then in.
-			if cv.pos.y > r.end.y and w.distance(cv.pos, outside) > 1:
+			# Make for the spot outside the gate while further than it, then in.
+			if w.distance(cv.pos, gate) > w.distance(outside, gate):
 				w.walk_to(cv, outside)
 			else:
 				w.walk_to(cv, gate)
@@ -512,17 +551,17 @@ static func _caravan_second(w) -> void:
 
 static func _end_caravan(w, winner: String) -> void:
 	var ev: Dictionary = w.event
+	var side: String = str(ev.get("side", "concord"))
 	var cv = caravan(w)
 	var share: float = float(cv.hp) / float(maxi(1, cv.max_hp)) if cv != null and cv.alive else 0.0
-	match winner:
-		"concord":
-			_announce(w, "The Caravan reaches Thornhold.")
-		"host":
-			_announce(w, "The Caravan has been plundered on the road!")
-		_:
-			_announce(w, "The Caravan turns back; the road is quiet again.")
+	if winner == side:
+		_announce(w, "The Caravan reaches %s." % w.zones[CARAVAN_ROUTES[side]["to"]]["map"].town)
+	elif winner != "":
+		_announce(w, "The Caravan has been plundered on the road!")
+	else:
+		_announce(w, "The Caravan turns back; the road is quiet again.")
 	if winner != "":
-		var scale: float = share if winner == "concord" else 1.0
+		var scale: float = share if winner == side else 1.0
 		for key in ev["contrib"]:
 			var e = _find(w, int(key))
 			if e == null or w._group_of(e) != winner:

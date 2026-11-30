@@ -110,6 +110,13 @@ var _bubbles := {}
 var _debug_ai := false
 ## No other players at all (the play-test robot's checks of your own mechanics).
 var quiet_world := false
+## The character sheet's skill groups.
+const SKILL_GROUPS := [
+	["Combat", ["melee", "brawling", "stabbing", "evasion", "defense", "archery", "throwing", "magic", "resistance"]],
+	["Body and mind", ["meditation", "survival", "hiding", "luck"]],
+	["Gathering", ["woodcutting", "mining", "fishing", "herbalism"]],
+	["Trades", ["smithing", "carpentry", "tailoring", "alchemy", "cooking"]],
+]
 var _save_thread: Thread = null
 ## Time given each frame to the world's tick in progress (microseconds).
 const FRAME_SLICE_US := 6000
@@ -274,7 +281,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_panel_sig = ""
 	_floaters.clear()
 	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - H Mend - F gather")
-	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/U tabs - F6 meditate - O hide - B bestiary - K skills - N map - F5 save - F9 new")
+	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/U tabs - F6 meditate - O hide - J ride - B bestiary - K skills - N map - F5 save - F9 new")
 
 
 func _show_creation() -> void:
@@ -1080,6 +1087,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_U: _show_tab("spells")
 			KEY_O: world.try_hide(p)
 			KEY_F6: world.try_meditate(p)
+			KEY_J: world.try_ride(p)
 			KEY_TAB:
 				_open_menu(1)
 			KEY_B:
@@ -1487,8 +1495,15 @@ func _refresh_book() -> void:
 		for key in Data.ATTRIBUTES:
 			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
 		sheet.append("")
-		for key in ["melee", "brawling", "evasion", "defense", "archery", "magic", "resistance", "woodcutting", "mining", "fishing", "smithing"]:
-			sheet.append("%s  %d   (cap %d)" % [Data.SKILL_LABELS[key], int(p.skills.get(key, 0)), Combat.skill_cap(p, key)])
+		# Skills in groups (23 of them now): combat, body and mind, gathering,
+		# the trades.
+		for group in SKILL_GROUPS:
+			sheet.append("%s:" % group[0])
+			var row: Array[String] = []
+			for key in group[1]:
+				row.append("%s %d/%d" % [Data.SKILL_LABELS[key], int(p.skills.get(key, 0)), Combat.skill_cap(p, key)])
+			for i in range(0, row.size(), 3):
+				sheet.append("   " + "    ".join(row.slice(i, i + 3)))
 		sheet.append("")
 		sheet.append("Damage per blow  %d to %d" % [Combat.attack_min(p), Combat.attack_max(p)])
 		sheet.append("Armor on the body  %d to %d" % [Combat.body_defense(p).x, Combat.body_defense(p).y])
@@ -2551,6 +2566,7 @@ func _paint_quest_arrow(ci: Control) -> void:
 func _paint_overlay(ci: Control) -> void:
 	if world == null:
 		return
+	_paint_badges(ci)
 	var screen: Rect2 = VIEW.grow(40.0)
 	if _target_valid():
 		var feet: Vector2 = _to_screen(_visual_pos(_target) + Vector2(TILE * 0.5, TILE * 0.9))
@@ -2724,6 +2740,11 @@ func _draw_actor(e) -> void:
 	var origin: Vector2 = _visual_pos(e)
 	if e.meditating:
 		_draw_meditation(e, origin)
+	# On horseback: the horse under the rider (a drawn horse until the art
+	# pass), the rider a little higher.
+	if e.mounted != "":
+		_draw_horse(e, origin)
+		origin += Vector2(0, -8)
 	# Hidden: you see yourself faintly; others do not see you at all.
 	if e.hidden and e != world.player:
 		return
@@ -2831,3 +2852,49 @@ func _draw_meditation(e, origin: Vector2) -> void:
 			for k in range(4):
 				var a: float = t * 1.5 + k * TAU / 4.0
 				draw_circle(feet + Vector2(cos(a) * 22.0, sin(a) * 9.0 - 14.0), 3.0, Color(1.0, 0.95, 0.7, 0.95))
+
+
+## The character's states as small badges at the bottom left of the view:
+## safe mode, meditating, hidden, well fed, carrying the Relic, renegade,
+## beginner.
+func _paint_badges(ci: Control) -> void:
+	var p = world.player
+	var badges: Array = []
+	badges.append(["SAFE", Color("5fae5f")] if p.safe_mode else ["UNSAFE", Color("d0503a")])
+	if p.mounted != "":
+		badges.append(["MOUNTED", Color("c89a5a")])
+	if p.meditating:
+		badges.append(["MEDITATING", Color("6a8fe0")])
+	if p.hidden:
+		badges.append(["HIDDEN", Color("8a8a96")])
+	if p.effects.has("well_fed"):
+		badges.append(["WELL FED", Color("d0a040")])
+	if p.carrying == "relic":
+		badges.append(["RELIC", Color("e8c050")])
+	if p.side == "unsworn":
+		badges.append(["RENEGADE", Color("b03030")])
+	if p.newcomer:
+		badges.append(["BEGINNER", Color("a0c8a0")])
+	var at := Vector2(VIEW.position.x + 10.0, VIEW.end.y - 88.0)
+	for b in badges:
+		var text: String = b[0]
+		var width: float = 12.0 + text.length() * 7.5
+		var box := Rect2(at, Vector2(width, 18.0))
+		ci.draw_rect(box, Color(0, 0, 0, 0.6))
+		ci.draw_rect(box, b[1], false, 1.5)
+		ci.draw_string(_font, at + Vector2(6, 13), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, b[1])
+		at.x += width + 6.0
+
+
+## A horse under its rider, by its tier's colour, facing the rider's way.
+func _draw_horse(e, origin: Vector2) -> void:
+	var coat: Color = {"riding_horse": Color("8a5a32"), "war_horse": Color("4a3a30"), "destrier": Color("d8d0c0")}.get(e.mounted, Color("8a5a32"))
+	var side: float = -1.0 if e.heading == Vector2i(-1, 0) else 1.0
+	var body := Rect2(origin + Vector2(4, 16), Vector2(24, 11))
+	draw_rect(Rect2(origin + Vector2(6, 30), Vector2(20, 3)), Color(0, 0, 0, 0.3))
+	for leg in [7.0, 11.0, 21.0, 25.0]:
+		draw_rect(Rect2(origin + Vector2(leg - 1.5, 25), Vector2(3, 7)), coat.darkened(0.3))
+	draw_rect(body, coat)
+	var head_x: float = 26.0 if side > 0 else 0.0
+	draw_rect(Rect2(origin + Vector2(head_x, 10), Vector2(7, 9)), coat)
+	draw_rect(Rect2(origin + Vector2(head_x + (1.0 if side > 0 else 2.0), 10), Vector2(4, 3)), coat.darkened(0.45))

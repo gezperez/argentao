@@ -183,7 +183,17 @@ static func damage_range(e) -> Vector2i:
 	if not is_char(e):
 		return Vector2i(int(e.min_hit), int(e.max_hit))
 	var w: Vector2i = weapon_range(e)
-	return Vector2i(_melee_damage(e, w.x, w.y, int(e.min_hit)), _melee_damage(e, w.y, w.y, int(e.max_hit)))
+	var horse: int = mount_bonus(e, "hit")
+	return Vector2i(_melee_damage(e, w.x, w.y, int(e.min_hit)) + horse, _melee_damage(e, w.y, w.y, int(e.max_hit)) + horse)
+
+
+## A horse's bonus while mounted (PLAN 7.10): half with Riding 0, all of it
+## with Riding 100.
+static func mount_bonus(e, key: String) -> int:
+	if not is_char(e) or e.mounted == "" or not Data.ITEMS.has(e.mounted):
+		return 0
+	var riding: int = mini(int(e.skills.get("riding", 0)), SKILL_CAP)
+	return int(round(float(Data.ITEMS[e.mounted].get(key, 0)) * (0.5 + riding * 0.005)))
 
 
 static func attack_min(e) -> int:
@@ -198,7 +208,7 @@ static func roll_damage(rng: RandomNumberGenerator, e) -> int:
 	if not is_char(e):
 		return rng.randi_range(e.min_hit, e.max_hit)
 	var w: Vector2i = weapon_range(e)
-	return _melee_damage(e, rng.randi_range(w.x, w.y), w.y, rng.randi_range(e.min_hit, e.max_hit))
+	return _melee_damage(e, rng.randi_range(w.x, w.y), w.y, rng.randi_range(e.min_hit, e.max_hit)) + mount_bonus(e, "hit")
 
 
 static func _slot_def(e, slot: String) -> Vector2i:
@@ -212,7 +222,8 @@ static func _slot_def(e, slot: String) -> Vector2i:
 static func body_defense(e) -> Vector2i:
 	if not is_char(e):
 		return Vector2i(int(e.armor), int(e.armor))
-	return _slot_def(e, "armor") + _slot_def(e, "shield")
+	var horse: int = mount_bonus(e, "def")
+	return _slot_def(e, "armor") + _slot_def(e, "shield") + Vector2i(horse, horse)
 
 
 static func head_defense(e) -> Vector2i:

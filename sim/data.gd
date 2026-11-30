@@ -35,6 +35,35 @@ const NPCS := {
 		"drops": [["silk", 0.5], ["blue_potion", 0.15]],
 		"abilities": ["root"],
 	},
+	# Bosses of the new dungeons (Phase W).
+	"rootwarden": {
+		"level": 30, "family": "plant", "boss": true, "name": "Rootwarden", "hp": 1250, "min_hit": 28, "max_hit": 48, "armor": 10,
+		"melee": 74, "evasion": 60, "move_delay": 9, "aggro": 7,
+		"xp": 2600, "gold": [150, 300], "hostile": true, "color": "4a6a2a", "regen": 6,
+		"drops": [["sunroot", 1.0], ["ash_staff", 0.3], ["studded_leather", 0.4]],
+		"abilities": ["root", "crush", "venom_2"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.5,
+	},
+	"stone_foreman": {
+		"level": 34, "family": "golem", "boss": true, "name": "Stone Foreman", "hp": 1450, "min_hit": 34, "max_hit": 58, "armor": 14,
+		"melee": 82, "evasion": 64, "move_delay": 9, "aggro": 7,
+		"xp": 3000, "gold": [180, 360], "hostile": true, "color": "8a8478",
+		"drops": [["silver_ore", 1.0], ["great_helm", 0.4], ["battle_axe", 0.3]],
+		"abilities": ["stone_gaze", "crush", "charge"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4,
+	},
+	"sand_king": {
+		"level": 40, "family": "undead", "boss": true, "name": "Sand King", "hp": 1650, "min_hit": 34, "max_hit": 58, "armor": 12,
+		"melee": 88, "evasion": 95, "move_delay": 8, "aggro": 8,
+		"xp": 3600, "gold": [220, 440], "hostile": true, "color": "c8a860",
+		"drops": [["gold_ore", 1.0], ["runed_circlet", 0.4], ["shadow_blades", 0.3]],
+		"abilities": ["dread_touch", "rend", "stone_gaze"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.5,
+	},
+	"obsidian_matriarch": {
+		"level": 50, "family": "drake", "boss": true, "name": "Obsidian Matriarch", "hp": 2050, "min_hit": 28, "max_hit": 50, "armor": 14,
+		"melee": 100, "evasion": 120, "move_delay": 7, "aggro": 9,
+		"xp": 4400, "gold": [320, 640], "hostile": true, "color": "2a1a30",
+		"drops": [["gold_ore", 1.0], ["runed_plate", 0.3], ["runed_sword", 0.3], ["war_bow", 0.3]],
+		"abilities": ["fire_rain", "charge", "burn"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.65,
+	},
 	"broodmother": {
 		"level": 15, "family": "arachnid", "boss": true, "name": "Broodmother", "hp": 799, "min_hit": 14, "max_hit": 24, "armor": 3,
 		"melee": 41, "evasion": 35, "move_delay": 7, "aggro": 7,
@@ -702,6 +731,43 @@ const NPCS := {
 		"xp": 0, "gold": [0, 0], "hostile": false, "crafter": true, "trade": "cooking", "color": "b08050",
 		"idle": "Nobody fights well on an empty stomach.",
 	},
+	# Quest-givers of the new towns and the factions' quartermasters.
+	"ranger": {
+		"name": "Ranger", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "4a6a3a",
+		"quests": ["sw_weavers", "sw_wraiths", "sw_rootwarden", "sw_foreman"],
+		"idle": "Southwood keeps its secrets. Fewer of them now.",
+	},
+	"steward": {
+		"name": "Steward", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "3a3040",
+		"quests": ["br_drakes", "br_infernals", "br_sand_king", "br_matriarch"],
+		"idle": "Blackreach stands because people like you go out there.",
+	},
+	"concord_quartermaster": {
+		"name": "Quartermaster", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "3a5a9a",
+		"quests": ["fq_concord_captain", "fq_concord_soldiers"],
+		"idle": "The Dawn Guard thanks you. There is always more to do.",
+	},
+	"host_quartermaster": {
+		"name": "Quartermaster", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "8a2a1a",
+		"quests": ["fq_host_captain", "fq_host_soldiers"],
+		"idle": "Ash to ash. Come back when your blade is thirsty.",
+	},
+	# The stable master sells horses ("sells": a list of its own).
+	"stable_master": {
+		"name": "Stable Master", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "color": "8a6a3a",
+		"sells": ["riding_horse", "war_horse", "destrier"],
+		"idle": "A good horse gets you there and back. Not into town, mind.",
+	},
 	"trainer": {
 		"name": "Trainer", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -775,6 +841,12 @@ const NPCS := {
 		"level": 30, "family": "humanoid", "side": "concord", "name": "Supply Caravan", "hp": 2500, "min_hit": 0, "max_hit": 0, "armor": 12,
 		"melee": 0, "evasion": 10, "move_delay": 8, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "color": "8a6a3a", "drops": [], "respawn": 99999999, "event_only": true,
+	},
+	# The Host's supply wagon for the Caravan event (FACTIONS 7).
+	"host_caravan": {
+		"level": 30, "family": "humanoid", "side": "host", "name": "Host Supply Wagon", "hp": 2500, "min_hit": 0, "max_hit": 0, "armor": 12,
+		"melee": 0, "evasion": 10, "move_delay": 8, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "color": "6a3a2a", "drops": [], "respawn": 99999999, "event_only": true,
 	},
 	"citizen": {
 		"name": "Citizen", "hp": 30, "min_hit": 1, "max_hit": 1, "armor": 0,
@@ -959,6 +1031,12 @@ const ITEMS := {
 	"roast_meat": {"name": "Roast meat", "heal": 40, "stamina": 35, "price": 18},
 	"hunters_stew": {"name": "Hunter's stew", "heal": 30, "stamina": 60, "effect": "well_fed", "effect_ticks": 2400, "price": 40},
 	"sickle": {"name": "Sickle", "price": 30},
+	# Horses (PLAN 7.10): kept in the bag (never dropped), ridden with J.
+	# "speed" scales the time a step takes; "hit" and "def" are the full
+	# bonuses, reached with Riding 100 (half at 0).
+	"riding_horse": {"name": "Riding horse", "mount": true, "permanent": true, "level": 10, "price": 5000, "speed": 0.7, "hit": 1, "def": 1},
+	"war_horse": {"name": "War horse", "mount": true, "permanent": true, "level": 25, "price": 15000, "speed": 0.62, "hit": 2, "def": 3},
+	"destrier": {"name": "Destrier", "mount": true, "permanent": true, "level": 40, "price": 40000, "speed": 0.55, "hit": 4, "def": 4},
 	"throwing_knife": {"name": "Throwing knife", "throw": true, "min_hit": 2, "max_hit": 5, "range": 5, "price": 3, "bundle": 10},
 	"throwing_axe": {"name": "Throwing axe", "throw": true, "min_hit": 4, "max_hit": 8, "range": 4, "level": 10, "price": 10, "bundle": 5},
 	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
@@ -1209,6 +1287,46 @@ const QUESTS := {
 		"done": "Then you are ready for the world. Go well.",
 		"xp": 5000, "gold": 200,
 	},
+	# Southwatch's ranger (Southwood and its dungeons).
+	"sw_weavers": {"name": "Webs in the wood", "kind": "kill", "target": "cave_weaver", "count": 8,
+		"hint": "Kill 8 cave weavers in Southwood or the Rootdeep", "offer": "The weavers are spinning over every path south. Cut down eight of them.",
+		"remind": "The webs are still there.", "done": "The paths are clear again. Take this.", "xp": 6000, "gold": 300},
+	"sw_wraiths": {"name": "Restless dead", "kind": "kill", "target": "wraith", "count": 6,
+		"hint": "Lay 6 wraiths to rest in the Rootdeep", "offer": "Wraiths walk the Rootdeep at night. Send six of them back.",
+		"remind": "The dead still walk.", "done": "Quiet nights at last.", "xp": 7000, "gold": 350},
+	"sw_rootwarden": {"name": "The Rootwarden", "kind": "kill", "target": "rootwarden", "count": 1,
+		"hint": "Kill the Rootwarden at the bottom of the Rootdeep", "offer": "Something old grows at the bottom of the Rootdeep. It calls itself the Rootwarden. End it.",
+		"remind": "The Rootwarden still grows.", "done": "The wood breathes easier. This was found near its roots.", "xp": 12000, "gold": 800, "item": "ash_staff"},
+	"sw_foreman": {"name": "The Stone Foreman", "kind": "kill", "target": "stone_foreman", "count": 1,
+		"hint": "Kill the Stone Foreman deep in the Highcrag Mines", "offer": "The Highcrag Mines were ours, until the Stone Foreman woke. Break it.",
+		"remind": "The Foreman still works its mines.", "done": "The mines are open again. Take a share of the silver.", "xp": 14000, "gold": 900, "item": "great_helm"},
+	# Blackreach's steward (the far south-east).
+	"br_drakes": {"name": "Wings over the coast", "kind": "kill", "target": "drake", "count": 6,
+		"hint": "Kill 6 drakes on the Obsidian Coast or in the Lava Fields", "offer": "Drakes take our fishing boats. Bring down six.",
+		"remind": "The drakes still circle.", "done": "The boats go out again.", "xp": 16000, "gold": 1000},
+	"br_infernals": {"name": "Fire made flesh", "kind": "kill", "target": "infernal", "count": 4,
+		"hint": "Destroy 4 infernals on the Burning Shore or in the Obsidian Vault", "offer": "Infernals climb out of the Vault. Four of them, and we can breathe.",
+		"remind": "The infernals still burn.", "done": "Good. The heat lifts a little.", "xp": 18000, "gold": 1200},
+	"br_sand_king": {"name": "The Sand King", "kind": "kill", "target": "sand_king", "count": 1,
+		"hint": "Kill the Sand King in the Sunken Tomb", "offer": "A king who will not stay dead rules the Sunken Tomb under the Dune Sea. Unmake him.",
+		"remind": "The Sand King still rules.", "done": "A king no more. His circlet is yours.", "xp": 20000, "gold": 1500, "item": "runed_circlet"},
+	"br_matriarch": {"name": "The Obsidian Matriarch", "kind": "kill", "target": "obsidian_matriarch", "count": 1,
+		"hint": "Kill the Obsidian Matriarch at the bottom of the Obsidian Vault", "offer": "The drakes have a mother, in the Obsidian Vault. Only the strongest go down there.",
+		"remind": "The Matriarch still lives.", "done": "Then you are a legend of the south. Take this blade.", "xp": 30000, "gold": 3000, "item": "runed_sword"},
+	# The factions' quartermasters: points and reputation for the war
+	# ("side": only for that faction; "repeat": taken again once done).
+	"fq_concord_captain": {"name": "Break their line", "kind": "kill", "target": "ember_captain", "count": 1, "side": "concord",
+		"hint": "Kill an Ember captain in the Marches", "offer": "An Ember captain holds the Marches. Kill him and the line breaks.",
+		"remind": "The captain still stands.", "done": "Their line wavers. The Dawn remembers.", "xp": 8000, "gold": 400, "points": 120, "reputation": 60},
+	"fq_concord_soldiers": {"name": "Hold the Marches", "kind": "kill", "target": "ember_soldier", "count": 5, "side": "concord", "repeat": true,
+		"hint": "Kill 5 Ember soldiers", "offer": "Five Ember soldiers less in the Marches, and the road is ours for a day.",
+		"remind": "The Marches are still theirs.", "done": "Well fought. Come back tomorrow, there will be more.", "xp": 3000, "gold": 200, "points": 60, "reputation": 25},
+	"fq_host_captain": {"name": "Break their line", "kind": "kill", "target": "concord_captain", "count": 1, "side": "host",
+		"hint": "Kill a Concord captain in the Marches", "offer": "A Concord captain holds the Marches. Kill him and the line breaks.",
+		"remind": "The captain still stands.", "done": "Their line wavers. The Host remembers.", "xp": 8000, "gold": 400, "points": 120, "reputation": 60},
+	"fq_host_soldiers": {"name": "Hold the Marches", "kind": "kill", "target": "concord_soldier", "count": 5, "side": "host", "repeat": true,
+		"hint": "Kill 5 Concord soldiers", "offer": "Five Concord soldiers less in the Marches, and the road is ours for a day.",
+		"remind": "The Marches are still theirs.", "done": "Well fought. Come back tomorrow, there will be more.", "xp": 3000, "gold": 200, "points": 60, "reputation": 25},
 	"crypt": {
 		"name": "What sleeps below", "kind": "kill", "target": "bone_knight", "count": 1,
 		"hint": "Kill the Bone Knight in the Sunken Crypt",
@@ -1558,7 +1676,7 @@ const SKILL_LABELS := {
 	"woodcutting": "Woodcutting", "mining": "Mining", "fishing": "Fishing", "smithing": "Smithing",
 	"meditation": "Meditation", "survival": "Survival", "stabbing": "Stabbing", "luck": "Luck", "hiding": "Hiding",
 	"herbalism": "Herbalism", "alchemy": "Alchemy", "carpentry": "Carpentry", "tailoring": "Tailoring", "cooking": "Cooking",
-	"throwing": "Throwing",
+	"throwing": "Throwing", "riding": "Riding",
 }
 ## New skills (PLAN 7.9). Meditation: mana each second while meditating, a
 ## share of the most mana, growing with the skill.
@@ -1586,6 +1704,11 @@ const HIDE_CAP := 0.9
 const HIDE_TRY_TICKS := 15
 const HIDE_STAMINA := 2
 const AMBUSH_MULTIPLIER := 1.5
+## Ship tickets (PLAN 7.10): the price of a passage between landmasses;
+## a newcomer's first passage off the Isle is free. Your faction's
+## reputation takes up to TICKET_REPUTATION off in its own towns.
+const TICKET_PRICES := {"isle|mainland": 300, "black_isles|mainland": 900, "black_isles|isle": 1100}
+const TICKET_REPUTATION := 0.2
 ## The trades (PLAN 7.3): each artisan's craft, its skill, and the word
 ## for working it.
 const TRADES := {

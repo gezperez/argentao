@@ -3618,6 +3618,20 @@
 		},
 		{
 			"pos": [
+				40,
+				45
+			],
+			"template": "concord_quartermaster"
+		},
+		{
+			"pos": [
+				56,
+				45
+			],
+			"template": "stable_master"
+		},
+		{
+			"pos": [
 				34,
 				49
 			],
@@ -3877,71 +3891,71 @@
 		},
 		{
 			"pos": [
-				39,
-				42
+				38,
+				46
 			],
 			"template": "fisher"
 		},
 		{
 			"pos": [
-				42,
-				45
+				43,
+				47
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				41,
-				45
+				54,
+				47
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				56,
-				50
+				57,
+				53
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				42,
-				52
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				44,
+				40,
 				48
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				46,
-				44
+				38,
+				42
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				50,
+				51
 			],
 			"template": "porter"
 		},
 		{
 			"pos": [
-				38,
-				45
+				49,
+				43
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				55,
-				43
+				49,
+				49
 			],
 			"template": "fisher"
 		},
 		{
 			"pos": [
-				44,
-				53
+				39,
+				45
 			],
 			"template": "citizen"
 		}

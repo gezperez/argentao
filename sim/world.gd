@@ -148,6 +148,8 @@ func _switch_zone(zone_name: String) -> void:
 func travel(zone_name: String, at: Vector2i) -> bool:
 	if player == null or not zones.has(zone_name):
 		return false
+	if player.mounted != "" and zones[zone_name]["map"].kind == "floor":
+		dismount(player, "You leave your horse at the entrance.")
 	_switch_zone(zone_name)
 	var dest: Vector2i = at
 	if not is_walkable(dest):
@@ -574,6 +576,12 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.pos = target
 	occupancy[target] = e.id
 	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
+	if e.mounted != "":
+		e.move_cd = maxi(1, int(round(e.move_cd * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+		Combat.try_raise(rng, e, "riding", true)
+		# Nobody rides into a town (PLAN 7.10).
+		if map.is_safe(target):
+			dismount(e, "You dismount at the edge of town.")
 	if e.meditating or e.hidden:
 		_still_broken(e, "move")
 	e.moved_tick = tick
@@ -891,7 +899,7 @@ func try_buy(e, item_id: String) -> bool:
 	if target == null or not target.vendor or not Data.ITEMS.has(item_id):
 		_emit("info", {"text": "There is nobody to trade with here."})
 		return false
-	if not shop_list().has(item_id):
+	if not shop_list(e).has(item_id):
 		_emit("info", {"text": "This merchant does not sell that."})
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
@@ -1153,6 +1161,12 @@ func talk(e) -> bool:
 		return false
 	for qid in info["quests"]:
 		var q: Dictionary = Data.QUESTS[qid]
+		# A faction's quests are for its own people.
+		if q.has("side") and str(q["side"]) != e.side:
+			continue
+		# A repeatable one is offered again once done.
+		if e.quests.has(qid) and e.quests[qid]["state"] == "done" and q.get("repeat", false):
+			e.quests.erase(qid)
 		if not e.quests.has(qid):
 			e.quests[qid] = {"state": "active", "progress": 0}
 			if q.has("gives") and not add_item(e, q["gives"]):
@@ -1167,6 +1181,10 @@ func talk(e) -> bool:
 			_emit("talk", {"text": "%s: %s (%d/%d)" % [
 				npc.display_name, q["remind"], quest_progress(e, qid), int(q["count"]),
 			]})
+		return true
+	var only_for_others: bool = info["quests"].all(func(qid): return Data.QUESTS[qid].has("side") and str(Data.QUESTS[qid]["side"]) != e.side)
+	if only_for_others:
+		_emit("talk", {"text": "%s: I have no work for your kind." % npc.display_name})
 		return true
 	_emit("talk", {"text": "%s: %s" % [npc.display_name, info.get("idle", "Safe travels.")]})
 	return true
@@ -1198,8 +1216,14 @@ func _heal_for_gold(e, npc) -> bool:
 	return true
 
 
-## What the merchant here sells.
-func shop_list() -> Array:
+## What the vendor the character faces sells: its own list (a stable
+## master's horses), or this town's merchant list.
+func shop_list(e = null) -> Array:
+	var who = e if e != null else player
+	if who != null:
+		var v = entity_at(who.pos + who.heading)
+		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
+			return Data.NPCS[v.template]["sells"]
 	return Data.SHOPS.get(map.name, Data.SHOP)
 
 
@@ -1222,6 +1246,15 @@ func sail(zone_name: String) -> bool:
 		_emit("info", {"text": "No ship will take the Relic aboard."})
 		return false
 	var there = zones[zone_name]["map"]
+	# A ticket (PLAN 7.10); a newcomer's first passage off the Isle is free.
+	var fare: int = ticket_price(map.landmass, there.landmass, player)
+	if not (map.landmass == "isle" and player.newcomer):
+		if player.gold < fare:
+			_emit("talk", {"text": "Harbour Master: A ticket is %d gold. Come back when you have it." % fare})
+			return false
+		player.gold -= fare
+		if fare > 0:
+			_emit("info", {"text": "You pay %d gold for the passage." % fare})
 	# Ships put in at harbours; leaving the Isle, the captain lands you at the
 	# town you chose, harbour or not (as IAO's ship does).
 	if there.town == "" or there.landmass == map.landmass:
@@ -1350,7 +1383,7 @@ func question() -> Dictionary:
 		"sail":
 			var options: Array = []
 			for zone_name in harbours_abroad():
-				options.append([zone_name, zones[zone_name]["map"].town])
+				options.append([zone_name, "%s (%d gold)" % [zones[zone_name]["map"].town, ticket_price(map.landmass, zones[zone_name]["map"].landmass, player)]])
 			options.append(["later", "Not now"])
 			return {"speaker": "Harbour Master", "text": "Where to?", "options": options}
 		"pardon":
@@ -1787,6 +1820,12 @@ func _finish_quest(e, qid: String, npc) -> void:
 		if not add_item(e, q["item"]):
 			drop_on_ground(e.pos, q["item"], 1, 0)
 		reward += ", %s" % Data.ITEMS[q["item"]]["name"]
+	# The factions' quests pay in their coin too: points and reputation.
+	if int(q.get("points", 0)) > 0 or int(q.get("reputation", 0)) > 0:
+		var wallet: String = side_group(e.side)
+		e.points[wallet] = int(e.points.get(wallet, 0)) + int(q.get("points", 0))
+		Events.change_reputation(self, e, int(q.get("reputation", 0)))
+		reward += ", +%d points, +%d reputation" % [int(q.get("points", 0)), int(q.get("reputation", 0))]
 	_emit("talk", {"text": "%s: %s (%s)" % [npc.display_name, q["done"], reward]})
 	if Combat.grant_xp(e, int(q.get("xp", 0))) > 0:
 		_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
@@ -2117,6 +2156,8 @@ func _kill(target, killer) -> void:
 	if target.kind == "adventurer":
 		_adventurer_dies(target)
 		return
+	if target.mounted != "":
+		target.mounted = ""
 	if target.kind == "player":
 		target.respawn_in = PLAYER_RESPAWN_TICKS
 		# Dying on the Isle of First Light costs nothing (IAO's island).
@@ -2423,7 +2464,7 @@ func _step_zone() -> void:
 			if is_townsfolk(e):
 				Brain.townsfolk(self, e)
 				what = "townsfolk"
-			elif e.template == "caravan":
+			elif e.template in ["caravan", "host_caravan"]:
 				pass
 			else:
 				_ai(e)
@@ -3162,6 +3203,9 @@ func steps_to(p: Vector2i, goal: Vector2i) -> int:
 func yields(other, e) -> bool:
 	if other == null or not other.alive or other == e or other.move_delay <= 0:
 		return false
+	# A caravan's escort makes way for its wagon (FACTIONS 7).
+	if e.template in ["caravan", "host_caravan"] and other.guard_post and other.faction == e.faction:
+		return true
 	var willing: bool = is_townsfolk(other) or (other.kind == "adventurer" and is_character(e) and not enemies(other, e) and not (other.activity in ["fight", "flee"]))
 	if not willing:
 		return false
@@ -3530,6 +3574,9 @@ func toggle_safe_mode(e) -> void:
 func try_meditate(e) -> bool:
 	if not e.alive or e.ghost:
 		return false
+	if e.mounted != "":
+		_tell(e, "Not on horseback.")
+		return false
 	if e.meditating:
 		e.meditating = false
 		_tell(e, "You stop meditating.")
@@ -3563,7 +3610,7 @@ func _meditate_second(e) -> void:
 ## O: one try at hiding. It may fail; every try trains the skill. Not in a
 ## fight's thick, not while carrying the Relic, and not too fast.
 func try_hide(e) -> bool:
-	if not e.alive or e.ghost or e.hidden:
+	if not e.alive or e.ghost or e.hidden or e.mounted != "":
 		return false
 	if tick < e.hide_ready:
 		return false
@@ -3674,3 +3721,58 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 	var dmg: int = rng.randi_range(int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
 	_damage(target, maxi(1, dmg), e)
 	return true
+
+
+# --- horses and tickets (PLAN 7.10) -------------------------------------------
+
+## J: mount the best horse in the bag your level allows, or dismount. Not in
+## a town, a dungeon, as a ghost, mid-fight, or while meditating or hidden.
+func try_ride(e) -> bool:
+	if e.mounted != "":
+		dismount(e, "You dismount.")
+		return true
+	if not e.alive or e.ghost:
+		return false
+	var best := ""
+	for id in e.inventory:
+		var item: Dictionary = Data.ITEMS.get(id, {})
+		if item.get("mount", false) and e.level >= int(item.get("level", 1)):
+			if best == "" or int(item["price"]) > int(Data.ITEMS[best]["price"]):
+				best = id
+	if best == "":
+		_tell(e, "You have no horse you can ride.")
+		return false
+	if map.is_safe(e.pos):
+		_tell(e, "Not in town: lead your horse out first.")
+		return false
+	if map.kind == "floor":
+		_tell(e, "No horse goes down there.")
+		return false
+	if tick - e.last_fight < Data.CALM_TICKS / 2:
+		_tell(e, "Not in the middle of a fight.")
+		return false
+	e.meditating = false
+	e.hidden = false
+	e.mounted = best
+	_tell(e, "You mount your %s." % str(Data.ITEMS[best]["name"]).to_lower())
+	_emit("mount", {"pos": e.pos, "id": e.id, "on": true})
+	return true
+
+
+func dismount(e, why: String) -> void:
+	if e.mounted == "":
+		return
+	e.mounted = ""
+	_tell(e, why)
+	_emit("mount", {"pos": e.pos, "id": e.id, "on": false})
+
+
+## A passage's price between two landmasses, less your faction's reputation
+## discount in its own towns.
+func ticket_price(from_land: String, to_land: String, e) -> int:
+	var key_pair: Array = [from_land, to_land]
+	key_pair.sort()
+	var price: int = int(Data.TICKET_PRICES.get("%s|%s" % key_pair, 500))
+	if e != null and map.side in ["concord", "host"] and side_group(e.side) == map.side:
+		price = int(round(price * (1.0 - Data.TICKET_REPUTATION * Combat.reputation_share(e))))
+	return price
