@@ -31,7 +31,7 @@ static func think(w, e) -> void:
 	if e.session_end >= 0 and w.tick >= e.session_end and _logging_out(w, e):
 		return
 	var t0: int = Time.get_ticks_usec() if w.profile else 0
-	if (w.tick + e.id) % Data.DECISION_TICKS == 0 or e.activity == "":
+	if (w.tick + e.id) % w.decision_ticks() == 0 or e.activity == "":
 		_decide(w, e)
 	if w.profile:
 		w.prof["a:decide"] = int(w.prof.get("a:decide", 0)) + Time.get_ticks_usec() - t0

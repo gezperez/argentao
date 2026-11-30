@@ -1,0 +1,3942 @@
+{
+	"biome": "plain",
+	"dungeon": "",
+	"exits": [
+		{
+			"at": [
+				3,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				3,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				4,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				4,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				5,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				5,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				6,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				6,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				7,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				7,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				8,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				8,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				9,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				9,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				10,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				10,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				11,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				11,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				12,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				12,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				13,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				13,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				14,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				14,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				15,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				15,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				16,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				16,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				17,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				17,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				18,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				18,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				19,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				19,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				20,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				20,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				21,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				21,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				22,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				22,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				23,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				23,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				24,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				24,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				25,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				25,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				26,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				26,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				27,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				27,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				28,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				28,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				29,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				29,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				30,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				30,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				31,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				31,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				32,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				32,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				33,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				33,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				34,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				34,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				35,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				35,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				36,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				36,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				37,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				37,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				38,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				38,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				39,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				39,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				40,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				40,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				41,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				41,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				42,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				42,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				43,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				43,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				44,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				44,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				45,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				45,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				46,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				46,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				47,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				47,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				48,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				48,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				49,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				49,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				50,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				50,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				51,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				51,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				52,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				52,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				56,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				56,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				57,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				57,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				58,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				58,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				59,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				59,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				60,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				60,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				61,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				61,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				65,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				65,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				66,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				66,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				71,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				71,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				72,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				72,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				73,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				73,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				74,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				74,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				75,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				75,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				76,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				76,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				77,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				77,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				78,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				78,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				79,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				79,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				80,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				80,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				81,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				81,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				89,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				89,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				90,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				90,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				91,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				91,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				92,
+				94
+			],
+			"kind": "gate",
+			"pos": [
+				92,
+				0
+			],
+			"to": "sunken_fields"
+		},
+		{
+			"at": [
+				1,
+				3
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				3
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				4
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				4
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				5
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				5
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				6
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				6
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				7
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				7
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				8
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				8
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				9
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				9
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				10
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				10
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				11
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				11
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				12
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				12
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				13
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				13
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				14
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				14
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				15
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				15
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				16
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				16
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				17
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				17
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				18
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				18
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				19
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				19
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				20
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				20
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				25
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				25
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				26
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				26
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				27
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				27
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				28
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				28
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				29
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				29
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				30
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				30
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				31
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				31
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				32
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				32
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				33
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				33
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				34
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				34
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				35
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				35
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				36
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				36
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				37
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				37
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				38
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				38
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				39
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				39
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				40
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				40
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				41
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				41
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				46
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				46
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				47
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				47
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				48
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				48
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				49
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				49
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				50
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				50
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				57
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				57
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				58
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				58
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				59
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				59
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				60
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				60
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				61
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				61
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				62
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				62
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				63
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				63
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				64
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				64
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				65
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				65
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				66
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				66
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				67
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				67
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				68
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				68
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				69
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				69
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				70
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				70
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				71
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				71
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				72
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				72
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				73
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				73
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				74
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				74
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				75
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				75
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				76
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				76
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				77
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				77
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				78
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				78
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				79
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				79
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				80
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				80
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				81
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				81
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				82
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				82
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				83
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				83
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				84
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				84
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				85
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				85
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				86
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				86
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				87
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				87
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				88
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				88
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				89
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				89
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				90
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				90
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				91
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				91
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				1,
+				92
+			],
+			"kind": "gate",
+			"pos": [
+				95,
+				92
+			],
+			"to": "ember_peaks"
+		},
+		{
+			"at": [
+				94,
+				3
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				3
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				4
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				4
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				5
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				5
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				6
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				6
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				7
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				7
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				8
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				8
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				9
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				9
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				10
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				10
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				11
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				11
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				12
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				12
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				13
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				13
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				14
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				14
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				15
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				15
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				16
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				16
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				17
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				17
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				18
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				18
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				19
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				19
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				20
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				20
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				21
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				21
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				22
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				22
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				23
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				23
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				24
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				24
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				25
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				25
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				26
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				26
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				27
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				27
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				28
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				28
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				29
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				29
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				30
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				30
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				31
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				31
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				32
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				32
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				33
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				33
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				34
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				34
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				35
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				35
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				45
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				45
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				46
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				46
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				47
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				47
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				48
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				48
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				49
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				49
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				50
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				50
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				51
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				51
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				52
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				52
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				53
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				53
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				54
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				54
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				55
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				55
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				56
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				56
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				57
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				57
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				58
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				58
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				59
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				59
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				60
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				60
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				61
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				61
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				62
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				62
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				63
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				63
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				64
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				64
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				65
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				65
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				66
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				66
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				67
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				67
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				68
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				68
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				69
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				69
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				70
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				70
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				71
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				71
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				72
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				72
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				73
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				73
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				74
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				74
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				75
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				75
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				76
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				76
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				77
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				77
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				78
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				78
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				79
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				79
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				80
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				80
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				81
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				81
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				82
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				82
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				83
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				83
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				91
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				91
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				94,
+				92
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				92
+			],
+			"to": "the_fenlands"
+		},
+		{
+			"at": [
+				3,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				3,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				4,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				4,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				5,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				5,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				6,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				6,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				7,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				7,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				8,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				8,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				9,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				9,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				10,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				10,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				11,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				11,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				12,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				12,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				13,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				13,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				14,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				14,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				15,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				15,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				16,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				16,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				17,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				17,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				18,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				18,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				19,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				19,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				20,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				20,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				21,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				21,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				22,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				22,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				23,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				23,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				24,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				24,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				25,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				25,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				26,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				26,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				34,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				34,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				35,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				35,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				36,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				36,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				37,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				37,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				38,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				38,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				39,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				39,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				40,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				40,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				41,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				41,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				42,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				42,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				43,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				43,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				44,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				44,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				45,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				45,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				46,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				46,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				47,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				47,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				48,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				48,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				49,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				49,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				50,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				50,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				51,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				51,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				55,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				55,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				56,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				56,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				57,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				57,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				58,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				58,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				59,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				59,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				60,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				60,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				61,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				61,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				62,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				62,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				63,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				63,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				64,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				64,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				65,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				65,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				66,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				66,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				67,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				67,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				68,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				68,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				69,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				69,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				73,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				73,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				74,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				74,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				75,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				75,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				76,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				76,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				77,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				77,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				78,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				78,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				79,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				79,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				80,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				80,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				81,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				81,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				82,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				82,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				83,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				83,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				84,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				84,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				85,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				85,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				86,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				86,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				87,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				87,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				88,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				88,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				89,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				89,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				90,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				90,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				91,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				91,
+				95
+			],
+			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				92,
+				1
+			],
+			"kind": "gate",
+			"pos": [
+				92,
+				95
+			],
+			"to": "ashfall_moor"
+		}
+	],
+	"floor": 0,
+	"grid": [
+		2,
+		3
+	],
+	"harbour": false,
+	"kind": "area",
+	"landmass": "mainland",
+	"levels": [
+		31,
+		38
+	],
+	"name": "scorched_steppe",
+	"rows": [
+		"TTT............................................==....TTT......TTT..TTTT...........TTTTTTT....TTT",
+		"T..............................................==..............................................T",
+		"T.......................................T......==.T................T...........................T",
+		".............T.....T...........................==..............................T................",
+		"...............................................==.............TT....T....T......,,,.............",
+		"...............................................==..............................~~~~~............",
+		"...T...........................................==.T..........,,,,,,,..........,~~~~~............",
+		".........T...T................................T==...........,,,,,,,,,..........~~~~~~...........",
+		"...............................................==..~........,,,,,,,,,..........~~~~~............",
+		"...............................................==~~~~.T.....,,,,,,,,,...........~~~.............",
+		".................................T.............==~~~~~......,,,,,,,,,............~.....T........",
+		"...............................................==~~~~~~.....,,,,,,,....T........................",
+		"....T......................................T...==~~~~~.......,,,,,..............................",
+		"......T........................................==~~~~T.........,...................T............",
+		"..T.T..........................................==....T.......T.............,,,,,................",
+		"..............T........T................T......==...................T.....,,,,,,,...............",
+		"................T.............................T==..........T.............,,,,,,,,,T......T......",
+		"............T..................................==...................T....,,,,,,,,,..............",
+		"........................................T......==.......................,,,,,,,,,,..............",
+		"...............T...............................==............T..........T,,,,,,,,,..............",
+		".........................,,,,..........T.......==..,,,,,.................,,,,,,,,,..............",
+		".........................,,,,,.................==.,,,,,,,,................,,,,,,,..............T",
+		"........T................,,,,,,................==,,,,,,,,,........T........,,,,,..........T....T",
+		"..................TT.....,,,,,............T....==,,,,,,,,,.........T....................T......T",
+		"..................T.......,,,,.................==,,,,,,,,,................,....................T",
+		"...............................................==,,,,,,,,,..............,,,,,....T..............",
+		"...................................T...........==,,,,,,,,,..............,,,,,.........T.........",
+		".................T.............................==.,,,,,,,,...T..........,,,,,...................",
+		"............,,,,,..........................T...==..,,,,,................,,,,,....TT.....T.......",
+		"...........,,,,,,,.............................==.............T...,,,,...,,,,...................",
+		"..........,,,,,,,,,.....T......................==.................,,,,,.........................",
+		"..........,,,,,,,,,............................==.................,,,,,,.....T..................",
+		"..........,,,,,,,,,............................==.................,,,,,T.............T.......T..",
+		"..........,,,,,,,,,.T..T................T......==..................,,,,............T......T.....",
+		"..........,,,,,,,,,..........T.................==...................,...~~~~...T....T...........",
+		"...........,,,,,,,,............................==............T.........~~~~~....................",
+		"T...........,,,,,..............................==...T..................~~~~~~..............TT...",
+		"T...................T................T.T.......==........Too...........~~~~~....................",
+		"T....................T................T........==.....T.................~~~.....................",
+		"T...............,,,,...........................==.....................T.........T...............",
+		"T...............,,,,,.................T.T......==...............................................",
+		"T...............,,,,,,.........................==...T............T..,...........................",
+		"TT..............,,,,,................T.........==..........T......,,,,,......T.................T",
+		"T...............,,,,,.T........................==........T.......,,,,,,........................T",
+		"T......T......T.....T.................T........==..T.............,,,,,,,......................TT",
+		"..................T...............T..........,,,,,,...T..........,,,,,,,.......................T",
+		"........T...............T....................,,,,,,......T.......,,,,,,,.....................T..",
+		"=============================================,,,,,,=============================================",
+		"=============================================,,,,,,=============================================",
+		"................................T...........T,,,,,,..............T.T,...........................",
+		"...............T.............................,,,,,,....T....................,,,.................",
+		"...............................................==...........................,,,................T",
+		"......................,,,,,....................==.....................T.....,,,................T",
+		"......................,,,,,,...................==............................,.................T",
+		".......T...T..T......,,,,,,,.T.T...............==............T.................................T",
+		"....................T,,,,,,,...................==..........o................T..................T",
+		"............T...,,,..,,,,,,,...................==.........To.......................T...........T",
+		"...............,,,,,.,,,,,,,..................T==........................T......................",
+		".......T......T,,,,,..,,,,,....................==..................T......o.....................",
+		".........T.....,,,,,..............T............==.T.....................oo...........T..........",
+		"...............,,,,,...........................==.................T.......T.....................",
+		".........................................T.....==.........T.....................................",
+		"...............................................==.........................................T.....",
+		"........................,,,TT..................==....................T...............T..T.......",
+		"........................,,,............T.......==...................T...........................",
+		"........................,,,....................==......................................T........",
+		"........T...T.................TT..T............==T..............................................",
+		".......T.........................T.............==....................T..........................",
+		"........o......................................==................T..T............T........T.....",
+		"......o........................................==...................T......T....................",
+		"...............................................==..........................T....................",
+		"........................T....T..T..............==...............................T...............",
+		".....................T.........................==.............T....,,,..........................",
+		"...........T.......................T...........==T.T....T....T....,,,,,.........................",
+		"...............................................==.................,,,,,,.........T.....T........",
+		"...............................................==.................,,,,,.........................",
+		"...............................................==T..........T.....,,,,,......................T..",
+		"...........T...................................==...........................T.............T.....",
+		"...............................................==................T..............................",
+		".............T...........................T.....==.........................................T.....",
+		".....T..................T......................==...............................................",
+		"................T.............T.T..............==...T.........T.............o...................",
+		".........T..T.................T................==..T.........................o.....T............",
+		"....,,,,,...........T,...T.....o...............==................................TT.............",
+		"T...,,,,,..........,,,,,.....o.................==.T.......................T.....~~~.......T.....",
+		"T...,,,,,..........,,,,,.....o..............T..==.................o.............~~~~............",
+		"T...,,,,,..........,,,,,.T.......T.............==..................o............~~~.............",
+		"T.T.,,,,...........,,,,,.......................==.......T..........o............................",
+		"T.....o..........T..,,,.......................,==.........T..............T......................",
+		"T.....o.o...................T............T...,,==...........T...................................",
+		"T............................................,,==.....T.......T.............T...................",
+		".............................................,,==.............T.................................",
+		"...............................................==.......................................T.......",
+		"T..............................................==............................T..............T..T",
+		"T..............................................==..............................................T",
+		"TTT........................TTTTTTT.............==...TTT...............TTT....................TTT"
+	],
+	"safe": [
+		0,
+		0,
+		0,
+		0
+	],
+	"side": "",
+	"spawn": [
+		48,
+		48
+	],
+	"spawns": [
+		{
+			"pos": [
+				68,
+				79
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				14,
+				28
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				45,
+				93
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				89,
+				63
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				87,
+				58
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				12,
+				19
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				41,
+				71
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				84,
+				71
+			],
+			"template": "deserter"
+		},
+		{
+			"pos": [
+				10,
+				13
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				29,
+				59
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				37,
+				44
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				72,
+				68
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				30,
+				61
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				37,
+				85
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				87,
+				93
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				7,
+				6
+			],
+			"template": "giant_scorpion"
+		},
+		{
+			"pos": [
+				13,
+				21
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				27,
+				31
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				86,
+				92
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				70,
+				58
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				53,
+				5
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				79,
+				36
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				30,
+				20
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				52,
+				72
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				83,
+				86
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				85,
+				78
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				34,
+				86
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				38,
+				79
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				13,
+				67
+			],
+			"template": "adventurer"
+		},
+		{
+			"pos": [
+				37,
+				76
+			],
+			"template": "adventurer"
+		}
+	],
+	"title": "Scorched Steppe",
+	"town": ""
+}

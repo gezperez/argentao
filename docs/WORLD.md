@@ -525,6 +525,42 @@ harbour master with more than one harbour abroad asks where to.
 **Phases G and H: armies, then faction events and reputation**
 (`docs/FACTIONS.md` section 10).
 
+**Phase W: growing the world toward IAO's size** (owner, 2026-11-30).
+*Built so far:*
+- **Steps 1-3:** starting factions and renegades (FACTIONS 11), the
+  IAO-style creation screen, and each starting city's training grounds
+  (PLAN 7.3a).
+- **Step 4:** the Mainland grows from 16 to **30 areas** (a 6x5 grid), 71
+  maps in all. The new areas:
+  - Hoarfell (snow, 30-36)
+  - Wreckers' Strand (coast, 18-24)
+  - the Fenlands (marsh, 18-24)
+  - Scorched Steppe (plain, 31-38)
+  - Icebound Strait (frozen coast, 40-46)
+  - Highcrag (rock, 26-34)
+  - the Dune Sea (desert, 34-40)
+  - the Obsidian Coast (volcanic, 44-50), with the free town **Blackreach**
+  - the Southern Reach (coast, 24-30)
+  - Southwood (forest, 22-28), with the free town **Southwatch**
+  - Ashfall Moor (moor, 36-42)
+  - the Lava Fields (volcanic, 42-48)
+  - the Cinder Coast (volcanic, 40-46)
+  - the Burning Shore (volcanic, 46-50)
+
+  The two new free towns are kept for exploring and sell the widest
+  choice, with a smith.
+- **Performance:** minds outside your zone decide every 20 ticks instead
+  of 10 (they still move and fight every tick). With about 600 online,
+  the whole world costs about 14 ms a tick headless. In the game, frames
+  average 7 ms, and the worst is under 12 ms.
+
+*Still to do in Phase W:*
+- **Higher gear tiers** for the better towns to sell (item design;
+  today's best shop item is level 12).
+- **More dungeons** and side dungeons near towns.
+- **Creatures dressed by region** in the training grounds.
+- **The roster** grown to 1,000 online once the world can hold them.
+
 ### 5.1 Tests each phase must add
 
 - World integrity: every area in `world.json` has a file; grid neighbours

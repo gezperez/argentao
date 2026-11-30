@@ -1135,6 +1135,9 @@ const SHOPS := {
 		"chain_mail", "warded_circlet"],
 	"frostmarch": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
 		"long_bow", "iron_helm", "chain_mail", "plate_armor", "tower_shield", "warded_circlet"],
+	# The free towns kept for exploring sell the widest choice (PLAN 7.3a).
+	"southwood": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor"],
+	"obsidian_coast": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor"],
 	"mirefen": ["red_potion", "blue_potion", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles"],
 }
 ## What the merchant sells in Valemoor, and anywhere without a list.

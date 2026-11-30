@@ -12,7 +12,7 @@ const START := "wreck_beach"
 ## joined only by ship, from a harbour.
 const LANDMASSES := {
 	"isle": {"title": "the Isle of First Light", "grid": [3, 2]},
-	"mainland": {"title": "the Mainland", "grid": [5, 4]},
+	"mainland": {"title": "the Mainland", "grid": [6, 5]},
 	"black_isles": {"title": "the Black Isles", "grid": [1, 1]},
 	"grounds_thornhold": {"title": "Thornhold's training grounds", "grid": [2, 1]},
 	"grounds_saltmere": {"title": "Saltmere's training grounds", "grid": [2, 1]},
@@ -197,6 +197,91 @@ const AREAS := {
 		"folk": [],
 		"creatures": [["fire_imp", 8], ["magma_golem", 6], ["ash_giant", 5], ["drake", 4]],
 		"dungeon": "ember_deep",
+	},
+	# Phase W step 4 (docs/WORLD.md): the Mainland grows to 6x5.
+	"hoarfell": {
+		"title": "Hoarfell", "landmass": "mainland", "grid": [0, 0], "levels": [30, 36], "biome": "snow",
+		"town": "", "folk": [],
+		"creatures": [["snow_troll", 6], ["frost_wisp", 8], ["snow_leopard", 8], ["snow_warg", 6]],
+		"dungeon": "",
+	},
+	"wreckers_strand": {
+		"title": "Wreckers' Strand", "landmass": "mainland", "grid": [0, 3], "levels": [18, 24], "biome": "coast",
+		"town": "", "folk": [],
+		"creatures": [["smuggler", 10], ["highwayman", 8], ["bull_toad", 8], ["brown_bear", 4]],
+		"dungeon": "",
+	},
+	"the_fenlands": {
+		"title": "the Fenlands", "landmass": "mainland", "grid": [1, 3], "levels": [18, 24], "biome": "marsh",
+		"town": "", "folk": [],
+		"creatures": [["marsh_viper", 8], ["bog_slime", 8], ["marsh_wisp", 6], ["bull_toad", 6], ["thornback", 4]],
+		"dungeon": "",
+	},
+	"scorched_steppe": {
+		"title": "Scorched Steppe", "landmass": "mainland", "grid": [2, 3], "levels": [31, 38], "biome": "plain",
+		"town": "", "folk": [],
+		"creatures": [["deserter", 8], ["giant_scorpion", 8], ["dune_rhino", 6], ["basilisk", 4]],
+		"dungeon": "",
+	},
+	"icebound_strait": {
+		"title": "Icebound Strait", "landmass": "mainland", "grid": [5, 0], "levels": [40, 46], "biome": "frozen_coast",
+		"town": "", "folk": [],
+		"creatures": [["polar_bear", 6], ["ice_golem", 6], ["winter_shaman", 4], ["rime_hound", 6], ["ice_wyvern", 3], ["banshee", 3]],
+		"dungeon": "",
+	},
+	"highcrag": {
+		"title": "Highcrag", "landmass": "mainland", "grid": [5, 1], "levels": [26, 34], "biome": "rock",
+		"town": "", "folk": [],
+		"creatures": [["mountain_goat", 10], ["rock_golem", 8], ["war_hound", 6], ["barrow_wight", 4]],
+		"dungeon": "",
+	},
+	"dune_sea": {
+		"title": "the Dune Sea", "landmass": "mainland", "grid": [5, 2], "levels": [34, 40], "biome": "desert",
+		"town": "", "folk": [],
+		"creatures": [["dune_stalker", 8], ["tomb_mummy", 6], ["basilisk", 6], ["salamander", 6], ["dune_rhino", 4]],
+		"dungeon": "",
+	},
+	"obsidian_coast": {
+		"title": "the Obsidian Coast", "landmass": "mainland", "grid": [5, 3], "levels": [44, 50], "biome": "volcanic",
+		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest"],
+		"creatures": [["ash_giant", 6], ["drake", 6], ["flame_wraith", 6], ["elder_drake", 3], ["infernal", 2]],
+		"dungeon": "",
+	},
+	"southern_reach": {
+		"title": "the Southern Reach", "landmass": "mainland", "grid": [0, 4], "levels": [24, 30], "biome": "coast",
+		"town": "", "folk": [],
+		"creatures": [["thornback", 8], ["cave_weaver", 8], ["mountain_goat", 6], ["wraith", 6], ["war_hound", 4]],
+		"dungeon": "",
+	},
+	"southwood": {
+		"title": "Southwood", "landmass": "mainland", "grid": [1, 4], "levels": [22, 28], "biome": "forest",
+		"town": "Southwatch", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest"],
+		"creatures": [["brown_bear", 8], ["thornback", 8], ["cave_weaver", 8], ["wraith", 4], ["bull_toad", 4]],
+		"dungeon": "",
+	},
+	"ashfall_moor": {
+		"title": "Ashfall Moor", "landmass": "mainland", "grid": [2, 4], "levels": [36, 42], "biome": "moor",
+		"town": "", "folk": [],
+		"creatures": [["tomb_mummy", 8], ["salamander", 8], ["fire_imp", 6], ["magma_golem", 4]],
+		"dungeon": "",
+	},
+	"lava_fields": {
+		"title": "the Lava Fields", "landmass": "mainland", "grid": [3, 4], "levels": [42, 48], "biome": "volcanic",
+		"town": "", "folk": [],
+		"creatures": [["magma_golem", 8], ["ash_giant", 6], ["drake", 6], ["flame_wraith", 4]],
+		"dungeon": "",
+	},
+	"cinder_coast": {
+		"title": "the Cinder Coast", "landmass": "mainland", "grid": [4, 4], "levels": [40, 46], "biome": "volcanic",
+		"town": "", "folk": [],
+		"creatures": [["fire_imp", 8], ["reef_crab", 8], ["cutthroat", 6]],
+		"dungeon": "",
+	},
+	"burning_shore": {
+		"title": "the Burning Shore", "landmass": "mainland", "grid": [5, 4], "levels": [46, 50], "biome": "volcanic",
+		"town": "", "folk": [],
+		"creatures": [["flame_wraith", 6], ["sea_serpent", 6], ["elder_drake", 4], ["infernal", 4], ["drowned_one", 3]],
+		"dungeon": "",
 	},
 	"black_isles": {
 		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "levels": [44, 50], "biome": "isle",

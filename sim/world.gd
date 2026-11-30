@@ -2470,7 +2470,7 @@ func _choose_target(e):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
 	# with no target yet.
-	var deciding: bool = (tick + e.id) % Data.DECISION_TICKS == 0 or (current == null and not e.threat.is_empty())
+	var deciding: bool = (tick + e.id) % decision_ticks() == 0 or (current == null and not e.threat.is_empty())
 	if not deciding:
 		return current
 	for id in e.threat.keys():
@@ -2497,6 +2497,15 @@ func _choose_target(e):
 			best = current
 	_set_target(e, best)
 	return best
+
+
+## How often minds in the zone in use decide (PEOPLE 7.2): every
+## DECISION_TICKS where you are, twice that elsewhere. Everything still
+## moves and fights every tick; only choices come less often out of sight.
+func decision_ticks() -> int:
+	if player != null and map.name == player.zone:
+		return Data.DECISION_TICKS
+	return Data.DECISION_TICKS * 2
 
 
 func _set_target(e, t) -> void:
