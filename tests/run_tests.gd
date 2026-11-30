@@ -2200,14 +2200,14 @@ func test_mainland() -> void:
 	p.gold = 100000
 	check(not w.try_buy(p, "fishing_rod"), "and will not sell what is not on its list")
 	check(w.try_buy(p, "steel_sword"), "but sells what is")
-	# An Unsworn newcomer sails for Eldergrove and lands in town.
+	# A newcomer of the Ember Host sails for Cinderfall and lands in town.
 	var u = shipped_world()
+	u.player.side = "host"
 	u.travel("valemoor", u.zones["valemoor"]["map"].spawn)
 	face_npc(u, "harbour_master")
 	u.talk(u.player)
-	u.answer_harbour("unsworn")
-	check(u.answer_harbour("elderwood") and u.player.zone == "elderwood" and u.map.is_safe(u.player.pos) and u.player.side == "unsworn",
-		"an Unsworn newcomer lands in Eldergrove, safe in town (%s)" % u.player.zone)
+	check(u.answer_harbour("cinderfall") and u.player.zone == "cinderfall" and u.map.is_safe(u.player.pos) and u.player.side == "host",
+		"a newcomer of the Host lands in Cinderfall, safe in town (%s)" % u.player.zone)
 	# Pounce: a lynx two to three tiles away in a line leaps next to you, and
 	# its next blow cannot be blocked.
 	var lw = open_world()
@@ -2266,17 +2266,22 @@ func test_faction_law() -> void:
 	# Faction points.
 	var k = open_world()
 	var hero = k.player
-	hero.side = "unsworn"
+	hero.side = "host"
 	hero.level = 15
 	hero.newcomer = false
 	kill_in_front(k, "concord_patrol")
-	check(int(hero.points.get("host", 0)) == 16, "an Unsworn earns 10 + level/3 for a Concord patrol (%d)" % int(hero.points.get("host", 0)))
+	check(int(hero.points.get("host", 0)) == 16, "one of the Host earns 10 + level/3 for a Concord patrol (%d)" % int(hero.points.get("host", 0)))
 	hero.level = 30
 	kill_in_front(k, "concord_patrol")
 	check(int(hero.points.get("host", 0)) == 16, "nothing for one more than five levels below")
+	# Striking your own takes safe mode off, and makes a renegade (FACTIONS 11).
 	hero.level = 26
 	kill_in_front(k, "ember_raider")
-	check(int(hero.points.get("host", 0)) == 16 + 4, "a quarter for one of its own side (%d)" % int(hero.points.get("host", 0)))
+	check(int(hero.points.get("host", 0)) == 16 and hero.side == "host", "with safe mode on, it will not strike its own")
+	hero.safe_mode = false
+	kill_in_front(k, "ember_raider")
+	check(hero.side == "unsworn" and hero.former_side == "host" and int(hero.points.get("host", 0)) == 16 and int(hero.points.get("renegade", 0)) > 0,
+		"safe mode off, striking its own makes it a renegade; the Host wallet stays behind (%s)" % str(hero.points))
 	var c = open_world()
 	var cit = c.player
 	cit.side = "concord"
@@ -2293,38 +2298,54 @@ func test_faction_law() -> void:
 
 
 ## docs/FACTIONS.md 6: renouncing the Concord and the pardon back.
+## Renegades and safe mode (FACTIONS 11): nobody buys their way out; you
+## turn renegade by striking your own with safe mode off, and come back by
+## the pardon of the faction you left.
 func test_change_sides() -> void:
 	var w = shipped_world()
 	var p = w.player
 	p.newcomer = false
 	p.side = "concord"
+	p.level = 30
 	p.points = {"concord": 1000}
 	w.travel("elderwood", w.zones["elderwood"]["map"].spawn)
 	check(face_npc(w, "free_speaker"), "Eldergrove has a Free Speaker")
-	p.level = 20
 	w.talk(p)
-	check(w.question().is_empty() and p.side == "concord", "below level 25 he will not hear it")
-	p.level = 25
-	p.gold = 100
-	w.talk(p)
-	check(w.question().get("speaker", "") == "Free Speaker", "at 25 he asks to confirm")
-	w.answer("yes")
-	check(p.side == "concord" and p.gold == 100, "but not without the gold")
-	p.gold = 5000
-	w.talk(p)
-	w.answer("yes")
-	check(p.side == "unsworn" and p.gold == 2000 and p.home_zone == "elderwood", "renounced: Unsworn, 3000 gold, Eldergrove is home")
-	check(int(p.points["concord"]) == 850 and p.side_changes == 1, "the Concord wallet kept 85%% (%d)" % int(p.points["concord"]))
-	# Killing Concord soldiers lengthens the pardon.
+	check(w.question().is_empty() and p.side == "concord", "the Free Speaker sells no way out")
+	# Out in the field, a Concord patrol in front.
 	var k = open_world()
 	var h = k.player
-	h.side = "unsworn"
-	h.level = 18
+	h.side = "concord"
+	h.level = 30
 	h.newcomer = false
+	h.points = {"concord": 1000}
+	h.army = "dawn_guard"
+	h.rank = 3
+	var patrol = k.spawn_npc("concord_patrol", h.pos + Vector2i(1, 0))
+	h.heading = Vector2i(1, 0)
+	h.attack_cd = 0
+	k.try_attack(h)
+	check(patrol.hp == patrol.max_hp and h.side == "concord" and h.safe_mode, "with safe mode on, nobody strikes their own")
+	k.toggle_safe_mode(h)
+	check(not h.safe_mode, "P turns safe mode off")
+	for i in range(40):
+		h.attack_cd = 0
+		h.sta = h.max_sta
+		k.try_attack(h)
+		if h.side == "unsworn":
+			break
+	check(h.side == "unsworn" and h.former_side == "concord" and h.army == "" and int(h.points["concord"]) == 1000,
+		"striking its own makes a renegade: out of the army, the Concord wallet left as it was")
+	check(k.hostile_to(patrol, h) and k.enemies(patrol, h), "and the Concord's soldiers now fight it")
+	# Killing soldiers of the faction left lengthens the pardon.
+	h.concord_kills = 0
+	h.level = 18
 	kill_in_front(k, "concord_patrol")
-	check(h.concord_kills == 1 and World.pardon_wait(h) == Data.PARDON_TICKS + Data.PARDON_PER_KILL, "each Concord soldier killed adds to the wait")
-	# The pardon in Thornhold.
-	p.points["host"] = 400
+	check(h.concord_kills == 1 and World.pardon_wait(h) == Data.PARDON_TICKS + Data.PARDON_PER_KILL, "each soldier of the faction left that it kills adds to the wait")
+	# The pardon in Thornhold, for a renegade of the Concord.
+	p.side = "unsworn"
+	p.former_side = "concord"
+	p.pardon_left = -1
 	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
 	check(face_npc(w, "pardoner"), "Thornhold has the Dawn Shrine")
 	w.talk(p)
@@ -2338,12 +2359,22 @@ func test_change_sides() -> void:
 	run(w, 3)
 	check(p.pardon_left == 0, "the wait runs with play time")
 	w.talk(p)
-	check(p.side == "concord" and p.home_zone == "thornhold", "then the pardon: back to the Concord, Thornhold home")
-	check(int(p.points["host"]) == 300 and int(p.points["concord"]) == 850 and p.side_changes == 2, "the Host wallet kept 75%% on the second change (%d)" % int(p.points["host"]))
+	check(p.side == "concord" and p.home_zone == "thornhold" and p.former_side == "" and int(p.points["concord"]) == 1000,
+		"then the pardon: back to the Concord, Thornhold home, its wallet waiting")
+	# A renegade of the Host asks in Cinderfall, not here.
+	p.side = "unsworn"
+	p.former_side = "host"
+	p.pardon_left = -1
+	w.talk(p)
+	check(w.question().is_empty() and p.side == "unsworn", "the Dawn Shrine does not pardon a renegade of the Host")
+	w.travel("cinderfall", w.zones["cinderfall"]["map"].spawn)
+	check(face_npc(w, "ember_confessor"), "Cinderfall has its Ember Confessor")
+	w.talk(p)
+	check(w.question().get("speaker", "") == "Keeper", "who offers the Host's pardon")
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = shipped_world()
 	w2.load_state(JSON.parse_string(text))
-	check(w2.player.side_changes == 2 and w2.player.side == "concord", "changes of side are saved")
+	check(w2.player.former_side == "host" and w2.player.side == "unsworn", "being a renegade is saved")
 
 
 ## The north (docs/WORLD.md Phase E): snow ground, Rimeholt, and the frost
@@ -2433,8 +2464,10 @@ func test_south() -> void:
 	p.side = "concord"
 	w.travel("cinderfall", cf.spawn)
 	check(w.enemy_town(p) and not w.serves(p), "Cinderfall refuses a follower of the Concord")
+	p.side = "host"
+	check(not w.enemy_town(p) and w.serves(p), "and serves its own")
 	p.side = "unsworn"
-	check(not w.enemy_town(p) and w.serves(p), "and serves an Unsworn")
+	check(w.enemy_town(p) and not w.serves(p), "but not a renegade")
 	# The Black Isles: a third landmass, by ship.
 	check(w.zones["black_isles"]["map"].landmass == "black_isles" and w.zones["black_isles"]["map"].town == "Gallowsport", "the Black Isles and Gallowsport")
 	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
@@ -2530,20 +2563,19 @@ func test_armies() -> void:
 	w.talk(p)
 	w.answer("yes")
 	check(p.army == "dawn_guard" and total_xp(p) == xp_rejoin, "rejoining gives no joining experience twice (%d)" % (total_xp(p) - xp_rejoin))
-	# The Ember Host: Unsworn, level 50, 3000 points; leaving costs gold.
+	# The Ember Host's army: the Host faction, level 45, 2000 points (FACTIONS 11).
 	var h = shipped_world("gladiator")
 	var q = h.player
 	q.newcomer = false
-	q.side = "unsworn"
-	q.level = 50
-	q.points = {"host": 3000}
+	q.side = "host"
+	q.level = 45
+	q.points = {"host": 2000}
 	h.travel("cinderfall", h.zones["cinderfall"]["map"].spawn)
 	check(face_npc(h, "warlord"), "Cinderfall has the Warlord")
 	h.talk(q)
 	check(h.answer("yes") and q.army == "ember_host" and int(q.inventory.get("ember_knuckles_1", 0)) == 1, "a gladiator joins the Host and gets its knuckles")
-	q.gold = 100
 	h.talk(q)
-	check(not h.answer("leave") and q.army == "ember_host", "leaving the Host costs gold")
+	check(h.answer("leave") and q.army == "" and q.side == "host", "leaving the army is free, and keeps you in the Host")
 	# A full bag holds a joining back.
 	var f = shipped_world("warrior")
 	var r = f.player
@@ -3011,18 +3043,13 @@ func test_isle() -> void:
 	p.heading = master.pos - spot
 	if absi(p.heading.x) + absi(p.heading.y) != 1:
 		p.heading = Vector2i(0, -1)
-	check(w.talk(p) and w.harbour_question()["text"] == "Whom do you follow?", "a newcomer is asked whom they follow")
+	# The faction was chosen at creation (FACTIONS 11): only where to sail.
+	check(w.talk(p) and w.harbour_question()["text"] == "Where do you sail?", "a newcomer is asked only where to sail")
 	check(w.answer_harbour("later") and w.harbour_question().is_empty() and p.zone == "valemoor", "'Not yet' leaves things as they were")
 	w.talk(p)
-	check(not w.answer_harbour("host"), "the Ember Host is not offered")
-	check(w.answer_harbour("unsworn") and w.harbour_question()["text"] == "Where do you sail?", "choosing a side asks where to sail")
 	var towns: Array = w.harbour_question()["options"].map(func(o): return o[0])
-	check(towns == ["elderwood", "mirefen", "later"], "the Unsworn may sail for Eldergrove or Duskwater (%s)" % str(towns))
-	w.answer_harbour("later")
-	w.talk(p)
-	w.answer_harbour("concord")
-	towns = w.harbour_question()["options"].map(func(o): return o[0])
 	check(towns == ["thornhold", "saltmere", "later"], "a follower of the Concord, for Thornhold or Saltmere (%s)" % str(towns))
+	check(not w.answer_harbour("cinderfall"), "not to the other faction's town")
 	check(w.answer_harbour("thornhold"), "choosing a town")
 	check(p.zone == "thornhold" and w.map.landmass == "mainland", "sails the character there (%s)" % p.zone)
 	check(p.side == "concord", "as a follower of the Concord")
@@ -3371,19 +3398,19 @@ func test_war() -> void:
 	check(Brain._brave_enough(b, brute, Brain._scan(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
 	# Points for kills between sides: once in a while per victim, none for the weak.
 	var p = open_world()
-	var killer = adventurer_at(p, Vector2i(5, 5), "warrior", 30, "unsworn")
+	var killer = adventurer_at(p, Vector2i(5, 5), "warrior", 30, "host")
 	var victim = adventurer_at(p, Vector2i(6, 5), "warrior", 30, "concord")
 	var before: int = int(killer.points.get("host", 0))
 	p._kill(victim, killer)
 	var got: int = int(killer.points.get("host", 0)) - before
-	check(got == World.war_points_for(killer, victim) and got > 0, "killing a Concord pays the Unsworn points (%d)" % got)
+	check(got == World.war_points_for(killer, victim) and got > 0, "killing a Concord pays one of the Host points (%d)" % got)
 	victim.alive = true
 	victim.hp = victim.max_hp
 	p._kill(victim, killer)
 	check(int(killer.points.get("host", 0)) - before == got, "the same victim pays nothing again so soon")
 	var small = adventurer_at(p, Vector2i(8, 5), "warrior", 10, "concord")
 	check(World.war_points_for(killer, small) == 0, "nor does one far below")
-	var kin = adventurer_at(p, Vector2i(9, 5), "warrior", 30, "unsworn")
+	var kin = adventurer_at(p, Vector2i(9, 5), "warrior", 30, "host")
 	check(World.war_points_for(killer, kin) == World.war_points_for(killer, victim) / 4, "one of its own side pays a quarter")
 	# Parties: friends log in together and keep together.
 	var s = session_world(300, 21.0)
@@ -3513,11 +3540,12 @@ func test_events() -> void:
 	buyer.reputation["concord"] = Data.REPUTATION_FULL
 	check(Combat.buy_price(buyer, "red_potion") < base_buy and Combat.sell_price(buyer, "iron_helm") > base_sell,
 		"a full reputation buys cheaper and sells dearer (%d->%d, %d->%d)" % [base_buy, Combat.buy_price(buyer, "red_potion"), base_sell, Combat.sell_price(buyer, "iron_helm")])
-	buyer.side = "unsworn"
+	buyer.side = "host"
 	buyer.reputation = {"host": 100}
 	var own = q.spawn_npc("ember_soldier", buyer.pos + Vector2i(1, 0))
 	q._damage(own, 1, buyer)
-	check(int(buyer.reputation["host"]) == 95, "striking a soldier of your own side costs 5 reputation")
+	check(int(buyer.reputation["host"]) == 95 and buyer.side == "unsworn", "striking a soldier of your own side costs 5 reputation (and makes a renegade)")
+	buyer.side = "host"
 	Events.change_reputation(q, buyer, 5000)
 	check(int(buyer.reputation["host"]) == 195, "an event gives at most 100 at once")
 	# Adventurers answer the call.
@@ -3624,11 +3652,11 @@ func test_events_h2() -> void:
 	check(crossed and arrived, "it crosses into Thornhold's area and reaches the town (%s, %s)" % [crossed, arrived])
 	# Ambushed: whoever of the Host side was there shares the spoils.
 	var d = bare_world(["saltmere", "thornhold"])
-	d.player.side = "unsworn"
+	d.player.side = "host"
 	Events.start(d, "caravan")
 	var wagon = Events.caravan(d)
 	d._use_zone("saltmere")
-	var raider = adventurer_at(d, d._free_near(wagon.pos + Vector2i(0, -3)), "warrior", 30, "unsworn")
+	var raider = adventurer_at(d, d._free_near(wagon.pos + Vector2i(0, -3)), "warrior", 30, "host")
 	Events.tick(d)
 	d._kill(wagon, raider)
 	var before: int = int(raider.points.get("host", 0))

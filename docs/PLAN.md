@@ -444,13 +444,18 @@ place of today's list of buttons:
   Intelligence...), the best races for it marked.
 - **A portrait** in the middle: the class's figure in the chosen race and
   gender, with the class's one-line description.
-- **City of origin, which is also your side** (owner): the list shows the
-  towns of each side, grouped: the Concord (Thornhold, Saltmere) and no
-  one, the Unsworn (Eldergrove, Duskwater, Rimeholt, Gallowsport). The Host's Cinderfall
-  is not offered: you join the Host later, as today. Picking a city sets
-  your side and your home, and a line says what it means ("The Concord:
-  the Dawn Guard, the knights' towns; enemies of the Unsworn and the
-  Host").
+- **City of origin, which is also your faction** (owner, 2026-11-30):
+  - **At least one city for each faction**, taken from that faction's own
+    towns: the Concord starts in **Thornhold** or **Saltmere**, the Ember
+    Host in **Cinderfall**.
+  - **The free towns** (Eldergrove, Duskwater, Rimeholt, Gallowsport) are
+    not starts. They stay places to find while exploring, and the better
+    ones are kept for later in the game.
+  - Picking a city sets your faction and your home, and a line says what
+    it means ("The Concord: the Dawn Guard, the knights' towns; enemies of
+    the Host").
+  - **You cannot start as a renegade (today's Unsworn).** You become one in
+    play (FACTIONS 11).
 - **Back** and **Create**; Create stays disabled until a name and a city
   are chosen. All keyboard-friendly (Tab through the fields, arrows in the
   lists, Enter to create), like the rest of the game.
@@ -476,14 +481,15 @@ plays today:
 - Leaving the training grounds works like leaving the Isle today: past
   level 15 you are moved on (the level cap of a beginner area). The harder
   areas of that region, and the rest of the world, open up from there.
-- The Isle of First Light stays only if it is useful for something else
-  (decide when building); otherwise its content (Valemoor, Wreck Beach,
-  Southfields, Greywood, the cellars and the hollow) becomes the
-  Concord's training grounds near Thornhold, and the other cities get
-  their own copies.
+- **The Isle of First Light stays** (owner, 2026-11-30) as a place
+  players can go to (by ship, as today), no longer the start. Its
+  beginner rules (no fights between characters, the level 15 cap for
+  newcomers) stay. **Each starting city (Thornhold, Saltmere, Cinderfall)
+  gets new training grounds generated for it**, in its own style, beside
+  it.
 - The harbour master's "Whom do you follow?" (FACTIONS 4) goes away: the
-  side is chosen at creation. Choosing the Unsworn at creation is free and
-  is not a change of side.
+  faction is chosen at creation (Concord or Host). Renegades come only
+  from play (FACTIONS 11).
 - Adventurers (PEOPLE 7.6) are born in the training grounds of their own
   city too, so each city has its newcomers.
 

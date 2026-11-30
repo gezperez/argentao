@@ -232,8 +232,10 @@ func _new_character(kind: String, class_id: String, race_id: String, char_name: 
 
 
 ## Creates the player. Every skill starts at 0 and is earned by use.
-func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = ""):
+func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = "", faction: String = "concord"):
 	var e = _new_character("player", class_id, race_id, char_name)
+	# Concord or Host, chosen at creation (FACTIONS 11).
+	e.side = faction if Data.SIDE_HOMES.has(faction) else "concord"
 	# Every new character starts on the Isle of First Light (docs/WORLD.md 2.1).
 	e.newcomer = true
 	e.home = at
@@ -661,6 +663,8 @@ func try_attack(e) -> bool:
 		_tell(e, "That one is %s's fight." % (entities[target.claimed_by].display_name if entities.has(target.claimed_by) else "someone else"))
 		return true
 	if target == null or not target.alive or not _can_harm(e, target):
+		if target != null and target.alive and e.kind == "player" and e.safe_mode and _own_kind(e, target):
+			_tell(e, "Safe mode is on: you will not strike your own. Press P to turn it off.")
 		return true
 	if peaceful(e, target):
 		if e.kind == "player":
@@ -1161,7 +1165,7 @@ func _harbour(e, npc) -> bool:
 		return true
 	# A newcomer leaving the Isle answers two questions first (FACTIONS 4).
 	if map.landmass == "isle" and e.newcomer:
-		harbour_ask = {"step": "side"}
+		harbour_ask = {"step": "town", "side": e.side}
 		_emit("question", {"text": "%s: %s" % [npc.display_name, harbour_question()["text"]]})
 		return true
 	if abroad.size() > 1:
@@ -1254,7 +1258,7 @@ func question() -> Dictionary:
 			var gear: Array = gear_due(player)
 			if not gear.is_empty():
 				options_a.append(["gear", "Collect your gear"])
-			var cost: String = "" if player.army == "dawn_guard" else " (%d gold)" % Data.RENOUNCE_GOLD
+			var cost := ""
 			options_a.append(["leave", "Leave %s%s" % [Data.ARMIES[player.army]["name"], cost]])
 			options_a.append(["later", "Nothing"])
 			return {"speaker": npc_name_for(player.army), "text": "%s, %d points. Next rank at %d." % [
@@ -1315,14 +1319,8 @@ static func _play_time(ticks: int) -> String:
 
 
 func _offer_renounce(e, npc) -> bool:
-	if e.side != "concord":
-		_emit("talk", {"text": "%s: You follow no crown already." % npc.display_name})
-		return true
-	if e.level < Data.RENOUNCE_LEVEL:
-		_emit("talk", {"text": "%s: Come back at level %d. Renouncing is not done lightly." % [npc.display_name, Data.RENOUNCE_LEVEL]})
-		return true
-	ask = {"kind": "renounce"}
-	_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
+	# Renegades are made by deeds now, not by paying (FACTIONS 11).
+	_emit("talk", {"text": "%s: Nobody buys their way out of a faction. Turn your blade on your own, and you will be one of us." % npc.display_name})
 	return true
 
 
@@ -1330,8 +1328,9 @@ func _offer_pardon(e, npc) -> bool:
 	if e.side == "concord":
 		_emit("talk", {"text": "%s: %s" % [npc.display_name, Data.NPCS[npc.template]["idle"]]})
 		return true
-	if e.side != "unsworn" or e.level < Data.RENOUNCE_LEVEL:
-		_emit("talk", {"text": "%s: The pardon is for the Unsworn of level %d and above." % [npc.display_name, Data.RENOUNCE_LEVEL]})
+	var keeps: String = str(Data.NPCS[npc.template].get("pardons", "concord"))
+	if e.side != "unsworn" or e.former_side != keeps:
+		_emit("talk", {"text": "%s: Only those who left %s may ask its pardon here." % [npc.display_name, Data.SIDE_NAMES[keeps]]})
 		return true
 	if e.pardon_left == 0:
 		pardon(e)
@@ -1484,16 +1483,11 @@ func promote(e) -> bool:
 	return true
 
 
-## Leaving: free from the Dawn Guard; the Ember Host asks the renounce price
-## and leaves you Unsworn. The gear is kept but cannot be worn.
+## Leaving an army is free (FACTIONS 11: each army sits inside its
+## faction); you stay in the faction. The gear is kept but cannot be worn.
 func leave_army(e) -> bool:
 	if e.army == "":
 		return false
-	if e.army == "ember_host":
-		if e.gold < Data.RENOUNCE_GOLD:
-			_emit("talk", {"text": "Warlord: Leaving the Host costs %d gold." % Data.RENOUNCE_GOLD})
-			return false
-		e.gold -= Data.RENOUNCE_GOLD
 	var was: String = Data.ARMIES[e.army]["name"]
 	_drop_army(e)
 	_emit("talk", {"text": "You leave %s." % was})
@@ -1557,17 +1551,35 @@ func pay_pardon(e) -> bool:
 	return pardon(e)
 
 
-## Unsworn back to the Concord, once the wait is over.
+## A renegade back to the faction it left, once the wait is over (FACTIONS
+## 11): its old wallet is still there; its army rank is not.
 func pardon(e) -> bool:
-	if e.side != "unsworn" or e.pardon_left != 0:
+	if e.side != "unsworn" or e.pardon_left != 0 or e.former_side == "":
 		return false
-	if e.army == "ember_host":
-		_drop_army(e)
-	_change_side(e, "concord")
+	e.side = e.former_side
+	e.former_side = ""
 	e.pardon_left = -1
-	e.home_zone = "thornhold"
-	_emit("talk", {"text": "Keeper: The Dawn takes you back. Thornhold is your home again."})
+	e.home_zone = Data.SIDE_HOMES[e.side][0]
+	_emit("talk", {"text": "Keeper: %s takes you back. %s is your home again." % [str(Data.SIDE_NAMES[e.side]).capitalize(), zones[e.home_zone]["map"].town if zones.has(e.home_zone) else "Your town"]})
 	return true
+
+
+## Striking your own faction turns you renegade (FACTIONS 11): out of the
+## faction and its army, its wallet left behind; its guards turn on you and
+## its towns will not serve you. The way back is a pardon.
+func _turn_renegade(e) -> void:
+	if not (e.side in ["concord", "host"]):
+		return
+	if e.army != "":
+		_drop_army(e)
+	e.former_side = e.side
+	e.side = "unsworn"
+	e.concord_kills = 0
+	e.pardon_left = -1
+	e.safe_mode = false
+	if e.kind == "player":
+		_emit("info", {"text": "You struck your own: you are a renegade now. %s will hunt you." % str(Data.SIDE_NAMES[e.former_side]).capitalize()})
+		_emit("renegade", {"text": "Renegade", "global": true})
 
 
 ## The nearest priest or healer: in this zone if there is one, otherwise
@@ -1878,9 +1890,15 @@ func _can_harm(a, b) -> bool:
 		# Host strike anyone. Towns keep their law (`peaceful`).
 		if a.ghost or b.ghost or map.landmass == "isle":
 			return false
-		if a.side == "concord":
-			return side_group(b.side) == "host"
-		return side_group(a.side) == "host"
+		# Safe mode off: you may strike anyone, your own included (and become
+		# a renegade for it, FACTIONS 11).
+		if a.kind == "player" and not a.safe_mode:
+			return true
+		var ga: String = side_group(a.side)
+		var gb: String = side_group(b.side)
+		if ga == "renegade":
+			return true
+		return gb != "" and gb != ga
 	if not ca and not cb:
 		# Soldiers of opposite sides fight each other; creatures do not.
 		return a.faction != "" and b.faction != "" and enemies(a, b)
@@ -1892,7 +1910,7 @@ func _can_harm(a, b) -> bool:
 	if npc.faction != "":
 		# Soldiers fight the other side only. An Unsworn may still strike a
 		# soldier of the Host, its own side, out in the open (FACTIONS 2).
-		return enemies(npc, pc) or (npc.faction == "host" and pc.side == "unsworn")
+		return enemies(npc, pc) or (ca and pc.kind == "player" and not pc.safe_mode)
 	return npc.hostile
 
 
@@ -1902,8 +1920,10 @@ func _can_harm(a, b) -> bool:
 static func side_group(side_id: String) -> String:
 	if side_id == "concord":
 		return "concord"
-	if side_id in ["unsworn", "host"]:
+	if side_id == "host":
 		return "host"
+	if side_id == "unsworn":
+		return "renegade"
 	return ""
 
 
@@ -1963,9 +1983,13 @@ func _damage(target, dmg: int, source) -> void:
 	if source != target:
 		# Threat on the one hit (PEOPLE 6.2), and the first character to strike
 		# a creature claims it (6.4).
-		# Striking a soldier of your own side costs reputation (FACTIONS 8).
+		# Striking a soldier of your own side costs reputation (FACTIONS 8)
+		# and, for one of a faction, makes a renegade (FACTIONS 11).
 		if is_character(source) and target.faction != "" and side_group(target.faction) == side_group(source.side):
 			Events.change_reputation(self, source, -5)
+			_turn_renegade(source)
+		elif is_character(source) and is_character(target) and source.side in ["concord", "host"] and target.side == source.side:
+			_turn_renegade(source)
 		if target.kind == "npc" or (target.kind == "adventurer" and is_character(source)):
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		if is_character(source) and target.kind == "npc" and target.faction == "":
@@ -2070,7 +2094,7 @@ func _kill(target, killer) -> void:
 			_faction_points(killer, target)
 			if side_group(target.faction) == side_group(killer.side):
 				Events.change_reputation(self, killer, -25)
-			if target.faction == "concord" and killer.side == "unsworn":
+			if killer.side == "unsworn" and killer.former_side != "" and side_group(target.faction) == side_group(killer.former_side):
 				killer.concord_kills += 1
 				if killer.pardon_left > 0:
 					killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
@@ -2157,7 +2181,7 @@ func _war_points(killer, victim) -> void:
 	if tick - last < WAR_REPEAT_TICKS:
 		return
 	var pts: int = war_points_for(killer, victim)
-	if victim.side == "concord" and killer.side == "unsworn":
+	if killer.side == "unsworn" and killer.former_side != "" and side_group(victim.side) == side_group(killer.former_side):
 		killer.concord_kills += 1
 		if killer.pardon_left > 0:
 			killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
@@ -3337,3 +3361,20 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 	entities[e.id] = e
 	occupancy[spot] = e.id
 	_use_zone(current)
+
+
+## Someone of the character's own faction: a character of its side or a
+## soldier of its side's group.
+func _own_kind(e, other) -> bool:
+	var g: String = side_group(e.side)
+	if g == "" or g == "renegade":
+		return false
+	if is_character(other):
+		return side_group(other.side) == g
+	return other.faction != "" and side_group(other.faction) == g
+
+
+## Turns safe mode on or off (key P).
+func toggle_safe_mode(e) -> void:
+	e.safe_mode = not e.safe_mode
+	_tell(e, "Safe mode on: you will not strike your own." if e.safe_mode else "Safe mode off: you can strike anyone, your own faction too. Doing so makes you a renegade.")

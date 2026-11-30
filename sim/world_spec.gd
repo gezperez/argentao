@@ -146,7 +146,7 @@ const AREAS := {
 	"cinderfall": {
 		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "levels": [34, 40], "biome": "volcanic",
 		"town": "Cinderfall", "side": "host",
-		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord"],
+		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord", "ember_confessor"],
 		"creatures": [["cinder_hound", 10], ["salamander", 8], ["fire_imp", 6], ["ember_soldier", 4]],
 		"dungeon": "",
 	},

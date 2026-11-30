@@ -1886,6 +1886,13 @@
 		},
 		{
 			"pos": [
+				57,
+				48
+			],
+			"template": "ember_confessor"
+		},
+		{
+			"pos": [
 				30,
 				5
 			],
@@ -2110,66 +2117,73 @@
 		},
 		{
 			"pos": [
-				49,
-				43
-			],
-			"template": "child"
-		},
-		{
-			"pos": [
-				46,
-				53
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				39,
-				47
-			],
-			"template": "porter"
-		},
-		{
-			"pos": [
-				44,
+				38,
 				48
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				53,
-				50
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				46,
-				45
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				55,
-				45
+				56,
+				44
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
 				52,
-				42
+				43
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				56,
+				47
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				57,
-				49
+				40,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				54,
+				42
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				40,
+				48
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				39,
+				44
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				55,
+				52
 			],
 			"template": "porter"
+		},
+		{
+			"pos": [
+				55,
+				53
+			],
+			"template": "citizen"
 		}
 	],
 	"title": "Cinderfall",

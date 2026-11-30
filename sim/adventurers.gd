@@ -55,8 +55,11 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 	# Squaring a fair roll leans toward the bottom of the band.
 	var level: int = lo + int(floor(pow(rng.randf(), 1.6) * float(hi - lo + 1)))
 	level = clampi(level, lo, hi)
-	var side: String = "concord"
-	if landmass != "isle" and rng.randf() < 0.4:
+	# Concord or Host by birth (FACTIONS 11); a few have turned renegade.
+	var side: String = "concord" if rng.randf() < 0.58 else "host"
+	var former := ""
+	if landmass != "isle" and rng.randf() < 0.06:
+		former = side
 		side = "unsworn"
 	# Army members among them (P5): some Concord veterans serve in the Dawn
 	# Guard, some Unsworn at the top in the Ember Host, at a rank of their own.
@@ -68,7 +71,7 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 			army = army_id
 			rank = clampi(1 + (level - int(a["level"])) * 2 + rng.randi_range(0, 3), 1, Data.MAX_RANK)
 	return {
-		"army": army, "rank": rank,
+		"army": army, "rank": rank, "former_side": former,
 		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,
 		"bold": rng.randf(), "greedy": rng.randf(), "loyal": rng.randf(),
 		"rich": rng.randi_range(1, RICH_ONE_IN) == 1,
@@ -84,6 +87,7 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	e.greedy = float(spec["greedy"])
 	e.loyal = float(spec["loyal"])
 	e.rich = bool(spec["rich"])
+	e.former_side = str(spec.get("former_side", ""))
 	e.army = str(spec.get("army", ""))
 	e.rank = int(spec.get("rank", 0))
 	if e.army != "":

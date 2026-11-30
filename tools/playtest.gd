@@ -137,6 +137,8 @@ func part_creation() -> void:
 	await shot("creation")
 	check("clicked race Dwarf", await click_button(main._creation, "Dwarf"))
 	check("clicked class Hunter", await click_button(main._creation, "Hunter"))
+	check("the faction choice offers the Concord and the Ember Host, no renegades", await click_button(main._creation, "The Ember Host") and main._draft["faction"] == "host")
+	check("clicked faction The Concord", await click_button(main._creation, "The Concord") and main._draft["faction"] == "concord")
 	check("there are no skill points to hand out", find_buttons(main._creation, "+").is_empty() and find_buttons(main._creation, "-").is_empty())
 	var says_zero := false
 	for label in find_nodes(main._creation, "Label"):
@@ -547,13 +549,12 @@ func part_danger() -> void:
 	# Thornhold is on the Mainland: a ship from Valemoor's harbour.
 	check("walked to Valemoor's harbour master", await travel_to("valemoor") and await walk_next_to(npc("harbour_master")))
 	await tap(KEY_E)
-	check("a newcomer is asked whom they follow", w.harbour_question().get("text", "") == "Whom do you follow?")
+	# The faction was chosen at creation: he asks only where to sail.
+	check("a newcomer of the Concord is asked where to sail", w.harbour_question().get("text", "") == "Where do you sail?")
 	await shot("harbour_side")
 	var before: Vector2i = p.pos
 	await hold(KEY_D, 10)
 	check("the character waits while the question is open", p.pos == before)
-	await tap(KEY_1)
-	check("1: the Concord; then where to sail", w.harbour_question().get("text", "") == "Where do you sail?")
 	await tap(KEY_1)
 	await wait_until(func(): return p.zone == "thornhold", 60)
 	check("1: Thornhold. He sails the character there, on the Mainland", p.zone == "thornhold" and w.map.landmass == "mainland" and p.side == "concord", p.zone)
@@ -1617,7 +1618,11 @@ func route(goal: Vector2i, onto: bool) -> Array:
 			break
 		for d in DIRS:
 			var n: Vector2i = at + d
-			if prev.has(n) or w.map.is_blocked(n) or w.occupancy.has(n):
+			if prev.has(n) or w.map.is_blocked(n):
+				continue
+			# Townsfolk and friendly adventurers step aside (swap), so they
+			# are no wall.
+			if w.occupancy.has(n) and not w.yields(w.entities.get(w.occupancy[n]), w.player):
 				continue
 			if w.map.exits.has(n) and n != goal:
 				continue

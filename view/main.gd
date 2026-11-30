@@ -225,7 +225,7 @@ func _ready() -> void:
 
 
 ## Loads every map from disk and starts a fresh world for the given character.
-func _start_world(class_id: String, race_id: String = "human", char_name: String = "") -> void:
+func _start_world(class_id: String, race_id: String = "human", char_name: String = "", faction: String = "concord") -> void:
 	if not Data.CLASSES.has(class_id):
 		class_id = "wanderer"
 	if not Data.RACES.has(race_id):
@@ -239,7 +239,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	world.sessions = not quiet_world
 	world.events_on = not quiet_world
 	_sync_clock()
-	world.spawn_player(first.spawn, class_id, race_id, char_name)
+	world.spawn_player(first.spawn, class_id, race_id, char_name, faction)
 	world.populate()
 	for zone_name in world_index["maps"]:
 		if zone_name != start:
@@ -267,7 +267,7 @@ func _show_creation() -> void:
 	world = null
 	_hud.text = ""
 	_set_interface_visible(false)
-	_draft = {"name": "", "race": "human", "class": "warrior"}
+	_draft = {"name": "", "race": "human", "class": "warrior", "faction": "concord"}
 	_creation = PanelContainer.new()
 	_creation.theme = _theme
 	_creation.position = Vector2(170, 40)
@@ -290,6 +290,10 @@ func _show_creation() -> void:
 	box.add_child(_choice_row(Data.RACES, "race"))
 	box.add_child(_heading("Class", 16))
 	box.add_child(_choice_row(Data.CLASSES, "class"))
+	# Your faction (FACTIONS 11): the Concord or the Ember Host. Renegades
+	# are made in play, never chosen.
+	box.add_child(_heading("Faction", 16))
+	box.add_child(_choice_row(Data.FACTIONS, "faction"))
 
 	box.add_child(_heading("Every skill starts at 0 and grows as you use it: fighting, being hit, casting, working.", 13))
 
@@ -395,7 +399,7 @@ func _update_draft() -> void:
 func _begin() -> void:
 	_creation.queue_free()
 	_creation = null
-	_start_world(_draft["class"], _draft["race"], _draft["name"])
+	_start_world(_draft["class"], _draft["race"], _draft["name"], _draft.get("faction", "concord"))
 	if not quiet_world:
 		world.start_sessions()
 
@@ -979,6 +983,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("There is nothing here to pick up.")
 			KEY_F5: autosave()
 			KEY_F3: _debug_ai = not _debug_ai
+			KEY_P: world.toggle_safe_mode(p)
 			KEY_M:
 				set_sound(not sound_on)
 				_say("Sound on." if sound_on else "Sound off.")
@@ -1319,7 +1324,10 @@ func _refresh_book() -> void:
 	if _book_mode == "sheet":
 		var sheet: Array[String] = []
 		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
-		var follows: String = "Follows the Concord" if p.side == "concord" else "Unsworn: follows no one"
+		var follows: String = "Follows %s" % Data.SIDE_NAMES.get(p.side, "no one")
+		if p.side == "unsworn" and p.former_side != "":
+			follows = "A renegade of %s" % Data.SIDE_NAMES[p.former_side]
+		follows += "   Safe mode %s (P)" % ("on" if p.safe_mode else "off")
 		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
 		var rep_side: String = World.side_group(p.side)
 		if rep_side != "":

@@ -709,6 +709,13 @@ const NPCS := {
 	},
 	# A town priest (IAO's Sacerdote): brings ghosts back to life, for free,
 	# and mends the living for gold like the healer.
+	# Cinderfall's keeper of the pardon, for renegades who left the Host.
+	"ember_confessor": {
+		"name": "Ember Confessor", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "pardon": true, "pardons": "host", "color": "b0402a",
+		"idle": "The fire forgives those who return to it.",
+	},
 	"priest": {
 		"name": "Priest", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -1303,7 +1310,7 @@ const SIDE_CHANGE_LOSS := [0.15, 0.25, 0.35, 0.45, 0.55, 0.60]
 ## points each further rank asks, the experience they pay, and the titles.
 const ARMIES := {
 	"dawn_guard": {"name": "the Dawn Guard", "side": "concord", "level": 45, "points": 2000, "recruiter": "marshal", "prefix": "dawn"},
-	"ember_host": {"name": "the Ember Host", "side": "unsworn", "level": 50, "points": 3000, "recruiter": "warlord", "prefix": "ember"},
+	"ember_host": {"name": "the Ember Host", "side": "host", "level": 45, "points": 2000, "recruiter": "warlord", "prefix": "ember"},
 }
 const RANK_STEP := 350
 const MAX_RANK := 15
@@ -1324,8 +1331,14 @@ const RANKS := {
 ## Where each side may sail from the Isle (docs/FACTIONS.md 4), by area id
 ## (Eldergrove is in Elderwood, Duskwater in Mirefen). Towns not
 ## built yet are skipped; if a side has none, every Mainland harbour is offered.
-const SIDE_HOMES := {"concord": ["thornhold", "saltmere"], "unsworn": ["elderwood", "mirefen"]}
-const SIDE_NAMES := {"concord": "the Concord", "unsworn": "no one (Unsworn)"}
+## The two factions you can start in (FACTIONS 11), and their towns of
+## origin; the Unsworn are renegades, made in play, never chosen.
+const SIDE_HOMES := {"concord": ["thornhold", "saltmere"], "host": ["cinderfall"]}
+const SIDE_NAMES := {"concord": "the Concord", "host": "the Ember Host", "unsworn": "no one: a renegade"}
+const FACTIONS := {
+	"concord": {"name": "The Concord", "about": "The knights' realm: the Dawn Guard, Thornhold and Saltmere. Enemies of the Host and of renegades."},
+	"host": {"name": "The Ember Host", "about": "The warband of the ash lands: Cinderfall. Enemies of the Concord and of renegades."},
+}
 ## Magic resistance: half a point of damage removed per point of Resistance
 ## (the main driver: 50% at 100), plus a fifth of a point per level above the
 ## first (a slight push), never more than RESIST_CAP. Gear wards apply after.

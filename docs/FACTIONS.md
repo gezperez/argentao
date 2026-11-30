@@ -371,3 +371,73 @@ Unsworn take part on the Host's side, as in IAO.
    cultists ignore Host members), or only faction soldiers?
 5. Names (Concord, Unsworn, Ember Host, Dawn Guard, towns, ranks) are
    placeholders of ours. Keep, or rename?
+
+
+---
+
+## 11. Renegades and safe mode (owner, 2026-11-30)
+
+*Built 2026-11-30 (Phase W, step 1):*
+- **Two factions to start in:** you choose the Concord or the Ember Host
+  at creation (`Data.FACTIONS`), and the Isle's harbour master asks only
+  where to sail (Thornhold or Saltmere, or Cinderfall).
+- **Renegades:**
+  - They keep the id `unsworn` and form their own group (`renegade`),
+    enemies of both factions. No town of a faction serves them.
+  - The Free Speaker no longer sells a way out.
+- **Safe mode (P):**
+  - On by default, it refuses strikes on your own faction, with a message.
+  - With it off, the first strike on your own (character or soldier) makes
+    you a renegade. You leave the army, the wallet stays, and the guards
+    turn on you.
+- **Pardons:** the Dawn Shrine (Thornhold) pardons renegades of the
+  Concord; the Ember Confessor (Cinderfall) pardons those of the Host. The
+  wait counts up for each soldier of the faction left that you kill, and
+  you return to the old wallet.
+- **The Ember Host's army:** now inside the Host faction (level 45, 2,000
+  points). Leaving any army is free.
+- **Adventurers:** 58% Concord, 42% Host, and 6% of those off the Isle are
+  renegades.
+
+Plan. This changes who the sides are:
+- **Two factions to start in:** the **Concord** (Thornhold or Saltmere)
+  and the **Ember Host** (Cinderfall). Both are chosen at creation
+  (PLAN 7.3a). The Host stops being something only a level-50 Unsworn can
+  join.
+- **Renegades** (today's **Unsworn**; the name can change, "Renegades" or
+  similar): not a starting choice. You become one in play.
+- **Safe mode** (IAO's *seguro*): a toggle, **on by default**, with its own
+  key and an icon in the side panel. While it is on you cannot strike
+  anyone of your own faction (characters or soldiers), nor start a fight
+  with a character who is not your enemy. A strike that would do it is
+  refused with a message ("Safe mode is on: S to turn it off").
+- **Becoming a renegade:** with safe mode off, striking someone of your own
+  faction makes you a renegade at once:
+  - You leave your faction and your army, and the points of its wallet
+    stay behind, as in a change of side (6).
+  - Your old faction's guards and soldiers attack you, and its towns
+    will not serve you (`enemy_town`).
+  - A line in the console and a banner say so.
+- **Renegades** fight anyone out of towns, as the Unsworn do now (PEOPLE
+  6.6). The free towns serve them. They earn points from kills like
+  today's Unsworn, and can be hunted by both factions.
+- **The way back:** a pardon, like today's Dawn Shrine for the Concord (a
+  wait in play time, longer for each kill of your old faction since, or
+  paid in gold), and a Host equivalent in Cinderfall. You return to the
+  faction you left, without your old army rank.
+- **Adventurers:** made Concord or Host by their city (PEOPLE 7.6), and a
+  few turn renegade in play: greedy ones that lose their temper, by the
+  same rule.
+- **What changes in today's rules:**
+  - The side choice at the harbour goes away.
+  - The Ember Host's requirement (Unsworn, level 50) becomes an army
+    inside the Host faction (like the Dawn Guard for the Concord).
+  - The Unsworn's "anyone may attack" moves to renegades.
+  - The pardon applies to renegades.
+- **Tests:**
+  - Safe mode on refuses striking your own faction.
+  - Off, the first strike makes you a renegade: guards turn on you and
+    towns refuse you.
+  - Renegades fight anyone out of town.
+  - The pardon brings you back without your rank.
+  - Creation offers only Concord and Host cities.
