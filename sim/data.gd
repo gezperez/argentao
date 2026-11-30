@@ -1197,6 +1197,10 @@ const SOLDIER_POINTS_MAX := 20
 const POINTS_MIN_LEVEL := 13
 const POINTS_LEVEL_GAP := 5
 const POINTS_OWN_SIDE := 0.25
+## Owner's rule (2026-11-30), for you and adventurers alike: dying where
+## things are lost drops all carried gold below this amount; a purse of
+## this much or more is kept whole.
+const GOLD_KEPT_FROM := 10000
 ## Changing sides (docs/FACTIONS.md 6). Renouncing the Concord: from
 ## RENOUNCE_LEVEL, for RENOUNCE_GOLD, at Eldergrove. The pardon back: a wait of
 ## PARDON_TICKS of play, PARDON_PER_KILL more for each Concord soldier killed

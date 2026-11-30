@@ -1778,10 +1778,17 @@ func _kill(target, killer) -> void:
 			drop_on_ground(target.pos, worn, 1, 0)
 			dropped += 1
 			target.equipment.erase(slot)
+		var gold_line := "your gold is safe"
+		if target.gold > 0 and target.gold < Data.GOLD_KEPT_FROM:
+			gold_line = "with your %d gold" % target.gold
+			drop_on_ground(target.pos, "", 0, target.gold)
+			target.gold = 0
+		elif target.gold >= Data.GOLD_KEPT_FROM:
+			gold_line = "your purse of %d gold is kept" % target.gold
 		if ground.has(target.pos):
 			ground[target.pos]["bag"] = true
 			ground[target.pos]["expires"] = -1
-		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell; your gold is safe." % dropped})
+		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell, %s." % [dropped, gold_line]})
 		return
 	target.respawn_in = int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS))
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
@@ -2197,7 +2204,7 @@ func save_state() -> Dictionary:
 		var piles: Dictionary = zones[zone_name]["ground"]
 		for at in piles:
 			if piles[at].get("bag", false):
-				bags.append({"zone": zone_name, "pos": [at.x, at.y], "items": piles[at]["items"].duplicate()})
+				bags.append({"zone": zone_name, "pos": [at.x, at.y], "items": piles[at]["items"].duplicate(), "gold": int(piles[at]["gold"])})
 	return {"version": 1, "player": player.to_dict(), "explored": seen, "visited": visited.keys(), "bags": bags}
 
 
@@ -2242,6 +2249,6 @@ func load_state(state: Dictionary) -> bool:
 		for item_id in bag.get("items", {}):
 			if Data.ITEMS.has(str(item_id)):
 				items[str(item_id)] = int(bag["items"][item_id])
-		zones[str(bag["zone"])]["ground"][at] = {"items": items, "gold": 0, "expires": -1, "bag": true}
+		zones[str(bag["zone"])]["ground"][at] = {"items": items, "gold": int(bag.get("gold", 0)), "expires": -1, "bag": true}
 	reveal()
 	return true

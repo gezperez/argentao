@@ -222,10 +222,11 @@ func test_player_death_and_respawn() -> void:
 		w.step()
 		ticks += 1
 	check(not p.alive, "player dies")
-	check(p.gold == 100, "gold is never lost (IAO)")
+	check(p.gold == 0, "a purse under 10,000 gold is lost")
 	check(p.inventory.is_empty() and p.equipment.is_empty(), "everything carried and worn is dropped out in the open")
 	var bag: Dictionary = w.ground.get(Vector2i(5, 5), {})
-	check(bag.get("bag", false) and int(bag["expires"]) == -1 and bag["items"].size() > 0, "into a bag that stays where the player fell")
+	check(bag.get("bag", false) and int(bag["expires"]) == -1 and bag["items"].size() > 0 and int(bag["gold"]) == 100,
+		"into a bag, with the gold, that stays where the player fell")
 	run(w, World.PLAYER_RESPAWN_TICKS + 2)
 	check(p.alive and p.hp == p.max_hp, "player respawns at full health")
 	check(World.distance(p.pos, w.map.spawn) <= 5, "player respawns at the spawn point")
@@ -397,8 +398,8 @@ func test_bank() -> void:
 	check(p.inventory["red_potion"] == 1 and p.bank["red_potion"] == 2, "counts move between bag and vault")
 	check(w.withdraw(p, "red_potion") and p.bank["red_potion"] == 1, "items are withdrawn")
 	check(not w.deposit(p, "iron_sword"), "cannot deposit what you do not have")
-	# Death takes a tenth of carried gold and never touches the vault.
-	p.gold = 200
+	# A purse of 10,000 or more is kept whole; the vault is never touched.
+	p.gold = 12000
 	p.hp = 1
 	p.skills["evasion"] = 0
 	p.heading = Vector2i(0, 1)
@@ -408,7 +409,7 @@ func test_bank() -> void:
 		if not p.alive:
 			break
 		w.step()
-	check(not p.alive and p.gold == 200 and p.bank_gold == 50, "the vault and carried gold are safe from death")
+	check(not p.alive and p.gold == 12000 and p.bank_gold == 50, "a purse of 10,000 or more and the vault are safe from death")
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = open_world()
 	w2.load_state(JSON.parse_string(text))
@@ -2608,7 +2609,8 @@ func test_isle() -> void:
 	run(w, World.PLAYER_RESPAWN_TICKS + 2)
 	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn)
 	w._kill(p, p)
-	check(p.gold == 100 and p.inventory.is_empty() and w.ground.has(p.pos) and w.ground[p.pos]["bag"], "out in the open everything but gold lies in a bag")
+	check(p.gold == 0 and p.inventory.is_empty() and w.ground.has(p.pos) and w.ground[p.pos]["bag"] and int(w.ground[p.pos]["gold"]) == 100,
+		"out in the open everything, small purse included, lies in a bag")
 	var text_bag: String = JSON.stringify(w.save_state())
 	var wb = shipped_world()
 	wb.load_state(JSON.parse_string(text_bag))

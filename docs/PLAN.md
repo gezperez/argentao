@@ -390,7 +390,8 @@ Build in this order unless the owner says otherwise. Each item lists what to
 build, where, and how to prove it works.
 
 **Next: the world and its maps, `docs/WORLD.md`, with the sides and
-their towns in `docs/FACTIONS.md` and the creatures in `docs/CREATURES.md`.** The owner asked for the
+their towns in `docs/FACTIONS.md`, the creatures in `docs/CREATURES.md`, and
+the people (townsfolk, adventurers, the AI) in `docs/PEOPLE.md`.** The owner asked for the
 foundations to be designed first: several towns each with their own region
 and creatures, themed dungeons with floors, and a minimap, world map and
 dungeon-floor map so the player always knows where they are and where to

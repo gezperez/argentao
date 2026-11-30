@@ -88,8 +88,10 @@ pardon wait counts play time, not real time.
 | A free town or your side's town | nothing |
 | Open land, a dungeon, an enemy town | everything you carry that is not permanent; it lies in a bag where you fell until you pick it up (single player, so nobody else takes it) |
 
-- **Gold is never lost** (IAO). This replaces today's rule of dropping part
-  of your gold (`World._kill`).
+- **Gold** (owner's rule, 2026-11-30, replacing IAO's "gold is never
+  lost"): a purse under 10,000 gold falls into the bag whole; 10,000 or
+  more is kept whole (`Data.GOLD_KEPT_FROM`). The same for adventurers
+  (`docs/PEOPLE.md` 6.7).
 - Faction armour and weapons never drop. Later, a one-use charm can save
   the bag (an IAO-style "sacrifice" item, our own name).
 
