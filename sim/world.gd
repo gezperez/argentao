@@ -39,6 +39,9 @@ var entities := {}
 var occupancy := {}
 ## Loot piles: Vector2i -> {"items": {id: count}, "gold": int, "expires": tick}.
 var ground := {}
+## Which tiles of each map the character has seen: map name -> PackedByteArray
+## of width * height flags. Drives the minimap and the map screen.
+var explored := {}
 var player = null
 ## Drained by the view each frame. Each event is a Dictionary with a "type".
 var events: Array = []
@@ -94,6 +97,7 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 	player.pos = dest
 	player.prev_pos = dest
 	occupancy[dest] = player.id
+	reveal()
 	_emit("travel", {"text": "You enter %s." % map.title})
 	return true
 
@@ -147,9 +151,19 @@ func spawn_player(
 	e.equipment = c["equipment"].duplicate()
 	e.gold = 30
 	e.move_delay = c["move_delay"]
+	e.attack_delay = c.get("attack_delay", ATTACK_DELAY)
 	e.home = at
+	# The first quick slots hold the potions the class starts with.
+	for i in range(Data.HOTBAR_SLOTS):
+		e.hotbar.append({})
+	var next_slot := 0
+	for item_id in ["red_potion", "blue_potion"]:
+		if e.inventory.has(item_id):
+			e.hotbar[next_slot] = {"kind": "item", "id": item_id}
+		next_slot += 1
 	_place(e, at)
 	player = e
+	reveal()
 	return e
 
 
@@ -175,6 +189,9 @@ func spawn_npc(template: String, at: Vector2i):
 	e.vendor = t.get("vendor", false)
 	e.banker = t.get("banker", false)
 	e.crafter = t.get("crafter", false)
+	e.level = t.get("level", 1)
+	e.family = t.get("family", "")
+	e.boss = t.get("boss", false)
 	e.home = at
 	_place(e, at)
 	return e
@@ -193,6 +210,76 @@ func _place(e, at: Vector2i) -> void:
 	e.prev_pos = at
 	entities[e.id] = e
 	occupancy[at] = e.id
+
+
+# --- exploration -----------------------------------------------------------
+
+func _seen() -> PackedByteArray:
+	if not explored.has(map.name) or explored[map.name].size() != map.width * map.height:
+		var blank := PackedByteArray()
+		blank.resize(map.width * map.height)
+		explored[map.name] = blank
+	return explored[map.name]
+
+
+## Marks everything within sight of the player as seen. Returns how many
+## tiles were new.
+func reveal() -> int:
+	if player == null:
+		return 0
+	var seen: PackedByteArray = _seen()
+	var fresh := 0
+	for y in range(maxi(0, player.pos.y - Data.SIGHT), mini(map.height, player.pos.y + Data.SIGHT + 1)):
+		for x in range(maxi(0, player.pos.x - Data.SIGHT), mini(map.width, player.pos.x + Data.SIGHT + 1)):
+			var i: int = y * map.width + x
+			if seen[i] == 0:
+				seen[i] = 1
+				fresh += 1
+	explored[map.name] = seen
+	return fresh
+
+
+func is_explored(p: Vector2i) -> bool:
+	return map.in_bounds(p) and _seen()[p.y * map.width + p.x] == 1
+
+
+## How much of the current map has been seen, from 0 to 1.
+func explored_share() -> float:
+	return float(_seen().count(1)) / float(maxi(1, map.width * map.height))
+
+
+# --- quick slots -----------------------------------------------------------
+
+## Puts an item or spell on a quick slot. An item or spell already on another
+## slot moves; an unknown one is refused.
+func set_hot(e, index: int, kind: String, id: String) -> bool:
+	if index < 0 or index >= e.hotbar.size():
+		return false
+	if kind == "item" and not Data.ITEMS.has(id):
+		return false
+	if kind == "spell" and not (Data.SPELLS.has(id) and Data.CLASSES[e.class_id]["spells"].has(id)):
+		return false
+	if kind != "item" and kind != "spell":
+		return false
+	for i in range(e.hotbar.size()):
+		if e.hotbar[i].get("kind", "") == kind and e.hotbar[i].get("id", "") == id:
+			e.hotbar[i] = {}
+	e.hotbar[index] = {"kind": kind, "id": id}
+	return true
+
+
+func clear_hot(e, index: int) -> bool:
+	if index < 0 or index >= e.hotbar.size() or e.hotbar[index].is_empty():
+		return false
+	e.hotbar[index] = {}
+	return true
+
+
+func first_free_hot(e) -> int:
+	for i in range(e.hotbar.size()):
+		if e.hotbar[i].is_empty():
+			return i
+	return -1
 
 
 # --- queries ---------------------------------------------------------------
@@ -237,9 +324,11 @@ func try_move(e, dir: Vector2i) -> bool:
 	occupancy[target] = e.id
 	e.move_cd = e.move_delay
 	e.moved_tick = tick
-	if e.kind == "player" and map.exits.has(target):
-		var exit: Dictionary = map.exits[target]
-		travel(exit["to"], exit["at"])
+	if e.kind == "player":
+		reveal()
+		if map.exits.has(target):
+			var exit: Dictionary = map.exits[target]
+			travel(exit["to"], exit["at"])
 	return true
 
 
@@ -251,7 +340,7 @@ func try_attack(e) -> bool:
 		e.attack_cd = ATTACK_DELAY / 2
 		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
 		return false
-	e.attack_cd = ATTACK_DELAY
+	e.attack_cd = e.attack_delay
 	if e.kind == "player":
 		if e.sta < ATTACK_STAMINA:
 			_emit("info", {"text": "You are too tired to fight."})
@@ -276,6 +365,10 @@ func try_attack(e) -> bool:
 				return true
 		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
+	var deep: float = Combat.stab_chance(e)
+	if deep > 0.0 and rng.randf() < deep:
+		dmg = int(dmg * Data.STAB_MULTIPLIER)
+		_emit("stab", {"pos": target.pos})
 	_damage(target, dmg, e)
 	return true
 
@@ -521,6 +614,41 @@ func craft(e, item_id: String) -> bool:
 	return true
 
 
+# --- bestiary --------------------------------------------------------------
+
+## Notes a kill in the player's bestiary, pays out ranks and feats reached,
+## and returns any bonus experience earned.
+func _record_kill(killer, creature) -> int:
+	var id: String = creature.template
+	if not killer.bestiary.has(id):
+		killer.bestiary[id] = {"kills": 0, "rank": 0, "fast": false, "clean": false, "spree": false, "recent": []}
+	var entry: Dictionary = killer.bestiary[id]
+	entry["kills"] = int(entry["kills"]) + 1
+	var bonus := 0
+	while int(entry["rank"]) < Data.BESTIARY_TIERS.size() and int(entry["kills"]) >= int(Data.BESTIARY_TIERS[int(entry["rank"])][0]):
+		var tier: Array = Data.BESTIARY_TIERS[int(entry["rank"])]
+		var gold: int = int(tier[2]) * maxi(1, int(creature.level))
+		entry["rank"] = int(entry["rank"]) + 1
+		killer.gold += gold
+		_emit("info", {"text": "Bestiary: %s rank for the %s (+%d gold)." % [tier[1], creature.display_name, gold]})
+	var feats: Array[String] = []
+	if creature.first_blow_tick >= 0 and tick - creature.first_blow_tick <= Data.FEAT_FAST_TICKS:
+		feats.append("fast")
+	if not creature.hurt_player:
+		feats.append("clean")
+	entry["recent"].append(tick)
+	while entry["recent"].size() > Data.FEAT_SPREE_KILLS:
+		entry["recent"].pop_front()
+	if entry["recent"].size() == Data.FEAT_SPREE_KILLS and tick - int(entry["recent"][0]) <= Data.FEAT_SPREE_TICKS and not creature.boss:
+		feats.append("spree")
+	for feat in feats:
+		if not entry[feat]:
+			entry[feat] = true
+			bonus += int(creature.xp_reward)
+			_emit("info", {"text": "Feat: %s, %s (+%d xp)." % [creature.display_name, Data.FEATS[feat], int(creature.xp_reward)]})
+	return bonus
+
+
 # --- quests ----------------------------------------------------------------
 
 ## True when the character the entity faces still has a quest to give or collect.
@@ -708,6 +836,9 @@ func equip(e, item_id: String) -> bool:
 	if not Combat.can_use(e, item_id):
 		_emit("info", {"text": "A %s cannot use a %s." % [Data.CLASSES[e.class_id]["name"], item["name"].to_lower()]})
 		return false
+	if e.kind == "player" and e.level < int(item.get("level", 1)):
+		_emit("info", {"text": "You need level %d to use a %s." % [int(item["level"]), item["name"].to_lower()]})
+		return false
 	var slot: String = item["slot"]
 	var old: String = e.equipment.get(slot, "")
 	_take(e, item_id)
@@ -740,6 +871,10 @@ func _can_harm(a, b) -> bool:
 
 
 func _damage(target, dmg: int, source) -> void:
+	if source.kind == "player" and target.kind == "npc" and target.first_blow_tick < 0:
+		target.first_blow_tick = tick
+	if target.kind == "player" and source.kind == "npc":
+		source.hurt_player = true
 	target.hp -= dmg
 	_emit("hit", {
 		"pos": target.pos, "amount": dmg,
@@ -763,7 +898,8 @@ func _kill(target, killer) -> void:
 		return
 	target.respawn_in = NPC_RESPAWN_TICKS
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
-	var text: String = "You killed the %s (+%d xp)." % [target.display_name, target.xp_reward]
+	var earned: int = Combat.kill_xp(killer, target) if killer.kind == "player" else int(target.xp_reward)
+	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned]
 	var dropped: bool = gold > 0
 	drop_on_ground(target.pos, "", 0, gold)
 	for drop in Data.NPCS[target.template].get("drops", []):
@@ -775,7 +911,8 @@ func _kill(target, killer) -> void:
 	_emit("death", {"pos": target.pos, "text": text})
 	if killer.kind == "player":
 		_count_kill(killer, target.template)
-	var levels: int = Combat.grant_xp(killer, target.xp_reward)
+		earned += _record_kill(killer, target)
+	var levels: int = Combat.grant_xp(killer, earned)
 	if levels > 0:
 		_emit("level", {"pos": killer.pos, "text": "You reached level %d!" % killer.level})
 
@@ -826,6 +963,8 @@ func _tick_respawn(e) -> void:
 		e.respawn_in = TICKS_PER_SECOND
 		return
 	e.alive = true
+	e.first_blow_tick = -1
+	e.hurt_player = false
 	e.hp = e.max_hp
 	e.mana = e.max_mana
 	e.sta = e.max_sta
@@ -921,7 +1060,10 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 # --- persistence -----------------------------------------------------------
 
 func save_state() -> Dictionary:
-	return {"version": 1, "player": player.to_dict()}
+	var seen := {}
+	for zone_name in explored:
+		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
+	return {"version": 1, "player": player.to_dict(), "explored": seen}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -941,4 +1083,15 @@ func load_state(state: Dictionary) -> bool:
 		player.hp = player.max_hp
 		player.alive = true
 	occupancy[player.pos] = player.id
+	while player.hotbar.size() < Data.HOTBAR_SLOTS:
+		player.hotbar.append({})
+	var seen = state.get("explored", {})
+	if typeof(seen) == TYPE_DICTIONARY:
+		for zone_name in seen:
+			if zones.has(zone_name):
+				var flags: PackedByteArray = Marshalls.base64_to_raw(str(seen[zone_name]))
+				var m = zones[zone_name]["map"]
+				if flags.size() == m.width * m.height:
+					explored[str(zone_name)] = flags
+	reveal()
 	return true

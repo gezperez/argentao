@@ -150,8 +150,8 @@ def speckle(c, base, rng, amount=0.09, density=0.5):
 def grass(seed):
     rng = random.Random(seed)
     c = Canvas(64, 64)
-    base = (78, 138, 64)
-    speckle(c, base, rng, 0.08, 0.35)
+    base = (50, 88, 48)
+    speckle(c, base, rng, 0.09, 0.4)
     for _ in range(46):
         x, y, n = rng.randrange(64), rng.randrange(64), rng.randrange(3, 6)
         col = tone(base, rng.choice((0.2, 0.28, -0.2)))
@@ -170,8 +170,8 @@ def grass(seed):
 def dirt(seed):
     rng = random.Random(100 + seed)
     c = Canvas(64, 64)
-    base = (140, 110, 74)
-    speckle(c, base, rng, 0.09, 0.5)
+    base = (98, 78, 56)
+    speckle(c, base, rng, 0.1, 0.5)
     for _ in range(7):
         x, y, r = rng.randrange(4, 60), rng.randrange(4, 60), rng.choice((2, 2, 3))
         c.ell(x, y + 1, r, r - 0.5, tone(base, -0.3))
@@ -182,8 +182,8 @@ def dirt(seed):
 def water(frame):
     rng = random.Random(7)
     c = Canvas(64, 64)
-    base = (46, 108, 172)
-    speckle(c, base, rng, 0.06, 0.3)
+    base = (28, 66, 112)
+    speckle(c, base, rng, 0.07, 0.3)
     for row, y0 in enumerate((9, 25, 41, 57)):
         phase = row * 1.7 + frame * math.pi
         for x in range(64):
@@ -197,8 +197,8 @@ def water(frame):
 def floor(seed):
     rng = random.Random(200 + seed)
     c = Canvas(64, 64)
-    base = (178, 160, 124)
-    speckle(c, base, rng, 0.06, 0.4)
+    base = (120, 110, 96)
+    speckle(c, base, rng, 0.07, 0.45)
     for i in (0, 32):
         for t in range(64):
             c.put(t, i, tone(base, -0.36))
@@ -217,7 +217,7 @@ def floor(seed):
 def wall():
     rng = random.Random(300)
     c = Canvas(64, 64)
-    cap, face = (158, 160, 172), (112, 114, 128)
+    cap, face = (112, 112, 124), (72, 72, 86)
     for y in range(64):
         for x in range(64):
             c.put(x, y, tone(cap if y < 22 else face, rng.choice((-0.07, 0, 0, 0.07))))
@@ -242,7 +242,7 @@ def wall():
 
 def stairs():
     c = Canvas(64, 64)
-    stone = (118, 112, 104)
+    stone = (84, 80, 76)
     c.rect(0, 0, 64, 64, stone)
     speckle(c, stone, random.Random(400), 0.06, 0.4)
     for i in range(6):
@@ -273,7 +273,7 @@ def tree_base():
     c = grass(4)
     c.ell(32, 54, 20, 7, (0, 0, 0, 70))
     trunk = Canvas(64, 64)
-    bark = (104, 70, 42)
+    bark = (78, 54, 36)
     trunk.rect(27, 14, 10, 40, bark, 0.5)
     trunk.poly([(24, 56), (27, 46), (37, 46), (41, 56)], tone(bark, -0.1))
     for y in (22, 31, 40):
@@ -284,7 +284,7 @@ def tree_base():
 
 def canopy():
     c = Canvas(96, 96)
-    leaf = (52, 112, 54)
+    leaf = (34, 76, 40)
     for cx, cy, r, k in ((48, 56, 30, -0.12), (28, 50, 20, -0.06), (68, 50, 20, -0.1), (40, 34, 22, 0.02), (60, 34, 20, 0.0), (50, 24, 16, 0.1)):
         c.ell(cx, cy, r, r * 0.85, tone(leaf, k), 0.7)
     rng = random.Random(500)
@@ -552,6 +552,9 @@ LOOKS = {
                 "shield": (120, 60, 60), "cape": (150, 44, 48)},
     "hunter": {"skin": (220, 180, 140), "hair": (120, 70, 36), "tunic": (104, 138, 62), "legs": (86, 70, 50),
                "hat": "cap", "hat_color": (72, 100, 44), "weapon": "bow", "cape": (72, 100, 44)},
+    "gladiator": {"skin": (206, 158, 116), "hair": (40, 30, 26), "tunic": (140, 62, 44), "legs": (206, 158, 116),
+                  "boots": (112, 76, 40), "belt": (196, 152, 62), "pauldrons": (196, 152, 62), "hat": "helm",
+                  "hat_color": (196, 152, 62), "weapon": "dagger"},
     # town folk
     "merchant": {"skin": SKIN, "hair": (130, 80, 40), "tunic": (214, 172, 56), "robe": True, "hat": "cap",
                  "hat_color": (150, 40, 44), "beard": (130, 80, 40)},
@@ -627,7 +630,7 @@ def squash(c, k):
     return out
 
 
-PLAYER_CLASSES = ("wanderer", "warrior", "mage", "rogue", "cleric", "paladin", "hunter")
+PLAYER_CLASSES = ("wanderer", "warrior", "mage", "rogue", "cleric", "paladin", "hunter", "gladiator")
 RACE_LOOKS = {
     "human": {},
     "elf": {"skin": (244, 224, 200), "ears": True},
@@ -876,7 +879,56 @@ def icon_silk():
     return c.outline()
 
 
+def icon_mace():
+    c = Canvas(64, 64)
+    c.line(16, 54, 38, 26, WOOD, 5)
+    c.ell(44, 20, 11, 11, STEEL, 0.7)
+    for x, y in ((44, 6), (58, 20), (44, 34), (30, 20), (54, 10), (54, 30), (34, 10)):
+        c.ell(x, y, 2.5, 2.5, tone(STEEL, 0.25))
+    c.ell(44, 20, 4, 4, GOLD, 0.5)
+    return c.outline()
+
+
+def icon_twin():
+    c = Canvas(64, 64)
+    for (x0, y0, x1, y1), (gx0, gy0, gx1, gy1) in (((20, 44, 46, 12), (14, 38, 26, 50)), ((44, 44, 18, 12), (38, 50, 50, 38))):
+        c.line(x0, y0, x1, y1, STEEL, 5)
+        c.line(gx0, gy0, gx1, gy1, GOLD, 3)
+    c.line(20, 44, 13, 53, WOOD, 4)
+    c.line(44, 44, 51, 53, WOOD, 4)
+    return c.outline()
+
+
+def spell_icons():
+    """One icon per spell a character can learn."""
+    out = {}
+    c = Canvas(64, 64)
+    c.poly([(36, 6), (18, 34), (30, 34), (24, 58), (46, 26), (34, 26)], (250, 226, 110))
+    c.poly([(34, 12), (24, 30), (32, 30)], (255, 250, 210))
+    out["spark"] = c.outline()
+    c = Canvas(64, 64)
+    c.ell(32, 32, 24, 24, (36, 96, 60), 0.5)
+    c.rect(26, 14, 12, 36, (150, 236, 160))
+    c.rect(14, 26, 36, 12, (150, 236, 160))
+    out["mend"] = c.outline()
+    c = Canvas(64, 64)
+    c.ell(32, 40, 17, 18, (214, 72, 36), 0.6)
+    c.poly([(32, 4), (46, 34), (18, 34)], (214, 72, 36))
+    c.ell(32, 44, 9, 11, (250, 190, 70), 0.5)
+    c.poly([(32, 22), (39, 42), (25, 42)], (250, 190, 70))
+    out["firebolt"] = c.outline()
+    c = Canvas(64, 64)
+    c.ell(32, 32, 26, 26, (120, 96, 30), 0.5)
+    c.rect(25, 10, 14, 44, (252, 232, 140))
+    c.rect(10, 25, 44, 14, (252, 232, 140))
+    c.ell(32, 32, 6, 6, (255, 255, 230))
+    out["greater_mend"] = c.outline()
+    return out
+
+
 ITEMS = {
+    "blessed_mace": icon_mace,
+    "twin_blades": icon_twin,
     "short_bow": icon_bow,
     "long_bow": lambda: icon_bow(True),
     "arrow": icon_arrow,
@@ -1019,6 +1071,8 @@ def build():
         for d in "durl":
             for f in range(3):
                 art["actor_%s_%s_%d" % (name, d, f)] = spider(look, d, f)
+    for name, img in spell_icons().items():
+        art["spell_" + name] = img
     for name, make in ITEMS.items():
         art["item_" + name] = make()
     return art

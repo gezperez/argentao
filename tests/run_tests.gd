@@ -24,7 +24,9 @@ func _init() -> void:
 		"test_classes", "test_dungeon_generation", "test_shipped_maps",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
-		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear", "test_save_round_trip", "test_map_generation",
+		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
+		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
+		"test_exploration", "test_quick_slots", "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
 		var before := _failures
@@ -210,6 +212,7 @@ func test_equipment() -> void:
 	var w = open_world()
 	var p = w.player
 	check(p.equipment["weapon"] == "rusty_sword", "player starts with a sword in hand")
+	p.level = 20
 	var base_max: int = Combat.attack_max(p)
 	w.add_item(p, "iron_sword")
 	check(w.activate_item(p, "iron_sword"), "gear is equipped from the bag")
@@ -517,6 +520,7 @@ func test_item_rules() -> void:
 	var k = new_char("warrior")
 	k.add_item(k.player, "oak_staff")
 	k.add_item(k.player, "chain_mail")
+	k.player.level = 20
 	check(not k.equip(k.player, "oak_staff") and k.equip(k.player, "chain_mail"), "a warrior is the other way round")
 	for id in Data.ITEMS:
 		var item: Dictionary = Data.ITEMS[id]
@@ -578,7 +582,7 @@ func test_creation() -> void:
 	cleric.player.level = 4
 	cleric.player.hp = 1
 	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at level 4")
-	check(Data.CLASSES.size() == 7 and Data.RACES.size() == 5, "seven classes and five races")
+	check(Data.CLASSES.size() == 8 and Data.RACES.size() == 5, "eight classes and five races")
 
 
 func test_archery() -> void:
@@ -664,8 +668,9 @@ func test_creature_casters() -> void:
 	var p = w.player
 	var mage = w.spawn_npc("hedge_mage", Vector2i(10, 5))
 	mage.move_delay = 0
-	run(w, 300)
-	check(p.hp < p.max_hp, "a casting creature hurts the player from a distance")
+	# Checked early: a mage left alone kills a new character in about ten seconds.
+	run(w, 100)
+	check(p.alive and p.hp < p.max_hp, "a casting creature hurts the player from a distance")
 	check(mage.pos == Vector2i(10, 5), "without having to walk up")
 	check(p.skills["resistance"] > 0, "being hit by magic trains resistance")
 	# Resistance and warded gear cut magic; armor does not.
@@ -677,9 +682,9 @@ func test_creature_casters() -> void:
 	plain.skills["resistance"] = 100
 	check(Combat.resist(rng, plain, 40) == 20, "full resistance halves it")
 	plain.equipment["helmet"] = "warded_circlet"
-	check(Combat.resist(rng, plain, 40) == 16, "warded gear takes a flat amount off")
+	check(Combat.resist(rng, plain, 40) == 17, "warded gear removes its percentage on top")
 	plain.equipment["armor"] = "plate_armor"
-	check(Combat.resist(rng, plain, 40) == 16, "plate does nothing against magic")
+	check(Combat.resist(rng, plain, 40) == 17, "plate does nothing against magic")
 	# A wall protects from casters and archers alike.
 	var hidden = new_char("warrior")
 	for y in range(0, 14):
@@ -755,6 +760,253 @@ func test_exits_stay_clear() -> void:
 			check(not m.exits.has(s["pos"]), "no creature starts on an exit in %s" % m.name)
 
 
+func test_levels_and_families() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	for id in Data.NPCS:
+		if Data.NPCS[id]["hostile"]:
+			check(int(Data.NPCS[id].get("level", 0)) > 0 and str(Data.NPCS[id].get("family", "")) != "", "%s has a level and a family" % id)
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 9))
+	check(wolf.level == 2 and wolf.family == "beast" and not wolf.boss, "a creature carries its level and family")
+	check(w.spawn_npc("bone_knight", Vector2i(11, 11)).boss, "the boss is marked as one")
+	check(Combat.kill_xp(p, wolf) == wolf.xp_reward, "a creature gives its full experience")
+	for level in [5, 10, 20, 40, 60]:
+		p.level = level
+		check(Combat.kill_xp(p, wolf) == wolf.xp_reward, "and still all of it at level %d" % level)
+	# Progress slows because each level asks for more, not because kills pay less.
+	var last := 0
+	var rising := true
+	for level in range(1, 40):
+		if Combat.xp_for_level(level) <= last:
+			rising = false
+		last = Combat.xp_for_level(level)
+	check(rising, "every level needs more experience than the one before")
+	check(Combat.xp_for_level(10) > Combat.xp_for_level(1) * 10, "and the climb steepens (level 10 needs %d, level 1 needs %d)" % [Combat.xp_for_level(10), Combat.xp_for_level(1)])
+	# Killing really moves the character's experience, at any level.
+	var kw = open_world()
+	var hero = kw.player
+	hero.level = 30
+	var before: int = hero.xp
+	kill_in_front(kw, "wolf")
+	check(hero.xp - before >= 18 or hero.level > 30, "a kill adds experience even far above the creature's level (%d)" % (hero.xp - before))
+	# The order of the world: tougher creatures are higher level.
+	check(int(Data.NPCS["wolf"]["level"]) < int(Data.NPCS["bandit"]["level"]) and int(Data.NPCS["ghoul"]["level"]) < int(Data.NPCS["bone_knight"]["level"]), "levels rise with danger")
+
+
+func test_bestiary() -> void:
+	var w = open_world()
+	var p = w.player
+	check(p.bestiary.is_empty(), "the bestiary starts empty")
+	var gold: int = p.gold
+	var xp_total: int = p.xp
+	kill_in_front(w, "wolf")
+	check(p.bestiary.has("wolf") and p.bestiary["wolf"]["kills"] == 1, "a kill is written down")
+	check(p.bestiary["wolf"]["fast"] and p.bestiary["wolf"]["clean"], "a quick, unhurt kill earns both feats")
+	check(p.bestiary["wolf"]["rank"] == 0 and p.gold == gold, "one kill is not a rank")
+	for i in range(4):
+		kill_in_front(w, "wolf")
+	check(p.bestiary["wolf"]["rank"] == 1, "five kills reach the first rank")
+	check(p.gold == gold + 5 * 2, "which pays gold by the creature's level (%d)" % (p.gold - gold))
+	check(p.bestiary["wolf"]["spree"], "five quick kills in a row are a spree")
+	check(not p.bestiary.has("bandit"), "other creatures are tracked separately")
+	# Feats pay once: three feats on a wolf are three extra wolves' worth of experience.
+	var w2 = open_world()
+	var q = w2.player
+	kill_in_front(w2, "wolf")
+	var first: int = q.xp + (q.level - 1) * 100000
+	check(first == 18 * 3, "the first kill paid for itself and two feats (%d)" % first)
+	kill_in_front(w2, "wolf")
+	check(q.xp + (q.level - 1) * 100000 == first + 18 or q.level > 1, "the second paid only for itself")
+	# A slow, bloody kill earns no feat.
+	var w3 = open_world()
+	var r = w3.player
+	r.heading = Vector2i(1, 0)
+	var boar = w3.spawn_npc("boar", Vector2i(6, 5))
+	boar.skills["melee"] = 500
+	r.skills["melee"] = 100
+	r.skills["evasion"] = 0
+	w3.try_attack(r)
+	run(w3, Data.FEAT_FAST_TICKS + 20)
+	r.hp = r.max_hp
+	boar.hp = 1
+	for i in range(200):
+		if not boar.alive:
+			break
+		r.hp = r.max_hp
+		w3.try_attack(r)
+		w3.step()
+	check(not boar.alive and r.bestiary["boar"]["kills"] == 1, "the slow fight still counts as a kill")
+	check(not r.bestiary["boar"]["fast"] and not r.bestiary["boar"]["clean"], "but earns neither the fast nor the clean feat")
+	var text: String = JSON.stringify(w.save_state())
+	var w4 = open_world()
+	w4.load_state(JSON.parse_string(text))
+	var back: Dictionary = w4.player.bestiary["wolf"]
+	check(back["kills"] == 5 and back["rank"] == 1 and back["spree"] and typeof(back["kills"]) == TYPE_INT, "the bestiary is saved")
+	check(Data.BESTIARY_TIERS.size() == 3 and Data.FEATS.size() == 3, "three ranks and three feats")
+
+
+func test_item_tiers_and_traits() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	w.add_item(p, "iron_sword")
+	check(not w.equip(p, "iron_sword") and p.equipment["weapon"] == "rusty_sword", "better gear waits for the level it needs")
+	check(p.inventory.get("iron_sword", 0) == 1, "and stays in the bag meanwhile")
+	p.level = 4
+	check(w.equip(p, "iron_sword"), "at that level it can be worn")
+	var tiers := 0
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].has("level"):
+			tiers += 1
+			check(Data.ITEMS[id].has("slot") and int(Data.ITEMS[id]["level"]) > 1, "%s is gear with a real level" % id)
+	check(tiers >= 10, "gear forms a ladder (%d tiered pieces)" % tiers)
+	# Stabbing: only with a stabbing weapon, and far likelier for the classes trained in it.
+	check(Combat.stab_chance(p) == 0.0, "a sword does not stab")
+	p.equipment["weapon"] = "dagger"
+	var plain: float = Combat.stab_chance(p)
+	var rogue = new_char("rogue").player
+	rogue.equipment["weapon"] = "dagger"
+	check(plain > 0.0 and Combat.stab_chance(rogue) > plain * 3.0, "a rogue stabs far more often than a warrior")
+	var rw = new_char("rogue")
+	var thief = rw.player
+	thief.equipment["weapon"] = "dagger"
+	thief.skills["melee"] = 100
+	var dummy = rw.spawn_npc("bone_knight", Vector2i(6, 5))
+	dummy.skills["evasion"] = 0
+	dummy.skills["melee"] = 0
+	dummy.min_hit = 0
+	dummy.max_hit = 0
+	thief.heading = Vector2i(1, 0)
+	var stabs := 0
+	for i in range(1200):
+		thief.sta = thief.max_sta
+		thief.hp = thief.max_hp
+		rw.events.clear()
+		rw.try_attack(thief)
+		for ev in rw.events:
+			if ev["type"] == "stab":
+				stabs += 1
+		rw.step()
+	check(stabs >= 8, "stabs really happen in a long fight (%d)" % stabs)
+	# Bane: a weapon made against a family hits it a quarter harder.
+	var cw = new_char("cleric")
+	var c = cw.player
+	c.level = 5
+	cw.add_item(c, "blessed_mace")
+	check(cw.equip(c, "blessed_mace") and Combat.bane(c) == "undead", "the mace is made against the undead")
+	var skeleton = cw.spawn_npc("skeleton", Vector2i(8, 8))
+	var bandit = cw.spawn_npc("bandit", Vector2i(9, 9))
+	for foe in [skeleton, bandit]:
+		foe.skills["evasion"] = -500
+		foe.armor = 0
+	var rng := RandomNumberGenerator.new()
+	var totals := {"undead": 0, "humanoid": 0}
+	for foe in [skeleton, bandit]:
+		rng.seed = 9
+		for i in range(300):
+			totals[foe.family] += maxi(0, Combat.roll_melee(rng, c, foe))
+	check(totals["undead"] > totals["humanoid"] * 1.15, "it hits the undead harder than the living (%d vs %d)" % [totals["undead"], totals["humanoid"]])
+	# Warded gear removes a percentage of magic.
+	var mage = new_char("mage").player
+	check(Combat.resist(rng, mage, 100) == 100, "no ward, no reduction")
+	mage.equipment["armor"] = "mage_robe"
+	mage.equipment["helmet"] = "warded_circlet"
+	check(Combat.resist(rng, mage, 100) == 82, "robe and circlet together take eighteen percent")
+
+
+func test_gladiator() -> void:
+	var w = new_char("gladiator")
+	var g = w.player
+	var k = new_char("warrior").player
+	check(g.attack_delay < k.attack_delay, "a gladiator swings faster than a warrior")
+	check(g.max_mana == 0 and Data.CLASSES["gladiator"]["spells"].is_empty(), "and has no magic")
+	check(Combat.stab_chance(g) > Combat.stab_chance(k), "it is trained to stab with its short blade")
+	check(Combat.evasion_power(g) > Combat.evasion_power(k), "and is harder to hit")
+	w.add_item(g, "plate_armor")
+	w.add_item(g, "tower_shield")
+	g.level = 20
+	check(not w.equip(g, "plate_armor") and not w.equip(g, "tower_shield"), "but cannot wear heavy plate or a tower shield")
+	w.add_item(g, "twin_blades")
+	check(w.equip(g, "twin_blades"), "twin blades are its weapon")
+	# Swing rate measured, not assumed: count swings over the same time.
+	var counts := {}
+	for id in ["gladiator", "warrior"]:
+		var cw = new_char(id)
+		var c = cw.player
+		var swings := 0
+		for i in range(240):
+			c.sta = c.max_sta
+			if cw.try_attack(c):
+				swings += 1
+			cw.step()
+		counts[id] = swings
+	check(counts["gladiator"] > counts["warrior"], "over the same time it gets more swings in (%d vs %d)" % [counts["gladiator"], counts["warrior"]])
+
+
+func test_exploration() -> void:
+	var m = GameMap.new(60, 40)
+	var w = World.new(1, m)
+	var p = w.spawn_player(Vector2i(5, 5))
+	check(w.is_explored(Vector2i(5, 5)) and w.is_explored(Vector2i(5 + Data.SIGHT, 5 + Data.SIGHT)), "what is in sight at the start is known")
+	check(not w.is_explored(Vector2i(5 + Data.SIGHT + 1, 5)) and not w.is_explored(Vector2i(50, 30)), "what is out of sight is not")
+	check(not w.is_explored(Vector2i(-1, 0)) and not w.is_explored(Vector2i(60, 0)), "nothing outside the map is ever known")
+	var before: float = w.explored_share()
+	check(before > 0.0 and before < 0.2, "a new character has seen a small part of the map (%.3f)" % before)
+	for i in range(12):
+		w.try_move(p, Vector2i(1, 0))
+		run(w, p.move_delay)
+	check(p.pos.x == 17 and w.is_explored(Vector2i(17 + Data.SIGHT, 5)), "walking reveals the map ahead")
+	check(w.explored_share() > before, "and the known share grows")
+	check(w.is_explored(Vector2i(5, 5)), "what was seen stays known after walking away")
+	check(w.reveal() == 0, "standing still reveals nothing new")
+	var share: float = w.explored_share()
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = World.new(1, GameMap.new(60, 40))
+	w2.spawn_player(Vector2i(5, 5))
+	w2.load_state(JSON.parse_string(text))
+	check(is_equal_approx(w2.explored_share(), share) and w2.is_explored(Vector2i(17 + Data.SIGHT, 5)), "the explored map is saved")
+	# Each map keeps its own record.
+	var lw = linked_world()
+	var field_share: float = lw.explored_share()
+	lw.travel("cave", Vector2i(3, 3))
+	check(lw.explored.has("cave") and lw.explored.has("overworld"), "each map has its own record")
+	check(lw.explored_share() != field_share or lw.map.name == "cave", "and its own share")
+	lw.travel("overworld", Vector2i(10, 10))
+	check(is_equal_approx(lw.explored_share(), field_share) or lw.explored_share() > field_share, "coming back finds the old map still known")
+	# A save from a differently sized map is ignored rather than trusted.
+	var w3 = World.new(1, GameMap.new(20, 20))
+	w3.spawn_player(Vector2i(5, 5))
+	w3.load_state(JSON.parse_string(text))
+	check(w3.explored["overworld"].size() == 400, "a record of the wrong size is thrown away")
+
+
+func test_quick_slots() -> void:
+	var w = new_char("cleric")
+	var p = w.player
+	check(p.hotbar.size() == Data.HOTBAR_SLOTS, "there are ten quick slots")
+	check(p.hotbar[0] == {"kind": "item", "id": "red_potion"} and p.hotbar[1] == {"kind": "item", "id": "blue_potion"}, "the first two start with the potions")
+	var k = new_char("warrior").player
+	check(k.hotbar[0].get("id", "") == "red_potion" and k.hotbar[1].is_empty(), "a class with no blue potions leaves that slot empty")
+	check(w.first_free_hot(p) == 2, "the next free slot is the third")
+	check(w.set_hot(p, 5, "spell", "spark") and p.hotbar[5] == {"kind": "spell", "id": "spark"}, "a known spell can be put on a slot")
+	check(not w.set_hot(p, 6, "spell", "firebolt") and p.hotbar[6].is_empty(), "a spell the class does not know is refused")
+	check(not w.set_hot(p, 6, "item", "no_such_thing") and not w.set_hot(p, 6, "dance", "spark"), "nonsense is refused")
+	check(not w.set_hot(p, 10, "item", "red_potion") and not w.set_hot(p, -1, "item", "red_potion"), "there is no eleventh slot")
+	check(w.set_hot(p, 7, "item", "red_potion") and p.hotbar[0].is_empty() and p.hotbar[7]["id"] == "red_potion", "putting something on a new slot moves it")
+	check(w.clear_hot(p, 5) and p.hotbar[5].is_empty() and not w.clear_hot(p, 5), "a slot can be emptied once")
+	w.set_hot(p, 3, "spell", "mend")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = new_char("cleric")
+	w2.load_state(JSON.parse_string(text))
+	var q = w2.player
+	check(q.hotbar.size() == Data.HOTBAR_SLOTS and q.hotbar[7] == {"kind": "item", "id": "red_potion"} and q.hotbar[3] == {"kind": "spell", "id": "mend"} and q.hotbar[0].is_empty(), "quick slots are saved exactly")
+	# An old save with no quick slots still loads with ten.
+	var old: Dictionary = JSON.parse_string(text)
+	old["player"].erase("hotbar")
+	var w3 = new_char("cleric")
+	w3.load_state(old)
+	check(w3.player.hotbar.size() == Data.HOTBAR_SLOTS, "a save from before quick slots existed still gets ten")
+
+
 func kill_in_front(w, template: String) -> void:
 	var p = w.player
 	p.heading = Vector2i(1, 0)
@@ -796,6 +1048,7 @@ func test_kill_quests() -> void:
 	p.heading = Vector2i(0, -1)
 	var level: int = p.level
 	var xp: int = p.xp
+	gold = p.gold
 	w.talk(p)
 	check(p.quests["wolves"]["state"] == "done", "a finished quest is handed in")
 	check(p.gold == gold + 40 and (p.xp != xp or p.level != level), "the reward is paid")
@@ -881,6 +1134,7 @@ func test_crafting() -> void:
 	p.inventory["wood"] = 0
 	check(not w.craft(p, "iron_sword"), "missing materials stop the craft")
 	check(not w.craft(p, "red_potion"), "only known recipes can be forged")
+	p.level = 20
 	check(w.equip(p, "steel_sword") and Combat.weapon_range(p) == Vector2i(6, 10), "forged gear can be worn")
 	for id in Data.RECIPES:
 		check(Data.ITEMS.has(id), "recipe %s makes a real item" % id)

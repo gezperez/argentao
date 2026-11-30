@@ -3,61 +3,61 @@ extends RefCounted
 
 const NPCS := {
 	"wolf": {
-		"name": "Wolf", "hp": 40, "min_hit": 3, "max_hit": 7, "armor": 0,
+		"level": 2, "family": "beast", "name": "Wolf", "hp": 40, "min_hit": 3, "max_hit": 7, "armor": 0,
 		"melee": 20, "evasion": 15, "move_delay": 7, "aggro": 6,
 		"xp": 18, "gold": [0, 4], "hostile": true, "color": "8a8f98",
 		"drops": [["red_potion", 0.15], ["hide", 0.4], ["leather_cap", 0.06]],
 	},
 	"bandit": {
-		"name": "Bandit", "hp": 70, "min_hit": 5, "max_hit": 11, "armor": 1,
+		"level": 5, "family": "humanoid", "name": "Bandit", "hp": 70, "min_hit": 5, "max_hit": 11, "armor": 1,
 		"melee": 35, "evasion": 25, "move_delay": 8, "aggro": 7,
 		"xp": 40, "gold": [5, 20], "hostile": true, "color": "a8543a",
 		"drops": [["red_potion", 0.2], ["rusty_sword", 0.12], ["leather_armor", 0.08]],
 	},
 	"skeleton": {
-		"name": "Skeleton", "hp": 150, "min_hit": 10, "max_hit": 18, "armor": 3,
+		"level": 9, "family": "undead", "name": "Skeleton", "hp": 150, "min_hit": 10, "max_hit": 18, "armor": 3,
 		"melee": 60, "evasion": 35, "move_delay": 10, "aggro": 5,
 		"xp": 110, "gold": [8, 30], "hostile": true, "color": "e4e0cf",
 		"drops": [["blue_potion", 0.2], ["wooden_shield", 0.1], ["iron_sword", 0.08]],
 	},
 	"boar": {
-		"name": "Boar", "hp": 55, "min_hit": 4, "max_hit": 9, "armor": 1,
+		"level": 3, "family": "beast", "name": "Boar", "hp": 55, "min_hit": 4, "max_hit": 9, "armor": 1,
 		"melee": 28, "evasion": 12, "move_delay": 6, "aggro": 4,
 		"xp": 26, "gold": [0, 0], "hostile": true, "color": "7a563a",
 		"drops": [["hide", 0.6]],
 	},
 	"spider": {
-		"name": "Spider", "hp": 60, "min_hit": 6, "max_hit": 10, "armor": 0,
+		"level": 6, "family": "arachnid", "name": "Spider", "hp": 60, "min_hit": 6, "max_hit": 10, "armor": 0,
 		"melee": 38, "evasion": 32, "move_delay": 5, "aggro": 6,
 		"xp": 48, "gold": [0, 0], "hostile": true, "color": "3a3340",
 		"drops": [["silk", 0.5]],
 	},
 	"bandit_archer": {
-		"name": "Bandit Archer", "hp": 55, "min_hit": 3, "max_hit": 7, "armor": 0,
+		"level": 6, "family": "humanoid", "name": "Bandit Archer", "hp": 55, "min_hit": 3, "max_hit": 7, "armor": 0,
 		"melee": 25, "evasion": 28, "move_delay": 8, "aggro": 8,
 		"xp": 55, "gold": [6, 24], "hostile": true, "color": "8a6a3a", "casts": "arrow_shot",
 		"drops": [["arrow", 0.6], ["short_bow", 0.1], ["red_potion", 0.15]],
 	},
 	"hedge_mage": {
-		"name": "Hedge Mage", "hp": 90, "min_hit": 2, "max_hit": 5, "armor": 0,
+		"level": 9, "family": "humanoid", "name": "Hedge Mage", "hp": 90, "min_hit": 2, "max_hit": 5, "armor": 0,
 		"melee": 20, "evasion": 35, "move_delay": 9, "aggro": 7,
 		"xp": 120, "gold": [15, 45], "hostile": true, "color": "6a3a8a", "casts": "hex",
 		"drops": [["blue_potion", 0.35], ["mage_robe", 0.06], ["warded_circlet", 0.05]],
 	},
 	"wraith": {
-		"name": "Wraith", "hp": 200, "min_hit": 12, "max_hit": 20, "armor": 4,
+		"level": 15, "family": "spirit", "name": "Wraith", "hp": 200, "min_hit": 12, "max_hit": 20, "armor": 4,
 		"melee": 75, "evasion": 65, "move_delay": 7, "aggro": 7,
 		"xp": 260, "gold": [20, 50], "hostile": true, "color": "9ad0e0", "casts": "chill",
 		"drops": [["blue_potion", 0.3], ["warded_circlet", 0.1]],
 	},
 	"ghoul": {
-		"name": "Ghoul", "hp": 240, "min_hit": 15, "max_hit": 26, "armor": 4,
+		"level": 13, "family": "undead", "name": "Ghoul", "hp": 240, "min_hit": 15, "max_hit": 26, "armor": 4,
 		"melee": 80, "evasion": 50, "move_delay": 8, "aggro": 6,
 		"xp": 220, "gold": [12, 40], "hostile": true, "color": "6f8f6a",
 		"drops": [["red_potion", 0.25], ["leather_armor", 0.1], ["wooden_shield", 0.1]],
 	},
 	"bone_knight": {
-		"name": "Bone Knight", "hp": 900, "min_hit": 26, "max_hit": 44, "armor": 8,
+		"level": 20, "family": "undead", "boss": true, "name": "Bone Knight", "hp": 900, "min_hit": 26, "max_hit": 44, "armor": 8,
 		"melee": 120, "evasion": 80, "move_delay": 9, "aggro": 7,
 		"xp": 1500, "gold": [80, 160], "hostile": true, "color": "c9c2a3",
 		"drops": [["chain_mail", 0.5], ["iron_sword", 0.5], ["blue_potion", 1.0]],
@@ -91,7 +91,11 @@ const NPCS := {
 const BANK_STACKS := 40
 
 const SLOTS: Array[String] = ["weapon", "shield", "helmet", "armor"]
-const MAX_STACKS := 16
+const MAX_STACKS := 20
+## Quick slots on the bar along the bottom of the view (keys 1 to 9, then 0).
+const HOTBAR_SLOTS := 10
+## How far the character sees for the purposes of filling in the map.
+const SIGHT := 9
 
 ## Item logic:
 ##   weapons         min_hit / max_hit, rolled on every swing
@@ -99,23 +103,27 @@ const MAX_STACKS := 16
 ##   shields         min_def / max_def (added to the body roll) and a block chance
 ##   any gear        "melee" / "evasion" add to attack / evasion power,
 ##                   "spell_bonus" adds that many percent to spell damage,
-##                   "forbidden" lists the classes that cannot use it
+##                   "forbidden" lists the classes that cannot use it,
+##                   "level" is the character level needed to equip it,
+##                   "magic_resist" removes that many percent of magic damage
+##   weapons         "stab": a chance, by class, of a much harder blow;
+##                   "bane": a family of creature it hits a quarter harder
 ##   weapons         "look" picks the sprite drawn in the hand (default: sword)
 const ITEMS := {
 	"red_potion": {"name": "Red potion", "heal": 35, "price": 20},
 	"blue_potion": {"name": "Blue potion", "mana": 30, "price": 25},
 	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
-	"iron_sword": {"name": "Iron sword", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160,
+	"iron_sword": {"level": 4, "name": "Iron sword", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160,
 		"forbidden": ["mage"]},
 	"oak_staff": {"look": "staff", "name": "Oak staff", "slot": "weapon", "min_hit": 1, "max_hit": 2, "spell_bonus": 15, "price": 140,
-		"forbidden": ["warrior", "paladin", "rogue"]},
+		"forbidden": ["gladiator", "warrior", "paladin", "rogue"]},
 	"wooden_shield": {"name": "Wooden shield", "slot": "shield", "min_def": 1, "max_def": 2, "price": 70,
 		"forbidden": ["mage"]},
 	"leather_cap": {"name": "Leather cap", "slot": "helmet", "min_def": 1, "max_def": 3, "price": 35},
 	"leather_armor": {"name": "Leather armor", "slot": "armor", "min_def": 1, "max_def": 3, "price": 90},
-	"chain_mail": {"name": "Chain mail", "slot": "armor", "min_def": 3, "max_def": 6, "evasion": -5, "price": 260,
+	"chain_mail": {"level": 6, "name": "Chain mail", "slot": "armor", "min_def": 3, "max_def": 6, "evasion": -5, "price": 260,
 		"forbidden": ["mage", "rogue"]},
-	"steel_sword": {"name": "Steel sword", "slot": "weapon", "min_hit": 6, "max_hit": 10, "melee": 8, "price": 420,
+	"steel_sword": {"level": 10, "name": "Steel sword", "slot": "weapon", "min_hit": 6, "max_hit": 10, "melee": 8, "price": 420,
 		"forbidden": ["mage", "cleric"]},
 	"hatchet": {"name": "Hatchet", "price": 30},
 	"pickaxe": {"name": "Pickaxe", "price": 30},
@@ -126,22 +134,26 @@ const ITEMS := {
 	# Ranged weapons need "ammo" in the bag; one piece is used per shot and
 	# its own damage roll is added to the bow's.
 	"short_bow": {"look": "bow", "name": "Short bow", "slot": "weapon", "min_hit": 2, "max_hit": 4, "ranged": true, "range": 6,
-		"ammo": "arrow", "price": 90, "forbidden": ["mage"]},
-	"long_bow": {"look": "bow", "name": "Long bow", "slot": "weapon", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
-		"ammo": "arrow", "price": 280, "forbidden": ["mage", "cleric"]},
+		"ammo": "arrow", "price": 90, "forbidden": ["gladiator", "mage"]},
+	"long_bow": {"level": 6, "look": "bow", "name": "Long bow", "slot": "weapon", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
+		"ammo": "arrow", "price": 280, "forbidden": ["gladiator", "mage", "cleric"]},
 	"arrow": {"name": "Arrow", "min_hit": 1, "max_hit": 2, "price": 1, "bundle": 20, "no_sell": true},
-	"dagger": {"look": "dagger", "name": "Dagger", "slot": "weapon", "min_hit": 2, "max_hit": 4, "melee": 8, "price": 70},
-	"war_axe": {"look": "axe", "name": "War axe", "slot": "weapon", "min_hit": 5, "max_hit": 9, "price": 300,
+	"dagger": {"stab": true, "look": "dagger", "name": "Dagger", "slot": "weapon", "min_hit": 2, "max_hit": 4, "melee": 8, "price": 70},
+	"war_axe": {"level": 8, "look": "axe", "name": "War axe", "slot": "weapon", "min_hit": 5, "max_hit": 9, "price": 300,
 		"forbidden": ["mage", "cleric", "hunter"]},
-	"iron_helm": {"name": "Iron helm", "slot": "helmet", "min_def": 2, "max_def": 5, "price": 150,
+	"iron_helm": {"level": 5, "name": "Iron helm", "slot": "helmet", "min_def": 2, "max_def": 5, "price": 150,
 		"forbidden": ["mage"]},
-	"warded_circlet": {"name": "Warded circlet", "slot": "helmet", "min_def": 0, "max_def": 1, "magic_def": 4, "price": 220},
-	"tower_shield": {"name": "Tower shield", "slot": "shield", "min_def": 2, "max_def": 4, "evasion": -3, "price": 240,
-		"forbidden": ["mage", "rogue", "hunter"]},
-	"mage_robe": {"name": "Mage robe", "slot": "armor", "min_def": 1, "max_def": 2, "spell_bonus": 10, "magic_def": 2,
-		"price": 200, "forbidden": ["warrior", "paladin", "hunter"]},
-	"plate_armor": {"name": "Plate armor", "slot": "armor", "min_def": 5, "max_def": 9, "evasion": -10, "price": 600,
-		"forbidden": ["mage", "rogue", "hunter", "cleric"]},
+	"warded_circlet": {"level": 6, "name": "Warded circlet", "slot": "helmet", "min_def": 0, "max_def": 1, "magic_resist": 12, "price": 220},
+	"tower_shield": {"level": 8, "name": "Tower shield", "slot": "shield", "min_def": 2, "max_def": 4, "evasion": -3, "price": 240,
+		"forbidden": ["gladiator", "mage", "rogue", "hunter"]},
+	"mage_robe": {"level": 4, "name": "Mage robe", "slot": "armor", "min_def": 1, "max_def": 2, "spell_bonus": 10, "magic_resist": 6,
+		"price": 200, "forbidden": ["gladiator", "warrior", "paladin", "hunter"]},
+	"plate_armor": {"level": 12, "name": "Plate armor", "slot": "armor", "min_def": 5, "max_def": 9, "evasion": -10, "price": 600,
+		"forbidden": ["gladiator", "mage", "rogue", "hunter", "cleric"]},
+	"blessed_mace": {"look": "axe", "name": "Blessed mace", "slot": "weapon", "min_hit": 3, "max_hit": 6, "bane": "undead",
+		"level": 3, "price": 190, "forbidden": ["mage", "rogue", "hunter"]},
+	"twin_blades": {"look": "dagger", "name": "Twin blades", "slot": "weapon", "min_hit": 4, "max_hit": 6, "melee": 6, "stab": true,
+		"level": 5, "price": 230, "forbidden": ["mage", "cleric", "paladin", "hunter"]},
 	"hide": {"name": "Hide", "price": 6},
 	"silk": {"name": "Spider silk", "price": 10},
 }
@@ -199,7 +211,7 @@ const QUESTS := {
 ## What the merchant sells.
 const SHOP: Array[String] = [
 	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "dagger", "short_bow",
-	"iron_sword", "oak_staff", "mage_robe", "warded_circlet",
+	"iron_sword", "blessed_mace", "twin_blades", "oak_staff", "mage_robe", "warded_circlet",
 	"wooden_shield", "leather_cap", "leather_armor", "chain_mail",
 ]
 
@@ -215,6 +227,17 @@ const SPELLS := {
 	"chill": {"name": "Chill", "mana": 0, "min": 22, "max": 36, "range": 6, "cooldown": 45},
 	"arrow_shot": {"name": "Arrow", "mana": 0, "min": 10, "max": 16, "range": 7, "cooldown": 40, "physical": true},
 }
+
+## Bestiary: kills of one kind of creature needed for each rank, and the gold
+## paid once on reaching it, per level of the creature.
+const BESTIARY_TIERS := [[5, "Bronze", 5], [20, "Silver", 20], [60, "Gold", 60]]
+## One-time feats against each kind of creature. Each pays its experience again.
+const FEAT_FAST_TICKS := 240
+const FEAT_SPREE_KILLS := 5
+const FEAT_SPREE_TICKS := 3600
+const FEATS := {"fast": "killed in twelve seconds", "clean": "killed without being hurt", "spree": "five killed in three minutes"}
+const STAB_MULTIPLIER := 1.6
+const BANE_MULTIPLIER := 1.25
 
 const ATTRIBUTES: Array[String] = ["strength", "agility", "intelligence", "constitution", "charisma"]
 const BASE_ATTRIBUTE := 18
@@ -285,7 +308,7 @@ const CLASSES := {
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
 	},
 	"rogue": {
-		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9}, "defense": 5, "archery": 15,
+		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3}, "defense": 5, "archery": 15,
 		"name": "Rogue", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"melee": 34, "evasion": 42, "magic": 15, "move_delay": 3,
@@ -319,5 +342,14 @@ const CLASSES := {
 		"hp_gain": 9, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
+	},
+	"gladiator": {
+		"mods": {"attack": 1.05, "damage": 1.0, "evasion": 1.1, "shield": 0.4, "ranged": 0.7, "stab": 0.2}, "defense": 5, "archery": 5,
+		"name": "Gladiator", "about": "Light, fast and relentless. Swings quicker than anyone and strikes deep with short blades.",
+		"hp": 110, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
+		"melee": 40, "evasion": 32, "magic": 0, "move_delay": 4,
+		"hp_gain": 11, "mana_gain": 0, "spells": [],
+		"inventory": {"red_potion": 4},
+		"equipment": {"weapon": "dagger", "armor": "leather_armor"}, "color": "b87a3a",
 	},
 }

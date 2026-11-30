@@ -26,11 +26,25 @@ const SAVE_PATH := "user://save.json"
 ## Where this run saves. The play-test robot points it at its own file.
 var save_path := SAVE_PATH
 const WORLD_SEED := 20261130
-const MAX_LOG := 7
+const MAX_LOG := 40
+## Screen layout: a console and minimap across the top, the game view under
+## them, and a side panel down the right edge.
+const SCREEN := Vector2(1280, 720)
+const SIDE_W := 316.0
+const TOP_H := 132.0
+const VIEW := Rect2(0.0, 132.0, 964.0, 588.0)
+const SLOT := 52.0
 const PANEL_WIDTH := 264.0
-const PANEL_TOP := 64.0
-## Tallest a panel column may be before it scrolls.
-const PANEL_MAX_HEIGHT := 640.0
+## The look: near-black surfaces, parchment text and a single brass accent.
+const INK := Color(0.075, 0.068, 0.062, 0.95)
+const INK_SOFT := Color(0.14, 0.125, 0.11, 1.0)
+const BRASS := Color("c9a24a")
+const BRASS_DIM := Color("6e5421")
+const PARCHMENT := Color("e9dfc7")
+const BAR_HEALTH := Color("b3262b")
+const BAR_MANA := Color("2f5fc4")
+const BAR_STAMINA := Color("c9a24a")
+const BAR_XP := Color("7d5fd0")
 const MAP_DIR := "res://maps/"
 ## The first map is where a new character starts and where the dead wake up.
 const MAPS: Array[String] = ["overworld", "crypt"]
@@ -51,8 +65,33 @@ var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
 var _hud: Label
-var _log_label: Label
 var _log: Array[String] = []
+var _log_colours: Array[Color] = []
+var _console: RichTextLabel
+var _top: PanelContainer
+var _side: PanelContainer
+var _chrome: Control
+var _trade_win: PanelContainer
+var _gear_row: HBoxContainer
+var _bag_grid: GridContainer
+var _spell_box: VBoxContainer
+var _tab_buttons := {}
+var _lit_box: StyleBoxFlat
+var _slot_box: StyleBoxFlat
+var _mini := {}
+var _mini_seen := {}
+var _hot_row: HBoxContainer
+var _hot_buttons: Array = []
+var _filter_buttons := {}
+## Which kinds of message the console shows.
+var _filters := {"combat": true, "talk": true, "system": true}
+var _log_kinds: Array[String] = []
+var _map_open := false
+const HOT_KEYS: Array[int] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
+## Which side-panel tab is showing: "inventory" or "spells".
+var _tab := "inventory"
+## The attack spell picked on the Spells tab; "" means the strongest known.
+var _chosen_spell := ""
 var _floaters: Array = []
 ## Arrows and bolts in flight: {"from": Vector2, "to": Vector2, "ttl": float, "color": Color}.
 var _shots: Array = []
@@ -70,13 +109,19 @@ var _draft := {"name": "", "race": "human", "class": "warrior", "points": {}}
 var _draft_summary: Label
 var _draft_points: Dictionary = {}
 var _draft_left: Label
-var _panel_box: VBoxContainer
 ## The second column: what the merchant, vault or forge offers.
 var _offer_box: VBoxContainer
-var _panel_scroll: ScrollContainer
 var _offer_scroll: ScrollContainer
 ## Where _panel_title and _panel_button currently add their rows.
 var _panel_target: VBoxContainer
+var _serif: SystemFont
+var _theme: Theme
+var _book: PanelContainer
+var _book_label: Label
+var _book_sig := ""
+## The left-hand panel shows one thing at a time: "" (closed), "bestiary" or "sheet".
+var _book_mode := ""
+var _book_title: Label
 ## Keyboard menu: when on, the direction keys move a highlight through the
 ## side panel instead of moving the character. Column 0 is what the merchant,
 ## vault or forge offers; column 1 is the character's gear and bag.
@@ -87,18 +132,21 @@ var _col_buttons: Array = [[], []]
 ## The creature picked with T (or by clicking it); R shoots or casts at it.
 var _target = null
 var _panel_sig := ""
-var _inv_open := true
 ## "" (just the bag), "shop" or "bank".
 var _trade := ""
 
 
 func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
+	RenderingServer.set_default_clear_color(Color(0.035, 0.031, 0.028))
 	_font = ThemeDB.fallback_font
 	_camera = Camera2D.new()
 	add_child(_camera)
 	_camera.make_current()
 	_camera.zoom = Vector2(ZOOM, ZOOM)
+	# The game view is not the whole window, so the camera is shifted to keep
+	# the character in the middle of the view, not of the screen.
+	_camera.offset = (SCREEN * 0.5 - VIEW.get_center()) / ZOOM
 	for i in range(6):
 		var player := AudioStreamPlayer.new()
 		add_child(player)
@@ -119,28 +167,8 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.painter = _paint_overlay
 	_layer.add_child(_overlay)
-	_hud = _make_label(Vector2(12, 8))
-	_layer.add_child(_hud)
-	_log_label = _make_label(Vector2(12, 520))
-	_layer.add_child(_log_label)
-	# Two columns that each scroll, so a long shop list or a full bag can
-	# never run off the bottom of the window.
-	_panel = PanelContainer.new()
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color(0.09, 0.09, 0.11, 0.94)
-	backing.set_corner_radius_all(4)
-	backing.set_content_margin_all(6)
-	_panel.add_theme_stylebox_override("panel", backing)
-	_layer.add_child(_panel)
-	var columns := HBoxContainer.new()
-	_panel.add_child(columns)
-	_offer_scroll = _make_column()
-	columns.add_child(_offer_scroll)
-	_offer_box = _offer_scroll.get_child(0)
-	_panel_scroll = _make_column()
-	columns.add_child(_panel_scroll)
-	_panel_box = _panel_scroll.get_child(0)
-	_panel_target = _panel_box
+	_build_theme()
+	_build_interface()
 
 	if FileAccess.file_exists(save_path):
 		var data = JSON.parse_string(FileAccess.get_file_as_string(save_path))
@@ -164,24 +192,30 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	world.populate()
 	for i in range(1, MAPS.size()):
 		world.add_zone(MapLoader.load_file(MAP_DIR + MAPS[i] + ".json"))
+	_set_interface_visible(true)
+	_log.clear()
+	_log_colours.clear()
+	_log_kinds.clear()
+	_map_open = false
+	_chosen_spell = ""
+	_tab = "inventory"
 	_acc = 0.0
 	_trade = ""
 	_menu = false
 	_target = null
 	_panel_sig = ""
 	_floaters.clear()
-	_log.clear()
 	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - H Mend - F gather")
-	_say("1/2 potions - Tab bag menu - G pick up - E talk or trade - M music - F5 save - F9 new")
+	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/O tabs - B bestiary - K skills - N map - F5 save - F9 new")
 
 
 func _show_creation() -> void:
 	world = null
 	_hud.text = ""
-	_log_label.text = ""
-	_panel.visible = false
+	_set_interface_visible(false)
 	_draft = {"name": "", "race": "human", "class": "warrior", "points": {}}
 	_creation = PanelContainer.new()
+	_creation.theme = _theme
 	_creation.position = Vector2(170, 40)
 	_creation.custom_minimum_size = Vector2(940, 0)
 	var box := VBoxContainer.new()
@@ -235,15 +269,23 @@ func _show_creation() -> void:
 	box.add_child(_heading("Keyboard: Tab and the arrow keys move, Enter or Space chooses.", 13))
 	_layer.add_child(_creation)
 	name_edit.grab_focus.call_deferred()
+	_centre_creation.call_deferred()
 	_update_draft()
 	queue_redraw()
+
+
+func _centre_creation() -> void:
+	if _creation != null:
+		_creation.reset_size()
+		_creation.position = Vector2((get_viewport_rect().size.x - _creation.size.x) * 0.5, 44.0)
 
 
 func _heading(text: String, size: int) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_color_override("font_color", Color("ffd98a"))
-	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", BRASS)
+	label.add_theme_font_override("font", _serif)
+	label.add_theme_font_size_override("font_size", size + 2)
 	return label
 
 
@@ -357,8 +399,11 @@ func _target_tile(world_pos: Vector2) -> Vector2i:
 
 ## The strongest attack spell this character can cast right now, or "".
 func _attack_spell(p) -> String:
+	var known: Array = Data.CLASSES[p.class_id]["spells"]
+	if known.has(_chosen_spell) and Data.SPELLS[_chosen_spell].has("range") and p.level >= int(Data.SPELLS[_chosen_spell].get("level", 1)):
+		return _chosen_spell
 	var best := ""
-	for id in Data.CLASSES[p.class_id]["spells"]:
+	for id in known:
 		var spell: Dictionary = Data.SPELLS[id]
 		if spell.has("range") and p.level >= int(spell.get("level", 1)):
 			best = id
@@ -375,6 +420,277 @@ func _notification(what: int) -> void:
 		# Real time, whatever the game speed: the audio thread needs it.
 		await get_tree().create_timer(0.3, true, false, true).timeout
 		get_tree().quit()
+
+
+## One theme for every framed surface: dark panels edged in brass, parchment
+## text, serif headings.
+func _build_theme() -> void:
+	_serif = SystemFont.new()
+	_serif.font_names = PackedStringArray(["Baskerville", "Cochin", "Georgia", "Times New Roman", "serif"])
+	_serif.font_weight = 600
+	_theme = Theme.new()
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = INK
+	frame.border_color = BRASS_DIM
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(3)
+	frame.set_content_margin_all(8)
+	_theme.set_stylebox("panel", "PanelContainer", frame)
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = INK_SOFT if state == "normal" else (Color(0.22, 0.19, 0.15) if state != "disabled" else INK_SOFT)
+		box.set_corner_radius_all(2)
+		box.content_margin_left = 6
+		box.content_margin_right = 6
+		box.content_margin_top = 4
+		box.content_margin_bottom = 4
+		if state == "pressed" or state == "focus":
+			box.border_color = BRASS
+			box.set_border_width_all(1)
+		_theme.set_stylebox(state, "Button", box)
+	for colour_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		_theme.set_color(colour_name, "Button", PARCHMENT)
+	_theme.set_color("font_color", "Label", PARCHMENT)
+	var field := StyleBoxFlat.new()
+	field.bg_color = Color(0.04, 0.036, 0.032)
+	field.border_color = BRASS_DIM
+	field.set_border_width_all(1)
+	field.set_content_margin_all(5)
+	_theme.set_stylebox("normal", "LineEdit", field)
+	_theme.set_stylebox("focus", "LineEdit", field)
+	_theme.set_color("font_color", "LineEdit", PARCHMENT)
+
+
+## Lays out the screen. Framed panels hold the controls; everything that is
+## simply drawn (minimap, bars, names, numbers) is painted on a layer on top.
+func _build_interface() -> void:
+	_hud = _make_label(VIEW.position + Vector2(12, 8))
+	_layer.add_child(_hud)
+
+	_book = PanelContainer.new()
+	_book.theme = _theme
+	_book.position = VIEW.position + Vector2(12, 70)
+	_book.visible = false
+	var book_box := VBoxContainer.new()
+	_book.add_child(book_box)
+	_book_title = _heading("Bestiary", 18)
+	book_box.add_child(_book_title)
+	# Narrow enough that it never covers the character in the middle of the view.
+	var book_scroll := ScrollContainer.new()
+	book_scroll.custom_minimum_size = Vector2(390, 300)
+	book_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_book_label = Label.new()
+	_book_label.custom_minimum_size = Vector2(376, 0)
+	_book_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	book_scroll.add_child(_book_label)
+	book_box.add_child(book_scroll)
+	_layer.add_child(_book)
+
+	# What a merchant, vault or forge offers: a window inside the game view.
+	_trade_win = PanelContainer.new()
+	_trade_win.theme = _theme
+	_trade_win.visible = false
+	_offer_scroll = _make_column()
+	_trade_win.add_child(_offer_scroll)
+	_offer_box = _offer_scroll.get_child(0)
+	_layer.add_child(_trade_win)
+
+	_top = PanelContainer.new()
+	_top.theme = _theme
+	_top.position = Vector2.ZERO
+	_top.custom_minimum_size = Vector2(VIEW.size.x, TOP_H)
+	_console = RichTextLabel.new()
+	_console.bbcode_enabled = true
+	_console.scroll_following = true
+	_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_console.add_theme_font_size_override("normal_font_size", 13)
+	_console.add_theme_constant_override("line_separation", 1)
+	var console_pad := MarginContainer.new()
+	console_pad.add_theme_constant_override("margin_right", 176)
+	var console_box := VBoxContainer.new()
+	_console.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	console_box.add_child(_console)
+	var filters := HBoxContainer.new()
+	for kind in ["combat", "talk", "system"]:
+		var toggle := Button.new()
+		toggle.text = kind.capitalize()
+		toggle.toggle_mode = true
+		toggle.button_pressed = true
+		toggle.focus_mode = Control.FOCUS_NONE
+		toggle.add_theme_font_size_override("font_size", 12)
+		toggle.custom_minimum_size = Vector2(72, 20)
+		toggle.pressed.connect(_toggle_filter.bind(kind))
+		filters.add_child(toggle)
+		_filter_buttons[kind] = toggle
+	console_box.add_child(filters)
+	console_pad.add_child(console_box)
+	_top.add_child(console_pad)
+	_layer.add_child(_top)
+
+	# Quick slots along the bottom of the game view.
+	_hot_row = HBoxContainer.new()
+	_hot_row.add_theme_constant_override("separation", 4)
+	_hot_row.position = Vector2(VIEW.get_center().x - (Data.HOTBAR_SLOTS * (SLOT + 4.0) - 4.0) * 0.5, SCREEN.y - SLOT - 8.0)
+	_layer.add_child(_hot_row)
+
+	_side = PanelContainer.new()
+	_side.theme = _theme
+	_side.position = Vector2(VIEW.size.x, 0)
+	_side.custom_minimum_size = Vector2(SIDE_W, SCREEN.y)
+	var side_root := Control.new()
+	_side.add_child(side_root)
+	_layer.add_child(_side)
+
+	var tabs := HBoxContainer.new()
+	tabs.position = Vector2(4, 70)
+	for id in ["inventory", "spells"]:
+		var tab := Button.new()
+		tab.text = id.capitalize()
+		tab.toggle_mode = true
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.custom_minimum_size = Vector2(144, 28)
+		tab.pressed.connect(_show_tab.bind(id))
+		tabs.add_child(tab)
+		_tab_buttons[id] = tab
+	side_root.add_child(tabs)
+
+	_slot_box = StyleBoxFlat.new()
+	_slot_box.bg_color = Color(0.045, 0.04, 0.036)
+	_slot_box.border_color = Color(0.2, 0.17, 0.12)
+	_slot_box.set_border_width_all(1)
+	_lit_box = StyleBoxFlat.new()
+	_lit_box.bg_color = Color(0.24, 0.19, 0.09)
+	_lit_box.border_color = Color(1.0, 0.82, 0.3)
+	_lit_box.set_border_width_all(2)
+
+	_gear_row = HBoxContainer.new()
+	_gear_row.position = Vector2(4, 124)
+	_gear_row.add_theme_constant_override("separation", 4)
+	side_root.add_child(_gear_row)
+	_bag_grid = GridContainer.new()
+	_bag_grid.columns = 5
+	_bag_grid.position = Vector2(4, 204)
+	_bag_grid.add_theme_constant_override("h_separation", 4)
+	_bag_grid.add_theme_constant_override("v_separation", 4)
+	side_root.add_child(_bag_grid)
+	_spell_box = VBoxContainer.new()
+	_spell_box.position = Vector2(4, 106)
+	_spell_box.custom_minimum_size = Vector2(292, 0)
+	_spell_box.visible = false
+	side_root.add_child(_spell_box)
+	_panel_target = _offer_box
+	_panel = _side
+
+	var menu := GridContainer.new()
+	menu.columns = 2
+	menu.position = Vector2(4, 520)
+	menu.add_theme_constant_override("h_separation", 4)
+	menu.add_theme_constant_override("v_separation", 4)
+	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Save  F5", KEY_F5], ["Music  M", KEY_M], ["New  F9", KEY_F9]]:
+		var item := Button.new()
+		item.text = entry[0]
+		item.focus_mode = Control.FOCUS_NONE
+		item.custom_minimum_size = Vector2(144, 26)
+		item.pressed.connect(_press_key.bind(entry[1]))
+		menu.add_child(item)
+	side_root.add_child(menu)
+
+	_chrome = Overlay.new()
+	_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chrome.painter = _paint_chrome
+	_layer.add_child(_chrome)
+	_set_interface_visible(false)
+
+
+func _set_interface_visible(on: bool) -> void:
+	for part in [_top, _side, _chrome, _hud, _hot_row]:
+		part.visible = on
+	if not on:
+		_trade_win.visible = false
+		_book.visible = false
+
+
+func _toggle_filter(kind: String) -> void:
+	_filters[kind] = _filter_buttons[kind].button_pressed
+	_show_console()
+
+
+## Fires a quick slot: uses or equips an item, casts a healing spell on
+## yourself, or casts an attack spell at the target (the nearest creature if
+## none is picked).
+func _use_hot(index: int) -> void:
+	var p = world.player
+	if index < 0 or index >= p.hotbar.size() or p.hotbar[index].is_empty():
+		return
+	var entry: Dictionary = p.hotbar[index]
+	if entry["kind"] == "item":
+		if int(p.inventory.get(entry["id"], 0)) <= 0:
+			_say("You have no %s left." % Data.ITEMS[entry["id"]]["name"].to_lower())
+		else:
+			world.activate_item(p, entry["id"])
+		return
+	var spell: Dictionary = Data.SPELLS[entry["id"]]
+	if not spell.has("range"):
+		world.try_cast(p, entry["id"], p.pos)
+		return
+	if not _target_valid():
+		var near: Array = _hostiles_in_reach()
+		_target = near[0] if not near.is_empty() else null
+	if _target == null:
+		_say("Nothing to target nearby.")
+	else:
+		world.try_cast(p, entry["id"], _target.pos)
+
+
+## Puts what a bag square or spell row stands for on a quick slot.
+func _assign_hot(index: int, what: Dictionary) -> void:
+	if what.is_empty():
+		return
+	if world.set_hot(world.player, index, what["kind"], what["id"]):
+		var label: String = Data.ITEMS[what["id"]]["name"] if what["kind"] == "item" else Data.SPELLS[what["id"]]["name"]
+		_say("%s is on quick slot %d." % [label, (index + 1) % 10])
+	_panel_sig = ""
+
+
+## Right-click on a bag square or spell row: put it on the first free slot.
+func _on_source_input(event: InputEvent, what: Dictionary) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		var free: int = world.first_free_hot(world.player)
+		if free < 0:
+			_say("Every quick slot is taken. Right-click one to empty it.")
+		else:
+			_assign_hot(free, what)
+
+
+## Right-click on a quick slot empties it.
+func _on_hot_input(event: InputEvent, index: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if world.clear_hot(world.player, index):
+			_panel_sig = ""
+
+
+func _show_tab(id: String) -> void:
+	_tab = id
+	_panel_sig = ""
+
+
+## Runs a keyboard command from a button, so both do exactly the same thing.
+func _press_key(code: int) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = true
+	_unhandled_input(ev)
+
+
+func row_label(control) -> String:
+	return str(control.get_meta("label", control.text))
+
+
+func zone_title() -> String:
+	if world == null:
+		return ""
+	return "Town (safe)" if world.map.is_safe(world.player.pos) else str(world.map.title).capitalize()
 
 
 func _make_column() -> ScrollContainer:
@@ -421,6 +737,9 @@ func _process(delta: float) -> void:
 	_update_hud()
 	_refresh_panel()
 	_overlay.queue_redraw()
+	# The side panel's bars, gold, minimap and map are painted, not widgets:
+	# without this they would show their first values for ever.
+	_chrome.queue_redraw()
 	queue_redraw()
 
 
@@ -472,13 +791,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			world.try_cast(p, chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
-			KEY_1: world.use_item(p, "red_potion")
-			KEY_2: world.use_item(p, "blue_potion")
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+				_use_hot(HOT_KEYS.find(event.physical_keycode))
+			KEY_N: _map_open = not _map_open
 			KEY_H: world.try_cast(p, "mend", p.pos)
-			KEY_I: _inv_open = not _inv_open
+			KEY_I: _show_tab("inventory")
+			KEY_O: _show_tab("spells")
 			KEY_TAB:
-				_inv_open = true
 				_open_menu(1)
+			KEY_B:
+				_book_mode = "" if _book_mode == "bestiary" else "bestiary"
+				_book_sig = ""
+			KEY_K:
+				_book_mode = "" if _book_mode == "sheet" else "sheet"
+				_book_sig = ""
 			KEY_T: _cycle_target()
 			KEY_R: _fire_at_target()
 			KEY_E:
@@ -514,7 +840,6 @@ func _open_menu(column: int) -> void:
 	_menu_col = column
 	_menu_row = 0
 	_panel_sig = ""
-	_say("Menu: arrows move, Enter chooses, Esc closes.")
 
 
 func _close_menu() -> void:
@@ -538,10 +863,17 @@ func _menu_key(code: int) -> void:
 		KEY_ESCAPE, KEY_TAB, KEY_E:
 			_close_menu()
 			return
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+			# A number in the menu puts the highlighted item or spell on that slot.
+			var picked = menu_selection()
+			if picked != null and picked.has_meta("hot"):
+				_assign_hot(HOT_KEYS.find(code), picked.get_meta("hot"))
+			else:
+				_say("That cannot go on a quick slot.")
 	_menu_highlight()
 
 
-## Keeps the highlight on a real row and paints it.
+## Keeps the highlight on a real row and paints it as a bright frame.
 func _menu_highlight() -> void:
 	if _menu and _col_buttons[_menu_col].is_empty():
 		_menu_col = 1 - _menu_col
@@ -552,9 +884,15 @@ func _menu_highlight() -> void:
 		for i in range(_col_buttons[column].size()):
 			var button: Button = _col_buttons[column][i]
 			var chosen: bool = _menu and column == _menu_col and i == _menu_row
-			button.modulate = Color(1.0, 0.86, 0.35) if chosen else Color.WHITE
-			if chosen:
-				(_offer_scroll if column == 0 else _panel_scroll).ensure_control_visible(button)
+			for state in ["normal", "hover"]:
+				if chosen:
+					button.add_theme_stylebox_override(state, _lit_box)
+				elif button.has_meta("slot"):
+					button.add_theme_stylebox_override(state, _slot_box)
+				else:
+					button.remove_theme_stylebox_override(state)
+			if chosen and column == 0:
+				_offer_scroll.ensure_control_visible(button)
 
 
 ## The row the keyboard highlight is on, or null. Used by the play-test robot.
@@ -643,14 +981,22 @@ func _drain_events() -> void:
 				_float(at, "miss", Color("cfd3da"))
 			"block":
 				_float(at, "blocked", Color("9fc4ff"))
+			"stab":
+				_float(at + Vector2(0, -14), "STAB!", Color("ff9a3d"))
 			"heal":
 				_float(at, "+%d" % int(ev["amount"]), Color("6be07a"))
 			"level":
 				_float(at, "LEVEL UP", Color("ffd24d"))
-				_say(ev["text"])
+				_say(ev["text"], Color("ffd24d"), "combat")
 			"gather":
 				_float(at, ev["text"], Color("9be07a"))
-			"death", "info", "travel", "talk":
+			"death":
+				_say(ev["text"], Color("ff8a7a") if str(ev["text"]).begins_with("You died") else BRASS, "combat")
+			"talk":
+				_say(ev["text"], Color("9fd8ff"), "talk")
+			"travel":
+				_say(ev["text"], Color("9be07a"))
+			"info":
 				_say(ev["text"])
 	world.events.clear()
 
@@ -659,41 +1005,105 @@ func _float(at: Vector2, text: String, col: Color) -> void:
 	_floaters.append({"pos": at, "text": text, "color": col, "ttl": 0.9})
 
 
-func _say(text: String) -> void:
+func _say(text: String, colour: Color = PARCHMENT, kind: String = "system") -> void:
 	_log.append(text)
+	_log_colours.append(colour)
+	_log_kinds.append(kind)
 	while _log.size() > MAX_LOG:
 		_log.pop_front()
-	if _log_label != null:
-		_log_label.text = "\n".join(_log)
+		_log_colours.pop_front()
+		_log_kinds.pop_front()
+	_show_console()
+
+
+## Writes the messages whose kind is switched on into the console.
+func _show_console() -> void:
+	if _console == null:
+		return
+	var lines: Array[String] = []
+	for i in range(_log.size()):
+		if _filters.get(_log_kinds[i], true):
+			lines.append("[color=#%s]%s[/color]" % [_log_colours[i].to_html(false), _log[i].replace("[", "[lb]")])
+	_console.text = "\n".join(lines)
 
 
 func _update_hud() -> void:
 	var p = world.player
-	var zone: String = "Town (safe)" if world.map.is_safe(p.pos) else str(world.map.title).capitalize()
-	_hud.text = "%s  %s %s  Lv %d   HP %d/%d   Mana %d/%d   Stamina %d/%d   XP %d/%d   Gold %d\n" % [
-		p.display_name, Data.RACES[p.race_id]["name"], Data.CLASSES[p.class_id]["name"], p.level,
-		p.hp, p.max_hp, p.mana, p.max_mana, p.sta, p.max_sta,
-		p.xp, Combat.xp_for_level(p.level), p.gold,
-	] + "Weapons %d  Tactics %d  Shields %d  Archery %d  Magic %d  Resist %d   Hit %d-%d  Armor %d-%d   %s" % [
-		p.skills["melee"], p.skills["evasion"], int(p.skills.get("defense", 0)), int(p.skills.get("archery", 0)),
-		p.skills["magic"], int(p.skills.get("resistance", 0)),
-		Combat.attack_min(p), Combat.attack_max(p), Combat.body_defense(p).x, Combat.body_defense(p).y, zone,
-	]
-	_hud.text += "\nWoodcutting %d  Mining %d  Fishing %d  Smithing %d" % [
-		int(p.skills.get("woodcutting", 0)), int(p.skills.get("mining", 0)),
-		int(p.skills.get("fishing", 0)), int(p.skills.get("smithing", 0)),
-	]
+	var lines: Array[String] = []
 	for qid in p.quests:
 		if p.quests[qid]["state"] == "active":
 			var q: Dictionary = Data.QUESTS[qid]
-			_hud.text += "\nQuest: %s %d/%d" % [q["name"], world.quest_progress(p, qid), int(q["count"])]
+			lines.append("Quest: %s %d/%d" % [q["name"], world.quest_progress(p, qid), int(q["count"])])
 	if not p.alive:
-		_hud.text += "\nYou are dead..."
+		lines.append("You are dead...")
 	elif world.ground.has(p.pos):
-		_hud.text += "\nThere is loot here - press G to pick it up."
+		lines.append("There is loot here - press G to pick it up.")
+	if _menu:
+		lines.append("Menu: arrows move, Enter chooses, Esc closes.")
+	_hud.text = "\n".join(lines)
+	_refresh_book()
 
 
-## Rebuilds the side panel (bag, shop or bank), but only when its content changed.
+## The left-hand panel. As the bestiary it lists every kind of creature the
+## character has killed, with its rank, feats and what it drops (drops are
+## learned by killing). As the character sheet it lists skills and attributes.
+func _refresh_book() -> void:
+	_book.visible = _book_mode != ""
+	if _book_mode == "":
+		return
+	var p = world.player
+	var sig: String = "%s|%s|%s|%s|%d" % [_book_mode, p.bestiary, p.skills, p.equipment, p.level]
+	if sig == _book_sig:
+		return
+	_book_sig = sig
+	_book_title.text = "Bestiary" if _book_mode == "bestiary" else "Character"
+	if _book_mode == "sheet":
+		var sheet: Array[String] = []
+		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
+		sheet.append("")
+		for key in Data.ATTRIBUTES:
+			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
+		sheet.append("")
+		for key in ["melee", "evasion", "defense", "archery", "magic", "resistance", "woodcutting", "mining", "fishing", "smithing"]:
+			sheet.append("%s  %d" % [Data.SKILL_LABELS[key], int(p.skills.get(key, 0))])
+		sheet.append("")
+		sheet.append("Damage per blow  %d to %d" % [Combat.attack_min(p), Combat.attack_max(p)])
+		sheet.append("Armor on the body  %d to %d" % [Combat.body_defense(p).x, Combat.body_defense(p).y])
+		sheet.append("Armor on the head  %d to %d" % [Combat.head_defense(p).x, Combat.head_defense(p).y])
+		sheet.append("Attack power  %d      Evasion power  %d" % [int(Combat.attack_power(p)), int(Combat.evasion_power(p))])
+		if Combat.stab_chance(p) > 0.0:
+			sheet.append("Chance to stab  %d%%" % int(round(Combat.stab_chance(p) * 100.0)))
+		if Combat.bonus(p, "magic_resist") > 0:
+			sheet.append("Magic warded off by gear  %d%%" % Combat.bonus(p, "magic_resist"))
+		_book_label.text = "\n".join(sheet)
+		return
+	var lines: Array[String] = []
+	var kinds := 0
+	for id in Data.NPCS:
+		if Data.NPCS[id]["hostile"]:
+			kinds += 1
+	for id in p.bestiary:
+		var entry: Dictionary = p.bestiary[id]
+		var n: Dictionary = Data.NPCS[id]
+		var rank: String = "unranked" if int(entry["rank"]) == 0 else str(Data.BESTIARY_TIERS[int(entry["rank"]) - 1][1])
+		var next: String = ""
+		if int(entry["rank"]) < Data.BESTIARY_TIERS.size():
+			next = ", next rank at %d" % int(Data.BESTIARY_TIERS[int(entry["rank"])][0])
+		lines.append("%s  -  level %d %s%s" % [n["name"], int(n["level"]), n["family"], "  (boss)" if n.get("boss", false) else ""])
+		lines.append("    %d killed, %s%s" % [int(entry["kills"]), rank, next])
+		for feat in Data.FEATS:
+			lines.append("    %s %s" % ["[x]" if entry[feat] else "[ ]", Data.FEATS[feat]])
+		var drops: Array[String] = ["gold %d-%d" % [int(n["gold"][0]), int(n["gold"][1])]]
+		for drop in n.get("drops", []):
+			drops.append("%s %d%%" % [Data.ITEMS[drop[0]]["name"].to_lower(), int(round(float(drop[1]) * 100.0))])
+		lines.append("    drops: " + ", ".join(drops))
+		lines.append("")
+	lines.append("%d of %d kinds of creature known." % [p.bestiary.size(), kinds])
+	_book_label.text = "\n".join(lines)
+
+
+## Rebuilds the side panel and the trade window, but only when what they
+## show has changed.
 func _refresh_panel() -> void:
 	var p = world.player
 	if _trade == "shop" and not world.facing_vendor(p):
@@ -704,39 +1114,43 @@ func _refresh_panel() -> void:
 		_trade = ""
 	if _target != null and not _target_valid():
 		_target = null
-	_panel.visible = _inv_open or _trade != ""
-	var sig: String = "%s|%s|%s|%s|%d|%s|%d|%d" % [
-		p.inventory, p.equipment, _inv_open, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get("smithing", 0)),
+	_trade_win.visible = _trade != ""
+	var sig: String = "%s|%s|%s|%d|%s|%d|%d|%s|%s|%d|%s" % [
+		p.inventory, p.equipment, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get("smithing", 0)),
+		_tab, _chosen_spell, p.level, p.hotbar,
 	]
 	if sig == _panel_sig:
 		return
 	_panel_sig = sig
 	_col_buttons = [[], []]
-	for box in [_panel_box, _offer_box]:
+	for box in [_offer_box, _gear_row, _bag_grid, _spell_box, _hot_row]:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
+	_hot_buttons = []
+	for i in range(p.hotbar.size()):
+		_add_hot_slot(i)
+	for id in _tab_buttons:
+		_tab_buttons[id].button_pressed = id == _tab
+
 	var bag_action: Callable = world.activate_item
-	var bag_title := "Bag %d/%d - click to use" % [p.inventory.size(), Data.MAX_STACKS]
 	_panel_target = _offer_box
 	if _trade == "shop":
-		_panel_title("Merchant - click to buy")
+		_panel_title("Merchant")
 		for id in Data.SHOP:
 			var item: Dictionary = Data.ITEMS[id]
 			var bundle: int = int(item.get("bundle", 1))
 			var label_text: String = item["name"] if bundle == 1 else "%s x%d" % [item["name"], bundle]
 			_panel_button("%s   %dg" % [label_text, Combat.buy_price(p, id) * bundle], world.try_buy.bind(p, id), "item_" + id)
 		bag_action = world.try_sell
-		bag_title = "Your bag - click to sell"
 	elif _trade == "bank":
 		_panel_title("Vault - %d gold stored" % p.bank_gold)
 		_panel_button("Deposit all gold (%d)" % p.gold, world.deposit_gold.bind(p, p.gold))
 		_panel_button("Withdraw all gold", world.withdraw_gold.bind(p, p.bank_gold))
-		_panel_title("Vault %d/%d - click to withdraw" % [p.bank.size(), Data.BANK_STACKS])
+		_panel_title("Stored %d/%d" % [p.bank.size(), Data.BANK_STACKS])
 		for id in p.bank:
 			_panel_button("%s x%d" % [Data.ITEMS[id]["name"], int(p.bank[id])], world.withdraw.bind(p, id), "item_" + id)
 		bag_action = world.deposit
-		bag_title = "Your bag - click to deposit"
 	elif _trade == "forge":
 		_panel_title("Forge - Smithing %d" % int(p.skills.get("smithing", 0)))
 		for id in Data.RECIPES:
@@ -750,41 +1164,177 @@ func _refresh_panel() -> void:
 			if int(recipe["skill"]) > 0:
 				line += "  (skill %d)" % int(recipe["skill"])
 			_panel_button(line, world.craft.bind(p, id), "item_" + id)
-	# The right-hand column is always the character: gear, then the bag.
-	_panel_target = _panel_box
-	_panel_title("Equipment - click to remove")
-	for slot in Data.SLOTS:
-		var worn: String = p.equipment.get(slot, "")
-		var label: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
-		_panel_button("%s: %s" % [slot.capitalize(), label], world.unequip.bind(p, slot), "item_" + worn)
-	_panel_title(bag_title)
-	for id in p.inventory:
-		var item: Dictionary = Data.ITEMS[id]
-		var text: String = "%s x%d" % [item["name"], int(p.inventory[id])]
-		if _trade == "shop":
-			text += "   +%dg" % Combat.sell_price(p, id) if not item.get("no_sell", false) else "   (not bought)"
-		_panel_button(text, bag_action.bind(p, id), "item_" + id)
-	# Size each column to its content, up to the cap, and pin the panel to
-	# the right edge of the window.
-	_offer_scroll.visible = _trade != ""
-	var width := 0.0
-	for scroll in [_offer_scroll, _panel_scroll]:
-		if not scroll.visible:
-			continue
-		var box: VBoxContainer = scroll.get_child(0)
-		var wanted: Vector2 = box.get_combined_minimum_size()
-		var column_width: float = maxf(PANEL_WIDTH, wanted.x) + 14.0
-		scroll.custom_minimum_size = Vector2(column_width, minf(wanted.y, PANEL_MAX_HEIGHT))
-		width += column_width + 4.0
-	_panel.reset_size()
-	_panel.position = Vector2(get_viewport_rect().size.x - width - 16.0, PANEL_TOP)
+	if _trade != "":
+		var wanted: Vector2 = _offer_box.get_combined_minimum_size()
+		var width: float = maxf(PANEL_WIDTH, wanted.x) + 14.0
+		_offer_scroll.custom_minimum_size = Vector2(width, minf(wanted.y, VIEW.size.y - 40.0))
+		_trade_win.reset_size()
+		_trade_win.position = Vector2(VIEW.end.x - width - 30.0, VIEW.position.y + 10.0)
+
+	# The side panel: worn gear and the bag, or the list of spells.
+	_gear_row.visible = _tab == "inventory"
+	_bag_grid.visible = _tab == "inventory"
+	_spell_box.visible = _tab == "spells"
+	if _tab == "spells":
+		var known: Array = Data.CLASSES[p.class_id]["spells"]
+		if known.is_empty():
+			var none := Label.new()
+			none.text = "A %s knows no spells." % Data.CLASSES[p.class_id]["name"].to_lower()
+			_spell_box.add_child(none)
+		for id in known:
+			var spell: Dictionary = Data.SPELLS[id]
+			var line: String = "%s   %d mana" % [spell["name"], int(spell["mana"])]
+			if p.level < int(spell.get("level", 1)):
+				line += "   (level %d)" % int(spell["level"])
+			elif spell.has("range") and id == _attack_spell(p):
+				line += "   - readied"
+			var row := Button.new()
+			row.text = line
+			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			row.focus_mode = Control.FOCUS_NONE
+			row.custom_minimum_size = Vector2(292, 30)
+			row.pressed.connect(_use_spell.bind(id))
+			row.set_meta("hot", {"kind": "spell", "id": id})
+			row.gui_input.connect(_on_source_input.bind({"kind": "spell", "id": id}))
+			var spell_icon = _art.texture("spell_" + id)
+			if spell_icon != null:
+				row.icon = spell_icon
+				row.add_theme_constant_override("icon_max_width", 22)
+			_col_buttons[1].append(row)
+			_spell_box.add_child(row)
+	else:
+		for slot in Data.SLOTS:
+			var worn: String = p.equipment.get(slot, "")
+			var name_text: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
+			_add_slot(_gear_row, "%s: %s" % [slot.capitalize(), name_text], worn, 0, world.unequip.bind(p, slot), true, slot)
+		var shown := 0
+		for id in p.inventory:
+			var item: Dictionary = Data.ITEMS[id]
+			var text: String = "%s x%d" % [item["name"], int(p.inventory[id])]
+			if _trade == "shop":
+				text += "   +%dg" % Combat.sell_price(p, id) if not item.get("no_sell", false) else "   (not bought)"
+			_add_slot(_bag_grid, text, id, int(p.inventory[id]), bag_action.bind(p, id), true, "")
+			shown += 1
+		for i in range(shown, Data.MAX_STACKS):
+			_add_slot(_bag_grid, "", "", 0, Callable(), false, "")
 	_menu_highlight()
+
+
+## One square of the gear row or the bag. Filled squares can be clicked and
+## reached with the keyboard menu; empty ones are just frames.
+func _add_slot(into: Container, label: String, item_id: String, count: int, action: Callable, live: bool, slot_name: String) -> void:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(SLOT, SLOT)
+	button.focus_mode = Control.FOCUS_NONE
+	button.set_meta("slot", true)
+	button.set_meta("label", label)
+	button.tooltip_text = label
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, _slot_box)
+	var icon = _art.texture("item_" + item_id) if item_id != "" else null
+	if icon != null:
+		button.icon = icon
+		button.expand_icon = true
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if count > 1:
+		var number := Label.new()
+		number.text = str(count)
+		number.add_theme_font_size_override("font_size", 12)
+		number.add_theme_color_override("font_outline_color", Color.BLACK)
+		number.add_theme_constant_override("outline_size", 4)
+		number.position = Vector2(4, SLOT - 20.0)
+		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(number)
+	if slot_name != "":
+		var tag := Label.new()
+		tag.text = slot_name.substr(0, 1).to_upper()
+		tag.add_theme_font_size_override("font_size", 10)
+		tag.add_theme_color_override("font_color", BRASS_DIM if item_id == "" else BRASS)
+		tag.position = Vector2(4, 1)
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(tag)
+	if live and item_id != "" and into == _bag_grid:
+		button.set_meta("hot", {"kind": "item", "id": item_id})
+		button.gui_input.connect(_on_source_input.bind({"kind": "item", "id": item_id}))
+	if live and action.is_valid() and (item_id != "" or slot_name != ""):
+		button.pressed.connect(action)
+		_col_buttons[1].append(button)
+	else:
+		button.disabled = true
+	into.add_child(button)
+
+
+## One square of the quick-slot bar: its key, and the item or spell on it.
+func _add_hot_slot(index: int) -> void:
+	var p = world.player
+	var entry: Dictionary = p.hotbar[index]
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(SLOT, SLOT)
+	button.focus_mode = Control.FOCUS_NONE
+	button.set_meta("slot", true)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, _slot_box)
+	var label: String = "Quick slot %d: empty" % ((index + 1) % 10)
+	if not entry.is_empty():
+		var is_item: bool = entry["kind"] == "item"
+		var thing: String = Data.ITEMS[entry["id"]]["name"] if is_item else Data.SPELLS[entry["id"]]["name"]
+		label = "Quick slot %d: %s" % [(index + 1) % 10, thing]
+		var icon = _art.texture(("item_" if is_item else "spell_") + entry["id"])
+		if icon != null:
+			button.icon = icon
+			button.expand_icon = true
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if is_item:
+			var have: int = int(p.inventory.get(entry["id"], 0))
+			if have == 0:
+				button.modulate = Color(1, 1, 1, 0.35)
+			elif have > 1:
+				var number := Label.new()
+				number.text = str(have)
+				number.add_theme_font_size_override("font_size", 12)
+				number.add_theme_color_override("font_outline_color", Color.BLACK)
+				number.add_theme_constant_override("outline_size", 4)
+				number.position = Vector2(4, SLOT - 20.0)
+				number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				button.add_child(number)
+	button.set_meta("label", label)
+	button.tooltip_text = label
+	var key := Label.new()
+	key.text = str((index + 1) % 10)
+	key.add_theme_font_size_override("font_size", 11)
+	key.add_theme_color_override("font_color", BRASS)
+	key.add_theme_color_override("font_outline_color", Color.BLACK)
+	key.add_theme_constant_override("outline_size", 4)
+	key.position = Vector2(SLOT - 13.0, 0)
+	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(key)
+	button.pressed.connect(_use_hot.bind(index))
+	button.gui_input.connect(_on_hot_input.bind(index))
+	_hot_buttons.append(button)
+	_hot_row.add_child(button)
+
+
+## Clicking a spell on the Spells tab: a healing spell is cast at once, an
+## attack spell becomes the one that clicks and R will use.
+func _use_spell(id: String) -> void:
+	var p = world.player
+	var spell: Dictionary = Data.SPELLS[id]
+	if spell.has("range"):
+		if p.level < int(spell.get("level", 1)):
+			_say("You need level %d to cast %s." % [int(spell["level"]), spell["name"]])
+			return
+		_chosen_spell = id
+		_say("%s readied." % spell["name"])
+	else:
+		world.try_cast(p, id, p.pos)
 
 
 func _panel_title(text: String) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_color_override("font_color", Color("ffd98a"))
+	label.add_theme_color_override("font_color", BRASS)
+	label.add_theme_font_override("font", _serif)
+	label.add_theme_font_size_override("font_size", 17)
 	_panel_target.add_child(label)
 
 
@@ -798,7 +1348,7 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
-	_col_buttons[0 if _panel_target == _offer_box else 1].append(button)
+	_col_buttons[0].append(button)
 	_panel_target.add_child(button)
 
 
@@ -826,8 +1376,8 @@ func _visual_pos(e) -> Vector2:
 func _draw() -> void:
 	if world == null:
 		return
-	var half: Vector2 = get_viewport_rect().size * 0.5 / ZOOM
-	var c: Vector2 = _camera.position
+	var half: Vector2 = SCREEN * 0.5 / ZOOM
+	var c: Vector2 = _camera.position + _camera.offset
 	var x0: int = floori((c.x - half.x) / TILE) - 1
 	var x1: int = floori((c.x + half.x) / TILE) + 1
 	var y0: int = floori((c.y - half.y) / TILE) - 1
@@ -864,16 +1414,144 @@ func _draw() -> void:
 
 
 
+## A framed bar with its value written on it.
+func _paint_bar(ci: Control, at: Vector2, size: Vector2, value: int, full: int, colour: Color, label: String) -> void:
+	var slot := Rect2(at, size)
+	ci.draw_rect(slot, Color(0.03, 0.028, 0.025))
+	var share: float = clampf(float(value) / float(maxi(full, 1)), 0.0, 1.0)
+	ci.draw_rect(Rect2(at, Vector2(size.x * share, size.y)), colour.darkened(0.15))
+	ci.draw_rect(Rect2(at, Vector2(size.x * share, size.y * 0.42)), colour.lightened(0.12))
+	ci.draw_rect(slot, BRASS_DIM, false, 1.0)
+	if label != "":
+		var text: String = "%s  %d / %d" % [label, value, full]
+		var base: Vector2 = at + Vector2(0, size.y * 0.5 + 4.5)
+		ci.draw_string_outline(_font, base, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, 4, Color.BLACK)
+		ci.draw_string(_font, base, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, PARCHMENT)
+
+
+## A picture of the map, one pixel per tile, showing only what the character
+## has seen. It is redrawn whenever more of the map becomes known.
+func _minimap_texture():
+	var m = world.map
+	var seen: PackedByteArray = world.explored.get(m.name, PackedByteArray())
+	var known: int = seen.count(1)
+	if _mini.has(m.name) and _mini_seen.get(m.name, -1) == known:
+		return _mini[m.name]
+	var image := Image.create(m.width, m.height, false, Image.FORMAT_RGB8)
+	for y in range(m.height):
+		for x in range(m.width):
+			if seen.size() != m.width * m.height or seen[y * m.width + x] == 0:
+				continue
+			var tile: int = m.get_tile(Vector2i(x, y))
+			var colour: Color = TILE_COLORS[tile]
+			image.set_pixel(x, y, colour.darkened(0.2) if tile == Tiles.FLOOR else colour.darkened(0.35))
+	if _mini.has(m.name):
+		_mini[m.name].update(image)
+	else:
+		_mini[m.name] = ImageTexture.create_from_image(image)
+	_mini_seen[m.name] = known
+	return _mini[m.name]
+
+
+## The map screen: the whole of the current map as far as it is known, with
+## the character, the ways out and the people worth finding marked on it.
+func _paint_map(ci: Control) -> void:
+	var p = world.player
+	var m = world.map
+	var window := Rect2(VIEW.position + Vector2(70, 26), VIEW.size - Vector2(140, 110))
+	ci.draw_rect(window, INK)
+	ci.draw_rect(window, BRASS_DIM, false, 2.0)
+	ci.draw_string(_serif, window.position + Vector2(0, 28), str(m.title).capitalize(), HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 22, BRASS)
+	var inner := Rect2(window.position + Vector2(16, 42), window.size - Vector2(32, 84))
+	var scale: float = floorf(minf(inner.size.x / m.width, inner.size.y / m.height))
+	var drawn := Rect2(inner.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
+	ci.draw_rect(drawn, Color(0.02, 0.018, 0.016))
+	ci.draw_texture_rect(_minimap_texture(), drawn, false)
+	ci.draw_rect(drawn, BRASS_DIM, false, 1.0)
+	for at in m.exits:
+		if world.is_explored(at):
+			var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
+			ci.draw_rect(Rect2(spot - Vector2(5, 5), Vector2(10, 10)), BRASS)
+			var leads: String = "to " + str(world.zones[m.exits[at]["to"]]["map"].title) if world.zones.has(m.exits[at]["to"]) else "a way out"
+			ci.draw_string_outline(_font, spot + Vector2(9, 5), leads, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
+			ci.draw_string(_font, spot + Vector2(9, 5), leads, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BRASS)
+	for id in world.entities:
+		var e = world.entities[id]
+		if e.kind == "npc" and not e.hostile and e.alive and world.is_explored(e.pos):
+			var spot: Vector2 = drawn.position + (Vector2(e.pos) + Vector2(0.5, 0.5)) * scale
+			ci.draw_rect(Rect2(spot - Vector2(3, 3), Vector2(6, 6)), Color("7fc4ff"))
+			ci.draw_string_outline(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color.BLACK)
+			ci.draw_string(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("bfe6ff"))
+	var here: Vector2 = drawn.position + (Vector2(p.pos) + Vector2(0.5, 0.5)) * scale
+	ci.draw_circle(here, 5.0, Color.BLACK)
+	ci.draw_circle(here, 3.5, Color.WHITE)
+	var legend: String = "You are the white dot.   Brass squares are ways out.   Blue marks are people.   %d%% of this map seen.   N closes." % int(round(world.explored_share() * 100.0))
+	ci.draw_string(_font, Vector2(window.position.x, window.end.y - 14.0), legend, HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 12, PARCHMENT)
+
+
+## Everything on the interface that is drawn rather than clicked: the minimap
+## and place name, and on the side panel the name, level, gold, bars and stats.
+func _paint_chrome(ci: Control) -> void:
+	if world == null:
+		return
+	var p = world.player
+	var m = world.map
+	# Minimap, top right of the view.
+	var box := Rect2(VIEW.size.x - 172.0, 8.0, 164.0, 100.0)
+	ci.draw_rect(box, Color(0.02, 0.018, 0.016))
+	var scale: float = minf((box.size.x - 4.0) / m.width, (box.size.y - 4.0) / m.height)
+	var drawn := Rect2(box.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
+	ci.draw_texture_rect(_minimap_texture(), drawn, false)
+	for at in m.exits:
+		if world.is_explored(at):
+			ci.draw_rect(Rect2(drawn.position + Vector2(at) * scale - Vector2(1.5, 1.5), Vector2(4, 4)), BRASS)
+	for id in world.entities:
+		var e = world.entities[id]
+		if e.alive and e != p and world.distance(e.pos, p.pos) <= 14:
+			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), Color("e0463c") if e.hostile else Color("7fc4ff"))
+	ci.draw_rect(Rect2(drawn.position + Vector2(p.pos) * scale - Vector2(2, 2), Vector2(4.5, 4.5)), Color.WHITE)
+	ci.draw_rect(box, BRASS_DIM, false, 2.0)
+	ci.draw_string(_serif, Vector2(box.position.x, 126.0), zone_title(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 15, BRASS)
+
+	# Side panel.
+	var x: float = VIEW.size.x + 12.0
+	var w: float = SIDE_W - 24.0
+	ci.draw_string(_serif, Vector2(x, 28.0), p.display_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, BRASS)
+	ci.draw_string(_font, Vector2(x, 46.0), "Level %d %s %s" % [p.level, Data.RACES[p.race_id]["name"], Data.CLASSES[p.class_id]["name"]],
+		HORIZONTAL_ALIGNMENT_CENTER, w, 12, PARCHMENT)
+	_paint_bar(ci, Vector2(x, 52.0), Vector2(w, 14.0), p.xp, Combat.xp_for_level(p.level), BAR_XP, "Experience")
+	if _tab == "inventory":
+		ci.draw_string(_serif, Vector2(x, 124.0), "Worn", HORIZONTAL_ALIGNMENT_LEFT, w, 14, BRASS_DIM.lightened(0.3))
+		ci.draw_string(_serif, Vector2(x, 204.0), "Bag  %d / %d" % [p.inventory.size(), Data.MAX_STACKS], HORIZONTAL_ALIGNMENT_LEFT, w, 14, BRASS_DIM.lightened(0.3))
+	ci.draw_string(_serif, Vector2(x, 446.0), "Gold  %d" % p.gold, HORIZONTAL_ALIGNMENT_LEFT, w, 17, BRASS)
+	_paint_bar(ci, Vector2(x, 456.0), Vector2(w, 18.0), p.hp, p.max_hp, BAR_HEALTH, "Health")
+	if p.max_mana > 0:
+		_paint_bar(ci, Vector2(x, 478.0), Vector2(w, 18.0), p.mana, p.max_mana, BAR_MANA, "Mana")
+	_paint_bar(ci, Vector2(x, 500.0 if p.max_mana > 0 else 478.0), Vector2(w, 18.0), p.sta, p.max_sta, BAR_STAMINA, "Stamina")
+	var body: Vector2i = Combat.body_defense(p)
+	var head: Vector2i = Combat.head_defense(p)
+	var stats: Array[String] = [
+		"Hit  %d - %d" % [Combat.attack_min(p), Combat.attack_max(p)], "Body armor  %d - %d" % [body.x, body.y],
+		"Attack  %d" % int(Combat.attack_power(p)), "Head armor  %d - %d" % [head.x, head.y],
+		"Evasion  %d" % int(Combat.evasion_power(p)), "Magic ward  %d%%" % Combat.bonus(p, "magic_resist"),
+	]
+	for i in range(stats.size()):
+		ci.draw_string(_font, Vector2(x + (i % 2) * (w * 0.5), 642.0 + (i / 2) * 19.0), stats[i], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 13, PARCHMENT)
+	if _map_open:
+		_paint_map(ci)
+	ci.draw_string(_font, Vector2(x, 706.0), "%s   x %d   y %d" % [str(m.title).capitalize(), p.pos.x, p.pos.y], HORIZONTAL_ALIGNMENT_CENTER, w, 11, BRASS_DIM.lightened(0.35))
+
+
 ## World position -> position on screen, for the text overlay.
 func _to_screen(world_pos: Vector2) -> Vector2:
-	return (world_pos - _camera.position) * ZOOM + get_viewport_rect().size * 0.5
+	return (world_pos - _camera.position) * ZOOM + VIEW.get_center()
 
 
 ## Names, health bars and floating numbers, drawn unscaled so text stays sharp.
 func _paint_overlay(ci: Control) -> void:
 	if world == null:
 		return
-	var screen: Rect2 = Rect2(Vector2(-80, -80), get_viewport_rect().size + Vector2(160, 160))
+	var screen: Rect2 = VIEW.grow(40.0)
 	if _target_valid():
 		var feet: Vector2 = _to_screen(_visual_pos(_target) + Vector2(TILE * 0.5, TILE * 0.9))
 		ci.draw_arc(feet, 24.0, 0.0, TAU, 28, Color.BLACK, 5.0)
@@ -893,6 +1571,8 @@ func _paint_overlay(ci: Control) -> void:
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))
 	for f in _floaters:
 		var at: Vector2 = _to_screen(f["pos"])
+		if not screen.has_point(at):
+			continue
 		ci.draw_string_outline(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, 5, Color.BLACK)
 		ci.draw_string(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, f["color"])
 

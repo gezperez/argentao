@@ -23,6 +23,13 @@ var hostile := false
 var vendor := false
 var banker := false
 var crafter := false
+var family := ""
+var boss := false
+## Ticks between swings.
+var attack_delay := 16
+## For the bestiary feats: when the player first hit it, and whether it ever hurt them.
+var first_blow_tick := -1
+var hurt_player := false
 var alive := true
 var respawn_in := 0
 
@@ -49,6 +56,11 @@ var bank := {}
 var bank_gold := 0
 ## quest id -> {"state": "active" | "done", "progress": int}
 var quests := {}
+## creature id -> {"kills": int, "rank": int, "fast": bool, "clean": bool, "spree": bool, "recent": [ticks]}
+var bestiary := {}
+## Quick slots, fired by the number keys. Each is {} (empty) or
+## {"kind": "item" | "spell", "id": String}.
+var hotbar: Array = []
 
 var move_delay := 6
 var move_cd := 0
@@ -74,7 +86,7 @@ func to_dict() -> Dictionary:
 		"skills": skills.duplicate(), "inventory": inventory.duplicate(),
 		"equipment": equipment.duplicate(),
 		"bank": bank.duplicate(), "bank_gold": bank_gold,
-		"quests": quests.duplicate(true),
+		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
 	}
 
 
@@ -124,3 +136,22 @@ func from_dict(d: Dictionary) -> void:
 		attrs[str(key)] = int(saved_attrs[key])
 	max_sta = int(d.get("max_sta", max_sta))
 	sta = int(d.get("sta", max_sta))
+	bestiary = {}
+	var book = d.get("bestiary", {})
+	for key in book:
+		var entry = book[key]
+		var recent: Array = []
+		for t in entry.get("recent", []):
+			recent.append(int(t))
+		bestiary[str(key)] = {
+			"kills": int(entry.get("kills", 0)), "rank": int(entry.get("rank", 0)),
+			"fast": bool(entry.get("fast", false)), "clean": bool(entry.get("clean", false)),
+			"spree": bool(entry.get("spree", false)), "recent": recent,
+		}
+	if d.has("hotbar"):
+		hotbar = []
+		for slot in d["hotbar"]:
+			if typeof(slot) == TYPE_DICTIONARY and slot.has("kind") and slot.has("id"):
+				hotbar.append({"kind": str(slot["kind"]), "id": str(slot["id"])})
+			else:
+				hotbar.append({})

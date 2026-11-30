@@ -29,6 +29,7 @@ var clicks := 0
 ## Long walks normally refill health so menus can be tested in peace. The
 ## warrior campaign turns this off and has to survive on its own.
 var top_up := true
+var first_share := 0.0
 
 
 func _initialize() -> void:
@@ -55,6 +56,7 @@ func _run() -> void:
 	await frames(10)
 	await part_creation()
 	await part_panels()
+	await part_slots_and_map()
 	await part_town()
 	await part_save_and_reload()
 	await part_hunting()
@@ -66,6 +68,7 @@ func _run() -> void:
 	await part_death()
 	await part_keyboard_warrior()
 	await part_warrior_campaign()
+	await part_gladiator()
 	await part_quit()
 
 
@@ -112,16 +115,95 @@ func part_creation() -> void:
 func part_panels() -> void:
 	section("Bag panel")
 	var p = main.world.player
-	check("the bag is open at the start", main._panel.visible)
+	check("the side panel starts on the Inventory tab", main._tab == "inventory" and main._bag_grid.visible)
+	await tap(KEY_O)
+	check("O switches to the Spells tab", main._tab == "spells" and main._spell_box.visible and not main._bag_grid.visible)
+	check("a hunter is told it knows no spells", find_nodes(main._spell_box, "Label").size() == 1)
+	check("clicked the Inventory tab", await click_button(main._side, "Inventory"))
+	check("the click brought the bag back", main._tab == "inventory" and main._bag_grid.visible)
+	await tap(KEY_O)
 	await tap(KEY_I)
-	check("I hides the bag", not main._panel.visible)
-	await tap(KEY_I)
-	check("I shows it again", main._panel.visible)
+	check("I does the same from the keyboard", main._tab == "inventory")
+	check("the bag shows twenty squares", main._bag_grid.get_child_count() == Data.MAX_STACKS and Data.MAX_STACKS == 20)
+	check("the console, minimap and side panel are all on screen", main._top.visible and main._side.visible and main._chrome.visible)
+	# The bars are drawn, not widgets, so check what is actually on screen.
+	p.hp = p.max_hp
+	check("at full health the health bar is drawn full", bar_drawn(await screen_image(), 456.0, 18.0) > 0.95, "%.2f" % bar_drawn(await screen_image(), 456.0, 18.0))
+	p.hp = p.max_hp / 2
+	var half: float = bar_drawn(await screen_image(), 456.0, 18.0)
+	check("at half health the bar on screen is half", absf(half - 0.5) < 0.08, "%.2f drawn" % half)
+	p.hp = p.max_hp
+	p.sta = p.max_sta / 4
+	var quarter: float = bar_drawn(await screen_image(), 478.0, 18.0)
+	check("at a quarter stamina the stamina bar on screen is a quarter", absf(quarter - 0.25) < 0.08, "%.2f drawn" % quarter)
+	p.sta = p.max_sta
+	p.xp = Combat.xp_for_level(p.level) * 3 / 4
+	var xp_drawn: float = bar_drawn(await screen_image(), 52.0, 14.0)
+	check("the experience bar on screen follows experience", absf(xp_drawn - 0.75) < 0.08, "%.2f drawn" % xp_drawn)
+	p.xp = 0
+	# Gold is painted by the same code; make sure the number on screen moves.
+	var with_gold: Image = await screen_image()
+	p.gold += 11111
+	var more_gold: Image = await screen_image()
+	p.gold -= 11111
+	var gold_area := Rect2i(Vector2i(int((main.VIEW.size.x + 12.0) * with_gold.get_width() / 1280.0), int(428.0 * with_gold.get_height() / 720.0)),
+		Vector2i(int(200.0 * with_gold.get_width() / 1280.0), int(24.0 * with_gold.get_height() / 720.0)))
+	var changed := 0
+	for gy in range(gold_area.position.y, gold_area.end.y):
+		for gx in range(gold_area.position.x, gold_area.end.x):
+			if with_gold.get_pixel(gx, gy) != more_gold.get_pixel(gx, gy):
+				changed += 1
+	check("the gold written on the side panel changes when gold changes", changed > 40, "%d pixels differ" % changed)
+	check("the character is drawn in the middle of the game view", main._to_screen(main._visual_pos(p)).distance_to(main.VIEW.get_center() - Vector2(32, 32)) < 2.0,
+		str(main._to_screen(main._visual_pos(p))))
 	var hp: int = p.hp
 	p.hp = maxi(1, p.hp - 40)
 	await tap(KEY_1)
 	check("1 drinks a red potion", p.hp > hp - 40 and int(p.inventory.get("red_potion", 0)) == 2, "hp %d" % p.hp)
 	p.hp = p.max_hp
+
+
+func part_slots_and_map() -> void:
+	section("Quick slots and the map")
+	var w = main.world
+	var p = w.player
+	check("there are ten quick slots along the bottom of the view", main._hot_buttons.size() == 10 and main._hot_row.visible)
+	var bar: Rect2 = main._hot_buttons[0].get_global_rect().merge(main._hot_buttons[9].get_global_rect())
+	check("the bar sits inside the game view, clear of the side panel", main.VIEW.encloses(bar), str(bar))
+	check("slot 1 starts with the red potion", p.hotbar[0] == {"kind": "item", "id": "red_potion"} and main.row_label(main._hot_buttons[0]).contains("Red potion"))
+	await tap(KEY_TAB)
+	check("moved the highlight to the dagger", await menu_to("Dagger x1"))
+	await tap(KEY_5)
+	check("a number key in the menu puts it on that slot", p.hotbar[4] == {"kind": "item", "id": "dagger"}, str(p.hotbar[4]))
+	await tap(KEY_ESCAPE)
+	await frames(3)
+	check("the slot now names the dagger", main.row_label(main._hot_buttons[4]).contains("Dagger"), main.row_label(main._hot_buttons[4]))
+	await click_control_with(main._hot_buttons[4], MOUSE_BUTTON_RIGHT)
+	await frames(3)
+	check("right-clicking a slot empties it", p.hotbar[4].is_empty())
+	var square = null
+	for b in find_nodes(main._bag_grid, "Button"):
+		if main.row_label(b).begins_with("Dagger x1"):
+			square = b
+	check("found the dagger's square in the bag", square != null)
+	if square != null:
+		await click_control_with(square, MOUSE_BUTTON_RIGHT)
+		await frames(3)
+		check("right-clicking a bag square puts it on the first free slot", p.hotbar[1] == {"kind": "item", "id": "dagger"}, str(p.hotbar))
+		check("and does not use or equip it", p.equipment.get("weapon", "") == "short_bow" and int(p.inventory.get("dagger", 0)) == 1)
+		await click_control_with(main._hot_buttons[1], MOUSE_BUTTON_RIGHT)
+		await frames(3)
+	first_share = w.explored_share()
+	check("a new character has seen only a little of the map", first_share > 0.0 and first_share < 0.3, "%.3f" % first_share)
+	check("the minimap has been drawn for this map", main._mini.has(w.map.name))
+	await tap(KEY_N)
+	check("N opens the map", main._map_open)
+	await shot("map")
+	await tap(KEY_N)
+	check("N closes it", not main._map_open)
+	check("clicked the Map button", await click_button(main._side, "Map"))
+	check("the button opens it too", main._map_open)
+	await tap(KEY_N)
 
 
 func part_town() -> void:
@@ -133,34 +215,34 @@ func part_town() -> void:
 	check("E opens the shop", main._trade == "shop", main._trade)
 	await shot("shop")
 	var gold: int = p.gold
-	check("clicked Red potion in the shop", await click_button(main._panel, "Red potion"))
+	check("clicked Red potion in the shop", await click_button(main._layer, "Red potion"))
 	check("buying took gold and gave a potion", p.gold == gold - 20 and int(p.inventory["red_potion"]) == 3, "gold %d" % p.gold)
 	gold = p.gold
-	check("clicked the dagger in the bag to sell it", await click_button(main._panel, "Dagger x1"))
+	check("clicked the dagger in the bag to sell it", await click_button(main._layer, "Dagger x1"))
 	check("selling gave gold and took the dagger", p.gold > gold and not p.inventory.has("dagger"), "gold %d" % p.gold)
-	check("clicked Leather cap in the shop", await click_button(main._panel, "Leather cap"))
+	check("clicked Leather cap in the shop", await click_button(main._layer, "Leather cap"))
 	check("the cap is in the bag", int(p.inventory.get("leather_cap", 0)) == 1)
 	gold = p.gold
-	check("clicked a thing that costs too much", await click_button(main._panel, "Oak staff"))
+	check("clicked a thing that costs too much", await click_button(main._layer, "Oak staff"))
 	check("nothing is sold without the gold", p.gold == gold and not p.inventory.has("oak_staff"))
 	await tap(KEY_E)
 	check("E closes the shop", main._trade == "")
-	check("clicked the cap in the bag to wear it", await click_button(main._panel, "Leather cap x1"))
+	check("clicked the cap in the bag to wear it", await click_button(main._layer, "Leather cap x1"))
 	check("the cap is worn", p.equipment.get("helmet", "") == "leather_cap")
-	check("clicked the helmet slot to take it off", await click_button(main._panel, "Helmet: Leather cap"))
+	check("clicked the helmet slot to take it off", await click_button(main._layer, "Helmet: Leather cap"))
 	check("the cap is back in the bag", not p.equipment.has("helmet") and int(p.inventory.get("leather_cap", 0)) == 1)
-	await click_button(main._panel, "Leather cap x1")
+	await click_button(main._layer, "Leather cap x1")
 
 	check("walked to the banker", await walk_next_to(npc("banker")))
 	await tap(KEY_E)
 	check("E opens the vault", main._trade == "bank", main._trade)
 	gold = p.gold
-	check("clicked Deposit all gold", await click_button(main._panel, "Deposit all gold"))
+	check("clicked Deposit all gold", await click_button(main._layer, "Deposit all gold"))
 	check("the gold is in the vault", p.gold == 0 and p.bank_gold == gold, "carried %d vault %d" % [p.gold, p.bank_gold])
-	check("clicked a potion to deposit it", await click_button(main._panel, "Red potion x3"))
+	check("clicked a potion to deposit it", await click_button(main._layer, "Red potion x3"))
 	check("one potion moved to the vault", int(p.bank.get("red_potion", 0)) == 1 and int(p.inventory["red_potion"]) == 2)
 	await shot("bank")
-	check("clicked Withdraw all gold", await click_button(main._panel, "Withdraw all gold"))
+	check("clicked Withdraw all gold", await click_button(main._layer, "Withdraw all gold"))
 	check("the gold is carried again", p.gold == gold and p.bank_gold == 0)
 	var stood: Vector2i = p.pos
 	await hold(KEYS[Vector2i(0, 1)], 12)
@@ -185,6 +267,8 @@ func part_save_and_reload() -> void:
 	section("Save and reload")
 	var p = main.world.player
 	var where: Vector2i = p.pos
+	main.world.set_hot(p, 8, "item", "leather_cap")
+	var share: float = main.world.explored_share()
 	await tap(KEY_F5)
 	check("F5 wrote the save file", FileAccess.file_exists(SAVE))
 	main.queue_free()
@@ -197,6 +281,11 @@ func part_save_and_reload() -> void:
 	var q = main.world.player
 	check("the same character came back", q.display_name == "Tester" and q.race_id == "dwarf" and q.class_id == "hunter")
 	check("in the same place", q.pos == where, "%s vs %s" % [q.pos, where])
+	check("with the same map explored", is_equal_approx(main.world.explored_share(), share) and share > first_share,
+		"%.4f vs %.4f" % [main.world.explored_share(), share])
+	check("and the same quick slots", q.hotbar[8] == {"kind": "item", "id": "leather_cap"} and q.hotbar[0].get("id", "") == "red_potion", str(q.hotbar))
+	await frames(4)
+	check("the bar shows them after loading", main.row_label(main._hot_buttons[8]).contains("Leather cap"))
 	check("with its quests, gear and vault", q.quests.has("wolves") and q.equipment.get("helmet", "") == "leather_cap" and int(q.bank.get("red_potion", 0)) == 1)
 	check("the dwarf sprite and bow layer exist", main._art.texture("actor_hunter_dwarf_d_0") != null and main._art.texture("weapon_bow_s_d_0") != null)
 
@@ -224,6 +313,13 @@ func part_hunting() -> void:
 	check("clicking the creature shot arrows", int(p.inventory.get("arrow", 0)) < arrows, "%d -> %d" % [arrows, int(p.inventory.get("arrow", 0))])
 	check("the creature died", not prey.alive)
 	check("the kill gave experience", p.xp + p.level * 100000 > xp)
+	check("the kill is in the console", main._console.text.contains("You killed"))
+	check("clicked the Combat filter", await click_button(main._top, "Combat"))
+	check("with Combat off the console hides the kill", not main._console.text.contains("You killed"))
+	check("but nothing was thrown away", str(main._log).contains("You killed"))
+	check("other kinds of message are still shown", main._console.text.contains("quick slot") or main._console.text.contains("pickaxe") or main._console.text.length() > 20)
+	await click_button(main._top, "Combat")
+	check("switching it back on shows the kill again", main._console.text.contains("You killed"))
 	await shot("after_hunt")
 	if w.ground.has(died_at):
 		var had: String = "%d|%s" % [p.gold, p.inventory]
@@ -256,10 +352,12 @@ func part_travel() -> void:
 	check("the overworld has an exit", door.x >= 0)
 	if door.x < 0:
 		return
+	check("all that walking filled in more of the map", w.explored_share() > first_share + 0.05, "%.3f -> %.3f" % [first_share, w.explored_share()])
 	check("walked to the crypt stairs", await walk_to(door, true))
 	await frames(5)
 	check("stepping on them entered the crypt", p.zone == "crypt" and w.map.name == "crypt", p.zone)
-	check("the HUD names the new place", main._hud.text.contains("Sunken Crypt") or main._hud.text.contains("Crypt"), main._hud.text)
+	check("the crypt has its own, mostly unseen, map", w.explored.has("crypt") and w.explored_share() < 0.6 and main._mini.has("overworld"), "%.3f" % w.explored_share())
+	check("the place name under the minimap changed", main.zone_title().contains("Crypt"), main.zone_title())
 	await shot("crypt")
 	var back: Vector2i = p.pos
 	var moved := false
@@ -313,6 +411,20 @@ func part_spells_and_melee() -> void:
 	section("Spells and melee")
 	var w = main.world
 	var p = w.player
+	await tap(KEY_O)
+	await tap(KEY_TAB)
+	check("Tab opens the menu on the Spells tab when that is showing", main._menu and main._tab == "spells")
+	check("moved the highlight to Spark", await menu_to("Spark"))
+	await tap(KEY_6)
+	check("a number key puts the spell on that slot", p.hotbar[5] == {"kind": "spell", "id": "spark"}, str(p.hotbar[5]))
+	check("the spell row has its icon", main._art.texture("spell_spark") != null and main.menu_selection().icon != null)
+	await tap(KEY_ESCAPE)
+	await tap(KEY_I)
+	p.hp = p.max_hp - 40
+	var had: int = int(p.inventory["red_potion"])
+	await click_control(main._hot_buttons[0])
+	check("clicking a quick slot uses what is on it", p.hp > p.max_hp - 40 and int(p.inventory["red_potion"]) == had - 1, "hp %d" % p.hp)
+	await wait_until(func(): return p.item_cd == 0)
 	p.hp = p.max_hp - 30
 	var mana: int = p.mana
 	await tap(KEY_H)
@@ -331,7 +443,7 @@ func part_spells_and_melee() -> void:
 	check("left click casts the attack spell", p.mana < mana and (prey.hp < before_hp or not prey.alive), "mana %d->%d, creature %d->%d" % [mana, p.mana, before_hp, prey.hp])
 	# Wait on the game's own cooldown, not on a number of frames: how many
 	# game ticks pass per frame depends on the display's refresh rate.
-	await wait_until(func(): return p.cast_cd == 0)
+	await wait_until(func(): return p.cast_cd == 0, 1800, true)
 	if prey.alive and w.distance(p.pos, prey.pos) <= 6 and w.has_los(p.pos, prey.pos) and not w.map.is_safe(p.pos) and not w.map.is_safe(prey.pos):
 		mana = p.mana
 		var aimed_at: Vector2i = prey.pos
@@ -348,6 +460,17 @@ func part_spells_and_melee() -> void:
 			mana, p.mana, aimed_at, prey.pos, facts, (under.get_class() + " " + str(under.get_path()) if under != null else "none"), str(main._log.slice(-1))])
 	else:
 		note("no clear right-click shot at the creature this run, so that cast was not tried")
+	await wait_until(func(): return p.cast_cd == 0, 1800, true)
+	if prey.alive and w.distance(p.pos, prey.pos) <= 6 and w.has_los(p.pos, prey.pos) and not w.map.is_safe(p.pos) and not w.map.is_safe(prey.pos):
+		mana = p.mana
+		main._target = null
+		await tap(KEY_6)
+		await frames(4)
+		# The target is cleared once it dies, so a killing blow leaves none selected.
+		check("the spell on quick slot 6 casts at the nearest creature", p.mana < mana and (main._target != null or not prey.alive),
+			"mana %d->%d, creature alive %s, target %s" % [mana, p.mana, prey.alive, "set" if main._target != null else "none"])
+	else:
+		note("no clear shot for the quick-slot spell this run, so that cast was not tried")
 	await shot("spell")
 	# Finish it (or the next one) by hand.
 	if not prey.alive:
@@ -372,6 +495,8 @@ func part_spells_and_melee() -> void:
 	check("holding Space next to a creature kills it", not prey.alive, "swings %d, creature hp %d" % [swings, prey.hp])
 	check("swinging used stamina", low_sta < p.max_sta, "lowest %d of %d" % [low_sta, p.max_sta])
 	check("the fight is in the message log", str(main._log).contains("You killed"), str(main._log.slice(-3)))
+	check("the character was not killed while the controls were being tested", not str(main._log).contains("You died") and p.gold >= 30,
+		"gold %d, log %s" % [p.gold, str(main._log.slice(-4))])
 	await shot("melee")
 
 
@@ -381,7 +506,9 @@ func part_forge() -> void:
 	var p = w.player
 	check("walked to the merchant", await walk_next_to(npc("merchant")))
 	await tap(KEY_E)
-	check("bought a hatchet", await click_button(main._panel, "Hatchet") and int(p.inventory.get("hatchet", 0)) == 1, "gold %d" % p.gold)
+	var gold_at_shop: int = p.gold
+	check("bought a hatchet", await click_button(main._layer, "Hatchet") and int(p.inventory.get("hatchet", 0)) == 1,
+		"gold %d before, %d after; recent messages: %s" % [gold_at_shop, p.gold, str(main._log.slice(-8))])
 	await tap(KEY_E)
 	check("walked to the smith", await walk_next_to(npc("smith")))
 	await tap(KEY_E)
@@ -400,11 +527,11 @@ func part_forge() -> void:
 	check("E now opens the forge", main._trade == "forge", main._trade)
 	await shot("forge")
 	var wood: int = int(p.inventory.get("wood", 0))
-	check("clicked the arrow recipe", await click_button(main._panel, "Arrow"))
+	check("clicked the arrow recipe", await click_button(main._layer, "Arrow"))
 	check("one wood became fifteen arrows", int(p.inventory.get("arrow", 0)) == 15 and int(p.inventory.get("wood", 0)) == wood - 1, str(p.inventory))
 	check("smithing went up", int(p.skills["smithing"]) == 1)
 	check("the log reports fifteen arrows, not one", str(main._log).contains("You forge 15 arrows."), str(main._log.slice(-2)))
-	check("clicked a recipe with no materials", await click_button(main._panel, "Plate armor"))
+	check("clicked a recipe with no materials", await click_button(main._layer, "Plate armor"))
 	check("nothing is forged without them", not p.inventory.has("plate_armor"))
 	await tap(KEY_E)
 	check("E closes the forge", main._trade == "")
@@ -510,7 +637,7 @@ func part_keyboard_warrior() -> void:
 	p.hp = p.max_hp - 60
 	var potions: int = int(p.inventory["red_potion"])
 	await tap(KEY_TAB)
-	check("Tab opens the bag as a menu", main._menu and main._panel.visible)
+	check("Tab opens the bag as a menu", main._menu and main._tab == "inventory")
 	check("moved the highlight to the potion", await menu_to("Red potion"))
 	await tap(KEY_ENTER)
 	check("Enter drank it", p.hp > p.max_hp - 60 and int(p.inventory["red_potion"]) == potions - 1, "hp %d" % p.hp)
@@ -523,8 +650,19 @@ func part_keyboard_warrior() -> void:
 	await tap(KEY_ENTER)
 	check("Enter put it back on", p.equipment.get("helmet", "") == "leather_cap")
 	check("the character stood still while the menu had the keys", p.pos == stood)
+	check("moved the highlight back to the potions", await menu_to("Red potion"))
+	await tap(KEY_4)
+	check("moved the potions to quick slot 4 from the keyboard", p.hotbar[3].get("id", "") == "red_potion" and p.hotbar[0].is_empty(), str(p.hotbar))
 	await tap(KEY_ESCAPE)
 	check("Esc closes the menu", not main._menu)
+	await wait_until(func(): return p.item_cd == 0)
+	p.hp = p.max_hp - 50
+	var before_potions: int = int(p.inventory["red_potion"])
+	await tap(KEY_1)
+	check("the old key 1 now does nothing", int(p.inventory["red_potion"]) == before_potions)
+	await tap(KEY_4)
+	check("key 4 drinks a potion", int(p.inventory["red_potion"]) == before_potions - 1 and p.hp > p.max_hp - 50)
+	p.hp = p.max_hp
 	await step(Vector2i(0, 1))
 	check("and the keys move the character again", p.pos != stood)
 
@@ -551,7 +689,7 @@ func part_keyboard_warrior() -> void:
 	check("walked to the banker", await walk_next_to(npc("banker")))
 	await tap(KEY_E)
 	gold = p.gold
-	check("the highlight starts on Deposit all gold", main.menu_selection() != null and main.menu_selection().text.begins_with("Deposit all gold"))
+	check("the highlight starts on Deposit all gold", main.menu_selection() != null and main.row_label(main.menu_selection()).begins_with("Deposit all gold"))
 	await tap(KEY_ENTER)
 	check("Enter deposited it", p.gold == 0 and p.bank_gold == gold)
 	check("moved the highlight to Withdraw", await menu_to("Withdraw all gold"))
@@ -574,8 +712,9 @@ func part_warrior_campaign() -> void:
 	check("five wolves fell to the sword", r["kills"] == 5, str(r["kills"]))
 	check("the wolves fought back", r["blows"] > 0)
 	check("the fighting raised the character's level", p.level >= 2, "level %d" % p.level)
-	check("and trained its fighting skills", int(p.skills["melee"]) > 46 or int(p.skills["evasion"]) > 20,
-		"weapons %d tactics %d" % [int(p.skills["melee"]), int(p.skills["evasion"])])
+	# Skills rise by chance per swing, so five wolves may train nothing; this
+	# is checked after the bandits, when there have been many more swings.
+	note("after five wolves: weapons %d (started 46), tactics %d (started 20)" % [int(p.skills["melee"]), int(p.skills["evasion"])])
 	check("loot was picked up with G", r["looted"] > 0 and (p.gold > 30 or int(p.inventory.get("hide", 0)) > 0), "gold %d bag %s" % [p.gold, p.inventory])
 	await shot("after_wolves")
 	check("walked back to the warden", await walk_next_to(npc("warden")))
@@ -602,12 +741,15 @@ func part_warrior_campaign() -> void:
 	await tap(KEY_ESCAPE)
 	note("went out at level %d with %d red potions and %d gold" % [p.level, int(p.inventory.get("red_potion", 0)), p.gold])
 	check("stocked up on potions by keyboard", bought > 0 and int(p.inventory.get("red_potion", 0)) >= bought)
-	var level_before: int = p.level
+	var xp_before: int = total_xp(p)
 	r = await hunt("bandits", "bandit", 4)
 	check("four bandits fell", r["kills"] == 4, "%d killed, %d deaths" % [r["kills"], r["deaths"]])
 	check("it took real damage doing it", r["blows"] > 5 and r["lowest"] < 90, "%d blows, lowest %d%%" % [r["blows"], r["lowest"]])
 	check("the 1 key drank potions in the fight", r["potions"] > 0 or r["lowest"] >= 45, "%d potions, lowest %d%%" % [r["potions"], r["lowest"]])
-	check("the harder fights raised the level again", p.level > level_before, "level %d" % p.level)
+	check("two quests of fighting trained its skills", int(p.skills["melee"]) > 46 or int(p.skills["evasion"]) > 20,
+		"weapons %d tactics %d" % [int(p.skills["melee"]), int(p.skills["evasion"])])
+	check("the bandits were worth at least four bandits of experience", total_xp(p) >= xp_before + 4 * int(Data.NPCS["bandit"]["xp"]),
+		"%d -> %d" % [xp_before, total_xp(p)])
 	await shot("after_bandits")
 	if r["kills"] == 4:
 		check("walked home to the warden", await walk_next_to(npc("warden")))
@@ -630,6 +772,59 @@ func part_warrior_campaign() -> void:
 		check("R tells a warrior it has nothing to cast", str(main._log).contains("You know no attack spell."), str(main._log.slice(-2)))
 	check("no mouse click was used in the campaign either", clicks == clicks_before, "%d clicks" % (clicks - clicks_before))
 	await shot("warrior_done")
+
+
+func part_gladiator() -> void:
+	section("A Gladiator, by keyboard: creation, wolves, bestiary and sheet")
+	var clicks_before: int = clicks
+	await tap(KEY_F9)
+	await wait_until(func(): return main._creation != null, 120)
+	await frames(4)
+	await type_text("Varro")
+	check("Tab reached the Gladiator button", await focus_on("Gladiator"))
+	await tap(KEY_ENTER)
+	check("Tab reached Begin", await focus_on("Begin"))
+	await tap(KEY_ENTER)
+	await wait_until(func(): return main.world != null, 120)
+	check("the world started", main.world != null)
+	if main.world == null:
+		return
+	var w = main.world
+	var p = w.player
+	check("the character is a gladiator called Varro", p.class_id == "gladiator" and p.display_name == "Varro")
+	check("it starts with a dagger and leather armor", p.equipment.get("weapon", "") == "dagger" and p.equipment.get("armor", "") == "leather_armor")
+	check("and swings faster than the usual sixteen ticks", p.attack_delay < 16, str(p.attack_delay))
+	check("the bestiary starts empty", p.bestiary.is_empty())
+	await shot("gladiator")
+	check("walked to the warden", await walk_next_to(npc("warden")))
+	await tap(KEY_E)
+	check("took the wolf quest", p.quests.has("wolves"))
+	var r: Dictionary = await hunt("wolves", "wolf", 3)
+	check("three wolves fell to the gladiator", r["kills"] == 3, str(r["kills"]))
+	check("the bestiary recorded them", p.bestiary.has("wolf") and int(p.bestiary["wolf"]["kills"]) >= 3, str(p.bestiary.get("wolf", {})))
+	check("and at least one feat was earned", p.bestiary.has("wolf") and (p.bestiary["wolf"]["fast"] or p.bestiary["wolf"]["clean"] or p.bestiary["wolf"]["spree"]))
+	await tap(KEY_B)
+	await frames(4)
+	check("B opens the bestiary", main._book.visible and main._book_mode == "bestiary")
+	check("it lists the wolf with its kills and drops", main._book_label.text.contains("Wolf") and main._book_label.text.contains("killed") and main._book_label.text.contains("drops:"), main._book_label.text.substr(0, 120))
+	check("it does not cover the character", main._book.get_global_rect().end.x < main._to_screen(main._visual_pos(p)).x)
+	await shot("bestiary")
+	await tap(KEY_K)
+	await frames(4)
+	check("K swaps it for the character sheet", main._book.visible and main._book_mode == "sheet" and main._book_label.text.contains("Chance to stab"))
+	await shot("sheet")
+	await tap(KEY_K)
+	await frames(2)
+	check("K again closes it", not main._book.visible)
+	check("no mouse click was used", clicks == clicks_before, "%d clicks" % (clicks - clicks_before))
+
+
+## All experience earned so far, across levels.
+func total_xp(p) -> int:
+	var sum: int = p.xp
+	for level in range(1, p.level):
+		sum += Combat.xp_for_level(level)
+	return sum
 
 
 func adjacent_hostile():
@@ -663,8 +858,12 @@ func hunt(quest_id: String, template: String, goal: int) -> Dictionary:
 			stats["blows"] += 1
 		last_hp = p.hp
 		stats["lowest"] = mini(stats["lowest"], p.hp * 100 / p.max_hp)
-		if p.hp * 100 < p.max_hp * 45 and int(p.inventory.get("red_potion", 0)) > 0 and p.item_cd == 0:
-			await tap(KEY_1)
+		var potion_slot := -1
+		for i in range(p.hotbar.size()):
+			if p.hotbar[i].get("id", "") == "red_potion":
+				potion_slot = i
+		if p.hp * 100 < p.max_hp * 45 and int(p.inventory.get("red_potion", 0)) > 0 and p.item_cd == 0 and potion_slot >= 0:
+			await tap(main.HOT_KEYS[potion_slot])
 			stats["potions"] += 1
 			last_hp = p.hp
 			continue
@@ -721,7 +920,7 @@ func focus_on(label: String) -> bool:
 func menu_to(prefix: String) -> bool:
 	for i in range(60):
 		var row = main.menu_selection()
-		if row != null and row.text.begins_with(prefix):
+		if row != null and main.row_label(row).begins_with(prefix):
 			return true
 		await tap(KEY_DOWN)
 	return false
@@ -781,35 +980,58 @@ func shot(label: String) -> void:
 	(await screen_image()).save_png("%s/%02d_%s.png" % [out_dir, shots, label])
 
 
-## Counts gold-coloured text pixels in a button's label area, as drawn.
-func gold_pixels(image: Image, button: Control) -> int:
+## How full a bar on the side panel is drawn, from 0 to 1, read from the
+## screen: how far along its width the bar's own colour reaches. Colour is
+## what is looked for, so the label written over the bar (pale text with a
+## black outline) cannot be mistaken for bar or for empty slot.
+func bar_drawn(image: Image, y: float, height: float) -> float:
 	var scale: Vector2 = Vector2(image.get_size()) / root.get_visible_rect().size
-	var area: Rect2 = button.get_global_rect()
-	var count := 0
-	for y in range(int((area.position.y + 4) * scale.y), int((area.end.y - 4) * scale.y)):
-		for x in range(int((area.position.x + 34) * scale.x), int((area.end.x - 6) * scale.x)):
-			if x < 0 or y < 0 or x >= image.get_width() or y >= image.get_height():
-				continue
-			var c: Color = image.get_pixel(x, y)
-			if c.r > 0.8 and c.g > 0.62 and c.g < 0.95 and c.b < 0.55:
-				count += 1
-	return count
+	var x0: float = main.VIEW.size.x + 12.0
+	var width: float = main.SIDE_W - 24.0
+	var first: int = int((x0 + 2.0) * scale.x)
+	var last: int = int((x0 + width - 3.0) * scale.x)
+	var reach: int = first - 1
+	for row_at in [0.25, 0.5, 0.8]:
+		var row: int = int((y + height * row_at) * scale.y)
+		for x in range(first, last):
+			var c: Color = image.get_pixel(x, row)
+			if c.s > 0.35 and c.v > 0.25:
+				reach = maxi(reach, x)
+	return float(reach - first + 1) / float(maxi(last - first, 1))
 
 
-## True when the keyboard highlight is painted on the selected row and on no
-## other row: read from the screen itself, not from the game's own state.
+## How much of a control's top edge is drawn in the bright highlight gold,
+## from 0 to 1: read from the screen, not from the game's state.
+func lit_share(image: Image, control: Control) -> float:
+	var scale: Vector2 = Vector2(image.get_size()) / root.get_visible_rect().size
+	var area: Rect2 = control.get_global_rect()
+	var y: int = int((area.position.y + 1.0) * scale.y)
+	var total := 0
+	var gold := 0
+	for x in range(int((area.position.x + 3.0) * scale.x), int((area.end.x - 3.0) * scale.x)):
+		if x < 0 or y < 0 or x >= image.get_width() or y >= image.get_height():
+			continue
+		total += 1
+		var c: Color = image.get_pixel(x, y)
+		if c.r > 0.85 and c.g > 0.68 and c.g < 0.95 and c.b < 0.5:
+			gold += 1
+	return float(gold) / float(maxi(total, 1))
+
+
+## True when the keyboard highlight is painted on the selected row or square
+## and on no other.
 func highlight_is_on_screen() -> bool:
 	var chosen = main.menu_selection()
 	if chosen == null:
 		return false
 	var image: Image = await screen_image()
-	if gold_pixels(image, chosen) < 20:
-		print("   note  the selected row \"%s\" is not gold on screen" % chosen.text)
+	if lit_share(image, chosen) < 0.6:
+		print("   note  the selected \"%s\" is not framed in gold on screen (%.2f)" % [main.row_label(chosen), lit_share(image, chosen)])
 		return false
 	for column in main._col_buttons:
 		for b in column:
-			if b != chosen and gold_pixels(image, b) >= 20:
-				print("   note  a row that is not selected, \"%s\", is gold on screen" % b.text)
+			if b != chosen and b.is_visible_in_tree() and lit_share(image, b) >= 0.2:
+				print("   note  \"%s\" is framed in gold but not selected" % main.row_label(b))
 				return false
 	return true
 
@@ -817,10 +1039,14 @@ func highlight_is_on_screen() -> bool:
 # --- input -------------------------------------------------------------------
 
 ## Waits until the game reaches a state, however many frames that takes.
-func wait_until(condition: Callable, limit: int = 1800) -> bool:
+## With `keep_alive`, the character's health is held up meanwhile: for parts
+## that test controls, not survival.
+func wait_until(condition: Callable, limit: int = 1800, keep_alive: bool = false) -> bool:
 	for i in range(limit):
 		if condition.call():
 			return true
+		if keep_alive and main.world != null and main.world.player.alive:
+			main.world.player.hp = main.world.player.max_hp
 		await process_frame
 	return false
 
@@ -881,6 +1107,10 @@ func click_at(pos: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 	await frames(2)
 
 
+func click_control_with(c: Control, button: int) -> void:
+	await click_at(c.get_global_rect().get_center(), button)
+
+
 func click_control(c: Control) -> void:
 	await click_at(c.get_global_rect().get_center())
 
@@ -913,7 +1143,7 @@ func find_buttons(from: Node, exact: String) -> Array:
 func click_button(from: Node, prefix: String) -> bool:
 	await frames(2)
 	for b in find_nodes(from, "Button"):
-		if b.text.begins_with(prefix) and b.is_visible_in_tree():
+		if main.row_label(b).begins_with(prefix) and b.is_visible_in_tree() and not b.disabled:
 			var up: Node = b.get_parent()
 			while up != null and not (up is ScrollContainer):
 				up = up.get_parent()
@@ -921,7 +1151,7 @@ func click_button(from: Node, prefix: String) -> bool:
 				up.ensure_control_visible(b)
 				await frames(2)
 			if not Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(b.get_global_rect()):
-				print("   note  the button \"%s\" is outside the window" % b.text)
+				print("   note  the button \"%s\" is outside the window" % main.row_label(b))
 				return false
 			await click_control(b)
 			await frames(2)

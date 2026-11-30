@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drvgiemaclhxb"
-path="res://.godot/imported/art-sheet.png-9cea9c4918358f425d0a52c26e253f1a.ctex"
+uid="uid://bdpolfhn76ase"
+path="res://.godot/imported/actor_gladiator_orc_l_1.png-e0461b9eb52c0fe9fc10081f70f10de4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/art-sheet.png"
-dest_files=["res://.godot/imported/art-sheet.png-9cea9c4918358f425d0a52c26e253f1a.ctex"]
+source_file="res://assets/actor_gladiator_orc_l_1.png"
+dest_files=["res://.godot/imported/actor_gladiator_orc_l_1.png-e0461b9eb52c0fe9fc10081f70f10de4.ctex"]
 
 [params]
 

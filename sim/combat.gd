@@ -77,11 +77,12 @@ static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: S
 
 
 ## Magic that lands on a player: the Resistance skill removes up to half of
-## it, then warded gear takes a flat amount. Being hit trains the skill.
+## it, then warded gear removes its percentage. Being hit trains the skill.
 static func resist(rng: RandomNumberGenerator, defender, raw: int) -> int:
 	var skill: int = mini(int(defender.skills.get("resistance", 0)), SKILL_CAP)
 	try_raise(rng, defender, "resistance")
-	return maxi(1, int(raw * (1.0 - skill / 200.0)) - bonus(defender, "magic_def"))
+	var kept: float = (1.0 - skill / 200.0) * (1.0 - minf(bonus(defender, "magic_resist"), 75.0) / 100.0)
+	return maxi(1, int(raw * kept))
 
 
 ## How hard the entity is to hit. A shield adds half the wearer's shield skill.
@@ -174,11 +175,36 @@ static func absorb(rng: RandomNumberGenerator, defender) -> int:
 	return rng.randi_range(part.x, part.y)
 
 
+## The family of creature the weapon in hand is made to fight, or "".
+static func bane(e) -> String:
+	if not e.equipment.has("weapon"):
+		return ""
+	return str(Data.ITEMS[e.equipment["weapon"]].get("bane", ""))
+
+
+## Chance that a blow with a stabbing weapon lands a deep wound. Classes
+## trained for it are far better at it; others manage it now and then.
+static func stab_chance(e) -> float:
+	if e.kind != "player" or not e.equipment.has("weapon") or not Data.ITEMS[e.equipment["weapon"]].get("stab", false):
+		return 0.0
+	return float(Data.CLASSES[e.class_id]["mods"].get("stab", 0.06))
+
+
 ## Returns the damage dealt, or -1 on a miss.
 static func roll_melee(rng: RandomNumberGenerator, attacker, defender) -> int:
 	if rng.randf() > hit_chance(attacker, defender):
 		return -1
-	return maxi(1, roll_damage(rng, attacker) - absorb(rng, defender))
+	var raw: int = roll_damage(rng, attacker)
+	if defender.family != "" and bane(attacker) == defender.family:
+		raw = int(raw * Data.BANE_MULTIPLIER)
+	return maxi(1, raw - absorb(rng, defender))
+
+
+## Experience for a kill: always the creature's full worth, whatever the
+## character's level. Progress slows because each level needs more experience
+## than the last (see xp_for_level), not because creatures pay less.
+static func kill_xp(_killer, creature) -> int:
+	return int(creature.xp_reward)
 
 
 ## Spells grow three percent per caster level, plus any staff bonus.

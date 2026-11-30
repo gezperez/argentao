@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cuthy342tvgc"
-path="res://.godot/imported/creation.png-0880dbd5cc8a9efc703b6a252cd4bee8.ctex"
+uid="uid://dycsbjla87o2f"
+path="res://.godot/imported/actor_gladiator_human_r_1.png-710793c2c9da4e74f0bbe316865af294.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/creation.png"
-dest_files=["res://.godot/imported/creation.png-0880dbd5cc8a9efc703b6a252cd4bee8.ctex"]
+source_file="res://assets/actor_gladiator_human_r_1.png"
+dest_files=["res://.godot/imported/actor_gladiator_human_r_1.png-710793c2c9da4e74f0bbe316865af294.ctex"]
 
 [params]
 

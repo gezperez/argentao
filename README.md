@@ -25,8 +25,10 @@ godot --headless --path . --script res://tests/run_tests.gd
 | Right click | Cast your attack spell, even with a bow in hand |
 | H | Cast Mend on yourself |
 | 1 / 2 | Drink a red / blue potion |
-| I | Show or hide the bag |
+| I / O | Show the Inventory or the Spells tab of the side panel |
 | Tab | Open the bag as a keyboard menu: arrows move the highlight, Enter uses or equips, Esc closes |
+| B | Open the bestiary: creatures you have killed, their rank, feats and drops |
+| K | Show or hide your skills and attributes |
 | T | Target the nearest creature; press again for the next one |
 | R | Shoot or cast at the target (picks the nearest creature if there is none) |
 | E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://vx1knkho7g0t"
-path="res://.godot/imported/screenshot.png-5c854034f77817cfff9777cb4fcabae4.ctex"
+uid="uid://bq17q4e4k566r"
+path="res://.godot/imported/actor_gladiator_dwarf_r_0.png-fbb782c02e18f9f67be6093963ed3739.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/screenshot.png"
-dest_files=["res://.godot/imported/screenshot.png-5c854034f77817cfff9777cb4fcabae4.ctex"]
+source_file="res://assets/actor_gladiator_dwarf_r_0.png"
+dest_files=["res://.godot/imported/actor_gladiator_dwarf_r_0.png-fbb782c02e18f9f67be6093963ed3739.ctex"]
 
 [params]
 
