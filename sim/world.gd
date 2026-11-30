@@ -2254,15 +2254,24 @@ func step_some(budget_us: int) -> bool:
 	while not _pending.is_empty():
 		var zone_name: String = _pending.pop_front()
 		if zones.has(zone_name):
+			var tz: int = Time.get_ticks_usec() if profile else 0
 			_use_zone(zone_name)
 			_step_zone()
+			if profile:
+				var dz: int = Time.get_ticks_usec() - tz
+				if dz > int(prof.get("zone_max", 0)):
+					prof["zone_max"] = dz
+					prof["zone_max_name"] = zone_name
 		if budget_us >= 0 and Time.get_ticks_usec() - start >= budget_us:
 			break
 	if _pending.is_empty():
+		var tc: int = Time.get_ticks_usec() if profile else 0
 		if sessions and tick % Sessions.CHECK_TICKS == 0:
 			Sessions.check(self)
 		if events_on and tick % TICKS_PER_SECOND == 0:
 			Events.tick(self)
+		if profile:
+			prof["finish_max"] = maxi(int(prof.get("finish_max", 0)), Time.get_ticks_usec() - tc)
 	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)
 	return _pending.is_empty()
 

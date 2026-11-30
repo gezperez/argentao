@@ -555,8 +555,22 @@ harbour master with more than one harbour abroad asks where to.
   average 7 ms, and the worst is under 12 ms.
 
 *Still to do in Phase W:*
-- **Higher gear tiers** for the better towns to sell (item design;
-  today's best shop item is level 12).
+- ~~Higher gear tiers~~ *Built (step 5):* 24 new items in two tiers,
+  levels 20-25 and 35-38, for every class. They are small steps above the
+  level 12 gear and below the armies' gear (Dawnblade I does 7-11):
+  - Weapons: Knight's sword, Runed sword, Battle and Great axe, Assassin's
+    and Shadow blades, Studded and Dragonbone cestus, Composite and War
+    bow, Holy and Sanctified mace, Ash and Runed staff.
+  - Armour: Full plate, Runed plate, Scale mail, Studded and Shadow
+    leather, Silk and Archmage's robes, Great helm, Runed circlet, Kite
+    shield.
+  - Where they are sold: the first tier is spread over the faction and
+    north towns; Southwatch has the whole first tier; Blackreach has both
+    tiers.
+  - `tools/compare_classes.gd` checks them at levels 25 and 38.
+  - Saving now writes the file on a thread: the world is copied on the
+    main thread (about 30 ms), and turning it into text (about 100 ms for
+    the whole world) no longer stalls play.
 - **More dungeons** and side dungeons near towns.
 - **Creatures dressed by region** in the training grounds.
 - **The roster** grown to 1,000 online once the world can hold them.

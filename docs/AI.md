@@ -1,6 +1,9 @@
 # The AI engine: analysis and plan
 
-Written 2026-11-30. Plan only: nothing here is built yet. It replaces the
+Written 2026-11-30. Plan only: nothing here is built yet. This file is
+the whole AI plan and stands alone: sections 1 to 5 are the design,
+section 6 is step-by-step orders for whoever builds it, section 7 the
+owner's decisions. It replaces the
 "brain" half of `docs/PEOPLE.md` section 4 as the thing to build from; the
 targeting rules of PEOPLE section 6 (threat, tokens, claims, courage) stay
 as they are and move into the engine unchanged. Section 4 designs teams
@@ -170,7 +173,7 @@ now in the plan:
 And one rule for the cost: **cleverness follows the player.** Tactical
 positioning, target scoring and speech run in full only in the player's
 zone (tier 0); elsewhere agents use the cheap forms. Nobody sees the
-difference, and the budget in section 5 holds.
+difference, and the targets in section 5 hold.
 
 ---
 
@@ -207,6 +210,7 @@ Rules that hold for all of it:
   travel, and the pass is one append per entity.
 - **Counts per cell** for each side (the stamped influence map, at bucket
   resolution): "allies near" and "enemies near" become nine cell reads.
+  Added when a consideration first needs them (not in step A1).
 - **Ground piles** in the same buckets.
 - **A percept per agent**, filled once per decision from the buckets
   around it and reused by every consideration and by the action until the
@@ -228,19 +232,18 @@ const PROFILES := {
     "beast":      ["combat_beast", "wander"],
     "skirmisher": ["combat_beast", "keep_range", "wander"],
     "coward":     ["flee_hurt", "combat_beast", "wander"],
-    "guard":      ["combat_beast", "hold_post"],
-    "townsfolk":  ["flee_fight", "errand", "idle"],
-}
+    "townsfolk":  ["errand", "idle"],
+}   # an illustration: the tables to build are in section 6
 const PACKAGES := {
     "survive": [
         {"do": "flee", "rank": 90, "why": [
-            ["foes_on_me", "step", 1],
+            ["foes_on_me", "switch"],
             ["no_red_potions", "switch"],
             ["hp_share", "below", "flee_at"]]},
     ],
     "field": [
-        {"do": "loot", "rank": 20, "why": [["pile_distance", "falling", 8], ["greedy_for_bags", "switch"]]},
-        {"do": "hunt", "rank": 20, "why": [["prey_distance", "falling", 12], ["hp_share", "rising"]]},
+        {"do": "loot", "rank": 20, "why": [["greedy_for_bags", "switch"], ["pile_distance", "falling", 0, 8]]},
+        {"do": "hunt", "rank": 20, "why": [["prey_distance", "falling", 0, 12], ["hp_share", "rising", 0.3, 1.0]]},
         {"do": "roam", "rank": 0,  "why": []},
     ],
 }
@@ -254,7 +257,8 @@ const PACKAGES := {
   `foes_on_me`, `prey_distance`, `allies_near`, `potions_short`,
   `bag_full`, `odds` for the courage rule, `far_from_home`,
   `event_here`, `session_over`). Curves come from a palette of seven:
-  `switch`, `step`, `below`, `rising`, `falling`, `bell`, `cooldown`.
+  `switch`, `not`, `below`, `above`, `rising`, `falling`, `bell` (their
+  formulas are in step A4).
   Parameters may name a personality trait (`"flee_at"` reads boldness), so
   personality lives in the table.
 - **Compiled once at load** into arrays of `Callable`s and floats; nothing
@@ -277,10 +281,10 @@ const PACKAGES := {
 - **Why**: the winner's name and its considerations' values are kept on
   the agent for the F3 overlay and for tests.
 
-The ranks reproduce today's order exactly (flee 90, current fight 80, new
-attacker 75, travelling 70, party 60, assist 55, rest 50, pick a fight 45,
-event 40, town 35, return 30, loot and hunt 20, roam 0), so the port
-changes no behaviour before anyone tunes a curve.
+The example above is where the tables end up (after step A8). **The first
+port uses only on/off considerations and a different rank per option**, so
+it is exactly today's list of rules in today's order and changes no
+behaviour; that table is in step A4.
 
 ### 3.3 Actions (`sim/ai/actions/*.gd`)
 
@@ -288,18 +292,21 @@ One small file per action, the same three functions each:
 
 ```gdscript
 static func start(w, e, m: Dictionary) -> void      # m is e.mind: the action's own state
-static func tick(w, e, m: Dictionary) -> int        # RUNNING, DONE or FAILED
+static func tick(w, e, m: Dictionary) -> int        # RUNNING, DONE, FAILED (and HANDOVER, SKIP: section 6)
 static func stop(w, e, m: Dictionary) -> void       # hand back tokens, queue place, claims
 ```
 
-- First set, ported from today's code: `melee`, `ranged`, `cast`, `flee`,
-  `loot`, `rest`, `roam`, `follow`, `town_trip`, `return_home`, `event`,
-  `logout`, `errand`, `hold_post`, plus one per chosen creature ability
-  (`fury`, `gaze`, `charge`, `rain`, `rally`, `pull`, `pounce`).
-- **State lives in `e.mind`**, one dictionary saved and loaded whole. The
-  loose fields (`loot_at`, `errand`, `wait_until`, `logout_at`, `gaze`,
-  `rain`, `flank_until`) move into it; a new action adds no field to
-  `Entity` and no line to the save code.
+- First set, ported from today's code: `fight` (melee, bow and spell, as
+  `Brain._fight` does), `flee`, `loot`, `rest`, `roam`, `follow`,
+  `town_trip`, `return_home`, `event`, `logout`, `errand`, `hold_post`,
+  the creature's `creature_melee`, `creature_cast`, `creature_chase`,
+  `creature_wander`, plus one per chosen creature ability (`fury`,
+  `gaze`, `charge`, `rain`, `rally`, `pull`, `pounce`).
+- **State lives in `e.mind`**, one dictionary saved and loaded whole: a
+  new action adds no field to `Entity` and no line to the save code. The
+  existing loose fields (`loot_at`, `errand`, `wait_until`, `logout_at`,
+  `gaze`, `rain`, `flank_until`) stay where they are at first, because
+  `World` and the view read them; they can move in later, one at a time.
 - `DONE` or `FAILED` makes the agent decide again at once, as
   `e.activity = ""` does today.
 - **Abilities become options**, not a `match`: "use `gaze`" is an option
@@ -311,13 +318,13 @@ static func stop(w, e, m: Dictionary) -> void       # hand back tokens, queue pl
 
 ### 3.4 Steering (`sim/ai/steer.gd`)
 
-- `toward`, `away`, `keep_range`, `along_flow`: the only code that calls
-  `try_move` for agents. `_step_toward`, `_step_away`, the creature's
-  inline stepping and `walk_to` fold into it.
+- `toward`, `away`, `keep_range`: `_step_toward`, `_step_away` and the
+  creature's inline stepping fold into it. `walk_to` (town flow fields,
+  swapping places) stays in `World` as it is.
 - **Straight step first for everyone** (creatures included): most steps
   need no search.
 - **Keep the path.** A search returns the whole route; the agent keeps up
-  to 8 steps in `e.mind` and follows them, searching again only when a
+  to 8 steps (saved fields on `Entity`) and follows them, searching again only when a
   step is blocked or the goal has moved more than 2 tiles.
 - **Give up for longer.** After a failed search the agent waits 1 second,
   then 2, then 4 before trying again, in place of every 5 ticks.
@@ -329,7 +336,7 @@ static func stop(w, e, m: Dictionary) -> void       # hand back tokens, queue pl
   the least recently used dropped. Rebuilt when fixed folk move (they do
   not, today).
 
-### 3.5 Scheduler (`sim/ai/scheduler.gd`)
+### 3.5 Scheduler (in `World.decision_ticks`)
 
 Who thinks when, by how much anyone could notice.
 
@@ -339,20 +346,24 @@ Who thinks when, by how much anyone could notice.
 | 1 | One exit away | every 20 ticks | every tick |
 | 2 | The rest | every 40 ticks | every tick |
 
+Two tiers already exist (`World.decision_ticks`, built 2026-11-30: 10
+ticks in the player's zone, 20 elsewhere). Step A7 makes it three.
+
 - Tiers depend only on the zone graph and where the player is: simulation
   state, so determinism holds. A fight left behind still plays out by the
   full rules (owner's requirement in PEOPLE 7); far agents only take
   longer to change their minds.
 - **Dormant creatures.** A creature with an empty threat table, no
-  ability in progress, and no character or enemy soldier in its bucket or
-  the eight around it does nothing that tick: no target choice, no dice.
-  It keeps its cooldowns and regen. One wander step per second replaces
-  the 3% roll per tick. In a zone with no characters at all, the whole
-  creature pass is skipped. This is the biggest single saving for
+  ability in progress, and no character (for a soldier: no other soldier
+  either) in its bucket or the eight around it does nothing that tick:
+  no target choice, no dice. It keeps its cooldowns and regen. One
+  wander step per second replaces the 3% roll per tick. Soldiers of
+  opposite sides still find each other with no character in the zone
+  (event squads fight unwatched). This is the biggest single saving for
   creatures and costs nothing visible.
-- **Bookkeeping at a lower rate where exact**: cooldown fields become
-  "ready at tick N" stamps compared against `w.tick`, so nothing is
-  decremented per entity per tick. Regen already runs on tick multiples.
+- **Bookkeeping, later and only if needed**: cooldown fields could become
+  "ready at tick N" stamps, so nothing is decremented per entity per
+  tick. It touches many files; step A3 says when it is worth doing.
 - Offsets stay `id % period`, which spreads agents evenly; periods of 10,
   20 and 40 share ticks only as much as the offsets allow.
 - If a later world outgrows this, the next step is PEOPLE 7's batch
@@ -419,7 +430,8 @@ the list and the agent decides again. This replaces the hand-written
   there before giving up, in place of forgetting at once.
 - **Bad places**: the zone and level band where it last died; `hunt`
   scores that ground lower for a while.
-- **People** (adventurers only, at most 8 entries, oldest dropped): a
+- **People** (adventurers only, at most 8 entries; when full, the entry
+  nearest zero is dropped): a
   number from -100 to 100 for characters it has dealt with. Fighting
   beside it, healing it or saving it raises the number; taking its claimed
   kill, leaving it in a fight or striking it lowers it. Used by teams
@@ -450,13 +462,16 @@ PEOPLE.md listed this under "Later".
 
 ### 4.2 The team
 
-- A team is a **group** (3.7) of 2 to 4 characters of one side, you
-  included or not. It is a record on the world keyed by roster character,
-  not by entity id, so it survives zone changes, death and saving.
+- A team is a **group** (3.7) of 2 to 4 characters, you included or not:
+  Concord with Concord, the Ember Host with the Ember Host, renegades
+  with renegades or with the Ember Host. It is a record on the world
+  that finds its members in any zone, so it survives zone changes, death
+  and saving. A member who logs out leaves it.
 - Members share claims (a teammate's creature is yours to strike), are
   never each other's targets, and count as friends in the courage rule.
-- **Experience**: a kill's experience is shared among members within 15
-  tiles in the same zone. How it is split is the owner's call (question 4).
+- **Experience**: a kill's experience is split evenly among the members
+  within 15 tiles in the same zone, whatever their levels. A creature
+  still gives its whole experience; the team divides it, with no bonus.
 - **Loot** stays the killer's for the 30 seconds it already does; AI
   teammates never take a pile you own, greedy or not.
 
@@ -469,12 +484,11 @@ other decision:
 
 | Consideration | Effect |
 |---|---|
-| Same side, not a renegade, team not full | switches: no if any fails |
-| Already in a team | no, unless you are being asked into theirs |
+| May team with you (4.2), team not full | switches: no if any fails |
+| Already in a team | no |
 | Level gap | 1 within 3 levels, falling to 0 at 10 |
 | **Sociable** (a new trait, 0-1, set at birth like bold, greedy, loyal) | the main term: loners score near 0 whatever else is true |
 | What it remembers of you (3.9) | raises or lowers |
-| Your reputation with the side | raises a little |
 | Time left in its session | 0 under 10 minutes |
 | Busy (town trip under way, fleeing) | "ask me later" |
 
@@ -502,14 +516,14 @@ you first and the one who will not have you.
 The team's blackboard (3.7) carries it:
 
 - **Following.** Each member walks to its slot near you. Over 12 tiles
-  behind, it runs to catch up and says so; when you take an exit it
+  behind, it drops what it is doing to catch up and says so; when you take an exit it
   follows through the same exit and arrives beside you (a task list, 3.8).
   Dungeon floors too.
 - **Fighting.** Your target, or whatever is on you, is the team's focus.
   Front members engage it first; back members shoot from behind them;
-  a mender heals whoever is lowest. **This needs a rule change first:**
-  Mend and Greater Mend heal only the caster today (`World.try_cast`), so
-  healing a friend is new for you as well (question 8). Everyone still flees,
+  a mender heals whoever is lowest. Mend and Greater Mend heal only the
+  caster today; step H1 lets them reach any character of the caster's
+  faction, for you as well. Everyone still flees,
   drinks and uses abilities by its own rules.
 - **Resting.** Out of a fight, hurt members sit when you stand still, and
   say when they are ready. They do not hold you: walk on and they come.
@@ -526,7 +540,8 @@ The team's blackboard (3.7) carries it:
 ### 4.5 Leaving
 
 - You: a team menu (a key, and a panel listing members with their health)
-  with *Stay here*, *Follow me*, *Leave team*, *Dismiss <name>*.
+  with *Wait here*, *Follow me*, *Leave the team*; E on a member offers
+  *Part ways*. You always lead a team you are in.
 - They leave by themselves, saying why: their session ends; you lead them
   somewhere far above or below their level; you strike your own side;
   what they remember of you drops below a bar (you keep leaving them in
@@ -560,106 +575,1334 @@ measurements.
 
 ---
 
-## 6. Build order
+## 6. Build orders
 
-Each step ends with all rule tests passing and a bench run. Steps 1 to 3
-change no behaviour and can ship alone.
+Written so that someone who has not seen the design discussion can build
+each step alone. Read 6.0 before any step. Do the steps in the order of
+6.1; do one step per sitting; finish it (tests, bench, notes) before the
+next.
 
-**A0. Bench and baseline.** `tools/ai_bench.gd` from the script used for
-1.3; record the numbers in this file. Add counters to the profile: scans,
-path searches, failed searches.
+### 6.0 Rules for whoever builds this
 
-**A1. Senses.** The bucket grid in `_step_zone`; `_scan`, `_foes_on`,
-`_nearby_pile`, `_choose_target`'s fighter loop and `rally` read it.
-Type the hot functions. Same decisions as before: prove it with a test
-that runs two worlds from one seed, old scan against new, and compares.
-*Expected: deciding 3.3 ms to under 1 ms.*
+**Before you write anything**
 
-**A2. Steering.** `steer.gd`; kept paths, back-off, straight step first
-for creatures, packed search, per-tick cap. This changes which tile an
-agent steps to in some cases, so tests that pin exact positions may need
-their expectations re-read. *Expected: fighting 2.3 ms and creatures
-4.0 ms roughly halved.*
+1. Read `docs/PLAN.md` sections 2, 3.3 and 4. They are not optional.
+2. Read sections 1 and 3 of this file, and section 4 before any T step.
+3. Open the functions the step names and read them whole. **This file
+   names functions, not line numbers**: the code moves. Find them with a
+   search for `func name`.
+4. Run the tests and the bench, and keep the output to compare against:
 
-**A3. Dormant creatures and stamp cooldowns.** Changes the dice stream
-(fewer rolls), so seeded expectations shift once. *Expected: creatures
-under 1 ms, bookkeeping under 1 ms.*
+```bash
+godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tools/ai_bench.gd      # exists after A0
+```
 
-**A4. The reasoner, adventurers first.** `reasoner.gd`, `inputs.gd`,
-`profiles.gd`, the action files ported from `brain.gd`, `e.mind` with a
-save migration from the loose fields. Ranks reproduce `_decide`'s order.
-`brain.gd` shrinks to a shim, then goes.
+**While you work**
 
-**A4b. Task lists and memory.** `tasks.gd`; `town_trip` as the first
-list; last-seen and bad-places memory with a scenario test each.
+- **Port, do not redesign.** Where a step says "same behaviour", the game
+  must make the same choices as before. Improving a rule is a different
+  step (A8) and needs the owner.
+- **Nothing reads the clock.** No `Time.*` in any decision. Budgets are
+  counts. (`Time.get_ticks_usec` stays only inside `if w.profile:`.)
+- **Whatever changes behaviour must be saved.** `test_persistent_world`
+  loads a save and checks the world goes on exactly as the saved one
+  would. A kept path, a back-off timer, a memory entry, a team: all go in
+  the save. The only things not saved are pure caches that are rebuilt
+  identically from saved state (the bucket grid, flow fields).
+- **Saves come back as floats.** Cast every number with `int()` on load.
+  Dictionary keys come back as strings: convert them (`int(key)`).
+- **Old saves must still load.** Read new fields with `.get(name, default)`.
+- **Ties are broken the same way everywhere**: nearer first, then lower
+  entity id. Never rely on the order a `Dictionary` happens to iterate in
+  for a choice between two candidates.
+- **Dice**: draw from `w.rng` only, and only when the old code drew at
+  that point, unless the step says the dice stream may change.
+- **GDScript**: no `class_name`; scripts refer to each other with
+  `const X = preload("res://...")`; all engine functions are `static`;
+  never write `:=` for a value read from a `Dictionary` or an untyped
+  call (give the type: `var d: int = int(x["n"])`); type every local in
+  hot loops.
+- **Nothing in `sim/ai/` may preload `sim/world.gd`** (`world.gd`
+  preloads them; the other way round is a cycle). Reach the world through
+  the `w` parameter: `w.is_character(e)`, `w.distance(a, b)`.
+- **`w.distance` is the larger of the two axis differences** (a king's
+  move), so a "radius" is a square. Being *next to* something for a blow
+  is a different test in the code (`absi(d.x) + absi(d.y) == 1`, no
+  diagonals). Keep both as they are.
+- **Tests call some of `Brain`'s inner functions directly**
+  (`Brain._decide`, `_scan`, `_nearby_pile`, `_find_prey`,
+  `_brave_enough`, in `test_adventurers` and `test_war`). When a step
+  replaces one, point the test at the replacement and keep its checks
+  word for word.
+- Agents act only through `World.try_move`, `try_attack`, `try_shoot`,
+  `try_cast`, `use_item`, `try_pickup`. The engine never changes health,
+  position or inventory itself.
+- **A test fails after your change**: find out what the test means before
+  touching it. If the step says the dice stream changes and the test
+  pinned an exact number, re-derive the number and say so in your notes.
+  Never loosen a check to make it pass. If you cannot tell, stop and ask.
+- **Do not commit or push** unless the owner says so (PLAN ground rule 7).
+  Someone else may be editing the same files: re-read a file right before
+  you edit it.
 
-**A5. Creatures and soldiers on the engine.** `_ai` becomes the `beast`
-profile; `_use_abilities` becomes ability options; `guard_post` becomes
-`hold_post`. `_choose_target`, tokens and claims are called from the
-`melee` action unchanged.
+**When a step is finished**
 
-**A6. Townsfolk on the engine.** Errand and idle as options, with
-weighted-random picking.
+- All rule tests pass. New tests are in the list in `_init` of
+  `tests/run_tests.gd` (a test not in that list never runs).
+- The bench is no slower than before the step; write its numbers under
+  "Bench log" at the end of this file with the date and the step.
+- If the step touched anything the player sees, run the robot
+  (`godot --path . --script res://tools/playtest.gd`, about 3 minutes,
+  needs a window).
+- Tick the step in 6.1 and add one line saying what differed from the
+  plan, if anything.
 
-**A7. Tiers.** The scheduler's table; a test that a fight in a far zone
-ends the same way with tiers on.
+**Stop and ask the owner when**: a rule in this file contradicts the code
+in a way that changes what the player experiences; a number marked
+"tunable" feels wrong in play; a step would need a new key that is
+already taken (check `_unhandled_input` and `_held_input` in
+`view/main.gd`).
 
-**A8. Overlay and tuning.** F3 detail; then, and only then, replace
-switches with curves where behaviour should be softer (flee, rest, the
-courage rule), one at a time, each with a scenario test.
+### 6.1 Order
 
-**A9. New behaviours, to prove the point.** Each should need only table
-lines and at most one action file: a creature that flees when hurt, an
-archer that keeps its range, a pack that calls its mates, a healer that
-mends allies. Pick with the owner.
+| # | Step | Changes behaviour? | Needs |
+|---|---|---|---|
+| 1 | A0 Bench | no | - |
+| 2 | A1 Senses | no (ties only) | A0 |
+| 3 | A2 Steering | paths only | A1 |
+| 4 | A3 Dormant creatures | dice stream | A1 |
+| 5 | H1 Spells on friends | yes: new rule | - |
+| 6 | A4 Reasoner, adventurers | no | A1, A2 |
+| 7 | A4b Task lists, memory | small | A4 |
+| 8 | T1 Teams: you and them | yes: new feature | A4b |
+| 9 | T2 Sharing | yes | T1 |
+| 10 | T3 They ask | yes | T2 |
+| 11 | A5 Creatures on the engine | no | A4 |
+| 12 | A6 Townsfolk on the engine | no | A4 |
+| 13 | T4 Roles | yes | T3, A5, H1 |
+| 14 | T5 Team interface | view only | T1 (may come any time after) |
+| 15 | A7 Tiers | far zones only | A5 |
+| 16 | A8 Overlay and curves | yes, one curve at a time | A6 |
+| 17 | A9 New creature behaviours | yes | A5 |
 
-### Teams (section 4), after A4b
-
-**T1. The group record, and you in a team.** `group.gd`; `Entity.party`
-becomes a team id with a save migration; `World.talk` answers for
-adventurers with the question box; the willingness score with the
-`sociable` trait; following by slots; the focus; following through exits;
-leaving. Tests: a loner refuses and says why; a friendly one accepts;
-the team crosses a zone and is still a team; a save round trip keeps it.
-
-**T2. Sharing.** Claims, experience by the owner's rule, loot manners.
-Tests on each.
-
-**T3. They ask.** The `social` package and `invite`; teams forming between
-adventurers in the field; the prompt for you; the memory of people. Tests:
-an invitation never opens mid-fight; a refused one does not repeat for 10
-minutes; two compatible adventurers team up on their own.
-
-**T4. Roles.** Front, back and mender packages; resting and town manners;
-an AI leader's intent. Packs and event squads move onto the same group
-record.
-
-**T5. The interface.** Team panel with health bars, the team menu, a mark
-over teammates, their lines in the Talk filter. Keyboard first; the robot
-plays through asking, hunting together, a zone change and leaving.
-
-T1 can be built on today's `brain.gd` before the engine if teams should
-come sooner; the price is writing its following and focus rules twice,
-once there and again in A4.
+Steps 1 to 4 are pure speed and can ship without the rest. H1 stands
+alone and can be built at any point.
 
 ---
 
-## 7. Open questions for the owner
+### A0. Bench
 
-1. **Far zones thinking slower (A7)**: acceptable? Fights there still use
-   the full rules; agents only react up to two seconds later.
-2. **A9**: which new behaviours first?
-3. **Seeded expectations**: A2 and A3 change the order of dice rolls, so a
-   save made before them continues differently after. Saves still load.
-4. **Team experience**: split evenly among members near, split by level,
-   or everyone gets the full amount? (PLAN ground rule 6 says a creature
-   always gives its full experience; a split is a new rule.)
-5. **Team size**: 4, as the friends' groups are today?
-6. **Teams before the engine?** T1 first on today's code, or in order.
-7. **Unsworn and Host players**: may they team with their own side under
-   the same rules? (Assumed yes.)
-8. **Healing others**: may Mend be cast on a friend (you and clerics
-   alike)? Without it a team has no mender role.
+**Goal:** a repeatable measurement, so every later step can prove itself.
+
+**Build** `tools/ai_bench.gd` (`extends SceneTree`, work in `_init`, end
+with `quit(code)`):
+
+1. Build the full world exactly as `session_world(600, 20.0)` does in
+   `tests/run_tests.gd` (copy that function's body; seed 7).
+2. Step 1,200 ticks to warm up. Then set `w.profile = true`,
+   `w.prof = {}`, step 2,400 ticks, timing each `w.step()`.
+3. Print: counts of entities by kind (player, adventurer, creature,
+   soldier, townsfolk); average and worst tick in microseconds; every
+   key of `w.prof` divided by 2,400, largest first.
+4. Exit 1 if the average is over `BUDGET_AVG_US` or the worst over
+   `BUDGET_WORST_US` (constants at the top; start them at 16,000 and
+   30,000, and lower them as steps land).
+
+**Also add counters** (only counted when `w.profile`): `n:scans` in
+`Brain._scan`, `n:path` in `World.path_step`, `n:path_failed` where it
+returns `Vector2i.ZERO`, `n:decide` in `Brain._decide`.
+
+**Done when:** it runs headless in about a minute and its numbers are in
+the Bench log. Expect roughly the table in 1.3 (the far zones now decide
+half as often, see 3.5, so "deciding" may already be lower).
+
+---
+
+### A1. Senses
+
+**Goal:** nobody walks the whole zone to look around.
+
+**Read first:** `World._step_zone`, `World._choose_target`,
+`World._use_abilities` (the `rally` arm), `Brain._scan`, `Brain._foes_on`,
+`Brain._nearby_pile`, `Brain._brave_enough`.
+
+**New file `sim/ai/senses.gd`:**
+
+```gdscript
+const CELL := 8          # tiles per bucket side
+const PAD := 2           # extra tiles searched, for those who moved this tick
+
+## Rebuilds the zone in use's buckets. Called once at the top of World._step_zone.
+static func rebuild(w) -> void
+
+## Entities of `kinds` within `radius` tiles (by w.distance) of `at`,
+## alive now. Appends to `out` (cleared first). kinds: bit flags below.
+static func near(w, at: Vector2i, radius: int, kinds: int, out: Array) -> void
+const CHARS := 1       # player and adventurers (not ghosts)
+const SOLDIERS := 2    # kind "npc" with faction != "" (the caravan too, as in _fighters today)
+const CREATURES := 4   # kind "npc", faction "", hostile
+const FOLK := 8        # the rest: townsfolk, and fixed folk (faction "", not hostile)
+
+## Piles on the ground within `radius` of `at`: appends their tiles to `out`.
+static func piles_near(w, at: Vector2i, radius: int, out: Array) -> void
+
+## What an adventurer sees for one decision. Fills and returns e.percept.
+static func look(w, e) -> Dictionary
+```
+
+- The grid lives on the zone record: `w.zones[w.map.name]["grid"]`, a
+  `Dictionary` with `"cols"`, `"rows"` and four arrays of arrays (one
+  inner array per bucket, per kind), plus `"piles"`. Create it once per
+  zone; on each rebuild `clear()` the inner arrays, do not make new ones.
+  It is a cache: not saved.
+- `rebuild` walks `w.entities` once and appends each living entity to
+  its bucket. Piles: rebuild the pile buckets in the same call.
+- `near` visits the buckets covering the square `radius + PAD` around
+  `at`, and keeps those with `w.distance(c.pos, at) <= radius`,
+  `c.alive`, and `w.entities.get(c.id) == c`, **as they are now**: since
+  the rebuild an entity may have moved, died, logged out or left the
+  zone (`log_out` and `move_to_zone` leave `alive` true). Results are sorted by nothing; callers pick with the tie
+  rule.
+- `_fighters` in `World` goes away: `_choose_target` calls
+  `near(self, e.pos, e.aggro_range, CHARS | SOLDIERS, scratch)`.
+- `look` returns the same six things `Brain._scan` returns today, plus
+  what the other scans compute, in one pass over
+  `near(w, e.pos, 12, CHARS | SOLDIERS | CREATURES, ...)`:
+
+| Key | Meaning (same rule as today, in the function named) |
+|---|---|
+| `foes` | Array, nearest first: creatures targeting it within 8, characters with threat on it within 8 (`_scan`) |
+| `enemies` | Array, nearest first: characters it could fight within 10 (`_scan`) |
+| `allies`, `hostiles` | counts, as `_scan` |
+| `ally_foe` | the **nearest** creature within 8 targeting a friendly character (today: the first found; this is the tie rule changing) |
+| `prey` | nearest fitting creature (`_scan`'s rules for level, home, safe ground, claims) |
+| `pile` | nearest tile it may loot (`_nearby_pile`'s rules), or `Vector2i(-1, -1)` |
+| `hp_share` | `float(e.hp) / maxi(1, e.max_hp)` |
+
+  "Nearest first" for the two arrays: one insertion pass keeping order by
+  (distance, id); no `sort_custom`.
+- `e.percept` is a new field on `Entity` (a `Dictionary`, not saved,
+  refilled at each decision). `Brain._foes_on` (used every tick by
+  `_flee` and `_logging_out`) becomes a fresh
+  `near(w, e.pos, 8, CREATURES | SOLDIERS, ...)` filtered by
+  `c.target_id == e.id`. It is **not** the percept's `foes`: that list
+  also holds characters, and may be 10 ticks old.
+- `rally` uses `near(..., CREATURES | SOLDIERS | FOLK, ...)` and the same
+  family filter as today (captains rally soldiers).
+- **Three choices change from "first found" to the tie rule** in this
+  step, and nothing else may: `ally_foe` (above); `pile` (today
+  `_nearby_pile` returns the first qualifying pile in dictionary order,
+  now the nearest); and equal threat in `_choose_target` (today the first
+  entry added wins; add `THREAT_NEAR` to candidates in ascending id order
+  so equal threat falls to the lower id).
+
+**Tests** (add `test_senses`):
+
+1. Build a 40x40 world with 60 entities of mixed kinds at seeded random
+   tiles. For 100 seeded random points and radii 1 to 14, check
+   `Senses.near` returns exactly the ids a brute-force loop over
+   `w.entities` returns (compare as sorted id lists).
+2. Move an entity one tile after `rebuild` without rebuilding; check
+   `near` still finds it at its new tile and not beyond the radius.
+3. Kill an entity after `rebuild`; check `near` omits it.
+4. For an adventurer among creatures and characters, check each key of
+   `look` against a brute-force reference written in the test using the
+   table above and the tie rule.
+
+**Expected:** `a:decide` from about 3.3 ms to under 1 ms. Existing tests
+pass unchanged; if one fails, it depended on dictionary order for a tie:
+check it against the tie rule and note it.
+
+---
+
+### A2. Steering
+
+**Goal:** search for a path rarely; keep what a search finds.
+
+**Read first:** `World.path_step`, `World.walk_to`, `World.flow`,
+`Brain._step_toward`, `Brain._step_away`, the stepping at the end of
+`World._ai`, `World.try_move`.
+
+**New file `sim/ai/steer.gd`:**
+
+```gdscript
+## One step toward `goal`. `onto`: may step onto the goal tile itself.
+## `radius`: how far a search may look. True when it moved.
+static func toward(w, e, goal: Vector2i, radius: int, onto: bool = false) -> bool
+## One step to the neighbouring tile furthest from `from`. False if cornered.
+static func away(w, e, from: Vector2i) -> bool
+## Keeps between `lo` and `hi` tiles of `at`: away when closer, toward when further.
+static func keep_range(w, e, at: Vector2i, lo: int, hi: int) -> bool
+```
+
+`toward`, in this order:
+
+1. `e.move_cd > 0` or `w.tick < e.path_wait`: return false.
+2. **Straight step**: the step along the longer axis, then the other
+   axis, if the tile is walkable, is not an exit (`w.map.exits`), and is
+   not the goal (unless `onto`). This is `Brain._step_toward`'s first two
+   tries, now used by creatures too.
+3. **Kept path**: if `e.path` is not empty and `e.path_goal` is within 2
+   tiles of `goal`, take its first step. If `try_move` succeeds, drop
+   that step and return true. If not, clear the path and go on.
+4. **Search**, if the zone has searches left this tick
+   (`w.searches_left > 0`, reset to 8 in `_step_zone`): call
+   `w.find_path(e, goal, radius)` (below). Each caller passes the radius
+   its old code used: `mini(HUNT_RADIUS + 6, distance + 6)` for
+   adventurers, `e.aggro_range + 4` for a creature chasing, `20` for a
+   guard walking back to its post. Keep at most the first 8 steps in
+   `e.path`, set `e.path_goal = goal`, take the first.
+5. **Nothing found**: `e.path_fails += 1`;
+   `e.path_wait = w.tick + mini(80, 20 * (1 << mini(e.path_fails - 1, 2)))`
+   (1, 2, then 4 seconds); `e.blocked_ticks += 1`. A successful step sets
+   `e.path_fails = 0`, `e.blocked_ticks = 0`.
+
+`World.find_path(e, goal, radius) -> Array[Vector2i]` is `path_step`
+returning every step of the route (walk back from the goal through a
+"came from" array), with the same rules about blocked tiles, occupied
+tiles, safe ground and exits. Use two `PackedInt32Array`s the size of the
+map, kept on the zone record and reused: `stamp` (which search last
+touched the tile) and `from` (the direction index it was reached by), and
+a search counter in place of clearing. `path_step` stays as a thin
+wrapper returning the first step, for callers not yet moved.
+
+**New `Entity` fields, saved** in `to_npc_dict` and read in
+`from_npc_dict` with defaults: `path` (list of `[x, y]` steps),
+`path_goal`, `path_wait` (0), `path_fails` (0).
+
+**Move callers:** `Brain._step_toward` and `_step_away` become calls to
+`Steer`; the stepping at the end of `World._ai` (after the diagonal wait)
+becomes `Steer.toward(self, e, p.pos)`; the guard walking back to its
+post too. `walk_to` (town flow fields, swapping) stays as it is.
+
+**`Brain._return` makes camp when `e.blocked_ticks > 20`** (about 6
+seconds of failed steps today). With the longer waits that would take
+over a minute: change that test to `e.path_fails >= 3` (7 seconds), and
+the reset beside it to `e.path_fails = 0`.
+
+**The diagonal wait in `_ai` (`flank_until`) must stay.** It is what lets
+the player slip past a creature (`test_slip_past_creature`).
+
+**Tests** (add `test_steering`):
+
+1. Around a wall: an agent reaches a goal behind a wall; `n:path` for the
+   walk is 1 or 2, not one per step.
+2. Walled in: with no route, three failed searches come at least 20, 40
+   and 80 ticks apart.
+3. Budget: 30 blocked agents in one zone make at most 8 searches in one
+   tick.
+4. Save in the middle of a kept path, load, step both worlds 100 ticks:
+   same positions.
+5. `test_pathfinding_around_wall`, `test_ai_chases_and_hits`,
+   `test_slip_past_creature` still pass.
+
+**Expected:** `a:fight` and `creatures` roughly halved. Agents may take a
+different, equally short route than before; tests that pin an exact tile
+on a route need their expectation re-derived.
+
+---
+
+### A3. Dormant creatures
+
+**Goal:** a creature with nobody near costs almost nothing.
+
+**Read first:** `World._ai`, `World._choose_target`, `World._step_zone`.
+
+In `_step_zone`, before calling `_ai(e)` for a creature or soldier, call
+`_dormant(e)` and skip `_ai` when it is true:
+
+```gdscript
+## Nothing to do this tick: no grudge, no ability under way, nobody to fight near.
+func _dormant(e) -> bool:
+    if not e.threat.is_empty() or e.target_id >= 0:
+        return false
+    if not e.gaze.is_empty() or not e.rain.is_empty() or e.guard_post:
+        return false
+    return not Senses.anyone_near(self, e)
+```
+
+`Senses.anyone_near(w, e)`: true if any bucket among `e`'s own and the
+eight around it holds a character, or (when `e.faction != ""`) a soldier.
+Constant time: read nine bucket sizes. That ring is safe for an
+`aggro_range` up to `CELL` (8). The largest `"aggro"` in `Data.NPCS` is 9
+today (five templates): for a creature whose `aggro_range` is over
+`CELL`, read the 25 buckets two rings out. `test_dormant` also checks
+that no template's aggro exceeds `2 * CELL`.
+
+The `caravan` template is skipped by `_step_zone` today
+(`elif e.template == "caravan": pass`; `Events` moves it). It stays
+skipped in this step and in A5 and A6.
+
+A dormant creature still gets its cooldowns, effects and regen (those
+are above the `_ai` call). It wanders once a second: when
+`(tick + e.id) % TICKS_PER_SECOND == 0` and it is hostile or a soldier,
+with chance 0.45, one step in a random direction within `WANDER_RADIUS`
+of home (the old 3% per tick, taken once a second).
+
+**This changes how many dice are rolled**, so worlds from the same seed
+differ from before this step. Tests that pin an outcome of a long seeded
+run may need re-deriving.
+
+**Tests** (add `test_dormant`): a wolf 30 tiles from anyone makes no
+`_choose_target` calls in 200 ticks (count with a profile counter); it
+still wanders within its radius; a character walking to 6 tiles wakes it
+and it attacks; two opposing soldiers with no character in the zone
+still find each other and fight; a creature holding a `gaze` finishes it.
+
+**Expected:** `creatures` under 1 ms.
+
+*Not in this step:* turning cooldown counters into "ready at tick"
+stamps. It touches every `move_cd`, `attack_cd`, `cast_cd`, `item_cd`
+read in `sim/` and `view/` and the save. Do it only if the bench shows
+the loop itself (tick total minus the named parts) above 1.5 ms after A5,
+and as its own step.
+
+---
+
+### H1. Spells on friends
+
+**Owner (2026-11-30):** "they need to be able to cast good spells onto
+other members of their own faction, not only as teams."
+
+**Read first:** `World.try_cast` (the `heal_min` branch), `Data.SPELLS`,
+`view/main.gd` where `KEY_H` and `KEY_T` are handled, `Brain._drink`.
+
+**Rule.** A spell with `"friendly": true` in `Data.SPELLS` may be cast on
+the caster or on a **friend**. Today those are `mend` and `greater_mend`;
+later blessings use the same path.
+
+```gdscript
+## Someone `a` may help with a spell: itself, a character of the same side,
+## or a teammate (T1). Never a ghost or the dead.
+func friend(a, b) -> bool:
+    if b == null or not b.alive or b.ghost or not is_character(b):
+        return false
+    return a == b or a.side == b.side or (a.group >= 0 and a.group == b.group)
+```
+
+(`a.group` arrives with T1; until then leave that clause out.) Same
+`side` means the exact id: `concord` with `concord`, `host` with `host`,
+`unsworn` with `unsworn`.
+
+**In `try_cast`**, the `heal_min` branch (today it ignores `target_pos`
+and heals the caster): the target is
+`entity_at(target_pos)` when that is a `friend` other than the caster;
+otherwise the caster (so every existing call keeps working). For another
+target: within `int(spell.get("reach", 6))` tiles and in line of sight
+(`has_los`), else refuse with "Too far away." / "You cannot see them."
+for the player. Allowed inside towns. Add `"reach": 6` and
+`"friendly": true` to both spells (6 is tunable), and read it as
+`int(spell.get("reach", 6))`. **Do not name the key `"range"`**: the code
+tells attack spells apart by `sp.has("range")` (`Brain._attack_spell`,
+and five places in `view/main.gd` and `tools/balance.gd`), and would
+start "attacking" with Mend.
+
+Keep the order of the dice in that branch: the heal roll, then
+`Combat.try_raise(rng, e, "magic")`. The level and mana checks above the
+branch already apply.
+
+**Threat:** every creature or soldier that has the healed character in
+its `threat` table adds `amount * 100 * Data.THREAT_HEAL_PCT / 100`
+threat on the healer (new constant, 50). Damage adds `dmg * 100` in
+`_damage`, so a heal counts as half the same amount of damage. Healing yourself adds none, as today.
+
+**Events:** `_emit("heal", {"pos": target.pos, "amount": amount, "from": e.pos})`.
+When the player is healed by someone else, also `_tell` it:
+"<Name> mends you (+N)."
+
+**Player controls** (keyboard first; confirm the keys are free in
+`view/main.gd` before using them, and ask the owner if not):
+
+- A **friendly target**, separate from the creature target: Shift+T picks
+  the nearest friend within 8 tiles, again for the next (teammates
+  first, then by distance). Today `KEY_T` ignores Shift, so write the
+  branch: `if event.shift_pressed: _cycle_friend() else: _cycle_target()`.
+  A left click on a friend picks it as the friendly target and does
+  **not** attack or set the creature target, while safe mode is on. With
+  safe mode off a click attacks, as today. It shows a soft ring under them. It clears when they die, go
+  beyond 12 tiles, or on Esc.
+- H casts Mend on the friendly target if there is one in range and
+  sight; otherwise on you, as today. Document both in `README.md`.
+
+**Adventurers.** Until A4, in `Brain.think` after `_drink`: a character
+whose class has a friendly spell, with mana for it and `cast_cd == 0`,
+casts it on itself below `REST_BELOW` health (clerics do not heal
+themselves at all today), else on the nearest friend within range and
+sight below 50% health, if `w.rng.randf() < 0.3 + 0.7 * e.loyal`
+(teammates: always, from T1). **This is a reflex, like drinking a
+potion**: it runs every tick, also in the middle of a fight, and it
+stays a reflex in A4 (next to `_drink` in `Reasoner.think`), not a
+ranked option. Draw the dice only when a hurt friend was found.
+
+**Tests** (add `test_friendly_spells`): a cleric heals a same-side
+character 4 tiles away and loses the mana; cannot heal one of another
+side, a ghost, a creature, or through a wall, and falls back to itself
+when the tile holds no friend; healing in town works; a wolf fighting
+the healed character gains threat on the healer; a level 1 cleric cannot
+cast `greater_mend` on anyone; an adventurer cleric heals a hurt
+same-side adventurer nearby.
+
+---
+
+### A4. The reasoner, adventurers first
+
+**Goal:** `Brain._decide` and `Brain._act` become tables and small files,
+making the **same choices as today**.
+
+**Read first:** all of `sim/brain.gd`; `Entity.to_adventurer_dict`,
+`Entity.load_mind`; section 3.2 and 3.3 of this file.
+
+**New files**
+
+```
+sim/ai/reasoner.gd     think(w, e); decide(w, e); compile(profile)
+sim/ai/inputs.gd       one static func per input: (w, e, p: Dictionary) -> float
+sim/ai/curves.gd       the palette
+sim/ai/profiles.gd     PROFILES, PACKAGES (data only)
+sim/ai/actions/<name>.gd   start / tick / stop
+```
+
+**Curves** (`x` is the input, already a float; each returns 0 to 1):
+
+| Name | Parameters | Value |
+|---|---|---|
+| `switch` | - | 1 if x > 0 else 0 |
+| `not` | - | 1 if x <= 0 else 0 |
+| `below` | t | 1 if x < t else 0 |
+| `above` | t | 1 if x >= t else 0 |
+| `rising` | lo, hi | clamp((x - lo) / (hi - lo), 0, 1) |
+| `falling` | lo, hi | 1 - rising |
+| `bell` | centre, width | max(0, 1 - abs(x - centre) / width) |
+
+A parameter may be a number or the name of a function in `inputs.gd`
+taking `(w, e, p)` (for example `flee_at`, which is today's
+`Brain._flee_at`). `compile` turns names into `Callable`s once.
+
+**Scoring** (`Reasoner.decide`):
+
+```
+p = Senses.look(w, e)
+best = none
+for option in e's compiled options, highest rank first:
+    if best exists and option.rank < best.rank: stop
+    score = option.weight (1.0 unless given)
+    for consideration in option.why:          # in the order written
+        score *= curve(input(w, e, p))
+        if score == 0: break
+    if option is the one running: score *= 1.2
+    if score > best.score (or equal and it is the one running): best = option
+if best differs from the running option, or the running action ended:
+    stop the old action, start the new one
+e.mind["why"] = best.name
+```
+
+Options are sorted once at compile time, by rank descending, keeping the
+written order within a rank.
+
+**The adventurer's table.** Every rank is different, so this is exactly
+today's order of rules; every consideration is a `switch`, `not`,
+`below` or `above`, so this is exactly today's conditions. Each row names
+the lines of `_decide` it replaces; copy the condition from there, do not
+re-invent it.
+
+| Rank | Option | True when (from `_decide` / `think`) | Action |
+|---|---|---|---|
+| 90 | `flee` | foes not empty, `hp_share < flee_at`, no red potions | `flee` |
+| 80 | `keep_fighting` | current target valid: alive, `_can_harm`, not `peaceful`, within `HUNT_RADIUS + 4` | `fight` |
+| 75 | `defend` | foes not empty; target = `foes[0]` | `fight` |
+| 70 | `keep_errand` | running `town_trip` with an errand, or running `return_home` and further than `ROAM_RADIUS / 2` from home | (the running one) |
+| 60 | `leader_fight` | has a leader whose target is valid for it; target = that | `fight` |
+| 58 | `follow` | has a leader further than 4 tiles | `follow` |
+| 55 | `assist` | `ally_foe` exists, and (in a party, or a roll under `0.4 + 0.6 * loyal`) | `fight` |
+| 50 | `rest` | `hp_share < REST_BELOW` and not fighting | `rest` |
+| 45 | `pick_fight` | `_brave_enough` returns someone; target = that | `fight` |
+| 44 | `keep_resting` | running `rest` and `hp_share < REST_UNTIL` | `rest` |
+| 40 | `event` | `Events.answers(w, e)` | `event` |
+| 35 | `town` | `_needs_town(w, e)` | `town_trip` |
+| 30 | `go_home` | further than `ROAM_RADIUS` from home | `return_home` |
+| 25 | `loot` | `pile` is set | `loot` |
+| 20 | `hunt` | `prey` exists; target = that | `fight` |
+| 0 | `roam` | always | `roam` |
+
+**Logging out is not in the table.** Today it is checked every tick,
+before deciding: `if e.session_end >= 0 and w.tick >= e.session_end and
+_logging_out(w, e): return`. Keep it exactly so, as a pre-check in
+`Reasoner.think` after the reflexes: while `_logging_out` returns true
+there is no decision (so no threat decay) and no action. Move
+`_logging_out` whole into `sim/ai/actions/logout.gd` as one function; it
+sets `e.activity` to `"leaving"` or `"logout"` itself. When it is
+interrupted (returns false) with one of those two activities left, today
+the agent roams until its next decision: keep that (treat those two
+names as `roam`).
+
+**The order inside `Reasoner.think`**, every tick: dead, return;
+`_drink`; the heal reflex (H1); the logout pre-check; decide if due;
+run the action.
+
+Things to keep exactly:
+
+- **The roll in `assist`** must be the last consideration of that option,
+  so the dice are drawn only when `ally_foe` exists, as today.
+- **Before scoring**, each decision: the threat decay loop at the top of
+  `_decide`.
+- **Every tick, before anything**: `_drink` (a reflex, not an option).
+- **Speech belongs to the option, not the action** (six options share
+  `fight`). An option may carry `"say": "<situation>"`, spoken every time
+  it wins, or `"say_on_change": "<situation>"`, spoken only when it was
+  not already running. Today: `flee` and `event` speak on a change;
+  `assist` (`"assist"`), `pick_fight` (`"taunt"`) and `town`
+  (`"to_town"`) speak every time. `World.speak` draws dice when it is not
+  throttled, so getting this wrong shifts the dice.
+- **The greeting**: after scoring, whenever `roam` wins (every decision,
+  not only on entering it), run the last lines of `_decide` as they are,
+  in the same order, so the dice are drawn only when the player is
+  within 3 tiles and not an enemy.
+- **What each rule also does** (copy from `_decide`):
+  - `target_id = -1` is set by `follow`, `event`, `town`, `go_home` and
+    `roam`. It is **not** set by `flee`, `rest`, `loot`, `keep_errand`,
+    `keep_resting`: a target left behind makes `keep_fighting` win later.
+  - `town` calls `w.book(e, "merchant")`. `loot` sets `e.loot_at`.
+  - `Brain._leader` clears `e.party` when the leader is dead or not in
+    this zone.
+  - "Not fighting" in `rest` is literally `e.activity != "fight"`.
+  - "In a party" in `assist` is `e.party >= 0`, the leader included.
+- **When decisions happen**: when
+  `(w.tick + e.id) % w.decision_ticks() == 0`, or when `e.activity == ""`.
+  An action that returns `DONE` or `FAILED` sets `e.activity = ""`, and
+  the decision comes **at the top of the next tick**, never in the same
+  one. `World` also sets `e.activity = ""` on death, log in and log out:
+  that must keep meaning "decide now".
+- **Handing over without deciding.** Three places today switch activity
+  directly, with no decision, no threat decay and no dice: `_flee` to
+  `rest` when nothing is on it any more; `_town` to `return` when the
+  errand is done; `_event` to `fight` with a target (`_engage`). Give
+  actions a fourth result for this: `tick` may return `HANDOVER` after
+  setting `m["next"] = "<action name>"` (and `e.target_id` if needed);
+  the reasoner starts that action on the same tick and scores nothing.
+- **Each action has an `ACTIVITY` constant**, the string written to
+  `e.activity`, separate from its file name, because the view (F3),
+  `World.yields` and the tests read it. Keep today's strings: `fight`,
+  `flee`, `loot`, `town` (file `town_trip.gd`), `return` (file
+  `return_home.gd`), `rest`, `event`, `follow`, `roam`.
+
+**Actions.** Each file ports one function of `brain.gd` unchanged:
+
+| File | From | Notes |
+|---|---|---|
+| `fight.gd` | `_fight`, `_attack_spell` | `DONE` when the target is gone |
+| `flee.gd` | `_flee` | hands over to `rest` when nothing is on it (see "Handing over") |
+| `loot.gd` | `_loot` | |
+| `rest.gd` | (nothing: stands still) | |
+| `roam.gd` | `_roam` | |
+| `follow.gd` | the `"follow"` arm of `_act` | |
+| `town_trip.gd` | `_town` | hands over to `return_home`; becomes a task list in A4b |
+| `return_home.gd` | `_return` | |
+| `event.gd` | `_event` | hands over to `fight` with the event's target |
+| `logout.gd` | all of `_logging_out` | called by the pre-check, not by an option |
+
+`const RUNNING := 0`, `DONE := 1`, `FAILED := 2`, `HANDOVER := 3` in
+`reasoner.gd`.
+
+**`e.mind`.** A new `Dictionary` on `Entity`, saved whole inside
+`to_adventurer_dict()["mind"]` under the key `"state"` and read back in
+`load_mind` (cast numbers; vectors are stored as `[x, y]`). New state
+goes there. **Do not move the existing loose fields** (`loot_at`,
+`errand`, `wait_until`, `logout_at`...) in this step: `World` and the
+view read them. They can move later, one at a time.
+
+**`brain.gd`** keeps `townsfolk`, `_next_errand` and `SPEAK_EVERY`
+(`World.speak` reads it); `think` becomes one line calling
+`Reasoner.think`. Delete the rest only when the tests pass. The tests
+that call `Brain._decide`, `_scan`, `_nearby_pile`, `_find_prey` and
+`_brave_enough` are re-pointed (6.0).
+
+**Tests**
+
+1. Every existing test passes with its checks untouched (only the
+   function a check calls may change, see 6.0): `test_adventurers`,
+   `test_living_towns`, `test_sessions`, `test_war`, `test_events`,
+   `test_events_h2`, `test_everyone_fights` are the ones that exercise it.
+2. Add `test_reasoner`: one small scene per row of the table, asserting
+   `e.mind["why"]` (for example: hurt, attacked, no potions gives `flee`;
+   the same with one potion gives `defend`).
+3. Add `test_ai_tables`: every profile names packages that exist, every
+   option an action file that exists, every consideration an input and a
+   curve that exist; ranks within the adventurer profile are distinct.
+4. **Same-world check**: before deleting the old code, run the bench
+   world 2,400 ticks with the old `Brain.think` and with the new one from
+   the same seed, and compare every adventurer's zone, tile, health and
+   level. They must match. If they do not, the port has a difference:
+   find it (bisect by tick), do not accept it.
+
+---
+
+### A4b. Task lists and memory
+
+**Task lists** (`sim/ai/tasks.gd`), section 3.8. A list is an array of
+step strings; a step is `verb` or `verb:argument`. `e.mind["task"]` holds
+`{"name", "at"}`. `Tasks.tick(w, e) -> int` runs the current step's
+function; `DONE` moves to the next step; the list is `DONE` after the
+last, `FAILED` if any step fails. Steps needed now: `walk:<spot>`
+(`World.book` + `walk_queue`), `trade`, `bank`, `wait:<ticks>`,
+`if:<input>` (skips to the step after the next `end` when the input is
+0), `end`, `return_home`. Rewrite `town_trip.gd` as this list, which is
+`Brain._town` step for step:
+
+```gdscript
+"town_trip": ["walk:merchant", "trade", "wait:40",
+              "if:gold_to_bank", "walk:banker", "bank", "wait:40", "end",
+              "return_home"]
+```
+
+- `walk:<spot>`: `w.book(e, spot)` if not booked, then `w.walk_queue(e)`
+  each tick until it returns true; then turn to face the spot's folk.
+- `trade`: `w.adventurer_shop(e)` and `w.speak(e, "shop")`. `bank`:
+  `w.adventurer_bank(e)`.
+- `wait:40` ends with `w.unbook(e)` and `e.errands_done += 1`, as
+  `_town` does after each counter.
+- `gold_to_bank`: `e.gold > (9000 if e.rich else 800)` and the town has a
+  banker.
+- `return_home` clears `e.errand` and hands over to `return_home`.
+
+Check `test_living_towns` still passes: same trip, same waits.
+
+**Memory**, section 3.9, in `e.mind`:
+
+- `"last_seen": [x, y, tick]`: set by `fight.gd` each tick it has line of
+  sight to its target. When the target is alive but out of sight and
+  reach, `fight.gd` walks to that tile first, and gives up (`FAILED`)
+  when it gets there or after 100 ticks.
+- `"died_at": {"zone", "level", "tick"}`: set in
+  `World._adventurer_dies`. The `hunt` option's prey must be at most
+  that level minus 1 while it stands in that zone, for 10 minutes of
+  ticks.
+- `"people": {id: value}` with at most 8 entries (drop the one nearest
+  zero when full), values -100 to 100. One function changes it:
+  `Memory.note(e, other_id, amount)`. Hooks, all in `World`. The three
+  that fire on a creature's death go in `_kill` **above** the lines that
+  clear `target.threat`, `target_id`, `tokens` and `claimed_by`: they
+  read those. "Had threat on it" means threat of 100 or more (one point
+  of damage); merely standing near adds 50 and does not count.
+
+| When | Who notes whom | Amount |
+|---|---|---|
+| A creature dies and two friendly characters both had threat on it | each the other | +10 |
+| A friendly spell heals it (H1) | healed notes healer | +15 |
+| A creature targeting it dies to someone else while it was under 30% health | it notes the killer | +25 |
+| Someone kills a creature it had claimed (`claimed_by`) | it notes the killer | -20 |
+| A character strikes it (`_damage`, source a character) | it notes the striker | -60 |
+
+  Only adventurers keep this memory. The player is remembered like
+  anyone else, by entity id.
+
+**Tests** (add `test_memory`, `test_tasks`): each hook changes the value
+by its amount; a ninth person pushes out the entry nearest zero; a save
+round trip keeps it; a target that breaks line of sight is followed to
+where it was last seen; a list with a failing step fails; `if:` skips.
+
+---
+
+### T1. Teams: you and them
+
+Design: section 4. Read it first.
+
+**Read first:** `World.talk`, `World.question`, `World.answer`,
+`World._can_harm`, `World._claimed_by_other`, `World.move_to_zone`,
+`World.travel`, `World.log_out`, `World.save_state` / `load_state`,
+`Sessions._bring_friends`, `Adventurers.describe`.
+
+**Data** (`sim/data.gd`): `TEAM_MAX := 4`, `TEAM_XP_RANGE := 15`,
+`TEAM_ACCEPT := 0.35` (tunable), `TEAM_LEASH := 12`.
+
+**Who may team with whom** (owner, 2026-11-30):
+
+```gdscript
+## Concord with Concord. The Ember Host with the Ember Host. Renegades
+## (side id "unsworn") with renegades and with the Ember Host.
+static func team_side(side: String) -> String:
+    return "concord" if side == "concord" else "ash"   # host and unsworn
+
+static func can_team(w, a, b) -> bool:
+    return a != b and w.is_character(a) and w.is_character(b) \
+        and team_side(a.side) == team_side(b.side)
+```
+
+In the code a renegade and a Host character are **enemies**
+(`World.side_group`). A team overrides that between its members only:
+Host soldiers and guards still attack a renegade teammate, and Host
+towns still refuse them. That is intended.
+
+**The record** (`sim/ai/group.gd`; `w.groups := {}`, `w._next_group := 1`
+on `World`; `e.group := -1` on `Entity`, replacing `e.party`):
+
+```gdscript
+{"id": 3, "kind": "team", "leader": 17, "members": [17, 40, 52],
+ "intent": "hunt", "focus": -1, "anchor": [x, y], "anchor_zone": "greywood",
+ "hold": false, "formed": 12345}
+```
+
+```gdscript
+static func form(w, leader, member) -> int          # new team of two; returns its id
+static func join(w, gid: int, e) -> bool            # false when full or not can_team with the leader
+static func leave(w, e, why: String) -> void        # says the "team_leave_<why>" line; disbands a team left with one member
+static func mates(a, b) -> bool                     # a.group >= 0 and a.group == b.group
+static func leader_of(w, e)                         # entity or null, in any zone
+static func update(w, g: Dictionary) -> void        # refreshes focus and anchor
+```
+
+- **Finding a member in any zone.** Add `w.where := {}` (entity id to
+  zone name), set wherever an entity enters a zone (`_place`,
+  `move_to_zone`, `_switch_zone` for the player, and `log_in`, which
+  puts a saved body straight into `entities`) and erased where one
+  leaves the world (`log_out`, and `Events._end`, which erases squads
+  and the caravan). At the end of `load_state`, rebuild it whole from
+  `zones` (loading renumbers some ids). Add `func body_by_id(id: int)`
+  returning `zones[where[id]]["entities"].get(id)` or null (not `body_of`:
+  that name is taken, and takes a roster index). Use it for every team
+  lookup; `w.entities.get(id)` only sees the zone in use.
+- **The player always leads a team it is in.** Adventurers' own teams
+  are led by whoever formed them.
+- **Save:** `groups` and `next_group` in `save_state`; `group`,
+  `last_hit` and `last_hit_tick` in `Entity.to_dict` / `from_dict` (the
+  player is saved only through those). On load cast ids with `int()`.
+  **The player's id changes on load** (`from_dict` does not restore it):
+  wherever a saved id may be the player's (a team's `leader` and
+  `members`, `people`, `asked`, `invite`), map
+  `int(state["player_id"])` to `player.id`.
+- **Logging out and in.** `log_out` stores the whole body in the roster
+  (`to_adventurer_dict`) and `log_in` rebuilds it, perhaps hours later
+  on another tile. So: `World.log_out` calls
+  `Group.leave(self, e, "session")` itself, before it builds that
+  dictionary; and `log_in` resets `group = -1`, the kept path
+  (`path`, `path_goal`, `path_wait`, `path_fails`), `last_hit`, and in
+  `mind` the running action, the task and `last_seen`. It keeps
+  `people`, `died_at`, `asked` and `sociable`. An old save's
+  `party` (a leader's entity id) becomes a team: for each distinct
+  leader id, form one with its followers.
+- `Sessions._bring_friends` calls `Group.form` / `join` in place of
+  setting `party`. Friends are of any side today; from now on a friend
+  brings the character of theirs that `can_team` with the leader
+  (nearest in level, as today), and does not come if none can. `test_war`
+  expects at least five party members in `session_world(300, 21.0)`; if
+  the count falls short for this reason, say so and ask before changing
+  the number.
+- `Group.update` runs once per team from the end of `World.step_some`
+  (where `Sessions.check` and `Events.tick` run), before the last
+  `_use_zone` there. For each team: `_use_zone(where[leader])` first,
+  **then** test `(w.tick + g["id"]) % w.decision_ticks() == 0`
+  (`decision_ticks` looks at the zone in use), and do the searches below
+  in that zone:
+  - `anchor`, `anchor_zone`: the leader's tile and zone.
+  - `focus`: the leader's `target_id` if that is alive and in the
+    leader's zone; else `leader.last_hit` if hit within the last 100
+    ticks and alive; else the nearest creature whose `target_id` is a
+    member; else -1. (`last_hit`, `last_hit_tick`: new saved fields on
+    `Entity`, set in `World._damage` when the source is a character.)
+
+**Rules that change for teammates**
+
+- `_can_harm(a, b)`: after the existing "safe mode off" line for the
+  player, return false when `Group.mates(a, b)`. (With safe mode off the
+  player's blow lands; then `Group.leave(w, player, "betrayal")`, each
+  member notes -60, and the renegade rule applies as it already does.)
+- `_claimed_by_other(creature, pc)`: false when the claimant is a
+  teammate.
+- `Senses.look`: a teammate is never in `foes` or `enemies`, always
+  counts in `allies`; a creature on a teammate is always `ally_foe`
+  material.
+- `World.yields`: teammates let each other past.
+
+**Asking.** In `World.talk`, when the faced entity is an adventurer:
+`ask = {"kind": "team", "who": npc.id}` and return true. Put this branch
+**before** the guard `npc.kind != "npc"` (which returns false, and after
+which the code indexes `Data.NPCS[npc.template]`), and after a check that
+the player is not a ghost. `answer` empties `ask` before its `match`:
+copy `ask["who"]` into a local first (as it does for `army`), then check
+that body is still alive and in the zone. In `question`:
+
+- not a teammate: speaker = their name, text = "<class>, level N.",
+  options `[["team", "Team up"], ["later", "Never mind"]]`;
+- a teammate: options `[["hold", "Wait here"]` or `["follow", "Follow me"]`,
+  `["dismiss", "Part ways"]`, `["later", "Nothing"]]`.
+
+In `answer`, `"team"` calls `Group.ask(w, player, them)`, which computes
+the score below, forms or joins on yes, and emits a `talk` event with
+their line either way.
+
+**Willingness** (`Group.willing(w, asker, them) -> Dictionary` returning
+`{"score", "reason"}`; no dice):
+
+| Check, in this order | Result |
+|---|---|
+| not `can_team` | 0, `side` |
+| they are in a team already | 0, `taken` |
+| asker's team has `TEAM_MAX` | 0, `full` |
+| they are fleeing, or on a town trip | 0, `busy` |
+| `them.session_end >= 0 and them.session_end - w.tick < 12000` (10 minutes; -1 means no session) | 0, `leaving` |
+| otherwise | `sociable * level_term * memory_term`, reason = the smallest of the three terms |
+
+- `sociable`: new trait, 0 to 1, on `Entity`, saved in the mind. **No
+  new dice**: `describe` is called thousands of times in a row, and one
+  more draw would change every character after the first. Derive it:
+  `absi(hash("soc|%s|%d" % [name, level])) % 100 / 100.0` in
+  `Adventurers.describe`, and read it in `Adventurers.outfit` with
+  `spec.get("sociable", 0.5)` (old saves' specs do not have it).
+- `level_term`: gap = `abs(asker.level - them.level)`; 1 up to 3, falling
+  to 0 at 10.
+- `memory_term`: `clampf(1.0 + people.get(asker.id, 0) / 100.0, 0.0, 2.0)`.
+- Yes when `score >= Data.TEAM_ACCEPT`. Lines in `Data.SPEECH`:
+  `team_yes`, `team_no_side`, `team_no_taken`, `team_no_full`,
+  `team_no_busy`, `team_no_leaving`, `team_no_sociable` ("I hunt
+  alone."), `team_no_level`, `team_no_memory`; and for later steps
+  `team_leave_session`, `team_leave_band`, `team_leave_side`,
+  `team_leave_memory`, `team_leave_gone`, `team_leave_dismissed`,
+  `team_leave_betrayal`, `team_wait`, `team_ask`, `team_ready`,
+  `team_potions`. Three lines each, ours.
+- **Lines the player must see** (answers, leaving) do not go through
+  `World.speak`: it is silent for 20 seconds after the speaker's last
+  line. Pick the line from the table and
+  `_emit("talk", {"text": "<Name>: <line>"})`.
+
+**Following** (options added to the adventurer profile by a `team`
+package while `e.group >= 0` and it is not the leader; these replace
+`leader_fight` and `follow` from A4):
+
+| Rank | Option | True when | Action |
+|---|---|---|---|
+| 72 | `team_cross` | leader is in another zone and not `hold` | task `follow_out` |
+| 71 | `team_catch_up` | not `hold`, in the leader's zone, further than `TEAM_LEASH` from its slot | `follow_slot` |
+| 60 | `team_fight` | the team's `focus` is valid for it (`_can_harm`, not `peaceful`, same zone) | `fight` |
+| 58 | `team_follow` | not `hold`, further than 1 tile from its slot, and not fighting | `follow_slot` |
+
+- **Slots.** Member number k (its place in `members`, leader excluded,
+  from 0) stands at `anchor + OFF[k]`, with `h` the leader's heading and
+  `p` its perpendicular `Vector2i(-h.y, h.x)`:
+  `OFF = [-h - p, -h + p, -2 * h]`. If that tile is not walkable, use
+  `w._free_near(tile)`. `follow_slot` is
+  `Steer.toward(w, e, slot, 20, true)`. `team_catch_up` carries
+  `"say_on_change": "team_wait"` ("Wait for me!") and, being above
+  `keep_errand` and `team_fight`, pulls a member out of whatever it was
+  doing short of fleeing or a fight it is already in.
+- **`follow_out`** (task list): find the exit toward the leader: the
+  tile in `w.map.exits` whose `"to"` is `anchor_zone`, nearest to the
+  member (each entry is `{"to": zone name, "at": Vector2i, "kind": ...}`).
+  If the zone has no such exit (the leader is two zones on), use the
+  routing the quest arrow uses, `World.way_toward(goal)`, with two
+  changes: give it a `from: Vector2i` parameter (it measures from
+  `player.pos` today) and treat a harbour master's tile as "no way"
+  (adventurers cannot sail: the member stays, and leaves the team by the
+  `gone` rule if the leader does not return).
+  Walk to a tile **next to** the exit, not onto it (`Steer.toward`
+  refuses exit tiles, and stepping on one does nothing for an
+  adventurer: only the player travels that way). Once next to it, call
+  `w.move_to_zone(e, <the exit's "to">, <the exit's "at">)`; repeat
+  until in the leader's zone. `move_to_zone` sets `e.home` to where it
+  lands: correct for a follower.
+- While in a team, an adventurer's `go_home`, `town` and `event` options
+  are off (add a `not in_team` consideration to each). T4 gives them
+  team manners.
+- `hold`: set by "Wait here": members stay where they are and defend
+  themselves; "Follow me" clears it.
+
+**Leaving** (`Group.leave`), checked at each decision for members:
+
+| When | `why` |
+|---|---|
+| its session is over (the `logout` option fires) | `session` |
+| the leader has been in a zone whose level band is more than 8 above or below its level for 60 seconds | `band` |
+| the leader is not `can_team` with it any more (turned renegade from the Concord) | `side` |
+| `people[leader]` is below -40 | `memory` |
+| the leader has been dead or absent for 5 minutes | `gone` |
+| the player picks "Part ways" | `dismissed` |
+| a teammate strikes it (in `World._damage`, beside the call to `_turn_renegade`) | `betrayal`: the striker is put out of the team |
+
+`log_out` records the zone and tile it stands on, and `log_in` puts it
+back there. So that a follower does not end up living where you parted:
+`log_in` stores `mind["from"] = {"zone", "pos"}`; an adventurer that
+leaves a team in another zone than that sets `e.session_end = w.tick`
+(it logs out by the normal rule) and `mind["go_home"] = true`, and
+`log_out` then writes `mind["from"]` into the record's `zone` and `pos`.
+
+**Tests** (add `test_teams`):
+
+1. A sociable adventurer (`sociable` 0.9, same side, same level) says
+   yes; `player.group == a.group`; the player leads.
+2. A loner (`sociable` 0.1) says no with reason `sociable`; asking again
+   gives the same answer.
+3. Level gap 12: no, reason `level`. Another side: no, reason `side`. A
+   renegade and a Host character: yes. A Concord and a renegade: no.
+4. A fifth member is refused: reason `full`.
+5. Teammates cannot harm each other with safe mode on; a creature
+   claimed by one may be struck by the other.
+6. The player walks 20 tiles: the member ends within 2 tiles of its slot.
+7. The player strikes a wolf: the member's `mind["why"]` becomes
+   `team_fight` and its target is the wolf.
+8. The player travels to another zone: within 30 seconds the member is
+   in that zone, in the team, near the player. (Two-zone world as in
+   `test_travel`.)
+9. Save and load: the team, its leader and `hold` are the same; an old
+   save with `party` loads into a team.
+10. The member's session ends: it says its line, leaves, the team of one
+    disbands (`player.group == -1`).
+11. Friends who log in together still form a team (the `party` checks
+    are in `test_war`; change them to `group`).
+12. A sociable adventurer never placed by sessions (`session_end == -1`)
+    is not refused as `leaving`.
+13. A member that logs out is out of the team before its body is stored;
+    logged in again it has `group == -1` and still remembers the player.
+
+---
+
+### T2. Sharing
+
+**Read first:** the end of `World._kill` (from `var earned`),
+`Combat.grant_xp`, `World.loot_owned_by_other`, `World._count_kill`.
+
+**Experience** (owner, 2026-11-30: "split evenly, so higher levels don't
+benefit, but lower levels get the right amount"). In `_kill`, for a
+creature killed by a character in a team:
+
+1. `sharers` = the killer plus every teammate alive, in the same zone,
+   within `Data.TEAM_XP_RANGE` tiles of the creature.
+2. `share = earned / sharers.size()` (integer division); the killer also
+   gets the remainder. `earned` here is `Combat.kill_xp` only.
+3. Each sharer gets its share through `Combat.grant_xp`, with the same
+   level-up event or line the killer gets today.
+4. The player's bestiary bonus (`_record_kill`) is the player's alone, on
+   top, and only for the player's own kills.
+5. Work out `sharers` and `share` **before** the line
+   `"You killed the %s (+%d xp)."` is built (it is built right after
+   `var earned` today), so the line shows the killer's own share. The
+   others get the `"level"` line when they level, and no 15% `"kill"`
+   line (no extra dice).
+6. Messages: the killer's line shows its own share. When a teammate
+   kills, the player gets `info`: "<Name> killed the <creature> (+N xp)."
+
+No bonus for being in a team, and no level-difference term: a creature
+still gives its whole experience (PLAN ground rule 6); a team divides it.
+
+**Kill quests:** a teammate's kill within range counts for the player's
+kill quests (`_count_kill`). The bestiary counts only the player's own.
+
+**Loot:** piles keep their 30-second owner. An adventurer never picks up
+a pile whose `owner` is a teammate while that teammate is within
+`TEAM_XP_RANGE`, whatever the timer says (add to `Senses.look`'s pile
+rule). The player may always take a teammate's pile after its timer.
+
+**Tests** (add `test_team_sharing`): two in range split 100 as 50/50;
+three split 100 as 34/33/33 with 34 to the killer; a teammate 20 tiles
+away gets nothing and the killer gets all; a level 30 and a level 10
+get the same number; a teammate's kill advances the player's kill quest
+but not the bestiary; a greedy teammate leaves the player's pile alone.
+
+---
+
+### T3. They ask
+
+**Read first:** `World.speak`, `Data.SPEECH`, how the view draws and
+answers `world.question()`.
+
+**The `social` package** (adventurer profile), one option:
+
+| Rank | Option | True when | Action |
+|---|---|---|---|
+| 22 | `invite` | not in a team; running `roam` or hunting (not in a fight this decision); `sociable >= 0.6`; a candidate exists; has not asked anyone for 3 minutes | `invite` |
+
+**Candidate:** the nearest character within 8 tiles with `can_team`,
+level gap 5 or less, not in a fight, not in a town errand, and either in
+no team or leading one with room; with `people[candidate] >= 10`, or any
+candidate at all when `sociable >= 0.85`; and not asked by this
+adventurer in the last 10 minutes (`mind["asked"][id] = tick`, at most 8
+entries).
+
+**The `invite` action:**
+
+- To an adventurer: it speaks `team_ask`; the other answers by
+  `Group.willing(w, asker, other)` at once and speaks its line; on yes,
+  `Group.form(w, asker, other)` (the asker leads), or `join` when the
+  other leads a team with room.
+- To the player: it speaks `team_ask`; `w.invite = {"from": id,
+  "until": w.tick + 200}` (saved). **Only when** the player has no open
+  question, has dealt or taken no damage for 100 ticks, and has room.
+  The view shows one line near the quick slots: "<Name> asks to team up:
+  Y". `World.accept_invite()` (the Y key; confirm it is free) forms or
+  joins with **the player leading**. It lapses by itself after 10
+  seconds; a lapse counts as no and is not held against the player.
+
+**Tests** (add `test_team_invites`): two compatible sociable adventurers
+hunting 5 tiles apart with `people` at 10 are a team within 60 seconds;
+two loners never are; an invitation to the player sets `w.invite` and
+lapses after 200 ticks with no team; it is never set while the player
+fights; accepting makes the player the leader; the same adventurer does
+not ask the same person twice within 10 minutes.
+
+---
+
+### A5. Creatures and soldiers on the engine
+
+**Goal:** `World._ai` and `World._use_abilities` become profiles and
+actions. **Same behaviour.**
+
+**Read first:** `World._ai`, `_choose_target`, `_take_token`,
+`_use_abilities`, `_charge`, `_pounce`, `_pull`, `_rain_falls`;
+`docs/CREATURES.md` 3.
+
+- `_choose_target`, `_set_target`, `_take_token`, `_valid_target` stay in
+  `World`, unchanged. The reasoner calls `_choose_target(e)` first, each
+  tick, exactly where `_ai` does, and puts the result in the percept.
+- Profile `beast` (the default; `Data.NPCS[template].get("ai", "beast")`):
+
+| Rank | Option | True when | Action |
+|---|---|---|---|
+| 90 | `finish_ability` | has a target, and `e.rain` or `e.gaze` is set (rain is checked first) | `ability_hold` (the top of `_use_abilities`) |
+| 80 | one option per id in `e.abilities` whose kind is `fury`, `gaze`, `charge`, `rain`, `rally`, `pull` or `pounce`, in that order | has a target; ability ready; the test in its `match` arm | `ability_<kind>.gd` |
+| 60 | `melee` | target next to it (not diagonal) | `creature_melee` |
+| 55 | `cast` | template has `casts`, `cast_cd == 0`, in range | `creature_cast` |
+| 50 | `chase` | has a target | `creature_chase` |
+| 20 | `post` | no target, `guard_post`, `move_cd == 0`, further than 2 from home | `hold_post` |
+| 0 | `wander` | no target | `creature_wander` |
+
+The reasoner needs three things for this profile that A4 did not:
+
+- **`"every": 1`** on the profile: it decides every tick.
+- **No inertia** (`"inertia": 1.0`): the running option gets no bonus.
+- **A fifth result, `SKIP`**: the action did nothing that ends the turn;
+  go on to the next option in written order, in the same tick. With it,
+  walking the options top to bottom is exactly `_ai`:
+  - `ability_fury` and `ability_rally` always return `SKIP` (their
+    `match` arms have no `return true`); the loop goes on to the next
+    ability, as today.
+  - `ability_charge` and `ability_pounce` return `SKIP` when `_charge` /
+    `_pounce` return false.
+  - `creature_melee`: `flank_until = -1`, face the target,
+    `if _take_token(e, p, "melee"): try_attack(e)`, and the turn ends
+    **whether or not it got a token**.
+  - `creature_cast`: only `_take_token(e, p, "ranged") and try_cast(...)`
+    ends the turn (then set the heading and
+    `move_cd = maxi(move_cd, move_delay)`). With no token or a refused
+    cast it returns `SKIP` and the creature moves in the same tick.
+  - `creature_chase`: `if e.move_cd > 0: return` **first**; then the
+    diagonal wait (`flank_until`); then `Steer.toward`. The wait must not
+    start while `move_cd > 0`, or `test_slip_past_creature` changes.
+  - `creature_wander` is `_ai`'s own rule, dice and all:
+    `(e.hostile or e.faction != "") and e.move_cd == 0 and rng.randf() < 0.03`,
+    in that order. The once-a-second rule of A3 is only for the dormant
+    branch in `_step_zone`.
+- Abilities of kind `on_hit` and `bolt` (most of `e.abilities`: `rend`,
+  `venom_*`, `crush`...) get no option: the `match` ignores them today.
+- With no target, nothing above `post` applies: `_ai` returns before
+  `_use_abilities`, so a gathered gaze or rain just waits.
+- The `caravan` stays outside (A3).
+
+- Do not put creatures on the 10-tick period: melee timing would
+  change. Their option list is short and all switches; A3's dormancy
+  keeps the idle ones free.
+- One action file per chosen ability kind (`ability_fury.gd`,
+  `ability_gaze.gd`, `ability_charge.gd`, `ability_rain.gd`,
+  `ability_rally.gd`, `ability_pull.gd`, `ability_pounce.gd`), each the
+  body of its `match` arm.
+- `e.gaze`, `e.rain`, `e.flank_until` stay as fields (the view draws
+  from the first two).
+- Soldiers use `beast` too; nothing else is needed for them.
+
+**Tests:** `test_creature_abilities`, `test_creature_casters`,
+`test_ai_chases_and_hits`, `test_slip_past_creature`,
+`test_everyone_fights`, `test_events`, `test_events_h2`, `test_dormant`
+pass untouched. Run the same-world check of A4 (old `_ai` against the
+new, same seed, 2,400 ticks, every creature's tile and health). Extend
+`test_ai_tables`: every template's `ai` names a profile; each of the
+seven chosen ability kinds has an action file.
+
+---
+
+### A6. Townsfolk on the engine
+
+Profile `townsfolk`: `errand` (rank 10, a task list: pick, walk, stay)
+and `idle` (rank 0). `Brain._next_errand`'s weighted pick stays as it is,
+dice and all, inside the `errand` action's `start`. `test_living_towns`
+passes untouched. After this `sim/brain.gd` is deleted: move
+`SPEAK_EVERY` to `sim/data.gd` (`World.speak` reads it). `World` calls
+`Reasoner.think` for every kind **except the `caravan` template**, which
+`Events` moves and `_step_zone` skips.
+
+---
+
+### T4. Roles
+
+Needs H1 (menders), A5 (packs).
+
+- **Role** from class, in `Data.CLASSES[id]["role"]`: `front` (warrior,
+  paladin, gladiator, wanderer), `back` (hunter, mage, rogue), `mender`
+  (cleric). Check the class list in `Data.CLASSES` and give every class
+  one.
+- **Packages added while in a team:**
+  - `front`: its own option `team_fight_front` at rank 62, same test as
+    `team_fight` (ranks are fixed when the tables are compiled; an
+    option never changes rank while the game runs).
+  - `back`: in `fight.gd`, when in a team, `Steer.keep_range` so that a
+    front teammate is nearer the target than it is, when one exists.
+    Tier 0 only (the player's zone); elsewhere today's rule.
+  - `mender`: no new option. H1's heal reflex, when in a team, looks at
+    teammates first: any under 60% health in reach and sight, lowest
+    health share first, no loyalty roll. (A ranked option would sit
+    below `keep_fighting` and a cleric in a fight would never heal.)
+- **Resting:** option `team_rest` (rank 52): not in a fight, its
+  `hp_share < REST_BELOW`, and the leader has not moved for 40 ticks. It
+  says `team_ready` when back above `REST_UNTIL`. If the leader moves
+  off, `team_catch_up` (rank 71, T1) gets a resting member up.
+- **Town:** when the leader stands on safe ground, members' `town`
+  option is on again (their own errands by their own needs), and after
+  it they return to their slot. A member short of potions in the field
+  says `team_potions` once per 5 minutes; if still short after 2
+  minutes, it goes to the nearest town of its side in that zone and
+  comes back (task list); with no such town in the zone, it stays.
+- **When the player dies:** members' `hold` is set at the bag for 60
+  seconds (they defend it), then they wait at the nearest safe ground in
+  the zone; after 5 minutes without the player in the zone: `leave`
+  with `gone`.
+- **An AI leader** sets `intent`: `rest` when any member is under
+  `REST_BELOW` and nobody is fighting (members sit, the leader waits);
+  `resupply` when half the team passes `_needs_town` (the leader's
+  `town` option turns on; members follow and shop); else `hunt`.
+- **Packs:** a creature family with `"pack": true` in its template forms
+  a group of `kind: "pack"` with the family's members within 8 tiles of
+  its leader at spawn. `rally` and a new option `call_pack` (the pack's
+  `focus` is set when any member is struck, so mates within 10 tiles
+  join) read the same record. Which families are packs: ask the owner
+  (see A9).
+
+**Tests** (add `test_team_roles`): a warrior and a hunter teammate: the
+warrior reaches the focus first and the hunter ends further from it than
+the warrior; a cleric teammate heals the lowest member before attacking;
+hurt members sit when the player stands still and stand up when the
+player walks 13 tiles away; in town a member short of potions buys and
+returns to its slot; a struck pack wolf brings its mates.
+
+---
+
+### T5. Team interface
+
+View only (`view/main.gd`); no rules here. Keyboard first, mouse too.
+
+- **Panel:** under the minimap or at the top of the side panel (fit the
+  fixed layout, PLAN 5.9): one row per member: name, level, class, a
+  health bar, a mana bar for casters, and the zone's name when they are
+  elsewhere. The leader is marked.
+- **Marks:** a brass ring under teammates; their names in brass.
+- **Menu:** E on a teammate opens the question box (T1). A key for the
+  team itself (confirm one is free) opens: *Wait here* / *Follow me*,
+  *Leave the team*.
+- **The invitation line** (T3) and the friendly target ring (H1).
+- **Console:** team lines ("<Name> joins you.", "<Name> leaves: ...")
+  under the Talk filter.
+- **F3:** for teammates also show the team's intent and focus.
+- **Robot** (`tools/playtest.gd`): add a pass that asks a sociable
+  adventurer (place one with `sociable` 1.0 through the robot's own
+  save), hunts one creature together, checks the experience was halved,
+  crosses a zone, and parts ways.
+- `README.md`: the new keys.
+
+---
+
+### A7. Tiers
+
+`World.decision_ticks()` already gives the player's zone 10 ticks and
+every other zone 20 (built 2026-11-30). This step makes it three tiers:
+
+- Tier 0: the player's zone: `DECISION_TICKS`.
+- Tier 1: a zone one exit from it (`map.exits` targets, both ways):
+  twice that.
+- Tier 2: the rest: four times that.
+
+Compute the tier of each zone when the player changes zone, keep it on
+the zone record (a cache). Target scoring (3.2), ranged spacing (T4) and
+speech run only in tier 0: guard them with `w.tier() == 0`.
+
+**Tests:** a fight left in a far zone ends with the same winner with
+tiers on and off (same seed; health may differ); teams' `Group.update`
+follows the leader's zone's tier.
+
+---
+
+### A8. Overlay and curves
+
+- F3: activity, target, `mind["why"]`; pressing again lists the three
+  best options with each consideration's value. `Reasoner.decide` keeps
+  those only when `w.debug_ai` is set (do not build strings otherwise).
+- Then replace switches with curves, **one at a time, each with the
+  owner's yes and its own scenario test**: `flee` (falling on health,
+  rising with foes), `rest`, `pick_fight` (the odds as `rising`),
+  `invite`. With curves in, options that should compete get the same
+  rank (for example `loot` and `hunt` both 20) and weights.
+
+---
+
+### A9. New creature behaviours
+
+Each must need only lines in `profiles.gd` and `Data.NPCS`, and at most
+one action file. If it needs more, the engine is missing something: fix
+the engine, not the creature.
+
+| Behaviour | How |
+|---|---|
+| Flees when hurt | profile `coward`: option `flee_hurt` (rank 85): `hp_share` below 0.25, action `flee` |
+| Keeps its range | profile `skirmisher`: `creature_chase` replaced by `keep_range` 3 to 5 |
+| Calls the pack | T4's `call_pack` |
+| Mends its own | option `mend_kin`: a same-family creature within 6 under half health; needs a creature healing spell in `Data.CREATURE_SPELLS` |
+
+Which creatures get which: the owner chooses.
+
+---
+
+### Bench log
+
+| Date | After step | Avg tick | Worst tick | Notes |
+|---|---|---|---|---|
+| 2026-11-30 | (before A0, first measurement) | 14.1 ms | 25.0 ms | 600 adventurers, 872 creatures, 39 zones; before far zones decided half as often |
+
+---
+
+## 7. Owner's answers, and what is still open
+
+**Answered (2026-11-30):**
+
+1. **Team experience:** split evenly among the members near the kill.
+   "Higher levels don't benefit, but lower levels get the right amount."
+   (T2)
+2. **Spells on friends:** good spells may be cast on any character of the
+   caster's own faction, in a team or not. (H1)
+3. **Team size:** 4 at most.
+4. **Who may team:** only your own faction: Concord with Concord, the
+   Ember Host with the Ember Host. Renegades (the code's `unsworn`) may
+   team with renegades and with the Ember Host. (T1)
+5. **Far zones decide less often:** taken as accepted; it is already in
+   the code (`World.decision_ticks`).
+6. **Plan first.** Nothing here is to be built until the owner says so.
+
+**Chosen by the plan, for the owner to overrule:**
+
+- The player always leads a team it is in.
+- An adventurer already in a team refuses a new one.
+- A teammate's kill counts for your kill quests, not for your bestiary.
+- No experience bonus for being in a team.
+- A renegade teamed with a Host character is still attacked by Host
+  soldiers and refused by Host towns.
+- Mend reaches 6 tiles and needs line of sight; healing someone draws
+  half the healed amount as threat from what is fighting them.
+- Keys: Shift+T for a friendly target, Y to accept an invitation, one
+  more for the team menu. To be confirmed free when built.
+
+**Still open:**
+
+1. **A9:** which creatures flee, keep their range, hunt as packs, or
+   mend their own?
+2. **Dice order:** A3 changes the order of dice rolls, so a save made
+   before it plays out differently afterwards. It still loads.
+3. **Other good spells:** only Mend and Greater Mend exist. Blessings
+   (armour, speed, cures) would use H1's path; which, if any?
+4. **Trading and duels with adventurers** (PEOPLE.md "Later"): the same
+   question box can offer them; not planned here.
 
 ---
 

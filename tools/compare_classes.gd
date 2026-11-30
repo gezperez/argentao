@@ -28,6 +28,15 @@ const STAGES := [
 		"warrior": {"weapon": "steel_sword", "armor": "plate_armor", "helmet": "iron_helm", "shield": "tower_shield"},
 		"paladin": {"weapon": "steel_sword", "armor": "plate_armor", "helmet": "iron_helm", "shield": "tower_shield"},
 		"gladiator": {"weapon": "steel_cestus", "armor": "chain_mail", "helmet": "iron_helm", "shield": "wooden_shield"}}},
+	# The higher tiers (Phase W step 5).
+	{"level": 25, "skill": 100, "gear": {
+		"warrior": {"weapon": "knight_sword", "armor": "full_plate", "helmet": "great_helm", "shield": "kite_shield"},
+		"paladin": {"weapon": "knight_sword", "armor": "full_plate", "helmet": "great_helm", "shield": "kite_shield"},
+		"gladiator": {"weapon": "studded_cestus", "armor": "scale_mail", "helmet": "great_helm", "shield": "wooden_shield"}}},
+	{"level": 38, "skill": 100, "gear": {
+		"warrior": {"weapon": "runed_sword", "armor": "runed_plate", "helmet": "great_helm", "shield": "kite_shield"},
+		"paladin": {"weapon": "runed_sword", "armor": "runed_plate", "helmet": "great_helm", "shield": "kite_shield"},
+		"gladiator": {"weapon": "dragonbone_cestus", "armor": "scale_mail", "helmet": "great_helm", "shield": "wooden_shield"}}},
 ]
 
 func make(class_id: String, stage: Dictionary):

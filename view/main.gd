@@ -104,6 +104,7 @@ var _bubbles := {}
 var _debug_ai := false
 ## No other players at all (the play-test robot's checks of your own mechanics).
 var quiet_world := false
+var _save_thread: Thread = null
 ## Time given each frame to the world's tick in progress (microseconds).
 const FRAME_SLICE_US := 6000
 const BUBBLE_SECONDS := 3.0
@@ -556,10 +557,10 @@ func _attack_spell(p) -> String:
 ## moment to let go of what it was playing, then quit.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		autosave()
+		autosave(true)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		# Time stops while the game is closed; the world is kept just as it is.
-		autosave()
+		autosave(true)
 		_music.stop()
 		for player in _players:
 			player.stop()
@@ -971,6 +972,8 @@ func _process(delta: float) -> void:
 	_autosave_left -= delta
 	if _autosave_left <= 0.0:
 		autosave()
+	if _save_thread != null and _save_thread.is_started() and not _save_thread.is_alive():
+		_finish_save()
 	for f in _floaters:
 		f["ttl"] -= delta
 		f["pos"] += Vector2(0, -28) * delta
@@ -1101,6 +1104,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_say("Sound on." if sound_on else "Sound off.")
 			KEY_F9:
 				if FileAccess.file_exists(save_path):
+					_finish_save()
 					DirAccess.remove_absolute(save_path)
 				_show_creation()
 
@@ -1753,22 +1757,47 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 ## AUTOSAVE_SECONDS, on changing zone, when the window loses focus and when it
 ## closes. The whole world is written to a temporary file first and then put
 ## in place, so a crash mid-write never spoils the save.
-func autosave() -> void:
+func autosave(wait: bool = false) -> void:
 	# Never while dead: a save is always of a living character.
 	if world == null or (not world.player.alive and not world.player.ghost):
 		return
-	var tmp: String = save_path + ".tmp"
+	# The world is copied here, on the main thread (about 30 ms); turning it
+	# into text and writing the file (the slow part, 100 ms and more for the
+	# whole world) runs on a thread, so play does not stutter. Closing the
+	# game or losing focus waits for it.
+	var state: Dictionary = world.save_state()
+	_finish_save()
+	_autosave_left = AUTOSAVE_SECONDS
+	if wait:
+		if not _write_save(state, save_path):
+			_say("Could not save.")
+		return
+	_save_thread = Thread.new()
+	_save_thread.start(_write_save.bind(state, save_path))
+
+
+## Writes a save through a temporary file put in place afterwards (a crash
+## never spoils it). Runs on the save thread; touches nothing of the scene.
+func _write_save(state: Dictionary, path: String) -> bool:
+	var tmp: String = path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
-		_say("Could not save.")
-		return
-	f.store_string(JSON.stringify(world.save_state()))
+		return false
+	f.store_string(JSON.stringify(state))
 	f.close()
-	var err: int = DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(save_path))
-	if err != OK:
-		_say("Could not save.")
-		return
-	_autosave_left = AUTOSAVE_SECONDS
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path)) == OK
+
+
+func _exit_tree() -> void:
+	_finish_save()
+
+
+## Waits for a save in progress, if any, and reports a failure.
+func _finish_save() -> void:
+	if _save_thread != null and _save_thread.is_started():
+		if not _save_thread.wait_to_finish():
+			_say("Could not save.")
+	_save_thread = null
 
 
 # --- drawing ---------------------------------------------------------------
