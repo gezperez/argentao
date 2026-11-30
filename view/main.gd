@@ -2745,6 +2745,8 @@ func _draw_actor(e) -> void:
 	if e.mounted != "":
 		_draw_horse(e, origin)
 		origin += Vector2(0, -8)
+	if e.sailing:
+		_draw_boat(origin)
 	# Hidden: you see yourself faintly; others do not see you at all.
 	if e.hidden and e != world.player:
 		return
@@ -2863,6 +2865,8 @@ func _paint_badges(ci: Control) -> void:
 	badges.append(["SAFE", Color("5fae5f")] if p.safe_mode else ["UNSAFE", Color("d0503a")])
 	if p.mounted != "":
 		badges.append(["MOUNTED", Color("c89a5a")])
+	if p.sailing:
+		badges.append(["SAILING", Color("6aa8d8")])
 	if p.meditating:
 		badges.append(["MEDITATING", Color("6a8fe0")])
 	if p.hidden:
@@ -2898,3 +2902,11 @@ func _draw_horse(e, origin: Vector2) -> void:
 	var head_x: float = 26.0 if side > 0 else 0.0
 	draw_rect(Rect2(origin + Vector2(head_x, 10), Vector2(7, 9)), coat)
 	draw_rect(Rect2(origin + Vector2(head_x + (1.0 if side > 0 else 2.0), 10), Vector2(4, 3)), coat.darkened(0.45))
+
+
+## A rowboat under its rower (a drawn boat until the art pass).
+func _draw_boat(origin: Vector2) -> void:
+	var hull := PackedVector2Array([origin + Vector2(2, 22), origin + Vector2(30, 22), origin + Vector2(26, 31), origin + Vector2(6, 31)])
+	draw_colored_polygon(hull, Color("7a5230"))
+	draw_line(origin + Vector2(2, 22), origin + Vector2(30, 22), Color("a87a4a"), 2.0)
+	draw_line(origin + Vector2(0, 26), origin + Vector2(8, 34), Color("c8a878"), 2.0)

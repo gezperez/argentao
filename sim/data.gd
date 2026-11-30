@@ -768,6 +768,13 @@ const NPCS := {
 		"sells": ["riding_horse", "war_horse", "destrier"],
 		"idle": "A good horse gets you there and back. Not into town, mind.",
 	},
+	"shipwright": {
+		"name": "Shipwright", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "color": "4a6a8a",
+		"sells": ["rowboat"],
+		"idle": "Coasts and lakes in a rowboat. The open sea wants a real ship, one day.",
+	},
 	"trainer": {
 		"name": "Trainer", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -1037,6 +1044,9 @@ const ITEMS := {
 	"riding_horse": {"name": "Riding horse", "mount": true, "permanent": true, "level": 10, "price": 5000, "speed": 0.7, "hit": 1, "def": 1},
 	"war_horse": {"name": "War horse", "mount": true, "permanent": true, "level": 25, "price": 15000, "speed": 0.62, "hit": 2, "def": 3},
 	"destrier": {"name": "Destrier", "mount": true, "permanent": true, "level": 40, "price": 40000, "speed": 0.55, "hit": 4, "def": 4},
+	# Boats (PLAN 7.10 M2): carried in the bag (never dropped); walk into the
+	# water to board, onto land to leave it. "speed" scales a stroke's time.
+	"rowboat": {"name": "Rowboat", "boat": true, "permanent": true, "level": 5, "price": 3000, "speed": 1.0},
 	"throwing_knife": {"name": "Throwing knife", "throw": true, "min_hit": 2, "max_hit": 5, "range": 5, "price": 3, "bundle": 10},
 	"throwing_axe": {"name": "Throwing axe", "throw": true, "min_hit": 4, "max_hit": 8, "range": 4, "level": 10, "price": 10, "bundle": 5},
 	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
@@ -1676,7 +1686,7 @@ const SKILL_LABELS := {
 	"woodcutting": "Woodcutting", "mining": "Mining", "fishing": "Fishing", "smithing": "Smithing",
 	"meditation": "Meditation", "survival": "Survival", "stabbing": "Stabbing", "luck": "Luck", "hiding": "Hiding",
 	"herbalism": "Herbalism", "alchemy": "Alchemy", "carpentry": "Carpentry", "tailoring": "Tailoring", "cooking": "Cooking",
-	"throwing": "Throwing", "riding": "Riding",
+	"throwing": "Throwing", "riding": "Riding", "navigation": "Navigation",
 }
 ## New skills (PLAN 7.9). Meditation: mana each second while meditating, a
 ## share of the most mana, growing with the skill.

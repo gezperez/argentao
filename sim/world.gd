@@ -556,6 +556,27 @@ func try_move(e, dir: Vector2i) -> bool:
 			_refused_tick = tick
 			_emit("info", {"text": "Not with the Relic: bring it to just outside a town of your side."})
 		return false
+	# Boats (PLAN 7.10 M2): with one in the bag, water is a road; land
+	# again leaves the boat at the shore.
+	var by_boat: bool = is_character(e) and map.get_tile(target) == Tiles.WATER and map.in_bounds(target) and not occupancy.has(target) and _boat_of(e) != ""
+	if by_boat:
+		if not e.sailing:
+			if e.mounted != "":
+				dismount(e, "You leave your horse on the shore.")
+			e.sailing = true
+			_tell(e, "You push off in your %s." % str(Data.ITEMS[_boat_of(e)]["name"]).to_lower())
+			_emit("boat", {"pos": e.pos, "id": e.id, "on": true})
+		occupancy.erase(e.pos)
+		e.prev_pos = e.pos
+		e.pos = target
+		occupancy[target] = e.id
+		var stroke: float = float(Data.ITEMS[_boat_of(e)].get("speed", 1.0)) * (1.0 - mini(int(e.skills.get("navigation", 0)), Combat.SKILL_CAP) * 0.003)
+		e.move_cd = maxi(1, int(round(e.move_delay * _cooldown_scale(e, false) * stroke)))
+		e.moved_tick = tick
+		Combat.try_raise(rng, e, "navigation", true)
+		if e.kind == "player":
+			reveal()
+		return true
 	if not is_walkable(target):
 		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
 		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and yields(entities.get(occupancy[target]), e):
@@ -571,6 +592,10 @@ func try_move(e, dir: Vector2i) -> bool:
 	# Creatures never stand on a way out, or they could trap the player.
 	if e.kind == "npc" and map.exits.has(target):
 		return false
+	if e.sailing:
+		e.sailing = false
+		_tell(e, "You pull the boat up on the shore.")
+		_emit("boat", {"pos": e.pos, "id": e.id, "on": false})
 	occupancy.erase(e.pos)
 	e.prev_pos = e.pos
 	e.pos = target
@@ -2158,6 +2183,7 @@ func _kill(target, killer) -> void:
 		return
 	if target.mounted != "":
 		target.mounted = ""
+	target.sailing = false
 	if target.kind == "player":
 		target.respawn_in = PLAYER_RESPAWN_TICKS
 		# Dying on the Isle of First Light costs nothing (IAO's island).
@@ -3731,6 +3757,9 @@ func try_ride(e) -> bool:
 	if e.mounted != "":
 		dismount(e, "You dismount.")
 		return true
+	if e.sailing:
+		_tell(e, "Not in a boat.")
+		return false
 	if not e.alive or e.ghost:
 		return false
 	var best := ""
@@ -3776,3 +3805,11 @@ func ticket_price(from_land: String, to_land: String, e) -> int:
 	if e != null and map.side in ["concord", "host"] and side_group(e.side) == map.side:
 		price = int(round(price * (1.0 - Data.TICKET_REPUTATION * Combat.reputation_share(e))))
 	return price
+
+
+## The boat a character carries, or "" (PLAN 7.10 M2).
+func _boat_of(e) -> String:
+	for id in e.inventory:
+		if Data.ITEMS.get(id, {}).get("boat", false) and e.level >= int(Data.ITEMS[id].get("level", 1)):
+			return id
+	return ""

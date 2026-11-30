@@ -36,7 +36,7 @@ const AREAS := {
 	"valemoor": {
 		"title": "Valemoor", "landmass": "isle", "grid": [1, 1], "levels": [1, 5], "biome": "meadow",
 		"town": "Valemoor", "harbour": true,
-		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist", "stable_master"],
+		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist", "stable_master", "shipwright"],
 		"creatures": [["rat", 10], ["beetle", 12], ["wolf", 12], ["greymane", 1]],
 		"dungeon": "",
 	},
@@ -243,7 +243,7 @@ const AREAS := {
 	},
 	"obsidian_coast": {
 		"title": "the Obsidian Coast", "landmass": "mainland", "grid": [5, 3], "levels": [44, 50], "biome": "volcanic",
-		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "steward", "stable_master"],
+		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "steward", "stable_master", "shipwright"],
 		"creatures": [["ash_giant", 6], ["drake", 6], ["flame_wraith", 6], ["elder_drake", 3], ["infernal", 2]],
 		"dungeon": "obsidian_vault",
 	},
@@ -273,7 +273,7 @@ const AREAS := {
 	},
 	"cinder_coast": {
 		"title": "the Cinder Coast", "landmass": "mainland", "grid": [4, 4], "levels": [40, 46], "biome": "volcanic",
-		"town": "Ashgate", "side": "host", "folk": ["merchant", "banker", "healer", "priest", "smith", "host_guard", "host_guard", "host_quartermaster", "stable_master"],
+		"town": "Ashgate", "side": "host", "folk": ["merchant", "banker", "healer", "priest", "smith", "host_guard", "host_guard", "host_quartermaster", "stable_master", "shipwright"],
 		"creatures": [["fire_imp", 8], ["reef_crab", 8], ["cutthroat", 6]],
 		"dungeon": "",
 	},
@@ -286,7 +286,7 @@ const AREAS := {
 	"black_isles": {
 		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "levels": [44, 50], "biome": "isle",
 		"town": "Gallowsport", "side": "free", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "priest", "cook"],
+		"folk": ["merchant", "banker", "harbour_master", "priest", "cook", "shipwright"],
 		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],
 		"dungeon": "drowned_hold",
 	},

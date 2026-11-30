@@ -42,6 +42,8 @@ const STAGES := [
 func make(class_id: String, stage: Dictionary):
 	var w = World.new(5, GameMap.new(20, 20))
 	var p = w.spawn_player(Vector2i(4, 8), class_id)
+	# Past the beginners' level 15 cap (otherwise level 20 is never reached).
+	p.newcomer = false
 	while p.level < int(stage["level"]):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
 	for slot in stage["gear"][class_id]:

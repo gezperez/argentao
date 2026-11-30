@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_new_quests", "test_horses_and_tickets", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_new_quests", "test_horses_and_tickets", "test_boats", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -4264,3 +4264,42 @@ func test_horses_and_tickets() -> void:
 	n.player.gold = 0
 	n.travel("valemoor", n.zones["valemoor"]["map"].spawn)
 	check(n.sail("thornhold") and n.player.zone == "thornhold", "a newcomer's first passage off the Isle is free")
+
+
+## Rowboats (PLAN 7.10 M2): water is a road for whoever carries one.
+func test_boats() -> void:
+	var s = shipped_world()
+	s.travel("valemoor", s.zones["valemoor"]["map"].spawn)
+	check(face_npc(s, "shipwright") and s.shop_list(s.player).has("rowboat"), "Valemoor's shipwright sells rowboats")
+	var w = open_world()
+	var p = w.player
+	p.level = 6
+	# A strip of water east of the player.
+	for y in range(0, 20):
+		for x in range(8, 14):
+			w.map.set_tile(Vector2i(x, y), Tiles.WATER)
+	w.occupancy.erase(p.pos)
+	p.pos = Vector2i(7, 5)
+	w.occupancy[p.pos] = p.id
+	p.move_cd = 0
+	check(not w.try_move(p, Vector2i(1, 0)) and p.pos == Vector2i(7, 5), "without a boat, water stops you")
+	p.inventory["rowboat"] = 1
+	p.inventory["riding_horse"] = 1
+	p.level = 12
+	w.try_ride(p)
+	p.move_cd = 0
+	check(w.try_move(p, Vector2i(1, 0)) and p.pos == Vector2i(8, 5) and p.sailing and p.mounted == "", "with one, you push off (leaving the horse ashore)")
+	for i in range(4):
+		p.move_cd = 0
+		w.try_move(p, Vector2i(1, 0))
+	check(p.pos == Vector2i(12, 5) and p.sailing, "and row across the water")
+	check(int(p.practice.get("navigation", 0)) > 0 or int(p.skills["navigation"]) > 0, "training Navigation")
+	var wolf = w.spawn_npc("wolf", Vector2i(7, 6))
+	wolf.move_cd = 0
+	check(not w.try_move(wolf, Vector2i(1, 0)), "creatures cannot follow you out")
+	p.move_cd = 0
+	w.try_move(p, Vector2i(1, 0))
+	p.move_cd = 0
+	w.try_move(p, Vector2i(1, 0))
+	check(p.pos == Vector2i(14, 5) and not p.sailing, "land again leaves the boat at the shore")
+	check(int(p.inventory.get("rowboat", 0)) == 1, "and you keep it")

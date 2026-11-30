@@ -747,8 +747,20 @@ for now) and **boats**, both bought with gold.
   - Reputation takes up to 20% off in your faction's towns.
   - The harbour master's list shows each price.
 
-**Next:** M2, the rowboat on coasts and lakes, then M3, sea areas and ships
-(quick trips between harbour cities can come later, owner). M3 is world work, like Phase W.
+**M2 built 2026-11-30 (the rowboat):**
+- **Where you get one:** shipwrights (Valemoor, Blackreach, Ashgate,
+  Gallowsport) sell the Rowboat (level 5, 3,000), a permanent bag item.
+- **Using it:**
+  - Carrying one, stepping into water boards it; stepping onto land leaves
+    it at the shore. A rider dismounts first.
+  - Each stroke trains Navigation, which makes it faster (-0.3% a stroke's
+    time per point).
+  - Creatures cannot follow you onto the water. A boat is drawn under you,
+    with a SAILING badge.
+- **Limits:** an area's edges cannot be crossed by water yet.
+
+**Next:** M3, sea areas and ships between the landmasses (quick trips
+between harbour cities can come later, owner). M3 is world work, like Phase W.
 
 **Owner's answers (2026-11-30):**
 - **On death:** mounts and ships are **kept** (permanent, never dropped).

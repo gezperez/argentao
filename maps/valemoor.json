@@ -2867,6 +2867,13 @@
 		},
 		{
 			"pos": [
+				52,
+				52
+			],
+			"template": "shipwright"
+		},
+		{
+			"pos": [
 				82,
 				49
 			],
@@ -3140,71 +3147,71 @@
 		},
 		{
 			"pos": [
-				55,
-				51
+				53,
+				52
 			],
 			"template": "porter"
 		},
 		{
 			"pos": [
 				44,
-				52
+				44
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				46,
-				46
+				42,
+				48
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				43,
-				50
+				53,
+				43
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				43,
+				44,
 				45
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				47,
-				53
+				50,
+				51
 			],
 			"template": "porter"
 		},
 		{
 			"pos": [
-				53,
-				50
+				57,
+				51
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				39,
-				50
+				43,
+				49
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				44,
-				53
+				43,
+				42
 			],
 			"template": "fisher"
 		},
 		{
 			"pos": [
-				53,
-				46
+				55,
+				48
 			],
 			"template": "citizen"
 		}

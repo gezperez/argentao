@@ -166,6 +166,8 @@ var last_fight := -100000
 var hide_ready := 0
 ## The horse it rides (an item id), or "" on foot (PLAN 7.10).
 var mounted := ""
+## In a boat on the water (PLAN 7.10 M2).
+var sailing := false
 ## Safe mode (IAO's seguro, FACTIONS 11): on, no striking your own faction.
 ## The faction a renegade left (for the pardon), or "".
 var safe_mode := true
@@ -200,7 +202,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "gender": gender, "head": head, "origin": origin,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "sailing": sailing, "gender": gender, "head": head, "origin": origin,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -378,6 +380,7 @@ func from_dict(d: Dictionary) -> void:
 	last_fight = int(d.get("last_fight", -100000))
 	hide_ready = int(d.get("hide_ready", 0))
 	mounted = str(d.get("mounted", ""))
+	sailing = bool(d.get("sailing", false))
 	gender = str(d.get("gender", "male"))
 	head = int(d.get("head", 0))
 	origin = str(d.get("origin", ""))
