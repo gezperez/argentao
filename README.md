@@ -25,7 +25,9 @@ godot --headless --path . --script res://tests/run_tests.gd
 | Right click | Cast your attack spell, even with a bow in hand |
 | H | Cast Mend on yourself |
 | 1 / 2 | Drink a red / blue potion |
-| I / O | Show the Inventory or the Spells tab of the side panel |
+| I / U | Show the Inventory or the Spells tab of the side panel |
+| F6 | Meditate: sit and recover mana faster (more with the Meditation skill); press again, move, or be hit to stand up. The aura changes every 10 levels |
+| O | Try to hide (a chance that grows with the Hiding skill; keep pressing). Hidden, creatures lose track of you and your next blow hits harder; moving, acting or being hit gives you away |
 | Tab | Open the bag as a keyboard menu: arrows move the highlight, Enter uses or equips, Esc closes |
 | B | Open the bestiary: creatures you have killed, their rank, feats and drops |
 | K | Show or hide your skills and attributes |

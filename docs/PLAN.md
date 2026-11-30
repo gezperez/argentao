@@ -693,6 +693,48 @@ Hedge Mage's Hex and the Wraith's Chill) lose `Resistance x 0.5% + (level
 Archer's) ignore Resistance and are stopped by armor. Every spell that hits
 trains it. The level term was the owner's answer; to be balanced later.
 
+**Built 2026-11-30 (owner's pick):** Meditation, Survival, Stabbing, Luck
+and Hiding. Each is trained by use and capped by level like the rest:
+- **Meditation (F6):**
+  - You sit down; each second brings back 1% of your mana, +0.04% per
+    point (5% at 100). It trains every second.
+  - Moving, attacking, casting or being hit stands you up, and it stops by
+    itself when the mana is full. You cannot start it within a few seconds
+    of a fight.
+  - **The aura changes every 10 levels**, six styles: a blue ring, motes
+    circling, green motes rising, a violet rune circle, golden rays, a
+    crown of light.
+  - Casting adventurers low on mana meditate too.
+- **Survival:** after 5 s without fighting, each regeneration step also
+  brings back 0.4% of health and stamina, +0.02% per point. It trains
+  while mending.
+- **Stabbing:** the deep wound's chance is a skill: 4% + 0.25% per point +
+  0.1% per level, times the class's aptitude (rogue 1.6, hunter 1.0,
+  others 0.6), capped at 45%. Every blow with a stabbing weapon trains it.
+- **The Assassin** (owner, 2026-11-30), a ninth class, the dagger
+  specialist:
+  - Stabbing aptitude 2.0, the best, and its deep wounds cut 1.3 times
+    deeper than other classes'.
+  - Frail: 80 health and +8 a level (Rogue 90/+9, Paladin 115/+12), and no
+    magic.
+  - Gear rule (`Data.CLASSES.assassin.gear`, checked in
+    `Combat.can_use`): stabbing weapons only, no shield, light armour and
+    caps only.
+  - A little better at hiding than the Rogue.
+  - It borrows the Rogue's sprites until it has art of its own
+    (`"art": "rogue"`).
+- **Luck:**
+  - Kills: +0.3% drop chance per point, and +0.2% gold per point.
+  - Gathering: 0.2% per point of an extra find.
+  - Trained by killing and gathering.
+- **Hiding (O; the spells tab moved to U):**
+  - Each press is a try (15% + 0.6% per point, rogue +15%, hunter +10%,
+    capped at 90%), a moment apart, costing a little stamina. It trains
+    whether it works or not: you keep pressing.
+  - Hidden, creatures and adventurers lose track of you, and your next
+    blow hits 1.5 times harder.
+  - Moving, acting or being hit gives you away. You are drawn faint.
+
 **To add, in order of value for a single-player game:**
 
 | # | Skill | What it does here | Needs first |

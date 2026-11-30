@@ -233,19 +233,19 @@ const AREAS := {
 		"title": "Highcrag", "landmass": "mainland", "grid": [5, 1], "levels": [26, 34], "biome": "rock",
 		"town": "", "folk": [],
 		"creatures": [["mountain_goat", 10], ["rock_golem", 8], ["war_hound", 6], ["barrow_wight", 4]],
-		"dungeon": "",
+		"dungeon": "highcrag_mines",
 	},
 	"dune_sea": {
 		"title": "the Dune Sea", "landmass": "mainland", "grid": [5, 2], "levels": [34, 40], "biome": "desert",
 		"town": "", "folk": [],
 		"creatures": [["dune_stalker", 8], ["tomb_mummy", 6], ["basilisk", 6], ["salamander", 6], ["dune_rhino", 4]],
-		"dungeon": "",
+		"dungeon": "sunken_tomb",
 	},
 	"obsidian_coast": {
 		"title": "the Obsidian Coast", "landmass": "mainland", "grid": [5, 3], "levels": [44, 50], "biome": "volcanic",
 		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest"],
 		"creatures": [["ash_giant", 6], ["drake", 6], ["flame_wraith", 6], ["elder_drake", 3], ["infernal", 2]],
-		"dungeon": "",
+		"dungeon": "obsidian_vault",
 	},
 	"southern_reach": {
 		"title": "the Southern Reach", "landmass": "mainland", "grid": [0, 4], "levels": [24, 30], "biome": "coast",
@@ -257,7 +257,7 @@ const AREAS := {
 		"title": "Southwood", "landmass": "mainland", "grid": [1, 4], "levels": [22, 28], "biome": "forest",
 		"town": "Southwatch", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest"],
 		"creatures": [["brown_bear", 8], ["thornback", 8], ["cave_weaver", 8], ["wraith", 4], ["bull_toad", 4]],
-		"dungeon": "",
+		"dungeon": "rootdeep",
 	},
 	"ashfall_moor": {
 		"title": "Ashfall Moor", "landmass": "mainland", "grid": [2, 4], "levels": [36, 42], "biome": "moor",
@@ -295,6 +295,32 @@ const AREAS := {
 ## id -> dungeon. Floors go down in order; each floor's band starts higher
 ## than the one above it. The last floor holds the boss.
 const DUNGEONS := {
+	# Phase W step 7: dungeons for the new areas (their last guardians are
+	# strong creatures of the place until bosses of their own are designed).
+	"rootdeep": {
+		"title": "the Rootdeep", "floors": [
+			{"levels": [22, 26], "rooms": 8, "creatures": ["cave_weaver", "thornback"]},
+			{"levels": [24, 30], "rooms": 9, "creatures": ["wraith", "cave_weaver"], "boss": "rock_golem"},
+		],
+	},
+	"highcrag_mines": {
+		"title": "the Highcrag Mines", "floors": [
+			{"levels": [28, 32], "rooms": 8, "mines": "silver", "creatures": ["rock_golem", "bone_guard"]},
+			{"levels": [30, 34], "rooms": 9, "creatures": ["barrow_wight", "bone_guard"], "boss": "rime_skeleton"},
+		],
+	},
+	"sunken_tomb": {
+		"title": "the Sunken Tomb", "floors": [
+			{"levels": [34, 38], "rooms": 8, "creatures": ["tomb_mummy", "dune_stalker"]},
+			{"levels": [36, 40], "rooms": 9, "creatures": ["tomb_mummy", "basilisk"], "boss": "salamander"},
+		],
+	},
+	"obsidian_vault": {
+		"title": "the Obsidian Vault", "floors": [
+			{"levels": [44, 48], "rooms": 8, "creatures": ["drake", "flame_wraith"]},
+			{"levels": [46, 50], "rooms": 9, "mines": "gold", "creatures": ["flame_wraith", "infernal"], "boss": "elder_drake"},
+		],
+	},
 	"thornhold_cellars": {
 		"title": "the Mill Cellars", "floors": [
 			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},

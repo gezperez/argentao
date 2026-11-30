@@ -275,6 +275,10 @@ func spawn_npc(template: String, at: Vector2i):
 	e.template = template
 	e.display_name = t["name"]
 	e.color = t["color"]
+	var skin: Dictionary = Data.REGION_SKINS.get(map.landmass, {}).get(template, {})
+	if not skin.is_empty():
+		e.display_name = skin["name"]
+		e.tint = skin["tint"]
 	e.max_hp = t["hp"]
 	e.hp = t["hp"]
 	e.min_hit = t["min_hit"]
@@ -562,6 +566,8 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.pos = target
 	occupancy[target] = e.id
 	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
+	if e.meditating or e.hidden:
+		_still_broken(e, "move")
 	e.moved_tick = tick
 	_push_ghost(e)
 	if e.kind == "player":
@@ -668,6 +674,7 @@ func try_attack(e) -> bool:
 				_emit("info", {"text": "You are too tired to fight."})
 			return false
 		e.sta -= ATTACK_STAMINA
+	_act_breaks_stillness(e)
 	var target = entity_at(e.pos + e.heading)
 	if target != null and target.alive and e.kind == "player" and target.kind == "npc" and _claimed_by_other(target, e):
 		_tell(e, "That one is %s's fight." % (entities[target.claimed_by].display_name if entities.has(target.claimed_by) else "someone else"))
@@ -700,9 +707,13 @@ func try_attack(e) -> bool:
 			_emit("block", {"pos": target.pos})
 			return true
 	var deep: float = Combat.stab_chance(e)
-	if deep > 0.0 and rng.randf() < deep:
-		dmg = int(dmg * Data.STAB_MULTIPLIER)
-		_emit("stab", {"pos": target.pos})
+	if deep > 0.0:
+		var stabbed: bool = rng.randf() < deep
+		# Every blow with a stabbing weapon trains Stabbing (PLAN 7.9).
+		Combat.try_raise(rng, e, "stabbing", stabbed)
+		if stabbed:
+			dmg = int(dmg * Data.STAB_MULTIPLIER * float(Data.CLASSES.get(e.class_id, {}).get("mods", {}).get("stab_damage", 1.0)))
+			_emit("stab", {"pos": target.pos})
 	_damage(target, dmg, e)
 	var stun: float = Combat.paralyse_chance(e)
 	if stun > 0.0 and target.alive and rng.randf() < stun:
@@ -755,6 +766,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		return false
 	e.sta -= ATTACK_STAMINA
 	e.attack_cd = ATTACK_DELAY
+	_act_breaks_stillness(e)
 	_take(e, ammo_id)
 	var d: Vector2i = target.pos - e.pos
 	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
@@ -794,6 +806,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		var amount: int = rng.randi_range(heal.x, heal.y)
 		e.mana -= int(spell.get("mana", 0))
 		e.cast_cd = int(spell["cooldown"])
+		_act_breaks_stillness(e)
 		e.hp = mini(e.max_hp, e.hp + amount)
 		Combat.try_raise(rng, e, "magic")
 		_emit("heal", {"pos": e.pos, "amount": amount})
@@ -815,6 +828,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return false
 	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
 	e.cast_cd = int(spell["cooldown"])
+	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 	var raw: int = rng.randi_range(power.x, power.y)
 	var dmg: int
@@ -962,7 +976,12 @@ func try_gather(e) -> bool:
 	if not add_item(e, g["item"]):
 		_tell(e, "Your bag is full.")
 		return true
-	_emit("gather", {"pos": e.pos + e.heading, "text": "+1 %s" % Data.ITEMS[g["item"]]["name"]})
+	var extra := 0
+	if rng.randf() < mini(int(e.skills.get("luck", 0)), Combat.SKILL_CAP) * 0.002:
+		if add_item(e, g["item"]):
+			extra = 1
+	Combat.try_raise(rng, e, "luck", extra > 0)
+	_emit("gather", {"pos": e.pos + e.heading, "text": "+%d %s" % [1 + extra, Data.ITEMS[g["item"]]["name"]]})
 	return true
 
 
@@ -2005,6 +2024,16 @@ func serves(e) -> bool:
 
 
 func _damage(target, dmg: int, source) -> void:
+	if source != target:
+		# The first blow from hiding hits harder (PLAN 7.9).
+		if source.ambush and dmg > 0:
+			dmg = int(dmg * Data.AMBUSH_MULTIPLIER)
+			_tell(source, "You strike from hiding!")
+		source.ambush = false
+		source.last_fight = tick
+		target.last_fight = tick
+		if target.meditating or target.hidden:
+			_still_broken(target, "hit")
 	if source.kind == "player" and target.kind == "npc" and target.first_blow_tick < 0:
 		target.first_blow_tick = tick
 	if target.kind == "player" and source.kind == "npc":
@@ -2097,6 +2126,9 @@ func _kill(target, killer) -> void:
 		return
 	target.respawn_in = int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS))
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
+	# Luck (PLAN 7.9): a little more gold and likelier drops for the killer.
+	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
+	gold = int(round(gold * (1.0 + luck * Data.LUCK_GOLD)))
 	target.threat.clear()
 	target.target_id = -1
 	target.tokens.clear()
@@ -2107,9 +2139,11 @@ func _kill(target, killer) -> void:
 	var dropped: bool = gold > 0
 	drop_on_ground(target.pos, "", 0, gold)
 	for drop in Data.NPCS[target.template].get("drops", []):
-		if rng.randf() < float(drop[1]):
+		if rng.randf() < float(drop[1]) * (1.0 + luck * Data.LUCK_DROPS):
 			drop_on_ground(target.pos, drop[0], 1, 0)
 			dropped = true
+	if is_character(killer):
+		Combat.try_raise(rng, killer, "luck", dropped)
 	if dropped:
 		text += " It left something on the ground."
 		if ground.has(target.pos) and not ground[target.pos].get("bag", false):
@@ -2339,6 +2373,13 @@ func _step_zone() -> void:
 		if tick % REGEN_INTERVAL == 0:
 			e.hp = mini(e.max_hp, e.hp + 1)
 			e.mana = mini(e.max_mana, e.mana + 2)
+			# Survival (PLAN 7.9): out of a fight, the body mends faster.
+			if is_character(e) and tick - e.last_fight >= Data.CALM_TICKS and (e.hp < e.max_hp or e.sta < e.max_sta):
+				e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
+				e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
+				Combat.try_raise(rng, e, "survival", true)
+		if e.meditating and tick % TICKS_PER_SECOND == 0:
+			_meditate_second(e)
 		if e.regen > 0 and tick % TICKS_PER_SECOND == 0:
 			e.hp = mini(e.max_hp, e.hp + e.regen)
 		var t0: int = Time.get_ticks_usec() if profile else 0
@@ -2484,6 +2525,9 @@ static func is_character(e) -> bool:
 ## and not sheltered by a town (a side's soldiers fight in their own town).
 func _valid_target(e, t) -> bool:
 	if t == null or t == e or not t.alive or not entities.has(t.id):
+		return false
+	# Hidden: lost track of (PLAN 7.9).
+	if t.hidden:
 		return false
 	if not hostile_to(e, t):
 		return false
@@ -3437,3 +3481,96 @@ func _own_kind(e, other) -> bool:
 func toggle_safe_mode(e) -> void:
 	e.safe_mode = not e.safe_mode
 	_tell(e, "Safe mode on: you will not strike your own." if e.safe_mode else "Safe mode off: you can strike anyone, your own faction too. Doing so makes you a renegade.")
+
+
+# --- meditation and hiding (PLAN 7.9) --------------------------------------
+
+## F6: sit and meditate, or stand up. Only with mana to recover and no fight
+## in the last few seconds.
+func try_meditate(e) -> bool:
+	if not e.alive or e.ghost:
+		return false
+	if e.meditating:
+		e.meditating = false
+		_tell(e, "You stop meditating.")
+		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
+		return true
+	if e.max_mana <= 0:
+		_tell(e, "You have no mana to gather.")
+		return false
+	if e.mana >= e.max_mana:
+		_tell(e, "Your mana is already full.")
+		return false
+	if tick - e.last_fight < Data.CALM_TICKS / 2:
+		_tell(e, "Not in the middle of a fight.")
+		return false
+	e.meditating = true
+	e.hidden = false
+	_tell(e, "You sit down and meditate (+%d mana a second)." % Combat.meditation_gain(e))
+	_emit("meditate", {"pos": e.pos, "id": e.id, "on": true})
+	return true
+
+
+func _meditate_second(e) -> void:
+	e.mana = mini(e.max_mana, e.mana + Combat.meditation_gain(e))
+	Combat.try_raise(rng, e, "meditation", true)
+	if e.mana >= e.max_mana:
+		e.meditating = false
+		_tell(e, "Your mana is full. You stand up.")
+		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
+
+
+## O: one try at hiding. It may fail; every try trains the skill. Not in a
+## fight's thick, not while carrying the Relic, and not too fast.
+func try_hide(e) -> bool:
+	if not e.alive or e.ghost or e.hidden:
+		return false
+	if tick < e.hide_ready:
+		return false
+	e.hide_ready = tick + Data.HIDE_TRY_TICKS
+	if e.carrying != "":
+		_tell(e, "Not with the Relic.")
+		return false
+	if e.sta < Data.HIDE_STAMINA:
+		_tell(e, "You are too tired to hide.")
+		return false
+	e.sta -= Data.HIDE_STAMINA
+	var ok: bool = rng.randf() < Combat.hide_chance(e)
+	Combat.try_raise(rng, e, "hiding", ok)
+	if not ok:
+		_tell(e, "You fail to hide.")
+		return false
+	e.hidden = true
+	e.meditating = false
+	# Whatever was after it loses track.
+	for id in entities:
+		var c = entities[id]
+		if c.target_id == e.id:
+			c.target_id = -1
+			c.threat.erase(e.id)
+	_tell(e, "You are hidden. Moving, acting or being hit gives you away.")
+	_emit("hide", {"pos": e.pos, "id": e.id, "on": true})
+	return true
+
+
+## Attacking, shooting or casting: meditation ends; from hiding, the blow is
+## an ambush (it hits harder) and gives you away.
+func _act_breaks_stillness(e) -> void:
+	if e.meditating:
+		e.meditating = false
+		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
+	if e.hidden:
+		e.hidden = false
+		e.ambush = true
+		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+
+
+func _still_broken(e, why: String) -> void:
+	if e.meditating:
+		e.meditating = false
+		_tell(e, "Your meditation is broken." if why == "hit" else "You stop meditating.")
+		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
+	if e.hidden:
+		e.hidden = false
+		_tell(e, "You are seen!" if why == "hit" else "You leave your hiding place.")
+		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})

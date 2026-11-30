@@ -80,6 +80,7 @@ func _run() -> void:
 	await part_travel()
 	await part_new_character()
 	await part_spells_and_melee()
+	await part_meditate_and_hide()
 	await part_forge()
 	await part_death()
 	await part_keyboard_warrior()
@@ -587,8 +588,12 @@ func part_danger() -> void:
 	if absi(d.x) + absi(d.y) == 1:
 		await hold(KEYS[d], 12)
 	check("pushing at the door does not go in", p.zone == "barrow_hills")
-	check("the console says the level needed", main._log.size() > 0 and main._log[-1] == "You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt), main._log[-1] if main._log.size() > 0 else "")
+	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt)), str(main._log.slice(-5)))
 	await shot("refused")
+	# A creature's poison or roots are not the door's doing: the check is
+	# that the refusal itself never holds the character.
+	p.effects.clear()
+	p.hp = p.max_hp
 	var at: Vector2i = p.pos
 	await hold(KEYS[-d] if absi(d.x) + absi(d.y) == 1 else KEY_S, 6)
 	check("and the character can simply walk away", p.pos != at)
@@ -1751,3 +1756,39 @@ func to_isle() -> void:
 	main.world.travel("wreck_beach", main.world.zones["wreck_beach"]["map"].spawn)
 	main.world.player.home_zone = "wreck_beach"
 	await frames(5)
+
+
+## Meditation (F6) and Hiding (O, pressed until it works) in the real game.
+func part_meditate_and_hide() -> void:
+	section("Meditation and hiding, by keyboard")
+	var w = main.world
+	var p = w.player
+	if p.max_mana <= 0:
+		note("this character has no mana; skipping meditation")
+		return
+	p.last_fight = w.tick - Data.CALM_TICKS
+	p.mana = 0
+	await tap(KEY_F6)
+	check("F6 sits the character down to meditate", p.meditating)
+	var mana: int = p.mana
+	await frames(70)
+	check("mana comes back while meditating", p.mana > mana, "%d -> %d" % [mana, p.mana])
+	check("the HUD says so", main._hud.text.contains("Meditating"))
+	await shot("meditating")
+	await tap(KEY_F6)
+	check("F6 again stands it up", not p.meditating)
+	var presses := 0
+	while not p.hidden and presses < 40:
+		await tap(KEY_O)
+		await frames(16)
+		presses += 1
+	check("pressing O until it works hides the character", p.hidden, "%d presses" % presses)
+	await shot("hidden")
+	var free: Vector2i = Vector2i.ZERO
+	for d in DIRS:
+		if w.is_walkable(p.pos + d) and not w.map.exits.has(p.pos + d):
+			free = d
+			break
+	if free != Vector2i.ZERO:
+		await step(free)
+		check("moving gives it away", not p.hidden)

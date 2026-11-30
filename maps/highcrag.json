@@ -2641,6 +2641,18 @@
 				95
 			],
 			"to": "dune_sea"
+		},
+		{
+			"at": [
+				35,
+				27
+			],
+			"kind": "entrance",
+			"pos": [
+				80,
+				82
+			],
+			"to": "highcrag_mines_1"
 		}
 	],
 	"floor": 0,
@@ -2739,7 +2751,7 @@
 		"T.....,..........T.,,,,,,,,.............~~~~~~~==............................,,,,,,,,,,,,,,,...T",
 		"...................,,,,,,,,,............~~~~~~~==............................,,,,,,,,,,,,,,....T",
 		"...................,,,,,,,,,.T...........~~~~~.==............................,,,,,,,,,...T.....T",
-		"...................,,,,,,,,,.T.................==............................,,,,,,,,,.........T",
+		"...................,,,,,,,,,.T.................==............................,,,>,,,,,.........T",
 		"........T..........,,,,,,,,,.........,,,,......==.............................,,,,,,,,.........T",
 		"...................,,,,,,,,,......T,,,,,,,.....==..............................,,,,,...........T",
 		"....................,,,,,,,........,,,,,,,.....==...........T.............................T....T",
@@ -2768,225 +2780,225 @@
 	"spawns": [
 		{
 			"pos": [
-				70,
-				53
+				37,
+				93
 			],
 			"template": "mountain_goat"
 		},
 		{
 			"pos": [
-				43,
-				18
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				27,
-				49
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				28,
-				19
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				32,
-				22
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				80,
-				33
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				27,
-				39
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				89,
-				10
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				11,
-				36
-			],
-			"template": "mountain_goat"
-		},
-		{
-			"pos": [
-				61,
+				26,
 				70
 			],
 			"template": "mountain_goat"
 		},
 		{
 			"pos": [
-				53,
+				23,
+				25
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				34,
+				31
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				34,
+				4
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				81,
+				80
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				60,
+				27
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				44,
+				11
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				77,
+				71
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				89,
+				56
+			],
+			"template": "mountain_goat"
+		},
+		{
+			"pos": [
+				32,
+				23
+			],
+			"template": "rock_golem"
+		},
+		{
+			"pos": [
+				22,
+				66
+			],
+			"template": "rock_golem"
+		},
+		{
+			"pos": [
+				36,
+				65
+			],
+			"template": "rock_golem"
+		},
+		{
+			"pos": [
+				26,
+				76
+			],
+			"template": "rock_golem"
+		},
+		{
+			"pos": [
+				51,
 				83
 			],
 			"template": "rock_golem"
 		},
 		{
 			"pos": [
-				14,
-				74
-			],
-			"template": "rock_golem"
-		},
-		{
-			"pos": [
-				69,
-				73
-			],
-			"template": "rock_golem"
-		},
-		{
-			"pos": [
-				15,
-				10
-			],
-			"template": "rock_golem"
-		},
-		{
-			"pos": [
 				79,
-				20
+				93
 			],
 			"template": "rock_golem"
 		},
 		{
 			"pos": [
-				78,
-				30
+				44,
+				42
 			],
 			"template": "rock_golem"
 		},
 		{
 			"pos": [
-				12,
-				32
+				71,
+				31
 			],
 			"template": "rock_golem"
 		},
 		{
 			"pos": [
-				3,
+				70,
+				60
+			],
+			"template": "war_hound"
+		},
+		{
+			"pos": [
+				92,
+				86
+			],
+			"template": "war_hound"
+		},
+		{
+			"pos": [
+				59,
+				6
+			],
+			"template": "war_hound"
+		},
+		{
+			"pos": [
+				85,
+				22
+			],
+			"template": "war_hound"
+		},
+		{
+			"pos": [
+				64,
+				26
+			],
+			"template": "war_hound"
+		},
+		{
+			"pos": [
+				49,
 				67
 			],
-			"template": "rock_golem"
-		},
-		{
-			"pos": [
-				48,
-				77
-			],
 			"template": "war_hound"
 		},
 		{
 			"pos": [
-				83,
-				54
+				36,
+				50
 			],
-			"template": "war_hound"
+			"template": "barrow_wight"
 		},
 		{
 			"pos": [
-				11,
-				66
-			],
-			"template": "war_hound"
-		},
-		{
-			"pos": [
-				17,
-				15
-			],
-			"template": "war_hound"
-		},
-		{
-			"pos": [
-				31,
-				77
-			],
-			"template": "war_hound"
-		},
-		{
-			"pos": [
-				31,
-				49
-			],
-			"template": "war_hound"
-		},
-		{
-			"pos": [
-				47,
+				43,
 				89
 			],
 			"template": "barrow_wight"
 		},
 		{
 			"pos": [
-				88,
-				26
+				12,
+				39
 			],
 			"template": "barrow_wight"
 		},
 		{
 			"pos": [
-				76,
-				69
+				87,
+				84
 			],
 			"template": "barrow_wight"
 		},
 		{
 			"pos": [
-				57,
-				56
-			],
-			"template": "barrow_wight"
-		},
-		{
-			"pos": [
-				79,
-				72
+				20,
+				85
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
-				61,
-				12
+				20,
+				68
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
-				49,
-				25
+				68,
+				45
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
-				83,
-				46
+				70,
+				68
 			],
 			"template": "adventurer"
 		}

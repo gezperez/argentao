@@ -1407,7 +1407,7 @@ const WEAPON_TIER_RANKS: Array[int] = [1, 4, 8, 11, 15]
 const ARMOUR_TIER_RANKS: Array[int] = [1, 15]
 ## The weapon kind each class receives.
 const ARMY_WEAPON := {"warrior": "sword", "paladin": "sword", "wanderer": "sword", "gladiator": "knuckles",
-	"rogue": "dagger", "mage": "staff", "cleric": "staff", "hunter": "bow"}
+	"rogue": "dagger", "assassin": "dagger", "mage": "staff", "cleric": "staff", "hunter": "bow"}
 const RANKS := {
 	"dawn_guard": ["Sworn Blade", "Shieldbearer", "Sergeant", "Lieutenant", "Captain", "Vanguard", "Warden of the Dawn",
 		"Knight", "Knight-Errant", "Crown Guard", "Herald of Light", "High Knight", "Lord Protector", "Paragon", "Dawnbringer"],
@@ -1423,6 +1423,25 @@ const SIDE_HOMES := {"concord": ["thornhold", "saltmere"], "host": ["cinderfall"
 const SIDE_NAMES := {"concord": "the Concord", "host": "the Ember Host", "unsworn": "no one: a renegade"}
 ## The cities you may start from (PLAN 7.3a): each faction's own towns;
 ## the free towns are kept for exploring.
+## The training grounds' creatures dressed for each city (PLAN 7.3a): the
+## same templates and strength everywhere, another name and colour. The
+## tint is laid over the sprite. Thornhold's grounds keep the plain ones.
+const REGION_SKINS := {
+	"grounds_saltmere": {
+		"rat": {"name": "Dock Rat", "tint": "c9b89a"}, "giant_rat": {"name": "Wharf Rat", "tint": "c9b89a"},
+		"beetle": {"name": "Sand Beetle", "tint": "e6d29a"}, "wolf": {"name": "Marsh Wolf", "tint": "9fb89a"},
+		"greymane": {"name": "Brinefang", "tint": "9fc0c9"}, "adder": {"name": "Mud Adder", "tint": "a89a7a"},
+		"boar": {"name": "Bog Boar", "tint": "9fa88a"}, "bandit": {"name": "Wrecker", "tint": "a0b4c8"},
+		"bandit_archer": {"name": "Wrecker Archer", "tint": "a0b4c8"}, "spider": {"name": "Marsh Spider", "tint": "9fb89a"},
+	},
+	"grounds_cinderfall": {
+		"rat": {"name": "Ash Rat", "tint": "a89a9a"}, "giant_rat": {"name": "Soot Rat", "tint": "8a8080"},
+		"beetle": {"name": "Coal Beetle", "tint": "7a6a6a"}, "wolf": {"name": "Ember Wolf", "tint": "e0a080"},
+		"greymane": {"name": "Blackmane", "tint": "8a6a60"}, "adder": {"name": "Ash Adder", "tint": "c8a090"},
+		"boar": {"name": "Cinder Boar", "tint": "c89a80"}, "bandit": {"name": "Scavenger", "tint": "d0a890"},
+		"bandit_archer": {"name": "Scavenger Archer", "tint": "d0a890"}, "spider": {"name": "Ash Spider", "tint": "b09088"},
+	},
+}
 const ORIGIN_CITIES := {
 	"thornhold": {"name": "Thornhold", "faction": "concord", "about": "The Concord's capital, seat of the Dawn Guard."},
 	"saltmere": {"name": "Saltmere", "faction": "concord", "about": "The Concord's port of trade on the southern coast."},
@@ -1431,7 +1450,7 @@ const ORIGIN_CITIES := {
 ## What each class leans on, for the creation screen's advice.
 const CLASS_ATTRIBUTES := {
 	"wanderer": ["strength", "intelligence"], "warrior": ["strength", "constitution"], "mage": ["intelligence", "charisma"],
-	"rogue": ["agility", "strength"], "cleric": ["intelligence", "constitution"], "paladin": ["strength", "intelligence"],
+	"rogue": ["agility", "strength"], "assassin": ["agility", "strength"], "cleric": ["intelligence", "constitution"], "paladin": ["strength", "intelligence"],
 	"hunter": ["agility", "constitution"], "gladiator": ["agility", "strength"],
 }
 const GENDERS := {"male": {"name": "Male"}, "female": {"name": "Female"}}
@@ -1469,7 +1488,34 @@ const SKILL_LABELS := {
 	"melee": "Weapons", "evasion": "Tactics", "defense": "Shields", "magic": "Magic",
 	"archery": "Archery", "resistance": "Resistance", "brawling": "Brawling",
 	"woodcutting": "Woodcutting", "mining": "Mining", "fishing": "Fishing", "smithing": "Smithing",
+	"meditation": "Meditation", "survival": "Survival", "stabbing": "Stabbing", "luck": "Luck", "hiding": "Hiding",
 }
+## New skills (PLAN 7.9). Meditation: mana each second while meditating, a
+## share of the most mana, growing with the skill.
+const MEDITATE_BASE := 0.01
+const MEDITATE_PER_SKILL := 0.0004
+## Survival: out of a fight this long, health and stamina come back faster.
+const CALM_TICKS := 5 * 20
+const SURVIVAL_BASE := 0.004
+const SURVIVAL_PER_SKILL := 0.0002
+## Stabbing: chance of a deep wound with a stabbing weapon, by skill and
+## level, scaled by the class's aptitude, capped.
+const STAB_BASE := 0.04
+const STAB_PER_SKILL := 0.0025
+const STAB_PER_LEVEL := 0.001
+const STAB_CAP := 0.45
+const STAB_APTITUDE := {"assassin": 2.0, "rogue": 1.6, "hunter": 1.0}
+## Luck: drop chances and gold grow by this much per point.
+const LUCK_DROPS := 0.003
+const LUCK_GOLD := 0.002
+## Hiding: each try (key O) is a chance; first blow from hiding hits harder.
+const HIDE_BASE := 0.15
+const HIDE_PER_SKILL := 0.006
+const HIDE_APTITUDE := {"assassin": 0.2, "rogue": 0.15, "hunter": 0.1}
+const HIDE_CAP := 0.9
+const HIDE_TRY_TICKS := 15
+const HIDE_STAMINA := 2
+const AMBUSH_MULTIPLIER := 1.5
 
 ## Each race shifts the base attributes. What the attributes do:
 ##   strength      extra melee damage          agility    attack and evasion power
@@ -1541,6 +1587,23 @@ const CLASSES := {
 		"hp_gain": 9, "mana_gain": 4, "spells": ["mend"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
+	},
+	# The Assassin (owner, 2026-11-30): a dagger specialist. The best at
+	# stabbing, and its deep wounds cut deeper ("stab_damage"), but frail:
+	# little health, light armour only, no shield, no magic.
+	"assassin": {
+		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.15, "shield": 0.0, "ranged": 0.7, "stab_damage": 1.3},
+		"name": "Assassin", "about": "A dagger specialist: the deepest wounds, but frail, and only in light armour.",
+		"hp": 80, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
+		"move_delay": 3,
+		"hp_gain": 8, "mana_gain": 0, "spells": [],
+		"inventory": {"red_potion": 5},
+		"equipment": {"weapon": "dagger"}, "color": "4a3a5a",
+		"art": "rogue",
+		# What it may wear: stabbing weapons, no shield, light armour and caps.
+		"gear": {"weapon_stab": true, "no_shield": true,
+			"armor": ["leather_armor", "studded_leather", "shadow_leather"],
+			"helmet": ["leather_cap", "warded_circlet", "runed_circlet"]},
 	},
 	"cleric": {
 		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6},

@@ -154,6 +154,16 @@ var reputation := {}
 var guard_post := false
 ## What it carries for an event ("relic"), or "".
 var carrying := ""
+## A creature dressed for its region (Data.REGION_SKINS): a colour laid
+## over its sprite, "" for none. Set from the map it is made on.
+var tint := ""
+## New skills' states (PLAN 7.9): meditating, hidden, the hidden first
+## blow under way, when it last fought, and when it may try hiding again.
+var meditating := false
+var hidden := false
+var ambush := false
+var last_fight := -100000
+var hide_ready := 0
 ## Safe mode (IAO's seguro, FACTIONS 11): on, no striking your own faction.
 ## The faction a renegade left (for the pardon), or "".
 var safe_mode := true
@@ -188,7 +198,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "gender": gender, "head": head, "origin": origin,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "gender": gender, "head": head, "origin": origin,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -361,6 +371,10 @@ func from_dict(d: Dictionary) -> void:
 	carrying = str(d.get("carrying", ""))
 	safe_mode = bool(d.get("safe_mode", true))
 	former_side = str(d.get("former_side", ""))
+	meditating = bool(d.get("meditating", false))
+	hidden = bool(d.get("hidden", false))
+	last_fight = int(d.get("last_fight", -100000))
+	hide_ready = int(d.get("hide_ready", 0))
 	gender = str(d.get("gender", "male"))
 	head = int(d.get("head", 0))
 	origin = str(d.get("origin", ""))

@@ -133,6 +133,14 @@ static func _decide(w, e) -> void:
 	if hp_share < REST_BELOW and e.activity != "fight":
 		e.activity = "rest"
 		return
+	# Casters low on mana sit and meditate (PLAN 7.9).
+	if e.max_mana > 0 and e.mana < e.max_mana / 3 and foes.is_empty() and e.activity != "fight":
+		if not e.meditating:
+			w.try_meditate(e)
+		e.activity = "rest"
+		return
+	if e.meditating:
+		return
 	# Someone of the other side in reach, and the odds look good (courage).
 	var foe_char = _brave_enough(w, e, seen, hp_share)
 	if foe_char != null:
@@ -196,7 +204,7 @@ static func _scan(w, e) -> Dictionary:
 			continue
 		if w.is_character(c):
 			# Other characters (P5): who struck it, who it could fight, friends.
-			if c.ghost or w.distance(c.pos, e.pos) > 10:
+			if c.ghost or c.hidden or w.distance(c.pos, e.pos) > 10:
 				continue
 			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
 			if harms and int(e.threat.get(c.id, 0)) > 0 and w.distance(c.pos, e.pos) <= 8:

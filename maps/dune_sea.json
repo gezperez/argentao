@@ -2737,6 +2737,18 @@
 				95
 			],
 			"to": "obsidian_coast"
+		},
+		{
+			"at": [
+				12,
+				18
+			],
+			"kind": "entrance",
+			"pos": [
+				77,
+				82
+			],
+			"to": "sunken_tomb_1"
 		}
 	],
 	"floor": 0,
@@ -2835,7 +2847,7 @@
 		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::::::::::::::::::::T",
 		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::::::::::::::::::::T",
 		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::::::::::::::::::::T",
-		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::::::::::::::::::::T",
+		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::>:::::::::::::::::T",
 		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::::::::::::::::::::T",
 		":::::::::::::::::::::::::::::::::::::::::::::::==::::::::::::::::::::::::::::::::::::::::::::::T",
 		":::::::::::::::::::::::::::::::::::::::::::::::==:::::::::oo:::::::::::::::::::::::::::::::::::T",
@@ -2864,239 +2876,239 @@
 	"spawns": [
 		{
 			"pos": [
-				90,
-				44
+				77,
+				23
 			],
 			"template": "dune_stalker"
 		},
 		{
 			"pos": [
-				54,
-				57
+				58,
+				30
 			],
 			"template": "dune_stalker"
 		},
 		{
 			"pos": [
-				81,
-				76
-			],
-			"template": "dune_stalker"
-		},
-		{
-			"pos": [
-				65,
-				71
-			],
-			"template": "dune_stalker"
-		},
-		{
-			"pos": [
-				49,
-				13
-			],
-			"template": "dune_stalker"
-		},
-		{
-			"pos": [
-				12,
-				54
-			],
-			"template": "dune_stalker"
-		},
-		{
-			"pos": [
-				56,
-				47
-			],
-			"template": "dune_stalker"
-		},
-		{
-			"pos": [
-				79,
+				15,
 				93
 			],
 			"template": "dune_stalker"
 		},
 		{
 			"pos": [
-				86,
-				4
+				7,
+				56
+			],
+			"template": "dune_stalker"
+		},
+		{
+			"pos": [
+				40,
+				3
+			],
+			"template": "dune_stalker"
+		},
+		{
+			"pos": [
+				36,
+				37
+			],
+			"template": "dune_stalker"
+		},
+		{
+			"pos": [
+				69,
+				83
+			],
+			"template": "dune_stalker"
+		},
+		{
+			"pos": [
+				82,
+				23
+			],
+			"template": "dune_stalker"
+		},
+		{
+			"pos": [
+				46,
+				11
 			],
 			"template": "tomb_mummy"
 		},
 		{
 			"pos": [
-				43,
-				27
+				14,
+				12
 			],
 			"template": "tomb_mummy"
 		},
 		{
 			"pos": [
-				93,
-				36
+				41,
+				71
 			],
 			"template": "tomb_mummy"
 		},
 		{
 			"pos": [
-				83,
-				50
+				68,
+				87
 			],
 			"template": "tomb_mummy"
 		},
 		{
 			"pos": [
-				32,
-				47
+				64,
+				65
+			],
+			"template": "tomb_mummy"
+		},
+		{
+			"pos": [
+				48,
+				10
 			],
 			"template": "tomb_mummy"
 		},
 		{
 			"pos": [
 				26,
-				72
+				64
 			],
-			"template": "tomb_mummy"
+			"template": "basilisk"
 		},
 		{
 			"pos": [
-				83,
+				44,
+				56
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				20,
+				57
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				21,
+				93
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				8,
+				36
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				13,
+				13
+			],
+			"template": "basilisk"
+		},
+		{
+			"pos": [
+				44,
+				34
+			],
+			"template": "salamander"
+		},
+		{
+			"pos": [
+				68,
 				21
 			],
-			"template": "basilisk"
-		},
-		{
-			"pos": [
-				28,
-				2
-			],
-			"template": "basilisk"
-		},
-		{
-			"pos": [
-				43,
-				31
-			],
-			"template": "basilisk"
-		},
-		{
-			"pos": [
-				75,
-				70
-			],
-			"template": "basilisk"
-		},
-		{
-			"pos": [
-				59,
-				26
-			],
-			"template": "basilisk"
-		},
-		{
-			"pos": [
-				69,
-				39
-			],
-			"template": "basilisk"
-		},
-		{
-			"pos": [
-				65,
-				75
-			],
 			"template": "salamander"
 		},
 		{
 			"pos": [
-				5,
-				12
-			],
-			"template": "salamander"
-		},
-		{
-			"pos": [
-				18,
-				63
-			],
-			"template": "salamander"
-		},
-		{
-			"pos": [
-				84,
-				25
-			],
-			"template": "salamander"
-		},
-		{
-			"pos": [
-				88,
+				58,
 				91
 			],
 			"template": "salamander"
 		},
 		{
 			"pos": [
-				4,
-				31
+				56,
+				48
 			],
 			"template": "salamander"
 		},
 		{
 			"pos": [
-				18,
-				35
+				44,
+				92
 			],
-			"template": "dune_rhino"
-		},
-		{
-			"pos": [
-				27,
-				24
-			],
-			"template": "dune_rhino"
-		},
-		{
-			"pos": [
-				26,
-				30
-			],
-			"template": "dune_rhino"
+			"template": "salamander"
 		},
 		{
 			"pos": [
 				32,
+				44
+			],
+			"template": "salamander"
+		},
+		{
+			"pos": [
+				52,
+				79
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				67,
+				73
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				66,
 				86
 			],
 			"template": "dune_rhino"
 		},
 		{
 			"pos": [
-				56,
-				15
+				13,
+				43
+			],
+			"template": "dune_rhino"
+		},
+		{
+			"pos": [
+				17,
+				78
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
-				70,
-				31
+				20,
+				28
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
-				55,
-				73
+				40,
+				17
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
-				61,
-				18
+				63,
+				88
 			],
 			"template": "adventurer"
 		}

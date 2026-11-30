@@ -529,7 +529,7 @@
 		},
 		{
 			"biome": "rock",
-			"dungeon": "",
+			"dungeon": "highcrag_mines",
 			"grid": [
 				5,
 				1
@@ -546,7 +546,7 @@
 		},
 		{
 			"biome": "desert",
-			"dungeon": "",
+			"dungeon": "sunken_tomb",
 			"grid": [
 				5,
 				2
@@ -563,7 +563,7 @@
 		},
 		{
 			"biome": "volcanic",
-			"dungeon": "",
+			"dungeon": "obsidian_vault",
 			"grid": [
 				5,
 				3
@@ -597,7 +597,7 @@
 		},
 		{
 			"biome": "forest",
-			"dungeon": "",
+			"dungeon": "rootdeep",
 			"grid": [
 				1,
 				4
@@ -860,6 +860,58 @@
 			"title": "the Ember Deep"
 		},
 		{
+			"entrance": "highcrag",
+			"floors": [
+				"highcrag_mines_1",
+				"highcrag_mines_2"
+			],
+			"id": "highcrag_mines",
+			"levels": [
+				28,
+				34
+			],
+			"title": "the Highcrag Mines"
+		},
+		{
+			"entrance": "dune_sea",
+			"floors": [
+				"sunken_tomb_1",
+				"sunken_tomb_2"
+			],
+			"id": "sunken_tomb",
+			"levels": [
+				34,
+				40
+			],
+			"title": "the Sunken Tomb"
+		},
+		{
+			"entrance": "obsidian_coast",
+			"floors": [
+				"obsidian_vault_1",
+				"obsidian_vault_2"
+			],
+			"id": "obsidian_vault",
+			"levels": [
+				44,
+				50
+			],
+			"title": "the Obsidian Vault"
+		},
+		{
+			"entrance": "southwood",
+			"floors": [
+				"rootdeep_1",
+				"rootdeep_2"
+			],
+			"id": "rootdeep",
+			"levels": [
+				22,
+				30
+			],
+			"title": "the Rootdeep"
+		},
+		{
 			"entrance": "black_isles",
 			"floors": [
 				"drowned_hold_1",
@@ -987,6 +1039,14 @@
 		"ember_deep_2",
 		"ember_deep_3",
 		"ember_deep_4",
+		"highcrag_mines_1",
+		"highcrag_mines_2",
+		"sunken_tomb_1",
+		"sunken_tomb_2",
+		"obsidian_vault_1",
+		"obsidian_vault_2",
+		"rootdeep_1",
+		"rootdeep_2",
 		"drowned_hold_1",
 		"drowned_hold_2"
 	],

@@ -271,7 +271,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_panel_sig = ""
 	_floaters.clear()
 	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - H Mend - F gather")
-	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/O tabs - B bestiary - K skills - N map - F5 save - F9 new")
+	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/U tabs - F6 meditate - O hide - B bestiary - K skills - N map - F5 save - F9 new")
 
 
 func _show_creation() -> void:
@@ -445,7 +445,7 @@ func _update_draft() -> void:
 		_draft["faction"] = Data.ORIGIN_CITIES[_draft["city"]]["faction"]
 	var scratch = World.new(0, MapLoader.GameMap.new(3, 3))
 	var p = scratch.spawn_player(Vector2i(1, 1), _draft["class"], _draft["race"], "")
-	_portrait.texture = _art.texture("actor_%s_%s_d_0" % [_draft["class"], _draft["race"]])
+	_portrait.texture = _art.texture("actor_%s_%s_d_0" % [str(Data.CLASSES[_draft["class"]].get("art", _draft["class"])), _draft["race"]])
 	var race: Dictionary = Data.RACES[_draft["race"]]
 	var cls: Dictionary = Data.CLASSES[_draft["class"]]
 	_head_label.text = "  %s %d of %d  " % [Data.GENDERS[_draft["gender"]]["name"], int(_draft["head"]) + 1, Data.HEADS]
@@ -1070,7 +1070,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N: open_map("area")
 			KEY_H: world.try_cast(p, "mend", p.pos)
 			KEY_I: _show_tab("inventory")
-			KEY_O: _show_tab("spells")
+			KEY_U: _show_tab("spells")
+			KEY_O: world.try_hide(p)
+			KEY_F6: world.try_meditate(p)
 			KEY_TAB:
 				_open_menu(1)
 			KEY_B:
@@ -1421,6 +1423,10 @@ func _update_hud() -> void:
 			var cv = World.Events.caravan(world)
 			var hp_txt: String = ("%d%%" % int(100.0 * cv.hp / cv.max_hp)) if cv != null else "lost"
 			lines.append("The Caravan (%s): health %s - %d:%02d left" % [where, hp_txt, left2 / 60, left2 % 60])
+	if p.meditating:
+		lines.append("Meditating: +%d mana a second (F6 or moving stands you up)." % Combat.meditation_gain(p))
+	if p.hidden:
+		lines.append("Hidden: your next blow strikes from hiding.")
 	if _menu:
 		lines.append("Menu: arrows move, Enter chooses, Esc closes.")
 	lines.append_array(signposts())
@@ -1558,8 +1564,13 @@ func _refresh_panel() -> void:
 		bag_action = world.deposit
 	elif _trade == "forge":
 		_panel_title("Forge - Smithing %d" % int(p.skills.get("smithing", 0)))
+		var smithing: int = int(p.skills.get("smithing", 0))
 		for id in Data.RECIPES:
 			var recipe: Dictionary = Data.RECIPES[id]
+			# Only what is within reach: up to 10 points above your Smithing
+			# (the mines' recipes show up as you get better).
+			if int(recipe["skill"]) > smithing + 10:
+				continue
 			var parts: Array[String] = []
 			for need in recipe["needs"]:
 				parts.append("%d %s" % [int(recipe["needs"][need]), Data.ITEMS[need]["name"].to_lower()])
@@ -2675,6 +2686,11 @@ func _draw_canopy(p: Vector2i, pine: bool = false) -> void:
 
 func _draw_actor(e) -> void:
 	var origin: Vector2 = _visual_pos(e)
+	if e.meditating:
+		_draw_meditation(e, origin)
+	# Hidden: you see yourself faintly; others do not see you at all.
+	if e.hidden and e != world.player:
+		return
 	var look: String = e.template
 	var dir_name: String = DIR_NAMES.get(e.heading, "d")
 	var frame := 0
@@ -2686,7 +2702,9 @@ func _draw_actor(e) -> void:
 	# the sprite always shows the weapon and shield actually equipped.
 	var layers: Array = []
 	if World.is_character(e):
-		look = "%s_%s" % [e.class_id, e.race_id]
+		# A class without art of its own borrows another's (the Assassin, the Rogue's).
+		var art_class: String = str(Data.CLASSES.get(e.class_id, {}).get("art", e.class_id))
+		look = "%s_%s" % [art_class, e.race_id]
 		var size_tag: String = "s" if e.race_id in ["dwarf", "halfling"] else "n"
 		if e.equipment.has("weapon"):
 			var kind: String = Data.ITEMS[e.equipment["weapon"]].get("look", "sword")
@@ -2695,7 +2713,7 @@ func _draw_actor(e) -> void:
 			layers.append(_art.texture("shield_%s_%s_%d" % [size_tag, dir_name, frame]))
 	tex = _art.texture("actor_%s_%s_%d" % [look, dir_name, frame])
 	if tex == null and World.is_character(e):
-		tex = _art.texture("actor_%s_%s_%d" % [e.class_id, dir_name, frame])
+		tex = _art.texture("actor_%s_%s_%d" % [str(Data.CLASSES.get(e.class_id, {}).get("art", e.class_id)), dir_name, frame])
 		layers.clear()
 	# A ghost is drawn pale and see-through, bobbing a little, without its gear.
 	if e.ghost and tex != null:
@@ -2707,7 +2725,13 @@ func _draw_actor(e) -> void:
 			for layer in layers:
 				if layer != null:
 					draw_texture_rect(layer, rect, false)
-		draw_texture_rect(tex, rect, false)
+		var shade: Color = Color(e.tint) if e.tint != "" else Color.WHITE
+		if e.hidden:
+			shade.a = 0.35
+		if e.meditating:
+			# Seated: a little lower.
+			rect.position.y += 5.0
+		draw_texture_rect(tex, rect, false, shade)
 		if dir_name != "u":
 			for layer in layers:
 				if layer != null:
@@ -2725,3 +2749,49 @@ func _draw_actor(e) -> void:
 		var centre: Vector2 = origin + Vector2(16, 12) + Vector2(e.heading) * 14.0
 		var angle: float = Vector2(e.heading).angle()
 		draw_arc(centre, 9.0, angle - 1.1, angle + 1.1, 10, Color(1, 1, 1, 0.85), 1.5)
+
+
+## The meditation aura (owner, 2026-11-30): it changes every 10 levels,
+## from a faint ring to a crown of light, and pulses as mana comes back.
+func _draw_meditation(e, origin: Vector2) -> void:
+	var tier: int = clampi(int(e.level) / 10, 0, 5)
+	var feet: Vector2 = origin + Vector2(TILE * 0.5, TILE * 0.85)
+	var t: float = world.tick / 20.0 + _acc
+	var pulse: float = 0.5 + 0.5 * sin(t * 3.0)
+	match tier:
+		0:
+			# Levels 1-9: a soft blue ring that breathes.
+			draw_arc(feet, 12.0 + pulse * 3.0, 0.0, TAU, 24, Color(0.5, 0.7, 1.0, 0.5 + 0.3 * pulse), 2.0)
+		1:
+			# 10-19: the ring and two motes circling.
+			draw_arc(feet, 14.0, 0.0, TAU, 24, Color(0.5, 0.75, 1.0, 0.6), 2.0)
+			for k in range(2):
+				var a: float = t * 2.0 + k * PI
+				draw_circle(feet + Vector2(cos(a) * 16.0, sin(a) * 6.0 - 10.0), 2.5, Color(0.75, 0.9, 1.0, 0.9))
+		2:
+			# 20-29: green motes rising.
+			draw_arc(feet, 15.0, 0.0, TAU, 28, Color(0.45, 0.9, 0.55, 0.55), 2.0)
+			for k in range(5):
+				var rise: float = fposmod(t * 18.0 + k * 9.0, 36.0)
+				draw_circle(feet + Vector2(-12.0 + k * 6.0, -rise), 2.0, Color(0.6, 1.0, 0.6, 1.0 - rise / 36.0))
+		3:
+			# 30-39: a turning violet circle of runes.
+			var pts := PackedVector2Array()
+			for k in range(7):
+				var a: float = t * 0.8 + k * TAU / 6.0
+				pts.append(feet + Vector2(cos(a) * 18.0, sin(a) * 7.0))
+			draw_polyline(pts, Color(0.75, 0.5, 1.0, 0.8), 2.0)
+			draw_arc(feet, 20.0, 0.0, TAU, 32, Color(0.6, 0.4, 1.0, 0.35 + 0.3 * pulse), 1.5)
+		4:
+			# 40-49: golden rays.
+			for k in range(8):
+				var a: float = t * 0.6 + k * TAU / 8.0
+				draw_line(feet + Vector2(cos(a), sin(a) * 0.4) * 10.0, feet + Vector2(cos(a), sin(a) * 0.4) * (20.0 + pulse * 6.0), Color(1.0, 0.85, 0.35, 0.7), 2.0)
+			draw_arc(feet, 12.0, 0.0, TAU, 24, Color(1.0, 0.9, 0.5, 0.7), 2.0)
+		_:
+			# 50: a double crown of light with orbs.
+			draw_arc(feet, 14.0, 0.0, TAU, 28, Color(1.0, 0.95, 0.8, 0.8), 2.0)
+			draw_arc(feet, 22.0 + pulse * 2.0, 0.0, TAU, 36, Color(1.0, 0.85, 0.4, 0.6), 2.0)
+			for k in range(4):
+				var a: float = t * 1.5 + k * TAU / 4.0
+				draw_circle(feet + Vector2(cos(a) * 22.0, sin(a) * 9.0 - 14.0), 3.0, Color(1.0, 0.95, 0.7, 0.95))

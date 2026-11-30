@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -718,7 +718,7 @@ func test_creation() -> void:
 	cleric.player.level = 4
 	cleric.player.hp = 1
 	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at level 4")
-	check(Data.CLASSES.size() == 8 and Data.RACES.size() == 5, "eight classes and five races")
+	check(Data.CLASSES.size() == 9 and Data.RACES.size() == 5, "nine classes (the Assassin joined) and five races")
 
 
 func test_archery() -> void:
@@ -1034,7 +1034,12 @@ func test_item_tiers_and_traits() -> void:
 	var plain: float = Combat.stab_chance(p)
 	var rogue = new_char("rogue").player
 	rogue.equipment["weapon"] = "dagger"
-	check(plain > 0.0 and Combat.stab_chance(rogue) > plain * 3.0, "a rogue stabs far more often than a warrior")
+	# Stabbing is a trained skill now (PLAN 7.9): trained the same, the
+	# rogue's aptitude makes it far likelier.
+	p.skills["stabbing"] = 80
+	rogue.skills["stabbing"] = 80
+	plain = Combat.stab_chance(p)
+	check(plain > 0.0 and Combat.stab_chance(rogue) > plain * 2.5, "trained the same, a rogue stabs far more often than a warrior")
 	var rw = new_char("rogue")
 	var thief = rw.player
 	thief.equipment["weapon"] = "dagger"
@@ -1045,6 +1050,7 @@ func test_item_tiers_and_traits() -> void:
 	dummy.min_hit = 0
 	dummy.max_hit = 0
 	thief.heading = Vector2i(1, 0)
+	thief.skills["stabbing"] = 60
 	var stabs := 0
 	for i in range(1200):
 		thief.sta = thief.max_sta
@@ -1104,7 +1110,11 @@ func test_gladiator() -> void:
 	check(not w.equip(g, "twin_blades"), "and twin blades are a rogue's weapon now")
 	w.add_item(g, "dagger")
 	check(w.equip(g, "dagger") and not Combat.is_unarmed(g), "it may still pick up a dagger")
-	check(Combat.paralyse_chance(g) == 0.0 and is_equal_approx(Combat.stab_chance(g), 0.06), "but then it neither paralyses nor stabs well")
+	var gladiator_stab: float = Combat.stab_chance(g)
+	g.class_id = "rogue"
+	var rogue_stab: float = Combat.stab_chance(g)
+	g.class_id = "gladiator"
+	check(Combat.paralyse_chance(g) == 0.0 and gladiator_stab < rogue_stab, "but then it neither paralyses nor stabs well")
 	# Swing rate measured, not assumed: count swings over the same time.
 	var counts := {}
 	for id in ["gladiator", "warrior"]:
@@ -3732,6 +3742,17 @@ func test_training_grounds() -> void:
 				trainer = true
 		check(trainer, "%s's camp has a trainer" % city)
 	check(counts["thornhold"] == counts["saltmere"] and counts["saltmere"] == counts["cinderfall"], "every city's grounds hold the same creatures, so no start is easier (%s)" % str(counts["thornhold"]))
+	# Dressed for their region, equal in strength.
+	var looks := {}
+	for city in Data.ORIGIN_CITIES:
+		for id in w.zones[city + "_fields"]["entities"]:
+			var c = w.zones[city + "_fields"]["entities"][id]
+			if c.template == "wolf":
+				looks[city] = [c.display_name, c.tint, c.max_hp, c.min_hit, c.max_hit]
+				break
+	check(looks["thornhold"][0] == "Wolf" and looks["saltmere"][0] == "Marsh Wolf" and looks["cinderfall"][0] == "Ember Wolf" and looks["saltmere"][1] != "",
+		"each city's wolves look their own (%s, %s, %s)" % [looks["thornhold"][0], looks["saltmere"][0], looks["cinderfall"][0]])
+	check(looks["thornhold"].slice(2) == looks["saltmere"].slice(2) and looks["saltmere"].slice(2) == looks["cinderfall"].slice(2), "and are just as strong")
 	# The road there and back.
 	var p = w.player
 	p.newcomer = true
@@ -3844,3 +3865,160 @@ func test_mines() -> void:
 	w2.load_state(JSON.parse_string(text))
 	check(int(w2.zones[w2.map.name].get("worked", {}).get(face, 0)) == w.tick + 100, "and the rest is saved")
 	check(Data.RECIPES["knight_sword"]["needs"].has("bronze_ore") and Data.RECIPES["runed_sword"]["needs"].has("gold_ore"), "the smith works the metals into the higher gear")
+
+
+## Meditation, Survival, Stabbing, Luck and Hiding (PLAN 7.9): each trained
+## by use, each doing what it says in the real rules.
+func test_new_skills() -> void:
+	# Meditation.
+	var w = open_world()
+	var m = w.spawn_player(Vector2i(12, 12), "mage")
+	w.player = m
+	m.mana = m.max_mana
+	check(not w.try_meditate(m), "nobody meditates with full mana")
+	m.mana = 0
+	check(w.try_meditate(m) and m.meditating, "F6 sits a caster down to meditate")
+	var before: int = m.mana
+	run(w, World.TICKS_PER_SECOND)
+	check(m.mana >= before + Combat.meditation_gain(m), "each second brings back mana (%d -> %d)" % [before, m.mana])
+	check(int(m.practice.get("meditation", 0)) > 0 or int(m.skills["meditation"]) > 0, "and trains Meditation")
+	var low: int = Combat.meditation_gain(m)
+	m.skills["meditation"] = 100
+	check(Combat.meditation_gain(m) > low * 3, "more skill, much faster (%d vs %d a second)" % [Combat.meditation_gain(m), low])
+	m.move_cd = 0
+	w.try_move(m, Vector2i(1, 0))
+	check(not m.meditating, "moving stands you up")
+	w.try_meditate(m)
+	var wolf = w.spawn_npc("wolf", m.pos + Vector2i(0, 1))
+	w._damage(m, 1, wolf)
+	check(not m.meditating, "being hit breaks it")
+	check(not w.try_meditate(m), "and not in the middle of a fight")
+	# Survival: out of a fight the body mends faster.
+	var s = open_world()
+	var sv = s.player
+	sv.skills["survival"] = 80
+	sv.hp = 10
+	sv.last_fight = s.tick
+	var t0: int = sv.hp
+	run(s, World.REGEN_INTERVAL)
+	var in_fight: int = sv.hp - t0
+	sv.hp = 10
+	sv.last_fight = s.tick - Data.CALM_TICKS
+	run(s, World.REGEN_INTERVAL)
+	check(sv.hp - 10 > in_fight, "out of a fight, Survival mends faster (%d vs %d)" % [sv.hp - 10, in_fight])
+	# Stabbing.
+	var k = open_world()
+	var rogue = k.spawn_player(Vector2i(12, 12), "rogue")
+	rogue.equipment["weapon"] = "dagger"
+	var warrior = k.spawn_player(Vector2i(14, 14), "warrior")
+	warrior.equipment["weapon"] = "dagger"
+	var raw: float = Combat.stab_chance(rogue)
+	rogue.skills["stabbing"] = 100
+	check(Combat.stab_chance(rogue) > raw * 2.0, "Stabbing raises the chance of a deep wound (%.2f -> %.2f)" % [raw, Combat.stab_chance(rogue)])
+	warrior.skills["stabbing"] = 100
+	check(Combat.stab_chance(warrior) < Combat.stab_chance(rogue), "rogues have the knack for it")
+	var target = k.spawn_npc("wolf", rogue.pos + Vector2i(1, 0))
+	target.max_hp = 100000
+	target.hp = 100000
+	rogue.heading = Vector2i(1, 0)
+	rogue.skills["stabbing"] = 0
+	for i in range(30):
+		rogue.attack_cd = 0
+		rogue.sta = rogue.max_sta
+		k.try_attack(rogue)
+	check(int(rogue.practice.get("stabbing", 0)) > 0 or int(rogue.skills["stabbing"]) > 0, "blows with a stabbing weapon train it")
+	# Luck: more drops for the lucky.
+	var drops := {}
+	for luck in [0, 100]:
+		var l = open_world()
+		l.player.skills["luck"] = luck
+		var n := 0
+		for i in range(300):
+			var prey = l.spawn_npc("wolf", Vector2i(10, 10))
+			l._kill(prey, l.player)
+			if l.ground.has(Vector2i(10, 10)) and not l.ground[Vector2i(10, 10)]["items"].is_empty():
+				n += 1
+			l.ground.clear()
+			l.occupancy.erase(prey.pos)
+			l.entities.erase(prey.id)
+		drops[luck] = n
+	check(drops[100] > drops[0], "Luck brings more drops (%d vs %d in 300 kills)" % [drops[100], drops[0]])
+	# Hiding: a chance per try, trained either way.
+	var h = open_world()
+	var hider = h.player
+	var tries := 0
+	var hid := 0
+	for i in range(40):
+		hider.hidden = false
+		hider.hide_ready = 0
+		hider.sta = hider.max_sta
+		tries += 1
+		if h.try_hide(hider):
+			hid += 1
+	check(hid > 0 and hid < tries, "hiding is a chance: %d of %d tries worked" % [hid, tries])
+	check(int(hider.practice.get("hiding", 0)) > 0 or int(hider.skills["hiding"]) > 0, "and every try trains Hiding")
+	var weak: float = Combat.hide_chance(hider)
+	hider.skills["hiding"] = 100
+	check(Combat.hide_chance(hider) > weak + 0.3, "more skill, better odds (%.2f -> %.2f)" % [weak, Combat.hide_chance(hider)])
+	hider.hidden = false
+	hider.hide_ready = h.tick + 5
+	check(not h.try_hide(hider), "keep pressing: tries come a moment apart")
+	var hunter = h.spawn_npc("wolf", hider.pos + Vector2i(0, 2))
+	hunter.target_id = hider.id
+	hider.hidden = true
+	check(not h._valid_target(hunter, hider), "hidden, creatures lose track")
+	hider.ambush = true
+	var prey2 = h.spawn_npc("wolf", hider.pos + Vector2i(2, 0))
+	prey2.max_hp = 1000
+	prey2.hp = 1000
+	h._damage(prey2, 10, hider)
+	check(prey2.hp == 1000 - 15 and not hider.ambush, "the first blow from hiding hits harder (%d)" % (1000 - prey2.hp))
+	hider.hidden = true
+	hider.move_cd = 0
+	h.try_move(hider, Vector2i(-1, 0))
+	check(not hider.hidden, "moving gives you away")
+
+
+## The Assassin (owner, 2026-11-30): daggers, the deepest wounds, frail.
+func test_assassin() -> void:
+	var w = open_world()
+	var a = w.spawn_player(Vector2i(12, 12), "assassin")
+	var r = w.spawn_player(Vector2i(14, 12), "rogue")
+	var pal = w.spawn_player(Vector2i(16, 12), "paladin")
+	check(a.equipment.get("weapon", "") == "dagger" and a.max_mana == 0, "an Assassin starts with a dagger and no magic")
+	check(a.max_hp < r.max_hp and a.max_hp < pal.max_hp and a.hp_gain < pal.hp_gain, "and is frailer than a Rogue or a Paladin (%d hp)" % a.max_hp)
+	for x in [a, r]:
+		x.equipment["weapon"] = "dagger"
+		x.skills["stabbing"] = 60
+	check(Combat.stab_chance(a) > Combat.stab_chance(r), "it lands deep wounds more often than a Rogue (%.2f vs %.2f)" % [Combat.stab_chance(a), Combat.stab_chance(r)])
+	check(float(Data.CLASSES["assassin"]["mods"]["stab_damage"]) > 1.0 and not Data.CLASSES["rogue"]["mods"].has("stab_damage"), "and they cut deeper")
+	check(Combat.can_use(a, "twin_blades") and Combat.can_use(a, "assassin_blades") and not Combat.can_use(a, "steel_sword") and not Combat.can_use(a, "war_axe"),
+		"stabbing blades only: no swords or axes")
+	check(not Combat.can_use(a, "wooden_shield") and not Combat.can_use(a, "kite_shield"), "no shield at all")
+	check(Combat.can_use(a, "studded_leather") and not Combat.can_use(a, "chain_mail") and not Combat.can_use(a, "plate_armor") and not Combat.can_use(a, "iron_helm"),
+		"light armour only, where a Paladin wears plate")
+	check(Combat.can_use(pal, "plate_armor") and Combat.can_use(pal, "iron_helm"), "(the Paladin does)")
+	# A deep wound from an Assassin hits harder than one from a Rogue.
+	var dealt := {}
+	for x in [a, r]:
+		var t = w.spawn_npc("wolf", x.pos + Vector2i(0, 1))
+		t.max_hp = 100000
+		t.hp = 100000
+		x.heading = Vector2i(0, 1)
+		x.skills["stabbing"] = 100
+		x.skills["melee"] = 100
+		var stabs := 0
+		var total := 0
+		for i in range(300):
+			x.attack_cd = 0
+			x.sta = x.max_sta
+			var before: int = t.hp
+			var events_before: int = w.events.size()
+			w.try_attack(x)
+			for ev in w.events.slice(events_before):
+				if ev["type"] == "stab":
+					stabs += 1
+					total += before - t.hp
+		dealt[x.class_id] = float(total) / float(maxi(1, stabs))
+		w.events.clear()
+	check(dealt["assassin"] > dealt["rogue"], "its deep wounds hurt more (%.1f vs %.1f a stab)" % [dealt["assassin"], dealt["rogue"]])

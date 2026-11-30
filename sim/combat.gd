@@ -241,7 +241,29 @@ static func bane(e) -> String:
 static func stab_chance(e) -> float:
 	if not is_char(e) or not e.equipment.has("weapon") or not Data.ITEMS[e.equipment["weapon"]].get("stab", false):
 		return 0.0
-	return float(Data.CLASSES[e.class_id]["mods"].get("stab", 0.06))
+	# Stabbing is a skill now (PLAN 7.9): base, skill, a little per level,
+	# times the class's aptitude, capped.
+	var skill: int = mini(int(e.skills.get("stabbing", 0)), SKILL_CAP)
+	var chance: float = Data.STAB_BASE + skill * Data.STAB_PER_SKILL + maxi(0, int(e.level) - 1) * Data.STAB_PER_LEVEL
+	return minf(chance * float(Data.STAB_APTITUDE.get(e.class_id, 0.6)), Data.STAB_CAP)
+
+
+## Chance that one try at hiding works.
+static func hide_chance(e) -> float:
+	var skill: int = mini(int(e.skills.get("hiding", 0)), SKILL_CAP)
+	return clampf(Data.HIDE_BASE + skill * Data.HIDE_PER_SKILL + float(Data.HIDE_APTITUDE.get(e.class_id, 0.0)), 0.05, Data.HIDE_CAP)
+
+
+## Mana a second of meditation brings back.
+static func meditation_gain(e) -> int:
+	var skill: int = mini(int(e.skills.get("meditation", 0)), SKILL_CAP)
+	return maxi(1, int(round(e.max_mana * (Data.MEDITATE_BASE + skill * Data.MEDITATE_PER_SKILL))))
+
+
+## Extra health (or stamina) each regeneration step out of a fight.
+static func survival_gain(e, most: int) -> int:
+	var skill: int = mini(int(e.skills.get("survival", 0)), SKILL_CAP)
+	return int(round(most * (Data.SURVIVAL_BASE + skill * Data.SURVIVAL_PER_SKILL)))
 
 
 ## Chance that an unarmed hit leaves the creature paralysed: only for classes
@@ -306,7 +328,24 @@ static func sell_price(e, item_id: String) -> int:
 
 
 static func can_use(e, item_id: String) -> bool:
-	return not is_char(e) or not Data.ITEMS[item_id].get("forbidden", []).has(e.class_id)
+	if not is_char(e):
+		return true
+	var item: Dictionary = Data.ITEMS[item_id]
+	if item.get("forbidden", []).has(e.class_id):
+		return false
+	# A class's own gear rule (the Assassin's: daggers, no shield, light armour).
+	var rule: Dictionary = Data.CLASSES.get(e.class_id, {}).get("gear", {})
+	if rule.is_empty() or not item.has("slot"):
+		return true
+	match str(item["slot"]):
+		"weapon":
+			return not rule.get("weapon_stab", false) or item.get("stab", false)
+		"shield":
+			return not rule.get("no_shield", false)
+		"armor", "helmet":
+			var allowed: Array = rule.get(str(item["slot"]), [])
+			return allowed.is_empty() or allowed.has(item_id)
+	return true
 
 
 ## Faction gear is worn only in its army, at the rank it asks.

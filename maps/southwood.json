@@ -2761,6 +2761,18 @@
 				92
 			],
 			"to": "ashfall_moor"
+		},
+		{
+			"at": [
+				34,
+				16
+			],
+			"kind": "entrance",
+			"pos": [
+				81,
+				82
+			],
+			"to": "rootdeep_1"
 		}
 	],
 	"floor": 0,
@@ -2859,7 +2871,7 @@
 		"...............T.T......T..T...TTT...T...T...........,,,,...T..........T.T.T.....T.......T.....T",
 		"....T............................T..TTT...T.T.......,,,,,..............T......T....T......T....T",
 		"..T.....................T...T........T.............T,,,,,......T..T.......T....T.....T..........",
-		"...............T.T...................T.....T.T......,,,,,...T............T...TT.....T...........",
+		"...............T.T...................T.....T.T......,,,,,...T............T...TT..>..T...........",
 		"......T....TT......TT.....TT......T..T...T.TT..T..T.,,,,.T........TT.T.T..TT..............T.....",
 		"....T........T.T.TTT.....T.......T.T....T.TT....T.....,.....T...T...T.....T....T.....T...TTT....",
 		"T.T........T.T.T..TT...T.........T....T..........T......T...T..T.TT.T......T.T.T....T...........",
@@ -2923,311 +2935,311 @@
 		},
 		{
 			"pos": [
-				28,
-				33
+				15,
+				42
 			],
 			"template": "brown_bear"
 		},
 		{
 			"pos": [
-				61,
-				22
-			],
-			"template": "brown_bear"
-		},
-		{
-			"pos": [
-				48,
-				22
-			],
-			"template": "brown_bear"
-		},
-		{
-			"pos": [
-				93,
-				16
-			],
-			"template": "brown_bear"
-		},
-		{
-			"pos": [
-				5,
-				68
-			],
-			"template": "brown_bear"
-		},
-		{
-			"pos": [
-				24,
-				59
-			],
-			"template": "brown_bear"
-		},
-		{
-			"pos": [
-				11,
-				82
+				92,
+				74
 			],
 			"template": "brown_bear"
 		},
 		{
 			"pos": [
 				23,
-				80
+				22
 			],
 			"template": "brown_bear"
 		},
 		{
 			"pos": [
-				30,
+				88,
 				34
 			],
-			"template": "thornback"
+			"template": "brown_bear"
 		},
 		{
 			"pos": [
-				59,
-				81
+				77,
+				32
+			],
+			"template": "brown_bear"
+		},
+		{
+			"pos": [
+				25,
+				87
+			],
+			"template": "brown_bear"
+		},
+		{
+			"pos": [
+				39,
+				77
+			],
+			"template": "brown_bear"
+		},
+		{
+			"pos": [
+				65,
+				22
+			],
+			"template": "brown_bear"
+		},
+		{
+			"pos": [
+				64,
+				85
 			],
 			"template": "thornback"
 		},
 		{
 			"pos": [
-				3,
-				7
+				43,
+				31
 			],
 			"template": "thornback"
 		},
 		{
 			"pos": [
-				84,
-				60
+				91,
+				41
+			],
+			"template": "thornback"
+		},
+		{
+			"pos": [
+				5,
+				76
+			],
+			"template": "thornback"
+		},
+		{
+			"pos": [
+				22,
+				33
+			],
+			"template": "thornback"
+		},
+		{
+			"pos": [
+				90,
+				33
+			],
+			"template": "thornback"
+		},
+		{
+			"pos": [
+				10,
+				58
 			],
 			"template": "thornback"
 		},
 		{
 			"pos": [
 				24,
-				66
+				46
 			],
 			"template": "thornback"
 		},
 		{
 			"pos": [
-				8,
-				81
-			],
-			"template": "thornback"
-		},
-		{
-			"pos": [
-				90,
-				22
-			],
-			"template": "thornback"
-		},
-		{
-			"pos": [
-				53,
+				9,
 				10
 			],
-			"template": "thornback"
+			"template": "cave_weaver"
 		},
 		{
 			"pos": [
-				53,
-				74
+				83,
+				42
 			],
 			"template": "cave_weaver"
 		},
 		{
 			"pos": [
-				10,
-				83
+				23,
+				40
 			],
 			"template": "cave_weaver"
 		},
 		{
 			"pos": [
-				52,
-				23
+				76,
+				90
 			],
 			"template": "cave_weaver"
-		},
-		{
-			"pos": [
-				32,
-				74
-			],
-			"template": "cave_weaver"
-		},
-		{
-			"pos": [
-				88,
-				39
-			],
-			"template": "cave_weaver"
-		},
-		{
-			"pos": [
-				85,
-				55
-			],
-			"template": "cave_weaver"
-		},
-		{
-			"pos": [
-				35,
-				2
-			],
-			"template": "cave_weaver"
-		},
-		{
-			"pos": [
-				62,
-				69
-			],
-			"template": "cave_weaver"
-		},
-		{
-			"pos": [
-				4,
-				17
-			],
-			"template": "wraith"
-		},
-		{
-			"pos": [
-				41,
-				10
-			],
-			"template": "wraith"
 		},
 		{
 			"pos": [
 				13,
-				2
+				82
+			],
+			"template": "cave_weaver"
+		},
+		{
+			"pos": [
+				65,
+				24
+			],
+			"template": "cave_weaver"
+		},
+		{
+			"pos": [
+				25,
+				65
+			],
+			"template": "cave_weaver"
+		},
+		{
+			"pos": [
+				5,
+				28
+			],
+			"template": "cave_weaver"
+		},
+		{
+			"pos": [
+				23,
+				36
 			],
 			"template": "wraith"
+		},
+		{
+			"pos": [
+				85,
+				66
+			],
+			"template": "wraith"
+		},
+		{
+			"pos": [
+				63,
+				49
+			],
+			"template": "wraith"
+		},
+		{
+			"pos": [
+				77,
+				9
+			],
+			"template": "wraith"
+		},
+		{
+			"pos": [
+				24,
+				24
+			],
+			"template": "bull_toad"
+		},
+		{
+			"pos": [
+				76,
+				83
+			],
+			"template": "bull_toad"
+		},
+		{
+			"pos": [
+				38,
+				25
+			],
+			"template": "bull_toad"
 		},
 		{
 			"pos": [
 				71,
-				84
-			],
-			"template": "wraith"
-		},
-		{
-			"pos": [
-				72,
-				55
+				52
 			],
 			"template": "bull_toad"
 		},
 		{
 			"pos": [
-				90,
-				61
+				43,
+				29
 			],
-			"template": "bull_toad"
+			"template": "adventurer"
 		},
 		{
 			"pos": [
-				54,
-				20
+				23,
+				47
 			],
-			"template": "bull_toad"
+			"template": "adventurer"
 		},
 		{
 			"pos": [
-				12,
-				11
+				15,
+				65
 			],
-			"template": "bull_toad"
+			"template": "adventurer"
 		},
 		{
 			"pos": [
-				20,
-				45
+				29,
+				77
 			],
 			"template": "adventurer"
 		},
 		{
 			"pos": [
 				57,
-				20
+				46
 			],
-			"template": "adventurer"
+			"template": "child"
 		},
 		{
 			"pos": [
-				74,
-				86
+				39,
+				50
 			],
-			"template": "adventurer"
-		},
-		{
-			"pos": [
-				78,
-				88
-			],
-			"template": "adventurer"
+			"template": "child"
 		},
 		{
 			"pos": [
 				50,
-				48
+				46
 			],
-			"template": "child"
+			"template": "fisher"
 		},
 		{
 			"pos": [
-				44,
+				47,
+				53
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				55,
 				45
 			],
-			"template": "child"
+			"template": "porter"
 		},
 		{
 			"pos": [
-				43,
-				44
+				57,
+				42
 			],
-			"template": "child"
+			"template": "porter"
 		},
 		{
 			"pos": [
-				43,
-				48
+				39,
+				53
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
 				46,
-				43
-			],
-			"template": "child"
-		},
-		{
-			"pos": [
-				44,
-				51
+				47
 			],
 			"template": "porter"
-		},
-		{
-			"pos": [
-				54,
-				48
-			],
-			"template": "porter"
-		},
-		{
-			"pos": [
-				43,
-				46
-			],
-			"template": "citizen"
 		}
 	],
 	"title": "Southwood",

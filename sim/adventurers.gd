@@ -19,11 +19,11 @@ const NAME_PARTS := {
 		["ash", "ok", "gul", "rak", "nash", "dug", "mok", "zar", "ug", "th"]],
 }
 ## How often each class turns up among adventurers.
-const CLASS_WEIGHTS := {"warrior": 20, "paladin": 12, "gladiator": 12, "hunter": 14, "mage": 14, "cleric": 14, "rogue": 14}
+const CLASS_WEIGHTS := {"warrior": 20, "paladin": 12, "gladiator": 12, "hunter": 14, "mage": 14, "cleric": 14, "rogue": 14, "assassin": 10}
 ## One in this many carries the best its level can buy (PEOPLE 7.4).
 const RICH_ONE_IN := 10
 ## The combat skills an adventurer has practised, by class.
-const PRACTISED := ["melee", "evasion", "defense", "archery", "magic", "resistance", "brawling"]
+const PRACTISED := ["melee", "evasion", "defense", "archery", "magic", "resistance", "brawling", "stabbing"]
 
 
 static func _pick_weighted(rng: RandomNumberGenerator, weights: Dictionary) -> String:
@@ -128,7 +128,8 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 
 static func _uses(class_id: String, skill: String) -> bool:
 	match skill:
-		"melee": return class_id in ["warrior", "paladin", "rogue", "cleric"]
+		"melee": return class_id in ["warrior", "paladin", "rogue", "cleric", "assassin"]
+		"stabbing": return class_id in ["rogue", "assassin"]
 		"brawling": return class_id == "gladiator"
 		"archery": return class_id == "hunter"
 		"magic": return int(Data.CLASSES[class_id]["mana"]) > 0

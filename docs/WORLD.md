@@ -571,9 +571,25 @@ harbour master with more than one harbour abroad asks where to.
   - Saving now writes the file on a thread: the world is copied on the
     main thread (about 30 ms), and turning it into text (about 100 ms for
     the whole world) no longer stalls play.
-- **More dungeons** and side dungeons near towns.
-- **Creatures dressed by region** in the training grounds.
-- **The roster** grown to 1,000 online once the world can hold them.
+- ~~More dungeons~~ *Built (step 7):* four new two-floor dungeons. 79
+  maps in all, 38 of them dungeon floors:
+  - the Rootdeep (Southwood, 22-30)
+  - the Highcrag Mines (Highcrag, 28-34, silver)
+  - the Sunken Tomb (the Dune Sea, 34-40)
+  - the Obsidian Vault (the Obsidian Coast, 44-50, gold)
+
+  Their last guardians are strong creatures of the place. **Bosses of
+  their own** wait for creature design.
+- ~~Creatures dressed by region~~ *Built (step 8):* the training grounds'
+  creatures take a name and a tint by city (`Data.REGION_SKINS`), with
+  the same template and strength everywhere:
+  - Saltmere: Dock Rat, Marsh Wolf, Brinefang, Wrecker...
+  - Cinderfall: Ash Rat, Ember Wolf, Blackmane, Scavenger...
+  - Thornhold keeps the plain ones. The tint is laid over the sprite until
+    the art pass.
+- **The roster grown to 1,000 online:** waits. With 600 online the world
+  costs about 14 ms a tick headless; 1,000 would need far zones stepped
+  less often first (PEOPLE 7).
 
 ### 5.1 Tests each phase must add
 
