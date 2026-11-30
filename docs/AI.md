@@ -502,7 +502,7 @@ nothing until something changes.
 adventurers hunting alone: someone of its side and level is hunting the
 same ground, or has just fought beside it. To another adventurer, the
 other's score answers at once. To you, it says a line aloud ("Anyone for
-Greywood?") and a small prompt appears with a key for yes and one for no.
+Greywood?") and a small prompt appears with a key for yes; doing nothing is no.
 It never pauses the game or takes your input, never appears while you
 fight, goes away after 10 seconds (taken as no), and the same person does
 not ask again for 10 minutes.
@@ -673,6 +673,8 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 3 | A2 Steering | paths only | A1 |
 | 4 | A3 Dormant creatures | dice stream | A1 |
 | 5 | H1 Spells on friends | yes: new rule | - |
+| 5b | H2 Cures | yes: new spells | H1 |
+| 5c | G1 The far stronger are left alone | yes: new rule | - |
 | 6 | A4 Reasoner, adventurers | no | A1, A2 |
 | 7 | A4b Task lists, memory | small | A4 |
 | 8 | T1 Teams: you and them | yes: new feature | A4b |
@@ -686,7 +688,8 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 16 | A8 Overlay and curves | yes, one curve at a time | A6 |
 | 17 | A9 New creature behaviours | yes | A5 |
 
-Steps 1 to 4 are pure speed and can ship without the rest. H1 stands
+Steps 1 to 4 are pure speed and can ship without the rest. G1 stands
+alone, and H2 needs only H1; both can be built at any point. H1 stands
 alone and can be built at any point.
 
 ---
@@ -1042,6 +1045,186 @@ when the tile holds no friend; healing in town works; a wolf fighting
 the healed character gains threat on the healer; a level 1 cleric cannot
 cast `greater_mend` on anyone; an adventurer cleric heals a hurt
 same-side adventurer nearby.
+
+---
+
+### H2. Cures
+
+**Owner (2026-11-30):** "we should have *curar veneno* and *remover
+parálisis*, in case another creature or AI character immobilises me;
+analyse other cases."
+
+**Read first:** `Data.EFFECTS`, `Data.CREATURE_SPELLS`, `World._blocked`,
+`World.apply_effect`, `World._tick_effects`, `World.try_cast`, the
+paralysing blow in `World.try_attack` (`Combat.paralyse_chance`), and
+`_use_hot` in `view/main.gd`.
+
+**What can hold or hurt you over time today** (all of it, from
+`Data.EFFECTS`; durations at 20 ticks a second):
+
+| Effect | Stops | Lasts | Who causes it | Cure |
+|---|---|---|---|---|
+| `poisoned` | nothing; 2, 5 or 10 damage a second | 5 s | `venom_1..3` on a creature's blow | **Cure Poison** |
+| `paralysed` | moving, attacking, casting, shooting, gathering | 3 s, then `steadied` (cannot be paralysed again for a while) | a gladiator's unarmed blow, yours or an adventurer's | **Release** |
+| `rooted` | moving | 3 s | `root` on a blow | **Release** |
+| `slowed` | nothing; steps take half again as long | 3 s | `frost_bite`, `frost_bolt`, `frost_rain` | **Release** |
+| `bleeding` | nothing; 3 a second, stacks twice | 4 s | `rend` | none (see open questions) |
+| `burning` | nothing; 6 to 8 a second | 3 to 4 s | `burn`, `fire_bolt`, `fire_rain` | none |
+| `dazed` | everything | 1 s | `charge`, `crush`, `thrown_rock`, `siren_song` | none: over before a cure lands |
+| `stone` | everything | 2 s | `stone_gaze`, after a 1 s warning | none: the answer is to break line of sight during the warning |
+| `dread` | attacking, casting, shooting | 2 s | `dread_touch` | none: you can still walk away |
+
+The trap in "remove paralysis": **a paralysed character cannot cast**
+(`paralysed` blocks `cast`). Without an exception the spell could never
+be used on oneself, only by a friend. As in IAO, Release is the one
+spell a hold does not stop.
+
+**The two spells** (`Data.SPELLS`; names are ours; every number tunable):
+
+```gdscript
+"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20, "level": 5,
+    "friendly": true, "reach": 6, "cures": ["poisoned"]},
+"release": {"name": "Release", "mana": 20, "cooldown": 30, "level": 8,
+    "friendly": true, "reach": 6, "cures": ["paralysed", "rooted", "slowed"],
+    "through_hold": true},
+```
+
+Neither has `"range"`, `"min"` or `"heal_min"` (see H1 on why not
+`"range"`). Classes (`Data.CLASSES[...]["spells"]`): **cleric** both;
+**paladin** `cure_poison`; **mage** `release`. Warriors, gladiators and
+hunters have no spells: they rely on a friend, or on the antidote below.
+
+**In `try_cast`**, a new branch for spells with `"cures"`, beside the
+heal branch and using H1's target rule (a `friend` on the tile within
+`reach` and in sight, else the caster):
+
+1. If the target has none of the effects in `cures`: refuse, spend
+   nothing; for the player `_tell` "Nothing to cure."
+2. Else spend the mana, set `cast_cd`, and for each listed effect on the
+   target erase it from `effects`, `effect_power` and `effect_source`,
+   and `_emit("effect_end", ...)` as `_tick_effects` does. Then
+   `Combat.try_raise(rng, e, "magic")` and
+   `_emit("cure", {"pos": target.pos, "from": e.pos, "spell": spell_id})`.
+3. **Removing `paralysed` this way also sets `steadied`** for
+   `Data.STEADIED_TICKS`, exactly as when it runs out by itself in
+   `_tick_effects`. Otherwise a gladiator paralyses again on the next
+   blow and the cure is worthless.
+4. A cure draws no threat.
+
+**The hold exception.** Near the top of `try_cast`, `_blocked(e, "cast")`
+refuses the cast. Change it to: refuse unless the spell has
+`"through_hold": true` **and** every effect on `e` that blocks `cast` is
+in the spell's `cures`. So Release works while paralysed, but not while
+dazed, turned to stone or in dread; and Cure Poison never works through
+a hold.
+
+**An antidote for those with no spells** (`Data.ITEMS`, a potion like the
+red one, sold where potions are sold): `"antidote"`, removes `poisoned`
+through `World.use_item` with the same item cooldown as potions. The
+owner has not asked for this: build it only on their yes (open question).
+
+**Player controls.** Both spells go in the quick slots like any spell
+(`_use_hot`). They are cast at the friendly target (H1) when there is one
+with something to cure, else at yourself. No new keys. Today `_use_hot`
+casts any spell without `"range"` at the player's own tile
+(`world.try_cast(p, id, p.pos)`): pass the friendly target's tile there
+when one is set, for these two and for the Mends.
+
+**Adventurers** (the reflex of H1, same place, same order: drink, heal,
+then cure; one cast per tick at most, dice only when a target was found):
+
+- Itself first: `release` when paralysed or rooted with a foe on it;
+  `cure_poison` when poisoned and under 70% health.
+- Then a friend in reach and sight with the same needs, by H1's rule
+  (teammates always; others on the loyalty roll).
+
+**View:** the effect icons already show what holds you. Add the two
+spell icons (`tools/make_art.py`) and a short flash for `cure`.
+
+**Tests** (add `test_cures`):
+
+1. A poisoned cleric casts Cure Poison: `poisoned` is gone from
+   `effects`, `effect_power` and `effect_source`; mana and cooldown are
+   spent; no more poison damage arrives.
+2. Cast with nothing to cure: refused, no mana spent.
+3. A paralysed mage casts Release on itself: it works, and the mage is
+   `steadied`. The same mage cannot cast Spark while paralysed.
+4. A dazed mage cannot cast Release. A mage that is paralysed **and**
+   dazed cannot either.
+5. A cleric releases a rooted same-side character 4 tiles away; not one
+   of another side; not through a wall.
+6. A paralysed warrior struck by a gladiator's fists, released by a
+   friend, cannot be paralysed again while `steadied`.
+7. An adventurer cleric releases a paralysed teammate in a fight, and
+   cures its own poison under 70% health.
+8. `test_roster` / `test_item_rules` still pass with the new entries; a
+   level 4 cleric cannot cast Cure Poison.
+
+---
+
+### G1. The far stronger are left alone
+
+**Owner (2026-11-30):** "no creature needs to flee, but if my character
+has much more level than the creature, make it not attack me first;
+attack if I attack."
+
+**Read first:** `World._choose_target` (the loop that adds
+`Data.THREAT_NEAR`), `World._damage` (where blows add threat),
+`World.hostile_to`.
+
+**Rule.** A creature starts fights only with characters it is not far
+below. New constant `Data.AGGRO_LEVEL_GAP := 10` (tunable). In
+`_choose_target`, in the loop that adds `THREAT_NEAR` to whoever stands
+within `aggro_range`, skip a candidate when **all** of these hold:
+
+- the creature is a beast: `e.faction == ""` (soldiers always fight the
+  other side, whatever the levels);
+- it is not a boss: `not e.boss` (a boss defends its lair from anyone);
+- the candidate is a character and
+  `candidate.level >= e.level + Data.AGGRO_LEVEL_GAP`.
+
+Nothing else changes, and that is the whole point:
+
+- **Strike it and it fights back.** A blow, spell or arrow adds threat in
+  `_damage`, and from then on the threat table rules as today.
+- **Heal someone it is fighting and it may turn on you** (H1's threat).
+- It still attacks a weaker character beside you. A teammate ten levels
+  below you is not protected by your presence.
+- The same rule serves adventurers: a level 40 adventurer walks through
+  wolves untouched.
+- Do not touch `hostile_to` or `_valid_target`: the creature must stay a
+  valid target and a valid attacker, it only does not *start*.
+
+With packs (T4), `call_pack` brings the mates of a creature you struck:
+attacking one of a pack is attacking the pack. Without a pack its
+neighbours stay calm.
+
+**Dormancy (A3):** such a creature stays awake while a character is in
+its buckets but does nothing. That is correct and cheap; do not add a
+level test to `_dormant`.
+
+**View:** a creature that will not start on you shows its name in a
+muted grey (the view may call a new `World.ignores(creature, player)`
+holding the three conditions above; no rule lives in the view).
+
+**Tests** (add `test_level_gap`):
+
+1. A level 1 rat and a level 20 character standing next to it for 200
+   ticks: the rat's `target_id` stays -1 and its `threat` empty.
+2. The character strikes it: within one decision it targets the
+   character and attacks.
+3. The same rat attacks a level 5 character at once.
+4. A level 10 creature and a level 19 character: attacked (gap 9); level
+   20: left alone (gap 10).
+5. A boss attacks whatever the gap. A soldier attacks an enemy of any
+   level.
+6. With a level 5 and a level 30 character both in range, the rat goes
+   for the level 5 one.
+
+**This changes the dice stream and seeded outcomes** (fewer fights
+start). Existing tests where a high-level character expects to be
+attacked by a weak creature must lower the character's level or strike
+first; say which you changed.
 
 ---
 
@@ -1846,12 +2029,14 @@ the engine, not the creature.
 
 | Behaviour | How |
 |---|---|
-| Flees when hurt | profile `coward`: option `flee_hurt` (rank 85): `hp_share` below 0.25, action `flee` |
 | Keeps its range | profile `skirmisher`: `creature_chase` replaced by `keep_range` 3 to 5 |
 | Calls the pack | T4's `call_pack` |
 | Mends its own | option `mend_kin`: a same-family creature within 6 under half health; needs a creature healing spell in `Data.CREATURE_SPELLS` |
 
-Which creatures get which: the owner chooses.
+Owner (2026-11-30): **no creature flees.** What they wanted in its place
+is step G1 (a creature does not start a fight with someone far above its
+level). Which creatures keep their range, hunt as packs or mend their
+own is still the owner's to choose; until then this step is not built.
 
 ---
 
@@ -1879,6 +2064,10 @@ Which creatures get which: the owner chooses.
 5. **Far zones decide less often:** taken as accepted; it is already in
    the code (`World.decision_ticks`).
 6. **Plan first.** Nothing here is to be built until the owner says so.
+7. **No creature flees.** A creature does not attack first someone far
+   above its level; it fights back if struck. (G1)
+8. **Cures:** *curar veneno* is **Cure Poison**, *remover parálisis* is
+   **Release**, for when a creature or an adventurer holds you. (H2)
 
 **Chosen by the plan, for the owner to overrule:**
 
@@ -1892,16 +2081,29 @@ Which creatures get which: the owner chooses.
   half the healed amount as threat from what is fighting them.
 - Keys: Shift+T for a friendly target, Y to accept an invitation, one
   more for the team menu. To be confirmed free when built.
+- "Much more level" is 10 levels or more; bosses and soldiers are not
+  bound by it.
+- Release can be cast while paralysed or rooted (otherwise you could
+  never free yourself); it also clears being slowed; it does not work
+  against being dazed, turned to stone or in dread, which last 1 to 2
+  seconds.
+- Cleric gets both cures (levels 5 and 8), paladin Cure Poison, mage
+  Release.
 
 **Still open:**
 
-1. **A9:** which creatures flee, keep their range, hunt as packs, or
-   mend their own?
+1. **A9:** which creatures keep their range, hunt as packs, or mend
+   their own? (None flee.)
 2. **Dice order:** A3 changes the order of dice rolls, so a save made
    before it plays out differently afterwards. It still loads.
-3. **Other good spells:** only Mend and Greater Mend exist. Blessings
-   (armour, speed, cures) would use H1's path; which, if any?
-4. **Trading and duels with adventurers** (PEOPLE.md "Later"): the same
+3. **Antidote potion:** warriors, gladiators and hunters have no spells,
+   so alone they cannot cure poison. A potion sold by merchants would
+   cover them. Wanted?
+4. **Bleeding and burning** have no cure in this plan (4 seconds each).
+   Should Mend also stop bleeding?
+5. **Blessings** (armour, speed) would use the same path as the cures.
+   Any wanted?
+6. **Trading and duels with adventurers** (PEOPLE.md "Later"): the same
    question box can offer them; not planned here.
 
 ---
