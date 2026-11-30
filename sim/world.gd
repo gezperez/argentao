@@ -381,7 +381,7 @@ static func distance(a: Vector2i, b: Vector2i) -> int:
 ## An adventurer says something fitting (docs/PEOPLE.md 4.3), at most once
 ## every Brain.SPEAK_EVERY ticks.
 func speak(e, situation: String) -> void:
-	if e.kind != "adventurer" or tick < e.speak_ready or not Data.SPEECH.has(situation):
+	if (e.kind != "adventurer" and not is_townsfolk(e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
 		return
 	var lines: Array = Data.SPEECH[situation]
 	var line: String = str(lines[rng.randi_range(0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
@@ -500,6 +500,11 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.heading = dir
 	var target: Vector2i = e.pos + dir
 	if not is_walkable(target):
+		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
+		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and yields(entities.get(occupancy[target]), e):
+			_swap(e, entities[occupancy[target]])
+			reveal()
+			return true
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
@@ -2142,7 +2147,10 @@ func _step_zone() -> void:
 		if e.regen > 0 and tick % TICKS_PER_SECOND == 0:
 			e.hp = mini(e.max_hp, e.hp + e.regen)
 		if e.kind == "npc":
-			_ai(e)
+			if is_townsfolk(e):
+				Brain.townsfolk(self, e)
+			else:
+				_ai(e)
 		elif e.kind == "adventurer":
 			Brain.think(self, e)
 
@@ -2477,6 +2485,8 @@ func _load_world(state: Dictionary) -> void:
 				_next_id += 1
 			entities[e.id] = e
 			top_id = maxi(top_id, e.id)
+		zones[zone_name].erase("queues")
+		zones[zone_name].erase("spots")
 		# Rebuilt once all are in: a dead creature may lie where a live one
 		# stands, and placing it must not take the live one's tile.
 		occupancy.clear()
@@ -2717,3 +2727,284 @@ func load_state(state: Dictionary) -> bool:
 		zones[str(bag["zone"])]["ground"][at] = {"items": items, "gold": int(bag.get("gold", 0)), "expires": -1, "bag": true}
 	reveal()
 	return true
+
+
+# --- living towns (docs/PEOPLE.md 5, P3) ------------------------------------
+
+func is_townsfolk(e) -> bool:
+	return e.kind == "npc" and Data.NPCS.has(e.template) and Data.NPCS[e.template].get("townsfolk", false)
+
+
+## The town's spots in the zone in use, worked out once from where its folk
+## stand: {"merchant": tile, "banker": tile, "healer": tile} (the tile in
+## front of each, toward the square), "fountain", and lists of "gate" and
+## "bench" tiles. Empty when the zone has no town.
+func town_spots() -> Dictionary:
+	var z: Dictionary = zones[map.name]
+	if z.has("spots"):
+		return z["spots"]
+	var spots := {}
+	if map.town != "":
+		var ids: Array = entities.keys()
+		ids.sort()
+		for id in ids:
+			var f = entities[id]
+			if f.kind != "npc" or f.move_delay > 0 or not map.is_safe(f.pos):
+				continue
+			var kind := ""
+			if f.vendor:
+				kind = "merchant"
+			elif f.banker:
+				kind = "banker"
+			elif Data.NPCS.get(f.template, {}).get("healer", false):
+				kind = "healer"
+			if kind == "" or spots.has(kind):
+				continue
+			var best := Vector2i(-1, -1)
+			for d in DIRS:
+				var t: Vector2i = f.pos + d
+				if map.is_safe(t) and not map.is_blocked(t) and (best.x < 0 or distance(t, map.spawn) < distance(best, map.spawn)):
+					best = t
+			if best.x >= 0:
+				spots[kind] = {"tile": best, "folk": f.id}
+		spots["fountain"] = map.spawn
+		var r: Rect2i = map.safe_rect
+		var cx: int = r.position.x + r.size.x / 2
+		var cy: int = r.position.y + r.size.y / 2
+		var gates: Array = []
+		for t in [Vector2i(cx, r.position.y + 1), Vector2i(cx, r.end.y - 2), Vector2i(r.position.x + 1, cy), Vector2i(r.end.x - 2, cy)]:
+			if not map.is_blocked(t):
+				gates.append(t)
+		spots["gate"] = gates
+		var benches: Array = []
+		for t in [Vector2i(r.position.x + 2, r.position.y + 2), Vector2i(r.end.x - 3, r.position.y + 2),
+				Vector2i(r.position.x + 2, r.end.y - 3), Vector2i(r.end.x - 3, r.end.y - 3),
+				map.spawn + Vector2i(-3, 2), map.spawn + Vector2i(3, 2)]:
+			if map.is_safe(t) and not map.is_blocked(t):
+				benches.append(t)
+		spots["bench"] = benches
+	z["spots"] = spots
+	return spots
+
+
+## Steps to `goal` over the whole map, worked out once per goal and zone (a
+## breadth-first distance field ignoring who stands where), so many walkers
+## share one search (docs/PEOPLE.md 4.2).
+func flow(goal: Vector2i) -> PackedInt32Array:
+	var z: Dictionary = zones[map.name]
+	if not z.has("flows"):
+		z["flows"] = {}
+	if z["flows"].has(goal):
+		return z["flows"][goal]
+	var field := PackedInt32Array()
+	field.resize(map.width * map.height)
+	field.fill(-1)
+	# Folk who never move (merchant, banker...) are walls to walk around.
+	var still := {}
+	for id in entities:
+		if entities[id].alive and entities[id].move_delay <= 0 and entities[id].kind == "npc":
+			still[entities[id].pos] = true
+	if map.in_bounds(goal):
+		field[goal.y * map.width + goal.x] = 0
+		var queue: Array[Vector2i] = [goal]
+		var head := 0
+		while head < queue.size():
+			var p: Vector2i = queue[head]
+			head += 1
+			var next: int = field[p.y * map.width + p.x] + 1
+			for d in DIRS:
+				var n: Vector2i = p + d
+				if not map.in_bounds(n) or map.is_blocked(n) or map.exits.has(n) or still.has(n) or field[n.y * map.width + n.x] >= 0:
+					continue
+				field[n.y * map.width + n.x] = next
+				queue.append(n)
+	z["flows"][goal] = field
+	return field
+
+
+## How many steps from `p` to `goal` (-1: no way).
+func steps_to(p: Vector2i, goal: Vector2i) -> int:
+	if not map.in_bounds(p):
+		return -1
+	return flow(goal)[p.y * map.width + p.x]
+
+
+## Whether `other` steps aside for `e`: townsfolk, and adventurers of a
+## friendly side not fighting or fleeing. You are always let past. Otherwise
+## someone walking only gives way when it costs it no ground, and in a queue
+## the later ones make way for the earlier.
+func yields(other, e) -> bool:
+	if other == null or not other.alive or other == e or other.move_delay <= 0:
+		return false
+	var willing: bool = is_townsfolk(other) or (other.kind == "adventurer" and is_character(e) and not enemies(other, e) and not (other.activity in ["fight", "flee"]))
+	if not willing:
+		return false
+	if e.kind == "player":
+		return true
+	if other.booked >= 0 and e.booked >= 0 and other.errand == e.errand:
+		return e.booked < other.booked or (e.booked == other.booked and e.id < other.id)
+	var going: Vector2i = _walk_goal(other)
+	if going.x < 0:
+		return true
+	return steps_to(e.pos, going) <= steps_to(other.pos, going)
+
+
+## Where a walker is headed, or (-1, -1) when it is staying put.
+func _walk_goal(e) -> Vector2i:
+	if e.wait_until > tick:
+		return Vector2i(-1, -1)
+	if e.booked >= 0 and town_spots().has(e.errand):
+		return town_spots()[e.errand]["tile"]
+	if is_townsfolk(e) and e.errand != "":
+		return e.goal
+	if e.kind == "adventurer" and e.activity == "return":
+		return e.home
+	return Vector2i(-1, -1)
+
+
+## Swaps two neighbours' places: the one walking and the one in the way.
+func _swap(e, other) -> void:
+	var a: Vector2i = e.pos
+	var b: Vector2i = other.pos
+	e.heading = b - a
+	e.prev_pos = a
+	other.prev_pos = b
+	e.pos = b
+	other.pos = a
+	occupancy[b] = e.id
+	occupancy[a] = other.id
+	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
+	other.move_cd = maxi(other.move_cd, e.move_cd)
+	e.moved_tick = tick
+	other.moved_tick = tick
+
+
+## One step along the flow toward `goal`. Friendly walkers in the way swap
+## places; blocked for a second, it steps around. True when it moved.
+func walk_to(e, goal: Vector2i) -> bool:
+	if e.move_cd > 0 or e.pos == goal:
+		return false
+	var field: PackedInt32Array = flow(goal)
+	var here: int = field[e.pos.y * map.width + e.pos.x] if map.in_bounds(e.pos) else -1
+	if here < 0:
+		# Off the field (it was standing where nobody can walk to): any way closer.
+		var d: Vector2i = goal - e.pos
+		var dir := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+		return dir != Vector2i.ZERO and try_move(e, dir)
+	for d in DIRS:
+		var n: Vector2i = e.pos + d
+		if not map.in_bounds(n) or field[n.y * map.width + n.x] != here - 1:
+			continue
+		if not occupancy.has(n):
+			if try_move(e, d):
+				e.blocked_ticks = 0
+				return true
+			continue
+		var other = entities.get(occupancy[n])
+		if yields(other, e) and not _blocked(e, "move"):
+			_swap(e, other)
+			e.blocked_ticks = 0
+			return true
+	e.blocked_ticks += 1
+	# Stuck behind someone who will not move: step to a free tile no further away.
+	if e.blocked_ticks >= TICKS_PER_SECOND:
+		for d in DIRS:
+			var n: Vector2i = e.pos + d
+			if map.in_bounds(n) and field[n.y * map.width + n.x] >= 0 and field[n.y * map.width + n.x] <= here + 1 and is_walkable(n):
+				if try_move(e, d):
+					e.blocked_ticks = 0
+					return true
+	return false
+
+
+## The queue at a spot (merchant, banker, healer): ids in the order they
+## joined. Rebuilt from the walkers themselves, so it needs no saving.
+func spot_queue(kind: String) -> Array:
+	var z: Dictionary = zones[map.name]
+	if not z.has("queues"):
+		z["queues"] = {}
+		var waiting: Array = []
+		for id in entities:
+			var w = entities[id]
+			if w.alive and w.booked >= 0 and w.errand != "":
+				waiting.append(w)
+		waiting.sort_custom(func(a, b): return a.booked < b.booked or (a.booked == b.booked and a.id < b.id))
+		for w in waiting:
+			if not z["queues"].has(w.errand):
+				z["queues"][w.errand] = []
+			z["queues"][w.errand].append(w.id)
+	if not z["queues"].has(kind):
+		z["queues"][kind] = []
+	var q: Array = z["queues"][kind]
+	# Drop whoever left the queue (died, gave up, went elsewhere).
+	for i in range(q.size() - 1, -1, -1):
+		var w = entities.get(q[i])
+		if w == null or not w.alive or w.errand != kind or w.booked < 0:
+			q.remove_at(i)
+	return q
+
+
+func book(e, kind: String) -> void:
+	e.errand = kind
+	e.booked = tick
+	var q: Array = spot_queue(kind)
+	if not q.has(e.id):
+		q.append(e.id)
+
+
+func unbook(e) -> void:
+	if e.booked >= 0 and e.errand != "":
+		spot_queue(e.errand).erase(e.id)
+	e.booked = -1
+
+
+## Walks a queued errand: the first in line goes to the counter, the rest
+## wait a couple of tiles off. True once it stands at the counter.
+func walk_queue(e) -> bool:
+	var spot: Dictionary = town_spots().get(e.errand, {})
+	if spot.is_empty():
+		return false
+	var tile: Vector2i = spot["tile"]
+	if e.pos == tile:
+		return true
+	var q: Array = spot_queue(e.errand)
+	if not q.is_empty() and q[0] == e.id:
+		walk_to(e, tile)
+	elif distance(e.pos, tile) > 2:
+		walk_to(e, tile)
+	return e.pos == tile
+
+
+## An adventurer at the merchant's counter: sells what it picked up, buys
+## potions and arrows back to what it carries out. Quiet: no "You..." lines.
+func adventurer_shop(e) -> void:
+	var spot: Dictionary = town_spots().get("merchant", {})
+	var folk = entities.get(spot.get("folk", -1))
+	if folk == null or enemy_town(e):
+		return
+	e.heading = folk.pos - e.pos
+	for item_id in e.inventory.keys():
+		var item: Dictionary = Data.ITEMS.get(item_id, {})
+		if item.is_empty() or item.get("no_sell", false) or item_id in ["red_potion", "blue_potion", "arrow"]:
+			continue
+		var n: int = int(e.inventory[item_id])
+		e.gold += Combat.sell_price(e, item_id) * n
+		e.inventory.erase(item_id)
+	var want := {"red_potion": int(e.kit.get("red", 6)), "blue_potion": int(e.kit.get("blue", 0)), "arrow": int(e.kit.get("arrows", 0))}
+	for item_id in want:
+		if not Data.ITEMS.has(item_id) or not shop_list().has(item_id):
+			continue
+		var bundle: int = int(Data.ITEMS[item_id].get("bundle", 1))
+		var price: int = Combat.buy_price(e, item_id) * bundle
+		while int(e.inventory.get(item_id, 0)) < int(want[item_id]) and e.gold >= price:
+			if not add_item(e, item_id, bundle):
+				break
+			e.gold -= price
+
+
+## Gold above what it likes to carry goes to the bank.
+func adventurer_bank(e) -> void:
+	var keep: int = 9000 if e.rich else 800
+	if e.gold > keep:
+		e.bank_gold += e.gold - keep
+		e.gold = keep

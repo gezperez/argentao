@@ -133,6 +133,15 @@ var kit := {}
 var activity := ""
 var loot_at := Vector2i(-1, -1)
 var speak_ready := 0
+## Town errands (docs/PEOPLE.md 5): the spot it is going to ("merchant",
+## "fountain"...), the tile, until when it stays, when it joined the spot's
+## queue (-1: not queued), how long it has been blocked, errands finished.
+var errand := ""
+var goal := Vector2i(-1, -1)
+var wait_until := 0
+var booked := -1
+var blocked_ticks := 0
+var errands_done := 0
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}
@@ -184,6 +193,8 @@ func to_npc_dict() -> Dictionary:
 		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
 		"gaze": _vec_dict(gaze), "rain": _vec_dict(rain),
 		"threat": threat.duplicate(), "target_id": target_id, "tokens": tokens.duplicate(true), "claimed_by": claimed_by,
+		"errand": errand, "goal": [goal.x, goal.y], "wait_until": wait_until, "booked": booked,
+		"blocked_ticks": blocked_ticks, "errands_done": errands_done, "activity": activity, "speak_ready": speak_ready,
 	}
 
 
@@ -248,6 +259,15 @@ func from_npc_dict(d: Dictionary) -> void:
 	hurt_player = bool(d.get("hurt_player", false))
 	gaze = _dict_vec(d.get("gaze", {}))
 	rain = _dict_vec(d.get("rain", {}))
+	errand = str(d.get("errand", ""))
+	var g = d.get("goal", [-1, -1])
+	goal = Vector2i(int(g[0]), int(g[1]))
+	wait_until = int(d.get("wait_until", 0))
+	booked = int(d.get("booked", -1))
+	blocked_ticks = int(d.get("blocked_ticks", 0))
+	errands_done = int(d.get("errands_done", 0))
+	activity = str(d.get("activity", activity))
+	speak_ready = int(d.get("speak_ready", speak_ready))
 	_load_fight(d)
 
 

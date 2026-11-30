@@ -727,6 +727,28 @@ const NPCS := {
 		"xp": 0, "gold": [0, 0], "hostile": false, "harbour": true, "color": "28467a",
 		"idle": "Ships sail to the Mainland from here.",
 	},
+	# Townsfolk (docs/PEOPLE.md 3.2): they walk town errands, never fight,
+	# and step aside for you.
+	"citizen": {
+		"name": "Citizen", "hp": 30, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 8, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "townsfolk": true, "color": "a08a6a",
+	},
+	"porter": {
+		"name": "Porter", "hp": 40, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 9, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "townsfolk": true, "color": "7a6040",
+	},
+	"fisher": {
+		"name": "Fisher", "hp": 30, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 8, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "townsfolk": true, "color": "4a7a8a",
+	},
+	"child": {
+		"name": "Child", "hp": 15, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 7, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "townsfolk": true, "color": "c0a080",
+	},
 	"banker": {
 		"name": "Banker", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -1224,6 +1246,17 @@ const SPEECH := {
 	"kill": ["Down you go.", "Another one.", "Too easy."],
 	"loot_bag": ["Mine!", "Finders keepers.", "Somebody's bad day..."],
 	"died": ["Ugh...", "Not again..."],
+	"shop": ["Potions, please. Lots of them.", "The usual, and quick.", "What will you give me for these?", "Fill my bag, merchant."],
+	"to_town": ["Back to town for supplies.", "Time to sell this lot.", "I need potions."],
+	"town": ["Lovely day for it.", "Have you seen the price of bread?", "Mind the cart!", "They say wolves are bold this year.",
+		"Fresh fish! Well, fresh this morning.", "Watch where you step, traveller.", "Another adventurer, another tale."],
+}
+const TOWNSFOLK: Array[String] = ["citizen", "citizen", "porter", "fisher", "child"]
+## A town errand: where townsfolk go, how likely, and how long they stay (s).
+const ERRANDS := {
+	"merchant": {"weight": 3, "stay": [3, 6]}, "banker": {"weight": 1, "stay": [3, 5]},
+	"healer": {"weight": 1, "stay": [3, 5]}, "fountain": {"weight": 3, "stay": [6, 20]},
+	"bench": {"weight": 3, "stay": [8, 25]}, "gate": {"weight": 2, "stay": [4, 12]},
 }
 const SIDE_WORDS := {"concord": "Dawn", "unsworn": "The road", "host": "Ash"}
 ## Faction points (docs/FACTIONS.md 5.1): a soldier pays SOLDIER_POINTS_BASE

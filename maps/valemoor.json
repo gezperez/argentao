@@ -3116,6 +3116,69 @@
 				35
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				50,
+				51
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				45,
+				50
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				41,
+				50
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				49,
+				47
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				55,
+				43
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				47,
+				52
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				57,
+				46
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				57,
+				50
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				43,
+				53
+			],
+			"template": "fisher"
 		}
 	],
 	"title": "Valemoor",

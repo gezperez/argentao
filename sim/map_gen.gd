@@ -10,6 +10,7 @@ extends RefCounted
 const GameMap = preload("res://sim/game_map.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
+const Data = preload("res://sim/data.gd")
 
 const TOWN_W := 22
 const TOWN_H := 14
@@ -173,6 +174,24 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 		_scatter(m, rng, open, taken, str(entry[0]), int(entry[1]), near, 200)
 	# Adventurers hunting here (docs/PEOPLE.md P2): a few camps in the field.
 	_scatter(m, rng, open, taken, "adventurer", int(spec.get("adventurers", ADVENTURERS_PER_AREA)), near, 40)
+	# Townsfolk (docs/PEOPLE.md 3.2): four to ten, more in towns with more folk.
+	if m.town != "":
+		var inside: Array[Vector2i] = []
+		for y in range(town.position.y + 1, town.end.y - 1):
+			for x in range(town.position.x + 1, town.end.x - 1):
+				var t := Vector2i(x, y)
+				var used := false
+				for sp in m.spawns:
+					if sp["pos"] == t:
+						used = true
+				if not used and not m.is_blocked(t):
+					inside.append(t)
+		var count: int = clampi(3 + spec["folk"].size(), 4, 10)
+		for i in range(count):
+			if inside.is_empty():
+				break
+			var at: Vector2i = inside.pop_at(rng.randi_range(0, inside.size() - 1))
+			m.spawns.append({"template": Data.TOWNSFOLK[rng.randi_range(0, Data.TOWNSFOLK.size() - 1)], "pos": at})
 	return m
 
 

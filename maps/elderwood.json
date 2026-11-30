@@ -4169,6 +4169,55 @@
 				27
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				57,
+				48
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				43,
+				47
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				42,
+				52
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				51,
+				43
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				50,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				38,
+				49
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				55,
+				50
+			],
+			"template": "porter"
 		}
 	],
 	"title": "Elderwood",

@@ -487,7 +487,20 @@ boldness, assists an ally, keeps range as a caster, does not steal a
 claimed creature; a two-minute headless soak in Greywood with five
 adventurers has none stuck.
 
-**P3: living towns.** Town spots and queues, townsfolk routines, Resupply
+**P3: living towns.** *Built 2026-11-30:* every town has 4-10 townsfolk
+(citizen, porter, fisher, child) walking a routine of errands: the
+merchant, banker and healer (with queues: one at the counter, the rest a
+couple of tiles off, in the order they came), the fountain, benches and
+gates, staying a while at each. Spots come from where the folk stand
+(`World.town_spots`). Walkers share one distance field per goal
+(`World.flow`). Fixed folk count as walls. Friendly walkers swap places
+when it costs the other no ground. Later arrivals in a line make way for
+earlier ones. You are always let past: walking into a townsperson or a
+friendly adventurer swaps places. Adventurers short of potions or with a
+full bag walk to town, queue, sell their loot, buy back their potions and
+arrows, bank gold above what they carry (800, or 9,000 for the rich),
+and walk back to their hunting ground. F3 shows each walker's errand and
+place in line. Planned as: Town spots and queues, townsfolk routines, Resupply
 and Idle, swapping and yielding (including yielding to you). Tests: a town
 runs ten minutes headless with nobody stuck and every errand finished; the
 merchant serves one at a time; you are never blocked by a friendly walker

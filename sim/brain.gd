@@ -35,6 +35,10 @@ static func think(w, e) -> void:
 			_flee(w, e)
 		"loot":
 			_loot(w, e)
+		"town":
+			_town(w, e)
+		"return":
+			_return(w, e)
 		"rest":
 			pass
 		_:
@@ -75,6 +79,11 @@ static func _decide(w, e) -> void:
 	if not foes.is_empty():
 		_engage(w, e, foes[0])
 		return
+	# On its way to town or back, it keeps going (P3).
+	if e.activity == "town" and e.errand != "":
+		return
+	if e.activity == "return" and w.distance(e.pos, e.home) > ROAM_RADIUS / 2:
+		return
 	# Help a friend of its side who is being attacked nearby (loyalty decides).
 	var ally_foe = _friend_in_trouble(w, e)
 	if ally_foe != null and w.rng.randf() < 0.4 + e.loyal * 0.6:
@@ -85,6 +94,16 @@ static func _decide(w, e) -> void:
 		e.activity = "rest"
 		return
 	if e.activity == "rest" and hp_share < REST_UNTIL:
+		return
+	if _needs_town(w, e):
+		w.speak(e, "to_town")
+		e.target_id = -1
+		e.activity = "town"
+		w.book(e, "merchant")
+		return
+	if w.distance(e.pos, e.home) > ROAM_RADIUS:
+		e.target_id = -1
+		e.activity = "return"
 		return
 	var pile: Vector2i = _nearby_pile(w, e)
 	if pile.x >= 0:
@@ -264,3 +283,126 @@ static func _step_away(w, e, from: Vector2i) -> bool:
 	if best != Vector2i.ZERO:
 		return w.try_move(e, best)
 	return false
+
+
+# --- town (P3) ---------------------------------------------------------------
+
+## Short of potions or carrying a full bag, with a town here that serves it.
+static func _needs_town(w, e) -> bool:
+	if w.map.town == "" or w.enemy_town(e) or not w.town_spots().has("merchant"):
+		return false
+	var low: bool = int(e.inventory.get("red_potion", 0)) < maxi(2, int(e.kit.get("red", 6)) / 3)
+	var full: bool = e.inventory.size() >= Data.MAX_STACKS - 3
+	var price: int = Combat.buy_price(e, "red_potion")
+	return (low and e.gold >= price * 3) or full
+
+
+## The trip: queue at the merchant, trade, bank the surplus, then head back.
+static func _town(w, e) -> void:
+	if e.errand == "":
+		e.activity = "return"
+		return
+	if e.wait_until > 0:
+		if w.tick < e.wait_until:
+			return
+		e.wait_until = 0
+		w.unbook(e)
+		e.errands_done += 1
+		if e.errand == "merchant" and e.gold > (9000 if e.rich else 800) and w.town_spots().has("banker"):
+			w.book(e, "banker")
+			return
+		e.errand = ""
+		e.activity = "return"
+		return
+	if w.walk_queue(e):
+		var spot: Dictionary = w.town_spots()[e.errand]
+		var folk = w.entities.get(spot["folk"])
+		if folk != null:
+			e.heading = folk.pos - e.pos
+		if e.errand == "merchant":
+			w.adventurer_shop(e)
+			w.speak(e, "shop")
+		elif e.errand == "banker":
+			w.adventurer_bank(e)
+		e.wait_until = w.tick + 2 * 20
+
+
+## Back to its hunting ground.
+static func _return(w, e) -> void:
+	if w.distance(e.pos, e.home) <= ROAM_RADIUS / 2:
+		e.activity = ""
+		return
+	w.walk_to(e, e.home)
+
+
+# --- townsfolk (P3) ----------------------------------------------------------
+
+## A townsperson's routine: pick an errand, walk there, stay a while, next.
+static func townsfolk(w, e) -> void:
+	if e.errand == "":
+		_next_errand(w, e)
+		return
+	if e.wait_until > 0:
+		if w.tick >= e.wait_until:
+			w.unbook(e)
+			e.wait_until = 0
+			e.errand = ""
+			e.errands_done += 1
+		return
+	var arrived := false
+	if e.booked >= 0:
+		arrived = w.walk_queue(e)
+	else:
+		w.walk_to(e, e.goal)
+		# A bench or the fountain taken by someone else: next to it will do.
+		arrived = e.pos == e.goal or (w.distance(e.pos, e.goal) <= 1 and w.occupancy.has(e.goal))
+	if arrived:
+		var stay: Array = Data.ERRANDS[e.errand]["stay"]
+		e.wait_until = w.tick + w.rng.randi_range(int(stay[0]), int(stay[1])) * 20
+		e.activity = "wait"
+		if w.rng.randf() < 0.15:
+			w.speak(e, "town")
+	elif e.blocked_ticks > 10 * 20:
+		# Given up on it: something else instead.
+		w.unbook(e)
+		e.errand = ""
+		e.blocked_ticks = 0
+
+
+static func _next_errand(w, e) -> void:
+	var spots: Dictionary = w.town_spots()
+	if spots.is_empty():
+		return
+	var weights := {}
+	for kind in Data.ERRANDS:
+		var spot = spots.get(kind)
+		if spot == null or (typeof(spot) == TYPE_ARRAY and spot.is_empty()):
+			continue
+		weights[kind] = int(Data.ERRANDS[kind]["weight"])
+	if weights.is_empty():
+		return
+	var total := 0
+	for k in weights:
+		total += int(weights[k])
+	var roll: int = w.rng.randi_range(1, total)
+	var kind := ""
+	for k in weights:
+		roll -= int(weights[k])
+		if roll <= 0:
+			kind = k
+			break
+	e.activity = "walk"
+	e.blocked_ticks = 0
+	var spot = spots[kind]
+	if typeof(spot) == TYPE_DICTIONARY:
+		w.book(e, kind)
+		e.goal = spot["tile"]
+	elif typeof(spot) == TYPE_ARRAY:
+		e.errand = kind
+		e.goal = spot[w.rng.randi_range(0, spot.size() - 1)]
+	else:
+		e.errand = kind
+		# Around the fountain, not on top of each other.
+		e.goal = spot + w.DIRS[w.rng.randi_range(0, 3)] * w.rng.randi_range(1, 2)
+		if w.map.is_blocked(e.goal) or not w.map.is_safe(e.goal):
+			e.goal = spot

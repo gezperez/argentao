@@ -24,7 +24,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -33,6 +33,10 @@ func _init() -> void:
  "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
+		# TESTS=test_a,test_b runs only those.
+		var only: String = OS.get_environment("TESTS")
+		if only != "" and not (t in only.split(",")):
+			continue
 		var before := _failures
 		call(t)
 		print(("PASS  " if _failures == before else "FAIL  ") + t)
@@ -3116,3 +3120,83 @@ func test_determinism() -> void:
 	var a: String = scripted_run(7)
 	check(a == scripted_run(7), "same seed and inputs give the same world")
 	check(a != scripted_run(8), "a different seed gives a different world")
+
+
+## P3 (docs/PEOPLE.md 5): townsfolk walk errands, queue at the counter, step
+## aside for you; adventurers come to town to restock and go back out.
+func test_living_towns() -> void:
+	var m = MapLoader.load_file("res://maps/valemoor.json")
+	var w = World.new(7, m)
+	w.spawn_player(Vector2i(3, 3), "warrior")
+	w.populate()
+	var spots: Dictionary = w.town_spots()
+	var merchant = w.entities[spots["merchant"]["folk"]]
+	check(merchant.vendor and w.distance(spots["merchant"]["tile"], merchant.pos) == 1 and m.is_safe(spots["merchant"]["tile"]),
+		"the merchant's counter is the tile in front of the merchant")
+	var folk: Array = []
+	for id in w.entities:
+		if w.is_townsfolk(w.entities[id]):
+			folk.append(w.entities[id])
+	check(folk.size() >= 4 and folk.size() <= 10, "Valemoor has four to ten townsfolk (%d)" % folk.size())
+	var at_counter_max := 0
+	var queued_max := 0
+	var still := {}
+	var last := {}
+	for t in range(12000):
+		w.step()
+		var at_counter := 0
+		for f in folk:
+			if f.pos == spots["merchant"]["tile"]:
+				at_counter += 1
+		at_counter_max = maxi(at_counter_max, at_counter)
+		queued_max = maxi(queued_max, w.spot_queue("merchant").size())
+		if t % 1200 == 0:
+			for f in folk:
+				if last.get(f.id, Vector2i(-9, -9)) == f.pos and f.wait_until <= w.tick:
+					still[f.id] = int(still.get(f.id, 0)) + 1
+				last[f.id] = f.pos
+	var fewest := 999
+	for f in folk:
+		fewest = mini(fewest, f.errands_done)
+	check(fewest >= 10, "in ten minutes every townsperson finishes at least ten errands (fewest %d)" % fewest)
+	var stuck := 0
+	for id in still:
+		stuck = maxi(stuck, int(still[id]))
+	check(stuck <= 2, "nobody stands stuck minute after minute (worst %d)" % stuck)
+	check(at_counter_max == 1 and queued_max >= 2, "the merchant serves one at a time while others wait their turn (longest line %d)" % queued_max)
+	# You are never blocked by a townsperson: walking into one swaps places.
+	var p = w.player
+	var someone = folk[0]
+	w.occupancy.erase(p.pos)
+	w.occupancy.erase(someone.pos)
+	p.pos = spots["fountain"] + Vector2i(0, 2)
+	someone.pos = p.pos + Vector2i(1, 0)
+	w.occupancy[p.pos] = p.id
+	w.occupancy[someone.pos] = someone.id
+	p.move_cd = 0
+	var was: Vector2i = p.pos
+	check(w.try_move(p, Vector2i(1, 0)) and p.pos == was + Vector2i(1, 0) and someone.pos == was, "walking into a townsperson swaps places with them")
+	# An adventurer out of potions goes to the merchant, restocks, and goes back.
+	var gate: Vector2i = spots["gate"][0]
+	var a = adventurer_at(w, gate + Vector2i(0, -6), "warrior", 8)
+	a.home = gate + Vector2i(0, -25)
+	a.inventory["red_potion"] = 0
+	a.inventory["hide"] = 5
+	a.gold = 600
+	var went := false
+	var restocked := false
+	for t in range(6000):
+		w.step()
+		if a.activity == "town":
+			went = true
+		if int(a.inventory.get("red_potion", 0)) >= int(a.kit["red"]):
+			restocked = true
+		if restocked and a.activity != "town" and a.activity != "":
+			break
+	check(went, "an adventurer out of potions heads to town")
+	check(restocked, "and buys its potions back at the counter (%d red, %d gold)" % [int(a.inventory.get("red_potion", 0)), a.gold])
+	for t in range(3000):
+		w.step()
+		if w.distance(a.pos, a.home) <= 22:
+			break
+	check(w.distance(a.pos, a.home) <= 22, "then walks back to its hunting ground")

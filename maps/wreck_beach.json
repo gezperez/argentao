@@ -1223,6 +1223,41 @@
 				86
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				57,
+				43
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				57,
+				48
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				39,
+				44
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				49,
+				48
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				39,
+				43
+			],
+			"template": "porter"
 		}
 	],
 	"title": "Wreck Beach",

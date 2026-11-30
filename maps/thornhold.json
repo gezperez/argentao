@@ -3774,6 +3774,76 @@
 				84
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				51,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				43,
+				47
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				53,
+				44
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				54,
+				43
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				44,
+				44
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				54,
+				46
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				40,
+				42
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				45,
+				53
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				53,
+				48
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				52,
+				44
+			],
+			"template": "fisher"
 		}
 	],
 	"title": "Thornhold",

@@ -286,6 +286,23 @@ func part_town() -> void:
 	await tap(KEY_E)
 	check("the forge stays shut until the quest is done", main._trade == "", main._trade)
 	await shot("town_done")
+	# P3: the town lives. Townsfolk walk their errands; F3 shows them.
+	var folk: Array = []
+	for id in w.entities:
+		if w.is_townsfolk(w.entities[id]):
+			folk.append(w.entities[id])
+	var errands: int = 0
+	for f in folk:
+		errands += f.errands_done
+	await frames(600)
+	var later: int = 0
+	for f in folk:
+		later += f.errands_done
+	check("Valemoor has townsfolk going about their errands", folk.size() >= 4 and later > errands, "%d folk, errands %d -> %d" % [folk.size(), errands, later])
+	main._debug_ai = true
+	await frames(2)
+	await shot("valemoor_busy")
+	main._debug_ai = false
 
 
 func part_save_and_reload() -> void:
@@ -1181,13 +1198,13 @@ func hunt(quest_id: String, template: String, goal: int, counter: Callable = Cal
 				await face(d)
 			await hold(KEY_SPACE, 5)
 			continue
-		if w.ground.has(p.pos):
+		if w.ground.has(p.pos) and not w.loot_owned_by_other(p, p.pos):
 			await tap(KEY_G)
 			stats["looted"] += 1
 			continue
 		var pile := Vector2i(-1, -1)
 		for at in w.ground:
-			if w.distance(at, p.pos) <= 3:
+			if w.distance(at, p.pos) <= 3 and not w.loot_owned_by_other(p, at) and at != p.pos:
 				pile = at
 		if pile.x >= 0 and not route(pile, true).is_empty():
 			await step(route(pile, true)[0] - p.pos)

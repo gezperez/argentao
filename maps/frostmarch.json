@@ -3103,6 +3103,55 @@
 				51
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				44,
+				53
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				50,
+				42
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				48,
+				51
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				48,
+				45
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				45,
+				50
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				41,
+				48
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				55,
+				44
+			],
+			"template": "child"
 		}
 	],
 	"title": "Frostmarch",

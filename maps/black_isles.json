@@ -389,6 +389,55 @@
 				57
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				46,
+				43
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				45,
+				47
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				43,
+				52
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				46,
+				53
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				43,
+				44
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				55,
+				52
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				47,
+				49
+			],
+			"template": "child"
 		}
 	],
 	"title": "the Black Isles",

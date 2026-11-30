@@ -2994,6 +2994,69 @@
 				34
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				40,
+				47
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				56,
+				46
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				48,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				45,
+				53
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				49,
+				51
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				50,
+				47
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				53,
+				51
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				53,
+				44
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				39,
+				45
+			],
+			"template": "porter"
 		}
 	],
 	"title": "Saltmere",

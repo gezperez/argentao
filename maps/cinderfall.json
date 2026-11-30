@@ -2107,6 +2107,69 @@
 				22
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				49,
+				43
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				46,
+				53
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				39,
+				47
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				44,
+				48
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				53,
+				50
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				46,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				55,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				52,
+				42
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				57,
+				49
+			],
+			"template": "porter"
 		}
 	],
 	"title": "Cinderfall",

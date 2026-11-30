@@ -3842,6 +3842,48 @@
 				12
 			],
 			"template": "adventurer"
+		},
+		{
+			"pos": [
+				43,
+				48
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				38,
+				43
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				50,
+				47
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				50,
+				43
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				48,
+				49
+			],
+			"template": "child"
+		},
+		{
+			"pos": [
+				42,
+				51
+			],
+			"template": "fisher"
 		}
 	],
 	"title": "Mirefen",

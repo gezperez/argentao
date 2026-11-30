@@ -2309,9 +2309,11 @@ func _paint_overlay(ci: Control) -> void:
 			ci.draw_rect(bub, Color(0, 0, 0, 0.6), false, 1.0)
 			ci.draw_string(_font, bub.position + Vector2(0, 14), said, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(0.1, 0.1, 0.12))
 		# What it is thinking, for debugging (F3, PEOPLE 4.3).
-		if _debug_ai and e.kind == "adventurer":
+		if _debug_ai and (e.kind == "adventurer" or world.is_townsfolk(e)):
 			var tgt = world.entities.get(e.target_id)
 			var line: String = "%s%s  L%d" % [e.activity, (": " + tgt.display_name) if tgt != null else "", e.level]
+			if e.errand != "":
+				line = "%s %s%s" % [e.activity, e.errand, (" #%d" % (world.spot_queue(e.errand).find(e.id) + 1)) if e.booked >= 0 else ""]
 			ci.draw_string_outline(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
 			ci.draw_string(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color("b0ffb0"))
 		# An army's title over the name, in its colour (FACTIONS 5.3).
