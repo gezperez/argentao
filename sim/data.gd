@@ -100,13 +100,14 @@ const MAX_STACKS := 16
 ##   any gear        "melee" / "evasion" add to attack / evasion power,
 ##                   "spell_bonus" adds that many percent to spell damage,
 ##                   "forbidden" lists the classes that cannot use it
+##   weapons         "look" picks the sprite drawn in the hand (default: sword)
 const ITEMS := {
 	"red_potion": {"name": "Red potion", "heal": 35, "price": 20},
 	"blue_potion": {"name": "Blue potion", "mana": 30, "price": 25},
 	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
 	"iron_sword": {"name": "Iron sword", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160,
 		"forbidden": ["mage"]},
-	"oak_staff": {"name": "Oak staff", "slot": "weapon", "min_hit": 1, "max_hit": 2, "spell_bonus": 15, "price": 140,
+	"oak_staff": {"look": "staff", "name": "Oak staff", "slot": "weapon", "min_hit": 1, "max_hit": 2, "spell_bonus": 15, "price": 140,
 		"forbidden": ["warrior", "paladin", "rogue"]},
 	"wooden_shield": {"name": "Wooden shield", "slot": "shield", "min_def": 1, "max_def": 2, "price": 70,
 		"forbidden": ["mage"]},
@@ -124,13 +125,13 @@ const ITEMS := {
 	"raw_fish": {"name": "Fish", "heal": 12, "price": 6},
 	# Ranged weapons need "ammo" in the bag; one piece is used per shot and
 	# its own damage roll is added to the bow's.
-	"short_bow": {"name": "Short bow", "slot": "weapon", "min_hit": 2, "max_hit": 4, "ranged": true, "range": 6,
+	"short_bow": {"look": "bow", "name": "Short bow", "slot": "weapon", "min_hit": 2, "max_hit": 4, "ranged": true, "range": 6,
 		"ammo": "arrow", "price": 90, "forbidden": ["mage"]},
-	"long_bow": {"name": "Long bow", "slot": "weapon", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
+	"long_bow": {"look": "bow", "name": "Long bow", "slot": "weapon", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
 		"ammo": "arrow", "price": 280, "forbidden": ["mage", "cleric"]},
 	"arrow": {"name": "Arrow", "min_hit": 1, "max_hit": 2, "price": 1, "bundle": 20, "no_sell": true},
-	"dagger": {"name": "Dagger", "slot": "weapon", "min_hit": 2, "max_hit": 4, "melee": 8, "price": 70},
-	"war_axe": {"name": "War axe", "slot": "weapon", "min_hit": 5, "max_hit": 9, "price": 300,
+	"dagger": {"look": "dagger", "name": "Dagger", "slot": "weapon", "min_hit": 2, "max_hit": 4, "melee": 8, "price": 70},
+	"war_axe": {"look": "axe", "name": "War axe", "slot": "weapon", "min_hit": 5, "max_hit": 9, "price": 300,
 		"forbidden": ["mage", "cleric", "hunter"]},
 	"iron_helm": {"name": "Iron helm", "slot": "helmet", "min_def": 2, "max_def": 5, "price": 150,
 		"forbidden": ["mage"]},

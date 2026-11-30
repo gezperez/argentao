@@ -29,6 +29,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 | E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (quest, then forge) |
 | G | Pick up the loot on your tile |
 | F (hold) | Gather from the tile you face: chop a tree, mine a rock, fish in water (needs the tool) |
+| M | Music on or off |
 | F5 | Save |
 | F9 | Delete the save and create a new character |
 

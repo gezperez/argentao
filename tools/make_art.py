@@ -451,6 +451,15 @@ def humanoid(P, d, f):
             c.rect(38, hy, 3, 4, eye)
             if P.get("beard"):
                 c.ell(38, hy + 9, 7, 5, P["beard"], 0.4, ymin=hy + 5)
+    if P.get("ears") and hat not in ("hood", "helm"):
+        if d == "d":
+            c.poly([(20, hy + 1), (14, hy - 7), (22, hy - 4)], skin)
+            c.poly([(44, hy + 1), (50, hy - 7), (42, hy - 4)], skin)
+        elif d == "r":
+            c.poly([(28, hy + 1), (23, hy - 8), (31, hy - 3)], skin)
+    if P.get("tusks") and d != "u":
+        for tx in ((28, 35) if d == "d" else (41,)):
+            c.rect(tx, hy + 6, 2, 4, (244, 240, 224))
     hc = P.get("hat_color", STEEL)
     if hat == "helm":
         c.ell(32, hy - 4, 13, 12, hc, 0.6, ymax=hy - 2)
@@ -606,6 +615,66 @@ def spider(P, d, f):
         c.rect(ex + 1, ey - 1, 2, 2, P["eye"])
     return c.outline()
 
+
+
+def squash(c, k):
+    """Shrinks a sprite vertically toward its feet, for the shorter races."""
+    out = Canvas(c.w, c.h)
+    for y in range(c.h):
+        sy = int(round(90 - (90 - y) / k))
+        if 0 <= sy < c.h:
+            out.px[y] = list(c.px[sy])
+    return out
+
+
+PLAYER_CLASSES = ("wanderer", "warrior", "mage", "rogue", "cleric", "paladin", "hunter")
+RACE_LOOKS = {
+    "human": {},
+    "elf": {"skin": (244, 224, 200), "ears": True},
+    "dwarf": {"skin": (214, 170, 130), "scale": 0.82, "beard_auto": True},
+    "halfling": {"skin": (238, 204, 164), "scale": 0.82},
+    "orc": {"skin": (124, 164, 98), "tusks": True},
+}
+WEAPON_KINDS = ("sword", "dagger", "staff", "axe", "bow")
+
+
+def player_sprites(art):
+    """Bodies without weapon or shield for every class and race, plus the
+    weapon and shield overlays the game draws on top of them."""
+    for cls in PLAYER_CLASSES:
+        for race, look in RACE_LOOKS.items():
+            P = dict(LOOKS[cls])
+            P["weapon"] = "none"
+            P.pop("shield", None)
+            for key in ("skin", "ears", "tusks"):
+                if key in look:
+                    P[key] = look[key]
+            if look.get("beard_auto") and "beard" not in P:
+                P["beard"] = P.get("hair", DARK)
+            for d in "durl":
+                for f in range(3):
+                    img = humanoid(P, d, f)
+                    if "scale" in look:
+                        img = squash(img, look["scale"])
+                    art["actor_%s_%s_%s_%d" % (cls, race, d, f)] = img
+    for tag, scale in (("n", None), ("s", 0.82)):
+        for d in "durl":
+            for f in range(3):
+                bob = 1 if f else 0
+                for kind in WEAPON_KINDS:
+                    c = Canvas(64, 96)
+                    weapon(c, kind, "r" if d == "l" else d, bob)
+                    if d == "l":
+                        c.mirror()
+                    c.outline()
+                    art["weapon_%s_%s_%s_%d" % (kind, tag, d, f)] = squash(c, scale) if scale else c
+                if d in "du":
+                    c = Canvas(64, 96)
+                    x = 14 if d == "d" else 50
+                    c.ell(x, 58 + bob, 9, 11, (150, 96, 52), 0.6)
+                    c.ell(x, 58 + bob, 3, 3, STEEL)
+                    c.outline()
+                    art["shield_%s_%s_%d" % (tag, d, f)] = squash(c, scale) if scale else c
 
 
 # --------------------------------------------------------------------- items
@@ -879,6 +948,39 @@ def sounds():
     return out
 
 
+def music():
+    """A short original loop: plucked arpeggios over a slow bass line."""
+    tones = {"A2": 110.0, "C3": 130.81, "D3": 146.83, "E3": 164.81, "F2": 87.31, "G2": 98.0,
+             "A3": 220.0, "B3": 246.94, "C4": 261.63, "D4": 293.66, "E4": 329.63, "F4": 349.23,
+             "G4": 392.0, "A4": 440.0, "G3": 196.0, "F3": 174.61, "E2": 82.41}
+    bars = (("A2", "A3 C4 E4 C4"), ("F2", "F3 A3 C4 A3"), ("C3", "G3 C4 E4 C4"), ("G2", "G3 B3 D4 B3"),
+            ("A2", "A3 C4 E4 A4"), ("F2", "F3 A3 C4 F4"), ("G2", "G3 B3 D4 G4"), ("E2", "E3 G3 B3 E4"))
+    beat = 0.36
+    bar_len = beat * 8
+    total = int(RATE * bar_len * len(bars))
+    out = [0.0] * total
+    for b, (bass, arp) in enumerate(bars):
+        notes = arp.split()
+        start = int(b * bar_len * RATE)
+        n = int(bar_len * RATE)
+        fb = tones[bass]
+        for i in range(n):
+            t = i / RATE
+            fade = min(1.0, i / 2000.0, (n - i) / 2000.0)
+            out[start + i] += (math.sin(2 * math.pi * fb * t) * 0.20 + math.sin(2 * math.pi * fb * 1.5 * t) * 0.05) * fade
+        for k in range(8):
+            f = tones[notes[k % 4]]
+            s0 = start + int(k * beat * RATE)
+            m = int(beat * 1.9 * RATE)
+            for i in range(m):
+                if s0 + i >= total:
+                    break
+                t = i / RATE
+                env = math.exp(-t * 5.0) * min(1.0, i / 60.0)
+                out[s0 + i] += (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(4 * math.pi * f * t)) * env * 0.16
+    return [max(-1.0, min(1.0, v)) for v in out]
+
+
 def save_wav(path, samples):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with wave.open(path, "wb") as f:
@@ -912,6 +1014,7 @@ def build():
         for d in "durl":
             for f in range(3):
                 art["actor_%s_%s_%d" % (name, d, f)] = wolf(look, d, f)
+    player_sprites(art)
     for name, look in SPIDERS.items():
         for d in "durl":
             for f in range(3):
@@ -939,6 +1042,7 @@ if __name__ == "__main__":
     for name, img in pictures.items():
         img.save(os.path.join(ROOT, name + ".png"))
     clips = sounds()
+    clips["music"] = music()
     for name, samples in clips.items():
         save_wav(os.path.join(ROOT, "sfx", name + ".wav"), samples)
     if "--sheet" in sys.argv:

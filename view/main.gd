@@ -55,6 +55,8 @@ var _panel: PanelContainer
 var _layer: CanvasLayer
 var _overlay: Control
 var _players: Array[AudioStreamPlayer] = []
+var _music: AudioStreamPlayer
+var _portrait: TextureRect
 var _next_player := 0
 var _creation: PanelContainer
 ## The character being built on the creation screen.
@@ -70,6 +72,7 @@ var _trade := ""
 
 
 func _ready() -> void:
+	get_tree().set_auto_accept_quit(false)
 	_font = ThemeDB.fallback_font
 	_camera = Camera2D.new()
 	add_child(_camera)
@@ -79,6 +82,15 @@ func _ready() -> void:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_players.append(player)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -14.0
+	add_child(_music)
+	var tune = _art.sound("music")
+	if tune is AudioStreamWAV:
+		tune.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		tune.loop_end = int(tune.get_length() * tune.mix_rate)
+		_music.stream = tune
+		_music.play()
 
 	_layer = CanvasLayer.new()
 	add_child(_layer)
@@ -125,7 +137,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_floaters.clear()
 	_log.clear()
 	_say("WASD/arrows move - Space attack - click a creature to shoot or cast - H Mend - F gather")
-	_say("1/2 potions - I bag - G pick up - E talk or trade - F5 save - F9 new character")
+	_say("1/2 potions - I bag - G pick up - E talk or trade - M music - F5 save - F9 new character")
 
 
 func _show_creation() -> void:
@@ -170,8 +182,16 @@ func _show_creation() -> void:
 		points_row.add_child(_small_button("+", _spend.bind(skill, 1)))
 	box.add_child(points_row)
 
+	var preview := HBoxContainer.new()
+	_portrait = TextureRect.new()
+	_portrait.custom_minimum_size = Vector2(128, 192)
+	_portrait.stretch_mode = TextureRect.STRETCH_SCALE
+	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	preview.add_child(_portrait)
 	_draft_summary = Label.new()
-	box.add_child(_draft_summary)
+	preview.add_child(_draft_summary)
+	box.add_child(preview)
 	var begin := Button.new()
 	begin.text = "Begin"
 	begin.focus_mode = Control.FOCUS_NONE
@@ -243,6 +263,7 @@ func _update_draft() -> void:
 	_draft_left.text = "Skill points left: %d" % (Data.CREATION_POINTS - spent)
 	for skill in Data.CREATION_SKILLS:
 		_draft_points[skill].text = " %s %d " % [Data.SKILL_LABELS[skill], int(p.skills[skill])]
+	_portrait.texture = _art.texture("actor_%s_%s_d_0" % [_draft["class"], _draft["race"]])
 	var race: Dictionary = Data.RACES[_draft["race"]]
 	var cls: Dictionary = Data.CLASSES[_draft["class"]]
 	var attrs: Array[String] = []
@@ -282,6 +303,17 @@ func _attack_spell(p) -> String:
 		if spell.has("range") and p.level >= int(spell.get("level", 1)):
 			best = id
 	return best
+
+
+## Closing the window: silence everything first and give the audio thread a
+## moment to let go of what it was playing, then quit.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_music.stop()
+		for player in _players:
+			player.stop()
+		await get_tree().create_timer(0.15).timeout
+		get_tree().quit()
 
 
 func _make_label(at: Vector2) -> Label:
@@ -380,6 +412,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not world.try_pickup(p):
 					_say("There is nothing here to pick up.")
 			KEY_F5: _save_game()
+			KEY_M:
+				_music.stream_paused = not _music.stream_paused
+				_say("Music off." if _music.stream_paused else "Music on.")
 			KEY_F9:
 				if FileAccess.file_exists(SAVE_PATH):
 					DirAccess.remove_absolute(SAVE_PATH)
@@ -724,13 +759,38 @@ func _draw_canopy(p: Vector2i) -> void:
 
 func _draw_actor(e) -> void:
 	var origin: Vector2 = _visual_pos(e)
-	var look: String = e.template if e.kind == "npc" else e.class_id
+	var look: String = e.template
+	var dir_name: String = DIR_NAMES.get(e.heading, "d")
 	var frame := 0
 	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
 		frame = WALK_CYCLE[(world.tick / 3) % WALK_CYCLE.size()]
-	var tex = _art.texture("actor_%s_%s_%d" % [look, DIR_NAMES.get(e.heading, "d"), frame])
+	var rect := Rect2(origin + Vector2(0, -TILE * 0.5), Vector2(TILE, TILE * 1.5))
+	var tex = null
+	# What the player holds is drawn as separate layers over a bare body, so
+	# the sprite always shows the weapon and shield actually equipped.
+	var layers: Array = []
+	if e.kind == "player":
+		look = "%s_%s" % [e.class_id, e.race_id]
+		var size_tag: String = "s" if e.race_id in ["dwarf", "halfling"] else "n"
+		if e.equipment.has("weapon"):
+			var kind: String = Data.ITEMS[e.equipment["weapon"]].get("look", "sword")
+			layers.append(_art.texture("weapon_%s_%s_%s_%d" % [kind, size_tag, dir_name, frame]))
+		if e.equipment.has("shield"):
+			layers.append(_art.texture("shield_%s_%s_%d" % [size_tag, dir_name, frame]))
+	tex = _art.texture("actor_%s_%s_%d" % [look, dir_name, frame])
+	if tex == null and e.kind == "player":
+		tex = _art.texture("actor_%s_%s_%d" % [e.class_id, dir_name, frame])
+		layers.clear()
 	if tex != null:
-		draw_texture_rect(tex, Rect2(origin + Vector2(0, -TILE * 0.5), Vector2(TILE, TILE * 1.5)), false)
+		if dir_name == "u":
+			for layer in layers:
+				if layer != null:
+					draw_texture_rect(layer, rect, false)
+		draw_texture_rect(tex, rect, false)
+		if dir_name != "u":
+			for layer in layers:
+				if layer != null:
+					draw_texture_rect(layer, rect, false)
 	else:
 		var body := Color(e.color)
 		draw_rect(Rect2(origin + Vector2(8, 28), Vector2(16, 3)), Color(0, 0, 0, 0.3))
