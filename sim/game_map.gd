@@ -16,6 +16,11 @@ var spawn := Vector2i.ZERO
 var spawns: Array = []
 ## Vector2i -> {"to": map name, "at": Vector2i}. Stepping on the tile travels.
 var exits := {}
+## Named rings of land around `spawn`, each with the creature levels found
+## there: [{"name": String, "until": int, "levels": String}], ordered from the
+## centre out. A tile belongs to the first ring whose `until` (distance from
+## spawn, counted in tiles along the longer axis) it is within.
+var regions: Array = []
 
 
 func _init(w: int, h: int) -> void:
@@ -46,3 +51,12 @@ func is_blocked(p: Vector2i) -> bool:
 
 func is_safe(p: Vector2i) -> bool:
 	return safe_rect.has_point(p)
+
+
+## The region a tile belongs to, or {} on a map without regions.
+func region_at(p: Vector2i) -> Dictionary:
+	var d: int = maxi(absi(p.x - spawn.x), absi(p.y - spawn.y))
+	for r in regions:
+		if d <= int(r["until"]):
+			return r
+	return {} if regions.is_empty() else regions[regions.size() - 1]

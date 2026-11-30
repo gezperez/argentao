@@ -62,9 +62,9 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 50 tests / 923 checks / 0 failures. Robot: 253 of
-254 checks on its last full run; the one failure is 6.8 (intermittent, not
-reproduced in three focused runs). `compare_classes.gd`: all targets met.
+Current results: rule tests 50 tests / 1,009 checks / 0 failures. Robot: 252
+of 252 on its last full run (6.8 is intermittent and did not recur).
+`compare_classes.gd`: all targets met.
 
 ### 3.2 Layout
 
@@ -108,10 +108,13 @@ reproduced in three focused runs). `compare_classes.gd`: all targets met.
 
 ### 3.4 Uncommitted work
 
-Last push: `4c99bfb`. Uncommitted on top of it: the Gladiator redesign
-(7.1), the status-effect system, Brawling and knuckles, the melee rebalance
-and `tools/compare_classes.gd` (5.10), and the sound switch (5.9). Ask the
-owner to push before starting large work, so there is a clean base.
+Last push: `fe63050`. Uncommitted on top of it: skills start at 0 and are
+earned by practice, capped by level (5.4); max level 50; Resistance's level
+term; creation skill points removed; creature fighting skills rescaled;
+both balance tools train only the skills a class uses; level 1 field rats
+and ground beetles; difficulty rings around the single overworld
+(`GameMap.regions`, `test_regions`), which `docs/WORLD.md` Phase A replaces.
+Ask the owner to push before starting large work, so there is a clean base.
 
 ## 4. How to work here
 
@@ -128,6 +131,14 @@ owner to push before starting large work, so there is a clean base.
    lists are out of date for newer items; update them when you next use it.
 
 ### 4.2 Lessons already paid for
+
+- **The genre's own logic is open source.** The owner wants mechanics that
+  feel like the Argentum Online family. Its server is AGPL-3.0 at
+  `github.com/ao-libre/ao-server` (`Codigo/*.bas`, Latin-1 VB6). Read it to
+  understand a mechanic (how a skill rises, how a roll works), then design
+  ours; never copy its tables, names or numbers. A sparse, shallow clone of
+  `Codigo` is about 3 MB. ImperiumAO's own client is closed: its terms forbid
+  taking it apart.
 
 - **Measure before explaining.** Several wrong diagnoses here came from
   guessing. When a check fails, print the state at the moment of failure
@@ -173,7 +184,8 @@ character in town. Loot falls on the ground and expires after five minutes.
 ### 5.2 Characters
 Eight classes (`wanderer`, `warrior`, `mage`, `rogue`, `cleric`, `paladin`,
 `hunter`, `gladiator`), five races (`human`, `elf`, `dwarf`, `halfling`,
-`orc`), five attributes from a base of 18, ten creation skill points, a name.
+`orc`), five attributes from a base of 18, and a name. **Every skill starts
+at 0 for every class** (owner's rule); there are no creation skill points.
 Class `mods` multiply attack power, damage, evasion, shield use and ranged.
 Health and mana come from class plus constitution and intelligence.
 
@@ -199,8 +211,9 @@ Health and mana come from class plus constitution and intelligence.
 - Stab (weapons with `"stab"`): chance by class (`mods.stab`, default 6%),
   x1.6 damage. Bane: +25% against a creature family.
 - Bows need ammunition; arrows and spells need line of sight.
-- Magic on the player: Resistance skill removes up to half, then warded gear
-  removes its percentage.
+- Magic on the player: Resistance removes Resistance x 0.5% plus (level - 1)
+  x 0.2% of it, capped at 60% (`RESIST_*`; owner: grow slightly with level,
+  balance later), then warded gear removes its percentage.
 - Stamina: swings and gathering cost it.
 - Unarmed (no weapon, or a weapon with `"knuckles"`): attack power uses the
   Brawling skill and `mods.unarmed` (default 0.6) in place of Weapons and
@@ -221,7 +234,29 @@ Health and mana come from class plus constitution and intelligence.
   and `effect_end`. Reuse this for any slow, poison or daze.
 
 ### 5.4 Progression
-Skills rise by use. `xp_for_level(level) = round(60 x level^1.5)`. Creatures
+- **Skills are earned, not chosen.** All start at 0 (`spawn_player` builds
+  them from `Data.SKILL_LABELS`).
+- **Practice** (`Combat.try_raise`): each use earns 50 practice on a success
+  and 20 on a failure; the next point costs `200 x 1.05^skill` (200 for the
+  first, 2,293 at 50). Leftover practice carries over; saved per skill in
+  `entity.practice`. Uses that train: a swing (weapon skill, success = hit),
+  being swung at (Tactics, success = dodge), a blow landing while holding a
+  shield (Shields, success = blocked), a shot (Archery), a cast (Magic), a
+  spell hitting you (Resistance), each gathering attempt (success = found),
+  each piece forged (Smithing). Modelled on the open-source genre logic
+  (4.2), with our own numbers. Not adopted from it (owner's call, section
+  8): each skill point also granting character experience.
+- **Cap by level** (owner's rule, `Combat.skill_cap`): a skill can be
+  trained to `100 x level / MAX_LEVEL`, so 2 points a level, 100 at level
+  50 (`MAX_LEVEL`). Practice stops at the cap. `entity.skill_base` keeps
+  the starting values (all 0 today); the cap climbs from there, so the code
+  still works if a class is ever given a head start.
+- **Max level 50.** Experience past it is discarded.
+- **Creature fighting skills** were scaled down (Weapons x0.46, Tactics
+  x0.55) to match characters who now start at 0. A level-L character
+  trained to its cap has about 2L in a skill plus L from level, so a creature
+  of level L should sit near that.
+- `xp_for_level(level) = round(60 x level^1.5)`. Creatures
 have a level and a family; neither changes the experience they give
 (rule 2.6). Bestiary: per creature, kill count, three ranks (5 / 20 / 60
 kills) paying gold x creature level, and three one-time feats (fast kill,
@@ -310,7 +345,11 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 3. **Helmets and armor do not show on the character**; only weapon and
    shield are layered, and shields only front and back.
 4. **Paladin balance** (see 5.10).
-5. **Balance is a first guess** outside the melee targets. Mid and late
+5. **The early game is now hard.** With every skill at 0, the robot's
+   Warrior falls to 8% health killing five wolves and dies three times on
+   the bandit quest (bandits are level 5). Next balance pass: early
+   creature damage, or the first quests' creatures and levels.
+   **Balance is otherwise a first guess** outside the melee targets. Mid and late
    creatures were tuned once by simulator; nothing was tuned after the
    bestiary's bonus experience.
    Fighting skills also rise slowly early on: a Warrior can kill five wolves
@@ -329,6 +368,13 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 
 Build in this order unless the owner says otherwise. Each item lists what to
 build, where, and how to prove it works.
+
+**Next: the world and its maps, `docs/WORLD.md`.** The owner asked for the
+foundations to be designed first: several towns each with their own region
+and creatures, themed dungeons with floors, and a minimap, world map and
+dungeon-floor map so the player always knows where they are and where to
+go. That document has the world layout, the data model, the screens and
+five build phases with their tests. Start with its Phase A.
 
 ### 7.1 Gladiator redesign: DONE (paralysis); combos open
 
@@ -360,7 +406,7 @@ Each is an NPC with `crafter` generalised to a `"trade"` id, its own recipe
 list, a gold fee per craft, and a skill. Cap trade skills by character level.
 Add a herb resource tile.
 
-### 7.4 Bigger dungeons
+### 7.4 Bigger dungeons (superseded by docs/WORLD.md)
 Several linked areas per dungeon, a locked door with a key or lever, a
 mid-boss, the boss at the end, a chest. Needs door and chest tiles, keys as
 items, and `map.exits` already supports linking. Minimap and map screen
@@ -456,12 +502,11 @@ resistance), Fishing, Mining, Woodcutting, Smithing.
 
 **Resistance, as it stands** (the owner asked for this; it exists): spells
 cast at the character (creatures with `"casts"` in `Data.NPCS`, today the
-Hedge Mage's Hex and the Wraith's Chill) lose `Resistance / 2` percent
-(half at 100), then warded gear removes its `magic_resist` percent (cap
-75%). Armor does nothing against magic; physical shots (the Bandit
+Hedge Mage's Hex and the Wraith's Chill) lose `Resistance x 0.5% + (level
+- 1) x 0.2%` (cap 60%), then warded gear removes its `magic_resist` percent
+(cap 75%). Armor does nothing against magic; physical shots (the Bandit
 Archer's) ignore Resistance and are stopped by armor. Every spell that hits
-trains it. Open choice for the owner (section 8): give it the house level
-term like block and paralysis.
+trains it. The level term was the owner's answer; to be balanced later.
 
 **To add, in order of value for a single-player game:**
 
@@ -486,11 +531,11 @@ term like block and paralysis.
 (parties of players) and Stealing (other players; against townsfolk it
 would need a crime system).
 
-**Decisions this needs (section 8):** whether skills are capped by
-character level, so a level 5 character cannot have 100 in anything;
-how creation points are spread once there are 25+ skills (the creation
-screen shows six today); and whether gathering skills should share the same
-cap.
+**Decided by the owner:** skills are capped by level (5.4), every class
+starts every skill at 0, and there are no creation points, so new skills
+need no creation-screen work: add the key to `Data.SKILL_LABELS` and train
+it with `Combat.try_raise(rng, e, key, success)`. All skills, gathering
+included, share the same cap.
 
 ## 8. Questions only the owner can answer
 
@@ -505,10 +550,12 @@ cap.
    up to eight potions and sometimes dying once. Harder, easier, or right?
 6. Should hunger and thirst exist? The interface left room; the rules have
    none.
-7. Resistance: should it also grow slightly with level, like block and
-   paralysis do now?
-8. Skills (7.9): cap each skill by character level? Which of the new skills
-   first? Keep Leadership and Stealing out?
+7. Skills (7.9): which of the new skills first? Keep Leadership and
+   Stealing out?
+8. Should each skill point also give character experience (the genre's
+   open-source server gives 50 per point)? Today it gives none.
+9. Skill caps reach 100 at level 50 (your formula). The genre's server
+   reaches 100 at level 40 with levels going to 50. Keep 50?
 
 ## 9. How to add things (recipes for common changes)
 

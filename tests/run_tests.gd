@@ -26,7 +26,8 @@ func _init() -> void:
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
-		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_save_round_trip", "test_map_generation",
+		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
+		"test_regions", "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
 		var before := _failures
@@ -398,9 +399,48 @@ func test_map_generation() -> void:
 	check(hostile >= 20, "the wilderness is populated (%d)" % hostile)
 
 
-func new_char(class_id: String, race_id: String = "human", points: Dictionary = {}):
+func test_regions() -> void:
+	var over = MapLoader.load_file("res://maps/overworld.json")
+	check(over != null and over.regions.size() == 4, "the overworld has four regions")
+	if over == null:
+		return
+	check(over.region_at(over.spawn)["name"] == "Valemoor", "the town is the centre region")
+	# Every creature lives in the region its level belongs to, and the land
+	# gets harder going out: the strongest of each ring is weaker than the
+	# weakest of the next.
+	var levels := {}
+	for s in over.spawns:
+		var n: Dictionary = Data.NPCS[s["template"]]
+		if not n["hostile"]:
+			continue
+		var r: String = over.region_at(s["pos"])["name"]
+		check(r != "Valemoor", "no hostile creature lives in town (%s)" % s["template"])
+		if not levels.has(r):
+			levels[r] = []
+		levels[r].append(int(n["level"]))
+	var order := ["The Meadows", "Greywood", "The Barrowlands"]
+	for name in order:
+		check(levels.has(name) and levels[name].size() >= 10, "%s is populated (%d)" % [name, levels.get(name, []).size()])
+	check(levels["The Meadows"].max() <= 2 and levels["The Meadows"].has(1), "the Meadows hold only levels 1-2, including level 1 (%s)" % str(levels["The Meadows"].max()))
+	check(levels["Greywood"].min() >= 3 and levels["Greywood"].max() <= 6, "Greywood holds levels 3-6")
+	check(levels["The Barrowlands"].min() >= 9, "the Barrowlands hold level 9 and up")
+	for i in range(order.size() - 1):
+		check(levels[order[i]].max() < levels[order[i + 1]].min(), "%s is easier than %s" % [order[i], order[i + 1]])
+	# The crypt lies in the hardest ring.
+	for at in over.exits:
+		check(over.region_at(at)["name"] == "The Barrowlands", "the crypt entrance is in the Barrowlands (%s)" % over.region_at(at)["name"])
+	# Regions survive a round trip through a map file.
+	var copy = MapLoader.from_dict(JSON.parse_string(JSON.stringify(MapLoader.to_dict(over))))
+	check(copy.regions == over.regions, "regions are saved with the map")
+	check(GameMap.new(5, 5).region_at(Vector2i(1, 1)).is_empty(), "a map without regions has none")
+	# The new level-1 creatures are easy for a new character.
+	for id in ["rat", "beetle"]:
+		check(int(Data.NPCS[id]["level"]) == 1 and int(Data.NPCS[id]["hp"]) < int(Data.NPCS["wolf"]["hp"]), "%s is a level 1 creature weaker than a wolf" % id)
+
+
+func new_char(class_id: String, race_id: String = "human"):
 	var w = World.new(11, GameMap.new(14, 14))
-	w.spawn_player(Vector2i(5, 5), class_id, race_id, "", points)
+	w.spawn_player(Vector2i(5, 5), class_id, race_id, "")
 	return w
 
 
@@ -416,7 +456,9 @@ func test_races_and_attributes() -> void:
 	check(dwarf.hp_gain > human.hp_gain, "and health gained per level")
 	check(dwarf.max_sta > human.max_sta, "and stamina")
 	check(Combat.attack_max(orc) > Combat.attack_max(human), "strength adds melee damage")
-	check(Combat.evasion_power(elf) > Combat.evasion_power(human), "agility adds evasion")
+	human.skills["evasion"] = 40
+	elf.skills["evasion"] = 40
+	check(Combat.evasion_power(elf) > Combat.evasion_power(human), "agility adds evasion, once there is Tactics to multiply")
 	human.skills["melee"] = 40
 	elf.skills["melee"] = 40
 	check(Combat.attack_power(elf) > Combat.attack_power(human), "agility adds attack power once skilled")
@@ -451,7 +493,7 @@ func test_combat_rules() -> void:
 	var low: float = Combat.attack_power(p)
 	p.skills["melee"] = 31
 	check(Combat.attack_power(p) >= low + 18.0, "passing skill 30 brings agility into attack power")
-	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - 15.0) * 0.004 - 0.01, 0.1, 0.9)),
+	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - float(wolf.skills["evasion"])) * 0.004 - 0.01, 0.1, 0.9)),
 		"hit chance is 50% moved by the power difference and by the level gap (a level 1 character against a level 2 wolf: -1%)")
 	p.skills["melee"] = 100
 	wolf.skills["evasion"] = 0
@@ -623,14 +665,15 @@ func test_stamina() -> void:
 
 
 func test_creation() -> void:
-	var plain = new_char("paladin").player
-	var w = new_char("paladin", "dwarf", {"melee": 6, "defense": 4})
-	var p = w.player
-	check(p.skills["melee"] == plain.skills["melee"] + 6 and p.skills["defense"] == plain.skills["defense"] + 4, "creation points are added to skills")
-	var greedy = new_char("paladin", "human", {"melee": 50, "magic": 50}).player
-	check(greedy.skills["melee"] == plain.skills["melee"] + Data.CREATION_POINTS and greedy.skills["magic"] == plain.skills["magic"], "no more than the allowance can be spent")
-	var cheat = new_char("paladin", "human", {"smithing": 10, "melee": -5}).player
-	check(cheat.skills["smithing"] == 0 and cheat.skills["melee"] == plain.skills["melee"], "only fighting skills, and never negative")
+	# Every class, every race: every skill starts at 0.
+	for class_id in Data.CLASSES:
+		for race_id in Data.RACES:
+			var fresh = new_char(class_id, race_id).player
+			var all_zero := true
+			for key in Data.SKILL_LABELS:
+				if int(fresh.skills.get(key, -1)) != 0:
+					all_zero = false
+			check(all_zero and fresh.skills.size() == Data.SKILL_LABELS.size(), "a new %s %s has every skill at 0" % [race_id, class_id])
 	var named = World.new(1, GameMap.new(10, 10))
 	check(named.spawn_player(Vector2i(2, 2), "cleric", "elf", "  Maren  ").display_name == "Maren", "the chosen name is used")
 	check(World.new(1, GameMap.new(10, 10)).spawn_player(Vector2i(2, 2), "cleric").display_name == "Cleric", "with no name the class is the name")
@@ -729,7 +772,7 @@ func test_creature_casters() -> void:
 	run(w, 100)
 	check(p.alive and p.hp < p.max_hp, "a casting creature hurts the player from a distance")
 	check(mage.pos == Vector2i(10, 5), "without having to walk up")
-	check(p.skills["resistance"] > 0, "being hit by magic trains resistance")
+	check(p.skills["resistance"] > 0 or int(p.practice.get("resistance", 0)) > 0, "being hit by magic trains resistance")
 	# Resistance and warded gear cut magic; armor does not.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
@@ -977,9 +1020,12 @@ func test_gladiator() -> void:
 	check(g.attack_delay < k.attack_delay, "a gladiator swings faster than a warrior")
 	check(g.max_mana == 0 and Data.CLASSES["gladiator"]["spells"].is_empty(), "and has no magic")
 	check(g.equipment.get("weapon", "") == "leather_wraps" and Combat.is_unarmed(g), "it starts fighting unarmed, in leather wraps")
-	check(int(g.skills["brawling"]) == 40 and int(k.skills["brawling"]) == 5, "it starts trained in Brawling; others barely")
+	check(int(g.skills["brawling"]) == 0 and int(k.skills["brawling"]) == 0, "like every class it starts with Brawling at 0")
 	# The warrior is the sturdier of the two (targets in docs/PLAN.md and tools/compare_classes.gd).
-	check(k.max_hp >= g.max_hp * 1.2 and Combat.evasion_power(k) > Combat.evasion_power(g), "the warrior has more health and dodges better")
+	check(k.max_hp >= g.max_hp * 1.2, "the warrior has more health")
+	k.skills["evasion"] = 40
+	g.skills["evasion"] = 40
+	check(Combat.evasion_power(k) > Combat.evasion_power(g), "and, trained the same, dodges better")
 	check(Combat.body_defense(k).y > Combat.body_defense(g).y, "and starts better armored, with a shield")
 	w.add_item(g, "plate_armor")
 	w.add_item(g, "tower_shield")
@@ -1081,7 +1127,7 @@ func test_brawling() -> void:
 		tg.sta = tg.max_sta
 		tg.attack_cd = 0
 		tw.try_attack(tg)
-	check(int(tg.skills["brawling"]) > 40 and int(tg.skills["melee"]) == 15, "unarmed swings train Brawling, not Weapons (%d, %d)" % [int(tg.skills["brawling"]), int(tg.skills["melee"])])
+	check(int(tg.skills["brawling"]) > 0 and int(tg.skills["melee"]) == 0, "unarmed swings train Brawling, not Weapons (%d, %d)" % [int(tg.skills["brawling"]), int(tg.skills["melee"])])
 	tg.level = 20
 	tw.add_item(tg, "dagger")
 	tw.equip(tg, "dagger")
@@ -1090,7 +1136,7 @@ func test_brawling() -> void:
 		tg.sta = tg.max_sta
 		tg.attack_cd = 0
 		tw.try_attack(tg)
-	check(int(tg.skills["melee"]) > 15 and int(tg.skills["brawling"]) == brawl, "a dagger trains Weapons instead")
+	check(int(tg.skills["melee"]) > 0 and int(tg.skills["brawling"]) == brawl, "a dagger trains Weapons instead")
 	# The chance to paralyse, by the formula and by measurement.
 	var c = new_char("gladiator").player
 	for pair in [[0, 0.05], [50, 0.15], [100, 0.25], [150, 0.25]]:
@@ -1191,6 +1237,113 @@ func test_effects() -> void:
 		"alive %s, effects %s, at %s, tile holds %s" % [wolf.alive, wolf.effects, wolf.pos, w.entity_at(wolf.pos)])
 	run(w, World.NPC_RESPAWN_TICKS + 5)
 	check(wolf.alive and wolf.effects.is_empty(), "and comes back without them")
+
+
+func test_skill_caps() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	check(p.skill_base["melee"] == 0 and p.skill_base["mining"] == 0, "every skill starts, and is recorded, at 0")
+	# Every skill's cap rises 100 / MAX_LEVEL = 2 a level, to 100 at the top.
+	check(Data.MAX_LEVEL == 50, "the highest level is 50")
+	for pair in [[1, 2], [10, 20], [25, 50], [49, 98], [50, 100], [70, 100]]:
+		p.level = pair[0]
+		check(Combat.skill_cap(p, "mining") == pair[1] and Combat.skill_cap(p, "melee") == pair[1],
+			"every skill's cap at level %d is %d (%d)" % [pair[0], pair[1], Combat.skill_cap(p, "mining")])
+	check(Combat.skill_cap(w.spawn_npc("wolf", Vector2i(10, 10)), "melee") == Combat.SKILL_CAP, "creatures have no cap")
+	# Practice: the cap stops it, a higher level lets it go on.
+	var rng := RandomNumberGenerator.new()
+	p.level = 1
+	p.skills["mining"] = 0
+	for i in range(2000):
+		Combat.try_raise(rng, p, "mining")
+	check(p.skills["mining"] == 2, "at level 1 Mining stops at 2 however much it is used (%d)" % p.skills["mining"])
+	p.level = 5
+	for i in range(2000):
+		Combat.try_raise(rng, p, "mining")
+	check(p.skills["mining"] == 10, "at level 5 it can go on to 10 (%d)" % p.skills["mining"])
+	p.skills["melee"] = 90
+	p.level = 1
+	check(not Combat.try_raise(rng, p, "melee") and p.skills["melee"] == 90, "a skill already above its cap is kept but does not rise")
+	# Levels stop at the maximum.
+	var top = new_char("gladiator").player
+	for i in range(80):
+		Combat.grant_xp(top, Combat.xp_for_level(top.level))
+	check(top.level == Data.MAX_LEVEL and top.xp == 0, "no level beyond %d (reached %d)" % [Data.MAX_LEVEL, top.level])
+	var hp_at_top: int = top.max_hp
+	Combat.grant_xp(top, 1000000)
+	check(top.level == Data.MAX_LEVEL and top.max_hp == hp_at_top, "and more experience changes nothing there")
+	# Resistance grows mainly with the skill, slightly with level.
+	var r = new_char("mage").player
+	check(Combat.resist_share(r) == 0.0, "no Resistance at level 1 resists nothing")
+	r.level = 21
+	check(is_equal_approx(Combat.resist_share(r), 0.04), "twenty levels resist 4%% on their own (%.3f)" % Combat.resist_share(r))
+	r.skills["resistance"] = 100
+	check(is_equal_approx(Combat.resist_share(r), 0.54), "Resistance 100 at level 21 resists 54%% (%.3f)" % Combat.resist_share(r))
+	r.level = 200
+	check(is_equal_approx(Combat.resist_share(r), Data.RESIST_CAP), "never more than the cap")
+	# Saves keep starting values and practice; saves from before caps still load.
+	p.level = 10
+	p.practice["fishing"] = 123
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = new_char("cleric")
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.skill_base["melee"] == 0 and w2.player.practice.get("fishing", 0) == 123 and typeof(w2.player.practice["fishing"]) == TYPE_INT,
+		"starting values and practice are saved")
+	var old: Dictionary = JSON.parse_string(text)
+	old["player"].erase("skill_base")
+	var w3 = new_char("cleric")
+	w3.load_state(old)
+	check(w3.player.skill_base["mining"] == int(w3.player.skills["mining"]), "an older save takes its current skills as the start")
+
+
+func test_practice() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	p.level = 50
+	var rng := RandomNumberGenerator.new()
+	check(Combat.practice_needed(0) == 200 and Combat.practice_needed(1) == 210 and Combat.practice_needed(50) == 2293, "a point costs 200, then 5%% more each (50 costs %d)" % Combat.practice_needed(50))
+	# Four successes buy the first point; ten failures do too.
+	for i in range(3):
+		check(not Combat.try_raise(rng, p, "melee", true), "success %d of 4 earns practice but no point yet" % (i + 1))
+	check(Combat.try_raise(rng, p, "melee", true) and p.skills["melee"] == 1, "the fourth success buys the first point")
+	check(int(p.practice["melee"]) == 0, "and the practice spent is gone")
+	var fails := 0
+	while not Combat.try_raise(rng, p, "evasion", false):
+		fails += 1
+	check(fails == 9 and p.skills["evasion"] == 1, "ten failures buy the first point too (%d before it)" % fails)
+	check(int(p.practice["evasion"]) == 0, "with nothing left over")
+	# Practice carries over: a point bought with more than needed keeps the rest.
+	p.practice["magic"] = 190
+	check(Combat.try_raise(rng, p, "magic", true) and int(p.practice["magic"]) == 40, "practice left over carries to the next point")
+	# Creatures never train.
+	var wolf = w.spawn_npc("wolf", Vector2i(10, 10))
+	check(not Combat.try_raise(rng, wolf, "melee") and wolf.practice.is_empty(), "creatures do not practise")
+	# In the world: swinging trains the weapon skill, being swung at trains Tactics.
+	var fw = new_char("warrior")
+	var fighter = fw.player
+	fighter.level = 50
+	var foe = fw.spawn_npc("bandit", Vector2i(6, 5))
+	foe.hp = 1000000
+	foe.max_hp = 1000000
+	fighter.heading = Vector2i(1, 0)
+	for i in range(800):
+		fighter.attack_cd = 0
+		fighter.sta = fighter.max_sta
+		fighter.hp = fighter.max_hp
+		fw.try_attack(fighter)
+		fw.step()
+	check(fighter.skills["melee"] > 0 and fighter.skills["evasion"] > 0, "fighting trains Weapons and being attacked trains Tactics (%d, %d)" % [fighter.skills["melee"], fighter.skills["evasion"]])
+	# Shields train on blows that land on the shield, so use an even fight.
+	var sw = new_char("warrior")
+	var holder = sw.player
+	holder.level = 5
+	var biter = sw.spawn_npc("bandit", Vector2i(6, 5))
+	for i in range(800):
+		holder.hp = holder.max_hp
+		holder.skills["evasion"] = 0
+		sw.step()
+	check(holder.skills["defense"] > 0, "holding a shield while hit trains Shields (%d, practice %d)" % [holder.skills["defense"], int(holder.practice.get("defense", 0))])
+	check(fighter.skills["archery"] == 0 and fighter.skills["magic"] == 0, "and nothing that was not used")
 
 
 func test_exploration() -> void:
@@ -1377,7 +1530,7 @@ func test_crafting() -> void:
 	p.heading = Vector2i(1, 0)
 	check(w.craft(p, "wooden_shield"), "a shield is forged")
 	check(p.inventory["wood"] == 6 and p.inventory["wooden_shield"] == 1, "materials are consumed")
-	check(p.skills["smithing"] == 1, "smithing rises with each piece")
+	check(int(p.practice.get("smithing", 0)) == Data.PRACTICE_SUCCESS and p.skills["smithing"] == 0, "each piece forged is practice toward Smithing")
 	check(not w.craft(p, "steel_sword") and not p.inventory.has("steel_sword"), "advanced pieces need skill")
 	check(p.inventory["iron_ore"] == 30, "a refused craft costs nothing")
 	p.skills["smithing"] = 10

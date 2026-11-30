@@ -6,6 +6,15 @@ const Tiles = preload("res://sim/tiles.gd")
 
 const TOWN_W := 22
 const TOWN_H := 14
+## Rings of land around the town, easiest nearest. Creatures are placed
+## only inside their ring, so a new character can stay near town and walk
+## out to harder land as it levels.
+const REGIONS := [
+	{"name": "Valemoor", "until": 11, "levels": "safe"},
+	{"name": "The Meadows", "until": 20, "levels": "1-2"},
+	{"name": "Greywood", "until": 32, "levels": "3-6"},
+	{"name": "The Barrowlands", "until": 999, "levels": "9+"},
+]
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 
 
@@ -54,13 +63,19 @@ static func generate(seed_value: int, w: int = 96, h: int = 96):
 	m.spawns.append({"template": "warden", "pos": m.spawn + Vector2i(0, -4)})
 	m.spawns.append({"template": "smith", "pos": m.spawn + Vector2i(6, 3)})
 	var taken := {}
-	_scatter(m, rng, open, taken, "wolf", 14, 10, 30)
-	_scatter(m, rng, open, taken, "bandit", 9, 20, 40)
-	_scatter(m, rng, open, taken, "skeleton", 6, 30, 200)
-	_scatter(m, rng, open, taken, "boar", 9, 9, 28)
-	_scatter(m, rng, open, taken, "spider", 7, 24, 44)
-	_scatter(m, rng, open, taken, "bandit_archer", 5, 22, 42)
-	_scatter(m, rng, open, taken, "hedge_mage", 4, 32, 200)
+	m.regions = REGIONS.duplicate(true)
+	# The Meadows (levels 1-2).
+	_scatter(m, rng, open, taken, "rat", 14, 12, 20)
+	_scatter(m, rng, open, taken, "beetle", 10, 12, 20)
+	_scatter(m, rng, open, taken, "wolf", 12, 14, 20)
+	# Greywood (levels 3-6).
+	_scatter(m, rng, open, taken, "boar", 9, 21, 32)
+	_scatter(m, rng, open, taken, "bandit", 10, 21, 32)
+	_scatter(m, rng, open, taken, "spider", 7, 25, 32)
+	_scatter(m, rng, open, taken, "bandit_archer", 5, 25, 32)
+	# The Barrowlands (level 9 and up).
+	_scatter(m, rng, open, taken, "skeleton", 9, 33, 200)
+	_scatter(m, rng, open, taken, "hedge_mage", 6, 33, 200)
 	return m
 
 

@@ -32,6 +32,8 @@ static func from_dict(d: Dictionary):
 	m.spawn = _vec(d.get("spawn", [0, 0]))
 	for entry in d.get("spawns", []):
 		m.spawns.append({"template": str(entry["template"]), "pos": _vec(entry["pos"])})
+	for entry in d.get("regions", []):
+		m.regions.append({"name": str(entry["name"]), "until": int(entry["until"]), "levels": str(entry.get("levels", ""))})
 	for entry in d.get("exits", []):
 		m.exits[_vec(entry["pos"])] = {"to": str(entry["to"]), "at": _vec(entry["at"])}
 	return m
@@ -58,7 +60,7 @@ static func to_dict(m) -> Dictionary:
 		"name": m.name, "title": m.title,
 		"safe": [m.safe_rect.position.x, m.safe_rect.position.y, m.safe_rect.size.x, m.safe_rect.size.y],
 		"spawn": [m.spawn.x, m.spawn.y],
-		"spawns": spawns, "exits": exits, "rows": rows,
+		"spawns": spawns, "exits": exits, "regions": m.regions.duplicate(true), "rows": rows,
 	}
 
 

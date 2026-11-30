@@ -3,6 +3,8 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tools/compare_classes.gd
 ##
+## Every skill starts at 0; a stage's "skill" is how much the class has
+## trained what it uses, held to the level's cap (100 means "to the cap").
 ## For each stage (level, skill bonus, gear of that tier) it prints each melee
 ## class's numbers, its damage per second dealt to and taken from each
 ## creature, and the Gladiator-to-Warrior ratios the targets are written in.
@@ -14,15 +16,15 @@ const Combat = preload("res://sim/combat.gd")
 
 const STAGES := [
 	{"level": 1, "skill": 0, "gear": {"warrior": {}, "gladiator": {}, "paladin": {}}},
-	{"level": 6, "skill": 22, "gear": {
+	{"level": 6, "skill": 100, "gear": {
 		"warrior": {"weapon": "iron_sword", "armor": "chain_mail", "helmet": "iron_helm", "shield": "wooden_shield"},
 		"paladin": {"weapon": "iron_sword", "armor": "chain_mail", "helmet": "iron_helm", "shield": "wooden_shield"},
 		"gladiator": {"weapon": "iron_knuckles", "armor": "leather_armor", "helmet": "iron_helm"}}},
-	{"level": 12, "skill": 50, "gear": {
+	{"level": 12, "skill": 100, "gear": {
 		"warrior": {"weapon": "steel_sword", "armor": "plate_armor", "helmet": "iron_helm", "shield": "tower_shield"},
 		"paladin": {"weapon": "steel_sword", "armor": "plate_armor", "helmet": "iron_helm", "shield": "tower_shield"},
 		"gladiator": {"weapon": "steel_cestus", "armor": "chain_mail", "helmet": "iron_helm", "shield": "wooden_shield"}}},
-	{"level": 20, "skill": 80, "gear": {
+	{"level": 20, "skill": 100, "gear": {
 		"warrior": {"weapon": "steel_sword", "armor": "plate_armor", "helmet": "iron_helm", "shield": "tower_shield"},
 		"paladin": {"weapon": "steel_sword", "armor": "plate_armor", "helmet": "iron_helm", "shield": "tower_shield"},
 		"gladiator": {"weapon": "steel_cestus", "armor": "chain_mail", "helmet": "iron_helm", "shield": "wooden_shield"}}},
@@ -33,11 +35,29 @@ func make(class_id: String, stage: Dictionary):
 	var p = w.spawn_player(Vector2i(4, 8), class_id)
 	while p.level < int(stage["level"]):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
-	for key in ["melee", "evasion", "defense", "brawling"]:
-		p.skills[key] = mini(100, int(p.skills[key]) + int(stage["skill"]))
 	for slot in stage["gear"][class_id]:
 		p.equipment[slot] = stage["gear"][class_id][slot]
+	train(p, int(stage["skill"]))
 	return [w, p]
+
+## Trains the skills this character would really use (its weapon skill,
+## Tactics, Shields if it carries one, Magic if it has spells, Resistance)
+## by `amount`, never past the level's cap. Everything starts at 0.
+func train(p, amount: int) -> void:
+	var used: Array[String] = ["evasion", "resistance"]
+	if Combat.is_ranged(p):
+		used.append("archery")
+	elif Combat.is_unarmed(p):
+		used.append("brawling")
+	else:
+		used.append("melee")
+	if p.equipment.has("shield"):
+		used.append("defense")
+	if not Data.CLASSES[p.class_id]["spells"].is_empty():
+		used.append("magic")
+	for key in used:
+		p.skills[key] = mini(Combat.skill_cap(p, key), int(p.skills[key]) + amount)
+
 
 ## Average damage per swing against a creature, over many rolls, and per second.
 func dps(w, p, foe_id: String) -> Vector2:

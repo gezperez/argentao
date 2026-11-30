@@ -6,19 +6,41 @@
 				17
 			],
 			"pos": [
-				53,
-				16
+				49,
+				4
 			],
 			"to": "crypt"
 		}
 	],
 	"name": "overworld",
+	"regions": [
+		{
+			"levels": "safe",
+			"name": "Valemoor",
+			"until": 11
+		},
+		{
+			"levels": "1-2",
+			"name": "The Meadows",
+			"until": 20
+		},
+		{
+			"levels": "3-6",
+			"name": "Greywood",
+			"until": 32
+		},
+		{
+			"levels": "9+",
+			"name": "The Barrowlands",
+			"until": 999
+		}
+	],
 	"rows": [
 		"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 		"T.................................T...............T..T............T............................T",
 		"T.....T..T.T......T......................TT....................................................T",
 		"T.TT....T.....T....................................T...........................................T",
-		"T.............T............T........................T..T..T..............,..T..................T",
+		"T.............T............T.....................>..T..T..T..............,..T..................T",
 		"T...............................T...T..........TT.....................,,,,,,.............T....TT",
 		"T........................TT.........................T.................,,,,,,,..........T.......T",
 		"T........T........................T...........................T......,,,,,,,,,......T..T.......T",
@@ -30,7 +52,7 @@
 		"T..~~~~~............................................,,,,,.....~~~~....T,,,,,..T..........T.....T",
 		"TT~~~~~~~......T.T..T....T.....................~~~~~,,,,,....T...............................T.T",
 		"T.~~~~~~~..........T.............TT...........~~~~~~~,,,,,..T...........T.........T............T",
-		"T.~~~~~~~.....................T...............~~~~~~~>,,,,....T.............TT...T............TT",
+		"T.~~~~~~~.....................T...............~~~~~~~,,,,,....T.............TT...T............TT",
 		"T.~~~~~~~............................T........~~~~~~~~,,,,...........T...........TT....T......TT",
 		"T.~~~~~~~......T..T...........................~~~~~~~,,,,,......TT.T...........................T",
 		"T..~~~~~...T.....T....................T.T.....~~~~~~~,,,................................T......T",
@@ -155,376 +177,572 @@
 				66,
 				34
 			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				75,
-				61
-			],
-			"template": "wolf"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				34,
 				54
 			],
-			"template": "wolf"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				57,
 				62
 			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				37,
-				18
-			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				43,
-				21
-			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				21,
-				27
-			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				29,
-				71
-			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				46,
-				26
-			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				59,
-				77
-			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				52,
-				37
-			],
-			"template": "wolf"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				39,
 				32
 			],
-			"template": "wolf"
+			"template": "rat"
 		},
 		{
 			"pos": [
-				23,
-				60
+				32,
+				33
 			],
-			"template": "wolf"
+			"template": "rat"
 		},
 		{
 			"pos": [
-				45,
-				70
+				38,
+				31
 			],
-			"template": "wolf"
-		},
-		{
-			"pos": [
-				35,
-				87
-			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				75,
-				22
-			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				27,
-				72
-			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				70,
-				79
-			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				8,
-				43
-			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				59,
-				8
-			],
-			"template": "bandit"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				28,
 				54
 			],
-			"template": "bandit"
+			"template": "rat"
 		},
 		{
 			"pos": [
-				58,
-				76
+				67,
+				32
 			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				28,
-				18
-			],
-			"template": "bandit"
-		},
-		{
-			"pos": [
-				90,
-				27
-			],
-			"template": "skeleton"
-		},
-		{
-			"pos": [
-				37,
-				16
-			],
-			"template": "skeleton"
-		},
-		{
-			"pos": [
-				58,
-				83
-			],
-			"template": "skeleton"
-		},
-		{
-			"pos": [
-				55,
-				2
-			],
-			"template": "skeleton"
-		},
-		{
-			"pos": [
-				16,
-				71
-			],
-			"template": "skeleton"
-		},
-		{
-			"pos": [
-				61,
-				12
-			],
-			"template": "skeleton"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				53,
 				34
 			],
-			"template": "boar"
-		},
-		{
-			"pos": [
-				30,
-				74
-			],
-			"template": "boar"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				54,
 				63
 			],
-			"template": "boar"
-		},
-		{
-			"pos": [
-				32,
-				24
-			],
-			"template": "boar"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				59,
 				33
 			],
-			"template": "boar"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				68,
 				42
 			],
-			"template": "boar"
-		},
-		{
-			"pos": [
-				24,
-				28
-			],
-			"template": "boar"
+			"template": "rat"
 		},
 		{
 			"pos": [
 				60,
 				28
 			],
-			"template": "boar"
+			"template": "rat"
+		},
+		{
+			"pos": [
+				61,
+				61
+			],
+			"template": "rat"
+		},
+		{
+			"pos": [
+				37,
+				35
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				50,
+				32
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				39,
+				64
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				28,
+				42
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				33,
+				40
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				35,
+				35
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				46,
+				67
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				37,
+				68
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				64,
+				34
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				56,
+				64
+			],
+			"template": "beetle"
+		},
+		{
+			"pos": [
+				50,
+				30
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				67,
+				37
+			],
+			"template": "wolf"
 		},
 		{
 			"pos": [
 				34,
-				69
+				57
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				55,
+				66
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				41,
+				65
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				36,
+				65
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				62,
+				43
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				34,
+				40
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				56,
+				67
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				41,
+				32
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				34,
+				65
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				38,
+				29
+			],
+			"template": "wolf"
+		},
+		{
+			"pos": [
+				24,
+				26
 			],
 			"template": "boar"
 		},
 		{
 			"pos": [
-				81,
-				11
+				28,
+				16
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				28,
+				22
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				19,
+				32
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				65,
+				73
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				69,
+				40
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				69,
+				37
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				16,
+				40
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				43,
+				76
+			],
+			"template": "boar"
+		},
+		{
+			"pos": [
+				72,
+				68
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				20,
+				70
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				23,
+				51
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				70,
+				21
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				65,
+				25
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				25,
+				55
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				66,
+				18
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				38,
+				75
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				74,
+				64
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				40,
+				26
+			],
+			"template": "bandit"
+		},
+		{
+			"pos": [
+				19,
+				44
 			],
 			"template": "spider"
 		},
 		{
 			"pos": [
-				6,
+				77,
+				57
+			],
+			"template": "spider"
+		},
+		{
+			"pos": [
+				23,
 				34
 			],
 			"template": "spider"
 		},
 		{
 			"pos": [
-				83,
-				8
+				78,
+				75
 			],
 			"template": "spider"
 		},
 		{
 			"pos": [
-				6,
+				21,
+				76
+			],
+			"template": "spider"
+		},
+		{
+			"pos": [
+				21,
+				25
+			],
+			"template": "spider"
+		},
+		{
+			"pos": [
+				78,
+				69
+			],
+			"template": "spider"
+		},
+		{
+			"pos": [
+				31,
+				77
+			],
+			"template": "bandit_archer"
+		},
+		{
+			"pos": [
+				36,
 				21
 			],
-			"template": "spider"
+			"template": "bandit_archer"
 		},
 		{
 			"pos": [
-				8,
-				46
-			],
-			"template": "spider"
-		},
-		{
-			"pos": [
-				88,
-				20
-			],
-			"template": "spider"
-		},
-		{
-			"pos": [
-				13,
-				53
-			],
-			"template": "spider"
-		},
-		{
-			"pos": [
-				6,
-				28
+				22,
+				43
 			],
 			"template": "bandit_archer"
 		},
 		{
 			"pos": [
-				70,
-				58
-			],
-			"template": "bandit_archer"
-		},
-		{
-			"pos": [
-				58,
-				72
+				27,
+				74
 			],
 			"template": "bandit_archer"
 		},
 		{
 			"pos": [
 				64,
-				20
+				17
 			],
 			"template": "bandit_archer"
+		},
+		{
+			"pos": [
+				90,
+				30
+			],
+			"template": "skeleton"
 		},
 		{
 			"pos": [
 				45,
-				89
+				12
 			],
-			"template": "bandit_archer"
+			"template": "skeleton"
 		},
 		{
 			"pos": [
-				62,
+				9,
+				65
+			],
+			"template": "skeleton"
+		},
+		{
+			"pos": [
+				94,
+				53
+			],
+			"template": "skeleton"
+		},
+		{
+			"pos": [
+				84,
+				3
+			],
+			"template": "skeleton"
+		},
+		{
+			"pos": [
+				26,
+				88
+			],
+			"template": "skeleton"
+		},
+		{
+			"pos": [
+				11,
+				94
+			],
+			"template": "skeleton"
+		},
+		{
+			"pos": [
+				26,
 				5
 			],
-			"template": "hedge_mage"
+			"template": "skeleton"
 		},
 		{
 			"pos": [
-				22,
-				82
+				27,
+				12
+			],
+			"template": "skeleton"
+		},
+		{
+			"pos": [
+				1,
+				52
 			],
 			"template": "hedge_mage"
 		},
 		{
 			"pos": [
-				10,
-				17
+				30,
+				92
 			],
 			"template": "hedge_mage"
 		},
 		{
 			"pos": [
-				61,
-				90
+				91,
+				4
+			],
+			"template": "hedge_mage"
+		},
+		{
+			"pos": [
+				31,
+				81
+			],
+			"template": "hedge_mage"
+		},
+		{
+			"pos": [
+				58,
+				13
+			],
+			"template": "hedge_mage"
+		},
+		{
+			"pos": [
+				70,
+				2
 			],
 			"template": "hedge_mage"
 		}

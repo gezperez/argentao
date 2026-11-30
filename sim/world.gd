@@ -104,12 +104,8 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 
 # --- setup -----------------------------------------------------------------
 
-## Creates the player. `points` spreads Data.CREATION_POINTS over the fighting
-## skills, e.g. {"melee": 6, "evasion": 4}; anything over the allowance is ignored.
-func spawn_player(
-	at: Vector2i, class_id: String = "wanderer", race_id: String = "human",
-	char_name: String = "", points: Dictionary = {}
-):
+## Creates the player. Every skill starts at 0 and is earned by use.
+func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = ""):
 	var c: Dictionary = Data.CLASSES[class_id]
 	var e = Entity.new()
 	e.kind = "player"
@@ -137,16 +133,10 @@ func spawn_player(
 	e.min_hit = c["min_hit"]
 	e.max_hit = c["max_hit"]
 	e.armor = 0
-	e.skills = {
-		"melee": c["melee"], "evasion": c["evasion"], "magic": c["magic"], "defense": c["defense"],
-		"archery": c.get("archery", 0), "resistance": 0, "brawling": c.get("brawling", 5),
-		"woodcutting": 0, "mining": 0, "fishing": 0, "smithing": 0,
-	}
-	var left: int = Data.CREATION_POINTS
-	for key in Data.CREATION_SKILLS:
-		var spend: int = clampi(int(points.get(key, 0)), 0, left)
-		e.skills[key] = int(e.skills[key]) + spend
-		left -= spend
+	e.skills = {}
+	for key in Data.SKILL_LABELS:
+		e.skills[key] = 0
+	e.skill_base = e.skills.duplicate()
 	e.inventory = c["inventory"].duplicate()
 	e.equipment = c["equipment"].duplicate()
 	e.gold = 30
@@ -406,18 +396,20 @@ func try_attack(e) -> bool:
 		return true
 	var dmg: int = Combat.roll_melee(rng, e, target)
 	if e.kind == "player":
-		Combat.try_raise(rng, e, "brawling" if Combat.is_unarmed(e) else "melee")
+		Combat.try_raise(rng, e, "brawling" if Combat.is_unarmed(e) else "melee", dmg >= 0)
+	# Every blow aimed at a character trains its Tactics; a dodge teaches most.
+	if target.kind == "player":
+		Combat.try_raise(rng, target, "evasion", dmg < 0)
 	if dmg < 0:
-		if target.kind == "player":
-			Combat.try_raise(rng, target, "evasion")
 		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
 	# A blow that would land can still be stopped on a shield. Every blow
 	# taken with a shield up trains the Shields skill.
 	var guard: float = Combat.block_chance(target)
 	if guard > 0.0:
-		Combat.try_raise(rng, target, "defense")
-		if rng.randf() < guard:
+		var stopped: bool = rng.randf() < guard
+		Combat.try_raise(rng, target, "defense", stopped)
+		if stopped:
 			_emit("block", {"pos": target.pos})
 			return true
 	var deep: float = Combat.stab_chance(e)
@@ -474,8 +466,8 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	var d: Vector2i = target.pos - e.pos
 	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 	_emit("shot", {"from": e.pos, "pos": target.pos})
-	Combat.try_raise(rng, e, "archery")
 	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id)
+	Combat.try_raise(rng, e, "archery", dmg >= 0)
 	if dmg < 0:
 		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
@@ -635,8 +627,9 @@ func try_gather(e) -> bool:
 	e.sta -= GATHER_STAMINA
 	var skill: int = int(e.skills.get(g["skill"], 0))
 	e.skills[g["skill"]] = skill
-	Combat.try_raise(rng, e, g["skill"])
-	if rng.randf() >= clampf(0.35 + skill * 0.006, 0.0, 0.95):
+	var found: bool = rng.randf() < clampf(0.35 + skill * 0.006, 0.0, 0.95)
+	Combat.try_raise(rng, e, g["skill"], found)
+	if not found:
 		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
 		return true
 	if not add_item(e, g["item"]):
@@ -670,7 +663,7 @@ func craft(e, item_id: String) -> bool:
 	var made: int = int(recipe.get("makes", 1))
 	if not add_item(e, item_id, made):
 		drop_on_ground(e.pos, item_id, made, 0)
-	e.skills["smithing"] = mini(Combat.SKILL_CAP, int(e.skills.get("smithing", 0)) + 1)
+	Combat.try_raise(rng, e, "smithing", true)
 	if made > 1:
 		_emit("info", {"text": "You forge %d %ss." % [made, label.to_lower()]})
 	else:

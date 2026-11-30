@@ -595,7 +595,11 @@ WOLVES = {
     "wolf": {"fur": (132, 136, 148), "eye": (240, 214, 80)},
     "boar": {"fur": (124, 88, 60), "eye": (30, 22, 22), "tusk": True},
 }
-SPIDERS = {"spider": {"body": (62, 54, 70), "mark": (200, 60, 60), "eye": (240, 60, 60)}}
+SPIDERS = {
+    "spider": {"body": (62, 54, 70), "mark": (200, 60, 60), "eye": (240, 60, 60)},
+    "beetle": {"body": (60, 74, 42), "mark": (120, 150, 70), "eye": (230, 220, 120), "leg": 0.55, "size": 0.8},
+}
+SMALL_BEASTS = {"rat": {"fur": (122, 106, 92), "eye": (210, 60, 60), "size": 0.55}}
 
 
 def spider(P, d, f):
@@ -608,15 +612,16 @@ def spider(P, d, f):
     hx, hy = {"d": (0, 13), "u": (0, -13), "r": (14, 0)}[d]
     cx, cy = 32 - hx // 3, 68 - hy // 3
     wig = (2 if f == 1 else -2 if f == 2 else 0)
+    leg = P.get("leg", 1.0)
     for i, ang in enumerate((-0.9, -0.35, 0.35, 0.9)):
         for side in (-1, 1):
             a = ang + (wig * 0.06 * (1 if i % 2 else -1))
             if d == "r":
-                kx, ky = cx + math.sin(a) * 6, cy + side * 12
-                fx, fy = cx + math.sin(a) * 16, cy + side * 21
+                kx, ky = cx + math.sin(a) * 6 * leg, cy + side * 12 * leg
+                fx, fy = cx + math.sin(a) * 16 * leg, cy + side * 21 * leg
             else:
-                kx, ky = cx + side * 13, cy + math.sin(a) * 6 - 3
-                fx, fy = cx + side * 22, cy + math.sin(a) * 15 + 5
+                kx, ky = cx + side * 13 * leg, cy + (math.sin(a) * 6 - 3) * leg
+                fx, fy = cx + side * 22 * leg, cy + (math.sin(a) * 15 + 5) * leg
             c.line(cx, cy, kx, ky, tone(body, -0.1), 2)
             c.line(kx, ky, fx, fy, tone(body, -0.1), 2)
     c.ell(cx, cy, 12, 11, body, 0.6)
@@ -628,6 +633,18 @@ def spider(P, d, f):
         c.rect(ex + 1, ey - 1, 2, 2, P["eye"])
     return c.outline()
 
+
+
+def shrink(c, k):
+    """Shrinks a sprite toward the middle of its feet, for small creatures."""
+    out = Canvas(c.w, c.h)
+    for y in range(c.h):
+        for x in range(c.w):
+            sx = int(round(32 + (x - 32) / k))
+            sy = int(round(90 - (90 - y) / k))
+            if 0 <= sx < c.w and 0 <= sy < c.h:
+                out.px[y][x] = c.px[sy][sx]
+    return out
 
 
 def squash(c, k):
@@ -1104,7 +1121,12 @@ def build():
     for name, look in SPIDERS.items():
         for d in "durl":
             for f in range(3):
-                art["actor_%s_%s_%d" % (name, d, f)] = spider(look, d, f)
+                img = spider(look, d, f)
+                art["actor_%s_%s_%d" % (name, d, f)] = shrink(img, look["size"]) if "size" in look else img
+    for name, look in SMALL_BEASTS.items():
+        for d in "durl":
+            for f in range(3):
+                art["actor_%s_%s_%d" % (name, d, f)] = shrink(wolf(look, d, f), look["size"])
     for name, img in spell_icons().items():
         art["spell_" + name] = img
     for name, make in ITEMS.items():

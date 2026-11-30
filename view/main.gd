@@ -88,6 +88,7 @@ var _filter_buttons := {}
 var _filters := {"combat": true, "talk": true, "system": true}
 var _log_kinds: Array[String] = []
 var _map_open := false
+var _last_place := ""
 const HOT_KEYS: Array[int] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 ## Which side-panel tab is showing: "inventory" or "spells".
 var _tab := "inventory"
@@ -111,10 +112,8 @@ var _portrait: TextureRect
 var _next_player := 0
 var _creation: PanelContainer
 ## The character being built on the creation screen.
-var _draft := {"name": "", "race": "human", "class": "warrior", "points": {}}
+var _draft := {"name": "", "race": "human", "class": "warrior"}
 var _draft_summary: Label
-var _draft_points: Dictionary = {}
-var _draft_left: Label
 ## The second column: what the merchant, vault or forge offers.
 var _offer_box: VBoxContainer
 var _offer_scroll: ScrollContainer
@@ -191,14 +190,14 @@ func _ready() -> void:
 
 
 ## Loads every map from disk and starts a fresh world for the given character.
-func _start_world(class_id: String, race_id: String = "human", char_name: String = "", points: Dictionary = {}) -> void:
+func _start_world(class_id: String, race_id: String = "human", char_name: String = "") -> void:
 	if not Data.CLASSES.has(class_id):
 		class_id = "wanderer"
 	if not Data.RACES.has(race_id):
 		race_id = "human"
 	var first = MapLoader.load_file(MAP_DIR + MAPS[0] + ".json")
 	world = World.new(WORLD_SEED, first)
-	world.spawn_player(first.spawn, class_id, race_id, char_name, points)
+	world.spawn_player(first.spawn, class_id, race_id, char_name)
 	world.populate()
 	for i in range(1, MAPS.size()):
 		world.add_zone(MapLoader.load_file(MAP_DIR + MAPS[i] + ".json"))
@@ -223,7 +222,7 @@ func _show_creation() -> void:
 	world = null
 	_hud.text = ""
 	_set_interface_visible(false)
-	_draft = {"name": "", "race": "human", "class": "warrior", "points": {}}
+	_draft = {"name": "", "race": "human", "class": "warrior"}
 	_creation = PanelContainer.new()
 	_creation.theme = _theme
 	_creation.position = Vector2(170, 40)
@@ -247,21 +246,7 @@ func _show_creation() -> void:
 	box.add_child(_heading("Class", 16))
 	box.add_child(_choice_row(Data.CLASSES, "class"))
 
-	_draft_left = _heading("", 16)
-	box.add_child(_draft_left)
-	# Three skills to a row, so the creation screen stays inside the window.
-	var points_row := GridContainer.new()
-	points_row.columns = 9
-	_draft_points = {}
-	for skill in Data.CREATION_SKILLS:
-		var minus := _small_button("-", _spend.bind(skill, -1))
-		var value := Label.new()
-		value.custom_minimum_size = Vector2(150, 0)
-		_draft_points[skill] = value
-		points_row.add_child(minus)
-		points_row.add_child(value)
-		points_row.add_child(_small_button("+", _spend.bind(skill, 1)))
-	box.add_child(points_row)
+	box.add_child(_heading("Every skill starts at 0 and grows as you use it: fighting, being hit, casting, working.", 13))
 
 	var preview := HBoxContainer.new()
 	_portrait = TextureRect.new()
@@ -331,29 +316,11 @@ func _pick(field: String, id: String) -> void:
 	_update_draft()
 
 
-func _spend(skill: String, amount: int) -> void:
-	var points: Dictionary = _draft["points"]
-	var spent := 0
-	for key in points:
-		spent += int(points[key])
-	var now: int = int(points.get(skill, 0))
-	if amount > 0 and spent >= Data.CREATION_POINTS:
-		return
-	points[skill] = maxi(0, now + amount)
-	_update_draft()
-
-
 ## Builds the drafted character in a scratch world so the screen shows the
 ## real numbers the rules produce, not a copy of the formulas.
 func _update_draft() -> void:
 	var scratch = World.new(0, MapLoader.GameMap.new(3, 3))
-	var p = scratch.spawn_player(Vector2i(1, 1), _draft["class"], _draft["race"], "", _draft["points"])
-	var spent := 0
-	for key in _draft["points"]:
-		spent += int(_draft["points"][key])
-	_draft_left.text = "Skill points left: %d" % (Data.CREATION_POINTS - spent)
-	for skill in Data.CREATION_SKILLS:
-		_draft_points[skill].text = " %s %d " % [Data.SKILL_LABELS[skill], int(p.skills[skill])]
+	var p = scratch.spawn_player(Vector2i(1, 1), _draft["class"], _draft["race"], "")
 	_portrait.texture = _art.texture("actor_%s_%s_d_0" % [_draft["class"], _draft["race"]])
 	var race: Dictionary = Data.RACES[_draft["race"]]
 	var cls: Dictionary = Data.CLASSES[_draft["class"]]
@@ -383,7 +350,7 @@ func _update_draft() -> void:
 func _begin() -> void:
 	_creation.queue_free()
 	_creation = null
-	_start_world(_draft["class"], _draft["race"], _draft["name"], _draft["points"])
+	_start_world(_draft["class"], _draft["race"], _draft["name"])
 
 
 ## Which tile a click in the world means. A walking creature already stands
@@ -705,7 +672,12 @@ func row_label(control) -> String:
 func zone_title() -> String:
 	if world == null:
 		return ""
-	return "Town (safe)" if world.map.is_safe(world.player.pos) else str(world.map.title).capitalize()
+	if world.map.is_safe(world.player.pos):
+		return "Town (safe)"
+	var r: Dictionary = world.map.region_at(world.player.pos)
+	if r.is_empty():
+		return str(world.map.title).capitalize()
+	return "%s (levels %s)" % [r["name"], r["levels"]]
 
 
 func _make_column() -> ScrollContainer:
@@ -749,6 +721,11 @@ func _process(delta: float) -> void:
 		s["ttl"] -= delta
 	_shots = _shots.filter(func(s): return s["ttl"] > 0.0)
 	_camera.position = _visual_pos(world.player) + Vector2(TILE, TILE) * 0.5
+	var place: String = zone_title()
+	if place != _last_place:
+		if _last_place != "" and place != "Town (safe)":
+			_say("You enter %s." % place, Color("9be07a"), "system")
+		_last_place = place
 	_update_hud()
 	_refresh_panel()
 	_overlay.queue_redraw()
@@ -1104,7 +1081,7 @@ func _refresh_book() -> void:
 			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
 		sheet.append("")
 		for key in ["melee", "brawling", "evasion", "defense", "archery", "magic", "resistance", "woodcutting", "mining", "fishing", "smithing"]:
-			sheet.append("%s  %d" % [Data.SKILL_LABELS[key], int(p.skills.get(key, 0))])
+			sheet.append("%s  %d   (cap %d)" % [Data.SKILL_LABELS[key], int(p.skills.get(key, 0)), Combat.skill_cap(p, key)])
 		sheet.append("")
 		sheet.append("Damage per blow  %d to %d" % [Combat.attack_min(p), Combat.attack_max(p)])
 		sheet.append("Armor on the body  %d to %d" % [Combat.body_defense(p).x, Combat.body_defense(p).y])
@@ -1116,6 +1093,8 @@ func _refresh_book() -> void:
 			sheet.append("Chance to stab  %d%%" % int(round(Combat.stab_chance(p) * 100.0)))
 		if Combat.paralyse_chance(p) > 0.0:
 			sheet.append("Chance to paralyse  %d%%" % int(round(Combat.paralyse_chance(p) * 100.0)))
+		if Combat.resist_share(p) > 0.0:
+			sheet.append("Spell damage resisted by skill  %d%%" % int(round(Combat.resist_share(p) * 100.0)))
 		if Combat.bonus(p, "magic_resist") > 0:
 			sheet.append("Magic warded off by gear  %d%%" % Combat.bonus(p, "magic_resist"))
 		_book_label.text = "\n".join(sheet)

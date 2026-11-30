@@ -113,10 +113,17 @@ static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: S
 ## Magic that lands on a player: the Resistance skill removes up to half of
 ## it, then warded gear removes its percentage. Being hit trains the skill.
 static func resist(rng: RandomNumberGenerator, defender, raw: int) -> int:
-	var skill: int = mini(int(defender.skills.get("resistance", 0)), SKILL_CAP)
 	try_raise(rng, defender, "resistance")
-	var kept: float = (1.0 - skill / 200.0) * (1.0 - minf(bonus(defender, "magic_resist"), 75.0) / 100.0)
+	var kept: float = (1.0 - resist_share(defender)) * (1.0 - minf(bonus(defender, "magic_resist"), 75.0) / 100.0)
 	return maxi(1, int(raw * kept))
+
+
+## The share of spell damage the Resistance skill removes, before gear. It
+## grows mainly with the skill and slightly with level.
+static func resist_share(e) -> float:
+	var skill: int = mini(int(e.skills.get("resistance", 0)), SKILL_CAP)
+	var share: float = skill * Data.RESIST_PER_SKILL + maxi(0, int(e.level) - 1) * Data.RESIST_PER_LEVEL
+	return minf(share, Data.RESIST_CAP)
 
 
 ## How hard the entity is to hit. A shield adds half the wearer's shield skill.
@@ -284,16 +291,41 @@ static func can_use(e, item_id: String) -> bool:
 	return e.kind != "player" or not Data.ITEMS[item_id].get("forbidden", []).has(e.class_id)
 
 
-## Skills rise by use; the higher the skill, the rarer the gain.
-static func try_raise(rng: RandomNumberGenerator, e, skill: String) -> bool:
-	var v: int = int(e.skills.get(skill, 0))
-	if v >= SKILL_CAP:
+## The highest a character's skill can be trained at its level. It climbs
+## evenly from the skill's starting value to 100 at Data.MAX_LEVEL; for a
+## skill that starts at 0 that is 100 / MAX_LEVEL points a level. A skill
+## already above its cap is kept, it only stops rising.
+static func skill_cap(e, skill: String) -> int:
+	if e.kind != "player":
+		return SKILL_CAP
+	var base: int = clampi(int(e.skill_base.get(skill, 0)), 0, SKILL_CAP)
+	var reach: float = float(mini(int(e.level), Data.MAX_LEVEL)) / float(Data.MAX_LEVEL)
+	return base + int(floor((SKILL_CAP - base) * reach))
+
+
+## Practice points needed to raise a skill from `value` to the next point.
+static func practice_needed(value: int) -> int:
+	return int(round(Data.PRACTICE_FIRST_POINT * pow(Data.PRACTICE_GROWTH, value)))
+
+
+## Skills grow by practice. Each use earns practice points, more for a success
+## than a failure; enough of them buys the next point, and the price rises
+## with the skill. Nothing is earned while the skill is at its level's cap.
+## Returns whether the skill went up. (`rng` is unused: practice is certain.)
+static func try_raise(_rng: RandomNumberGenerator, e, skill: String, success: bool = true) -> bool:
+	if e.kind != "player":
 		return false
-	var chance: float = 0.25 / (1.0 + float(v) / 20.0)
-	if rng.randf() < chance:
-		e.skills[skill] = v + 1
-		return true
-	return false
+	var v: int = int(e.skills.get(skill, 0))
+	if v >= mini(SKILL_CAP, skill_cap(e, skill)):
+		return false
+	var earned: int = int(e.practice.get(skill, 0)) + (Data.PRACTICE_SUCCESS if success else Data.PRACTICE_FAILURE)
+	var cost: int = practice_needed(v)
+	if earned < cost:
+		e.practice[skill] = earned
+		return false
+	e.practice[skill] = earned - cost
+	e.skills[skill] = v + 1
+	return true
 
 
 static func xp_for_level(level: int) -> int:
@@ -304,7 +336,7 @@ static func xp_for_level(level: int) -> int:
 static func grant_xp(e, amount: int) -> int:
 	e.xp += amount
 	var gained := 0
-	while e.xp >= xp_for_level(e.level):
+	while e.level < Data.MAX_LEVEL and e.xp >= xp_for_level(e.level):
 		e.xp -= xp_for_level(e.level)
 		e.level += 1
 		e.max_hp += int(e.hp_gain)
@@ -316,4 +348,6 @@ static func grant_xp(e, amount: int) -> int:
 		e.mana = e.max_mana
 		e.sta = e.max_sta
 		gained += 1
+	if e.level >= Data.MAX_LEVEL:
+		e.xp = 0
 	return gained

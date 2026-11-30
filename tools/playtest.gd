@@ -88,18 +88,12 @@ func part_creation() -> void:
 	await shot("creation")
 	check("clicked race Dwarf", await click_button(main._creation, "Dwarf"))
 	check("clicked class Hunter", await click_button(main._creation, "Hunter"))
-	var plus: Array = find_buttons(main._creation, "+")
-	check("there is a + for each creation skill", plus.size() == Data.CREATION_SKILLS.size(), str(plus.size()))
-	var archery_at: int = Data.CREATION_SKILLS.find("archery")
-	for i in range(3):
-		await click_control(plus[archery_at])
-	check("skill points were spent", int(main._draft["points"].get("archery", 0)) == 3, str(main._draft["points"]))
-	for i in range(12):
-		await click_control(plus[0])
-	var spent := 0
-	for key in main._draft["points"]:
-		spent += int(main._draft["points"][key])
-	check("the screen refuses to overspend", spent == Data.CREATION_POINTS, str(spent))
+	check("there are no skill points to hand out", find_buttons(main._creation, "+").is_empty() and find_buttons(main._creation, "-").is_empty())
+	var says_zero := false
+	for label in find_nodes(main._creation, "Label"):
+		if label.text.begins_with("Every skill starts at 0"):
+			says_zero = true
+	check("the screen says every skill starts at 0", says_zero)
 	var edits: Array = find_nodes(main._creation, "LineEdit")
 	await click_control(edits[0])
 	await type_text("Tester")
@@ -116,8 +110,12 @@ func part_creation() -> void:
 	var p = main.world.player
 	check("the character is a dwarf hunter called Tester", p.race_id == "dwarf" and p.class_id == "hunter" and p.display_name == "Tester",
 		"%s %s %s" % [p.race_id, p.class_id, p.display_name])
-	check("creation points reached the character", int(p.skills["archery"]) == 43 and int(p.skills["melee"]) == 29,
-		"archery %d melee %d" % [int(p.skills["archery"]), int(p.skills["melee"])])
+	var all_zero := true
+	for key in p.skills:
+		if int(p.skills[key]) != 0:
+			all_zero = false
+	check("every skill starts at 0", all_zero, str(p.skills))
+	check("and each can rise 2 points at level 1", Combat.skill_cap(p, "archery") == 2 and Combat.skill_cap(p, "melee") == 2)
 	check("it stands in the safe town", main.world.map.is_safe(p.pos))
 	await shot("in_town")
 
@@ -554,7 +552,7 @@ func part_forge() -> void:
 	var wood: int = int(p.inventory.get("wood", 0))
 	check("clicked the arrow recipe", await click_button(main._layer, "Arrow"))
 	check("one wood became fifteen arrows", int(p.inventory.get("arrow", 0)) == 15 and int(p.inventory.get("wood", 0)) == wood - 1, str(p.inventory))
-	check("smithing went up", int(p.skills["smithing"]) == 1)
+	check("forging earned practice toward Smithing", int(p.practice.get("smithing", 0)) > 0 or int(p.skills["smithing"]) > 0, str(p.practice))
 	check("the log reports fifteen arrows, not one", str(main._log).contains("You forge 15 arrows."), str(main._log.slice(-2)))
 	check("clicked a recipe with no materials", await click_button(main._layer, "Plate armor"))
 	check("nothing is forged without them", not p.inventory.has("plate_armor"))
@@ -640,11 +638,6 @@ func part_keyboard_warrior() -> void:
 	check("Tab reached the Warrior button", await focus_on("Warrior"))
 	await tap(KEY_SPACE)
 	check("Space chose Warrior", main._draft["class"] == "warrior")
-	var plus: Array = find_buttons(main._creation, "+")
-	check("Tab reached the first + button", await focus_on_control(plus[0]))
-	for i in range(4):
-		await tap(KEY_ENTER)
-	check("Enter spent four points on Weapons", int(main._draft["points"].get("melee", 0)) == 4, str(main._draft["points"]))
 	check("Tab reached Begin", await focus_on("Begin"))
 	await tap(KEY_ENTER)
 	await wait_until(func(): return main.world != null, 120)
@@ -655,7 +648,7 @@ func part_keyboard_warrior() -> void:
 	var p = w.player
 	check("the character is an orc warrior called Brakka", p.race_id == "orc" and p.class_id == "warrior" and p.display_name == "Brakka",
 		"%s %s %s" % [p.race_id, p.class_id, p.display_name])
-	check("with the four points in Weapons", int(p.skills["melee"]) == 46, str(p.skills["melee"]))
+	check("starting with Weapons at 0, like every skill", int(p.skills["melee"]) == 0)
 	await shot("warrior")
 
 	var stood: Vector2i = p.pos
@@ -739,7 +732,7 @@ func part_warrior_campaign() -> void:
 	check("the fighting raised the character's level", p.level >= 2, "level %d" % p.level)
 	# Skills rise by chance per swing, so five wolves may train nothing; this
 	# is checked after the bandits, when there have been many more swings.
-	note("after five wolves: weapons %d (started 46), tactics %d (started 20)" % [int(p.skills["melee"]), int(p.skills["evasion"])])
+	note("after five wolves: weapons %d, tactics %d, shields %d (all started at 0)" % [int(p.skills["melee"]), int(p.skills["evasion"]), int(p.skills["defense"])])
 	check("loot was picked up with G", r["looted"] > 0 and (p.gold > 30 or int(p.inventory.get("hide", 0)) > 0), "gold %d bag %s" % [p.gold, p.inventory])
 	await shot("after_wolves")
 	check("walked back to the warden", await walk_next_to(npc("warden")))
@@ -771,7 +764,7 @@ func part_warrior_campaign() -> void:
 	check("four bandits fell", r["kills"] == 4, "%d killed, %d deaths" % [r["kills"], r["deaths"]])
 	check("it took real damage doing it", r["blows"] > 5 and r["lowest"] < 90, "%d blows, lowest %d%%" % [r["blows"], r["lowest"]])
 	check("the 1 key drank potions in the fight", r["potions"] > 0 or r["lowest"] >= 45, "%d potions, lowest %d%%" % [r["potions"], r["lowest"]])
-	check("two quests of fighting trained its skills", int(p.skills["melee"]) > 46 or int(p.skills["evasion"]) > 20,
+	check("two quests of fighting trained its skills", int(p.skills["melee"]) > 0 and int(p.skills["evasion"]) > 0,
 		"weapons %d tactics %d" % [int(p.skills["melee"]), int(p.skills["evasion"])])
 	check("the bandits were worth at least four bandits of experience", total_xp(p) >= xp_before + 4 * int(Data.NPCS["bandit"]["xp"]),
 		"%d -> %d" % [xp_before, total_xp(p)])

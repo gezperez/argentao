@@ -15,7 +15,8 @@ func _init() -> void:
 	var over = MapGen.generate(SEED)
 	var crypt = DungeonGen.generate(SEED + 1)
 
-	# Put the crypt entrance on a reachable tile well away from the town.
+	# Put the crypt entrance out in the Barrowlands, the hardest ring, where
+	# the land around it already matches what waits below.
 	var reach: Dictionary = MapGen.reachable(over, over.spawn)
 	var used := {}
 	for s in over.spawns:
@@ -25,7 +26,7 @@ func _init() -> void:
 		for x in range(over.width):
 			var p := Vector2i(x, y)
 			var d: int = maxi(absi(x - over.spawn.x), absi(y - over.spawn.y))
-			if entrance.x < 0 and reach.has(p) and not used.has(p) and d >= 26 and d <= 32 and x > over.spawn.x:
+			if entrance.x < 0 and reach.has(p) and not used.has(p) and d >= 38 and d <= 44 and x > over.spawn.x:
 				entrance = p
 	over.set_tile(entrance, Tiles.STAIRS)
 	over.exits[entrance] = {"to": crypt.name, "at": crypt.spawn}

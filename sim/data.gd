@@ -2,63 +2,75 @@ extends RefCounted
 ## Static game data: creature templates, items and spells.
 
 const NPCS := {
+	"rat": {
+		"level": 1, "family": "beast", "name": "Field Rat", "hp": 16, "min_hit": 1, "max_hit": 3, "armor": 0,
+		"melee": 3, "evasion": 3, "move_delay": 7, "aggro": 4,
+		"xp": 8, "gold": [0, 2], "hostile": true, "color": "7a6a5a",
+		"drops": [["red_potion", 0.08]],
+	},
+	"beetle": {
+		"level": 1, "family": "insect", "name": "Ground Beetle", "hp": 24, "min_hit": 2, "max_hit": 4, "armor": 1,
+		"melee": 4, "evasion": 2, "move_delay": 9, "aggro": 3,
+		"xp": 11, "gold": [0, 3], "hostile": true, "color": "3c4a2a",
+		"drops": [["red_potion", 0.06], ["hide", 0.1]],
+	},
 	"wolf": {
 		"level": 2, "family": "beast", "name": "Wolf", "hp": 40, "min_hit": 3, "max_hit": 7, "armor": 0,
-		"melee": 20, "evasion": 15, "move_delay": 7, "aggro": 6,
+		"melee": 9, "evasion": 8, "move_delay": 7, "aggro": 6,
 		"xp": 18, "gold": [0, 4], "hostile": true, "color": "8a8f98",
 		"drops": [["red_potion", 0.15], ["hide", 0.4], ["leather_cap", 0.06]],
 	},
 	"bandit": {
 		"level": 5, "family": "humanoid", "name": "Bandit", "hp": 70, "min_hit": 5, "max_hit": 11, "armor": 1,
-		"melee": 35, "evasion": 25, "move_delay": 8, "aggro": 7,
+		"melee": 16, "evasion": 14, "move_delay": 8, "aggro": 7,
 		"xp": 40, "gold": [5, 20], "hostile": true, "color": "a8543a",
 		"drops": [["red_potion", 0.2], ["rusty_sword", 0.12], ["leather_armor", 0.08]],
 	},
 	"skeleton": {
 		"level": 9, "family": "undead", "name": "Skeleton", "hp": 150, "min_hit": 10, "max_hit": 18, "armor": 3,
-		"melee": 60, "evasion": 35, "move_delay": 10, "aggro": 5,
+		"melee": 28, "evasion": 19, "move_delay": 10, "aggro": 5,
 		"xp": 110, "gold": [8, 30], "hostile": true, "color": "e4e0cf",
 		"drops": [["blue_potion", 0.2], ["wooden_shield", 0.1], ["iron_sword", 0.08]],
 	},
 	"boar": {
 		"level": 3, "family": "beast", "name": "Boar", "hp": 55, "min_hit": 4, "max_hit": 9, "armor": 1,
-		"melee": 28, "evasion": 12, "move_delay": 6, "aggro": 4,
+		"melee": 13, "evasion": 7, "move_delay": 6, "aggro": 4,
 		"xp": 26, "gold": [0, 0], "hostile": true, "color": "7a563a",
 		"drops": [["hide", 0.6]],
 	},
 	"spider": {
 		"level": 6, "family": "arachnid", "name": "Spider", "hp": 60, "min_hit": 6, "max_hit": 10, "armor": 0,
-		"melee": 38, "evasion": 32, "move_delay": 5, "aggro": 6,
+		"melee": 17, "evasion": 18, "move_delay": 5, "aggro": 6,
 		"xp": 48, "gold": [0, 0], "hostile": true, "color": "3a3340",
 		"drops": [["silk", 0.5]],
 	},
 	"bandit_archer": {
 		"level": 6, "family": "humanoid", "name": "Bandit Archer", "hp": 55, "min_hit": 3, "max_hit": 7, "armor": 0,
-		"melee": 25, "evasion": 28, "move_delay": 8, "aggro": 8,
+		"melee": 12, "evasion": 15, "move_delay": 8, "aggro": 8,
 		"xp": 55, "gold": [6, 24], "hostile": true, "color": "8a6a3a", "casts": "arrow_shot",
 		"drops": [["arrow", 0.6], ["short_bow", 0.1], ["red_potion", 0.15]],
 	},
 	"hedge_mage": {
 		"level": 9, "family": "humanoid", "name": "Hedge Mage", "hp": 90, "min_hit": 2, "max_hit": 5, "armor": 0,
-		"melee": 20, "evasion": 35, "move_delay": 9, "aggro": 7,
+		"melee": 9, "evasion": 19, "move_delay": 9, "aggro": 7,
 		"xp": 120, "gold": [15, 45], "hostile": true, "color": "6a3a8a", "casts": "hex",
 		"drops": [["blue_potion", 0.35], ["mage_robe", 0.06], ["warded_circlet", 0.05]],
 	},
 	"wraith": {
 		"level": 15, "family": "spirit", "name": "Wraith", "hp": 200, "min_hit": 12, "max_hit": 20, "armor": 4,
-		"melee": 75, "evasion": 65, "move_delay": 7, "aggro": 7,
+		"melee": 34, "evasion": 36, "move_delay": 7, "aggro": 7,
 		"xp": 260, "gold": [20, 50], "hostile": true, "color": "9ad0e0", "casts": "chill",
 		"drops": [["blue_potion", 0.3], ["warded_circlet", 0.1]],
 	},
 	"ghoul": {
 		"level": 13, "family": "undead", "name": "Ghoul", "hp": 240, "min_hit": 15, "max_hit": 26, "armor": 4,
-		"melee": 80, "evasion": 50, "move_delay": 8, "aggro": 6,
+		"melee": 37, "evasion": 28, "move_delay": 8, "aggro": 6,
 		"xp": 220, "gold": [12, 40], "hostile": true, "color": "6f8f6a",
 		"drops": [["red_potion", 0.25], ["leather_armor", 0.1], ["wooden_shield", 0.1]],
 	},
 	"bone_knight": {
 		"level": 20, "family": "undead", "boss": true, "name": "Bone Knight", "hp": 900, "min_hit": 26, "max_hit": 44, "armor": 8,
-		"melee": 120, "evasion": 80, "move_delay": 9, "aggro": 7,
+		"melee": 55, "evasion": 44, "move_delay": 9, "aggro": 7,
 		"xp": 1500, "gold": [80, 160], "hostile": true, "color": "c9c2a3",
 		"drops": [["chain_mail", 0.5], ["iron_sword", 0.5], ["blue_potion", 1.0]],
 	},
@@ -281,6 +293,15 @@ const LEVEL_POWER := 1.0
 ## land a blow (and each level below takes it away), up to LEVEL_GAP_CAP.
 const LEVEL_GAP_PER_LEVEL := 0.01
 const LEVEL_GAP_CAP := 0.1
+
+## The highest character level. Skill caps reach 100 here (see Combat.skill_cap).
+const MAX_LEVEL := 50
+## Magic resistance: half a point of damage removed per point of Resistance
+## (the main driver: 50% at 100), plus a fifth of a point per level above the
+## first (a slight push), never more than RESIST_CAP. Gear wards apply after.
+const RESIST_PER_SKILL := 0.005
+const RESIST_PER_LEVEL := 0.002
+const RESIST_CAP := 0.6
 const PARALYSE_TICKS := 60
 ## Bosses shake off harmful effects in this share of the time.
 const BOSS_EFFECT_SHARE := 0.5
@@ -290,9 +311,15 @@ const STEADIED_TICKS := 40
 
 const ATTRIBUTES: Array[String] = ["strength", "agility", "intelligence", "constitution", "charisma"]
 const BASE_ATTRIBUTE := 18
-## Skill points a new character may spread over the fighting skills.
-const CREATION_POINTS := 10
-const CREATION_SKILLS: Array[String] = ["melee", "evasion", "defense", "archery", "magic", "brawling"]
+## Skills grow by practice: each use earns practice points, more for a
+## success than a failure, and the next point costs PRACTICE_FIRST_POINT
+## times PRACTICE_GROWTH to the power of the current skill (5% more each).
+const PRACTICE_SUCCESS := 50
+const PRACTICE_FAILURE := 20
+const PRACTICE_FIRST_POINT := 200
+const PRACTICE_GROWTH := 1.05
+## Every character starts with 0 in every skill; skills are earned by use
+## (fighting, being hit, casting, gathering, forging), never chosen.
 const SKILL_LABELS := {
 	"melee": "Weapons", "evasion": "Tactics", "defense": "Shields", "magic": "Magic",
 	"archery": "Archery", "resistance": "Resistance", "brawling": "Brawling",
@@ -330,79 +357,79 @@ const RACES := {
 ## and shield use; "ranged" further scales both attack and damage with a bow.
 ## A class with no "mana" never has any, whatever its race.
 ## Fighting unarmed: "mods.unarmed" scales attack power and damage (default
-## UNARMED_MOD_DEFAULT); "brawling" is the starting Brawling skill; "paralyse"
+## UNARMED_MOD_DEFAULT); "paralyse"
 ## lets unarmed hits paralyse; "fist" is [min, max, min per level, max per
 ## level] for the bare-fist roll (default FIST_MIN..FIST_MAX).
 const CLASSES := {
 	"wanderer": {
-		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85}, "defense": 15, "archery": 12,
+		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85},
 		"name": "Wanderer", "about": "Balanced. Handy with a blade and knows a little magic.",
 		"hp": 100, "mana": 60, "min_hit": 1, "max_hit": 3, "armor": 1,
-		"melee": 30, "evasion": 25, "magic": 30, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 5, "spells": ["spark", "mend"],
 		"inventory": {"red_potion": 3, "blue_potion": 2},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3f7fd9",
 	},
 	"warrior": {
-		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8}, "defense": 30, "archery": 10,
+		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8},
 		"name": "Warrior", "about": "Tough and hard-hitting. No magic at all.",
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
-		"melee": 42, "evasion": 26, "magic": 5, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 16, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
 	},
 	"mage": {
-		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5}, "defense": 0, "archery": 0,
+		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5},
 		"name": "Mage", "about": "Fragile, with strong ranged spells. Learns Firebolt at level 3.",
 		"hp": 70, "mana": 110, "min_hit": 1, "max_hit": 2, "armor": 0,
-		"melee": 15, "evasion": 20, "magic": 45, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 6, "mana_gain": 12, "spells": ["spark", "mend", "firebolt"],
 		"inventory": {"red_potion": 2, "blue_potion": 5},
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
 	},
 	"rogue": {
-		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3}, "defense": 5, "archery": 15,
+		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3},
 		"name": "Rogue", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
-		"melee": 34, "evasion": 42, "magic": 15, "move_delay": 3,
+		"move_delay": 3,
 		"hp_gain": 9, "mana_gain": 4, "spells": ["mend"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
 	},
 	"cleric": {
-		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6}, "defense": 20, "archery": 0,
+		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6},
 		"name": "Cleric", "about": "A healer who can hold a line. Learns Greater Mend at level 4.",
 		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
-		"melee": 25, "evasion": 20, "magic": 38, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend"],
 		"inventory": {"red_potion": 2, "blue_potion": 3},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "d8d2b0",
 	},
 	"paladin": {
-		"mods": {"attack": 0.9, "damage": 0.95, "evasion": 0.85, "shield": 1.0, "ranged": 0.6}, "defense": 28, "archery": 5,
+		"mods": {"attack": 0.9, "damage": 0.95, "evasion": 0.85, "shield": 1.0, "ranged": 0.6},
 		"name": "Paladin", "about": "A sturdy fighter with a little healing magic.",
 		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
-		"melee": 36, "evasion": 20, "magic": 15, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 12, "mana_gain": 4, "spells": ["mend"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "c9b458",
 	},
 	"hunter": {
-		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15}, "defense": 5, "archery": 40,
+		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15},
 		"name": "Hunter", "about": "Deadly with a bow from a distance. No magic.",
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
-		"melee": 22, "evasion": 28, "magic": 0, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
 	},
 	"gladiator": {
 		"mods": {"attack": 0.9, "damage": 0.9, "evasion": 0.95, "shield": 0.4, "ranged": 0.7, "unarmed": 1.0},
-		"defense": 5, "archery": 5, "brawling": 40, "paralyse": true, "fist": [1, 2, 0.1, 0.2],
+		"paralyse": true, "fist": [1, 2, 0.1, 0.2],
 		"name": "Gladiator", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
-		"melee": 15, "evasion": 24, "magic": 0, "move_delay": 4,
+		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",

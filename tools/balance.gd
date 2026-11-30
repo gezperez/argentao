@@ -4,6 +4,8 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tools/balance.gd
 ##
+## Skills start at 0; at each tier the class's used skills are trained to
+## the level's cap (see train()).
 ## Each cell is "wins% / damage taken" over FIGHTS duels, where damage taken
 ## is a percentage of the character's full health (potions let it pass 100). Tier 1 is a new
 ## character; tier 2 is level 6 with mid gear; tier 3 is level 12 with the best.
@@ -16,12 +18,12 @@ const Combat = preload("res://sim/combat.gd")
 const FIGHTS := 120
 const TIERS := [
 	{"level": 1, "skill": 0, "gear": {}, "potions": 3},
-	{"level": 6, "skill": 22, "potions": 5, "gear": {
+	{"level": 6, "skill": 100, "potions": 5, "gear": {
 		"weapon": ["long_bow", "iron_sword", "oak_staff", "dagger", "iron_knuckles"],
 		"armor": ["chain_mail", "mage_robe", "leather_armor"],
 		"helmet": ["iron_helm", "leather_cap"], "shield": ["wooden_shield"],
 	}},
-	{"level": 12, "skill": 50, "potions": 8, "gear": {
+	{"level": 12, "skill": 100, "potions": 8, "gear": {
 		"weapon": ["long_bow", "steel_sword", "war_axe", "iron_sword", "oak_staff", "dagger", "steel_cestus", "spiked_knuckles"],
 		"armor": ["plate_armor", "chain_mail", "mage_robe", "leather_armor"],
 		"helmet": ["iron_helm", "warded_circlet", "leather_cap"], "shield": ["tower_shield", "wooden_shield"],
@@ -68,9 +70,6 @@ func build(w, class_id: String, tier: Dictionary):
 	Combat.grant_xp(p, 0)
 	while p.level < int(tier["level"]):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
-	for key in ["melee", "evasion", "defense", "archery", "magic", "resistance", "brawling"]:
-		if int(p.skills[key]) > 0 or key == "resistance":
-			p.skills[key] = mini(100, int(p.skills[key]) + int(tier["skill"]))
 	for slot in tier["gear"]:
 		if slot == "weapon" and Combat.is_ranged(p) and not tier["gear"][slot].has(p.equipment["weapon"]):
 			pass
@@ -89,10 +88,30 @@ func build(w, class_id: String, tier: Dictionary):
 					continue
 			p.equipment[slot] = item_id
 			break
+	train(p, int(tier["skill"]))
 	p.inventory = {"red_potion": int(tier["potions"]), "arrow": 400}
 	p.hp = p.max_hp
 	p.mana = p.max_mana
 	return p
+
+
+## Trains the skills this character would really use (its weapon skill,
+## Tactics, Shields if it carries one, Magic if it has spells, Resistance)
+## by `amount`, never past the level's cap. Everything starts at 0.
+func train(p, amount: int) -> void:
+	var used: Array[String] = ["evasion", "resistance"]
+	if Combat.is_ranged(p):
+		used.append("archery")
+	elif Combat.is_unarmed(p):
+		used.append("brawling")
+	else:
+		used.append("melee")
+	if p.equipment.has("shield"):
+		used.append("defense")
+	if not Data.CLASSES[p.class_id]["spells"].is_empty():
+		used.append("magic")
+	for key in used:
+		p.skills[key] = mini(Combat.skill_cap(p, key), int(p.skills[key]) + amount)
 
 
 ## One fight. Returns the damage taken as a fraction of full health: positive

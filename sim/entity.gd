@@ -63,6 +63,11 @@ var bestiary := {}
 var hotbar: Array = []
 ## Status effects: effect name -> ticks left (see Data.EFFECTS).
 var effects := {}
+## Each skill's value when the character was made (class plus creation
+## points). Skill caps climb from here to 100 at the highest level.
+var skill_base := {}
+## Practice earned toward each skill's next point (see Data.PRACTICE_*).
+var practice := {}
 
 var move_delay := 6
 var move_cd := 0
@@ -89,7 +94,7 @@ func to_dict() -> Dictionary:
 		"equipment": equipment.duplicate(),
 		"bank": bank.duplicate(), "bank_gold": bank_gold,
 		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
-		"effects": effects.duplicate(),
+		"effects": effects.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
 	}
 
 
@@ -162,3 +167,16 @@ func from_dict(d: Dictionary) -> void:
 	var active = d.get("effects", {})
 	for key in active:
 		effects[str(key)] = int(active[key])
+	skill_base = {}
+	var bases = d.get("skill_base", null)
+	if typeof(bases) == TYPE_DICTIONARY:
+		for key in bases:
+			skill_base[str(key)] = int(bases[key])
+	else:
+		# A save from before skill caps: treat today's values as the start.
+		for key in skills:
+			skill_base[str(key)] = int(skills[key])
+	practice = {}
+	var earned = d.get("practice", {})
+	for key in earned:
+		practice[str(key)] = int(earned[key])
