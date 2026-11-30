@@ -16,6 +16,8 @@ const WANDER_RADIUS := 6
 ## Loot left on the ground disappears after five minutes.
 const LOOT_TICKS := 300 * TICKS_PER_SECOND
 const GATHER_DELAY := 30
+## Ticks between two consumables, so potions cannot be drunk all at once.
+const ITEM_DELAY := 12
 const ATTACK_STAMINA := 5
 const GATHER_STAMINA := 3
 ## What can be worked on, by the tile the entity faces.
@@ -384,8 +386,9 @@ func use_item(e, item_id: String) -> bool:
 	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0 or not Data.ITEMS.has(item_id):
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
-	if item.has("slot"):
+	if item.has("slot") or e.item_cd > 0:
 		return false
+	e.item_cd = ITEM_DELAY
 	_take(e, item_id)
 	if item.has("heal"):
 		e.hp = mini(e.max_hp, e.hp + int(item["heal"]))
@@ -795,6 +798,8 @@ func step() -> void:
 			e.attack_cd -= 1
 		if e.cast_cd > 0:
 			e.cast_cd -= 1
+		if e.item_cd > 0:
+			e.item_cd -= 1
 		if tick % (REGEN_INTERVAL / 4) == 0:
 			e.sta = mini(e.max_sta, e.sta + 2)
 		if tick % REGEN_INTERVAL == 0:

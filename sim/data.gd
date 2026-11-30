@@ -15,9 +15,9 @@ const NPCS := {
 		"drops": [["red_potion", 0.2], ["rusty_sword", 0.12], ["leather_armor", 0.08]],
 	},
 	"skeleton": {
-		"name": "Skeleton", "hp": 105, "min_hit": 7, "max_hit": 14, "armor": 2,
-		"melee": 45, "evasion": 20, "move_delay": 10, "aggro": 5,
-		"xp": 70, "gold": [8, 30], "hostile": true, "color": "e4e0cf",
+		"name": "Skeleton", "hp": 150, "min_hit": 10, "max_hit": 18, "armor": 3,
+		"melee": 60, "evasion": 35, "move_delay": 10, "aggro": 5,
+		"xp": 110, "gold": [8, 30], "hostile": true, "color": "e4e0cf",
 		"drops": [["blue_potion", 0.2], ["wooden_shield", 0.1], ["iron_sword", 0.08]],
 	},
 	"boar": {
@@ -39,27 +39,27 @@ const NPCS := {
 		"drops": [["arrow", 0.6], ["short_bow", 0.1], ["red_potion", 0.15]],
 	},
 	"hedge_mage": {
-		"name": "Hedge Mage", "hp": 65, "min_hit": 2, "max_hit": 5, "armor": 0,
-		"melee": 20, "evasion": 25, "move_delay": 9, "aggro": 7,
-		"xp": 85, "gold": [15, 45], "hostile": true, "color": "6a3a8a", "casts": "hex",
+		"name": "Hedge Mage", "hp": 90, "min_hit": 2, "max_hit": 5, "armor": 0,
+		"melee": 20, "evasion": 35, "move_delay": 9, "aggro": 7,
+		"xp": 120, "gold": [15, 45], "hostile": true, "color": "6a3a8a", "casts": "hex",
 		"drops": [["blue_potion", 0.35], ["mage_robe", 0.06], ["warded_circlet", 0.05]],
 	},
 	"wraith": {
-		"name": "Wraith", "hp": 120, "min_hit": 7, "max_hit": 13, "armor": 3,
-		"melee": 48, "evasion": 40, "move_delay": 7, "aggro": 7,
-		"xp": 140, "gold": [20, 50], "hostile": true, "color": "9ad0e0", "casts": "chill",
+		"name": "Wraith", "hp": 200, "min_hit": 12, "max_hit": 20, "armor": 4,
+		"melee": 75, "evasion": 65, "move_delay": 7, "aggro": 7,
+		"xp": 260, "gold": [20, 50], "hostile": true, "color": "9ad0e0", "casts": "chill",
 		"drops": [["blue_potion", 0.3], ["warded_circlet", 0.1]],
 	},
 	"ghoul": {
-		"name": "Ghoul", "hp": 140, "min_hit": 9, "max_hit": 17, "armor": 2,
-		"melee": 50, "evasion": 25, "move_delay": 8, "aggro": 6,
-		"xp": 110, "gold": [12, 40], "hostile": true, "color": "6f8f6a",
+		"name": "Ghoul", "hp": 240, "min_hit": 15, "max_hit": 26, "armor": 4,
+		"melee": 80, "evasion": 50, "move_delay": 8, "aggro": 6,
+		"xp": 220, "gold": [12, 40], "hostile": true, "color": "6f8f6a",
 		"drops": [["red_potion", 0.25], ["leather_armor", 0.1], ["wooden_shield", 0.1]],
 	},
 	"bone_knight": {
-		"name": "Bone Knight", "hp": 340, "min_hit": 14, "max_hit": 26, "armor": 4,
-		"melee": 65, "evasion": 30, "move_delay": 9, "aggro": 7,
-		"xp": 400, "gold": [80, 160], "hostile": true, "color": "c9c2a3",
+		"name": "Bone Knight", "hp": 900, "min_hit": 26, "max_hit": 44, "armor": 8,
+		"melee": 120, "evasion": 80, "move_delay": 9, "aggro": 7,
+		"xp": 1500, "gold": [80, 160], "hostile": true, "color": "c9c2a3",
 		"drops": [["chain_mail", 0.5], ["iron_sword", 0.5], ["blue_potion", 1.0]],
 	},
 	"merchant": {
@@ -210,9 +210,9 @@ const SPELLS := {
 	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4},
 	# Used by creatures (see "casts" in NPCS). "physical" ones are stopped by
 	# armor; the others by the Resistance skill and warded gear.
-	"hex": {"name": "Hex", "mana": 0, "min": 9, "max": 16, "range": 6, "cooldown": 50},
-	"chill": {"name": "Chill", "mana": 0, "min": 14, "max": 24, "range": 6, "cooldown": 45},
-	"arrow_shot": {"name": "Arrow", "mana": 0, "min": 8, "max": 14, "range": 7, "cooldown": 40, "physical": true},
+	"hex": {"name": "Hex", "mana": 0, "min": 14, "max": 24, "range": 6, "cooldown": 40},
+	"chill": {"name": "Chill", "mana": 0, "min": 22, "max": 36, "range": 6, "cooldown": 45},
+	"arrow_shot": {"name": "Arrow", "mana": 0, "min": 10, "max": 16, "range": 7, "cooldown": 40, "physical": true},
 }
 
 const ATTRIBUTES: Array[String] = ["strength", "agility", "intelligence", "constitution", "charisma"]
@@ -284,7 +284,7 @@ const CLASSES := {
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
 	},
 	"rogue": {
-		"mods": {"attack": 0.9, "damage": 0.85, "evasion": 1.15, "shield": 0.5, "ranged": 0.9}, "defense": 5, "archery": 15,
+		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9}, "defense": 5, "archery": 15,
 		"name": "Rogue", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"melee": 34, "evasion": 42, "magic": 15, "move_delay": 3,

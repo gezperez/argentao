@@ -39,6 +39,16 @@ godot --headless --path . --script res://tests/run_tests.gd
 - `view/` draws the simulation state and turns input into simulation calls. It holds no rules.
 - `tests/` is a headless test runner over `sim/`.
 
+## Balance
+
+`tools/balance.gd` plays every class against every hostile creature with a simple bot, at
+three levels of character, and prints win rates and damage taken. Run it after changing
+numbers in `sim/data.gd`:
+
+```bash
+godot --headless --path . --script res://tools/balance.gd
+```
+
 ## Maps
 
 Maps are JSON files in `maps/`, one character per tile (legend at the top of

@@ -1,0 +1,133 @@
+extends SceneTree
+## Plays every class against every hostile creature many times with a simple
+## bot and prints how the fights went. Use it to tune the numbers in data.gd.
+##
+##   godot --headless --path . --script res://tools/balance.gd
+##
+## Each cell is "wins% / damage taken" over FIGHTS duels, where damage taken
+## is a percentage of the character's full health (potions let it pass 100). Tier 1 is a new
+## character; tier 2 is level 6 with mid gear; tier 3 is level 12 with the best.
+
+const World = preload("res://sim/world.gd")
+const GameMap = preload("res://sim/game_map.gd")
+const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
+
+const FIGHTS := 120
+const TIERS := [
+	{"level": 1, "skill": 0, "gear": {}, "potions": 3},
+	{"level": 6, "skill": 22, "potions": 5, "gear": {
+		"weapon": ["long_bow", "iron_sword", "oak_staff", "dagger"],
+		"armor": ["chain_mail", "mage_robe", "leather_armor"],
+		"helmet": ["iron_helm", "leather_cap"], "shield": ["wooden_shield"],
+	}},
+	{"level": 12, "skill": 50, "potions": 8, "gear": {
+		"weapon": ["long_bow", "steel_sword", "war_axe", "iron_sword", "oak_staff", "dagger"],
+		"armor": ["plate_armor", "chain_mail", "mage_robe", "leather_armor"],
+		"helmet": ["iron_helm", "warded_circlet", "leather_cap"], "shield": ["tower_shield", "wooden_shield"],
+	}},
+]
+
+
+func _init() -> void:
+	var foes: Array[String] = []
+	for id in Data.NPCS:
+		if Data.NPCS[id]["hostile"]:
+			foes.append(id)
+	foes.sort_custom(func(a, b): return int(Data.NPCS[a]["xp"]) < int(Data.NPCS[b]["xp"]))
+	for tier in range(TIERS.size()):
+		print("\n== tier %d: level %d ==" % [tier + 1, TIERS[tier]["level"]])
+		var header := "%-9s" % "class"
+		for foe in foes:
+			header += "%-12s" % foe.substr(0, 11)
+		print(header)
+		for class_id in Data.CLASSES:
+			var row := "%-9s" % class_id
+			for foe in foes:
+				var r: Vector2 = duel_many(class_id, foe, TIERS[tier])
+				row += "%-12s" % ("%3d/%-3d" % [int(round(r.x * 100.0)), int(round(r.y * 100.0))])
+			print(row)
+	quit()
+
+
+func duel_many(class_id: String, foe: String, tier: Dictionary) -> Vector2:
+	var wins := 0
+	var left := 0.0
+	for i in range(FIGHTS):
+		var hp: float = duel(class_id, foe, tier, 1000 + i)
+		if hp >= 0.0:
+			wins += 1
+		left += absf(hp)
+	return Vector2(float(wins) / FIGHTS, left / FIGHTS)
+
+
+func build(w, class_id: String, tier: Dictionary):
+	var p = w.spawn_player(Vector2i(4, 8), class_id)
+	Combat.grant_xp(p, 0)
+	while p.level < int(tier["level"]):
+		Combat.grant_xp(p, Combat.xp_for_level(p.level))
+	for key in ["melee", "evasion", "defense", "archery", "magic", "resistance"]:
+		if int(p.skills[key]) > 0 or key == "resistance":
+			p.skills[key] = mini(100, int(p.skills[key]) + int(tier["skill"]))
+	for slot in tier["gear"]:
+		if slot == "weapon" and Combat.is_ranged(p) and not tier["gear"][slot].has(p.equipment["weapon"]):
+			pass
+		for item_id in tier["gear"][slot]:
+			var item: Dictionary = Data.ITEMS[item_id]
+			if not Combat.can_use(p, item_id):
+				continue
+			# Archers keep bows, casters keep staffs, everyone else takes blades.
+			if slot == "weapon":
+				var wants_bow: bool = class_id == "hunter"
+				var wants_staff: bool = class_id == "mage"
+				if item.get("ranged", false) != wants_bow or item.has("spell_bonus") != wants_staff:
+					continue
+			p.equipment[slot] = item_id
+			break
+	p.inventory = {"red_potion": int(tier["potions"]), "arrow": 400}
+	p.hp = p.max_hp
+	p.mana = p.max_mana
+	return p
+
+
+## One fight. Returns the damage taken as a fraction of full health: positive
+## when the player won, negative when they lost or the fight never ended.
+func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> float:
+	var w = World.new(seed_value, GameMap.new(18, 16))
+	var p = build(w, class_id, tier)
+	var npc = w.spawn_npc(foe, Vector2i(7, 8))
+	var spells: Array = Data.CLASSES[class_id]["spells"]
+	var full: float = float(p.max_hp)
+	var taken := 0.0
+	var last_hp: int = p.hp
+	for t in range(6000):
+		if p.hp < last_hp:
+			taken += last_hp - p.hp
+		last_hp = p.hp
+		if not p.alive:
+			return -maxf(taken / full, 0.001)
+		if not npc.alive:
+			return taken / full
+		var d: Vector2i = npc.pos - p.pos
+		var adjacent: bool = absi(d.x) + absi(d.y) == 1
+		if p.hp * 100 < p.max_hp * 40:
+			if not w.use_item(p, "red_potion"):
+				for id in ["greater_mend", "mend"]:
+					if spells.has(id) and p.cast_cd == 0 and p.level >= int(Data.SPELLS[id].get("level", 1)) and p.mana >= int(Data.SPELLS[id]["mana"]):
+						w.try_cast(p, id, p.pos)
+						break
+		if Combat.is_ranged(p):
+			w.try_shoot(p, npc.pos)
+		else:
+			var best := ""
+			for id in spells:
+				var s: Dictionary = Data.SPELLS[id]
+				if s.has("range") and p.level >= int(s.get("level", 1)) and p.mana >= int(s["mana"]):
+					best = id
+			if best != "" and p.cast_cd == 0:
+				w.try_cast(p, best, npc.pos)
+			if adjacent:
+				p.heading = d
+				w.try_attack(p)
+		w.step()
+	return -maxf(taken / full, 0.001)

@@ -54,6 +54,7 @@ var move_delay := 6
 var move_cd := 0
 var attack_cd := 0
 var cast_cd := 0
+var item_cd := 0
 
 var aggro_range := 0
 var xp_reward := 0
