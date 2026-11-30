@@ -1,0 +1,290 @@
+# Factions design
+
+Owner's direction (2026-11-30): design the factions and the faction towns,
+following ImperiumAO's structure. IAO's factions are built around players
+fighting players; Argentao is single player, so every rival is a computer
+side (soldiers, patrols, caravans, squads). Names, titles, items and numbers
+here are ours. Read with `docs/WORLD.md` (where the towns are) and
+`docs/PLAN.md` (rules, tests).
+
+---
+
+## 1. What we take from IAO, and what we drop
+
+**Taken (structure):**
+- Two great sides. Every character is born a citizen of the lawful side
+  and decides when leaving the starting island whether to stay or go
+  unsworn.
+- Three standings: the lawful side's citizens, the unsworn, and the dark
+  side's army. Unsworn and the dark army count as one side.
+- Each side has an **army** you enlist in late (level 45 lawful, level 50
+  dark), with **15 ranks**, each rank paying experience; faction armour at
+  the first and last rank and a faction weapon in five tiers.
+- **Faction points** open the army and the ranks; a separate **faction
+  reputation** only comes from faction events and gives trade perks and a
+  title.
+- **Every town belongs to a side or is free.** The town's side decides who
+  is protected in it and what you lose when you die there.
+- **Changing sides** has a level floor, a gold price, and loses part of the
+  points left behind; going back to the lawful side needs a pardon with a
+  wait.
+- **Faction events:** a buried relic, a supply caravan, a border zone to
+  hold, and (once ships exist) spy ships.
+- Each side has its own meditation glow colour, changing every 10 levels.
+
+**Dropped (only make sense with other players):** population balancing,
+seasons, weekly merit ranking, faction chat, clans, staff warnings, paid
+shortcuts with real money.
+
+**Changed for single player:** points come from enemy-side NPCs, faction
+quests and events against computer squads instead of other players. The
+pardon wait counts play time, not real time.
+
+---
+
+## 2. The sides
+
+| | The Concord | The Unsworn | The Ember Host |
+|---|---|---|---|
+| Role (IAO shape) | the lawful realm and its army | free folk, no master | the dark army |
+| Colour | blue and white | grey and silver | red and black |
+| Army | **the Dawn Guard** | none | **the Ember Host** itself |
+| How you join | born into it | choose it when leaving the Isle, or renounce later | be Unsworn, level 50, enough points |
+| Home town | Thornhold (or Saltmere if chosen) | Eldergrove (or Duskwater if chosen) | Cinderfall |
+| Enemies | Unsworn and Host | Concord | Concord |
+
+- Concord citizens can never harm each other or Concord NPCs (the attack
+  key does nothing on them).
+- Unsworn and Host are one side for points and towns. Outside towns an
+  Unsworn may still attack Host or Unsworn NPCs, but it pays a quarter of
+  the points and costs reputation (section 6).
+
+---
+
+## 3. Towns and the law in them
+
+| Town | Side | Region (WORLD.md 2.2) | Who is protected inside | Notes |
+|---|---|---|---|---|
+| Valemoor | Isle (free) | Isle of First Light | everyone; no fighting | tutorial town, harbour |
+| Thornhold | Concord, **capital** | temperate west | Concord | Dawn Guard recruiter, the Concord's pardon shrine |
+| Saltmere | Concord | south coast | Concord | trade and frontier port; caravan start |
+| Eldergrove | free, **Unsworn town** | eastern woods | everyone; no fighting | renounce here |
+| Duskwater | free | marsh | everyone; no fighting | |
+| Rimeholt | free | north | everyone; no fighting | |
+| Gallowsport | free | Black Isles | everyone; no fighting | pirate haven |
+| Cinderfall | **Ember Host** | south-east | Unsworn and Host | Host recruiter; Concord characters are attacked here |
+
+**Law in a side's town (single-player version):**
+- **Your side's town:** its guards protect you; enemy patrols never enter.
+- **Enemy side's town:** you may walk in, but its guards attack you on
+  sight and its merchants, banker and smith refuse to serve you.
+- **Free towns:** no fighting at all, everyone is served.
+
+**What you lose when you die (IAO rule):**
+
+| Where you die | You lose |
+|---|---|
+| The Isle | nothing |
+| A free town or your side's town | nothing |
+| Open land, a dungeon, an enemy town | everything you carry that is not permanent; it lies in a bag where you fell until you pick it up (single player, so nobody else takes it) |
+
+- **Gold is never lost** (IAO). This replaces today's rule of dropping part
+  of your gold (`World._kill`).
+- Faction armour and weapons never drop. Later, a one-use charm can save
+  the bag (an IAO-style "sacrifice" item, our own name).
+
+---
+
+## 4. Leaving the Isle
+
+At the harbour, or as soon as the character reaches the Isle cap (level
+15), the harbour master asks:
+
+1. **"Whom do you follow?"** Concord, or no one (Unsworn). The Host is not
+   offered.
+2. **"Where do you sail?"** Concord: Thornhold (the capital, for the Dawn
+   Guard) or Saltmere (trade and the frontier). Unsworn: Eldergrove (the
+   Unsworn town) or Duskwater (the free marsh town).
+3. "Not yet" asks again next time.
+
+Choosing Unsworn here is free and does not count as a change of side.
+
+---
+
+## 5. Faction points, armies and ranks
+
+### 5.1 Points
+
+Each side keeps its own wallet of points (Concord wallet, Host-side
+wallet). You earn into the wallet of the side you are on.
+
+| Source | Points |
+|---|---|
+| Enemy-side soldier, guard or battle-mage | 10-20 |
+| Enemy-side captain | 100 |
+| Enemy-side general (a named boss in a fort; respawns once per in-game day) | 300 |
+| Faction quest (from your side's quest giver) | 50-150 |
+| Faction event (section 7) | 100-250, scaled by part played |
+
+- Enemy-side NPCs below level 13 pay nothing; an enemy more than 5 levels
+  under you pays nothing (IAO's "no farming the weak" rule).
+
+### 5.2 Joining an army
+
+| Army | Needs | Recruiter |
+|---|---|---|
+| Dawn Guard | Concord citizen, level 45, **2,000** points | Marshal in Thornhold |
+| Ember Host | Unsworn, level 50, **3,000** points | Warlord in Cinderfall |
+
+- On joining: rank by points (can start above rank 1), faction armour tier
+  1 and weapon tier I for your class, and once in a life a large experience
+  gift (about a third of a level at 45).
+- **Ranks are not automatic:** talk to your recruiter; each talk raises one
+  rank if you have the points. Each rank pays experience. Needs a free bag
+  slot when the rank brings new gear; otherwise nothing is lost.
+- **Leaving:** the Dawn Guard, free (you stay a citizen). The Ember Host
+  costs the renounce price and leaves you Unsworn. Faction gear stays but
+  cannot be worn outside the army.
+
+### 5.3 Ranks (15 each, every rank +350 points)
+
+| Rank | Dawn Guard | Ember Host | Gear |
+|---|---|---|---|
+| 1 | Sworn Blade | Cinderborn | armour I, weapon I |
+| 2 | Shieldbearer | Raider | |
+| 3 | Sergeant | Flamecaller | |
+| 4 | Lieutenant | Reaver | weapon II |
+| 5 | Captain | Warlord's Hand | |
+| 6 | Vanguard | Scorcher | |
+| 7 | Warden of the Dawn | Ashbringer | |
+| 8 | Knight | Cinder Knight | weapon III |
+| 9 | Knight-Errant | Herald of Ash | |
+| 10 | Crown Guard | Pyre Marshal | |
+| 11 | Herald of Light | Soulburner | weapon IV |
+| 12 | High Knight | Harbinger | |
+| 13 | Lord Protector | Lord of Embers | |
+| 14 | Paragon | Prince of Ruin | |
+| 15 | Dawnbringer | Ashen Sovereign | armour II, weapon V |
+
+The title shows before the army's name: "Knight of the Dawn Guard".
+
+### 5.4 Faction gear
+
+- **Armour:** two tiers. Mage and cleric get robes; every other class gets
+  armour. About 10% better than the best crafted piece at the same level.
+- **Weapon:** one type per class, five tiers. Warrior and paladin a sword,
+  gladiator knuckles, rogue a dagger, mage and cleric a staff, hunter a
+  bow. Each tier needs its rank to wear.
+- Never drops, cannot be sold or destroyed. A new tier replaces the old.
+
+---
+
+## 6. Changing sides
+
+| Change | Needs | Cost |
+|---|---|---|
+| Concord to Unsworn ("renounce", at Eldergrove) | level 25, alive | gold (our number, about a level's worth of hunting) |
+| Leave the Dawn Guard | - | free, still a citizen |
+| Leave the Ember Host | - | the renounce price; you become Unsworn |
+| Unsworn to Concord ("pardon", at the Thornhold shrine) | level 25, not in the Host | a wait of 2 hours of play, +5 minutes per Concord soldier killed since renouncing (cap 10 hours); or pay gold per hour left |
+
+- **Points when changing:** the wallet you leave keeps its points minus a
+  loss that grows with each change: 15%, 25%, 35%, 45%, 55%, then 60%. You
+  use the other side's wallet (zero if you were never there). Choosing
+  Unsworn on the Isle, leaving an army and Unsworn to Host are not changes.
+- Changing side or army moves your home town to that side's home:
+  Thornhold, Eldergrove or Cinderfall.
+
+---
+
+## 7. Faction events (single player)
+
+A world clock starts an event about every 20-30 minutes of play, one at a
+time. The console announces it (System filter) and the minimap and map
+screen mark the area. Only taking part pays.
+
+| Event | What happens | Pays |
+|---|---|---|
+| **The Relic** | A relic is buried in a named area (the area, not the tile). Dig it up (hit the dig mark), then carry it to a drop point outside a town of your side. An enemy squad hunts the carrier; carrying it you cannot use travel or enter safe zones. Lost after 40 minutes. | 200 points; reputation up to 60 |
+| **The Caravan** | A supply caravan travels a road between two towns of one side (Concord: Saltmere to Thornhold; Host: Cinderfall to a Host fort). If it is yours, escort it against ambushers; if it is the enemy's, ambush it past its escort. It slows when hit. 25 minutes. | 150 points, scaled by its remaining health; reputation up to 40 |
+| **The Border** | A 6x6 capture zone appears in the Marches (WORLD.md 2.2). Hold it for 180 seconds in total; an enemy squad contests it (progress freezes while both sides are inside). 20 minutes. | 150 points; reputation up to 50 |
+| **Spy ships** | Later, with sailing (PLAN 7.9). | |
+
+Unsworn take part on the Host's side, as in IAO.
+
+---
+
+## 8. Reputation
+
+- One per side, separate from points; only rises in events (and faction
+  quests later), at most 100 per event.
+- Hitting your own side's NPCs costs 5, killing one costs 25.
+- Benefits grow from 100 to 2,000: better prices when selling to merchants
+  (up to +20% of what they pay now), up to 8% off when buying, cheaper
+  passage on ships from your side's towns.
+- At 1,500: the title "Legend of the <side>" and a golden aura. Lost below
+  1,500.
+
+---
+
+## 9. Data model
+
+- `entity`: `side` ("concord", "unsworn", "host"), `army` (bool), `rank`,
+  `points` ({"concord": n, "host": n}), `reputation` (same shape),
+  `side_changes`, `pardon_left` (seconds of play), `faction_kills` (since
+  renouncing). All saved.
+- `Data.FACTIONS` (sides, colours, recruiter, home), `Data.RANKS`,
+  `Data.FACTION_GEAR` (per class and tier), `Data.FACTION_EVENTS`.
+- `WorldSpec`: each town gains `"side"`: "concord", "host" or "free".
+- NPC templates gain `"side"` (guards, patrols, captains, generals).
+- `sim/faction.gd` (new, node-free): who may attack whom, points for a
+  kill, rank from points, change-of-side costs, death-loss rule by place.
+- The view shows the side in the character sheet (K): side, army and rank,
+  points, reputation; titles before the name; side colour on the name
+  label.
+
+---
+
+## 10. Build phases (fitted into WORLD.md section 5)
+
+- **With WORLD Phase C (the Isle):** `side` on the character (everyone
+  starts Concord), the harbour master's two questions, Isle deaths cost
+  nothing.
+- **With WORLD Phase D (temperate west and coast):** town sides and the law
+  in them; the death-loss table and the bag at the place of death (gold no
+  longer lost); Concord guards and patrols; Eldergrove and Duskwater;
+  renouncing and the pardon; faction points from enemy-side NPCs.
+- **Phase G: armies.** Dawn Guard and Ember Host, recruiters, 15 ranks,
+  faction gear, the Host's fort and generals, Cinderfall's law.
+- **Phase H: events and reputation.** Event clock, Relic, Caravan, Border;
+  reputation and its perks; meditation glow colours.
+
+### 10.1 Tests
+
+- Attack rules: a Concord citizen cannot hit a Concord NPC; an Unsworn can
+  hit a Host NPC outside towns for a quarter of the points; nobody fights in
+  a free town.
+- Town law: enemy-town guards attack; enemy-town merchants refuse; own-town
+  guards help.
+- Death loss: nothing on the Isle or in a free or own town; everything but
+  permanent gear outside; gold never; the bag can be picked up again.
+- Points: the level floor and the 5-level rule; wallet loss per change
+  (15, 25, ... 60%); army entry needs and rank by points; one rank per talk;
+  gear needs a free slot.
+- Pardon: the wait grows per kill and counts only play time.
+- Events (Phase H): each pays only participants and ends on its timer.
+
+---
+
+## 11. Questions for the owner
+
+1. Army entry at **45 and 50** like IAO keeps the armies as endgame. Keep,
+   or lower (for example 30 and 35) so the army is reached sooner?
+2. Enemy-town merchants refusing service is ours, not IAO's (IAO only
+   exposes you to players there). Keep?
+3. Dying outside safe places loses everything you carry (IAO). Too harsh
+   for single player, or keep it since the bag stays where you fell?
+4. Should the side affect which creatures attack you (for example Ember
+   cultists ignore Host members), or only faction soldiers?
+5. Names (Concord, Unsworn, Ember Host, Dawn Guard, towns, ranks) are
+   placeholders of ours. Keep, or rename?

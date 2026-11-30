@@ -74,13 +74,14 @@ of 252 on its last full run (6.8 is intermittent and did not recur).
 | `sim/combat.gd` | Pure formulas: hit, evasion, damage, armor, stab, bane, resist, prices, experience. |
 | `sim/data.gd` | All content tables: `NPCS`, `ITEMS`, `SPELLS`, `CLASSES`, `RACES`, `QUESTS`, `RECIPES`, `SHOP`, constants. |
 | `sim/entity.gd` | One actor (player or creature) and its save/load. |
-| `sim/game_map.gd`, `map_loader.gd`, `map_gen.gd`, `dungeon_gen.gd`, `tiles.gd` | Maps: grid, JSON files, generators, tile ids. |
+| `sim/world_spec.gd` | The world layout: areas, towns, creatures, dungeons and floors. The one place to edit the world. |
+| `sim/game_map.gd`, `map_loader.gd`, `map_gen.gd` (areas), `dungeon_gen.gd` (floors), `tiles.gd` | Maps: grid, JSON files, generators, tile ids. |
 | `view/main.gd` | Renderer, input, interface (1,700 lines). Holds no game rules. |
 | `view/art.gd`, `view/overlay.gd` | Asset lookup by logical name; a paint-callback Control. |
 | `tests/run_tests.gd` | Headless rule tests. |
 | `tools/playtest.gd` | Robot that plays the real game through real input. |
 | `tools/balance.gd`, `build_maps.gd`, `make_art.py` | Simulator, map builder, art and sound generator. |
-| `maps/*.json` | `overworld` (96x96, town + wilds) and `crypt` (48x40 dungeon). |
+| `maps/*.json` | One file per area (96x96) and per dungeon floor (48x40), plus `world.json`, the index the game loads. Built by `tools/build_maps.gd`. |
 | `assets/` | Generated PNGs and WAVs (about 930 images) plus Godot `.import` files. |
 
 ### 3.3 Invariants. Breaking these breaks the project.
@@ -132,8 +133,15 @@ Ask the owner to push before starting large work, so there is a clean base.
 
 ### 4.2 Lessons already paid for
 
-- **The genre's own logic is open source.** The owner wants mechanics that
-  feel like the Argentum Online family. Its server is AGPL-3.0 at
+- **ImperiumAO first.** The owner prefers ImperiumAO's design to Argentum
+  Online's wherever they differ (2026-11-30). Its public manual,
+  `manual.imperiumao.com.ar`, documents classes, spells, crafts, the full
+  bestiary (level and home zone of each creature), the starting island and
+  a damage calculator. Read it before designing a system; take structure,
+  never names or numbers. `docs/WORLD.md` opens with what the world takes
+  from it.
+- **The genre's own logic is open source.** For formulas IAO does not
+  document, Argentum Online's server is AGPL-3.0 at
   `github.com/ao-libre/ao-server` (`Codigo/*.bas`, Latin-1 VB6). Read it to
   understand a mechanic (how a skill rises, how a roll works), then design
   ours; never copy its tables, names or numbers. A sparse, shallow clone of
@@ -176,10 +184,16 @@ off and must survive on their own. Keep that distinction.
 ## 5. What exists today
 
 ### 5.1 World
-Two maps loaded from JSON, linked by exits. Town is a safe zone hostile
-creatures cannot enter and nobody can fight in. Creatures never stand on exit
-tiles. Dying drops a tenth of carried gold on the spot and wakes the
-character in town. Loot falls on the ground and expires after five minutes.
+Built by `docs/WORLD.md` Phase A: four areas on the world grid (Valemoor,
+the start town; Southfields; Greywood; Thornhold, a second town) joined by
+gates and roads, and three dungeons (the Old Cellars and Spider Hollow with
+two floors, the Sunken Crypt with one for now). Every map has a level band
+its creatures stay inside. Towns are safe zones hostile creatures cannot
+enter and nobody can fight in. Creatures never stand on exit tiles. Dying
+drops a tenth of carried gold on the spot and wakes the character in the
+last town it walked into (`entity.home_zone`). `world.visited` records the
+maps the character has set foot on. Loot falls on the ground and expires
+after five minutes.
 
 ### 5.2 Characters
 Eight classes (`wanderer`, `warrior`, `mage`, `rogue`, `cleric`, `paladin`,
@@ -281,11 +295,17 @@ Hold F facing a tree, ore rock or water, with the right tool in the bag.
 base64. Ten quick slots per character hold items or spells, saved.
 
 ### 5.9 Interface
-- Top: console with coloured lines and Combat / Talk / System filters;
-  minimap (shows only explored tiles) with the place name.
+- Top: the console across the whole view, with coloured lines and Combat /
+  Talk / System filters.
 - Right: name, level line, experience bar, Inventory / Spells tabs, four
   worn-gear squares, 20 bag squares, gold, health / mana / stamina bars, six
-  menu buttons, six combat stats, coordinates.
+  small menu buttons in two rows; at the bottom, the place name, x and y and
+  a few combat stats on the left, and on the right the place line (band
+  coloured green / yellow / red against the character's level) over the
+  minimap (explored tiles only, gate labels naming the neighbouring areas,
+  markers for stairs and entrances). Owner's layout (docs/WORLD.md 4.1).
+- Over the view: a banner naming each new place on entering it, and
+  signpost lines in the HUD naming where each nearby way out leads.
 - Bottom of the view: ten quick slots, keys 1 to 9 and 0.
 - Windows inside the view: shop / vault / forge list (right), bestiary or
   character sheet (left), map screen (centre).
@@ -369,7 +389,8 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 Build in this order unless the owner says otherwise. Each item lists what to
 build, where, and how to prove it works.
 
-**Next: the world and its maps, `docs/WORLD.md`.** The owner asked for the
+**Next: the world and its maps, `docs/WORLD.md`, with the sides and
+their towns in `docs/FACTIONS.md` and the creatures in `docs/CREATURES.md`.** The owner asked for the
 foundations to be designed first: several towns each with their own region
 and creatures, themed dungeons with floors, and a minimap, world map and
 dungeon-floor map so the player always knows where they are and where to

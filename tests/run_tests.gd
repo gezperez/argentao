@@ -8,6 +8,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
+const WorldSpec = preload("res://sim/world_spec.gd")
 const DungeonGen = preload("res://sim/dungeon_gen.gd")
 
 var _failures := 0
@@ -21,13 +22,13 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_shipped_maps",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
-		"test_regions", "test_save_round_trip", "test_map_generation",
+ "test_save_round_trip", "test_map_generation",
 		"test_determinism",
 	]:
 		var before := _failures
@@ -397,45 +398,6 @@ func test_map_generation() -> void:
 				all_ok = false
 	check(all_ok, "every creature spawn is reachable and hostiles start outside the town")
 	check(hostile >= 20, "the wilderness is populated (%d)" % hostile)
-
-
-func test_regions() -> void:
-	var over = MapLoader.load_file("res://maps/overworld.json")
-	check(over != null and over.regions.size() == 4, "the overworld has four regions")
-	if over == null:
-		return
-	check(over.region_at(over.spawn)["name"] == "Valemoor", "the town is the centre region")
-	# Every creature lives in the region its level belongs to, and the land
-	# gets harder going out: the strongest of each ring is weaker than the
-	# weakest of the next.
-	var levels := {}
-	for s in over.spawns:
-		var n: Dictionary = Data.NPCS[s["template"]]
-		if not n["hostile"]:
-			continue
-		var r: String = over.region_at(s["pos"])["name"]
-		check(r != "Valemoor", "no hostile creature lives in town (%s)" % s["template"])
-		if not levels.has(r):
-			levels[r] = []
-		levels[r].append(int(n["level"]))
-	var order := ["The Meadows", "Greywood", "The Barrowlands"]
-	for name in order:
-		check(levels.has(name) and levels[name].size() >= 10, "%s is populated (%d)" % [name, levels.get(name, []).size()])
-	check(levels["The Meadows"].max() <= 2 and levels["The Meadows"].has(1), "the Meadows hold only levels 1-2, including level 1 (%s)" % str(levels["The Meadows"].max()))
-	check(levels["Greywood"].min() >= 3 and levels["Greywood"].max() <= 6, "Greywood holds levels 3-6")
-	check(levels["The Barrowlands"].min() >= 9, "the Barrowlands hold level 9 and up")
-	for i in range(order.size() - 1):
-		check(levels[order[i]].max() < levels[order[i + 1]].min(), "%s is easier than %s" % [order[i], order[i + 1]])
-	# The crypt lies in the hardest ring.
-	for at in over.exits:
-		check(over.region_at(at)["name"] == "The Barrowlands", "the crypt entrance is in the Barrowlands (%s)" % over.region_at(at)["name"])
-	# Regions survive a round trip through a map file.
-	var copy = MapLoader.from_dict(JSON.parse_string(JSON.stringify(MapLoader.to_dict(over))))
-	check(copy.regions == over.regions, "regions are saved with the map")
-	check(GameMap.new(5, 5).region_at(Vector2i(1, 1)).is_empty(), "a map without regions has none")
-	# The new level-1 creatures are easy for a new character.
-	for id in ["rat", "beetle"]:
-		check(int(Data.NPCS[id]["level"]) == 1 and int(Data.NPCS[id]["hp"]) < int(Data.NPCS["wolf"]["hp"]), "%s is a level 1 creature weaker than a wolf" % id)
 
 
 func new_char(class_id: String, race_id: String = "human"):
@@ -822,11 +784,10 @@ func test_roster() -> void:
 			check(Data.ITEMS.has(item["ammo"]) and int(item["range"]) > 1, "%s has real ammunition and reach" % id)
 	for id in Data.SHOP:
 		check(Data.ITEMS.has(id), "the merchant sells a real item (%s)" % id)
-	var over = MapLoader.load_file("res://maps/overworld.json")
-	var crypt = MapLoader.load_file("res://maps/crypt.json")
 	var seen := {}
-	for m in [over, crypt]:
-		for s in m.spawns:
+	var maps: Dictionary = all_maps()
+	for name in maps:
+		for s in maps[name].spawns:
 			seen[s["template"]] = true
 	for id in Data.NPCS:
 		check(seen.has(id), "%s appears somewhere in the world" % id)
@@ -853,11 +814,14 @@ func test_exits_stay_clear() -> void:
 	check(wolf.pos.x > door.x, "so it stays on its side of the door (%s)" % wolf.pos)
 	check(not w.try_move(wolf, Vector2i(-1, 0)) or wolf.pos != door, "and cannot be pushed onto it either")
 	check(w.path_step(wolf, p.pos, 12) == Vector2i.ZERO, "its pathfinding does not route over the exit")
-	var over = MapLoader.load_file("res://maps/overworld.json")
-	var crypt = MapLoader.load_file("res://maps/crypt.json")
-	for m in [over, crypt]:
+	var maps: Dictionary = all_maps()
+	for name in maps:
+		var m = maps[name]
+		var clear := true
 		for s in m.spawns:
-			check(not m.exits.has(s["pos"]), "no creature starts on an exit in %s" % m.name)
+			if m.exits.has(s["pos"]):
+				clear = false
+		check(clear, "no creature starts on an exit in %s" % name)
 
 
 func test_levels_and_families() -> void:
@@ -1577,14 +1541,17 @@ func walk_to(w, target: Vector2i) -> void:
 
 func test_map_files() -> void:
 	var m = MapGen.generate(5)
-	m.exits[Vector2i(4, 4)] = {"to": "crypt", "at": Vector2i(7, 8)}
+	m.exits[Vector2i(4, 4)] = {"to": "crypt", "at": Vector2i(7, 8), "kind": "entrance"}
 	var copy = MapLoader.from_dict(JSON.parse_string(JSON.stringify(MapLoader.to_dict(m))))
 	check(copy.width == m.width and copy.height == m.height, "size survives a round trip")
 	check(copy.cells == m.cells, "every tile survives a round trip")
 	check(copy.safe_rect == m.safe_rect and copy.spawn == m.spawn, "town and spawn survive")
 	check(copy.spawns.size() == m.spawns.size() and copy.spawns[3]["pos"] == m.spawns[3]["pos"], "creature spawns survive")
 	check(copy.exits[Vector2i(4, 4)]["to"] == "crypt" and copy.exits[Vector2i(4, 4)]["at"] == Vector2i(7, 8), "exits survive")
-	check(copy.name == "overworld" and copy.title == m.title, "names survive")
+	check(copy.name == m.name and copy.title == m.title, "names survive")
+	check(copy.kind == "area" and copy.levels == m.levels and copy.town == m.town and copy.grid == m.grid and copy.biome == m.biome,
+		"kind, levels, town, grid and biome survive")
+	check(copy.exits[Vector2i(4, 4)]["kind"] == "entrance", "the kind of a way out survives")
 	check(MapLoader.load_file("res://maps/does_not_exist.json") == null, "a missing file gives null")
 	check(MapLoader.from_dict({}) == null, "an empty document gives null")
 
@@ -1674,54 +1641,183 @@ func test_classes() -> void:
 
 
 func test_dungeon_generation() -> void:
-	for seed_value in [1, 2, 3, 99]:
-		var m = DungeonGen.generate(seed_value)
-		var reach: Dictionary = MapGen.reachable(m, m.spawn)
-		check(m.get_tile(m.spawn) == Tiles.STAIRS, "the way out is on the spawn tile")
-		var ok := true
-		var bosses := 0
-		for s in m.spawns:
-			if not reach.has(s["pos"]):
-				ok = false
-			if s["template"] == "bone_knight":
-				bosses += 1
-		check(ok, "every dungeon creature can be reached (seed %d)" % seed_value)
-		check(bosses == 1 and m.spawns.size() >= 8, "one boss and a real population (seed %d)" % seed_value)
-		var floors := 0
-		for tile in m.cells:
-			if tile != Tiles.WALL:
-				floors += 1
-		check(reach.size() == floors, "no sealed-off rooms (seed %d)" % seed_value)
+	for dungeon_id in WorldSpec.DUNGEONS:
+		var floors: Array = WorldSpec.DUNGEONS[dungeon_id]["floors"]
+		for n in range(1, floors.size() + 1):
+			for seed_value in [1, 2, 99]:
+				var m = DungeonGen.generate(seed_value, dungeon_id, n)
+				var label: String = "%s floor %d, seed %d" % [dungeon_id, n, seed_value]
+				var reach: Dictionary = MapGen.reachable(m, m.spawn)
+				check(m.get_tile(m.spawn) == Tiles.STAIRS_UP and m.kind == "floor" and m.floor == n, "%s: entered on its stairs up" % label)
+				var last: bool = n == floors.size()
+				if last:
+					var bosses := 0
+					for s2 in m.spawns:
+						if s2["template"] == floors[n - 1]["boss"]:
+							bosses += 1
+					check(bosses == 1 and not m.has_meta("down"), "%s: the last floor has the boss and no way down" % label)
+				else:
+					check(m.has_meta("down") and m.get_tile(m.get_meta("down")) == Tiles.STAIRS and reach.has(m.get_meta("down")), "%s: stairs down, reachable" % label)
+				var ok := true
+				for s2 in m.spawns:
+					if not reach.has(s2["pos"]):
+						ok = false
+				check(ok and m.spawns.size() >= 6, "%s: every creature can be reached (%d)" % [label, m.spawns.size()])
+				var open := 0
+				for tile in m.cells:
+					if tile != Tiles.WALL:
+						open += 1
+				check(reach.size() == open, "%s: no sealed-off rooms" % label)
 
 
-func test_shipped_maps() -> void:
-	var over = MapLoader.load_file("res://maps/overworld.json")
-	var crypt = MapLoader.load_file("res://maps/crypt.json")
-	check(over != null and crypt != null, "both shipped maps load")
-	if over == null or crypt == null:
-		return
-	check(not over.is_blocked(over.spawn) and over.is_safe(over.spawn), "the overworld spawn is a safe, open tile")
-	check(over.exits.size() == 1 and crypt.exits.size() == 1, "each map has one exit")
-	var reach: Dictionary = MapGen.reachable(over, over.spawn)
-	for at in over.exits:
-		var e: Dictionary = over.exits[at]
-		check(reach.has(at), "the crypt entrance can be walked to")
-		check(e["to"] == crypt.name and not crypt.is_blocked(e["at"]), "it leads to an open crypt tile")
-		check(crypt.exits.has(e["at"]) and crypt.exits[e["at"]]["at"] == at, "and the crypt leads back to it")
-	var w = World.new(1, over)
-	w.spawn_player(over.spawn)
+## Every map in the shipped world, by name, loaded from maps/.
+func all_maps() -> Dictionary:
+	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
+	var maps := {}
+	for name in index["maps"]:
+		maps[str(name)] = MapLoader.load_file("res://maps/%s.json" % name)
+	return maps
+
+
+## The shipped world, loaded the way the game loads it.
+func shipped_world(class_id: String = "warrior"):
+	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
+	var first = MapLoader.load_file("res://maps/%s.json" % index["start"])
+	var w = World.new(7, first)
+	w.spawn_player(first.spawn, class_id)
 	w.populate()
-	w.add_zone(crypt)
-	check(w.zones["crypt"]["entities"].size() == crypt.spawns.size(), "the crypt is populated")
-	var names := {}
-	for id in w.entities:
-		names[w.entities[id].template] = true
-	check(names.has("merchant") and names.has("banker") and names.has("wolf"), "the town folk and the wilds are populated")
-	check(names.has("warden") and names.has("smith"), "the quest givers are in town")
-	check(over.cells.has(Tiles.ORE), "there is ore to mine")
-	for map_data in [over, crypt]:
-		for s in map_data.spawns:
-			check(Data.NPCS.has(s["template"]), "map creature %s exists in the data" % s["template"])
+	for name in index["maps"]:
+		if name != index["start"]:
+			w.add_zone(MapLoader.load_file("res://maps/%s.json" % name))
+	return w
+
+
+func test_world() -> void:
+	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
+	var maps: Dictionary = all_maps()
+	check(index["start"] == WorldSpec.START and maps.has(WorldSpec.START), "the world starts in %s" % WorldSpec.START)
+	check(index["areas"].size() == WorldSpec.AREAS.size() and index["dungeons"].size() >= 2, "every area and dungeon is in the index")
+	for name in maps:
+		check(maps[name] != null, "%s loads" % name)
+	var start = maps[WorldSpec.START]
+	check(start.town != "" and start.is_safe(start.spawn), "the start has a town and you begin inside it")
+	for name in maps:
+		var m = maps[name]
+		var reach: Dictionary = MapGen.reachable(m, m.spawn)
+		# Every way out can be walked to, and leads somewhere real and open.
+		for at in m.exits:
+			var e: Dictionary = m.exits[at]
+			var there = maps.get(e["to"])
+			check(reach.has(at), "%s: its %s at %s can be reached" % [name, e["kind"], at])
+			check(there != null and not there.is_blocked(e["at"]), "%s: its %s leads to an open tile in %s" % [name, e["kind"], e["to"]])
+			if there != null:
+				# And there is a way straight back near where you arrive.
+				var back := false
+				for at2 in there.exits:
+					if there.exits[at2]["to"] == name and World.distance(at2, e["at"]) <= 1:
+						back = true
+				check(back, "%s -> %s: a way back next to where you arrive" % [name, e["to"]])
+		# Creatures sit inside the map's level band; towns are safe and hold their folk.
+		var in_band := true
+		var hostile := 0
+		for s2 in m.spawns:
+			var n: Dictionary = Data.NPCS[s2["template"]]
+			if n["hostile"]:
+				hostile += 1
+				if int(n["level"]) < m.levels.x or int(n["level"]) > m.levels.y:
+					in_band = false
+					print("    out of band: %s (level %d) in %s %s" % [s2["template"], int(n["level"]), name, m.levels])
+				if m.is_safe(s2["pos"]):
+					in_band = false
+		check(in_band and hostile > 0, "%s: %d creatures, all inside levels %d-%d and outside any town" % [name, hostile, m.levels.x, m.levels.y])
+		if m.kind == "area":
+			check((m.town != "") == (m.safe_rect.size.x > 0), "%s: a safe zone exactly when it has a town" % name)
+	# Areas next to each other on the grid are joined by a gate both ways.
+	for id in WorldSpec.AREAS:
+		for side in WorldSpec.neighbours(id):
+			var other: String = WorldSpec.neighbours(id)[side]
+			var joined := false
+			for at in maps[id].exits:
+				if maps[id].exits[at]["to"] == other and maps[id].exits[at]["kind"] == "gate":
+					joined = true
+			check(joined, "%s has a gate %s to %s" % [id, side, other])
+	# Dungeons: the entrance is in its area, floors go down in order and
+	# each floor's band starts above the one before.
+	for d in index["dungeons"]:
+		var area = maps[d["entrance"]]
+		var entered := false
+		for at in area.exits:
+			if area.exits[at]["kind"] == "entrance" and area.exits[at]["to"] == d["floors"][0]:
+				entered = true
+		check(entered, "%s is entered from %s" % [d["id"], d["entrance"]])
+		for k in range(1, d["floors"].size()):
+			var above = maps[d["floors"][k - 1]]
+			var below = maps[d["floors"][k]]
+			check(below.levels.x > above.levels.x, "%s: floor %d is harder than floor %d" % [d["id"], k + 1, k])
+			var down := false
+			for at in above.exits:
+				if above.exits[at]["kind"] == "down" and above.exits[at]["to"] == below.name:
+					down = true
+			check(down, "%s: stairs down from floor %d to %d" % [d["id"], k, k + 1])
+	# The start offers more than one way forward, each a different band.
+	var bands := {}
+	for side in WorldSpec.neighbours(WorldSpec.START):
+		var a: Array = WorldSpec.AREAS[WorldSpec.neighbours(WorldSpec.START)[side]]["levels"]
+		bands["%d-%d" % [a[0], a[1]]] = true
+	check(WorldSpec.neighbours(WorldSpec.START).size() >= 3 and bands.size() >= 2, "the start has several ways forward of different difficulty")
+
+
+func test_home_town() -> void:
+	var w = shipped_world()
+	var p = w.player
+	check(p.home_zone == "" and w.start_zone == WorldSpec.START, "a new character wakes in the start town")
+	# Walk into Thornhold's town: it becomes home.
+	var thorn = w.zones["thornhold"]["map"]
+	w.travel("thornhold", thorn.safe_rect.position + Vector2i(thorn.safe_rect.size.x / 2, thorn.safe_rect.size.y - 1) + Vector2i(0, 1))
+	var inside: Vector2i = p.pos + Vector2i(0, -1)
+	check(thorn.is_safe(inside) and not w.map.is_blocked(inside), "there is a way into Thornhold's town")
+	run(w, p.move_delay)
+	check(w.try_move(p, Vector2i(0, -1)) and thorn.is_safe(p.pos), "the character walks in")
+	check(p.home_zone == "thornhold", "and Thornhold is now home")
+	# Die in a dungeon: wake in Thornhold, not in the start town.
+	w.travel("old_cellars_1", w.zones["old_cellars_1"]["map"].spawn)
+	p.hp = 1
+	p.skills["evasion"] = 0
+	var foe = w.spawn_npc("giant_rat", w.map.spawn + Vector2i(1, 0))
+	if foe == null or w.map.is_blocked(foe.pos):
+		foe = w.spawn_npc("giant_rat", w._free_near(w.map.spawn + Vector2i(2, 0)))
+	foe.skills["melee"] = 500
+	for i in range(600):
+		if not p.alive:
+			break
+		w.step()
+	check(not p.alive, "the character dies in the cellars")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	check(p.alive and p.zone == "thornhold" and w.map.is_safe(p.pos), "and wakes in Thornhold (%s)" % p.zone)
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.home_zone == "thornhold", "home is saved")
+
+
+func test_visited() -> void:
+	var w = shipped_world()
+	check(w.visited.keys() == [WorldSpec.START], "a new character has seen only the start")
+	w.events.clear()
+	w.travel("greywood", Vector2i(2, 48))
+	var said: Array = w.events.filter(func(ev): return ev["type"] == "travel")
+	check(said.size() == 1 and said[0]["first"] and said[0]["zone"] == "greywood", "the first visit is announced as such")
+	check(w.visited.has("greywood"), "travelling records the visit")
+	w.travel(WorldSpec.START, Vector2i(93, 48))
+	w.events.clear()
+	w.travel("greywood", Vector2i(2, 48))
+	check(not w.events.filter(func(ev): return ev["type"] == "travel")[0]["first"], "a second visit is not")
+	w.travel("old_cellars_1", w.zones["old_cellars_1"]["map"].spawn)
+	check(World.place_name(w.map) == "the Old Cellars, floor 1", "a floor is named with its number")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.visited.has("greywood") and w2.visited.has("old_cellars_1") and w2.visited.has(WorldSpec.START), "visits are saved")
 
 
 func snapshot(w) -> String:

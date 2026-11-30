@@ -10,6 +10,9 @@ var race_id := "human"
 var attrs := {}
 ## Name of the map the entity is on.
 var zone := ""
+## The map whose town the character last walked into; it wakes there after
+## dying. "" means the world's starting map.
+var home_zone := ""
 var display_name := ""
 var color := "ffffff"
 
@@ -83,7 +86,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -103,6 +106,7 @@ func from_dict(d: Dictionary) -> void:
 	display_name = str(d.get("display_name", display_name))
 	class_id = str(d.get("class_id", class_id))
 	zone = str(d.get("zone", zone))
+	home_zone = str(d.get("home_zone", ""))
 	hp_gain = int(d.get("hp_gain", hp_gain))
 	mana_gain = int(d.get("mana_gain", mana_gain))
 	var p = d.get("pos", [pos.x, pos.y])

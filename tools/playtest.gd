@@ -366,22 +366,38 @@ func part_mining() -> void:
 
 
 func part_travel() -> void:
-	section("Travelling to the crypt and back")
+	section("Travelling: through a gate, down a dungeon, and home")
 	var w = main.world
 	var p = w.player
-	var door := Vector2i(-1, -1)
-	for at in w.map.exits:
-		door = at
-	check("the overworld has an exit", door.x >= 0)
-	if door.x < 0:
-		return
 	check("all that walking filled in more of the map", w.explored_share() > first_share + 0.05, "%.3f -> %.3f" % [first_share, w.explored_share()])
-	check("walked to the crypt stairs", await walk_to(door, true))
-	await frames(5)
-	check("stepping on them entered the crypt", p.zone == "crypt" and w.map.name == "crypt", p.zone)
-	check("the crypt has its own, mostly unseen, map", w.explored.has("crypt") and w.explored_share() < 0.6 and main._mini.has("overworld"), "%.3f" % w.explored_share())
-	check("the place name under the minimap changed", main.zone_title().contains("Crypt"), main.zone_title())
-	await shot("crypt")
+	check("the place line names the area and its levels", main.zone_title() == "Valemoor, levels 1-3" or main.zone_title() == "Valemoor (safe)", main.zone_title())
+	var gate: Vector2i = nearest_exit_to("southfields")
+	check("Valemoor has a gate west to Southfields", gate.x >= 0)
+	if gate.x < 0:
+		return
+	await walk_toward(gate, 2)
+	await frames(3)
+	check("near the gate, a signpost says where it leads", main._hud.text.contains("West: Southfields, levels 1-3"), main._hud.text)
+	check("walked through the gate", await walk_to(gate, true))
+	await wait_until(func(): return p.zone == "southfields", 60)
+	check("it leads into Southfields", p.zone == "southfields", p.zone)
+	check("a banner names the new place", str(main._banner.get("title", "")) == "Southfields", str(main._banner))
+	check("the place line shows its levels", main.zone_title() == "Southfields, levels 1-3", main.zone_title())
+	check("the visit is recorded", w.visited.has("southfields"))
+	await shot("southfields")
+	var entrance := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if w.map.exits[at]["kind"] == "entrance":
+			entrance = at
+	check("Southfields has a dungeon entrance", entrance.x >= 0)
+	if entrance.x < 0:
+		return
+	check("walked to it and down", await walk_to(entrance, true))
+	await wait_until(func(): return p.zone == "old_cellars_1", 60)
+	check("it leads down into the Old Cellars", p.zone == "old_cellars_1", p.zone)
+	check("the place line names the floor", main.zone_title().begins_with("The Old Cellars, floor 1 of 2"), main.zone_title())
+	check("the cellars have their own, mostly unseen, map", w.explored_share() < 0.6 and main._mini.has("valemoor"), "%.3f" % w.explored_share())
+	await shot("cellars")
 	var back: Vector2i = p.pos
 	var moved := false
 	for d in DIRS:
@@ -394,14 +410,64 @@ func part_travel() -> void:
 	# registers, so walk back to the stairs rather than assume one step undoes it.
 	if moved:
 		await walk_to(back, true)
-	await frames(5)
-	check("stepping off and back on returned to the overworld", moved and p.zone == "overworld",
-		"moved %s, zone %s, at %s, stairs %s, alive %s, heading %s, on stairs: %s, walkable %s, keys W%s S%s A%s D%s" % [
-			moved, p.zone, p.pos, back, p.alive, p.heading,
-			(w.entities[w.occupancy[back]].template if w.occupancy.has(back) else "nobody"), w.is_walkable(back),
-			Input.is_physical_key_pressed(KEY_W), Input.is_physical_key_pressed(KEY_S),
-			Input.is_physical_key_pressed(KEY_A), Input.is_physical_key_pressed(KEY_D),
-		] + ", log: %s" % str(main._log.slice(-4)))
+	await wait_until(func(): return p.zone == "southfields", 60)
+	check("the stairs up lead back out to Southfields", moved and p.zone == "southfields", "zone %s" % p.zone)
+	check("walked home through the gate", await travel_to("valemoor"))
+	check("and is back in Valemoor", p.zone == "valemoor", p.zone)
+
+
+## The nearest way out of the current map that leads to `zone`.
+func nearest_exit_to(zone: String) -> Vector2i:
+	var w = main.world
+	var best := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if w.map.exits[at]["to"] == zone:
+			if best.x < 0 or w.distance(at, w.player.pos) < w.distance(best, w.player.pos):
+				best = at
+	return best
+
+
+## The maps to pass through, from here to `goal`, by way of their exits.
+func zone_path(goal: String) -> Array:
+	var w = main.world
+	var start: String = w.player.zone
+	var prev := {start: ""}
+	var queue: Array = [start]
+	while not queue.is_empty():
+		var here: String = queue.pop_front()
+		if here == goal:
+			break
+		var m = w.zones[here]["map"]
+		for at in m.exits:
+			var to: String = m.exits[at]["to"]
+			if not prev.has(to) and w.zones.has(to):
+				prev[to] = here
+				queue.append(to)
+	if not prev.has(goal):
+		return []
+	var path: Array = []
+	var step_back: String = goal
+	while step_back != start:
+		path.push_front(step_back)
+		step_back = prev[step_back]
+	return path
+
+
+## Walks through gates, entrances and stairs until the character is in `goal`.
+func travel_to(goal: String) -> bool:
+	var p = main.world.player
+	if p.zone == goal:
+		return true
+	for next in zone_path(goal):
+		var door: Vector2i = nearest_exit_to(next)
+		if door.x < 0:
+			return false
+		await walk_to(door, true)
+		await wait_until(func(): return p.zone == next, 60)
+		if p.zone != next:
+			print("   note  travel to %s stopped in %s at %s; door %s" % [next, p.zone, p.pos, door])
+			return false
+	return p.zone == goal
 
 
 func part_new_character() -> void:
@@ -451,7 +517,8 @@ func part_spells_and_melee() -> void:
 	p.hp = p.max_hp - 30
 	var mana: int = p.mana
 	await tap(KEY_H)
-	check("H casts Mend", p.hp > p.max_hp - 30 and p.mana == mana - 15, "hp %d mana %d" % [p.hp, p.mana])
+	# Mend costs 15; a regeneration tick may add a little back meanwhile.
+	check("H casts Mend", p.hp > p.max_hp - 30 and p.mana <= mana - 10, "hp %d mana %d -> %d" % [p.hp, mana, p.mana])
 	var prey = nearest_hostile(["wolf", "boar"])
 	check("there is something to fight", prey != null)
 	if prey == null:
@@ -760,6 +827,7 @@ func part_warrior_campaign() -> void:
 	note("went out at level %d with %d red potions and %d gold" % [p.level, int(p.inventory.get("red_potion", 0)), p.gold])
 	check("stocked up on potions by keyboard", bought > 0 and int(p.inventory.get("red_potion", 0)) >= bought)
 	var xp_before: int = total_xp(p)
+	check("walked east into Greywood, where the bandits are", await travel_to("greywood"), p.zone)
 	r = await hunt("bandits", "bandit", 4)
 	check("four bandits fell", r["kills"] == 4, "%d killed, %d deaths" % [r["kills"], r["deaths"]])
 	check("it took real damage doing it", r["blows"] > 5 and r["lowest"] < 90, "%d blows, lowest %d%%" % [r["blows"], r["lowest"]])
@@ -770,6 +838,7 @@ func part_warrior_campaign() -> void:
 		"%d -> %d" % [xp_before, total_xp(p)])
 	await shot("after_bandits")
 	if r["kills"] == 4:
+		check("walked back to Valemoor", await travel_to("valemoor"), p.zone)
 		check("walked home to the warden", await walk_next_to(npc("warden")))
 		var shields: int = int(p.inventory.get("wooden_shield", 0))
 		await tap(KEY_E)
@@ -886,6 +955,7 @@ func hunt(quest_id: String, template: String, goal: int, counter: Callable = Cal
 	top_up = false
 	var stats := {"kills": 0, "deaths": 0, "potions": 0, "blows": 0, "lowest": 100, "looted": 0, "paralysed": 0, "told": 0}
 	var count: Callable = counter if counter.is_valid() else func(): return int(p.quests[quest_id]["progress"])
+	var hunting_ground: String = p.zone
 	var stunned := {}
 	var last_hp: int = p.hp
 	var budget := 20000
@@ -909,6 +979,8 @@ func hunt(quest_id: String, template: String, goal: int, counter: Callable = Cal
 		if not p.alive:
 			stats["deaths"] += 1
 			await wait_until(func(): return p.alive)
+			# The dead wake in town; walk back out to the hunting ground.
+			await travel_to(hunting_ground)
 			last_hp = p.hp
 			continue
 		if p.hp < last_hp:
@@ -1361,6 +1433,8 @@ func _walk(goal: Vector2i, onto: bool, stop_within: int) -> bool:
 		if top_up:
 			p.hp = p.max_hp
 		await step(path[0] - p.pos)
+	print("   note  gave up walking to %s from %s in %s: route %d steps, menu open %s, alive %s" % [
+		goal, p.pos, p.zone, route(goal, onto).size(), main._menu, p.alive])
 	return false
 
 

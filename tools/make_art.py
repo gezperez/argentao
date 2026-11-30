@@ -254,6 +254,36 @@ def stairs():
     return c
 
 
+def stairs_up():
+    """Stairs climbing toward the viewer, lit from above: the way out."""
+    c = Canvas(64, 64)
+    stone = (96, 92, 86)
+    c.rect(0, 0, 64, 64, tone(stone, -0.3))
+    speckle(c, tone(stone, -0.3), random.Random(401), 0.06, 0.4)
+    for i in range(6):
+        y = 6 + i * 9
+        c.rect(8, y, 48, 9, tone(stone, 0.06 * i))
+        c.rect(8, y + 7, 48, 2, tone(stone, 0.06 * i - 0.3))
+    c.poly([(32, 8), (42, 20), (22, 20)], (226, 196, 120))
+    return c
+
+
+def road(seed):
+    """Packed earth with wheel ruts and a few stones."""
+    rng = random.Random(600 + seed)
+    c = Canvas(64, 64)
+    base = (112, 92, 64)
+    speckle(c, base, rng, 0.08, 0.5)
+    for rut in (20, 44):
+        for y in range(64):
+            c.put(rut, y, tone(base, -0.25))
+            c.put(rut + 1, y, tone(base, -0.18))
+    for _ in range(6):
+        x, y = rng.randrange(4, 60), rng.randrange(4, 60)
+        c.ell(x, y, 2.5, 2, tone((120, 116, 108), rng.choice((0, 0.15))), 0.5)
+    return c
+
+
 def ore():
     c = grass(1)
     rock = Canvas(64, 64)
@@ -598,8 +628,15 @@ WOLVES = {
 SPIDERS = {
     "spider": {"body": (62, 54, 70), "mark": (200, 60, 60), "eye": (240, 60, 60)},
     "beetle": {"body": (60, 74, 42), "mark": (120, 150, 70), "eye": (230, 220, 120), "leg": 0.55, "size": 0.8},
+    "cellar_spider": {"body": (140, 126, 106), "mark": (90, 70, 50), "eye": (40, 30, 20), "leg": 1.15, "size": 0.75},
+    "web_lurker": {"body": (74, 58, 92), "mark": (190, 170, 220), "eye": (250, 220, 90), "leg": 1.1},
+    "broodmother": {"body": (46, 34, 52), "mark": (220, 50, 70), "eye": (255, 90, 60), "size": 1.25},
 }
-SMALL_BEASTS = {"rat": {"fur": (122, 106, 92), "eye": (210, 60, 60), "size": 0.55}}
+SMALL_BEASTS = {
+    "rat": {"fur": (122, 106, 92), "eye": (210, 60, 60), "size": 0.55},
+    "giant_rat": {"fur": (94, 80, 72), "eye": (230, 70, 60), "size": 0.75},
+    "rat_matron": {"fur": (74, 62, 56), "eye": (255, 80, 60), "size": 1.0},
+}
 
 
 def spider(P, d, f):
@@ -1105,6 +1142,8 @@ def build():
         art["tile_water_%d" % i] = water(i)
     art["tile_wall"] = wall()
     art["tile_stairs"] = stairs()
+    art["tile_stairs_up"] = stairs_up()
+    art["tile_road"] = road(0)
     art["tile_ore"] = ore()
     art["tile_tree"] = tree_base()
     art["canopy"] = canopy()

@@ -8,6 +8,36 @@ const NPCS := {
 		"xp": 8, "gold": [0, 2], "hostile": true, "color": "7a6a5a",
 		"drops": [["red_potion", 0.08]],
 	},
+	"giant_rat": {
+		"level": 3, "family": "beast", "name": "Giant Rat", "hp": 45, "min_hit": 3, "max_hit": 6, "armor": 0,
+		"melee": 9, "evasion": 8, "move_delay": 6, "aggro": 5,
+		"xp": 24, "gold": [1, 5], "hostile": true, "color": "5e5048",
+		"drops": [["hide", 0.2], ["red_potion", 0.1]],
+	},
+	"cellar_spider": {
+		"level": 4, "family": "arachnid", "name": "Cellar Spider", "hp": 50, "min_hit": 4, "max_hit": 8, "armor": 0,
+		"melee": 12, "evasion": 12, "move_delay": 6, "aggro": 5,
+		"xp": 34, "gold": [0, 4], "hostile": true, "color": "8c7e6a",
+		"drops": [["silk", 0.3]],
+	},
+	"rat_matron": {
+		"level": 5, "family": "beast", "boss": true, "name": "Rat Matron", "hp": 260, "min_hit": 6, "max_hit": 11, "armor": 2,
+		"melee": 16, "evasion": 12, "move_delay": 7, "aggro": 6,
+		"xp": 220, "gold": [30, 60], "hostile": true, "color": "4a3e38",
+		"drops": [["red_potion", 1.0], ["leather_armor", 0.4], ["iron_knuckles", 0.25]],
+	},
+	"web_lurker": {
+		"level": 8, "family": "arachnid", "name": "Web Lurker", "hp": 120, "min_hit": 8, "max_hit": 14, "armor": 2,
+		"melee": 24, "evasion": 22, "move_delay": 6, "aggro": 6,
+		"xp": 95, "gold": [5, 20], "hostile": true, "color": "4a3a5a",
+		"drops": [["silk", 0.5], ["blue_potion", 0.15]],
+	},
+	"broodmother": {
+		"level": 9, "family": "arachnid", "boss": true, "name": "Broodmother", "hp": 520, "min_hit": 10, "max_hit": 18, "armor": 3,
+		"melee": 28, "evasion": 22, "move_delay": 7, "aggro": 7,
+		"xp": 480, "gold": [60, 120], "hostile": true, "color": "2e2234",
+		"drops": [["silk", 1.0], ["long_bow", 0.3], ["spiked_knuckles", 0.2]],
+	},
 	"beetle": {
 		"level": 1, "family": "insect", "name": "Ground Beetle", "hp": 24, "min_hit": 2, "max_hit": 4, "armor": 1,
 		"melee": 4, "evasion": 2, "move_delay": 9, "aggro": 3,
@@ -218,7 +248,7 @@ const QUESTS := {
 	},
 	"crypt": {
 		"name": "What sleeps below", "kind": "kill", "target": "bone_knight", "count": 1,
-		"offer": "Something stirs in the crypt to the north-east. Find the Bone Knight and end it.",
+		"offer": "Something stirs in the crypt outside Thornhold, the town to the north. Find the Bone Knight and end it.",
 		"remind": "The Bone Knight still walks the crypt.",
 		"done": "You have done what a company of soldiers could not.",
 		"xp": 500, "gold": 300,

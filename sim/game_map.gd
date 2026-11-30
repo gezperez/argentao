@@ -3,9 +3,22 @@ extends RefCounted
 
 const Tiles = preload("res://sim/tiles.gd")
 
-## Unique id used by exits and saves, and the name shown to the player.
+## Unique id used by exits and saves.
 var name := "overworld"
+## The name shown to the player.
 var title := "the wilds"
+## "area" (outdoors, on the world grid) or "floor" (a dungeon floor).
+var kind := "area"
+## Creature levels found here, [min, max]; (0, 0) when not set.
+var levels := Vector2i.ZERO
+var biome := ""
+## The town's name, or "" when the map has none.
+var town := ""
+## Position on the world grid (areas only).
+var grid := Vector2i(-1, -1)
+## The dungeon this floor belongs to and its number from 1 (floors only).
+var dungeon := ""
+var floor := 0
 var width := 0
 var height := 0
 var cells := PackedInt32Array()
@@ -14,13 +27,10 @@ var safe_rect := Rect2i(0, 0, 0, 0)
 var spawn := Vector2i.ZERO
 ## Array of {"template": String, "pos": Vector2i}.
 var spawns: Array = []
-## Vector2i -> {"to": map name, "at": Vector2i}. Stepping on the tile travels.
+## Vector2i -> {"to": map name, "at": Vector2i, "kind": String}. Stepping on
+## the tile travels. Kinds: "gate" (to a neighbouring area), "entrance" (down
+## into a dungeon), "down" and "up" (between floors, or up out of floor 1).
 var exits := {}
-## Named rings of land around `spawn`, each with the creature levels found
-## there: [{"name": String, "until": int, "levels": String}], ordered from the
-## centre out. A tile belongs to the first ring whose `until` (distance from
-## spawn, counted in tiles along the longer axis) it is within.
-var regions: Array = []
 
 
 func _init(w: int, h: int) -> void:
@@ -51,12 +61,3 @@ func is_blocked(p: Vector2i) -> bool:
 
 func is_safe(p: Vector2i) -> bool:
 	return safe_rect.has_point(p)
-
-
-## The region a tile belongs to, or {} on a map without regions.
-func region_at(p: Vector2i) -> Dictionary:
-	var d: int = maxi(absi(p.x - spawn.x), absi(p.y - spawn.y))
-	for r in regions:
-		if d <= int(r["until"]):
-			return r
-	return {} if regions.is_empty() else regions[regions.size() - 1]

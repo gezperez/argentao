@@ -11,6 +11,10 @@ const FLOOR := 5
 const STAIRS := 6
 ## An ore-bearing rock. Blocks movement; can be mined.
 const ORE := 7
+## A packed-earth road between gates and towns. Walkable.
+const ROAD := 8
+## Stairs leading up, out of a dungeon floor. Walkable; carries an exit.
+const STAIRS_UP := 9
 
 
 ## Arrows and spells cannot pass these. Water blocks walking but not sight.

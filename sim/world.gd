@@ -33,6 +33,9 @@ var map
 ## `map`, `entities`, `occupancy` and `ground` always point at that zone.
 var zones := {}
 var start_zone := ""
+## The maps the character has set foot on (map name -> true). The world map
+## shows these in full.
+var visited := {}
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var entities := {}
@@ -98,8 +101,17 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 	player.prev_pos = dest
 	occupancy[dest] = player.id
 	reveal()
-	_emit("travel", {"text": "You enter %s." % map.title})
+	var first: bool = not visited.has(map.name)
+	visited[map.name] = true
+	_emit("travel", {"text": "You enter %s." % place_name(map), "zone": map.name, "first": first})
 	return true
+
+
+## How a map is named to the player: "Valemoor", "the Old Cellars, floor 2".
+static func place_name(m) -> String:
+	if m.kind == "floor":
+		return "%s, floor %d" % [m.title, m.floor]
+	return m.title
 
 
 # --- setup -----------------------------------------------------------------
@@ -153,6 +165,7 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 		next_slot += 1
 	_place(e, at)
 	player = e
+	visited[map.name] = true
 	reveal()
 	return e
 
@@ -365,6 +378,9 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.moved_tick = tick
 	if e.kind == "player":
 		reveal()
+		# Walking into a town makes it the place to wake after dying.
+		if map.is_safe(target) and map.town != "":
+			e.home_zone = map.name
 		if map.exits.has(target):
 			var exit: Dictionary = map.exits[target]
 			travel(exit["to"], exit["at"])
@@ -1016,8 +1032,9 @@ func _tick_respawn(e) -> void:
 	e.respawn_in -= 1
 	if e.respawn_in > 0:
 		return
-	if e.kind == "player" and map.name != start_zone:
-		_switch_zone(start_zone)
+	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
+	if e.kind == "player" and map.name != home:
+		_switch_zone(home)
 	var at: Vector2i = _free_near(map.spawn if e.kind == "player" else e.home)
 	if at.x < 0:
 		e.respawn_in = TICKS_PER_SECOND
@@ -1036,7 +1053,8 @@ func _tick_respawn(e) -> void:
 	e.cast_cd = 0
 	occupancy[at] = e.id
 	if e.kind == "player":
-		_emit("info", {"text": "You wake up in the town."})
+		var where: String = map.town if map.town != "" else map.title
+		_emit("info", {"text": "You wake up in %s." % where})
 
 
 ## Nearest walkable tile to `origin`, or (-1, -1) if none within 5 tiles.
@@ -1124,7 +1142,7 @@ func save_state() -> Dictionary:
 	var seen := {}
 	for zone_name in explored:
 		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
-	return {"version": 1, "player": player.to_dict(), "explored": seen}
+	return {"version": 1, "player": player.to_dict(), "explored": seen, "visited": visited.keys()}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -1154,5 +1172,11 @@ func load_state(state: Dictionary) -> bool:
 				var m = zones[zone_name]["map"]
 				if flags.size() == m.width * m.height:
 					explored[str(zone_name)] = flags
+	var been = state.get("visited", [])
+	if typeof(been) == TYPE_ARRAY:
+		for zone_name in been:
+			if zones.has(str(zone_name)):
+				visited[str(zone_name)] = true
+	visited[map.name] = true
 	reveal()
 	return true

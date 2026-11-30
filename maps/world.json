@@ -1,0 +1,120 @@
+{
+	"areas": [
+		{
+			"biome": "meadow",
+			"dungeon": "",
+			"grid": [
+				2,
+				2
+			],
+			"id": "valemoor",
+			"levels": [
+				1,
+				3
+			],
+			"title": "Valemoor",
+			"town": "Valemoor"
+		},
+		{
+			"biome": "meadow",
+			"dungeon": "old_cellars",
+			"grid": [
+				1,
+				2
+			],
+			"id": "southfields",
+			"levels": [
+				1,
+				3
+			],
+			"title": "Southfields",
+			"town": ""
+		},
+		{
+			"biome": "forest",
+			"dungeon": "spider_hollow",
+			"grid": [
+				3,
+				2
+			],
+			"id": "greywood",
+			"levels": [
+				3,
+				6
+			],
+			"title": "Greywood",
+			"town": ""
+		},
+		{
+			"biome": "moor",
+			"dungeon": "sunken_crypt",
+			"grid": [
+				2,
+				1
+			],
+			"id": "thornhold",
+			"levels": [
+				5,
+				9
+			],
+			"title": "Thornhold",
+			"town": "Thornhold"
+		}
+	],
+	"dungeons": [
+		{
+			"entrance": "southfields",
+			"floors": [
+				"old_cellars_1",
+				"old_cellars_2"
+			],
+			"id": "old_cellars",
+			"levels": [
+				1,
+				5
+			],
+			"title": "the Old Cellars"
+		},
+		{
+			"entrance": "greywood",
+			"floors": [
+				"spider_hollow_1",
+				"spider_hollow_2"
+			],
+			"id": "spider_hollow",
+			"levels": [
+				4,
+				9
+			],
+			"title": "Spider Hollow"
+		},
+		{
+			"entrance": "thornhold",
+			"floors": [
+				"sunken_crypt_1"
+			],
+			"id": "sunken_crypt",
+			"levels": [
+				9,
+				20
+			],
+			"title": "the Sunken Crypt"
+		}
+	],
+	"grid": [
+		5,
+		4
+	],
+	"maps": [
+		"valemoor",
+		"southfields",
+		"greywood",
+		"thornhold",
+		"old_cellars_1",
+		"old_cellars_2",
+		"spider_hollow_1",
+		"spider_hollow_2",
+		"sunken_crypt_1"
+	],
+	"start": "valemoor"
+}

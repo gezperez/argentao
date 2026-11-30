@@ -48,18 +48,24 @@ const BAR_XP := Color("7d5fd0")
 const PARALYSED_COLOUR := Color("8fe3ff")
 const MAP_DIR := "res://maps/"
 ## The first map is where a new character starts and where the dead wake up.
-const MAPS: Array[String] = ["overworld", "crypt"]
+## The world's index, written by tools/build_maps.gd: start, areas, dungeons.
+const WORLD_INDEX := "res://maps/world.json"
 
 const TILE_NAMES := {
 	Tiles.GRASS: "tile_grass", Tiles.DIRT: "tile_dirt", Tiles.WATER: "tile_water",
 	Tiles.TREE: "tile_tree", Tiles.WALL: "tile_wall", Tiles.FLOOR: "tile_floor",
 	Tiles.STAIRS: "tile_stairs", Tiles.ORE: "tile_ore",
+	Tiles.ROAD: "tile_road", Tiles.STAIRS_UP: "tile_stairs_up",
 }
 const TILE_COLORS := {
 	Tiles.GRASS: Color("4f8a3c"), Tiles.DIRT: Color("8a6f47"), Tiles.WATER: Color("2f6fb0"),
 	Tiles.TREE: Color("4f8a3c"), Tiles.WALL: Color("6d6f78"), Tiles.FLOOR: Color("b9a37a"),
 	Tiles.STAIRS: Color("2a2622"), Tiles.ORE: Color("4f8a3c"),
+	Tiles.ROAD: Color("9a8058"), Tiles.STAIRS_UP: Color("4a443c"),
 }
+const BAND_BELOW := Color("7fc46a")
+const BAND_NEAR := Color("e0c050")
+const BAND_ABOVE := Color("e05a4a")
 
 var world
 var _art = Art.new()
@@ -88,7 +94,9 @@ var _filter_buttons := {}
 var _filters := {"combat": true, "talk": true, "system": true}
 var _log_kinds: Array[String] = []
 var _map_open := false
-var _last_place := ""
+var world_index := {}
+## The "you enter" banner over the view: {"title", "sub", "colour", "ttl"}.
+var _banner := {}
 const HOT_KEYS: Array[int] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 ## Which side-panel tab is showing: "inventory" or "spells".
 var _tab := "inventory"
@@ -195,12 +203,17 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 		class_id = "wanderer"
 	if not Data.RACES.has(race_id):
 		race_id = "human"
-	var first = MapLoader.load_file(MAP_DIR + MAPS[0] + ".json")
+	if world_index.is_empty():
+		world_index = JSON.parse_string(FileAccess.get_file_as_string(WORLD_INDEX))
+	var start: String = world_index["start"]
+	var first = MapLoader.load_file(MAP_DIR + start + ".json")
 	world = World.new(WORLD_SEED, first)
 	world.spawn_player(first.spawn, class_id, race_id, char_name)
 	world.populate()
-	for i in range(1, MAPS.size()):
-		world.add_zone(MapLoader.load_file(MAP_DIR + MAPS[i] + ".json"))
+	for zone_name in world_index["maps"]:
+		if zone_name != start:
+			world.add_zone(MapLoader.load_file(MAP_DIR + str(zone_name) + ".json"))
+	_banner = {}
 	_set_interface_visible(true)
 	_log.clear()
 	_log_colours.clear()
@@ -485,7 +498,7 @@ func _build_interface() -> void:
 	_console.add_theme_font_size_override("normal_font_size", 13)
 	_console.add_theme_constant_override("line_separation", 1)
 	var console_pad := MarginContainer.new()
-	console_pad.add_theme_constant_override("margin_right", 176)
+	console_pad.add_theme_constant_override("margin_right", 8)
 	var console_box := VBoxContainer.new()
 	_console.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	console_box.add_child(_console)
@@ -561,15 +574,16 @@ func _build_interface() -> void:
 	_panel = _side
 
 	var menu := GridContainer.new()
-	menu.columns = 2
-	menu.position = Vector2(4, 520)
+	menu.columns = 3
+	menu.position = Vector2(4, 524)
 	menu.add_theme_constant_override("h_separation", 4)
 	menu.add_theme_constant_override("v_separation", 4)
 	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Save  F5", KEY_F5], ["Sound  M", KEY_M], ["New  F9", KEY_F9]]:
 		var item := Button.new()
 		item.text = entry[0]
 		item.focus_mode = Control.FOCUS_NONE
-		item.custom_minimum_size = Vector2(144, 26)
+		item.custom_minimum_size = Vector2(94, 24)
+		item.add_theme_font_size_override("font_size", 12)
 		item.pressed.connect(_press_key.bind(entry[1]))
 		menu.add_child(item)
 		if entry[1] == KEY_M:
@@ -669,15 +683,80 @@ func row_label(control) -> String:
 	return str(control.get_meta("label", control.text))
 
 
+## The place line under the minimap: the town when inside one, otherwise the
+## area or the dungeon floor with its level band.
 func zone_title() -> String:
 	if world == null:
 		return ""
-	if world.map.is_safe(world.player.pos):
-		return "Town (safe)"
-	var r: Dictionary = world.map.region_at(world.player.pos)
-	if r.is_empty():
-		return str(world.map.title).capitalize()
-	return "%s (levels %s)" % [r["name"], r["levels"]]
+	var m = world.map
+	if m.town != "" and m.is_safe(world.player.pos):
+		return "%s (safe)" % m.town
+	return "%s, levels %d-%d" % [_place(m), m.levels.x, m.levels.y]
+
+
+## "Greywood", "The Old Cellars, floor 1 of 2".
+func _place(m) -> String:
+	var title: String = str(m.title)
+	title = title.substr(0, 1).to_upper() + title.substr(1)
+	if m.kind == "floor":
+		return "%s, floor %d of %d" % [title, m.floor, floor_count(m.dungeon)]
+	return title
+
+
+func floor_count(dungeon_id: String) -> int:
+	for d in world_index.get("dungeons", []):
+		if d["id"] == dungeon_id:
+			return d["floors"].size()
+	return 1
+
+
+## Green when the band is below the character, red when above, yellow around it.
+func band_colour(levels: Vector2i) -> Color:
+	var lv: int = world.player.level
+	if levels == Vector2i.ZERO:
+		return PARCHMENT
+	if lv < levels.x - 1:
+		return BAND_ABOVE
+	if lv > levels.y + 1:
+		return BAND_BELOW
+	return BAND_NEAR
+
+
+## Which side of the map an edge tile is on, or "" when it is not on an edge.
+func edge_side(m, at: Vector2i) -> String:
+	if at.y == 0:
+		return "north"
+	if at.y == m.height - 1:
+		return "south"
+	if at.x == 0:
+		return "west"
+	if at.x == m.width - 1:
+		return "east"
+	return ""
+
+
+## Signposts: what lies through each way out within two tiles of the character.
+func signposts() -> Array[String]:
+	var p = world.player
+	var lines: Array[String] = []
+	for at in world.map.exits:
+		if world.distance(at, p.pos) > 2:
+			continue
+		var e: Dictionary = world.map.exits[at]
+		var there = world.zones[e["to"]]["map"] if world.zones.has(e["to"]) else null
+		if there == null:
+			continue
+		var line: String
+		match e.get("kind", "gate"):
+			"gate":
+				line = "%s: %s, levels %d-%d" % [edge_side(world.map, at).capitalize(), _place(there), there.levels.x, there.levels.y]
+			"up":
+				line = "Up: %s" % _place(there)
+			_:
+				line = "Down: %s, levels %d-%d" % [_place(there), there.levels.x, there.levels.y]
+		if not lines.has(line):
+			lines.append(line)
+	return lines
 
 
 func _make_column() -> ScrollContainer:
@@ -721,11 +800,10 @@ func _process(delta: float) -> void:
 		s["ttl"] -= delta
 	_shots = _shots.filter(func(s): return s["ttl"] > 0.0)
 	_camera.position = _visual_pos(world.player) + Vector2(TILE, TILE) * 0.5
-	var place: String = zone_title()
-	if place != _last_place:
-		if _last_place != "" and place != "Town (safe)":
-			_say("You enter %s." % place, Color("9be07a"), "system")
-		_last_place = place
+	if not _banner.is_empty():
+		_banner["ttl"] = float(_banner["ttl"]) - delta
+		if float(_banner["ttl"]) <= 0.0:
+			_banner = {}
 	_update_hud()
 	_refresh_panel()
 	_overlay.queue_redraw()
@@ -1010,6 +1088,11 @@ func _drain_events() -> void:
 				_say(ev["text"], Color("9fd8ff"), "talk")
 			"travel":
 				_say(ev["text"], Color("9be07a"))
+				var there = world.zones[ev["zone"]]["map"] if world.zones.has(str(ev.get("zone", ""))) else world.map
+				var sub_line: String = "levels %d-%d" % [there.levels.x, there.levels.y]
+				if there.town != "":
+					sub_line = "the town of %s is safe" % there.town
+				_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 			"info":
 				_say(ev["text"])
 	world.events.clear()
@@ -1056,6 +1139,7 @@ func _update_hud() -> void:
 		lines.append("There is loot here - press G to pick it up.")
 	if _menu:
 		lines.append("Menu: arrows move, Enter chooses, Esc closes.")
+	lines.append_array(signposts())
 	_hud.text = "\n".join(lines)
 	_refresh_book()
 
@@ -1518,24 +1602,6 @@ func _paint_chrome(ci: Control) -> void:
 		return
 	var p = world.player
 	var m = world.map
-	# Minimap, top right of the view.
-	var box := Rect2(VIEW.size.x - 172.0, 8.0, 164.0, 100.0)
-	ci.draw_rect(box, Color(0.02, 0.018, 0.016))
-	var scale: float = minf((box.size.x - 4.0) / m.width, (box.size.y - 4.0) / m.height)
-	var drawn := Rect2(box.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
-	ci.draw_texture_rect(_minimap_texture(), drawn, false)
-	for at in m.exits:
-		if world.is_explored(at):
-			ci.draw_rect(Rect2(drawn.position + Vector2(at) * scale - Vector2(1.5, 1.5), Vector2(4, 4)), BRASS)
-	for id in world.entities:
-		var e = world.entities[id]
-		if e.alive and e != p and world.distance(e.pos, p.pos) <= 14:
-			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), Color("e0463c") if e.hostile else Color("7fc4ff"))
-	ci.draw_rect(Rect2(drawn.position + Vector2(p.pos) * scale - Vector2(2, 2), Vector2(4.5, 4.5)), Color.WHITE)
-	ci.draw_rect(box, BRASS_DIM, false, 2.0)
-	ci.draw_string(_serif, Vector2(box.position.x, 126.0), zone_title(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 15, BRASS)
-
-	# Side panel.
 	var x: float = VIEW.size.x + 12.0
 	var w: float = SIDE_W - 24.0
 	ci.draw_string(_serif, Vector2(x, 28.0), p.display_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, BRASS)
@@ -1550,18 +1616,92 @@ func _paint_chrome(ci: Control) -> void:
 	if p.max_mana > 0:
 		_paint_bar(ci, Vector2(x, 478.0), Vector2(w, 18.0), p.mana, p.max_mana, BAR_MANA, "Mana")
 	_paint_bar(ci, Vector2(x, 500.0 if p.max_mana > 0 else 478.0), Vector2(w, 18.0), p.sta, p.max_sta, BAR_STAMINA, "Stamina")
+
+	# Bottom block, left: where you are and the main fighting numbers.
 	var body: Vector2i = Combat.body_defense(p)
-	var head: Vector2i = Combat.head_defense(p)
-	var stats: Array[String] = [
-		"Hit  %d - %d" % [Combat.attack_min(p), Combat.attack_max(p)], "Body armor  %d - %d" % [body.x, body.y],
-		"Attack  %d" % int(Combat.attack_power(p)), "Head armor  %d - %d" % [head.x, head.y],
-		"Evasion  %d" % int(Combat.evasion_power(p)), "Magic ward  %d%%" % Combat.bonus(p, "magic_resist"),
+	var left: Array[String] = [
+		"x %d   y %d" % [p.pos.x, p.pos.y],
+		"Hit  %d-%d" % [Combat.attack_min(p), Combat.attack_max(p)],
+		"Armor  %d-%d" % [body.x, body.y],
+		"Attack  %d" % int(Combat.attack_power(p)),
+		"Evasion  %d" % int(Combat.evasion_power(p)),
 	]
-	for i in range(stats.size()):
-		ci.draw_string(_font, Vector2(x + (i % 2) * (w * 0.5), 642.0 + (i / 2) * 19.0), stats[i], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 13, PARCHMENT)
+	ci.draw_string(_serif, Vector2(x, 600.0), _place(m), HORIZONTAL_ALIGNMENT_LEFT, 112, 13, BRASS)
+	for i in range(left.size()):
+		ci.draw_string(_font, Vector2(x, 620.0 + i * 18.0), left[i], HORIZONTAL_ALIGNMENT_LEFT, 112, 12, PARCHMENT)
+
+	# Bottom block, right: the place line and the minimap.
+	var box := Rect2(VIEW.size.x + SIDE_W - 190.0, 604.0, 178.0, 108.0)
+	var colour: Color = BAND_BELOW if (m.town != "" and m.is_safe(p.pos)) else band_colour(m.levels)
+	ci.draw_string_outline(_font, Vector2(box.position.x, 597.0), zone_title(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 11, 3, Color.BLACK)
+	ci.draw_string(_font, Vector2(box.position.x, 597.0), zone_title(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 11, colour)
+	_paint_minimap(ci, box)
 	if _map_open:
 		_paint_map(ci)
-	ci.draw_string(_font, Vector2(x, 706.0), "%s   x %d   y %d" % [str(m.title).capitalize(), p.pos.x, p.pos.y], HORIZONTAL_ALIGNMENT_CENTER, w, 11, BRASS_DIM.lightened(0.35))
+	if not _banner.is_empty():
+		_paint_banner(ci)
+
+
+## The minimap: explored tiles, the character, creatures in sight, ways out,
+## and at each edge with a gate the name of the area it leads to.
+func _paint_minimap(ci: Control, box: Rect2) -> void:
+	var p = world.player
+	var m = world.map
+	ci.draw_rect(box, Color(0.02, 0.018, 0.016))
+	var scale: float = minf((box.size.x - 4.0) / m.width, (box.size.y - 4.0) / m.height)
+	var drawn := Rect2(box.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
+	ci.draw_texture_rect(_minimap_texture(), drawn, false)
+	var labelled := {}
+	for at in m.exits:
+		var e: Dictionary = m.exits[at]
+		var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
+		if e.get("kind", "gate") == "gate":
+			var side: String = edge_side(m, at)
+			if labelled.has(side) or not world.zones.has(e["to"]):
+				continue
+			labelled[side] = true
+			var there = world.zones[e["to"]]["map"]
+			var name_text: String = _place(there)
+			var pos: Vector2
+			var align := HORIZONTAL_ALIGNMENT_CENTER
+			match side:
+				"north":
+					pos = Vector2(drawn.position.x, drawn.position.y + 9.0)
+				"south":
+					pos = Vector2(drawn.position.x, drawn.end.y - 3.0)
+				"west":
+					pos = Vector2(drawn.position.x + 2.0, spot.y + 12.0)
+					align = HORIZONTAL_ALIGNMENT_LEFT
+				_:
+					pos = Vector2(drawn.position.x, spot.y + 12.0)
+					align = HORIZONTAL_ALIGNMENT_RIGHT
+			ci.draw_rect(Rect2(spot - Vector2(2, 2), Vector2(4, 4)), BRASS)
+			ci.draw_string_outline(_font, pos, name_text, align, drawn.size.x - 4.0, 9, 3, Color.BLACK)
+			ci.draw_string(_font, pos, name_text, align, drawn.size.x - 4.0, 9, band_colour(there.levels))
+		elif world.is_explored(at):
+			# Stairs and entrances: a small triangle pointing the way they go.
+			var tip: float = 4.0 if e.get("kind", "") == "up" else -4.0
+			ci.draw_colored_polygon(PackedVector2Array([spot + Vector2(-4, -tip * 0.5), spot + Vector2(4, -tip * 0.5), spot + Vector2(0, tip)]), BRASS)
+	for id in world.entities:
+		var e = world.entities[id]
+		if e.alive and e != p and world.distance(e.pos, p.pos) <= 14:
+			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), Color("e0463c") if e.hostile else Color("7fc4ff"))
+	ci.draw_rect(Rect2(drawn.position + Vector2(p.pos) * scale - Vector2(2, 2), Vector2(4.5, 4.5)), Color.WHITE)
+	ci.draw_rect(box, BRASS_DIM, false, 2.0)
+
+
+## The banner shown for a moment on entering a new place.
+func _paint_banner(ci: Control) -> void:
+	var fade: float = clampf(float(_banner["ttl"]) / 0.6, 0.0, 1.0)
+	# Below the HUD lines (quests, signposts) so it never covers them.
+	var top := Vector2(VIEW.position.x, VIEW.position.y + 200.0)
+	var band := Rect2(top + Vector2(VIEW.size.x * 0.2, -30.0), Vector2(VIEW.size.x * 0.6, 58.0))
+	ci.draw_rect(band, Color(INK.r, INK.g, INK.b, 0.85 * fade))
+	ci.draw_rect(band, Color(BRASS_DIM.r, BRASS_DIM.g, BRASS_DIM.b, fade), false, 2.0)
+	var gold := Color(BRASS.r, BRASS.g, BRASS.b, fade)
+	ci.draw_string(_serif, top, str(_banner["title"]), HORIZONTAL_ALIGNMENT_CENTER, VIEW.size.x, 24, gold)
+	var c: Color = _banner["colour"]
+	ci.draw_string(_font, top + Vector2(0, 20), str(_banner["sub"]), HORIZONTAL_ALIGNMENT_CENTER, VIEW.size.x, 13, Color(c.r, c.g, c.b, fade))
 
 
 ## World position -> position on screen, for the text overlay.
@@ -1638,6 +1778,10 @@ func _draw_tile(p: Vector2i) -> void:
 			draw_circle(origin + Vector2(19, 21), 2.5, Color("c9772e"))
 			draw_circle(origin + Vector2(11, 20), 2.0, Color("c9772e"))
 			draw_circle(origin + Vector2(17, 13), 2.0, Color("c9772e"))
+		Tiles.STAIRS_UP:
+			for i in range(4):
+				var step: float = 3.0 + i * 3.5
+				draw_rect(Rect2(origin + Vector2(step, step), Vector2(TILE - step * 2.0, TILE - step * 2.0)), Color("8a8074").lightened(i * 0.12))
 		Tiles.STAIRS:
 			for i in range(4):
 				var inset: float = 3.0 + i * 3.5

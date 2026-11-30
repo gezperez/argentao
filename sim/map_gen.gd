@@ -1,43 +1,57 @@
 extends RefCounted
-## Deterministic overworld generator: a walled town in the middle of a wilderness.
+## Area generator: one outdoor map of the world from its spec in
+## sim/world_spec.gd. Biome ground and features, a walled town in the centre
+## when the area has one, gates in the middle of each side that touches a
+## neighbouring area, roads from each gate to the centre (which also make
+## every gate reachable), a dungeon entrance when the area has a dungeon, and
+## the area's creatures. tools/build_maps.gd links gates and entrances.
 
 const GameMap = preload("res://sim/game_map.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const WorldSpec = preload("res://sim/world_spec.gd")
 
 const TOWN_W := 22
 const TOWN_H := 14
-## Rings of land around the town, easiest nearest. Creatures are placed
-## only inside their ring, so a new character can stay near town and walk
-## out to harder land as it levels.
-const REGIONS := [
-	{"name": "Valemoor", "until": 11, "levels": "safe"},
-	{"name": "The Meadows", "until": 20, "levels": "1-2"},
-	{"name": "Greywood", "until": 32, "levels": "3-6"},
-	{"name": "The Barrowlands", "until": 999, "levels": "9+"},
-]
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+## Ground features by biome: [tree density, dirt patches, water patches].
+const BIOMES := {
+	"meadow": [0.07, 14, 7],
+	"forest": [0.16, 10, 5],
+	"moor": [0.04, 26, 6],
+}
 
 
-static func generate(seed_value: int, w: int = 96, h: int = 96):
+## `spec` is an entry of WorldSpec.AREAS; `area_id` its id. With no spec, the
+## start area is built (handy for tests). Returns the map; for an area with a
+## dungeon, `entrance` holds the entrance tile, and `gate_tiles` maps each
+## side to its two edge tiles.
+static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "", w: int = 96, h: int = 96):
+	if spec.is_empty():
+		area_id = WorldSpec.START
+		spec = WorldSpec.AREAS[area_id]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var m = GameMap.new(w, h)
-	m.name = "overworld"
-	m.title = "Valemoor"
+	m.name = area_id
+	m.title = spec["title"]
+	m.kind = "area"
+	m.levels = Vector2i(int(spec["levels"][0]), int(spec["levels"][1]))
+	m.biome = spec["biome"]
+	m.town = spec["town"]
+	m.grid = Vector2i(int(spec["grid"][0]), int(spec["grid"][1]))
+	var look: Array = BIOMES.get(m.biome, BIOMES["meadow"])
 
-	_blobs(m, rng, Tiles.DIRT, 14, 2, 5)
-	_blobs(m, rng, Tiles.WATER, 7, 2, 4)
-
+	_blobs(m, rng, Tiles.DIRT, int(look[1]), 2, 5)
+	_blobs(m, rng, Tiles.WATER, int(look[2]), 2, 4)
 	for y in range(h):
 		for x in range(w):
 			var p := Vector2i(x, y)
 			var edge: bool = x == 0 or y == 0 or x == w - 1 or y == h - 1
 			if edge:
 				m.set_tile(p, Tiles.TREE)
-			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < 0.07:
+			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < float(look[0]):
 				m.set_tile(p, Tiles.TREE)
-
-	# A few outcrops of ore rock out in the wilds.
+	# A few outcrops of ore rock.
 	for i in range(8):
 		var c := Vector2i(rng.randi_range(6, w - 7), rng.randi_range(6, h - 7))
 		for n in range(3):
@@ -45,38 +59,98 @@ static func generate(seed_value: int, w: int = 96, h: int = 96):
 			if m.get_tile(p) == Tiles.GRASS or m.get_tile(p) == Tiles.DIRT:
 				m.set_tile(p, Tiles.ORE)
 
+	var centre := Vector2i(w / 2, h / 2)
 	var town := Rect2i((w - TOWN_W) / 2, (h - TOWN_H) / 2, TOWN_W, TOWN_H)
-	_build_town(m, town)
-	m.safe_rect = town
-	m.spawn = town.position + town.size / 2
+	if m.town != "":
+		_build_town(m, town)
+		m.safe_rect = town
+	else:
+		# A clearing at the centre where the roads meet.
+		for y in range(centre.y - 3, centre.y + 3):
+			for x in range(centre.x - 3, centre.x + 3):
+				m.set_tile(Vector2i(x, y), Tiles.DIRT)
+	m.spawn = town.position + town.size / 2 if m.town != "" else centre
+
+	# Gates and roads: a road two tiles wide from the middle of each side
+	# that touches a neighbour, in to the town wall or the clearing.
+	var gate_tiles := {}
+	for side in WorldSpec.neighbours(area_id):
+		gate_tiles[side] = _road(m, side, town if m.town != "" else Rect2i(centre - Vector2i(3, 3), Vector2i(6, 6)))
+	m.set_meta("gate_tiles", gate_tiles)
 
 	var reach: Dictionary = reachable(m, m.spawn)
-	var open: Array[Vector2i] = []
+	var roads := {}
 	for y in range(h):
 		for x in range(w):
+			if m.get_tile(Vector2i(x, y)) == Tiles.ROAD:
+				roads[Vector2i(x, y)] = true
+
+	# The dungeon entrance: a reachable, open tile well away from the centre
+	# and off the roads, chosen the same way every time.
+	if spec["dungeon"] != "":
+		var best := Vector2i(-1, -1)
+		for y in range(4, h - 4):
+			for x in range(4, w - 4):
+				var p := Vector2i(x, y)
+				var d: int = maxi(absi(x - m.spawn.x), absi(y - m.spawn.y))
+				if reach.has(p) and not roads.has(p) and d >= 26 and d <= 34 and m.get_tile(p) != Tiles.STAIRS:
+					if best.x < 0 or (p.x + p.y * 7) % 13 == seed_value % 13:
+						best = p
+		m.set_tile(best, Tiles.STAIRS)
+		m.set_meta("entrance", best)
+
+	var open: Array[Vector2i] = []
+	var apron: Rect2i = town.grow(2) if m.town != "" else Rect2i(centre - Vector2i(4, 4), Vector2i(8, 8))
+	for y in range(1, h - 1):
+		for x in range(1, w - 1):
 			var p := Vector2i(x, y)
-			if reach.has(p) and not town.grow(2).has_point(p):
+			if reach.has(p) and not apron.has_point(p) and m.get_tile(p) != Tiles.STAIRS:
 				open.append(p)
 
-	m.spawns.append({"template": "merchant", "pos": m.spawn + Vector2i(3, -2)})
-	m.spawns.append({"template": "banker", "pos": m.spawn + Vector2i(-4, -2)})
-	m.spawns.append({"template": "warden", "pos": m.spawn + Vector2i(0, -4)})
-	m.spawns.append({"template": "smith", "pos": m.spawn + Vector2i(6, 3)})
+	if m.town != "":
+		var folk: Array = spec["folk"]
+		for i in range(folk.size()):
+			m.spawns.append({"template": folk[i], "pos": m.spawn + WorldSpec.FOLK_SPOTS[i]})
 	var taken := {}
-	m.regions = REGIONS.duplicate(true)
-	# The Meadows (levels 1-2).
-	_scatter(m, rng, open, taken, "rat", 14, 12, 20)
-	_scatter(m, rng, open, taken, "beetle", 10, 12, 20)
-	_scatter(m, rng, open, taken, "wolf", 12, 14, 20)
-	# Greywood (levels 3-6).
-	_scatter(m, rng, open, taken, "boar", 9, 21, 32)
-	_scatter(m, rng, open, taken, "bandit", 10, 21, 32)
-	_scatter(m, rng, open, taken, "spider", 7, 25, 32)
-	_scatter(m, rng, open, taken, "bandit_archer", 5, 25, 32)
-	# The Barrowlands (level 9 and up).
-	_scatter(m, rng, open, taken, "skeleton", 9, 33, 200)
-	_scatter(m, rng, open, taken, "hedge_mage", 6, 33, 200)
+	var near: int = 12 if m.town != "" else 6
+	for entry in spec["creatures"]:
+		_scatter(m, rng, open, taken, str(entry[0]), int(entry[1]), near, 200)
 	return m
+
+
+## Lays a road from the middle of `side` in to `goal`, opening the edge.
+## Returns the two edge tiles of the road (the gate).
+static func _road(m, side: String, goal: Rect2i) -> Array:
+	var w: int = m.width
+	var h: int = m.height
+	var tiles: Array = []
+	var gate: Array = []
+	var cx: int = w / 2
+	var cy: int = h / 2
+	match side:
+		"north":
+			for y in range(0, goal.position.y):
+				for x in [cx - 1, cx]:
+					tiles.append(Vector2i(x, y))
+			gate = [Vector2i(cx - 1, 0), Vector2i(cx, 0)]
+		"south":
+			for y in range(goal.end.y, h):
+				for x in [cx - 1, cx]:
+					tiles.append(Vector2i(x, y))
+			gate = [Vector2i(cx - 1, h - 1), Vector2i(cx, h - 1)]
+		"west":
+			for x in range(0, goal.position.x):
+				for y in [cy - 1, cy]:
+					tiles.append(Vector2i(x, y))
+			gate = [Vector2i(0, cy - 1), Vector2i(0, cy)]
+		"east":
+			for x in range(goal.end.x, w):
+				for y in [cy - 1, cy]:
+					tiles.append(Vector2i(x, y))
+			gate = [Vector2i(w - 1, cy - 1), Vector2i(w - 1, cy)]
+	for t in tiles:
+		m.set_tile(t, Tiles.ROAD)
+	return gate
 
 
 ## Flood fill over walkable tiles. Returns a set as {Vector2i: true}.

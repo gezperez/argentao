@@ -1,8 +1,8 @@
 extends RefCounted
 ## Reads and writes maps as JSON files, one character per tile.
 ##
-##   .  grass     ,  dirt     ~  water     T  tree
-##   #  wall      _  floor    >  stairs    o  ore rock
+##   .  grass     ,  dirt     ~  water     T  tree      =  road
+##   #  wall      _  floor    >  stairs    <  stairs up   o  ore rock
 
 const GameMap = preload("res://sim/game_map.gd")
 const Tiles = preload("res://sim/tiles.gd")
@@ -10,6 +10,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const CHARS := {
 	".": Tiles.GRASS, ",": Tiles.DIRT, "~": Tiles.WATER, "T": Tiles.TREE,
 	"#": Tiles.WALL, "_": Tiles.FLOOR, ">": Tiles.STAIRS, "o": Tiles.ORE,
+	"=": Tiles.ROAD, "<": Tiles.STAIRS_UP,
 }
 
 
@@ -20,6 +21,13 @@ static func from_dict(d: Dictionary):
 	var m = GameMap.new(str(rows[0]).length(), rows.size())
 	m.name = str(d.get("name", "overworld"))
 	m.title = str(d.get("title", m.name))
+	m.kind = str(d.get("kind", "area"))
+	m.levels = _vec(d.get("levels", [0, 0]))
+	m.biome = str(d.get("biome", ""))
+	m.town = str(d.get("town", ""))
+	m.grid = _vec(d.get("grid", [-1, -1]))
+	m.dungeon = str(d.get("dungeon", ""))
+	m.floor = int(d.get("floor", 0))
 	for y in range(m.height):
 		var row: String = str(rows[y])
 		for x in range(m.width):
@@ -32,10 +40,8 @@ static func from_dict(d: Dictionary):
 	m.spawn = _vec(d.get("spawn", [0, 0]))
 	for entry in d.get("spawns", []):
 		m.spawns.append({"template": str(entry["template"]), "pos": _vec(entry["pos"])})
-	for entry in d.get("regions", []):
-		m.regions.append({"name": str(entry["name"]), "until": int(entry["until"]), "levels": str(entry.get("levels", ""))})
 	for entry in d.get("exits", []):
-		m.exits[_vec(entry["pos"])] = {"to": str(entry["to"]), "at": _vec(entry["at"])}
+		m.exits[_vec(entry["pos"])] = {"to": str(entry["to"]), "at": _vec(entry["at"]), "kind": str(entry.get("kind", "gate"))}
 	return m
 
 
@@ -55,12 +61,14 @@ static func to_dict(m) -> Dictionary:
 	var exits: Array = []
 	for at in m.exits:
 		var e: Dictionary = m.exits[at]
-		exits.append({"pos": [at.x, at.y], "to": e["to"], "at": [e["at"].x, e["at"].y]})
+		exits.append({"pos": [at.x, at.y], "to": e["to"], "at": [e["at"].x, e["at"].y], "kind": e.get("kind", "gate")})
 	return {
-		"name": m.name, "title": m.title,
+		"name": m.name, "title": m.title, "kind": m.kind,
+		"levels": [m.levels.x, m.levels.y], "biome": m.biome, "town": m.town,
+		"grid": [m.grid.x, m.grid.y], "dungeon": m.dungeon, "floor": m.floor,
 		"safe": [m.safe_rect.position.x, m.safe_rect.position.y, m.safe_rect.size.x, m.safe_rect.size.y],
 		"spawn": [m.spawn.x, m.spawn.y],
-		"spawns": spawns, "exits": exits, "regions": m.regions.duplicate(true), "rows": rows,
+		"spawns": spawns, "exits": exits, "rows": rows,
 	}
 
 

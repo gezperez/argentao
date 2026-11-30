@@ -70,15 +70,17 @@ godot --headless --path . --script res://tools/balance.gd
 
 ## Maps
 
-Maps are JSON files in `maps/`, one character per tile (legend at the top of
-`sim/map_loader.gd`), with their creature spawns and exits. Edit them by hand, or
-regenerate the shipped ones:
+The world is laid out in `sim/world_spec.gd`: areas on a grid (each with its level band,
+biome, town and creatures) and dungeons with their floors. `tools/build_maps.gd` turns it
+into `maps/`: one JSON file per area and per dungeon floor (one character per tile; legend
+at the top of `sim/map_loader.gd`) and `maps/world.json`, the index the game loads.
+To change the world, edit the spec and rebuild:
 
 ```bash
 godot --headless --path . --script res://tools/build_maps.gd
 ```
 
-To add a map, list its name in `MAPS` in `view/main.gd` and link it with exits.
+The full world design, including the parts not yet built, is `docs/WORLD.md`.
 
 ## Art
 

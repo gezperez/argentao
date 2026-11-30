@@ -1,19 +1,49 @@
 # World and map design
 
 The design for the whole game world and every screen that shows it. Read
-with `docs/PLAN.md` (rules, invariants, how to test). Owner's direction,
-2026-11-30:
+with `docs/PLAN.md` (rules, invariants, how to test).
 
-- Difficulty is **regional, not just distance.** The world has several
-  towns (safe zones). Each town sits in its own region with its own
-  creatures; you explore, come across a town, and the land around it has
-  its own character and level band.
-- **Dungeons are themed** (one icy, one with dragons, and so on) and have
-  **sub-levels** (floors) that get harder going down.
-- The player must always be able to see **where they are and where to go**:
-  a minimap, a map that opens, and maps of dungeon floors.
-- Everything is ours: names, places, creatures, layouts. Other games in the
-  genre are inspiration for *structure* only.
+Owner's direction, 2026-11-30:
+
+- **ImperiumAO is the main reference for structure**, ahead of Argentum
+  Online, wherever the two differ. The public source for IAO is its manual
+  (manual.imperiumao.com.ar). Argentum Online's open-source server is only
+  a fallback for formulas IAO does not document.
+- **Everything is ours:** names, places, creatures, numbers, layouts and
+  art. We borrow the shape of the world, never its content.
+- Difficulty is **regional, not just distance.** Each town sits in its own
+  region with its own creatures.
+- **Dungeons are themed** and have **floors** that get harder going down.
+- The player must always see **where they are and where to go**: minimap,
+  world map, dungeon floor maps.
+
+### What we take from IAO (studied 2026-11-30)
+
+Read from the IAO manual (182 creatures with level and home zone, and the
+starting-island chapter). Structure only:
+
+1. **A separate starting island.** It works as a guided tutorial in five
+   stages: camp, meadow, lake village, spider cave with a queen, beach. Its
+   levels are capped, dying there costs nothing, and at the end the player
+   picks a home town and sails to the mainland.
+2. **Each town has its own region,** named after a climate. Near the town
+   the creatures are low level; the far parts of the same region are
+   higher. The bands inside one region are wide.
+3. **Climate tells the stage of the game:** forests and fields are the
+   early game, hills and marsh come next, then snow and desert, and finally
+   islands, glaciers and volcanoes.
+4. **Coasts are their own strip.** Water creatures there, usually easier
+   than the region inland.
+5. **Dungeons have 2 to 4 floors with big jumps,** about 8 to 15 levels per
+   floor. Each has one strong theme (ice, demons, serpents, pirates) and a
+   giant or dragon at the bottom. From level 40 almost all content is in
+   dungeons.
+6. **Easy dungeons sit in the start zones** (the island's spider cave, and
+   catacombs near the first towns).
+7. **The map opens with one key** and the quest card sits under the
+   minimap with an arrow to the goal.
+
+Where we already differ on purpose: keyboard-first play, single player.
 
 ---
 
@@ -23,118 +53,148 @@ with `docs/PLAN.md` (rules, invariants, how to test). Owner's direction,
 
 | Word | Meaning |
 |---|---|
-| **World** | Everything. A graph of areas and dungeons. |
-| **Area** | One outdoor map (96x96 tiles). It has a level band, a biome, and maybe a town. Areas sit on a grid; neighbours on the grid are joined at their edges. |
-| **Town** | A walled, safe part of an area. Has services (merchant, banker, others). The last town visited is where you wake after dying. |
-| **Province** | A group of neighbouring areas that share a theme (biome, creature families). Used for naming and art, not for rules. |
-| **Dungeon** | An underground place reached from an area. Made of **floors**. |
-| **Floor** | One map of a dungeon. Floor 1 is entered from the surface; each floor has stairs down (except the last) and up. The boss is on the last floor. |
-| **Gate** | A gap in an area's edge that leads to the neighbouring area. Roads run between gates and towns. |
+| **World** | Everything. Landmasses of areas, plus dungeons. |
+| **Landmass** | A group of areas on one grid: the Isle (start) or the Mainland. Travel between landmasses is by ship from a harbour. |
+| **Region** | The areas around one town that share a climate and creature families. A region's band is wide (for example 10-25); each area inside has its own narrower band. |
+| **Area** | One outdoor map (96x96 tiles) with a band, a climate, and maybe a town. Neighbours on the grid are joined along their edges. |
+| **Coast** | An area (or strip of one) along the sea, with water creatures, a few levels below the inland area next to it. |
+| **Town** | A walled part of an area with services. It belongs to a side (Concord or Ember Host) or is free; the side decides who is safe there (`docs/FACTIONS.md`). The **home town** is chosen when leaving the Isle; you wake there after dying. |
+| **Dungeon** | An underground place reached from an area. Made of **floors**; the boss is on the last one. |
+| **Edge crossing** | Where you walk from one area into the next. IAO-style: most of the edge is open, not a narrow gate. Roads still lead between towns. |
 
 ### 1.2 How difficulty works
 
-- Every area and floor has a **level band**, e.g. 3-6. Its creatures are
-  inside that band. Tests enforce it.
-- Bands are **not** a function of distance from the start. A low area can
-  border a high one (a road from a level 3-6 forest into level 12-16
-  wasteland). The player is warned (section 4.5), not walled in.
-- From the start there are **two or three ways forward**, each a different
-  theme and band, so the player chooses.
-- Inside a dungeon each floor is harder than the one above.
-- The level gap rule (PLAN 5.3) already makes out-of-band fights hard; no
-  extra mechanism is needed.
+- Every area and floor has a **level band**. Its creatures are inside it.
+  Tests enforce it.
+- **Near a town is easier, far from it is harder,** inside each region.
+- Regions follow climate: the further from temperate land, the harder.
+- Each dungeon floor is well above the one before it.
+- A low area can border a high one. The player is warned (4.5), never
+  walled in.
+- The level-gap rule (PLAN 5.3) already makes out-of-band fights hard.
 
 ---
 
-## 2. The world (first full version)
+## 2. The world
 
-Twelve areas on a 5 x 4 grid, four towns, five dungeons with 13 floors in
-all, covering levels 1 to about 30. Max level is 50; section 2.4 reserves
-room for the rest.
+Max level 50. Two landmasses: the **Isle of First Light** (levels 1 to
+15, the tutorial) and the **Mainland** (15 to 50) with seven towns, each
+belonging to a side or free (`docs/FACTIONS.md`). Names
+are ours and can change (question 6.5).
 
-### 2.1 The grid
+### 2.1 The Isle of First Light (levels 1-15, tutorial)
 
-North is up. `*` marks an area with a town. Lines are roads (gates).
+Built mostly in Phase A already: Valemoor, Southfields, Greywood, the Old
+Cellars and Spider Hollow become the Isle. Thornhold moves to the
+Mainland. The bands below are wider than today's; creatures are re-levelled
+in Phase C.
 
 ```
-            col 0              col 1               col 2               col 3              col 4
-         +----------------+-----------------+------------------+------------------+----------------+
- row 0   |                | Glacier Reach   | Frostmarch *     | Rimewood         |                |
-         |                | 14-18  [D4]     | 10-14  Rimeholt  | 10-13            |                |
-         |                |       |---------|-------|----------|-------           |                |
-         +----------------+-----------------+-------|----------+------------------+----------------+
- row 1   |                | Barrow Hills    | Thornhold *      | Mirefen          |                |
-         |                | 8-11   [D3]     | 5-9    Thornhold | 6-9              |                |
-         |                |       |---------|-------|----------|-------           |                |
-         +----------------+-----------------+-------|----------+------------------+----------------+
- row 2   |                | Southfields     | Valemoor *       | Greywood         | Ashen Road     |
-         |                | 1-3    [D1]     | 1-3    Valemoor  | 3-6    [D2]      | 12-16          |
-         |                |       |---------|------------------|------------------|-------         |
-         +----------------+-----------------+------------------+------------------+-------|--------+
- row 3   |                |                 |                  | Ember Peaks      | Cinderfall *   |
-         |                |                 |                  | 20-25  [D5]      | 15-20 Cinderfall|
-         |                |                 |                  |---------------------------|        |
-         +----------------+-----------------+------------------+------------------+----------------+
+          col 0             col 1              col 2
+       +----------------+-----------------+-----------------+
+ row 0 |                | Wreck Beach     |                 |
+       |                | 1-3  (coast)    |                 |
+       +----------------+--------|--------+-----------------+
+ row 1 | Southfields    | Valemoor *      | Greywood        |
+       | 3-8   [Cellars]| 1-5  harbour    | 6-12 [Hollow]   |
+       +----------------+-----------------+-----------------+
 ```
 
-Column 0 is left empty on purpose: room to grow west (section 2.4).
+| Id | Area | Levels | Climate | Town | Creatures | Dungeon |
+|---|---|---|---|---|---|---|
+| `wreck_beach` | Wreck Beach | 1-3 | coast | camp (safe) | shore crab (new), field rat | - |
+| `valemoor` | Valemoor | 1-5 | meadow | Valemoor, with harbour | field rat, ground beetle, wolf, a pack leader (mini-boss) | - |
+| `southfields` | Southfields | 3-8 | meadow | - | wolf, boar, giant rat | Old Cellars |
+| `greywood` | Greywood | 6-12 | forest | - | boar, bandit, spider, bandit archer | Spider Hollow |
 
-### 2.2 Areas
-
-| Id | Area | Grid | Levels | Biome | Town | Creatures (level) | Dungeon |
-|---|---|---|---|---|---|---|---|
-| `valemoor` | Valemoor | 2,2 | 1-3 | meadow | Valemoor (start) | field rat (1), ground beetle (1), wolf (2), boar (3) | - |
-| `southfields` | Southfields | 1,2 | 1-3 | meadow | - | field rat (1), ground beetle (1), wolf (2) | D1 Old Cellars |
-| `greywood` | Greywood | 3,2 | 3-6 | forest | - | boar (3), bandit (5), spider (6), bandit archer (6) | D2 Spider Hollow |
-| `thornhold` | Thornhold | 2,1 | 5-9 | moor | Thornhold | bandit (5), bandit archer (6), hedge mage (9), skeleton (9) | - |
-| `mirefen` | Mirefen | 3,1 | 6-9 | marsh | - | spider (6), bog lurker (7, new), hedge mage (9) | - |
-| `barrow_hills` | Barrow Hills | 1,1 | 8-11 | moor | - | skeleton (9), hedge mage (9), grave hound (10, new) | D3 Sunken Crypt |
-| `frostmarch` | Frostmarch | 2,0 | 10-14 | snow | Rimeholt | frost wolf (10, new), snow troll (12, new) | - |
-| `rimewood` | Rimewood | 3,0 | 10-13 | snow forest | - | frost wolf (10), snow troll (12), ice sprite (11, new) | - |
-| `glacier_reach` | Glacier Reach | 1,0 | 14-18 | ice | - | snow troll (12), ice elemental (15, new), frost giant (17, new) | D4 Rime Caverns |
-| `ashen_road` | Ashen Road | 4,2 | 12-16 | ash | - | cinder hound (12, new), ash ghoul (14, new) | - |
-| `cinderfall` | Cinderfall | 4,3 | 15-20 | volcanic | Cinderfall | ash ghoul (14), fire imp (16, new), magma golem (19, new) | - |
-| `ember_peaks` | Ember Peaks | 3,3 | 20-25 | volcanic | - | magma golem (19), drake (22, new), salamander (21, new) | D5 Ember Deep |
-
-The start has three ways forward: west to Southfields (same band, the first
-dungeon), east to Greywood (3-6), north to Thornhold (5-9, the second town).
-
-### 2.3 Dungeons and floors
-
-Each floor is its own map. Floors get harder going down; the boss waits on
-the last floor.
-
-| Id | Dungeon | Entrance | Theme | Floors (levels, creatures) | Boss |
-|---|---|---|---|---|---|
-| D1 `old_cellars` | Old Cellars | Southfields | vermin | 1: 2-4 rats, beetles, giant rat (new). 2: 3-5 giant rats, cellar spider (new) | Rat Matron (5) |
-| D2 `spider_hollow` | Spider Hollow | Greywood | webs | 1: 5-7 spiders, cellar spiders. 2: 6-9 spiders, web lurker (new) | Broodmother (9) |
-| D3 `sunken_crypt` | Sunken Crypt | Barrow Hills | undead | 1: 9-12 skeletons, ghouls. 2: 12-15 ghouls, wraiths. 3: 15-20 wraiths, bone guards (new) | Bone Knight (20) |
-| D4 `rime_caverns` | Rime Caverns | Glacier Reach | ice | 1: 14-17 frost wolves, ice elementals. 2: 16-19 ice elementals, frost giants. 3: 18-22 frost giants, rime wraiths (new) | Rime Wyrm (22) |
-| D5 `ember_deep` | Ember Deep | Ember Peaks | fire, dragons | 1: 20-24 salamanders, magma golems. 2: 23-27 drakes, fire imps. 3: 26-30 drakes, elder drake (new) | Ashen Dragon (30) |
-
-The existing crypt (one floor) becomes D3 floor 1 to 3. Existing creatures
-keep their stats; new ones follow the scale in PLAN 5.4 (Weapons about 3 x
-level, Tactics about 2.5 x level).
-
-### 2.4 Room to grow (levels 30 to 50)
-
-Not built in the first version. Reserved on the grid and in the data:
-- **West (column 0):** a coast with a port town; sea areas once Navigation
-  exists (PLAN 7.9).
-- **Far north and far south:** two more provinces at 30-40.
-- **Endgame:** a final province and dungeon at 40-50.
-
-### 2.5 Towns
-
-| Town | Area | Services | Notes |
+| Dungeon | Entrance | Floors | Boss |
 |---|---|---|---|
-| Valemoor | valemoor | merchant, banker, warden (quests), smith (forge) | Start. |
-| Thornhold | thornhold | merchant, banker, healer (new: restores health for gold), second quest giver | |
-| Rimeholt | frostmarch | merchant (cold-weather stock), banker, smith | |
-| Cinderfall | cinderfall | merchant, banker, alchemist (PLAN 7.3) | |
+| Old Cellars | Southfields | 1: 3-6. 2: 6-9 | Rat Matron (9) |
+| Spider Hollow | Greywood | 1: 9-12. 2: 12-14 | Broodmother (15): the Isle's final fight |
 
-All bankers share one vault (genre convention). Each town's merchant has
-its own stock list (`Data.SHOPS[town]` replaces the single `Data.SHOP`).
+**Isle rules (from IAO's island):**
+- The character cannot pass **level 15** on the Isle: experience stops
+  there until they leave (IAO's cap).
+- **Dying on the Isle costs nothing:** you wake at the nearest safe place
+  with all your items.
+- A **guided quest line in five stages** walks through every system:
+  1. Wreck Beach: the camp, gear, first fights, gathering.
+  2. Valemoor fields: hunting, the bestiary, the pack leader.
+  3. Valemoor town: trading, the bank, spells or skills, smithing.
+  4. Greywood and Spider Hollow: the Broodmother.
+  5. The harbour: choose a side and a home town, and sail.
+  The quest card sits under the minimap with an arrow to the goal.
+- **Leaving:** the harbour master asks whom you follow and where you sail
+  (`docs/FACTIONS.md` section 4). Reaching level 15 also opens the
+  question. You can sail back to visit; the cap only applies while you are
+  a newcomer.
+
+### 2.2 The Mainland (levels 15-50)
+
+Each town has its own region and a side (`docs/FACTIONS.md` section 3).
+North is up. `C` Concord town, `H` Ember Host town, `F` free town.
+
+```
+           col 0            col 1             col 2             col 3             col 4
+       +---------------+----------------+----------------+----------------+---------------+
+ row 0 |               | Glacier Reach  | Frostmarch     | Rimewood       | Frozen Shore  |
+       |               | 36-44 [Rime C.]| 26-32 Rimeholt F| 28-34         | 30-36 (coast) |
+       +---------------+----------------+----------------+----------------+---------------+
+ row 1 | Barrow Hills  | Thornhold      | Mirefen        | Elderwood      | Greyrock Pass |
+       | 22-28 [Crypt] | 15-20 Thornhold C| 18-24 Duskwater F| 15-21 Eldergrove F| 24-30   |
+       +---------------+----------------+----------------+----------------+---------------+
+ row 2 | Gull Coast    | Saltmere       | Sunken Fields  | the Marches    | Ashen Dunes   |
+       | 15-18 (coast) | 15-20 Saltmere C| 20-26 [Catac.]| 28-34 border   | 30-38         |
+       +---------------+----------------+----------------+----------------+---------------+
+ row 3 |               |                |                | Ember Peaks    | Cinderfall    |
+       |               |                |                | 40-46 [Ember D]| 34-40 Cinderfall H|
+       +---------------+----------------+----------------+----------------+---------------+
+   Black Isles (by ship from Saltmere or Gallowsport): 44-50, Gallowsport F, [Drowned Hold]
+```
+
+| Region | Town (side) | Areas (bands) | Climate | Creature families |
+|---|---|---|---|---|
+| Concord heartland | Thornhold (Concord capital), Saltmere (Concord) | Thornhold 15-20, Saltmere 15-20, Gull Coast 15-18, Barrow Hills 22-28, Sunken Fields 20-26 | moor, coast, fields | bandits, hedge mages, shore beasts, undead |
+| Free east | Eldergrove (Unsworn town), Duskwater (free) | Elderwood 15-21, Mirefen 18-24, Greyrock Pass 24-30 | woods, marsh, rock | wild beasts, bog creatures, outlaws |
+| North | Rimeholt (free) | Frostmarch 26-32, Rimewood 28-34, Frozen Shore 30-36, Glacier Reach 36-44 | snow, ice | frost wolves, snow trolls, ice spirits, frost giants |
+| The Marches | - | the Marches 28-34 | scarred plain | Concord and Host forts, patrols; the Border event |
+| Host lands | Cinderfall (Ember Host) | Ashen Dunes 30-38, Cinderfall 34-40, Ember Peaks 40-46 | desert, volcano | sand stalkers, fire imps, Host raiders, drakes |
+| Endgame | Gallowsport (free) | Black Isles 44-50 | islands | pirates, leviathans, the oldest drakes |
+
+A new character picks Thornhold, Saltmere, Eldergrove or Duskwater
+(FACTIONS 4): all four sit in 15-24 land. The coast strip of each region is
+a few levels below the area inland of it.
+
+### 2.3 Dungeons
+
+| Dungeon | Entrance | Theme | Floors (levels) | Boss |
+|---|---|---|---|---|
+| Old Cellars | Isle: Southfields | vermin | 3-6, 6-9 | Rat Matron (9) |
+| Spider Hollow | Isle: Greywood | webs | 9-12, 12-14 | Broodmother (15) |
+| Old Catacombs | Sunken Fields | undead, tunnels | 18-22, 22-26 | Catacomb Warden (26). Also a shortcut tunnel between Thornhold and Saltmere. |
+| Sunken Crypt | Barrow Hills | undead | 22-26, 26-30, 30-34 | Bone Knight (34) |
+| Rime Caverns | Glacier Reach | ice | 36-40, 40-44, 44-48 | Rime Wyrm (50) |
+| Ember Deep | Ember Peaks | fire, dragons | 40-44, 44-47, 47-50, lair | Ashen Dragon (54) |
+| Drowned Hold | Black Isles | pirates, sea | 44-48, 48-50 | Leviathan (55) |
+
+Jumps of 4 to 8 levels per floor. From level 40 most content is in the
+three deep dungeons.
+
+### 2.4 Towns
+
+| Town | Side | Services |
+|---|---|---|
+| Valemoor (Isle) | free | merchant, banker, warden (tutorial quests), smith, harbour master |
+| Thornhold | Concord capital | merchant, banker, healer, quest giver, Dawn Guard marshal, pardon shrine |
+| Saltmere | Concord | merchant (fishing gear), banker, harbour (Isle, Black Isles) |
+| Eldergrove | free, Unsworn town | merchant, banker, quest giver, renounce |
+| Duskwater | free | merchant, banker, alchemist (PLAN 7.3) |
+| Rimeholt | free | merchant (cold-weather stock), banker, smith |
+| Cinderfall | Ember Host | merchant, banker, Host warlord (recruiter) |
+| Gallowsport | free | merchant, banker, harbour |
+
+All bankers share one vault. Each town has its own shop list
+(`Data.SHOPS[town]`).
 
 ---
 
@@ -153,9 +213,10 @@ maps/<dungeon id>_<n>.json one per dungeon floor (n = 1, 2, 3)
 ```json
 {
   "start": "valemoor",
-  "grid": [5, 4],
+  "landmasses": [{"id": "isle", "title": "Isle of First Light", "grid": [3, 2]},
+                 {"id": "mainland", "title": "the Mainland", "grid": [5, 4]}],
   "areas": [
-    {"id": "valemoor", "title": "Valemoor", "grid": [2, 2], "levels": [1, 3],
+    {"id": "valemoor", "title": "Valemoor", "landmass": "isle", "grid": [1, 1], "levels": [1, 3],
      "biome": "meadow", "town": "Valemoor", "dungeon": ""}
   ],
   "dungeons": [
@@ -199,8 +260,10 @@ Each map file gains: `kind` (`area` or `floor`), `levels` ([min, max]),
 
 ### 3.4 Rules that change
 
-- **Waking after death:** at the last town the character entered
-  (`entity.home_zone`, saved), not always the start.
+- **Waking after death:** in the home town (`entity.home_zone`, saved).
+  Today it is the last town entered; from Phase C the harbour master sets
+  it when leaving the Isle, and on the Isle you wake at the nearest safe
+  place.
 - **Exploration** (already per map): add `world.visited` (set of area and
   floor ids the character has stepped into), saved. The world map shows
   only visited areas in full.
@@ -282,7 +345,8 @@ The minimap itself:
 Opens over the game view with three tabs. Tab or Left/Right switches tabs;
 N or Esc closes.
 
-**World tab**: the grid of section 2.1.
+**World tab**: the grid of the current landmass (2.1 or 2.2); Page Up
+and Page Down switch landmass once both are known.
 
 ```
 +------------------------------------------------------------------+
@@ -365,60 +429,78 @@ appears the first time.
 Each phase ends with the game playable, rule tests and the robot green, and
 `tools/compare_classes.gd` still meeting its targets.
 
-**Phase A: foundations.**
-- `world_spec.gd`, `area_gen.gd`, multi-floor `dungeon_gen.gd`,
-  `build_maps.gd`, `maps/world.json`.
-- Areas `valemoor`, `southfields`, `greywood`, `thornhold`; dungeons D1 (2
-  floors) and D2 (2 floors). New creatures: giant rat, cellar spider, web
-  lurker, Rat Matron, Broodmother.
-- Gates, roads, waking town, `visited`, tiles `ROAD` and `STAIRS_UP`.
-- Move the minimap to the bottom right of the side panel and rearrange
-  the panel (4.1); gate labels and place line; entering banner (4.3);
-  signposts (4.4). The console takes the whole top strip.
-- Replaces the single-overworld rings built on 2026-11-30 (`GameMap.regions`,
-  `MapGen.REGIONS`, `test_regions`).
+**Phase A: foundations.** *Built 2026-11-30.* `world_spec.gd`,
+`map_gen.gd` (areas), multi-floor `dungeon_gen.gd`, `build_maps.gd`,
+`maps/world.json`; four areas, the Old Cellars and Spider Hollow (2 floors
+each), new creatures; roads and gates, waking town, `visited`, tiles
+`ROAD` and `STAIRS_UP`; minimap at the bottom right of the side panel,
+place line, entering banner, signposts. The Sunken Crypt is attached to
+Thornhold with one floor until Phase D.
 
-**Phase B: the map screen.** World, Area and Dungeon tabs (4.2), danger
-warning (4.5).
 
-**Phase C: the north and the crypt.** `mirefen`, `barrow_hills`,
-`frostmarch`, `rimewood`, `glacier_reach`; D3 (3 floors, from today's
-crypt) and D4. Snow and ice tiles and creatures. Towns Thornhold
-(healer) and Rimeholt; per-town shops.
+**Phase B: the map screen and open edges.**
+- World, Area and Dungeon tabs (4.2), one World view per landmass; danger
+  warning (4.5).
+- Edge crossings IAO-style: most of each shared edge is open (water, cliffs
+  and trees break it up); stepping off the edge lands on the matching tile
+  of the neighbour. Roads stay, as guides between towns.
 
-**Phase D: the south-east.** `ashen_road`, `cinderfall`, `ember_peaks`, D5;
-ash tile and fire creatures; Cinderfall's alchemist (with PLAN 7.3).
+**Phase C: the Isle of First Light** (with FACTIONS 10, first part).
+- Landmasses in the spec and `world.json`; `wreck_beach` (coast tiles,
+  shore crab); Thornhold leaves the Isle.
+- Isle rules: level 15 cap, free deaths, waking at the nearest safe place;
+  creatures re-levelled to the 1-15 bands.
+- The five-stage tutorial quest line, the quest card under the minimap
+  with an arrow to the goal.
+- Harbour master: choose a side and a home town, sail.
 
-**Phase E: levels 30 to 50** (2.4).
+**Phase D: the Concord heartland and the free east (15-34)** (with FACTIONS
+10, second part). Thornhold, Saltmere, Gull Coast, Barrow Hills, Sunken
+Fields, Elderwood, Mirefen, Greyrock Pass; towns Thornhold, Saltmere,
+Eldergrove, Duskwater with their own shops and sides; the Old Catacombs and
+the Sunken Crypt (3 floors); the healer.
+
+**Phase E: the north (26-50).** Frostmarch, Rimewood, Frozen Shore,
+Glacier Reach, Rimeholt; snow and ice tiles and creatures; the Rime
+Caverns.
+
+**Phase F: the Marches, the Host lands and the endgame (28-55).** The
+Marches, Ashen Dunes, Cinderfall, Ember Peaks, the Black Isles and
+Gallowsport; ash and sand tiles; the Ember Deep and the Drowned Hold.
+
+**Phases G and H: armies, then faction events and reputation**
+(`docs/FACTIONS.md` section 10).
 
 ### 5.1 Tests each phase must add
 
 - World integrity: every area in `world.json` has a file; grid neighbours
-  are joined both ways; every gate, entrance and stair is reachable from
-  the area's or floor's entry point; every floor reachable from its
+  are joined both ways along open edges; every crossing, entrance and
+  stair is reachable from the entry point; every floor reachable from its
   entrance; no exit tile holds a creature.
-- Bands: every creature's level is inside its area or floor band; each
-  floor's band is above the one before it.
-- Towns: each town area has a safe zone with its listed services; no
-  hostile creature spawns inside it.
-- Waking: dying in any area or floor wakes the character in the last town
-  entered.
-- UI (robot): the minimap names every gate's destination; crossing a gate
-  shows the banner and changes the place line; the World tab shows visited
-  areas and `?` for their neighbours; the Dungeon tab lists floors and
-  draws only reached ones; all of it by keyboard.
+- Bands: every creature is inside its area or floor band; each floor's band
+  starts above the floor before it; coasts sit below their inland
+  neighbour.
+- Towns: each town has a safe zone with its listed services; no hostile
+  creature spawns inside it.
+- Isle: experience stops at the level cap there; dying there keeps every
+  item; the harbour sets the home town and moves the character.
+- Waking: dying anywhere on the Mainland wakes the character in the home
+  town.
+- UI (robot): the minimap names every neighbour; crossing an edge shows
+  the banner; the World tab shows visited areas and `?` for neighbours; the
+  Dungeon tab lists floors and draws only reached ones; the quest arrow
+  points at the goal; all of it by keyboard.
 
 ---
 
 ## 6. Questions for the owner
 
-1. Is a 5 x 4 grid of 96 x 96 areas the right scale, or should areas be
-   smaller (more of them) or larger (fewer)?
-2. Should all bankers share one vault (genre convention), or one vault per
-   town?
-3. Should unvisited areas be hidden entirely, or should town names be known
-   from the start (as if from a map bought in Valemoor)?
-4. Should some gates or dungeons be locked until a quest or level (for
-   example the Ember Deep until level 20)?
-5. The names in sections 2.2 and 2.3 are placeholders of ours. Keep, or
-   rename?
+1. *Answered: the Isle cap is 15, as in IAO.*
+2. Should the Isle's creatures give less experience (IAO gives a quarter,
+   because the tutorial steps give most of it)? Proposed: no, until the
+   tutorial quests exist.
+3. Should all bankers share one vault, or one per town?
+4. Should town names be known from the start (as on a map bought on the
+   Isle), or hidden until visited?
+5. The names in section 2 are placeholders of ours. Keep, or rename?
+6. *Answered: factions as in IAO, designed in `docs/FACTIONS.md`.*
