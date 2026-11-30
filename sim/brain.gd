@@ -6,6 +6,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Sessions = preload("res://sim/sessions.gd")
+const Events = preload("res://sim/events.gd")
 
 ## Health shares: drink a red potion below DRINK_AT; the cautious flee below
 ## FLEE_AT (the bold go lower, see _flee_at); rest until REST_UNTIL.
@@ -54,6 +55,10 @@ static func _act(w, e) -> void:
 			_return(w, e)
 		"rest":
 			pass
+		"event":
+			var r: Rect2i = Events.rect_of(w)
+			if not r.has_point(e.pos):
+				_step_toward(w, e, r.position + r.size / 2, true)
 		"follow":
 			var leader = _leader(w, e)
 			if leader == null:
@@ -137,6 +142,13 @@ static func _decide(w, e) -> void:
 		_engage(w, e, foe_char)
 		return
 	if e.activity == "rest" and hp_share < REST_UNTIL:
+		return
+	# A faction event here: the loyal go and take part (Phase H).
+	if Events.answers(w, e):
+		if e.activity != "event":
+			w.speak(e, "event")
+		e.target_id = -1
+		e.activity = "event"
 		return
 	if _needs_town(w, e):
 		w.speak(e, "to_town")

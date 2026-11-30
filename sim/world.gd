@@ -9,6 +9,7 @@ const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const Brain = preload("res://sim/brain.gd")
 const Sessions = preload("res://sim/sessions.gd")
+const Events = preload("res://sim/events.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -79,10 +80,15 @@ var seed_value := 0
 ## hour (0-24) and weekend come from your computer's clock (the view sets
 ## them); the roster holds every character, online or not.
 var sessions := false
+## Faction events (FACTIONS 7): on in the game, off in most tests.
+var events_on := false
 var hour := 20.0
 var weekend := false
 var online_peak: int = Sessions.PEAK
 var roster := {}
+## The faction event under way ({} when none) and when the next starts.
+var event := {}
+var next_event := -1
 ## Lookups built from the roster (not saved).
 var roster_index := {}
 ## Time spent per kind of mind, in microseconds, when profiling.
@@ -680,7 +686,7 @@ func try_attack(e) -> bool:
 	_damage(target, dmg, e)
 	var stun: float = Combat.paralyse_chance(e)
 	if stun > 0.0 and target.alive and rng.randf() < stun:
-		apply_effect(target, "paralysed", Data.PARALYSE_TICKS)
+		apply_effect(target, "paralysed", Data.PARALYSE_TICKS, 0, e)
 	# A creature's on-hit abilities: venom, rending, rooting.
 	if e.kind == "npc" and target.alive:
 		for ability in e.abilities:
@@ -1945,6 +1951,9 @@ func _damage(target, dmg: int, source) -> void:
 	if source != target:
 		# Threat on the one hit (PEOPLE 6.2), and the first character to strike
 		# a creature claims it (6.4).
+		# Striking a soldier of your own side costs reputation (FACTIONS 8).
+		if is_character(source) and target.faction != "" and side_group(target.faction) == side_group(source.side):
+			Events.change_reputation(self, source, -5)
 		if target.kind == "npc" or (target.kind == "adventurer" and is_character(source)):
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		if is_character(source) and target.kind == "npc" and target.faction == "":
@@ -2044,6 +2053,8 @@ func _kill(target, killer) -> void:
 		earned += _record_kill(killer, target)
 		if target.faction != "":
 			_faction_points(killer, target)
+			if side_group(target.faction) == side_group(killer.side):
+				Events.change_reputation(self, killer, -25)
 			if target.faction == "concord" and killer.side == "unsworn":
 				killer.concord_kills += 1
 				if killer.pardon_left > 0:
@@ -2157,6 +2168,23 @@ func step() -> void:
 
 
 func _step() -> void:
+	step_begin()
+	step_some(-1)
+
+
+## A tick in parts (the game spreads one tick's zones over the frames until
+## the next, so no frame carries the whole world). Tests use step(), which
+## runs the same parts in the same order at once.
+var _pending: Array = []
+
+
+func mid_tick() -> bool:
+	return not _pending.is_empty()
+
+
+func step_begin() -> void:
+	if mid_tick():
+		step_some(-1)
 	tick += 1
 	# The pardon's wait counts play time.
 	if player != null and player.pardon_left > 0:
@@ -2167,13 +2195,29 @@ func _step() -> void:
 	# A ghost has no timer: it waits for a priest.
 	if player != null and not player.alive and not player.ghost:
 		_tick_respawn(player)
+	_pending = zones.keys()
+
+
+## Steps the tick's remaining zones until `budget_us` microseconds are used
+## (-1: all of them), then finishes the tick when none are left. Always
+## leaves the player's zone in use. True when the tick is complete.
+func step_some(budget_us: int) -> bool:
 	var home_zone: String = map.name
-	for zone_name in zones:
-		_use_zone(zone_name)
-		_step_zone()
-	if sessions and tick % Sessions.CHECK_TICKS == 0:
-		Sessions.check(self)
+	var start: int = Time.get_ticks_usec()
+	while not _pending.is_empty():
+		var zone_name: String = _pending.pop_front()
+		if zones.has(zone_name):
+			_use_zone(zone_name)
+			_step_zone()
+		if budget_us >= 0 and Time.get_ticks_usec() - start >= budget_us:
+			break
+	if _pending.is_empty():
+		if sessions and tick % Sessions.CHECK_TICKS == 0:
+			Sessions.check(self)
+		if events_on and tick % TICKS_PER_SECOND == 0:
+			Events.tick(self)
 	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)
+	return _pending.is_empty()
 
 
 ## The zone's possible targets this tick: characters and soldiers (creatures
@@ -2283,6 +2327,12 @@ func _free_near(origin: Vector2i) -> Vector2i:
 func _ai(e) -> void:
 	var p = _choose_target(e)
 	if p == null:
+		# Soldiers posted somewhere (an event's squad) keep to their post.
+		if e.guard_post and e.move_cd == 0 and distance(e.pos, e.home) > 2:
+			var back: Vector2i = path_step(e, e.home, 20)
+			if back != Vector2i.ZERO:
+				try_move(e, back)
+			return
 		if (e.hostile or e.faction != "") and e.move_cd == 0 and rng.randf() < 0.03:
 			var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
 			if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
@@ -2600,6 +2650,9 @@ func _load_world(state: Dictionary) -> void:
 				"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false)),
 				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))}
 	_next_id = maxi(int(state.get("next_id", 0)), top_id + 1)
+	var saved_event = state.get("event", {})
+	event = saved_event if typeof(saved_event) == TYPE_DICTIONARY else {}
+	next_event = int(state.get("next_event", -1))
 	var saved_roster = state.get("roster", {})
 	if typeof(saved_roster) == TYPE_DICTIONARY and saved_roster.has("chars"):
 		roster = saved_roster
@@ -2741,6 +2794,9 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 # --- persistence -----------------------------------------------------------
 
 func save_state() -> Dictionary:
+	# Never half a tick in a save.
+	if mid_tick():
+		step_some(-1)
 	var seen := {}
 	for zone_name in explored:
 		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
@@ -2768,7 +2824,7 @@ func save_state() -> Dictionary:
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
-		"roster": roster.duplicate(true)}
+		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event}
 
 
 func load_state(state: Dictionary) -> bool:

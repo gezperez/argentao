@@ -211,6 +211,23 @@ The title shows before the army's name: "Knight of the Dawn Guard".
 
 ## 7. Faction events (single player)
 
+*Phase H1 built 2026-11-30* (`sim/events.gd`):
+- **The clock:** an event every 20-30 minutes of play, announced in the
+  console and on a banner from anywhere.
+- **The Border:**
+  - A 6x6 crossing near the middle of the Marches, outlined in gold.
+  - A posted squad of the side against yours, 4 soldiers who keep to
+    their post.
+  - Progress for a side only while it alone is inside (characters and
+    soldiers). It freezes with both inside.
+  - 180 s wins, within 20 minutes.
+  - Whoever of the winning side stood inside earns 150 points, plus
+    reputation up to 50 by their time there (full from 90 s).
+  - A line in the HUD shows the counts.
+- **Adventurers answer:** level 20 or more in the Marches, by loyalty.
+- **Saving:** the event is saved with the world.
+- *H2, next:* the Relic and the Caravan.
+
 A world clock starts an event about every 20-30 minutes of play, one at a
 time. The console announces it (System filter) and the minimap and map
 screen mark the area. Only taking part pays.
@@ -227,6 +244,16 @@ Unsworn take part on the Host's side, as in IAO.
 ---
 
 ## 8. Reputation
+
+*Built 2026-11-30 (H1):*
+- **Benefits:** from 100 to 2,000, up to 8% off buying and +20% when
+  selling.
+- **Penalties:** -5 for striking a soldier of your own side, -25 for
+  killing one.
+- **Limit:** at most +100 at once.
+- **Legend:** shown on the character sheet, with a golden ring under a
+  Legend (1,500 and up).
+- **Ship passage discount:** waits for passage prices.
 
 - One per side, separate from points; only rises in events (and faction
   quests later), at most 100 per event.

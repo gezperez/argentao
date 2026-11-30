@@ -1240,6 +1240,7 @@ const SPEECH := {
 	"greet": ["Well met.", "{side} keep you!", "Good hunting.", "Watch yourself out there."],
 	"out_of_potions": ["Out of potions again...", "Last potion gone.", "I need to restock."],
 	"flee": ["Too many!", "I'm out of here!", "Not today!"],
+	"event": ["To the crossing!", "For the {side}, to the Border!", "The Border needs us."],
 	"taunt": ["Run back to your towers!", "This road is mine.", "You picked the wrong path.", "{side} take you!", "Your purse or your life!"],
 	"assist": ["Hold on, I'm coming!", "I've got your back!", "Over here, beast!"],
 	"help": ["Help me, over here!", "A hand, anyone?"],
@@ -1273,6 +1274,12 @@ const POINTS_OWN_SIDE := 0.25
 ## things are lost drops all carried gold below this amount; a purse of
 ## this much or more is kept whole.
 const GOLD_KEPT_FROM := 10000
+## Reputation (FACTIONS 8): benefits grow from REPUTATION_FROM to
+## REPUTATION_FULL (up to +20% when selling, 8% off when buying); a Legend
+## of one's side from LEGEND_REPUTATION.
+const REPUTATION_FROM := 100
+const REPUTATION_FULL := 2000
+const LEGEND_REPUTATION := 1500
 ## Changing sides (docs/FACTIONS.md 6). Renouncing the Concord: from
 ## RENOUNCE_LEVEL, for RENOUNCE_GOLD, at Eldergrove. The pardon back: a wait of
 ## PARDON_TICKS of play, PARDON_PER_KILL more for each Concord soldier killed

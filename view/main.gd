@@ -104,6 +104,8 @@ var _bubbles := {}
 var _debug_ai := false
 ## No other players at all (the play-test robot's checks of your own mechanics).
 var quiet_world := false
+## Time given each frame to the world's tick in progress (microseconds).
+const FRAME_SLICE_US := 6000
 const BUBBLE_SECONDS := 3.0
 const MAX_BUBBLES := 3
 const AUTOSAVE_SECONDS := 30.0
@@ -235,6 +237,7 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	world = World.new(WORLD_SEED, first)
 	# Other players come and go by the hour of this computer's clock (P4).
 	world.sessions = not quiet_world
+	world.events_on = not quiet_world
 	_sync_clock()
 	world.spawn_player(first.spawn, class_id, race_id, char_name)
 	world.populate()
@@ -830,9 +833,16 @@ func _process(delta: float) -> void:
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var steps := 0
+	# A tick's zones are spread over the frames until the next tick (a slice
+	# of time each frame), so no single frame carries the whole world.
+	if world.mid_tick():
+		world.step_some(FRAME_SLICE_US)
 	while _acc >= dt and steps < 5:
+		if world.mid_tick():
+			world.step_some(-1)
 		_held_input()
-		world.step()
+		world.step_begin()
+		world.step_some(FRAME_SLICE_US)
 		_acc -= dt
 		steps += 1
 	if steps == 5:
@@ -1125,7 +1135,7 @@ func _drain_events() -> void:
 	var saving := false
 	for ev in world.events:
 		# The rest of the world runs on; only the player's zone is shown.
-		if str(ev.get("zone", world.map.name)) != world.map.name:
+		if str(ev.get("zone", world.map.name)) != world.map.name and not ev.get("global", false):
 			continue
 		if ev["type"] == "travel":
 			saving = true
@@ -1163,6 +1173,9 @@ func _drain_events() -> void:
 						_say(line, tint, "combat")
 			"shrug":
 				_float(at + Vector2(0, -24), "resisted", Color("cfd3da"))
+			"event":
+				_say(str(ev["text"]), Color("ffd27a"), "system")
+				_banner = {"title": "Faction event", "sub": str(ev["text"]), "colour": Color("ffd27a"), "ttl": 4.0}
 			"login":
 				_float(at + Vector2(0, -24), "* arrives *", Color("b8d8ff"))
 			"logout":
@@ -1263,6 +1276,11 @@ func _update_hud() -> void:
 		lines.append("You are a ghost. Stand beside a priest and right-click them." if p.ghost else "You are dead...")
 	elif world.ground.has(p.pos):
 		lines.append("There is loot here - press G to pick it up.")
+	if not world.event.is_empty() and str(world.event["kind"]) == "border":
+		var ev: Dictionary = world.event
+		var left: int = maxi(0, (int(ev["ends"]) - world.tick) / World.TICKS_PER_SECOND)
+		lines.append("The Border (the Marches): Concord %ds, Host %ds of %ds - %d:%02d left" % [
+			int(ev["progress"]["concord"]), int(ev["progress"]["host"]), World.Events.BORDER_HOLD, left / 60, left % 60])
 	if _menu:
 		lines.append("Menu: arrows move, Enter chooses, Esc closes.")
 	lines.append_array(signposts())
@@ -1288,6 +1306,11 @@ func _refresh_book() -> void:
 		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
 		var follows: String = "Follows the Concord" if p.side == "concord" else "Unsworn: follows no one"
 		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
+		var rep_side: String = World.side_group(p.side)
+		if rep_side != "":
+			var rep: int = int(p.reputation.get(rep_side, 0))
+			var legend: String = ("   Legend of the %s" % ("Concord" if rep_side == "concord" else "Host")) if rep >= Data.LEGEND_REPUTATION else ""
+			sheet.append("Reputation %d (better prices from %d, best at %d)%s" % [rep, Data.REPUTATION_FROM, Data.REPUTATION_FULL, legend])
 		if p.pardon_left > 0:
 			sheet.append("Pardon in %s of play" % World._play_time(p.pardon_left))
 		if p.army != "":
@@ -1667,6 +1690,14 @@ func _draw() -> void:
 		draw_rect(area, Color(0.55, 0.8, 1.0, glow))
 		draw_rect(area, Color(0.75, 0.9, 1.0, 0.9), false, 2.0)
 		draw_rect(Rect2(Vector2(mc) * TILE, Vector2(TILE, TILE)), Color(0.85, 0.95, 1.0, 0.5))
+
+	# The Border's crossing, while the event runs here (FACTIONS 7): gold,
+	# filled by how far each side has held it.
+	if not world.event.is_empty() and str(world.event["kind"]) == "border" and str(world.event["zone"]) == world.map.name:
+		var br: Rect2i = World.Events.rect_of(world)
+		var zone_rect := Rect2(Vector2(br.position) * TILE, Vector2(br.size) * TILE)
+		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.12 + 0.05 * sin(world.tick * 0.2)))
+		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.9), false, 3.0)
 
 	# Tree canopies are drawn last so actors walk behind them.
 	for y in range(y0, y1 + 1):
@@ -2352,6 +2383,10 @@ func _paint_overlay(ci: Control) -> void:
 		if e.hp < e.max_hp:
 			ci.draw_rect(Rect2(top + Vector2(-23, -2), Vector2(46, 6)), Color.BLACK)
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))
+		# A Legend of its side shines gold (FACTIONS 8).
+		if World.is_character(e) and int(e.reputation.get(World.side_group(e.side), 0)) >= Data.LEGEND_REPUTATION and e.alive:
+			var aura: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.95))
+			ci.draw_arc(aura, 22.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.3, 0.8), 3.0)
 		# IAO's claim ring: the creature you are fighting is yours.
 		if e.claimed_by == world.player.id and e.alive:
 			var claim_feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.95))

@@ -148,6 +148,10 @@ var record := -1
 ## P5: victims of war by id -> tick (points once in a while per victim), and
 ## the party it hunts with (the leader's id; -1 alone).
 var war_kills := {}
+## Phase H: reputation per side ("concord", "host"), and a soldier kept to
+## a post (an event's squad).
+var reputation := {}
+var guard_post := false
 var party := -1
 var session_end := -1
 var logout_at := -1
@@ -174,7 +178,7 @@ var gold_max := 0
 
 func to_dict() -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(),
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(),
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -204,6 +208,7 @@ func to_npc_dict() -> Dictionary:
 		"threat": threat.duplicate(), "target_id": target_id, "tokens": tokens.duplicate(true), "claimed_by": claimed_by,
 		"errand": errand, "goal": [goal.x, goal.y], "wait_until": wait_until, "booked": booked,
 		"blocked_ticks": blocked_ticks, "errands_done": errands_done, "activity": activity, "speak_ready": speak_ready,
+		"guard_post": guard_post,
 	}
 
 
@@ -273,6 +278,7 @@ func from_npc_dict(d: Dictionary) -> void:
 	hurt_player = bool(d.get("hurt_player", false))
 	gaze = _dict_vec(d.get("gaze", {}))
 	rain = _dict_vec(d.get("rain", {}))
+	guard_post = bool(d.get("guard_post", false))
 	errand = str(d.get("errand", ""))
 	var g = d.get("goal", [-1, -1])
 	goal = Vector2i(int(g[0]), int(g[1]))
@@ -342,6 +348,11 @@ func from_dict(d: Dictionary) -> void:
 			armies_joined[str(key)] = true
 	pardon_left = int(d.get("pardon_left", -1))
 	concord_kills = int(d.get("concord_kills", 0))
+	reputation = {}
+	var rp = d.get("reputation", {})
+	if typeof(rp) == TYPE_DICTIONARY:
+		for k in rp:
+			reputation[str(k)] = int(rp[k])
 	war_kills = {}
 	var wk = d.get("war_kills", {})
 	if typeof(wk) == TYPE_DICTIONARY:

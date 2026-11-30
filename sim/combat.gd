@@ -283,14 +283,26 @@ static func spell_range(e, spell: Dictionary, low: String, high: String) -> Vect
 
 
 ## Prices move one percent per point of charisma away from the base.
+## How far along the reputation benefits are, 0 to 1 (FACTIONS 8).
+static func reputation_share(e) -> float:
+	if not is_char(e):
+		return 0.0
+	var g: String = "concord" if e.side == "concord" else ("host" if e.side in ["unsworn", "host"] else "")
+	var rep: int = int(e.reputation.get(g, 0))
+	if rep < Data.REPUTATION_FROM:
+		return 0.0
+	return clampf(float(rep - Data.REPUTATION_FROM) / float(Data.REPUTATION_FULL - Data.REPUTATION_FROM), 0.0, 1.0)
+
+
 static func buy_price(e, item_id: String) -> int:
 	var factor: float = 1.0 - (attr(e, "charisma") - Data.BASE_ATTRIBUTE) * 0.01
+	factor *= 1.0 - 0.08 * reputation_share(e)
 	return maxi(1, int(round(int(Data.ITEMS[item_id]["price"]) * factor)))
 
 
 static func sell_price(e, item_id: String) -> int:
 	var factor: float = 0.5 + (attr(e, "charisma") - Data.BASE_ATTRIBUTE) * 0.01
-	return maxi(1, int(int(Data.ITEMS[item_id]["price"]) * clampf(factor, 0.2, 0.8)))
+	return maxi(1, int(int(Data.ITEMS[item_id]["price"]) * clampf(factor, 0.2, 0.8) * (1.0 + 0.2 * reputation_share(e))))
 
 
 static func can_use(e, item_id: String) -> bool:

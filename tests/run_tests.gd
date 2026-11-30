@@ -7,6 +7,7 @@ const Brain = preload("res://sim/brain.gd")
 const MapGen = preload("res://sim/map_gen.gd")
 const World = preload("res://sim/world.gd")
 const Sessions = preload("res://sim/sessions.gd")
+const Events = preload("res://sim/events.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
@@ -30,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -3427,3 +3428,116 @@ func test_war() -> void:
 		if int(mw.stats.get("pvp_kills", 0)) > 0:
 			break
 	check(int(mw.stats.get("pvp_kills", 0)) > 0, "in the Marches the two sides fight to the death on their own")
+
+
+func marches_world():
+	var m = MapLoader.load_file("res://maps/the_marches.json")
+	var w = World.new(3, m)
+	w.spawn_player(m.spawn, "warrior")
+	w.player.side = "concord"
+	w.events_on = true
+	return w
+
+
+func place(w, e, at: Vector2i) -> void:
+	if w.occupancy.get(e.pos, -1) == e.id:
+		w.occupancy.erase(e.pos)
+	e.pos = at
+	w.occupancy[at] = e.id
+
+
+func clear_squad(w) -> void:
+	for id in w.event["squad"]:
+		var sq = w.entities.get(int(id))
+		if sq != null:
+			w.occupancy.erase(sq.pos)
+			w.entities.erase(sq.id)
+
+
+## Phase H1 (docs/FACTIONS.md 7-8): the event clock, the Border, reputation.
+func test_events() -> void:
+	var w = marches_world()
+	Events.tick(w)
+	check(w.event.is_empty() and w.next_event >= Events.EVERY_MIN and w.next_event <= Events.EVERY_MAX, "the clock sets the first event 20-30 minutes ahead")
+	w.tick = w.next_event
+	Events.tick(w)
+	check(str(w.event.get("kind", "")) == "border", "and starts the Border when the time comes")
+	var r: Rect2i = Events.rect_of(w)
+	var open := true
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if m_blocked(w, Vector2i(x, y)):
+				open = false
+	check(r.size == Vector2i(6, 6) and open, "the crossing is a 6x6 patch of open ground")
+	var squad_ok: bool = w.event["squad"].size() == Events.SQUAD
+	for id in w.event["squad"]:
+		var sq = w.entities.get(int(id))
+		squad_ok = squad_ok and sq != null and sq.faction == "host" and sq.guard_post
+	check(squad_ok, "an enemy squad of the Host is posted on it")
+	clear_squad(w)
+	# Holding it alone for 180 s wins it and pays.
+	var p = w.player
+	place(w, p, r.position + Vector2i(2, 2))
+	var pts: int = int(p.points.get("concord", 0))
+	for i in range(Events.BORDER_HOLD - 1):
+		Events.tick(w)
+	check(not w.event.is_empty() and int(w.event["progress"]["concord"]) == Events.BORDER_HOLD - 1, "each second alone inside counts for your side")
+	Events.tick(w)
+	check(w.event.is_empty() and int(p.points.get("concord", 0)) == pts + Events.BORDER_POINTS and int(p.reputation.get("concord", 0)) == Events.BORDER_REPUTATION,
+		"held for three minutes: 150 points and 50 reputation")
+	check(not w.entities.has(-1) and w.next_event > w.tick, "and the next event is set")
+	# Both sides inside: it freezes.
+	w.tick = w.next_event
+	Events.tick(w)
+	clear_squad(w)
+	r = Events.rect_of(w)
+	place(w, p, r.position)
+	var foe = w.spawn_npc("ember_soldier", r.position + Vector2i(3, 3))
+	for i in range(10):
+		Events.tick(w)
+	check(int(w.event["progress"]["concord"]) == 0 and int(w.event["progress"]["host"]) == 0, "with both sides inside, nobody gains")
+	w.occupancy.erase(foe.pos)
+	w.entities.erase(foe.id)
+	# Run out of time: nothing paid.
+	pts = int(p.points.get("concord", 0))
+	place(w, p, r.position - Vector2i(3, 3))
+	w.tick = int(w.event["ends"])
+	Events.tick(w)
+	check(w.event.is_empty() and int(p.points.get("concord", 0)) == pts, "if nobody holds it in time, it ends with nothing paid")
+	# Reputation: better prices, lost by hurting your own side.
+	var q = open_world()
+	var buyer = q.player
+	buyer.side = "concord"
+	var base_buy: int = Combat.buy_price(buyer, "red_potion")
+	var base_sell: int = Combat.sell_price(buyer, "iron_helm")
+	buyer.reputation["concord"] = Data.REPUTATION_FULL
+	check(Combat.buy_price(buyer, "red_potion") < base_buy and Combat.sell_price(buyer, "iron_helm") > base_sell,
+		"a full reputation buys cheaper and sells dearer (%d->%d, %d->%d)" % [base_buy, Combat.buy_price(buyer, "red_potion"), base_sell, Combat.sell_price(buyer, "iron_helm")])
+	buyer.side = "unsworn"
+	buyer.reputation = {"host": 100}
+	var own = q.spawn_npc("ember_soldier", buyer.pos + Vector2i(1, 0))
+	q._damage(own, 1, buyer)
+	check(int(buyer.reputation["host"]) == 95, "striking a soldier of your own side costs 5 reputation")
+	Events.change_reputation(q, buyer, 5000)
+	check(int(buyer.reputation["host"]) == 195, "an event gives at most 100 at once")
+	# Adventurers answer the call.
+	var a_w = marches_world()
+	a_w.tick = a_w.next_event if a_w.next_event > 0 else 0
+	Events.start(a_w, "border")
+	clear_squad(a_w)
+	r = Events.rect_of(a_w)
+	var loyal = adventurer_at(a_w, a_w._free_near(r.position + Vector2i(-8, 0)), "warrior", 30, "concord", {"loyal": 1.0})
+	for t in range(1200):
+		a_w.step()
+		if r.has_point(loyal.pos):
+			break
+	check(loyal.activity == "event" and r.has_point(loyal.pos), "a loyal adventurer in the Marches walks into the crossing")
+	# The event is saved with the world.
+	var data: Dictionary = JSON.parse_string(JSON.stringify(a_w.save_state()))
+	var b_w = marches_world()
+	b_w.load_state(data)
+	check(str(b_w.event.get("kind", "")) == "border" and Events.rect_of(b_w) == r and int(b_w.event["ends"]) == int(a_w.event["ends"]), "an event under way is saved and loaded")
+
+
+func m_blocked(w, t: Vector2i) -> bool:
+	return w.map.is_blocked(t) or w.map.is_safe(t)

@@ -552,8 +552,10 @@ In the Marches the sides fight to the death on their own.
 *Performance:* with about 600 online the game keeps 20 ticks a second at
 about 115 fps on average. A world step costs about 20 ms in the game
 (11 ms headless), so a frame with a step can take about 40 ms.
-**Follow-up:** spread one tick's zones over the frames between ticks, and
-step far zones less often (7, fallback).
+**Done (H1):** one tick's zones are spread over the frames until the next
+tick (6 ms a frame), so the worst frame went from about 40 ms to about
+12 ms with 600 online. Stepping far zones less often stays the fallback
+(7).
 Planned as: Enemy-side adventurers by the courage rule,
 faction points for kills between sides, parties of 2-4, armies' members
 among them. Tests: kill rules and points; a party travels and fights
