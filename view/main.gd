@@ -231,6 +231,9 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	var start: String = world_index["start"]
 	var first = MapLoader.load_file(MAP_DIR + start + ".json")
 	world = World.new(WORLD_SEED, first)
+	# Other players come and go by the hour of this computer's clock (P4).
+	world.sessions = true
+	_sync_clock()
 	world.spawn_player(first.spawn, class_id, race_id, char_name)
 	world.populate()
 	for zone_name in world_index["maps"]:
@@ -388,6 +391,7 @@ func _begin() -> void:
 	_creation.queue_free()
 	_creation = null
 	_start_world(_draft["class"], _draft["race"], _draft["name"])
+	world.start_sessions()
 
 
 ## Which tile a click in the world means. A walking creature already stands
@@ -808,9 +812,18 @@ func _make_label(at: Vector2) -> Label:
 	return label
 
 
+## The hour and day of this computer, for who is online (PEOPLE 7.6).
+func _sync_clock() -> void:
+	var now: Dictionary = Time.get_datetime_dict_from_system()
+	world.hour = float(now["hour"]) + float(now["minute"]) / 60.0
+	world.weekend = int(now["weekday"]) == 0 or int(now["weekday"]) == 6
+
+
 func _process(delta: float) -> void:
 	if world == null:
 		return
+	if world.tick % World.TICKS_PER_SECOND == 0:
+		_sync_clock()
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var steps := 0
@@ -1142,12 +1155,19 @@ func _drain_events() -> void:
 					var word: String = str(info.get("name", ev["effect"])).to_lower()
 					_float(at + Vector2(0, -24), word.to_upper(), tint)
 					var line: String = ("You are %s." % word) if ev["on_player"] else ("The %s is %s." % [ev["target"], word])
-					_say(line, tint, "combat")
+					# Other people's fights stay off your console.
+					if ev["on_player"] or ev.get("by_player", false):
+						_say(line, tint, "combat")
 			"shrug":
 				_float(at + Vector2(0, -24), "resisted", Color("cfd3da"))
+			"login":
+				_float(at + Vector2(0, -24), "* arrives *", Color("b8d8ff"))
+			"logout":
+				_float(at + Vector2(0, -24), "* leaves *", Color("b8b8c8"))
 			"ability":
 				_float(at + Vector2(0, -36), str(Data.CREATURE_SPELLS.get(ev["ability"], {}).get("name", "")).to_upper(), BAND_ABOVE)
-				_say(ev["text"], BAND_ABOVE, "combat")
+				if ev.get("mine", true):
+					_say(ev["text"], BAND_ABOVE, "combat")
 			"heal":
 				_float(at, "+%d" % int(ev["amount"]), Color("6be07a"))
 			"level":
@@ -1156,7 +1176,10 @@ func _drain_events() -> void:
 			"gather":
 				_float(at, ev["text"], Color("9be07a"))
 			"death":
-				_say(ev["text"], Color("ff8a7a") if str(ev["text"]).begins_with("You died") else BRASS, "combat")
+				var dtext: String = str(ev["text"])
+				var near_me: bool = typeof(ev.get("pos")) != TYPE_VECTOR2I or World.distance(ev["pos"], world.player.pos) <= 8
+				if dtext.begins_with("You") or near_me:
+					_say(dtext, Color("ff8a7a") if dtext.begins_with("You died") else BRASS, "combat")
 			"talk":
 				_say(ev["text"], Color("9fd8ff"), "talk")
 			"travel":

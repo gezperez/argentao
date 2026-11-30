@@ -6,6 +6,7 @@ const Adventurers = preload("res://sim/adventurers.gd")
 const Brain = preload("res://sim/brain.gd")
 const MapGen = preload("res://sim/map_gen.gd")
 const World = preload("res://sim/world.gd")
+const Sessions = preload("res://sim/sessions.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
@@ -24,7 +25,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -3200,3 +3201,119 @@ func test_living_towns() -> void:
 		if w.distance(a.pos, a.home) <= 22:
 			break
 	check(w.distance(a.pos, a.home) <= 22, "then walks back to its hunting ground")
+
+
+func session_world(peak: int, at_hour: float):
+	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
+	var first = MapLoader.load_file("res://maps/%s.json" % index["start"])
+	var w = World.new(7, first)
+	w.sessions = true
+	w.online_peak = peak
+	w.hour = at_hour
+	w.spawn_player(first.spawn, "warrior")
+	w.populate()
+	for name in index["maps"]:
+		if name != index["start"]:
+			w.add_zone(MapLoader.load_file("res://maps/%s.json" % name))
+	w.start_sessions()
+	return w
+
+
+func online_bodies(w) -> Array:
+	var found: Array = []
+	for z in w.zones:
+		for id in w.zones[z]["entities"]:
+			if w.zones[z]["entities"][id].kind == "adventurer":
+				found.append(w.zones[z]["entities"][id])
+	return found
+
+
+## P4 (docs/PEOPLE.md 7.6): a roster of players and characters; who is
+## online follows the hour; nobody vanishes mid-fight; they come back where
+## and as they left.
+func test_sessions() -> void:
+	check(absf(Sessions.share(5.0, false) - 0.35) < 0.01 and Sessions.share(21.0, false) >= 0.98, "fewest online at 5 am, most in the evening")
+	var w = session_world(60, 21.0)
+	check(w.roster["chars"].size() >= 3000 and w.roster["players"].size() >= 1800, "the roster holds 3,000 characters of 1,800 players")
+	var low := 0
+	for c in w.roster["chars"]:
+		if int(c["spec"].get("level", 99)) < 15:
+			low += 1
+	check(low > 750 and low < 1050, "about 30%% of them are below level 15 (%d)" % low)
+	var bodies: Array = online_bodies(w)
+	check(bodies.size() == Sessions.target(w) and int(w.roster["online"]) == bodies.size(), "at 9 pm the online count is what the hour asks for (%d of %d)" % [bodies.size(), Sessions.target(w)])
+	var per_player := {}
+	var isle_ok := true
+	for e in bodies:
+		var c: Dictionary = w.roster["chars"][e.record]
+		per_player[int(c["player"])] = int(per_player.get(int(c["player"]), 0)) + 1
+		if e.level >= Data.ISLE_LEVEL_CAP and WorldSpec.AREAS[str(c["zone"])]["landmass"] == "isle":
+			isle_ok = false
+	var twice := 0
+	for p in per_player:
+		if int(per_player[p]) > 1:
+			twice += 1
+	check(twice == 0, "no player has two characters online")
+	check(isle_ok, "nobody past the Isle's cap logs in on the Isle")
+	# Logging out in the field: never mid-fight, then ten seconds standing still.
+	var a = null
+	for e in bodies:
+		var z: String = w.roster["chars"][e.record]["zone"]
+		if not w.zones[z]["map"].is_safe(e.pos) and w.zones[z]["map"].town == "":
+			a = e
+			break
+	var zone: String = w.roster["chars"][a.record]["zone"]
+	w._use_zone(zone)
+	var spot: Vector2i = w._free_near(a.pos + Vector2i(1, 0))
+	var wolf = w.spawn_npc("wolf", spot)
+	wolf.max_hp = 100000
+	wolf.hp = 100000
+	wolf.min_hit = 0
+	wolf.max_hit = 0
+	wolf.target_id = a.id
+	a.session_end = w.tick
+	w._use_zone(w.player.zone)
+	for t in range(300):
+		w.step()
+	check(w.zones[zone]["entities"].has(a.id), "a character whose session is over does not leave mid-fight")
+	w.zones[zone]["entities"].erase(wolf.id)
+	w.zones[zone]["occupancy"].erase(wolf.pos)
+	a.hp = a.max_hp
+	var left_at := -1
+	var gone_at := -1
+	for t in range(400):
+		w.step()
+		if a.logout_at >= 0 and left_at < 0:
+			left_at = w.tick
+		if not w.zones[zone]["entities"].has(a.id):
+			gone_at = w.tick
+			break
+	check(gone_at > 0 and left_at > 0 and gone_at - left_at >= Sessions.LOGOUT_TICKS - 1, "with the fight over it stands ten seconds, then leaves (%d ticks)" % (gone_at - left_at))
+	var rec: Dictionary = w.roster["chars"][a.record]
+	check(not rec["online"] and int(w.roster["players"][int(rec["player"])]["online"]) == -1, "its record is offline again")
+	# Logging back in: same place, same character.
+	var was_pos: Vector2i = a.pos
+	var was_gold: int = a.gold
+	var was_xp: int = a.xp
+	var idx: int = a.record
+	var r := RandomNumberGenerator.new()
+	check(w.log_in(idx, 1000, r), "it can log in again")
+	var back = w.body_of(idx)
+	check(back != null and back.id == a.id and back.gold == was_gold and back.xp == was_xp and w.distance(back.pos, was_pos) <= 1,
+		"it comes back where it left, as it left")
+	# Late at night fewer are online: some wrap up and leave.
+	w.hour = 5.0
+	var before: int = int(w.roster["online"])
+	for t in range(3000):
+		w.step()
+	check(int(w.roster["online"]) < before and int(w.roster["online"]) <= Sessions.target(w) + 12,
+		"at 5 am the crowd thins (%d -> %d, target %d)" % [before, int(w.roster["online"]), Sessions.target(w)])
+	# Saved and loaded, the roster and the people online are the same.
+	var data: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	var w2 = session_world(60, 5.0)
+	check(w2.load_state(data), "a world with sessions loads")
+	check(int(w2.roster["online"]) == int(w.roster["online"]) and online_bodies(w2).size() == online_bodies(w).size(), "with the same people online")
+	for t in range(200):
+		w.step()
+		w2.step()
+	check(world_snapshot(w) == world_snapshot(w2), "and goes on exactly as the saved one would have")

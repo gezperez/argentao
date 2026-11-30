@@ -5,6 +5,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
+const Sessions = preload("res://sim/sessions.gd")
 
 ## Health shares: drink a red potion below DRINK_AT; the cautious flee below
 ## FLEE_AT (the bold go lower, see _flee_at); rest until REST_UNTIL.
@@ -26,8 +27,20 @@ static func think(w, e) -> void:
 	if not e.alive:
 		return
 	_drink(w, e)
+	if e.session_end >= 0 and w.tick >= e.session_end and _logging_out(w, e):
+		return
+	var t0: int = Time.get_ticks_usec() if w.profile else 0
 	if (w.tick + e.id) % Data.DECISION_TICKS == 0 or e.activity == "":
 		_decide(w, e)
+	if w.profile:
+		w.prof["a:decide"] = int(w.prof.get("a:decide", 0)) + Time.get_ticks_usec() - t0
+		t0 = Time.get_ticks_usec()
+	_act(w, e)
+	if w.profile:
+		w.prof["a:" + e.activity] = int(w.prof.get("a:" + e.activity, 0)) + Time.get_ticks_usec() - t0
+
+
+static func _act(w, e) -> void:
 	match e.activity:
 		"fight":
 			_fight(w, e)
@@ -64,7 +77,8 @@ static func _flee_at(e) -> float:
 ## The utility layer, kept to plain rules: survival first, then the fight it
 ## is in, then helping a friend, then resting, looting, and hunting.
 static func _decide(w, e) -> void:
-	var foes: Array = _foes_on(w, e)
+	var seen: Dictionary = _scan(w, e)
+	var foes: Array = seen["foes"]
 	var hp_share: float = float(e.hp) / float(maxi(1, e.max_hp))
 	var potions: int = int(e.inventory.get("red_potion", 0))
 	if not foes.is_empty() and hp_share < _flee_at(e) and potions == 0:
@@ -85,7 +99,7 @@ static func _decide(w, e) -> void:
 	if e.activity == "return" and w.distance(e.pos, e.home) > ROAM_RADIUS / 2:
 		return
 	# Help a friend of its side who is being attacked nearby (loyalty decides).
-	var ally_foe = _friend_in_trouble(w, e)
+	var ally_foe = seen["ally_foe"]
 	if ally_foe != null and w.rng.randf() < 0.4 + e.loyal * 0.6:
 		w.speak(e, "assist")
 		_engage(w, e, ally_foe)
@@ -110,7 +124,7 @@ static func _decide(w, e) -> void:
 		e.activity = "loot"
 		e.loot_at = pile
 		return
-	var prey = _find_prey(w, e)
+	var prey = seen["prey"]
 	if prey != null:
 		_engage(w, e, prey)
 		return
@@ -125,6 +139,36 @@ static func _decide(w, e) -> void:
 static func _engage(w, e, t) -> void:
 	e.target_id = t.id
 	e.activity = "fight"
+
+
+## One look around for a decision: what is fighting it, a creature on a
+## friend nearby, and the best prey (the three questions below, in one pass).
+static func _scan(w, e) -> Dictionary:
+	var foes: Array = []
+	var ally_foe = null
+	var prey = null
+	var prey_d := 999
+	for id in w.entities:
+		var c = w.entities[id]
+		if not c.alive or c.kind != "npc":
+			continue
+		var d: int = w.distance(c.pos, e.pos)
+		if d > HUNT_RADIUS:
+			continue
+		if c.target_id == e.id:
+			if d <= 8:
+				foes.append(c)
+			continue
+		if ally_foe == null and c.target_id >= 0 and d <= 8:
+			var victim = w.entities.get(c.target_id)
+			if victim != null and victim != e and w.is_character(victim) and not w.enemies(victim, e) and w._can_harm(e, c):
+				ally_foe = c
+		if c.hostile and c.faction == "" and d < prey_d and c.level <= e.level + 2 and c.level >= e.level - 8:
+			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):
+				prey = c
+				prey_d = d
+	foes.sort_custom(func(a, b): return w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos))
+	return {"foes": foes, "ally_foe": ally_foe, "prey": prey}
 
 
 ## Creatures and enemies fighting this adventurer now.
@@ -260,12 +304,26 @@ static func _roam(w, e) -> void:
 static func _step_toward(w, e, goal: Vector2i, onto: bool = false) -> void:
 	if e.move_cd > 0:
 		return
-	var dir: Vector2i = w.path_step(e, goal, HUNT_RADIUS + 6)
+	# The straight step when it is free (most steps); a search only when not.
+	var d0: Vector2i = goal - e.pos
+	var straight: Vector2i = Vector2i(signi(d0.x), 0) if absi(d0.x) >= absi(d0.y) else Vector2i(0, signi(d0.y))
+	if straight != Vector2i.ZERO and (e.pos + straight != goal or onto) and w.is_walkable(e.pos + straight) and not w.map.exits.has(e.pos + straight):
+		if w.try_move(e, straight):
+			return
+	var other: Vector2i = Vector2i(0, signi(d0.y)) if absi(d0.x) >= absi(d0.y) else Vector2i(signi(d0.x), 0)
+	if other != Vector2i.ZERO and (e.pos + other != goal or onto) and w.is_walkable(e.pos + other) and not w.map.exits.has(e.pos + other):
+		if w.try_move(e, other):
+			return
+	var dir: Vector2i = w.path_step(e, goal, mini(HUNT_RADIUS + 6, w.distance(e.pos, goal) + 6))
 	if dir == Vector2i.ZERO:
 		var d: Vector2i = goal - e.pos
 		dir = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	if dir != Vector2i.ZERO:
-		w.try_move(e, dir)
+	if dir != Vector2i.ZERO and w.try_move(e, dir):
+		e.blocked_ticks = 0
+		return
+	# No way found: wait a moment before searching again.
+	e.blocked_ticks += 1
+	e.move_cd = 5
 
 
 ## Steps to the neighbouring tile furthest from `from`; false when none is
@@ -329,10 +387,14 @@ static func _town(w, e) -> void:
 
 ## Back to its hunting ground.
 static func _return(w, e) -> void:
-	if w.distance(e.pos, e.home) <= ROAM_RADIUS / 2:
+	# Home out of reach (walled off, crowded): it makes camp where it is.
+	if w.distance(e.pos, e.home) <= ROAM_RADIUS / 2 or e.blocked_ticks > 20:
+		if e.blocked_ticks > 20:
+			e.home = e.pos
+		e.blocked_ticks = 0
 		e.activity = ""
 		return
-	w.walk_to(e, e.home)
+	_step_toward(w, e, e.home, true)
 
 
 # --- townsfolk (P3) ----------------------------------------------------------
@@ -406,3 +468,33 @@ static func _next_errand(w, e) -> void:
 		e.goal = spot + w.DIRS[w.rng.randi_range(0, 3)] * w.rng.randi_range(1, 2)
 		if w.map.is_blocked(e.goal) or not w.map.is_safe(e.goal):
 			e.goal = spot
+
+
+# --- logging out (P4, PEOPLE 7.6) -------------------------------------------------
+
+## Its session is over: never mid-fight; in town it goes at once; near a town
+## it walks in first; in the field it stands still for ten seconds (attacked,
+## it fights and starts again). True while it is busy leaving.
+static func _logging_out(w, e) -> bool:
+	if not _foes_on(w, e).is_empty():
+		e.logout_at = -1
+		return false
+	var t = w.entities.get(e.target_id) if e.target_id >= 0 else null
+	if t != null and t.alive and e.activity == "fight" and w.distance(e.pos, t.pos) <= 6:
+		return false
+	if e.activity == "town" and e.errand != "":
+		return false
+	e.target_id = -1
+	if w.map.is_safe(e.pos) or (e.logout_at >= 0 and w.tick >= e.logout_at):
+		w.log_out(e)
+		return true
+	if e.logout_at < 0 and w.map.town != "" and not w.enemy_town(e):
+		var steps: int = w.steps_to(e.pos, w.map.spawn)
+		if steps >= 0 and steps <= 25:
+			e.activity = "leaving"
+			w.walk_to(e, w.map.spawn)
+			return true
+	if e.logout_at < 0:
+		e.logout_at = w.tick + Sessions.LOGOUT_TICKS
+	e.activity = "logout"
+	return true

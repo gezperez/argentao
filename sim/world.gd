@@ -8,6 +8,7 @@ const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const Brain = preload("res://sim/brain.gd")
+const Sessions = preload("res://sim/sessions.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -71,10 +72,23 @@ var player = null
 ## Drained by the view each frame. Each event is a Dictionary with a "type".
 var events: Array = []
 var _next_id := 1
+var seed_value := 0
+## Sessions (docs/PEOPLE.md 7.6): off in most tests, on in the game. The
+## hour (0-24) and weekend come from your computer's clock (the view sets
+## them); the roster holds every character, online or not.
+var sessions := false
+var hour := 20.0
+var weekend := false
+var online_peak: int = Sessions.PEAK
+var roster := {}
+## Time spent per kind of mind, in microseconds, when profiling.
+var profile := false
+var prof := {}
 
 
-func _init(seed_value: int, game_map) -> void:
-	rng.seed = seed_value
+func _init(seed_in: int, game_map) -> void:
+	seed_value = seed_in
+	rng.seed = seed_in
 	map = game_map
 	start_zone = game_map.name
 	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground}
@@ -277,6 +291,9 @@ func populate() -> void:
 		if not is_walkable(s["pos"]):
 			continue
 		if s["template"] == "adventurer":
+			# With sessions on, adventurers log in from the roster instead.
+			if sessions:
+				continue
 			# Adventurers of the place's levels (docs/PEOPLE.md P2).
 			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
 		else:
@@ -449,6 +466,7 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	_emit("effect", {
 		"pos": e.pos, "effect": effect, "ticks": lasts,
 		"target": e.display_name, "on_player": e.kind == "player",
+		"by_player": source != null and source.kind == "player",
 	})
 	return true
 
@@ -622,7 +640,7 @@ func try_attack(e) -> bool:
 		e.sta -= ATTACK_STAMINA
 	var target = entity_at(e.pos + e.heading)
 	if target != null and target.alive and e.kind == "player" and target.kind == "npc" and _claimed_by_other(target, e):
-		_tell(e, "That one is %s's fight." % entities[target.claimed_by].display_name)
+		_tell(e, "That one is %s's fight." % (entities[target.claimed_by].display_name if entities.has(target.claimed_by) else "someone else"))
 		return true
 	if target == null or not target.alive or not _can_harm(e, target):
 		return true
@@ -2099,6 +2117,8 @@ func step() -> void:
 	for zone_name in zones:
 		_use_zone(zone_name)
 		_step_zone()
+	if sessions and tick % Sessions.CHECK_TICKS == 0:
+		Sessions.check(self)
 	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)
 
 
@@ -2146,13 +2166,20 @@ func _step_zone() -> void:
 			e.mana = mini(e.max_mana, e.mana + 2)
 		if e.regen > 0 and tick % TICKS_PER_SECOND == 0:
 			e.hp = mini(e.max_hp, e.hp + e.regen)
+		var t0: int = Time.get_ticks_usec() if profile else 0
+		var what := ""
 		if e.kind == "npc":
 			if is_townsfolk(e):
 				Brain.townsfolk(self, e)
+				what = "townsfolk"
 			else:
 				_ai(e)
+				what = "creatures"
 		elif e.kind == "adventurer":
 			Brain.think(self, e)
+			what = "adventurers"
+		if profile and what != "":
+			prof[what] = int(prof.get(what, 0)) + Time.get_ticks_usec() - t0
 
 
 func _tick_respawn(e) -> void:
@@ -2384,13 +2411,13 @@ func _use_abilities(e, p) -> bool:
 					apply_effect(e, "fury", int(sp["ticks"]))
 					# Once per life.
 					e.ability_ready[ability] = 1 << 40
-					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s flies into a fury!" % e.display_name})
+					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s flies into a fury!" % e.display_name})
 			"gaze":
 				var far: int = distance(e.pos, p.pos)
 				if far <= int(sp["range"]) and has_los(e.pos, p.pos):
 					e.gaze = {"ability": ability, "at": tick + int(sp["warn"])}
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s fixes its eyes on you!" % e.display_name})
+					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s fixes its eyes on you!" % e.display_name})
 					return true
 			"charge":
 				if _charge(e, p, sp):
@@ -2400,7 +2427,7 @@ func _use_abilities(e, p) -> bool:
 				if distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
 					e.rain = {"ability": ability, "at": tick + int(sp["warn"]), "centre": p.pos}
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"pos": e.pos, "ability": ability, "centre": p.pos, "radius": int(sp["radius"]),
+					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "centre": p.pos, "radius": int(sp["radius"]),
 						"text": "The %s calls down %s!" % [e.display_name, str(sp["name"]).to_lower()]})
 					return true
 			"rally":
@@ -2412,13 +2439,13 @@ func _use_abilities(e, p) -> bool:
 						rallied += 1
 				if rallied > 0:
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s rallies the crew!" % e.display_name})
+					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s rallies the crew!" % e.display_name})
 			"pull":
 				if distance(e.pos, p.pos) > 1 and distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
 					_pull(p, e.pos, int(sp["pull"]))
 					apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s sings, and you walk toward her..." % e.display_name})
+					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s sings, and you walk toward her..." % e.display_name})
 					return true
 			"pounce":
 				if _pounce(e, p, sp):
@@ -2519,6 +2546,15 @@ func _load_world(state: Dictionary) -> void:
 				"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false)),
 				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))}
 	_next_id = maxi(int(state.get("next_id", 0)), top_id + 1)
+	var saved_roster = state.get("roster", {})
+	if typeof(saved_roster) == TYPE_DICTIONARY and saved_roster.has("chars"):
+		roster = saved_roster
+		for c in roster["chars"]:
+			c["id"] = int(c["id"])
+			c["player"] = int(c["player"])
+		for p in roster["players"]:
+			p["online"] = int(p["online"])
+		roster["online"] = int(roster.get("online", 0))
 	if state.has("rng"):
 		rng.state = str(state["rng"]).to_int()
 	_use_zone(current)
@@ -2578,7 +2614,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	e.moved_tick = tick
 	e.move_cd = e.move_delay
 	e.sure_blow = true
-	_emit("ability", {"pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
+	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
 	return true
 
 
@@ -2616,7 +2652,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	e.heading = step
 	e.moved_tick = tick
 	e.move_cd = e.move_delay
-	_emit("ability", {"pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
+	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
 	apply_effect(target, sp["effect"], int(sp["ticks"]), 0, e)
 	return true
 
@@ -2677,7 +2713,8 @@ func save_state() -> Dictionary:
 		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys()}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
-		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones}
+		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
+		"roster": roster.duplicate(true)}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -2857,8 +2894,6 @@ func _walk_goal(e) -> Vector2i:
 		return town_spots()[e.errand]["tile"]
 	if is_townsfolk(e) and e.errand != "":
 		return e.goal
-	if e.kind == "adventurer" and e.activity == "return":
-		return e.home
 	return Vector2i(-1, -1)
 
 
@@ -3008,3 +3043,126 @@ func adventurer_bank(e) -> void:
 	if e.gold > keep:
 		e.bank_gold += e.gold - keep
 		e.gold = keep
+
+
+# --- sessions (docs/PEOPLE.md 7.6, P4) ------------------------------------------
+
+## Starts the roster and fills the world for the hour at once (a world just
+## opened is already busy).
+func start_sessions() -> void:
+	sessions = true
+	var current: String = map.name
+	Sessions.check(self, true)
+	_use_zone(current)
+
+
+## The body of a roster character, or null when offline.
+func body_of(idx: int):
+	var c: Dictionary = roster["chars"][idx]
+	if not c["online"] or not zones.has(str(c["zone"])):
+		return null
+	return zones[str(c["zone"])]["entities"].get(int(c["id"]))
+
+
+func _adventurers_in_zone() -> int:
+	var n := 0
+	for id in entities:
+		if entities[id].kind == "adventurer":
+			n += 1
+	return n
+
+
+## A tile in the field to log in at for the first time: open ground away
+## from the town, its gates and its ways out.
+func _field_tile(r: RandomNumberGenerator) -> Vector2i:
+	for t in range(60):
+		var at := Vector2i(r.randi_range(3, map.width - 4), r.randi_range(3, map.height - 4))
+		if is_walkable(at) and not map.is_safe(at) and not map.exits.has(at) and distance(at, map.spawn) >= 14:
+			return at
+	return _free_near(map.spawn)
+
+
+## Gives a roster character a body where it logged out (or, the first time,
+## in the field of its zone). False when its zone is full or there is no room.
+func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
+	var c: Dictionary = roster["chars"][idx]
+	var zone: String = str(c["zone"])
+	if not zones.has(zone) or c["online"]:
+		return false
+	var current: String = map.name
+	_use_zone(zone)
+	var done := false
+	var cap: int = Sessions.CAP_TOWN if map.town != "" else Sessions.CAP_FIELD
+	if _adventurers_in_zone() < cap:
+		var at := Vector2i(-1, -1)
+		if int(c["pos"][0]) >= 0:
+			at = _free_near(Vector2i(int(c["pos"][0]), int(c["pos"][1])))
+		else:
+			at = _field_tile(r)
+		if at.x >= 0:
+			var e = null
+			if typeof(c["body"]) == TYPE_DICTIONARY:
+				e = _adventurer_from_dict(c["body"])
+				if e != null:
+					e.id = int(c["id"])
+					e.pos = at
+					e.prev_pos = at
+					entities[e.id] = e
+					occupancy[at] = e.id
+			else:
+				e = spawn_adventurer(c["spec"], at)
+				c["id"] = e.id
+			if e != null:
+				e.record = idx
+				e.session_end = tick + length
+				e.logout_at = -1
+				e.activity = ""
+				e.target_id = -1
+				c["online"] = true
+				roster["players"][int(c["player"])]["online"] = idx
+				roster["online"] = int(roster["online"]) + 1
+				_emit("login", {"pos": at, "id": e.id, "name": e.display_name})
+				done = true
+	_use_zone(current)
+	return done
+
+
+## The body leaves the world; the record keeps it exactly as it was.
+func log_out(e) -> void:
+	var idx: int = e.record
+	if idx < 0 or roster.is_empty() or idx >= roster["chars"].size():
+		return
+	unbook(e)
+	e.session_end = -1
+	e.logout_at = -1
+	e.activity = ""
+	e.target_id = -1
+	for id in entities:
+		if entities[id].claimed_by == e.id:
+			entities[id].claimed_by = -1
+	var c: Dictionary = roster["chars"][idx]
+	c["body"] = e.to_adventurer_dict()
+	c["zone"] = map.name
+	c["pos"] = [e.pos.x, e.pos.y]
+	c["id"] = e.id
+	c["online"] = false
+	roster["players"][int(c["player"])]["online"] = -1
+	roster["online"] = int(roster["online"]) - 1
+	if occupancy.get(e.pos, -1) == e.id:
+		occupancy.erase(e.pos)
+	entities.erase(e.id)
+	_emit("logout", {"pos": e.pos, "id": e.id, "name": e.display_name})
+
+
+## An adventurer from its saved dictionary (a save, or a roster record).
+func _adventurer_from_dict(d: Dictionary):
+	if typeof(d.get("character")) != TYPE_DICTIONARY:
+		return null
+	var ch: Dictionary = d["character"]
+	if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
+		return null
+	var e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
+	e.from_dict(ch)
+	e.load_mind(d.get("mind", {}))
+	e.from_npc_dict(d)
+	return e

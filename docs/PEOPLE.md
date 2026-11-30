@@ -506,7 +506,24 @@ runs ten minutes headless with nobody stuck and every errand finished; the
 merchant serves one at a time; you are never blocked by a friendly walker
 for more than a second. The robot photographs a busy Valemoor.
 
-**P4: the roster and sessions** (600 online at most, about 3,000 characters;
+**P4: the roster and sessions.** *Built 2026-11-30:* `sim/sessions.gd`
+holds a roster of 3,000 characters belonging to 1,800 players. Levels
+follow the pyramid (30% below 15). Each player has habits: a favourite
+hour, how often they play (most days, a few times a week, rarely) and
+session lengths (20-40 min, 1-2 h, 3-5 h). A character is only made in
+full the first time it logs in. Every 5 s the world compares who is online
+with what the hour of your computer asks for, from 35% of the peak at 5 am
+to all 600 in the evening, weekends a little more. It logs in players
+whose habits fit the hour, at most 8 per check. They appear where they
+left or, the first time, in the field of a zone that suits their level
+(the Isle only below 15; 40 a town, 25 elsewhere). When the hour asks for
+fewer, some wrap up. A session that ends never ends mid-fight: in town the
+character leaves at once, near a town it walks in first, and in the field
+it stands still for 10 s. While offline a character stays exactly as it
+left. Now and then a new player starts on the Isle, and now and then one
+quits for good. The roster is saved with the world. 593 online cost about
+11 ms a tick for the whole world. Other people's fights stay off your
+console (only nearby deaths and what involves you). Planned as: (600 online at most, about 3,000 characters;
 7.6: logging in and out by the hour of your clock and each player's habits). Records, online and offline,
 crossing over, travel and harbours, births on the Isle, saving. Tests: an
 hour of offline time moves levels and zones plausibly (no level-1 in the

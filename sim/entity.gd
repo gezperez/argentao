@@ -142,6 +142,11 @@ var wait_until := 0
 var booked := -1
 var blocked_ticks := 0
 var errands_done := 0
+## Sessions (PEOPLE 7.6): its roster record, when its session ends, and
+## when it vanishes while logging out in the field (-1: not set).
+var record := -1
+var session_end := -1
+var logout_at := -1
 ## Each skill's value when the character was made (class plus creation
 ## points). Skill caps climb from here to 100 at the highest level.
 var skill_base := {}
@@ -203,7 +208,8 @@ func to_adventurer_dict() -> Dictionary:
 	var d: Dictionary = to_npc_dict()
 	d["character"] = to_dict()
 	d["mind"] = {"bold": bold, "greedy": greedy, "loyal": loyal, "rich": rich, "kit": kit.duplicate(true),
-		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready}
+		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready,
+		"record": record, "session_end": session_end, "logout_at": logout_at}
 	return d
 
 
@@ -223,6 +229,9 @@ func load_mind(m: Dictionary) -> void:
 	var la = m.get("loot_at", [-1, -1])
 	loot_at = Vector2i(int(la[0]), int(la[1]))
 	speak_ready = int(m.get("speak_ready", 0))
+	record = int(m.get("record", -1))
+	session_end = int(m.get("session_end", -1))
+	logout_at = int(m.get("logout_at", -1))
 
 
 ## Restores what to_npc_dict saved onto a creature freshly made from its template.
