@@ -31,7 +31,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -1797,7 +1797,8 @@ func test_dungeon_generation() -> void:
 				check(ok and m.spawns.size() >= 6, "%s: every creature can be reached (%d)" % [label, m.spawns.size()])
 				var open := 0
 				for tile in m.cells:
-					if tile != Tiles.WALL:
+					# Walkable tiles (a mine's rock faces are solid).
+					if not Tiles.blocks(tile):
 						open += 1
 				check(reach.size() == open, "%s: no sealed-off rooms" % label)
 
@@ -3782,3 +3783,64 @@ func test_training_grounds() -> void:
 			if e.side != Data.ORIGIN_CITIES[city]["faction"]:
 				wrong += 1
 	check(born > 0 and wrong == 0, "adventurers in a city's grounds are of its faction (%d there)" % born)
+
+
+## Dungeon mines (PLAN 7.3b): bronze, silver and gold, each its own rock,
+## harder in turn, on the floors the plan names.
+func test_mines() -> void:
+	check(Tiles.blocks(Tiles.BRONZE_ORE) and Tiles.blocks(Tiles.GOLD_ORE) and Tiles.blocks_sight(Tiles.SILVER_ORE), "mine rocks block like rock")
+	var expect := {"old_cellars_2": Tiles.BRONZE_ORE, "spider_hollow_1": Tiles.BRONZE_ORE, "thornhold_cellars_2": Tiles.BRONZE_ORE,
+		"sunken_crypt_2": Tiles.SILVER_ORE, "old_catacombs_1": Tiles.SILVER_ORE, "rime_caverns_2": Tiles.GOLD_ORE, "ember_deep_3": Tiles.GOLD_ORE}
+	var maps: Dictionary = all_maps()
+	for floor_name in expect:
+		var m = maps[floor_name]
+		var n := 0
+		for y in range(m.height):
+			for x in range(m.width):
+				if m.get_tile(Vector2i(x, y)) == expect[floor_name]:
+					n += 1
+		check(n >= 6, "%s has a mine chamber (%d faces)" % [floor_name, n])
+	var surface := 0
+	for name in maps:
+		if maps[name].kind == "area":
+			for y in range(maps[name].height):
+				for x in range(maps[name].width):
+					if maps[name].get_tile(Vector2i(x, y)) >= Tiles.BRONZE_ORE:
+						surface += 1
+	check(surface == 0, "the metals are found only underground")
+	# The skill each rock needs.
+	var w = open_world()
+	var p = w.player
+	p.inventory["pickaxe"] = 1
+	var face: Vector2i = p.pos + Vector2i(1, 0)
+	p.heading = Vector2i(1, 0)
+	var swing := func(tile: int, skill: int) -> bool:
+		w.map.set_tile(face, tile)
+		w.zones[w.map.name]["worked"] = {}
+		p.skills["mining"] = skill
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		return w.try_gather(p)
+	check(swing.call(Tiles.BRONZE_ORE, 0), "bronze can be mined from the first swing")
+	check(not swing.call(Tiles.SILVER_ORE, 29) and swing.call(Tiles.SILVER_ORE, 30), "silver needs Mining 30")
+	check(not swing.call(Tiles.GOLD_ORE, 59) and swing.call(Tiles.GOLD_ORE, 60), "gold needs Mining 60")
+	# At the same skill bronze yields most often, then silver, then gold.
+	var got := {}
+	for tile in [Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE]:
+		var item: String = World.GATHER[tile]["item"]
+		p.inventory.erase(item)
+		for i in range(400):
+			swing.call(tile, 60)
+		got[tile] = int(p.inventory.get(item, 0))
+	check(got[Tiles.BRONZE_ORE] > got[Tiles.SILVER_ORE] and got[Tiles.SILVER_ORE] > got[Tiles.GOLD_ORE] and got[Tiles.GOLD_ORE] > 0,
+		"at the same skill, bronze yields more often than silver, silver than gold (%s)" % str(got.values()))
+	# A face that gave ore rests a while.
+	w.map.set_tile(face, Tiles.GOLD_ORE)
+	w.zones[w.map.name]["worked"] = {face: w.tick + 100}
+	p.attack_cd = 0
+	check(not w.try_gather(p), "a face that just gave ore must rest before giving again")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = open_world()
+	w2.load_state(JSON.parse_string(text))
+	check(int(w2.zones[w2.map.name].get("worked", {}).get(face, 0)) == w.tick + 100, "and the rest is saved")
+	check(Data.RECIPES["knight_sword"]["needs"].has("bronze_ore") and Data.RECIPES["runed_sword"]["needs"].has("gold_ore"), "the smith works the metals into the higher gear")

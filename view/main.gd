@@ -58,7 +58,10 @@ const TILE_NAMES := {
 	Tiles.ROAD: "tile_road", Tiles.STAIRS_UP: "tile_stairs_up",
 	Tiles.SNOW: "tile_snow", Tiles.PINE: "tile_pine",
 	Tiles.SAND: "tile_sand", Tiles.ASH: "tile_ash", Tiles.LAVA: "tile_lava",
+	Tiles.BRONZE_ORE: "tile_ore", Tiles.SILVER_ORE: "tile_ore", Tiles.GOLD_ORE: "tile_ore",
 }
+## The metal flecks drawn over a mine's rock faces (PLAN 7.3b).
+const ORE_FLECKS := {Tiles.BRONZE_ORE: Color("c98a3e"), Tiles.SILVER_ORE: Color("d8dde6"), Tiles.GOLD_ORE: Color("f2c64a")}
 const TILE_COLORS := {
 	Tiles.GRASS: Color("4f8a3c"), Tiles.DIRT: Color("8a6f47"), Tiles.WATER: Color("2f6fb0"),
 	Tiles.TREE: Color("4f8a3c"), Tiles.WALL: Color("6d6f78"), Tiles.FLOOR: Color("b9a37a"),
@@ -66,6 +69,7 @@ const TILE_COLORS := {
 	Tiles.ROAD: Color("9a8058"), Tiles.STAIRS_UP: Color("4a443c"),
 	Tiles.SNOW: Color("dfe6ee"), Tiles.PINE: Color("3a5a4a"),
 	Tiles.SAND: Color("d8c08a"), Tiles.ASH: Color("4a4444"), Tiles.LAVA: Color("e0501a"),
+	Tiles.BRONZE_ORE: Color("b9a37a"), Tiles.SILVER_ORE: Color("b9a37a"), Tiles.GOLD_ORE: Color("b9a37a"),
 }
 const BAND_BELOW := Color("7fc46a")
 const BAND_NEAR := Color("e0c050")
@@ -2579,6 +2583,11 @@ func _paint_overlay(ci: Control) -> void:
 		ci.draw_string(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, f["color"])
 
 
+func _draw_flecks(origin: Vector2, colour: Color) -> void:
+	for f in [Vector2(19, 21), Vector2(11, 20), Vector2(17, 13), Vector2(22, 16), Vector2(14, 25)]:
+		draw_circle(origin + f, 2.4, colour)
+
+
 func _draw_tile(p: Vector2i) -> void:
 	var origin := Vector2(p) * TILE
 	var rect := Rect2(origin, Vector2(TILE, TILE))
@@ -2589,6 +2598,8 @@ func _draw_tile(p: Vector2i) -> void:
 	var tex = _tile_texture(tile, p)
 	if tex != null:
 		draw_texture_rect(tex, rect, false)
+		if ORE_FLECKS.has(tile):
+			_draw_flecks(origin, ORE_FLECKS[tile])
 		return
 	var shade: float = 1.0 - float(((p.x * 73856093) ^ (p.y * 19349663)) & 7) * 0.012
 	var base: Color = TILE_COLORS[tile]
@@ -2605,6 +2616,10 @@ func _draw_tile(p: Vector2i) -> void:
 			draw_rect(rect, Color("9c8862"), false, 1.0)
 		Tiles.TREE:
 			draw_rect(Rect2(origin + Vector2(13, 14), Vector2(6, 16)), Color("5b3d24"))
+		Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE:
+			draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
+			draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
+			_draw_flecks(origin, ORE_FLECKS[tile])
 		Tiles.ORE:
 			draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
 			draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))

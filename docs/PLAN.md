@@ -540,7 +540,34 @@ regions' creatures match in level, health, damage and experience; nobody
 fights other characters there; Create needs a name and a city; the robot
 creates a character with the keyboard only.
 
-### 7.3b Mines in dungeons: bronze, silver, gold (owner, 2026-11-30; to build)
+### 7.3b Mines in dungeons: bronze, silver, gold (owner, 2026-11-30)
+
+*Built 2026-11-30 (Phase W, step 6):*
+- **Three rocks:** tiles `BRONZE_ORE`, `SILVER_ORE` and `GOLD_ORE`, drawn
+  as rock with bronze, silver or gold flecks. They give `bronze_ore`,
+  `silver_ore` and `gold_ore`.
+- **Harder rock** (`World.GATHER`):
+
+  | Rock | Mining needed | Chance per swing | Stamina | Rest after a find |
+  |---|---|---|---|---|
+  | Bronze | 0 | 0.30 + skill | 4 | 20 s |
+  | Silver | 30 | 0.15 + skill | 6 | 60 s |
+  | Gold | 60 | 0.07 + skill | 8 | 3 min |
+
+  "+ skill" is 0.006 for each point of Mining. The rest is per face, saved
+  with the world.
+- **Mine chambers:** up to 8 faces along the edges of a middle room, never
+  sealing anything off. They are on these floors:
+  - Bronze: the cellars' second floors and the hollows' first floors (the
+    Isle's and every city's training grounds).
+  - Silver: the Sunken Crypt floor 2 and the Old Catacombs floor 1.
+  - Gold: the Rime Caverns floor 2 and the Ember Deep floor 3.
+- **Smith recipes:**
+  - From bronze (Smithing 30-40): Knight's sword, Battle axe, Studded
+    cestus, Kite shield, Great helm, Full plate.
+  - From silver and gold (60-70): Runed sword, Great axe, Dragonbone
+    cestus, Runed plate, Runed circlet.
+- **Iron:** the surface iron rocks stay as the tutorial's vein.
 Ore moves underground. Some dungeon floors get **mine chambers**: a room
 or two of rock faces among the creatures, placed by the dungeon generator
 (a `"mines"` entry on the floor in `sim/world_spec.gd`). The rock is told

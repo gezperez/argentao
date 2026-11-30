@@ -70,6 +70,33 @@ static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h
 		m.spawns.append({"template": here["boss"], "pos": final_room.get_center()})
 	_put(m, rng, final_room, taken, str(kinds[kinds.size() - 1]))
 	_put(m, rng, final_room, taken, str(kinds[kinds.size() - 1]))
+	# A mine chamber (PLAN 7.3b): rock faces of one metal along the edges of
+	# a middle room, clear of its middle row and column (where corridors
+	# come in) and of anyone standing there.
+	if here.has("mines") and rooms.size() > 2:
+		var rock: int = {"bronze": Tiles.BRONZE_ORE, "silver": Tiles.SILVER_ORE, "gold": Tiles.GOLD_ORE}[str(here["mines"])]
+		var room: Rect2i = rooms[rooms.size() / 2]
+		var c: Vector2i = room.get_center()
+		var faces: Array[Vector2i] = []
+		for y in range(room.position.y, room.end.y):
+			for x in range(room.position.x, room.end.x):
+				var p := Vector2i(x, y)
+				var edge: bool = x == room.position.x or y == room.position.y or x == room.end.x - 1 or y == room.end.y - 1
+				if edge and x != c.x and y != c.y and not taken.has(p):
+					faces.append(p)
+		var placed := 0
+		var open_floor: int = _reachable(m, m.spawn)
+		while placed < 8 and not faces.is_empty():
+			var p: Vector2i = faces.pop_at(rng.randi_range(0, faces.size() - 1))
+			var was: int = m.get_tile(p)
+			m.set_tile(p, rock)
+			# Never seal anything off: every other floor tile stays reachable.
+			if _reachable(m, m.spawn) != open_floor - 1:
+				m.set_tile(p, was)
+				continue
+			open_floor -= 1
+			placed += 1
+		m.set_meta("mine", room)
 	return m
 
 
@@ -83,3 +110,19 @@ static func _put(m, rng: RandomNumberGenerator, room: Rect2i, taken: Dictionary,
 			taken[p] = true
 			m.spawns.append({"template": template, "pos": p})
 			return
+
+
+## How many walkable tiles can be reached from `from`.
+static func _reachable(m, from: Vector2i) -> int:
+	var seen := {from: true}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var p: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = p + d
+			if not seen.has(n) and m.in_bounds(n) and not m.is_blocked(n):
+				seen[n] = true
+				queue.append(n)
+	return seen.size()

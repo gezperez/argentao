@@ -939,6 +939,9 @@ const ITEMS := {
 	"fishing_rod": {"name": "Fishing rod", "price": 30},
 	"wood": {"name": "Wood", "price": 4},
 	"iron_ore": {"name": "Iron ore", "price": 8},
+	"bronze_ore": {"name": "Bronze ore", "price": 25},
+	"silver_ore": {"name": "Silver ore", "price": 70},
+	"gold_ore": {"name": "Gold ore", "price": 180},
 	"raw_fish": {"name": "Fish", "heal": 12, "price": 6},
 	# Ranged weapons need "ammo" in the bag; one piece is used per shot and
 	# its own damage roll is added to the bow's.
@@ -1003,6 +1006,18 @@ const ITEMS := {
 
 ## What the smith can forge: materials consumed and Smithing skill required.
 const RECIPES := {
+	# From the dungeon mines (PLAN 7.3b): the higher tiers.
+	"knight_sword": {"needs": {"bronze_ore": 6, "iron_ore": 4, "wood": 1}, "skill": 30},
+	"battle_axe": {"needs": {"bronze_ore": 6, "iron_ore": 4, "wood": 2}, "skill": 30},
+	"studded_cestus": {"needs": {"bronze_ore": 5, "hide": 3}, "skill": 30},
+	"kite_shield": {"needs": {"bronze_ore": 5, "wood": 3}, "skill": 30},
+	"great_helm": {"needs": {"bronze_ore": 6, "iron_ore": 2}, "skill": 35},
+	"full_plate": {"needs": {"bronze_ore": 10, "iron_ore": 8}, "skill": 40},
+	"runed_sword": {"needs": {"silver_ore": 6, "gold_ore": 1, "wood": 1}, "skill": 60},
+	"great_axe": {"needs": {"silver_ore": 6, "gold_ore": 1, "wood": 2}, "skill": 60},
+	"dragonbone_cestus": {"needs": {"silver_ore": 5, "gold_ore": 1, "hide": 4}, "skill": 60},
+	"runed_plate": {"needs": {"silver_ore": 10, "gold_ore": 3}, "skill": 70},
+	"runed_circlet": {"needs": {"silver_ore": 3, "gold_ore": 2}, "skill": 60},
 	"wooden_shield": {"needs": {"wood": 4}, "skill": 0},
 	"iron_sword": {"needs": {"iron_ore": 4, "wood": 1}, "skill": 0},
 	"chain_mail": {"needs": {"iron_ore": 8}, "skill": 5},

@@ -11,6 +11,7 @@ const CHARS := {
 	".": Tiles.GRASS, ",": Tiles.DIRT, "~": Tiles.WATER, "T": Tiles.TREE,
 	"#": Tiles.WALL, "_": Tiles.FLOOR, ">": Tiles.STAIRS, "o": Tiles.ORE,
 	"=": Tiles.ROAD, "<": Tiles.STAIRS_UP, "*": Tiles.SNOW, "^": Tiles.PINE, ":": Tiles.SAND, "%": Tiles.ASH, "!": Tiles.LAVA,
+	"b": Tiles.BRONZE_ORE, "s": Tiles.SILVER_ORE, "g": Tiles.GOLD_ORE,
 }
 
 

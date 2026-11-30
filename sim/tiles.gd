@@ -24,12 +24,16 @@ const SAND := 12
 const ASH := 13
 ## Molten rock. Blocks walking, not sight.
 const LAVA := 14
+## Dungeon mines (PLAN 7.3b): each metal its own rock, harder in turn.
+const BRONZE_ORE := 15
+const SILVER_ORE := 16
+const GOLD_ORE := 17
 
 
 ## Arrows and spells cannot pass these. Water blocks walking but not sight.
 static func blocks_sight(tile: int) -> bool:
-	return tile == TREE or tile == PINE or tile == WALL or tile == ORE
+	return tile == TREE or tile == PINE or tile == WALL or tile == ORE or tile >= BRONZE_ORE
 
 
 static func blocks(tile: int) -> bool:
-	return tile == WATER or tile == LAVA or tile == TREE or tile == PINE or tile == WALL or tile == ORE
+	return tile == WATER or tile == LAVA or tile == TREE or tile == PINE or tile == WALL or tile == ORE or tile >= BRONZE_ORE

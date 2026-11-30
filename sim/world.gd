@@ -44,6 +44,11 @@ const GATHER := {
 	Tiles.TREE: {"skill": "woodcutting", "tool": "hatchet", "item": "wood"},
 	Tiles.PINE: {"skill": "woodcutting", "tool": "hatchet", "item": "wood"},
 	Tiles.ORE: {"skill": "mining", "tool": "pickaxe", "item": "iron_ore"},
+	# The mines below (PLAN 7.3b): a skill to start, a poorer chance per
+	# swing, more stamina, and a rest before the face gives again (ticks).
+	Tiles.BRONZE_ORE: {"skill": "mining", "tool": "pickaxe", "item": "bronze_ore", "min": 0, "chance": 0.30, "stamina": 4, "rest": 20 * 20},
+	Tiles.SILVER_ORE: {"skill": "mining", "tool": "pickaxe", "item": "silver_ore", "min": 30, "chance": 0.15, "stamina": 6, "rest": 60 * 20},
+	Tiles.GOLD_ORE: {"skill": "mining", "tool": "pickaxe", "item": "gold_ore", "min": 60, "chance": 0.07, "stamina": 8, "rest": 180 * 20},
 	Tiles.WATER: {"skill": "fishing", "tool": "fishing_rod", "item": "raw_fish"},
 }
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
@@ -930,10 +935,26 @@ func try_gather(e) -> bool:
 	if int(e.inventory.get(g["tool"], 0)) <= 0:
 		_tell(e, "You need a %s for that." % Data.ITEMS[g["tool"]]["name"].to_lower())
 		return false
-	e.sta -= GATHER_STAMINA
 	var skill: int = int(e.skills.get(g["skill"], 0))
+	var face: Vector2i = e.pos + e.heading
+	if skill < int(g.get("min", 0)):
+		_tell(e, "This rock is too hard for you: it needs Mining %d." % int(g["min"]))
+		return false
+	var worked: Dictionary = zones[map.name].get("worked", {})
+	if tick < int(worked.get(face, 0)):
+		_tell(e, "This face is worked out for now. Try another, or come back later.")
+		return false
+	var cost: int = int(g.get("stamina", GATHER_STAMINA))
+	if e.sta < cost:
+		_tell(e, "You are too tired to work.")
+		return false
+	e.sta -= cost
 	e.skills[g["skill"]] = skill
-	var found: bool = rng.randf() < clampf(0.35 + skill * 0.006, 0.0, 0.95)
+	var base: float = float(g.get("chance", 0.35))
+	var found: bool = rng.randf() < clampf(base + skill * 0.006, 0.0, 0.95)
+	if found and g.has("rest"):
+		worked[face] = tick + int(g["rest"])
+		zones[map.name]["worked"] = worked
 	Combat.try_raise(rng, e, g["skill"], found)
 	if not found:
 		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
@@ -2683,6 +2704,10 @@ func _load_world(state: Dictionary) -> void:
 				_next_id += 1
 			entities[e.id] = e
 			top_id = maxi(top_id, e.id)
+		var faces := {}
+		for f in state["zones"][zone_name].get("worked", []):
+			faces[Vector2i(int(f[0]), int(f[1]))] = int(f[2])
+		zones[zone_name]["worked"] = faces
 		zones[zone_name].erase("queues")
 		zones[zone_name].erase("spots")
 		# Rebuilt once all are in: a dead creature may lie where a live one
@@ -2887,7 +2912,10 @@ func save_state() -> Dictionary:
 				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))})
 		# The order things act in each tick, the player included, so a loaded
 		# world goes on exactly as the saved one would have.
-		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys()}
+		var faces: Array = []
+		for at in z.get("worked", {}):
+			faces.append([at.x, at.y, int(z["worked"][at])])
+		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,

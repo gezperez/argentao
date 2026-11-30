@@ -298,62 +298,62 @@ const DUNGEONS := {
 	"thornhold_cellars": {
 		"title": "the Mill Cellars", "floors": [
 			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
-			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+			{"levels": [5, 9], "mines": "bronze", "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
 		],
 	},
 	"thornhold_hollow": {
 		"title": "the Oakshade Burrows", "floors": [
-			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [9, 12], "mines": "bronze", "rooms": 8, "creatures": ["spider", "web_lurker"]},
 			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
 		],
 	},
 	"saltmere_cellars": {
 		"title": "the Smugglers' Cellars", "floors": [
 			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
-			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+			{"levels": [5, 9], "mines": "bronze", "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
 		],
 	},
 	"saltmere_hollow": {
 		"title": "the Brine Hollow", "floors": [
-			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [9, 12], "mines": "bronze", "rooms": 8, "creatures": ["spider", "web_lurker"]},
 			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
 		],
 	},
 	"cinderfall_cellars": {
 		"title": "the Kiln Cellars", "floors": [
 			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
-			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+			{"levels": [5, 9], "mines": "bronze", "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
 		],
 	},
 	"cinderfall_hollow": {
 		"title": "the Ashweb Hollow", "floors": [
-			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [9, 12], "mines": "bronze", "rooms": 8, "creatures": ["spider", "web_lurker"]},
 			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
 		],
 	},
 	"old_cellars": {
 		"title": "the Old Cellars", "floors": [
 			{"levels": [3, 6], "rooms": 7, "creatures": ["giant_rat", "adder", "cellar_spider"]},
-			{"levels": [5, 9], "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
+			{"levels": [5, 9], "mines": "bronze", "rooms": 8, "creatures": ["giant_rat", "cellar_spider"], "boss": "rat_matron"},
 		],
 	},
 	"spider_hollow": {
 		"title": "Spider Hollow", "floors": [
-			{"levels": [9, 12], "rooms": 8, "creatures": ["spider", "web_lurker"]},
+			{"levels": [9, 12], "mines": "bronze", "rooms": 8, "creatures": ["spider", "web_lurker"]},
 			{"levels": [12, 15], "rooms": 8, "creatures": ["web_lurker"], "boss": "broodmother"},
 		],
 	},
 	"sunken_crypt": {
 		"title": "the Sunken Crypt", "floors": [
 			{"levels": [22, 26], "rooms": 8, "creatures": ["skeleton", "ghoul"]},
-			{"levels": [26, 30], "rooms": 9, "creatures": ["wraith", "bone_guard"]},
+			{"levels": [26, 30], "mines": "silver", "rooms": 9, "creatures": ["wraith", "bone_guard"]},
 			{"levels": [30, 34], "rooms": 9, "creatures": ["bone_guard", "barrow_wight"], "boss": "bone_knight"},
 		],
 	},
 	"rime_caverns": {
 		"title": "the Rime Caverns", "floors": [
 			{"levels": [36, 40], "rooms": 9, "creatures": ["rime_crawler", "polar_bear", "frost_giant"]},
-			{"levels": [40, 44], "rooms": 9, "creatures": ["ice_golem", "winter_shaman", "rime_hound"]},
+			{"levels": [40, 44], "mines": "gold", "rooms": 9, "creatures": ["ice_golem", "winter_shaman", "rime_hound"]},
 			{"levels": [44, 50], "rooms": 10, "creatures": ["rime_hound", "ice_wyvern", "banshee"], "boss": "rime_wyrm"},
 		],
 	},
@@ -361,7 +361,7 @@ const DUNGEONS := {
 		"title": "the Ember Deep", "floors": [
 			{"levels": [40, 44], "rooms": 9, "creatures": ["fire_imp", "magma_golem"]},
 			{"levels": [44, 47], "rooms": 9, "creatures": ["drake", "ash_giant", "flame_wraith"]},
-			{"levels": [47, 50], "rooms": 10, "creatures": ["elder_drake", "infernal"]},
+			{"levels": [47, 50], "mines": "gold", "rooms": 10, "creatures": ["elder_drake", "infernal"]},
 			{"levels": [48, 54], "rooms": 6, "creatures": ["elder_drake", "infernal"], "boss": "ashen_dragon"},
 		],
 	},
@@ -373,7 +373,7 @@ const DUNGEONS := {
 	},
 	"old_catacombs": {
 		"title": "the Old Catacombs", "floors": [
-			{"levels": [18, 22], "rooms": 8, "creatures": ["bone_rat", "skeleton"]},
+			{"levels": [18, 22], "mines": "silver", "rooms": 8, "creatures": ["bone_rat", "skeleton"]},
 			{"levels": [22, 26], "rooms": 9, "creatures": ["skeleton", "cave_weaver", "ghoul"], "boss": "catacomb_warden"},
 		],
 	},
