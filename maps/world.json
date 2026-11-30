@@ -271,6 +271,91 @@
 			],
 			"title": "Glacier Reach",
 			"town": ""
+		},
+		{
+			"biome": "plain",
+			"dungeon": "",
+			"grid": [
+				3,
+				2
+			],
+			"harbour": false,
+			"id": "the_marches",
+			"landmass": "mainland",
+			"levels": [
+				28,
+				34
+			],
+			"title": "the Marches",
+			"town": ""
+		},
+		{
+			"biome": "desert",
+			"dungeon": "",
+			"grid": [
+				4,
+				2
+			],
+			"harbour": false,
+			"id": "ashen_dunes",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				38
+			],
+			"title": "Ashen Dunes",
+			"town": ""
+		},
+		{
+			"biome": "volcanic",
+			"dungeon": "",
+			"grid": [
+				4,
+				3
+			],
+			"harbour": false,
+			"id": "cinderfall",
+			"landmass": "mainland",
+			"levels": [
+				34,
+				40
+			],
+			"title": "Cinderfall",
+			"town": "Cinderfall"
+		},
+		{
+			"biome": "volcanic",
+			"dungeon": "ember_deep",
+			"grid": [
+				3,
+				3
+			],
+			"harbour": false,
+			"id": "ember_peaks",
+			"landmass": "mainland",
+			"levels": [
+				40,
+				46
+			],
+			"title": "Ember Peaks",
+			"town": ""
+		},
+		{
+			"biome": "isle",
+			"dungeon": "drowned_hold",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": true,
+			"id": "black_isles",
+			"landmass": "black_isles",
+			"levels": [
+				44,
+				50
+			],
+			"title": "the Black Isles",
+			"town": "Gallowsport"
 		}
 	],
 	"dungeons": [
@@ -340,9 +425,44 @@
 				50
 			],
 			"title": "the Rime Caverns"
+		},
+		{
+			"entrance": "ember_peaks",
+			"floors": [
+				"ember_deep_1",
+				"ember_deep_2",
+				"ember_deep_3",
+				"ember_deep_4"
+			],
+			"id": "ember_deep",
+			"levels": [
+				40,
+				54
+			],
+			"title": "the Ember Deep"
+		},
+		{
+			"entrance": "black_isles",
+			"floors": [
+				"drowned_hold_1",
+				"drowned_hold_2"
+			],
+			"id": "drowned_hold",
+			"levels": [
+				44,
+				55
+			],
+			"title": "the Drowned Hold"
 		}
 	],
 	"landmasses": {
+		"black_isles": {
+			"grid": [
+				1,
+				1
+			],
+			"title": "the Black Isles"
+		},
 		"isle": {
 			"grid": [
 				3,
@@ -375,6 +495,11 @@
 		"rimewood",
 		"frozen_shore",
 		"glacier_reach",
+		"the_marches",
+		"ashen_dunes",
+		"cinderfall",
+		"ember_peaks",
+		"black_isles",
 		"old_cellars_1",
 		"old_cellars_2",
 		"spider_hollow_1",
@@ -386,7 +511,13 @@
 		"old_catacombs_2",
 		"rime_caverns_1",
 		"rime_caverns_2",
-		"rime_caverns_3"
+		"rime_caverns_3",
+		"ember_deep_1",
+		"ember_deep_2",
+		"ember_deep_3",
+		"ember_deep_4",
+		"drowned_hold_1",
+		"drowned_hold_2"
 	],
 	"start": "wreck_beach"
 }

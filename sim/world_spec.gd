@@ -13,6 +13,7 @@ const START := "wreck_beach"
 const LANDMASSES := {
 	"isle": {"title": "the Isle of First Light", "grid": [3, 2]},
 	"mainland": {"title": "the Mainland", "grid": [5, 4]},
+	"black_isles": {"title": "the Black Isles", "grid": [1, 1]},
 }
 ## The Isle's level cap: a newcomer cannot pass this level before sailing.
 const ISLE_CAP := 15
@@ -128,6 +129,39 @@ const AREAS := {
 		"creatures": [["polar_bear", 8], ["frost_giant", 6], ["winter_shaman", 5], ["rime_crawler", 8]],
 		"dungeon": "rime_caverns",
 	},
+	# The Marches, the Host lands and the endgame, docs/WORLD.md 2.2.
+	"the_marches": {
+		"title": "the Marches", "landmass": "mainland", "grid": [3, 2], "levels": [28, 34], "biome": "plain", "town": "",
+		"folk": [],
+		"creatures": [["war_hound", 10], ["deserter", 8], ["concord_soldier", 6], ["ember_soldier", 6]],
+		"dungeon": "",
+	},
+	"ashen_dunes": {
+		"title": "Ashen Dunes", "landmass": "mainland", "grid": [4, 2], "levels": [30, 38], "biome": "desert", "town": "",
+		"folk": [],
+		"creatures": [["sand_cobra", 10], ["giant_scorpion", 8], ["dune_stalker", 6], ["basilisk", 4], ["tomb_mummy", 6], ["dune_rhino", 4]],
+		"dungeon": "",
+	},
+	"cinderfall": {
+		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "levels": [34, 40], "biome": "volcanic",
+		"town": "Cinderfall", "side": "host",
+		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard"],
+		"creatures": [["cinder_hound", 10], ["salamander", 8], ["fire_imp", 6], ["ember_soldier", 4]],
+		"dungeon": "",
+	},
+	"ember_peaks": {
+		"title": "Ember Peaks", "landmass": "mainland", "grid": [3, 3], "levels": [40, 46], "biome": "volcanic", "town": "",
+		"folk": [],
+		"creatures": [["fire_imp", 8], ["magma_golem", 6], ["ash_giant", 5], ["drake", 4]],
+		"dungeon": "ember_deep",
+	},
+	"black_isles": {
+		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "levels": [44, 50], "biome": "isle",
+		"town": "Gallowsport", "side": "free", "harbour": true,
+		"folk": ["merchant", "banker", "harbour_master"],
+		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],
+		"dungeon": "drowned_hold",
+	},
 }
 
 ## id -> dungeon. Floors go down in order; each floor's band starts higher
@@ -157,6 +191,20 @@ const DUNGEONS := {
 			{"levels": [36, 40], "rooms": 9, "creatures": ["rime_crawler", "polar_bear", "frost_giant"]},
 			{"levels": [40, 44], "rooms": 9, "creatures": ["ice_golem", "winter_shaman", "rime_hound"]},
 			{"levels": [44, 50], "rooms": 10, "creatures": ["rime_hound", "ice_wyvern", "banshee"], "boss": "rime_wyrm"},
+		],
+	},
+	"ember_deep": {
+		"title": "the Ember Deep", "floors": [
+			{"levels": [40, 44], "rooms": 9, "creatures": ["fire_imp", "magma_golem"]},
+			{"levels": [44, 47], "rooms": 9, "creatures": ["drake", "ash_giant", "flame_wraith"]},
+			{"levels": [47, 50], "rooms": 10, "creatures": ["elder_drake", "infernal"]},
+			{"levels": [48, 54], "rooms": 6, "creatures": ["elder_drake", "infernal"], "boss": "ashen_dragon"},
+		],
+	},
+	"drowned_hold": {
+		"title": "the Drowned Hold", "floors": [
+			{"levels": [44, 48], "rooms": 9, "creatures": ["cutthroat", "powder_gunner", "siren"]},
+			{"levels": [48, 55], "rooms": 10, "creatures": ["corsair_captain", "drowned_one"], "boss": "leviathan"},
 		],
 	},
 	"old_catacombs": {

@@ -32,6 +32,10 @@ const BIOMES := {
 	"snow_forest": [0.16, 6, 3],
 	"ice": [0.03, 6, 10],
 	"frozen_coast": [0.03, 6, 3],
+	"desert": [0.0, 10, 2],
+	"volcanic": [0.0, 8, 9],
+	"plain": [0.03, 20, 4],
+	"isle": [0.08, 8, 3],
 }
 ## Biomes under snow: grass becomes snow and trees become snow-laden pines.
 const SNOW_BIOMES: Array[String] = ["snow", "snow_forest", "ice", "frozen_coast"]
@@ -74,7 +78,7 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 				m.set_tile(p, Tiles.TREE)
 			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < float(look[0]):
 				m.set_tile(p, Tiles.TREE)
-	if m.biome in ["coast", "frozen_coast"]:
+	if m.biome in ["coast", "frozen_coast", "isle"]:
 		_coast(m, WorldSpec.neighbours(area_id))
 	# A few outcrops of ore rock.
 	for i in range(8):
@@ -128,6 +132,16 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 		m.set_tile(best, Tiles.STAIRS)
 		m.set_meta("entrance", best)
 
+	# Deserts: sand for grass, no trees. Volcanoes: ash, and lava for water.
+	if m.biome in ["desert", "volcanic"]:
+		for y in range(h):
+			for x in range(w):
+				var t := Vector2i(x, y)
+				var tile: int = m.get_tile(t)
+				if tile == Tiles.GRASS or (tile == Tiles.TREE and x > 0 and y > 0 and x < w - 1 and y < h - 1):
+					m.set_tile(t, Tiles.SAND if m.biome == "desert" else Tiles.ASH)
+				elif tile == Tiles.WATER and m.biome == "volcanic":
+					m.set_tile(t, Tiles.LAVA)
 	if m.biome in SNOW_BIOMES:
 		for y in range(h):
 			for x in range(w):

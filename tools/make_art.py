@@ -343,6 +343,42 @@ def canopy_pine():
     return c.outline()
 
 
+def sand(seed):
+    rng = random.Random(400 + seed)
+    c = Canvas(64, 64)
+    base = (214, 190, 136)
+    speckle(c, base, rng, 0.06, 0.5)
+    for row in range(5):
+        y0 = 8 + row * 12 + rng.randrange(3)
+        for x in range(64):
+            y = y0 + int(2 * math.sin(x / 9.0 + row))
+            c.put(x, y % 64, tone(base, -0.1))
+    return c
+
+
+def ash(seed):
+    rng = random.Random(500 + seed)
+    c = Canvas(64, 64)
+    base = (74, 68, 68)
+    speckle(c, base, rng, 0.12, 0.6)
+    for _ in range(6):
+        x, y = rng.randrange(64), rng.randrange(64)
+        c.put(x, y, (230, 110, 40))
+    return c
+
+
+def lava(frame):
+    rng = random.Random(600)
+    c = Canvas(64, 64)
+    base = (200, 70, 20)
+    speckle(c, base, rng, 0.1, 0.5)
+    for row, y0 in enumerate((10, 28, 46)):
+        for x in range(64):
+            y = y0 + int(3 * math.sin(x / 7.0 + row + frame * math.pi))
+            c.put(x, y % 64, (250, 190, 60))
+    return c
+
+
 def canopy():
     c = Canvas(96, 96)
     leaf = (34, 76, 40)
@@ -696,6 +732,37 @@ LOOKS = {
                       "boots": (180, 200, 214), "weapon": "sword", "glow": (120, 200, 255)},
     "banshee": {"skin": (226, 234, 240), "hair": (240, 244, 248), "tunic": (190, 204, 216), "robe": True, "hat": "hood",
                 "hat_color": (170, 186, 200), "eye": (255, 255, 255), "boots": (190, 204, 216), "legs": (190, 204, 216)},
+    "deserter": {"skin": (210, 168, 130), "hair": (60, 46, 34), "tunic": (110, 100, 86), "plate": (140, 136, 126),
+                 "hat": "helm", "hat_color": (120, 116, 106), "weapon": "sword", "eye": (30, 20, 20)},
+    "tomb_mummy": {"skin": (212, 196, 150), "bald": True, "tunic": (200, 184, 140), "legs": (200, 184, 140),
+                   "boots": (180, 164, 120), "eye": (120, 230, 120)},
+    "fire_imp": {"skin": (220, 70, 40), "bald": True, "tunic": (150, 40, 30), "legs": (150, 40, 30),
+                 "boots": (100, 30, 20), "eye": (255, 230, 80), "horns": True, "weapon": "staff"},
+    "magma_golem": {"skin": (150, 56, 30), "bald": True, "tunic": (90, 40, 30), "legs": (90, 40, 30),
+                    "boots": (70, 30, 24), "plate": (60, 50, 50), "pauldrons": (60, 50, 50), "eye": (255, 200, 60)},
+    "ash_giant": {"skin": (120, 116, 112), "hair": (40, 36, 36), "beard": (40, 36, 36), "tunic": (70, 60, 56),
+                  "plate": (90, 86, 84), "pauldrons": (90, 86, 84), "weapon": "greatsword", "eye": (255, 140, 40)},
+    "flame_wraith": {"skin": (250, 180, 80), "bald": True, "tunic": (220, 110, 40), "robe": True, "hat": "hood",
+                     "hat_color": (180, 70, 30), "eye": (255, 255, 200), "boots": (220, 110, 40), "legs": (220, 110, 40)},
+    "infernal": {"skin": (110, 30, 30), "bald": True, "tunic": (60, 20, 20), "legs": (60, 20, 20), "boots": (40, 14, 14),
+                 "plate": (40, 30, 30), "pauldrons": (40, 30, 30), "eye": (255, 120, 40), "horns": True, "weapon": "axe"},
+    "cutthroat": {"skin": (206, 160, 122), "hair": (30, 24, 20), "tunic": (130, 40, 50), "hat": "cap",
+                  "hat_color": (40, 30, 30), "weapon": "dagger", "belt": (200, 160, 70), "eye": (30, 20, 20)},
+    "powder_gunner": {"skin": (196, 150, 116), "hair": (50, 40, 30), "tunic": (70, 60, 60), "hat": "cap",
+                      "hat_color": (30, 26, 26), "weapon": "bow", "belt": (140, 100, 50), "beard": (50, 40, 30)},
+    "siren": {"skin": (150, 210, 210), "hair": (40, 110, 120), "tunic": (60, 150, 160), "robe": True,
+              "eye": (255, 255, 255), "boots": (60, 150, 160)},
+    "corsair_captain": {"skin": (210, 166, 128), "hair": (30, 24, 20), "tunic": (90, 20, 40), "hat": "wizard",
+                        "hat_color": (30, 20, 24), "cape": (120, 20, 40), "weapon": "sword", "beard": (30, 24, 20)},
+    "drowned_one": {"kind": "ghoul", "skin": (90, 130, 140), "bald": True, "tunic": (50, 80, 90), "legs": (50, 80, 90),
+                    "boots": (90, 130, 140), "eye": (180, 255, 255)},
+    "concord_soldier": {"skin": (222, 184, 148), "hair": (80, 60, 40), "tunic": (56, 86, 170), "plate": (180, 186, 200),
+                        "hat": "helm", "hat_color": (180, 186, 200), "weapon": "sword", "shield": (60, 90, 160)},
+    "ember_soldier": {"skin": (200, 150, 116), "hair": (30, 24, 20), "tunic": (150, 40, 30), "plate": (70, 50, 46),
+                      "hat": "helm", "hat_color": (70, 50, 46), "horns": True, "weapon": "axe", "shield": (110, 30, 24)},
+    "host_guard": {"skin": (200, 150, 116), "hair": (30, 24, 20), "tunic": (120, 24, 20), "plate": (60, 44, 40),
+                   "pauldrons": (60, 44, 40), "hat": "helm", "hat_color": (60, 44, 40), "horns": True,
+                   "cape": (90, 16, 14), "weapon": "greatsword"},
     "north_smith": {"skin": (214, 176, 140), "hair": (60, 50, 44), "tunic": (90, 96, 110), "belt": (58, 40, 28),
                     "beard": (60, 50, 44), "weapon": "axe", "hat": "cap", "hat_color": (120, 70, 60)},
     "bone_knight": {"kind": "skeleton", "skin": BONE, "tunic": (46, 38, 62), "legs": (60, 56, 76),
@@ -719,9 +786,16 @@ BIG_BEASTS = {
     "rime_hound": {"fur": (150, 200, 232), "eye": (255, 255, 255), "size": 1.15},
     "polar_bear": {"fur": (238, 238, 232), "eye": (30, 30, 30), "size": 1.4},
     "snow_leopard": {"fur": (226, 224, 214), "eye": (120, 200, 90), "size": 1.0},
+    "war_hound": {"fur": (106, 90, 74), "eye": (240, 200, 80), "size": 1.05},
+    "cinder_hound": {"fur": (130, 56, 40), "eye": (255, 200, 60), "size": 1.1},
+    "dune_stalker": {"fur": (208, 170, 100), "eye": (120, 200, 90), "size": 1.05},
+    "dune_rhino": {"fur": (154, 140, 124), "eye": (30, 20, 16), "tusk": True, "size": 1.4},
 }
 DRAKES = {
     "ice_wyvern": {"body": (150, 200, 236), "wing": (110, 160, 210), "eye": (255, 255, 255), "size": 1.15},
+    "drake": {"body": (196, 76, 44), "wing": (150, 50, 30), "eye": (255, 230, 80), "size": 1.15},
+    "elder_drake": {"body": (160, 44, 26), "wing": (110, 30, 20), "eye": (255, 200, 60), "size": 1.35},
+    "ashen_dragon": {"body": (90, 76, 76), "wing": (60, 50, 50), "eye": (255, 120, 40), "size": 1.6},
     "rime_wyrm": {"body": (110, 170, 226), "wing": (70, 120, 190), "eye": (255, 230, 120), "size": 1.5},
 }
 BLOBS = {
@@ -736,6 +810,11 @@ WISPS = {
 }
 SNAKES = {
     "adder": {"body": (96, 118, 60), "mark": (54, 64, 34), "eye": (240, 200, 60)},
+    "sand_cobra": {"body": (200, 160, 96), "mark": (120, 80, 40), "eye": (40, 30, 20)},
+    "basilisk": {"body": (100, 140, 74), "mark": (200, 180, 60), "eye": (255, 220, 40)},
+    "sea_serpent": {"body": (58, 122, 138), "mark": (140, 200, 210), "eye": (255, 255, 200), "size": 1.3},
+    "leviathan": {"body": (36, 72, 104), "mark": (120, 180, 210), "eye": (255, 240, 120), "size": 1.8},
+    "salamander": {"body": (210, 96, 42), "mark": (250, 200, 60), "eye": (40, 20, 10)},
     "marsh_viper": {"body": (66, 96, 60), "mark": (170, 150, 60), "eye": (250, 120, 60)},
 }
 SPIDERS = {
@@ -746,6 +825,8 @@ SPIDERS = {
     "broodmother": {"body": (46, 34, 52), "mark": (220, 50, 70), "eye": (255, 90, 60), "size": 1.25},
     "hermit_crab": {"body": (170, 96, 58), "mark": (226, 200, 150), "eye": (30, 20, 20), "leg": 0.8, "size": 0.9},
     "carapace_beetle": {"body": (106, 90, 42), "mark": (180, 150, 70), "eye": (230, 220, 120), "leg": 0.6, "size": 1.0},
+    "giant_scorpion": {"body": (138, 90, 42), "mark": (200, 150, 80), "eye": (30, 20, 10), "leg": 0.9, "size": 1.1},
+    "reef_crab": {"body": (208, 106, 74), "mark": (240, 200, 160), "eye": (30, 20, 20), "leg": 0.8, "size": 1.0},
     "rime_crawler": {"body": (140, 176, 196), "mark": (220, 240, 250), "eye": (60, 140, 255), "leg": 1.15},
     "cave_weaver": {"body": (128, 120, 106), "mark": (200, 190, 170), "eye": (240, 80, 60), "leg": 1.2},
     "shore_crab": {"body": (196, 84, 56), "mark": (236, 150, 110), "eye": (30, 20, 20), "leg": 0.75, "size": 0.7},
@@ -1354,6 +1435,10 @@ def build():
     for i in range(2):
         art["tile_snow_%d" % i] = snow(i)
     art["tile_pine"] = pine_base()
+    for i in range(2):
+        art["tile_sand_%d" % i] = sand(i)
+        art["tile_ash_%d" % i] = ash(i)
+        art["tile_lava_%d" % i] = lava(i)
     art["canopy_pine"] = canopy_pine()
     art["loot"] = loot()
     for name, look in LOOKS.items():
@@ -1389,7 +1474,8 @@ def build():
     for name, look in SNAKES.items():
         for d in "durl":
             for f in range(3):
-                art["actor_%s_%s_%d" % (name, d, f)] = snake(look, d, f)
+                img = snake(look, d, f)
+                art["actor_%s_%s_%d" % (name, d, f)] = shrink(img, look["size"]) if "size" in look else img
     for name, look in SMALL_BEASTS.items():
         for d in "durl":
             for f in range(3):

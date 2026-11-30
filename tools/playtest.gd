@@ -505,6 +505,8 @@ func part_danger() -> void:
 	check("walked back to Thornhold", await travel_to("thornhold"), p.zone)
 	check("walked to Thornhold's harbour master", await walk_next_to(npc("harbour_master")))
 	await tap(KEY_E)
+	check("with more than one harbour abroad, he asks where to", w.question().get("text", "") == "Where to?")
+	await tap(KEY_1)
 	await wait_until(func(): return p.zone == "valemoor", 60)
 	check("and sailed back to Valemoor", p.zone == "valemoor", p.zone)
 

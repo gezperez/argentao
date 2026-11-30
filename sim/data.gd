@@ -389,6 +389,187 @@ const NPCS := {
 		"drops": [["plate_armor", 0.6], ["tower_shield", 0.5], ["blue_potion", 1.0]],
 		"abilities": ["frost_rain", "charge", "frost_bite"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.65,
 	},
+	"war_hound": {
+		"level": 28, "family": "beast", "name": "War Hound", "hp": 304, "min_hit": 14, "max_hit": 26, "armor": 3,
+		"melee": 52, "evasion": 64, "move_delay": 6, "aggro": 7,
+		"xp": 423, "gold": [0, 0], "hostile": true, "color": "6a5a4a",
+		"drops": [["hide", 0.6]],
+		"abilities": ["fury"],
+	},
+	"deserter": {
+		"level": 31, "family": "humanoid", "name": "Deserter", "hp": 331, "min_hit": 15, "max_hit": 27, "armor": 6,
+		"melee": 56, "evasion": 71, "move_delay": 8, "aggro": 7,
+		"xp": 478, "gold": [25, 70], "hostile": true, "color": "7a6a5a",
+		"drops": [["red_potion", 0.3], ["chain_mail", 0.04], ["steel_sword", 0.04]],
+		"abilities": ["rend"],
+	},
+	"sand_cobra": {
+		"level": 30, "family": "serpent", "name": "Sand Cobra", "hp": 274, "min_hit": 15, "max_hit": 27, "armor": 2,
+		"melee": 60, "evasion": 96, "move_delay": 6, "aggro": 6,
+		"xp": 506, "gold": [0, 0], "hostile": true, "color": "c8a060",
+		"drops": [["red_potion", 0.12]],
+		"abilities": ["venom_2"],
+	},
+	"giant_scorpion": {
+		"level": 32, "family": "arachnid", "name": "Giant Scorpion", "hp": 476, "min_hit": 14, "max_hit": 25, "armor": 9,
+		"melee": 52, "evasion": 44, "move_delay": 8, "aggro": 5,
+		"xp": 596, "gold": [0, 0], "hostile": true, "color": "8a5a2a",
+		"drops": [["red_potion", 0.15]],
+		"abilities": ["venom_2", "crush"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"cinder_hound": {
+		"level": 35, "family": "beast", "name": "Cinder Hound", "hp": 367, "min_hit": 16, "max_hit": 29, "armor": 4,
+		"melee": 62, "evasion": 79, "move_delay": 6, "aggro": 7,
+		"xp": 554, "gold": [0, 0], "hostile": true, "color": "8a3a2a",
+		"drops": [["hide", 0.6]],
+		"abilities": ["fury", "burn"],
+	},
+	"dune_stalker": {
+		"level": 35, "family": "feline", "name": "Dune Stalker", "hp": 312, "min_hit": 16, "max_hit": 29, "armor": 3,
+		"melee": 68, "evasion": 111, "move_delay": 6, "aggro": 7,
+		"xp": 609, "gold": [0, 0], "hostile": true, "color": "d0a860",
+		"drops": [["hide", 0.8]],
+		"abilities": ["pounce", "rend"], "attack_delay": CREATURE_ATTACK_FAST,
+	},
+	"basilisk": {
+		"level": 36, "family": "serpent", "name": "Basilisk", "hp": 375, "min_hit": 16, "max_hit": 30, "armor": 6,
+		"melee": 63, "evasion": 81, "move_delay": 8, "aggro": 6,
+		"xp": 573, "gold": [0, 30], "hostile": true, "color": "6a8a4a",
+		"drops": [["red_potion", 0.2], ["warded_circlet", 0.05]],
+		"abilities": ["venom_2", "stone_gaze"],
+	},
+	"dune_rhino": {
+		"level": 36, "family": "beast", "name": "Dune Rhino", "hp": 676, "min_hit": 20, "max_hit": 36, "armor": 10,
+		"melee": 63, "evasion": 57, "move_delay": 7, "aggro": 5,
+		"xp": 860, "gold": [0, 0], "hostile": true, "color": "9a8a7a",
+		"drops": [["hide", 1.0]],
+		"abilities": ["charge"],
+	},
+	"tomb_mummy": {
+		"level": 37, "family": "undead", "name": "Tomb Mummy", "hp": 538, "min_hit": 15, "max_hit": 27, "armor": 6,
+		"melee": 58, "evasion": 50, "move_delay": 10, "aggro": 6,
+		"xp": 711, "gold": [30, 90], "hostile": true, "color": "c8b890",
+		"drops": [["blue_potion", 0.3], ["mage_robe", 0.05]],
+		"abilities": ["dread_touch"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.8,
+	},
+	"salamander": {
+		"level": 38, "family": "reptile", "name": "Salamander", "hp": 393, "min_hit": 17, "max_hit": 31, "armor": 5,
+		"melee": 66, "evasion": 85, "move_delay": 7, "aggro": 6,
+		"xp": 612, "gold": [0, 0], "hostile": true, "color": "d0602a",
+		"drops": [["red_potion", 0.2]],
+		"abilities": ["burn"],
+	},
+	"fire_imp": {
+		"level": 40, "family": "demon", "name": "Fire Imp", "hp": 349, "min_hit": 17, "max_hit": 32, "armor": 4,
+		"melee": 75, "evasion": 125, "move_delay": 6, "aggro": 8,
+		"xp": 716, "gold": [20, 60], "hostile": true, "color": "e04a2a", "casts": "fire_bolt",
+		"drops": [["blue_potion", 0.3]],
+		"attack_delay": CREATURE_ATTACK_FAST, "control": 0.8, "shrug": 0.2,
+	},
+	"magma_golem": {
+		"level": 42, "family": "golem", "name": "Magma Golem", "hp": 769, "min_hit": 22, "max_hit": 39, "armor": 13,
+		"melee": 71, "evasion": 66, "move_delay": 10, "aggro": 5,
+		"xp": 1036, "gold": [0, 40], "hostile": true, "color": "a03a1a",
+		"drops": [["iron_ore", 1.0]],
+		"abilities": ["crush", "burn"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"ash_giant": {
+		"level": 44, "family": "giant", "name": "Ash Giant", "hp": 800, "min_hit": 22, "max_hit": 40, "armor": 10,
+		"melee": 74, "evasion": 69, "move_delay": 9, "aggro": 7,
+		"xp": 1096, "gold": [50, 140], "hostile": true, "color": "6a6a6a", "casts": "thrown_rock",
+		"drops": [["plate_armor", 0.05], ["blue_potion", 0.3]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"drake": {
+		"level": 44, "family": "drake", "name": "Drake", "hp": 444, "min_hit": 18, "max_hit": 34, "armor": 7,
+		"melee": 74, "evasion": 98, "move_delay": 6, "aggro": 8,
+		"xp": 731, "gold": [40, 110], "hostile": true, "color": "c04a2a",
+		"drops": [["blue_potion", 0.4], ["red_potion", 0.4]],
+		"abilities": ["fire_rain", "burn"], "control": 0.4, "shrug": 0.65,
+	},
+	"flame_wraith": {
+		"level": 46, "family": "spirit", "name": "Flame Wraith", "hp": 461, "min_hit": 19, "max_hit": 34, "armor": 5,
+		"melee": 76, "evasion": 102, "move_delay": 7, "aggro": 8,
+		"xp": 771, "gold": [40, 110], "hostile": true, "color": "f0a040", "casts": "fire_bolt",
+		"drops": [["blue_potion", 0.4], ["warded_circlet", 0.08]],
+		"abilities": ["dread_touch", "burn"], "control": 0.8,
+	},
+	"elder_drake": {
+		"level": 48, "family": "drake", "name": "Elder Drake", "hp": 1052, "min_hit": 23, "max_hit": 42, "armor": 10,
+		"melee": 91, "evasion": 117, "move_delay": 7, "aggro": 8,
+		"xp": 2029, "gold": [80, 200], "hostile": true, "color": "a02a1a",
+		"drops": [["plate_armor", 0.1], ["blue_potion", 0.6]],
+		"abilities": ["fire_rain", "charge", "burn"], "control": 0.4, "shrug": 0.65,
+	},
+	"infernal": {
+		"level": 49, "family": "demon", "name": "Infernal", "hp": 486, "min_hit": 20, "max_hit": 36, "armor": 9,
+		"melee": 80, "evasion": 108, "move_delay": 7, "aggro": 8,
+		"xp": 832, "gold": [60, 160], "hostile": true, "color": "701a1a", "casts": "fire_bolt",
+		"drops": [["blue_potion", 0.5]],
+		"abilities": ["burn", "dread_touch"], "control": 0.6, "shrug": 0.4,
+	},
+	"ashen_dragon": {
+		"level": 54, "family": "drake", "boss": true, "name": "Ashen Dragon", "hp": 2111, "min_hit": 27, "max_hit": 49, "armor": 16,
+		"melee": 104, "evasion": 130, "move_delay": 7, "aggro": 9,
+		"xp": 4680, "gold": [500, 900], "hostile": true, "color": "5a4a4a",
+		"drops": [["plate_armor", 0.8], ["tower_shield", 0.6], ["blue_potion", 1.0]],
+		"abilities": ["fire_rain", "charge", "burn"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.8,
+	},
+	"cutthroat": {
+		"level": 44, "family": "pirate", "name": "Cutthroat", "hp": 444, "min_hit": 18, "max_hit": 34, "armor": 6,
+		"melee": 74, "evasion": 98, "move_delay": 7, "aggro": 7,
+		"xp": 731, "gold": [50, 130], "hostile": true, "color": "7a2a3a",
+		"drops": [["red_potion", 0.4], ["twin_blades", 0.05]],
+		"abilities": ["rend"],
+	},
+	"reef_crab": {
+		"level": 44, "family": "crustacean", "name": "Reef Crab", "hp": 622, "min_hit": 17, "max_hit": 30, "armor": 14,
+		"melee": 66, "evasion": 59, "move_delay": 9, "aggro": 4,
+		"xp": 877, "gold": [0, 0], "hostile": true, "color": "d06a4a",
+		"drops": [["raw_fish", 0.5]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"powder_gunner": {
+		"level": 45, "family": "pirate", "name": "Powder Gunner", "hp": 362, "min_hit": 7, "max_hit": 14, "armor": 4,
+		"melee": 37, "evasion": 110, "move_delay": 8, "aggro": 8,
+		"xp": 901, "gold": [60, 150], "hostile": true, "color": "4a3a3a", "casts": "powder_shot",
+		"drops": [["arrow", 0.5], ["blue_potion", 0.3]],
+	},
+	"siren": {
+		"level": 46, "family": "sea folk", "name": "Siren", "hp": 461, "min_hit": 19, "max_hit": 34, "armor": 4,
+		"melee": 76, "evasion": 102, "move_delay": 7, "aggro": 8,
+		"xp": 771, "gold": [50, 150], "hostile": true, "color": "70c0c0", "casts": "chill",
+		"drops": [["blue_potion", 0.5], ["warded_circlet", 0.08]],
+		"abilities": ["siren_song"], "control": 0.6, "shrug": 0.4,
+	},
+	"sea_serpent": {
+		"level": 47, "family": "serpent", "name": "Sea Serpent", "hp": 845, "min_hit": 23, "max_hit": 42, "armor": 8,
+		"melee": 78, "evasion": 73, "move_delay": 7, "aggro": 6,
+		"xp": 1187, "gold": [0, 0], "hostile": true, "color": "3a7a8a",
+		"drops": [["red_potion", 0.4]],
+		"abilities": ["venom_3", "frost_bite"],
+	},
+	"corsair_captain": {
+		"level": 48, "family": "pirate", "name": "Corsair Captain", "hp": 1052, "min_hit": 23, "max_hit": 42, "armor": 10,
+		"melee": 91, "evasion": 117, "move_delay": 7, "aggro": 8,
+		"xp": 2029, "gold": [150, 400], "hostile": true, "color": "5a1a2a",
+		"drops": [["plate_armor", 0.06], ["steel_sword", 0.2], ["blue_potion", 0.6]],
+		"abilities": ["rally", "rend"], "control": 0.6,
+	},
+	"drowned_one": {
+		"level": 50, "family": "undead", "name": "Drowned One", "hp": 693, "min_hit": 18, "max_hit": 33, "armor": 10,
+		"melee": 73, "evasion": 66, "move_delay": 8, "aggro": 7,
+		"xp": 1023, "gold": [60, 160], "hostile": true, "color": "4a6a7a",
+		"drops": [["blue_potion", 0.4]],
+		"abilities": ["dread_touch", "frost_bite"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"leviathan": {
+		"level": 55, "family": "sea folk", "boss": true, "name": "Leviathan", "hp": 2144, "min_hit": 27, "max_hit": 50, "armor": 18,
+		"melee": 105, "evasion": 133, "move_delay": 8, "aggro": 9,
+		"xp": 4785, "gold": [600, 1100], "hostile": true, "color": "2a4a6a",
+		"drops": [["plate_armor", 0.8], ["tower_shield", 0.6], ["blue_potion", 1.0]],
+		"abilities": ["frost_rain", "crush", "siren_song"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.8,
+	},
 	# Faction soldiers (docs/FACTIONS.md). "side" makes them friends of their
 	# side and enemies of the other: they attack and can be attacked only by
 	# characters of the other side, and pay faction points when killed.
@@ -413,6 +594,29 @@ const NPCS := {
 		"drops": [["red_potion", 0.3], ["war_axe", 0.04]],
 		"abilities": ["rend"],
 		"idle": "The Host remembers who stands aside.",
+	},
+	"concord_soldier": {
+		"level": 30, "family": "humanoid", "side": "concord", "name": "Concord Soldier", "hp": 520, "min_hit": 15, "max_hit": 27, "armor": 9,
+		"melee": 58, "evasion": 54, "move_delay": 7, "aggro": 8,
+		"xp": 300, "gold": [30, 70], "hostile": false, "color": "3a5ab0",
+		"drops": [["red_potion", 0.3], ["iron_helm", 0.04]],
+		"abilities": ["rend"],
+		"idle": "Hold the line.",
+	},
+	"ember_soldier": {
+		"level": 30, "family": "humanoid", "side": "host", "name": "Ember Soldier", "hp": 520, "min_hit": 15, "max_hit": 27, "armor": 9,
+		"melee": 58, "evasion": 54, "move_delay": 7, "aggro": 8,
+		"xp": 300, "gold": [30, 70], "hostile": false, "color": "a02a1a",
+		"drops": [["red_potion", 0.3], ["war_axe", 0.04]],
+		"abilities": ["burn"],
+		"idle": "Ash to ash.",
+	},
+	"host_guard": {
+		"level": 40, "family": "humanoid", "side": "host", "name": "Host Guard", "hp": 2400, "min_hit": 30, "max_hit": 48, "armor": 12,
+		"melee": 120, "evasion": 90, "move_delay": 6, "aggro": 8,
+		"xp": 600, "gold": [0, 0], "hostile": false, "color": "8a1a1a",
+		"drops": [],
+		"idle": "Cinderfall burns for no one.",
 	},
 	"merchant": {
 		"name": "Merchant", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
@@ -684,6 +888,10 @@ const SHOPS := {
 		"leather_cap", "leather_armor", "chain_mail"],
 	"elderwood": ["red_potion", "blue_potion", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
 		"warded_circlet", "steel_cestus", "leather_armor"],
+	"cinderfall": ["red_potion", "blue_potion", "arrow", "steel_sword", "war_axe", "steel_cestus", "long_bow",
+		"iron_helm", "plate_armor", "tower_shield", "mage_robe", "warded_circlet"],
+	"black_isles": ["red_potion", "blue_potion", "arrow", "fishing_rod", "twin_blades", "dagger", "long_bow",
+		"chain_mail", "warded_circlet"],
 	"frostmarch": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
 		"long_bow", "iron_helm", "chain_mail", "plate_armor", "tower_shield", "warded_circlet"],
 	"mirefen": ["red_potion", "blue_potion", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles"],
@@ -735,6 +943,7 @@ const EFFECTS := {
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
+	"burning": {"name": "Burning", "blocks": [], "harmful": true, "dot": true, "icon": "f08a3a"},
 }
 ## Creature roles (docs/CREATURES.md 3.1) and creature attack speeds, in ticks
 ## between blows (characters swing every 16, the gladiator every 12).
@@ -758,6 +967,10 @@ const CREATURE_ATTACK_SLOW := 21
 ##     ticks, then strikes it: damage less "falloff" per tile from the centre,
 ##     and "effect" (a magic attack: the Resistance skill helps).
 ##   A "bolt" may carry "effect" with "effect_chance" and "effect_ticks".
+##   "rally": gives every other creature of its family within "range" the
+##     "effect" (a fury) for "ticks".
+##   "pull": draws a target in sight within "range" up to "pull" tiles
+##     toward the creature, then puts "effect" on it (a siren's song).
 ##   "gaze": in sight within "range", a warning for "warn" ticks, then the
 ##     target turns to stone for "ticks" if it is still in sight.
 ## "cooldown" is in ticks.
@@ -780,6 +993,12 @@ const CREATURE_SPELLS := {
 	"frost_bolt": {"name": "Frost Bolt", "kind": "bolt", "min": 24, "max": 38, "range": 6, "cooldown": 45, "effect": "slowed", "effect_chance": 0.5, "effect_ticks": 60},
 	"thrown_rock": {"name": "Thrown Rock", "kind": "bolt", "min": 30, "max": 48, "range": 5, "cooldown": 80, "physical": true, "effect": "dazed", "effect_chance": 0.3, "effect_ticks": 20},
 	"frost_rain": {"name": "Frost Rain", "kind": "rain", "range": 6, "radius": 2, "warn": 20, "cooldown": 240, "min": 40, "max": 60, "falloff": 0.15, "effect": "slowed", "ticks": 60},
+	"burn": {"name": "Burn", "kind": "on_hit", "chance": 0.25, "effect": "burning", "ticks": 80, "power": 8},
+	"fire_bolt": {"name": "Fire Bolt", "kind": "bolt", "min": 30, "max": 48, "range": 6, "cooldown": 45, "effect": "burning", "effect_chance": 0.4, "effect_ticks": 60, "effect_power": 6},
+	"fire_rain": {"name": "Fire Rain", "kind": "rain", "range": 6, "radius": 2, "warn": 20, "cooldown": 240, "min": 55, "max": 80, "falloff": 0.15, "effect": "burning", "ticks": 80, "power": 8},
+	"powder_shot": {"name": "Powder Shot", "kind": "bolt", "min": 40, "max": 62, "range": 7, "cooldown": 60, "physical": true},
+	"rally": {"name": "Rally", "kind": "rally", "range": 5, "cooldown": 300, "effect": "fury", "ticks": 160},
+	"siren_song": {"name": "Siren Song", "kind": "pull", "range": 6, "cooldown": 260, "pull": 2, "effect": "dazed", "ticks": 15},
 	"stone_gaze": {"name": "Stone Gaze", "kind": "gaze", "range": 5, "cooldown": 300, "warn": 20, "effect": "stone", "ticks": 40},
 }
 ## Fighting unarmed (no weapon, or knuckles) for a class with no "unarmed" mod.

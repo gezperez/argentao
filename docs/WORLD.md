@@ -513,6 +513,14 @@ and frost rain, a 5x5 strike marked on the ground before it falls
 **Phase F: the Marches, the Host lands and the endgame (28-55).** The
 Marches, Ashen Dunes, Cinderfall, Ember Peaks, the Black Isles and
 Gallowsport; ash and sand tiles; the Ember Deep and the Drowned Hold.
+*Built 2026-11-30:* the Marches (Concord and Ember soldiers face each other,
+with war hounds and deserters), the Ashen Dunes (desert: `SAND`), Cinderfall
+(the Ember Host's town, with Host guards; volcanic: `ASH` and `LAVA`), Ember
+Peaks, and the Black Isles as a third landmass with Gallowsport (free); the
+Ember Deep (4 floors, 40-54, the Ashen Dragon) and the Drowned Hold (2
+floors, 44-55, the Leviathan); twenty-six new creatures; burning, fire bolt
+and fire rain, powder shot, the captain's rally and the siren's song. A
+harbour master with more than one harbour abroad asks where to.
 
 **Phases G and H: armies, then faction events and reputation**
 (`docs/FACTIONS.md` section 10).

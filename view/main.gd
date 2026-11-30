@@ -17,7 +17,7 @@ const Overlay = preload("res://view/overlay.gd")
 const DIR_NAMES := {Vector2i(0, 1): "d", Vector2i(0, -1): "u", Vector2i(-1, 0): "l", Vector2i(1, 0): "r"}
 const WALK_CYCLE: Array[int] = [1, 0, 2, 0]
 ## How many texture variants each tile has (water uses them as animation frames).
-const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2, Tiles.SNOW: 2}
+const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2, Tiles.SNOW: 2, Tiles.SAND: 2, Tiles.ASH: 2, Tiles.LAVA: 2}
 const EVENT_SOUNDS := {
 	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel",
@@ -57,6 +57,7 @@ const TILE_NAMES := {
 	Tiles.STAIRS: "tile_stairs", Tiles.ORE: "tile_ore",
 	Tiles.ROAD: "tile_road", Tiles.STAIRS_UP: "tile_stairs_up",
 	Tiles.SNOW: "tile_snow", Tiles.PINE: "tile_pine",
+	Tiles.SAND: "tile_sand", Tiles.ASH: "tile_ash", Tiles.LAVA: "tile_lava",
 }
 const TILE_COLORS := {
 	Tiles.GRASS: Color("4f8a3c"), Tiles.DIRT: Color("8a6f47"), Tiles.WATER: Color("2f6fb0"),
@@ -64,6 +65,7 @@ const TILE_COLORS := {
 	Tiles.STAIRS: Color("2a2622"), Tiles.ORE: Color("4f8a3c"),
 	Tiles.ROAD: Color("9a8058"), Tiles.STAIRS_UP: Color("4a443c"),
 	Tiles.SNOW: Color("dfe6ee"), Tiles.PINE: Color("3a5a4a"),
+	Tiles.SAND: Color("d8c08a"), Tiles.ASH: Color("4a4444"), Tiles.LAVA: Color("e0501a"),
 }
 const BAND_BELOW := Color("7fc46a")
 const BAND_NEAR := Color("e0c050")
@@ -2280,7 +2282,7 @@ func _tile_texture(tile: int, p: Vector2i):
 	var count: int = TILE_VARIANTS.get(tile, 1)
 	if count <= 1:
 		return _art.texture(base)
-	if tile == Tiles.WATER:
+	if tile == Tiles.WATER or tile == Tiles.LAVA:
 		return _art.texture("%s_%d" % [base, (world.tick / 12) % count])
 	return _art.texture("%s_%d" % [base, absi((p.x * 73856093) ^ (p.y * 19349663)) % count])
 

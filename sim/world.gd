@@ -645,7 +645,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	_damage(target, dmg, e)
 	# Some creature bolts also chill or stun.
 	if spell.has("effect") and target.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
-		apply_effect(target, spell["effect"], int(spell["effect_ticks"]), 0, e)
+		apply_effect(target, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
 	return true
 
 
@@ -981,7 +981,11 @@ func _harbour(e, npc) -> bool:
 		harbour_ask = {"step": "side"}
 		_emit("question", {"text": "%s: %s" % [npc.display_name, harbour_question()["text"]]})
 		return true
-	var to: String = e.home_zone if abroad.has(e.home_zone) else abroad[0]
+	if abroad.size() > 1:
+		ask = {"kind": "sail"}
+		_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
+		return true
+	var to: String = abroad[0]
 	_emit("talk", {"text": "%s: All aboard for %s!" % [npc.display_name, zones[to]["map"].town]})
 	sail(to)
 	return true
@@ -1056,6 +1060,12 @@ func question() -> Dictionary:
 			var hours: int = ceili(float(player.pardon_left) / (3600.0 * TICKS_PER_SECOND))
 			return {"speaker": "Keeper", "text": "Your pardon needs %s more of faith. Or pay to hasten it." % _play_time(player.pardon_left),
 				"options": [["pay", "Pay %d gold" % (hours * Data.PARDON_GOLD_PER_HOUR)], ["later", "Wait"]]}
+		"sail":
+			var options: Array = []
+			for zone_name in harbours_abroad():
+				options.append([zone_name, zones[zone_name]["map"].town])
+			options.append(["later", "Not now"])
+			return {"speaker": "Harbour Master", "text": "Where to?", "options": options}
 		"pardon":
 			return {"speaker": "Keeper", "text": "Ask the Concord's pardon? It takes %s of play." % _play_time(pardon_wait(player)),
 				"options": [["yes", "Ask for pardon"], ["later", "Not now"]]}
@@ -1083,6 +1093,10 @@ func answer(option: String) -> bool:
 		"pardon_wait":
 			if option == "pay":
 				return pay_pardon(player)
+		"sail":
+			if harbours_abroad().has(option):
+				_emit("talk", {"text": "Harbour Master: All aboard for %s!" % zones[option]["map"].town})
+				return sail(option)
 	return false
 
 
@@ -1798,11 +1812,46 @@ func _use_abilities(e, p) -> bool:
 					_emit("ability", {"pos": e.pos, "ability": ability, "centre": p.pos, "radius": int(sp["radius"]),
 						"text": "The %s calls down %s!" % [e.display_name, str(sp["name"]).to_lower()]})
 					return true
+			"rally":
+				var rallied := 0
+				for id in entities:
+					var ally = entities[id]
+					if ally != e and ally.alive and ally.kind == "npc" and ally.family == e.family and distance(ally.pos, e.pos) <= int(sp["range"]):
+						apply_effect(ally, sp["effect"], int(sp["ticks"]))
+						rallied += 1
+				if rallied > 0:
+					e.ability_ready[ability] = tick + int(sp["cooldown"])
+					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s rallies the crew!" % e.display_name})
+			"pull":
+				if distance(e.pos, p.pos) > 1 and distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
+					_pull(p, e.pos, int(sp["pull"]))
+					apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
+					e.ability_ready[ability] = tick + int(sp["cooldown"])
+					_emit("ability", {"pos": e.pos, "ability": ability, "text": "The %s sings, and you walk toward her..." % e.display_name})
+					return true
 			"pounce":
 				if _pounce(e, p, sp):
 					e.ability_ready[ability] = tick + int(sp["cooldown"])
 					return true
 	return false
+
+
+## Draws a target up to `steps` tiles toward `toward`, stopping at anything
+## in the way, a town or a way out.
+func _pull(target, toward: Vector2i, steps: int) -> void:
+	for i in range(steps):
+		var d: Vector2i = toward - target.pos
+		if absi(d.x) + absi(d.y) <= 1:
+			return
+		var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+		var to: Vector2i = target.pos + step
+		if not is_walkable(to) or map.is_safe(to) or map.exits.has(to):
+			return
+		occupancy.erase(target.pos)
+		target.prev_pos = target.pos
+		target.pos = to
+		occupancy[to] = target.id
+		target.moved_tick = tick
 
 
 ## The patches of ground about to be struck: [{"centre", "radius", "left"}],
@@ -1833,7 +1882,7 @@ func _rain_falls(e) -> void:
 	var raw: int = int(rng.randi_range(int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
 	_damage(p, Combat.resist(rng, p, maxi(1, raw)), e)
 	if p.alive:
-		apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
+		apply_effect(p, sp["effect"], int(sp["ticks"]), int(sp.get("power", 0)), e)
 
 
 ## Leaps at a target 2 to `range` tiles away along a row or column, over

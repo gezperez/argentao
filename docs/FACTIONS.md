@@ -260,8 +260,11 @@ Unsworn take part on the Host's side, as in IAO.
   in them; the death-loss table and the bag at the place of death (gold no
   longer lost); Concord guards and patrols; Eldergrove and Duskwater;
   renouncing and the pardon; faction points from enemy-side NPCs.
+- **With WORLD Phase F:** *built 2026-11-30:* Cinderfall's law (Host
+  guards; a Concord character is attacked and refused service there),
+  Concord and Ember soldiers in the Marches.
 - **Phase G: armies.** Dawn Guard and Ember Host, recruiters, 15 ranks,
-  faction gear, the Host's fort and generals, Cinderfall's law.
+  faction gear, the Host's fort and generals.
 - **Phase H: events and reputation.** Event clock, Relic, Caravan, Border;
   reputation and its perks; meditation glow colours.
 

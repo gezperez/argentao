@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_gathering", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
@@ -2371,6 +2371,71 @@ func test_north() -> void:
 	check(hero.hp == before and not hero.effects.has("slowed"), "stepping out of the marked patch in time avoids it")
 
 
+## The south and the endgame (docs/WORLD.md Phase F).
+func test_south() -> void:
+	var w = shipped_world()
+	var tiles := {}
+	for zone in ["ashen_dunes", "cinderfall"]:
+		var m = w.zones[zone]["map"]
+		var counts := {}
+		for y in range(m.height):
+			for x in range(m.width):
+				var t: int = m.get_tile(Vector2i(x, y))
+				counts[t] = int(counts.get(t, 0)) + 1
+		tiles[zone] = counts
+	check(int(tiles["ashen_dunes"].get(Tiles.SAND, 0)) > 3000 and int(tiles["ashen_dunes"].get(Tiles.GRASS, 0)) == 0, "the Ashen Dunes are sand")
+	check(int(tiles["cinderfall"].get(Tiles.ASH, 0)) > 3000 and int(tiles["cinderfall"].get(Tiles.LAVA, 0)) > 0 and int(tiles["cinderfall"].get(Tiles.WATER, 0)) == 0,
+		"Cinderfall is ash, with lava for water")
+	check(Tiles.blocks(Tiles.LAVA) and not Tiles.blocks_sight(Tiles.LAVA), "lava blocks walking, not sight")
+	var cf = w.zones["cinderfall"]["map"]
+	check(cf.town == "Cinderfall" and cf.side == "host", "Cinderfall is the Ember Host's town")
+	# The Host's town turns away a Concord citizen and serves an Unsworn.
+	var p = w.player
+	p.newcomer = false
+	p.side = "concord"
+	w.travel("cinderfall", cf.spawn)
+	check(w.enemy_town(p) and not w.serves(p), "Cinderfall refuses a follower of the Concord")
+	p.side = "unsworn"
+	check(not w.enemy_town(p) and w.serves(p), "and serves an Unsworn")
+	# The Black Isles: a third landmass, by ship.
+	check(w.zones["black_isles"]["map"].landmass == "black_isles" and w.zones["black_isles"]["map"].town == "Gallowsport", "the Black Isles and Gallowsport")
+	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
+	face_npc(w, "harbour_master")
+	w.talk(p)
+	var dest: Array = w.question().get("options", []).map(func(o): return o[0])
+	check(dest.has("valemoor") and dest.has("black_isles"), "Saltmere's harbour master asks where to (%s)" % str(dest))
+	check(w.answer("black_isles") and p.zone == "black_isles", "and sails to the Black Isles")
+	# Burning, from a salamander's blow or a fire bolt.
+	var b = open_world()
+	var q = b.player
+	q.max_hp = 100000
+	q.hp = q.max_hp
+	var imp = b.spawn_npc("fire_imp", Vector2i(9, 5))
+	var burned := false
+	for i in range(30):
+		imp.cast_cd = 0
+		q.effects.clear()
+		b.try_cast(imp, "fire_bolt", q.pos)
+		if q.effects.has("burning") and int(q.effect_power.get("burning", 0)) == 6:
+			burned = true
+	check(burned, "a fire imp's bolt can set you burning, 6 a second")
+	# A captain rallies his crew.
+	var c = open_world()
+	var cap = c.spawn_npc("corsair_captain", Vector2i(10, 10))
+	var mate = c.spawn_npc("cutthroat", Vector2i(12, 10))
+	var far = c.spawn_npc("cutthroat", Vector2i(19, 19))
+	c._use_abilities(cap, c.player)
+	check(mate.effects.has("fury") and not far.effects.has("fury") and not cap.effects.has("fury"), "the captain rallies the crew near him, not himself")
+	# A siren's song draws you in.
+	var sw = open_world()
+	var hero = sw.player
+	var siren = sw.spawn_npc("siren", Vector2i(10, 5))
+	var start: Vector2i = hero.pos
+	check(sw._use_abilities(siren, hero) and hero.pos == start + Vector2i(2, 0) and hero.effects.has("dazed"), "a siren's song pulls you two steps toward her (%s)" % hero.pos)
+	# The basilisk carries the stone gaze.
+	check(Data.NPCS["basilisk"]["abilities"].has("stone_gaze"), "the basilisk turns to stone with a look")
+
+
 ## The Isle of First Light (docs/WORLD.md 2.1): its own landmass, a level
 ## cap until you sail, free deaths, and a harbour master to the Mainland.
 func test_isle() -> void:
@@ -2383,13 +2448,13 @@ func test_isle() -> void:
 	var harbour_on := {}
 	for name in w.zones:
 		var m = w.zones[name]["map"]
-		check(m.landmass in ["isle", "mainland"], "%s is on a landmass (%s)" % [name, m.landmass])
+		check(m.landmass in WorldSpec.LANDMASSES, "%s is on a landmass (%s)" % [name, m.landmass])
 		if m.harbour:
 			harbour_on[m.landmass] = true
 		for at in m.exits:
 			var there = w.zones[m.exits[at]["to"]]["map"]
 			check(there.landmass == m.landmass, "%s: its %s stays on %s" % [name, m.exits[at]["kind"], m.landmass])
-	check(harbour_on.has("isle") and harbour_on.has("mainland"), "both landmasses have a harbour")
+	check(harbour_on.size() == WorldSpec.LANDMASSES.size(), "every landmass has a harbour (%s)" % str(harbour_on.keys()))
 	# The level cap.
 	for i in range(40):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
