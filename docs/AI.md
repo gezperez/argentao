@@ -1049,6 +1049,14 @@ same-side adventurer nearby.
 
 ### H2. Cures and learned spells
 
+> **Later decisions (2026-11-30).** Which class learns which spell, its
+> gate (the Magic skill, not a level), its cost and its price are now
+> set in `docs/SPELLS.md`; where the tables below differ, that file
+> wins. Cure Poison and Release are on the common ladder there (every
+> class with mana); Purify stays the cleric's alone. The mechanism in
+> this step (learned spells, scrolls, the cure branch, casting while
+> held) is unchanged.
+
 **Owner (2026-11-30):** "we should have *curar veneno* and *remover
 parálisis*, in case another creature or AI character immobilises me."
 "If you get paralysed you can cast remove paralysis on yourself. Any
@@ -1254,7 +1262,10 @@ is the price: no `"mana"`; instead `"hp_pct"` and `"sta"`.
 | Class | Gets |
 |---|---|
 | warrior, gladiator, hunter | Break Free (level 8), Frenzy (level 12) |
+| mercenary, once it exists (`docs/CLASSES.md`; owner: "also as a warrior class") | the same |
 | paladin, and every class with mana | neither |
+
+More spells of this kind are proposed in `docs/SPELLS.md` 4.6.
 
 - **Break Free**: on yourself only. Ends paralysis, roots, slows, poison,
   bleeding and burning, through `World.cure` (H2), so after a paralysis
@@ -2108,9 +2119,12 @@ passes untouched. After this `sim/brain.gd` is deleted: move
 Needs H1 (menders), A5 (packs).
 
 - **Role** from class, in `Data.CLASSES[id]["role"]`: `front` (warrior,
-  paladin, gladiator, wanderer), `back` (hunter, mage, rogue), `mender`
-  (cleric). Check the class list in `Data.CLASSES` and give every class
-  one.
+  paladin, gladiator, wanderer), `back` (hunter, mage, rogue, assassin),
+  `mender` (cleric). Check the class list in `Data.CLASSES` and give
+  every class one. `docs/CLASSES.md` plans seven more classes and gives
+  each its role (berserker, mercenary, monk: `front`; druid, bard,
+  necromancer: `back`; priest: `mender`); its bard's songs and its
+  priest's healing are built on this team layer.
 - **Packages added while in a team:**
   - `front`: its own option `team_fight_front` at rank 62, same test as
     `team_fight` (ranks are fixed when the tables are compiled; an
