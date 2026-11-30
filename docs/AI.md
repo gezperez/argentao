@@ -230,8 +230,6 @@ Dual utility over data.
 const PROFILES := {
     "adventurer": ["survive", "combat", "party", "errands", "field"],
     "beast":      ["combat_beast", "wander"],
-    "skirmisher": ["combat_beast", "keep_range", "wander"],
-    "coward":     ["flee_hurt", "combat_beast", "wander"],
     "townsfolk":  ["errand", "idle"],
 }   # an illustration: the tables to build are in section 6
 const PACKAGES := {
@@ -673,7 +671,8 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 3 | A2 Steering | paths only | A1 |
 | 4 | A3 Dormant creatures | dice stream | A1 |
 | 5 | H1 Spells on friends | yes: new rule | - |
-| 5b | H2 Cures | yes: new spells | H1 |
+| 5b | H2 Cures and learned spells | yes: new spells | H1 |
+| 5b | H3 Warrior spells (warrior, gladiator, hunter) | yes: new rule | H2 |
 | 5c | G1 The far stronger are left alone | yes: new rule | - |
 | 6 | A4 Reasoner, adventurers | no | A1, A2 |
 | 7 | A4b Task lists, memory | small | A4 |
@@ -686,10 +685,10 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 14 | T5 Team interface | view only | T1 (may come any time after) |
 | 15 | A7 Tiers | far zones only | A5 |
 | 16 | A8 Overlay and curves | yes, one curve at a time | A6 |
-| 17 | A9 New creature behaviours | yes | A5 |
+| 17 | A9 A special creature heals itself (optional) | yes | A5 |
 
 Steps 1 to 4 are pure speed and can ship without the rest. G1 stands
-alone, and H2 needs only H1; both can be built at any point. H1 stands
+alone, and H2 and H3 need only H1; they can be built at any point. H1 stands
 alone and can be built at any point.
 
 ---
@@ -1048,117 +1047,311 @@ same-side adventurer nearby.
 
 ---
 
-### H2. Cures
+### H2. Cures and learned spells
 
 **Owner (2026-11-30):** "we should have *curar veneno* and *remover
-parálisis*, in case another creature or AI character immobilises me;
-analyse other cases."
+parálisis*, in case another creature or AI character immobilises me."
+"If you get paralysed you can cast remove paralysis on yourself. Any
+class with mana can buy and learn the remove paralysis spell, and cast
+it on yourself or other players. Clerics can have a spell that removes
+[bleeding] and other statuses while also healing an amount; only clerics
+with that spell can remove it. No potion."
 
-**Read first:** `Data.EFFECTS`, `Data.CREATURE_SPELLS`, `World._blocked`,
-`World.apply_effect`, `World._tick_effects`, `World.try_cast`, the
-paralysing blow in `World.try_attack` (`Combat.paralyse_chance`), and
-`_use_hot` in `view/main.gd`.
+**Read first:** `Data.EFFECTS`, `Data.CREATURE_SPELLS`, `Data.SPELLS`,
+`Data.CLASSES`, `World._blocked`, `World.apply_effect`,
+`World._tick_effects`, `World.try_cast`, `World.set_hot`,
+`World.activate_item`, `World.use_item`, `World.try_buy`, the paralysing
+blow in `World.try_attack`, and `_use_hot` and the Spells tab in
+`view/main.gd`.
 
-**What can hold or hurt you over time today** (all of it, from
-`Data.EFFECTS`; durations at 20 ticks a second):
+**What can hold or hurt you over time today** (all of `Data.EFFECTS`;
+20 ticks a second). Nothing is permanent: every effect ends by itself.
 
-| Effect | Stops | Lasts | Who causes it | Cure |
+| Effect | Stops | Lasts | Who causes it | Removed by |
 |---|---|---|---|---|
-| `poisoned` | nothing; 2, 5 or 10 damage a second | 5 s | `venom_1..3` on a creature's blow | **Cure Poison** |
-| `paralysed` | moving, attacking, casting, shooting, gathering | 3 s, then `steadied` (cannot be paralysed again for a while) | a gladiator's unarmed blow, yours or an adventurer's | **Release** |
-| `rooted` | moving | 3 s | `root` on a blow | **Release** |
-| `slowed` | nothing; steps take half again as long | 3 s | `frost_bite`, `frost_bolt`, `frost_rain` | **Release** |
-| `bleeding` | nothing; 3 a second, stacks twice | 4 s | `rend` | none (see open questions) |
-| `burning` | nothing; 6 to 8 a second | 3 to 4 s | `burn`, `fire_bolt`, `fire_rain` | none |
-| `dazed` | everything | 1 s | `charge`, `crush`, `thrown_rock`, `siren_song` | none: over before a cure lands |
-| `stone` | everything | 2 s | `stone_gaze`, after a 1 s warning | none: the answer is to break line of sight during the warning |
-| `dread` | attacking, casting, shooting | 2 s | `dread_touch` | none: you can still walk away |
+| `poisoned` | nothing; 2, 5 or 10 damage a second | 5 s | `venom_1..3` on a creature's blow | **Cure Poison**, **Purify**, **Break Free** |
+| `paralysed` | moving, attacking, casting, shooting, gathering | 3 s, then `steadied` for 2 s (cannot be paralysed again) | a gladiator's unarmed blow, yours or an adventurer's | **Release**, **Break Free** (H3, on yourself) |
+| `rooted` | moving | 3 s | `root` on a blow | **Release**, **Break Free** |
+| `slowed` | nothing; steps take half again as long | 3 s | `frost_bite`, `frost_bolt`, `frost_rain` | **Release**, **Break Free**, **Purify** |
+| `bleeding` | nothing; 3 a second, stacks twice | 4 s | `rend` | **Purify**, **Break Free** |
+| `burning` | nothing; 6 to 8 a second | 3 to 4 s | `burn`, `fire_bolt`, `fire_rain` | **Purify**, **Break Free** |
+| `dazed` | everything | 1 s | `charge`, `crush`, `thrown_rock`, `siren_song` | nothing: over before a cure lands |
+| `stone` | everything | 2 s | `stone_gaze`, after a 1 s warning | nothing: break line of sight during the warning |
+| `dread` | attacking, casting, shooting | 2 s | `dread_touch` | nothing: you can still walk away |
 
-The trap in "remove paralysis": **a paralysed character cannot cast**
-(`paralysed` blocks `cast`). Without an exception the spell could never
-be used on oneself, only by a friend. As in IAO, Release is the one
-spell a hold does not stop.
+**No antidote potion** (owner). Warriors, gladiators and hunters shake
+poison off with Break Free (H3), at a price in health and stamina.
 
-**The two spells** (`Data.SPELLS`; names are ours; every number tunable):
+**The three spells** (`Data.SPELLS`; names are ours; numbers tunable):
 
 ```gdscript
 "cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20, "level": 5,
     "friendly": true, "reach": 6, "cures": ["poisoned"]},
+"purify": {"name": "Purify", "mana": 35, "cooldown": 40, "level": 10,
+    "friendly": true, "reach": 6, "heal_min": 30, "heal_max": 45,
+    "cures": ["bleeding", "burning", "poisoned", "slowed"]},
 "release": {"name": "Release", "mana": 20, "cooldown": 30, "level": 8,
     "friendly": true, "reach": 6, "cures": ["paralysed", "rooted", "slowed"],
-    "through_hold": true},
+    "through_hold": true, "learned": true},
 ```
 
-Neither has `"range"`, `"min"` or `"heal_min"` (see H1 on why not
-`"range"`). Classes (`Data.CLASSES[...]["spells"]`): **cleric** both;
-**paladin** `cure_poison`; **mage** `release`. Warriors, gladiators and
-hunters have no spells: they rely on a friend, or on the antidote below.
+None has `"range"` or `"min"` (see H1 on why not `"range"`).
 
-**In `try_cast`**, a new branch for spells with `"cures"`, beside the
-heal branch and using H1's target rule (a `friend` on the tile within
-`reach` and in sight, else the caster):
+| Spell | Who has it |
+|---|---|
+| Cure Poison | by class: cleric, paladin |
+| Purify | by class: **cleric only** |
+| Release | **not by class**: any class with mana buys and learns it |
 
-1. If the target has none of the effects in `cures`: refuse, spend
-   nothing; for the player `_tell` "Nothing to cure."
-2. Else spend the mana, set `cast_cd`, and for each listed effect on the
-   target erase it from `effects`, `effect_power` and `effect_source`,
-   and `_emit("effect_end", ...)` as `_tick_effects` does. Then
-   `Combat.try_raise(rng, e, "magic")` and
+**Learned spells** (new):
+
+- `Entity.learned: Array` of spell ids, saved in `to_dict` / `from_dict`.
+- One function answers "does it know this spell?", and **every place
+  that reads `Data.CLASSES[...]["spells"]` to ask that must call it**:
+
+```gdscript
+## The spells a character may cast: its class's, and those it has learned.
+func spells_of(e) -> Array      # class spells first, then e.learned
+func knows(e, spell_id: String) -> bool
+```
+
+  Today those places are: `World.try_cast`, `World.set_hot`,
+  `Brain._attack_spell`, two in `view/main.gd` (`_attack_spell` and the
+  Spells tab), and `tools/balance.gd`, `tools/compare_classes.gd`.
+  Search for `["spells"]` to find them all. Leave the two tests that
+  read the class table itself (`test_classes`, `test_gladiator`): they
+  are about the class, and stay true.
+- **A scroll** teaches it: `Data.ITEMS["scroll_release"] = {"name":
+  "Scroll of Release", "teaches": "release", "price": 1500}` (price
+  tunable), sold by every town's merchant (`Data.SHOPS` lists and
+  `Data.SHOP`). In `World.use_item`, an item with `"teaches"` is handled
+  **before** the lines that set `item_cd` and call `_take` (today the
+  item is taken first, then its effect applied):
+  - refuse, keeping the scroll, with a message, when the reader's class
+    has no mana (`int(Data.CLASSES[e.class_id]["mana_gain"]) == 0`:
+    "You have no gift for magic."), is under the spell's level ("You need
+    level 8 to learn Release."), or knows it already;
+  - else add the id to `e.learned`, take one scroll, and
+    `_emit("info", {"text": "You learn Release."})`.
+- A spell with `"learned": true` is never in a class's list; a check in
+  `test_roster` enforces it.
+
+**In `try_cast`**, a branch for spells with `"cures"`, using H1's target
+rule (a `friend` on the tile within `reach` and in sight, else the
+caster). It must come **before** the plain heal branch, because Purify
+has both `cures` and `heal_min`:
+
+1. Refuse, spending nothing, when the target has none of the listed
+   effects **and** (the spell has no `heal_min`, or the target is at full
+   health). For the player `_tell` "Nothing to cure."
+2. Else spend the mana and set `cast_cd`. For each listed effect on the
+   target: erase it from `effects`, `effect_power` and `effect_source`
+   and `_emit("effect_end", ...)` as `_tick_effects` does.
+3. If the spell has `heal_min`: heal as the heal branch does (same roll,
+   same event, same threat on the healer as H1).
+4. `Combat.try_raise(rng, e, "magic")`, then
    `_emit("cure", {"pos": target.pos, "from": e.pos, "spell": spell_id})`.
-3. **Removing `paralysed` this way also sets `steadied`** for
-   `Data.STEADIED_TICKS`, exactly as when it runs out by itself in
-   `_tick_effects`. Otherwise a gladiator paralyses again on the next
-   blow and the cure is worthless.
-4. A cure draws no threat.
+5. **Removing `paralysed` also sets `steadied`** for
+   `Data.STEADIED_TICKS`, exactly as when it runs out in `_tick_effects`.
+   Otherwise a gladiator paralyses again on the next blow.
 
-**The hold exception.** Near the top of `try_cast`, `_blocked(e, "cast")`
-refuses the cast. Change it to: refuse unless the spell has
-`"through_hold": true` **and** every effect on `e` that blocks `cast` is
-in the spell's `cures`. So Release works while paralysed, but not while
-dazed, turned to stone or in dread; and Cure Poison never works through
-a hold.
+Put the removal in one function, `World.cure(target, effects: Array) ->
+int` (how many were removed, with rule 5 inside): H3 uses it too.
 
-**An antidote for those with no spells** (`Data.ITEMS`, a potion like the
-red one, sold where potions are sold): `"antidote"`, removes `poisoned`
-through `World.use_item` with the same item cooldown as potions. The
-owner has not asked for this: build it only on their yes (open question).
+**Casting while held** (owner: "if you get paralysed you can cast remove
+paralysis on yourself"). Near the top of `try_cast`,
+`_blocked(e, "cast")` refuses the cast. Change it to: refuse unless the
+spell has `"through_hold": true` **and** every effect on `e` that blocks
+`cast` is in the spell's `cures`. So Release works while paralysed (on
+yourself or on a friend), but not while dazed, turned to stone or in
+dread; and no other spell works through a hold.
 
-**Player controls.** Both spells go in the quick slots like any spell
-(`_use_hot`). They are cast at the friendly target (H1) when there is one
-with something to cure, else at yourself. No new keys. Today `_use_hot`
+**Player controls.** The spells go in the quick slots like any spell.
+They are cast at the friendly target (H1) when there is one with
+something to cure, else at yourself. No new keys. Today `_use_hot`
 casts any spell without `"range"` at the player's own tile
 (`world.try_cast(p, id, p.pos)`): pass the friendly target's tile there
-when one is set, for these two and for the Mends.
+when one is set, for these and for the Mends. The Spells tab lists
+`world.spells_of(p)`.
 
-**Adventurers** (the reflex of H1, same place, same order: drink, heal,
-then cure; one cast per tick at most, dice only when a target was found):
+**Adventurers.**
 
-- Itself first: `release` when paralysed or rooted with a foe on it;
-  `cure_poison` when poisoned and under 70% health.
-- Then a friend in reach and sight with the same needs, by H1's rule
-  (teammates always; others on the loyalty roll).
+- Who has learned Release: decided at birth without dice, in
+  `Adventurers.outfit`: a class with mana, level 8 or more, and
+  `absi(hash("rel|%s" % name)) % 100 < 40` (tunable: 40% of them).
+- The reflex of H1, same place and order: drink, heal, then cure; one
+  cast per tick at most; dice only when a target was found.
+  - Itself first: `release` when paralysed or rooted with a foe on it;
+    `purify` when bleeding or burning under 60% health; `cure_poison`
+    (or `purify`) when poisoned under 70% health.
+  - Then a friend in reach and sight with the same needs, by H1's rule
+    (teammates always; others on the loyalty roll).
 
-**View:** the effect icons already show what holds you. Add the two
-spell icons (`tools/make_art.py`) and a short flash for `cure`.
+**View:** the effect icons already show what holds you. Add three spell
+icons and the scroll (`tools/make_art.py`), and a short flash for `cure`.
 
 **Tests** (add `test_cures`):
 
 1. A poisoned cleric casts Cure Poison: `poisoned` is gone from
    `effects`, `effect_power` and `effect_source`; mana and cooldown are
    spent; no more poison damage arrives.
-2. Cast with nothing to cure: refused, no mana spent.
-3. A paralysed mage casts Release on itself: it works, and the mage is
-   `steadied`. The same mage cannot cast Spark while paralysed.
-4. A dazed mage cannot cast Release. A mage that is paralysed **and**
-   dazed cannot either.
-5. A cleric releases a rooted same-side character 4 tiles away; not one
-   of another side; not through a wall.
-6. A paralysed warrior struck by a gladiator's fists, released by a
-   friend, cannot be paralysed again while `steadied`.
-7. An adventurer cleric releases a paralysed teammate in a fight, and
-   cures its own poison under 70% health.
-8. `test_roster` / `test_item_rules` still pass with the new entries; a
-   level 4 cleric cannot cast Cure Poison.
+2. Cure Poison with nothing to cure: refused, no mana spent.
+3. Purify on a bleeding, burning, hurt friend: both effects gone and
+   health raised. On a healthy target with no effect: refused. On a hurt
+   target with no effect: it heals.
+4. Only a cleric can cast Purify. A mage cannot cast Release until it
+   reads the scroll; afterwards it can, and `learned` survives a save
+   round trip.
+5. A warrior reading the scroll is refused and keeps it. A level 5 mage
+   is refused. Reading it twice is refused the second time.
+6. A paralysed mage that knows Release casts it on itself: it works and
+   the mage is `steadied`. The same mage cannot cast Spark while
+   paralysed.
+7. A dazed mage cannot cast Release; nor one both paralysed and dazed.
+8. A cleric that knows Release frees a rooted same-side character 4
+   tiles away; not one of another side; not through a wall.
+9. A warrior paralysed by a gladiator's fists and released by a friend
+   cannot be paralysed again while `steadied`.
+10. Quick slots: a learned spell can be set (`set_hot`); an unlearned
+    one cannot.
+11. An adventurer cleric purifies a bleeding teammate and cures its own
+    poison under 70% health.
+12. `test_roster` / `test_item_rules` pass with the new entries.
+
+---
+
+### H3. Warrior spells: paid in health and stamina
+
+**Owner (2026-11-30):** "Warrior classes will have a spell to remove
+[paralysis] but it costs health and stamina." "A spell that increases
+attack speed, also at a health and stamina cost." "The warriors can have
+the spells in the same place as magic classes." "Warrior, hunter and
+gladiators should have this type of spells." Paladin: "no warrior
+spells." "Make the break free remove poison and any other diminishing
+stat like bleeding."
+
+**Read first:** H2; `World.try_cast` from its first line; `World.try_attack`
+and `World.try_shoot` (stamina, `attack_cd`); `World._cooldown_scale`;
+the `fury` entry of `Data.EFFECTS`; `test_classes` and `test_gladiator`;
+`tools/compare_classes.gd` and PLAN 5.10 (the melee balance targets).
+
+**Same place as every other spell.** They are entries in `Data.SPELLS`,
+listed in the class's `"spells"`, shown in the Spells tab, put in quick
+slots as kind `"spell"`, and cast through `World.try_cast`. What differs
+is the price: no `"mana"`; instead `"hp_pct"` and `"sta"`.
+
+```gdscript
+# Data.SPELLS (numbers tunable; check them against the balance targets)
+"break_free": {"name": "Break Free", "level": 8, "hp_pct": 10, "sta": 25, "cooldown": 200,
+    "cures": ["paralysed", "rooted", "slowed", "poisoned", "bleeding", "burning"],
+    "through_hold": true, "self_only": true},
+"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 8, "sta": 30, "cooldown": 600,
+    "effect": "frenzy", "ticks": 200, "self_only": true},
+# Data.EFFECTS
+"frenzy": {"name": "Frenzy", "blocks": [], "haste": 0.75, "icon": "..."},
+```
+
+| Class | Gets |
+|---|---|
+| warrior, gladiator, hunter | Break Free (level 8), Frenzy (level 12) |
+| paladin, and every class with mana | neither |
+
+- **Break Free**: on yourself only. Ends paralysis, roots, slows, poison,
+  bleeding and burning, through `World.cure` (H2), so after a paralysis
+  you are `steadied`. It works while paralysed or rooted. It does not
+  work while dazed, turned to stone or in dread (1 to 2 seconds each;
+  the hold rule of H2 decides this with no extra code).
+- **Frenzy**: 10 seconds of faster blows. `haste` 0.75 multiplies the
+  time between attacks in `_cooldown_scale(e, true)`, as a creature's
+  `fury` does. A second use while it runs is refused.
+  **For the hunter:** `try_shoot` sets `e.attack_cd = ATTACK_DELAY` with
+  no scale, so Frenzy would do nothing for a bow. Change it to
+  `int(round(ATTACK_DELAY * _cooldown_scale(e, true)))`, as `try_attack`
+  does with `attack_delay`. Owner (2026-11-30): "Frenzy should work the
+  same for bows." Bows then follow the same speed rules as melee in
+  full, so being slowed also slows shooting, as it already slows blows.
+
+**In `try_cast`** (one path for all spells; these are the differences
+for a spell that has `"sta"`):
+
+1. **Cooldown.** These cooldowns are long (10 and 30 seconds) and must
+   not lock the character's other spells or share `cast_cd`. Keep them
+   per spell: `Entity.spell_ready` (a new `Dictionary`, spell id to tick,
+   saved). Refuse when `tick < int(e.spell_ready.get(id, 0))` ("Not ready
+   yet."). They neither read nor set `cast_cd`.
+2. **Held.** The hold rule of H2, unchanged: `_blocked(e, "cast")`
+   refuses unless the spell has `through_hold` and every effect blocking
+   `cast` is in its `cures`.
+3. **Target.** `"self_only": true`: the target is the caster, whatever
+   tile was given.
+4. **Nothing to do.** Break Free with none of its effects on you:
+   refuse, spending nothing ("Nothing to shake off."). Frenzy while
+   `frenzy` is running: refuse.
+5. **Price**, in place of the mana check:
+   `hp_cost = maxi(1, e.max_hp * int(spell["hp_pct"]) / 100)`. Refuse
+   when `e.hp <= hp_cost` ("You are too hurt.") or
+   `e.sta < int(spell["sta"])` ("You are too tired."). **It never kills
+   its user.**
+6. **Pay**: `e.hp -= hp_cost` directly (not through `_damage`: no
+   threat, no armour, no death), `e.sta -= sta`, set `spell_ready[id]`.
+7. **Effect**: `cure(e, cures)` or `apply_effect(e, effect, ticks)`.
+8. **No Magic practice** (`Combat.try_raise(rng, e, "magic")` is skipped:
+   these are feats of the body) and so no dice.
+9. `_emit("technique", {"pos": e.pos, "spell": id, "hp": hp_cost})`.
+
+**Tests that must change, by the owner's decision.** Two checks say
+today that only classes with mana have spells. Reword them; do not
+delete them:
+
+- `test_classes`: "has mana exactly when it has spells" becomes "has
+  mana exactly when it has a spell that costs mana" (a spell with a
+  `"mana"` key).
+- `test_gladiator`: "and has no magic" becomes
+  `g.max_mana == 0` and none of its spells has a `"mana"` key.
+
+Also check everything that treats "has spells" as "is a caster":
+`tools/compare_classes.gd` and `tools/balance.gd` test
+`Data.CLASSES[...]["spells"].is_empty()`; `Brain._attack_spell` and the
+view's `_attack_spell` pick by `sp.has("range")`, which these spells do
+not have, so they are safe. Change the two tools to ask "has a spell
+with `range`".
+
+**The Spells tab** shows the price where the mana cost goes: "10%
+health, 25 stamina", and the seconds left when one is not ready.
+
+**Adventurers** (the reflex after drinking, H1; no dice):
+
+- Break Free when paralysed or rooted with a foe on it; or when
+  poisoned, bleeding or burning under 50% health with health to spare
+  for the price.
+- Frenzy when in a fight with health over 70% and stamina over 60%,
+  against a target with more than half its health.
+
+**Balance.** Frenzy gives a third more blows for 10 seconds of every 30,
+for health. Run `tools/compare_classes.gd` and `tools/balance.gd` before
+and after, with the bots using it by the rule above; if a target of
+PLAN 5.10 is no longer met, report the numbers to the owner and do not
+retune other things to compensate.
+
+**Tests** (add `test_warrior_spells`):
+
+1. A paralysed level 8 warrior casts Break Free: free, `steadied`,
+   health down by 10% of its maximum, stamina down by 25, `cast_cd`
+   untouched, Magic practice unchanged.
+2. A poisoned, bleeding, burning warrior: all three gone after one cast.
+3. Health at or under the price: refused, nothing spent. Too little
+   stamina: refused.
+4. Nothing to shake off: refused, nothing spent. Dazed: refused.
+5. Twice in a row: the second is refused until 200 ticks have passed.
+6. Frenzy: the next `attack_cd` after a blow is three quarters of the
+   usual; after 200 ticks it is back; a second use while it runs is
+   refused. The same for a hunter's shot.
+7. Hunter and gladiator have both; paladin, mage, cleric, rogue and
+   wanderer have neither; a level 7 warrior cannot cast Break Free.
+8. Aimed at a friend's tile, Break Free still acts on the caster only.
+9. `spell_ready` and a running `frenzy` survive a save round trip.
+10. A warrior cannot read the Scroll of Release (no mana).
+11. An adventurer gladiator paralysed in a fight breaks free.
 
 ---
 
@@ -1195,9 +1388,8 @@ Nothing else changes, and that is the whole point:
 - Do not touch `hostile_to` or `_valid_target`: the creature must stay a
   valid target and a valid attacker, it only does not *start*.
 
-With packs (T4), `call_pack` brings the mates of a creature you struck:
-attacking one of a pack is attacking the pack. Without a pack its
-neighbours stay calm.
+Its neighbours stay calm: striking one creature does not rouse the
+others (there are no packs).
 
 **Dormancy (A3):** such a creature stays awake while a character is in
 its buckets but does nothing. That is correct and cheap; do not add a
@@ -1948,19 +2140,16 @@ Needs H1 (menders), A5 (packs).
   `REST_BELOW` and nobody is fighting (members sit, the leader waits);
   `resupply` when half the team passes `_needs_town` (the leader's
   `town` option turns on; members follow and shop); else `hunt`.
-- **Packs:** a creature family with `"pack": true` in its template forms
-  a group of `kind: "pack"` with the family's members within 8 tiles of
-  its leader at spawn. `rally` and a new option `call_pack` (the pack's
-  `focus` is set when any member is struck, so mates within 10 tiles
-  join) read the same record. Which families are packs: ask the owner
-  (see A9).
+- **Packs are not built** (owner, 2026-11-30: every creature near you
+  attacks by the usual rule, G1 included). The group record (3.7) can
+  hold a pack later without change.
 
 **Tests** (add `test_team_roles`): a warrior and a hunter teammate: the
 warrior reaches the focus first and the hunter ends further from it than
 the warrior; a cleric teammate heals the lowest member before attacking;
 hurt members sit when the player stands still and stand up when the
 player walks 13 tiles away; in town a member short of potions buys and
-returns to its slot; a struck pack wolf brings its mates.
+returns to its slot.
 
 ---
 
@@ -2021,22 +2210,25 @@ follows the leader's zone's tier.
 
 ---
 
-### A9. New creature behaviours
+### A9. A special creature that heals itself (optional)
 
-Each must need only lines in `profiles.gd` and `Data.NPCS`, and at most
-one action file. If it needs more, the engine is missing something: fix
-the engine, not the creature.
+Owner (2026-11-30): no creature flees; every creature near you attacks
+by the usual rule (with G1's level gap); "maybe if we have some boss or
+special creature we can make it cast heal on himself." Keeping range,
+packs and healing each other are **not** wanted now.
 
-| Behaviour | How |
-|---|---|
-| Keeps its range | profile `skirmisher`: `creature_chase` replaced by `keep_range` 3 to 5 |
-| Calls the pack | T4's `call_pack` |
-| Mends its own | option `mend_kin`: a same-family creature within 6 under half health; needs a creature healing spell in `Data.CREATURE_SPELLS` |
+Build only when the owner names the creature. It must need only table
+lines and one action file; if it needs more, the engine is missing
+something: fix the engine, not the creature.
 
-Owner (2026-11-30): **no creature flees.** What they wanted in its place
-is step G1 (a creature does not start a fight with someone far above its
-level). Which creatures keep their range, hunt as packs or mend their
-own is still the owner's to choose; until then this step is not built.
+- `Data.CREATURE_SPELLS`: a new kind, `"mend"`:
+  `{"name": ..., "kind": "mend", "heal_pct": 20, "below": 0.4, "cooldown": 400, "warn": 20}`.
+- An ability option at rank 80 like the others (A5): ready, and
+  `hp_share` below `below`. The action gathers for `warn` ticks (shown
+  to the player like a gaze, so it can be answered with burst damage),
+  then heals `heal_pct` of its maximum health.
+- Test: the creature heals once under 40%, not again before the
+  cooldown; killing it during the warning prevents the heal.
 
 ---
 
@@ -2068,6 +2260,20 @@ own is still the owner's to choose; until then this step is not built.
    above its level; it fights back if struck. (G1)
 8. **Cures:** *curar veneno* is **Cure Poison**, *remover parálisis* is
    **Release**, for when a creature or an adventurer holds you. (H2)
+9. **Release** can be cast on yourself while paralysed, and on others.
+   Any class with mana buys and learns it; it is not given by class. (H2)
+10. **Clerics** get a spell that heals and removes bleeding and other
+    statuses (**Purify**). Statuses are temporary, so only a cleric with
+    it removes bleeding early. (H2)
+11. **No antidote potion.**
+12. **Warrior, gladiator and hunter** get spells paid in health and
+    stamina, kept in the same place as every other spell: **Break Free**
+    (ends paralysis, roots, slows, poison, bleeding and burning on
+    yourself) and **Frenzy** (attack speed). The paladin gets neither.
+    More may come later. (H3)
+13. **Creatures:** all attack by the usual rule; no fleeing, ranges or
+    packs for now. Perhaps a boss or special creature that heals itself.
+    (A9, optional)
 
 **Chosen by the plan, for the owner to overrule:**
 
@@ -2083,27 +2289,30 @@ own is still the owner's to choose; until then this step is not built.
   more for the team menu. To be confirmed free when built.
 - "Much more level" is 10 levels or more; bosses and soldiers are not
   bound by it.
-- Release can be cast while paralysed or rooted (otherwise you could
-  never free yourself); it also clears being slowed; it does not work
-  against being dazed, turned to stone or in dread, which last 1 to 2
-  seconds.
-- Cleric gets both cures (levels 5 and 8), paladin Cure Poison, mage
-  Release.
+- Release and Break Free also clear roots and slows; neither works
+  against being dazed, turned to stone or in dread (1 to 2 seconds).
+- Cure Poison by class: cleric and paladin. Purify removes bleeding,
+  burning, poison and slows.
+- Break Free at level 8, Frenzy at level 12. Their cooldowns are per
+  spell and do not lock other spells.
+- Warrior spells do not train the Magic skill (owner agreed), and
+  their cooldowns are their own (owner agreed).
+- Bows follow melee's speed rules in full: Frenzy speeds shots (owner),
+  and so a slow slows them, as it already slows blows.
+- Two existing tests say "only classes with mana have spells"; they are
+  reworded to "spells that cost mana" (H3).
+- All spell and technique numbers (costs, cooldowns, levels, the
+  scroll's price, Frenzy's speed and length) are first guesses.
 
 **Still open:**
 
-1. **A9:** which creatures keep their range, hunt as packs, or mend
-   their own? (None flee.)
-2. **Dice order:** A3 changes the order of dice rolls, so a save made
-   before it plays out differently afterwards. It still loads.
-3. **Antidote potion:** warriors, gladiators and hunters have no spells,
-   so alone they cannot cure poison. A potion sold by merchants would
-   cover them. Wanted?
-4. **Bleeding and burning** have no cure in this plan (4 seconds each).
-   Should Mend also stop bleeding?
-5. **Blessings** (armour, speed) would use the same path as the cures.
-   Any wanted?
-6. **Trading and duels with adventurers** (PEOPLE.md "Later"): the same
+1. **Frenzy's numbers** (a third more blows for 10 seconds of every 30,
+   for 8% health and 30 stamina) against the melee balance targets.
+2. **A9:** which boss or special creature heals itself, if any.
+3. **Dice order:** A3 and G1 change the order of dice rolls, so a save
+   made before them plays out differently afterwards. It still loads.
+4. **More spells** later (blessings, others).
+5. **Trading and duels with adventurers** (PEOPLE.md "Later"): the same
    question box can offer them; not planned here.
 
 ---
