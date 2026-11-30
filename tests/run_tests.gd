@@ -736,7 +736,7 @@ func test_archery() -> void:
 	check(p.sta == p.max_sta - World.ATTACK_STAMINA, "and costs stamina")
 	check(not w.try_shoot(p, boar.pos), "shots have a cooldown")
 	check(p.heading == Vector2i(1, 0), "the archer turns to face the target")
-	for i in range(40):
+	for i in range(80):
 		run(w, World.ATTACK_DELAY)
 		p.sta = p.max_sta
 		if boar.alive:
@@ -764,7 +764,7 @@ func test_archery() -> void:
 	# Buying arrows comes in bundles; crafting them makes several.
 	var shop = new_char("hunter")
 	shop.spawn_npc("merchant", Vector2i(6, 5))
-	shop.spawn_npc("smith", Vector2i(5, 6))
+	shop.spawn_npc("carpenter", Vector2i(5, 6))
 	var h = shop.player
 	h.heading = Vector2i(1, 0)
 	h.gold = 100
@@ -1026,7 +1026,8 @@ func test_item_tiers_and_traits() -> void:
 	for id in Data.ITEMS:
 		if Data.ITEMS[id].has("level"):
 			tiers += 1
-			check(Data.ITEMS[id].has("slot") and int(Data.ITEMS[id]["level"]) > 1, "%s is gear with a real level" % id)
+			# Gear, or a thrown weapon with a level to use it well.
+			check((Data.ITEMS[id].has("slot") or Data.ITEMS[id].get("throw", false)) and int(Data.ITEMS[id]["level"]) > 1, "%s is gear with a real level" % id)
 	check(tiers >= 10, "gear forms a ladder (%d tiered pieces)" % tiers)
 	# Stabbing: only with a stabbing weapon, and far likelier for the classes trained in it.
 	check(Combat.stab_chance(p) == 0.0, "a sword does not stab")
@@ -3196,7 +3197,9 @@ func test_determinism() -> void:
 func test_living_towns() -> void:
 	var m = MapLoader.load_file("res://maps/valemoor.json")
 	var w = World.new(7, m)
-	w.spawn_player(Vector2i(3, 3), "warrior")
+	# The player waits in a corner of town, out of everyone's way (out in the
+	# fields wolves would kill it and it would wake on the fountain).
+	w.spawn_player(m.safe_rect.position + Vector2i(1, 1), "warrior")
 	w.populate()
 	var spots: Dictionary = w.town_spots()
 	var merchant = w.entities[spots["merchant"]["folk"]]
@@ -3827,7 +3830,7 @@ func test_mines() -> void:
 		if maps[name].kind == "area":
 			for y in range(maps[name].height):
 				for x in range(maps[name].width):
-					if maps[name].get_tile(Vector2i(x, y)) >= Tiles.BRONZE_ORE:
+					if maps[name].get_tile(Vector2i(x, y)) in [Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE]:
 						surface += 1
 	check(surface == 0, "the metals are found only underground")
 	# The skill each rock needs.

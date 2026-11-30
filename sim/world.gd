@@ -89,6 +89,8 @@ var seed_value := 0
 var sessions := false
 ## Faction events (FACTIONS 7): on in the game, off in most tests.
 var events_on := false
+## No adventurers at all (the play-test robot's checks of your own mechanics).
+var no_adventurers := false
 var hour := 20.0
 var weekend := false
 var online_peak: int = Sessions.PEAK
@@ -316,8 +318,9 @@ func populate() -> void:
 		if not is_walkable(s["pos"]):
 			continue
 		if s["template"] == "adventurer":
-			# With sessions on, adventurers log in from the roster instead.
-			if sessions:
+			# With sessions on, adventurers log in from the roster instead;
+			# in a world without other people (the robot's), none at all.
+			if sessions or no_adventurers:
 				continue
 			# Adventurers of the place's levels (docs/PEOPLE.md P2).
 			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
@@ -3237,8 +3240,13 @@ func walk_to(e, goal: Vector2i) -> bool:
 			e.blocked_ticks = 0
 			return true
 	e.blocked_ticks += 1
-	# Stuck behind someone who will not move: step to a free tile no further away.
+	# Stuck behind someone who will not move: a short way round them (the
+	# search sees who stands where), else a free tile no further away.
 	if e.blocked_ticks >= TICKS_PER_SECOND:
+		var around: Vector2i = path_step(e, goal, 8)
+		if around != Vector2i.ZERO and try_move(e, around):
+			e.blocked_ticks = 0
+			return true
 		for d in DIRS:
 			var n: Vector2i = e.pos + d
 			if map.in_bounds(n) and field[n.y * map.width + n.x] >= 0 and field[n.y * map.width + n.x] <= here + 1 and is_walkable(n):
