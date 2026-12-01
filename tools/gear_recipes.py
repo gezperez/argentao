@@ -457,6 +457,77 @@ def tower_soft(s, field="wood", rim="iron", cross=True):
     return p
 
 
+def helm_closed(s, metal="steel", trim="brass"):
+    """A closed great helm with an eye slit and a cross of trim (GEAR_BUILD I). The only helm that hides the eyes."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    top, low = cy - r - 1.6, cy + r * 0.95
+    slit_y = int(round(cy))
+    if f == "up":
+        p.add("helm", metal, tube(cx, cx, top + 2.0, low, r + 1.3, r + 1.0, 1.9),
+              lambda x, y, h: trim if abs(x - cx) < 0.8 else None)
+        p.add("crown", metal, ell(cx, top + 2.2, r + 1.3, 2.6, 2.0), lambda x, y, h: trim if abs(x - cx) < 0.8 else None)
+        return p
+    if f == "right":
+        front = cx + r + 0.9
+        p.add("helm", metal, tube(cx + 0.3, cx + 0.6, top + 2.0, low, r + 1.2, r + 0.9, 1.9),
+              lambda x, y, h: trim if x > front - 1.7 and abs(y - slit_y) > 0.6 else None)
+        p.add("crown", metal, ell(cx + 0.3, top + 2.2, r + 1.2, 2.6, 2.0))
+        for x in range(int(cx + r * 0.2), int(front)):
+            p.px(x, slit_y, metal, 0)
+        for dy in (3, 5):
+            p.px(front - 3, cy + dy, metal, 0)
+        return p
+    def cross(x, y, h):
+        if abs(y - slit_y - 0.5) < 0.9:
+            return None
+        return trim if abs(x - cx) < 0.8 or abs(y - (cy - 2.4)) < 0.7 else None
+    p.add("helm", metal, tube(cx, cx, top + 2.0, low, r + 1.3, r + 1.0, 1.9), cross)
+    p.add("crown", metal, ell(cx, top + 2.2, r + 1.3, 2.6, 2.0), lambda x, y, h: trim if abs(x - cx) < 0.8 else None)
+    for x in range(int(cx - r * 0.85), int(cx + r * 0.85) + 1):
+        if abs(x - cx) > 1.0:
+            p.px(x, slit_y, metal, 0)
+    for dx in (-3.5, 3.5):
+        for dy in (4, 6):
+            p.px(cx + dx, cy + dy, metal, 0)
+    return p
+
+
+def circlet(s, metal="brass", gem=None, points=0, runes=False):
+    """A thin band round the brow with the hair showing (GEAR_BUILD I): one gem in front, or points and runes."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    y = cy - r * 0.42
+    if f == "up":
+        p.add("band", metal, path([(cx - r - 0.2, y + 0.6), (cx, y - 0.4), (cx + r + 0.2, y + 0.6)], 1.35, 2.4))
+        return p
+    if f == "right":
+        p.add("band", metal, path([(cx - r - 0.2, y - 0.6), (cx + 0.2, y - 0.2), (cx + r * 0.92, y + 0.6)], 1.35, 2.4))
+        fx = cx + r * 0.85
+        if gem:
+            p.add("gem", gem, ell(fx, y + 0.4, 1.0, 1.3, 2.6))
+            p.px(fx, y, gem, 6)
+        if points:
+            p.add("point", metal, ell(fx + 0.2, y - 2.2, 1.2, 2.6, 2.4))
+            p.px(fx + 0.2, y - 2.8, metal, 6)
+            if runes:
+                p.px(fx - 2.5, y - 0.2, "rune", 5)
+        return p
+    p.add("band", metal, path([(cx - r - 0.3, y - 0.4), (cx, y + 0.7), (cx + r + 0.3, y - 0.4)], 1.35, 2.4))
+    if gem:
+        p.add("gem", gem, ell(cx, y + 0.6, 1.4, 1.5, 2.6))
+        p.px(cx - 0.4, y, gem, 6)
+    if points:
+        for dx, hgt in ((-r * 0.58, 3.4), (0.0, 4.8), (r * 0.58, 3.4)):
+            by = y + 0.7 - abs(dx) * 0.12
+            p.add("point", metal, ell(cx + dx, by - hgt * 0.5, 1.9, hgt * 0.6 + 0.8, 2.4))
+            p.px(cx + dx - 0.4, by - hgt + 0.2, metal, 6)
+    if runes:
+        for dx in (-r * 0.55, 0.0, r * 0.55):
+            p.px(cx + dx, y + 0.9 - abs(dx) * 0.12, "rune", 5)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -475,6 +546,9 @@ LOOKS = {
         "helm_crested": lambda s: helm_soft(s, "steel", "brass", "crimson"),
         "helm_iron": lambda s: helm_soft(s, "iron", None, None),
         "cap_leather": lambda s: cap_leather(s),
+        "helm_great": lambda s: helm_closed(s, "steel", "brass"),
+        "circlet_warded": lambda s: circlet(s, "brass", gem="crystal"),
+        "circlet_runed": lambda s: circlet(s, "silver", points=3, runes=True),
     },
     "shield": {
         "kite_cross": lambda s: shield2(s, "crimson", "brass"),
