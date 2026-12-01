@@ -12,6 +12,8 @@ const Group = preload("res://sim/ai/group.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 
 const ACTIVITY := "fight"
+## How often a fighter not beside its target looks whether it is in sight.
+const SIGHT_EVERY := 4
 
 
 static func tick(w, e, m: Dictionary) -> int:
@@ -23,9 +25,20 @@ static func tick(w, e, m: Dictionary) -> int:
 	var far: int = w.distance(e.pos, t.pos)
 	var beside: bool = absi(d.x) + absi(d.y) == 1
 	# Memory (AI A4b): where it last saw its target. Out of sight and reach,
-	# it goes there, and gives the target up on arriving or after a while.
-	var seen: bool = beside or w.has_los(e.pos, t.pos)
-	if seen:
+	# it goes there, and gives the target up at once on arriving or after a
+	# while. Sight is looked at every 4 ticks, or at once for a new target
+	# (FIXES P4).
+	var seen: bool = beside
+	var looked: bool = beside
+	if not beside:
+		if (w.tick + e.id) % SIGHT_EVERY == 0 or e.fight_seen_id != t.id:
+			e.fight_seen = w.has_los(e.pos, t.pos)
+			e.fight_seen_id = t.id
+			looked = true
+		seen = e.fight_seen
+	# Only a real look notes where the target is: between looks it does not
+	# see through a wall the target has just stepped behind.
+	if seen and looked:
 		m["last_seen"] = [t.pos.x, t.pos.y, w.tick, t.id]
 	else:
 		var ls = m.get("last_seen")
@@ -52,7 +65,7 @@ static func tick(w, e, m: Dictionary) -> int:
 		else:
 			R.step_toward(w, e, t.pos)
 		return R.RUNNING
-	var spell: String = attack_spell(w, e)
+	var spell: String = _remembered_spell(w, e)
 	if spell != "" and e.mana >= int(Data.SPELLS[spell]["mana"]):
 		if front_d >= 0 and far <= front_d and e.move_cd == 0 and Steer.keep_range(w, e, t.pos, front_d + 1, int(Data.SPELLS[spell]["range"])):
 			return R.RUNNING
@@ -72,6 +85,19 @@ static func tick(w, e, m: Dictionary) -> int:
 	else:
 		R.step_toward(w, e, t.pos)
 	return R.RUNNING
+
+
+## Its attack spell, worked out only for those with mana and only when its
+## level or learned spells changed (FIXES P4): attack_spell builds a list
+## every call.
+static func _remembered_spell(w, e) -> String:
+	if e.max_mana <= 0:
+		return ""
+	var key: int = e.level * 100 + e.learned.size()
+	if key != e.fight_spell_key:
+		e.fight_spell = attack_spell(w, e)
+		e.fight_spell_key = key
+	return e.fight_spell
 
 
 ## The strongest attack spell it may cast.

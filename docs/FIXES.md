@@ -175,6 +175,21 @@ someone steps behind a wall. The dice change.
 Test: `TESTS=ai` and the fight tests in `TESTS=people`; a new check that a
 caster whose target walks behind a wall stops casting within 5 ticks.
 
+**Built 2026-12-01.** As written, with two differences found by the tests:
+
+- The sight memory is **saved** (`fight_seen`, `fight_seen_id` in
+  `to_npc_dict`). Unsaved, `test_persistent_world` failed: between looks
+  it decides whether a fighter shoots, so a loaded world lost it, looked
+  early and went another way. The attack spell stays unsaved (it follows
+  from level and learned spells).
+- `last_seen` (AI A4b memory) is noted only on a real look, not on the
+  remembered answer: otherwise a fighter whose target had just stepped
+  behind a wall noted the hidden tile and went round to it (`test_memory`
+  caught it).
+
+Test `test_fight_sight_every_4`. Bench: fight time 2.56 / 2.53 ms to
+2.24 / 2.09.
+
 ### P5. Healers look for a hurt friend every 4 ticks
 
 *Tried with P4: reflex time 1.73 to 1.16 ms.*

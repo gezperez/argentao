@@ -21,6 +21,7 @@ const TESTS: Array[String] = [
 	"test_followers_do_not_circle",
 	"test_talk_beside",
 	"test_wait_here_holds",
+	"test_fight_sight_every_4",
 ]
 
 
@@ -1640,3 +1641,40 @@ func test_wait_here_holds() -> void:
 			left_for = "%s / %s at tick %d" % [m.mind.get("why", ""), m.activity, t]
 	check(stayed, "600 ticks later it is still there (%s; left for %s)" % [m.pos, left_for])
 	check(w.set_team_hold(false) and not m.mind.has("hold_at"), "Follow me: it forgets the tile")
+
+
+## docs/FIXES.md P4: a fighter looks at its target's line of sight every 4
+## ticks, so a caster whose target steps behind a wall stops casting within
+## 5 ticks; and its attack spell is worked out again when it learns one.
+func test_fight_sight_every_4() -> void:
+	var w = team_world(30)
+	for y in range(3, 18):
+		w.map.set_tile(Vector2i(10, y), Tiles.WALL)
+	var mage = adventurer_at(w, Vector2i(5, 10), "mage", 10)
+	var foe = w.spawn_npc("wolf", Vector2i(8, 10))
+	foe.max_hp = 100000
+	foe.hp = foe.max_hp
+	mage.target_id = foe.id
+	mage.activity = "fight"
+	mage.mana = mage.max_mana
+	Fight.tick(w, mage, mage.mind)
+	check(mage.fight_spell != "", "a mage remembers its attack spell (%s)" % mage.fight_spell)
+	# The wolf steps behind the wall.
+	w.occupancy.erase(foe.pos)
+	foe.pos = Vector2i(12, 10)
+	w.occupancy[foe.pos] = foe.id
+	var last_cast := -1
+	for i in range(20):
+		w.tick += 1
+		mage.cast_cd = 0
+		mage.mana = mage.max_mana
+		mage.move_cd = 99
+		var mana_before: int = mage.mana
+		Fight.tick(w, mage, mage.mind)
+		if mage.mana < mana_before:
+			last_cast = i
+	check(last_cast < 4, "its target behind a wall, it stops casting within 5 ticks (last cast %d ticks after)" % (last_cast + 1))
+	var warrior = adventurer_at(w, Vector2i(3, 3), "warrior", 10)
+	warrior.target_id = foe.id
+	Fight.tick(w, warrior, warrior.mind)
+	check(warrior.fight_spell == "" and warrior.fight_spell_key == -1, "a fighter with no mana never looks for a spell")

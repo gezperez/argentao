@@ -559,9 +559,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     tick. Ideas: call the inputs directly (one `match` on the option's
     index, the table stays data), or skip the options that need a target
     in one test when there is none.
-    A4b adds about 0.3 ms of fight time: `fight.gd` checks line of sight
-    each tick for a fighter not beside its target (the bow and spell
-    branches reuse it). It could check every few ticks instead.
+    A4b added about 0.3 ms of fight time (line of sight every tick).
+    Fixed 2026-12-01 (docs/FIXES.md P4): sight every 4 ticks, the attack
+    spell remembered; fight time 2.56 / 2.53 to 2.24 / 2.09 ms.
 20. **Memory is written but mostly unread (AI A4b).** `e.mind["people"]`
     fills from the hooks, but nothing uses it until the teams (T1-T3) and
     greetings. `died_at` uses the adventurer's own level, not its

@@ -206,6 +206,15 @@ var _legacy_party := -1
 ## 1 townsfolk, 2 a caravan, 3 a creature or soldier, 0 not yet known. Not
 ## saved: it follows from the template.
 var npc_role := 0
+## A fighter's remembered attack spell and line of sight (FIXES P4): the
+## spell for a key of level * 100 + spells learned, worked out again when
+## it changes (not saved: it follows from them); whether the target
+## fight_seen_id was in sight at the last look, every 4 ticks (saved: it
+## decides shots between looks, so a loaded world must have it).
+var fight_spell := ""
+var fight_spell_key := -1
+var fight_seen := true
+var fight_seen_id := -1
 var session_end := -1
 var logout_at := -1
 ## Each skill's value when the character was made (class plus creation
@@ -265,6 +274,7 @@ func to_npc_dict() -> Dictionary:
 		"blocked_ticks": blocked_ticks, "errands_done": errands_done, "activity": activity, "speak_ready": speak_ready,
 		"guard_post": guard_post,
 		"path": _path_list(), "path_goal": [path_goal.x, path_goal.y], "path_wait": path_wait, "path_fails": path_fails,
+		"fight_seen": fight_seen, "fight_seen_id": fight_seen_id,
 	}
 
 
@@ -376,6 +386,8 @@ func from_npc_dict(d: Dictionary) -> void:
 	path_goal = Vector2i(int(pg[0]), int(pg[1]))
 	path_wait = int(d.get("path_wait", 0))
 	path_fails = int(d.get("path_fails", 0))
+	fight_seen = bool(d.get("fight_seen", true))
+	fight_seen_id = int(d.get("fight_seen_id", -1))
 	errands_done = int(d.get("errands_done", 0))
 	activity = str(d.get("activity", activity))
 	speak_ready = int(d.get("speak_ready", speak_ready))
