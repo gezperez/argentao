@@ -404,6 +404,7 @@ static func _end(w) -> void:
 			if s != null and s.kind == "npc":
 				if w.zones[z]["occupancy"].get(s.pos, -1) == s.id:
 					w.zones[z]["occupancy"].erase(s.pos)
+				w._watch(w.zones[z], s, -1)
 				ents.erase(s.id)
 				w.where.erase(s.id)
 	w.event = {}

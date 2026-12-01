@@ -7,6 +7,7 @@ const TESTS: Array[String] = [
 	"test_living_towns",
 	"test_sessions",
 	"test_roster",
+	"test_watchers",
 ]
 
 
@@ -453,3 +454,88 @@ func test_roster() -> void:
 			continue
 		check(seen.has(id), "%s appears somewhere in the world" % id)
 	check(Data.NPCS.size() >= 14 and Data.ITEMS.size() >= 28, "a broad roster (%d creatures and folk, %d items)" % [Data.NPCS.size(), Data.ITEMS.size()])
+
+
+## docs/FIXES.md P3: every zone's count of watchers (characters, soldiers,
+## caravans, the dead included) stays exact while a session world runs,
+## with every way in and out forced: logouts and logins, a zone change, the
+## player travelling, a faction event's soldiers coming and going, a save
+## loaded. Checked against a fresh count every 100 ticks.
+func test_watchers() -> void:
+	var w = session_world(300, 21.0)
+	w.events_on = true
+	var wrong: Array = []
+	var seen := {"logout": 0, "login": 0, "moved": false, "travel": false, "event": false, "event_end": false}
+	for t in range(900):
+		# Sessions end for twenty online adventurers: they log out (and
+		# others log in by the sessions' rule).
+		if t == 50:
+			var n := 0
+			for z in w.zones:
+				for id in w.zones[z]["entities"]:
+					var e = w.zones[z]["entities"][id]
+					if e.kind == "adventurer" and n < 20:
+						e.session_end = w.tick
+						n += 1
+		# An adventurer crosses into another zone.
+		if t == 120:
+			for z in w.zones:
+				var moved_one := false
+				for id in w.zones[z]["entities"]:
+					var e = w.zones[z]["entities"][id]
+					if e.kind == "adventurer" and e.alive:
+						var to: String = w.zones.keys()[(w.zones.keys().find(z) + 7) % w.zones.size()]
+						w.move_to_zone(e, to, w.zones[to]["map"].spawn)
+						seen["moved"] = true
+						moved_one = true
+						break
+				if moved_one:
+					break
+		# You travel to another zone.
+		if t == 200:
+			var away: String = w.zones.keys()[(w.zones.keys().find(w.player.zone) + 3) % w.zones.size()]
+			seen["travel"] = w.travel(away, w.zones[away]["map"].spawn)
+		# A faction event brings soldiers, and its end takes them away.
+		if t == 300:
+			w.tick = maxi(w.tick, w.next_event)
+			# The Caravan (escort, ambush and wagon). The Border would do as well,
+			# but a lone renegade in its crossing trips a known bug (PLAN 6).
+			seen["event"] = Events.start(w, "caravan")
+		if t == 600 and not w.event.is_empty():
+			Events._end(w)
+			seen["event_end"] = true
+		var before_logouts: int = w.events.filter(func(ev): return ev["type"] == "logout").size()
+		var before_logins: int = w.events.filter(func(ev): return ev["type"] == "login").size()
+		w.step()
+		seen["logout"] = int(seen["logout"]) + w.events.filter(func(ev): return ev["type"] == "logout").size() - before_logouts
+		seen["login"] = int(seen["login"]) + w.events.filter(func(ev): return ev["type"] == "login").size() - before_logins
+		w.events.clear()
+		if (t + 1) % 100 == 0:
+			wrong.append_array(_watchers_wrong(w, "at %d" % (t + 1)))
+	check(int(seen["logout"]) > 0 and int(seen["login"]) > 0 and seen["moved"] and seen["travel"] and seen["event"] and seen["event_end"],
+		"every way in and out happened (%s)" % str(seen))
+	check(wrong.is_empty(), "every zone's watchers are counted exactly, every 100 ticks", ", ".join(wrong.slice(0, 5)))
+	var quiet := 0
+	for zone_name in w.zones:
+		if int(w.zones[zone_name].get("watchers", 0)) == 0:
+			quiet += 1
+	check(quiet > 0, "and some zones are quiet (%d of %d)" % [quiet, w.zones.size()])
+	# A save loads with the counts right.
+	var w2 = session_world(300, 21.0)
+	w2.load_state(JSON.parse_string(JSON.stringify(w.save_state())))
+	var after_load: Array = _watchers_wrong(w2, "after a load")
+	check(after_load.is_empty(), "and after loading a save", ", ".join(after_load))
+
+
+## The zones whose kept count of watchers differs from a fresh count.
+func _watchers_wrong(w, when: String) -> Array:
+	var out: Array = []
+	for zone_name in w.zones:
+		var z: Dictionary = w.zones[zone_name]
+		var fresh := 0
+		for id in z["entities"]:
+			if w.is_watcher(z["entities"][id]):
+				fresh += 1
+		if int(z.get("watchers", 0)) != fresh:
+			out.append("%s %s: %d kept, %d counted" % [zone_name, when, int(z.get("watchers", 0)), fresh])
+	return out

@@ -153,8 +153,12 @@ func _use_zone(zone_name: String) -> void:
 func _switch_zone(zone_name: String) -> void:
 	if occupancy.get(player.pos, -1) == player.id:
 		occupancy.erase(player.pos)
+	if entities.get(player.id) == player:
+		_watch(zones[map.name], player, -1)
 	entities.erase(player.id)
 	_use_zone(zone_name)
+	if entities.get(player.id) != player:
+		_watch(zones[map.name], player, 1)
 	entities[player.id] = player
 	player.zone = zone_name
 	where[player.id] = zone_name
@@ -356,9 +360,34 @@ func _place(e, at: Vector2i) -> void:
 	e.pos = at
 	e.prev_pos = at
 	entities[e.id] = e
+	_watch(zones[map.name], e, 1)
 	occupancy[at] = e.id
 	where[e.id] = map.name
 	Senses.touch(self, e, true)
+
+
+## Watchers (FIXES P3): bodies that could see or be seen by another, the
+## player, adventurers, soldiers and caravans (kind != "npc" or a faction;
+## exactly Senses.anyone_near's test), dead ones too (they may come back).
+## Each zone record keeps their number in "watchers"; a zone with none is
+## quiet: no grid rebuild, its creatures idle at once. Every place a body
+## enters or leaves a zone's entities calls this, with the zone's record.
+static func is_watcher(e) -> bool:
+	return e.kind != "npc" or e.faction != ""
+
+
+static func _watch(z: Dictionary, e, delta: int) -> void:
+	if is_watcher(e):
+		z["watchers"] = int(z.get("watchers", 0)) + delta
+
+
+## Counts a zone's watchers afresh (after a load).
+func _count_watchers(z: Dictionary) -> void:
+	var n := 0
+	for id in z["entities"]:
+		if is_watcher(z["entities"][id]):
+			n += 1
+	z["watchers"] = n
 
 
 ## The zone an entity is in, or "" (docs/AI.md T1).
@@ -2933,15 +2962,21 @@ var _near: Array = []
 var searches_left: int = 0
 ## decision_ticks() for the zone in use, worked out at the top of its tick.
 var _zone_decision_ticks: int = Data.DECISION_TICKS
+## The zone in use has no watcher (FIXES P3), worked out at the top of its tick.
+var _zone_quiet := false
 
 
 ## One tick of the zone in use.
 func _step_zone() -> void:
 	searches_left = Steer.SEARCHES_PER_TICK
 	_zone_decision_ticks = decision_ticks()
+	# No watcher here (FIXES P3): nothing can look at anything, so no grid
+	# rebuild (Senses.grid still fills on demand if something asks).
+	_zone_quiet = int(zones[map.name].get("watchers", 0)) == 0
 	# Who stands where, once per zone per tick (docs/AI.md A1).
 	var t_sense: int = Time.get_ticks_usec() if profile else 0
-	Senses.rebuild(self)
+	if not _zone_quiet:
+		Senses.rebuild(self)
 	if profile:
 		prof["senses"] = int(prof.get("senses", 0)) + Time.get_ticks_usec() - t_sense
 	if tick % TICKS_PER_SECOND == 0:
@@ -3069,6 +3104,9 @@ func _dormant(e) -> bool:
 		return false
 	if not e.gaze.is_empty() or not e.rain.is_empty() or e.guard_post:
 		return false
+	# Nobody in the zone it could fight (FIXES P3): nothing to look for.
+	if _zone_quiet:
+		return true
 	# Between its decisions it does not look round at all (_choose_target
 	# adds threat for whoever is near only at a decision), so it only
 	# wanders: no need to look at the grid either.
@@ -3629,6 +3667,8 @@ func _load_teams(state: Dictionary) -> void:
 	for zone_name in zones:
 		for id in zones[zone_name]["entities"]:
 			where[int(id)] = zone_name
+		# Loading makes and drops bodies on the way: count afresh (FIXES P3).
+		_count_watchers(zones[zone_name])
 	var old_pid: int = int(state.get("player_id", -1))
 	var now_id := func(raw) -> int:
 		var id: int = int(raw)
@@ -4062,6 +4102,7 @@ func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
 					e.pos = at
 					e.prev_pos = at
 					entities[e.id] = e
+					_watch(zones[map.name], e, 1)
 					occupancy[at] = e.id
 					Senses.touch(self, e, true)
 			else:
@@ -4128,6 +4169,8 @@ func log_out(e) -> void:
 	roster["online"] = int(roster["online"]) - 1
 	if occupancy.get(e.pos, -1) == e.id:
 		occupancy.erase(e.pos)
+	if entities.get(e.id) == e:
+		_watch(zones[map.name], e, -1)
 	entities.erase(e.id)
 	where.erase(e.id)
 	_emit("logout", {"pos": e.pos, "id": e.id, "name": e.display_name})
@@ -4160,6 +4203,7 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 	if not from.is_empty():
 		if from["occupancy"].get(e.pos, -1) == e.id:
 			from["occupancy"].erase(e.pos)
+		_watch(from, e, -1)
 		from["entities"].erase(e.id)
 	_use_zone(zone_name)
 	var spot: Vector2i = _free_near(at)
@@ -4168,6 +4212,8 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 	e.pos = spot
 	e.prev_pos = spot
 	e.home = spot
+	if entities.get(e.id) != e:
+		_watch(zones[map.name], e, 1)
 	entities[e.id] = e
 	occupancy[spot] = e.id
 	where[e.id] = zone_name

@@ -669,6 +669,15 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     could not heal each other.** `World.friend` allowed only the same
     side, though the two may team up. Owner's rule: healing follows who
     may team up, in a team or not; the Concord heals only the Concord.
+27. **The Border event errors when only renegades hold the crossing
+    (found 2026-12-01, during FIXES P3).** `Events._border_second` counts
+    the side holding the crossing with `w._group_of(e)`, which is
+    "renegade" for an unsworn character, but `ev["progress"]` has only
+    "concord" and "host": `ev["progress"]["renegade"]` raises an error and
+    that second's tally is lost (seen as four script errors in a test).
+    The rules say renegades side with the Host here and there; which side
+    a lone renegade should count for (the Host, or nobody) is the owner's
+    call. Found by `test_watchers`, which now starts the Caravan instead.
 
 ## 7. Roadmap
 
