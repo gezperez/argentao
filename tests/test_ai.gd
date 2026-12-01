@@ -1353,6 +1353,29 @@ func test_team_invites() -> void:
 		if not fw.invite.is_empty():
 			shown = true
 	check(not shown, "never while you are fighting")
+	# docs/FIXES.md F6: when it finds you unable to see an invitation (here,
+	# another one waits), the try does not count as asking: it asks again
+	# within about 20 seconds once yours is gone, not after 10 minutes.
+	var bw = team_world(30)
+	var bp = bw.player
+	var waiter = adventurer_at(bw, bp.pos + Vector2i(3, 0), "warrior", 10, "concord", {"sociable": 0.9})
+	bw.invite = {"from": -5, "until": 1 << 30}
+	var tried := false
+	for t in range(400):
+		bw.step()
+		if waiter.mind.has("asked_at"):
+			tried = true
+			break
+	check(tried and bw.invite["from"] == -5, "it tried while another invitation waited, and could not ask")
+	bw.invite = {}
+	var asked_after := -1
+	for t in range(600):
+		bw.step()
+		if not bw.invite.is_empty():
+			asked_after = t
+			break
+	check(asked_after >= 0 and int(bw.invite.get("from", -1)) == waiter.id,
+		"once that one is gone, it asks within 30 seconds (%d ticks), not 10 minutes" % asked_after)
 	# Y accepts: you lead.
 	var yw = team_world(30)
 	var yp = yw.player

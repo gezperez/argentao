@@ -20,10 +20,10 @@ static func tick(w, e, m: Dictionary) -> int:
 		# Only when the player is free to see it: no question open, five
 		# calm seconds, room in its team, no other invitation waiting.
 		if not w.question().is_empty() or w.tick - them.last_fight < Group.INVITE_CALM or not w.invite.is_empty():
-			return R.FAILED
+			return _try_soon(w, m, them)
 		var g = w.groups.get(them.group)
 		if g != null and g["members"].size() >= Data.TEAM_MAX:
-			return R.FAILED
+			return _try_soon(w, m, them)
 		w.speak(e, "team_ask")
 		w.invite = {"from": e.id, "until": w.tick + Group.INVITE_TICKS}
 		return R.DONE
@@ -38,3 +38,13 @@ static func tick(w, e, m: Dictionary) -> int:
 		Group.form(w, e, them)
 	w.speak(them, "team_yes")
 	return R.DONE
+
+
+## The player could not see an invitation now (docs/FIXES.md F6): not
+## counted as asked; it may try again in 20 seconds (400 ticks).
+static func _try_soon(w, m: Dictionary, them) -> int:
+	m["asked_at"] = w.tick - Group.ASK_EVERY_TICKS + 400
+	if not m.has("asked"):
+		m["asked"] = {}
+	m["asked"][str(them.id)] = w.tick - Group.ASK_AGAIN_TICKS + 400
+	return R.FAILED

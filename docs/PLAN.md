@@ -627,10 +627,10 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     any time in the busy world), so adventurers following each other
     circle too, wherever teams are.
 23. **Invitations (AI T3), small things left (2026-12-01).**
-    - An adventurer notes whom it asked when its option wins; if the
-      player then turns out busy (a question open, a full team, another
-      invitation waiting), it still counts as asked and it will not ask
-      the player again for 10 minutes.
+    - Fixed 2026-12-01 (docs/FIXES.md F6): a try that finds the player
+      unable to see an invitation (a question open, a full team, another
+      invitation waiting) no longer counts as asked; it tries again in 20
+      seconds.
     - Its "Anyone for a hunt?" goes through `World.speak`, silent for 20
       seconds after its last line, so an invitation may come with no
       spoken line; the line above your quick slots always shows.

@@ -501,6 +501,14 @@ invitation still shows above the quick slots; far teams show in F3).
 Test: the player in a fight; an adventurer's invite fails; 400 ticks
 later, the player calm, it asks.
 
+**Built 2026-12-01.** Both returns (busy, and a full team) go through one
+helper, `_try_soon`. Not as the file expected: a player in a fight never
+reaches `invite.gd`, because `Group.invitee` already skips a fighting or
+recently fighting player. The refusals that do happen are a question open,
+another invitation waiting, or a full team. So the test uses a waiting
+invitation: without the fix it fails (10 minutes), with it the adventurer
+asks within 30 seconds of the other one going.
+
 ### F7. Leaving a team in another zone (problem 21, third bullet)
 
 A member that leaves its team in a zone it did not log in to ends its
