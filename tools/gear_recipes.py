@@ -15,6 +15,7 @@ from gear_sample import (Part, MAT, H, ramp, ell, tube, slab, bar, path, kite, c
 
 # Materials the build list (docs/GEAR_BUILD.md) needs that the library does not
 # have yet: seven tones dark to light, shine, dither, texture, as in MAT.
+MAT.setdefault("shadow", (ramp("08060c", "120c1a", "1c1428", "281e38", "362a4a", "4a3a60", "64507c"), 0.2, 0.9, None))
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -110,6 +111,54 @@ def sword_one(s, blade="steel", guard="brass", grip="leather", length=29.0, half
     return p
 
 
+def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, guard_w,
+                 curve, rune, hole=None):
+    """One short blade held point-down at (hx, hy); `curve` bends it outward, `hole` hides it behind the body."""
+    length = min(length, H - 3.0 - hy)
+    dx, dy = lean * length / 29.0, length
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux                         # across the blade ...
+    if (nx < 0) != (lean < 0):               # ... toward the outside, the way it leans
+        nx, ny = -nx, -ny
+    pts = []
+    for i in range(6):
+        t = i / 5.0
+        a = 1.8 + (L - 1.8) * t
+        bend = curve * t * t
+        pts.append((hx + ux * a + nx * bend, hy + uy * a + ny * bend))
+    keep = (lambda f: cut(f, hole)) if hole else (lambda f: f)
+    p.add(name + "blade", blade, keep(path(pts, half, 2.4, 0.4)))
+    p.add(name + "guard", guard, keep(bar(hx + ux * 1.6 + uy * guard_w, hy + uy * 1.6 - ux * guard_w,
+                                          hx + ux * 1.6 - uy * guard_w, hy + uy * 1.6 + ux * guard_w, 1.1, 2.5)))
+    p.add(name + "grip", grip, keep(bar(hx - ux * 3.2, hy - uy * 3.2, hx + ux * 1.6, hy + uy * 1.6, 0.95, 2.45)))
+    p.add(name + "pommel", guard, keep(ell(hx - ux * 3.6, hy - uy * 3.6, 1.2, 1.2, 2.6)))
+    if rune:
+        x, y = pts[2]
+        if not hole or hole(x + 0.5, y + 0.5) < 0:
+            p.px(x, y, "rune", 5)
+
+
+def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half=2.4, guard_w=3.2,
+                curve=0.0, twin=False, rune=False):
+    """A short blade in the main hand (GEAR_BUILD B); `twin` puts a second one in the off hand."""
+    p = Part()
+    f, cx = s["facing"], s["cx"]
+    if twin:
+        ox, oy = s["off"]
+        if f == "right":
+            # the far hand is behind the body: only what sticks out behind the back shows
+            hole = tube(cx, cx, s["sh"] - 2, s["hip"] + 3, s["sh_w"] + 0.8, s["hip_w"] + 0.6)
+            _short_blade(p, s, ox - 1.0, oy - 1.0, -22.0, "off", blade, guard, grip, length, half, guard_w, curve, rune, hole)
+        else:
+            lean = 6.5 if f == "down" else -6.5
+            _short_blade(p, s, ox, oy, lean, "off", blade, guard, grip, length, half, guard_w, curve, rune)
+    hx, hy = s["main"]
+    lean = {"down": -6.5, "up": 6.5, "right": 7.5}[f]
+    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, half, guard_w, curve, rune)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -139,6 +188,11 @@ LOOKS = {
                                            notches=(0.4, 0.78), rust="leather"),
         "sword_knight": lambda s: sword_one(s, "steel", "brass", "leather", 33.0, 3.0, guard_w=7.0, gem="gem_red",
                                             fuller="dsteel"),
+        "dagger_iron": lambda s: dagger_soft(s),
+        "blades_twin": lambda s: dagger_soft(s, "iron", "iron", "leather", 13.0, 2.4, curve=2.2, twin=True),
+        "blades_assassin": lambda s: dagger_soft(s, "dsteel", "brass", "dleather", 13.0, 2.4, 3.6, curve=2.2, twin=True),
+        "blades_shadow": lambda s: dagger_soft(s, "dsteel", "silver", "shadow", 13.5, 2.5, 3.6, curve=2.6,
+                                               twin=True, rune=True),
         "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
                                            runes=3, rune_pommel=True),
     },
