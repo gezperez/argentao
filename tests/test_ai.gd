@@ -823,7 +823,11 @@ func test_ai_tables() -> void:
 		for package in Profiles.PROFILES[profile]:
 			check(Profiles.PACKAGES.has(package), "%s's package %s exists" % [profile, package])
 	var bad: Array = []
+	# The creatures' packages (A5) use their own inputs and actions.
+	var creature_packages: Array = Profiles.PROFILES["beast"]
 	for package in Profiles.PACKAGES:
+		if package in creature_packages:
+			continue
 		for o in Profiles.PACKAGES[package]:
 			var where: String = "%s/%s" % [package, o["name"]]
 			if o["do"] != "" and (not ResourceLoader.exists("res://sim/ai/actions/%s.gd" % o["do"]) or not Reasoner.ACTIONS.has(o["do"])):
@@ -841,6 +845,27 @@ func test_ai_tables() -> void:
 					if typeof(cons[i]) == TYPE_STRING and not Inputs.new().has_method(cons[i]):
 						bad.append(where + " parameter " + cons[i])
 	check(bad.is_empty(), "every action, input, curve, target and effect named exists", ", ".join(bad))
+	# Creatures (A5): every option's action and input exist, all on or off.
+	var cbad: Array = []
+	for package in creature_packages:
+		for o in Profiles.PACKAGES[package]:
+			if not Reasoner.CREATURE_ACTIONS.has(o["do"]) or not ResourceLoader.exists("res://sim/ai/actions/%s.gd" % o["do"]):
+				cbad.append("%s action %s" % [o["name"], o["do"]])
+			for cons in o["why"]:
+				if not CreatureInputs.new().has_method(cons[0]) or not str(cons[1]) in ["switch", "not"]:
+					cbad.append("%s input %s %s" % [o["name"], cons[0], cons[1]])
+	check(cbad.is_empty(), "the creatures' options name actions and inputs that exist, all on or off", ", ".join(cbad))
+	var no_profile: Array = []
+	for template in Data.NPCS:
+		if not Profiles.PROFILES.has(str(Data.NPCS[template].get("ai", "beast"))):
+			no_profile.append(template)
+	check(no_profile.is_empty(), "every creature template's profile exists", ", ".join(no_profile))
+	var kinds_missing: Array = []
+	for kind in ["fury", "gaze", "charge", "rain", "rally", "pull", "pounce"]:
+		if not Abilities.KINDS.has(kind) or not ResourceLoader.exists("res://sim/ai/actions/ability_%s.gd" % kind):
+			kinds_missing.append(kind)
+	check(kinds_missing.is_empty(), "each of the seven chosen ability kinds has its action file", ", ".join(kinds_missing))
+	check(int(Profiles.SETTINGS["beast"]["every"]) == 1 and float(Profiles.SETTINGS["beast"]["inertia"]) == 1.0, "creatures decide every tick, with no inertia")
 	var ranks := {}
 	var dup: Array = []
 	for package in Profiles.PROFILES["adventurer"]:

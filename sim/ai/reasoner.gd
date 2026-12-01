@@ -6,6 +6,7 @@ extends RefCounted
 ## Actions preload sim/ai/act.gd (their results, step_toward), not this
 ## file, so this one preloads them all and calls them directly.
 
+const Data = preload("res://sim/data.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Reflexes = preload("res://sim/ai/reflexes.gd")
@@ -21,6 +22,14 @@ const Roam = preload("res://sim/ai/actions/roam.gd")
 const FollowSlot = preload("res://sim/ai/actions/follow_slot.gd")
 const FollowOut = preload("res://sim/ai/actions/follow_out.gd")
 const Invite = preload("res://sim/ai/actions/invite.gd")
+const CreatureInputs = preload("res://sim/ai/creature_inputs.gd")
+const AbilityHold = preload("res://sim/ai/actions/ability_hold.gd")
+const Abilities = preload("res://sim/ai/actions/abilities.gd")
+const CreatureMelee = preload("res://sim/ai/actions/creature_melee.gd")
+const CreatureCast = preload("res://sim/ai/actions/creature_cast.gd")
+const CreatureChase = preload("res://sim/ai/actions/creature_chase.gd")
+const HoldPost = preload("res://sim/ai/actions/hold_post.gd")
+const CreatureWander = preload("res://sim/ai/actions/creature_wander.gd")
 const Group = preload("res://sim/ai/group.gd")
 const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
 const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
@@ -32,10 +41,18 @@ const RUNNING := Act.RUNNING
 const DONE := Act.DONE
 const FAILED := Act.FAILED
 const HANDOVER := Act.HANDOVER
+const SKIP := Act.SKIP
 
 ## Every action by its file name. The one that runs for an activity no
 ## action owns ("", "leaving" and "logout" after an interrupted logout) is
 ## roam, as before.
+## The creatures' actions (A5), by file name: tick(w, e, target) -> int.
+const CREATURE_ACTIONS := {
+	"ability_hold": AbilityHold, "abilities": Abilities, "creature_melee": CreatureMelee,
+	"creature_cast": CreatureCast, "creature_chase": CreatureChase, "hold_post": HoldPost,
+	"creature_wander": CreatureWander,
+}
+
 const ACTIONS := {
 	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut, "invite": Invite,
 	"town_trip": TownTrip, "return_home": ReturnHome, "event": EventAction,
@@ -78,6 +95,62 @@ static func think(w, e) -> void:
 	act(w, e)
 	if w.profile:
 		w.prof["a:" + e.activity] = int(w.prof.get("a:" + e.activity, 0)) + Time.get_ticks_usec() - t0
+
+
+# --- creatures and soldiers (docs/AI.md A5) -------------------------------------
+
+## A creature's or soldier's turn, every tick: its target first
+## (World._choose_target, unchanged), then the options of its profile from
+## the top; the first whose considerations hold runs; SKIP goes on to the
+## next. The same choices, in the same order, as the old World._ai.
+static func think_creature(w, e) -> void:
+	if w.profile:
+		w.prof["n:ai"] = int(w.prof.get("n:ai", 0)) + 1
+	var t = w._choose_target(e)
+	var table: Array = _creature_table(str(Data.NPCS[e.template].get("ai", "beast")))
+	for o in table:
+		var held := true
+		for c in o[1]:
+			var input: Callable = c[0]
+			var on: bool = input.call(w, e, t) > 0.0
+			if on != bool(c[1]):
+				held = false
+				break
+		if not held:
+			continue
+		var act: Callable = o[2]
+		if act.call(w, e, t) != SKIP:
+			return
+
+
+## The abilities' part of a creature's turn alone (the old
+## World._use_abilities, which tests call): true when it spent the turn.
+static func creature_abilities(w, e, t) -> bool:
+	if e.abilities.is_empty():
+		return false
+	if not e.rain.is_empty() or not e.gaze.is_empty():
+		AbilityHold.tick(w, e, t)
+		return true
+	return Abilities.tick(w, e, t) != SKIP
+
+
+## A creature profile compiled once: per option [name, [[input, wanted]],
+## action's tick]. Only on/off considerations ("switch" true, "not" false).
+static var _creature_tables := {}
+
+
+static func _creature_table(profile: String) -> Array:
+	if _creature_tables.has(profile):
+		return _creature_tables[profile]
+	var out: Array = []
+	for package in Profiles.PROFILES[profile]:
+		for o in Profiles.PACKAGES[package]:
+			var why: Array = []
+			for c in o["why"]:
+				why.append([Callable(CreatureInputs, c[0]), str(c[1]) == "switch"])
+			out.append([str(o["name"]), why, Callable(CREATURE_ACTIONS[o["do"]], "tick")])
+	_creature_tables[profile] = out
+	return out
 
 
 ## Grudges fade, then the options are scored, highest rank first, and the

@@ -28,6 +28,8 @@ const Memory = preload("res://sim/ai/memory.gd")
 const Act = preload("res://sim/ai/act.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Fight = preload("res://sim/ai/actions/fight.gd")
+const CreatureInputs = preload("res://sim/ai/creature_inputs.gd")
+const Abilities = preload("res://sim/ai/actions/abilities.gd")
 
 var _failures := 0
 var _checks := 0

@@ -8,10 +8,14 @@ const Profiles = preload("res://sim/ai/profiles.gd")
 
 ## What an action's tick returns. DONE and FAILED make the agent decide at
 ## the top of the next tick; HANDOVER starts m["next"] at once, unscored.
+## A creature's actions return RUNNING (its turn is spent) or SKIP.
 const RUNNING := 0
 const DONE := 1
 const FAILED := 2
 const HANDOVER := 3
+## A creature's action that did nothing to end its turn: the next option in
+## written order is tried in the same tick (docs/AI.md A5).
+const SKIP := 4
 
 
 ## One step toward `goal` (Steer.toward), searching as far as the goal and

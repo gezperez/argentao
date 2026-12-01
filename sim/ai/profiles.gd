@@ -36,6 +36,19 @@ const KEEP_AWAY := 3
 
 const PROFILES := {
 	"adventurer": ["survive", "combat", "errands", "team", "rest", "courage", "social", "field"],
+	"beast": ["creature"],
+}
+
+## How a profile is run. The adventurer's: decided every decision tick
+## (World.decision_ticks), the running option at 1.2 (inertia), the winner
+## kept. A creature's ("beast", creatures and soldiers, docs/AI.md A5):
+## every tick, no inertia, and walked top to bottom in written order: the
+## first option whose considerations hold runs its action, and an action
+## that returns SKIP lets the next one try in the same tick. Its inputs are
+## in sim/ai/creature_inputs.gd and take the target, not a percept.
+const SETTINGS := {
+	"adventurer": {"every": 0, "inertia": 1.2},
+	"beast": {"every": 1, "inertia": 1.0},
 }
 
 const PACKAGES := {
@@ -89,6 +102,16 @@ const PACKAGES := {
 		# A sociable one hunting alone asks someone near to team up (T3).
 		{"name": "invite", "rank": 22, "do": "invite", "then": "note_invitee", "why": [
 			["in_team", "not"], ["sociable", "above", 0.6], ["may_invite", "switch"], ["invite_candidate", "switch"]]},
+	],
+	# Creatures and soldiers (the old World._ai and _use_abilities, A5).
+	"creature": [
+		{"name": "finish_ability", "rank": 90, "do": "ability_hold", "why": [["has_target", "switch"], ["holding_ability", "switch"]]},
+		{"name": "abilities", "rank": 80, "do": "abilities", "why": [["has_target", "switch"], ["has_abilities", "switch"]]},
+		{"name": "melee", "rank": 60, "do": "creature_melee", "why": [["has_target", "switch"], ["beside", "switch"]]},
+		{"name": "cast", "rank": 55, "do": "creature_cast", "why": [["has_target", "switch"], ["can_cast", "switch"]]},
+		{"name": "chase", "rank": 50, "do": "creature_chase", "why": [["has_target", "switch"]]},
+		{"name": "post", "rank": 20, "do": "hold_post", "why": [["has_target", "not"], ["off_post", "switch"]]},
+		{"name": "wander", "rank": 0, "do": "creature_wander", "why": [["has_target", "not"]]},
 	],
 	"field": [
 		{"name": "loot", "rank": 25, "do": "loot", "then": "set_loot_at", "why": [["pile", "switch"]]},

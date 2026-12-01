@@ -14,6 +14,7 @@ const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Reasoner = preload("res://sim/ai/reasoner.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -2944,7 +2945,7 @@ func _step_zone() -> void:
 				_idle(e)
 				what = "creatures"
 			else:
-				_ai(e)
+				Reasoner.think_creature(self, e)
 				what = "creatures"
 		elif e.kind == "adventurer":
 			Brain.think(self, e)
@@ -3016,8 +3017,9 @@ func _dormant(e) -> bool:
 
 
 ## A dormant creature or soldier wanders: once a second, with chance 0.45,
-## a step in a random direction within WANDER_RADIUS of home (what _ai's 3%
-## a tick comes to over a second, with twenty times fewer dice).
+## a step in a random direction within WANDER_RADIUS of home (what the 3% a
+## tick of creature_wander.gd comes to over a second, with twenty times fewer
+## dice).
 func _idle(e) -> void:
 	if (tick + e.id) % TICKS_PER_SECOND != 0 or e.move_cd > 0 or not (e.hostile or e.faction != ""):
 		return
@@ -3025,52 +3027,6 @@ func _idle(e) -> void:
 		var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
 		if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
 			try_move(e, wander)
-
-
-func _ai(e) -> void:
-	if profile:
-		prof["n:ai"] = int(prof.get("n:ai", 0)) + 1
-	var p = _choose_target(e)
-	if p == null:
-		# Soldiers posted somewhere (an event's squad) keep to their post.
-		if e.guard_post and e.move_cd == 0 and distance(e.pos, e.home) > 2:
-			Steer.toward(self, e, e.home, 20, true)
-			return
-		if (e.hostile or e.faction != "") and e.move_cd == 0 and rng.randf() < 0.03:
-			var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
-			if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
-				try_move(e, wander)
-		return
-	if _use_abilities(e, p):
-		return
-	var d: Vector2i = p.pos - e.pos
-	if absi(d.x) + absi(d.y) == 1:
-		e.flank_until = -1
-		e.heading = d
-		# Hold one of the target's melee tokens to strike; without one, wait
-		# a moment (it may well pick someone else at its next decision).
-		if _take_token(e, p, "melee"):
-			try_attack(e)
-		return
-	# Archers and casters strike from where they stand when they can.
-	var ranged_id: String = Data.NPCS[e.template].get("casts", "")
-	if ranged_id != "" and e.cast_cd == 0 and distance(e.pos, p.pos) <= int(Data.CREATURE_SPELLS[ranged_id]["range"]):
-		if _take_token(e, p, "ranged") and try_cast(e, ranged_id, p.pos):
-			e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-			e.move_cd = maxi(e.move_cd, e.move_delay)
-			return
-	if e.move_cd > 0:
-		return
-	# Next to the target but at a diagonal: take a moment before stepping
-	# round to face it. Without this a creature mirrors every sidestep
-	# and the character can never get past it.
-	if absi(d.x) == 1 and absi(d.y) == 1:
-		if e.flank_until < 0:
-			e.flank_until = tick + e.move_delay
-		if tick < e.flank_until:
-			return
-	e.flank_until = -1
-	Steer.toward(self, e, p.pos, e.aggro_range + 4)
 
 
 # --- who fights whom (docs/PEOPLE.md 6) ----------------------------------------
@@ -3207,77 +3163,7 @@ func _take_token(e, t, kind: String) -> bool:
 ## Fury, gaze and charge: the abilities a creature chooses to use, rather
 ## than ones that ride on its blows. Returns true when it spent its turn.
 func _use_abilities(e, p) -> bool:
-	if e.abilities.is_empty():
-		return false
-	# A strike from the sky being gathered: hold the spell, then let it fall.
-	if not e.rain.is_empty():
-		if tick < int(e.rain["at"]):
-			return true
-		_rain_falls(e)
-		return true
-	# A gaze being gathered: hold still, then turn the target to stone if it
-	# is still in sight and in range.
-	if not e.gaze.is_empty():
-		if tick < int(e.gaze["at"]):
-			return true
-		var sp: Dictionary = Data.CREATURE_SPELLS[e.gaze["ability"]]
-		e.gaze = {}
-		if p.alive and distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
-			apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
-		return true
-	for ability in e.abilities:
-		var sp: Dictionary = Data.CREATURE_SPELLS[ability]
-		if tick < int(e.ability_ready.get(ability, 0)):
-			continue
-		match sp["kind"]:
-			"fury":
-				if e.hp * 2 < e.max_hp and not has_effect(e, "fury"):
-					apply_effect(e, "fury", int(sp["ticks"]))
-					# Once per life.
-					e.ability_ready[ability] = 1 << 40
-					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s flies into a fury!" % e.display_name})
-			"gaze":
-				var far: int = distance(e.pos, p.pos)
-				if far <= int(sp["range"]) and has_los(e.pos, p.pos):
-					e.gaze = {"ability": ability, "at": tick + int(sp["warn"])}
-					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s fixes its eyes on you!" % e.display_name})
-					return true
-			"charge":
-				if _charge(e, p, sp):
-					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					return true
-			"rain":
-				if distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
-					e.rain = {"ability": ability, "at": tick + int(sp["warn"]), "centre": p.pos}
-					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "centre": p.pos, "radius": int(sp["radius"]),
-						"text": "The %s calls down %s!" % [e.display_name, str(sp["name"]).to_lower()]})
-					return true
-			"rally":
-				var rallied := 0
-				var crew: Array = []
-				Senses.near(self, e.pos, int(sp["range"]), Senses.SOLDIERS | Senses.CREATURES | Senses.FOLK, crew)
-				crew.sort_custom(func(a, b): return a.id < b.id)
-				for ally in crew:
-					if ally != e and ally.family == e.family:
-						apply_effect(ally, sp["effect"], int(sp["ticks"]))
-						rallied += 1
-				if rallied > 0:
-					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s rallies the crew!" % e.display_name})
-			"pull":
-				if distance(e.pos, p.pos) > 1 and distance(e.pos, p.pos) <= int(sp["range"]) and has_los(e.pos, p.pos):
-					_pull(p, e.pos, int(sp["pull"]))
-					apply_effect(p, sp["effect"], int(sp["ticks"]), 0, e)
-					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": ability, "text": "The %s sings, and you walk toward her..." % e.display_name})
-					return true
-			"pounce":
-				if _pounce(e, p, sp):
-					e.ability_ready[ability] = tick + int(sp["cooldown"])
-					return true
-	return false
+	return Reasoner.creature_abilities(self, e, p)
 
 
 ## Draws a target up to `steps` tiles toward `toward`, stopping at anything
