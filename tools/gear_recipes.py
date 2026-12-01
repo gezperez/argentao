@@ -390,6 +390,73 @@ def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None
     return p
 
 
+def round_soft(s, field="wood", rim="iron", boss="iron"):
+    """A small round shield of planks with a metal rim and boss (GEAR_BUILD H), drawn like shield2:
+    the front, the plain inside from the back, and seen edge-on from either side."""
+    p = Part()
+    f = s["facing"]
+    cy = (s["sh"] + s["hip"]) / 2 + 2.5
+    if f == "right":
+        near = s["near_shield"]
+        x = s["cx"] + (2.0 if near else -5.4)
+        rx, ry = (2.6, 6.4) if near else (2.0, 5.8)
+        p.add("shield", field, ell(x, cy + (1.0 if near else 0.0), rx, ry, 1.6),
+              lambda px_, py_, h: rim if (px_ - x) * (1 if near else -1) > rx - 1.1 or abs(py_ - cy - 1.0) > ry - 1.0 else None)
+        if near:
+            p.add("boss", boss, ell(x + 1.8, cy + 1.0, 1.2, 1.9, 2.4))
+        return p
+    x = s["off"][0] + (-1.2 if f == "down" else -1.4)     # from the back it hangs out past the arm
+    r = 6.4
+    inside = f == "up"
+    plank = lambda px_: abs(((px_ - x + 0.5) % 3.2) - 1.6) > 1.25
+
+    def trim(px_, py_, h):
+        d = math.hypot(px_ - x, (py_ - cy) * 0.95)
+        if d > r - 1.2:
+            return rim
+        if inside and abs(py_ - cy) < 0.8:
+            return "leather"
+        return "dleather" if plank(px_) else None
+    p.add("shield", field, ell(x, cy, r, r * 1.05, 1.3), trim)
+    if not inside:
+        p.add("boss", boss, ell(x, cy, 2.0, 2.1, 2.4))
+    return p
+
+
+def tower_soft(s, field="wood", rim="iron", cross=True):
+    """A tall board bound in metal with a cross-band (GEAR_BUILD H). Its top stays below the chin."""
+    p = Part()
+    f = s["facing"]
+    y0, y1 = s["sh"] + 0.5, min(s["knee"] + 3.5, H - 3.0)
+    if f == "right":
+        near = s["near_shield"]
+        x, w = (s["cx"] + 2.0, 3.0) if near else (s["cx"] - 4.0, 2.2)
+        if near:
+            y0 += 2.0
+        p.add("shield", field, slab(x, y0, y1, w, w, 2.4, 0.3),
+              lambda px_, py_, h: rim if abs(px_ - x) > w - 1.1 or py_ - y0 < 1.1 or y1 - py_ < 1.1
+              or abs(py_ - (y0 + y1) / 2) < 0.8 else None)
+        return p
+    x = s["off"][0] + (-0.8 if f == "down" else 0.8)
+    w = 6.4
+    inside = f == "up"
+    mid = (y0 + y1) / 2
+
+    def trim(px_, py_, h):
+        if w - abs(px_ - x) < 1.1 or py_ - y0 < 1.1 or y1 - py_ < 1.1:
+            return rim
+        if inside:
+            return "leather" if abs(py_ - (mid - 3)) < 0.8 or abs(py_ - (mid + 3)) < 0.8 else None
+        if abs(py_ - mid) < 0.9 or (cross and abs(px_ - x) < 0.9):
+            return rim
+        return "dleather" if abs(((px_ - x + 0.5) % 3.2) - 1.6) > 1.3 else None
+    p.add("shield", field, slab(x, y0, y1, w, w, 2.4, 0.3), trim)
+    if not inside:
+        for dx, dy in ((-3.6, -5), (3.6, -5), (-3.6, 5), (3.6, 5)):
+            p.px(x + dx, mid + dy, rim, 6)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -411,6 +478,8 @@ LOOKS = {
     },
     "shield": {
         "kite_cross": lambda s: shield2(s, "crimson", "brass"),
+        "round_wood": lambda s: round_soft(s),
+        "tower_iron": lambda s: tower_soft(s),
     },
     "weapon": {
         "sword_fine": lambda s: sword2(s, "steel", "brass", "leather"),
