@@ -54,7 +54,9 @@ These are decisions already made. Do not reopen them.
 
 ```bash
 godot --path ~/Apps/argentao                                              # play
-godot --headless --path . --script res://tests/run_tests.gd               # rule tests
+tools/test_all.sh                                                          # every rule test, 5 processes at once (~35 s)
+TESTS=ai godot --headless --path . --script res://tests/run_tests.gd      # one group or test while working (seconds)
+TESTS=quick godot --headless --path . --script res://tests/run_tests.gd   # all but the 3 slow tests (~45 s)
 godot --path . --script res://tools/playtest.gd                           # play-test robot (needs a window, ~4 min)
 PLAYTEST_ONLY=teams godot --path . --script res://tools/playtest.gd       # one section (with the one that makes its character), ~1 min
 PLAYTEST_ONLY=cleric PLAYTEST_REPEAT=5 godot --path . --script res://tools/playtest.gd   # a flow 5 times over, for flaky checks
@@ -65,8 +67,8 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,776 checks / 0 failures (2026-12-01, after
-AI step T1, teams). AI bench: 14.3 ms average tick after H and G, on a quiet
+Current results: rule tests 38,786 checks / 0 failures (2026-12-01, after
+AI step T2, sharing; `tools/test_all.sh`, 35 s). AI bench: 14.3 ms average tick after H and G, on a quiet
 machine; A4 adds about 0.4 ms, A4b about 0.3 and T1 about 0.3 more (see
 `docs/AI.md`, Bench log, and known problem 19). Robot on T1: 329 of 330
 (only known problem 10's "Valemoor is full of people"). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
@@ -85,7 +87,9 @@ problem 11.
 | `sim/game_map.gd`, `map_loader.gd`, `map_gen.gd` (areas), `dungeon_gen.gd` (floors), `tiles.gd` | Maps: grid, JSON files, generators, tile ids. |
 | `view/main.gd` | Renderer, input, interface (1,700 lines). Holds no game rules. |
 | `view/art.gd`, `view/overlay.gd` | Asset lookup by logical name; a paint-callback Control. |
-| `tests/run_tests.gd` | Headless rule tests. |
+| `tests/run_tests.gd` | Headless rule tests: the runner (TESTS, TEST_SHARD). |
+| `tests/test_*.gd` | The rule tests, one file per group (combat, items, world, factions, people, ai, save), each listing its tests in `TESTS`. Helpers in `tests/base.gd`. |
+| `tools/test_all.sh` | Every rule test as five parallel processes. |
 | `tools/playtest.gd` | Robot that plays the real game through real input. |
 | `tools/balance.gd`, `build_maps.gd`, `make_art.py` | Simulator, map builder, art and sound generator. |
 | `maps/*.json` | One file per area (96x96) and per dungeon floor (48x40), plus `world.json`, the index the game loads. Built by `tools/build_maps.gd`. |
@@ -128,8 +132,14 @@ Ask the owner to push before starting large work, so there is a clean base.
 
 ### 4.1 Three kinds of test, and what each can see
 
-1. **Rule tests** (`tests/run_tests.gd`): fast, headless, exact. Every rule
-   change needs one. They cannot see the screen or input.
+1. **Rule tests** (`tests/test_*.gd`, run by `tests/run_tests.gd`): fast,
+   headless, exact. Every rule change needs one. They cannot see the screen
+   or input. While working, run the group you touch (`TESTS=ai`, seconds);
+   before a commit, `tools/test_all.sh` (all of them, ~35 s). A new test
+   goes in its group file's `TESTS` list (a test not listed never runs).
+   Three tests are slow because they run the whole world for thousands of
+   ticks (`SLOW` in the runner); building the world is only 0.4 s of it,
+   so they are run in parallel rather than from a saved world.
 2. **Play-test robot** (`tools/playtest.gd`): opens the real game and drives
    it with key presses and clicks, checks game state, reads screen pixels,
    saves screenshots. It finds what rule tests cannot: layout, controls,
@@ -560,7 +570,6 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       it ends its session at once and logs out by the normal rule (up to
       ten seconds standing in the field), to come back where it came in.
     - The "100 teams" bench case of `docs/AI.md` 4.6 is not built.
-    - Experience is not shared yet (T2): the killer takes it all.
 22. **Teammates circle round you instead of following (2026-12-01, found
     in a screen recording of the robot).** Over six seconds, a single
     follower goes above the character, then right, left, lower left, right,
@@ -577,12 +586,28 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     to the teammate" and the six checks after it). The first half passes in
     the real game: E opens "Team up", 1 says yes, the answer is in the
     console, and the teammate stays within 3 tiles as you walk.
-    Fix tried and taken back on the owner's word (fix later): keep the way
-    the leader last *travelled* in the team record (`g["facing"]`, set in
-    `Group.update` from the anchor's move, saved with the team) and build
-    the places from that; and add an option `team_stay` (rank 1, follower,
-    action `rest`) so a follower at its place stands still. The rule tests
-    passed with it; it was not checked in the game.
+    Tried, and all taken back (the owner fixes it later):
+    1. Places from the way the leader last *travelled* (`g["facing"]`,
+       set in `Group.update` from the anchor's move), not its facing; and
+       an option `team_stay` (rank 1, follower, action `rest`) so a
+       follower at its place stands still. Rule tests passed, including
+       "turning on the spot does not move its place" and "standing by you
+       it stays put (within 1 tile over 200 ticks)". **In the game it still
+       circled** (owner's screenshot): whenever the leader walks back
+       toward the follower, "behind" becomes the far side of the leader,
+       so the follower runs round it. A place fixed behind the leader
+       circles on every reversal.
+    2. With that, `team_follow` only past 2 tiles from the place: the
+       robot then reached the teammate in one run of two; the circling
+       stayed.
+    3. Not tested: no fixed places at all. A follower stays where it is
+       while within 2 tiles of the leader; further off, it walks to the
+       free tile within 2 of the leader nearest to itself, so it never
+       has to go round. This drops the plan's formation (`OFF`), which T4
+       (front and back members) would then need another way.
+    Robot runs with attempt 1 and 2: `PLAYTEST_ONLY=teams PLAYTEST_REPEAT=3`
+    shows it in about 3 minutes. The robot also learned to wait for a
+    calm moment before walking up to a teammate (`_catch`).
 
 ## 7. Roadmap
 

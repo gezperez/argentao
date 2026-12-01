@@ -11,6 +11,7 @@ extends RefCounted
 ## new piles to piles_changed().
 
 const Group = preload("res://sim/ai/group.gd")
+const Data = preload("res://sim/data.gd")
 
 const CELL := 8          # tiles per bucket side
 const PAD := 2           # extra tiles searched, for those who moved this tick
@@ -293,6 +294,11 @@ static func pile_for(w, e) -> Vector2i:
 		if bag and e.greedy <= 0.5:
 			continue
 		if w.loot_owned_by_other(e, at):
+			continue
+		# A teammate's pile is never taken while the teammate is near,
+		# whatever its timer says (docs/AI.md T2).
+		var owner = w.entities.get(int(w.ground[at].get("owner", -1)))
+		if owner != null and Group.mates(owner, e) and w.distance(owner.pos, at) <= Data.TEAM_XP_RANGE:
 			continue
 		var d: int = w.distance(at, e.pos)
 		if d > (8 if bag else 5):

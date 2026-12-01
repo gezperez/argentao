@@ -1,0 +1,549 @@
+extends "res://tests/base.gd"
+## The sides' law, changing sides, armies, war between characters, faction events.
+
+const TESTS: Array[String] = [
+	"test_faction_law",
+	"test_change_sides",
+	"test_armies",
+	"test_war",
+	"test_events",
+	"test_events_h2",
+]
+
+
+## docs/FACTIONS.md 2-3 and 5.1: who fights whom, the law in towns, and
+## faction points.
+func test_faction_law() -> void:
+	# A citizen of the Concord in Thornhold: the guards are friends.
+	var w = shipped_world()
+	var p = w.player
+	p.side = "concord"
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	var guard = null
+	for id in w.entities:
+		if w.entities[id].template == "concord_guard":
+			guard = w.entities[id]
+	check(guard != null and not w.hostile_to(guard, p) and not w._can_harm(p, guard), "a Concord citizen and the guards leave each other be")
+	check(not w.enemy_town(p) and w.serves(p), "and the town serves them")
+	# An Unsworn in Thornhold: an enemy town.
+	var u = shipped_world()
+	var q = u.player
+	q.side = "unsworn"
+	q.max_hp = 100000
+	q.hp = q.max_hp
+	var home_before: String = q.home_zone
+	u.travel("thornhold", u.zones["thornhold"]["map"].spawn)
+	check(u.enemy_town(q) and not u.serves(q), "Thornhold will not serve an Unsworn")
+	check(face_npc(u, "merchant") and not u.try_buy(q, "red_potion"), "its merchant refuses to sell")
+	var g2 = null
+	for id in u.entities:
+		if u.entities[id].template == "concord_guard":
+			g2 = u.entities[id]
+	check(u.hostile_to(g2, q) and u._can_harm(q, g2), "its guards and the Unsworn are enemies")
+	# Put the Unsworn next to a guard, inside the town: the guard attacks.
+	u.occupancy.erase(q.pos)
+	q.pos = u._free_near(g2.pos + Vector2i(1, 0))
+	u.occupancy[q.pos] = q.id
+	var hp: int = q.hp
+	run(u, 200)
+	check(q.hp < hp, "a guard fights an enemy even inside its own town")
+	q.pos = u.map.spawn
+	u.try_move(q, Vector2i(0, 1))
+	check(q.home_zone == home_before, "an enemy town never becomes home")
+	# A free town: nobody fights.
+	var f = shipped_world()
+	var r = f.player
+	r.side = "unsworn"
+	f.travel("elderwood", f.zones["elderwood"]["map"].spawn)
+	var patrol = f.spawn_npc("concord_patrol", f.map.spawn + Vector2i(1, 0))
+	check(f.peaceful(patrol, r) and not f.enemy_town(r), "in a free town even enemies keep the peace")
+	# Faction points.
+	var k = open_world()
+	var hero = k.player
+	hero.side = "host"
+	hero.level = 15
+	hero.newcomer = false
+	kill_in_front(k, "concord_patrol")
+	check(int(hero.points.get("host", 0)) == 16, "one of the Host earns 10 + level/3 for a Concord patrol (%d)" % int(hero.points.get("host", 0)))
+	hero.level = 30
+	kill_in_front(k, "concord_patrol")
+	check(int(hero.points.get("host", 0)) == 16, "nothing for one more than five levels below")
+	# Striking your own takes safe mode off, and makes a renegade (FACTIONS 11).
+	hero.level = 26
+	kill_in_front(k, "ember_raider")
+	check(int(hero.points.get("host", 0)) == 16 and hero.side == "host", "with safe mode on, it will not strike its own")
+	hero.safe_mode = false
+	kill_in_front(k, "ember_raider")
+	check(hero.side == "unsworn" and hero.former_side == "host" and int(hero.points.get("host", 0)) == 16 and int(hero.points.get("renegade", 0)) > 0,
+		"safe mode off, striking its own makes it a renegade; the Host wallet stays behind (%s)" % str(hero.points))
+	var c = open_world()
+	var cit = c.player
+	cit.side = "concord"
+	cit.level = 26
+	cit.newcomer = false
+	check(c._can_harm(cit, c.spawn_npc("ember_raider", Vector2i(12, 12))) and not c._can_harm(cit, c.spawn_npc("concord_patrol", Vector2i(14, 14))),
+		"a Concord citizen may strike the Host, never the Concord")
+	kill_in_front(c, "ember_raider")
+	check(int(cit.points.get("concord", 0)) == 18, "and earns points in the Concord's wallet (%d)" % int(cit.points.get("concord", 0)))
+	var text: String = JSON.stringify(c.save_state())
+	var c2 = open_world()
+	c2.load_state(JSON.parse_string(text))
+	check(int(c2.player.points.get("concord", 0)) == 18, "points are saved")
+
+
+## docs/FACTIONS.md 6: renouncing the Concord and the pardon back.
+## Renegades and safe mode (FACTIONS 11): nobody buys their way out; you
+## turn renegade by striking your own with safe mode off, and come back by
+## the pardon of the faction you left.
+func test_change_sides() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.side = "concord"
+	p.level = 30
+	p.points = {"concord": 1000}
+	w.travel("elderwood", w.zones["elderwood"]["map"].spawn)
+	check(face_npc(w, "free_speaker"), "Eldergrove has a Free Speaker")
+	w.talk(p)
+	check(w.question().is_empty() and p.side == "concord", "the Free Speaker sells no way out")
+	# Out in the field, a Concord patrol in front.
+	var k = open_world()
+	var h = k.player
+	h.side = "concord"
+	h.level = 30
+	h.newcomer = false
+	h.points = {"concord": 1000}
+	h.army = "dawn_guard"
+	h.rank = 3
+	var patrol = k.spawn_npc("concord_patrol", h.pos + Vector2i(1, 0))
+	h.heading = Vector2i(1, 0)
+	h.attack_cd = 0
+	k.try_attack(h)
+	check(patrol.hp == patrol.max_hp and h.side == "concord" and h.safe_mode, "with safe mode on, nobody strikes their own")
+	k.toggle_safe_mode(h)
+	check(not h.safe_mode, "P turns safe mode off")
+	for i in range(40):
+		h.attack_cd = 0
+		h.sta = h.max_sta
+		k.try_attack(h)
+		if h.side == "unsworn":
+			break
+	check(h.side == "unsworn" and h.former_side == "concord" and h.army == "" and int(h.points["concord"]) == 1000,
+		"striking its own makes a renegade: out of the army, the Concord wallet left as it was")
+	check(k.hostile_to(patrol, h) and k.enemies(patrol, h), "and the Concord's soldiers now fight it")
+	# Killing soldiers of the faction left lengthens the pardon.
+	h.concord_kills = 0
+	h.level = 18
+	kill_in_front(k, "concord_patrol")
+	check(h.concord_kills == 1 and World.pardon_wait(h) == Data.PARDON_TICKS + Data.PARDON_PER_KILL, "each soldier of the faction left that it kills adds to the wait")
+	# The pardon in Thornhold, for a renegade of the Concord.
+	p.side = "unsworn"
+	p.former_side = "concord"
+	p.pardon_left = -1
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	check(face_npc(w, "pardoner"), "Thornhold has the Dawn Shrine")
+	w.talk(p)
+	check(w.question().get("speaker", "") == "Keeper", "the keeper offers the pardon")
+	w.answer("yes")
+	check(p.pardon_left == Data.PARDON_TICKS, "asking starts the wait (%d)" % p.pardon_left)
+	w.talk(p)
+	check(w.question()["options"][0][0] == "pay", "while waiting, paying to hasten it is offered")
+	w.answer("later")
+	p.pardon_left = 3
+	run(w, 3)
+	check(p.pardon_left == 0, "the wait runs with play time")
+	w.talk(p)
+	check(p.side == "concord" and p.home_zone == "thornhold" and p.former_side == "" and int(p.points["concord"]) == 1000,
+		"then the pardon: back to the Concord, Thornhold home, its wallet waiting")
+	# A renegade of the Host asks in Cinderfall, not here.
+	p.side = "unsworn"
+	p.former_side = "host"
+	p.pardon_left = -1
+	w.talk(p)
+	check(w.question().is_empty() and p.side == "unsworn", "the Dawn Shrine does not pardon a renegade of the Host")
+	w.travel("cinderfall", w.zones["cinderfall"]["map"].spawn)
+	check(face_npc(w, "ember_confessor"), "Cinderfall has its Ember Confessor")
+	w.talk(p)
+	check(w.question().get("speaker", "") == "Keeper", "who offers the Host's pardon")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.former_side == "host" and w2.player.side == "unsworn", "being a renegade is saved")
+
+
+## docs/FACTIONS.md 5: the Dawn Guard and the Ember Host.
+func test_armies() -> void:
+	var w = shipped_world("warrior")
+	var p = w.player
+	p.newcomer = false
+	p.side = "concord"
+	p.points = {"concord": 2000}
+	p.level = 44
+	p.quests["crypt"] = {"state": "done", "progress": 1}
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	check(face_npc(w, "marshal") and w.talk(p) and w.question().is_empty(), "below level 45 the Marshal turns you away")
+	p.level = 45
+	w.talk(p)
+	check(w.question().get("text", "").contains("Sworn Blade"), "at 45 with 2000 points he offers a place, as Sworn Blade")
+	var xp_before: int = total_xp(p)
+	check(w.answer("yes") and p.army == "dawn_guard" and p.rank == 1, "joined the Dawn Guard at rank 1")
+	check(World.army_title(p) == "Sworn Blade of the Dawn Guard", "titled %s" % World.army_title(p))
+	check(int(p.inventory.get("dawn_sword_1", 0)) == 1 and int(p.inventory.get("dawn_plate_1", 0)) == 1, "with the sword and plate of the first tier")
+	check(total_xp(p) >= xp_before + Data.JOIN_XP, "and the joining experience")
+	check(w.equip(p, "dawn_sword_1") and w.equip(p, "dawn_plate_1"), "a member can wear them")
+	# Promotion: one rank per talk, with gear at rank 4.
+	p.points["concord"] = World.points_for_rank("dawn_guard", 5)
+	face_npc(w, "marshal")
+	w.talk(p)
+	w.answer("promote")
+	check(p.rank == 2, "asking for promotion gives one rank, not all at once")
+	for r in range(2):
+		w.talk(p)
+		w.answer("promote")
+	check(p.rank == 4 and int(p.inventory.get("dawn_sword_2", 0)) == 1, "at rank 4 the second-tier sword comes")
+	check(not p.equipment.values().has("dawn_sword_1") and int(p.inventory.get("dawn_sword_1", 0)) == 0, "and replaces the first")
+	w.talk(p)
+	w.answer("promote")
+	w.talk(p)
+	check(not w.answer("promote") and p.rank == 5, "no rank beyond the points")
+	# Faction gear is not lost on death, nor worn by outsiders.
+	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn)
+	w._kill(p, p)
+	check(p.equipment.values().has("dawn_plate_1") and int(p.inventory.get("dawn_sword_2", 0)) == 1, "faction gear stays on death")
+	w.resurrect(p)
+	var other = shipped_world("warrior").player
+	other.level = 50
+	other.inventory["dawn_sword_1"] = 1
+	check(not Combat.army_allows(other, "dawn_sword_1"), "an outsider cannot wear it")
+	# Leaving the Dawn Guard is free; the gear stays but comes off.
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	face_npc(w, "marshal")
+	p.gold = 10
+	w.talk(p)
+	check(w.answer("leave") and p.army == "" and p.side == "concord" and p.gold == 10, "leaving the Dawn Guard is free; still a citizen")
+	check(not p.equipment.values().has("dawn_plate_1") and int(p.inventory.get("dawn_plate_1", 0)) == 1, "the gear comes off and stays in the bag")
+	check(not w.equip(p, "dawn_plate_1"), "and cannot be worn outside the army")
+	var xp_rejoin: int = total_xp(p)
+	w.talk(p)
+	w.answer("yes")
+	check(p.army == "dawn_guard" and total_xp(p) == xp_rejoin, "rejoining gives no joining experience twice (%d)" % (total_xp(p) - xp_rejoin))
+	# The Ember Host's army: the Host faction, level 45, 2000 points (FACTIONS 11).
+	var h = shipped_world("gladiator")
+	var q = h.player
+	q.newcomer = false
+	q.side = "host"
+	q.level = 45
+	q.points = {"host": 2000}
+	h.travel("cinderfall", h.zones["cinderfall"]["map"].spawn)
+	check(face_npc(h, "warlord"), "Cinderfall has the Warlord")
+	h.talk(q)
+	check(h.answer("yes") and q.army == "ember_host" and int(q.inventory.get("ember_knuckles_1", 0)) == 1, "a gladiator joins the Host and gets its knuckles")
+	h.talk(q)
+	check(h.answer("leave") and q.army == "" and q.side == "host", "leaving the army is free, and keeps you in the Host")
+	# A full bag holds a joining back.
+	var f = shipped_world("warrior")
+	var r = f.player
+	r.newcomer = false
+	r.level = 45
+	r.points = {"concord": 2000}
+	r.quests["crypt"] = {"state": "done", "progress": 1}
+	for i in range(Data.MAX_STACKS):
+		r.inventory["filler_%d" % i] = 1
+	f.travel("thornhold", f.zones["thornhold"]["map"].spawn)
+	face_npc(f, "marshal")
+	f.talk(r)
+	check(not f.answer("yes") and r.army == "", "no room in the bag: no joining yet")
+	# Captains and generals pay their own points.
+	var k = open_world()
+	var hero = k.player
+	hero.max_hp = 1000000
+	hero.hp = hero.max_hp
+	hero.side = "concord"
+	hero.level = 40
+	hero.newcomer = false
+	kill_in_front(k, "ember_captain")
+	check(int(hero.points.get("concord", 0)) == 100, "an Ember captain is worth 100 points (%d)" % int(hero.points.get("concord", 0)))
+	kill_in_front(k, "ember_general")
+	check(int(hero.points.get("concord", 0)) == 400, "a general 300")
+	check(int(Data.NPCS["ember_general"]["respawn"]) == 24000, "and a general returns only after twenty minutes")
+
+
+## P5 (docs/PEOPLE.md 6.6): characters at war, courage, points, parties.
+func test_war() -> void:
+	var w = open_world()
+	var c1 = adventurer_at(w, Vector2i(10, 10), "warrior", 30, "concord")
+	var c2 = adventurer_at(w, Vector2i(12, 10), "warrior", 30, "concord")
+	var u1 = adventurer_at(w, Vector2i(10, 12), "warrior", 30, "unsworn")
+	var u2 = adventurer_at(w, Vector2i(12, 12), "warrior", 30, "unsworn")
+	check(not w._can_harm(c1, c2) and w._can_harm(c1, u1), "the Concord strikes only the other side")
+	check(w._can_harm(u1, c1) and w._can_harm(u1, u2), "the Unsworn strike anyone")
+	w.map.landmass = "isle"
+	check(not w._can_harm(u1, c1), "nobody fights other characters on the Isle")
+	w.map.landmass = ""
+	# Struck by an Unsworn, a Concord adventurer turns on it.
+	w._damage(c1, 5, u1)
+	w.tick = (w.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - c1.id % Data.DECISION_TICKS
+	Brain.think(w, c1)
+	check(c1.target_id == u1.id and c1.activity == "fight", "struck by an enemy, it fights back")
+	# Courage: a lone weak Unsworn leaves three strong Concord knights alone;
+	# a strong bold one goes for a lone weak Concord.
+	var k = open_world()
+	k.occupancy.erase(k.player.pos)
+	k.player.pos = Vector2i(19, 0)
+	k.occupancy[k.player.pos] = k.player.id
+	var weak = adventurer_at(k, Vector2i(5, 15), "warrior", 15, "unsworn", {"bold": 0.0})
+	for i in range(3):
+		adventurer_at(k, Vector2i(9 + i, 15), "warrior", 40, "concord")
+	check(Inputs.brave_enough(k, weak, Senses.look(k, weak), 1.0) == null, "a lone weak Unsworn does not charge three Concord knights")
+	var b = open_world()
+	b.occupancy.erase(b.player.pos)
+	b.player.pos = Vector2i(1, 1)
+	b.occupancy[b.player.pos] = b.player.id
+	var brute = adventurer_at(b, Vector2i(5, 15), "warrior", 40, "unsworn", {"bold": 1.0})
+	var lone = adventurer_at(b, Vector2i(9, 15), "warrior", 20, "concord")
+	check(Inputs.brave_enough(b, brute, Senses.look(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
+	# Points for kills between sides: once in a while per victim, none for the weak.
+	var p = open_world()
+	var killer = adventurer_at(p, Vector2i(5, 5), "warrior", 30, "host")
+	var victim = adventurer_at(p, Vector2i(6, 5), "warrior", 30, "concord")
+	var before: int = int(killer.points.get("host", 0))
+	p._kill(victim, killer)
+	var got: int = int(killer.points.get("host", 0)) - before
+	check(got == World.war_points_for(killer, victim) and got > 0, "killing a Concord pays one of the Host points (%d)" % got)
+	victim.alive = true
+	victim.hp = victim.max_hp
+	p._kill(victim, killer)
+	check(int(killer.points.get("host", 0)) - before == got, "the same victim pays nothing again so soon")
+	var small = adventurer_at(p, Vector2i(8, 5), "warrior", 10, "concord")
+	check(World.war_points_for(killer, small) == 0, "nor does one far below")
+	var kin = adventurer_at(p, Vector2i(9, 5), "warrior", 30, "host")
+	check(World.war_points_for(killer, kin) == World.war_points_for(killer, victim) / 4, "one of its own side pays a quarter")
+	# Parties: friends log in together and keep together.
+	var s = session_world(300, 21.0)
+	var leaders := {}
+	var members: Array = []
+	for e in online_bodies(s):
+		if e.group >= 0 and int(s.groups[e.group]["leader"]) != e.id:
+			members.append(e)
+	check(members.size() >= 5, "friends log in together as parties (%d members)" % members.size())
+	for t in range(400):
+		s.step()
+	var close := 0
+	var counted := 0
+	for e in members:
+		var z: String = s.roster["chars"][e.record]["zone"]
+		var l = s.body_by_id(int(s.groups[e.group]["leader"])) if s.groups.has(e.group) else null
+		if l != null and l.alive and e.alive and s.zones[z]["entities"].has(e.id):
+			counted += 1
+			if World.distance(l.pos, e.pos) <= 8:
+				close += 1
+	check(counted > 0 and close * 10 >= counted * 7, "and keep close to their leader (%d of %d)" % [close, counted])
+	var soldiers := 0
+	for c in s.roster["chars"]:
+		if str(c["spec"].get("army", "")) != "":
+			soldiers += 1
+	check(soldiers > 20, "some of them serve in the armies (%d)" % soldiers)
+	# The Marches: two sides meet and fight on their own.
+	var m = MapLoader.load_file("res://maps/the_marches.json")
+	var mw = World.new(3, m)
+	mw.spawn_player(m.spawn, "warrior")
+	var field := Vector2i(-1, -1)
+	for y in range(10, m.height - 10, 3):
+		for x in range(10, m.width - 10, 3):
+			var t := Vector2i(x, y)
+			if field.x < 0 and not m.is_blocked(t) and not m.is_safe(t) and World.distance(t, m.spawn) > 20:
+				field = t
+	for i in range(3):
+		adventurer_at(mw, mw._free_near(field + Vector2i(i, 0)), "warrior", 30, "concord", {"bold": 1.0})
+		adventurer_at(mw, mw._free_near(field + Vector2i(i, 3)), "warrior", 30, "unsworn", {"bold": 1.0})
+	for t in range(2400):
+		mw.step()
+		if int(mw.stats.get("pvp_kills", 0)) > 0:
+			break
+	check(int(mw.stats.get("pvp_kills", 0)) > 0, "in the Marches the two sides fight to the death on their own")
+
+
+## Phase H1 (docs/FACTIONS.md 7-8): the event clock, the Border, reputation.
+func test_events() -> void:
+	var w = marches_world()
+	Events.tick(w)
+	check(w.event.is_empty() and w.next_event >= Events.EVERY_MIN and w.next_event <= Events.EVERY_MAX, "the clock sets the first event 20-30 minutes ahead")
+	w.tick = w.next_event
+	Events.tick(w)
+	check(str(w.event.get("kind", "")) == "border", "and starts the Border when the time comes")
+	var r: Rect2i = Events.rect_of(w)
+	var open := true
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if m_blocked(w, Vector2i(x, y)):
+				open = false
+	check(r.size == Vector2i(6, 6) and open, "the crossing is a 6x6 patch of open ground")
+	var squad_ok: bool = w.event["squad"].size() == Events.SQUAD
+	for id in w.event["squad"]:
+		var sq = w.entities.get(int(id))
+		squad_ok = squad_ok and sq != null and sq.faction == "host" and sq.guard_post
+	check(squad_ok, "an enemy squad of the Host is posted on it")
+	clear_squad(w)
+	# Holding it alone for 180 s wins it and pays.
+	var p = w.player
+	place(w, p, r.position + Vector2i(2, 2))
+	var pts: int = int(p.points.get("concord", 0))
+	for i in range(Events.BORDER_HOLD - 1):
+		Events.tick(w)
+	check(not w.event.is_empty() and int(w.event["progress"]["concord"]) == Events.BORDER_HOLD - 1, "each second alone inside counts for your side")
+	Events.tick(w)
+	check(w.event.is_empty() and int(p.points.get("concord", 0)) == pts + Events.BORDER_POINTS and int(p.reputation.get("concord", 0)) == Events.BORDER_REPUTATION,
+		"held for three minutes: 150 points and 50 reputation")
+	check(not w.entities.has(-1) and w.next_event > w.tick, "and the next event is set")
+	# Both sides inside: it freezes.
+	w.tick = w.next_event
+	Events.tick(w)
+	clear_squad(w)
+	r = Events.rect_of(w)
+	place(w, p, r.position)
+	var foe = w.spawn_npc("ember_soldier", r.position + Vector2i(3, 3))
+	for i in range(10):
+		Events.tick(w)
+	check(int(w.event["progress"]["concord"]) == 0 and int(w.event["progress"]["host"]) == 0, "with both sides inside, nobody gains")
+	w.occupancy.erase(foe.pos)
+	w.entities.erase(foe.id)
+	# Run out of time: nothing paid.
+	pts = int(p.points.get("concord", 0))
+	place(w, p, r.position - Vector2i(3, 3))
+	w.tick = int(w.event["ends"])
+	Events.tick(w)
+	check(w.event.is_empty() and int(p.points.get("concord", 0)) == pts, "if nobody holds it in time, it ends with nothing paid")
+	# Reputation: better prices, lost by hurting your own side.
+	var q = open_world()
+	var buyer = q.player
+	buyer.side = "concord"
+	var base_buy: int = Combat.buy_price(buyer, "red_potion")
+	var base_sell: int = Combat.sell_price(buyer, "iron_helm")
+	buyer.reputation["concord"] = Data.REPUTATION_FULL
+	check(Combat.buy_price(buyer, "red_potion") < base_buy and Combat.sell_price(buyer, "iron_helm") > base_sell,
+		"a full reputation buys cheaper and sells dearer (%d->%d, %d->%d)" % [base_buy, Combat.buy_price(buyer, "red_potion"), base_sell, Combat.sell_price(buyer, "iron_helm")])
+	buyer.side = "host"
+	buyer.reputation = {"host": 100}
+	var own = q.spawn_npc("ember_soldier", buyer.pos + Vector2i(1, 0))
+	q._damage(own, 1, buyer)
+	check(int(buyer.reputation["host"]) == 95 and buyer.side == "unsworn", "striking a soldier of your own side costs 5 reputation (and makes a renegade)")
+	buyer.side = "host"
+	Events.change_reputation(q, buyer, 5000)
+	check(int(buyer.reputation["host"]) == 195, "an event gives at most 100 at once")
+	# Adventurers answer the call.
+	var a_w = marches_world()
+	a_w.tick = a_w.next_event if a_w.next_event > 0 else 0
+	Events.start(a_w, "border")
+	clear_squad(a_w)
+	r = Events.rect_of(a_w)
+	var loyal = adventurer_at(a_w, a_w._free_near(r.position + Vector2i(-8, 0)), "warrior", 30, "concord", {"loyal": 1.0})
+	for t in range(1200):
+		a_w.step()
+		if r.has_point(loyal.pos):
+			break
+	check(loyal.activity == "event" and r.has_point(loyal.pos), "a loyal adventurer in the Marches walks into the crossing")
+	# The event is saved with the world.
+	var data: Dictionary = JSON.parse_string(JSON.stringify(a_w.save_state()))
+	var b_w = marches_world()
+	b_w.load_state(data)
+	check(str(b_w.event.get("kind", "")) == "border" and Events.rect_of(b_w) == r and int(b_w.event["ends"]) == int(a_w.event["ends"]), "an event under way is saved and loaded")
+
+
+## Phase H2 (docs/FACTIONS.md 7): the Relic and the Caravan.
+func test_events_h2() -> void:
+	# The Relic: dug up, carried, hunted, dropped, delivered.
+	var w = bare_world(["the_marches", "thornhold", "cinderfall"])
+	check(Events.start(w, "relic") and str(w.event["zone"]) == "the_marches", "the Relic is buried in open country")
+	var at := Vector2i(int(w.event["at"][0]), int(w.event["at"][1]))
+	var p = w.player
+	place(w, p, w._free_near(at + Vector2i(-1, 0)))
+	p.heading = at - p.pos
+	var digs := 0
+	while p.carrying == "" and digs < 20:
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		w.try_gather(p)
+		digs += 1
+	check(p.carrying == "relic" and digs == Events.RELIC_DIG_HITS, "it takes eight digs to bring it up (%d)" % digs)
+	var hunters := 0
+	for id in w.event["squad"]:
+		var s = w.entities.get(int(id))
+		if s != null and s.faction == "host" and int(s.threat.get(p.id, 0)) > 0:
+			hunters += 1
+	check(hunters == Events.RELIC_SQUAD, "a Host squad comes after the carrier")
+	check(not w.sail("saltmere"), "no ship takes the Relic aboard")
+	# Into Thornhold's area: the squad follows; the town stays shut to it.
+	var drop: Dictionary = Events.relic_drop(w, "concord")
+	w.travel("thornhold", drop["at"] + Vector2i(0, 12))
+	Events.tick(w)
+	check(str(w.event["squad_zone"]) == "thornhold" and w.zones["thornhold"]["entities"].has(int(w.event["squad"][0])), "the squad follows the carrier into the next area")
+	var town: Rect2i = w.map.safe_rect
+	place(w, p, Vector2i(town.position.x + town.size.x / 2, town.end.y))
+	p.move_cd = 0
+	check(not w.try_move(p, Vector2i(0, -1)), "a carrier cannot walk into a town")
+	# Falling drops it where it fell; one dig picks it up again.
+	var fell: Vector2i = p.pos
+	w._kill(p, w.zones["thornhold"]["entities"][int(w.event["squad"][0])])
+	check(p.carrying == "" and int(w.event["carrier"]) == -1 and str(w.event["zone"]) == "thornhold" and Vector2i(int(w.event["at"][0]), int(w.event["at"][1])) == fell and int(w.event["hits"]) == 1,
+		"its carrier falls and the Relic lies there, one dig from being taken")
+	var b = adventurer_at(w, w._free_near(fell + Vector2i(1, 0)), "warrior", 30, "concord")
+	b.heading = fell - b.pos
+	w.try_gather(b)
+	check(b.carrying == "relic", "and someone else picks it up")
+	place(w, b, drop["at"])
+	var pts: int = int(b.points.get("concord", 0))
+	Events.tick(w)
+	check(w.event.is_empty() and b.carrying == "" and int(b.points.get("concord", 0)) == pts + Events.RELIC_POINTS and int(b.reputation.get("concord", 0)) == Events.RELIC_REPUTATION,
+		"brought just outside Thornhold: 200 points and 60 reputation")
+	# The Caravan: rolls from Saltmere into Thornhold's area and to its gate.
+	var c = bare_world(["saltmere", "thornhold"])
+	check(Events.start(c, "caravan"), "the Caravan sets out from Saltmere")
+	var cv = Events.caravan(c)
+	check(cv != null and cv.faction == "concord" and c.event["escort"].size() == Events.ESCORT and c.event["ambush"].size() >= 3,
+		"with an escort of three, and ambushers waiting on the road")
+	for id in c.event["ambush"]:
+		var a = c.zones["saltmere"]["entities"].get(int(id))
+		if a != null:
+			c.zones["saltmere"]["occupancy"].erase(a.pos)
+			c.zones["saltmere"]["entities"].erase(a.id)
+	var crossed := false
+	var arrived := false
+	for t in range(900):
+		Events.tick(c)
+		if not c.event.is_empty() and str(c.event["zone"]) == "thornhold":
+			crossed = true
+		if c.event.is_empty():
+			arrived = true
+			break
+	check(crossed and arrived, "it crosses into Thornhold's area and reaches the town (%s, %s)" % [crossed, arrived])
+	# The Host's road: Cinderfall to its fort, Ashgate, on the Cinder Coast.
+	var hc = bare_world(["cinderfall", "cinder_coast"])
+	hc.player.side = "host"
+	check(Events.start_caravan(hc, "host") and Events.caravan(hc).faction == "host", "the Host has a caravan of its own")
+	for id in hc.event["ambush"]:
+		var a2 = hc.zones["cinderfall"]["entities"].get(int(id))
+		check(a2 == null or a2.faction == "concord", "waylaid by Concord soldiers")
+		if a2 != null:
+			hc.zones["cinderfall"]["occupancy"].erase(a2.pos)
+			hc.zones["cinderfall"]["entities"].erase(a2.id)
+	var reached := false
+	for t in range(1200):
+		Events.tick(hc)
+		if hc.event.is_empty():
+			reached = true
+			break
+	check(reached and hc.zones["cinder_coast"]["map"].town == "Ashgate" and hc.zones["cinder_coast"]["map"].side == "host", "and it reaches the fort of Ashgate")
+	# Ambushed: whoever of the Host side was there shares the spoils.
+	var d = bare_world(["saltmere", "thornhold"])
+	d.player.side = "host"
+	Events.start(d, "caravan")
+	var wagon = Events.caravan(d)
+	d._use_zone("saltmere")
+	var raider = adventurer_at(d, d._free_near(wagon.pos + Vector2i(0, -3)), "warrior", 30, "host")
+	Events.tick(d)
+	d._kill(wagon, raider)
+	var before: int = int(raider.points.get("host", 0))
+	Events.tick(d)
+	check(d.event.is_empty() and int(raider.points.get("host", 0)) == before + Events.CARAVAN_POINTS and int(raider.reputation.get("host", 0)) == Events.CARAVAN_REPUTATION,
+		"plundered: the Host side who were there get 150 points and 40 reputation")
+	check(not d.zones["saltmere"]["entities"].has(wagon.id), "and the wreck is cleared away")

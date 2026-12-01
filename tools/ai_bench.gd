@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tools/ai_bench.gd
 ##
-## Builds the world as `session_world(600, 20.0)` in tests/run_tests.gd does
+## Builds the world as `session_world(600, 20.0)` in tests/base.gd does
 ## (seed 7), warms up, then profiles MEASURE_TICKS ticks. Exits 1 when the
 ## average or worst tick is over budget. Lower the budgets as steps land.
 
@@ -92,7 +92,7 @@ func _init() -> void:
 	quit(code)
 
 
-## Same body as session_world in tests/run_tests.gd: keep the two in step.
+## Same body as session_world in tests/base.gd: keep the two in step.
 func session_world(peak: int, at_hour: float):
 	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
 	var first = MapLoader.load_file("res://maps/%s.json" % index["start"])

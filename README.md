@@ -12,7 +12,9 @@ godot --path .
 ## Test
 
 ```bash
-godot --headless --path . --script res://tests/run_tests.gd
+tools/test_all.sh                                                    # every rule test, in parallel (~35 s)
+TESTS=ai godot --headless --path . --script res://tests/run_tests.gd # one group (ai, combat, items, world, factions, people, save)
+TESTS=quick godot --headless --path . --script res://tests/run_tests.gd   # all but the three slow tests (~45 s)
 ```
 
 ## Controls

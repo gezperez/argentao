@@ -1,0 +1,1220 @@
+extends "res://tests/base.gd"
+## The AI engine (docs/AI.md): senses, steering, the reasoner, tasks, memory, spells on friends, teams.
+
+const TESTS: Array[String] = [
+	"test_senses",
+	"test_steering",
+	"test_dormant",
+	"test_friendly_spells",
+	"test_cures",
+	"test_warrior_spells",
+	"test_level_gap",
+	"test_reasoner",
+	"test_ai_tables",
+	"test_tasks",
+	"test_memory",
+	"test_teams",
+	"test_team_sharing",
+]
+
+
+## docs/AI.md A1: the senses' buckets find exactly who a walk over the whole
+## zone finds, and an adventurer's look sees what the old scan saw, with
+## ties to the nearer, then the lower id.
+func test_senses() -> void:
+	check(Senses.HUNT_RADIUS == Profiles.HUNT_RADIUS and Senses.ROAM_RADIUS == Profiles.ROAM_RADIUS, "the senses' radii are the brain's")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var w = senses_world(rng)
+	Senses.rebuild(w)
+	var all_ok := true
+	var kinds_ok := true
+	for i in range(100):
+		var at := Vector2i(rng.randi_range(-2, 41), rng.randi_range(-2, 41))
+		var radius: int = rng.randi_range(1, 14)
+		var got: Array = []
+		Senses.near(w, at, radius, Senses.ALL, got)
+		if ids_of(got) != brute_near(w, at, radius, Senses.ALL):
+			all_ok = false
+		var kinds: int = rng.randi_range(1, 15)
+		Senses.near(w, at, radius, kinds, got)
+		if ids_of(got) != brute_near(w, at, radius, kinds):
+			kinds_ok = false
+	check(all_ok, "near finds exactly who a walk over the zone finds")
+	check(kinds_ok, "and only the kinds asked for")
+	# Moved a step or two after the rebuild, it is found where it stands now.
+	var mover = null
+	for id in w.entities:
+		if w.entities[id].alive and w.entities[id].kind == "npc":
+			mover = w.entities[id]
+			break
+	var from: Vector2i = mover.pos
+	mover.pos = from + Vector2i(2, 1)
+	var got: Array = []
+	Senses.near(w, mover.pos, 0, Senses.ALL, got)
+	check(got.has(mover), "a mover is found at its new tile without a rebuild")
+	Senses.near(w, from, 1, Senses.ALL, got)
+	check(not got.has(mover), "and not beyond the radius from where it was")
+	# Dead after the rebuild: left out.
+	mover.alive = false
+	Senses.near(w, mover.pos, 3, Senses.ALL, got)
+	check(not got.has(mover), "one killed after the rebuild is left out")
+	mover.alive = true
+	# Far moves and arrivals are told to the senses.
+	mover.pos = Vector2i(38, 38)
+	Senses.touch(w, mover, true)
+	Senses.near(w, mover.pos, 0, Senses.ALL, got)
+	check(got.has(mover), "one moved far and touched is found where it is")
+	Senses.near(w, mover.pos, 0, Senses.ALL, got, false)
+	check(not got.has(mover), "and one that arrived this tick can be left out")
+	# Piles: a new one is seen at once.
+	w.drop_on_ground(Vector2i(20, 21), "red_potion", 1, 0)
+	var tiles: Array = []
+	Senses.piles_near(w, Vector2i(20, 20), 1, tiles)
+	check(tiles.has(Vector2i(20, 21)), "a new pile is found without a rebuild")
+	# The look: every key against a reference written from the old scan's
+	# rules and the tie rule, from several adventurers in several worlds.
+	var look_ok := true
+	var looked := 0
+	for layout in range(6):
+		var lw = senses_world(rng)
+		for id in lw.entities:
+			var e = lw.entities[id]
+			if e.kind != "adventurer" or not e.alive:
+				continue
+			var seen: Dictionary = Senses.look(lw, e)
+			var want: Dictionary = look_reference(lw, e)
+			looked += 1
+			for key in ["foes", "enemies"]:
+				if ids_in_order(seen[key]) != ids_in_order(want[key]):
+					look_ok = false
+					print("  look %s: %s, want %s" % [key, ids_in_order(seen[key]), ids_in_order(want[key])])
+			for key in ["ally_foe", "prey"]:
+				if seen[key] != want[key]:
+					look_ok = false
+					print("  look %s differs for %d" % [key, e.id])
+			for key in ["allies", "hostiles", "pile"]:
+				if seen[key] != want[key]:
+					look_ok = false
+					print("  look %s: %s, want %s" % [key, seen[key], want[key]])
+			if seen["hp_share"] != float(e.hp) / float(maxi(1, e.max_hp)) or not is_same(seen, e.percept):
+				look_ok = false
+			e.percept = {}
+	check(look_ok and looked > 30, "an adventurer's look matches the reference (%d looks)" % looked)
+
+
+## docs/AI.md A2: a search is kept and followed, failed searches wait
+## longer each time, a zone searches at most 8 times a tick, and a kept
+## path survives a save.
+func test_steering() -> void:
+	# Around a wall: one search, then the kept path, not one search a step.
+	var w = open_world()
+	for y in range(2, 9):
+		w.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 5))
+	var goal := Vector2i(3, 5)
+	w.profile = true
+	w.prof = {}
+	for i in range(200):
+		if wolf.pos == goal:
+			break
+		w.tick += 1
+		wolf.move_cd = 0
+		w.searches_left = Steer.SEARCHES_PER_TICK
+		Steer.toward(w, wolf, goal, 20, true)
+	var searches: int = int(w.prof.get("n:path", 0))
+	check(wolf.pos == goal and searches >= 1 and searches <= 2, "round a wall with %d searches, not one a step" % searches)
+	# Walled in: each failed search waits longer (1, 2, then 4 seconds).
+	var boxed = open_world()
+	for q in [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]:
+		boxed.map.set_tile(q, Tiles.WALL)
+	var far = boxed.spawn_npc("wolf", Vector2i(9, 5))
+	boxed.profile = true
+	boxed.prof = {}
+	var failed_at: Array = []
+	for i in range(400):
+		boxed.tick += 1
+		far.move_cd = 0
+		boxed.searches_left = Steer.SEARCHES_PER_TICK
+		var before: int = int(boxed.prof.get("n:path_failed", 0))
+		Steer.toward(boxed, far, boxed.player.pos, 10)
+		if int(boxed.prof.get("n:path_failed", 0)) > before:
+			failed_at.append(boxed.tick)
+	check(failed_at.size() >= 4, "a walled-in target: searches keep failing (%d)" % failed_at.size())
+	if failed_at.size() >= 4:
+		var gaps: Array = [failed_at[1] - failed_at[0], failed_at[2] - failed_at[1], failed_at[3] - failed_at[2]]
+		check(gaps[0] >= 20 and gaps[1] >= 40 and gaps[2] >= 80, "and they come at least 20, 40 and 80 ticks apart (%s)" % str(gaps))
+	# Budget: thirty walkers behind a wall with no way through; one tick of
+	# searches is eight of them.
+	var m = GameMap.new(40, 40)
+	m.spawn = Vector2i(2, 2)
+	var bw = World.new(3, m)
+	bw.spawn_player(Vector2i(2, 2))
+	for y in range(40):
+		bw.map.set_tile(Vector2i(9, y), Tiles.WALL)
+	var crowd: Array = []
+	for i in range(30):
+		crowd.append(bw.spawn_npc("wolf", Vector2i(10, 5 + i)))
+	bw.profile = true
+	bw.prof = {}
+	bw.searches_left = Steer.SEARCHES_PER_TICK
+	for c in crowd:
+		Steer.toward(bw, c, Vector2i(2, c.pos.y), 20)
+	check(int(bw.prof.get("n:path", 0)) == Steer.SEARCHES_PER_TICK, "thirty blocked walkers make 8 searches in a tick (%d)" % int(bw.prof.get("n:path", 0)))
+	bw.profile = false
+	bw.searches_left = 0
+	bw.step()
+	check(bw.searches_left >= 0 and bw.searches_left <= Steer.SEARCHES_PER_TICK, "each zone's tick starts with its searches")
+	# A kept path survives a save: both worlds go on the same.
+	var sw = open_world()
+	var sp = sw.player
+	sp.max_hp = 100000
+	sp.hp = sp.max_hp
+	for y in range(2, 9):
+		sw.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	var chaser = sw.spawn_npc("wolf", Vector2i(9, 5))
+	chaser.target_id = sp.id
+	var kept := false
+	for i in range(200):
+		sw.step()
+		if not chaser.path.is_empty():
+			kept = true
+			break
+	check(kept, "a chasing creature keeps the path it found")
+	var text: String = JSON.stringify(sw.save_state())
+	var sw2 = open_world()
+	for y in range(2, 9):
+		sw2.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	sw2.load_state(JSON.parse_string(text))
+	var loaded = sw2.entities.get(chaser.id)
+	check(loaded != null and loaded.path == chaser.path and loaded.path_goal == chaser.path_goal, "the kept path is saved")
+	for i in range(100):
+		sw.step()
+		sw2.step()
+	check(snapshot(sw) == snapshot(sw2), "after loading, both worlds go on the same for 100 ticks")
+
+
+func test_dormant() -> void:
+	var widest := 0
+	for t in Data.NPCS:
+		widest = maxi(widest, int(Data.NPCS[t].get("aggro", 0)))
+	check(widest + Senses.PAD <= 2 * Senses.CELL, "no creature sees further than the senses' two rings cover (%d)" % widest)
+	# Never "nobody near" while someone it could fight is in its range, even
+	# after characters moved a step or two since the rebuild.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var never_wrong := true
+	var asleep := 0
+	for layout in range(8):
+		var lw = senses_world(rng, 96)
+		for id in lw.entities:
+			var c = lw.entities[id]
+			if c.kind == "npc":
+				c.aggro_range = rng.randi_range(0, 9)
+				c.threat.clear()
+				c.target_id = -1
+		Senses.rebuild(lw)
+		for id in lw.entities:
+			var c = lw.entities[id]
+			if c.kind != "npc" and rng.randf() < 0.5:
+				c.pos += Vector2i(rng.randi_range(-1, 1), rng.randi_range(-1, 1)) * rng.randi_range(1, 2) / 2
+		for id in lw.entities:
+			var e = lw.entities[id]
+			if e.kind != "npc" or not e.alive:
+				continue
+			var someone := false
+			for jd in lw.entities:
+				var c = lw.entities[jd]
+				if c == e or not c.alive or lw.distance(c.pos, e.pos) > e.aggro_range:
+					continue
+				if c.kind != "npc" or (e.faction != "" and c.faction != ""):
+					someone = true
+			var near: bool = Senses.anyone_near(lw, e)
+			if someone and not near:
+				never_wrong = false
+			if not near:
+				asleep += 1
+	check(never_wrong and asleep > 0, "the senses never sleep a creature with someone in its range (%d slept)" % asleep)
+	# The far case: at the edge of its bucket, sight 9, someone 9 tiles off
+	# in the bucket beyond the first ring; and someone who stepped in from
+	# two buckets off after the rebuild.
+	var ew = dormant_world()
+	var watcher = ew.spawn_npc("wolf", Vector2i(15, 15))
+	watcher.aggro_range = 9
+	ew.occupancy.erase(ew.player.pos)
+	ew.player.pos = Vector2i(24, 15)
+	ew.occupancy[ew.player.pos] = ew.player.id
+	Senses.rebuild(ew)
+	check(Senses.anyone_near(ew, watcher), "sight 9 at a bucket's edge reaches the bucket beyond")
+	ew.player.pos = Vector2i(33, 15)
+	Senses.rebuild(ew)
+	ew.player.pos = Vector2i(31, 15)
+	watcher.pos = Vector2i(23, 15)
+	check(Senses.anyone_near(ew, watcher), "and finds someone who moved toward it since the rebuild")
+	# Thirty tiles from anyone: no thinking, but it wanders near home.
+	var w = dormant_world()
+	var wolf = w.spawn_npc("wolf", Vector2i(40, 40))
+	var start: Vector2i = wolf.pos
+	w.profile = true
+	w.prof = {}
+	var moved := false
+	var kept_home := true
+	for i in range(200):
+		w.step()
+		if wolf.pos != start:
+			moved = true
+		if w.distance(wolf.pos, wolf.home) > World.WANDER_RADIUS:
+			kept_home = false
+	check(int(w.prof.get("n:ai", 0)) == 0, "a wolf thirty tiles from anyone does not think (%d)" % int(w.prof.get("n:ai", 0)))
+	check(moved and kept_home, "it still wanders, within its radius of home")
+	# Someone walks up to six tiles: it wakes and attacks.
+	var p = w.player
+	w.occupancy.erase(p.pos)
+	p.pos = wolf.pos + Vector2i(6, 0)
+	w.occupancy[p.pos] = p.id
+	var hp_before: int = p.hp
+	for i in range(300):
+		w.step()
+		if p.hp < hp_before:
+			break
+	check(wolf.target_id == p.id and p.hp < hp_before, "a character six tiles away wakes it, and it attacks")
+	# Two soldiers of opposing sides, no character near: they find each other.
+	var sw = dormant_world()
+	var knight = sw.spawn_npc("concord_patrol", Vector2i(40, 40))
+	var raider = sw.spawn_npc("ember_raider", Vector2i(45, 40))
+	var hurt := false
+	for i in range(400):
+		sw.step()
+		if knight.hp < knight.max_hp or raider.hp < raider.max_hp:
+			hurt = true
+			break
+	check(hurt and (knight.target_id == raider.id or raider.target_id == knight.id), "two opposing soldiers alone still find each other and fight")
+	# A gaze under way is never cut short by sleep.
+	var gw = dormant_world()
+	var r = gw.player
+	var looker = gw.spawn_npc("adder", r.pos + Vector2i(3, 0))
+	looker.abilities = ["stone_gaze"]
+	looker.target_id = r.id
+	gw._use_abilities(looker, r)
+	check(not looker.gaze.is_empty() and not gw._dormant(looker), "a creature gathering a gaze is awake")
+	for i in range(int(Data.CREATURE_SPELLS["stone_gaze"]["warn"]) + 2):
+		gw.step()
+	check(looker.gaze.is_empty() and r.effects.has("stone"), "and its gaze lands")
+	# Nobody near, nothing under way: asleep; a grudge wakes it.
+	var lone = gw.spawn_npc("wolf", Vector2i(50, 50))
+	Senses.rebuild(gw)
+	check(gw._dormant(lone), "alone with nothing to do, it sleeps")
+	lone.threat[r.id] = 100
+	check(not gw._dormant(lone), "a grudge keeps it awake")
+
+
+## docs/AI.md H1: friendly spells land on a friend of the same side in
+## reach and sight, else on the caster; healing draws the fighters' threat.
+func test_friendly_spells() -> void:
+	var w = new_char("cleric")
+	var p = w.player
+	raise_to(p, 10)
+	var friend = adventurer_at(w, Vector2i(9, 5), "warrior", 10, "concord")
+	friend.hp = 10
+	var mana0: int = p.mana
+	check(w.try_cast(p, "mend", friend.pos) and friend.hp > 10 and p.mana == mana0 - 15, "a cleric mends a friend of its side four tiles away, and pays the mana")
+	check(w.events.filter(func(ev): return ev["type"] == "heal" and ev.get("from", Vector2i(-1, -1)) == p.pos).size() == 1, "the heal is shown coming from the healer")
+	# Another side, a ghost, a creature: the spell falls back on the caster.
+	var other = adventurer_at(w, Vector2i(5, 9), "warrior", 10, "host")
+	other.hp = 10
+	p.hp = p.max_hp - 30
+	p.cast_cd = 0
+	check(w.try_cast(p, "mend", other.pos) and other.hp == 10 and p.hp > p.max_hp - 30, "one of another side is not healed: the caster is")
+	var wolf = w.spawn_npc("wolf", Vector2i(2, 5))
+	wolf.hp = 5
+	p.cast_cd = 0
+	w.try_cast(p, "mend", wolf.pos)
+	check(wolf.hp == 5, "nor a creature")
+	friend.ghost = true
+	friend.hp = 10
+	p.cast_cd = 0
+	w.try_cast(p, "mend", friend.pos)
+	check(friend.hp == 10, "nor a ghost")
+	friend.ghost = false
+	# Out of reach or out of sight: refused, nothing spent.
+	w.occupancy.erase(friend.pos)
+	friend.pos = Vector2i(12, 5)
+	w.occupancy[friend.pos] = friend.id
+	p.cast_cd = 0
+	mana0 = p.mana
+	check(not w.try_cast(p, "mend", friend.pos) and p.mana == mana0 and friend.hp == 10, "a friend seven tiles away is out of reach")
+	w.occupancy.erase(friend.pos)
+	friend.pos = Vector2i(9, 5)
+	w.occupancy[friend.pos] = friend.id
+	w.map.set_tile(Vector2i(7, 5), Tiles.WALL)
+	check(not w.try_cast(p, "mend", friend.pos) and p.mana == mana0 and friend.hp == 10, "nor through a wall")
+	w.map.set_tile(Vector2i(7, 5), Tiles.GRASS)
+	# An empty tile: the caster.
+	p.hp = p.max_hp - 30
+	check(w.try_cast(p, "mend", Vector2i(3, 3)) and p.hp > p.max_hp - 30, "aimed at nobody, it heals the caster")
+	# In town too.
+	w.map.safe_rect = Rect2i(0, 0, 14, 14)
+	check(w.map.is_safe(friend.pos), "(the ground is a town)")
+	p.cast_cd = 0
+	check(w.try_cast(p, "mend", friend.pos) and friend.hp > 10, "healing a friend works inside a town")
+	w.map.safe_rect = Rect2i(0, 0, 0, 0)
+	# A wolf fighting the friend turns some of its anger on the healer.
+	var biter = w.spawn_npc("wolf", Vector2i(10, 6))
+	biter.threat[friend.id] = 1000
+	friend.hp = 10
+	p.cast_cd = 0
+	w.try_cast(p, "mend", friend.pos)
+	check(int(biter.threat.get(p.id, 0)) > 0, "a wolf fighting the friend gains threat on the healer")
+	# A level 1 cleric cannot cast Greater Mend on anyone.
+	var young = new_char("cleric")
+	var mate = adventurer_at(young, Vector2i(7, 5), "warrior", 3, "concord")
+	mate.hp = 5
+	check(not young.try_cast(young.player, "greater_mend", mate.pos) and mate.hp == 5, "a level 1 cleric cannot cast Greater Mend on anyone")
+	# An adventurer cleric heals a hurt friend of its side nearby, and you
+	# hear about it when it is you.
+	var aw = open_world()
+	var healer = adventurer_at(aw, Vector2i(5, 8), "cleric", 12, "concord", {"loyal": 1.0})
+	var hurt = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
+	hurt.hp = hurt.max_hp / 4
+	var before: int = hurt.hp
+	Brain.think(aw, healer)
+	check(hurt.hp > before, "an adventurer cleric heals a hurt adventurer of its side")
+	aw.player.hp = aw.player.max_hp / 4
+	aw.player.side = "concord"
+	healer.cast_cd = 0
+	aw.events.clear()
+	# A new tick: the senses see who is hurt as each tick begins.
+	Senses.rebuild(aw)
+	Brain.think(aw, healer)
+	check(aw.events.filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("mends you")).size() == 1, "and you are told when it mends you")
+	# It heals itself when hurt (before H1 clerics never did).
+	healer.hp = healer.max_hp / 2
+	healer.cast_cd = 0
+	before = healer.hp
+	Brain.think(aw, healer)
+	check(healer.hp > before, "a hurt adventurer cleric heals itself")
+
+
+## docs/AI.md H2: cures, learned spells, scrolls, casting while held.
+func test_cures() -> void:
+	var w = new_char("cleric")
+	var p = w.player
+	raise_to(p, 12)
+	p.inventory["scroll_cure_poison"] = 1
+	check(w.use_item(p, "scroll_cure_poison") and p.learned.has("cure_poison") and int(p.inventory.get("scroll_cure_poison", 0)) == 0, "a cleric reads the scroll and learns Cure Poison")
+	# 1. Poison cured.
+	w.apply_effect(p, "poisoned", 200, 5)
+	p.effect_source["poisoned"] = p.id
+	var mana0: int = p.mana
+	check(w.try_cast(p, "cure_poison", p.pos), "Cure Poison is cast")
+	check(not p.effects.has("poisoned") and not p.effect_power.has("poisoned") and not p.effect_source.has("poisoned"), "the poison is gone from every table")
+	check(p.mana == mana0 - 12 and p.cast_cd > 0, "the mana and the cooldown are spent")
+	var hp0: int = p.hp
+	for i in range(40):
+		w.step()
+	check(p.hp >= hp0, "no more poison damage arrives")
+	# 2. Nothing to cure.
+	p.cast_cd = 0
+	mana0 = p.mana
+	check(not w.try_cast(p, "cure_poison", p.pos) and p.mana == mana0, "with nothing to cure it is refused, nothing spent")
+	# 3. Purify on a friend.
+	var friend = adventurer_at(w, Vector2i(8, 5), "warrior", 10, "concord")
+	w.apply_effect(friend, "bleeding", 200, 3)
+	w.apply_effect(friend, "burning", 200, 6)
+	friend.hp = friend.max_hp / 2
+	var fh: int = friend.hp
+	check(w.try_cast(p, "purify", friend.pos) and not friend.effects.has("bleeding") and not friend.effects.has("burning") and friend.hp > fh,
+		"Purify ends bleeding and burning on a friend and heals it")
+	friend.hp = friend.max_hp
+	p.cast_cd = 0
+	mana0 = p.mana
+	check(not w.try_cast(p, "purify", friend.pos) and p.mana == mana0, "on a healthy friend with nothing to cure it is refused")
+	friend.hp = friend.max_hp - 40
+	check(w.try_cast(p, "purify", friend.pos) and friend.hp > friend.max_hp - 40, "on a hurt friend with nothing to cure it heals")
+	# 4. Only a cleric has Purify; Release comes from a scroll.
+	var mw = new_char("mage")
+	var mage = mw.player
+	raise_to(mage, 10)
+	check(not mw.try_cast(mage, "purify", mage.pos), "a mage cannot cast Purify")
+	mw.apply_effect(mage, "rooted", 100)
+	check(not mw.try_cast(mage, "release", mage.pos), "nor Release before reading the scroll")
+	mage.inventory["scroll_release"] = 2
+	check(mw.use_item(mage, "scroll_release") and mage.learned.has("release"), "the mage reads the Scroll of Release")
+	mage.item_cd = 0
+	check(not mw.use_item(mage, "scroll_release") and int(mage.inventory["scroll_release"]) == 1, "reading it twice is refused, and the scroll kept")
+	check(mw.try_cast(mage, "release", mage.pos) and not mage.effects.has("rooted"), "then Release frees it")
+	var text: String = JSON.stringify(mw.save_state())
+	var mw2 = new_char("mage")
+	mw2.load_state(JSON.parse_string(text))
+	check(mw2.player.learned.has("release"), "what it learned survives a save")
+	check(mw2.set_hot(mw2.player, 3, "spell", "release") and not mw2.set_hot(mw2.player, 4, "spell", "cure_poison"), "a learned spell goes on a quick slot; an unlearned one does not")
+	# 5. Who may read the scroll.
+	var ww = new_char("warrior")
+	raise_to(ww.player, 20)
+	ww.player.inventory["scroll_release"] = 1
+	check(not ww.use_item(ww.player, "scroll_release") and int(ww.player.inventory["scroll_release"]) == 1, "a warrior cannot read it, and keeps it")
+	var low = new_char("mage")
+	raise_to(low.player, 5)
+	low.player.inventory["scroll_release"] = 1
+	check(not low.use_item(low.player, "scroll_release") and not low.player.learned.has("release"), "a level 5 mage is refused")
+	# 6. Released while paralysed, then steadied; nothing else through a hold.
+	mage.cast_cd = 0
+	mw.apply_effect(mage, "paralysed", 60)
+	check(mw.try_cast(mage, "release", mage.pos) and not mage.effects.has("paralysed") and mw.has_effect(mage, "steadied"), "a paralysed mage that knows Release frees itself, and is steadied")
+	mage.effects.erase("steadied")
+	mage.cast_cd = 0
+	mw.apply_effect(mage, "paralysed", 60)
+	check(not mw.try_cast(mage, "spark", mage.pos + Vector2i(1, 0)), "but cannot cast Spark while paralysed")
+	# 7. Dazed: nothing works.
+	mage.effects.clear()
+	mw.apply_effect(mage, "dazed", 20)
+	mw.apply_effect(mage, "rooted", 60)
+	check(not mw.try_cast(mage, "release", mage.pos), "a dazed mage cannot cast Release")
+	mw.apply_effect(mage, "paralysed", 60)
+	check(not mw.try_cast(mage, "release", mage.pos), "nor one both paralysed and dazed")
+	# 8. A cleric frees a rooted friend; not another side; not through a wall.
+	p.learned.append("release")
+	p.cast_cd = 0
+	w.occupancy.erase(friend.pos)
+	friend.pos = Vector2i(9, 5)
+	w.occupancy[friend.pos] = friend.id
+	w.apply_effect(friend, "rooted", 100)
+	check(w.try_cast(p, "release", friend.pos) and not friend.effects.has("rooted"), "a cleric frees a rooted friend four tiles away")
+	var enemy = adventurer_at(w, Vector2i(5, 9), "warrior", 10, "host")
+	w.apply_effect(enemy, "rooted", 100)
+	p.cast_cd = 0
+	check(not w.try_cast(p, "release", enemy.pos) and enemy.effects.has("rooted"), "not one of another side")
+	w.apply_effect(friend, "rooted", 100)
+	w.map.set_tile(Vector2i(7, 5), Tiles.WALL)
+	p.cast_cd = 0
+	check(not w.try_cast(p, "release", friend.pos) and friend.effects.has("rooted"), "not through a wall")
+	w.map.set_tile(Vector2i(7, 5), Tiles.GRASS)
+	# 9. Released from a gladiator's paralysis: steadied, cannot be paralysed again at once.
+	friend.effects.clear()
+	w.apply_effect(friend, "paralysed", 60)
+	p.cast_cd = 0
+	w.try_cast(p, "release", friend.pos)
+	check(not friend.effects.has("paralysed") and not w.apply_effect(friend, "paralysed", 60), "released, a warrior cannot be paralysed again while steadied")
+	# 11. Adventurer clerics cure themselves and their friends.
+	var aw = open_world()
+	var cleric = adventurer_at(aw, Vector2i(5, 8), "cleric", 12, "concord", {"loyal": 1.0})
+	aw.apply_effect(cleric, "poisoned", 200, 5)
+	# Between the heal's 60% and the cure's 70%: under 60% it heals first.
+	cleric.hp = int(cleric.max_hp * 0.65)
+	Reflexes.spells(aw, cleric)
+	check(not cleric.effects.has("poisoned"), "an adventurer cleric cures its own poison under 70% health")
+	var mate = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
+	aw.apply_effect(mate, "bleeding", 200, 3)
+	mate.hp = mate.max_hp / 2 + 5
+	cleric.hp = cleric.max_hp
+	cleric.cast_cd = 0
+	Senses.rebuild(aw)
+	Reflexes.spells(aw, cleric)
+	check(not mate.effects.has("bleeding"), "and purifies a bleeding friend")
+	# 12. The tables.
+	for id in Data.SPELLS:
+		if Data.SPELLS[id].get("learned", false):
+			for c in Data.CLASSES:
+				check(not Data.CLASSES[c]["spells"].has(id), "%s is learned, never a class's (%s)" % [id, c])
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].has("teaches"):
+			check(Data.SPELLS.has(Data.ITEMS[id]["teaches"]), "%s teaches a real spell" % id)
+
+
+## docs/AI.md H3: warrior spells, paid in health and stamina.
+func test_warrior_spells() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	raise_to(p, 8)
+	var magic0: int = int(p.skills.get("magic", 0))
+	var practice0: String = str(p.practice)
+	w.apply_effect(p, "paralysed", 60)
+	var hp0: int = p.hp
+	var price: int = maxi(1, p.max_hp * 10 / 100)
+	check(w.try_cast(p, "break_free", p.pos), "a paralysed level 8 warrior breaks free")
+	check(not p.effects.has("paralysed") and w.has_effect(p, "steadied"), "it is free, and steadied")
+	check(p.hp == hp0 - price and p.sta == p.max_sta - 25, "for a tenth of its health and 25 stamina")
+	check(p.cast_cd == 0 and int(p.skills.get("magic", 0)) == magic0 and str(p.practice) == practice0, "with no cast cooldown and no Magic practice")
+	# Twice in a row: the second waits 200 ticks.
+	w.apply_effect(p, "rooted", 60)
+	check(not w.try_cast(p, "break_free", p.pos) and p.effects.has("rooted"), "a second Break Free at once is refused")
+	w.tick += 200
+	p.sta = p.max_sta
+	check(w.try_cast(p, "break_free", p.pos) and not p.effects.has("rooted"), "after 200 ticks it works again")
+	# Poison, bleeding, burning at once.
+	w.tick += 200
+	p.effects.clear()
+	w.apply_effect(p, "poisoned", 100, 5)
+	w.apply_effect(p, "bleeding", 100, 3)
+	w.apply_effect(p, "burning", 100, 6)
+	p.sta = p.max_sta
+	check(w.try_cast(p, "break_free", p.pos) and not p.effects.has("poisoned") and not p.effects.has("bleeding") and not p.effects.has("burning"), "poison, bleeding and burning go at once")
+	# The price is never paid with its life; tired, nothing.
+	w.tick += 200
+	w.apply_effect(p, "rooted", 60)
+	p.hp = price
+	p.sta = p.max_sta
+	check(not w.try_cast(p, "break_free", p.pos) and p.hp == price and p.sta == p.max_sta, "with health at or under the price it is refused")
+	p.hp = p.max_hp
+	p.sta = 10
+	check(not w.try_cast(p, "break_free", p.pos) and p.sta == 10, "too tired: refused")
+	p.sta = p.max_sta
+	p.effects.clear()
+	check(not w.try_cast(p, "break_free", p.pos) and p.sta == p.max_sta, "nothing to shake off: refused, nothing spent")
+	w.apply_effect(p, "paralysed", 60)
+	w.apply_effect(p, "dazed", 20)
+	check(not w.try_cast(p, "break_free", p.pos), "dazed: refused")
+	p.effects.clear()
+	# Aimed at a friend, it still acts on the caster only.
+	var mate = adventurer_at(w, Vector2i(6, 5), "warrior", 10, "concord")
+	w.apply_effect(mate, "rooted", 100)
+	w.apply_effect(p, "rooted", 100)
+	check(w.try_cast(p, "break_free", mate.pos) and not p.effects.has("rooted") and mate.effects.has("rooted"), "aimed at a friend, Break Free frees only the caster")
+	# Frenzy: blows a quarter quicker for 200 ticks.
+	raise_to(p, 12)
+	p.effects.clear()
+	var dummy = w.spawn_npc("wolf", p.pos + Vector2i(0, 1))
+	dummy.max_hp = 100000
+	dummy.hp = dummy.max_hp
+	p.heading = Vector2i(0, 1)
+	p.attack_cd = 0
+	w.try_attack(p)
+	var usual: int = p.attack_cd
+	check(w.try_cast(p, "frenzy", p.pos) and w.has_effect(p, "frenzy"), "Frenzy starts")
+	check(not w.try_cast(p, "frenzy", p.pos), "a second Frenzy while it runs is refused")
+	p.attack_cd = 0
+	w.try_attack(p)
+	check(p.attack_cd == int(round(usual * 0.75)), "the next blow comes three quarters as soon (%d against %d)" % [p.attack_cd, usual])
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = new_char("warrior")
+	w2.load_state(JSON.parse_string(text))
+	check(w2.has_effect(w2.player, "frenzy") and int(w2.player.spell_ready.get("frenzy", 0)) == int(p.spell_ready["frenzy"]), "a running Frenzy and the techniques' cooldowns survive a save")
+	for i in range(201):
+		w.step()
+	p.attack_cd = 0
+	p.sta = p.max_sta
+	w.try_attack(p)
+	check(not w.has_effect(p, "frenzy") and p.attack_cd == usual, "after 200 ticks the blows are back to their pace")
+	# The same for a hunter's shots.
+	var hw = new_char("hunter")
+	var h = hw.player
+	raise_to(h, 12)
+	h.equipment["weapon"] = "short_bow"
+	h.inventory["arrow"] = 50
+	var mark = hw.spawn_npc("wolf", h.pos + Vector2i(3, 0))
+	mark.max_hp = 100000
+	mark.hp = mark.max_hp
+	hw.try_shoot(h, mark.pos)
+	var shot_cd: int = h.attack_cd
+	hw.try_cast(h, "frenzy", h.pos)
+	h.attack_cd = 0
+	hw.try_shoot(h, mark.pos)
+	check(h.attack_cd == int(round(shot_cd * 0.75)), "Frenzy quickens a hunter's shots too (%d against %d)" % [h.attack_cd, shot_cd])
+	# Who has them.
+	for c in ["warrior", "hunter", "gladiator"]:
+		check(Data.CLASSES[c]["spells"].has("break_free") and Data.CLASSES[c]["spells"].has("frenzy"), "%s has Break Free and Frenzy" % c)
+	for c in ["paladin", "mage", "cleric", "assassin", "wanderer"]:
+		check(not Data.CLASSES[c]["spells"].has("break_free") and not Data.CLASSES[c]["spells"].has("frenzy"), "%s has neither" % c)
+	var young = new_char("warrior")
+	raise_to(young.player, 7)
+	young.apply_effect(young.player, "rooted", 60)
+	check(not young.try_cast(young.player, "break_free", young.player.pos), "a level 7 warrior cannot cast Break Free")
+	young.player.inventory["scroll_release"] = 1
+	check(not young.use_item(young.player, "scroll_release"), "nor read the Scroll of Release")
+	# An adventurer gladiator paralysed in a fight breaks free.
+	var aw = open_world()
+	var g = adventurer_at(aw, Vector2i(10, 10), "gladiator", 12, "concord")
+	var foe = aw.spawn_npc("wolf", Vector2i(11, 10))
+	foe.target_id = g.id
+	aw.apply_effect(g, "paralysed", 60)
+	Senses.rebuild(aw)
+	Reflexes.spells(aw, g)
+	check(not g.effects.has("paralysed"), "an adventurer gladiator paralysed in a fight breaks free")
+
+
+## docs/AI.md G1: a beast does not start on a character ten levels above it.
+func test_level_gap() -> void:
+	var w = open_world()
+	var p = w.player
+	raise_to(p, 20)
+	var rat = w.spawn_npc("rat", p.pos + Vector2i(1, 0))
+	for i in range(200):
+		w.step()
+	check(rat.target_id == -1 and rat.threat.is_empty(), "a level 1 rat beside a level 20 character leaves it alone")
+	check(w.ignores(rat, p), "(and the view can tell)")
+	# Struck, it fights back.
+	p.heading = rat.pos - p.pos
+	p.skills["melee"] = 0
+	rat.max_hp = 100000
+	rat.hp = rat.max_hp
+	var struck := false
+	for i in range(200):
+		if p.attack_cd == 0:
+			var before: int = rat.hp
+			w.try_attack(p)
+			if rat.hp < before:
+				struck = true
+		w.step()
+		if struck and rat.target_id == p.id:
+			break
+	check(struck and rat.target_id == p.id, "struck, it turns on the character")
+	# The same rat goes for a level 5 one at once.
+	var lw = open_world()
+	raise_to(lw.player, 5)
+	var rat2 = lw.spawn_npc("rat", lw.player.pos + Vector2i(1, 0))
+	for i in range(Data.DECISION_TICKS * 2 + 1):
+		lw.step()
+	check(rat2.target_id == lw.player.id, "a level 5 character is attacked")
+	# The gap: 9 is attacked, 10 is not.
+	var gw = open_world()
+	var beast = gw.spawn_npc("wolf", Vector2i(10, 10))
+	beast.level = 10
+	var nine = adventurer_at(gw, Vector2i(12, 12), "warrior", 19, "concord")
+	var ten = adventurer_at(gw, Vector2i(14, 14), "warrior", 20, "concord")
+	check(not gw.ignores(beast, nine) and gw.ignores(beast, ten), "a level 10 beast starts on a level 19 character, not a level 20")
+	beast.boss = true
+	check(not gw.ignores(beast, ten), "a boss starts on anyone")
+	beast.boss = false
+	var soldier = gw.spawn_npc("concord_patrol", Vector2i(3, 3))
+	var enemy = adventurer_at(gw, Vector2i(4, 3), "warrior", 50, "host")
+	check(not gw.ignores(soldier, enemy), "a soldier starts on an enemy of any level")
+	soldier.threat.clear()
+	for i in range(Data.DECISION_TICKS * 2 + 1):
+		gw.step()
+	check(soldier.target_id == enemy.id, "and does")
+	# Two in range: the rat goes for the weak one.
+	var tw = open_world()
+	raise_to(tw.player, 30)
+	var weak = adventurer_at(tw, Vector2i(9, 5), "warrior", 5, "concord")
+	var rat3 = tw.spawn_npc("rat", Vector2i(7, 5))
+	# One decision, with nobody else moving (a level 5 warrior kills a rat fast).
+	tw.tick = (tw.tick / tw.decision_ticks() + 1) * tw.decision_ticks() - rat3.id % tw.decision_ticks()
+	Senses.rebuild(tw)
+	check(tw._choose_target(rat3) == weak and not rat3.threat.has(tw.player.id), "with a level 5 and a level 30 character in range, the rat goes for the level 5")
+
+
+## docs/AI.md A4: the reasoner's table picks, row by row, what the old rules
+## picked. One small scene per option; each asserts what won (e.mind["why"]).
+func test_reasoner() -> void:
+	# Hurt, attacked, no potions: it flees; with one potion it stands.
+	var w = reasoner_world()
+	var a = adventurer_at(w, Vector2i(10, 10), "warrior", 10, "concord", {"bold": 0.0})
+	a.inventory.erase("red_potion")
+	var wolf = w.spawn_npc("wolf", Vector2i(11, 10))
+	wolf.target_id = a.id
+	a.hp = int(a.max_hp * 0.2)
+	check(why_of(w, a) == "flee" and a.activity == "flee", "hurt, attacked and out of potions: flee")
+	a.inventory["red_potion"] = 1
+	a.activity = ""
+	check(why_of(w, a) == "defend" and a.activity == "fight" and a.target_id == wolf.id, "the same with one potion: defend, against the wolf on it")
+	# Its target still in reach: it keeps fighting it.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	var far_wolf = w.spawn_npc("wolf", Vector2i(13, 10))
+	a.target_id = far_wolf.id
+	check(why_of(w, a) == "keep_fighting" and a.target_id == far_wolf.id, "a target alive and in reach: keep_fighting")
+	# On its way to town: it keeps going.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.activity = "town"
+	a.errand = "merchant"
+	check(why_of(w, a) == "keep_errand" and a.activity == "town", "on a town errand: keep_errand, still in town")
+	# A team (T1 replaced A4's leader_fight and follow): the team's focus,
+	# then its place behind the leader.
+	w = reasoner_world()
+	var leader = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a = adventurer_at(w, Vector2i(10, 8), "warrior", 10)
+	var gid: int = Group.form(w, leader, a)
+	var its_wolf = w.spawn_npc("wolf", Vector2i(16, 16))
+	leader.target_id = its_wolf.id
+	Group.update(w, w.groups[gid])
+	check(why_of(w, a) == "team_fight" and a.target_id == its_wolf.id, "the leader fights: team_fight, against the team's focus")
+	leader.target_id = -1
+	w.occupancy.erase(its_wolf.pos)
+	w.entities.erase(its_wolf.id)
+	Group.update(w, w.groups[gid])
+	w.occupancy.erase(a.pos)
+	a.pos = Vector2i(17, 10)
+	w.occupancy[a.pos] = a.id
+	a.target_id = -1
+	a.activity = ""
+	check(why_of(w, a) == "team_follow" and a.activity == "follow", "away from its place behind the leader: team_follow")
+	# A friend of its side under attack: it helps.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(5, 8), "warrior", 10)
+	var friend = stand_in(w, Vector2i(9, 9), "concord")
+	var biter = w.spawn_npc("wolf", Vector2i(10, 9))
+	biter.target_id = friend.id
+	check(why_of(w, a) == "assist" and a.target_id == biter.id, "a friend bitten nearby: assist, against the biter")
+	# Hurt and calm: it rests; still under 85% while resting, it keeps resting.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.hp = int(a.max_hp * 0.5)
+	check(why_of(w, a) == "rest" and a.activity == "rest", "under 60% health and calm: rest")
+	a.hp = int(a.max_hp * 0.7)
+	check(why_of(w, a) == "keep_resting" and a.activity == "rest", "resting at 70%: keep_resting")
+	a.hp = a.max_hp
+	check(why_of(w, a) == "roam", "healed: back to roaming")
+	# A caster low on mana meditates; one already meditating stays put.
+	w = reasoner_world()
+	var c = adventurer_at(w, Vector2i(10, 10), "cleric", 10)
+	c.mana = 0
+	c.last_fight = w.tick - Data.CALM_TICKS
+	check(why_of(w, c) == "meditate" and c.activity == "rest" and c.meditating, "a caster under a third of its mana: meditate (it sits down)")
+	a = adventurer_at(w, Vector2i(14, 14), "warrior", 10)
+	a.activity = "loot"
+	a.meditating = true
+	check(why_of(w, a) == "keep_meditating" and a.activity == "loot", "meditating: keep_meditating, nothing changed")
+	# A weak enemy alone nearby, and the odds look good: it picks a fight.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 30, "concord", {"bold": 1.0})
+	var weakling = adventurer_at(w, Vector2i(13, 10), "warrior", 1, "host")
+	check(why_of(w, a) == "pick_fight" and a.target_id == weakling.id, "a lone weak enemy near: pick_fight, against it")
+	# Far from home: it goes back.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.home = Vector2i(40, 10)
+	a.target_id = 999
+	check(why_of(w, a) == "go_home" and a.activity == "return" and a.target_id == -1, "beyond its roaming radius: go_home, target forgotten")
+	# Gold on the ground nearby: it loots it.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	w.drop_on_ground(Vector2i(12, 10), "", 0, 30)
+	check(why_of(w, a) == "loot" and a.activity == "loot" and a.loot_at == Vector2i(12, 10), "a pile near: loot, at its tile")
+	# A creature of its level near: it hunts it.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(5, 10), "warrior", 3)
+	var prey = w.spawn_npc("wolf", Vector2i(12, 10))
+	check(why_of(w, a) == "hunt" and a.target_id == prey.id, "prey of its level near: hunt, against it")
+	# Nothing at all: it roams.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	check(why_of(w, a) == "roam" and a.activity == "roam" and a.target_id == -1, "nothing to do: roam")
+	# In a town, out of potions with gold: off to the merchant, in its queue.
+	var m = MapLoader.load_file("res://maps/valemoor.json")
+	var tw = World.new(7, m)
+	tw.spawn_player(m.safe_rect.position + Vector2i(1, 1), "warrior")
+	tw.populate()
+	var gate: Vector2i = tw.town_spots()["gate"][0]
+	a = adventurer_at(tw, tw._free_near(gate + Vector2i(0, -3)), "warrior", 8)
+	a.inventory["red_potion"] = 0
+	a.gold = 600
+	check(why_of(tw, a) == "town" and a.activity == "town" and tw.spot_queue("merchant").has(a.id), "short of potions in town: town, in the merchant's queue")
+	# A faction event the loyal answer.
+	var ew = marches_world()
+	ew.tick = ew.next_event if ew.next_event > 0 else 0
+	Events.start(ew, "border")
+	clear_squad(ew)
+	var r: Rect2i = Events.rect_of(ew)
+	a = adventurer_at(ew, ew._free_near(r.position + Vector2i(-8, 0)), "warrior", 30, "concord", {"loyal": 1.0})
+	check(why_of(ew, a) == "event" and a.activity == "event", "a faction event here: event")
+	# The why is saved with the adventurer.
+	var saved: Dictionary = a.to_adventurer_dict()
+	var back = adventurer_at(ew, ew._free_near(r.position + Vector2i(-10, 2)), "warrior", 30)
+	back.load_mind(JSON.parse_string(JSON.stringify(saved["mind"])))
+	check(str(back.mind.get("why", "")) == "event", "e.mind comes back from a save")
+
+
+## docs/AI.md A4: the tables name only things that exist, and the
+## adventurer's ranks are all different (so it makes the old choices).
+func test_ai_tables() -> void:
+	for profile in Profiles.PROFILES:
+		for package in Profiles.PROFILES[profile]:
+			check(Profiles.PACKAGES.has(package), "%s's package %s exists" % [profile, package])
+	var bad: Array = []
+	for package in Profiles.PACKAGES:
+		for o in Profiles.PACKAGES[package]:
+			var where: String = "%s/%s" % [package, o["name"]]
+			if o["do"] != "" and (not ResourceLoader.exists("res://sim/ai/actions/%s.gd" % o["do"]) or not Reasoner.ACTIONS.has(o["do"])):
+				bad.append(where + " action " + o["do"])
+			if o.has("target") and not Inputs.new().has_method(o["target"]):
+				bad.append(where + " target " + o["target"])
+			if o.has("then") and not Effects.new().has_method(o["then"]):
+				bad.append(where + " then " + o["then"])
+			for cons in o["why"]:
+				if not Inputs.new().has_method(cons[0]):
+					bad.append(where + " input " + str(cons[0]))
+				if not Curves.new().has_method(Curves.func_name(cons[1])) or not Reasoner.CURVE_CODES.has(cons[1]):
+					bad.append(where + " curve " + str(cons[1]))
+				for i in range(2, cons.size()):
+					if typeof(cons[i]) == TYPE_STRING and not Inputs.new().has_method(cons[i]):
+						bad.append(where + " parameter " + cons[i])
+	check(bad.is_empty(), "every action, input, curve, target and effect named exists", ", ".join(bad))
+	var ranks := {}
+	var dup: Array = []
+	for package in Profiles.PROFILES["adventurer"]:
+		for o in Profiles.PACKAGES[package]:
+			if ranks.has(o["rank"]):
+				dup.append("%s and %s" % [ranks[o["rank"]], o["name"]])
+			ranks[o["rank"]] = o["name"]
+	check(dup.is_empty(), "the adventurer's ranks are all different", ", ".join(dup))
+	var opts: Array = Reasoner.options("adventurer")
+	var sorted := true
+	for i in range(1, opts.size()):
+		if int(opts[i][Reasoner.O_RANK]) > int(opts[i - 1][Reasoner.O_RANK]):
+			sorted = false
+	check(sorted and opts.size() == ranks.size(), "compiled highest rank first, every option kept")
+	for name in Reasoner.ACTIONS:
+		check(str(Reasoner.ACTIONS[name].ACTIVITY) != "", "action %s writes an activity" % name)
+	check(Curves.rising(0.5, 0.0, 1.0) == 0.5 and Curves.falling(0.25, 0.0, 1.0) == 0.75 and Curves.bell(1.0, 2.0, 2.0) == 0.5 \
+			and Curves.below(0.2, 0.3, 0.0) == 1.0 and Curves.above(0.3, 0.3, 0.0) == 1.0 and Curves.not_(0.0, 0.0, 0.0) == 1.0,
+		"the curves give the values of their formulas")
+
+
+## docs/AI.md A4b: task lists. A failing step fails the list; "if" skips to
+## after its "end"; the town trip is the old one, step for step.
+func test_tasks() -> void:
+	var w = reasoner_world()
+	var a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.mind["task"] = {"name": "test", "at": 0}
+	check(Tasks.run(w, a, a.mind["task"], ["end", "no_such_step"]) == Act.FAILED and not a.mind.has("task"), "a list with a failing step fails, and is forgotten")
+	a.gold = 0
+	a.mind["task"] = {"name": "test", "at": 0}
+	var r: int = Tasks.run(w, a, a.mind["task"], ["if:gold_to_bank", "no_such_step", "end", "wait:5"])
+	check(r == Act.RUNNING and a.wait_until == w.tick + 5 and int(a.mind["task"]["at"]) == 3, "if: with nothing to bank skips to the step after its end")
+	# The town trip: merchant, two seconds there, banker, two seconds, home.
+	var m = MapLoader.load_file("res://maps/valemoor.json")
+	var tw = World.new(7, m)
+	tw.spawn_player(m.safe_rect.position + Vector2i(1, 1), "warrior")
+	tw.populate()
+	var spots: Dictionary = tw.town_spots()
+	a = adventurer_at(tw, tw._free_near(spots["merchant"]["tile"] + Vector2i(0, 2)), "warrior", 8)
+	a.home = a.pos
+	a.inventory["red_potion"] = 0
+	a.gold = 5000
+	var done_before: int = a.errands_done
+	var traded_at := -1
+	var banker_at := -1
+	var banked_at := -1
+	var home_at := -1
+	for t in range(3000):
+		tw.step()
+		if traded_at < 0 and int(a.inventory.get("red_potion", 0)) > 0:
+			traded_at = tw.tick
+		if banker_at < 0 and a.errand == "banker":
+			banker_at = tw.tick
+		if banked_at < 0 and a.errand == "banker" and a.wait_until > 0:
+			banked_at = tw.tick
+		if a.activity == "return" or (traded_at >= 0 and a.activity != "town"):
+			home_at = tw.tick
+			break
+	check(traded_at >= 0 and banker_at - traded_at == 40, "it buys at the counter and stays two seconds (%d to %d)" % [traded_at, banker_at])
+	check(banked_at > banker_at and a.gold <= 800, "then queues at the banker and banks its surplus (gold %d)" % a.gold)
+	check(home_at - banked_at == 40 and a.errands_done == done_before + 2 and a.errand == "" and not a.mind.has("task"),
+		"two seconds there, two errands done, and it heads home (%d, %d)" % [home_at - banked_at, a.errands_done - done_before])
+
+
+## docs/AI.md A4b: memory. Each hook by its amount, a full list, the save,
+## searching where a target was last seen, and hunting after a death.
+func test_memory() -> void:
+	var w = reasoner_world()
+	var a = adventurer_at(w, Vector2i(5, 5), "warrior", 10)
+	var b = adventurer_at(w, Vector2i(7, 5), "cleric", 10)
+	var c = adventurer_at(w, Vector2i(9, 5), "warrior", 10)
+	# Struck by a character (you): -60.
+	var you = w.player
+	w._damage(a, 1, you)
+	check(Memory.value(a, you.id) == -60, "struck by a character, it notes -60 (%d)" % Memory.value(a, you.id))
+	# Healed by a friend: +15.
+	w._mend(b, a, 5)
+	check(Memory.value(a, b.id) == 15, "healed by a friend, +15 (%d)" % Memory.value(a, b.id))
+	# Two friends both fought a creature that dies: +10 each way; standing
+	# near (50) does not count.
+	var wolf = w.spawn_npc("wolf", Vector2i(10, 10))
+	wolf.claimed_by = c.id
+	wolf.threat = {c.id: 100, b.id: 300, a.id: 50}
+	w._damage(wolf, wolf.hp, c)
+	check(Memory.value(b, c.id) == 10 and Memory.value(c, b.id) == 10, "fought side by side, +10 each way (%d, %d)" % [Memory.value(b, c.id), Memory.value(c, b.id)])
+	check(Memory.value(a, c.id) == 0, "only standing near does not count")
+	# Saved under 30% health: +25 for the killer.
+	var wolf2 = w.spawn_npc("wolf", Vector2i(12, 12))
+	wolf2.target_id = a.id
+	a.hp = a.max_hp / 5
+	w._damage(wolf2, wolf2.hp, b)
+	check(Memory.value(a, b.id) == 15 + 25, "saved under 30%% health, +25 for the killer (%d)" % Memory.value(a, b.id))
+	# Its claimed creature killed by someone else: -20.
+	var wolf3 = w.spawn_npc("wolf", Vector2i(14, 14))
+	wolf3.claimed_by = c.id
+	w._damage(wolf3, wolf3.hp, b)
+	check(Memory.value(c, b.id) == 10 - 20, "its claim killed by someone else, -20 (%d)" % Memory.value(c, b.id))
+	# A ninth person pushes out the one nearest zero.
+	var full = adventurer_at(w, Vector2i(15, 2), "warrior", 10)
+	var amounts := [50, -40, 30, 5, -70, 60, 90, -20]
+	for i in range(amounts.size()):
+		Memory.note(full, 1000 + i, amounts[i])
+	Memory.note(full, 2000, -10)
+	check(full.mind["people"].size() == 8 and Memory.value(full, 1003) == 0 and Memory.value(full, 2000) == -10, "a ninth pushes out the entry nearest zero")
+	Memory.note(full, 1006, 50)
+	check(Memory.value(full, 1006) == 100, "values stop at 100")
+	# The save keeps it.
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(full.to_adventurer_dict()["mind"]))
+	var back = adventurer_at(w, Vector2i(16, 2), "warrior", 10)
+	back.load_mind(saved)
+	check(Memory.value(back, 1004) == -70 and Memory.value(back, 2000) == -10 and typeof(back.mind["people"]["1004"]) == TYPE_INT, "a save round trip keeps it")
+	# Out of sight, it searches where it last saw its target, then gives up.
+	var sw = reasoner_world()
+	for y in range(3, 18):
+		sw.map.set_tile(Vector2i(10, y), Tiles.WALL)
+	var hunter = adventurer_at(sw, Vector2i(5, 10), "warrior", 10)
+	var quarry = sw.spawn_npc("wolf", Vector2i(8, 10))
+	hunter.target_id = quarry.id
+	hunter.activity = "fight"
+	Fight.tick(sw, hunter, hunter.mind)
+	check(hunter.mind.has("last_seen") and int(hunter.mind["last_seen"][0]) == 8, "in sight, it notes where its target is")
+	sw.occupancy.erase(quarry.pos)
+	quarry.pos = Vector2i(12, 10)
+	sw.occupancy[quarry.pos] = quarry.id
+	var result := Act.RUNNING
+	var went_right := true
+	for i in range(60):
+		sw.tick += 1
+		sw.searches_left = Steer.SEARCHES_PER_TICK
+		hunter.move_cd = 0
+		result = Fight.tick(sw, hunter, hunter.mind)
+		if hunter.pos.y != 10:
+			went_right = false
+		if result != Act.RUNNING:
+			break
+	check(result == Act.FAILED and hunter.pos == Vector2i(8, 10) and hunter.target_id == -1 and went_right,
+		"behind a wall, it walks to where it last saw it and gives up there (%s, %s)" % [hunter.pos, result])
+	hunter.target_id = quarry.id
+	hunter.mind["last_seen"] = [9, 9, sw.tick - Memory.SEARCH_TICKS - 1, quarry.id]
+	check(Fight.tick(sw, hunter, hunter.mind) == Act.FAILED and hunter.target_id == -1, "and gives up after a while, wherever it is")
+	# After dying here, it hunts only below its level for ten minutes.
+	var dw = reasoner_world()
+	var d = adventurer_at(dw, Vector2i(5, 10), "warrior", 5)
+	var killer = dw.spawn_npc("wolf", Vector2i(6, 10))
+	dw._kill(d, killer)
+	check(d.mind.has("died_at") and int(d.mind["died_at"]["level"]) == 5 and str(d.mind["died_at"]["zone"]) == dw.map.name, "its death is remembered: zone, level, tick")
+	check(Memory.too_soon(dw, d, 5) and not Memory.too_soon(dw, d, 4), "there, nothing at its level or above")
+	d.alive = true
+	d.hp = d.max_hp
+	dw.occupancy[d.pos] = d.id
+	dw.occupancy.erase(killer.pos)
+	dw.entities.erase(killer.id)
+	var prey = dw.spawn_npc("wolf", Vector2i(10, 10))
+	prey.level = 5
+	check(why_of(dw, d) != "hunt", "a wolf of its level is left alone (%s)" % why_of(dw, d))
+	prey.level = 4
+	check(why_of(dw, d) == "hunt", "one below its level is hunted")
+	prey.level = 5
+	d.target_id = -1
+	d.activity = ""
+	dw.tick += Memory.DIED_TICKS
+	var later: String = why_of(dw, d)
+	check(later == "hunt", "ten minutes later, its level again (%s)" % later)
+
+
+## docs/AI.md T1: teams. Asking and the answers, who may team, a full team,
+## no harm between teammates, following, the team's focus, crossing into
+## another zone, saving, leaving when the session ends, logging out.
+func test_teams() -> void:
+	var w = team_world(30)
+	var p = w.player
+	# 1. A sociable one of your side and level says yes; you lead.
+	var a = adventurer_at(w, p.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 0.9})
+	p.heading = Vector2i(0, 1)
+	check(w.talk(p) and str(w.question().get("speaker", "")) == a.display_name, "E on an adventurer asks it something")
+	check(w.question()["options"][0][0] == "team", "the first choice is Team up")
+	w.answer("team")
+	check(p.group >= 0 and p.group == a.group and int(w.groups[p.group]["leader"]) == p.id, "a sociable one says yes, and you lead")
+	check(last_talk(w).contains(a.display_name), "it says so (%s)" % last_talk(w))
+	# 12. Never placed by sessions (session_end -1): not "about to leave".
+	check(a.session_end == -1, "one never placed by sessions is not refused as leaving")
+	# 2. A loner says no, the same way each time.
+	var loner = adventurer_at(w, Vector2i(20, 20), "warrior", 10, "concord", {"sociable": 0.1})
+	var no1: Dictionary = Group.willing(w, p, loner)
+	check(not Group.ask(w, p, loner) and str(no1["reason"]) == "sociable" and last_talk(w).contains("alone") or last_talk(w).contains("own"), "a loner says no: it hunts alone (%s)" % last_talk(w))
+	var said: String = last_talk(w)
+	Group.ask(w, p, loner)
+	check(last_talk(w) == said and loner.group == -1, "asking again gives the same answer")
+	# 3. Levels and sides.
+	var green = adventurer_at(w, Vector2i(22, 20), "warrior", 22, "concord", {"sociable": 1.0})
+	check(str(Group.willing(w, p, green)["reason"]) == "level" and float(Group.willing(w, p, green)["score"]) < Data.TEAM_ACCEPT, "twelve levels apart: no, the level")
+	var ash = adventurer_at(w, Vector2i(24, 20), "warrior", 10, "host", {"sociable": 1.0})
+	check(str(Group.willing(w, p, ash)["reason"]) == "side", "another side: no")
+	var rw = team_world(30)
+	rw.player.side = "unsworn"
+	var host = adventurer_at(rw, Vector2i(8, 8), "warrior", 10, "host", {"sociable": 1.0})
+	check(Group.ask(rw, rw.player, host), "a renegade and the Host: yes")
+	var cw = team_world(30)
+	var rene = adventurer_at(cw, Vector2i(8, 8), "warrior", 10, "unsworn", {"sociable": 1.0})
+	check(not Group.ask(cw, cw.player, rene) and str(Group.willing(cw, cw.player, rene)["reason"]) == "side", "the Concord and a renegade: no")
+	# 4. A fifth is refused.
+	for i in range(2):
+		var more = adventurer_at(w, Vector2i(26 + i, 26), "warrior", 10, "concord", {"sociable": 1.0})
+		Group.ask(w, p, more)
+	check(w.groups[p.group]["members"].size() == Data.TEAM_MAX, "four in the team")
+	var fifth = adventurer_at(w, Vector2i(28, 2), "warrior", 10, "concord", {"sociable": 1.0})
+	check(str(Group.willing(w, p, fifth)["reason"]) == "full" and not Group.ask(w, p, fifth), "a fifth is refused: full")
+	# 5. No harm between teammates; a teammate's claim is yours to strike.
+	check(not w._can_harm(p, a) and not w._can_harm(a, p), "teammates cannot harm each other (safe mode on)")
+	var claimed = w.spawn_npc("wolf", a.pos + Vector2i(1, 0))
+	w._damage(claimed, 1, a)
+	check(claimed.claimed_by == a.id and w._can_harm(p, claimed), "a creature a teammate claimed may be struck")
+	# 6. You walk 20 tiles: the member keeps its place.
+	var fw = team_world(40)
+	var fp = fw.player
+	var f = adventurer_at(fw, fp.pos + Vector2i(-1, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.ask(fw, fp, f)
+	for i in range(20):
+		fp.move_cd = 0
+		fw.try_move(fp, Vector2i(1, 0))
+		for t in range(maxi(1, fp.move_delay)):
+			fw.step()
+	for t in range(100):
+		fw.step()
+	var place: Vector2i = Group.slot(fw, f)
+	check(fw.distance(f.pos, place) <= 2, "you walk 20 tiles: it ends beside its place (%s, place %s, you %s)" % [f.pos, place, fp.pos])
+	# 7. You strike a wolf: the member joins in.
+	var wolf = fw.spawn_npc("wolf", fp.pos + Vector2i(0, 3))
+	fp.max_hp = 100000
+	fp.hp = fp.max_hp
+	fw._damage(wolf, 1, fp)
+	var joined := false
+	for t in range(60):
+		fw.step()
+		if str(f.mind.get("why", "")) == "team_fight" and f.target_id == wolf.id:
+			joined = true
+			break
+	check(joined, "you strike a wolf: it fights it with you (%s)" % f.mind.get("why", ""))
+	# 8. You go into another zone: it follows.
+	var lw = linked_world()
+	var lp = lw.player
+	raise_to(lp, 10)
+	lp.side = "concord"
+	lp.max_hp = 100000
+	lp.hp = lp.max_hp
+	var m = adventurer_at(lw, lp.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	m.max_hp = 100000
+	m.hp = m.max_hp
+	Group.ask(lw, lp, m)
+	walk_to(lw, Vector2i(10, 10))
+	var crossed := false
+	for t in range(30 * 20):
+		lw.step()
+		if lw.zone_of(m.id) == "cave" and lw.distance(m.pos, lp.pos) <= 4:
+			crossed = true
+			break
+	check(lp.zone == "cave" and crossed and m.group == lp.group, "you go into the cave: within 30 seconds it is there beside you, still in the team (%s %s)" % [lw.zone_of(m.id), m.pos])
+	# 9. Save and load: the team, its leader and "wait here".
+	w.groups[p.group]["hold"] = true
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	var w2 = team_world(30)
+	w2.load_state(saved)
+	var a2 = w2.body_by_id(a.id)
+	check(w2.player.group >= 0 and a2 != null and a2.group == w2.player.group and int(w2.groups[w2.player.group]["leader"]) == w2.player.id
+		and bool(w2.groups[w2.player.group]["hold"]) and w2.groups[w2.player.group]["members"].size() == Data.TEAM_MAX,
+		"saved and loaded: the same team, you leading, still waiting (you %d in %d, it %s, teams %s, a %d, here %s, saved %s)" % [w2.player.group, w2.player.id, str(a2.group) if a2 != null else "missing", str(w2.groups), a.id, str(w2.entities.keys()), str(saved["zones"]["overworld"]["entities"].map(func(d): return [d.get("id"), d.get("template", ""), d.has("character")]))])
+	# An old save's party becomes a team.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(saved))
+	old.erase("groups")
+	old["player"]["group"] = -1
+	var lead_id := -1
+	for d in old["zones"]["overworld"]["entities"]:
+		if d.has("character"):
+			d["character"]["group"] = -1
+			if int(d["id"]) == a.id or int(d["id"]) == loner.id:
+				if lead_id < 0:
+					lead_id = int(d["id"])
+				d["mind"]["party"] = lead_id
+	var w3 = team_world(30)
+	w3.load_state(old)
+	var l3 = w3.body_by_id(a.id)
+	var m3 = w3.body_by_id(loner.id)
+	check(l3 != null and m3 != null and l3.group >= 0 and l3.group == m3.group and int(w3.groups[l3.group]["leader"]) == lead_id, "an old save's party loads as a team (%s %s, teams %s)" % [str(l3.group) if l3 != null else "missing", str(m3.group) if m3 != null else "missing", str(w3.groups)])
+	# 10. The member's session ends: it says so and leaves; a team of one
+	# is no team.
+	var sw = team_world(30)
+	var sp = sw.player
+	var goer = adventurer_at(sw, sp.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.ask(sw, sp, goer)
+	goer.session_end = sw.tick
+	for t in range(3):
+		sw.step()
+	check(goer.group == -1 and sp.group == -1 and sw.groups.is_empty(), "its session ends: it leaves, and the team of one is gone")
+	check(Data.SPEECH["team_leave_session"].any(func(line): return last_talk(sw).contains(line)), "saying why (%s)" % last_talk(sw))
+	# 13. A member that logs out leaves first, and comes back remembering you.
+	var ow = team_world(30)
+	var op = ow.player
+	var out = adventurer_at(ow, op.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.ask(ow, op, out)
+	Memory.note(out, op.id, 30)
+	ow.roster = {"chars": [{"online": true, "zone": ow.map.name, "pos": [out.pos.x, out.pos.y], "body": null, "id": out.id, "player": 0, "spec": {}}],
+		"players": [{"online": 0, "group": -1, "quit": false}], "online": 1}
+	out.record = 0
+	ow.log_out(out)
+	var body: Dictionary = ow.roster["chars"][0]["body"]
+	check(int(body["character"]["group"]) == -1 and op.group == -1, "it is out of the team before its body is stored")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	check(ow.log_in(0, 1000, rng), "and logs in again")
+	var back = ow.body_by_id(int(ow.roster["chars"][0]["id"]))
+	check(back != null and back.group == -1 and Memory.value(back, op.id) == 30 and back.mind.has("from"), "alone, still remembering you")
+
+
+## docs/AI.md T2: a team shares a kill's experience evenly within 15 tiles,
+## a teammate's kill counts for your kill quest (not your bestiary), and a
+## teammate leaves your pile alone.
+func test_team_sharing() -> void:
+	var w = team_world(40)
+	var p = w.player
+	var a = adventurer_at(w, p.pos + Vector2i(1, 0), "warrior", 30, "concord", {"sociable": 1.0})
+	Group.form(w, p, a)
+	var wolf = sharing_wolf(w, p.pos + Vector2i(0, 2))
+	var p_xp: int = p.xp
+	var a_xp: int = a.xp
+	w._damage(wolf, wolf.hp, a)
+	check(p.xp - p_xp == 50 and a.xp - a_xp == 50, "two in range split 100 as 50/50 (%d, %d)" % [p.xp - p_xp, a.xp - a_xp])
+	# Your own kill: your line shows your share (your bestiary's bonus is
+	# yours alone, on top).
+	wolf = sharing_wolf(w, p.pos + Vector2i(0, 2))
+	a_xp = a.xp
+	w._damage(wolf, wolf.hp, p)
+	check(kill_line(w).contains("+50 xp") and a.xp - a_xp == 50, "your kill line shows your own share (%s)" % kill_line(w))
+	# A level 30 and a level 10 got the same: no level term.
+	check(a.level == 30 and p.level == 10, "a level 30 and a level 10 get the same share")
+	# Three: 34 to the killer, 33 each to the others.
+	var b = adventurer_at(w, p.pos + Vector2i(-1, 0), "warrior", 30, "concord", {"sociable": 1.0})
+	Group.join(w, p.group, b)
+	wolf = sharing_wolf(w, p.pos + Vector2i(0, 2))
+	p_xp = p.xp
+	a_xp = a.xp
+	var b_xp: int = b.xp
+	w._damage(wolf, wolf.hp, a)
+	check(a.xp - a_xp == 34 and p.xp - p_xp == 33 and b.xp - b_xp == 33, "three split 100 as 34/33/33, 34 to the killer (%d, %d, %d)" % [a.xp - a_xp, p.xp - p_xp, b.xp - b_xp])
+	check(last_info(w) == "%s killed the Wolf (+33 xp)." % a.display_name, "a teammate's kill is told to you with your share (%s)" % last_info(w))
+	# Far away, nothing: the killer takes it all.
+	w.occupancy.erase(b.pos)
+	b.pos = p.pos + Vector2i(20, 0)
+	w.occupancy[b.pos] = b.id
+	w.occupancy.erase(a.pos)
+	a.pos = p.pos + Vector2i(21, 0)
+	w.occupancy[a.pos] = a.id
+	wolf = sharing_wolf(w, p.pos + Vector2i(0, 2))
+	p_xp = p.xp
+	b_xp = b.xp
+	w._damage(wolf, wolf.hp, p)
+	check(kill_line(w).contains("+100 xp") and b.xp == b_xp, "teammates 20 tiles away get nothing; the killer gets it all (%s)" % kill_line(w))
+	# A teammate's kill in range counts for your kill quest, not your bestiary.
+	w.occupancy.erase(a.pos)
+	a.pos = p.pos + Vector2i(2, 0)
+	w.occupancy[a.pos] = a.id
+	p.quests["wolves"] = {"state": "active", "progress": 0}
+	p.bestiary.erase("wolf")
+	wolf = sharing_wolf(w, p.pos + Vector2i(0, 3))
+	w._damage(wolf, wolf.hp, a)
+	check(int(p.quests["wolves"]["progress"]) == 1, "a teammate's kill near you counts for your kill quest")
+	check(not p.bestiary.has("wolf"), "but not for your bestiary")
+	# A greedy teammate leaves your pile alone, timer or not, while you are near.
+	var spot: Vector2i = p.pos + Vector2i(0, 4)
+	w.ground.clear()
+	w.drop_on_ground(spot, "", 0, 40)
+	w.ground[spot]["owner"] = p.id
+	w.ground[spot]["owned_until"] = w.tick - 1
+	a.greedy = 1.0
+	Senses.rebuild(w)
+	check(Senses.pile_for(w, a) != spot, "a greedy teammate leaves your pile alone after its timer")
+	Group.leave(w, a, "dismissed")
+	Senses.rebuild(w)
+	check(Senses.pile_for(w, a) == spot, "out of the team it would take it")

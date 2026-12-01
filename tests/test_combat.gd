@@ -1,0 +1,1210 @@
+extends "res://tests/base.gd"
+## Moving, fighting, spells, classes, creatures' abilities, skills and effects.
+
+const TESTS: Array[String] = [
+	"test_move_and_cooldown",
+	"test_wall_blocks_but_turns",
+	"test_occupancy_blocks",
+	"test_melee_kills_and_rewards",
+	"test_spell_rules",
+	"test_ai_chases_and_hits",
+	"test_safe_zone",
+	"test_player_death_and_respawn",
+	"test_level_up",
+	"test_pathfinding_around_wall",
+	"test_classes",
+	"test_creature_abilities",
+	"test_slip_past_creature",
+	"test_new_skills",
+	"test_assassin",
+	"test_races_and_attributes",
+	"test_combat_rules",
+	"test_stamina",
+	"test_creation",
+	"test_archery",
+	"test_line_of_sight",
+	"test_creature_casters",
+	"test_levels_and_families",
+	"test_gladiator",
+	"test_brawling",
+	"test_effects",
+	"test_skill_caps",
+	"test_practice",
+]
+
+
+func test_move_and_cooldown() -> void:
+	var w = open_world()
+	var p = w.player
+	check(w.try_move(p, Vector2i(1, 0)), "first step succeeds")
+	check(p.pos == Vector2i(6, 5), "player moved one tile")
+	check(not w.try_move(p, Vector2i(1, 0)), "second step is on cooldown")
+	run(w, p.move_delay)
+	check(w.try_move(p, Vector2i(0, -1)), "step after cooldown succeeds")
+	check(p.pos == Vector2i(6, 4), "player moved up")
+	check(w.entity_at(Vector2i(5, 5)) == null, "old tile is released")
+
+
+func test_wall_blocks_but_turns() -> void:
+	var w = open_world()
+	w.map.set_tile(Vector2i(6, 5), Tiles.WALL)
+	check(not w.try_move(w.player, Vector2i(1, 0)), "wall blocks the step")
+	check(w.player.pos == Vector2i(5, 5), "player stays put")
+	check(w.player.heading == Vector2i(1, 0), "player still turns to face the wall")
+	w.map.set_tile(Vector2i(5, 6), Tiles.WATER)
+	check(not w.try_move(w.player, Vector2i(0, 1)), "water blocks the step")
+	check(not w.try_move(w.player, Vector2i(-1, 0)) or w.player.pos == Vector2i(4, 5), "open tile is fine")
+
+
+func test_occupancy_blocks() -> void:
+	var w = open_world()
+	w.spawn_npc("merchant", Vector2i(6, 5))
+	check(not w.try_move(w.player, Vector2i(1, 0)), "cannot walk into another actor")
+
+
+func test_melee_kills_and_rewards() -> void:
+	var w = open_world()
+	var p = w.player
+	p.skills["melee"] = 100
+	var wolf = w.spawn_npc("wolf", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	var ticks := 0
+	while wolf.alive and ticks < 600:
+		var d: Vector2i = wolf.pos - p.pos
+		if absi(d.x) + absi(d.y) == 1:
+			p.heading = d
+		w.try_attack(p)
+		w.step()
+		ticks += 1
+	check(not wolf.alive, "wolf dies")
+	check(p.xp > 0 or p.level > 1, "player gains experience")
+	check(w.entity_at(wolf.pos) == null or w.entity_at(wolf.pos) != wolf, "dead wolf frees its tile")
+	run(w, World.NPC_RESPAWN_TICKS + 5)
+	check(wolf.alive and wolf.hp == wolf.max_hp, "wolf respawns at full health")
+
+
+func test_spell_rules() -> void:
+	var w = open_world()
+	var p = w.player
+	var far = w.spawn_npc("skeleton", Vector2i(18, 18))
+	check(not w.try_cast(p, "spark", far.pos), "out of range cast fails")
+	check(p.mana == p.max_mana, "failed cast costs no mana")
+	var near = w.spawn_npc("skeleton", Vector2i(9, 5))
+	check(w.try_cast(p, "spark", near.pos), "in range cast succeeds")
+	check(p.mana == p.max_mana - 12, "cast costs mana")
+	check(near.hp < near.max_hp, "spell deals damage")
+	check(not w.try_cast(p, "spark", near.pos), "cast is on cooldown")
+	p.cast_cd = 0
+	p.mana = 3
+	check(not w.try_cast(p, "spark", near.pos), "cast without mana fails")
+	p.mana = 60
+	p.hp = 10
+	check(w.try_cast(p, "mend", p.pos), "mend succeeds")
+	check(p.hp > 10, "mend heals")
+	check(not w.try_cast(p, "spark", Vector2i(1, 1)), "cast at empty tile fails")
+
+
+func test_ai_chases_and_hits() -> void:
+	var w = open_world()
+	var p = w.player
+	p.skills["evasion"] = 0
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 5))
+	wolf.skills["melee"] = 100
+	run(w, 200)
+	var d: Vector2i = wolf.pos - p.pos
+	check(absi(d.x) + absi(d.y) == 1, "wolf closes to melee range")
+	check(p.hp < p.max_hp, "wolf damages the player")
+
+
+func test_safe_zone() -> void:
+	var w = open_world()
+	var p = w.player
+	w.map.safe_rect = Rect2i(0, 0, 8, 8)
+	var wolf = w.spawn_npc("wolf", Vector2i(10, 5))
+	run(w, 300)
+	check(not w.map.is_safe(wolf.pos), "hostile creature never enters the town")
+	check(p.hp == p.max_hp, "player is unharmed in the town")
+	wolf.hp = wolf.max_hp
+	w.occupancy.erase(wolf.pos)
+	wolf.pos = Vector2i(6, 5)
+	w.occupancy[wolf.pos] = wolf.id
+	p.heading = Vector2i(1, 0)
+	w.try_attack(p)
+	check(wolf.hp == wolf.max_hp, "no fighting inside the town")
+
+
+func test_player_death_and_respawn() -> void:
+	var w = open_world()
+	var p = w.player
+	p.hp = 1
+	p.gold = 100
+	p.skills["evasion"] = 0
+	var wolf = w.spawn_npc("wolf", Vector2i(6, 5))
+	wolf.skills["melee"] = 100
+	var ticks := 0
+	while p.alive and ticks < 400:
+		w.step()
+		ticks += 1
+	check(not p.alive, "player dies")
+	check(p.gold == 0, "a purse under 10,000 gold is lost")
+	check(p.inventory.is_empty() and p.equipment.is_empty(), "everything carried and worn is dropped out in the open")
+	var bag: Dictionary = w.ground.get(Vector2i(5, 5), {})
+	check(bag.get("bag", false) and int(bag["expires"]) == -1 and bag["items"].size() > 0 and int(bag["gold"]) == 100,
+		"into a bag, with the gold, that stays where the player fell")
+	run(w, World.PLAYER_RESPAWN_TICKS + 2)
+	# Off the Isle the dead walk as ghosts until a priest raises them (IAO).
+	check(not p.alive and p.ghost, "the dead player walks as a ghost, with no timer to wake")
+	check(w.resurrect(p) and p.alive and p.hp == p.max_hp and w.entity_at(p.pos) == p, "a priest's raising brings it back at full health")
+
+
+func test_level_up() -> void:
+	var w = open_world()
+	var p = w.player
+	var hp_before: int = p.max_hp
+	var gained: int = Combat.grant_xp(p, Combat.xp_for_level(1) + 5)
+	check(gained == 1 and p.level == 2, "enough xp raises one level")
+	check(p.max_hp == hp_before + 10, "level up raises max hp")
+	check(p.xp == 5, "leftover xp carries over")
+
+
+func test_pathfinding_around_wall() -> void:
+	var w = open_world()
+	var p = w.player
+	p.skills["evasion"] = 0
+	# Enough health to outlast the walk: this is about the route, not the fight.
+	p.max_hp = 100000
+	p.hp = p.max_hp
+	# A wall between the two, open only at its top end.
+	for y in range(2, 9):
+		w.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 5))
+	wolf.skills["melee"] = 100
+	check(w.path_step(wolf, p.pos, 10) != Vector2i.ZERO, "a route around the wall exists")
+	run(w, 400)
+	var d: Vector2i = wolf.pos - p.pos
+	check(absi(d.x) + absi(d.y) == 1, "wolf walks around the wall to reach the player")
+	var boxed = open_world()
+	for q in [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]:
+		boxed.map.set_tile(q, Tiles.WALL)
+	var far = boxed.spawn_npc("wolf", Vector2i(9, 5))
+	check(boxed.path_step(far, boxed.player.pos, 10) == Vector2i.ZERO, "no route to a walled-in target")
+
+
+func test_classes() -> void:
+	for id in Data.CLASSES:
+		var m = GameMap.new(12, 12)
+		var w = World.new(3, m)
+		var p = w.spawn_player(Vector2i(5, 5), id)
+		var c: Dictionary = Data.CLASSES[id]
+		check(p.max_hp == c["hp"] and p.max_mana == c["mana"] and p.class_id == id, "%s starts with its own stats" % id)
+		for slot in p.equipment:
+			check(Data.ITEMS[p.equipment[slot]]["slot"] == slot, "%s starting gear sits in the right slot" % id)
+		var hp: int = p.max_hp
+		Combat.grant_xp(p, Combat.xp_for_level(1))
+		check(p.max_hp == hp + int(c["hp_gain"]), "%s grows by its own amount per level" % id)
+		p.inventory["red_potion"] = 99
+		check(not Data.CLASSES[id]["inventory"].has("red_potion") or Data.CLASSES[id]["inventory"]["red_potion"] != 99, "class data is not shared with characters")
+	var w = World.new(3, GameMap.new(12, 12))
+	var warrior = w.spawn_player(Vector2i(5, 5), "warrior")
+	var target = w.spawn_npc("skeleton", Vector2i(8, 5))
+	check(not w.try_cast(warrior, "spark", target.pos) and warrior.mana == warrior.max_mana, "a warrior cannot cast")
+	var w2 = World.new(3, GameMap.new(12, 12))
+	var mage = w2.spawn_player(Vector2i(5, 5), "mage")
+	var dummy = w2.spawn_npc("skeleton", Vector2i(8, 5))
+	check(not w2.try_cast(mage, "firebolt", dummy.pos), "firebolt is locked below level 3")
+	mage.level = 3
+	check(w2.try_cast(mage, "firebolt", dummy.pos) and dummy.hp < dummy.max_hp, "firebolt works at level 3")
+	var w3 = World.new(3, GameMap.new(12, 12))
+	var rogue = w3.spawn_player(Vector2i(5, 5), "rogue")
+	check(rogue.move_delay < warrior.move_delay, "the rogue is faster on its feet")
+	var text: String = JSON.stringify(w2.save_state())
+	var w4 = World.new(3, GameMap.new(12, 12))
+	w4.spawn_player(Vector2i(5, 5), "mage")
+	w4.load_state(JSON.parse_string(text))
+	check(w4.player.class_id == "mage" and w4.player.mana_gain == 12, "class and growth are saved")
+
+
+## docs/CREATURES.md 3.2: each creature ability does what its row says.
+func test_creature_abilities() -> void:
+	var w = open_world()
+	var p = w.player
+	p.max_hp = 100000
+	p.hp = p.max_hp
+	# Venom: poisoned, a bite every second, then it ends.
+	var adder = w.spawn_npc("adder", Vector2i(12, 12))
+	check(w.apply_effect(p, "poisoned", 100, 4, adder) and int(p.effect_power["poisoned"]) == 4, "venom poisons with its power")
+	w.events.clear()
+	run(w, World.TICKS_PER_SECOND * 3)
+	var bites: Array = w.events.filter(func(ev): return ev["type"] == "hit" and ev["on_player"])
+	check(bites.size() == 3 and bites.all(func(ev): return int(ev["amount"]) == 4), "poison bites 4 a second, three times in 3 seconds (%d bites)" % bites.size())
+	run(w, 100)
+	check(not p.effects.has("poisoned") and not p.effect_power.has("poisoned"), "and wears off")
+	# Rend stacks twice, no more.
+	var bandit = w.spawn_npc("bandit", Vector2i(14, 14))
+	for i in range(4):
+		w.apply_effect(p, "bleeding", 80, 3, bandit, 2)
+	check(int(p.effect_power["bleeding"]) == 6, "rending stacks to twice its power (%d)" % int(p.effect_power["bleeding"]))
+	p.effects.clear()
+	p.effect_power.clear()
+	# Slowed: longer cooldowns after moving and swinging.
+	w.apply_effect(p, "slowed", 100)
+	run(w, p.move_delay + 2)
+	w.try_move(p, Vector2i(0, 1))
+	check(p.move_cd == int(round(p.move_delay * 1.5)), "slowed: a step takes half as long again (%d)" % p.move_cd)
+	p.effects.clear()
+	# Root: no walking, but still fighting.
+	w.apply_effect(p, "rooted", 60)
+	run(w, p.move_delay + 2)
+	var at: Vector2i = p.pos
+	check(not w.try_move(p, Vector2i(1, 0)) and p.pos == at, "rooted: cannot walk")
+	check(w.try_attack(p), "but can still swing")
+	p.effects.clear()
+	# Stone and dread.
+	w.apply_effect(p, "stone", 40)
+	check(not w.try_attack(p) and not w.try_move(p, Vector2i(1, 0)), "stone: nothing at all")
+	p.effects.clear()
+	run(w, 20)
+	w.apply_effect(p, "dread", 40)
+	check(not w.try_attack(p), "dread: no attacking")
+	run(w, p.move_delay + 2)
+	check(w.try_move(p, Vector2i(0, 1)), "but walking away is fine")
+	p.effects.clear()
+	# Fury below half health, once a life.
+	var mane = w.spawn_npc("greymane", Vector2i(3, 3))
+	mane.hp = mane.max_hp / 2 - 1
+	w._use_abilities(mane, p)
+	check(mane.effects.has("fury"), "below half health Greymane flies into a fury")
+	var swing_cd: float = mane.attack_delay * w._cooldown_scale(mane, true)
+	check(swing_cd < mane.attack_delay, "and swings faster")
+	mane.effects.clear()
+	w._use_abilities(mane, p)
+	check(not mane.effects.has("fury"), "only once a life")
+	# Charge: in a straight line, stops next to you, knocks you back, dazes.
+	var cw = open_world()
+	var q = cw.player
+	q.max_hp = 100000
+	q.hp = q.max_hp
+	var boar = cw.spawn_npc("boar", Vector2i(9, 5))
+	check(cw._use_abilities(boar, q), "a boar in line charges")
+	check(boar.pos == Vector2i(5, 5) and q.pos == Vector2i(4, 5), "it knocks you back a tile and takes your place (boar %s, you %s)" % [boar.pos, q.pos])
+	check(q.effects.has("dazed"), "and dazes you")
+	check(not cw._use_abilities(boar, q), "then it waits for its cooldown")
+	# Stone gaze: a warning, then stone if still in sight.
+	var gw = open_world()
+	var r = gw.player
+	var looker = gw.spawn_npc("adder", Vector2i(8, 5))
+	looker.abilities = ["stone_gaze"]
+	gw.events.clear()
+	check(gw._use_abilities(looker, r) and gw.events.filter(func(ev): return ev["type"] == "ability").size() == 1, "the gaze is announced before it lands")
+	check(not r.effects.has("stone"), "nothing happens at once")
+	gw.tick += int(Data.CREATURE_SPELLS["stone_gaze"]["warn"])
+	gw._use_abilities(looker, r)
+	check(r.effects.has("stone"), "then you turn to stone")
+	r.effects.clear()
+	looker.ability_ready.clear()
+	gw._use_abilities(looker, r)
+	gw.map.set_tile(Vector2i(6, 5), Tiles.WALL)
+	gw.tick += int(Data.CREATURE_SPELLS["stone_gaze"]["warn"])
+	gw._use_abilities(looker, r)
+	check(not r.effects.has("stone"), "breaking line of sight in time saves you")
+	# Control share and shrug.
+	var sw = open_world()
+	var tough = sw.spawn_npc("wolf", Vector2i(9, 9))
+	tough.control = 0.4
+	sw.apply_effect(tough, "paralysed", 60)
+	check(int(tough.effects["paralysed"]) == 24, "a 0.4-control creature is paralysed for 40% of the time")
+	tough.effects.clear()
+	tough.shrug = 0.8
+	var took := 0
+	for i in range(200):
+		tough.effects.clear()
+		if sw.apply_effect(tough, "rooted", 30):
+			took += 1
+	check(took > 20 and took < 60, "one that shrugs 80%% of the time takes about one in five (%d of 200)" % took)
+	# Creatures and characters keep to their own spells.
+	var mw = new_char("mage")
+	var caster = mw.spawn_npc("hedge_mage", Vector2i(9, 9))
+	check(not mw.try_cast(mw.player, "hex", caster.pos), "a character cannot cast a creature spell")
+	check(not mw.try_cast(caster, "spark", mw.player.pos), "a creature cannot cast a character spell")
+	# Ward takes a flat amount off each spell.
+	caster.ward = 1000
+	var before: int = caster.hp
+	mw.player.mana = 1000
+	mw.try_cast(mw.player, "spark", caster.pos)
+	check(caster.hp == before - 1 or caster.hp == before, "a ward of 1000 leaves a spell at its minimum (%d)" % (before - caster.hp))
+
+
+## The owner's report (2026-11-30): a creature in your way mirrors every
+## sidestep, so you can never get past. A person steps aside, then walks on.
+func test_slip_past_creature() -> void:
+	# As in the report: caught between two creatures on a road, the player
+	# dodges up and down (back to the road each time) trying to get east.
+	for template in ["wolf", "spider", "boar", "bandit"]:
+		for alternate in [false, true]:
+			var w = open_world()
+			var p = w.player
+			p.hp = 100000
+			p.max_hp = 100000
+			var foe = w.spawn_npc(template, Vector2i(6, 5))
+			w.spawn_npc(template, Vector2i(4, 5))
+			run(w, 10)
+			var start_x: int = foe.pos.x
+			var past := false
+			var side := Vector2i(0, -1)
+			for t in range(400):
+				# A person decides about every 0.4 s (8 ticks), not every tick.
+				if t % 8 != 0:
+					w.step()
+					continue
+				# Step aside when something is in front, otherwise walk east.
+				if w.entity_at(p.pos + Vector2i(1, 0)) != null:
+					if w.try_move(p, side):
+						if alternate:
+							side = -side
+					elif p.move_cd == 0:
+						side = -side
+				else:
+					w.try_move(p, Vector2i(1, 0))
+				w.step()
+				if p.pos.x > start_x + 1:
+					past = true
+					break
+			check(past, "a character can slip past two %ss in its way (%s)" % [template, "dodging up and down" if alternate else "stepping aside"])
+	# Creatures are always a little slower than characters.
+	var slowest_class := 0
+	for c in Data.CLASSES:
+		slowest_class = maxi(slowest_class, int(Data.CLASSES[c]["move_delay"]))
+	var w2 = open_world()
+	var fastest := 1000
+	for id in Data.NPCS:
+		if Data.NPCS[id]["hostile"]:
+			var e = w2.spawn_npc(id, Vector2i(10, 10))
+			fastest = mini(fastest, e.move_delay)
+			w2.occupancy.erase(e.pos)
+			w2.entities.erase(e.id)
+	check(fastest > slowest_class, "every creature walks slower than every class (%d ticks a tile against %d)" % [fastest, slowest_class])
+
+
+## Meditation, Survival, Stabbing, Luck and Hiding (PLAN 7.9): each trained
+## by use, each doing what it says in the real rules.
+func test_new_skills() -> void:
+	# Meditation.
+	var w = open_world()
+	var m = w.spawn_player(Vector2i(12, 12), "mage")
+	w.player = m
+	m.mana = m.max_mana
+	check(not w.try_meditate(m), "nobody meditates with full mana")
+	m.mana = 0
+	check(w.try_meditate(m) and m.meditating, "F6 sits a caster down to meditate")
+	var before: int = m.mana
+	run(w, World.TICKS_PER_SECOND)
+	check(m.mana >= before + Combat.meditation_gain(m), "each second brings back mana (%d -> %d)" % [before, m.mana])
+	check(int(m.practice.get("meditation", 0)) > 0 or int(m.skills["meditation"]) > 0, "and trains Meditation")
+	var low: int = Combat.meditation_gain(m)
+	m.skills["meditation"] = 100
+	check(Combat.meditation_gain(m) > low * 3, "more skill, much faster (%d vs %d a second)" % [Combat.meditation_gain(m), low])
+	m.move_cd = 0
+	w.try_move(m, Vector2i(1, 0))
+	check(not m.meditating, "moving stands you up")
+	w.try_meditate(m)
+	var wolf = w.spawn_npc("wolf", m.pos + Vector2i(0, 1))
+	w._damage(m, 1, wolf)
+	check(not m.meditating, "being hit breaks it")
+	check(not w.try_meditate(m), "and not in the middle of a fight")
+	# Survival: out of a fight the body mends faster.
+	var s = open_world()
+	var sv = s.player
+	sv.skills["survival"] = 80
+	sv.hp = 10
+	sv.last_fight = s.tick
+	var t0: int = sv.hp
+	run(s, World.REGEN_INTERVAL)
+	var in_fight: int = sv.hp - t0
+	sv.hp = 10
+	sv.last_fight = s.tick - Data.CALM_TICKS
+	run(s, World.REGEN_INTERVAL)
+	check(sv.hp - 10 > in_fight, "out of a fight, Survival mends faster (%d vs %d)" % [sv.hp - 10, in_fight])
+	# Stabbing.
+	var k = open_world()
+	var rogue = k.spawn_player(Vector2i(12, 12), "rogue")
+	rogue.equipment["weapon"] = "dagger"
+	var warrior = k.spawn_player(Vector2i(14, 14), "warrior")
+	warrior.equipment["weapon"] = "dagger"
+	var raw: float = Combat.stab_chance(rogue)
+	rogue.skills["stabbing"] = 100
+	check(Combat.stab_chance(rogue) > raw * 2.0, "Stabbing raises the chance of a deep wound (%.2f -> %.2f)" % [raw, Combat.stab_chance(rogue)])
+	warrior.skills["stabbing"] = 100
+	check(Combat.stab_chance(warrior) < Combat.stab_chance(rogue), "rogues have the knack for it")
+	var target = k.spawn_npc("wolf", rogue.pos + Vector2i(1, 0))
+	target.max_hp = 100000
+	target.hp = 100000
+	rogue.heading = Vector2i(1, 0)
+	rogue.skills["stabbing"] = 0
+	for i in range(30):
+		rogue.attack_cd = 0
+		rogue.sta = rogue.max_sta
+		k.try_attack(rogue)
+	check(int(rogue.practice.get("stabbing", 0)) > 0 or int(rogue.skills["stabbing"]) > 0, "blows with a stabbing weapon train it")
+	# Luck: more drops for the lucky.
+	var drops := {}
+	for luck in [0, 100]:
+		var l = open_world()
+		l.player.skills["luck"] = luck
+		var n := 0
+		for i in range(300):
+			var prey = l.spawn_npc("wolf", Vector2i(10, 10))
+			l._kill(prey, l.player)
+			if l.ground.has(Vector2i(10, 10)) and not l.ground[Vector2i(10, 10)]["items"].is_empty():
+				n += 1
+			l.ground.clear()
+			l.occupancy.erase(prey.pos)
+			l.entities.erase(prey.id)
+		drops[luck] = n
+	check(drops[100] > drops[0], "Luck brings more drops (%d vs %d in 300 kills)" % [drops[100], drops[0]])
+	# Hiding: a chance per try, trained either way.
+	var h = open_world()
+	var hider = h.player
+	var tries := 0
+	var hid := 0
+	for i in range(40):
+		hider.hidden = false
+		hider.hide_ready = 0
+		hider.sta = hider.max_sta
+		tries += 1
+		if h.try_hide(hider):
+			hid += 1
+	check(hid > 0 and hid < tries, "hiding is a chance: %d of %d tries worked" % [hid, tries])
+	check(int(hider.practice.get("hiding", 0)) > 0 or int(hider.skills["hiding"]) > 0, "and every try trains Hiding")
+	var weak: float = Combat.hide_chance(hider)
+	hider.skills["hiding"] = 100
+	check(Combat.hide_chance(hider) > weak + 0.3, "more skill, better odds (%.2f -> %.2f)" % [weak, Combat.hide_chance(hider)])
+	hider.hidden = false
+	hider.hide_ready = h.tick + 5
+	check(not h.try_hide(hider), "keep pressing: tries come a moment apart")
+	var hunter = h.spawn_npc("wolf", hider.pos + Vector2i(0, 2))
+	hunter.target_id = hider.id
+	hider.hidden = true
+	check(not h._valid_target(hunter, hider), "hidden, creatures lose track")
+	hider.ambush = true
+	var prey2 = h.spawn_npc("wolf", hider.pos + Vector2i(2, 0))
+	prey2.max_hp = 1000
+	prey2.hp = 1000
+	h._damage(prey2, 10, hider)
+	check(prey2.hp == 1000 - 15 and not hider.ambush, "the first blow from hiding hits harder (%d)" % (1000 - prey2.hp))
+	hider.hidden = true
+	hider.move_cd = 0
+	h.try_move(hider, Vector2i(-1, 0))
+	check(not hider.hidden, "moving gives you away")
+
+
+## The Assassin (owner, 2026-11-30): daggers, the deepest wounds, frail.
+func test_assassin() -> void:
+	var w = open_world()
+	var a = w.spawn_player(Vector2i(12, 12), "assassin")
+	var r = w.spawn_player(Vector2i(14, 12), "rogue")
+	var pal = w.spawn_player(Vector2i(16, 12), "paladin")
+	check(a.equipment.get("weapon", "") == "dagger" and a.max_mana == 0, "an Assassin starts with a dagger and no magic")
+	check(a.max_hp < r.max_hp and a.max_hp < pal.max_hp and a.hp_gain < pal.hp_gain, "and is frailer than a Rogue or a Paladin (%d hp)" % a.max_hp)
+	for x in [a, r]:
+		x.equipment["weapon"] = "dagger"
+		x.skills["stabbing"] = 60
+	check(Combat.stab_chance(a) > Combat.stab_chance(r), "it lands deep wounds more often than a Rogue (%.2f vs %.2f)" % [Combat.stab_chance(a), Combat.stab_chance(r)])
+	check(float(Data.CLASSES["assassin"]["mods"]["stab_damage"]) > 1.0 and not Data.CLASSES["rogue"]["mods"].has("stab_damage"), "and they cut deeper")
+	check(Combat.can_use(a, "twin_blades") and Combat.can_use(a, "assassin_blades") and not Combat.can_use(a, "steel_sword") and not Combat.can_use(a, "war_axe"),
+		"stabbing blades only: no swords or axes")
+	check(not Combat.can_use(a, "wooden_shield") and not Combat.can_use(a, "kite_shield"), "no shield at all")
+	check(Combat.can_use(a, "studded_leather") and not Combat.can_use(a, "chain_mail") and not Combat.can_use(a, "plate_armor") and not Combat.can_use(a, "iron_helm"),
+		"light armour only, where a Paladin wears plate")
+	check(Combat.can_use(pal, "plate_armor") and Combat.can_use(pal, "iron_helm"), "(the Paladin does)")
+	# A deep wound from an Assassin hits harder than one from a Rogue.
+	var dealt := {}
+	for x in [a, r]:
+		var t = w.spawn_npc("wolf", x.pos + Vector2i(0, 1))
+		t.max_hp = 100000
+		t.hp = 100000
+		x.heading = Vector2i(0, 1)
+		x.skills["stabbing"] = 100
+		x.skills["melee"] = 100
+		var stabs := 0
+		var total := 0
+		for i in range(300):
+			x.attack_cd = 0
+			x.sta = x.max_sta
+			var before: int = t.hp
+			var events_before: int = w.events.size()
+			w.try_attack(x)
+			for ev in w.events.slice(events_before):
+				if ev["type"] == "stab":
+					stabs += 1
+					total += before - t.hp
+		dealt[x.class_id] = float(total) / float(maxi(1, stabs))
+		w.events.clear()
+	check(dealt["assassin"] > dealt["rogue"], "its deep wounds hurt more (%.1f vs %.1f a stab)" % [dealt["assassin"], dealt["rogue"]])
+
+
+func test_races_and_attributes() -> void:
+	var human = new_char("warrior").player
+	for key in Data.ATTRIBUTES:
+		check(human.attrs[key] == Data.BASE_ATTRIBUTE, "a human has base %s" % key)
+	var dwarf = new_char("warrior", "dwarf").player
+	var elf = new_char("warrior", "elf").player
+	var orc = new_char("warrior", "orc").player
+	check(dwarf.attrs["constitution"] == 22 and dwarf.attrs["intelligence"] == 14, "a race shifts attributes")
+	check(dwarf.max_hp > human.max_hp and elf.max_hp < human.max_hp, "constitution sets health")
+	check(dwarf.hp_gain > human.hp_gain, "and health gained per level")
+	check(dwarf.max_sta > human.max_sta, "and stamina")
+	check(Combat.attack_max(orc) > Combat.attack_max(human), "strength adds melee damage")
+	human.skills["evasion"] = 40
+	elf.skills["evasion"] = 40
+	check(Combat.evasion_power(elf) > Combat.evasion_power(human), "agility adds evasion, once there is Tactics to multiply")
+	human.skills["melee"] = 40
+	elf.skills["melee"] = 40
+	check(Combat.attack_power(elf) > Combat.attack_power(human), "agility adds attack power once skilled")
+	var elf_mage = new_char("mage", "elf").player
+	var orc_mage = new_char("mage", "orc").player
+	var mage = new_char("mage").player
+	check(elf_mage.max_mana > mage.max_mana and orc_mage.max_mana < mage.max_mana, "intelligence sets mana")
+	check(elf_mage.mana_gain > orc_mage.mana_gain, "and mana gained per level")
+	check(new_char("warrior", "elf").player.max_mana == 0, "a class without magic has no mana, whatever its race")
+	var w = new_char("wanderer", "halfling")
+	var w2 = new_char("wanderer", "orc")
+	check(Combat.buy_price(w.player, "iron_sword") < 160 and Combat.buy_price(w2.player, "iron_sword") > 160, "charisma moves buying prices")
+	check(Combat.sell_price(w.player, "iron_sword") > Combat.sell_price(w2.player, "iron_sword"), "and selling prices")
+	check(Combat.buy_price(human, "iron_sword") == 160 and Combat.sell_price(human, "iron_sword") == 80, "base charisma pays list price and sells at half")
+	for race in Data.RACES:
+		var total := 0
+		for key in Data.RACES[race]["mods"]:
+			check(Data.ATTRIBUTES.has(key), "race %s only changes real attributes" % race)
+			total += int(Data.RACES[race]["mods"][key])
+		check(absi(total) <= 4, "race %s is roughly balanced (%d)" % [race, total])
+	var text: String = JSON.stringify(w2.save_state())
+	var w3 = new_char("wanderer")
+	w3.load_state(JSON.parse_string(text))
+	check(w3.player.race_id == "orc" and w3.player.attrs["strength"] == 23 and w3.player.max_sta == w2.player.max_sta, "race, attributes and stamina are saved")
+
+
+func test_combat_rules() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 9))
+	p.skills["melee"] = 30
+	var low: float = Combat.attack_power(p)
+	p.skills["melee"] = 31
+	check(Combat.attack_power(p) >= low + 18.0, "passing skill 30 brings agility into attack power")
+	check(is_equal_approx(Combat.hit_chance(p, wolf), clampf(0.5 + (Combat.attack_power(p) - float(wolf.skills["evasion"])) * 0.004 - 0.01 * (wolf.level - p.level), 0.1, 0.9)),
+		"hit chance is 50% moved by the power difference and by the level gap (one point per level the wolf is above you)")
+	p.skills["melee"] = 100
+	wolf.skills["evasion"] = 0
+	check(is_equal_approx(Combat.hit_chance(p, wolf), 0.9), "nobody hits more than nine times in ten")
+	p.skills["melee"] = 0
+	wolf.skills["evasion"] = 500
+	check(is_equal_approx(Combat.hit_chance(p, wolf), 0.1), "or less than one in ten")
+	var mage = new_char("mage").player
+	mage.skills["melee"] = 60
+	p.skills["melee"] = 60
+	check(Combat.attack_power(mage) < Combat.attack_power(p), "class decides how well skill turns into attack power")
+	mage.equipment = {"weapon": "rusty_sword"}
+	p.equipment = {"weapon": "rusty_sword"}
+	check(Combat.attack_max(mage) < Combat.attack_max(p), "and how hard the same weapon hits")
+	p.equipment = {}
+	check(Combat.weapon_range(p) == Vector2i(Combat.FIST_MIN, Combat.FIST_MAX), "no weapon means fists")
+	p.level = 20
+	var old: float = Combat.evasion_power(p)
+	var old_attack: float = Combat.attack_power(p)
+	p.level = 10
+	check(is_equal_approx(old, Combat.evasion_power(p) + 10.0) and is_equal_approx(old_attack, Combat.attack_power(p) + 10.0),
+		"each level adds a point of attack and of evasion power, from the start")
+	# The level gap: being above a creature helps both ways, and is capped.
+	p.skills["melee"] = 60
+	p.skills["evasion"] = 30
+	var foe = w.spawn_npc("bandit", Vector2i(11, 11))
+	p.level = foe.level
+	var even_hit: float = Combat.hit_chance(p, foe)
+	var even_miss: float = 1.0 - Combat.hit_chance(foe, p)
+	p.level = foe.level + 5
+	check(Combat.hit_chance(p, foe) > even_hit, "five levels above a creature, your blows land more often")
+	check(1.0 - Combat.hit_chance(foe, p) > even_miss, "and its blows miss you more often")
+	check(is_equal_approx(Combat.level_gap(p, foe), 0.05) and is_equal_approx(Combat.level_gap(foe, p), -0.05), "one point per level of gap, each way")
+	p.level = 60
+	check(is_equal_approx(Combat.level_gap(p, foe), Data.LEVEL_GAP_CAP), "never more than the cap")
+	var boss = w.spawn_npc("bone_knight", Vector2i(12, 12))
+	p.level = 5
+	check(Combat.level_gap(boss, p) > 0.0, "a higher-level boss lands more on you")
+	# Armor: every blow loses a roll inside the armor's range, never less than 1 gets through.
+	p.equipment = {"armor": "chain_mail", "helmet": "leather_cap"}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var seen := {}
+	for i in range(400):
+		seen[Combat.absorb(rng, p)] = true
+	var keys: Array = seen.keys()
+	keys.sort()
+	check(keys == [1, 2, 3, 4, 5, 6], "absorbed damage stays inside the armor and helmet ranges (%s)" % str(keys))
+	wolf.min_hit = 1
+	wolf.max_hit = 1
+	wolf.skills["melee"] = 500
+	var worst := 0
+	for i in range(100):
+		worst = maxi(worst, Combat.roll_melee(rng, wolf, p))
+	check(worst == 1, "a hit that armor fully absorbs still does 1")
+	# Shields: block grows with the Shields skill and a little with level.
+	p.level = 1
+	check(Combat.block_chance(p) == 0.0, "no shield, no block")
+	p.equipment["shield"] = "wooden_shield"
+	p.skills["defense"] = 0
+	check(is_equal_approx(Combat.block_chance(p), 0.05), "a warrior with no Shields skill blocks 5%")
+	p.skills["defense"] = 50
+	check(is_equal_approx(Combat.block_chance(p), 0.15), "15% at Shields 50")
+	p.level = 21
+	check(is_equal_approx(Combat.block_chance(p), 0.19), "19% at Shields 50 and level 21")
+	p.skills["defense"] = 100
+	p.level = 200
+	check(is_equal_approx(Combat.block_chance(p), Data.BLOCK_CAP), "never above the cap")
+	p.level = 21
+	p.skills["defense"] = 50
+	var bare_evasion: float = Combat.evasion_power(p)
+	p.equipment.erase("shield")
+	check(is_equal_approx(bare_evasion, Combat.evasion_power(p)), "a shield blocks rather than adding to dodging")
+	var glad = new_char("gladiator").player
+	glad.equipment["shield"] = "wooden_shield"
+	glad.skills["defense"] = 50
+	glad.level = 21
+	check(Combat.block_chance(glad) < 0.19 * 0.5, "a class with little shield aptitude blocks far less with the same skill")
+	check(Combat.block_chance(w.spawn_npc("wolf", Vector2i(13, 13))) == 0.0, "creatures never block")
+	# Measured in the world: blocks stop blows that would have landed.
+	var bw = new_char("warrior")
+	var guard = bw.player
+	guard.skills["defense"] = 100
+	guard.skills["evasion"] = 0
+	guard.level = 20
+	var biter = bw.spawn_npc("bandit", Vector2i(6, 5))
+	biter.skills["melee"] = 1000
+	biter.heading = Vector2i(-1, 0)
+	var landed := 0
+	var blocked := 0
+	for i in range(3000):
+		guard.hp = guard.max_hp
+		biter.attack_cd = 0
+		bw.events.clear()
+		bw.try_attack(biter)
+		for ev in bw.events:
+			if ev["type"] == "block":
+				blocked += 1
+			elif ev["type"] == "hit":
+				landed += 1
+	var rate: float = float(blocked) / float(maxi(1, blocked + landed))
+	check(absf(rate - Combat.block_chance(guard)) < 0.03, "measured: %.3f of sure hits blocked, expected %.3f" % [rate, Combat.block_chance(guard)])
+	# Spells
+	var caster = new_char("mage").player
+	var plain: Vector2i = Combat.spell_range(caster, Data.SPELLS["spark"], "min", "max")
+	caster.equipment = {}
+	var bare: Vector2i = Combat.spell_range(caster, Data.SPELLS["spark"], "min", "max")
+	caster.level = 10
+	check(plain.y > bare.y, "a staff strengthens spells")
+	check(Combat.spell_range(caster, Data.SPELLS["spark"], "min", "max").y > bare.y, "and so does level")
+
+
+func test_stamina() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	var full: int = p.sta
+	check(full == 60 + 18 * 2, "stamina comes from constitution")
+	w.try_attack(p)
+	check(p.sta == full - World.ATTACK_STAMINA, "a swing costs stamina")
+	p.sta = 2
+	run(w, World.ATTACK_DELAY)
+	var bandit = w.spawn_npc("bandit", Vector2i(6, 5))
+	bandit.skills["melee"] = 0
+	p.heading = Vector2i(1, 0)
+	check(not w.try_attack(p) and bandit.hp == bandit.max_hp, "too tired to swing")
+	run(w, 400)
+	check(p.sta > 20, "stamina comes back with rest")
+	w.map.set_tile(Vector2i(5, 6), Tiles.TREE)
+	w.add_item(p, "hatchet")
+	p.heading = Vector2i(0, 1)
+	run(w, World.GATHER_DELAY)
+	p.sta = 1
+	check(not w.try_gather(p) and not p.inventory.has("wood"), "too tired to work")
+
+
+func test_creation() -> void:
+	# Every class, every race: every skill starts at 0.
+	for class_id in Data.CLASSES:
+		for race_id in Data.RACES:
+			var fresh = new_char(class_id, race_id).player
+			var all_zero := true
+			for key in Data.SKILL_LABELS:
+				if int(fresh.skills.get(key, -1)) != 0:
+					all_zero = false
+			check(all_zero and fresh.skills.size() == Data.SKILL_LABELS.size(), "a new %s %s has every skill at 0" % [race_id, class_id])
+	var named = World.new(1, GameMap.new(10, 10))
+	check(named.spawn_player(Vector2i(2, 2), "cleric", "elf", "  Maren  ").display_name == "Maren", "the chosen name is used")
+	check(World.new(1, GameMap.new(10, 10)).spawn_player(Vector2i(2, 2), "cleric").display_name == "Cleric", "with no name the class is the name")
+	var cleric = new_char("cleric")
+	check(not cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos), "greater mend is locked below level 4")
+	cleric.player.level = 4
+	cleric.player.hp = 1
+	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at level 4")
+	check(Data.CLASSES.size() == 9 and Data.RACES.size() == 5, "nine classes (the Assassin joined) and five races")
+
+
+func test_archery() -> void:
+	var w = new_char("hunter")
+	var p = w.player
+	var arrows: int = p.inventory["arrow"]
+	check(Combat.is_ranged(p), "a hunter starts with a bow in hand")
+	var boar = w.spawn_npc("boar", Vector2i(9, 5))
+	boar.aggro_range = 0
+	boar.skills["evasion"] = 0
+	p.skills["archery"] = 100
+	check(not w.try_shoot(p, Vector2i(8, 8)), "shooting at nothing does nothing")
+	check(w.try_shoot(p, boar.pos), "a shot at a creature in range is loosed")
+	check(p.inventory["arrow"] == arrows - 1, "each shot uses one arrow")
+	check(p.sta == p.max_sta - World.ATTACK_STAMINA, "and costs stamina")
+	check(not w.try_shoot(p, boar.pos), "shots have a cooldown")
+	check(p.heading == Vector2i(1, 0), "the archer turns to face the target")
+	for i in range(80):
+		run(w, World.ATTACK_DELAY)
+		p.sta = p.max_sta
+		if boar.alive:
+			w.try_shoot(p, boar.pos)
+	check(not boar.alive and (p.xp > 0 or p.level > 1), "arrows kill and give experience")
+	var far = w.spawn_npc("boar", Vector2i(13, 13))
+	far.aggro_range = 0
+	run(w, World.ATTACK_DELAY)
+	var before: int = p.inventory["arrow"]
+	check(not w.try_shoot(p, far.pos) and p.inventory["arrow"] == before, "out of range costs no arrow")
+	var near = w.spawn_npc("boar", Vector2i(6, 5))
+	near.aggro_range = 0
+	p.heading = Vector2i(1, 0)
+	run(w, World.ATTACK_DELAY)
+	check(not w.try_attack(p) and near.hp == near.max_hp, "a bow cannot be swung like a sword")
+	p.inventory.erase("arrow")
+	run(w, World.ATTACK_DELAY)
+	check(not w.try_shoot(p, near.pos), "no arrows, no shot")
+	var hunter_power: float = Combat.ranged_power(p)
+	var mage = new_char("mage").player
+	mage.skills["archery"] = 100
+	check(Combat.ranged_power(mage) < hunter_power, "class decides how well archery skill is used")
+	var k = new_char("warrior")
+	check(not Combat.is_ranged(k.player) and not k.try_shoot(k.player, Vector2i(6, 5)), "no bow, no shot")
+	# Buying arrows comes in bundles; crafting them makes several.
+	var shop = new_char("hunter")
+	shop.spawn_npc("merchant", Vector2i(6, 5))
+	shop.spawn_npc("carpenter", Vector2i(5, 6))
+	var h = shop.player
+	h.heading = Vector2i(1, 0)
+	h.gold = 100
+	var had: int = h.inventory["arrow"]
+	check(shop.try_buy(h, "arrow") and h.inventory["arrow"] == had + 20 and h.gold == 80, "arrows are bought twenty at a time")
+	check(not shop.try_sell(h, "arrow") and h.gold == 80, "and cannot be sold back")
+	h.heading = Vector2i(0, 1)
+	h.quests["ore"] = {"state": "done", "progress": 0}
+	shop.add_item(h, "wood", 2)
+	check(shop.craft(h, "arrow") and h.inventory["arrow"] == had + 35, "one piece of wood makes fifteen arrows")
+
+
+func test_line_of_sight() -> void:
+	var w = new_char("hunter")
+	var p = w.player
+	p.skills["archery"] = 100
+	var boar = w.spawn_npc("boar", Vector2i(9, 5))
+	boar.aggro_range = 0
+	check(w.has_los(p.pos, boar.pos), "open ground gives a clear line")
+	w.map.set_tile(Vector2i(7, 5), Tiles.WATER)
+	check(w.has_los(p.pos, boar.pos), "water does not block sight")
+	w.map.set_tile(Vector2i(7, 5), Tiles.WALL)
+	check(not w.has_los(p.pos, boar.pos), "a wall does")
+	var arrows: int = p.inventory["arrow"]
+	check(not w.try_shoot(p, boar.pos) and p.inventory["arrow"] == arrows, "no shot through a wall")
+	var m = new_char("mage")
+	var target = m.spawn_npc("skeleton", Vector2i(9, 5))
+	m.map.set_tile(Vector2i(7, 5), Tiles.TREE)
+	check(not m.try_cast(m.player, "spark", target.pos) and m.player.mana == m.player.max_mana, "no spell through a tree")
+	m.map.set_tile(Vector2i(7, 5), Tiles.GRASS)
+	check(m.try_cast(m.player, "spark", target.pos), "and it works once the way is clear")
+	check(w.has_los(Vector2i(2, 2), Vector2i(3, 3)) and w.has_los(Vector2i(2, 2), Vector2i(2, 2)), "neighbours always see each other")
+
+
+func test_creature_casters() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	var mage = w.spawn_npc("hedge_mage", Vector2i(10, 5))
+	mage.move_delay = 0
+	# Checked early: a mage left alone kills a new character in about ten seconds.
+	run(w, 100)
+	check(p.alive and p.hp < p.max_hp, "a casting creature hurts the player from a distance")
+	check(mage.pos == Vector2i(10, 5), "without having to walk up")
+	check(p.skills["resistance"] > 0 or int(p.practice.get("resistance", 0)) > 0, "being hit by magic trains resistance")
+	# Resistance and warded gear cut magic; armor does not.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var plain = new_char("warrior").player
+	plain.skills["resistance"] = 0
+	check(Combat.resist(rng, plain, 40) == 40, "with no resistance all of it lands")
+	plain.skills["resistance"] = 100
+	check(Combat.resist(rng, plain, 40) == 20, "full resistance halves it")
+	plain.equipment["helmet"] = "warded_circlet"
+	check(Combat.resist(rng, plain, 40) == 17, "warded gear removes its percentage on top")
+	plain.equipment["armor"] = "plate_armor"
+	check(Combat.resist(rng, plain, 40) == 17, "plate does nothing against magic")
+	# A wall protects from casters and archers alike.
+	var hidden = new_char("warrior")
+	for y in range(0, 14):
+		hidden.map.set_tile(Vector2i(8, y), Tiles.WALL)
+	hidden.spawn_npc("bandit_archer", Vector2i(10, 5))
+	hidden.spawn_npc("wraith", Vector2i(10, 7))
+	run(hidden, 300)
+	check(hidden.player.hp == hidden.player.max_hp, "nothing shoots or casts through a wall")
+	# Arrows from creatures are physical: armor stops them, resistance does not.
+	var shot = new_char("warrior")
+	shot.player.equipment = {"armor": "plate_armor", "helmet": "iron_helm"}
+	shot.player.skills["resistance"] = 100
+	var archer = shot.spawn_npc("bandit_archer", Vector2i(10, 5))
+	archer.move_delay = 0
+	run(shot, 400)
+	var lost: int = shot.player.max_hp - shot.player.hp
+	check(lost > 0 and shot.player.skills["resistance"] == 100, "arrows are not magic")
+	check(mage.max_mana == 0 and mage.alive, "creatures cast without mana")
+
+
+func test_levels_and_families() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	for id in Data.NPCS:
+		if Data.NPCS[id]["hostile"]:
+			check(int(Data.NPCS[id].get("level", 0)) > 0 and str(Data.NPCS[id].get("family", "")) != "", "%s has a level and a family" % id)
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 9))
+	check(wolf.level == int(Data.NPCS["wolf"]["level"]) and wolf.family == "beast" and not wolf.boss, "a creature carries its level and family")
+	check(w.spawn_npc("bone_knight", Vector2i(11, 11)).boss, "the boss is marked as one")
+	check(Combat.kill_xp(p, wolf) == wolf.xp_reward, "a creature gives its full experience")
+	for level in [5, 10, 20, 40, 60]:
+		p.level = level
+		check(Combat.kill_xp(p, wolf) == wolf.xp_reward, "and still all of it at level %d" % level)
+	# Progress slows because each level asks for more, not because kills pay less.
+	var last := 0
+	var rising := true
+	for level in range(1, 40):
+		if Combat.xp_for_level(level) <= last:
+			rising = false
+		last = Combat.xp_for_level(level)
+	check(rising, "every level needs more experience than the one before")
+	check(Combat.xp_for_level(10) > Combat.xp_for_level(1) * 10, "and the climb steepens (level 10 needs %d, level 1 needs %d)" % [Combat.xp_for_level(10), Combat.xp_for_level(1)])
+	# Killing really moves the character's experience, at any level.
+	var kw = open_world()
+	var hero = kw.player
+	hero.level = 30
+	hero.newcomer = false
+	var before: int = hero.xp
+	kill_in_front(kw, "wolf")
+	check(hero.xp - before >= int(Data.NPCS["wolf"]["xp"]) or hero.level > 30, "a kill adds experience even far above the creature's level (%d)" % (hero.xp - before))
+	# The order of the world: tougher creatures are higher level.
+	check(int(Data.NPCS["wolf"]["level"]) < int(Data.NPCS["bandit"]["level"]) and int(Data.NPCS["ghoul"]["level"]) < int(Data.NPCS["bone_knight"]["level"]), "levels rise with danger")
+
+
+func test_gladiator() -> void:
+	var w = new_char("gladiator")
+	var g = w.player
+	var k = new_char("warrior").player
+	check(g.attack_delay < k.attack_delay, "a gladiator swings faster than a warrior")
+	var glad_mana := false
+	for spell in Data.CLASSES["gladiator"]["spells"]:
+		if Data.SPELLS[spell].has("mana"):
+			glad_mana = true
+	check(g.max_mana == 0 and not glad_mana, "and has no magic")
+	check(g.equipment.get("weapon", "") == "leather_wraps" and Combat.is_unarmed(g), "it starts fighting unarmed, in leather wraps")
+	check(int(g.skills["brawling"]) == 0 and int(k.skills["brawling"]) == 0, "like every class it starts with Brawling at 0")
+	# The warrior is the sturdier of the two (targets in docs/PLAN.md and tools/compare_classes.gd).
+	check(k.max_hp >= g.max_hp * 1.2, "the warrior has more health")
+	k.skills["evasion"] = 40
+	g.skills["evasion"] = 40
+	check(Combat.evasion_power(k) > Combat.evasion_power(g), "and, trained the same, dodges better")
+	check(Combat.body_defense(k).y > Combat.body_defense(g).y, "and starts better armored, with a shield")
+	w.add_item(g, "plate_armor")
+	w.add_item(g, "tower_shield")
+	w.add_item(g, "twin_blades")
+	g.level = 20
+	check(not w.equip(g, "plate_armor") and not w.equip(g, "tower_shield"), "it cannot wear heavy plate or a tower shield")
+	check(not w.equip(g, "twin_blades"), "and twin blades are a rogue's weapon now")
+	w.add_item(g, "dagger")
+	check(w.equip(g, "dagger") and not Combat.is_unarmed(g), "it may still pick up a dagger")
+	var gladiator_stab: float = Combat.stab_chance(g)
+	g.class_id = "rogue"
+	var rogue_stab: float = Combat.stab_chance(g)
+	g.class_id = "gladiator"
+	check(Combat.paralyse_chance(g) == 0.0 and gladiator_stab < rogue_stab, "but then it neither paralyses nor stabs well")
+	# Swing rate measured, not assumed: count swings over the same time.
+	var counts := {}
+	for id in ["gladiator", "warrior"]:
+		var cw = new_char(id)
+		var c = cw.player
+		var swings := 0
+		for i in range(240):
+			c.sta = c.max_sta
+			if cw.try_attack(c):
+				swings += 1
+			cw.step()
+		counts[id] = swings
+	check(counts["gladiator"] > counts["warrior"], "over the same time it gets more swings in (%d vs %d)" % [counts["gladiator"], counts["warrior"]])
+
+
+func test_brawling() -> void:
+	var w = new_char("gladiator")
+	var g = w.player
+	g.level = 20
+	check(Combat.is_unarmed(g), "knuckles count as fighting unarmed")
+	g.equipment.erase("weapon")
+	check(Combat.is_unarmed(g), "so do bare hands")
+	w.add_item(g, "iron_sword")
+	g.equipment["weapon"] = "iron_sword"
+	check(not Combat.is_unarmed(g), "a sword does not")
+	check(not Combat.is_unarmed(w.spawn_npc("wolf", Vector2i(10, 10))), "creatures are never 'unarmed' in this sense")
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].get("knuckles", false):
+			check(Data.ITEMS[id]["slot"] == "weapon" and Data.ITEMS[id]["look"] == "knuckles", "%s is worn in the hand and drawn as knuckles" % id)
+	# Attack power comes from Brawling when unarmed, from Weapons otherwise.
+	g.skills["brawling"] = 100
+	g.skills["melee"] = 0
+	var armed: float = Combat.attack_power(g)
+	g.equipment["weapon"] = "leather_wraps"
+	check(Combat.attack_power(g) > armed + 100.0, "unarmed, Brawling drives attack power (%d vs %d)" % [int(Combat.attack_power(g)), int(armed)])
+	var warrior = new_char("warrior").player
+	warrior.level = 20
+	warrior.equipment = {"weapon": "leather_wraps"}
+	warrior.skills["brawling"] = 100
+	check(Combat.attack_power(warrior) < Combat.attack_power(g), "a class not trained for it gets less from the same Brawling")
+	check(Combat.attack_max(warrior) < Combat.attack_max(g), "and hits softer with the same knuckles")
+	# The gladiator's fists grow with level; everyone else's stay the same.
+	var young = new_char("gladiator").player
+	check(Combat.fist_range(young) == Vector2i(1, 2), "a new gladiator's fists roll 1 to 2")
+	check(Combat.fist_range(g) == Vector2i(3, 6), "a level 20 gladiator's roll 3 to 6")
+	check(Combat.fist_range(warrior) == Vector2i(Combat.FIST_MIN, Combat.FIST_MAX), "a warrior's fists do not grow")
+	check(Combat.weapon_range(young) == Combat.fist_range(young) + Vector2i(1, 2), "knuckles add their own roll to the fists")
+	# Training follows the way of fighting.
+	var tw = new_char("gladiator")
+	var tg = tw.player
+	dummy_for(tw, Vector2i(6, 5))
+	tg.heading = Vector2i(1, 0)
+	for i in range(300):
+		tg.sta = tg.max_sta
+		tg.attack_cd = 0
+		tw.try_attack(tg)
+	check(int(tg.skills["brawling"]) > 0 and int(tg.skills["melee"]) == 0, "unarmed swings train Brawling, not Weapons (%d, %d)" % [int(tg.skills["brawling"]), int(tg.skills["melee"])])
+	tg.level = 20
+	tw.add_item(tg, "dagger")
+	tw.equip(tg, "dagger")
+	var brawl: int = int(tg.skills["brawling"])
+	for i in range(300):
+		tg.sta = tg.max_sta
+		tg.attack_cd = 0
+		tw.try_attack(tg)
+	check(int(tg.skills["melee"]) > 0 and int(tg.skills["brawling"]) == brawl, "a dagger trains Weapons instead")
+	# The chance to paralyse, by the formula and by measurement.
+	var c = new_char("gladiator").player
+	for pair in [[0, 0.05], [50, 0.15], [100, 0.25], [150, 0.25]]:
+		c.skills["brawling"] = pair[0]
+		check(is_equal_approx(Combat.paralyse_chance(c), pair[1]), "at Brawling %d the chance is %d%%" % [pair[0], int(pair[1] * 100)])
+	check(Combat.paralyse_chance(warrior) == 0.0, "a warrior's fists never paralyse")
+	# Level adds a little on top of the skill.
+	c.skills["brawling"] = 0
+	c.level = 11
+	check(is_equal_approx(Combat.paralyse_chance(c), 0.07), "ten levels add two points (%.3f)" % Combat.paralyse_chance(c))
+	c.skills["brawling"] = 50
+	c.level = 20
+	check(is_equal_approx(Combat.paralyse_chance(c), 0.188), "Brawling 50 at level 20 gives 18.8%% (%.3f)" % Combat.paralyse_chance(c))
+	check(Combat.paralyse_chance(c) - 0.15 < 0.15 - 0.05, "and the skill still matters more than the level")
+	c.skills["brawling"] = 100
+	c.level = 100
+	check(is_equal_approx(Combat.paralyse_chance(c), Data.PARALYSE_CAP), "it never passes the cap")
+	c.level = 1
+	for pair in [[0, 0.05, 0.02], [100, 0.25, 0.035]]:
+		var r: Dictionary = swing_at_dummy("gladiator", pair[0], 3000)
+		var rate: float = float(r["paralyses"]) / float(maxi(1, r["hits"]))
+		check(r["hits"] > 2000 and absf(rate - pair[1]) < pair[2], "measured at Brawling %d: %.3f of %d hits paralysed" % [pair[0], rate, r["hits"]])
+	var none: Dictionary = swing_at_dummy("warrior", 100, 1500)
+	check(none["hits"] > 1000 and none["paralyses"] == 0, "a warrior fighting unarmed never paralyses (%d hits)" % none["hits"])
+
+
+func test_effects() -> void:
+	for id in Data.EFFECTS:
+		for action in Data.EFFECTS[id]["blocks"]:
+			check(["move", "attack", "cast", "shoot", "gather"].has(action), "%s blocks a real action" % id)
+	# A paralysed creature next to the player neither strikes nor walks.
+	var w = new_char("warrior")
+	var p = w.player
+	p.skills["evasion"] = 0
+	var wolf = w.spawn_npc("wolf", Vector2i(6, 5))
+	wolf.skills["melee"] = 500
+	w.events.clear()
+	check(w.apply_effect(wolf, "paralysed", 60), "a creature can be paralysed")
+	check(w.events.any(func(ev): return ev["type"] == "effect" and ev["effect"] == "paralysed"), "and the world says so")
+	run(w, 59)
+	check(p.hp == p.max_hp and wolf.pos == Vector2i(6, 5), "for three seconds it neither bites nor moves")
+	check(w.has_effect(wolf, "paralysed"), "it is still paralysed on the last tick")
+	w.events.clear()
+	run(w, 1)
+	check(not w.has_effect(wolf, "paralysed") and w.has_effect(wolf, "steadied"), "then it wears off and the creature is steadied")
+	check(w.events.any(func(ev): return ev["type"] == "effect_end"), "the end is announced too")
+	check(not w.apply_effect(wolf, "paralysed", 60), "a steadied creature cannot be paralysed again at once")
+	run(w, 80)
+	check(p.hp < p.max_hp, "freed, it bites again")
+	check(not w.has_effect(wolf, "steadied") and w.apply_effect(wolf, "paralysed", 60), "once steadiness wears off it can be paralysed again")
+	check(not w.apply_effect(wolf, "paralysed", 10) and int(wolf.effects["paralysed"]) == 60, "a shorter paralysis does not cut a longer one short")
+	check(not w.apply_effect(wolf, "dizzy", 60), "an unknown effect is refused")
+	# A paralysed creature further away does not chase.
+	var cw = new_char("warrior")
+	var far = cw.spawn_npc("wolf", Vector2i(9, 5))
+	cw.apply_effect(far, "paralysed", 60)
+	run(cw, 55)
+	check(far.pos == Vector2i(9, 5), "a paralysed creature does not chase")
+	# Bosses resist.
+	var boss = cw.spawn_npc("bone_knight", Vector2i(2, 12))
+	check(boss.control <= Data.BOSS_EFFECT_SHARE and cw.apply_effect(boss, "paralysed", 60) and int(boss.effects["paralysed"]) == int(60 * boss.control),
+		"a boss shakes paralysis off in half the time or less (%.1f)" % boss.control)
+	# A paralysed character can do nothing.
+	var kw = new_char("cleric")
+	var k = kw.player
+	kw.map.set_tile(Vector2i(5, 6), Tiles.TREE)
+	kw.add_item(k, "hatchet")
+	var foe = kw.spawn_npc("bandit", Vector2i(6, 5))
+	foe.aggro_range = 0
+	check(kw.apply_effect(k, "paralysed", 100), "a character can be paralysed")
+	check(not kw.try_move(k, Vector2i(-1, 0)) and k.pos == Vector2i(5, 5), "it cannot move")
+	k.heading = Vector2i(1, 0)
+	check(not kw.try_attack(k) and foe.hp == foe.max_hp, "or attack")
+	check(not kw.try_cast(k, "spark", foe.pos) and k.mana == k.max_mana, "or cast")
+	k.heading = Vector2i(0, 1)
+	check(not kw.try_gather(k) and not k.inventory.has("wood"), "or work")
+	var hw = new_char("hunter")
+	var target = hw.spawn_npc("boar", Vector2i(8, 5))
+	target.aggro_range = 0
+	hw.apply_effect(hw.player, "paralysed", 100)
+	check(not hw.try_shoot(hw.player, target.pos) and int(hw.player.inventory["arrow"]) == 80, "or shoot")
+	var text: String = JSON.stringify(kw.save_state())
+	var kw2 = new_char("cleric")
+	kw2.load_state(JSON.parse_string(text))
+	check(int(kw2.player.effects.get("paralysed", 0)) == 100 and typeof(kw2.player.effects["paralysed"]) == TYPE_INT, "effects are saved")
+	# Death clears effects.
+	w.apply_effect(wolf, "paralysed", 60)
+	wolf.hp = 1
+	p.heading = Vector2i(1, 0)
+	p.skills["melee"] = 500
+	wolf.skills["evasion"] = -500
+	for i in range(40):
+		if not wolf.alive:
+			break
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		w.try_attack(p)
+	check(not wolf.alive and wolf.effects.is_empty(), "a creature that dies loses its effects",
+		"alive %s, effects %s, at %s, tile holds %s" % [wolf.alive, wolf.effects, wolf.pos, w.entity_at(wolf.pos)])
+	run(w, World.NPC_RESPAWN_TICKS + 5)
+	check(wolf.alive and wolf.effects.is_empty(), "and comes back without them")
+
+
+func test_skill_caps() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	check(p.skill_base["melee"] == 0 and p.skill_base["mining"] == 0, "every skill starts, and is recorded, at 0")
+	# Every skill's cap rises 100 / MAX_LEVEL = 2 a level, to 100 at the top.
+	check(Data.MAX_LEVEL == 50, "the highest level is 50")
+	for pair in [[1, 2], [10, 20], [25, 50], [49, 98], [50, 100], [70, 100]]:
+		p.level = pair[0]
+		check(Combat.skill_cap(p, "mining") == pair[1] and Combat.skill_cap(p, "melee") == pair[1],
+			"every skill's cap at level %d is %d (%d)" % [pair[0], pair[1], Combat.skill_cap(p, "mining")])
+	check(Combat.skill_cap(w.spawn_npc("wolf", Vector2i(10, 10)), "melee") == Combat.SKILL_CAP, "creatures have no cap")
+	# Practice: the cap stops it, a higher level lets it go on.
+	var rng := RandomNumberGenerator.new()
+	p.level = 1
+	p.skills["mining"] = 0
+	for i in range(2000):
+		Combat.try_raise(rng, p, "mining")
+	check(p.skills["mining"] == 2, "at level 1 Mining stops at 2 however much it is used (%d)" % p.skills["mining"])
+	p.level = 5
+	for i in range(2000):
+		Combat.try_raise(rng, p, "mining")
+	check(p.skills["mining"] == 10, "at level 5 it can go on to 10 (%d)" % p.skills["mining"])
+	p.skills["melee"] = 90
+	p.level = 1
+	check(not Combat.try_raise(rng, p, "melee") and p.skills["melee"] == 90, "a skill already above its cap is kept but does not rise")
+	# Levels stop at the maximum.
+	var top = new_char("gladiator").player
+	top.newcomer = false
+	for i in range(80):
+		Combat.grant_xp(top, Combat.xp_for_level(top.level))
+	check(top.level == Data.MAX_LEVEL and top.xp == 0, "no level beyond %d (reached %d)" % [Data.MAX_LEVEL, top.level])
+	var hp_at_top: int = top.max_hp
+	Combat.grant_xp(top, 1000000)
+	check(top.level == Data.MAX_LEVEL and top.max_hp == hp_at_top, "and more experience changes nothing there")
+	# Resistance grows mainly with the skill, slightly with level.
+	var r = new_char("mage").player
+	check(Combat.resist_share(r) == 0.0, "no Resistance at level 1 resists nothing")
+	r.level = 21
+	check(is_equal_approx(Combat.resist_share(r), 0.04), "twenty levels resist 4%% on their own (%.3f)" % Combat.resist_share(r))
+	r.skills["resistance"] = 100
+	check(is_equal_approx(Combat.resist_share(r), 0.54), "Resistance 100 at level 21 resists 54%% (%.3f)" % Combat.resist_share(r))
+	r.level = 200
+	check(is_equal_approx(Combat.resist_share(r), Data.RESIST_CAP), "never more than the cap")
+	# Saves keep starting values and practice; saves from before caps still load.
+	p.level = 10
+	p.practice["fishing"] = 123
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = new_char("cleric")
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.skill_base["melee"] == 0 and w2.player.practice.get("fishing", 0) == 123 and typeof(w2.player.practice["fishing"]) == TYPE_INT,
+		"starting values and practice are saved")
+	var old: Dictionary = JSON.parse_string(text)
+	old["player"].erase("skill_base")
+	var w3 = new_char("cleric")
+	w3.load_state(old)
+	check(w3.player.skill_base["mining"] == int(w3.player.skills["mining"]), "an older save takes its current skills as the start")
+
+
+func test_practice() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	p.level = 50
+	var rng := RandomNumberGenerator.new()
+	check(Combat.practice_needed(0) == 200 and Combat.practice_needed(1) == 210 and Combat.practice_needed(50) == 2293, "a point costs 200, then 5%% more each (50 costs %d)" % Combat.practice_needed(50))
+	# Four successes buy the first point; ten failures do too.
+	for i in range(3):
+		check(not Combat.try_raise(rng, p, "melee", true), "success %d of 4 earns practice but no point yet" % (i + 1))
+	check(Combat.try_raise(rng, p, "melee", true) and p.skills["melee"] == 1, "the fourth success buys the first point")
+	check(int(p.practice["melee"]) == 0, "and the practice spent is gone")
+	var fails := 0
+	while not Combat.try_raise(rng, p, "evasion", false):
+		fails += 1
+	check(fails == 9 and p.skills["evasion"] == 1, "ten failures buy the first point too (%d before it)" % fails)
+	check(int(p.practice["evasion"]) == 0, "with nothing left over")
+	# Practice carries over: a point bought with more than needed keeps the rest.
+	p.practice["magic"] = 190
+	check(Combat.try_raise(rng, p, "magic", true) and int(p.practice["magic"]) == 40, "practice left over carries to the next point")
+	# Creatures never train.
+	var wolf = w.spawn_npc("wolf", Vector2i(10, 10))
+	check(not Combat.try_raise(rng, wolf, "melee") and wolf.practice.is_empty(), "creatures do not practise")
+	# In the world: swinging trains the weapon skill, being swung at trains Tactics.
+	var fw = new_char("warrior")
+	var fighter = fw.player
+	fighter.level = 50
+	var foe = fw.spawn_npc("bandit", Vector2i(6, 5))
+	foe.hp = 1000000
+	foe.max_hp = 1000000
+	fighter.heading = Vector2i(1, 0)
+	for i in range(800):
+		fighter.attack_cd = 0
+		fighter.sta = fighter.max_sta
+		fighter.hp = fighter.max_hp
+		fw.try_attack(fighter)
+		fw.step()
+	check(fighter.skills["melee"] > 0 and fighter.skills["evasion"] > 0, "fighting trains Weapons and being attacked trains Tactics (%d, %d)" % [fighter.skills["melee"], fighter.skills["evasion"]])
+	# Shields train on blows that land on the shield, so use an even fight.
+	var sw = new_char("warrior")
+	var holder = sw.player
+	holder.level = 5
+	var biter = sw.spawn_npc("bandit", Vector2i(6, 5))
+	for i in range(800):
+		holder.hp = holder.max_hp
+		holder.skills["evasion"] = 0
+		sw.step()
+	check(holder.skills["defense"] > 0, "holding a shield while hit trains Shields (%d, practice %d)" % [holder.skills["defense"], int(holder.practice.get("defense", 0))])
+	check(fighter.skills["archery"] == 0 and fighter.skills["magic"] == 0, "and nothing that was not used")

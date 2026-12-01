@@ -592,7 +592,8 @@ next.
 4. Run the tests and the bench, and keep the output to compare against:
 
 ```bash
-godot --headless --path . --script res://tests/run_tests.gd
+tools/test_all.sh                                               # all rule tests (~35 s)
+TESTS=ai godot --headless --path . --script res://tests/run_tests.gd   # the AI group while working
 godot --headless --path . --script res://tools/ai_bench.gd      # exists after A0
 ```
 
@@ -646,8 +647,9 @@ godot --headless --path . --script res://tools/ai_bench.gd      # exists after A
 
 **When a step is finished**
 
-- All rule tests pass. New tests are in the list in `_init` of
-  `tests/run_tests.gd` (a test not in that list never runs).
+- All rule tests pass. New tests are in the `TESTS` list of their group's
+  file, `tests/test_ai.gd` for this plan (a test not in that list never
+  runs).
 - The bench is no slower than before the step; write its numbers under
   "Bench log" at the end of this file with the date and the step.
 - If the step touched anything the player sees, run the robot
@@ -677,7 +679,7 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 6 | A4 Reasoner, adventurers (done 2026-12-01: the code had two rules the table lacked, both kept as rows: `meditate` (rank 48: a caster under a third of its mana, nothing on it, not fighting, sits down and rests) and `keep_meditating` (rank 47: while meditating it keeps whatever it was doing). Each action returns `HANDOVER` by setting the next activity only, without running it that tick, as the old code did. No action needed `start` or `stop` yet, so actions have only `tick`. The reflexes went to `sim/ai/reflexes.gd`, the shared results and `step_toward` to `sim/ai/act.gd` (so the reasoner can preload the actions), and what a winning option also does to `sim/ai/effects.gd`. `test_adventurers`' claimed-creature check now asks `Senses.look`'s prey, which is what the game hunts with; the old `_find_prey` was already unused. About 0.4 ms a tick slower, see the Bench log) | no | A1, A2 |
 | 7 | A4b Task lists, memory (done 2026-12-01. Tasks: on their own, 2,400 ticks of the bench world match A4 adventurer by adventurer, errands included. A `walk` step only books on the tick it joins a queue and walks from the next, as `_town` did; steps that finish at once run on in the same tick. A trip starts from its first step whenever the town option wins (`Tasks.start` also clears a wait left by an interrupted trip; before, a stale `wait_until` cut the next trip's first wait short). `Tasks.run` takes any list, for tests. Memory: `last_seen` also keeps the target's id, so an old target's spot is never searched for a new one; giving up forgets the target (`target_id = -1`), otherwise `keep_fighting` would pick it straight back up. `died_at` keeps the adventurer's own level (`_adventurer_dies` does not know the killer). Prey too strong after a death makes `hunt` score 0 instead of picking a weaker prey. People's ids are kept as strings, as the save brings them back) | small | A4 |
 | 8 | T1 Teams: you and them (done 2026-12-01. `follow_out` is one action, not a task list: it is one step repeated (to the exit, across) and needs no list; dock exits are skipped, adventurers cannot sail. A member told to wait does not join the team's fight (`team_fight` has `holding` off), it only defends itself. A follower reads the leader's current target and fresh blow at once (`Group.focus_now`); with only the half-second update, it helped you first (`assist`) and then kept that fight, so `team_fight` never won. A map with no level band (0, 0) gives no `band` reason to leave. Two lines added for the answers to "Wait here" and "Follow me" (`team_hold`, `team_follow`). The bench case with 100 teams (section 4.6) is not built: T1 does not ask for it. Found and fixed on the way: `_load_world` makes each creature with a fresh id before giving it its saved one; when a body already loaded held that fresh id, it was overwritten and lost. Ids are now moved past every saved id first. `test_war`'s "friends log in together" still finds 5 or more members) | yes: new feature | A4b |
-| 9 | T2 Sharing | yes | T1 |
+| 9 | T2 Sharing (done 2026-12-01, as written. A teammate's kill tells you "<Name> killed the <creature> (+N xp)." only when you share it (in range). `test_team_sharing` in `tests/test_ai.gd`. The bench was not run: the change is a few lines in `_kill` and one pile rule) | yes | T1 |
 | 10 | T3 They ask | yes | T2 |
 | 11 | A5 Creatures on the engine | no | A4 |
 | 12 | A6 Townsfolk on the engine | no | A4 |

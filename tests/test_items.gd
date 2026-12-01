@@ -1,0 +1,657 @@
+extends "res://tests/base.gd"
+## Shops, gear, loot, the bank, trades and crafting, quests, the bestiary, quick slots.
+
+const TESTS: Array[String] = [
+	"test_vendor",
+	"test_potion",
+	"test_equipment",
+	"test_selling_and_bag_limit",
+	"test_drops",
+	"test_ground_loot",
+	"test_bank",
+	"test_trades",
+	"test_new_quests",
+	"test_kill_quests",
+	"test_fetch_quest",
+	"test_crafting",
+	"test_item_rules",
+	"test_bestiary",
+	"test_item_tiers_and_traits",
+	"test_quick_slots",
+	"test_gathering",
+]
+
+
+func test_vendor() -> void:
+	var w = open_world()
+	var p = w.player
+	check(not w.try_buy(p, "red_potion"), "cannot buy from thin air")
+	w.spawn_npc("merchant", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	p.gold = 25
+	check(w.try_buy(p, "red_potion"), "buying from the merchant works")
+	check(p.gold == 5 and p.inventory["red_potion"] == 4, "gold and stock are updated")
+	check(not w.try_buy(p, "red_potion"), "cannot buy without gold")
+
+
+func test_potion() -> void:
+	var w = open_world()
+	var p = w.player
+	p.hp = 20
+	check(w.use_item(p, "red_potion"), "potion is used")
+	check(p.hp == 55 and p.inventory["red_potion"] == 2, "potion heals and is consumed")
+	p.inventory["red_potion"] = 0
+	check(not w.use_item(p, "red_potion"), "cannot use a potion you do not have")
+
+
+func test_equipment() -> void:
+	var w = open_world()
+	var p = w.player
+	check(p.equipment["weapon"] == "rusty_sword", "player starts with a sword in hand")
+	p.level = 20
+	var base_max: int = Combat.attack_max(p)
+	w.add_item(p, "iron_sword")
+	check(w.activate_item(p, "iron_sword"), "gear is equipped from the bag")
+	check(p.equipment["weapon"] == "iron_sword", "the new weapon is worn")
+	check(p.inventory.get("rusty_sword", 0) == 1 and not p.inventory.has("iron_sword"), "the old weapon goes back to the bag")
+	check(Combat.attack_max(p) > base_max + 8, "a better weapon raises damage a lot")
+	check(Combat.weapon_range(p) == Vector2i(4, 7), "the weapon's own range is what is rolled")
+	var armor_before: Vector2i = Combat.body_defense(p)
+	var evasion_before: float = Combat.evasion_power(p)
+	w.add_item(p, "chain_mail")
+	w.equip(p, "chain_mail")
+	check(Combat.body_defense(p) == armor_before + Vector2i(3, 6), "armor adds its defense range")
+	check(Combat.evasion_power(p) == evasion_before - 5.0, "heavy armor lowers evasion")
+	w.add_item(p, "wooden_shield")
+	w.equip(p, "wooden_shield")
+	check(Combat.body_defense(p) == armor_before + Vector2i(4, 8), "a shield stacks with armor on the body")
+	check(Combat.head_defense(p) == Vector2i.ZERO, "but neither protects the head")
+	w.unequip(p, "shield")
+	check(w.unequip(p, "armor"), "gear can be removed")
+	check(Combat.body_defense(p) == armor_before and p.inventory["chain_mail"] == 1, "removing gear restores stats and returns it")
+	check(not w.unequip(p, "armor"), "an empty slot cannot be removed")
+	check(not w.use_item(p, "iron_sword"), "gear is not a consumable")
+	check(not w.equip(p, "red_potion"), "a potion cannot be worn")
+
+
+func test_selling_and_bag_limit() -> void:
+	var w = open_world()
+	var p = w.player
+	w.add_item(p, "leather_cap")
+	check(not w.try_sell(p, "leather_cap"), "cannot sell without a merchant")
+	w.spawn_npc("merchant", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	var gold: int = p.gold
+	check(w.try_sell(p, "leather_cap"), "selling to the merchant works")
+	check(p.gold == gold + 17 and not p.inventory.has("leather_cap"), "half price is paid and the item is gone")
+	p.inventory = {}
+	for i in range(Data.MAX_STACKS):
+		p.inventory["filler_%d" % i] = 1
+	check(not w.add_item(p, "leather_cap"), "a full bag refuses a new stack")
+	p.gold = 500
+	check(not w.try_buy(p, "leather_cap") and p.gold == 500, "buying with a full bag costs nothing")
+	check(not w.unequip(p, "weapon") and p.equipment.has("weapon"), "gear stays on when the bag is full")
+
+
+func test_drops() -> void:
+	var found_item := false
+	for seed_value in range(1, 60):
+		var w = open_world(seed_value)
+		var p = w.player
+		p.skills["melee"] = 100
+		p.inventory = {}
+		p.gold = 0
+		var bandit = w.spawn_npc("bandit", Vector2i(6, 5))
+		bandit.hp = 1
+		p.heading = Vector2i(1, 0)
+		for i in range(200):
+			if not bandit.alive:
+				break
+			w.try_attack(p)
+			w.step()
+		check(p.gold == 0 and p.inventory.is_empty(), "loot never goes straight into the bag")
+		check(w.ground.has(Vector2i(6, 5)), "a bandit always leaves gold where it died")
+		if w.ground.has(Vector2i(6, 5)) and not w.ground[Vector2i(6, 5)]["items"].is_empty():
+			found_item = true
+			break
+	check(found_item, "creatures sometimes drop items")
+
+
+func test_ground_loot() -> void:
+	var w = open_world()
+	var p = w.player
+	p.gold = 0
+	p.inventory = {}
+	check(not w.try_pickup(p), "nothing to pick up on an empty tile")
+	w.drop_on_ground(Vector2i(6, 5), "iron_sword", 1, 25)
+	w.drop_on_ground(Vector2i(6, 5), "red_potion", 2, 5)
+	check(not w.try_pickup(p), "loot on another tile is out of reach")
+	w.try_move(p, Vector2i(1, 0))
+	check(w.try_pickup(p), "loot under your feet is picked up")
+	check(p.gold == 30, "piles of gold add up")
+	check(p.inventory.get("iron_sword", 0) == 1 and p.inventory.get("red_potion", 0) == 2, "items go to the bag")
+	check(not w.ground.has(Vector2i(6, 5)), "an emptied pile is removed")
+	for i in range(Data.MAX_STACKS - p.inventory.size()):
+		p.inventory["filler_%d" % i] = 1
+	w.drop_on_ground(p.pos, "leather_cap", 1, 7)
+	check(w.try_pickup(p) and p.gold == 37, "gold is still collected with a full bag")
+	check(w.ground.has(p.pos) and w.ground[p.pos]["items"].has("leather_cap"), "items that do not fit stay on the ground")
+	run(w, World.LOOT_TICKS + World.TICKS_PER_SECOND)
+	check(not w.ground.has(p.pos), "loot disappears after a while")
+
+
+func test_bank() -> void:
+	var w = open_world()
+	var p = w.player
+	p.gold = 100
+	check(not w.deposit_gold(p, 50), "no banking without a banker")
+	w.spawn_npc("banker", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	check(w.deposit_gold(p, 60) and p.gold == 40 and p.bank_gold == 60, "gold is deposited")
+	check(not w.deposit_gold(p, 41), "cannot deposit more than you carry")
+	check(w.withdraw_gold(p, 10) and p.gold == 50 and p.bank_gold == 50, "gold is withdrawn")
+	check(not w.withdraw_gold(p, 51), "cannot withdraw more than is stored")
+	check(w.deposit(p, "red_potion") and w.deposit(p, "red_potion"), "items are deposited")
+	check(p.inventory["red_potion"] == 1 and p.bank["red_potion"] == 2, "counts move between bag and vault")
+	check(w.withdraw(p, "red_potion") and p.bank["red_potion"] == 1, "items are withdrawn")
+	check(not w.deposit(p, "iron_sword"), "cannot deposit what you do not have")
+	# A purse of 10,000 or more is kept whole; the vault is never touched.
+	p.gold = 12000
+	p.hp = 1
+	p.skills["evasion"] = 0
+	p.heading = Vector2i(0, 1)
+	var wolf = w.spawn_npc("wolf", Vector2i(5, 6))
+	wolf.skills["melee"] = 100
+	for i in range(400):
+		if not p.alive:
+			break
+		w.step()
+	check(not p.alive and p.gold == 12000 and p.bank_gold == 50, "a purse of 10,000 or more and the vault are safe from death")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = open_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.bank_gold == 50 and w2.player.bank.get("red_potion", 0) == 1, "the vault is saved")
+
+
+## The trades (PLAN 7.3): Herbalism and Alchemy, Carpentry, Tailoring,
+## Cooking, and Throwing.
+func test_trades() -> void:
+	var maps: Dictionary = all_maps()
+	var seen := {}
+	for name in maps:
+		for s2 in maps[name].spawns:
+			seen[s2["template"]] = true
+	check(seen.has("carpenter") and seen.has("tailor") and seen.has("alchemist") and seen.has("cook"), "every artisan works in some town")
+	var vm = maps["valemoor"]
+	var herbs := 0
+	for y in range(vm.height):
+		for x in range(vm.width):
+			if vm.get_tile(Vector2i(x, y)) == Tiles.HERB:
+				herbs += 1
+	check(herbs >= 10 and not Tiles.blocks(Tiles.HERB), "herb patches grow in the fields and can be walked over (%d in Valemoor)" % herbs)
+	# Herbalism: a sickle, a herb, then the patch rests.
+	var w = open_world()
+	var p = w.player
+	var patch: Vector2i = p.pos + Vector2i(0, 1)
+	w.map.set_tile(patch, Tiles.HERB)
+	p.heading = Vector2i(0, 1)
+	check(not w.try_gather(p), "herbs need a sickle")
+	p.inventory["sickle"] = 1
+	var got := {}
+	for i in range(200):
+		w.zones[w.map.name]["worked"] = {}
+		p.attack_cd = 0
+		p.sta = p.max_sta
+		w.try_gather(p)
+	for h in ["redleaf", "bluebell", "sunroot"]:
+		got[h] = int(p.inventory.get(h, 0))
+	check(got["redleaf"] > got["bluebell"] and got["bluebell"] > got["sunroot"] and got["sunroot"] > 0, "redleaf is common, bluebell less, sunroot rare (%s)" % str(got.values()))
+	check(int(p.practice.get("herbalism", 0)) > 0 or int(p.skills["herbalism"]) > 0, "and gathering trains Herbalism")
+	# Alchemy at the alchemist, not at the smith.
+	var smith = artisan(w, "smith")
+	var reds: int = int(p.inventory.get("red_potion", 0))
+	check(not w.craft(p, "red_potion"), "the smith brews no potions")
+	w.occupancy.erase(smith.pos)
+	w.entities.erase(smith.id)
+	artisan(w, "alchemist")
+	p.inventory["redleaf"] = 4
+	check(w.craft(p, "red_potion") and int(p.inventory.get("red_potion", 0)) == reds + 2 and int(p.inventory["redleaf"]) == 2,
+		"two redleaf brew two red potions at the alchemist")
+	check(int(p.practice.get("alchemy", 0)) > 0 or int(p.skills["alchemy"]) > 0, "brewing trains Alchemy")
+	check(not w.craft(p, "greater_red_potion"), "the greater potions need more Alchemy")
+	# Antidote cures poison.
+	p.inventory["antidote"] = 1
+	w.apply_effect(p, "poisoned", 200, 3)
+	p.item_cd = 0
+	check(w.use_item(p, "antidote") and not p.effects.has("poisoned"), "an antidote cures poison")
+	# Carpentry and Tailoring each at their own bench.
+	var c = open_world()
+	var q = c.player
+	artisan(c, "carpenter")
+	q.inventory["wood"] = 3
+	check(c.craft(q, "arrow") and int(q.inventory.get("arrow", 0)) >= 15, "the carpenter makes the arrows now")
+	check(int(q.practice.get("carpentry", 0)) > 0 or int(q.skills["carpentry"]) > 0, "training Carpentry")
+	var t = open_world()
+	var r = t.player
+	artisan(t, "tailor")
+	r.inventory["hide"] = 4
+	r.inventory.erase("leather_armor")
+	check(t.craft(r, "leather_armor") and int(r.inventory.get("leather_armor", 0)) == 1, "the tailor sews leather armour from hides")
+	# Cooking: food restores stamina; the stew leaves you well fed.
+	var k = open_world()
+	var cook = k.player
+	artisan(k, "cook")
+	cook.skills["cooking"] = 30
+	cook.inventory["raw_fish"] = 2
+	cook.inventory["raw_meat"] = 2
+	cook.inventory["redleaf"] = 1
+	check(k.craft(cook, "hunters_stew") and int(cook.inventory.get("hunters_stew", 0)) == 1, "the cook makes a hunter's stew")
+	cook.sta = 0
+	cook.item_cd = 0
+	k.use_item(cook, "hunters_stew")
+	check(cook.sta >= 60 and cook.effects.has("well_fed"), "eating it restores stamina and leaves you well fed")
+	cook.hp = 10
+	run(k, World.TICKS_PER_SECOND * 3)
+	check(cook.hp >= 13, "well fed, health comes back each second")
+	check(Data.NPCS["wolf"]["drops"].any(func(d): return d[0] == "raw_meat"), "beasts leave meat to cook")
+	# Throwing: knives from the bag, no bow.
+	var h = open_world()
+	var thrower = h.player
+	thrower.inventory["throwing_knife"] = 20
+	var mark = h.spawn_npc("wolf", thrower.pos + Vector2i(3, 0))
+	mark.max_hp = 100000
+	mark.hp = 100000
+	thrower.item_cd = 0
+	check(not h.use_item(thrower, "throwing_knife") and int(thrower.inventory["throwing_knife"]) == 20, "a thrown weapon is not used up as an item")
+	for i in range(15):
+		thrower.attack_cd = 0
+		thrower.sta = thrower.max_sta
+		h.try_throw(thrower, "throwing_knife", mark.pos)
+	check(int(thrower.inventory["throwing_knife"]) == 5 and mark.hp < 100000, "knives are thrown and some hit (%d hp lost)" % (100000 - mark.hp))
+	check(int(thrower.practice.get("throwing", 0)) > 0 or int(thrower.skills["throwing"]) > 0, "throwing trains Throwing")
+	var far = h.spawn_npc("wolf", thrower.pos + Vector2i(8, 0))
+	thrower.attack_cd = 0
+	check(not h.try_throw(thrower, "throwing_knife", far.pos), "out of throwing range")
+
+
+## Quests of the new towns, and the factions' quartermasters (points and
+## reputation, one faction only, repeatable).
+func test_new_quests() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.level = 30
+	w.travel("southwood", w.zones["southwood"]["map"].spawn)
+	check(face_npc(w, "ranger") and w.talk(p) and p.quests.has("sw_weavers"), "Southwatch's ranger has work in Southwood")
+	for i in range(8):
+		w._count_kill(p, "cave_weaver")
+	var gold: int = p.gold
+	w.talk(p)
+	check(p.quests["sw_weavers"]["state"] == "done" and p.gold == gold + 300, "eight weavers later, the ranger pays")
+	w.travel("obsidian_coast", w.zones["obsidian_coast"]["map"].spawn)
+	check(face_npc(w, "steward") and w.talk(p) and p.quests.has("br_drakes"), "Blackreach's steward has work on the Obsidian Coast")
+	check(Data.QUESTS["br_matriarch"]["target"] == "obsidian_matriarch" and Data.QUESTS["sw_rootwarden"]["target"] == "rootwarden", "and the new bosses are quest targets")
+	# The Concord's quartermaster in Saltmere.
+	p.side = "concord"
+	p.points = {"concord": 0}
+	p.reputation = {}
+	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
+	check(face_npc(w, "concord_quartermaster") and w.talk(p) and p.quests.has("fq_concord_captain"), "the Concord's quartermaster gives its people a war quest")
+	w._count_kill(p, "ember_captain")
+	w.talk(p)
+	check(int(p.points["concord"]) == 120 and int(p.reputation.get("concord", 0)) == 60, "paid in faction points and reputation (%s, %s)" % [str(p.points), str(p.reputation)])
+	w.talk(p)
+	check(p.quests.has("fq_concord_soldiers"), "then the standing order: five Ember soldiers")
+	for i in range(5):
+		w._count_kill(p, "ember_soldier")
+	w.talk(p)
+	check(p.quests["fq_concord_soldiers"]["state"] == "done" and int(p.points["concord"]) == 180, "done once")
+	w.talk(p)
+	check(p.quests.has("fq_concord_soldiers") and p.quests["fq_concord_soldiers"]["state"] == "active", "and it can be taken again")
+	# One of the Host gets nothing from the Concord.
+	var h = shipped_world()
+	h.player.side = "host"
+	h.travel("saltmere", h.zones["saltmere"]["map"].spawn)
+	face_npc(h, "concord_quartermaster")
+	h.talk(h.player)
+	check(not h.player.quests.has("fq_concord_captain") and not h.player.quests.has("fq_concord_soldiers"), "the Concord's quartermaster has no work for the Host")
+	h.travel("cinder_coast", h.zones["cinder_coast"]["map"].spawn)
+	check(face_npc(h, "host_quartermaster") and h.talk(h.player) and h.player.quests.has("fq_host_captain"), "the Host's quartermaster is in Ashgate")
+
+
+func test_kill_quests() -> void:
+	var w = open_world()
+	var p = w.player
+	check(not w.talk(p), "nobody to talk to in an empty field")
+	w.spawn_npc("warden", Vector2i(5, 4))
+	p.heading = Vector2i(0, -1)
+	check(w.has_quest_for(p), "the warden has work")
+	kill_in_front(w, "wolf")
+	p.heading = Vector2i(0, -1)
+	check(w.talk(p) and p.quests["wolves"]["state"] == "active", "talking takes the first quest")
+	check(p.quests["wolves"]["progress"] == 0, "kills before taking the quest do not count")
+	var gold: int = p.gold
+	for i in range(4):
+		kill_in_front(w, "wolf")
+	kill_in_front(w, "bandit")
+	check(p.quests["wolves"]["progress"] == 4, "only the right creature counts")
+	p.heading = Vector2i(0, -1)
+	w.talk(p)
+	check(p.quests["wolves"]["state"] == "active", "an unfinished quest cannot be handed in")
+	kill_in_front(w, "wolf")
+	kill_in_front(w, "wolf")
+	check(p.quests["wolves"]["progress"] == 5, "progress stops at the goal")
+	p.heading = Vector2i(0, -1)
+	var level: int = p.level
+	var xp: int = p.xp
+	gold = p.gold
+	w.talk(p)
+	check(p.quests["wolves"]["state"] == "done", "a finished quest is handed in")
+	check(p.gold == gold + 40 and (p.xp != xp or p.level != level), "the reward is paid")
+	check(not p.quests.has("pack"), "the next quest is not taken automatically")
+	w.talk(p)
+	check(p.quests.has("pack") and p.quests["pack"]["state"] == "active", "talking again offers the next quest")
+	kill_in_front(w, "greymane")
+	p.heading = Vector2i(0, -1)
+	w.talk(p)
+	check(p.quests["pack"]["state"] == "done", "Greymane's quest is handed in")
+	# "Iron and fire" is a visit, handed in to the smith; mark it done here.
+	p.quests["smithy"] = {"state": "done", "progress": 1}
+	w.talk(p)
+	check(p.quests.has("bandits") and p.quests["bandits"]["state"] == "active", "then the bandits")
+	for i in range(4):
+		kill_in_front(w, "bandit")
+	p.heading = Vector2i(0, -1)
+	var shields: int = int(p.inventory.get("wooden_shield", 0))
+	w.talk(p)
+	check(int(p.inventory.get("wooden_shield", 0)) == shields + 1, "item rewards are handed over")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = open_world()
+	w2.load_state(JSON.parse_string(text))
+	check(w2.player.quests["wolves"]["state"] == "done" and w2.player.quests["bandits"]["state"] == "done", "the quest log is saved")
+	check(typeof(w2.player.quests["wolves"]["progress"]) == TYPE_INT, "quest progress comes back as an integer")
+
+
+func test_fetch_quest() -> void:
+	var w = open_world()
+	var p = w.player
+	w.spawn_npc("smith", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	check(w.facing_crafter(p) and w.has_quest_for(p), "the smith has a job before lending the forge")
+	w.talk(p)
+	check(p.inventory.get("pickaxe", 0) == 1, "taking the quest gives a pickaxe")
+	w.add_item(p, "iron_ore", 3)
+	w.talk(p)
+	check(p.quests["ore"]["state"] == "active" and p.inventory["iron_ore"] == 3, "three lumps are not enough")
+	w.add_item(p, "iron_ore", 3)
+	w.talk(p)
+	check(p.quests["ore"]["state"] == "done" and p.inventory["iron_ore"] == 2, "four lumps are taken, the rest kept")
+	check(not w.has_quest_for(p), "the smith has nothing more to ask")
+	check(w.talk(p), "the smith still answers")
+
+
+func test_crafting() -> void:
+	var w = open_world()
+	var p = w.player
+	w.add_item(p, "wood", 10)
+	w.add_item(p, "iron_ore", 30)
+	check(not w.craft(p, "iron_sword"), "no forging away from the smith")
+	w.spawn_npc("smith", Vector2i(6, 5))
+	p.heading = Vector2i(1, 0)
+	check(not w.craft(p, "wooden_shield"), "a wooden shield is the carpenter's work now (PLAN 7.3)")
+	check(w.craft(p, "iron_sword"), "a sword is forged")
+	check(p.inventory["wood"] == 9 and p.inventory["iron_ore"] == 26 and p.inventory["iron_sword"] == 1, "materials are consumed")
+	check(int(p.practice.get("smithing", 0)) == Data.PRACTICE_SUCCESS and p.skills["smithing"] == 0, "each piece forged is practice toward Smithing")
+	check(not w.craft(p, "steel_sword") and not p.inventory.has("steel_sword"), "advanced pieces need skill")
+	check(p.inventory["iron_ore"] == 26, "a refused craft costs nothing")
+	p.skills["smithing"] = 10
+	check(w.craft(p, "steel_sword") and p.inventory["iron_ore"] == 16 and p.inventory["wood"] == 7, "with skill it works")
+	p.inventory["wood"] = 0
+	check(not w.craft(p, "iron_sword"), "missing materials stop the craft")
+	check(not w.craft(p, "red_potion"), "only known recipes can be forged")
+	p.level = 20
+	check(w.equip(p, "steel_sword") and Combat.weapon_range(p) == Vector2i(6, 10), "forged gear can be worn")
+	for id in Data.RECIPES:
+		check(Data.ITEMS.has(id), "recipe %s makes a real item" % id)
+		for need in Data.RECIPES[id]["needs"]:
+			check(Data.ITEMS.has(need), "recipe %s uses a real material" % id)
+	for qid in Data.QUESTS:
+		var q: Dictionary = Data.QUESTS[qid]
+		check(Data.NPCS.has(q["target"]) if q["kind"] in ["kill", "visit"] else Data.ITEMS.has(q["target"]), "quest %s has a real target" % qid)
+		check(str(q.get("hint", "")) != "", "quest %s has a line for the quest card" % qid)
+
+
+func test_item_rules() -> void:
+	var w = new_char("mage")
+	var p = w.player
+	w.add_item(p, "chain_mail")
+	w.add_item(p, "wooden_shield")
+	w.add_item(p, "leather_cap")
+	check(not w.equip(p, "chain_mail") and not p.equipment.has("armor"), "a mage cannot wear chain mail")
+	check(p.inventory.get("chain_mail", 0) == 1, "refused gear stays in the bag")
+	check(not w.equip(p, "wooden_shield"), "or carry a shield")
+	check(w.equip(p, "leather_cap"), "but light gear is fine")
+	var k = new_char("warrior")
+	k.add_item(k.player, "oak_staff")
+	k.add_item(k.player, "chain_mail")
+	k.player.level = 20
+	check(not k.equip(k.player, "oak_staff") and k.equip(k.player, "chain_mail"), "a warrior is the other way round")
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		check(not item.has("armor"), "%s uses a defense range, not a flat number" % id)
+		if item.has("slot"):
+			check(Data.SLOTS.has(item["slot"]), "%s goes in a real slot" % id)
+			if item["slot"] == "weapon":
+				check(int(item["min_hit"]) <= int(item["max_hit"]), "%s has a sane damage range" % id)
+			else:
+				check(int(item["min_def"]) <= int(item["max_def"]), "%s has a sane defense range" % id)
+		for c in item.get("forbidden", []):
+			check(Data.CLASSES.has(c), "%s forbids a real class" % id)
+	for id in Data.CLASSES:
+		var hero = new_char(id).player
+		for slot in hero.equipment:
+			check(Combat.can_use(hero, hero.equipment[slot]), "%s can use its own starting %s" % [id, slot])
+		for spell in Data.CLASSES[id]["spells"]:
+			check(Data.SPELLS.has(spell), "%s knows a real spell" % id)
+		# Owner (2026-11-30, docs/AI.md H3): warrior classes have spells too,
+		# paid in health and stamina; mana goes with spells that cost mana.
+		var mana_spells := 0
+		for spell in Data.CLASSES[id]["spells"]:
+			if Data.SPELLS[spell].has("mana"):
+				mana_spells += 1
+		check((hero.max_mana > 0) == (mana_spells > 0), "%s has mana exactly when it has a spell that costs mana" % id)
+
+
+func test_bestiary() -> void:
+	var w = open_world()
+	var p = w.player
+	check(p.bestiary.is_empty(), "the bestiary starts empty")
+	var gold: int = p.gold
+	var xp_total: int = p.xp
+	kill_in_front(w, "wolf")
+	check(p.bestiary.has("wolf") and p.bestiary["wolf"]["kills"] == 1, "a kill is written down")
+	check(p.bestiary["wolf"]["fast"] and p.bestiary["wolf"]["clean"], "a quick, unhurt kill earns both feats")
+	check(p.bestiary["wolf"]["rank"] == 0 and p.gold == gold, "one kill is not a rank")
+	for i in range(8):
+		kill_in_front(w, "wolf")
+	check(p.bestiary["wolf"]["rank"] == 0 and not p.bestiary["wolf"]["spree"], "nine kills are not yet a mark nor a spree")
+	kill_in_front(w, "wolf")
+	check(p.bestiary["wolf"]["rank"] == 1, "ten kills reach the bronze mark (IAO's)")
+	check(p.gold == gold + 5 * int(Data.NPCS["wolf"]["level"]), "which pays gold by the creature's level (%d)" % (p.gold - gold))
+	check(p.bestiary["wolf"]["spree"], "ten kills within ten minutes are a spree")
+	check(World.marks_for("wolf") == [10, 50, 250] and World.marks_for("greymane") == Data.BOSS_MARKS, "bosses have their own, lower marks")
+	var bw = open_world()
+	kill_in_front(bw, "greymane")
+	check(bw.player.bestiary["greymane"]["rank"] == 1, "one kill of a boss is its bronze mark")
+	check(not p.bestiary.has("bandit"), "other creatures are tracked separately")
+	# Feats pay once: three feats on a wolf are three extra wolves' worth of experience.
+	var w2 = open_world()
+	var q = w2.player
+	kill_in_front(w2, "wolf")
+	var first: int = total_xp(q)
+	var wolf_xp: int = int(Data.NPCS["wolf"]["xp"])
+	check(first == wolf_xp * 3, "the first kill paid for itself and two feats (%d)" % first)
+	kill_in_front(w2, "wolf")
+	check(total_xp(q) == first + wolf_xp, "the second paid only for itself")
+	# A slow, bloody kill earns no feat.
+	var w3 = open_world()
+	var r = w3.player
+	r.heading = Vector2i(1, 0)
+	var boar = w3.spawn_npc("boar", Vector2i(6, 5))
+	r.max_hp = 1000000
+	r.hp = r.max_hp
+	boar.skills["melee"] = 500
+	r.skills["melee"] = 100
+	r.skills["evasion"] = 0
+	w3.try_attack(r)
+	run(w3, Data.FEAT_FAST_TICKS + 20)
+	r.hp = r.max_hp
+	boar.hp = 1
+	for i in range(200):
+		if not boar.alive:
+			break
+		r.hp = r.max_hp
+		w3.try_attack(r)
+		w3.step()
+	check(not boar.alive and r.bestiary["boar"]["kills"] == 1, "the slow fight still counts as a kill")
+	check(not r.bestiary["boar"]["fast"] and not r.bestiary["boar"]["clean"], "but earns neither the fast nor the clean feat")
+	var text: String = JSON.stringify(w.save_state())
+	var w4 = open_world()
+	w4.load_state(JSON.parse_string(text))
+	var back: Dictionary = w4.player.bestiary["wolf"]
+	check(back["kills"] == 10 and back["rank"] == 1 and back["spree"] and typeof(back["kills"]) == TYPE_INT, "the bestiary is saved")
+	check(Data.BESTIARY_TIERS.size() == 3 and Data.FEATS.size() == 3, "three ranks and three feats")
+
+
+func test_item_tiers_and_traits() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	w.add_item(p, "iron_sword")
+	check(not w.equip(p, "iron_sword") and p.equipment["weapon"] == "rusty_sword", "better gear waits for the level it needs")
+	check(p.inventory.get("iron_sword", 0) == 1, "and stays in the bag meanwhile")
+	p.level = 4
+	check(w.equip(p, "iron_sword"), "at that level it can be worn")
+	var tiers := 0
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].has("level"):
+			tiers += 1
+			# Gear, or a thrown weapon with a level to use it well.
+			var leveled: bool = Data.ITEMS[id].has("slot") or Data.ITEMS[id].get("throw", false) or Data.ITEMS[id].get("mount", false) or Data.ITEMS[id].get("boat", false)
+			check(leveled and int(Data.ITEMS[id]["level"]) > 1, "%s is gear (or a mount, boat, thrown weapon) with a real level" % id)
+	check(tiers >= 10, "gear forms a ladder (%d tiered pieces)" % tiers)
+	# Stabbing: only with a stabbing weapon, and far likelier for the classes trained in it.
+	check(Combat.stab_chance(p) == 0.0, "a sword does not stab")
+	p.equipment["weapon"] = "dagger"
+	var plain: float = Combat.stab_chance(p)
+	var rogue = new_char("rogue").player
+	rogue.equipment["weapon"] = "dagger"
+	# Stabbing is a trained skill now (PLAN 7.9): trained the same, the
+	# rogue's aptitude makes it far likelier.
+	p.skills["stabbing"] = 80
+	rogue.skills["stabbing"] = 80
+	plain = Combat.stab_chance(p)
+	check(plain > 0.0 and Combat.stab_chance(rogue) > plain * 2.5, "trained the same, a rogue stabs far more often than a warrior")
+	var rw = new_char("rogue")
+	var thief = rw.player
+	thief.equipment["weapon"] = "dagger"
+	thief.skills["melee"] = 100
+	var dummy = rw.spawn_npc("bone_knight", Vector2i(6, 5))
+	dummy.skills["evasion"] = 0
+	dummy.skills["melee"] = 0
+	dummy.min_hit = 0
+	dummy.max_hit = 0
+	thief.heading = Vector2i(1, 0)
+	thief.skills["stabbing"] = 60
+	var stabs := 0
+	for i in range(1200):
+		thief.sta = thief.max_sta
+		thief.hp = thief.max_hp
+		rw.events.clear()
+		rw.try_attack(thief)
+		for ev in rw.events:
+			if ev["type"] == "stab":
+				stabs += 1
+		rw.step()
+	check(stabs >= 8, "stabs really happen in a long fight (%d)" % stabs)
+	# Bane: a weapon made against a family hits it a quarter harder.
+	var cw = new_char("cleric")
+	var c = cw.player
+	c.level = 5
+	cw.add_item(c, "blessed_mace")
+	check(cw.equip(c, "blessed_mace") and Combat.bane(c) == "undead", "the mace is made against the undead")
+	var skeleton = cw.spawn_npc("skeleton", Vector2i(8, 8))
+	var bandit = cw.spawn_npc("bandit", Vector2i(9, 9))
+	for foe in [skeleton, bandit]:
+		foe.skills["evasion"] = -500
+		foe.armor = 0
+	var rng := RandomNumberGenerator.new()
+	var totals := {"undead": 0, "humanoid": 0}
+	for foe in [skeleton, bandit]:
+		rng.seed = 9
+		for i in range(300):
+			totals[foe.family] += maxi(0, Combat.roll_melee(rng, c, foe))
+	check(totals["undead"] > totals["humanoid"] * 1.15, "it hits the undead harder than the living (%d vs %d)" % [totals["undead"], totals["humanoid"]])
+	# Warded gear removes a percentage of magic.
+	var mage = new_char("mage").player
+	check(Combat.resist(rng, mage, 100) == 100, "no ward, no reduction")
+	mage.equipment["armor"] = "mage_robe"
+	mage.equipment["helmet"] = "warded_circlet"
+	check(Combat.resist(rng, mage, 100) == 82, "robe and circlet together take eighteen percent")
+
+
+func test_quick_slots() -> void:
+	var w = new_char("cleric")
+	var p = w.player
+	check(p.hotbar.size() == Data.HOTBAR_SLOTS, "there are ten quick slots")
+	check(p.hotbar[0] == {"kind": "item", "id": "red_potion"} and p.hotbar[1] == {"kind": "item", "id": "blue_potion"}, "the first two start with the potions")
+	var k = new_char("warrior").player
+	check(k.hotbar[0].get("id", "") == "red_potion" and k.hotbar[1].is_empty(), "a class with no blue potions leaves that slot empty")
+	check(w.first_free_hot(p) == 2, "the next free slot is the third")
+	check(w.set_hot(p, 5, "spell", "spark") and p.hotbar[5] == {"kind": "spell", "id": "spark"}, "a known spell can be put on a slot")
+	check(not w.set_hot(p, 6, "spell", "firebolt") and p.hotbar[6].is_empty(), "a spell the class does not know is refused")
+	check(not w.set_hot(p, 6, "item", "no_such_thing") and not w.set_hot(p, 6, "dance", "spark"), "nonsense is refused")
+	check(not w.set_hot(p, 10, "item", "red_potion") and not w.set_hot(p, -1, "item", "red_potion"), "there is no eleventh slot")
+	check(w.set_hot(p, 7, "item", "red_potion") and p.hotbar[0].is_empty() and p.hotbar[7]["id"] == "red_potion", "putting something on a new slot moves it")
+	check(w.clear_hot(p, 5) and p.hotbar[5].is_empty() and not w.clear_hot(p, 5), "a slot can be emptied once")
+	w.set_hot(p, 3, "spell", "mend")
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = new_char("cleric")
+	w2.load_state(JSON.parse_string(text))
+	var q = w2.player
+	check(q.hotbar.size() == Data.HOTBAR_SLOTS and q.hotbar[7] == {"kind": "item", "id": "red_potion"} and q.hotbar[3] == {"kind": "spell", "id": "mend"} and q.hotbar[0].is_empty(), "quick slots are saved exactly")
+	# An old save with no quick slots still loads with ten.
+	var old: Dictionary = JSON.parse_string(text)
+	old["player"].erase("hotbar")
+	var w3 = new_char("cleric")
+	w3.load_state(old)
+	check(w3.player.hotbar.size() == Data.HOTBAR_SLOTS, "a save from before quick slots existed still gets ten")
+
+
+func test_gathering() -> void:
+	var w = open_world()
+	var p = w.player
+	p.heading = Vector2i(1, 0)
+	check(not w.try_gather(p), "nothing to gather from grass")
+	w.map.set_tile(Vector2i(6, 5), Tiles.TREE)
+	check(not w.try_gather(p) and not p.inventory.has("wood"), "no wood without a hatchet")
+	w.add_item(p, "hatchet")
+	run(w, World.GATHER_DELAY)
+	check(w.try_gather(p), "chopping with a hatchet works")
+	check(not w.try_gather(p), "gathering has a cooldown")
+	for i in range(60):
+		run(w, World.GATHER_DELAY)
+		w.try_gather(p)
+	check(int(p.inventory.get("wood", 0)) >= 10, "sixty swings give plenty of wood (%d)" % int(p.inventory.get("wood", 0)))
+	check(p.skills["woodcutting"] > 0, "woodcutting rises with use")
+	w.map.set_tile(Vector2i(6, 5), Tiles.ORE)
+	w.add_item(p, "pickaxe")
+	w.map.set_tile(Vector2i(5, 6), Tiles.WATER)
+	w.add_item(p, "fishing_rod")
+	for i in range(40):
+		run(w, World.GATHER_DELAY)
+		p.heading = Vector2i(1, 0) if i % 2 == 0 else Vector2i(0, 1)
+		w.try_gather(p)
+	check(p.inventory.has("iron_ore") and p.inventory.has("raw_fish"), "rocks give ore and water gives fish")
+	p.hp = 50
+	check(w.use_item(p, "raw_fish") and p.hp == 62, "fish can be eaten")
+	check(not w.try_move(p, Vector2i(1, 0)), "an ore rock blocks the way")

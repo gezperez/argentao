@@ -1863,7 +1863,7 @@ func part_teams() -> void:
 	if friendly == null:
 		note("no room beside the character for an adventurer; skipping teams")
 		return
-	check("walked up to a friendly adventurer", await walk_next_to(friendly))
+	check("walked up to a friendly adventurer", await _catch(friendly))
 	await tap(KEY_E)
 	var q: Dictionary = w.question()
 	check("E on an adventurer opens a question: Team up or Never mind", not q.is_empty() and q["options"][0][0] == "team" and q["options"][1][0] == "later", str(q))
@@ -1900,8 +1900,9 @@ func part_teams() -> void:
 	check("walked back to it", await _catch(friendly))
 	await tap(KEY_E)
 	lines = main._log.size()
+	var had_team: bool = p.group >= 0
 	await tap(KEY_2)
-	check("2 picks Part ways: the team is gone", p.group == -1 and friendly.group == -1 and w.groups.is_empty())
+	check("2 picks Part ways: the team is gone", had_team and p.group == -1 and friendly.group == -1 and w.groups.is_empty())
 	check("and it says goodbye", _logged_since(lines, friendly.display_name), _log_tail(3))
 	# A loner says no.
 	var loner = _place_adventurer(w, "Grim Alone", side, p.level, 0.05)

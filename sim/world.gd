@@ -2538,6 +2538,17 @@ func _kill(target, killer) -> void:
 	target.tokens.clear()
 	target.claimed_by = -1
 	var earned: int = Combat.kill_xp(killer, target) if is_character(killer) else int(target.xp_reward)
+	# A team shares a kill evenly (docs/AI.md T2): the killer and every
+	# teammate alive here within TEAM_XP_RANGE of the creature; the killer
+	# keeps the remainder. No bonus: the creature gives what it always gives.
+	var sharers: Array = [killer]
+	if is_character(killer) and killer.group >= 0 and groups.has(killer.group):
+		for mid in groups[killer.group]["members"]:
+			var m = entities.get(int(mid))
+			if m != null and m != killer and m.alive and distance(m.pos, target.pos) <= Data.TEAM_XP_RANGE:
+				sharers.append(m)
+	var share: int = earned / sharers.size()
+	earned = share + earned % sharers.size()
 	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned] if killer.kind == "player" \
 		else "The %s falls to %s." % [target.display_name, killer.display_name if is_character(killer) else "the " + killer.display_name]
 	var dropped: bool = gold > 0
@@ -2568,6 +2579,18 @@ func _kill(target, killer) -> void:
 	if not is_character(killer):
 		return
 	var levels: int = Combat.grant_xp(killer, earned)
+	# The teammates' shares: the level line for whoever levels, and for the
+	# player a word of the kill and its quest (no extra dice: no kill line).
+	for i in range(1, sharers.size()):
+		var m = sharers[i]
+		var up: int = Combat.grant_xp(m, share)
+		if m.kind == "player":
+			_emit("info", {"text": "%s killed the %s (+%d xp)." % [killer.display_name, target.display_name, share]})
+			_count_kill(m, target.template)
+			if up > 0:
+				_emit("level", {"pos": m.pos, "text": "You reached level %d!" % m.level})
+		elif up > 0:
+			speak(m, "level")
 	if killer.kind == "adventurer":
 		if levels > 0:
 			speak(killer, "level")
