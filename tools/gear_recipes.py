@@ -16,6 +16,8 @@ from gear_sample import (Part, MAT, H, ramp, ell, tube, slab, bar, path, kite, c
 # Materials the build list (docs/GEAR_BUILD.md) needs that the library does not
 # have yet: seven tones dark to light, shine, dither, texture, as in MAT.
 MAT.setdefault("shadow", (ramp("08060c", "120c1a", "1c1428", "281e38", "362a4a", "4a3a60", "64507c"), 0.2, 0.9, None))
+MAT.setdefault("ashwood", (ramp("2a2418", "463e2c", "665c44", "877c60", "a89c7e", "c6bc9e", "e0d8bc"), 0.1, 0.9, "grain"))
+MAT.setdefault("darkwood", (ramp("0a0604", "160e08", "22160c", "302014", "402c1c", "523a26", "684c32"), 0.15, 0.9, "grain"))
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -243,6 +245,55 @@ def mace_soft(s, head="iron", flange="iron", collar=None, gem=None, haft="wood")
     return p
 
 
+def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0):
+    """A tall staff from the ground to above the head, in the main hand (GEAR_BUILD E).
+
+    From the front and back it stands beside the body; from the side it leans
+    forward so the top is in front of the face. knot: a gnarled top; bands:
+    metal rings on the shaft; claw: metal prongs holding `gem`; runes: how many
+    rune pixels down the shaft.
+    """
+    p = Part()
+    f, r = s["facing"], s["hr"]
+    hx, hy = s["main"]
+    by = min(s["foot"] + 1.5, H - 3.0)
+    top = s["head"] - r - (3.5 if claw else 2.0)
+    if f == "right":
+        k = 0.56
+        tx, bx = hx + k * (hy - top), hx - k * (by - hy)
+    else:
+        o = -1.0 if f == "down" else 1.0
+        tx, bx = hx + o * 1.2, hx - o * 0.5
+    at = lambda u: (bx + (tx - bx) * u, by + (top - by) * u)   # 0 at the foot, 1 at the top
+    L = math.hypot(tx - bx, top - by)
+    p.add("shaft", wood, bar(bx, by, tx, top, 1.3, 2.4))
+    if knot:
+        # the top swells and bends over into a knot
+        kx = tx + (1.6 if f != "up" else -1.6) * (1 if f == "right" else (-1 if f == "down" else 1))
+        p.add("crook", wood, path([at(0.9), (tx, top), (kx + (kx - tx) * 0.8, top + 1.4)], 1.7, 2.4))
+        p.add("knot", wood, ell(tx + (kx - tx) * 0.3, top - 0.6, 3.0, 2.6, 2.4))
+        p.add("node", wood, ell(*at(0.62), 1.9, 1.5, 2.4))
+        p.add("node2", wood, ell(*at(0.4), 1.7, 1.3, 2.4))
+    if bands:
+        for u in (0.62, 0.86):
+            x, y = at(u)
+            p.add("band", bands, bar(x - 1.7, y, x + 1.7, y, 0.8, 2.6))
+    if claw:
+        gx, gy = tx, top - 1.6
+        for dx in (-2.6, 0.0, 2.6):
+            p.add("claw", claw, path([(tx + dx * 0.35, top + 1.6), (gx + dx, gy + 0.4), (gx + dx * 0.55, gy - 2.6)], 0.75, 2.5))
+        if gem:
+            p.add("gem", gem, ell(gx, gy - 0.2, 2.1, 2.3, 2.6))
+            p.px(gx - 0.6, gy - 1.0, gem, 6)
+        else:   # an open claw with a rune's light caught between the prongs
+            p.px(gx, gy - 0.6, "rune", 6)
+            p.px(gx, gy + 0.4, "rune", 4)
+    for i in range(runes):
+        x, y = at(0.28 + 0.13 * i)
+        p.px(x, y, "rune", 5)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -283,6 +334,9 @@ LOOKS = {
         "mace_blessed": lambda s: mace_soft(s, "iron", "iron"),
         "mace_holy": lambda s: mace_soft(s, "steel", "steel", "brass"),
         "mace_sanctified": lambda s: mace_soft(s, "silver", "brass", "brass", "gem_red"),
+        "staff_oak": lambda s: staff_soft(s, "wood"),
+        "staff_ash": lambda s: staff_soft(s, "ashwood", knot=False, bands="brass", claw="brass", gem="crystal"),
+        "staff_runed": lambda s: staff_soft(s, "darkwood", knot=False, claw="silver", runes=4),
         "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
                                            runes=3, rune_pommel=True),
     },
