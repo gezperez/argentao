@@ -20,7 +20,7 @@ const WALK_CYCLE: Array[int] = [1, 0, 2, 0]
 const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2, Tiles.SNOW: 2, Tiles.SAND: 2, Tiles.ASH: 2, Tiles.LAVA: 2}
 const EVENT_SOUNDS := {
 	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
-	"gather": "gather", "spell": "spell", "travel": "travel",
+	"gather": "gather", "spell": "spell", "travel": "travel", "cure": "heal", "technique": "level",
 }
 const SAVE_PATH := "user://save.json"
 ## Where this run saves. The play-test robot points it at its own file.
@@ -191,6 +191,9 @@ var _menu_row := 0
 var _col_buttons: Array = [[], []]
 ## The creature picked with T (or by clicking it); R shoots or casts at it.
 var _target = null
+## The friend picked with Shift+T (or a click in safe mode): Mend, the
+## cures and the quick slots' friendly spells land on it (docs/AI.md H1).
+var _friend = null
 var _panel_sig := ""
 ## "" (just the bag), "shop" or "bank".
 var _trade := ""
@@ -278,9 +281,10 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_trade = ""
 	_menu = false
 	_target = null
+	_friend = null
 	_panel_sig = ""
 	_floaters.clear()
-	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - H Mend - F gather")
+	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - Shift+T friend - H Mend - F gather")
 	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/U tabs - F6 meditate - O hide - J ride - B bestiary - K skills - N map - F5 save - F9 new")
 
 
@@ -556,7 +560,7 @@ func _target_tile(world_pos: Vector2) -> Vector2i:
 
 ## The strongest attack spell this character can cast right now, or "".
 func _attack_spell(p) -> String:
-	var known: Array = Data.CLASSES[p.class_id]["spells"]
+	var known: Array = world.spells_of(p)
 	if known.has(_chosen_spell) and Data.SPELLS[_chosen_spell].has("range") and p.level >= int(Data.SPELLS[_chosen_spell].get("level", 1)):
 		return _chosen_spell
 	var best := ""
@@ -780,6 +784,15 @@ func _toggle_filter(kind: String) -> void:
 	_show_console()
 
 
+## Seconds until each of the player's techniques is ready, for redrawing
+## the Spells tab as they count down.
+func _technique_waits(p) -> String:
+	var out: Array = []
+	for id in p.spell_ready:
+		out.append(maxi(0, ceili((int(p.spell_ready[id]) - world.tick) / 20.0)))
+	return str(out)
+
+
 ## Fires a quick slot: uses or equips an item, casts a healing spell on
 ## yourself, or casts an attack spell at the target (the nearest creature if
 ## none is picked).
@@ -796,7 +809,7 @@ func _use_hot(index: int) -> void:
 		return
 	var spell: Dictionary = Data.SPELLS[entry["id"]]
 	if not spell.has("range"):
-		world.try_cast(p, entry["id"], p.pos)
+		world.try_cast(p, entry["id"], _friendly_tile(entry["id"]))
 		return
 	if not _target_valid():
 		var near: Array = _hostiles_in_reach()
@@ -1057,7 +1070,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var aimed: Vector2i = _target_tile(get_canvas_transform().affine_inverse() * event.position)
-		_target = world.entity_at(aimed) if world.entity_at(aimed) != p else _target
+		# In safe mode a click on a friend picks it for your friendly spells,
+		# and attacks nothing (docs/AI.md H1).
+		var clicked = world.entity_at(aimed)
+		if p.safe_mode and clicked != null and clicked != p and world.friend(p, clicked):
+			_friend = clicked
+			_say("Friend: %s." % clicked.display_name)
+			return
+		_target = clicked if clicked != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
 			world.try_shoot(p, aimed)
@@ -1082,7 +1102,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
 				_use_hot(HOT_KEYS.find(event.physical_keycode))
 			KEY_N: open_map("area")
-			KEY_H: world.try_cast(p, "mend", p.pos)
+			KEY_H: world.try_cast(p, "mend", _friendly_tile("mend"))
 			KEY_I: _show_tab("inventory")
 			KEY_U: _show_tab("spells")
 			KEY_O: world.try_hide(p)
@@ -1096,7 +1116,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_K:
 				_book_mode = "" if _book_mode == "sheet" else "sheet"
 				_book_sig = ""
-			KEY_T: _cycle_target()
+			KEY_T:
+				if event.shift_pressed:
+					_cycle_friend()
+				else:
+					_cycle_target()
+			KEY_ESCAPE:
+				if _friend != null:
+					_friend = null
+					_say("Friend cleared.")
 			KEY_R: _fire_at_target()
 			KEY_E:
 				var was: String = _trade
@@ -1226,6 +1254,53 @@ func _cycle_target() -> void:
 	_say("Target: %s." % _target.display_name)
 
 
+## Friends within 8 tiles, nearest first (teammates will come first, T1).
+func _friends_in_reach() -> Array:
+	var p = world.player
+	var found: Array = []
+	for id in world.entities:
+		var e = world.entities[id]
+		if e != p and world.friend(p, e) and world.distance(e.pos, p.pos) <= 8:
+			found.append(e)
+	found.sort_custom(func(a, b): return world.distance(a.pos, p.pos) < world.distance(b.pos, p.pos) or (world.distance(a.pos, p.pos) == world.distance(b.pos, p.pos) and a.id < b.id))
+	return found
+
+
+## The picked friend is still there: alive, here, a friend, within 12 tiles.
+func _friend_valid() -> bool:
+	var p = world.player
+	return _friend != null and world.entities.has(_friend.id) and world.friend(p, _friend) and world.distance(_friend.pos, p.pos) <= 12
+
+
+## Shift+T picks the nearest friend, then the next on each press.
+func _cycle_friend() -> void:
+	var near: Array = _friends_in_reach()
+	if near.is_empty():
+		_friend = null
+		_say("No friend nearby.")
+		return
+	var at: int = near.find(_friend)
+	_friend = near[(at + 1) % near.size()] if _friend_valid() else near[0]
+	_say("Friend: %s." % _friend.display_name)
+
+
+## Where a spell that is not an attack goes: the picked friend's tile when
+## it is a friendly spell, the friend is in reach and sight, and (for a cure)
+## has something it cures or (for a heal) is hurt; otherwise your own tile.
+func _friendly_tile(id: String) -> Vector2i:
+	var p = world.player
+	var spell: Dictionary = Data.SPELLS[id]
+	if not spell.get("friendly", false) or not _friend_valid():
+		return p.pos
+	if world.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not world.has_los(p.pos, _friend.pos):
+		return p.pos
+	var needs: bool = spell.has("heal_min") and _friend.hp < _friend.max_hp
+	for effect in spell.get("cures", []):
+		if _friend.effects.has(effect):
+			needs = true
+	return _friend.pos if needs else p.pos
+
+
 ## R looses an arrow or the attack spell at the target, picking the nearest
 ## creature first if there is none.
 ## The best thrown weapon in the bag the character can use, or "".
@@ -1339,6 +1414,10 @@ func _drain_events() -> void:
 					_say(ev["text"], BAND_ABOVE, "combat")
 			"heal":
 				_float(at, "+%d" % int(ev["amount"]), Color("6be07a"))
+			"cure":
+				_float(at + Vector2(0, -24), str(Data.SPELLS.get(ev["spell"], {}).get("name", "")).to_upper(), Color("9be0c8"))
+			"technique":
+				_float(at + Vector2(0, -24), str(Data.SPELLS.get(ev["spell"], {}).get("name", "")).to_upper(), Color("ffb070"))
 			"level":
 				_float(at, "LEVEL UP", Color("ffd24d"))
 				_say(ev["text"], Color("ffd24d"), "combat")
@@ -1558,11 +1637,13 @@ func _refresh_panel() -> void:
 		_trade = ""
 	if _target != null and not _target_valid():
 		_target = null
+	if _friend != null and not _friend_valid():
+		_friend = null
 	_trade_win.visible = _trade != ""
 	var sig: String = "%s|%s|%s|%d|%s|%d|%d|%s|%s|%d|%s" % [
 		p.inventory, p.equipment, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get(world.crafter_trade(p) if world.crafter_trade(p) != "" else "smithing", 0)),
 		_tab, _chosen_spell, p.level, p.hotbar,
-	]
+	] + ("|%s|%s" % [p.learned, _technique_waits(p)] if _tab == "spells" else "")
 	if sig == _panel_sig:
 		return
 	_panel_sig = sig
@@ -1633,14 +1714,20 @@ func _refresh_panel() -> void:
 	_bag_grid.visible = _tab == "inventory"
 	_spell_box.visible = _tab == "spells"
 	if _tab == "spells":
-		var known: Array = Data.CLASSES[p.class_id]["spells"]
+		var known: Array = world.spells_of(p)
 		if known.is_empty():
 			var none := Label.new()
 			none.text = "A %s knows no spells." % Data.CLASSES[p.class_id]["name"].to_lower()
 			_spell_box.add_child(none)
 		for id in known:
 			var spell: Dictionary = Data.SPELLS[id]
-			var line: String = "%s   %d mana" % [spell["name"], int(spell["mana"])]
+			var line: String = "%s   %d mana" % [spell["name"], int(spell.get("mana", 0))]
+			if spell.has("sta"):
+				# A warrior's technique: its price, and when it is ready (H3).
+				line = "%s   %d%% health, %d stamina" % [spell["name"], int(spell["hp_pct"]), int(spell["sta"])]
+				var wait: int = int(p.spell_ready.get(id, 0)) - world.tick
+				if wait > 0 and p.level >= int(spell.get("level", 1)):
+					line += "   (ready in %ds)" % ceili(wait / 20.0)
 			if p.level < int(spell.get("level", 1)):
 				line += "   (level %d)" % int(spell["level"])
 			elif spell.has("range") and id == _attack_spell(p):
@@ -1783,7 +1870,7 @@ func _use_spell(id: String) -> void:
 		_chosen_spell = id
 		_say("%s readied." % spell["name"])
 	else:
-		world.try_cast(p, id, p.pos)
+		world.try_cast(p, id, _friendly_tile(id))
 
 
 func _panel_title(text: String) -> void:
@@ -2572,6 +2659,11 @@ func _paint_overlay(ci: Control) -> void:
 		var feet: Vector2 = _to_screen(_visual_pos(_target) + Vector2(TILE * 0.5, TILE * 0.9))
 		ci.draw_arc(feet, 24.0, 0.0, TAU, 28, Color.BLACK, 5.0)
 		ci.draw_arc(feet, 24.0, 0.0, TAU, 28, Color("ffd24d"), 2.5)
+	if _friend_valid():
+		# The friend for your friendly spells: a soft green ring.
+		var friend_feet: Vector2 = _to_screen(_visual_pos(_friend) + Vector2(TILE * 0.5, TILE * 0.9))
+		ci.draw_arc(friend_feet, 22.0, 0.0, TAU, 28, Color(0, 0, 0, 0.5), 4.0)
+		ci.draw_arc(friend_feet, 22.0, 0.0, TAU, 28, Color(0.45, 0.9, 0.55, 0.75), 2.0)
 	for id in world.entities:
 		var e = world.entities[id]
 		if not e.alive and not e.ghost:
@@ -2580,6 +2672,9 @@ func _paint_overlay(ci: Control) -> void:
 		if not screen.has_point(top):
 			continue
 		var name_col: Color = Color("ff9a8a") if e.hostile else (Color("ffffff") if e.kind == "player" else Color("bfe6ff"))
+		# A beast that will not start a fight with you (G1): muted grey.
+		if e.hostile and e.kind == "npc" and world.ignores(e, world.player):
+			name_col = Color("9a9a9a")
 		if e.kind == "adventurer":
 			# Adventurers' names in their side's colour (FACTIONS 2); red for an enemy of yours.
 			name_col = Color("ff6a5a") if World.enemies(e, world.player) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))

@@ -63,9 +63,10 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,576 checks / 0 failures (2026-11-30, after
-AI step A3). AI bench: about 13 ms average tick (see `docs/AI.md`). Robot: 330
-of 330 on its last full run (2026-11-30, after A3).
+Current results: rule tests 38,688 checks / 0 failures (2026-12-01, after
+AI steps H1, H2, H3, G1). AI bench: about 14.3 ms average tick (see
+`docs/AI.md`). Robot: flaky, see known problem 10 (330 of 330 on its best
+run). `compare_classes.gd`: one target missed at level 1, see known problem 11.
 `compare_classes.gd`: all targets met.
 
 ### 3.2 Layout
@@ -448,8 +449,55 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
      wandering creatures** (A3 found one: `test_tutorial`'s
      `step_outside`). Helpers that spawn something next to the character
      should check the tile is free.
+   - **Town jams: cause found and fixed (2026-12-01).** `World.walk_to`,
+     outside a town's flow field, searched only 24 tiles and then took a
+     blind step; from further off it never found the way and stood still
+     for good. An adventurer that had booked the merchant from the field
+     then held the head of the queue for ever, and the whole line waited
+     (Valemoor, seeds 4 and 7 of `test_living_towns`; seed 4 failed on
+     the A3 commit too). It now steers with A2's `Steer.toward`. Still a
+     weakness: a walker books its place when it sets off, so the line
+     waits while the head walks in; it now arrives, but a long walk still
+     holds the counter.
    - **A2 cut a third, not half,** of creature and fight time (plan's
      guess). The rest is the fighting itself; see the Bench log.
+10. **The robot is flaky (2026-12-01).** In seven runs after the H and G
+    steps: 330 of 330 twice; in two runs eleven checks failed in a chain
+    (the wolf of "Spells and melee" never closes in, swings 0; then the
+    character stands boxed in at (14, 11) and the forge walk finds no
+    route); "Valemoor is full of people" (8 or 9 adventurers) failed in
+    four runs; "loot was picked up with G" once. On the A3 commit, two runs:
+    "Valemoor is full of people" failed both times, the melee chain never.
+    Two of seven against none of two cannot say whether H and G made the
+    melee chain likelier. Not root-caused: run the robot until it fails
+    and print, just before the "holding Space" check in
+    `part_spells_and_melee`, the prey's target, threat, `path_wait` and
+    position and what stands on the four tiles round the character.
+11. **`compare_classes.gd` misses a target at level 1**: the gladiator
+    deals 1.46 times the warrior's damage (target 1.2 to 1.45). This was
+    already so before the H and G steps; section 3.1 claimed all were
+    met. It also does not model Frenzy (it measures one blow).
+12. **Frenzy roughly pays for itself, no more** (`balance.gd`, level 12,
+    with the bots using it by the adventurers' rule): warrior wins +14 over
+    86 duels and takes a little more damage; gladiator -123 wins (about
+    1.4 points a duel); hunter flat. Levels 1 and 6 are unchanged (Frenzy
+    is level 12). PLAN 5.10's targets are unchanged. Not retuned: the
+    owner's call (8% health, 30 stamina, 10 s, a quarter faster).
+13. **An Antidote already exists** (the alchemist's, cures poison), while
+    `docs/AI.md` H2 says "no antidote potion" (owner). Left as it was:
+    keep it, or remove it now that Cure Poison and Break Free exist?
+14. **About 1,000 images have no `.import` file in git.** Earlier art runs
+    skipped `godot --import`. Running it creates ~1,016 new files; only
+    the seven new icons' were kept (2026-12-01). Commit them all once, or
+    add `*.import` to `.gitignore`.
+15. **Simple icons**: Release and Break Free (chains drawn as grey blobs)
+    are placeholders below the owner's art taste (`docs/ART.md`).
+16. **Scrolls are sold by merchants** until the magician of ITEMS.md I7
+    exists; I7 moves them. Spells still gate by level; SPELLS.md S0 moves
+    them all to Magic gates.
+17. **A healer notices a friend hurt during a tick on the next tick**
+    (`Senses.needy` is built as each zone's tick begins): 1/20 s. Teammates
+    (T1) are not in `World.friend` yet.
 
 ## 7. Roadmap
 

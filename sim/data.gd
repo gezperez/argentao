@@ -1030,6 +1030,10 @@ const ITEMS := {
 	"greater_red_potion": {"name": "Greater red potion", "heal": 90, "price": 80},
 	"greater_blue_potion": {"name": "Greater blue potion", "mana": 75, "price": 90},
 	"antidote": {"name": "Antidote", "cures": ["poisoned"], "price": 30},
+	# Scrolls teach a spell (docs/AI.md H2): any class with mana may read
+	# them, from the spell's level. Every merchant sells them.
+	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "price": 100},
+	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "price": 1500},
 	"redleaf": {"name": "Redleaf", "price": 5},
 	"bluebell": {"name": "Bluebell", "price": 6},
 	"sunroot": {"name": "Sunroot", "price": 30},
@@ -1362,36 +1366,64 @@ const QUESTS := {
 ## What each town's merchant sells (docs/WORLD.md 2.4), by area id. Towns
 ## not listed sell the Valemoor list, SHOP.
 const SHOPS := {
-	"thornhold": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "spiked_knuckles",
+	"thornhold": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "spiked_knuckles",
 		"long_bow", "blessed_mace", "iron_helm", "chain_mail", "tower_shield", "plate_armor", "knight_sword", "battle_axe", "full_plate", "great_helm", "kite_shield"],
-	"saltmere": ["red_potion", "blue_potion", "arrow", "fishing_rod", "dagger", "twin_blades", "short_bow", "long_bow",
+	"saltmere": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "fishing_rod", "dagger", "twin_blades", "short_bow", "long_bow",
 		"leather_cap", "leather_armor", "chain_mail", "assassin_blades", "composite_bow", "studded_leather", "scale_mail"],
-	"elderwood": ["red_potion", "blue_potion", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
+	"elderwood": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
 		"warded_circlet", "steel_cestus", "leather_armor", "ash_staff", "silk_robe", "studded_cestus"],
-	"cinderfall": ["red_potion", "blue_potion", "arrow", "steel_sword", "war_axe", "steel_cestus", "long_bow",
+	"cinderfall": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "steel_sword", "war_axe", "steel_cestus", "long_bow",
 		"iron_helm", "plate_armor", "tower_shield", "mage_robe", "warded_circlet", "knight_sword", "battle_axe", "full_plate", "great_helm", "kite_shield"],
-	"black_isles": ["red_potion", "blue_potion", "arrow", "fishing_rod", "twin_blades", "dagger", "long_bow",
+	"black_isles": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "fishing_rod", "twin_blades", "dagger", "long_bow",
 		"chain_mail", "warded_circlet"],
-	"frostmarch": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
+	"frostmarch": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
 		"long_bow", "iron_helm", "chain_mail", "plate_armor", "tower_shield", "warded_circlet", "knight_sword", "battle_axe", "studded_cestus", "composite_bow", "full_plate", "great_helm", "runed_circlet"],
 	# The free towns kept for exploring sell the widest choice (PLAN 7.3a).
-	"southwood": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate"],
-	"obsidian_coast": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate", "runed_sword", "great_axe", "shadow_blades", "dragonbone_cestus", "war_bow", "sanctified_mace", "runed_staff", "runed_plate", "shadow_leather", "archmage_robe", "runed_circlet"],
-	"mirefen": ["red_potion", "blue_potion", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles"],
+	"southwood": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate"],
+	"obsidian_coast": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate", "runed_sword", "great_axe", "shadow_blades", "dragonbone_cestus", "war_bow", "sanctified_mace", "runed_staff", "runed_plate", "shadow_leather", "archmage_robe", "runed_circlet"],
+	"mirefen": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles"],
 }
 ## What the merchant sells in Valemoor, and anywhere without a list.
 const SHOP: Array[String] = [
-	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "sickle", "throwing_knife", "dagger", "iron_knuckles", "short_bow",
+	"red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "fishing_rod", "sickle", "throwing_knife", "dagger", "iron_knuckles", "short_bow",
 	"iron_sword", "blessed_mace", "twin_blades", "oak_staff", "mage_robe", "warded_circlet",
 	"wooden_shield", "leather_cap", "leather_armor", "chain_mail",
 ]
 
-## A spell with "range" is an attack; one with "heal_min" heals the caster.
+## A spell with "range" is an attack; one with "heal_min" heals; one with
+## "cures" ends the effects it lists (docs/AI.md H2). "friendly": cast on a
+## friend within "reach" or on oneself (H1). "learned": no class has it;
+## it is learned from a scroll (Entity.learned). "through_hold": may be
+## cast while held, if every effect stopping the cast is one it cures.
+## A spell with "sta" is a warrior's technique (H3): paid in health
+## ("hp_pct" of maximum) and stamina, no mana, its own cooldown
+## (Entity.spell_ready), no Magic practice; "self_only" acts on the caster.
 const SPELLS := {
 	"spark": {"name": "Spark", "mana": 12, "min": 12, "max": 20, "range": 7, "cooldown": 20},
-	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30},
+	# "friendly": may be cast on a friend (World.friend) within "reach" tiles
+	# and in sight, else on the caster (docs/AI.md H1). Never call that key
+	# "range": attack spells are told apart by having "range".
+	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6},
 	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "level": 3},
-	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4},
+	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4, "friendly": true, "reach": 6},
+	# Cures (docs/AI.md H2; owner approved names and numbers 2026-11-30).
+	# Cure Poison and Release are learned from scrolls by any class with
+	# mana; Purify is the cleric's alone. Gates by level for now (SPELLS.md
+	# S0 moves every spell to Magic gates).
+	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20, "level": 5,
+		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true},
+	"purify": {"name": "Purify", "mana": 35, "cooldown": 40, "level": 10,
+		"friendly": true, "reach": 6, "heal_min": 30, "heal_max": 45,
+		"cures": ["bleeding", "burning", "poisoned", "slowed"]},
+	"release": {"name": "Release", "mana": 20, "cooldown": 30, "level": 8,
+		"friendly": true, "reach": 6, "cures": ["paralysed", "rooted", "slowed"],
+		"through_hold": true, "learned": true},
+	# Warrior techniques (H3; decided by the owner): warrior, gladiator, hunter.
+	"break_free": {"name": "Break Free", "level": 8, "hp_pct": 10, "sta": 25, "cooldown": 200,
+		"cures": ["paralysed", "rooted", "slowed", "poisoned", "bleeding", "burning"],
+		"through_hold": true, "self_only": true},
+	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 8, "sta": 30, "cooldown": 600,
+		"effect": "frenzy", "ticks": 200, "self_only": true},
 }
 
 ## Bestiary marks (IAO's bronze, silver and gold): the kills of one kind of
@@ -1428,6 +1460,8 @@ const EFFECTS := {
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
+	# A warrior's Frenzy (docs/AI.md H3): blows and shots a third faster.
+	"frenzy": {"name": "Frenzy", "blocks": [], "haste": 0.75, "icon": "e04a3a"},
 	"burning": {"name": "Burning", "blocks": [], "harmful": true, "dot": true, "icon": "f08a3a"},
 }
 ## Creature roles (docs/CREATURES.md 3.1) and creature attack speeds, in ticks
@@ -1527,6 +1561,13 @@ const THREAT_SWITCH_MELEE_PCT := 110
 const THREAT_SWITCH_RANGED_PCT := 130
 const THREAT_DECAY_PCT := 95
 const THREAT_NEAR := 50
+## A beast does not start a fight with a character this many levels above
+## it (docs/AI.md G1; tunable). Struck, it fights back.
+const AGGRO_LEVEL_GAP := 10
+## Healing someone a creature or soldier is fighting draws its threat on
+## the healer: a heal counts as this share of the same amount of damage
+## (docs/AI.md H1; tunable).
+const THREAT_HEAL_PCT := 50
 const DECISION_TICKS := 10
 ## Attack tokens a character hands out: so many at once in melee and at
 ## range; a token lasts TOKEN_TICKS unless renewed by attacking.
@@ -1786,7 +1827,7 @@ const CLASSES := {
 		"name": "Warrior", "about": "Tough and hard-hitting. No magic at all.",
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
 		"move_delay": 4,
-		"hp_gain": 16, "mana_gain": 0, "spells": [],
+		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
 	},
@@ -1830,7 +1871,7 @@ const CLASSES := {
 		"name": "Cleric", "about": "A healer who can hold a line. Learns Greater Mend at level 4.",
 		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
-		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend"],
+		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend", "purify"],
 		"inventory": {"red_potion": 2, "blue_potion": 3},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "d8d2b0",
 	},
@@ -1848,7 +1889,7 @@ const CLASSES := {
 		"name": "Hunter", "about": "Deadly with a bow from a distance. No magic.",
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 4,
-		"hp_gain": 9, "mana_gain": 0, "spells": [],
+		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
 	},
@@ -1858,7 +1899,7 @@ const CLASSES := {
 		"name": "Gladiator", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
 		"move_delay": 4,
-		"hp_gain": 10, "mana_gain": 0, "spells": [],
+		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",
 	},

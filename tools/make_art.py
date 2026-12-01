@@ -1273,7 +1273,51 @@ def spell_icons():
     c.rect(10, 25, 44, 14, (252, 232, 140))
     c.ell(32, 32, 6, 6, (255, 255, 230))
     out["greater_mend"] = c.outline()
+    # Cures (docs/AI.md H2): a green drop crossed out, a white flame, a
+    # broken chain.
+    c = Canvas(64, 64)
+    c.ell(32, 38, 16, 18, (90, 190, 70), 0.5)
+    c.poly([(32, 6), (46, 34), (18, 34)], (90, 190, 70))
+    c.line(14, 50, 50, 14, (250, 250, 240), 5)
+    out["cure_poison"] = c.outline()
+    c = Canvas(64, 64)
+    c.ell(32, 32, 26, 26, (70, 110, 150), 0.5)
+    c.ell(32, 40, 14, 16, (240, 248, 255), 0.6)
+    c.poly([(32, 8), (44, 34), (20, 34)], (240, 248, 255))
+    c.ell(32, 42, 6, 8, (150, 220, 255))
+    out["purify"] = c.outline()
+    c = Canvas(64, 64)
+    for (x, y) in ((12, 34), (24, 28)):
+        c.ell(x + 6, y, 8, 6, (200, 200, 210), 0.4)
+    for (x, y) in ((40, 28), (52, 34)):
+        c.ell(x - 6, y, 8, 6, (200, 200, 210), 0.4)
+    c.line(30, 20, 34, 44, (250, 226, 110), 3)
+    out["release"] = c.outline()
+    # Warrior techniques (H3): a fist through a chain, two crossed red slashes.
+    c = Canvas(64, 64)
+    c.ell(32, 34, 13, 12, (214, 168, 120))
+    c.rect(22, 20, 20, 10, (214, 168, 120))
+    for x in (8, 48):
+        c.ell(x + 4, 34, 7, 5, (170, 170, 180), 0.4)
+    out["break_free"] = c.outline()
+    c = Canvas(64, 64)
+    c.line(12, 52, 50, 10, (226, 70, 52), 6)
+    c.line(14, 12, 52, 50, (226, 70, 52), 6)
+    c.line(14, 50, 48, 12, (255, 200, 150), 2)
+    out["frenzy"] = c.outline()
     return out
+
+
+def icon_scroll(seal):
+    """A rolled scroll with a coloured seal (docs/AI.md H2)."""
+    c = Canvas(64, 64)
+    c.rect(16, 14, 32, 36, (232, 214, 168))
+    c.ell(16, 32, 5, 18, (200, 178, 128))
+    c.ell(48, 32, 5, 18, (200, 178, 128))
+    for y in (22, 28, 34, 40):
+        c.line(22, y, 42, y, (150, 120, 80), 1)
+    c.ell(40, 44, 6, 6, seal)
+    return c.outline()
 
 
 def icon_knuckles(col=None, spikes=False):
@@ -1316,6 +1360,8 @@ ITEMS = {
     "hide": icon_hide,
     "silk": icon_silk,
     "red_potion": lambda: icon_potion((212, 52, 56)),
+    "scroll_cure_poison": lambda: icon_scroll((90, 190, 70)),
+    "scroll_release": lambda: icon_scroll((250, 226, 110)),
     "blue_potion": lambda: icon_potion((60, 110, 224)),
     "rusty_sword": lambda: icon_sword((166, 128, 104), (120, 96, 70)),
     "iron_sword": lambda: icon_sword(STEEL),

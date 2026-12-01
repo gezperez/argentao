@@ -23,7 +23,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 | Space | Melee attack the tile you face |
 | Left click | Shoot a creature with a bow in hand; otherwise cast your attack spell at it |
 | Right click | Cast your attack spell, even with a bow in hand |
-| H | Cast Mend on yourself |
+| H | Cast Mend on your picked friend if they are within 6 tiles and in sight, otherwise on yourself |
 | 1 / 2 | Drink a red / blue potion |
 | I / U | Show the Inventory or the Spells tab of the side panel |
 | F6 | Meditate: sit and recover mana faster (more with the Meditation skill); press again, move, or be hit to stand up. The aura changes every 10 levels |
@@ -34,6 +34,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 | B | Open the bestiary: creatures you have killed, their rank, feats and drops |
 | K | Show or hide your skills and attributes |
 | T | Target the nearest creature; press again for the next one |
+| Shift+T | Pick the nearest friend (a character of your side) for Mend, the cures and other friendly spells; press again for the next one. In safe mode a left click on a friend picks them too. Esc clears it |
 | R | Shoot, throw (knives or axes from the bag, when you have no bow) or cast at the target (picks the nearest creature if there is none) |
 | E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (forge), carpenter, tailor, alchemist, cook (each their own trade). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |
 | G | Pick up the loot on your tile |

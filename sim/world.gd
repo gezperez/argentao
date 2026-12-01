@@ -391,7 +391,7 @@ func set_hot(e, index: int, kind: String, id: String) -> bool:
 		return false
 	if kind == "item" and not Data.ITEMS.has(id):
 		return false
-	if kind == "spell" and not (Data.SPELLS.has(id) and Data.CLASSES[e.class_id]["spells"].has(id)):
+	if kind == "spell" and not (Data.SPELLS.has(id) and knows(e, id)):
 		return false
 	if kind != "item" and kind != "spell":
 		return false
@@ -827,7 +827,8 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		_tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= ATTACK_STAMINA
-	e.attack_cd = ATTACK_DELAY
+	# Bows follow the same speed rules as blows: Frenzy hastens, slowed slows.
+	e.attack_cd = int(round(ATTACK_DELAY * _cooldown_scale(e, true)))
 	_act_breaks_stillness(e)
 	_take(e, ammo_id)
 	var d: Vector2i = target.pos - e.pos
@@ -846,32 +847,47 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## neither can use the other's (docs/CREATURES.md 3.2).
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
-	if not e.alive or e.cast_cd > 0 or not book.has(spell_id):
-		return false
-	if _blocked(e, "cast"):
+	if not e.alive or not book.has(spell_id):
 		return false
 	var spell: Dictionary = book[spell_id]
+	# Warrior techniques keep a cooldown each (H3); every other spell
+	# shares the caster's cast_cd.
+	var technique: bool = is_character(e) and spell.has("sta")
+	if technique:
+		if tick < int(e.spell_ready.get(spell_id, 0)):
+			_tell(e, "Not ready yet.")
+			return false
+	elif e.cast_cd > 0:
+		return false
+	if not _may_cast_held(e, spell):
+		return false
 	if not is_character(e) and spell.get("kind", "bolt") != "bolt":
 		return false
 	if is_character(e):
-		if not Data.CLASSES[e.class_id]["spells"].has(spell_id):
+		if not knows(e, spell_id):
 			_tell(e, "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]])
 			return false
 		if e.level < int(spell.get("level", 1)):
 			_tell(e, "You need level %d to cast %s." % [int(spell["level"]), spell["name"]])
 			return false
+	if technique:
+		return _cast_technique(e, spell_id, spell)
 	if is_character(e) and e.mana < int(spell.get("mana", 0)):
 		_tell(e, "Not enough mana.")
 		return false
+	if spell.has("cures"):
+		return _cast_cure(e, spell_id, spell, target_pos)
 	if spell.has("heal_min"):
+		var mended = _friendly_target(e, spell, target_pos)
+		if mended == null:
+			return false
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
 		var amount: int = rng.randi_range(heal.x, heal.y)
 		e.mana -= int(spell.get("mana", 0))
 		e.cast_cd = int(spell["cooldown"])
 		_act_breaks_stillness(e)
-		e.hp = mini(e.max_hp, e.hp + amount)
+		_mend(e, mended, amount)
 		Combat.try_raise(rng, e, "magic")
-		_emit("heal", {"pos": e.pos, "amount": amount})
 		return true
 	var target = entity_at(target_pos)
 	if target == null or not target.alive or not _can_harm(e, target):
@@ -909,6 +925,151 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	return true
 
 
+## The spells a character may cast (docs/AI.md H2): its class's, then
+## those it has learned from scrolls.
+func spells_of(e) -> Array:
+	var out: Array = Data.CLASSES[e.class_id]["spells"].duplicate()
+	for id in e.learned:
+		if not out.has(id):
+			out.append(id)
+	return out
+
+
+func knows(e, spell_id: String) -> bool:
+	return Data.CLASSES[e.class_id]["spells"].has(spell_id) or e.learned.has(spell_id)
+
+
+## Whether a hold lets `e` cast `spell` (H2): nothing that blocks casting,
+## or the spell works through holds and cures every one that does.
+func _may_cast_held(e, spell: Dictionary) -> bool:
+	for effect in e.effects:
+		if Data.EFFECTS[effect]["blocks"].has("cast"):
+			if not spell.get("through_hold", false) or not spell.get("cures", []).has(effect):
+				return false
+	return true
+
+
+## Ends each of `effects` that `target` has, as running out would
+## (paralysis leaves it steadied, so it cannot be paralysed again at once).
+## Returns how many ended.
+func cure(target, effects: Array) -> int:
+	var ended := 0
+	for effect in effects:
+		if not target.effects.has(effect):
+			continue
+		target.effects.erase(effect)
+		target.effect_power.erase(effect)
+		target.effect_source.erase(effect)
+		_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player"})
+		if effect == "paralysed":
+			target.effects["steadied"] = Data.STEADIED_TICKS
+		ended += 1
+	return ended
+
+
+## A mana spell that cures (H2): on a friend in reach and sight, else the
+## caster. Refused, spending nothing, when there is nothing to cure and
+## (for one that also heals) nothing to heal.
+func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var t = _friendly_target(e, spell, target_pos)
+	if t == null:
+		return false
+	var cures: Array = spell["cures"]
+	var ails := false
+	for effect in cures:
+		if t.effects.has(effect):
+			ails = true
+	if not ails and (not spell.has("heal_min") or t.hp >= t.max_hp):
+		_tell(e, "Nothing to cure.")
+		return false
+	e.mana -= int(spell.get("mana", 0))
+	e.cast_cd = int(spell["cooldown"])
+	_act_breaks_stillness(e)
+	cure(t, cures)
+	if spell.has("heal_min"):
+		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+		_mend(e, t, rng.randi_range(heal.x, heal.y))
+	Combat.try_raise(rng, e, "magic")
+	_emit("cure", {"pos": t.pos, "from": e.pos, "spell": spell_id})
+	return true
+
+
+## A warrior's technique (H3): on itself, paid in health and stamina; it
+## never kills its user. No Magic practice, so no dice.
+func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
+	if spell.has("cures"):
+		var ails := false
+		for effect in spell["cures"]:
+			if e.effects.has(effect):
+				ails = true
+		if not ails:
+			_tell(e, "Nothing to shake off.")
+			return false
+	if spell.has("effect") and has_effect(e, str(spell["effect"])):
+		_tell(e, "%s is already running." % spell["name"])
+		return false
+	var hp_cost: int = maxi(1, e.max_hp * int(spell["hp_pct"]) / 100)
+	if e.hp <= hp_cost:
+		_tell(e, "You are too hurt.")
+		return false
+	if e.sta < int(spell["sta"]):
+		_tell(e, "You are too tired.")
+		return false
+	e.hp -= hp_cost
+	e.sta -= int(spell["sta"])
+	e.spell_ready[spell_id] = tick + int(spell["cooldown"])
+	_act_breaks_stillness(e)
+	if spell.has("cures"):
+		cure(e, spell["cures"])
+	if spell.has("effect"):
+		apply_effect(e, str(spell["effect"]), int(spell["ticks"]))
+	_emit("technique", {"pos": e.pos, "spell": spell_id, "hp": hp_cost})
+	return true
+
+
+## Someone `a` may help with a spell (docs/AI.md H1): itself, or a living
+## character of exactly the same side (concord with concord, host with
+## host, unsworn with unsworn). Never a ghost, the dead or a creature.
+## Teammates (T1) will join here.
+func friend(a, b) -> bool:
+	if b == null or not b.alive or b.ghost or not is_character(b):
+		return false
+	return a == b or a.side == b.side
+
+
+## Whom a friendly spell cast at `target_pos` lands on: a friend standing
+## there (other than the caster) within the spell's reach and in sight;
+## otherwise the caster. null when that friend is out of reach or sight
+## (the cast is refused).
+func _friendly_target(e, spell: Dictionary, target_pos: Vector2i):
+	var t = entity_at(target_pos)
+	if t == null or t == e or not spell.get("friendly", false) or not friend(e, t):
+		return e
+	if distance(e.pos, t.pos) > int(spell.get("reach", 6)):
+		_tell(e, "Too far away.")
+		return null
+	if not has_los(e.pos, t.pos):
+		_tell(e, "You cannot see them.")
+		return null
+	return t
+
+
+## Heals `t` by `amount`, cast by `e`. Healing another draws the threat of
+## whoever is fighting it onto the healer (H1).
+func _mend(e, t, amount: int) -> void:
+	t.hp = mini(t.max_hp, t.hp + amount)
+	_emit("heal", {"pos": t.pos, "amount": amount, "from": e.pos})
+	if t == e:
+		return
+	var drawn: int = amount * 100 * Data.THREAT_HEAL_PCT / 100
+	for id in entities:
+		var c = entities[id]
+		if c.kind == "npc" and c.alive and c.threat.has(t.id):
+			c.threat[e.id] = int(c.threat.get(e.id, 0)) + drawn
+	if t.kind == "player":
+		_tell(t, "%s mends you (+%d)." % [e.display_name, amount])
+
+
 func use_item(e, item_id: String) -> bool:
 	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0 or not Data.ITEMS.has(item_id):
 		return false
@@ -916,6 +1077,8 @@ func use_item(e, item_id: String) -> bool:
 	# Gear is worn and thrown weapons are thrown (R), not used up here.
 	if item.has("slot") or item.get("throw", false) or e.item_cd > 0:
 		return false
+	if item.has("teaches"):
+		return _read_scroll(e, item_id, item)
 	e.item_cd = ITEM_DELAY
 	_take(e, item_id)
 	if item.has("heal"):
@@ -934,6 +1097,28 @@ func use_item(e, item_id: String) -> bool:
 	if item.has("effect"):
 		apply_effect(e, str(item["effect"]), int(item.get("effect_ticks", 600)))
 		_tell(e, "You feel %s." % str(Data.EFFECTS[str(item["effect"])]["name"]).to_lower())
+	return true
+
+
+## Reading a scroll teaches its spell (H2), and uses the scroll up. Refused,
+## keeping it, for a class with no mana, under the spell's level, or when
+## the spell is known already.
+func _read_scroll(e, item_id: String, item: Dictionary) -> bool:
+	var spell_id: String = item["teaches"]
+	var spell: Dictionary = Data.SPELLS[spell_id]
+	if int(Data.CLASSES[e.class_id]["mana_gain"]) == 0:
+		_tell(e, "You have no gift for magic.")
+		return false
+	if e.level < int(spell.get("level", 1)):
+		_tell(e, "You need level %d to learn %s." % [int(spell.get("level", 1)), spell["name"]])
+		return false
+	if knows(e, spell_id):
+		_tell(e, "You know %s already." % spell["name"])
+		return false
+	e.item_cd = ITEM_DELAY
+	e.learned.append(spell_id)
+	_take(e, item_id)
+	_tell(e, "You learn %s." % spell["name"])
 	return true
 
 
@@ -2713,7 +2898,7 @@ func _choose_target(e):
 	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
 	_near.sort_custom(func(a, b): return a.id < b.id)
 	for t in _near:
-		if t != e and _valid_target(e, t):
+		if t != e and _valid_target(e, t) and not ignores(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
 	var best = null
 	var best_threat := 0
@@ -2730,6 +2915,15 @@ func _choose_target(e):
 			best = current
 	_set_target(e, best)
 	return best
+
+
+## A beast does not start a fight with a character far above it (docs/AI.md
+## G1): not a soldier, not a boss, and the character at least
+## AGGRO_LEVEL_GAP levels higher. It still fights back when struck, and
+## stays a valid target and attacker: it only does not start.
+func ignores(creature, character) -> bool:
+	return creature.faction == "" and not creature.boss and is_character(character) \
+		and character.level >= creature.level + Data.AGGRO_LEVEL_GAP
 
 
 ## How often minds in the zone in use decide (PEOPLE 7.2): every
@@ -3403,15 +3597,12 @@ func walk_to(e, goal: Vector2i) -> bool:
 	var field: PackedInt32Array = flow(goal)
 	var here: int = field[e.pos.y * map.width + e.pos.x] if map.in_bounds(e.pos) else -1
 	if here < 0:
-		# Outside the routes (far from town): its own search, then any way closer.
-		var dir: Vector2i = path_step(e, goal, mini(24, distance(e.pos, goal) + 6))
-		if dir == Vector2i.ZERO:
-			var d: Vector2i = goal - e.pos
-			dir = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-		if dir != Vector2i.ZERO and try_move(e, dir):
-			return true
-		e.move_cd = 5
-		return false
+		# Outside the routes (far from town): steered like anywhere else
+		# (docs/AI.md A2), searching as far as the goal is. The old capped
+		# search (24 tiles) could never reach a goal further off, and its
+		# blind step then stood the walker still for good; at the head of a
+		# queue that froze the whole line.
+		return Steer.toward(self, e, goal, distance(e.pos, goal) + 6, true)
 	for d in DIRS:
 		var n: Vector2i = e.pos + d
 		if not map.in_bounds(n) or field[n.y * map.width + n.x] != here - 1:

@@ -40,7 +40,7 @@ func _init() -> void:
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
  "test_save_round_trip", "test_map_generation",
-		"test_senses", "test_steering", "test_dormant", "test_determinism",
+		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_determinism",
 	] + OPTIONAL:
 		# TESTS=test_a,test_b runs only those (also the slow ones left out of
 		# the default run: test_gathering).
@@ -676,7 +676,13 @@ func test_item_rules() -> void:
 			check(Combat.can_use(hero, hero.equipment[slot]), "%s can use its own starting %s" % [id, slot])
 		for spell in Data.CLASSES[id]["spells"]:
 			check(Data.SPELLS.has(spell), "%s knows a real spell" % id)
-		check((hero.max_mana > 0) == (not Data.CLASSES[id]["spells"].is_empty()), "%s has mana exactly when it has spells" % id)
+		# Owner (2026-11-30, docs/AI.md H3): warrior classes have spells too,
+		# paid in health and stamina; mana goes with spells that cost mana.
+		var mana_spells := 0
+		for spell in Data.CLASSES[id]["spells"]:
+			if Data.SPELLS[spell].has("mana"):
+				mana_spells += 1
+		check((hero.max_mana > 0) == (mana_spells > 0), "%s has mana exactly when it has a spell that costs mana" % id)
 
 
 func test_stamina() -> void:
@@ -1097,7 +1103,11 @@ func test_gladiator() -> void:
 	var g = w.player
 	var k = new_char("warrior").player
 	check(g.attack_delay < k.attack_delay, "a gladiator swings faster than a warrior")
-	check(g.max_mana == 0 and Data.CLASSES["gladiator"]["spells"].is_empty(), "and has no magic")
+	var glad_mana := false
+	for spell in Data.CLASSES["gladiator"]["spells"]:
+		if Data.SPELLS[spell].has("mana"):
+			glad_mana = true
+	check(g.max_mana == 0 and not glad_mana, "and has no magic")
 	check(g.equipment.get("weapon", "") == "leather_wraps" and Combat.is_unarmed(g), "it starts fighting unarmed, in leather wraps")
 	check(int(g.skills["brawling"]) == 0 and int(k.skills["brawling"]) == 0, "like every class it starts with Brawling at 0")
 	# The warrior is the sturdier of the two (targets in docs/PLAN.md and tools/compare_classes.gd).
@@ -3648,6 +3658,402 @@ func test_dormant() -> void:
 	check(gw._dormant(lone), "alone with nothing to do, it sleeps")
 	lone.threat[r.id] = 100
 	check(not gw._dormant(lone), "a grudge keeps it awake")
+
+
+## Raises a character to `level` (past the beginners' cap), full of health,
+## mana and stamina.
+func raise_to(e, level: int) -> void:
+	e.newcomer = false
+	while e.level < level:
+		Combat.grant_xp(e, Combat.xp_for_level(e.level))
+	e.hp = e.max_hp
+	e.mana = e.max_mana
+	e.sta = e.max_sta
+
+
+## docs/AI.md H1: friendly spells land on a friend of the same side in
+## reach and sight, else on the caster; healing draws the fighters' threat.
+func test_friendly_spells() -> void:
+	var w = new_char("cleric")
+	var p = w.player
+	raise_to(p, 10)
+	var friend = adventurer_at(w, Vector2i(9, 5), "warrior", 10, "concord")
+	friend.hp = 10
+	var mana0: int = p.mana
+	check(w.try_cast(p, "mend", friend.pos) and friend.hp > 10 and p.mana == mana0 - 15, "a cleric mends a friend of its side four tiles away, and pays the mana")
+	check(w.events.filter(func(ev): return ev["type"] == "heal" and ev.get("from", Vector2i(-1, -1)) == p.pos).size() == 1, "the heal is shown coming from the healer")
+	# Another side, a ghost, a creature: the spell falls back on the caster.
+	var other = adventurer_at(w, Vector2i(5, 9), "warrior", 10, "host")
+	other.hp = 10
+	p.hp = p.max_hp - 30
+	p.cast_cd = 0
+	check(w.try_cast(p, "mend", other.pos) and other.hp == 10 and p.hp > p.max_hp - 30, "one of another side is not healed: the caster is")
+	var wolf = w.spawn_npc("wolf", Vector2i(2, 5))
+	wolf.hp = 5
+	p.cast_cd = 0
+	w.try_cast(p, "mend", wolf.pos)
+	check(wolf.hp == 5, "nor a creature")
+	friend.ghost = true
+	friend.hp = 10
+	p.cast_cd = 0
+	w.try_cast(p, "mend", friend.pos)
+	check(friend.hp == 10, "nor a ghost")
+	friend.ghost = false
+	# Out of reach or out of sight: refused, nothing spent.
+	w.occupancy.erase(friend.pos)
+	friend.pos = Vector2i(12, 5)
+	w.occupancy[friend.pos] = friend.id
+	p.cast_cd = 0
+	mana0 = p.mana
+	check(not w.try_cast(p, "mend", friend.pos) and p.mana == mana0 and friend.hp == 10, "a friend seven tiles away is out of reach")
+	w.occupancy.erase(friend.pos)
+	friend.pos = Vector2i(9, 5)
+	w.occupancy[friend.pos] = friend.id
+	w.map.set_tile(Vector2i(7, 5), Tiles.WALL)
+	check(not w.try_cast(p, "mend", friend.pos) and p.mana == mana0 and friend.hp == 10, "nor through a wall")
+	w.map.set_tile(Vector2i(7, 5), Tiles.GRASS)
+	# An empty tile: the caster.
+	p.hp = p.max_hp - 30
+	check(w.try_cast(p, "mend", Vector2i(3, 3)) and p.hp > p.max_hp - 30, "aimed at nobody, it heals the caster")
+	# In town too.
+	w.map.safe_rect = Rect2i(0, 0, 14, 14)
+	check(w.map.is_safe(friend.pos), "(the ground is a town)")
+	p.cast_cd = 0
+	check(w.try_cast(p, "mend", friend.pos) and friend.hp > 10, "healing a friend works inside a town")
+	w.map.safe_rect = Rect2i(0, 0, 0, 0)
+	# A wolf fighting the friend turns some of its anger on the healer.
+	var biter = w.spawn_npc("wolf", Vector2i(10, 6))
+	biter.threat[friend.id] = 1000
+	friend.hp = 10
+	p.cast_cd = 0
+	w.try_cast(p, "mend", friend.pos)
+	check(int(biter.threat.get(p.id, 0)) > 0, "a wolf fighting the friend gains threat on the healer")
+	# A level 1 cleric cannot cast Greater Mend on anyone.
+	var young = new_char("cleric")
+	var mate = adventurer_at(young, Vector2i(7, 5), "warrior", 3, "concord")
+	mate.hp = 5
+	check(not young.try_cast(young.player, "greater_mend", mate.pos) and mate.hp == 5, "a level 1 cleric cannot cast Greater Mend on anyone")
+	# An adventurer cleric heals a hurt friend of its side nearby, and you
+	# hear about it when it is you.
+	var aw = open_world()
+	var healer = adventurer_at(aw, Vector2i(5, 8), "cleric", 12, "concord", {"loyal": 1.0})
+	var hurt = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
+	hurt.hp = hurt.max_hp / 4
+	var before: int = hurt.hp
+	Brain.think(aw, healer)
+	check(hurt.hp > before, "an adventurer cleric heals a hurt adventurer of its side")
+	aw.player.hp = aw.player.max_hp / 4
+	aw.player.side = "concord"
+	healer.cast_cd = 0
+	aw.events.clear()
+	# A new tick: the senses see who is hurt as each tick begins.
+	Senses.rebuild(aw)
+	Brain.think(aw, healer)
+	check(aw.events.filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("mends you")).size() == 1, "and you are told when it mends you")
+	# It heals itself when hurt (before H1 clerics never did).
+	healer.hp = healer.max_hp / 2
+	healer.cast_cd = 0
+	before = healer.hp
+	Brain.think(aw, healer)
+	check(healer.hp > before, "a hurt adventurer cleric heals itself")
+
+
+## docs/AI.md H2: cures, learned spells, scrolls, casting while held.
+func test_cures() -> void:
+	var w = new_char("cleric")
+	var p = w.player
+	raise_to(p, 12)
+	p.inventory["scroll_cure_poison"] = 1
+	check(w.use_item(p, "scroll_cure_poison") and p.learned.has("cure_poison") and int(p.inventory.get("scroll_cure_poison", 0)) == 0, "a cleric reads the scroll and learns Cure Poison")
+	# 1. Poison cured.
+	w.apply_effect(p, "poisoned", 200, 5)
+	p.effect_source["poisoned"] = p.id
+	var mana0: int = p.mana
+	check(w.try_cast(p, "cure_poison", p.pos), "Cure Poison is cast")
+	check(not p.effects.has("poisoned") and not p.effect_power.has("poisoned") and not p.effect_source.has("poisoned"), "the poison is gone from every table")
+	check(p.mana == mana0 - 12 and p.cast_cd > 0, "the mana and the cooldown are spent")
+	var hp0: int = p.hp
+	for i in range(40):
+		w.step()
+	check(p.hp >= hp0, "no more poison damage arrives")
+	# 2. Nothing to cure.
+	p.cast_cd = 0
+	mana0 = p.mana
+	check(not w.try_cast(p, "cure_poison", p.pos) and p.mana == mana0, "with nothing to cure it is refused, nothing spent")
+	# 3. Purify on a friend.
+	var friend = adventurer_at(w, Vector2i(8, 5), "warrior", 10, "concord")
+	w.apply_effect(friend, "bleeding", 200, 3)
+	w.apply_effect(friend, "burning", 200, 6)
+	friend.hp = friend.max_hp / 2
+	var fh: int = friend.hp
+	check(w.try_cast(p, "purify", friend.pos) and not friend.effects.has("bleeding") and not friend.effects.has("burning") and friend.hp > fh,
+		"Purify ends bleeding and burning on a friend and heals it")
+	friend.hp = friend.max_hp
+	p.cast_cd = 0
+	mana0 = p.mana
+	check(not w.try_cast(p, "purify", friend.pos) and p.mana == mana0, "on a healthy friend with nothing to cure it is refused")
+	friend.hp = friend.max_hp - 40
+	check(w.try_cast(p, "purify", friend.pos) and friend.hp > friend.max_hp - 40, "on a hurt friend with nothing to cure it heals")
+	# 4. Only a cleric has Purify; Release comes from a scroll.
+	var mw = new_char("mage")
+	var mage = mw.player
+	raise_to(mage, 10)
+	check(not mw.try_cast(mage, "purify", mage.pos), "a mage cannot cast Purify")
+	mw.apply_effect(mage, "rooted", 100)
+	check(not mw.try_cast(mage, "release", mage.pos), "nor Release before reading the scroll")
+	mage.inventory["scroll_release"] = 2
+	check(mw.use_item(mage, "scroll_release") and mage.learned.has("release"), "the mage reads the Scroll of Release")
+	mage.item_cd = 0
+	check(not mw.use_item(mage, "scroll_release") and int(mage.inventory["scroll_release"]) == 1, "reading it twice is refused, and the scroll kept")
+	check(mw.try_cast(mage, "release", mage.pos) and not mage.effects.has("rooted"), "then Release frees it")
+	var text: String = JSON.stringify(mw.save_state())
+	var mw2 = new_char("mage")
+	mw2.load_state(JSON.parse_string(text))
+	check(mw2.player.learned.has("release"), "what it learned survives a save")
+	check(mw2.set_hot(mw2.player, 3, "spell", "release") and not mw2.set_hot(mw2.player, 4, "spell", "cure_poison"), "a learned spell goes on a quick slot; an unlearned one does not")
+	# 5. Who may read the scroll.
+	var ww = new_char("warrior")
+	raise_to(ww.player, 20)
+	ww.player.inventory["scroll_release"] = 1
+	check(not ww.use_item(ww.player, "scroll_release") and int(ww.player.inventory["scroll_release"]) == 1, "a warrior cannot read it, and keeps it")
+	var low = new_char("mage")
+	raise_to(low.player, 5)
+	low.player.inventory["scroll_release"] = 1
+	check(not low.use_item(low.player, "scroll_release") and not low.player.learned.has("release"), "a level 5 mage is refused")
+	# 6. Released while paralysed, then steadied; nothing else through a hold.
+	mage.cast_cd = 0
+	mw.apply_effect(mage, "paralysed", 60)
+	check(mw.try_cast(mage, "release", mage.pos) and not mage.effects.has("paralysed") and mw.has_effect(mage, "steadied"), "a paralysed mage that knows Release frees itself, and is steadied")
+	mage.effects.erase("steadied")
+	mage.cast_cd = 0
+	mw.apply_effect(mage, "paralysed", 60)
+	check(not mw.try_cast(mage, "spark", mage.pos + Vector2i(1, 0)), "but cannot cast Spark while paralysed")
+	# 7. Dazed: nothing works.
+	mage.effects.clear()
+	mw.apply_effect(mage, "dazed", 20)
+	mw.apply_effect(mage, "rooted", 60)
+	check(not mw.try_cast(mage, "release", mage.pos), "a dazed mage cannot cast Release")
+	mw.apply_effect(mage, "paralysed", 60)
+	check(not mw.try_cast(mage, "release", mage.pos), "nor one both paralysed and dazed")
+	# 8. A cleric frees a rooted friend; not another side; not through a wall.
+	p.learned.append("release")
+	p.cast_cd = 0
+	w.occupancy.erase(friend.pos)
+	friend.pos = Vector2i(9, 5)
+	w.occupancy[friend.pos] = friend.id
+	w.apply_effect(friend, "rooted", 100)
+	check(w.try_cast(p, "release", friend.pos) and not friend.effects.has("rooted"), "a cleric frees a rooted friend four tiles away")
+	var enemy = adventurer_at(w, Vector2i(5, 9), "warrior", 10, "host")
+	w.apply_effect(enemy, "rooted", 100)
+	p.cast_cd = 0
+	check(not w.try_cast(p, "release", enemy.pos) and enemy.effects.has("rooted"), "not one of another side")
+	w.apply_effect(friend, "rooted", 100)
+	w.map.set_tile(Vector2i(7, 5), Tiles.WALL)
+	p.cast_cd = 0
+	check(not w.try_cast(p, "release", friend.pos) and friend.effects.has("rooted"), "not through a wall")
+	w.map.set_tile(Vector2i(7, 5), Tiles.GRASS)
+	# 9. Released from a gladiator's paralysis: steadied, cannot be paralysed again at once.
+	friend.effects.clear()
+	w.apply_effect(friend, "paralysed", 60)
+	p.cast_cd = 0
+	w.try_cast(p, "release", friend.pos)
+	check(not friend.effects.has("paralysed") and not w.apply_effect(friend, "paralysed", 60), "released, a warrior cannot be paralysed again while steadied")
+	# 11. Adventurer clerics cure themselves and their friends.
+	var aw = open_world()
+	var cleric = adventurer_at(aw, Vector2i(5, 8), "cleric", 12, "concord", {"loyal": 1.0})
+	aw.apply_effect(cleric, "poisoned", 200, 5)
+	# Between the heal's 60% and the cure's 70%: under 60% it heals first.
+	cleric.hp = int(cleric.max_hp * 0.65)
+	Brain._spell_reflex(aw, cleric)
+	check(not cleric.effects.has("poisoned"), "an adventurer cleric cures its own poison under 70% health")
+	var mate = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
+	aw.apply_effect(mate, "bleeding", 200, 3)
+	mate.hp = mate.max_hp / 2 + 5
+	cleric.hp = cleric.max_hp
+	cleric.cast_cd = 0
+	Senses.rebuild(aw)
+	Brain._spell_reflex(aw, cleric)
+	check(not mate.effects.has("bleeding"), "and purifies a bleeding friend")
+	# 12. The tables.
+	for id in Data.SPELLS:
+		if Data.SPELLS[id].get("learned", false):
+			for c in Data.CLASSES:
+				check(not Data.CLASSES[c]["spells"].has(id), "%s is learned, never a class's (%s)" % [id, c])
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].has("teaches"):
+			check(Data.SPELLS.has(Data.ITEMS[id]["teaches"]), "%s teaches a real spell" % id)
+
+
+## docs/AI.md H3: warrior spells, paid in health and stamina.
+func test_warrior_spells() -> void:
+	var w = new_char("warrior")
+	var p = w.player
+	raise_to(p, 8)
+	var magic0: int = int(p.skills.get("magic", 0))
+	var practice0: String = str(p.practice)
+	w.apply_effect(p, "paralysed", 60)
+	var hp0: int = p.hp
+	var price: int = maxi(1, p.max_hp * 10 / 100)
+	check(w.try_cast(p, "break_free", p.pos), "a paralysed level 8 warrior breaks free")
+	check(not p.effects.has("paralysed") and w.has_effect(p, "steadied"), "it is free, and steadied")
+	check(p.hp == hp0 - price and p.sta == p.max_sta - 25, "for a tenth of its health and 25 stamina")
+	check(p.cast_cd == 0 and int(p.skills.get("magic", 0)) == magic0 and str(p.practice) == practice0, "with no cast cooldown and no Magic practice")
+	# Twice in a row: the second waits 200 ticks.
+	w.apply_effect(p, "rooted", 60)
+	check(not w.try_cast(p, "break_free", p.pos) and p.effects.has("rooted"), "a second Break Free at once is refused")
+	w.tick += 200
+	p.sta = p.max_sta
+	check(w.try_cast(p, "break_free", p.pos) and not p.effects.has("rooted"), "after 200 ticks it works again")
+	# Poison, bleeding, burning at once.
+	w.tick += 200
+	p.effects.clear()
+	w.apply_effect(p, "poisoned", 100, 5)
+	w.apply_effect(p, "bleeding", 100, 3)
+	w.apply_effect(p, "burning", 100, 6)
+	p.sta = p.max_sta
+	check(w.try_cast(p, "break_free", p.pos) and not p.effects.has("poisoned") and not p.effects.has("bleeding") and not p.effects.has("burning"), "poison, bleeding and burning go at once")
+	# The price is never paid with its life; tired, nothing.
+	w.tick += 200
+	w.apply_effect(p, "rooted", 60)
+	p.hp = price
+	p.sta = p.max_sta
+	check(not w.try_cast(p, "break_free", p.pos) and p.hp == price and p.sta == p.max_sta, "with health at or under the price it is refused")
+	p.hp = p.max_hp
+	p.sta = 10
+	check(not w.try_cast(p, "break_free", p.pos) and p.sta == 10, "too tired: refused")
+	p.sta = p.max_sta
+	p.effects.clear()
+	check(not w.try_cast(p, "break_free", p.pos) and p.sta == p.max_sta, "nothing to shake off: refused, nothing spent")
+	w.apply_effect(p, "paralysed", 60)
+	w.apply_effect(p, "dazed", 20)
+	check(not w.try_cast(p, "break_free", p.pos), "dazed: refused")
+	p.effects.clear()
+	# Aimed at a friend, it still acts on the caster only.
+	var mate = adventurer_at(w, Vector2i(6, 5), "warrior", 10, "concord")
+	w.apply_effect(mate, "rooted", 100)
+	w.apply_effect(p, "rooted", 100)
+	check(w.try_cast(p, "break_free", mate.pos) and not p.effects.has("rooted") and mate.effects.has("rooted"), "aimed at a friend, Break Free frees only the caster")
+	# Frenzy: blows a quarter quicker for 200 ticks.
+	raise_to(p, 12)
+	p.effects.clear()
+	var dummy = w.spawn_npc("wolf", p.pos + Vector2i(0, 1))
+	dummy.max_hp = 100000
+	dummy.hp = dummy.max_hp
+	p.heading = Vector2i(0, 1)
+	p.attack_cd = 0
+	w.try_attack(p)
+	var usual: int = p.attack_cd
+	check(w.try_cast(p, "frenzy", p.pos) and w.has_effect(p, "frenzy"), "Frenzy starts")
+	check(not w.try_cast(p, "frenzy", p.pos), "a second Frenzy while it runs is refused")
+	p.attack_cd = 0
+	w.try_attack(p)
+	check(p.attack_cd == int(round(usual * 0.75)), "the next blow comes three quarters as soon (%d against %d)" % [p.attack_cd, usual])
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = new_char("warrior")
+	w2.load_state(JSON.parse_string(text))
+	check(w2.has_effect(w2.player, "frenzy") and int(w2.player.spell_ready.get("frenzy", 0)) == int(p.spell_ready["frenzy"]), "a running Frenzy and the techniques' cooldowns survive a save")
+	for i in range(201):
+		w.step()
+	p.attack_cd = 0
+	p.sta = p.max_sta
+	w.try_attack(p)
+	check(not w.has_effect(p, "frenzy") and p.attack_cd == usual, "after 200 ticks the blows are back to their pace")
+	# The same for a hunter's shots.
+	var hw = new_char("hunter")
+	var h = hw.player
+	raise_to(h, 12)
+	h.equipment["weapon"] = "short_bow"
+	h.inventory["arrow"] = 50
+	var mark = hw.spawn_npc("wolf", h.pos + Vector2i(3, 0))
+	mark.max_hp = 100000
+	mark.hp = mark.max_hp
+	hw.try_shoot(h, mark.pos)
+	var shot_cd: int = h.attack_cd
+	hw.try_cast(h, "frenzy", h.pos)
+	h.attack_cd = 0
+	hw.try_shoot(h, mark.pos)
+	check(h.attack_cd == int(round(shot_cd * 0.75)), "Frenzy quickens a hunter's shots too (%d against %d)" % [h.attack_cd, shot_cd])
+	# Who has them.
+	for c in ["warrior", "hunter", "gladiator"]:
+		check(Data.CLASSES[c]["spells"].has("break_free") and Data.CLASSES[c]["spells"].has("frenzy"), "%s has Break Free and Frenzy" % c)
+	for c in ["paladin", "mage", "cleric", "assassin", "wanderer"]:
+		check(not Data.CLASSES[c]["spells"].has("break_free") and not Data.CLASSES[c]["spells"].has("frenzy"), "%s has neither" % c)
+	var young = new_char("warrior")
+	raise_to(young.player, 7)
+	young.apply_effect(young.player, "rooted", 60)
+	check(not young.try_cast(young.player, "break_free", young.player.pos), "a level 7 warrior cannot cast Break Free")
+	young.player.inventory["scroll_release"] = 1
+	check(not young.use_item(young.player, "scroll_release"), "nor read the Scroll of Release")
+	# An adventurer gladiator paralysed in a fight breaks free.
+	var aw = open_world()
+	var g = adventurer_at(aw, Vector2i(10, 10), "gladiator", 12, "concord")
+	var foe = aw.spawn_npc("wolf", Vector2i(11, 10))
+	foe.target_id = g.id
+	aw.apply_effect(g, "paralysed", 60)
+	Senses.rebuild(aw)
+	Brain._spell_reflex(aw, g)
+	check(not g.effects.has("paralysed"), "an adventurer gladiator paralysed in a fight breaks free")
+
+
+## docs/AI.md G1: a beast does not start on a character ten levels above it.
+func test_level_gap() -> void:
+	var w = open_world()
+	var p = w.player
+	raise_to(p, 20)
+	var rat = w.spawn_npc("rat", p.pos + Vector2i(1, 0))
+	for i in range(200):
+		w.step()
+	check(rat.target_id == -1 and rat.threat.is_empty(), "a level 1 rat beside a level 20 character leaves it alone")
+	check(w.ignores(rat, p), "(and the view can tell)")
+	# Struck, it fights back.
+	p.heading = rat.pos - p.pos
+	p.skills["melee"] = 0
+	rat.max_hp = 100000
+	rat.hp = rat.max_hp
+	var struck := false
+	for i in range(200):
+		if p.attack_cd == 0:
+			var before: int = rat.hp
+			w.try_attack(p)
+			if rat.hp < before:
+				struck = true
+		w.step()
+		if struck and rat.target_id == p.id:
+			break
+	check(struck and rat.target_id == p.id, "struck, it turns on the character")
+	# The same rat goes for a level 5 one at once.
+	var lw = open_world()
+	raise_to(lw.player, 5)
+	var rat2 = lw.spawn_npc("rat", lw.player.pos + Vector2i(1, 0))
+	for i in range(Data.DECISION_TICKS * 2 + 1):
+		lw.step()
+	check(rat2.target_id == lw.player.id, "a level 5 character is attacked")
+	# The gap: 9 is attacked, 10 is not.
+	var gw = open_world()
+	var beast = gw.spawn_npc("wolf", Vector2i(10, 10))
+	beast.level = 10
+	var nine = adventurer_at(gw, Vector2i(12, 12), "warrior", 19, "concord")
+	var ten = adventurer_at(gw, Vector2i(14, 14), "warrior", 20, "concord")
+	check(not gw.ignores(beast, nine) and gw.ignores(beast, ten), "a level 10 beast starts on a level 19 character, not a level 20")
+	beast.boss = true
+	check(not gw.ignores(beast, ten), "a boss starts on anyone")
+	beast.boss = false
+	var soldier = gw.spawn_npc("concord_patrol", Vector2i(3, 3))
+	var enemy = adventurer_at(gw, Vector2i(4, 3), "warrior", 50, "host")
+	check(not gw.ignores(soldier, enemy), "a soldier starts on an enemy of any level")
+	soldier.threat.clear()
+	for i in range(Data.DECISION_TICKS * 2 + 1):
+		gw.step()
+	check(soldier.target_id == enemy.id, "and does")
+	# Two in range: the rat goes for the weak one.
+	var tw = open_world()
+	raise_to(tw.player, 30)
+	var weak = adventurer_at(tw, Vector2i(9, 5), "warrior", 5, "concord")
+	var rat3 = tw.spawn_npc("rat", Vector2i(7, 5))
+	# One decision, with nobody else moving (a level 5 warrior kills a rat fast).
+	tw.tick = (tw.tick / tw.decision_ticks() + 1) * tw.decision_ticks() - rat3.id % tw.decision_ticks()
+	Senses.rebuild(tw)
+	check(tw._choose_target(rat3) == weak and not rat3.threat.has(tw.player.id), "with a level 5 and a level 30 character in range, the rat goes for the level 5")
 
 
 func test_determinism() -> void:

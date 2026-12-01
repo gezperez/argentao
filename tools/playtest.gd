@@ -190,7 +190,12 @@ func part_panels() -> void:
 	check("the side panel starts on the Inventory tab", main._tab == "inventory" and main._bag_grid.visible)
 	await tap(KEY_U)
 	check("U switches to the Spells tab", main._tab == "spells" and main._spell_box.visible and not main._bag_grid.visible)
-	check("a hunter is told it knows no spells", find_nodes(main._spell_box, "Label").size() == 1)
+	# Owner (2026-11-30, docs/AI.md H3): a hunter has warrior spells,
+	# Break Free and Frenzy, paid in health and stamina.
+	var spell_rows: Array = find_nodes(main._spell_box, "Button")
+	check("a hunter's Spells tab lists Break Free and Frenzy, priced in health and stamina",
+		spell_rows.size() == 2 and str(spell_rows[0].text).begins_with("Break Free") and str(spell_rows[0].text).contains("health"),
+		str(spell_rows.map(func(b): return b.text)))
 	check("clicked the Inventory tab", await click_button(main._side, "Inventory"))
 	check("the click brought the bag back", main._tab == "inventory" and main._bag_grid.visible)
 	await tap(KEY_U)

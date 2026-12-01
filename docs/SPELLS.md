@@ -642,7 +642,9 @@ songs with C6, the druid's shapes with C7, the berserker's with C1.
 1. (Settled: the first set of 4.7 is built; the rest waits. Move a
    spell between the two columns whenever you like.)
 2. **The gate**: the Magic skill, as IAO does (planned), or character
-   level as our four spells use today?
+   level as our four spells use today? *Owner (2026-11-30): level for
+   now (the cures of AI.md H2 use levels); S0 moves every spell to Magic
+   gates later.*
 3. **The wanderer** has no signature spells. Give it one?
 4. **Names**: every spell name here is a proposal. Rename freely.
 5. **Prices**: nearly free at the bottom, about 10,000 gold at Magic

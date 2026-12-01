@@ -89,6 +89,11 @@ var bestiary := {}
 ## Quick slots, fired by the number keys. Each is {} (empty) or
 ## {"kind": "item" | "spell", "id": String}.
 var hotbar: Array = []
+## Spells learned from scrolls (docs/AI.md H2), on top of the class's.
+var learned: Array = []
+## When each warrior technique is ready again (docs/AI.md H3): spell id
+## to tick. Techniques keep their own cooldowns, apart from cast_cd.
+var spell_ready := {}
 ## Status effects: effect name -> ticks left (see Data.EFFECTS).
 var effects := {}
 ## Damage per second of each damage-over-time effect, and who caused it
@@ -225,6 +230,7 @@ func to_dict() -> Dictionary:
 		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
 		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
 		"tokens": tokens.duplicate(true),
+		"learned": learned.duplicate(), "spell_ready": spell_ready.duplicate(),
 	}
 
 
@@ -477,6 +483,13 @@ func from_dict(d: Dictionary) -> void:
 			"fast": bool(entry.get("fast", false)), "clean": bool(entry.get("clean", false)),
 			"spree": bool(entry.get("spree", false)), "recent": recent,
 		}
+	learned = []
+	for id in d.get("learned", []):
+		if Data.SPELLS.has(str(id)):
+			learned.append(str(id))
+	spell_ready = {}
+	for key in d.get("spell_ready", {}):
+		spell_ready[str(key)] = int(d["spell_ready"][key])
 	if d.has("hotbar"):
 		hotbar = []
 		for slot in d["hotbar"]:

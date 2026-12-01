@@ -64,8 +64,12 @@ func train(p, amount: int) -> void:
 		used.append("melee")
 	if p.equipment.has("shield"):
 		used.append("defense")
-	if not Data.CLASSES[p.class_id]["spells"].is_empty():
-		used.append("magic")
+	# Magic for a class with a spell that costs mana (warrior techniques
+	# cost health and stamina, and train nothing).
+	for id in Data.CLASSES[p.class_id]["spells"]:
+		if Data.SPELLS[id].has("mana"):
+			used.append("magic")
+			break
 	for key in used:
 		p.skills[key] = mini(Combat.skill_cap(p, key), int(p.skills[key]) + amount)
 

@@ -53,7 +53,7 @@ static func grid(w, fill: bool = true) -> Dictionary:
 			piles.append([])
 		g = {"cols": cols, "rows": rows, "cells": cells, "used": [], "piles": piles, "piles_used": [],
 			"tick": -1, "n": -1, "entities": null, "ground": null, "piles_n": -1, "piles_dirty": true,
-			"loose": [], "loose_ids": {}, "arrived": {}}
+			"loose": [], "loose_ids": {}, "arrived": {}, "needy": []}
 		z["grid"] = g
 	if fill and (int(g["tick"]) != w.tick or int(g["n"]) != w.entities.size() or not is_same(g["entities"], w.entities)):
 		_fill(w, g)
@@ -76,6 +76,8 @@ static func _fill(w, g: Dictionary) -> void:
 	used.clear()
 	g["loose"].clear()
 	g["loose_ids"].clear()
+	var needy: Array = g["needy"]
+	needy.clear()
 	var cols: int = g["cols"]
 	var rows: int = g["rows"]
 	var plane: int = cols * rows
@@ -85,6 +87,8 @@ static func _fill(w, g: Dictionary) -> void:
 		if not c.alive:
 			continue
 		var slot: int = 0
+		if c.kind != "npc" and (c.hp * 2 < c.max_hp or _ails(c)):
+			needy.append(c)
 		if c.kind == "npc":
 			if c.faction != "":
 				slot = 1
@@ -102,6 +106,26 @@ static func _fill(w, g: Dictionary) -> void:
 	g["n"] = w.entities.size()
 	g["entities"] = w.entities
 	g["piles_dirty"] = true
+
+
+## Effects a friend's spell may end (docs/AI.md H2).
+const AILMENTS := ["paralysed", "rooted", "bleeding", "burning", "poisoned"]
+
+
+static func _ails(c) -> bool:
+	if c.effects.is_empty():
+		return false
+	for effect in AILMENTS:
+		if c.effects.has(effect):
+			return true
+	return false
+
+
+## Characters that were below half health or held, bleeding, burning or
+## poisoned when the zone's tick began: the only ones a healer's reflex
+## need look at (docs/AI.md H1). Check their state now before acting.
+static func needy(w) -> Array:
+	return grid(w)["needy"]
 
 
 static func _cell(g: Dictionary, at: Vector2i) -> int:

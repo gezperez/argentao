@@ -108,8 +108,12 @@ func train(p, amount: int) -> void:
 		used.append("melee")
 	if p.equipment.has("shield"):
 		used.append("defense")
-	if not Data.CLASSES[p.class_id]["spells"].is_empty():
-		used.append("magic")
+	# Magic for a class with a spell that costs mana (warrior techniques
+	# cost health and stamina, and train nothing).
+	for id in Data.CLASSES[p.class_id]["spells"]:
+		if Data.SPELLS[id].has("mana"):
+			used.append("magic")
+			break
 	for key in used:
 		p.skills[key] = mini(Combat.skill_cap(p, key), int(p.skills[key]) + amount)
 
@@ -140,6 +144,20 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 					if spells.has(id) and p.cast_cd == 0 and p.level >= int(Data.SPELLS[id].get("level", 1)) and p.mana >= int(Data.SPELLS[id]["mana"]):
 						w.try_cast(p, id, p.pos)
 						break
+		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
+		if spells.has("break_free") and (p.effects.has("paralysed") or p.effects.has("rooted")):
+			w.try_cast(p, "break_free", p.pos)
+		var fighting: bool = adjacent or npc.target_id == p.id
+		if spells.has("frenzy") and fighting and not p.effects.has("frenzy") and p.hp * 10 > p.max_hp * 7 \
+				and p.sta * 10 > p.max_sta * 6 and npc.hp * 2 > npc.max_hp:
+			w.try_cast(p, "frenzy", p.pos)
+		# A creature far below the character does not start the fight
+		# (docs/AI.md G1): walk up and strike first. Creatures that attack
+		# come on their own, as before.
+		if not adjacent and npc.target_id != p.id and w.ignores(npc, p) and not Combat.is_ranged(p) and p.move_cd == 0:
+			var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+			if not w.try_move(p, step):
+				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))
 		if Combat.is_ranged(p):
 			w.try_shoot(p, npc.pos)
 		else:
