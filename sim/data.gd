@@ -1080,9 +1080,9 @@ const ITEMS := {
 	"raw_fish": {"name": "Fish", "heal": 12, "price": 6},
 	# Ranged weapons need "ammo" in the bag; one piece is used per shot and
 	# its own damage roll is added to the bow's.
-	"short_bow": {"look": "bow", "name": "Short bow", "slot": "weapon", "min_hit": 2, "max_hit": 4, "ranged": true, "range": 6,
+	"short_bow": {"look": "bow", "name": "Short bow", "slot": "weapon", "gear": "bow_short", "min_hit": 2, "max_hit": 4, "ranged": true, "range": 6,
 		"ammo": "arrow", "price": 90, "forbidden": ["gladiator", "mage"]},
-	"long_bow": {"level": 6, "look": "bow", "name": "Long bow", "slot": "weapon", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
+	"long_bow": {"level": 6, "look": "bow", "name": "Long bow", "slot": "weapon", "gear": "bow_long", "min_hit": 4, "max_hit": 7, "ranged": true, "range": 8,
 		"ammo": "arrow", "price": 280, "forbidden": ["gladiator", "mage", "cleric"]},
 	"arrow": {"name": "Arrow", "min_hit": 1, "max_hit": 2, "price": 1, "bundle": 20, "no_sell": true},
 	"dagger": {"stab": true, "look": "dagger", "name": "Dagger", "slot": "weapon", "gear": "dagger_iron", "min_hit": 2, "max_hit": 4, "melee": 8, "price": 70},
@@ -1117,8 +1117,8 @@ const ITEMS := {
 	"shadow_blades": {"look": "dagger", "name": "Shadow blades", "slot": "weapon", "gear": "blades_shadow", "min_hit": 5, "max_hit": 8, "melee": 9, "stab": true, "level": 35, "price": 2400, "forbidden": ["mage", "cleric", "paladin", "hunter", "gladiator", "warrior"]},
 	"studded_cestus": {"look": "knuckles", "knuckles": true, "name": "Studded cestus", "slot": "weapon", "min_hit": 4, "max_hit": 7, "melee": 7, "level": 22, "price": 1000},
 	"dragonbone_cestus": {"look": "knuckles", "knuckles": true, "name": "Dragonbone cestus", "slot": "weapon", "min_hit": 5, "max_hit": 7, "melee": 8, "level": 35, "price": 2400},
-	"composite_bow": {"level": 22, "look": "bow", "name": "Composite bow", "slot": "weapon", "min_hit": 5, "max_hit": 8, "ranged": true, "range": 8, "ammo": "arrow", "price": 1000, "forbidden": ["gladiator", "mage", "cleric"]},
-	"war_bow": {"level": 35, "look": "bow", "name": "War bow", "slot": "weapon", "min_hit": 5, "max_hit": 9, "ranged": true, "range": 9, "ammo": "arrow", "price": 2400, "forbidden": ["gladiator", "mage", "cleric"]},
+	"composite_bow": {"level": 22, "look": "bow", "name": "Composite bow", "slot": "weapon", "gear": "bow_composite", "min_hit": 5, "max_hit": 8, "ranged": true, "range": 8, "ammo": "arrow", "price": 1000, "forbidden": ["gladiator", "mage", "cleric"]},
+	"war_bow": {"level": 35, "look": "bow", "name": "War bow", "slot": "weapon", "gear": "bow_war", "min_hit": 5, "max_hit": 9, "ranged": true, "range": 9, "ammo": "arrow", "price": 2400, "forbidden": ["gladiator", "mage", "cleric"]},
 	"holy_mace": {"look": "axe", "name": "Holy mace", "slot": "weapon", "gear": "mace_holy", "min_hit": 4, "max_hit": 7, "melee": 4, "bane": "undead", "level": 22, "price": 900, "forbidden": ["mage", "rogue", "hunter"]},
 	"sanctified_mace": {"look": "axe", "name": "Sanctified mace", "slot": "weapon", "gear": "mace_sanctified", "min_hit": 5, "max_hit": 8, "melee": 5, "bane": "undead", "level": 35, "price": 2200, "forbidden": ["mage", "rogue", "hunter"]},
 	"ash_staff": {"level": 22, "look": "staff", "name": "Ash staff", "slot": "weapon", "gear": "staff_ash", "min_hit": 1, "max_hit": 3, "spell_bonus": 22, "price": 1000, "forbidden": ["gladiator", "warrior", "paladin", "rogue"]},

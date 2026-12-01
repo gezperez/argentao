@@ -294,6 +294,50 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
     return p
 
 
+def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands=None, recurve=False):
+    """A bow held upright in the main hand, with its string (GEAR_BUILD F).
+
+    The belly bows away from the body (forward in profile, where the bow also
+    leans so its top passes in front of the face). grip, tips, bands: materials
+    for the hand-wrap, the limb ends and two bands; recurve: tips that flick
+    back outward.
+    """
+    p = Part()
+    f = s["facing"]
+    hx, hy = s["main"]
+    o = {"down": -1.0, "up": 1.0, "right": 1.0}[f]
+    hx += o * (1.2 if f == "right" else 2.6)       # held a little away from the body
+    depth *= 1.35
+    cy = hy - 2.0
+    k = 0.0
+    if f == "right":
+        # slant enough that the upper tip, which curls back by `depth`, passes in front of the face
+        k = max(0.72, (s["cx"] + s["hr"] + 3.0 + depth - hx) / (cy - s["head"]))
+    half_h = min(half_h, H - 3.5 - cy)
+
+    def at(u):
+        bend = depth * (1 - u * u) - depth
+        if recurve and abs(u) > 0.8:
+            bend += 2.6 * ((abs(u) - 0.8) / 0.2) ** 2
+        n = math.hypot(1.0, k)                   # bend across the bow's own axis, not just sideways
+        return (hx + k * u * half_h + o * bend / n, cy - u * half_h + k * bend / n)
+    pts = [at(-1 + i / 6.0) for i in range(13)]
+    (t0x, t0y), (t1x, t1y) = at(1.0 if not recurve else 0.93), at(-1.0 if not recurve else -0.93)
+    p.add("string", "pale", bar(t0x, t0y, t1x, t1y, 0.42, 2.2))
+
+    def trim(x, y, h):
+        u = (cy - y) / half_h
+        if grip and abs(u) < 0.13:
+            return grip
+        if tips and abs(u) > 0.84:
+            return tips
+        if bands and abs(abs(u) - 0.45) < 0.05:
+            return bands
+        return None
+    p.add("limb", wood, path(pts, 1.35, 2.4), trim)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -337,6 +381,12 @@ LOOKS = {
         "staff_oak": lambda s: staff_soft(s, "wood"),
         "staff_ash": lambda s: staff_soft(s, "ashwood", knot=False, bands="brass", claw="brass", gem="crystal"),
         "staff_runed": lambda s: staff_soft(s, "darkwood", knot=False, claw="silver", runes=4),
+        "bow_short": lambda s: bow_soft(s, "wood", 12.0, 3.2),
+        "bow_long": lambda s: bow_soft(s, "wood", 17.0, 3.6, grip="leather"),
+        "bow_composite": lambda s: bow_soft(s, "wood", 15.0, 3.4, grip="leather", tips="bone", bands="bone",
+                                            recurve=True),
+        "bow_war": lambda s: bow_soft(s, "darkwood", 19.0, 4.0, grip="dleather", tips="dsteel", bands="brass",
+                                      recurve=True),
         "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
                                            runes=3, rune_pommel=True),
     },
