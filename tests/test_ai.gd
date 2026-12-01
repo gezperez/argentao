@@ -17,6 +17,7 @@ const TESTS: Array[String] = [
 	"test_team_sharing",
 	"test_team_invites",
 	"test_team_roles",
+	"test_team_heals_across_sides",
 ]
 
 
@@ -1462,3 +1463,38 @@ func test_team_roles() -> void:
 	for t in range(200):
 		dw.step()
 	check(str(guard.mind.get("why", "")) == "team_guard" and dw.distance(guard.pos, Vector2i(int(dw.groups[dp.group]["guard"]["at"][0]), int(dw.groups[dp.group]["guard"]["at"][1]))) <= 2, "it stands by your bag (%s, %s)" % [guard.mind.get("why", ""), guard.pos])
+
+
+
+## docs/FIXES.md F1 (owner, 2026-12-01): healing between sides follows who
+## may team up. The Ember Host and renegades heal each other, in a team or
+## not; the Concord heals only the Concord.
+func test_team_heals_across_sides() -> void:
+	var w = team_world(30)
+	var cleric = adventurer_at(w, Vector2i(10, 10), "cleric", 10, "host")
+	var renegade = adventurer_at(w, Vector2i(12, 10), "warrior", 10, "unsworn")
+	renegade.hp = renegade.max_hp * 3 / 10
+	var before: int = renegade.hp
+	cleric.cast_cd = 0
+	cleric.mana = cleric.max_mana
+	check(w.try_cast(cleric, "mend", renegade.pos) and renegade.hp > before, "a Host cleric's Mend heals a renegade (%d -> %d)" % [before, renegade.hp])
+	check(Group.form(w, cleric, renegade) >= 0, "they may team up too")
+	renegade.hp = renegade.max_hp * 3 / 10
+	before = renegade.hp
+	cleric.cast_cd = 0
+	check(w.try_cast(cleric, "mend", renegade.pos) and renegade.hp > before, "and heal each other in a team")
+	# The Concord: only its own. A friendly spell aimed at a stranger lands
+	# on the caster.
+	var concord = adventurer_at(w, Vector2i(10, 14), "cleric", 10, "concord")
+	var host = adventurer_at(w, Vector2i(12, 14), "warrior", 10, "host")
+	var other_renegade = adventurer_at(w, Vector2i(10, 16), "warrior", 10, "unsworn")
+	host.hp = host.max_hp * 3 / 10
+	other_renegade.hp = other_renegade.max_hp * 3 / 10
+	var host_before: int = host.hp
+	var renegade_before: int = other_renegade.hp
+	concord.cast_cd = 0
+	concord.mana = concord.max_mana
+	w.try_cast(concord, "mend", host.pos)
+	concord.cast_cd = 0
+	w.try_cast(concord, "mend", other_renegade.pos)
+	check(host.hp == host_before and other_renegade.hp == renegade_before, "a Concord cleric heals neither the Host nor a renegade")

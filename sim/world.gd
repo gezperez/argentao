@@ -1060,13 +1060,15 @@ func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
 
 
 ## Someone `a` may help with a spell (docs/AI.md H1): itself, or a living
-## character of exactly the same side (concord with concord, host with
-## host, unsworn with unsworn). Never a ghost, the dead or a creature.
-## Teammates (T1) will join here.
+## character of the same side, the Ember Host and renegades counting as one
+## (owner, 2026-12-01: they may also team up). The Concord helps only the
+## Concord. Never a ghost, the dead or a creature.
 func friend(a, b) -> bool:
 	if b == null or not b.alive or b.ghost or not is_character(b):
 		return false
-	return a == b or a.side == b.side
+	if a == b or a.side == b.side:
+		return true
+	return a.side in ["host", "unsworn"] and b.side in ["host", "unsworn"]
 
 
 ## Whom a friendly spell cast at `target_pos` lands on: a friend standing

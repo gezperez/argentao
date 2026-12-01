@@ -281,19 +281,25 @@ tile belongs to, and no dead body is in any.
 
 Numbers are those of `docs/PLAN.md` section 6.
 
-### F1. Teammates of different sides cannot heal each other (new)
+### F1. The Host and renegades cannot heal each other (new)
 
-`World.friend(a, b)` returns `a == b or a.side == b.side`. A Host
-character and a renegade (`unsworn`) may team up, but neither can heal the
-other. The comment above the function says "Teammates (T1) will join
-here"; it was never done.
+`World.friend(a, b)` returned `a == b or a.side == b.side`. A Host
+character and a renegade (`unsworn`) may team up, but neither could heal
+the other.
 
-Fix: `return a == b or a.side == b.side or Group.mates(a, b)`.
+**Owner's rule (2026-12-01):** healing between sides follows who may team
+up. The Ember Host and renegades heal each other, in a team or not; the
+Concord heals only the Concord. (The first version of this step allowed
+it between teammates only; the owner corrected it.)
 
-Test (`tests/test_ai.gd`, with the team tests): a Host cleric and an
-unsworn warrior in one team; the warrior at 30% health; `try_cast(cleric,
-"mend", warrior.pos)` succeeds and raises its health. The same two not in
-a team: refused, as today.
+Fix: `friend` is true for the same side, or when both are of the Host or
+renegades.
+
+Test (`tests/test_ai.gd`, `test_team_heals_across_sides`): a Host cleric's
+Mend heals a renegade at 30%, out of a team and in one; a Concord cleric
+heals neither a Host warrior nor a renegade. (A friendly spell aimed at
+someone who is not a friend is not refused: it lands on the caster, as it
+always has.)
 
 ### F2. Teammates circle round you (problem 22)
 
