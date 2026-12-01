@@ -13,6 +13,7 @@ const Events = preload("res://sim/events.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
+const Group = preload("res://sim/ai/group.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -72,6 +73,14 @@ var _refused_tick := -1000
 var harbour_ask := {}
 ## Another open question from a townsperson: {"kind": "renounce" | "pardon"}.
 var ask := {}
+## Teams (docs/AI.md T1): records by id (sim/ai/group.gd), the next id, and
+## which zone each entity is in (entity id -> zone name), to find a member
+## anywhere: w.entities only holds the zone in use.
+var groups := {}
+var _next_group := 1
+var where := {}
+## Ids a load renumbered (saved id -> new id), for the teams' records.
+var _renamed := {}
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var entities := {}
@@ -145,6 +154,7 @@ func _switch_zone(zone_name: String) -> void:
 	_use_zone(zone_name)
 	entities[player.id] = player
 	player.zone = zone_name
+	where[player.id] = zone_name
 
 
 ## Sends the player to a tile on another map (or the nearest free one).
@@ -344,7 +354,25 @@ func _place(e, at: Vector2i) -> void:
 	e.prev_pos = at
 	entities[e.id] = e
 	occupancy[at] = e.id
+	where[e.id] = map.name
 	Senses.touch(self, e, true)
+
+
+## The zone an entity is in, or "" (docs/AI.md T1).
+func zone_of(id: int) -> String:
+	if where.has(id):
+		return str(where[id])
+	return map.name if entities.has(id) else ""
+
+
+## An entity in any zone, or null (docs/AI.md T1). Not body_of, which takes
+## a roster index.
+func body_by_id(id: int):
+	if where.has(id) and zones.has(where[id]):
+		var e = zones[where[id]]["entities"].get(id)
+		if e != null:
+			return e
+	return entities.get(id)
 
 
 # --- exploration -----------------------------------------------------------
@@ -1366,6 +1394,15 @@ func quest_progress(e, qid: String) -> int:
 ## Talks to the character the entity faces: takes, checks or hands in a quest.
 func talk(e) -> bool:
 	var npc = entity_at(e.pos + e.heading)
+	# An adventurer: team up, or a word to a teammate (docs/AI.md T1).
+	if npc != null and npc.alive and npc.kind == "adventurer" and e.kind == "player":
+		if e.ghost:
+			_emit("info", {"text": "The living cannot hear you. Stand beside a priest and right-click them."})
+			return true
+		ask = {"kind": "team", "who": npc.id}
+		var q: Dictionary = question()
+		_emit("question", {"text": "%s: %s" % [q["speaker"], q["text"]]})
+		return true
 	if npc == null or not npc.alive or npc.kind != "npc":
 		return false
 	var info: Dictionary = Data.NPCS[npc.template]
@@ -1622,6 +1659,16 @@ func question() -> Dictionary:
 		"pardon":
 			return {"speaker": "Keeper", "text": "Ask the Concord's pardon? It takes %s of play." % _play_time(pardon_wait(player)),
 				"options": [["yes", "Ask for pardon"], ["later", "Not now"]]}
+		"team":
+			var who = entities.get(int(ask.get("who", -1)))
+			if who == null:
+				return {}
+			var text: String = "%s, level %d." % [Data.CLASSES[who.class_id]["name"], who.level]
+			if Group.mates(player, who):
+				var g: Dictionary = groups[player.group]
+				var stay: Array = ["follow", "Follow me"] if g["hold"] else ["hold", "Wait here"]
+				return {"speaker": who.display_name, "text": text, "options": [stay, ["dismiss", "Part ways"], ["later", "Nothing"]]}
+			return {"speaker": who.display_name, "text": text, "options": [["team", "Team up"], ["later", "Never mind"]]}
 	return {}
 
 
@@ -1633,6 +1680,7 @@ func answer(option: String) -> bool:
 	if kind == "":
 		return false
 	var ask_army: String = ask.get("army", "")
+	var ask_who: int = int(ask.get("who", -1))
 	ask = {}
 	if option == "later":
 		return true
@@ -1654,6 +1702,25 @@ func answer(option: String) -> bool:
 				"promote": return promote(player)
 				"gear": return hand_gear(player)
 				"leave": return leave_army(player)
+			return false
+		"team":
+			var them = entities.get(ask_who)
+			if them == null or not them.alive:
+				return false
+			match option:
+				"team":
+					return Group.ask(self, player, them)
+				"hold", "follow":
+					if not Group.mates(player, them):
+						return false
+					groups[player.group]["hold"] = option == "hold"
+					Group.say(self, them, "team_" + option)
+					return true
+				"dismiss":
+					if not Group.mates(player, them):
+						return false
+					Group.leave(self, them, "dismissed")
+					return true
 			return false
 		"sail":
 			if harbours_abroad().has(option):
@@ -2004,7 +2071,10 @@ func quest_goal(e, qid: String) -> Dictionary:
 ## The tile in the current map to head for to reach zone `goal`: the nearest
 ## way out on the shortest route there, or the harbour master when only a
 ## ship gets there. (-1, -1) when there is no way.
-func way_toward(goal: String) -> Vector2i:
+## `from`: where to measure from (the player's tile unless given).
+func way_toward(goal: String, from: Vector2i = Vector2i(-99999, -99999)) -> Vector2i:
+	if from.x == -99999:
+		from = player.pos
 	if goal == map.name or not zones.has(goal):
 		return Vector2i(-1, -1)
 	var prev := {map.name: ""}
@@ -2032,7 +2102,7 @@ func way_toward(goal: String) -> Vector2i:
 		if map.exits[at]["to"] != hop:
 			continue
 		var road: bool = map.get_tile(at) == Tiles.ROAD
-		var closer: bool = best.x < 0 or Vector2(at - player.pos).length_squared() < Vector2(best - player.pos).length_squared()
+		var closer: bool = best.x < 0 or Vector2(at - from).length_squared() < Vector2(best - from).length_squared()
 		if (road and not best_road) or (road == best_road and closer):
 			best = at
 			best_road = road
@@ -2251,6 +2321,9 @@ func _can_harm(a, b) -> bool:
 		# a renegade for it, FACTIONS 11).
 		if a.kind == "player" and not a.safe_mode:
 			return true
+		# Teammates never (docs/AI.md T1).
+		if Group.mates(a, b):
+			return false
 		var ga: String = side_group(a.side)
 		var gb: String = side_group(b.side)
 		if ga == "renegade":
@@ -2357,6 +2430,20 @@ func _damage(target, dmg: int, source) -> void:
 			_turn_renegade(source)
 		elif is_character(source) and is_character(target) and source.side in ["concord", "host"] and target.side == source.side:
 			_turn_renegade(source)
+		# Striking a teammate (the player, safe mode off): put out of the
+		# team, and every member remembers it (docs/AI.md T1).
+		if is_character(source) and Group.mates(source, target):
+			var g = groups.get(source.group)
+			Group.leave(self, source, "betrayal")
+			if g != null:
+				Group.say(self, target, "team_leave_betrayal")
+				for id in g["members"]:
+					var m = body_by_id(int(id))
+					if m != null and m != target:
+						Memory.note(m, source.id, -60)
+		if is_character(source):
+			source.last_hit = target.id
+			source.last_hit_tick = tick
 		if target.kind == "npc" or (target.kind == "adventurer" and is_character(source)):
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		# A character striking an adventurer is remembered (AI A4b).
@@ -2670,6 +2757,15 @@ func step_some(budget_us: int) -> bool:
 			Sessions.check(self)
 		if events_on and tick % TICKS_PER_SECOND == 0:
 			Events.tick(self)
+		# Each team's blackboard, in its leader's zone (docs/AI.md T1).
+		for gid in groups.keys():
+			var g = groups.get(gid)
+			var lz: String = zone_of(int(g["leader"])) if g != null else ""
+			if lz == "" or not zones.has(lz):
+				continue
+			_use_zone(lz)
+			if (tick + int(gid)) % decision_ticks() == 0:
+				Group.update(self, g)
 		if profile:
 			prof["finish_max"] = maxi(int(prof.get("finish_max", 0)), Time.get_ticks_usec() - tc)
 	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)
@@ -2884,7 +2980,7 @@ func _claimed_by_other(creature, pc) -> bool:
 	var owner = entities.get(creature.claimed_by)
 	if owner == null or not owner.alive or distance(owner.pos, creature.pos) > 12:
 		return false
-	if enemies(owner, pc):
+	if enemies(owner, pc) or Group.mates(owner, pc):
 		return false
 	return owner.hp * 2 >= owner.max_hp
 
@@ -3103,6 +3199,14 @@ func _pull(target, toward: Vector2i, steps: int) -> void:
 ## in place of the freshly populated world.
 func _load_world(state: Dictionary) -> void:
 	var current: String = map.name
+	_renamed = {}
+	# A creature is first made with a fresh id (spawn_npc), then given its
+	# saved one; that fresh id must not be one a loaded body already holds,
+	# or the body is overwritten and lost.
+	for zone_name in state["zones"]:
+		for d in state["zones"][zone_name].get("entities", []):
+			if typeof(d) == TYPE_DICTIONARY:
+				_next_id = maxi(_next_id, int(d.get("id", 0)) + 1)
 	tick = int(state.get("tick", tick))
 	var top_id: int = player.id
 	for zone_name in state["zones"]:
@@ -3135,6 +3239,7 @@ func _load_world(state: Dictionary) -> void:
 			e.from_npc_dict(d)
 			e.id = int(d.get("id", e.id))
 			if e.id == player.id:
+				_renamed[e.id] = _next_id
 				e.id = _next_id
 				_next_id += 1
 			entities[e.id] = e
@@ -3410,7 +3515,8 @@ func save_state() -> Dictionary:
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
-		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event}
+		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
+		"groups": groups.duplicate(true), "next_group": _next_group}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -3458,8 +3564,72 @@ func load_state(state: Dictionary) -> bool:
 			if Data.ITEMS.has(str(item_id)):
 				items[str(item_id)] = int(bag["items"][item_id])
 		zones[str(bag["zone"])]["ground"][at] = {"items": items, "gold": int(bag.get("gold", 0)), "expires": -1, "bag": true}
+	_load_teams(state)
 	reveal()
 	return true
+
+
+## Teams after a load (docs/AI.md T1): where everyone is, the records with
+## their ids as they are now (the player's id changes on load; a few others
+## were renumbered), old saves' parties as teams, and memories of the
+## player under its new id.
+func _load_teams(state: Dictionary) -> void:
+	where = {}
+	for zone_name in zones:
+		for id in zones[zone_name]["entities"]:
+			where[int(id)] = zone_name
+	var old_pid: int = int(state.get("player_id", -1))
+	var now_id := func(raw) -> int:
+		var id: int = int(raw)
+		if id == old_pid:
+			return player.id
+		return int(_renamed.get(id, id))
+	groups = {}
+	_next_group = int(state.get("next_group", 1))
+	var saved = state.get("groups", {})
+	if typeof(saved) == TYPE_DICTIONARY:
+		for raw in saved:
+			var g: Dictionary = saved[raw]
+			var members: Array = []
+			for m in g.get("members", []):
+				members.append(now_id.call(m))
+			var anchor: Array = g.get("anchor", [0, 0])
+			groups[int(g["id"])] = {
+				"id": int(g["id"]), "kind": str(g.get("kind", "team")), "leader": now_id.call(g["leader"]), "members": members,
+				"intent": str(g.get("intent", "hunt")), "focus": now_id.call(g.get("focus", -1)) if int(g.get("focus", -1)) >= 0 else -1,
+				"anchor": [int(anchor[0]), int(anchor[1])], "anchor_zone": str(g.get("anchor_zone", "")),
+				"hold": bool(g.get("hold", false)), "formed": int(g.get("formed", 0)),
+			}
+			_next_group = maxi(_next_group, int(g["id"]) + 1)
+	for zone_name in zones:
+		for id in zones[zone_name]["entities"]:
+			var e = zones[zone_name]["entities"][id]
+			if e.group >= 0 and not groups.has(e.group):
+				e.group = -1
+			if e.kind == "adventurer" and old_pid >= 0 and old_pid != player.id and e.mind.has("people"):
+				var people: Dictionary = e.mind["people"]
+				if people.has(str(old_pid)):
+					people[str(player.id)] = people[str(old_pid)]
+					people.erase(str(old_pid))
+	if player.group >= 0 and not groups.has(player.group):
+		player.group = -1
+	# An old save's parties (the leader's id on each member) become teams.
+	for zone_name in zones:
+		for id in zones[zone_name]["entities"].keys():
+			var e = zones[zone_name]["entities"][id]
+			if e.kind != "adventurer" or e._legacy_party < 0:
+				continue
+			var lead_id: int = now_id.call(e._legacy_party)
+			e._legacy_party = -1
+			if lead_id == e.id:
+				continue
+			var leader = body_by_id(lead_id)
+			if leader == null or leader == e or e.group >= 0:
+				continue
+			if leader.group < 0:
+				Group.form(self, leader, e)
+			else:
+				Group.join(self, leader.group, e)
 
 
 # --- living towns (docs/PEOPLE.md 5, P3) ------------------------------------
@@ -3575,6 +3745,9 @@ func steps_to(p: Vector2i, goal: Vector2i) -> int:
 func yields(other, e) -> bool:
 	if other == null or not other.alive or other == e or other.move_delay <= 0:
 		return false
+	# Teammates let each other past (docs/AI.md T1).
+	if Group.mates(other, e):
+		return true
 	# A caravan's escort makes way for its wagon (FACTIONS 7).
 	if e.template in ["caravan", "host_caravan"] and other.guard_post and other.faction == e.faction:
 		return true
@@ -3839,6 +4012,19 @@ func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
 				e = spawn_adventurer(c["spec"], at)
 				c["id"] = e.id
 			if e != null:
+				# A fresh session (docs/AI.md T1): no team, no kept path, no
+				# action under way; what it remembers stays. It notes where
+				# it came in, to go back there if a team takes it elsewhere.
+				e.group = -1
+				e.path = []
+				e.path_goal = Vector2i(-1, -1)
+				e.path_wait = 0
+				e.path_fails = 0
+				e.last_hit = -1
+				for key in ["why", "task", "last_seen", "next", "band_since", "gone_since", "go_home"]:
+					e.mind.erase(key)
+				e.mind["from"] = {"zone": zone, "pos": [at.x, at.y]}
+				where[e.id] = zone
 				e.record = idx
 				e.session_end = tick + length
 				e.logout_at = -1
@@ -3858,6 +4044,12 @@ func log_out(e) -> void:
 	var idx: int = e.record
 	if idx < 0 or roster.is_empty() or idx >= roster["chars"].size():
 		return
+	# Out of its team before its body is stored (docs/AI.md T1).
+	if e.group >= 0:
+		Group.leave(self, e, "session")
+	var go_home: bool = bool(e.mind.get("go_home", false))
+	var came_from = e.mind.get("from")
+	e.mind.erase("go_home")
 	unbook(e)
 	e.session_end = -1
 	e.logout_at = -1
@@ -3870,6 +4062,10 @@ func log_out(e) -> void:
 	c["body"] = e.to_adventurer_dict()
 	c["zone"] = map.name
 	c["pos"] = [e.pos.x, e.pos.y]
+	# Left a team away from where it came in: it comes back there next time.
+	if go_home and typeof(came_from) == TYPE_DICTIONARY and zones.has(str(came_from.get("zone", ""))):
+		c["zone"] = str(came_from["zone"])
+		c["pos"] = [int(came_from["pos"][0]), int(came_from["pos"][1])]
 	c["id"] = e.id
 	c["online"] = false
 	roster["players"][int(c["player"])]["online"] = -1
@@ -3877,6 +4073,7 @@ func log_out(e) -> void:
 	if occupancy.get(e.pos, -1) == e.id:
 		occupancy.erase(e.pos)
 	entities.erase(e.id)
+	where.erase(e.id)
 	_emit("logout", {"pos": e.pos, "id": e.id, "name": e.display_name})
 
 
@@ -3917,6 +4114,7 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 	e.home = spot
 	entities[e.id] = e
 	occupancy[spot] = e.id
+	where[e.id] = zone_name
 	Senses.touch(self, e, true)
 	_use_zone(current)
 

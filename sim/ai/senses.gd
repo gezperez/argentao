@@ -10,6 +10,8 @@ extends RefCounted
 ## a pull, a respawn, a resurrection, an arrival) is passed to touch(), and
 ## new piles to piles_changed().
 
+const Group = preload("res://sim/ai/group.gd")
+
 const CELL := 8          # tiles per bucket side
 const PAD := 2           # extra tiles searched, for those who moved this tick
 
@@ -335,7 +337,10 @@ static func look(w, e) -> Dictionary:
 				insert_nearest(w, foes, c, e.pos)
 			elif harms:
 				insert_nearest(w, enemies_near, c, e.pos)
-			if w._can_harm(c, e):
+			# A teammate is never a foe and always a friend (docs/AI.md T1).
+			if Group.mates(c, e):
+				allies += 1
+			elif w._can_harm(c, e):
 				hostiles += 1
 			elif not w.enemies(c, e):
 				allies += 1
@@ -346,7 +351,7 @@ static func look(w, e) -> Dictionary:
 			continue
 		if c.target_id >= 0 and d <= 8 and (ally_foe == null or nearer(w, c, ally_foe, e.pos)):
 			var victim = w.entities.get(c.target_id)
-			if victim != null and victim != e and w.is_character(victim) and not w.enemies(victim, e) and w._can_harm(e, c):
+			if victim != null and victim != e and w.is_character(victim) and (not w.enemies(victim, e) or Group.mates(victim, e)) and w._can_harm(e, c):
 				ally_foe = c
 		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8 and (prey == null or nearer(w, c, prey, e.pos)):
 			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):

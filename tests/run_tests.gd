@@ -25,6 +25,7 @@ const Effects = preload("res://sim/ai/effects.gd")
 const Tasks = preload("res://sim/ai/tasks.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Act = preload("res://sim/ai/act.gd")
+const Group = preload("res://sim/ai/group.gd")
 const Fight = preload("res://sim/ai/actions/fight.gd")
 
 var _failures := 0
@@ -50,7 +51,7 @@ func _init() -> void:
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
  "test_save_round_trip", "test_map_generation",
-		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_reasoner", "test_ai_tables", "test_tasks", "test_memory", "test_determinism",
+		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_reasoner", "test_ai_tables", "test_tasks", "test_memory", "test_teams", "test_determinism",
 	] + OPTIONAL:
 		# TESTS=test_a,test_b runs only those (also the slow ones left out of
 		# the default run: test_gathering).
@@ -4220,7 +4221,8 @@ func test_sessions() -> void:
 		var other = w.entities.get(id)
 		if other != null and other.kind == "adventurer" and other != a:
 			w.log_out(other)
-	a.party = -1
+	if a.group >= 0:
+		Group.leave(w, a, "dismissed")
 	a.threat.clear()
 	# And no creature nearby to keep it fighting.
 	for id in w.entities.keys():
@@ -4340,7 +4342,7 @@ func test_war() -> void:
 	var leaders := {}
 	var members: Array = []
 	for e in online_bodies(s):
-		if e.party >= 0 and e.party != e.id:
+		if e.group >= 0 and int(s.groups[e.group]["leader"]) != e.id:
 			members.append(e)
 	check(members.size() >= 5, "friends log in together as parties (%d members)" % members.size())
 	for t in range(400):
@@ -4349,7 +4351,7 @@ func test_war() -> void:
 	var counted := 0
 	for e in members:
 		var z: String = s.roster["chars"][e.record]["zone"]
-		var l = s.zones[z]["entities"].get(e.party)
+		var l = s.body_by_id(int(s.groups[e.group]["leader"])) if s.groups.has(e.group) else null
 		if l != null and l.alive and e.alive and s.zones[z]["entities"].has(e.id):
 			counted += 1
 			if World.distance(l.pos, e.pos) <= 8:
@@ -5282,23 +5284,26 @@ func test_reasoner() -> void:
 	a.activity = "town"
 	a.errand = "merchant"
 	check(why_of(w, a) == "keep_errand" and a.activity == "town", "on a town errand: keep_errand, still in town")
-	# A party: the leader's fight, then following the leader.
+	# A team (T1 replaced A4's leader_fight and follow): the team's focus,
+	# then its place behind the leader.
 	w = reasoner_world()
 	var leader = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
-	a = adventurer_at(w, Vector2i(12, 10), "warrior", 10)
-	leader.party = leader.id
-	a.party = leader.id
+	a = adventurer_at(w, Vector2i(10, 8), "warrior", 10)
+	var gid: int = Group.form(w, leader, a)
 	var its_wolf = w.spawn_npc("wolf", Vector2i(16, 16))
 	leader.target_id = its_wolf.id
-	check(why_of(w, a) == "leader_fight" and a.target_id == its_wolf.id, "the leader fights: leader_fight, against the leader's target")
+	Group.update(w, w.groups[gid])
+	check(why_of(w, a) == "team_fight" and a.target_id == its_wolf.id, "the leader fights: team_fight, against the team's focus")
 	leader.target_id = -1
 	w.occupancy.erase(its_wolf.pos)
 	w.entities.erase(its_wolf.id)
+	Group.update(w, w.groups[gid])
 	w.occupancy.erase(a.pos)
 	a.pos = Vector2i(17, 10)
 	w.occupancy[a.pos] = a.id
 	a.target_id = -1
-	check(why_of(w, a) == "follow" and a.activity == "follow", "the leader further than 4 tiles: follow")
+	a.activity = ""
+	check(why_of(w, a) == "team_follow" and a.activity == "follow", "away from its place behind the leader: team_follow")
 	# A friend of its side under attack: it helps.
 	w = reasoner_world()
 	a = adventurer_at(w, Vector2i(5, 8), "warrior", 10)
@@ -5578,3 +5583,171 @@ func test_memory() -> void:
 	dw.tick += Memory.DIED_TICKS
 	var later: String = why_of(dw, d)
 	check(later == "hunt", "ten minutes later, its level again (%s)" % later)
+
+
+## docs/AI.md T1: teams. Asking and the answers, who may team, a full team,
+## no harm between teammates, following, the team's focus, crossing into
+## another zone, saving, leaving when the session ends, logging out.
+func test_teams() -> void:
+	var w = team_world(30)
+	var p = w.player
+	# 1. A sociable one of your side and level says yes; you lead.
+	var a = adventurer_at(w, p.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 0.9})
+	p.heading = Vector2i(0, 1)
+	check(w.talk(p) and str(w.question().get("speaker", "")) == a.display_name, "E on an adventurer asks it something")
+	check(w.question()["options"][0][0] == "team", "the first choice is Team up")
+	w.answer("team")
+	check(p.group >= 0 and p.group == a.group and int(w.groups[p.group]["leader"]) == p.id, "a sociable one says yes, and you lead")
+	check(last_talk(w).contains(a.display_name), "it says so (%s)" % last_talk(w))
+	# 12. Never placed by sessions (session_end -1): not "about to leave".
+	check(a.session_end == -1, "one never placed by sessions is not refused as leaving")
+	# 2. A loner says no, the same way each time.
+	var loner = adventurer_at(w, Vector2i(20, 20), "warrior", 10, "concord", {"sociable": 0.1})
+	var no1: Dictionary = Group.willing(w, p, loner)
+	check(not Group.ask(w, p, loner) and str(no1["reason"]) == "sociable" and last_talk(w).contains("alone") or last_talk(w).contains("own"), "a loner says no: it hunts alone (%s)" % last_talk(w))
+	var said: String = last_talk(w)
+	Group.ask(w, p, loner)
+	check(last_talk(w) == said and loner.group == -1, "asking again gives the same answer")
+	# 3. Levels and sides.
+	var green = adventurer_at(w, Vector2i(22, 20), "warrior", 22, "concord", {"sociable": 1.0})
+	check(str(Group.willing(w, p, green)["reason"]) == "level" and float(Group.willing(w, p, green)["score"]) < Data.TEAM_ACCEPT, "twelve levels apart: no, the level")
+	var ash = adventurer_at(w, Vector2i(24, 20), "warrior", 10, "host", {"sociable": 1.0})
+	check(str(Group.willing(w, p, ash)["reason"]) == "side", "another side: no")
+	var rw = team_world(30)
+	rw.player.side = "unsworn"
+	var host = adventurer_at(rw, Vector2i(8, 8), "warrior", 10, "host", {"sociable": 1.0})
+	check(Group.ask(rw, rw.player, host), "a renegade and the Host: yes")
+	var cw = team_world(30)
+	var rene = adventurer_at(cw, Vector2i(8, 8), "warrior", 10, "unsworn", {"sociable": 1.0})
+	check(not Group.ask(cw, cw.player, rene) and str(Group.willing(cw, cw.player, rene)["reason"]) == "side", "the Concord and a renegade: no")
+	# 4. A fifth is refused.
+	for i in range(2):
+		var more = adventurer_at(w, Vector2i(26 + i, 26), "warrior", 10, "concord", {"sociable": 1.0})
+		Group.ask(w, p, more)
+	check(w.groups[p.group]["members"].size() == Data.TEAM_MAX, "four in the team")
+	var fifth = adventurer_at(w, Vector2i(28, 2), "warrior", 10, "concord", {"sociable": 1.0})
+	check(str(Group.willing(w, p, fifth)["reason"]) == "full" and not Group.ask(w, p, fifth), "a fifth is refused: full")
+	# 5. No harm between teammates; a teammate's claim is yours to strike.
+	check(not w._can_harm(p, a) and not w._can_harm(a, p), "teammates cannot harm each other (safe mode on)")
+	var claimed = w.spawn_npc("wolf", a.pos + Vector2i(1, 0))
+	w._damage(claimed, 1, a)
+	check(claimed.claimed_by == a.id and w._can_harm(p, claimed), "a creature a teammate claimed may be struck")
+	# 6. You walk 20 tiles: the member keeps its place.
+	var fw = team_world(40)
+	var fp = fw.player
+	var f = adventurer_at(fw, fp.pos + Vector2i(-1, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.ask(fw, fp, f)
+	for i in range(20):
+		fp.move_cd = 0
+		fw.try_move(fp, Vector2i(1, 0))
+		for t in range(maxi(1, fp.move_delay)):
+			fw.step()
+	for t in range(100):
+		fw.step()
+	var place: Vector2i = Group.slot(fw, f)
+	check(fw.distance(f.pos, place) <= 2, "you walk 20 tiles: it ends beside its place (%s, place %s, you %s)" % [f.pos, place, fp.pos])
+	# 7. You strike a wolf: the member joins in.
+	var wolf = fw.spawn_npc("wolf", fp.pos + Vector2i(0, 3))
+	fp.max_hp = 100000
+	fp.hp = fp.max_hp
+	fw._damage(wolf, 1, fp)
+	var joined := false
+	for t in range(60):
+		fw.step()
+		if str(f.mind.get("why", "")) == "team_fight" and f.target_id == wolf.id:
+			joined = true
+			break
+	check(joined, "you strike a wolf: it fights it with you (%s)" % f.mind.get("why", ""))
+	# 8. You go into another zone: it follows.
+	var lw = linked_world()
+	var lp = lw.player
+	raise_to(lp, 10)
+	lp.side = "concord"
+	lp.max_hp = 100000
+	lp.hp = lp.max_hp
+	var m = adventurer_at(lw, lp.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	m.max_hp = 100000
+	m.hp = m.max_hp
+	Group.ask(lw, lp, m)
+	walk_to(lw, Vector2i(10, 10))
+	var crossed := false
+	for t in range(30 * 20):
+		lw.step()
+		if lw.zone_of(m.id) == "cave" and lw.distance(m.pos, lp.pos) <= 4:
+			crossed = true
+			break
+	check(lp.zone == "cave" and crossed and m.group == lp.group, "you go into the cave: within 30 seconds it is there beside you, still in the team (%s %s)" % [lw.zone_of(m.id), m.pos])
+	# 9. Save and load: the team, its leader and "wait here".
+	w.groups[p.group]["hold"] = true
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	var w2 = team_world(30)
+	w2.load_state(saved)
+	var a2 = w2.body_by_id(a.id)
+	check(w2.player.group >= 0 and a2 != null and a2.group == w2.player.group and int(w2.groups[w2.player.group]["leader"]) == w2.player.id
+		and bool(w2.groups[w2.player.group]["hold"]) and w2.groups[w2.player.group]["members"].size() == Data.TEAM_MAX,
+		"saved and loaded: the same team, you leading, still waiting (you %d in %d, it %s, teams %s, a %d, here %s, saved %s)" % [w2.player.group, w2.player.id, str(a2.group) if a2 != null else "missing", str(w2.groups), a.id, str(w2.entities.keys()), str(saved["zones"]["overworld"]["entities"].map(func(d): return [d.get("id"), d.get("template", ""), d.has("character")]))])
+	# An old save's party becomes a team.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(saved))
+	old.erase("groups")
+	old["player"]["group"] = -1
+	var lead_id := -1
+	for d in old["zones"]["overworld"]["entities"]:
+		if d.has("character"):
+			d["character"]["group"] = -1
+			if int(d["id"]) == a.id or int(d["id"]) == loner.id:
+				if lead_id < 0:
+					lead_id = int(d["id"])
+				d["mind"]["party"] = lead_id
+	var w3 = team_world(30)
+	w3.load_state(old)
+	var l3 = w3.body_by_id(a.id)
+	var m3 = w3.body_by_id(loner.id)
+	check(l3 != null and m3 != null and l3.group >= 0 and l3.group == m3.group and int(w3.groups[l3.group]["leader"]) == lead_id, "an old save's party loads as a team (%s %s, teams %s)" % [str(l3.group) if l3 != null else "missing", str(m3.group) if m3 != null else "missing", str(w3.groups)])
+	# 10. The member's session ends: it says so and leaves; a team of one
+	# is no team.
+	var sw = team_world(30)
+	var sp = sw.player
+	var goer = adventurer_at(sw, sp.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.ask(sw, sp, goer)
+	goer.session_end = sw.tick
+	for t in range(3):
+		sw.step()
+	check(goer.group == -1 and sp.group == -1 and sw.groups.is_empty(), "its session ends: it leaves, and the team of one is gone")
+	check(Data.SPEECH["team_leave_session"].any(func(line): return last_talk(sw).contains(line)), "saying why (%s)" % last_talk(sw))
+	# 13. A member that logs out leaves first, and comes back remembering you.
+	var ow = team_world(30)
+	var op = ow.player
+	var out = adventurer_at(ow, op.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.ask(ow, op, out)
+	Memory.note(out, op.id, 30)
+	ow.roster = {"chars": [{"online": true, "zone": ow.map.name, "pos": [out.pos.x, out.pos.y], "body": null, "id": out.id, "player": 0, "spec": {}}],
+		"players": [{"online": 0, "group": -1, "quit": false}], "online": 1}
+	out.record = 0
+	ow.log_out(out)
+	var body: Dictionary = ow.roster["chars"][0]["body"]
+	check(int(body["character"]["group"]) == -1 and op.group == -1, "it is out of the team before its body is stored")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	check(ow.log_in(0, 1000, rng), "and logs in again")
+	var back = ow.body_by_id(int(ow.roster["chars"][0]["id"]))
+	check(back != null and back.group == -1 and Memory.value(back, op.id) == 30 and back.mind.has("from"), "alone, still remembering you")
+
+
+## An open world `size` tiles a side with only the player, level 10, of
+## the Concord.
+func team_world(size: int):
+	var m = GameMap.new(size, size)
+	m.spawn = Vector2i(2, 2)
+	var w = World.new(1, m)
+	w.spawn_player(Vector2i(5, 5))
+	raise_to(w.player, 10)
+	w.player.side = "concord"
+	return w
+
+
+## The text of the last thing said aloud to the player.
+func last_talk(w) -> String:
+	for i in range(w.events.size() - 1, -1, -1):
+		if str(w.events[i].get("type", "")) == "talk":
+			return str(w.events[i].get("text", ""))
+	return ""

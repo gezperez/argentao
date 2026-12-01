@@ -163,8 +163,7 @@ var errands_done := 0
 ## Sessions (PEOPLE 7.6): its roster record, when its session ends, and
 ## when it vanishes while logging out in the field (-1: not set).
 var record := -1
-## P5: victims of war by id -> tick (points once in a while per victim), and
-## the party it hunts with (the leader's id; -1 alone).
+## P5: victims of war by id -> tick (points once in a while per victim).
 var war_kills := {}
 ## Phase H: reputation per side ("concord", "host"), and a soldier kept to
 ## a post (an event's squad).
@@ -194,7 +193,15 @@ var former_side := ""
 var gender := "male"
 var head := 0
 var origin := ""
-var party := -1
+## Its team (docs/AI.md T1): the id of a record in World.groups, -1 alone;
+## who it last struck and when (a team's focus); how willing it is to team
+## up (0 to 1, adventurers). An old save's party (its leader's id) is kept
+## in _legacy_party until World turns it into a team.
+var group := -1
+var last_hit := -1
+var last_hit_tick := -100000
+var sociable := 0.5
+var _legacy_party := -1
 var session_end := -1
 var logout_at := -1
 ## Each skill's value when the character was made (class plus creation
@@ -221,6 +228,7 @@ var gold_max := 0
 func to_dict() -> Dictionary:
 	return {
 		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "sailing": sailing, "gender": gender, "head": head, "origin": origin,
+		"group": group, "last_hit": last_hit, "last_hit_tick": last_hit_tick,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
@@ -262,7 +270,7 @@ func to_adventurer_dict() -> Dictionary:
 	d["character"] = to_dict()
 	d["mind"] = {"bold": bold, "greedy": greedy, "loyal": loyal, "rich": rich, "kit": kit.duplicate(true),
 		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready,
-		"record": record, "session_end": session_end, "logout_at": logout_at, "party": party,
+		"record": record, "session_end": session_end, "logout_at": logout_at, "sociable": sociable,
 		"state": mind.duplicate(true)}
 	return d
 
@@ -286,7 +294,8 @@ func load_mind(m: Dictionary) -> void:
 	record = int(m.get("record", -1))
 	session_end = int(m.get("session_end", -1))
 	logout_at = int(m.get("logout_at", -1))
-	party = int(m.get("party", -1))
+	sociable = float(m.get("sociable", 0.5))
+	_legacy_party = int(m.get("party", -1))
 	mind = _restored(m.get("state", {}))
 
 
@@ -438,6 +447,9 @@ func from_dict(d: Dictionary) -> void:
 	gender = str(d.get("gender", "male"))
 	head = int(d.get("head", 0))
 	origin = str(d.get("origin", ""))
+	group = int(d.get("group", -1))
+	last_hit = int(d.get("last_hit", -1))
+	last_hit_tick = int(d.get("last_hit_tick", -100000))
 	reputation = {}
 	var rp = d.get("reputation", {})
 	if typeof(rp) == TYPE_DICTIONARY:

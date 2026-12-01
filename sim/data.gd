@@ -1569,6 +1569,13 @@ const AGGRO_LEVEL_GAP := 10
 ## (docs/AI.md H1; tunable).
 const THREAT_HEAL_PCT := 50
 const DECISION_TICKS := 10
+## Teams (docs/AI.md T1): at most this many members; experience shared
+## within this many tiles (T2); "Team up" is yes from this score (tunable);
+## a member this far from its place drops what it does to catch up.
+const TEAM_MAX := 4
+const TEAM_XP_RANGE := 15
+const TEAM_ACCEPT := 0.35
+const TEAM_LEASH := 12
 ## Attack tokens a character hands out: so many at once in melee and at
 ## range; a token lasts TOKEN_TICKS unless renewed by attacking.
 const MELEE_TOKENS := 3
@@ -1592,6 +1599,29 @@ const SPEECH := {
 	"to_town": ["Back to town for supplies.", "Time to sell this lot.", "I need potions."],
 	"town": ["Lovely day for it.", "Have you seen the price of bread?", "Mind the cart!", "They say wolves are bold this year.",
 		"Fresh fish! Well, fresh this morning.", "Watch where you step, traveller.", "Another adventurer, another tale."],
+	# Teams (docs/AI.md T1): answers to "Team up", and why one leaves.
+	"team_yes": ["Lead on.", "Gladly. Where to?", "Two blades are better than one."],
+	"team_no_side": ["Not with your colours.", "We don't march under the same banner.", "Find your own kind."],
+	"team_no_taken": ["I already ride with others.", "My company is full of friends already.", "Sorry, I'm spoken for."],
+	"team_no_full": ["Your band is big enough.", "Four's plenty. Ask me another time.", "No room for one more, friend."],
+	"team_no_busy": ["Not now, I'm busy.", "Ask me later.", "Can't you see I'm in a hurry?"],
+	"team_no_leaving": ["I'm about to turn in.", "Not tonight, I'm heading off soon.", "My lamp's nearly out. Another day."],
+	"team_no_sociable": ["I hunt alone.", "Thanks, but I work better on my own.", "I keep my own company."],
+	"team_no_level": ["We'd only slow each other down.", "You're not the right match for where I'm headed.", "Find someone nearer your strength."],
+	"team_no_memory": ["After what you did? No.", "I remember you. No.", "Not you. Not again."],
+	"team_leave_session": ["Time for me to rest. Farewell.", "I'm done for today. Good luck.", "That's me finished. Safe roads."],
+	"team_leave_band": ["This place isn't for me. I'm off.", "I can't do any good here. Farewell.", "This ground is wrong for me. Good luck."],
+	"team_leave_side": ["You've turned your coat. We're done.", "I don't ride with turncoats.", "Our roads part here."],
+	"team_leave_memory": ["I've had enough of you.", "You keep leaving me to die. I'm out.", "That's the last time. Goodbye."],
+	"team_leave_gone": ["No sign of our leader. I'm going.", "Waited long enough. Farewell.", "Nobody's coming back. I'm off."],
+	"team_leave_dismissed": ["As you wish. Safe travels.", "Fair enough. Look after yourself.", "Until next time, then."],
+	"team_leave_betrayal": ["Traitor!", "You'd strike your own? Get away from us!", "That's it, you're out!"],
+	"team_wait": ["Wait for me!", "Hold on, I'm coming!", "Not so fast!"],
+	"team_ask": ["Anyone for a hunt?", "Fancy some company?", "Looking for a partner."],
+	"team_ready": ["Ready when you are.", "Good to go.", "Let's move."],
+	"team_potions": ["I'm nearly out.", "Low on potions here.", "I need to restock soon."],
+	"team_hold": ["I'll wait here.", "Holding here.", "I'll stay put."],
+	"team_follow": ["Right behind you.", "Lead the way.", "Coming."],
 }
 const TOWNSFOLK: Array[String] = ["citizen", "citizen", "porter", "fisher", "child"]
 ## A town errand: where townsfolk go, how likely, and how long they stay (s).

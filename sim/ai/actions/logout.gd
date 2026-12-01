@@ -8,6 +8,7 @@ extends RefCounted
 
 const Sessions = preload("res://sim/sessions.gd")
 const Senses = preload("res://sim/ai/senses.gd")
+const Group = preload("res://sim/ai/group.gd")
 
 
 static func run(w, e) -> bool:
@@ -20,6 +21,9 @@ static func run(w, e) -> bool:
 	if e.activity == "town" and e.errand != "":
 		return false
 	e.target_id = -1
+	# Its session is over: it leaves its team, saying so (docs/AI.md T1).
+	if e.group >= 0:
+		Group.leave(w, e, "session")
 	if w.map.is_safe(e.pos) or (e.logout_at >= 0 and w.tick >= e.logout_at):
 		w.log_out(e)
 		return true

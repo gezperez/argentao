@@ -35,7 +35,7 @@ const ROAM_RADIUS := 22
 const KEEP_AWAY := 3
 
 const PROFILES := {
-	"adventurer": ["survive", "combat", "errands", "party", "rest", "courage", "field"],
+	"adventurer": ["survive", "combat", "errands", "team", "rest", "courage", "field"],
 }
 
 const PACKAGES := {
@@ -51,16 +51,23 @@ const PACKAGES := {
 		# On its way to town or back, it keeps going (P3).
 		{"name": "keep_errand", "rank": 70, "do": "", "why": [["errand_under_way", "switch"]]},
 		{"name": "event", "rank": 40, "do": "event", "say_on_change": "event", "clear_target": true, "why": [
-			["event_here", "switch"]]},
+			["in_team", "not"], ["event_here", "switch"]]},
 		{"name": "town", "rank": 35, "do": "town_trip", "say": "to_town", "clear_target": true, "then": "book_merchant", "why": [
-			["needs_town", "switch"]]},
-		{"name": "go_home", "rank": 30, "do": "return_home", "clear_target": true, "why": [["beyond_roam", "switch"]]},
+			["in_team", "not"], ["needs_town", "switch"]]},
+		{"name": "go_home", "rank": 30, "do": "return_home", "clear_target": true, "why": [["in_team", "not"], ["beyond_roam", "switch"]]},
 	],
-	"party": [
-		# A party sticks together: the leader's fight is everyone's (P5).
-		{"name": "leader_fight", "rank": 60, "do": "fight", "target": "who_leader_target", "why": [
-			["leader_target", "switch"]]},
-		{"name": "follow", "rank": 58, "do": "follow", "clear_target": true, "why": [["leader_far", "switch"]]},
+	"team": [
+		# A follower in a team (docs/AI.md T1): through the exit its leader
+		# took, back to its place when far behind, at the team's focus, and
+		# beside the leader.
+		{"name": "team_cross", "rank": 72, "do": "follow_out", "clear_target": true, "why": [
+			["follower", "switch"], ["holding", "not"], ["leader_elsewhere", "switch"]]},
+		{"name": "team_catch_up", "rank": 71, "do": "follow_slot", "say_on_change": "team_wait", "clear_target": true, "why": [
+			["follower", "switch"], ["holding", "not"], ["beyond_leash", "switch"]]},
+		{"name": "team_fight", "rank": 60, "do": "fight", "target": "who_focus", "why": [
+			["follower", "switch"], ["holding", "not"], ["focus_valid", "switch"]]},
+		{"name": "team_follow", "rank": 58, "do": "follow_slot", "clear_target": true, "why": [
+			["follower", "switch"], ["holding", "not"], ["off_slot", "switch"], ["fighting", "not"]]},
 		# Help a friend of its side attacked nearby; the roll comes last, so
 		# the dice are drawn only when there is someone to help.
 		{"name": "assist", "rank": 55, "do": "fight", "say": "assist", "target": "who_ally_foe", "why": [

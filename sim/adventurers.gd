@@ -71,13 +71,17 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 		if side == str(a["side"]) and level >= int(a["level"]) and rng.randf() < 0.4:
 			army = army_id
 			rank = clampi(1 + (level - int(a["level"])) * 2 + rng.randi_range(0, 3), 1, Data.MAX_RANK)
-	return {
+	var spec := {
 		"army": army, "rank": rank, "former_side": former,
 		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,
 		"bold": rng.randf(), "greedy": rng.randf(), "loyal": rng.randf(),
 		"rich": rng.randi_range(1, RICH_ONE_IN) == 1,
 		"newcomer": beginner,
 	}
+	# How willing to team up (docs/AI.md T1), from its name and level and not
+	# from the dice: one more draw here would change every character after.
+	spec["sociable"] = absi(hash("soc|%s|%d" % [spec["name"], level])) % 100 / 100.0
+	return spec
 
 
 ## Levels, skills, gear, potions and gold for a fresh adventurer.
@@ -92,6 +96,7 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	e.greedy = float(spec["greedy"])
 	e.loyal = float(spec["loyal"])
 	e.rich = bool(spec["rich"])
+	e.sociable = float(spec.get("sociable", 0.5))
 	e.former_side = str(spec.get("former_side", ""))
 	e.army = str(spec.get("army", ""))
 	e.rank = int(spec.get("rank", 0))

@@ -10,6 +10,7 @@ const Combat = preload("res://sim/combat.gd")
 const Events = preload("res://sim/events.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Memory = preload("res://sim/ai/memory.gd")
+const Group = preload("res://sim/ai/group.gd")
 
 
 static func foes_on_me(w, e, p: Dictionary) -> float:
@@ -43,31 +44,72 @@ static func errand_under_way(w, e, p: Dictionary) -> float:
 	return 1.0 if e.activity == "return" and w.distance(e.pos, e.home) > Profiles.ROAM_RADIUS / 2 else 0.0
 
 
-## Its leader's target, when it may fight it too (kept in p for who_).
-static func leader_target(w, e, p: Dictionary) -> float:
-	var l = leader(w, e)
-	if l == null:
+# --- teams (docs/AI.md T1) ------------------------------------------------------
+
+static func in_team(w, e, p: Dictionary) -> float:
+	return 1.0 if e.group >= 0 else 0.0
+
+
+## In a team it does not lead.
+static func follower(w, e, p: Dictionary) -> float:
+	var g = w.groups.get(e.group)
+	return 1.0 if g != null and int(g["leader"]) != e.id else 0.0
+
+
+## Told to wait here.
+static func holding(w, e, p: Dictionary) -> float:
+	var g = w.groups.get(e.group)
+	return 1.0 if g != null and bool(g["hold"]) else 0.0
+
+
+## Its leader is in another zone.
+static func leader_elsewhere(w, e, p: Dictionary) -> float:
+	var l = Group.leader_of(w, e)
+	return 1.0 if l != null and w.zone_of(l.id) != w.map.name else 0.0
+
+
+## How many tiles further than TEAM_LEASH from its place it stands (0 or
+## less: within; nothing when the leader is in another zone).
+static func beyond_leash(w, e, p: Dictionary) -> float:
+	return _slot_distance(w, e) - float(Data.TEAM_LEASH)
+
+
+## How many tiles further than one from its place it stands.
+static func off_slot(w, e, p: Dictionary) -> float:
+	return _slot_distance(w, e) - 1.0
+
+
+static func _slot_distance(w, e) -> float:
+	var l = Group.leader_of(w, e)
+	if l == null or w.zone_of(l.id) != w.map.name:
 		return 0.0
-	var lt = w.entities.get(l.target_id) if l.target_id >= 0 else null
-	if lt != null and lt.alive and w._can_harm(e, lt) and not w.peaceful(e, lt):
-		p["_leader_target"] = lt
+	var at: Vector2i = Group.slot(w, e)
+	return float(w.distance(e.pos, at)) if at.x >= 0 else 0.0
+
+
+## The team's focus, when it may fight it here (kept in p for who_).
+static func focus_valid(w, e, p: Dictionary) -> float:
+	var g = w.groups.get(e.group)
+	if g == null:
+		return 0.0
+	var focus: int = Group.focus_now(w, g)
+	if focus < 0:
+		return 0.0
+	var f = w.entities.get(focus)
+	if f != null and f.alive and w._can_harm(e, f) and not w.peaceful(e, f):
+		p["_focus"] = f
 		return 1.0
 	return 0.0
-
-
-static func leader_far(w, e, p: Dictionary) -> float:
-	var l = leader(w, e)
-	return 1.0 if l != null and w.distance(e.pos, l.pos) > 4 else 0.0
 
 
 static func ally_foe(w, e, p: Dictionary) -> float:
 	return 1.0 if p["ally_foe"] != null else 0.0
 
 
-## In a party (the leader too) it always helps; otherwise loyalty decides,
+## In a team (the leader too) it always helps; otherwise loyalty decides,
 ## with a roll.
 static func party_or_loyal(w, e, p: Dictionary) -> float:
-	return 1.0 if e.party >= 0 or w.rng.randf() < 0.4 + e.loyal * 0.6 else 0.0
+	return 1.0 if e.group >= 0 or w.rng.randf() < 0.4 + e.loyal * 0.6 else 0.0
 
 
 ## Literally `e.activity == "fight"`.
@@ -138,8 +180,8 @@ static func who_first_foe(w, e, p: Dictionary):
 	return p["foes"][0]
 
 
-static func who_leader_target(w, e, p: Dictionary):
-	return p["_leader_target"]
+static func who_focus(w, e, p: Dictionary):
+	return p["_focus"]
 
 
 static func who_ally_foe(w, e, p: Dictionary):
@@ -155,18 +197,6 @@ static func who_prey(w, e, p: Dictionary):
 
 
 # --- helpers (the old Brain's) ----------------------------------------------------
-
-## The leader of its party when that is someone else, alive and here.
-## Clears e.party when the leader is gone.
-static func leader(w, e):
-	if e.party < 0 or e.party == e.id:
-		return null
-	var l = w.entities.get(e.party)
-	if l == null or not l.alive:
-		e.party = -1
-		return null
-	return l
-
 
 ## Short of potions or carrying a full bag, with a town here that serves it.
 static func _needs_town(w, e) -> bool:

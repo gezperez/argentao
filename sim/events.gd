@@ -405,6 +405,7 @@ static func _end(w) -> void:
 				if w.zones[z]["occupancy"].get(s.pos, -1) == s.id:
 					w.zones[z]["occupancy"].erase(s.pos)
 				ents.erase(s.id)
+				w.where.erase(s.id)
 	w.event = {}
 	w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
 

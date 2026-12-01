@@ -18,7 +18,9 @@ const Flee = preload("res://sim/ai/actions/flee.gd")
 const Loot = preload("res://sim/ai/actions/loot.gd")
 const Rest = preload("res://sim/ai/actions/rest.gd")
 const Roam = preload("res://sim/ai/actions/roam.gd")
-const Follow = preload("res://sim/ai/actions/follow.gd")
+const FollowSlot = preload("res://sim/ai/actions/follow_slot.gd")
+const FollowOut = preload("res://sim/ai/actions/follow_out.gd")
+const Group = preload("res://sim/ai/group.gd")
 const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
 const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
 const EventAction = preload("res://sim/ai/actions/event.gd")
@@ -34,7 +36,7 @@ const HANDOVER := Act.HANDOVER
 ## action owns ("", "leaving" and "logout" after an interrupted logout) is
 ## roam, as before.
 const ACTIONS := {
-	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow": Follow,
+	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut,
 	"town_trip": TownTrip, "return_home": ReturnHome, "event": EventAction,
 }
 
@@ -87,6 +89,9 @@ static func decide(w, e, profile: String = "adventurer") -> void:
 		e.threat[id] = int(e.threat[id]) * 9 / 10
 		if int(e.threat[id]) < 50:
 			e.threat.erase(id)
+	# A member's reasons to leave its team (docs/AI.md T1).
+	if e.group >= 0:
+		Group.check_leave(w, e)
 	var p: Dictionary = Senses.look(w, e)
 	var running: String = str(e.mind.get("why", ""))
 	# The compiled table, flat and typed: walked by index, it costs about
@@ -186,7 +191,9 @@ static func act(w, e) -> void:
 		"event":
 			result = EventAction.tick(w, e, e.mind)
 		"follow":
-			result = Follow.tick(w, e, e.mind)
+			result = FollowSlot.tick(w, e, e.mind)
+		"cross":
+			result = FollowOut.tick(w, e, e.mind)
 		_:
 			result = Roam.tick(w, e, e.mind)
 	if result == DONE or result == FAILED:

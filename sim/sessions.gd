@@ -6,6 +6,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
+const Group = preload("res://sim/ai/group.gd")
 
 const PLAYERS := 1800
 const CHARACTERS := 3000
@@ -248,7 +249,7 @@ static func _chars_of(w, player: int) -> Array:
 
 
 ## When someone of a group logs in, friends often follow, next to them, and
-## hunt as a party led by the first (P5). Returns how many came.
+## hunt as a team led by the first (P5, docs/AI.md T1). Returns how many came.
 static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator) -> int:
 	var c: Dictionary = w.roster["chars"][idx]
 	var p: Dictionary = w.roster["players"][int(c["player"])]
@@ -273,9 +274,14 @@ static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator)
 			if grounds_side != "" and str(w.roster["chars"][fidx]["spec"].get("side", "")) != grounds_side:
 				continue
 			var lv: int = int(w.roster["chars"][fidx]["spec"].get("level", 1))
+			var fside: String = str(w.roster["chars"][fidx]["spec"].get("side", ""))
 			var body = w.roster["chars"][fidx]["body"]
 			if typeof(body) == TYPE_DICTIONARY:
 				lv = int(body["character"].get("level", lv))
+				fside = str(body["character"].get("side", fside))
+			# Only one who may team with the leader (docs/AI.md T1).
+			if Group.team_side(fside) != Group.team_side(leader.side):
+				continue
 			if isle != (lv < Data.ISLE_LEVEL_CAP):
 				continue
 			if best < 0 or absi(lv - leader.level) < absi(int(w.roster["chars"][best]["spec"].get("level", 1)) - leader.level):
@@ -287,8 +293,10 @@ static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator)
 		f["pos"] = [leader.pos.x, leader.pos.y]
 		if w.log_in(best, length, rng):
 			var body = w.body_of(best)
-			leader.party = leader.id
-			body.party = leader.id
+			if leader.group < 0:
+				Group.form(w, leader, body)
+			else:
+				Group.join(w, leader.group, body)
 			body.home = leader.home
 			came += 1
 	return came
