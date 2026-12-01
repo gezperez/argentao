@@ -39,9 +39,16 @@ static func value(e, other_id: int) -> int:
 
 
 ## Whether a creature of `level` is too strong to hunt here, so soon after
-## dying here: at most its level then minus one, for DIED_TICKS.
+## dying here: at most the level that killed it minus one, for DIED_TICKS.
 static func too_soon(w, e, level: int) -> bool:
+	return level > level_cap(w, e)
+
+
+## The highest creature level `e` hunts here now: below what killed it
+## when it died here in the last DIED_TICKS, else no limit. Worked out once
+## per look (docs/FIXES.md F5), not per creature.
+static func level_cap(w, e) -> int:
 	var died = e.mind.get("died_at")
 	if died == null or str(died.get("zone", "")) != w.map.name or w.tick - int(died.get("tick", 0)) >= DIED_TICKS:
-		return false
-	return level > int(died.get("level", 0)) - 1
+		return 1 << 30
+	return int(died.get("level", 0)) - 1

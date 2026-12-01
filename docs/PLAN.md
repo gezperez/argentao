@@ -558,10 +558,10 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     spell remembered; fight time 2.56 / 2.53 to 2.24 / 2.09 ms.
 20. **Memory is written but mostly unread (AI A4b).** `e.mind["people"]`
     fills from the hooks, but nothing uses it until the teams (T1-T3) and
-    greetings. `died_at` uses the adventurer's own level, not its
-    killer's (`_adventurer_dies` is not told the killer); after a death
-    the nearest prey at or above that level stops `hunt` altogether
-    rather than pointing it at a weaker one.
+    greetings. (Fixed 2026-12-01, docs/FIXES.md F5: `died_at` keeps the
+    killer's level, and after a death the prey pick itself leaves out
+    anything as strong, so the adventurer hunts a weaker creature instead
+    of nothing.)
 21. **Teams, what T1 leaves for later (2026-12-01).**
     - Since T5 the team window (L or the Team button) shows your team; you
       ask with E, sociable adventurers ask you (Y) and each other. Teams

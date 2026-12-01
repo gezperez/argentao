@@ -1028,6 +1028,8 @@ func test_memory() -> void:
 	var dw = reasoner_world()
 	var d = adventurer_at(dw, Vector2i(5, 10), "warrior", 5)
 	var killer = dw.spawn_npc("wolf", Vector2i(6, 10))
+	# Remembered is the level of what killed it (docs/FIXES.md F5).
+	killer.level = 5
 	dw._kill(d, killer)
 	check(d.mind.has("died_at") and int(d.mind["died_at"]["level"]) == 5 and str(d.mind["died_at"]["zone"]) == dw.map.name, "its death is remembered: zone, level, tick")
 	check(Memory.too_soon(dw, d, 5) and not Memory.too_soon(dw, d, 4), "there, nothing at its level or above")
@@ -1047,6 +1049,33 @@ func test_memory() -> void:
 	dw.tick += Memory.DIED_TICKS
 	var later: String = why_of(dw, d)
 	check(later == "hunt", "ten minutes later, its level again (%s)" % later)
+	# docs/FIXES.md F5: killed by a level 9 creature at level 10, it hunts
+	# the level 6 one beside it, not the nearer level 9 (before, it picked
+	# the level 9, was refused it, and hunted nothing).
+	var fw = reasoner_world()
+	var f = adventurer_at(fw, Vector2i(5, 10), "warrior", 10)
+	var slayer = fw.spawn_npc("wolf", Vector2i(6, 10))
+	slayer.level = 9
+	fw._kill(f, slayer)
+	check(int(f.mind["died_at"]["level"]) == 9, "it remembers the level that killed it, 9, not its own 10")
+	f.alive = true
+	f.hp = f.max_hp
+	fw.occupancy[f.pos] = f.id
+	fw.occupancy.erase(slayer.pos)
+	fw.entities.erase(slayer.id)
+	var strong = fw.spawn_npc("wolf", Vector2i(8, 10))
+	strong.level = 9
+	var weak = fw.spawn_npc("wolf", Vector2i(11, 10))
+	weak.level = 6
+	var chose: String = why_of(fw, f)
+	check(chose == "hunt" and f.target_id == weak.id, "back at the spot, it hunts the level 6 and leaves the nearer level 9 (%s, target %d)" % [chose, f.target_id])
+	check(Memory.level_cap(fw, f) == 8, "its cap there is 8 (%d)" % Memory.level_cap(fw, f))
+	fw.tick += Memory.DIED_TICKS
+	check(Memory.level_cap(fw, f) > 100, "ten minutes later, no cap")
+	# Killed by itself (its own spell): its own level, as before.
+	var own = adventurer_at(fw, Vector2i(5, 14), "warrior", 7)
+	fw._kill(own, own)
+	check(int(own.mind["died_at"]["level"]) == 7, "killed by itself, its own level")
 
 
 ## docs/AI.md T1: teams. Asking and the answers, who may team, a full team,

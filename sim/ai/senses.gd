@@ -11,6 +11,7 @@ extends RefCounted
 ## new piles to piles_changed().
 
 const Group = preload("res://sim/ai/group.gd")
+const Memory = preload("res://sim/ai/memory.gd")
 const Data = preload("res://sim/data.gd")
 
 const CELL := 8          # tiles per bucket side
@@ -319,7 +320,8 @@ static func pile_for(w, e) -> Vector2i:
 ##   enemies   nearest first: characters it could fight within 10
 ##   allies, hostiles  counts of characters within 10
 ##   ally_foe  the nearest creature within 8 targeting a friendly character
-##   prey      the nearest fitting creature (level, home, safe ground, claims)
+##   prey      the nearest fitting creature (level, home, safe ground, claims;
+##             not stronger than what killed it here lately, F5)
 ##   pile      the tile to loot, or (-1, -1)
 ##   hp_share  its health share
 static func look(w, e) -> Dictionary:
@@ -335,6 +337,8 @@ static func look(w, e) -> Dictionary:
 	var allies := 0
 	var hostiles := 0
 	var seen: Array = []
+	# Where it died lately, nothing as strong as what killed it (F5).
+	var top: int = mini(e.level + 2, Memory.level_cap(w, e))
 	near(w, e.pos, HUNT_RADIUS, ALL, seen)
 	for c in seen:
 		if c == e:
@@ -368,7 +372,7 @@ static func look(w, e) -> Dictionary:
 			if victim != null and victim != e and w.is_character(victim) and (not w.enemies(victim, e) or Group.mates(victim, e)) and w._can_harm(e, c):
 				ally_foe = c
 				ally_foe_d = d
-		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8 and (prey == null or d < prey_d or (d == prey_d and c.id < prey.id)):
+		if c.hostile and c.faction == "" and c.level <= top and c.level >= e.level - 8 and (prey == null or d < prey_d or (d == prey_d and c.id < prey.id)):
 			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):
 				prey = c
 				prey_d = d

@@ -474,6 +474,14 @@ Test: an adventurer of level 10 dies to a level 9 creature; back at the
 same spot with a level 9 and a level 6 creature near, it hunts the level
 6 one. The dice do not change; choices do.
 
+**Built 2026-12-01.** As written. `Memory.level_cap` is taken once per
+look and folded into the prey pick's top level (`mini(level + 2, cap)`);
+`prey_allowed` is gone from `inputs.gd` and the `hunt` option. Not
+foreseen: `test_memory` killed its adventurer with an ordinary wolf, so
+its checks now give that wolf the adventurer's level, 5, to keep their
+meaning. An adventurer killed by itself (its own spell) keeps its own
+level. `_kill` is never called without a killer.
+
 ### F6. Invitations to a busy player (problem 23, first bullet)
 
 `Effects.note_invitee` marks the player as asked when the option wins. If

@@ -2626,7 +2626,7 @@ func _kill(target, killer) -> void:
 	if is_character(target) and is_character(killer) and killer != target:
 		_war_points(killer, target)
 	if target.kind == "adventurer":
-		_adventurer_dies(target)
+		_adventurer_dies(target, killer)
 		return
 	if target.mounted != "":
 		target.mounted = ""
@@ -2782,9 +2782,12 @@ func _remember_kill(target, killer) -> void:
 ## it carries and wears but permanent gear, and its purse if under 10,000
 ## gold, in a bag where it fell. It comes back at its camp after a while,
 ## restocked from its bank (P2 stands in for the ghost's walk to a priest).
-func _adventurer_dies(e) -> void:
+func _adventurer_dies(e, killer = null) -> void:
 	speak(e, "died")
-	e.mind["died_at"] = {"zone": map.name, "level": e.level, "tick": tick}
+	# The level that killed it (docs/FIXES.md F5): its own when nothing else
+	# did (a fall, its own spell).
+	var level: int = killer.level if killer != null and killer != e else e.level
+	e.mind["died_at"] = {"zone": map.name, "level": level, "tick": tick}
 	e.respawn_in = ADVENTURER_RESPAWN_TICKS
 	e.activity = ""
 	e.target_id = -1

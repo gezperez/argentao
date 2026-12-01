@@ -140,7 +140,7 @@ const PACKAGES := {
 	],
 	"field": [
 		{"name": "loot", "rank": 25, "do": "loot", "then": "set_loot_at", "why": [["pile", "switch"]]},
-		{"name": "hunt", "rank": 20, "do": "fight", "target": "who_prey", "why": [["prey", "switch"], ["prey_allowed", "switch"]]},
+		{"name": "hunt", "rank": 20, "do": "fight", "target": "who_prey", "why": [["prey", "switch"]]},
 		{"name": "roam", "rank": 0, "do": "roam", "clear_target": true, "then": "greet", "why": []},
 	],
 }
