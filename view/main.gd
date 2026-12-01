@@ -9,6 +9,16 @@ const Art = preload("res://view/art.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
 
+
+## A layer of the world drawn by a function of the main scene.
+class Painter extends Node2D:
+	var painter: Callable
+
+	func _draw() -> void:
+		if painter.is_valid():
+			painter.call(self)
+
+
 const TILE := 32
 ## The world is drawn in 32-unit tiles and shown at this zoom, so the 64 pixel
 ## art appears at its native size.
@@ -112,6 +122,18 @@ var _bubbles := {}
 var _debug_ai := false
 ## No other players at all (the play-test robot's checks of your own mechanics).
 var quiet_world := false
+## Frame timers (docs/VIEW.md V0): microseconds spent in each part of the
+## frame since the start, filled only when FRAME_PROF=1 (tools/frame_probe.gd).
+var frame_prof := {}
+var _prof_on: bool = OS.get_environment("FRAME_PROF") == "1"
+## Glows to try on items that have none in sim/data.gd ({item id: {"shape",
+## "colour"}}): tools/gear_preview.gd fills it from GEAR_AURAS so test glows
+## never go into the data.
+var test_auras := {}
+## The layers drawn before this node (show_behind_parent): the ground, then
+## the glows added onto it, so everyone stands in front of both.
+var _ground_layer: Node2D
+var _glow_layer: Node2D
 ## The character sheet's skill groups.
 const SKILL_GROUPS := [
 	["Combat", ["melee", "brawling", "stabbing", "evasion", "defense", "archery", "throwing", "magic", "resistance"]],
@@ -221,6 +243,19 @@ func _ready() -> void:
 	_camera = Camera2D.new()
 	add_child(_camera)
 	_camera.make_current()
+	_ground_layer = Painter.new()
+	_ground_layer.painter = _paint_ground
+	_ground_layer.show_behind_parent = true
+	add_child(_ground_layer)
+	_glow_layer = Painter.new()
+	_glow_layer.painter = _paint_glows
+	_glow_layer.show_behind_parent = true
+	var add_light := CanvasItemMaterial.new()
+	add_light.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow_layer.material = add_light
+	# Soft light, also when the burst turns: filtered, not pixel-sharp.
+	_glow_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_glow_layer)
 	_camera.zoom = Vector2(ZOOM, ZOOM)
 	# The game view is not the whole window, so the camera is shifted to keep
 	# the character in the middle of the view, not of the screen.
@@ -247,7 +282,10 @@ func _ready() -> void:
 	add_child(_layer)
 	_overlay = Overlay.new()
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_overlay.painter = _paint_overlay
+	_overlay.painter = func(ci: Control) -> void:
+		var since: int = _prof_start()
+		_paint_overlay(ci)
+		_prof_add("_paint_overlay", since)
 	_layer.add_child(_overlay)
 	_build_theme()
 	_build_interface()
@@ -816,7 +854,10 @@ func _build_interface() -> void:
 
 	_chrome = Overlay.new()
 	_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chrome.painter = _paint_chrome
+	_chrome.painter = func(ci: Control) -> void:
+		var since: int = _prof_start()
+		_paint_chrome(ci)
+		_prof_add("_paint_chrome", since)
 	_layer.add_child(_chrome)
 	_set_interface_visible(false)
 
@@ -1029,6 +1070,7 @@ func _process(delta: float) -> void:
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var steps := 0
+	var since: int = _prof_start()
 	# A tick's zones are spread over the frames until the next tick (a slice
 	# of time each frame), so no single frame carries the whole world.
 	if world.mid_tick():
@@ -1043,6 +1085,7 @@ func _process(delta: float) -> void:
 		steps += 1
 	if steps == 5:
 		_acc = 0.0
+	_prof_add("simulation", since)
 	_drain_events()
 	for bid in _bubbles.keys():
 		_bubbles[bid]["ttl"] = float(_bubbles[bid]["ttl"]) - delta
@@ -1065,12 +1108,18 @@ func _process(delta: float) -> void:
 		_banner["ttl"] = float(_banner["ttl"]) - delta
 		if float(_banner["ttl"]) <= 0.0:
 			_banner = {}
+	since = _prof_start()
 	_update_hud()
+	_prof_add("_update_hud", since)
+	since = _prof_start()
 	_refresh_panel()
+	_prof_add("_refresh_panel", since)
 	_overlay.queue_redraw()
 	# The side panel's bars, gold, minimap and map are painted, not widgets:
 	# without this they would show their first values for ever.
 	_chrome.queue_redraw()
+	_ground_layer.queue_redraw()
+	_glow_layer.queue_redraw()
 	queue_redraw()
 
 
@@ -2107,31 +2156,51 @@ func _visual_pos(e) -> Vector2:
 	return Vector2(e.prev_pos).lerp(Vector2(e.pos), t) * TILE
 
 
-func _draw() -> void:
-	if world == null:
-		return
+## The tiles in view, one round them: [x0, y0, x1, y1].
+func _view_tiles() -> Array[int]:
 	var half: Vector2 = SCREEN * 0.5 / ZOOM
 	var c: Vector2 = _camera.position + _camera.offset
-	var x0: int = floori((c.x - half.x) / TILE) - 1
-	var x1: int = floori((c.x + half.x) / TILE) + 1
-	var y0: int = floori((c.y - half.y) / TILE) - 1
-	var y1: int = floori((c.y + half.y) / TILE) + 1
+	return [floori((c.x - half.x) / TILE) - 1, floori((c.y - half.y) / TILE) - 1,
+		floori((c.x + half.x) / TILE) + 1, floori((c.y + half.y) / TILE) + 1]
 
-	for y in range(y0, y1 + 1):
-		for x in range(x0, x1 + 1):
-			_draw_tile(Vector2i(x, y))
 
-	for at in world.ground:
-		if at.x >= x0 and at.x <= x1 and at.y >= y0 and at.y <= y1:
-			_draw_loot(at, world.ground[at])
-
+## Who stands in view, alive or a ghost, back to front.
+func _view_actors(x0: int, y0: int, x1: int, y1: int) -> Array:
 	var actors: Array = []
 	for id in world.entities:
 		var e = world.entities[id]
 		if (e.alive or e.ghost) and e.pos.x >= x0 and e.pos.x <= x1 and e.pos.y >= y0 and e.pos.y <= y1:
 			actors.append(e)
 	actors.sort_custom(func(a, b): return a.pos.y < b.pos.y)
-	for e in actors:
+	return actors
+
+
+## The ground layer: tiles and loot, under the glows and everyone.
+func _paint_ground(ci: CanvasItem) -> void:
+	if world == null:
+		return
+	var since: int = _prof_start()
+	var v: Array[int] = _view_tiles()
+	for y in range(v[1], v[3] + 1):
+		for x in range(v[0], v[2] + 1):
+			_draw_tile(ci, Vector2i(x, y))
+	for at in world.ground:
+		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
+			_draw_loot(ci, at, world.ground[at])
+	_prof_add("_paint_ground", since)
+
+
+func _draw() -> void:
+	if world == null:
+		return
+	var since: int = _prof_start()
+	var v: Array[int] = _view_tiles()
+	var x0: int = v[0]
+	var y0: int = v[1]
+	var x1: int = v[2]
+	var y1: int = v[3]
+
+	for e in _view_actors(x0, y0, x1, y1):
 		_draw_actor(e)
 
 	# Projectiles: a short streak travelling from the shooter to the target.
@@ -2172,6 +2241,7 @@ func _draw() -> void:
 			var top: int = world.map.get_tile(Vector2i(x, y))
 			if (top == Tiles.TREE or top == Tiles.PINE) and world.map.in_bounds(Vector2i(x, y)):
 				_draw_canopy(Vector2i(x, y), top == Tiles.PINE)
+	_prof_add("_draw", since)
 
 
 
@@ -2899,66 +2969,66 @@ func _paint_overlay(ci: Control) -> void:
 
 
 ## A herb patch: a tuft of leaves with a red and a blue flower.
-func _draw_herb(origin: Vector2) -> void:
+func _draw_herb(ci: CanvasItem, origin: Vector2) -> void:
 	for leaf in [Vector2(10, 22), Vector2(16, 18), Vector2(22, 22), Vector2(13, 26), Vector2(19, 26)]:
-		draw_circle(origin + leaf, 3.5, Color("2f6a2a"))
-	draw_circle(origin + Vector2(12, 17), 2.5, Color("d0463a"))
-	draw_circle(origin + Vector2(21, 16), 2.5, Color("5a7ad8"))
+		ci.draw_circle(origin + leaf, 3.5, Color("2f6a2a"))
+	ci.draw_circle(origin + Vector2(12, 17), 2.5, Color("d0463a"))
+	ci.draw_circle(origin + Vector2(21, 16), 2.5, Color("5a7ad8"))
 
 
-func _draw_flecks(origin: Vector2, colour: Color) -> void:
+func _draw_flecks(ci: CanvasItem, origin: Vector2, colour: Color) -> void:
 	for f in [Vector2(19, 21), Vector2(11, 20), Vector2(17, 13), Vector2(22, 16), Vector2(14, 25)]:
-		draw_circle(origin + f, 2.4, colour)
+		ci.draw_circle(origin + f, 2.4, colour)
 
 
-func _draw_tile(p: Vector2i) -> void:
+func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 	var origin := Vector2(p) * TILE
 	var rect := Rect2(origin, Vector2(TILE, TILE))
 	if not world.map.in_bounds(p):
-		draw_rect(rect, Color("16241a"))
+		ci.draw_rect(rect, Color("16241a"))
 		return
 	var tile: int = world.map.get_tile(p)
 	var tex = _tile_texture(tile, p)
 	if tex != null:
-		draw_texture_rect(tex, rect, false)
+		ci.draw_texture_rect(tex, rect, false)
 		if ORE_FLECKS.has(tile):
-			_draw_flecks(origin, ORE_FLECKS[tile])
+			_draw_flecks(ci, origin, ORE_FLECKS[tile])
 		if tile == Tiles.HERB:
-			_draw_herb(origin)
+			_draw_herb(ci, origin)
 		return
 	var shade: float = 1.0 - float(((p.x * 73856093) ^ (p.y * 19349663)) & 7) * 0.012
 	var base: Color = TILE_COLORS[tile]
-	draw_rect(rect, Color(base.r * shade, base.g * shade, base.b * shade))
+	ci.draw_rect(rect, Color(base.r * shade, base.g * shade, base.b * shade))
 	match tile:
 		Tiles.WATER:
-			draw_line(origin + Vector2(6, 11), origin + Vector2(16, 11), Color("6fa8dc"), 2.0)
-			draw_line(origin + Vector2(15, 22), origin + Vector2(26, 22), Color("6fa8dc"), 2.0)
+			ci.draw_line(origin + Vector2(6, 11), origin + Vector2(16, 11), Color("6fa8dc"), 2.0)
+			ci.draw_line(origin + Vector2(15, 22), origin + Vector2(26, 22), Color("6fa8dc"), 2.0)
 		Tiles.WALL:
-			draw_rect(Rect2(origin, Vector2(TILE, 6)), Color("8d8f99"))
-			draw_rect(Rect2(origin + Vector2(0, TILE - 4), Vector2(TILE, 4)), Color("4a4c54"))
-			draw_line(origin + Vector2(16, 6), origin + Vector2(16, TILE - 4), Color("55575f"), 1.0)
+			ci.draw_rect(Rect2(origin, Vector2(TILE, 6)), Color("8d8f99"))
+			ci.draw_rect(Rect2(origin + Vector2(0, TILE - 4), Vector2(TILE, 4)), Color("4a4c54"))
+			ci.draw_line(origin + Vector2(16, 6), origin + Vector2(16, TILE - 4), Color("55575f"), 1.0)
 		Tiles.FLOOR:
-			draw_rect(rect, Color("9c8862"), false, 1.0)
+			ci.draw_rect(rect, Color("9c8862"), false, 1.0)
 		Tiles.TREE:
-			draw_rect(Rect2(origin + Vector2(13, 14), Vector2(6, 16)), Color("5b3d24"))
+			ci.draw_rect(Rect2(origin + Vector2(13, 14), Vector2(6, 16)), Color("5b3d24"))
 		Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE:
-			draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
-			draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
-			_draw_flecks(origin, ORE_FLECKS[tile])
+			ci.draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
+			ci.draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
+			_draw_flecks(ci, origin, ORE_FLECKS[tile])
 		Tiles.ORE:
-			draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
-			draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
-			draw_circle(origin + Vector2(19, 21), 2.5, Color("c9772e"))
-			draw_circle(origin + Vector2(11, 20), 2.0, Color("c9772e"))
-			draw_circle(origin + Vector2(17, 13), 2.0, Color("c9772e"))
+			ci.draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
+			ci.draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
+			ci.draw_circle(origin + Vector2(19, 21), 2.5, Color("c9772e"))
+			ci.draw_circle(origin + Vector2(11, 20), 2.0, Color("c9772e"))
+			ci.draw_circle(origin + Vector2(17, 13), 2.0, Color("c9772e"))
 		Tiles.STAIRS_UP:
 			for i in range(4):
 				var step: float = 3.0 + i * 3.5
-				draw_rect(Rect2(origin + Vector2(step, step), Vector2(TILE - step * 2.0, TILE - step * 2.0)), Color("8a8074").lightened(i * 0.12))
+				ci.draw_rect(Rect2(origin + Vector2(step, step), Vector2(TILE - step * 2.0, TILE - step * 2.0)), Color("8a8074").lightened(i * 0.12))
 		Tiles.STAIRS:
 			for i in range(4):
 				var inset: float = 3.0 + i * 3.5
-				draw_rect(Rect2(origin + Vector2(inset, inset), Vector2(TILE - inset * 2.0, TILE - inset * 2.0)), Color("6b6258").darkened(i * 0.22))
+				ci.draw_rect(Rect2(origin + Vector2(inset, inset), Vector2(TILE - inset * 2.0, TILE - inset * 2.0)), Color("6b6258").darkened(i * 0.22))
 
 
 func _tile_texture(tile: int, p: Vector2i):
@@ -2971,19 +3041,19 @@ func _tile_texture(tile: int, p: Vector2i):
 	return _art.texture("%s_%d" % [base, absi((p.x * 73856093) ^ (p.y * 19349663)) % count])
 
 
-func _draw_loot(at: Vector2i, pile: Dictionary) -> void:
+func _draw_loot(ci: CanvasItem, at: Vector2i, pile: Dictionary) -> void:
 	var origin := Vector2(at) * TILE
 	var tex = _art.texture("loot")
 	if tex != null:
-		draw_texture_rect(tex, Rect2(origin, Vector2(TILE, TILE)), false)
+		ci.draw_texture_rect(tex, Rect2(origin, Vector2(TILE, TILE)), false)
 		return
 	if not pile["items"].is_empty():
-		draw_circle(origin + Vector2(16, 20), 7.0, Color("7a5230"))
-		draw_rect(Rect2(origin + Vector2(13, 10), Vector2(6, 5)), Color("5e3d22"))
+		ci.draw_circle(origin + Vector2(16, 20), 7.0, Color("7a5230"))
+		ci.draw_rect(Rect2(origin + Vector2(13, 10), Vector2(6, 5)), Color("5e3d22"))
 	if int(pile["gold"]) > 0:
-		draw_circle(origin + Vector2(10, 24), 3.5, Color("f2c230"))
-		draw_circle(origin + Vector2(16, 26), 3.5, Color("ffd84d"))
-		draw_circle(origin + Vector2(22, 24), 3.5, Color("f2c230"))
+		ci.draw_circle(origin + Vector2(10, 24), 3.5, Color("f2c230"))
+		ci.draw_circle(origin + Vector2(16, 26), 3.5, Color("ffd84d"))
+		ci.draw_circle(origin + Vector2(22, 24), 3.5, Color("f2c230"))
 
 
 func _draw_canopy(p: Vector2i, pine: bool = false) -> void:
@@ -3111,9 +3181,7 @@ func _draw_gear(e, origin: Vector2) -> bool:
 	if textures.is_empty():
 		return false
 	var dir_name: String = DIR_NAMES.get(e.heading, "d")
-	var rect := Rect2(origin + Vector2(TILE * 0.5 - GEAR_FRAME.x * 0.5, TILE - 2.0 - 75.0), GEAR_FRAME)
-	if e.meditating:
-		rect.position.y += 5.0
+	var rect: Rect2 = _gear_rect(e, origin)
 	var shade := Color.WHITE
 	if e.hidden:
 		shade.a = 0.35
@@ -3121,6 +3189,109 @@ func _draw_gear(e, origin: Vector2) -> bool:
 		if textures.has(slot):
 			draw_texture_rect(textures[slot], rect, false, shade)
 	return true
+
+
+## Where `e`'s gear frames go, `origin` being where its tile is drawn.
+func _gear_rect(e, origin: Vector2) -> Rect2:
+	var rect := Rect2(origin + Vector2(TILE * 0.5 - GEAR_FRAME.x * 0.5, TILE - 2.0 - 75.0), GEAR_FRAME)
+	if e.meditating:
+		rect.position.y += 5.0
+	return rect
+
+
+## Glows (docs/GEAR_ART.md 6). The pictures (tools/gear_art.py auras) are 72
+## by 96, white on clear, with the gear frame at AURA_FRAME_AT inside; the
+## view tints them with the item's colour and adds them to the ground.
+const AURA_SIZE := Vector2(72, 96)
+const AURA_FRAME_AT := Vector2(8, 12)
+## Each shape's centre in its picture (tall body), and how much lower it sits
+## on a short body, whose head and waist are lower.
+const AURA_CENTRE := {"light": Vector2(36, 47.5), "burst": Vector2(36, 59), "bubble": Vector2(36, 61)}
+const AURA_SHORT_DROP := {"light": 6.5, "burst": 5.0, "bubble": 5.0}
+## Larger first, so the larger is behind (GEAR_ART 6.2: two at most).
+const AURA_ORDER := ["burst", "bubble", "light"]
+
+
+## An item's glow, {} for none.
+func _item_aura(item_id: String) -> Dictionary:
+	if test_auras.has(item_id):
+		return test_auras[item_id]
+	return Data.ITEMS.get(item_id, {}).get("aura", {})
+
+
+## The glows of what `e` holds, larger first: only a weapon and a shield glow.
+func _auras_of(e) -> Array:
+	var out: Array = []
+	for slot in ["weapon", "shield"]:
+		var aura: Dictionary = _item_aura(str(e.equipment.get(slot, "")))
+		if AURA_CENTRE.has(str(aura.get("shape", ""))):
+			out.append(aura)
+	if out.size() == 2 and AURA_ORDER.find(out[1]["shape"]) < AURA_ORDER.find(out[0]["shape"]):
+		out.reverse()
+	return out
+
+
+## The glow layer, drawn with additive blending onto the ground and under
+## everyone: each glowing character's glows, behind where it stands. Only
+## characters drawn from gear frames glow.
+func _paint_glows(ci: CanvasItem) -> void:
+	if world == null:
+		return
+	var since: int = _prof_start()
+	var v: Array[int] = _view_tiles()
+	for e in _view_actors(v[0], v[1], v[2], v[3]):
+		if not World.is_character(e) or e.ghost or (e.hidden and e != world.player):
+			continue
+		var auras: Array = _auras_of(e)
+		if auras.is_empty() or not _draw_gear_check(e):
+			continue
+		var origin: Vector2 = _visual_pos(e)
+		if e.mounted != "":
+			origin += Vector2(0, -8)
+		var at: Vector2 = _gear_rect(e, origin).position - AURA_FRAME_AT
+		var short: bool = e.race_id in GEAR_SHORT
+		# Smooth between ticks, and out of step with everyone else's.
+		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
+		for aura in auras:
+			var shape: String = aura["shape"]
+			var spot: Vector2 = at + Vector2(0, AURA_SHORT_DROP[shape] if short else 0.0)
+			_draw_aura(ci, shape, Color(str(aura["colour"])), spot, t, 0.35 if e.hidden else 1.0)
+	_prof_add("_paint_glows", since)
+
+
+## One glow, its picture's corner at `at`: the light pulses, the burst
+## turns, the bubble drifts.
+func _draw_aura(ci: CanvasItem, shape: String, colour: Color, at: Vector2, t: float, strength: float) -> void:
+	var tex = _art.texture("gear/aura/" + shape)
+	if tex == null:
+		return
+	var tint := Color(colour.r, colour.g, colour.b, strength)
+	match shape:
+		"light":
+			var k: float = 0.72 + 0.28 * sin(t * 2.4)
+			tint = Color(colour.r * k, colour.g * k, colour.b * k, strength)
+			ci.draw_texture_rect(tex, Rect2(at, AURA_SIZE), false, tint)
+		"burst":
+			var centre: Vector2 = AURA_CENTRE["burst"]
+			ci.draw_set_transform(at + centre, t * 0.3, Vector2.ONE)
+			ci.draw_texture_rect(tex, Rect2(-centre, AURA_SIZE), false, tint)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"bubble":
+			# Its picture is lit nearly all over: at full strength it turns a
+			# light floor white, so it is added at a little over half.
+			var drift := Vector2(sin(t * 0.9) * 1.5, sin(t * 0.63 + 1.0) * 1.2)
+			tint = Color(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55, strength)
+			ci.draw_texture_rect(tex, Rect2(at + drift, AURA_SIZE), false, tint)
+
+
+## The frame timers (docs/VIEW.md V0): nothing is read or kept when off.
+func _prof_start() -> int:
+	return Time.get_ticks_usec() if _prof_on else 0
+
+
+func _prof_add(part: String, since: int) -> void:
+	if _prof_on:
+		frame_prof[part] = int(frame_prof.get(part, 0)) + Time.get_ticks_usec() - since
 
 
 ## The frame of each part `e` wears, by slot, for its facing and step; empty

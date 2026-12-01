@@ -5,6 +5,7 @@
     python3 tools/gear_art.py render <slot> <look>     frames into assets/gear/, a sheet into docs/gear/
     python3 tools/gear_art.py check <slot> <look>      PASS or FAIL lines; exit 1 on a failure
     python3 tools/gear_art.py outfit <name> armor=<look> helmet=<look> ...   a sheet of several looks worn together
+    python3 tools/gear_art.py auras                    the glow pictures into assets/gear/aura/ (GEAR_ART 6)
 
 Slots: armor, head, helmet, shield, weapon. A look's recipe is a function in
 tools/gear_recipes.py. Every frame is 56 by 80 pixels and already in place on
@@ -164,6 +165,41 @@ def check(slot, look):
     return not bad
 
 
+# The glows (GEAR_ART 6): one picture per shape, white on clear, which the game
+# tints with the item's colour and adds to the ground behind the figure. The
+# figure's 56 by 80 frame sits in it at (AURA_AT), as in the sample sheets'
+# cells; view/main.gd places, turns and drifts them with the same numbers.
+AURA_SIZE = (72, 96)
+AURA_AT = ((AURA_SIZE[0] - g.W) // 2, AURA_SIZE[1] - g.H - 4)
+AURA_SHAPES = ("light", "burst", "bubble")
+
+
+def aura(shape):
+    s = g.pose("tall", "down", None)
+    w = AURA_SIZE[0]
+    lit = g.glow(shape, (255, 255, 255), s, w).convert("L")
+    # glow() puts the frame's top `top` rows down its own picture; move it to AURA_AT.
+    top = lit.size[1] - g.H - 4
+    out = Image.new("RGBA", AURA_SIZE, (255, 255, 255, 0))
+    alpha = Image.new("L", AURA_SIZE, 0)
+    alpha.paste(lit, (0, AURA_AT[1] - top))
+    out.putalpha(alpha)
+    return out
+
+
+def auras():
+    folder = os.path.join(ROOT, "assets", "gear", "aura")
+    os.makedirs(folder, exist_ok=True)
+    for shape in AURA_SHAPES:
+        im = aura(shape)
+        im.save(os.path.join(folder, shape + ".png"))
+        box = im.getchannel("A").getbbox()
+        print("wrote assets/gear/aura/%s.png  %dx%d, lit %s" % (shape, im.size[0], im.size[1], box))
+    s = g.pose("tall", "down", None)
+    print("figure at %s; centres: light y %.1f, burst y %.1f, bubble y %.1f (tall body)" % (
+        AURA_AT, AURA_AT[1] + s["head"] + 5, AURA_AT[1] + s["waist"] - 4, AURA_AT[1] + s["waist"] - 2))
+
+
 def listing():
     for slot in LOOKS:
         for look in LOOKS[slot]:
@@ -225,6 +261,8 @@ if __name__ == "__main__":
         render(a[1], a[2])
     elif a[0] == "check" and len(a) == 3:
         sys.exit(0 if check(a[1], a[2]) else 1)
+    elif a[0] == "auras":
+        auras()
     elif a[0] == "outfit" and len(a) >= 3:
         outfit(a[1], a[2:])
     else:

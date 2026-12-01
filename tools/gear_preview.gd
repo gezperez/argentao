@@ -9,6 +9,10 @@ extends SceneTree
 ## docs/gear/client_<GEAR_NAME>.png: the character in the game, enlarged, in
 ## each direction standing and walking. Optional: GEAR_RACE (human, elf,
 ## dwarf, halfling, orc), GEAR_CLASS, GEAR_NAME (default: the first item).
+## GEAR_AURAS tries glows on items that have none in the data, without
+## touching it: GEAR_AURAS=steel_sword:burst:ffa040,kite_shield:bubble:3c6eff
+## (shapes light, burst, bubble; docs/GEAR_ART.md 6). With a glow worn the
+## pictures are cut wider and taller, so the whole glow shows.
 ## Exit code 1 when an item does not exist, cannot be worn, or the game drew
 ## the old sprite because a worn piece has no gear frames.
 
@@ -20,6 +24,8 @@ const DIRS := {"down": Vector2i(0, 1), "left": Vector2i(-1, 0), "right": Vector2
 
 var main
 var failed := false
+## The part of the view each picture shows, in the world's pixels.
+var cut_size := Vector2(128, 176)
 
 
 func _initialize() -> void:
@@ -54,9 +60,9 @@ func snap() -> Image:
 	var image: Image = root.get_viewport().get_texture().get_image()
 	var scale: Vector2 = Vector2(image.get_size()) / root.get_visible_rect().size
 	var centre: Vector2 = main.VIEW.get_center() * scale
-	var size := Vector2(128, 176) * scale
+	var size := cut_size * scale
 	var cut: Image = image.get_region(Rect2i(Vector2i(centre - size * Vector2(0.5, 0.62)), Vector2i(size)))
-	cut.resize(128 * 3, 176 * 3, Image.INTERPOLATE_NEAREST)
+	cut.resize(int(cut_size.x) * 3, int(cut_size.y) * 3, Image.INTERPOLATE_NEAREST)
 	return cut
 
 
@@ -90,6 +96,15 @@ func _run() -> void:
 		if str(item.get("gear", "")) == "":
 			fail("'%s' has no \"gear\" look in sim/data.gd yet" % id)
 		p.equipment[item["slot"]] = id
+	for raw in _env("GEAR_AURAS", "").split(",", false):
+		var bits: PackedStringArray = raw.strip_edges().split(":")
+		if bits.size() != 3 or not bits[1] in ["light", "burst", "bubble"]:
+			fail("GEAR_AURAS wants item:shape:rrggbb, not '%s'" % raw)
+			continue
+		main.test_auras[bits[0]] = {"shape": bits[1], "colour": bits[2]}
+	for id in p.equipment.values():
+		if not main._item_aura(str(id)).is_empty():
+			cut_size = Vector2(176, 224)
 	await frames(10)
 	if not main._draw_gear_check(p):
 		fail("the game drew the old sprite: a worn piece has no frames under assets/gear/ (render it, and check its \"gear\" name)")
