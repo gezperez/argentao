@@ -48,7 +48,7 @@ var player_sound = null
 ## its character. A section is the name of a part_<name> function.
 const FLOWS := {
 	"hunter": ["creation", "panels", "sound", "slots_and_map", "town", "save_and_reload", "hunting", "travel"],
-	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "team_invite", "forge", "death"],
+	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "team_invite", "team_panel", "forge", "death"],
 	"warrior": ["keyboard_warrior", "warrior_campaign"],
 	"gladiator": ["gladiator"],
 	"busy": ["busy_world"],
@@ -59,7 +59,7 @@ const SETUP := {
 	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": "creation",
 	"save_and_reload": "creation", "hunting": "creation", "travel": "creation", "mining": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
-	"forge": "new_character", "death": "new_character", "team_invite": "new_character",
+	"forge": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
 	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
 }
 
@@ -115,6 +115,7 @@ func _run() -> void:
 	await part_meditate_and_hide()
 	await part_teams()
 	await part_team_invite()
+	await part_team_panel()
 	await part_forge()
 	await part_death()
 	await part_keyboard_warrior()
@@ -1962,6 +1963,73 @@ func part_team_invite() -> void:
 		w.occupancy.erase(asker.pos)
 	w.entities.erase(asker.id)
 	w.where.erase(asker.id)
+
+
+## docs/AI.md T5: the team window, by the Team button, L and its keys:
+## empty, then a teammate with its health, Wait here and Follow me, a
+## shared kill at half the experience, and leaving the team.
+func part_team_panel() -> void:
+	section("Teams: the team window")
+	var w = main.world
+	var p = w.player
+	if p.group >= 0:
+		w.leave_team()
+	check("clicked the Team button", await click_button(main._side, "Team"))
+	await frames(3)
+	check("it opens the team window: not in a team, and how to join one", main._team_win.visible and main._team_info.text.begins_with("You are not in a team"), main._team_info.text)
+	await tap(KEY_L)
+	check("L closes it", not main._team_win.visible)
+	var side: String = p.side if p.side != "" else "concord"
+	var mate = _place_adventurer(w, "Tamsin Mate", side, p.level, 1.0)
+	if mate == null:
+		note("no room beside the character for an adventurer; skipping")
+		return
+	var lines: int = main._log.size()
+	if await _catch(mate):
+		await tap(KEY_E)
+		await tap(KEY_1)
+	if p.group < 0:
+		note("could not reach it to ask; teaming up directly")
+		w.Group.form(w, p, mate)
+	check("the console says it joins you", _logged_since(lines, "Tamsin Mate joins you."), _log_tail(3))
+	await tap(KEY_L)
+	await frames(3)
+	var labels: Array = find_nodes(main._team_rows, "Label").map(func(l): return l.text)
+	check("the window lists you, leading, and your teammate", labels.size() == 2 and str(labels[0]).begins_with("* ") and str(labels[0]).contains("(you)") and str(labels[1]).contains("Tamsin Mate"), str(labels))
+	check("each with a health bar, and a mana bar for you, a cleric", find_nodes(main._team_rows, "ColorRect").size() >= 3 * 2)
+	await shot("team_window")
+	check("clicked Wait here", await click_button(main._team_win, "Wait here"))
+	check("the team waits, and the button now says Follow me", bool(w.groups[p.group]["hold"]) and main._team_hold_button.text.begins_with("Follow me"))
+	await tap(KEY_1)
+	check("1 gives Follow me", not bool(w.groups[p.group]["hold"]))
+	await tap(KEY_L)
+	# A kill shared with the teammate near: half the experience each.
+	var wolf = w.spawn_npc("wolf", w._free_near(p.pos + Vector2i(2, 0)))
+	wolf.xp_reward = 100
+	wolf.max_hp = 6
+	wolf.hp = 6
+	lines = main._log.size()
+	for i in range(30):
+		if not wolf.alive:
+			break
+		if await walk_next_to(wolf):
+			await hold(KEY_SPACE, 30)
+	check("you and your teammate killed a wolf", not wolf.alive)
+	check("its experience was shared: 50 of 100 for you", _logged_since(lines, "(+50 xp)"), _log_tail(4))
+	# Leave the team from the window.
+	await tap(KEY_L)
+	lines = main._log.size()
+	check("clicked Leave the team", await click_button(main._team_win, "Leave the team"))
+	check("you are out, and the team of two is gone", p.group == -1 and mate.group == -1)
+	check("the console says so", _logged_since(lines, "You leave the team."), _log_tail(3))
+	await frames(3)
+	check("the window says you are not in a team", main._team_info.text.begins_with("You are not in a team"))
+	await tap(KEY_ESCAPE)
+	check("Esc closes it", not main._team_win.visible)
+	if w.occupancy.get(mate.pos, -1) == mate.id:
+		w.occupancy.erase(mate.pos)
+	w.entities.erase(mate.id)
+	w.where.erase(mate.id)
 
 
 ## An adventurer of `side` and `level`, as sociable as given, on a free tile

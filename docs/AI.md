@@ -684,7 +684,7 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 11 | A5 Creatures on the engine | no | A4 |
 | 12 | A6 Townsfolk on the engine | no | A4 |
 | 13 | T4 Roles | yes | T3, A5, H1 |
-| 14 | T5 Team interface | view only | T1 (may come any time after) |
+| 14 | T5 Team interface (done 2026-12-01, owner's choice: a window opened by a Team button in the side panel and by L (L, C, Q, V, X and Z were free), not a panel always shown: the fixed layout has no room for one. It lists you or "not in a team" with how to join; one row per member, leader first and marked "*", level, class, a health bar, a mana bar for casters, the zone when elsewhere, "dead". While open, 1 is Wait here / Follow me, 2 Leave the team, Esc or L closes (the quick slots' 1 and 2 wait). Teammates have brass names and a brass ring; F3 adds the team's id, intent, focus and "waiting". Console: "<Name> joins you.", "<Name> leaves: <its line>", "You leave the team." under Talk. Leaving is `World.leave_team`, the orders `World.set_team_hold`, the rows `World.team_rows`. Robot: section `team_panel` (Team button, L, both rows with bars, Wait here by click and Follow me by 1, a shared kill at +50 of 100, Leave the team by click, Esc); it does not cross a zone, which the rule tests do) | view only | T1 (may come any time after) |
 | 15 | A7 Tiers | far zones only | A5 |
 | 16 | A8 Overlay and curves | yes, one curve at a time | A6 |
 | 17 | A9 A special creature heals itself (optional) | yes | A5 |

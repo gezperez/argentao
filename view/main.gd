@@ -183,6 +183,15 @@ var _book_label: Label
 var _book_sig := ""
 ## The left-hand panel shows one thing at a time: "" (closed), "bestiary" or "sheet".
 var _book_mode := ""
+## The team window (docs/AI.md T5): open or not, its parts, and what it
+## last showed (rebuilt only when that changes).
+var _team_open := false
+var _team_win: PanelContainer
+var _team_info: Label
+var _team_rows: VBoxContainer
+var _team_hold_button: Button
+var _team_leave_button: Button
+var _team_sig := ""
 var _book_title: Label
 ## Keyboard menu: when on, the direction keys move a highlight through the
 ## side panel instead of moving the character. Column 0 is what the merchant,
@@ -653,6 +662,33 @@ func _build_interface() -> void:
 	book_box.add_child(book_scroll)
 	_layer.add_child(_book)
 
+	# The team window (L): who is in your team, their health, and the orders.
+	_team_win = PanelContainer.new()
+	_team_win.theme = _theme
+	_team_win.position = VIEW.position + Vector2(12, 70)
+	_team_win.visible = false
+	var team_box := VBoxContainer.new()
+	team_box.custom_minimum_size = Vector2(360, 0)
+	team_box.add_theme_constant_override("separation", 6)
+	_team_win.add_child(team_box)
+	team_box.add_child(_heading("Team", 18))
+	_team_info = Label.new()
+	_team_info.custom_minimum_size = Vector2(360, 0)
+	_team_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	team_box.add_child(_team_info)
+	_team_rows = VBoxContainer.new()
+	_team_rows.add_theme_constant_override("separation", 8)
+	team_box.add_child(_team_rows)
+	var team_buttons := HBoxContainer.new()
+	team_buttons.add_theme_constant_override("separation", 6)
+	_team_hold_button = _team_button("Wait here  1", _team_toggle_hold)
+	_team_leave_button = _team_button("Leave the team  2", _team_leave)
+	team_buttons.add_child(_team_hold_button)
+	team_buttons.add_child(_team_leave_button)
+	team_buttons.add_child(_team_button("Close  L", _team_close))
+	team_box.add_child(team_buttons)
+	_layer.add_child(_team_win)
+
 	# What a merchant, vault or forge offers: a window inside the game view.
 	_trade_win = PanelContainer.new()
 	_trade_win.theme = _theme
@@ -759,7 +795,7 @@ func _build_interface() -> void:
 	menu.position = Vector2(4, 524)
 	menu.add_theme_constant_override("h_separation", 4)
 	menu.add_theme_constant_override("v_separation", 4)
-	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Sound  M", KEY_M], ["New  F9", KEY_F9]]:
+	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Sound  M", KEY_M], ["New  F9", KEY_F9], ["Team  L", KEY_L]]:
 		var item := Button.new()
 		item.text = entry[0]
 		item.focus_mode = Control.FOCUS_NONE
@@ -785,6 +821,8 @@ func _set_interface_visible(on: bool) -> void:
 	if not on:
 		_trade_win.visible = false
 		_book.visible = false
+		_team_open = false
+		_team_win.visible = false
 
 
 func _toggle_filter(kind: String) -> void:
@@ -1068,6 +1106,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			world.answer(str(options[pick][0]))
 		get_viewport().set_input_as_handled()
 		return
+	# The team window takes 1, 2 and Esc while open (its orders and closing).
+	if event is InputEventKey and event.pressed and _team_open and event.physical_keycode in [KEY_1, KEY_2, KEY_ESCAPE]:
+		match event.physical_keycode:
+			KEY_1: _team_toggle_hold()
+			KEY_2: _team_leave()
+			KEY_ESCAPE: _team_close()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and _map_open:
 		_map_key(event.physical_keycode, event.shift_pressed)
 		get_viewport().set_input_as_handled()
@@ -1121,9 +1167,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_B:
 				_book_mode = "" if _book_mode == "bestiary" else "bestiary"
 				_book_sig = ""
+				_team_open = false
 			KEY_K:
 				_book_mode = "" if _book_mode == "sheet" else "sheet"
 				_book_sig = ""
+				_team_open = false
+			KEY_L:
+				_team_open = not _team_open
+				_team_sig = ""
+				if _team_open:
+					_book_mode = ""
 			KEY_T:
 				if event.shift_pressed:
 					_cycle_friend()
@@ -1550,6 +1603,87 @@ func _update_hud() -> void:
 	lines.append_array(signposts())
 	_hud.text = "\n".join(lines)
 	_refresh_book()
+	_refresh_team()
+
+
+## A button of the team window.
+func _team_button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 12)
+	b.pressed.connect(action)
+	return b
+
+
+func _team_toggle_hold() -> void:
+	var g = world.groups.get(world.player.group)
+	if g != null:
+		world.set_team_hold(not bool(g["hold"]))
+		_team_sig = ""
+
+
+func _team_leave() -> void:
+	world.leave_team()
+	_team_sig = ""
+
+
+func _team_close() -> void:
+	_team_open = false
+
+
+## A small bar: `share` of it filled with `colour`.
+func _team_bar(share: float, colour: Color) -> Control:
+	var back := ColorRect.new()
+	back.color = Color(0, 0, 0, 0.55)
+	back.custom_minimum_size = Vector2(150, 7)
+	# Its own width, not the window's: the fill is measured against it.
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var fill := ColorRect.new()
+	fill.color = colour
+	fill.size = Vector2(150.0 * clampf(share, 0.0, 1.0), 7)
+	back.add_child(fill)
+	return back
+
+
+## The team window (docs/AI.md T5): one row per member, leader first and
+## marked, with a health bar, a mana bar for casters and the zone when
+## elsewhere; the orders below. Rebuilt only when something shown changed.
+func _refresh_team() -> void:
+	_team_win.visible = _team_open and world != null
+	if not _team_win.visible:
+		return
+	var rows: Array = world.team_rows()
+	var g = world.groups.get(world.player.group)
+	var hold: bool = g != null and bool(g["hold"])
+	var sig: String = "%s|%s" % [str(rows), hold]
+	if sig == _team_sig:
+		return
+	_team_sig = sig
+	for child in _team_rows.get_children():
+		_team_rows.remove_child(child)
+		child.queue_free()
+	_team_hold_button.disabled = rows.is_empty()
+	_team_leave_button.disabled = rows.is_empty()
+	_team_hold_button.text = "Follow me  1" if hold else "Wait here  1"
+	if rows.is_empty():
+		_team_info.text = "You are not in a team.\nPress E beside an adventurer of your side to ask them, or Y when one asks you."
+		return
+	_team_info.text = "%d in your team%s." % [rows.size(), ", waiting where you left them" if hold else ", following you"]
+	for r in rows:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		var name := Label.new()
+		var mark: String = "* " if r["leader"] else "   "
+		var who: String = "%s (you)" % r["name"] if r["you"] else str(r["name"])
+		name.text = "%s%s, level %d %s%s%s" % [mark, who, int(r["level"]), str(r["class"]).to_lower(),
+			"  - in %s" % r["zone"] if str(r["zone"]) != "" else "", "  - dead" if not r["alive"] else ""]
+		name.add_theme_color_override("font_color", BRASS if not r["you"] else PARCHMENT)
+		row.add_child(name)
+		row.add_child(_team_bar(float(r["hp"]) / maxf(1.0, float(r["max_hp"])), BAR_HEALTH))
+		if int(r["max_mana"]) > 0:
+			row.add_child(_team_bar(float(r["mana"]) / float(r["max_mana"]), BAR_MANA))
+		_team_rows.add_child(row)
 
 
 ## The left-hand panel. As the bestiary it lists every kind of creature the
@@ -2693,6 +2827,12 @@ func _paint_overlay(ci: Control) -> void:
 			name_col = Color("ff6a5a") if World.enemies(e, world.player) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))
 			if e.rich:
 				name_col = name_col.lerp(Color("ffd24d"), 0.35)
+		# Your teammates (docs/AI.md T5): names in brass, a brass ring.
+		if e != world.player and World.Group.mates(e, world.player):
+			name_col = BRASS
+			var mate_feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
+			ci.draw_arc(mate_feet, 21.0, 0.0, TAU, 28, Color(0, 0, 0, 0.5), 4.0)
+			ci.draw_arc(mate_feet, 21.0, 0.0, TAU, 28, BRASS, 2.0)
 		ci.draw_string_outline(_font, top + Vector2(-70, -6), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, 4, Color.BLACK)
 		ci.draw_string(_font, top + Vector2(-70, -6), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, name_col)
 		# What an adventurer says, in a bubble over its head (PEOPLE 4.3).
@@ -2711,6 +2851,13 @@ func _paint_overlay(ci: Control) -> void:
 				line = "%s %s%s" % [e.activity, e.errand, (" #%d" % (world.spot_queue(e.errand).find(e.id) + 1)) if e.booked >= 0 else ""]
 			ci.draw_string_outline(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
 			ci.draw_string(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color("b0ffb0"))
+			# A teammate's team: its intent and focus (docs/AI.md T5).
+			var tg = world.groups.get(e.group)
+			if tg != null:
+				var focus = world.entities.get(int(tg["focus"]))
+				var tline: String = "team %d %s, focus %s%s" % [int(tg["id"]), str(tg["intent"]), focus.display_name if focus != null else "none", ", waiting" if bool(tg["hold"]) else ""]
+				ci.draw_string_outline(_font, top + Vector2(-90, 24), tline, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
+				ci.draw_string(_font, top + Vector2(-90, 24), tline, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, BRASS)
 		# An army's title over the name, in its colour (FACTIONS 5.3).
 		if (e.kind == "player" or e.kind == "adventurer") and e.army != "":
 			var title_col: Color = Color("9fc4ff") if e.army == "dawn_guard" else Color("ff8a6a")

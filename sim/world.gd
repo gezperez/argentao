@@ -1759,6 +1759,58 @@ func _offer_pardon(e, npc) -> bool:
 	return true
 
 
+# --- the player's team (docs/AI.md T5) -----------------------------------------
+
+## Wait here (true) or Follow me (false) for the whole team. False when the
+## player is in no team.
+func set_team_hold(on: bool) -> bool:
+	var g = groups.get(player.group)
+	if g == null:
+		return false
+	g["hold"] = on
+	for id in g["members"]:
+		var m = body_by_id(int(id))
+		if m != null and m != player:
+			Group.say(self, m, "team_hold" if on else "team_follow")
+			break
+	return true
+
+
+## Leave the team. The rest stay together if two or more are left.
+func leave_team() -> bool:
+	if player.group < 0:
+		return false
+	Group.leave(self, player, "dismissed")
+	_emit("talk", {"text": "You leave the team."})
+	return true
+
+
+## The player's team for the team window, leader first: one Dictionary per
+## member (name, level, class, health, mana, zone when elsewhere, leader,
+## is the player). Empty when the player is in no team.
+func team_rows() -> Array:
+	var rows: Array = []
+	var g = groups.get(player.group)
+	if g == null:
+		return rows
+	var ids: Array = [int(g["leader"])]
+	for id in g["members"]:
+		if int(id) != int(g["leader"]):
+			ids.append(int(id))
+	for id in ids:
+		var m = body_by_id(id)
+		if m == null:
+			continue
+		var there: String = zone_of(id)
+		rows.append({
+			"id": id, "name": m.display_name, "level": m.level, "class": Data.CLASSES[m.class_id]["name"],
+			"hp": m.hp, "max_hp": m.max_hp, "mana": m.mana, "max_mana": m.max_mana, "alive": m.alive,
+			"zone": place_name(zones[there]["map"]) if there != map.name and zones.has(there) else "",
+			"leader": id == int(g["leader"]), "you": m == player,
+		})
+	return rows
+
+
 ## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads
 ## a new team, or the adventurer joins the player's. False when there is
 ## none, it lapsed, or the one who asked is gone or taken.

@@ -559,9 +559,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     the nearest prey at or above that level stops `hunt` altogether
     rather than pointing it at a weaker one.
 21. **Teams, what T1 leaves for later (2026-12-01).**
-    - No team panel yet (T5): you see who is in your team only by talking
-      to them. You ask with E; since T3 sociable adventurers ask you too
-      (Y accepts), and each other.
+    - Since T5 the team window (L or the Team button) shows your team; you
+      ask with E, sociable adventurers ask you (Y) and each other. Teams
+      you are not in show only in F3 (team id, intent, focus).
     - The end of each tick grew from about 0.03 to 0.26 ms, most likely
       the team update (it switches zones once per team, every tick). It could run only on ticks where
       some team is due, or keep each team's zone with the record.

@@ -68,6 +68,7 @@ static func form(w, leader, member) -> int:
 	leader.group = gid
 	member.group = gid
 	_joined(member)
+	_told_join(w, w.groups[gid], member)
 	return gid
 
 
@@ -82,7 +83,14 @@ static func join(w, gid: int, e) -> bool:
 	g["members"].append(e.id)
 	e.group = gid
 	_joined(e)
+	_told_join(w, g, e)
 	return true
+
+
+## "<Name> joins you." for the player's team (T5, the Talk filter).
+static func _told_join(w, g: Dictionary, e) -> void:
+	if w.player != null and e != w.player and g["members"].has(w.player.id):
+		w._emit("talk", {"text": "%s joins you." % e.display_name})
 
 
 static func _joined(e) -> void:
@@ -103,7 +111,11 @@ static func leave(w, e, why: String) -> void:
 	var with_player: bool = w.player != null and g["members"].has(w.player.id)
 	g["members"].erase(e.id)
 	if with_player and e.kind == "adventurer":
-		say(w, e, "team_leave_" + why)
+		# "<Name> leaves: <why, in its words>." (T5)
+		var lines: Array = Data.SPEECH.get("team_leave_" + why, [])
+		if not lines.is_empty():
+			var line: String = str(lines[absi(hash("%s|%s" % [e.display_name, why])) % lines.size()])
+			w._emit("talk", {"text": "%s leaves: %s" % [e.display_name, line], "pos": e.pos, "id": e.id})
 	# Left in another zone than where it logged in: it goes home to log out
 	# there, so it does not live on where the team took it (T1).
 	if e.kind == "adventurer" and e.mind.has("from") and why != "session":
