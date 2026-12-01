@@ -2905,7 +2905,12 @@ func step_some(budget_us: int) -> bool:
 		if not invite.is_empty() and tick >= int(invite["until"]):
 			invite = {}
 		# Each team's blackboard, in its leader's zone (docs/AI.md T1).
+		var t_teams: int = Time.get_ticks_usec() if profile else 0
 		for gid in groups.keys():
+			# decision_ticks() is DECISION_TICKS or twice that: a tick that
+			# fails this is never due, so no zone switch for it (FIXES P1).
+			if (tick + int(gid)) % Data.DECISION_TICKS != 0:
+				continue
 			var g = groups.get(gid)
 			var lz: String = zone_of(int(g["leader"])) if g != null else ""
 			if lz == "" or not zones.has(lz):
@@ -2913,6 +2918,8 @@ func step_some(budget_us: int) -> bool:
 			_use_zone(lz)
 			if (tick + int(gid)) % decision_ticks() == 0:
 				Group.update(self, g)
+		if profile:
+			prof["teams"] = int(prof.get("teams", 0)) + Time.get_ticks_usec() - t_teams
 		if profile:
 			prof["finish_max"] = maxi(int(prof.get("finish_max", 0)), Time.get_ticks_usec() - tc)
 	_use_zone(player.zone if player != null and zones.has(player.zone) else home_zone)

@@ -67,13 +67,15 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,819 checks / 0 failures (2026-12-01, after
-AI step T4, roles; `tools/test_all.sh`, about 38 s).
-(The A5 note said 38,804; its parts added up to 38,802.) AI bench: 14.3 ms average tick after H and G, on a quiet
-machine; A4 adds about 0.4 ms, A4b about 0.3 and T1 about 0.3 more (see
-`docs/AI.md`, Bench log, and known problem 19). Robot on T1: 329 of 330
-(only known problem 10's "Valemoor is full of people"). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
-best run). `compare_classes.gd`: one target missed at level 1, see known
+Current results (2026-12-01, during docs/FIXES.md, after P1): rule tests
+38,838 checks / 0 failures (`tools/test_all.sh`, about 36 s). AI bench,
+seed 7, on a noisy machine (the same code varies by 1.5 to 2 ms): about
+17.5 to 19.5 ms average, over the 18 ms budget (FIXES section 1 measured
+19.9); the speed steps P2 to P7 and docs/SPEED.md bring it down. Compare
+changes with `tools/bench_compare.sh` (old and new alternated) and prove
+"same world" with `tools/same_world.sh`. Robot: the teams section passes
+3 of 3 (`PLAYTEST_ONLY=teams PLAYTEST_REPEAT=3`); the full run is flaky,
+see known problems 10, 18 and 25 (FIXES F11). `compare_classes.gd`: one target missed at level 1, see known
 problem 11.
 
 ### 3.2 Layout
@@ -570,9 +572,10 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     - Since T5 the team window (L or the Team button) shows your team; you
       ask with E, sociable adventurers ask you (Y) and each other. Teams
       you are not in show only in F3 (team id, intent, focus).
-    - The end of each tick grew from about 0.03 to 0.26 ms, most likely
-      the team update (it switches zones once per team, every tick). It could run only on ticks where
-      some team is due, or keep each team's zone with the record.
+    - Fixed 2026-12-01 (docs/FIXES.md P1): the team update skips a team on
+      the ticks it cannot be due, before switching zones. Measured with
+      its own bench line (`teams`): 0.20 / 0.21 ms a tick to 0.086 /
+      0.095.
     - A member that crosses into another zone gets its `home` there
       (`move_to_zone`). If it leaves the team away from where it came in,
       it ends its session at once and logs out by the normal rule (up to
@@ -661,6 +664,11 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     the wreck beach), before any team existed; whether that is new is not
     known (the cleric start passed many times the same day). A teammate
     left far behind then rightly got no share of a kill.
+
+26. **Fixed 2026-12-01 (docs/FIXES.md F1): the Ember Host and renegades
+    could not heal each other.** `World.friend` allowed only the same
+    side, though the two may team up. Owner's rule: healing follows who
+    may team up, in a team or not; the Concord heals only the Concord.
 
 ## 7. Roadmap
 
