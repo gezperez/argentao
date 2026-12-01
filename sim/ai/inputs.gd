@@ -11,6 +11,7 @@ const Events = preload("res://sim/events.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Senses = preload("res://sim/ai/senses.gd")
 
 
 static func foes_on_me(w, e, p: Dictionary) -> float:
@@ -85,6 +86,31 @@ static func _slot_distance(w, e) -> float:
 		return 0.0
 	var at: Vector2i = Group.slot(w, e)
 	return float(w.distance(e.pos, at)) if at.x >= 0 else 0.0
+
+
+# --- invitations (docs/AI.md T3) --------------------------------------------------
+
+static func sociable(w, e, p: Dictionary) -> float:
+	return e.sociable
+
+
+## Free to ask: roaming or hunting, nothing on it, and three minutes since
+## it last asked anyone.
+static func may_invite(w, e, p: Dictionary) -> float:
+	if not str(e.mind.get("why", "")) in ["roam", "hunt"] or not p["foes"].is_empty():
+		return 0.0
+	return 1.0 if w.tick - int(e.mind.get("asked_at", -Group.ASK_EVERY_TICKS)) >= Group.ASK_EVERY_TICKS else 0.0
+
+
+## Someone to ask (kept in p for the invite): Group.invitee.
+static func invite_candidate(w, e, p: Dictionary) -> float:
+	var near: Array = []
+	Senses.near(w, e.pos, Group.ASK_RANGE, Senses.CHARS, near)
+	var c = Group.invitee(w, e, near)
+	if c == null:
+		return 0.0
+	p["_invitee"] = c
+	return 1.0
 
 
 ## The team's focus, when it may fight it here (kept in p for who_).

@@ -23,6 +23,20 @@ const BAND_GAP := 8
 const MEMORY_LEAVE := -40
 ## Under this much session left, it will not join (10 minutes).
 const LEAVING_TICKS := 10 * 60 * 20
+## Invitations (T3): asking anyone at most this often (3 minutes), the same
+## one at most this often (10 minutes); how far and how many levels apart;
+## how long the player has to answer (10 seconds); how calm the player must
+## have been (5 seconds) for an invitation to show.
+const ASK_EVERY_TICKS := 3 * 60 * 20
+const ASK_AGAIN_TICKS := 10 * 60 * 20
+const ASK_RANGE := 8
+const ASK_LEVELS := 5
+const INVITE_TICKS := 200
+const INVITE_CALM := 100
+## Remembered at least this well, or it asks only if very sociable.
+const ASK_LIKED := 10
+const ASK_ANYONE := 0.85
+
 ## How recent a leader's blow must be to set the team's focus.
 const FOCUS_HIT_TICKS := 100
 
@@ -175,6 +189,38 @@ static func ask(w, asker, them) -> bool:
 	if ok:
 		say(w, them, "team_yes")
 	return ok
+
+
+# --- they ask (T3) ------------------------------------------------------------
+
+## The one `e` would ask: the nearest character within ASK_RANGE it may team
+## with, within ASK_LEVELS levels, not fighting nor on a town errand, alone
+## or leading a team with room; remembered at ASK_LIKED or more (anyone when
+## `e` is very sociable); not asked by `e` in ASK_AGAIN_TICKS. Null if none.
+## `near`: the characters within ASK_RANGE (Senses.near; this file cannot
+## preload senses.gd, which preloads it). Ties: the lower id.
+static func invitee(w, e, near: Array):
+	var asked: Dictionary = e.mind.get("asked", {})
+	var best = null
+	for c in near:
+		if c == e or not c.alive or c.ghost or not can_team(w, e, c):
+			continue
+		if absi(c.level - e.level) > ASK_LEVELS or c.activity in ["fight", "flee", "town"]:
+			continue
+		if w.tick - c.last_fight < INVITE_CALM:
+			continue
+		if c.group >= 0:
+			var g = w.groups.get(c.group)
+			if g == null or int(g["leader"]) != c.id or g["members"].size() >= Data.TEAM_MAX:
+				continue
+		if Memory.value(e, c.id) < ASK_LIKED and e.sociable < ASK_ANYONE:
+			continue
+		if asked.has(str(c.id)) and w.tick - int(asked[str(c.id)]) < ASK_AGAIN_TICKS:
+			continue
+		var d: int = w.distance(c.pos, e.pos)
+		if best == null or d < w.distance(best.pos, e.pos) or (d == w.distance(best.pos, e.pos) and c.id < best.id):
+			best = c
+	return best
 
 
 # --- the team's blackboard ----------------------------------------------------------

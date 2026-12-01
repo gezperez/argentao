@@ -48,7 +48,7 @@ var player_sound = null
 ## its character. A section is the name of a part_<name> function.
 const FLOWS := {
 	"hunter": ["creation", "panels", "sound", "slots_and_map", "town", "save_and_reload", "hunting", "travel"],
-	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "forge", "death"],
+	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "team_invite", "forge", "death"],
 	"warrior": ["keyboard_warrior", "warrior_campaign"],
 	"gladiator": ["gladiator"],
 	"busy": ["busy_world"],
@@ -59,7 +59,7 @@ const SETUP := {
 	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": "creation",
 	"save_and_reload": "creation", "hunting": "creation", "travel": "creation", "mining": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
-	"forge": "new_character", "death": "new_character",
+	"forge": "new_character", "death": "new_character", "team_invite": "new_character",
 	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
 }
 
@@ -114,6 +114,7 @@ func _run() -> void:
 	await part_spells_and_melee()
 	await part_meditate_and_hide()
 	await part_teams()
+	await part_team_invite()
 	await part_forge()
 	await part_death()
 	await part_keyboard_warrior()
@@ -1935,6 +1936,32 @@ func _catch(e) -> bool:
 		if await walk_next_to(e):
 			return true
 	return false
+
+
+## docs/AI.md T3: a sociable adventurer near you asks to team up; the line
+## shows above the quick slots; Y takes it up and you lead.
+func part_team_invite() -> void:
+	section("Teams: an adventurer asks you, Y accepts")
+	var w = main.world
+	var p = w.player
+	if p.group >= 0:
+		w.Group.leave(w, p, "dismissed")
+	var side: String = p.side if p.side != "" else "concord"
+	var asker = _place_adventurer(w, "Wren Asker", side, p.level, 0.95)
+	if asker == null:
+		note("no room beside the character for an adventurer; skipping")
+		return
+	var shown: bool = await wait_until(func(): return main._invite_line.visible, 1800)
+	check("a sociable adventurer near you asks: the line shows above the quick slots", shown and main._invite_line.text == "Wren Asker asks to team up: Y", main._invite_line.text)
+	await shot("team_invite")
+	await tap(KEY_Y)
+	check("Y takes it up: you lead, and it is in your team", p.group >= 0 and asker.group == p.group and int(w.groups[p.group]["leader"]) == p.id)
+	check("the line goes away", not main._invite_line.visible)
+	w.Group.leave(w, asker, "dismissed")
+	if w.occupancy.get(asker.pos, -1) == asker.id:
+		w.occupancy.erase(asker.pos)
+	w.entities.erase(asker.id)
+	w.where.erase(asker.id)
 
 
 ## An adventurer of `side` and `level`, as sociable as given, on a free tile

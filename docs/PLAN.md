@@ -67,8 +67,8 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,786 checks / 0 failures (2026-12-01, after
-AI step T2, sharing; `tools/test_all.sh`, 35 s). AI bench: 14.3 ms average tick after H and G, on a quiet
+Current results: rule tests 38,797 checks / 0 failures (2026-12-01, after
+AI step T3, they ask; `tools/test_all.sh`, about 40 s). AI bench: 14.3 ms average tick after H and G, on a quiet
 machine; A4 adds about 0.4 ms, A4b about 0.3 and T1 about 0.3 more (see
 `docs/AI.md`, Bench log, and known problem 19). Robot on T1: 329 of 330
 (only known problem 10's "Valemoor is full of people"). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
@@ -560,8 +560,8 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     rather than pointing it at a weaker one.
 21. **Teams, what T1 leaves for later (2026-12-01).**
     - No team panel yet (T5): you see who is in your team only by talking
-      to them. Asking happens by E on an adventurer; they do not ask you
-      until T3.
+      to them. You ask with E; since T3 sociable adventurers ask you too
+      (Y accepts), and each other.
     - The end of each tick grew from about 0.03 to 0.26 ms, most likely
       the team update (it switches zones once per team, every tick). It could run only on ticks where
       some team is due, or keep each team's zone with the record.
@@ -608,6 +608,19 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     Robot runs with attempt 1 and 2: `PLAYTEST_ONLY=teams PLAYTEST_REPEAT=3`
     shows it in about 3 minutes. The robot also learned to wait for a
     calm moment before walking up to a teammate (`_catch`).
+    Since T3 teams also form by themselves in the field (about 70 at
+    any time in the busy world), so adventurers following each other
+    circle too, wherever teams are.
+23. **Invitations (AI T3), small things left (2026-12-01).**
+    - An adventurer notes whom it asked when its option wins; if the
+      player then turns out busy (a question open, a full team, another
+      invitation waiting), it still counts as asked and it will not ask
+      the player again for 10 minutes.
+    - Its "Anyone for a hunt?" goes through `World.speak`, silent for 20
+      seconds after its last line, so an invitation may come with no
+      spoken line; the line above your quick slots always shows.
+    - Nothing shows an invitation between two adventurers to you except
+      the bubbles; teams that form far away are invisible until T5.
 
 ## 7. Roadmap
 

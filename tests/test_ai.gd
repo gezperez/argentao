@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_memory",
 	"test_teams",
 	"test_team_sharing",
+	"test_team_invites",
 ]
 
 
@@ -1218,3 +1219,76 @@ func test_team_sharing() -> void:
 	Group.leave(w, a, "dismissed")
 	Senses.rebuild(w)
 	check(Senses.pile_for(w, a) == spot, "out of the team it would take it")
+
+
+## docs/AI.md T3: sociable adventurers ask. Two who know each other team up
+## by themselves; loners never; an invitation to you waits 10 seconds for
+## Y, never while you fight, and is not repeated within 10 minutes.
+func test_team_invites() -> void:
+	# Two sociable ones of a side, 5 tiles apart, who know each other a little.
+	var w = team_world(40)
+	var a = adventurer_at(w, Vector2i(25, 30), "warrior", 10, "concord", {"sociable": 0.7})
+	var b = adventurer_at(w, Vector2i(30, 30), "warrior", 10, "concord", {"sociable": 0.7})
+	Memory.note(a, b.id, 10)
+	Memory.note(b, a.id, 10)
+	var teamed := false
+	for t in range(60 * 20):
+		w.step()
+		if a.group >= 0 and a.group == b.group:
+			teamed = true
+			break
+	check(teamed, "two sociable ones hunting near each other team up within a minute")
+	# Two loners never do.
+	var lw = team_world(40)
+	var l1 = adventurer_at(lw, Vector2i(25, 30), "warrior", 10, "concord", {"sociable": 0.1})
+	var l2 = adventurer_at(lw, Vector2i(30, 30), "warrior", 10, "concord", {"sociable": 0.1})
+	Memory.note(l1, l2.id, 10)
+	Memory.note(l2, l1.id, 10)
+	for t in range(60 * 20):
+		lw.step()
+	check(l1.group == -1 and l2.group == -1, "two loners never do")
+	# An invitation to you: it waits, then lapses with no team and no grudge.
+	var iw = team_world(30)
+	var ip = iw.player
+	var asker = adventurer_at(iw, ip.pos + Vector2i(3, 0), "warrior", 10, "concord", {"sociable": 0.9})
+	var asked_at := -1
+	for t in range(400):
+		iw.step()
+		if not iw.invite.is_empty():
+			asked_at = iw.tick
+			break
+	check(asked_at >= 0 and int(iw.invite["from"]) == asker.id, "a sociable one near you asks you to team up")
+	for t in range(Group.INVITE_TICKS + 1):
+		iw.step()
+	check(iw.invite.is_empty() and ip.group == -1 and asker.group == -1, "unanswered, it lapses after 10 seconds with no team")
+	check(Memory.value(asker, ip.id) == 0, "and it is not held against you")
+	# The same one does not ask you again within 10 minutes.
+	var again := false
+	for t in range(Group.ASK_EVERY_TICKS + 400):
+		iw.step()
+		if not iw.invite.is_empty():
+			again = true
+			break
+	check(not again, "the same one does not ask you again within 10 minutes")
+	# Never while you fight.
+	var fw = team_world(30)
+	var fp = fw.player
+	adventurer_at(fw, fp.pos + Vector2i(3, 0), "warrior", 10, "concord", {"sociable": 0.9})
+	var shown := false
+	for t in range(400):
+		fp.last_fight = fw.tick
+		fw.step()
+		if not fw.invite.is_empty():
+			shown = true
+	check(not shown, "never while you are fighting")
+	# Y accepts: you lead.
+	var yw = team_world(30)
+	var yp = yw.player
+	var friend = adventurer_at(yw, yp.pos + Vector2i(3, 0), "warrior", 10, "concord", {"sociable": 0.9})
+	for t in range(400):
+		yw.step()
+		if not yw.invite.is_empty():
+			break
+	check(yw.accept_invite() and yp.group >= 0 and friend.group == yp.group and int(yw.groups[yp.group]["leader"]) == yp.id,
+		"Y takes it up, and you lead")
+	check(not yw.accept_invite(), "there is nothing left to accept")

@@ -20,6 +20,7 @@ const Rest = preload("res://sim/ai/actions/rest.gd")
 const Roam = preload("res://sim/ai/actions/roam.gd")
 const FollowSlot = preload("res://sim/ai/actions/follow_slot.gd")
 const FollowOut = preload("res://sim/ai/actions/follow_out.gd")
+const Invite = preload("res://sim/ai/actions/invite.gd")
 const Group = preload("res://sim/ai/group.gd")
 const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
 const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
@@ -36,7 +37,7 @@ const HANDOVER := Act.HANDOVER
 ## action owns ("", "leaving" and "logout" after an interrupted logout) is
 ## roam, as before.
 const ACTIONS := {
-	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut,
+	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut, "invite": Invite,
 	"town_trip": TownTrip, "return_home": ReturnHome, "event": EventAction,
 }
 
@@ -194,6 +195,8 @@ static func act(w, e) -> void:
 			result = FollowSlot.tick(w, e, e.mind)
 		"cross":
 			result = FollowOut.tick(w, e, e.mind)
+		"invite":
+			result = Invite.tick(w, e, e.mind)
 		_:
 			result = Roam.tick(w, e, e.mind)
 	if result == DONE or result == FAILED:

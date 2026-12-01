@@ -6,6 +6,24 @@ extends RefCounted
 const Tasks = preload("res://sim/ai/tasks.gd")
 
 
+## Notes whom it is about to ask, and when (docs/AI.md T3).
+static func note_invitee(w, e, p: Dictionary) -> void:
+	var c = p["_invitee"]
+	e.mind["invitee"] = c.id
+	e.mind["asked_at"] = w.tick
+	if not e.mind.has("asked"):
+		e.mind["asked"] = {}
+	var asked: Dictionary = e.mind["asked"]
+	asked[str(c.id)] = w.tick
+	# At most eight: the oldest goes.
+	while asked.size() > 8:
+		var oldest := ""
+		for k in asked:
+			if oldest == "" or int(asked[k]) < int(asked[oldest]):
+				oldest = k
+		asked.erase(oldest)
+
+
 ## The town trip starts in the merchant's queue, from its first step.
 static func book_merchant(w, e, p: Dictionary) -> void:
 	w.book(e, "merchant")

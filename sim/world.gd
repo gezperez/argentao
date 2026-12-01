@@ -79,6 +79,9 @@ var ask := {}
 var groups := {}
 var _next_group := 1
 var where := {}
+## An adventurer's invitation to the player (docs/AI.md T3): {"from": id,
+## "until": tick}, or empty. Y accepts (accept_invite); it lapses by itself.
+var invite := {}
 ## Ids a load renumbered (saved id -> new id), for the teams' records.
 var _renamed := {}
 var rng := RandomNumberGenerator.new()
@@ -1756,6 +1759,29 @@ func _offer_pardon(e, npc) -> bool:
 	return true
 
 
+## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads
+## a new team, or the adventurer joins the player's. False when there is
+## none, it lapsed, or the one who asked is gone or taken.
+func accept_invite() -> bool:
+	if invite.is_empty() or tick >= int(invite["until"]):
+		invite = {}
+		return false
+	var them = entities.get(int(invite["from"]))
+	invite = {}
+	if them == null or not them.alive or them.group >= 0 or not Group.can_team(self, player, them):
+		_emit("info", {"text": "Too late: they have gone their own way."})
+		return false
+	var ok := false
+	if player.group >= 0:
+		ok = Group.join(self, player.group, them)
+	else:
+		Group.form(self, player, them)
+		ok = true
+	if ok:
+		Group.say(self, them, "team_yes")
+	return ok
+
+
 # --- armies (docs/FACTIONS.md 5) ---------------------------------------------
 
 static func npc_name_for(army_id: String) -> String:
@@ -2780,6 +2806,9 @@ func step_some(budget_us: int) -> bool:
 			Sessions.check(self)
 		if events_on and tick % TICKS_PER_SECOND == 0:
 			Events.tick(self)
+		# An unanswered invitation lapses: a no, not held against anyone (T3).
+		if not invite.is_empty() and tick >= int(invite["until"]):
+			invite = {}
 		# Each team's blackboard, in its leader's zone (docs/AI.md T1).
 		for gid in groups.keys():
 			var g = groups.get(gid)
@@ -3539,7 +3568,7 @@ func save_state() -> Dictionary:
 	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
-		"groups": groups.duplicate(true), "next_group": _next_group}
+		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
 
 
 func load_state(state: Dictionary) -> bool:
@@ -3629,13 +3658,18 @@ func _load_teams(state: Dictionary) -> void:
 			var e = zones[zone_name]["entities"][id]
 			if e.group >= 0 and not groups.has(e.group):
 				e.group = -1
-			if e.kind == "adventurer" and old_pid >= 0 and old_pid != player.id and e.mind.has("people"):
-				var people: Dictionary = e.mind["people"]
-				if people.has(str(old_pid)):
-					people[str(player.id)] = people[str(old_pid)]
-					people.erase(str(old_pid))
+			if e.kind == "adventurer" and old_pid >= 0 and old_pid != player.id:
+				for key in ["people", "asked"]:
+					var known: Dictionary = e.mind.get(key, {})
+					if known.has(str(old_pid)):
+						known[str(player.id)] = known[str(old_pid)]
+						known.erase(str(old_pid))
 	if player.group >= 0 and not groups.has(player.group):
 		player.group = -1
+	invite = {}
+	var inv = state.get("invite", {})
+	if typeof(inv) == TYPE_DICTIONARY and inv.has("from"):
+		invite = {"from": now_id.call(inv["from"]), "until": int(inv.get("until", 0))}
 	# An old save's parties (the leader's id on each member) become teams.
 	for zone_name in zones:
 		for id in zones[zone_name]["entities"].keys():

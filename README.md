@@ -37,6 +37,8 @@ TESTS=quick godot --headless --path . --script res://tests/run_tests.gd   # all 
 | K | Show or hide your skills and attributes |
 | T | Target the nearest creature; press again for the next one |
 | Shift+T | Pick the nearest friend (a character of your side) for Mend, the cures and other friendly spells; press again for the next one. In safe mode a left click on a friend picks them too. Esc clears it |
+| E on an adventurer | Ask them to team up (they answer by how sociable they are, your levels and what they remember of you); on a teammate: Wait here or Follow me, Part ways |
+| Y | Accept an adventurer's invitation to team up (it shows above the quick slots for 10 seconds) |
 | R | Shoot, throw (knives or axes from the bag, when you have no bow) or cast at the target (picks the nearest creature if there is none) |
 | E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (forge), carpenter, tailor, alchemist, cook (each their own trade). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |
 | G | Pick up the loot on your tile |

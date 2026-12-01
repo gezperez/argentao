@@ -98,6 +98,8 @@ var _slot_box: StyleBoxFlat
 var _mini := {}
 var _mini_seen := {}
 var _hot_row: HBoxContainer
+## An adventurer's invitation, above the quick slots (docs/AI.md T3).
+var _invite_line: Label
 var _hot_buttons: Array = []
 var _filter_buttons := {}
 ## Which kinds of message the console shows.
@@ -697,6 +699,12 @@ func _build_interface() -> void:
 	_hot_row.add_theme_constant_override("separation", 4)
 	_hot_row.position = Vector2(VIEW.get_center().x - (Data.HOTBAR_SLOTS * (SLOT + 4.0) - 4.0) * 0.5, SCREEN.y - SLOT - 8.0)
 	_layer.add_child(_hot_row)
+	_invite_line = _make_label(Vector2(VIEW.get_center().x - 260.0, SCREEN.y - SLOT - 36.0))
+	_invite_line.custom_minimum_size = Vector2(520, 0)
+	_invite_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_invite_line.add_theme_color_override("font_color", Color("9fd8ff"))
+	_invite_line.visible = false
+	_layer.add_child(_invite_line)
 
 	_side = PanelContainer.new()
 	_side.theme = _theme
@@ -1148,6 +1156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F5: autosave()
 			KEY_F3: _debug_ai = not _debug_ai
 			KEY_P: world.toggle_safe_mode(p)
+			KEY_Y: world.accept_invite()
 			KEY_M:
 				set_sound(not sound_on)
 				_say("Sound on." if sound_on else "Sound off.")
@@ -1495,6 +1504,10 @@ func _show_console() -> void:
 
 func _update_hud() -> void:
 	var p = world.player
+	var asker = world.entities.get(int(world.invite.get("from", -1))) if not world.invite.is_empty() else null
+	_invite_line.visible = asker != null and _creation == null
+	if asker != null:
+		_invite_line.text = "%s asks to team up: Y" % asker.display_name
 	var lines: Array[String] = []
 	for qid in p.quests:
 		if p.quests[qid]["state"] == "active":

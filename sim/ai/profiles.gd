@@ -35,7 +35,7 @@ const ROAM_RADIUS := 22
 const KEEP_AWAY := 3
 
 const PROFILES := {
-	"adventurer": ["survive", "combat", "errands", "team", "rest", "courage", "field"],
+	"adventurer": ["survive", "combat", "errands", "team", "rest", "courage", "social", "field"],
 }
 
 const PACKAGES := {
@@ -84,6 +84,11 @@ const PACKAGES := {
 	"courage": [
 		# Someone of the other side in reach, and the odds look good.
 		{"name": "pick_fight", "rank": 45, "do": "fight", "say": "taunt", "target": "who_brave", "why": [["brave", "switch"]]},
+	],
+	"social": [
+		# A sociable one hunting alone asks someone near to team up (T3).
+		{"name": "invite", "rank": 22, "do": "invite", "then": "note_invitee", "why": [
+			["in_team", "not"], ["sociable", "above", 0.6], ["may_invite", "switch"], ["invite_candidate", "switch"]]},
 	],
 	"field": [
 		{"name": "loot", "rank": 25, "do": "loot", "then": "set_loot_at", "why": [["pile", "switch"]]},
