@@ -62,6 +62,11 @@ func _init() -> void:
 func _bench(seed_value: int, kind: String, mode: String) -> Dictionary:
 	var t_build: int = Time.get_ticks_msec()
 	var w = _world(seed_value, kind)
+	# As the game runs it (docs/SPEED.md S1): no events built for zones the
+	# player is not in. (The field is checked: the bench also runs on older
+	# commits.)
+	if "far_events" in w:
+		w.far_events = false
 	print("built %s world, seed %d, in %.1f s" % [kind if kind != "" else "evening", seed_value, (Time.get_ticks_msec() - t_build) / 1000.0])
 	for i in WARMUP_TICKS:
 		w.step()

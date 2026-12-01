@@ -276,6 +276,8 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	# Other players come and go by the hour of this computer's clock (P4).
 	world.sessions = not quiet_world
 	world.events_on = not quiet_world
+	# Only the player's zone is shown: the rest need not build events (S1).
+	world.far_events = false
 	world.no_adventurers = quiet_world
 	_sync_clock()
 	world.spawn_player(first.spawn, class_id, race_id, char_name, faction)

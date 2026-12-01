@@ -96,6 +96,10 @@ var explored := {}
 var player = null
 ## Drained by the view each frame. Each event is a Dictionary with a "type".
 var events: Array = []
+## Whether events of zones other than the player's are built at all
+## (docs/SPEED.md S1). The game sets it false: the view shows only the
+## player's zone. Tests and tools keep it true.
+var far_events := true
 var _next_id := 1
 var seed_value := 0
 ## Sessions (docs/PEOPLE.md 7.6): off in most tests, on in the game. The
@@ -514,9 +518,18 @@ func _tell(e, text: String) -> void:
 ## Every event carries the zone it happened in; the view shows only those
 ## from the player's zone (the rest of the world runs on regardless).
 func _emit(type: String, data: Dictionary = {}) -> void:
+	if not far_events and player != null and str(data.get("zone", map.name)) != player.zone and not data.get("global", false):
+		return
 	data["type"] = type
 	data["zone"] = data.get("zone", map.name)
 	events.append(data)
+
+
+## Whether an event of the zone in use would be kept (docs/SPEED.md S1):
+## lets the busiest emits (hits, misses, heals, shots, spells, effects)
+## skip building their dictionary and text when nobody will read them.
+func _heard() -> bool:
+	return far_events or player == null or map.name == player.zone
 
 
 # --- status effects --------------------------------------------------------
@@ -561,11 +574,12 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 		if int(e.effects.get(effect, 0)) >= lasts:
 			return false
 		e.effects[effect] = lasts
-	_emit("effect", {
-		"pos": e.pos, "effect": effect, "ticks": lasts,
-		"target": e.display_name, "on_player": e.kind == "player",
-		"by_player": source != null and source.kind == "player",
-	})
+	if _heard():
+		_emit("effect", {
+			"pos": e.pos, "effect": effect, "ticks": lasts,
+			"target": e.display_name, "on_player": e.kind == "player",
+			"by_player": source != null and source.kind == "player",
+		})
 	return true
 
 
@@ -590,7 +604,8 @@ func _tick_effects(e) -> void:
 		e.effects.erase(effect)
 		e.effect_power.erase(effect)
 		e.effect_source.erase(effect)
-		_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+		if _heard():
+			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
 		if effect == "paralysed":
 			e.effects["steadied"] = Data.STEADIED_TICKS
 
@@ -775,7 +790,8 @@ func resurrect(e) -> bool:
 	e.prev_pos = at
 	occupancy[at] = e.id
 	Senses.touch(self, e, true)
-	_emit("heal", {"pos": at, "amount": e.max_hp})
+	if _heard():
+		_emit("heal", {"pos": at, "amount": e.max_hp})
 	_emit("info", {"text": "You live again."})
 	return true
 
@@ -817,7 +833,8 @@ func try_attack(e) -> bool:
 	if is_character(target):
 		Combat.try_raise(rng, target, "evasion", dmg < 0)
 	if dmg < 0:
-		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+		if _heard():
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
 	# A blow that would land can still be stopped on a shield. Every blow
 	# taken with a shield up trains the Shields skill.
@@ -894,11 +911,13 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	_take(e, ammo_id)
 	var d: Vector2i = target.pos - e.pos
 	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	_emit("shot", {"from": e.pos, "pos": target.pos})
+	if _heard():
+		_emit("shot", {"from": e.pos, "pos": target.pos})
 	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id)
 	Combat.try_raise(rng, e, "archery", dmg >= 0)
 	if dmg < 0:
-		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+		if _heard():
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
 	_damage(target, dmg, e)
 	return true
@@ -978,7 +997,8 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	else:
 		dmg = maxi(1, raw - Combat.absorb(rng, target) / 2 - target.ward)
 	Combat.try_raise(rng, e, "magic")
-	_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
+	if _heard():
+		_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
 	_damage(target, dmg, e)
 	# Some creature bolts also chill or stun.
 	if spell.has("effect") and target.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
@@ -1021,7 +1041,8 @@ func cure(target, effects: Array) -> int:
 		target.effects.erase(effect)
 		target.effect_power.erase(effect)
 		target.effect_source.erase(effect)
-		_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player"})
+		if _heard():
+			_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player"})
 		if effect == "paralysed":
 			target.effects["steadied"] = Data.STEADIED_TICKS
 		ended += 1
@@ -1121,7 +1142,8 @@ func _friendly_target(e, spell: Dictionary, target_pos: Vector2i):
 ## whoever is fighting it onto the healer (H1).
 func _mend(e, t, amount: int) -> void:
 	t.hp = mini(t.max_hp, t.hp + amount)
-	_emit("heal", {"pos": t.pos, "amount": amount, "from": e.pos})
+	if _heard():
+		_emit("heal", {"pos": t.pos, "amount": amount, "from": e.pos})
 	if t == e:
 		return
 	Memory.note(t, e.id, 15)
@@ -1147,7 +1169,8 @@ func use_item(e, item_id: String) -> bool:
 	_take(e, item_id)
 	if item.has("heal"):
 		e.hp = mini(e.max_hp, e.hp + int(item["heal"]))
-		_emit("heal", {"pos": e.pos, "amount": item["heal"]})
+		if _heard():
+			_emit("heal", {"pos": e.pos, "amount": item["heal"]})
 	if item.has("mana"):
 		e.mana = mini(e.max_mana, e.mana + int(item["mana"]))
 		_tell(e, "You recover %d mana." % int(item["mana"]))
@@ -1523,7 +1546,8 @@ func _heal_for_gold(e, npc) -> bool:
 	e.effects.erase("poisoned")
 	e.effects.erase("bleeding")
 	e.effect_power.clear()
-	_emit("heal", {"pos": e.pos, "amount": price})
+	if _heard():
+		_emit("heal", {"pos": e.pos, "amount": price})
 	_emit("talk", {"text": "%s: There. That will be %d gold." % [npc.display_name, price]})
 	return true
 
@@ -2601,11 +2625,12 @@ func _damage(target, dmg: int, source) -> void:
 			if owner == null or not owner.alive:
 				target.claimed_by = source.id
 	target.hp -= dmg
-	_emit("hit", {
-		"pos": target.pos, "amount": dmg,
-		"attacker": source.display_name, "target": target.display_name,
-		"on_player": target.kind == "player",
-	})
+	if _heard():
+		_emit("hit", {
+			"pos": target.pos, "amount": dmg,
+			"attacker": source.display_name, "target": target.display_name,
+			"on_player": target.kind == "player",
+		})
 	if target.hp <= 0:
 		_kill(target, source)
 
@@ -2905,7 +2930,27 @@ func step_begin() -> void:
 	# A ghost has no timer: it waits for a priest.
 	if player != null and not player.alive and not player.ghost:
 		_tick_respawn(player)
-	_pending = zones.keys()
+	_pending = _zone_order()
+
+
+## The tick's zones, the player's first, then the zones its exits lead
+## to, then the rest in their usual order (docs/SPEED.md S1): a key press
+## waits for no other zone.
+func _zone_order() -> Array:
+	var order: Array = []
+	if player == null or not zones.has(player.zone):
+		return zones.keys()
+	order.append(player.zone)
+	var seen := {player.zone: true}
+	for at in zones[player.zone]["map"].exits:
+		var to: String = str(zones[player.zone]["map"].exits[at]["to"])
+		if zones.has(to) and not seen.has(to):
+			seen[to] = true
+			order.append(to)
+	for z in zones:
+		if not seen.has(z):
+			order.append(z)
+	return order
 
 
 ## Steps the tick's remaining zones until `budget_us` microseconds are used
@@ -4388,13 +4433,15 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 	_take(e, item_id)
 	var d: Vector2i = target.pos - e.pos
 	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	_emit("shot", {"from": e.pos, "to": target.pos})
+	if _heard():
+		_emit("shot", {"from": e.pos, "to": target.pos})
 	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
 	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.THROW_APTITUDE.get(e.class_id, 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
 	var hit: bool = rng.randf() < chance
 	Combat.try_raise(rng, e, "throwing", hit)
 	if not hit:
-		_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+		if _heard():
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
 	var dmg: int = rng.randi_range(int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
 	_damage(target, maxi(1, dmg), e)

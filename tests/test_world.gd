@@ -24,6 +24,7 @@ const TESTS: Array[String] = [
 	"test_exits_stay_clear",
 	"test_exploration",
 	"test_map_generation",
+	"test_far_events",
 ]
 
 
@@ -1173,3 +1174,38 @@ func test_map_generation() -> void:
 				all_ok = false
 	check(all_ok, "every creature spawn is reachable and hostiles start outside the town")
 	check(hostile >= 20, "the wilderness is populated (%d)" % hostile)
+
+
+## docs/SPEED.md S1: with far_events off, a fight in another zone leaves
+## nothing in w.events, and ends just as it does with them on; the
+## player's zone is stepped first.
+func test_far_events() -> void:
+	var ends: Array[String] = []
+	var far_counts: Array[int] = []
+	for far in [true, false]:
+		var w = open_world(3)
+		var m = GameMap.new(30, 30)
+		m.name = "far_field"
+		m.spawn = Vector2i(2, 2)
+		w.add_zone(m)
+		w.far_events = far
+		var home: String = w.map.name
+		w._use_zone("far_field")
+		var a = adventurer_at(w, Vector2i(10, 10), "warrior", 5)
+		var wolf = w.spawn_npc("wolf", Vector2i(12, 10))
+		w._use_zone(home)
+		check(w._zone_order()[0] == w.player.zone, "the player's zone is stepped first")
+		var from_far := 0
+		for t in range(200):
+			w.step()
+			for ev in w.events:
+				if str(ev.get("zone", "")) == "far_field":
+					from_far += 1
+			w.events.clear()
+		far_counts.append(from_far)
+		w._use_zone("far_field")
+		ends.append(snapshot(w))
+		w._use_zone(home)
+	check(far_counts[0] > 0, "with far events on, the fight there is reported (%d events)" % far_counts[0])
+	check(far_counts[1] == 0, "with them off, nothing from that zone (%d)" % far_counts[1])
+	check(ends[0] == ends[1], "and the fight ends the same either way")

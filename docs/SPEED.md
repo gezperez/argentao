@@ -175,6 +175,13 @@ Test: a world with `far_events` false, a fight in another zone for 200
 ticks: `w.events` holds nothing from that zone, and the fight ends the
 same as with it true (same world apart from the list).
 
+**Built 2026-12-01.** About 0.1 ms saved (12.98 against 13.08 ms,
+alternated twice): under the 0.2 to 0.4 expected, above a third of it.
+`_emit` drops far events; fourteen emits of hits, misses, heals, shots,
+spells and effects are wrapped in `_heard()` so their dictionaries are not
+built. The bench now sets `far_events` false, as the game does (checked
+with `in`, so it still runs on older commits). Test `test_far_events`.
+
 ### S2. Timers as "ready at tick N"
 
 *Expected by itself: about 0.5 ms. It is what makes S3 and S5 possible.
