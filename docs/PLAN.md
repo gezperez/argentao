@@ -520,8 +520,10 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     exists; I7 moves them. Spells still gate by level; SPELLS.md S0 moves
     them all to Magic gates.
 17. **A healer notices a friend hurt during a tick on the next tick**
-    (`Senses.needy` is built as each zone's tick begins): 1/20 s. Teammates
-    (T1) are not in `World.friend` yet.
+    (`Senses.needy` is built as each zone's tick begins): 1/20 s. Since
+    FIXES P5 (2026-12-01) it looks for a friend every 4 ticks, so a friend
+    is healed up to 0.2 s later; itself, at once. (Teammates: who may be
+    healed now follows FIXES F1, item 26.)
 18. **"the HUD says so" failed once with an empty HUD** (robot, commit
     `512893c`, one run in five; four later runs passed it). Two robot checks
     carry that name: after the character dies (`part_death`, wants "You

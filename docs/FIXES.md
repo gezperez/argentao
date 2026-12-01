@@ -203,6 +203,13 @@ Behaviour: a friend is healed up to 0.2 s later. The dice change.
 Test: `TESTS=ai`; the H1 tests that count ticks until a heal may need
 their limit raised by 4.
 
+**Built 2026-12-01**, as written. The H1, H2 and T4 tests that call the
+reflex once at an arbitrary tick now move the world to the healer's look
+tick first (`friend_look_tick` in `tests/base.gd`); their checks are
+unchanged. New test `test_heal_friend_every_4`. A new bench line,
+`a:reflexes`. Measured with the condition switched off and on: reflexes
+1.80 / 1.79 ms to 1.23 / 1.23, whole tick about 0.8 to 0.9 ms less.
+
 ### P6. Cheaper look around
 
 *Not tried. Estimate: 0.3 to 0.5 ms of the 1.3.*

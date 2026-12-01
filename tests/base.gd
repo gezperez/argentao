@@ -588,3 +588,11 @@ func last_info(w) -> String:
 		if t == "info" or t == "death":
 			return str(w.events[i].get("text", ""))
 	return ""
+
+
+## Moves the world on to the next tick (at least `at_least` ahead) on which
+## `e` looks for a friend to heal (every 4 ticks, docs/FIXES.md P5).
+func friend_look_tick(w, e, at_least: int = 0) -> void:
+	w.tick += at_least
+	while (w.tick + e.id) % 4 != 0:
+		w.tick += 1

@@ -96,8 +96,11 @@ static func think(w, e) -> void:
 static func _think_adventurer(w, e) -> void:
 	if not e.alive:
 		return
+	var t_reflex: int = Time.get_ticks_usec() if w.profile else 0
 	Reflexes.drink(w, e)
 	Reflexes.spells(w, e)
+	if w.profile:
+		w.prof["a:reflexes"] = int(w.prof.get("a:reflexes", 0)) + Time.get_ticks_usec() - t_reflex
 	if e.session_end >= 0 and w.tick >= e.session_end and Logout.run(w, e):
 		return
 	var t0: int = Time.get_ticks_usec() if w.profile else 0

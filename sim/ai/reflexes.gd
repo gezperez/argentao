@@ -8,6 +8,9 @@ const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
 
+## How often a caster looks for a friend to heal or cure (FIXES P5).
+const FRIEND_EVERY := 4
+
 
 ## Potions with the same item cooldown as yours.
 static func drink(w, e) -> void:
@@ -32,7 +35,10 @@ static func spells(w, e) -> void:
 			return
 		if _mana_self(w, e):
 			return
-		_mana_friend(w, e)
+		# A friend in need is looked for every 4 ticks (FIXES P5); itself, at
+		# once.
+		if (w.tick + e.id) % FRIEND_EVERY == 0:
+			_mana_friend(w, e)
 	elif not Data.CLASSES[e.class_id]["spells"].is_empty():
 		_technique_reflex(w, e)
 

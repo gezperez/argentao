@@ -22,6 +22,7 @@ const TESTS: Array[String] = [
 	"test_talk_beside",
 	"test_wait_here_holds",
 	"test_fight_sight_every_4",
+	"test_heal_friend_every_4",
 ]
 
 
@@ -384,6 +385,7 @@ func test_friendly_spells() -> void:
 	var hurt = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
 	hurt.hp = hurt.max_hp / 4
 	var before: int = hurt.hp
+	friend_look_tick(aw, healer)
 	Reasoner.think(aw, healer)
 	check(hurt.hp > before, "an adventurer cleric heals a hurt adventurer of its side")
 	aw.player.hp = aw.player.max_hp / 4
@@ -391,6 +393,7 @@ func test_friendly_spells() -> void:
 	healer.cast_cd = 0
 	aw.events.clear()
 	# A new tick: the senses see who is hurt as each tick begins.
+	friend_look_tick(aw, healer, 1)
 	Senses.rebuild(aw)
 	Reasoner.think(aw, healer)
 	check(aw.events.filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("mends you")).size() == 1, "and you are told when it mends you")
@@ -515,6 +518,7 @@ func test_cures() -> void:
 	mate.hp = mate.max_hp / 2 + 5
 	cleric.hp = cleric.max_hp
 	cleric.cast_cd = 0
+	friend_look_tick(aw, cleric)
 	Senses.rebuild(aw)
 	Reflexes.spells(aw, cleric)
 	check(not mate.effects.has("bleeding"), "and purifies a bleeding friend")
@@ -1386,6 +1390,7 @@ func test_team_roles() -> void:
 	var its_hp: int = hurt.hp
 	cleric.cast_cd = 0
 	Senses.rebuild(mw)
+	friend_look_tick(mw, cleric)
 	Reflexes.spells(mw, cleric)
 	check(hurt.hp > its_hp and mp.hp == your_hp, "a mender heals the lowest teammate first (it %d -> %d, you %d)" % [its_hp, hurt.hp, mp.hp])
 	# Hurt members sit while you stand still, and get up when you walk off.
@@ -1678,3 +1683,30 @@ func test_fight_sight_every_4() -> void:
 	warrior.target_id = foe.id
 	Fight.tick(w, warrior, warrior.mind)
 	check(warrior.fight_spell == "" and warrior.fight_spell_key == -1, "a fighter with no mana never looks for a spell")
+
+
+## docs/FIXES.md P5: a caster looks for a friend to heal every 4 ticks (on
+## its own tick), and heals itself at once.
+func test_heal_friend_every_4() -> void:
+	var w = open_world()
+	var healer = adventurer_at(w, Vector2i(5, 8), "cleric", 12, "concord", {"loyal": 1.0})
+	var hurt = adventurer_at(w, Vector2i(8, 8), "warrior", 12, "concord")
+	hurt.hp = hurt.max_hp / 4
+	var before: int = hurt.hp
+	var healed_after := -1
+	for i in range(8):
+		Senses.rebuild(w)
+		Reflexes.spells(w, healer)
+		if hurt.hp > before:
+			healed_after = i
+			break
+		check((w.tick + healer.id) % 4 != 0, "no heal yet only off its look tick")
+		w.tick += 1
+	check(healed_after >= 0 and healed_after < 4 and (w.tick + healer.id) % 4 == 0, "a hurt friend is healed within 4 ticks, on the caster's look (%d)" % healed_after)
+	healer.hp = healer.max_hp / 2
+	healer.cast_cd = 0
+	while (w.tick + healer.id) % 4 == 0:
+		w.tick += 1
+	var own: int = healer.hp
+	Reflexes.spells(w, healer)
+	check(healer.hp > own, "it heals itself at once, off its look tick too")
