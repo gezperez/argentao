@@ -29,7 +29,8 @@ over.
   if it exists by then; else as A4 and A5 did).
 - **"The dice change" steps** make seeded worlds differ from before. That
   is accepted. Say so in the commit.
-- **Stop and ask the owner** before S5, S7, S8, S9 and S10: each changes
+- **Stop and ask the owner** before S9 and S10 (S5 and S7 were agreed on
+  2026-12-01): each changes
   what the game does, or needs software downloaded.
 - If a step's gain, measured, is under a third of what this file expects,
   stop and report before going on. The later steps are sized on the
@@ -484,6 +485,64 @@ result. 72 of our 82 zones are four or more exits away.
    - *The bench's `big` world* (S0) costs no more than 25% above the
      normal one.
 
+### S7b. The far world only when asked
+
+*Expected: the cost of a tick stops depending on the size of the world at
+all. After S7. The dice change. Agreed by the owner 2026-12-01.*
+
+After S7 a far zone still costs something every second for each
+adventurer in it. That is small, but it grows with the world. To make it
+flat, do not run far zones at all: remember when each was last brought up
+to date, and catch it up when someone needs it.
+
+1. Each zone record keeps `z["as_of"]`: the tick its outline was last
+   worked out to.
+2. `Outline.catch_up(w, zone, to_tick)` runs the outline's seconds from
+   `as_of` to `to_tick` in one go. For long gaps it does not loop second
+   by second: it works in whole fights (each has a length drawn from the
+   table), so an hour away is a few hundred draws per adventurer, not
+   72,000 steps.
+3. A zone is caught up when: it comes within `OUTLINE_EXITS` of the
+   player (before it switches to full rules); a body is about to enter or
+   leave it (a team crossing, a login or logout placed there); an event
+   needs it; the world map or a ranking asks about it; or the game saves.
+   Catch-ups triggered by the player's travel are spread over the frames
+   of the walk toward it, nearest zone first, one zone a frame at most.
+4. Far zones are otherwise never in `_pending`.
+5. Each far zone draws from its own dice stream (seeded from the world's
+   seed and the zone's name), so the order zones are caught up in does
+   not change what happens in them.
+6. Tests: a zone caught up once after 12,000 ticks and one caught up
+   every 200 ticks end with experience, deaths and gold within 15% of
+   each other and of the full rules; the bench's `big` world (S0) costs
+   within 5% of the normal one per tick.
+
+### S7c. Saving and loading that do not grow with the world
+
+*Measured today (82 zones): maps load in 276 ms, the world takes 61 MB,
+a save is 4.0 MB, and gathering it stops the game for 32 ms at every
+autosave. All four grow in step with the world. After S7b.*
+
+1. **Save only what changed.** Each zone record gets a `dirty` flag, set
+   when anything in it changes and cleared when it is written. The save
+   becomes a folder: one file for the character and the world's own state
+   (clock, dice, roster, teams), and one file per zone. An autosave
+   gathers and writes only dirty zones; with S7b that is the handful near
+   the player. Old single-file saves still load (read once, written back
+   in the new form). `tests/test_save.gd` must pass unchanged in meaning.
+2. **Maps on demand.** A zone's map is loaded when the zone first comes
+   within `OUTLINE_EXITS` and may be dropped when it has been far for
+   five minutes. The outline needs only each zone's list of creatures,
+   level range and town, which `maps/world.json` can carry (the map
+   builder writes it).
+3. **Far bodies as records.** A far zone's creatures and adventurers are
+   kept as the plain dictionaries the save already uses, and made into
+   full bodies when the zone comes near. The outline works on the
+   records.
+4. Tests: start-up time and memory in the bench's `big` world within 10%
+   of the normal one; a save taken in the `big` world gathers in under
+   5 ms on the main thread.
+
 ### S8. Small things, when the list above is done
 
 *Expected: a few tenths of a millisecond each. Same world unless said.*
@@ -610,9 +669,11 @@ needed.
 | 2 | S2 timers as ticks | about 14 | same world | large (190 uses) | - |
 | 3 | S3 awake lists | about 11.5 | dice | medium | - |
 | 4 | S4 typed hot paths | about 10 | same world | medium | - |
-| 5 | S5 far zones at a quarter rate | about 4 | far fights coarser | medium | **yes** |
+| 5 | S5 far zones at a quarter rate | about 4 | far fights coarser | medium | given |
 | 6 | S6 cheaper decisions | about 3.5 | same world | medium | - |
-| 7 | S7 the far world in outline | 1.5 to 2 | second rule set far away | large | **yes** |
+| 7 | S7 the far world in outline | 1.5 to 2 | second rule set far away | large | given |
+| 7b | S7b far zones only when asked | the same, at any world size | far world caught up on demand | medium | given |
+| 7c | S7c saves and maps that do not grow | no hitch at autosave | none seen | medium | - |
 | 8 | S8 small things | a little less | same world | small | - |
 | 9 | S9 compiled inner loops | less again | same world | large, a build step | **yes, downloads** |
 | 10 | S10 compiled simulation, many cores | under 1, or 10 times the world | same rules | very large | **yes** |
@@ -623,10 +684,11 @@ see.
 
 ## 6. For the owner
 
-1. **S5:** may fights far from you be resolved in steps of a fifth of a
-   second instead of a twentieth? Results stay fair (the test demands
+1. **S5 (answered 2026-12-01: yes, build it):** may fights far from you
+   be resolved in steps of a fifth of a second instead of a twentieth? Results stay fair (the test demands
    it); they are just less fine-grained where nobody watches.
-2. **S7:** may places four or more exits from you run by simpler rules
+2. **S7 (answered 2026-12-01: yes, build it after S5 has been played):**
+   may places four or more exits from you run by simpler rules
    (fights drawn from a table made by the real rules), switching to full
    rules before you can see them? This is what lets the world grow
    without growing the cost. The one loss: adventurers of opposite sides
@@ -634,6 +696,7 @@ see.
 3. **S9, S10:** compiled code needs build tools downloaded and a build
    for each platform. Not needed unless the world is to hold several
    thousand characters at once.
-4. **How big should the world get?** The targets in section 2 are for
+4. **(Answered 2026-12-01: as large as there is content for; S7b and
+   S7c make size free.) How big should the world get?** The targets in section 2 are for
    today's 82 zones and 600 adventurers. If the aim is two or three
    times that, S7 is the step that matters; if ten times, S10.

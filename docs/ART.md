@@ -189,6 +189,9 @@ Read `docs/PLAN.md` sections 2, 3.3, 4 and 7.5, and section 6.0 of
 
 ### R0. A sample sheet
 
+> For characters and gear, the sample is `docs/GEAR_ART.md` step G0. This
+> step still covers tiles and the interface trim.
+
 One image, `docs/art-sample.png`, drawn by a small new script
 (`tools/art_sample.py`) so nothing in the game changes yet:
 
@@ -222,6 +225,11 @@ scales sprites (search `texture_filter`, `scale` in `view/main.gd`).
 
 ### R2. Worn gear
 
+> **Replaced (2026-12-01) by `docs/GEAR_ART.md`.** The owner's reference
+> pictures showed each armour is one whole drawing of the body, not thin
+> layers on a bare one. Build from that file (its steps G0 to G8); the
+> text below is kept only as history.
+
 **Read first:** how weapons and shields are overlaid today (`weapon()`
 in the script; the drawing of an actor in `view/main.gd`), PLAN 7.5.
 
@@ -246,6 +254,8 @@ in the script; the drawing of an actor in `view/main.gd`), PLAN 7.5.
   (in underclothes), not invisible.
 
 ### R3. Gear by line
+
+> **Replaced (2026-12-01) by `docs/GEAR_ART.md`** sections 5 to 7.
 
 With `docs/ITEMS.md` I4 (fine) and I5 (signature, boss):
 
