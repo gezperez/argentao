@@ -531,11 +531,99 @@ def circlet(s, metal="brass", gem=None, points=0, runes=False):
     return p
 
 
+def leather_side(s, jerkin, legs, boots, belt, buckle, studs, collar, hood, halfcape, skin):
+    """leather_soft in profile: legs that bend, a deeper chest, the near arm over the body."""
+    p = Part()
+    cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
+    if halfcape:
+        p.add("halfcape", halfcape, tube(cx - 4.4, cx - 6.0 - s["sway"], sh, hip + 4, 2.6, 4.2, 0.4))
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, legs, tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.3, 2.9))
+        p.add("shin" + name, legs, tube(kx, fx, ky, fy - 1, 2.9, 2.4))
+        p.add("boot" + name, boots, tube(fx, fx + 0.6, fy - 4.5, fy, 2.6, 2.7, 1.2))
+        p.add("foot" + name, boots, ell(fx + 1.6, fy + 0.5, 4.4, 2.4))
+    p.add("back", jerkin, tube(cx - 0.6, cx - 0.2, sh - 1, hip - 1.5, 5.0, 5.4, 1.0))
+    p.add("chest", jerkin, ell(cx + 1.2, sh + 5.6, 5.0, 6.6, 1.4))
+    p.add("belt", belt, tube(cx + 0.2, cx + 0.2, waist - 1.6, waist + 0.6, 5.4, 5.6, 1.35),
+          lambda x, y, h: buckle if x > cx + 4.0 else None)
+    if studs:
+        for dy in (2.5, 5.5, 8.5):
+            p.px(cx + 3.6, sh + dy, studs, 5)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", skin, tube(sx, ex, sh + 2, ey, 2.8, 2.5, 1.3))
+    p.add("fore", jerkin, tube(ex, hx, ey + 0.4, hy - 1.4, 2.8, 2.6, 1.3),
+          (lambda x, y, h: studs if int(y) % 3 == 0 else None) if studs else None)
+    p.add("hand", skin, ell(hx, hy, 2.6, 2.6, 1.4))
+    p.add("shoulder", jerkin, ell(cx + 0.2, sh + 1.2, 4.2, 3.4, 1.5))
+    if hood:
+        p.add("hood", jerkin, ell(cx - 2.6, sh - 1.6, 4.2, 3.6, 1.6))
+    elif collar:
+        p.add("collar", collar, ell(cx - 0.2, sh - 1.0, 5.6, 2.6, 1.7))
+    return p
+
+
+def leather_soft(s, jerkin="leather", legs="dleather", boots="dleather", belt="dleather", buckle="iron",
+                 studs=None, collar=None, hood=False, halfcape=None, skin="skin_soft"):
+    """A leather jerkin to the hips, bracers, trousers and boots, a belt (GEAR_BUILD J).
+
+    studs: a metal for rows of studs; collar: a material for a collar; hood: a
+    hood-collar of the jerkin's leather; halfcape: a short cape over one shoulder.
+    """
+    if s["facing"] == "right":
+        return leather_side(s, jerkin, legs, boots, belt, buckle, studs, collar, hood, halfcape, skin)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    side = 1.0 if f == "down" else -1.0          # the half-cape hangs from the left shoulder
+    if halfcape and f == "down":
+        p.add("halfcape", halfcape, slab(cx + side * 3.0, sh, hip + 4, 7.0, 8.6, 0.2, 0.3))
+    limbs2(p, s, skin, legs, boots, skin)
+    for name, x, foot in s["legs"]:              # boots come up the shin
+        out = 0.5 if x > cx else -0.5
+        p.add("bootleg" + name, boots, tube(x + out * 0.6, x + out, foot - 6.0, foot - 0.5, s["leg_r"] - 0.2, s["leg_r"]))
+    for name, sx, hx, hy in s["arms"]:          # bracers on the forearms
+        t0, t1 = 0.55, 0.92
+        x0, x1 = sx + (hx - sx) * t0, sx + (hx - sx) * t1
+        y0, y1 = sh + 2 + (hy - 1.5 - sh - 2) * t0, sh + 2 + (hy - 1.5 - sh - 2) * t1
+        p.add("bracer" + name, jerkin, tube(x0, x1, y0, y1, s["arm_r"] + 0.2, s["arm_r"] + 0.1, 1.3),
+              (lambda x, y, h: studs if int(y) % 3 == 0 else None) if studs else None)
+    p.add("skirt", jerkin, tube(cx, cx, waist - 1, hip - 1.0, s["waist_w"] + 0.3, s["hip_w"] - 0.2, 0.9),
+          lambda x, y, h: belt if f == "down" and abs(x - cx) < 0.5 and y > waist + 1 else None)
+    lace = (lambda x, y, h: belt if abs(x - cx) < 0.55 and y > sh + 2 else None) if f == "down" else None
+    p.add("torso", jerkin, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.3, s["waist_w"] + 0.1, 1.2), lace)
+    p.add("belt", belt, tube(cx, cx, waist - 1.6, waist + 0.7, s["waist_w"] + 0.5, s["waist_w"] + 0.7, 1.35),
+          (lambda x, y, h: buckle if abs(x - cx) < 1.3 else None) if f == "down" else None)
+    if studs and f == "down":
+        for dy in (2.5, 5.5, 8.5):
+            for dx in (-4.0, -2.0, 2.0, 4.0):
+                if abs(dx) < s["sh_w"] - 2.5 - dy * 0.12:
+                    p.px(cx + dx, sh + dy, studs, 5)
+    if halfcape and f == "up":
+        p.add("halfcape", halfcape, slab(cx + side * 3.0, sh - 0.5, hip + 3, 5.6, 7.4, 1.9, 0.25))
+    for sign in s["sides"]:                      # shoulder pads
+        p.add("pad", jerkin, ell(cx + sign * (s["sh_w"] - 0.2), sh + 0.9, 3.6, 3.0, 1.5))
+    if hood:
+        p.add("hood", jerkin, ell(cx, sh - 1.2, s["sh_w"] - 0.6, 3.0, 1.7) if f == "down"
+              else ell(cx, sh - 2.4, s["sh_w"] - 1.2, 4.2, 1.7))
+    elif collar:
+        p.add("collar", collar, ell(cx, sh - 1.0, s["sh_w"] - 0.4, 2.6, 1.7))
+    if buckle != "iron" and f == "down" and hood:
+        p.px(cx - 2, sh + 0.5, buckle, 6)
+        p.px(cx + 2, sh + 0.5, buckle, 6)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
         "bare": bare,
         "plate_fine": knight_body,
+        "leather_plain": lambda s: leather_soft(s),
+        "leather_studded": lambda s: leather_soft(s, "dleather", "leather", "dleather", "leather", "brass",
+                                                  studs="brass", collar="fur"),
+        "leather_shadow": lambda s: leather_soft(s, "shadow", "shadow", "dleather", "dleather", "silver",
+                                                 hood=True, halfcape="shadow"),
     },
     # heads are named <race>_<m or f>_<face number>; the game falls back to
     # <race>_m_0, then human_m_0, when one is not drawn
