@@ -64,7 +64,7 @@ These hold up steps the implementing session will reach soon.
 6. **Commit about 1,000 missing `.import` files?** Godot expects them in
    git; earlier art runs skipped them.
    *Recommended: yes, once.*
-   Waits: `docs/FIXES.md` F10.
+   Done 2026-12-01: committed (`docs/FIXES.md` F10).
 
 ---
 

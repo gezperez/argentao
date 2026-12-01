@@ -546,6 +546,12 @@ git (they hold each file's import settings) and to ignore only the
 `git status` shows only new `.import` files under `assets/`, and ask the
 owner before committing about 1,000 files.
 
+**Built 2026-12-01** (the owner said to go on without asking). The import
+made 1,496 `.import` files, all under `assets/`, and also 53 `.uid` files
+for scripts (Godot 4's script ids). The repository already tracked 24
+`.uid` files, so the missing ones are committed with the imports. Nothing
+else changed.
+
 ### F11. The robot is flaky (problems 1, 8, 10, 18, 25)
 
 These share one cause: the robot's checks run in the live world, where a

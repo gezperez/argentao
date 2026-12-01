@@ -516,10 +516,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 13. **The Antidote: removed 2026-12-01 (docs/FIXES.md F9).** As the owner
     said in `docs/AI.md` H2; Cure Poison and Break Free cover poison. An
     old save's antidotes are dropped on load.
-14. **About 1,000 images have no `.import` file in git.** Earlier art runs
-    skipped `godot --import`. Running it creates ~1,016 new files; only
-    the seven new icons' were kept (2026-12-01). Commit them all once, or
-    add `*.import` to `.gitignore`.
+14. **Missing `.import` files: committed 2026-12-01 (docs/FIXES.md F10).**
+    1,496 `.import` files and 53 missing script `.uid` files. Art runs
+    should keep running `godot --import` and commit what it makes.
 15. **Simple icons**: Release and Break Free (chains drawn as grey blobs)
     are placeholders below the owner's art taste (`docs/ART.md`).
 16. **Scrolls are sold by merchants** until the magician of ITEMS.md I7
