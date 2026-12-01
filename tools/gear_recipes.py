@@ -10,7 +10,7 @@ To add a look: write its function here, add it to LOOKS under its slot, then
 The skill in .claude/skills/gear-art/SKILL.md walks through the whole job.
 """
 import math
-from gear_sample import (Part, MAT, H, ramp, ell, tube, slab, bar, path, kite, cut, limbs2,
+from gear_sample import (Part, MAT, W, H, ramp, ell, tube, slab, bar, path, kite, cut, limbs2,
                          knight_body, head_soft, helm_soft, shield2, sword2)
 
 # Materials the build list (docs/GEAR_BUILD.md) needs that the library does not
@@ -259,7 +259,10 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
     by = min(s["foot"] + 1.5, H - 3.0)
     top = s["head"] - r - (3.5 if claw else 2.0)
     if f == "right":
-        k = 0.56
+        # lean enough to pass in front of the chin (and a dwarf's beard), not just the eyes
+        k = max(0.56, (s["cx"] + r + 1.5 - hx) / (hy - s["head"] - r * 0.9))
+        by = min(by, hy + (hx - 2.5) / k)          # the foot and the top stay inside the frame
+        top = max(top, hy - (W - (8.0 if knot else 5.0) - hx) / k)
         tx, bx = hx + k * (hy - top), hx - k * (by - hy)
     else:
         o = -1.0 if f == "down" else 1.0
