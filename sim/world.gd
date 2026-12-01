@@ -1727,6 +1727,7 @@ func answer(option: String) -> bool:
 					if not Group.mates(player, them):
 						return false
 					groups[player.group]["hold"] = option == "hold"
+					_mark_hold(groups[player.group], option == "hold")
 					Group.say(self, them, "team_" + option)
 					return true
 				"dismiss":
@@ -1778,12 +1779,26 @@ func set_team_hold(on: bool) -> bool:
 	if g == null:
 		return false
 	g["hold"] = on
+	_mark_hold(g, on)
 	for id in g["members"]:
 		var m = body_by_id(int(id))
 		if m != null and m != player:
 			Group.say(self, m, "team_hold" if on else "team_follow")
 			break
 	return true
+
+
+## Where each member in the player's zone was told to wait (FIXES F3), or
+## forgotten on Follow me: e.mind["hold_at"].
+func _mark_hold(g: Dictionary, on: bool) -> void:
+	for id in g["members"]:
+		var m = entities.get(int(id))
+		if m == null or m == player:
+			continue
+		if on:
+			m.mind["hold_at"] = [m.pos.x, m.pos.y]
+		else:
+			m.mind.erase("hold_at")
 
 
 ## Leave the team. The rest stay together if two or more are left.

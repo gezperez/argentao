@@ -92,6 +92,10 @@ const PACKAGES := {
 			["in_team", "switch"], ["fighting", "not"], ["team_rest_due", "switch"]]},
 		{"name": "team_follow", "rank": 58, "do": "follow_slot", "clear_target": true, "why": [
 			["follower", "switch"], ["holding", "not"], ["off_leader", "switch"], ["fighting", "not"]]},
+		# Told to wait (FIXES F3): back to where it was told, and stays. Below
+		# defend and keep_fighting: it still fights what attacks it.
+		{"name": "team_hold", "rank": 59, "do": "hold_here", "clear_target": true, "why": [
+			["follower", "switch"], ["holding", "switch"], ["fighting", "not"]]},
 		# Near its leader with nothing else to do, it stands still (FIXES F2):
 		# above roam, below loot, hunt and invite.
 		{"name": "team_stay", "rank": 1, "do": "stay", "why": [["follower", "switch"], ["holding", "not"]]},

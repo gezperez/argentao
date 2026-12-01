@@ -640,9 +640,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     - Nothing shows an invitation between two adventurers to you except
       the bubbles; teams that form far away are invisible until T5.
 24. **Roles (AI T4), what to watch (2026-12-01).**
-    - A member "on hold" (Wait here) still has no option of its own: the
-      team options are off, so it falls back to hunting, looting and
-      roaming around its home, not standing where you left it (T1).
+    - Fixed 2026-12-01 (docs/FIXES.md F3): a member told to wait notes its
+      tile (`mind["hold_at"]`) and stays there (`team_hold`, rank 59,
+      `hold_here.gd`), fighting what attacks it and going back after.
     - Back members' spacing and the front-first rule run only in your
       zone, so teams elsewhere fight by the old rule (as the plan says,
       until A7's tiers).

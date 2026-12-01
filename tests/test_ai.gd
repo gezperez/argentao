@@ -20,6 +20,7 @@ const TESTS: Array[String] = [
 	"test_team_heals_across_sides",
 	"test_followers_do_not_circle",
 	"test_talk_beside",
+	"test_wait_here_holds",
 ]
 
 
@@ -1592,3 +1593,50 @@ func test_talk_beside() -> void:
 	p.heading = Vector2i(0, 1)
 	check(w.talk(p) and str(w.question().get("speaker", "")) == front.display_name, "someone in front comes first")
 	w.answer("later")
+
+
+## docs/FIXES.md F3: a member told to wait stays where it was told. A wolf
+## attacks it: it kills it, is back within 100 ticks, and still there 600
+## ticks later.
+func test_wait_here_holds() -> void:
+	var w = team_world(40)
+	var p = w.player
+	var m = adventurer_at(w, p.pos + Vector2i(1, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(w, p, m)
+	check(w.set_team_hold(true) and m.mind.has("hold_at"), "Wait here: the member notes its tile")
+	var spot := Vector2i(int(m.mind["hold_at"][0]), int(m.mind["hold_at"][1]))
+	# You walk off: it stays.
+	for i in range(10):
+		p.move_cd = 0
+		w.try_move(p, Vector2i(1, 0))
+		for t in range(maxi(1, p.move_delay)):
+			w.step()
+	check(w.distance(m.pos, spot) <= 1, "you walk off: it stays (%s, told at %s)" % [m.pos, spot])
+	var wolf = w.spawn_npc("wolf", w._free_near(spot + Vector2i(0, 6)))
+	wolf.threat[m.id] = 1 << 30
+	var dead_at := -1
+	for t in range(1500):
+		w.step()
+		if not wolf.alive:
+			dead_at = t
+			break
+	check(dead_at >= 0, "a wolf attacks it: it kills the wolf")
+	# Gone for good: a respawned wolf would attack it again (it defends
+	# itself, as it should), and this is about where it waits.
+	w.entities.erase(wolf.id)
+	var back := false
+	for t in range(100):
+		w.step()
+		if w.distance(m.pos, spot) <= 1:
+			back = true
+			break
+	check(back, "and is back on its tile within 100 ticks (%s, told at %s, %s)" % [m.pos, spot, m.mind.get("why", "")])
+	var stayed := true
+	var left_for := ""
+	for t in range(600):
+		w.step()
+		if stayed and w.distance(m.pos, spot) > 1:
+			stayed = false
+			left_for = "%s / %s at tick %d" % [m.mind.get("why", ""), m.activity, t]
+	check(stayed, "600 ticks later it is still there (%s; left for %s)" % [m.pos, left_for])
+	check(w.set_team_hold(false) and not m.mind.has("hold_at"), "Follow me: it forgets the tile")

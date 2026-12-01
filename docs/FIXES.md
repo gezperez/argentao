@@ -404,6 +404,14 @@ Test: a member told to wait, a wolf spawned 6 tiles away attacks it: it
 kills the wolf and is back on its tile within 100 ticks; 600 ticks later
 it is still there.
 
+**Built 2026-12-01**, as written. Test `test_wait_here_holds` (a wolf
+attacks the waiting member; it kills it, is back within 100 ticks, still
+there 600 ticks later; the dead wolf is removed so a respawn does not come
+back for it). Robot `PLAYTEST_ONLY=teams PLAYTEST_REPEAT=3`: 3 of 3 passed,
+78 checks, which also meets F2's robot condition. A member told to wait
+while in another zone gets no `hold_at`; its `team_hold` then ends at once
+(`DONE`) and it decides again each tick until "Follow me".
+
 ### F4. Team update cost (problem 21, second bullet)
 
 Done by P1.
