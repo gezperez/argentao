@@ -55,7 +55,9 @@ These are decisions already made. Do not reopen them.
 ```bash
 godot --path ~/Apps/argentao                                              # play
 godot --headless --path . --script res://tests/run_tests.gd               # rule tests
-godot --path . --script res://tools/playtest.gd                           # play-test robot (needs a window, ~3 min)
+godot --path . --script res://tools/playtest.gd                           # play-test robot (needs a window, ~4 min)
+PLAYTEST_ONLY=teams godot --path . --script res://tools/playtest.gd       # one section (with the one that makes its character), ~1 min
+PLAYTEST_ONLY=cleric PLAYTEST_REPEAT=5 godot --path . --script res://tools/playtest.gd   # a flow 5 times over, for flaky checks
 godot --headless --path . --script res://tools/balance.gd                 # class vs creature duels (BALANCE_CLASSES=warrior,gladiator to narrow)
 godot --headless --path . --script res://tools/compare_classes.gd         # melee balance targets (section 5.10); exit 0 = all met
 godot --headless --path . --script res://tools/ai_bench.gd               # AI speed: full world, 2,400 ticks (~1 min); exit 0 = within budget
@@ -559,6 +561,28 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       ten seconds standing in the field), to come back where it came in.
     - The "100 teams" bench case of `docs/AI.md` 4.6 is not built.
     - Experience is not shared yet (T2): the killer takes it all.
+22. **Teammates circle round you instead of following (2026-12-01, found
+    in a screen recording of the robot).** Over six seconds, a single
+    follower goes above the character, then right, left, lower left, right,
+    left, lower right: it runs round you. Two causes, both in T1's code:
+    - Its place (`Group.slot`) is worked out from the leader's *facing*
+      (`leader.heading`), which turns every time the leader turns, even
+      standing still. Each turn moves the place to another side, and the
+      follower runs there. The anchor is only refreshed every half second,
+      while the facing is read live, which makes it worse.
+    - At its place the follower has nothing to do, so `roam` wins and it
+      takes random steps away; `team_follow` then pulls it back.
+    The robot's teams section (`PLAYTEST_ONLY=teams`) fails because of it:
+    it cannot catch the circling teammate to talk to it again ("walked up
+    to the teammate" and the six checks after it). The first half passes in
+    the real game: E opens "Team up", 1 says yes, the answer is in the
+    console, and the teammate stays within 3 tiles as you walk.
+    Fix tried and taken back on the owner's word (fix later): keep the way
+    the leader last *travelled* in the team record (`g["facing"]`, set in
+    `Group.update` from the anchor's move, saved with the team) and build
+    the places from that; and add an option `team_stay` (rank 1, follower,
+    action `rest`) so a follower at its place stands still. The rule tests
+    passed with it; it was not checked in the game.
 
 ## 7. Roadmap
 

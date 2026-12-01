@@ -8,6 +8,15 @@ extends SceneTree
 ## own save file and never touches a player's save. Exit code 0 means every
 ## check passed. Set PLAYTEST_OUT to choose where screenshots go.
 ##
+## One flow or section instead of the whole run (about a minute instead of
+## four): PLAYTEST_ONLY names flows or sections, separated by commas, e.g.
+##   PLAYTEST_ONLY=cleric godot --path . --script res://tools/playtest.gd
+##   PLAYTEST_ONLY=teams,death godot --path . --script res://tools/playtest.gd
+## A section run on its own first runs the section that makes its character
+## (SETUP), so its checks are counted too. Flows and sections: FLOWS below.
+## PLAYTEST_REPEAT=n runs the choice n times over, from a new character each
+## time, and prints how many runs had a failure (for flaky checks).
+##
 ## One liberty: on long walks it tops the character's health up, so a stray
 ## wolf does not turn a test of doors and menus into a test of survival.
 
@@ -34,6 +43,25 @@ var top_up := true
 var first_share := 0.0
 var stun_shot := false
 var player_sound = null
+
+## The run in order, by flow: each flow starts with the section that makes
+## its character. A section is the name of a part_<name> function.
+const FLOWS := {
+	"hunter": ["creation", "panels", "sound", "slots_and_map", "town", "save_and_reload", "hunting", "travel"],
+	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "forge", "death"],
+	"warrior": ["keyboard_warrior", "warrior_campaign"],
+	"gladiator": ["gladiator"],
+	"busy": ["busy_world"],
+}
+## What a section needs run before it when it runs alone: the section that
+## makes its character. Sections not listed need nothing.
+const SETUP := {
+	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": "creation",
+	"save_and_reload": "creation", "hunting": "creation", "travel": "creation", "mining": "creation",
+	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
+	"forge": "new_character", "death": "new_character",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
+}
 
 
 func _initialize() -> void:
@@ -68,6 +96,10 @@ func _start_game() -> void:
 
 func _run() -> void:
 	await frames(10)
+	var only: String = OS.get_environment("PLAYTEST_ONLY").strip_edges()
+	if only != "":
+		await _run_only(only)
+		return
 	await part_creation()
 	await part_panels()
 	await part_sound()
@@ -81,6 +113,7 @@ func _run() -> void:
 	await part_new_character()
 	await part_spells_and_melee()
 	await part_meditate_and_hide()
+	await part_teams()
 	await part_forge()
 	await part_death()
 	await part_keyboard_warrior()
@@ -713,11 +746,14 @@ func travel_to(goal: String) -> bool:
 
 func part_new_character() -> void:
 	section("Starting over with F9")
-	check("the earlier save is still on disk", FileAccess.file_exists(SAVE))
-	await tap(KEY_F9)
-	await frames(5)
-	check("F9 returns to the creation screen", main.world == null and main._creation != null)
-	check("and deletes the save", not FileAccess.file_exists(SAVE))
+	# Run alone (PLAYTEST_ONLY) it starts on the creation screen: no earlier
+	# character to start over from.
+	if main.world != null:
+		check("the earlier save is still on disk", FileAccess.file_exists(SAVE))
+		await tap(KEY_F9)
+		await frames(5)
+		check("F9 returns to the creation screen", main.world == null and main._creation != null)
+		check("and deletes the save", not FileAccess.file_exists(SAVE))
 	if main._creation == null:
 		return
 	check("clicked class Cleric", await click_button(main._creation, "Cleric"))
@@ -1780,6 +1816,162 @@ func to_isle() -> void:
 
 
 ## Meditation (F6) and Hiding (O, pressed until it works) in the real game.
+## The flows and sections named in PLAYTEST_ONLY, each from a fresh
+## character, PLAYTEST_REPEAT times over.
+func _run_only(only: String) -> void:
+	var names: Array = []
+	for raw in only.split(","):
+		var name: String = raw.strip_edges()
+		if FLOWS.has(name):
+			names.append_array(FLOWS[name])
+		elif has_method("part_" + name):
+			if SETUP.has(name) and not names.has(SETUP[name]):
+				names.append(SETUP[name])
+			names.append(name)
+		else:
+			print("PLAYTEST_ONLY: no flow or section called '%s'. Flows: %s" % [name, ", ".join(FLOWS.keys())])
+			failed += 1
+	var repeat: int = maxi(1, int(OS.get_environment("PLAYTEST_REPEAT")))
+	var bad_runs := 0
+	for r in range(repeat):
+		if repeat > 1:
+			print("\n== run %d of %d" % [r + 1, repeat])
+		var failed_before: int = failed
+		for name in names:
+			await call("part_" + name)
+		if failed > failed_before:
+			bad_runs += 1
+		# Back to the creation screen for the next run.
+		if r < repeat - 1 and main.world != null:
+			await tap(KEY_F9)
+			await wait_until(func(): return main._creation != null, 120)
+			await frames(4)
+	if repeat > 1:
+		print("\n%d of %d runs had a failure" % [bad_runs, repeat])
+	await part_quit()
+
+
+## docs/AI.md T1, by keyboard: E on an adventurer, "Team up" with the 1
+## key; a friendly one says yes and follows, waits when told, and parts
+## ways; a loner says no. Two adventurers are placed for it and removed after.
+func part_teams() -> void:
+	section("Teams: asking an adventurer, by keyboard")
+	var w = main.world
+	var p = w.player
+	var side: String = p.side if p.side != "" else "concord"
+	var friendly = _place_adventurer(w, "Robin Ally", side, p.level, 0.95)
+	if friendly == null:
+		note("no room beside the character for an adventurer; skipping teams")
+		return
+	check("walked up to a friendly adventurer", await walk_next_to(friendly))
+	await tap(KEY_E)
+	var q: Dictionary = w.question()
+	check("E on an adventurer opens a question: Team up or Never mind", not q.is_empty() and q["options"][0][0] == "team" and q["options"][1][0] == "later", str(q))
+	await shot("team_question")
+	var lines: int = main._log.size()
+	await tap(KEY_1)
+	check("1 picks Team up: a friendly one says yes, and you lead", p.group >= 0 and friendly.group == p.group and int(w.groups[p.group]["leader"]) == p.id,
+		"you %d, it %d" % [p.group, friendly.group])
+	check("its answer is in the console", _logged_since(lines, friendly.display_name), _log_tail(3))
+	# Walk off: it comes along.
+	var dir: Vector2i = _open_way(w, p.pos, 8)
+	for i in range(8):
+		await step(dir)
+	await frames(240)
+	check("you walk off and it follows you", w.distance(friendly.pos, p.pos) <= 3, "%d tiles behind" % w.distance(friendly.pos, p.pos))
+	await shot("team_follows")
+	# "Wait here": it stays while you walk on.
+	check("walked up to the teammate", await _catch(friendly))
+	await tap(KEY_E)
+	q = w.question()
+	check("E on a teammate offers Wait here and Part ways", not q.is_empty() and q["options"][0][0] == "hold" and q["options"][1][0] == "dismiss", str(q))
+	await tap(KEY_1)
+	var holding: bool = p.group >= 0 and bool(w.groups[p.group]["hold"])
+	check("1 picks Wait here", holding)
+	if holding:
+		var waited: Vector2i = friendly.pos
+		dir = _open_way(w, p.pos, 6)
+		for i in range(6):
+			await step(dir)
+		await frames(120)
+		# It still defends itself, so a fight may move it a tile.
+		check("it waits where it was while you walk on", w.distance(friendly.pos, waited) <= 1 or friendly.activity == "fight", "moved from %s to %s" % [waited, friendly.pos])
+	# Part ways.
+	check("walked back to it", await _catch(friendly))
+	await tap(KEY_E)
+	lines = main._log.size()
+	await tap(KEY_2)
+	check("2 picks Part ways: the team is gone", p.group == -1 and friendly.group == -1 and w.groups.is_empty())
+	check("and it says goodbye", _logged_since(lines, friendly.display_name), _log_tail(3))
+	# A loner says no.
+	var loner = _place_adventurer(w, "Grim Alone", side, p.level, 0.05)
+	if loner != null:
+		check("walked up to a loner", await _catch(loner))
+		await tap(KEY_E)
+		lines = main._log.size()
+		await tap(KEY_1)
+		check("a loner says no", p.group == -1 and loner.group == -1)
+		var said: bool = false
+		for line in Data.SPEECH["team_no_sociable"]:
+			if _logged_since(lines, line):
+				said = true
+		check("and says it hunts alone", said, _log_tail(3))
+		await shot("team_loner")
+	for e in [friendly, loner]:
+		if e != null:
+			if w.occupancy.get(e.pos, -1) == e.id:
+				w.occupancy.erase(e.pos)
+			w.entities.erase(e.id)
+			w.where.erase(e.id)
+
+
+## Walks up to an adventurer that may be busy (a teammate fights what
+## comes at the team): waits until it is calm, then walks beside it,
+## trying again if it moved off.
+func _catch(e) -> bool:
+	for attempt in range(6):
+		await wait_until(func(): return e.activity != "fight" and e.activity != "flee", 900)
+		if await walk_next_to(e):
+			return true
+	return false
+
+
+## An adventurer of `side` and `level`, as sociable as given, on a free tile
+## near the character; null when there is none.
+func _place_adventurer(w, name: String, side: String, level: int, sociable: float):
+	var at: Vector2i = w._free_near(w.player.pos + Vector2i(3, 0))
+	if at.x < 0:
+		return null
+	var spec := {"class": "warrior", "race": "human", "name": name, "level": level, "side": side,
+		"bold": 0.5, "greedy": 0.2, "loyal": 1.0, "rich": false, "newcomer": level < Data.ISLE_LEVEL_CAP, "sociable": sociable}
+	return w.spawn_adventurer(spec, at)
+
+
+## A direction with `n` walkable tiles ahead of `from`, or the first one.
+func _open_way(w, from: Vector2i, n: int) -> Vector2i:
+	for d in DIRS:
+		var ok := true
+		for i in range(1, n + 1):
+			if not w.is_walkable(from + d * i) or w.map.exits.has(from + d * i):
+				ok = false
+				break
+		if ok:
+			return d
+	return DIRS[0]
+
+
+## Whether a console line since `from` contains `text`.
+func _logged_since(from: int, text: String) -> bool:
+	for i in range(from, main._log.size()):
+		if str(main._log[i]).contains(text):
+			return true
+	return false
+
+
+func _log_tail(n: int) -> String:
+	return " | ".join(main._log.slice(maxi(0, main._log.size() - n)))
+
+
 func part_meditate_and_hide() -> void:
 	section("Meditation and hiding, by keyboard")
 	var w = main.world
