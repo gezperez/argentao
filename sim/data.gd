@@ -1844,10 +1844,12 @@ const RACES := {
 ## UNARMED_MOD_DEFAULT); "paralyse"
 ## lets unarmed hits paralyse; "fist" is [min, max, min per level, max per
 ## level] for the bare-fist roll (default FIST_MIN..FIST_MAX).
+## "role" is its place in a team (docs/AI.md T4): "front" engages first,
+## "back" keeps behind a front teammate, "mender" heals teammates first.
 const CLASSES := {
 	"wanderer": {
 		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85},
-		"name": "Wanderer", "about": "Balanced. Handy with a blade and knows a little magic.",
+		"name": "Wanderer", "role": "front", "about": "Balanced. Handy with a blade and knows a little magic.",
 		"hp": 100, "mana": 60, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 5, "spells": ["spark", "mend"],
@@ -1856,7 +1858,7 @@ const CLASSES := {
 	},
 	"warrior": {
 		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8},
-		"name": "Warrior", "about": "Tough and hard-hitting. No magic at all.",
+		"name": "Warrior", "role": "front", "about": "Tough and hard-hitting. No magic at all.",
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
 		"move_delay": 4,
 		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
@@ -1865,7 +1867,7 @@ const CLASSES := {
 	},
 	"mage": {
 		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5},
-		"name": "Mage", "about": "Fragile, with strong ranged spells. Learns Firebolt at level 3.",
+		"name": "Mage", "role": "back", "about": "Fragile, with strong ranged spells. Learns Firebolt at level 3.",
 		"hp": 70, "mana": 110, "min_hit": 1, "max_hit": 2, "armor": 0,
 		"move_delay": 4,
 		"hp_gain": 6, "mana_gain": 12, "spells": ["spark", "mend", "firebolt"],
@@ -1874,7 +1876,7 @@ const CLASSES := {
 	},
 	"rogue": {
 		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3},
-		"name": "Rogue", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
+		"name": "Rogue", "role": "front", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 3,
 		"hp_gain": 9, "mana_gain": 4, "spells": ["mend"],
@@ -1886,7 +1888,7 @@ const CLASSES := {
 	# little health, light armour only, no shield, no magic.
 	"assassin": {
 		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.15, "shield": 0.0, "ranged": 0.7, "stab_damage": 1.3},
-		"name": "Assassin", "about": "A dagger specialist: the deepest wounds, but frail, and only in light armour.",
+		"name": "Assassin", "role": "back", "about": "A dagger specialist: the deepest wounds, but frail, and only in light armour.",
 		"hp": 80, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 3,
 		"hp_gain": 8, "mana_gain": 0, "spells": [],
@@ -1900,7 +1902,7 @@ const CLASSES := {
 	},
 	"cleric": {
 		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6},
-		"name": "Cleric", "about": "A healer who can hold a line. Learns Greater Mend at level 4.",
+		"name": "Cleric", "role": "mender", "about": "A healer who can hold a line. Learns Greater Mend at level 4.",
 		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend", "purify"],
@@ -1909,7 +1911,7 @@ const CLASSES := {
 	},
 	"paladin": {
 		"mods": {"attack": 0.9, "damage": 0.95, "evasion": 0.85, "shield": 1.0, "ranged": 0.6},
-		"name": "Paladin", "about": "A sturdy fighter with a little healing magic.",
+		"name": "Paladin", "role": "front", "about": "A sturdy fighter with a little healing magic.",
 		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 12, "mana_gain": 4, "spells": ["mend"],
@@ -1918,7 +1920,7 @@ const CLASSES := {
 	},
 	"hunter": {
 		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15},
-		"name": "Hunter", "about": "Deadly with a bow from a distance. No magic.",
+		"name": "Hunter", "role": "back", "about": "Deadly with a bow from a distance. No magic.",
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
@@ -1928,7 +1930,7 @@ const CLASSES := {
 	"gladiator": {
 		"mods": {"attack": 0.9, "damage": 0.9, "evasion": 0.95, "shield": 0.4, "ranged": 0.7, "unarmed": 1.0},
 		"paralyse": true, "fist": [1, 2, 0.1, 0.2],
-		"name": "Gladiator", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
+		"name": "Gladiator", "role": "front", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
 		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],

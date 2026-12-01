@@ -6,6 +6,11 @@ extends RefCounted
 const Tasks = preload("res://sim/ai/tasks.gd")
 
 
+## A team rest began: it will say when it is ready (T4).
+static func note_team_rest(w, e, p: Dictionary) -> void:
+	e.mind["team_resting"] = true
+
+
 ## Notes whom it is about to ask, and when (docs/AI.md T3).
 static func note_invitee(w, e, p: Dictionary) -> void:
 	var c = p["_invitee"]

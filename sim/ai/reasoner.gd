@@ -22,6 +22,7 @@ const Roam = preload("res://sim/ai/actions/roam.gd")
 const FollowSlot = preload("res://sim/ai/actions/follow_slot.gd")
 const FollowOut = preload("res://sim/ai/actions/follow_out.gd")
 const Invite = preload("res://sim/ai/actions/invite.gd")
+const Guard = preload("res://sim/ai/actions/guard.gd")
 const CreatureInputs = preload("res://sim/ai/creature_inputs.gd")
 const AbilityHold = preload("res://sim/ai/actions/ability_hold.gd")
 const Abilities = preload("res://sim/ai/actions/abilities.gd")
@@ -56,7 +57,7 @@ const CREATURE_ACTIONS := {
 }
 
 const ACTIONS := {
-	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut, "invite": Invite,
+	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut, "invite": Invite, "guard": Guard,
 	"town_trip": TownTrip, "return_home": ReturnHome, "event": EventAction,
 }
 
@@ -185,6 +186,8 @@ static func decide(w, e, profile: String = "adventurer") -> void:
 	# A member's reasons to leave its team (docs/AI.md T1).
 	if e.group >= 0:
 		Group.check_leave(w, e)
+	if e.group >= 0:
+		Group.member_notes(w, e, Profiles.REST_UNTIL)
 	var p: Dictionary = Senses.look(w, e)
 	var running: String = str(e.mind.get("why", ""))
 	# The compiled table, flat and typed: walked by index, it costs about
@@ -289,6 +292,8 @@ static func act(w, e) -> void:
 			result = FollowOut.tick(w, e, e.mind)
 		"invite":
 			result = Invite.tick(w, e, e.mind)
+		"guard":
+			result = Guard.tick(w, e, e.mind)
 		_:
 			result = Roam.tick(w, e, e.mind)
 	if result == DONE or result == FAILED:

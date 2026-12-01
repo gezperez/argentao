@@ -8,6 +8,7 @@ const Combat = preload("res://sim/combat.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const R = preload("res://sim/ai/act.gd")
+const Group = preload("res://sim/ai/group.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 
 const ACTIVITY := "fight"
@@ -36,7 +37,13 @@ static func tick(w, e, m: Dictionary) -> int:
 				return R.FAILED
 			R.step_toward(w, e, spot, true)
 			return R.RUNNING
+	# A back member in a team (T4) keeps a front teammate between itself and
+	# the target: archers and casters stand further off than the nearest
+	# front one; a back blade waits until a front one is beside the target.
+	var front_d: int = Group.front_distance(w, e, t)
 	if Combat.is_ranged(e):
+		if front_d >= 0 and far <= front_d and e.move_cd == 0 and Steer.keep_range(w, e, t.pos, front_d + 1, 7):
+			return R.RUNNING
 		# Step back from what reaches it; cornered, shoot point-blank.
 		if far < 2 and e.move_cd == 0 and Steer.away(w, e, t.pos):
 			return R.RUNNING
@@ -47,6 +54,8 @@ static func tick(w, e, m: Dictionary) -> int:
 		return R.RUNNING
 	var spell: String = attack_spell(w, e)
 	if spell != "" and e.mana >= int(Data.SPELLS[spell]["mana"]):
+		if front_d >= 0 and far <= front_d and e.move_cd == 0 and Steer.keep_range(w, e, t.pos, front_d + 1, int(Data.SPELLS[spell]["range"])):
+			return R.RUNNING
 		if far < Profiles.KEEP_AWAY - 1 and e.move_cd == 0 and Steer.away(w, e, t.pos):
 			return R.RUNNING
 		if far <= int(Data.SPELLS[spell]["range"]) and seen:
@@ -57,6 +66,9 @@ static func tick(w, e, m: Dictionary) -> int:
 	if beside:
 		e.heading = d
 		w.try_attack(e)
+	elif front_d > 1 and far - 1 <= front_d:
+		# Not ahead of the front: it waits for a front teammate to close.
+		pass
 	else:
 		R.step_toward(w, e, t.pos)
 	return R.RUNNING

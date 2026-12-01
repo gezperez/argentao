@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_teams",
 	"test_team_sharing",
 	"test_team_invites",
+	"test_team_roles",
 ]
 
 
@@ -724,12 +725,19 @@ func test_reasoner() -> void:
 	# then its place behind the leader.
 	w = reasoner_world()
 	var leader = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
-	a = adventurer_at(w, Vector2i(10, 8), "warrior", 10)
+	a = adventurer_at(w, Vector2i(10, 8), "mage", 10)
 	var gid: int = Group.form(w, leader, a)
 	var its_wolf = w.spawn_npc("wolf", Vector2i(16, 16))
 	leader.target_id = its_wolf.id
 	Group.update(w, w.groups[gid])
 	check(why_of(w, a) == "team_fight" and a.target_id == its_wolf.id, "the leader fights: team_fight, against the team's focus")
+	# A front fighter's own option (T4), the same test, above it.
+	var fronter = adventurer_at(w, Vector2i(12, 8), "warrior", 10)
+	Group.join(w, gid, fronter)
+	check(why_of(w, fronter) == "team_fight_front" and fronter.target_id == its_wolf.id, "a front teammate: team_fight_front, against the same focus")
+	Group.leave(w, fronter, "dismissed")
+	w.occupancy.erase(fronter.pos)
+	w.entities.erase(fronter.id)
 	leader.target_id = -1
 	w.occupancy.erase(its_wolf.pos)
 	w.entities.erase(its_wolf.id)
@@ -1101,7 +1109,8 @@ func test_teams() -> void:
 	var joined := false
 	for t in range(60):
 		fw.step()
-		if str(f.mind.get("why", "")) == "team_fight" and f.target_id == wolf.id:
+		# A warrior is a front fighter: team_fight_front (T4).
+		if str(f.mind.get("why", "")) == "team_fight_front" and f.target_id == wolf.id:
 			joined = true
 			break
 	check(joined, "you strike a wolf: it fights it with you (%s)" % f.mind.get("why", ""))
@@ -1318,3 +1327,138 @@ func test_team_invites() -> void:
 	check(yw.accept_invite() and yp.group >= 0 and friend.group == yp.group and int(yw.groups[yp.group]["leader"]) == yp.id,
 		"Y takes it up, and you lead")
 	check(not yw.accept_invite(), "there is nothing left to accept")
+
+
+## docs/AI.md T4: roles. The front reach the fight first and the back stay
+## behind them; a mender heals the lowest teammate first; hurt members sit
+## while you stand and get up when you walk off; in town a member short of
+## potions buys and comes back; an AI leader rests or resupplies its team;
+## after your death they guard your bag.
+func test_team_roles() -> void:
+	check(Group.REST_BELOW == Profiles.REST_BELOW, "the team's idea of hurt is the reasoner's")
+	var roles_ok := true
+	for id in Data.CLASSES:
+		if not str(Data.CLASSES[id].get("role", "")) in ["front", "back", "mender"]:
+			roles_ok = false
+	check(roles_ok, "every class has a role")
+	# Front and back: a warrior and a hunter with you; you strike a wolf.
+	var w = team_world(40)
+	var p = w.player
+	p.max_hp = 100000
+	p.hp = p.max_hp
+	var warrior = adventurer_at(w, p.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	var hunter = adventurer_at(w, p.pos + Vector2i(0, -1), "hunter", 10, "concord", {"sociable": 1.0})
+	Group.form(w, p, warrior)
+	Group.join(w, p.group, hunter)
+	var wolf = w.spawn_npc("wolf", p.pos + Vector2i(10, 0))
+	wolf.max_hp = 100000
+	wolf.hp = wolf.max_hp
+	w._damage(wolf, 1, p)
+	# It stays on you: this is about where your teammates stand, not about
+	# whom the wolf turns on.
+	wolf.threat[p.id] = 1 << 40
+	var warrior_first := -1
+	var hunter_first := -1
+	var behind_when := ""
+	for t in range(400):
+		w.step()
+		if warrior_first < 0 and w.distance(warrior.pos, wolf.pos) <= 1:
+			warrior_first = t
+			behind_when = "%d against %d" % [w.distance(hunter.pos, wolf.pos), w.distance(warrior.pos, wolf.pos)]
+		if hunter_first < 0 and w.distance(hunter.pos, wolf.pos) <= 1:
+			hunter_first = t
+	check(warrior_first >= 0 and (hunter_first < 0 or warrior_first <= hunter_first), "the warrior reaches the wolf first (%d, hunter %d)" % [warrior_first, hunter_first])
+	check(w.distance(hunter.pos, wolf.pos) > w.distance(warrior.pos, wolf.pos), "and the hunter ends further from it than the warrior (%d against %d; when the warrior got there: %s)" % [w.distance(hunter.pos, wolf.pos), w.distance(warrior.pos, wolf.pos), behind_when])
+	# A mender heals the lowest teammate first.
+	var mw = team_world(30)
+	var mp = mw.player
+	var cleric = adventurer_at(mw, mp.pos + Vector2i(2, 0), "cleric", 10, "concord", {"sociable": 1.0})
+	var hurt = adventurer_at(mw, mp.pos + Vector2i(0, 2), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(mw, mp, cleric)
+	Group.join(mw, mp.group, hurt)
+	mp.hp = mp.max_hp / 2
+	hurt.hp = hurt.max_hp * 3 / 10
+	var your_hp: int = mp.hp
+	var its_hp: int = hurt.hp
+	cleric.cast_cd = 0
+	Senses.rebuild(mw)
+	Reflexes.spells(mw, cleric)
+	check(hurt.hp > its_hp and mp.hp == your_hp, "a mender heals the lowest teammate first (it %d -> %d, you %d)" % [its_hp, hurt.hp, mp.hp])
+	# Hurt members sit while you stand still, and get up when you walk off.
+	var rw = team_world(40)
+	var rp = rw.player
+	var sitter = adventurer_at(rw, rp.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(rw, rp, sitter)
+	sitter.hp = sitter.max_hp * 4 / 10
+	for t in range(100):
+		rw.step()
+	check(str(sitter.mind.get("why", "")) == "team_rest" and sitter.activity == "rest", "hurt, with you standing still, it sits (%s)" % sitter.mind.get("why", ""))
+	var sat_at: Vector2i = sitter.pos
+	var got_up := false
+	for i in range(13):
+		rp.move_cd = 0
+		rw.try_move(rp, Vector2i(1, 0))
+		for t in range(maxi(1, rp.move_delay)):
+			rw.step()
+			if sitter.activity != "rest":
+				got_up = true
+	for t in range(60):
+		rw.step()
+	check(got_up and sitter.pos != sat_at and rw.distance(sitter.pos, rp.pos) <= 3,
+		"you walk 13 tiles off: it gets up and comes along (%s, %d tiles from you)" % [sitter.mind.get("why", ""), rw.distance(sitter.pos, rp.pos)])
+	# In town, a member short of potions buys and comes back to you.
+	var m = MapLoader.load_file("res://maps/valemoor.json")
+	var tw = World.new(7, m)
+	tw.spawn_player(m.safe_rect.position + Vector2i(1, 1), "warrior")
+	tw.populate()
+	var tp = tw.player
+	tp.side = "concord"
+	raise_to(tp, 8)
+	var buyer = adventurer_at(tw, tw._free_near(tp.pos + Vector2i(0, 2)), "warrior", 8, "concord", {"sociable": 1.0})
+	Group.form(tw, tp, buyer)
+	buyer.inventory["red_potion"] = 0
+	buyer.gold = 600
+	var bought := false
+	var back := false
+	for t in range(4000):
+		tw.step()
+		if not bought and int(buyer.inventory.get("red_potion", 0)) > 0:
+			bought = true
+		if bought and buyer.activity != "town" and tw.distance(buyer.pos, tp.pos) <= 3:
+			back = true
+			break
+	check(bought, "in town, a member short of potions goes and buys some")
+	check(back and buyer.group == tp.group, "then comes back to you (%s, %d tiles)" % [buyer.activity, tw.distance(buyer.pos, tp.pos)])
+	# An AI leader: rest when one is hurt and none fights; resupply when half need a town.
+	var aw = team_world(30)
+	var lead = adventurer_at(aw, Vector2i(20, 20), "warrior", 10, "concord", {"sociable": 1.0})
+	var mate = adventurer_at(aw, Vector2i(21, 20), "warrior", 10, "concord", {"sociable": 1.0})
+	var agid: int = Group.form(aw, lead, mate)
+	mate.hp = mate.max_hp / 3
+	Group.update(aw, aw.groups[agid])
+	check(str(aw.groups[agid]["intent"]) == "rest", "an AI leader rests its team when one is hurt")
+	mate.hp = mate.max_hp
+	Group.update(aw, aw.groups[agid])
+	check(str(aw.groups[agid]["intent"]) == "hunt", "and hunts again once all are well")
+	# A member short of potions in the field says so.
+	var sw = team_world(30)
+	var sp = sw.player
+	var shy = adventurer_at(sw, sp.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(sw, sp, shy)
+	shy.inventory["red_potion"] = 0
+	for t in range(Data.DECISION_TICKS * 2):
+		sw.step()
+	check(Data.SPEECH["team_potions"].any(func(l): return last_talk(sw).contains(l)) and shy.mind.has("short_since"), "short of potions in the field, it tells you (%s)" % last_talk(sw))
+	# You die: they guard your bag, then wait on safe ground.
+	var dw = team_world(40)
+	var dp = dw.player
+	var guard = adventurer_at(dw, dp.pos + Vector2i(6, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(dw, dp, guard)
+	var killer = dw.spawn_npc("wolf", dp.pos + Vector2i(0, 1))
+	dw._kill(dp, killer)
+	dw.occupancy.erase(killer.pos)
+	dw.entities.erase(killer.id)
+	check(dw.groups.has(dp.group) and dw.groups[dp.group].has("guard"), "you die: your team guards your bag")
+	for t in range(200):
+		dw.step()
+	check(str(guard.mind.get("why", "")) == "team_guard" and dw.distance(guard.pos, Vector2i(int(dw.groups[dp.group]["guard"]["at"][0]), int(dw.groups[dp.group]["guard"]["at"][1]))) <= 2, "it stands by your bag (%s, %s)" % [guard.mind.get("why", ""), guard.pos])

@@ -1956,7 +1956,18 @@ func part_team_invite() -> void:
 	if asker == null:
 		note("no room beside the character for an adventurer; skipping")
 		return
-	var shown: bool = await wait_until(func(): return main._invite_line.visible, 1800)
+	# It asks only when calm: a creature may keep it busy for a while.
+	var shown := false
+	for attempt in range(3):
+		shown = await wait_until(func(): return main._invite_line.visible, 1800)
+		if shown:
+			break
+		if asker.activity == "fight":
+			note("it is busy fighting; waiting again")
+	if not shown:
+		note("no invitation: it %s (%s), asked_at %s, you fought %d ticks ago, question %s, invite %s, your team %d, its level %d you %d, side %s/%s" % [
+			asker.activity, asker.mind.get("why", ""), str(asker.mind.get("asked_at", "-")), w.tick - p.last_fight,
+			str(not w.question().is_empty()), str(w.invite), p.group, asker.level, p.level, asker.side, p.side])
 	check("a sociable adventurer near you asks: the line shows above the quick slots", shown and main._invite_line.text == "Wren Asker asks to team up: Y", main._invite_line.text)
 	await shot("team_invite")
 	await tap(KEY_Y)
@@ -1995,6 +2006,8 @@ func part_team_panel() -> void:
 	if p.group < 0:
 		note("could not reach it to ask; teaming up directly")
 		w.Group.form(w, p, mate)
+		# The console shows the world's lines at the next frames.
+		await frames(3)
 	check("the console says it joins you", _logged_since(lines, "Tamsin Mate joins you."), _log_tail(3))
 	await tap(KEY_L)
 	await frames(3)
@@ -2060,9 +2073,11 @@ func _open_way(w, from: Vector2i, n: int) -> Vector2i:
 	return DIRS[0]
 
 
-## Whether a console line since `from` contains `text`.
+## Whether a console line since `from` contains `text`. The console keeps
+## a fixed number of lines, dropping the oldest once full, so `from` may
+## point past the new lines: the last 15 are searched too.
 func _logged_since(from: int, text: String) -> bool:
-	for i in range(from, main._log.size()):
+	for i in range(mini(from, maxi(0, main._log.size() - 15)), main._log.size()):
 		if str(main._log[i]).contains(text):
 			return true
 	return false

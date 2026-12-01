@@ -113,6 +113,48 @@ static func invite_candidate(w, e, p: Dictionary) -> float:
 	return 1.0
 
 
+## Its team role is front (T4).
+static func is_front(w, e, p: Dictionary) -> float:
+	return 1.0 if Group.role(e) == "front" else 0.0
+
+
+## Time to sit (T4): the team rests (its AI leader says so), or it is hurt
+## and its leader has stood still a moment.
+static func team_rest_due(w, e, p: Dictionary) -> float:
+	var g = w.groups.get(e.group)
+	if g == null:
+		return 0.0
+	if str(g.get("intent", "hunt")) == "rest":
+		return 1.0
+	var leader = Group.leader_of(w, e)
+	if leader == null or leader == e:
+		return 0.0
+	return 1.0 if e.hp < e.max_hp * Profiles.REST_BELOW and w.tick - leader.moved_tick >= Group.STILL_TICKS else 0.0
+
+
+## May it go to town (T4)? Alone, always; in a team, when its leader stands
+## in a town here, when it has been short of potions in the field for two
+## minutes, or, leading, when the team is to resupply.
+static func town_allowed(w, e, p: Dictionary) -> float:
+	var g = w.groups.get(e.group)
+	if g == null:
+		return 1.0
+	var leader = Group.leader_of(w, e)
+	if leader == e:
+		return 1.0 if str(g.get("intent", "hunt")) == "resupply" else 0.0
+	if leader != null and w.zone_of(leader.id) == w.map.name and w.map.is_safe(leader.pos):
+		return 1.0
+	if e.mind.has("short_since") and w.tick - int(e.mind["short_since"]) >= Group.POTIONS_ALONE_TICKS:
+		return 1.0
+	return 0.0
+
+
+## Guarding the bag of a fallen player here (T4).
+static func guarding(w, e, p: Dictionary) -> float:
+	var g = w.groups.get(e.group)
+	return 1.0 if g != null and g.has("guard") and str(g["guard"]["zone"]) == w.map.name and int(g["leader"]) != e.id else 0.0
+
+
 ## The team's focus, when it may fight it here (kept in p for who_).
 static func focus_valid(w, e, p: Dictionary) -> float:
 	var g = w.groups.get(e.group)
@@ -226,12 +268,7 @@ static func who_prey(w, e, p: Dictionary):
 
 ## Short of potions or carrying a full bag, with a town here that serves it.
 static func _needs_town(w, e) -> bool:
-	if w.map.town == "" or w.enemy_town(e) or not w.town_spots().has("merchant"):
-		return false
-	var low: bool = int(e.inventory.get("red_potion", 0)) < maxi(2, int(e.kit.get("red", 6)) / 3)
-	var full: bool = e.inventory.size() >= Data.MAX_STACKS - 3
-	var price: int = Combat.buy_price(e, "red_potion")
-	return (low and e.gold >= price * 3) or full
+	return Group.needs_town(w, e)
 
 
 ## The courage rule (PEOPLE 6.6): its level and health, with its friends

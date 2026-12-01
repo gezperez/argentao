@@ -6,6 +6,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
+const Group = preload("res://sim/ai/group.gd")
 
 
 ## Potions with the same item cooldown as yours.
@@ -85,6 +86,14 @@ static func _mana_self(w, e) -> bool:
 ## The nearest friend in reach and sight below half health (a heal) or in
 ## need of a cure; with the loyalty roll, the spell lands on it.
 static func _mana_friend(w, e) -> void:
+	# A mender in a team heals its teammates first (T4): the lowest under
+	# 60% in reach and sight, no loyalty roll.
+	if e.group >= 0 and Group.role(e) == "mender":
+		var heal_t: String = _best_heal(w, e)
+		if heal_t != "":
+			var ward = Group.ward_of(w, e, 6)
+			if ward != null and w.try_cast(e, heal_t, ward.pos):
+				return
 	# Nobody in need within reach (the common case): nothing to work out.
 	var anyone := false
 	for f in Senses.needy(w):

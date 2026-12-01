@@ -86,7 +86,8 @@ static func _step(w, e, step: String, task: Dictionary, steps: Array) -> int:
 			pass
 		"return_home":
 			e.errand = ""
-			e.mind["next"] = "return_home"
+			# In a team, back to its place by the leader (T4), not home.
+			e.mind["next"] = "follow_slot" if e.group >= 0 else "return_home"
 			return Act.HANDOVER
 		_:
 			return Act.FAILED

@@ -67,8 +67,8 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,803 checks / 0 failures (2026-12-01, after
-AI step A6, townsfolk on the engine; `tools/test_all.sh`, about 37 s).
+Current results: rule tests 38,819 checks / 0 failures (2026-12-01, after
+AI step T4, roles; `tools/test_all.sh`, about 38 s).
 (The A5 note said 38,804; its parts added up to 38,802.) AI bench: 14.3 ms average tick after H and G, on a quiet
 machine; A4 adds about 0.4 ms, A4b about 0.3 and T1 about 0.3 more (see
 `docs/AI.md`, Bench log, and known problem 19). Robot on T1: 329 of 330
@@ -629,6 +629,28 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       spoken line; the line above your quick slots always shows.
     - Nothing shows an invitation between two adventurers to you except
       the bubbles; teams that form far away are invisible until T5.
+24. **Roles (AI T4), what to watch (2026-12-01).**
+    - A member "on hold" (Wait here) still has no option of its own: the
+      team options are off, so it falls back to hunting, looting and
+      roaming around its home, not standing where you left it (T1).
+    - Back members' spacing and the front-first rule run only in your
+      zone, so teams elsewhere fight by the old rule (as the plan says,
+      until A7's tiers).
+    - The bag guard waits at the town's `safe_rect` when the zone has one;
+      a zone with no town keeps them by the bag for the whole wait.
+    - Teammates still circle (known problem 22), and T4 makes them move
+      more: resting, regrouping, guarding.
+25. **The robot's team sections are at the mercy of the live world
+    (2026-12-01).** `PLAYTEST_ONLY=team_invite,team_panel PLAYTEST_REPEAT=3`
+    after T4: the placed adventurer may fight a creature near Valemoor,
+    then roam more than 8 tiles off, and so never ask (correct: it only
+    asks within 8); the robot waits up to three times but does not walk
+    back to it. Fix: after each wait, walk beside it (`_catch`) before
+    waiting again. In one run the cleric's own walk from the camp to
+    Valemoor failed ("gave up walking ... route 0 steps" from (50, 94) on
+    the wreck beach), before any team existed; whether that is new is not
+    known (the cleric start passed many times the same day). A teammate
+    left far behind then rightly got no share of a kill.
 
 ## 7. Roadmap
 

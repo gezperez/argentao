@@ -7,6 +7,7 @@ extends RefCounted
 ## leads a team it is in. Never preload sim/world.gd here.
 
 const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 
 ## The level term of "Team up": 1 within LEVEL_FULL levels, falling to 0 at
@@ -21,6 +22,10 @@ const BAND_TICKS := 60 * 20
 const BAND_GAP := 8
 ## A member who remembers its leader below this leaves.
 const MEMORY_LEAVE := -40
+## The health share under which a member is hurt (Profiles.REST_BELOW; this
+## file cannot preload profiles.gd's users, so the number is kept here too:
+## test_team_roles checks they are equal).
+const REST_BELOW := 0.6
 ## Under this much session left, it will not join (10 minutes).
 const LEAVING_TICKS := 10 * 60 * 20
 ## Invitations (T3): asking anyone at most this often (3 minutes), the same
@@ -36,6 +41,16 @@ const INVITE_CALM := 100
 ## Remembered at least this well, or it asks only if very sociable.
 const ASK_LIKED := 10
 const ASK_ANYONE := 0.85
+
+## A mender heals a teammate under this share of health first (T4).
+const WARD_BELOW := 0.6
+## Team life (T4): the leader still this long and hurt members sit; a short
+## member says so at most this often, and goes to town alone after this
+## long; after the player dies, members guard the bag this long.
+const STILL_TICKS := 40
+const POTIONS_SAY_TICKS := 5 * 60 * 20
+const POTIONS_ALONE_TICKS := 2 * 60 * 20
+const GUARD_TICKS := 60 * 20
 
 ## How recent a leader's blow must be to set the team's focus.
 const FOCUS_HIT_TICKS := 100
@@ -203,6 +218,142 @@ static func ask(w, asker, them) -> bool:
 	return ok
 
 
+# --- roles and team life (T4) ------------------------------------------------------
+
+## Short of potions or carrying a full bag, with a town here that serves it
+## (the town option's test; here so the team's intent can use it too).
+static func needs_town(w, e) -> bool:
+	if w.map.town == "" or w.enemy_town(e) or not w.town_spots().has("merchant"):
+		return false
+	var full: bool = e.inventory.size() >= Data.MAX_STACKS - 3
+	var price: int = Combat.buy_price(e, "red_potion")
+	return (short_of_potions(e) and e.gold >= price * 3) or full
+
+
+## Fewer red potions than a third of its kit (at least 2).
+static func short_of_potions(e) -> bool:
+	return int(e.inventory.get("red_potion", 0)) < maxi(2, int(e.kit.get("red", 6)) / 3)
+
+
+## A line from a teammate: to your console when you are in its team, else a
+## bubble (World.speak) so others' teams do not fill your console.
+static func tell(w, e, situation: String) -> void:
+	var g = w.groups.get(e.group)
+	if g != null and w.player != null and g["members"].has(w.player.id):
+		say(w, e, situation)
+	else:
+		w.speak(e, situation)
+
+
+## What a member notes for itself at each decision (T4): it says it is
+## ready when a team rest has put it back above REST_UNTIL; short of potions
+## in the field, it says so (once in 5 minutes) and starts counting the two
+## minutes after which it goes to town alone.
+static func member_notes(w, e, rest_until: float) -> void:
+	if e.mind.get("team_resting", false) and e.hp >= e.max_hp * rest_until:
+		e.mind.erase("team_resting")
+		tell(w, e, "team_ready")
+	if short_of_potions(e) and not w.map.is_safe(e.pos):
+		if not e.mind.has("short_since"):
+			e.mind["short_since"] = w.tick
+		if w.tick - int(e.mind.get("potions_said", -POTIONS_SAY_TICKS)) >= POTIONS_SAY_TICKS:
+			e.mind["potions_said"] = w.tick
+			tell(w, e, "team_potions")
+	elif not short_of_potions(e):
+		e.mind.erase("short_since")
+
+
+## When the player dies in a team: its members guard the bag for a minute,
+## then wait at the nearest safe ground of the zone (T4).
+static func leader_died(w, leader) -> void:
+	var g = w.groups.get(leader.group)
+	if g == null:
+		return
+	var safe: Vector2i = leader.pos
+	var r: Rect2i = w.map.safe_rect
+	if r.size.x > 0 and r.size.y > 0:
+		var near := Vector2i(clampi(leader.pos.x, r.position.x, r.end.x - 1), clampi(leader.pos.y, r.position.y, r.end.y - 1))
+		var free: Vector2i = w._free_near(near)
+		safe = free if free.x >= 0 else near
+	g["guard"] = {"at": [leader.pos.x, leader.pos.y], "safe": [safe.x, safe.y], "until": w.tick + GUARD_TICKS, "zone": w.map.name}
+
+
+## The team's intent, written by an AI leader (T4): "rest" when a member is
+## under REST_BELOW and none is fighting; "resupply" when half of them need
+## a town; else "hunt". A team the player leads keeps "hunt": you decide.
+static func team_intent(w, g: Dictionary, leader, rest_below: float) -> String:
+	if leader.kind == "player":
+		return "hunt"
+	var hurt := false
+	var fighting := false
+	var needy := 0
+	var here := 0
+	for id in g["members"]:
+		var m = w.entities.get(int(id))
+		if m == null or not m.alive:
+			continue
+		here += 1
+		if m.activity == "fight":
+			fighting = true
+		if m.hp < m.max_hp * rest_below:
+			hurt = true
+		if needs_town(w, m):
+			needy += 1
+	if hurt and not fighting:
+		return "rest"
+	if here > 0 and needy * 2 >= here:
+		return "resupply"
+	return "hunt"
+
+
+# --- roles (T4) ------------------------------------------------------------------
+
+## A character's place in a team, from its class: "front", "back", "mender".
+static func role(e) -> String:
+	return str(Data.CLASSES.get(e.class_id, {}).get("role", "front"))
+
+
+## For a back member fighting `t` in the player's zone: how far the nearest
+## front teammate here is from `t`, or -1 (not in a team, not back, no front
+## teammate here, or another zone: there the old rule holds, docs/AI.md A7).
+static func front_distance(w, e, t) -> int:
+	var g = w.groups.get(e.group)
+	if g == null or role(e) != "back" or w.player == null or w.map.name != w.player.zone:
+		return -1
+	var best := -1
+	for id in g["members"]:
+		var m = w.entities.get(int(id))
+		if m == null or m == e or not m.alive or role(m) != "front":
+			continue
+		var d: int = w.distance(m.pos, t.pos)
+		if best < 0 or d < best:
+			best = d
+	return best
+
+
+## The teammate here a mender heals first: under 60% health, in reach and
+## sight, the lowest share of health (then nearer, then lower id). Null if
+## none.
+static func ward_of(w, e, reach: int):
+	var g = w.groups.get(e.group)
+	if g == null:
+		return null
+	var best = null
+	var best_share := 2.0
+	for id in g["members"]:
+		var m = w.entities.get(int(id))
+		if m == null or m == e or not m.alive or m.ghost or w.distance(m.pos, e.pos) > reach:
+			continue
+		var share: float = float(m.hp) / float(maxi(1, m.max_hp))
+		if share >= WARD_BELOW or not w.has_los(e.pos, m.pos):
+			continue
+		if best == null or share < best_share or (share == best_share and (w.distance(m.pos, e.pos) < w.distance(best.pos, e.pos) \
+				or (w.distance(m.pos, e.pos) == w.distance(best.pos, e.pos) and m.id < best.id))):
+			best = m
+			best_share = share
+	return best
+
+
 # --- they ask (T3) ------------------------------------------------------------
 
 ## The one `e` would ask: the nearest character within ASK_RANGE it may team
@@ -247,6 +398,10 @@ static func update(w, g: Dictionary) -> void:
 		return
 	g["anchor"] = [leader.pos.x, leader.pos.y]
 	g["anchor_zone"] = w.map.name
+	g["intent"] = team_intent(w, g, leader, REST_BELOW)
+	# The guard after the player's death ends when it is up again here.
+	if g.has("guard") and leader.alive and not leader.ghost:
+		g.erase("guard")
 	var focus := -1
 	var t = w.entities.get(leader.target_id) if leader.target_id >= 0 else null
 	if t != null and t.alive:

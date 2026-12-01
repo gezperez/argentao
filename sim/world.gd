@@ -2563,6 +2563,9 @@ func _kill(target, killer) -> void:
 		target.mounted = ""
 	target.sailing = false
 	if target.kind == "player":
+		# Your team guards your bag, then waits for you (docs/AI.md T4).
+		if target.group >= 0:
+			Group.leader_died(self, target)
 		target.respawn_in = PLAYER_RESPAWN_TICKS
 		# Dying on the Isle of First Light costs nothing (IAO's island).
 		if map.beginner():
