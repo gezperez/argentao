@@ -39,7 +39,7 @@ done
 for r in $(seq 1 "$rounds"); do
 	for v in old new; do
 		printf "%-6s " "${v}_$r"
-		awk '/average tick/{printf "avg %s  ", $3} /median, 99th/{printf "med %s 99th %s  ", $3, $5}
+		awk '/^average tick/{printf "avg %s  ", $3} /^profiled average/{printf "prof %s  ", $3} /median, 99th/{printf "med %s 99th %s  ", $3, $5}
 			/^  [a-z:]+ +[0-9.]+$/ && $1 != "step" {printf "%s %s  ", $1, $2}' "$out/${v}_$r.log"
 		echo
 	done

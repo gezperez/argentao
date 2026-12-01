@@ -2922,6 +2922,10 @@ func step_some(budget_us: int) -> bool:
 			_step_zone()
 			if profile:
 				var dz: int = Time.get_ticks_usec() - tz
+				# The player's zone on its own line (docs/SPEED.md S0): it must
+				# stay under 2 ms a tick.
+				if player != null and zone_name == player.zone:
+					prof["zone_player"] = int(prof.get("zone_player", 0)) + dz
 				if dz > int(prof.get("zone_max", 0)):
 					prof["zone_max"] = dz
 					prof["zone_max_name"] = zone_name
