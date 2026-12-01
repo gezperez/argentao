@@ -1,35 +1,32 @@
 extends RefCounted
-## An adventurer's mind lives in sim/ai/ (docs/AI.md A4): the reasoner
-## scores the tables of sim/ai/profiles.gd and runs sim/ai/actions/. Kept
-## here: the townsfolk's routine and SPEAK_EVERY (World.speak reads it).
-## Static and node-free; `w` is the world, `e` the agent, always in the zone
-## in use.
+## A townsperson's day (docs/AI.md A6; the old Brain.townsfolk): pick an
+## errand, walk there, stay a while, then the next. The steps of that list
+## are read from the errand fields World already saves (errand, wait_until),
+## not kept in e.mind: townsfolk are saved without a mind, and a loaded town
+## must go on exactly as it would have.
+##   no errand               pick (and nothing more this tick)
+##   waiting (wait_until)    stay, then the errand is done
+##   otherwise               walk there; arrived, the stay starts
 
 const Data = preload("res://sim/data.gd")
-const Reasoner = preload("res://sim/ai/reasoner.gd")
+const R = preload("res://sim/ai/act.gd")
 
-## Ticks between two things one adventurer says.
-const SPEAK_EVERY := 20 * 20
-
-
-static func think(w, e) -> void:
-	Reasoner.think(w, e)
+const ACTIVITY := "walk"
+## Blocked this long on the way, it gives the errand up.
+const GIVE_UP_TICKS := 10 * 20
 
 
-# --- townsfolk (P3) ----------------------------------------------------------
-
-## A townsperson's routine: pick an errand, walk there, stay a while, next.
-static func townsfolk(w, e) -> void:
+static func tick(w, e, t) -> int:
 	if e.errand == "":
-		_next_errand(w, e)
-		return
+		_pick(w, e)
+		return R.RUNNING
 	if e.wait_until > 0:
 		if w.tick >= e.wait_until:
 			w.unbook(e)
 			e.wait_until = 0
 			e.errand = ""
 			e.errands_done += 1
-		return
+		return R.RUNNING
 	var arrived := false
 	if e.booked >= 0:
 		arrived = w.walk_queue(e)
@@ -43,14 +40,17 @@ static func townsfolk(w, e) -> void:
 		e.activity = "wait"
 		if w.rng.randf() < 0.15:
 			w.speak(e, "town")
-	elif e.blocked_ticks > 10 * 20:
+	elif e.blocked_ticks > GIVE_UP_TICKS:
 		# Given up on it: something else instead.
 		w.unbook(e)
 		e.errand = ""
 		e.blocked_ticks = 0
+	return R.RUNNING
 
 
-static func _next_errand(w, e) -> void:
+## The next errand, by weight among the town's spots, dice and all (the
+## old Brain._next_errand).
+static func _pick(w, e) -> void:
 	var spots: Dictionary = w.town_spots()
 	if spots.is_empty():
 		return

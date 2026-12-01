@@ -1,9 +1,15 @@
 extends RefCounted
-## The inputs of the creatures' profile (docs/AI.md A5): (w, e, t) -> float,
-## where t is the target World._choose_target gave this tick, or null.
+## The inputs of the creatures' and townsfolk's profiles (docs/AI.md A5,
+## A6): (w, e, t) -> float, where t is the target World._choose_target gave
+## this tick (creatures), or null.
 ## Never preload sim/world.gd here.
 
 const Data = preload("res://sim/data.gd")
+
+
+## A town here, with spots to go to (townsfolk, A6).
+static func in_town(w, e, t) -> float:
+	return 0.0 if w.town_spots().is_empty() else 1.0
 
 
 static func has_target(w, e, t) -> float:

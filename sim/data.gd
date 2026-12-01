@@ -1569,6 +1569,8 @@ const AGGRO_LEVEL_GAP := 10
 ## (docs/AI.md H1; tunable).
 const THREAT_HEAL_PCT := 50
 const DECISION_TICKS := 10
+## Ticks between two things one adventurer or townsperson says.
+const SPEAK_EVERY := 20 * 20
 ## Teams (docs/AI.md T1): at most this many members; experience shared
 ## within this many tiles (T2); "Team up" is yes from this score (tunable);
 ## a member this far from its place drops what it does to catch up.

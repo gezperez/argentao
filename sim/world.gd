@@ -7,7 +7,6 @@ const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
-const Brain = preload("res://sim/brain.gd")
 const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
 const Senses = preload("res://sim/ai/senses.gd")
@@ -466,13 +465,13 @@ static func distance(a: Vector2i, b: Vector2i) -> int:
 
 
 ## An adventurer says something fitting (docs/PEOPLE.md 4.3), at most once
-## every Brain.SPEAK_EVERY ticks.
+## every Data.SPEAK_EVERY ticks.
 func speak(e, situation: String) -> void:
 	if (e.kind != "adventurer" and not is_townsfolk(e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
 		return
 	var lines: Array = Data.SPEECH[situation]
 	var line: String = str(lines[rng.randi_range(0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
-	e.speak_ready = tick + Brain.SPEAK_EVERY
+	e.speak_ready = tick + Data.SPEAK_EVERY
 	_emit("speech", {"pos": e.pos, "id": e.id, "name": e.display_name, "text": line})
 
 
@@ -2937,7 +2936,7 @@ func _step_zone() -> void:
 		var what := ""
 		if e.kind == "npc":
 			if is_townsfolk(e):
-				Brain.townsfolk(self, e)
+				Reasoner.think(self, e)
 				what = "townsfolk"
 			elif e.template in ["caravan", "host_caravan"]:
 				pass
@@ -2945,10 +2944,12 @@ func _step_zone() -> void:
 				_idle(e)
 				what = "creatures"
 			else:
+				# Straight to the creatures' walk: this branch already knows the
+				# kind (Reasoner.think would ask again, every creature, every tick).
 				Reasoner.think_creature(self, e)
 				what = "creatures"
 		elif e.kind == "adventurer":
-			Brain.think(self, e)
+			Reasoner.think(self, e)
 			what = "adventurers"
 		if profile and what != "":
 			prof[what] = int(prof.get(what, 0)) + Time.get_ticks_usec() - t0

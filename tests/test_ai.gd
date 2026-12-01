@@ -378,7 +378,7 @@ func test_friendly_spells() -> void:
 	var hurt = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
 	hurt.hp = hurt.max_hp / 4
 	var before: int = hurt.hp
-	Brain.think(aw, healer)
+	Reasoner.think(aw, healer)
 	check(hurt.hp > before, "an adventurer cleric heals a hurt adventurer of its side")
 	aw.player.hp = aw.player.max_hp / 4
 	aw.player.side = "concord"
@@ -386,13 +386,13 @@ func test_friendly_spells() -> void:
 	aw.events.clear()
 	# A new tick: the senses see who is hurt as each tick begins.
 	Senses.rebuild(aw)
-	Brain.think(aw, healer)
+	Reasoner.think(aw, healer)
 	check(aw.events.filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("mends you")).size() == 1, "and you are told when it mends you")
 	# It heals itself when hurt (before H1 clerics never did).
 	healer.hp = healer.max_hp / 2
 	healer.cast_cd = 0
 	before = healer.hp
-	Brain.think(aw, healer)
+	Reasoner.think(aw, healer)
 	check(healer.hp > before, "a hurt adventurer cleric heals itself")
 
 
@@ -823,8 +823,9 @@ func test_ai_tables() -> void:
 		for package in Profiles.PROFILES[profile]:
 			check(Profiles.PACKAGES.has(package), "%s's package %s exists" % [profile, package])
 	var bad: Array = []
-	# The creatures' packages (A5) use their own inputs and actions.
-	var creature_packages: Array = Profiles.PROFILES["beast"]
+	# The creatures' and townsfolk's packages (A5, A6) use their own inputs
+	# and actions.
+	var creature_packages: Array = Profiles.PROFILES["beast"] + Profiles.PROFILES["townsfolk"]
 	for package in Profiles.PACKAGES:
 		if package in creature_packages:
 			continue
@@ -854,7 +855,7 @@ func test_ai_tables() -> void:
 			for cons in o["why"]:
 				if not CreatureInputs.new().has_method(cons[0]) or not str(cons[1]) in ["switch", "not"]:
 					cbad.append("%s input %s %s" % [o["name"], cons[0], cons[1]])
-	check(cbad.is_empty(), "the creatures' options name actions and inputs that exist, all on or off", ", ".join(cbad))
+	check(cbad.is_empty(), "the creatures' and townsfolk's options name actions and inputs that exist, all on or off", ", ".join(cbad))
 	var no_profile: Array = []
 	for template in Data.NPCS:
 		if not Profiles.PROFILES.has(str(Data.NPCS[template].get("ai", "beast"))):

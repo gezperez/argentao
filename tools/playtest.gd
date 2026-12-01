@@ -54,10 +54,12 @@ const FLOWS := {
 	"busy": ["busy_world"],
 }
 ## What a section needs run before it when it runs alone: the section that
-## makes its character. Sections not listed need nothing.
+## makes its character, or a list when it also counts on what earlier ones
+## did (town counts the potion panels drank; save and reload checks what
+## the town visit bought and stored). Sections not listed need nothing.
 const SETUP := {
-	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": "creation",
-	"save_and_reload": "creation", "hunting": "creation", "travel": "creation", "mining": "creation",
+	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": ["creation", "panels"],
+	"save_and_reload": ["creation", "panels", "town"], "hunting": "creation", "travel": "creation", "mining": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"forge": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
 	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
@@ -1827,8 +1829,10 @@ func _run_only(only: String) -> void:
 		if FLOWS.has(name):
 			names.append_array(FLOWS[name])
 		elif has_method("part_" + name):
-			if SETUP.has(name) and not names.has(SETUP[name]):
-				names.append(SETUP[name])
+			var before = SETUP.get(name, [])
+			for first in (before if typeof(before) == TYPE_ARRAY else [before]):
+				if not names.has(first):
+					names.append(first)
 			names.append(name)
 		else:
 			print("PLAYTEST_ONLY: no flow or section called '%s'. Flows: %s" % [name, ", ".join(FLOWS.keys())])

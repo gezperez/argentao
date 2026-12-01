@@ -283,7 +283,7 @@ func test_war() -> void:
 	# Struck by an Unsworn, a Concord adventurer turns on it.
 	w._damage(c1, 5, u1)
 	w.tick = (w.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - c1.id % Data.DECISION_TICKS
-	Brain.think(w, c1)
+	Reasoner.think(w, c1)
 	check(c1.target_id == u1.id and c1.activity == "fight", "struck by an enemy, it fights back")
 	# Courage: a lone weak Unsworn leaves three strong Concord knights alone;
 	# a strong bold one goes for a lone weak Concord.

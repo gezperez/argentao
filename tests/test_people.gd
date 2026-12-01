@@ -127,7 +127,7 @@ func test_adventurers() -> void:
 	a.hp = int(a.max_hp * 0.3)
 	var pots: int = int(a.inventory["red_potion"])
 	a.item_cd = 0
-	Brain.think(d, a)
+	Reasoner.think(d, a)
 	check(int(a.inventory["red_potion"]) == pots - 1 and a.hp > int(a.max_hp * 0.3), "below 40% health it drinks a red potion")
 	# Flees when low with no potions and something on it.
 	var f = open_world()
@@ -137,7 +137,7 @@ func test_adventurers() -> void:
 	wolf.target_id = timid.id
 	timid.hp = int(timid.max_hp * 0.2)
 	f.tick = (f.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - timid.id % Data.DECISION_TICKS
-	Brain.think(f, timid)
+	Reasoner.think(f, timid)
 	check(timid.activity == "flee", "low on health with no potions and a wolf on it, a timid one flees")
 	var bold_one = adventurer_at(f, Vector2i(14, 14), "warrior", 10, "concord", {"bold": 1.0})
 	bold_one.inventory.erase("red_potion")

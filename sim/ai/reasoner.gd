@@ -30,6 +30,8 @@ const CreatureCast = preload("res://sim/ai/actions/creature_cast.gd")
 const CreatureChase = preload("res://sim/ai/actions/creature_chase.gd")
 const HoldPost = preload("res://sim/ai/actions/hold_post.gd")
 const CreatureWander = preload("res://sim/ai/actions/creature_wander.gd")
+const Errand = preload("res://sim/ai/actions/errand.gd")
+const Idle = preload("res://sim/ai/actions/idle.gd")
 const Group = preload("res://sim/ai/group.gd")
 const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
 const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
@@ -50,7 +52,7 @@ const SKIP := Act.SKIP
 const CREATURE_ACTIONS := {
 	"ability_hold": AbilityHold, "abilities": Abilities, "creature_melee": CreatureMelee,
 	"creature_cast": CreatureCast, "creature_chase": CreatureChase, "hold_post": HoldPost,
-	"creature_wander": CreatureWander,
+	"creature_wander": CreatureWander, "errand": Errand, "idle": Idle,
 }
 
 const ACTIONS := {
@@ -74,9 +76,21 @@ static var _compiled := {}
 static var _tables := {}
 
 
+## The one way in for every agent (docs/AI.md A6): adventurers by their
+## profile; townsfolk and creatures by theirs, walked every tick. World
+## keeps the caravan (Events moves it) and the dormant creatures (A3) out.
+static func think(w, e) -> void:
+	if e.kind == "adventurer":
+		_think_adventurer(w, e)
+	elif w.is_townsfolk(e):
+		_walk_profile(w, e, "townsfolk", null)
+	else:
+		think_creature(w, e)
+
+
 ## Every tick: dead, nothing; the reflexes; the logout pre-check; decide
 ## when due; run the action.
-static func think(w, e) -> void:
+static func _think_adventurer(w, e) -> void:
 	if not e.alive:
 		return
 	Reflexes.drink(w, e)
@@ -106,8 +120,13 @@ static func think(w, e) -> void:
 static func think_creature(w, e) -> void:
 	if w.profile:
 		w.prof["n:ai"] = int(w.prof.get("n:ai", 0)) + 1
-	var t = w._choose_target(e)
-	var table: Array = _creature_table(str(Data.NPCS[e.template].get("ai", "beast")))
+	_walk_profile(w, e, str(Data.NPCS[e.template].get("ai", "beast")), w._choose_target(e))
+
+
+## Walks a creature-style profile from the top: the first option whose
+## considerations hold runs; SKIP goes on to the next.
+static func _walk_profile(w, e, profile: String, t) -> void:
+	var table: Array = _creature_table(profile)
 	for o in table:
 		var held := true
 		for c in o[1]:

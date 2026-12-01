@@ -37,6 +37,7 @@ const KEEP_AWAY := 3
 const PROFILES := {
 	"adventurer": ["survive", "combat", "errands", "team", "rest", "courage", "social", "field"],
 	"beast": ["creature"],
+	"townsfolk": ["town_life"],
 }
 
 ## How a profile is run. The adventurer's: decided every decision tick
@@ -49,6 +50,7 @@ const PROFILES := {
 const SETTINGS := {
 	"adventurer": {"every": 0, "inertia": 1.2},
 	"beast": {"every": 1, "inertia": 1.0},
+	"townsfolk": {"every": 1, "inertia": 1.0},
 }
 
 const PACKAGES := {
@@ -112,6 +114,13 @@ const PACKAGES := {
 		{"name": "chase", "rank": 50, "do": "creature_chase", "why": [["has_target", "switch"]]},
 		{"name": "post", "rank": 20, "do": "hold_post", "why": [["has_target", "not"], ["off_post", "switch"]]},
 		{"name": "wander", "rank": 0, "do": "creature_wander", "why": [["has_target", "not"]]},
+	],
+	# Townsfolk (the old Brain.townsfolk, A6): an errand while the place has
+	# a town, else nothing. Walked like the creatures' (inputs and actions
+	# take a target, always null here).
+	"town_life": [
+		{"name": "errand", "rank": 10, "do": "errand", "why": [["in_town", "switch"]]},
+		{"name": "idle", "rank": 0, "do": "idle", "why": []},
 	],
 	"field": [
 		{"name": "loot", "rank": 25, "do": "loot", "then": "set_loot_at", "why": [["pile", "switch"]]},

@@ -4,7 +4,6 @@ extends RefCounted
 
 const GameMap = preload("res://sim/game_map.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
-const Brain = preload("res://sim/brain.gd")
 const MapGen = preload("res://sim/map_gen.gd")
 const World = preload("res://sim/world.gd")
 const Sessions = preload("res://sim/sessions.gd")
