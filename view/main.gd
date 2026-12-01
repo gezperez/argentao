@@ -2815,7 +2815,8 @@ func _paint_overlay(ci: Control) -> void:
 		var e = world.entities[id]
 		if not e.alive and not e.ghost:
 			continue
-		var top: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, -TILE * 0.5))
+		# A figure drawn from gear frames stands taller than the older sprites.
+		var top: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, -TILE * (0.8 if _gear_tall.has(e.id) else 0.5)))
 		if not screen.has_point(top):
 			continue
 		var name_col: Color = Color("ff9a8a") if e.hostile else (Color("ffffff") if e.kind == "player" else Color("bfe6ff"))
@@ -3005,6 +3006,13 @@ func _draw_actor(e) -> void:
 	# Hidden: you see yourself faintly; others do not see you at all.
 	if e.hidden and e != world.player:
 		return
+	# Gear art (docs/GEAR_ART.md): when everything it wears has frames of its
+	# own, the character is built from them; otherwise the older sprite.
+	if World.is_character(e) and not e.ghost and _draw_gear(e, origin):
+		_gear_tall[e.id] = true
+		_draw_swing(e, origin)
+		return
+	_gear_tall.erase(e.id)
 	var look: String = e.template
 	var dir_name: String = DIR_NAMES.get(e.heading, "d")
 	var frame := 0
@@ -3058,11 +3066,92 @@ func _draw_actor(e) -> void:
 		draw_circle(origin + Vector2(16, 5), 6.0, Color("e9c9a0") if e.template != "wolf" else body.lightened(0.2))
 		var hand: Vector2 = origin + Vector2(16, 18)
 		draw_line(hand, hand + Vector2(e.heading) * 13.0, Color("e8e8ee"), 2.0)
-	# A short arc in front of anyone who has just swung.
+	_draw_swing(e, origin)
+
+
+## A short arc in front of anyone who has just swung.
+func _draw_swing(e, origin: Vector2) -> void:
 	if e.attack_cd > World.ATTACK_DELAY - 4 and e.attack_cd <= World.ATTACK_DELAY:
 		var centre: Vector2 = origin + Vector2(16, 12) + Vector2(e.heading) * 14.0
 		var angle: float = Vector2(e.heading).angle()
 		draw_arc(centre, 9.0, angle - 1.1, angle + 1.1, 10, Color(1, 1, 1, 0.85), 1.5)
+
+
+## Back to front, the parts of a character for each facing (docs/GEAR_ART.md
+## 2.1). tools/gear_art.py has the same table for its sheets: keep them in step.
+const GEAR_ORDER := {
+	"d": ["armor", "head", "helmet", "shield", "weapon"],
+	"u": ["weapon", "shield", "armor", "head", "helmet"],
+	"r": ["shield", "armor", "head", "helmet", "weapon"],
+	"l": ["weapon", "armor", "head", "helmet", "shield"],
+}
+## Who was last drawn from gear frames: their names sit higher.
+var _gear_tall := {}
+## A gear frame is 56 by 80 and stands on the bottom middle of its tile.
+const GEAR_FRAME := Vector2(56, 80)
+const GEAR_SHORT: Array[String] = ["dwarf", "halfling", "gnome"]
+
+
+## For tools/gear_preview.gd: whether `e` would be drawn from gear frames now.
+func _draw_gear_check(e) -> bool:
+	return _gear_textures(e).size() > 0
+
+
+## Draws a character from the frames of what it wears (assets/gear/, made by
+## tools/gear_art.py). False, drawing nothing, when any worn piece has no
+## frames yet, so a half-drawn outfit never shows.
+func _draw_gear(e, origin: Vector2) -> bool:
+	var textures: Dictionary = _gear_textures(e)
+	if textures.is_empty():
+		return false
+	var dir_name: String = DIR_NAMES.get(e.heading, "d")
+	var rect := Rect2(origin + Vector2(TILE * 0.5 - GEAR_FRAME.x * 0.5, TILE - 2.0 - 75.0), GEAR_FRAME)
+	if e.meditating:
+		rect.position.y += 5.0
+	var shade := Color.WHITE
+	if e.hidden:
+		shade.a = 0.35
+	for slot in GEAR_ORDER[dir_name]:
+		if textures.has(slot):
+			draw_texture_rect(textures[slot], rect, false, shade)
+	return true
+
+
+## The frame of each part `e` wears, by slot, for its facing and step; empty
+## when any worn piece has none.
+func _gear_textures(e) -> Dictionary:
+	var looks := {}
+	for slot in ["armor", "helmet", "shield", "weapon"]:
+		var id: String = str(e.equipment.get(slot, ""))
+		if id == "":
+			continue
+		var look: String = str(Data.ITEMS.get(id, {}).get("gear", ""))
+		if look == "":
+			return {}
+		looks[slot] = look
+	if not looks.has("armor"):
+		looks["armor"] = "bare"
+	var body: String = "short" if e.race_id in GEAR_SHORT else "tall"
+	var dir_name: String = DIR_NAMES.get(e.heading, "d")
+	var frame := 0
+	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
+		frame = 1 + (world.tick / 3) % 4
+	var tail: String = "%s_%s_%d" % [body, dir_name, frame]
+	# The head: its own race, gender and face when drawn, else the nearest.
+	var gender: String = "f" if e.gender == "female" else "m"
+	for head in ["%s_%s_%d" % [e.race_id, gender, e.head], "%s_m_0" % e.race_id, "human_m_0"]:
+		if _art.texture("gear/head/%s/%s" % [head, tail]) != null:
+			looks["head"] = head
+			break
+	var textures := {}
+	for slot in looks:
+		var tex = _art.texture("gear/%s/%s/%s" % [slot, looks[slot], tail])
+		if tex == null:
+			return {}
+		textures[slot] = tex
+	if not textures.has("head"):
+		return {}
+	return textures
 
 
 ## The meditation aura (owner, 2026-11-30): it changes every 10 levels,

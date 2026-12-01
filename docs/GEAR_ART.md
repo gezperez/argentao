@@ -67,8 +67,9 @@ far hand's behind. The view holds the three orders in one table.
 
 To be confirmed on the sample sheet (step G0):
 
-- One frame is **48 wide by 72 high**, true pixels, shown at twice its
-  size. The figure stands on the bottom centre; its feet are on its
+- One frame is **56 wide by 80 high**, true pixels, shown at twice its
+  size (first planned as 48 by 72; widened on 2026-12-01 so crests and
+  long weapons fit on every body and step). The figure stands on the bottom centre; its feet are on its
   tile and its head is over the tile above.
 - The figure itself is about 26 wide and 60 high: a head of 14 by 16
   and a body of 26 by 44, with room around for the weapon, shield,
@@ -109,6 +110,32 @@ new armour never needs new weapon art, and a new weapon fits every
 armour.
 
 ---
+
+## 2a. The character design the owner chose (2026-12-01)
+
+The first design drawn for this plan followed the reference's lean, tall
+figure with a detailed face. The owner did not like it: "looks creepy on
+the eyes", and the short bodies "look unfinished"; the game's older, rounder
+sprites had more charm. After two rounds of comparison
+(`docs/gear-compare.png`, `docs/gear-compare2.png`) the owner chose this:
+
+- **A round head** about 15 pixels across (16 on the short body), with two
+  plain dark eyes and a glint and **no other features**.
+- **A short, rounded body:** a human about 49 pixels tall, a dwarf or gnome
+  about 41 and broader. A dwarf has a full beard.
+- **Smooth skin**, without the dither the armour uses.
+- **The head kept small enough that a helmet reads as a helmet.**
+- The gear keeps the method and the detail of this plan (materials in
+  seven tones, dither, trim, the four lines), sized to this smaller figure:
+  fewer, bolder shapes.
+
+Where the rest of this file says the head is "a quarter of the height" or
+gives the lean figure's sizes, this section wins. In the tools the design is
+`STYLE = "soft"` in `tools/gear_sample.py`; the lean one is kept only so the
+first sample sheets can still be drawn.
+
+**Still open:** gnomes share the dwarf's body for now; whether they should
+be slimmer or smaller is the owner's to say.
 
 ## 3. The art line
 

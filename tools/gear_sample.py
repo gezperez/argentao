@@ -12,7 +12,8 @@ pixels set by hand. Needs Pillow only.
 from PIL import Image, ImageChops, ImageDraw
 import math, os, random, sys
 
-W, H, SS = 48, 72, 4            # one frame, and samples per pixel side
+W, H, SS = 56, 80, 4            # one frame, and samples per pixel side
+DROP = 6                         # rows left clear above the head for crests, horns and raised weapons
 SCALE = 5                        # how large the sheet shows a pixel
 RES = 1                          # true pixels per unit of a recipe: 2 draws everything at twice the detail
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
@@ -40,6 +41,7 @@ MAT = {
     "violet":  (ramp("0e0618", "1e0e32", "341a52", "4e2a76", "6c429a", "9066be", "ba98dc"), 0.2, 0.8, "fold"),
     "pale":    (ramp("3a3428", "5e563e", "867c58", "ac a074".replace(" ", ""), "ccc296", "e6deb8", "f8f4dc"), 0.1, 0.7, None),
     "skin":    (ramp("3c2018", "62382a", "8c543c", "b47854", "d49c74", "eabc96", "f8dcc0"), 0.1, 0.5, None),
+    "skin_soft": (ramp("8a5a44", "b07c5c", "d09c78", "e6b892", "f2cca8", "f8dabc", "fde8d0"), 0.0, 0.18, None),
     "skin_orc": (ramp("14200e", "24361a", "38502a", "50703c", "6e9052", "90ae72", "b4cc98"), 0.1, 0.5, None),
     "hair_brown": (ramp("0e0806", "20120a", "341e10", "4c2e18", "684224", "885a34", "a87848"), 0.2, 0.9, "fur"),
     "hair_red": (ramp("1a0804", "38100a", "5c1c0e", "842c12", "aa441a", "cc6628", "e89048"), 0.2, 0.9, "fur"),
@@ -263,14 +265,38 @@ def render(part, seed=1):
 
 # --- skeletons: where a body's joints are ---------------------------------------
 
+# Proportions. "soft" is the design the owner chose on 2026-12-01: a round
+# head with plain dark eyes, a short rounded body, smooth skin. "lean" is the
+# first try (taller, a small detailed face), kept only so the first sample
+# sheets can still be drawn.
+STYLE = "soft"
+
+
 def skeleton(kind):
-    cx = 24.0
+    cx = W / 2.0
+    if STYLE == "soft":
+        if kind == "tall":
+            # owner, 2026-12-01: a little taller, the head a little smaller, so helmets show well
+            s = dict(head=24.5, neck=31.0, sh=32.5, sh_w=8.2, waist=45.0, waist_w=6.3,
+                     hip=52.5, hip_w=7.6, knee=58.0, foot=64.0, arm_r=2.8, leg_r=3.3, leg_dx=3.7, hr=7.4)
+        else:   # a dwarf or gnome: a broad, short frame, the head a touch larger for its body
+            s = dict(head=31.0, neck=38.0, sh=39.5, sh_w=9.6, waist=50.0, waist_w=8.2,
+                     hip=56.0, hip_w=9.2, knee=60.0, foot=64.0, arm_r=3.4, leg_r=3.9, leg_dx=4.6, hr=7.8)
+        for k in ("head", "neck", "sh", "waist", "hip", "knee", "foot"):
+            s[k] += DROP
+        s["cx"] = cx
+        s["hand_y"] = s["waist"] + 2.2
+        s["main"] = (cx - s["sh_w"] - 2.2, s["hand_y"])
+        s["off"] = (cx + s["sh_w"] + 2.2, s["hand_y"])
+        return s
     if kind == "tall":
         s = dict(head=16.2, neck=23.5, sh=25.5, sh_w=8.8, waist=40.0, waist_w=6.4,
                  hip=48.5, hip_w=8.0, knee=54.5, foot=64.0, arm_r=2.9, leg_r=3.3, leg_dx=3.8)
     else:   # short: the same head and shoulders on a shorter, stockier frame
         s = dict(head=24.2, neck=31.5, sh=33.5, sh_w=9.4, waist=45.0, waist_w=7.4,
                  hip=52.0, hip_w=8.8, knee=57.0, foot=64.0, arm_r=3.2, leg_r=3.6, leg_dx=4.2)
+    for k in ("head", "neck", "sh", "waist", "hip", "knee", "foot"):
+        s[k] += DROP
     s["cx"] = cx
     s["hand_y"] = s["waist"] + 3.6
     s["main"] = (cx - s["sh_w"] - 2.2, s["hand_y"])        # the figure's right hand, on our left
@@ -498,6 +524,10 @@ def head(s, skin="skin", hair="hair_brown", face=0, eye=(52, 96, 150)):
     return p
 
 
+# The colours eyes may have: the only colours a frame may use outside the materials.
+EYE_COLOURS = {"blue": (52, 96, 150), "amber": (200, 150, 30), "green": (60, 130, 70), "brown": (90, 58, 30), "white": (240, 240, 236)}
+
+
 def part_eyes(p, c, y, skin, eye):
     """Two pixels an eye: a white and an iris, as the reference draws them."""
     MAT["_white"] = ([(240, 240, 236)] * 7, 0, 0, None)
@@ -685,7 +715,7 @@ def ground(w, h, kind, seed):
 
 
 def cell(fig, s, label, aura=None, kind="stone", seed=1):
-    cw, ch = 64, 90
+    cw, ch = 72, 96
     bg = ground(cw, ch, kind, seed)
     ox, oy = (cw - W) // 2, ch - H - 4
     for y in range(ch):
@@ -942,9 +972,380 @@ def more():
     sheet(cells, "gear-sample2.png")
 
 
+# --- directions and walking (GEAR_ART 8.3) ----------------------------------------------
+#
+# A pose is a skeleton for one facing and one step of the walk. The recipes
+# below read every position from it, so the same recipe gives all the frames.
+# Facing "left" is drawn as "right" with the near hand's item changed, then
+# mirrored: facing right the weapon hand is toward us, facing left the shield.
+
+FRONT_WALK = {None: (0, 0, 0.0, 0), 0: (1, -3, 2.2, 0), 1: (0, -1, 0.0, -1), 2: (-3, 1, -2.2, 0), 3: (-1, 0, 0.0, -1)}
+SIDE_WALK = {None: (1.0, -1.0, 0, 0, 0.0, 0), 0: (4.4, -4.4, 0, 0, -3.0, 0), 1: (0.8, -0.8, 0, -3, 0.0, -1),
+             2: (-4.4, 4.4, 0, 0, 3.0, 0), 3: (-0.8, 0.8, -3, 0, 0.0, -1)}
+
+
+def pose(kind, facing="down", step=None):
+    s = skeleton(kind)
+    cx = s["cx"]
+    side = facing in ("right", "left")
+    s["facing"] = "right" if side else facing
+    s["mirror"] = facing == "left"
+    s["near_shield"] = facing == "left"
+    if side:
+        near_x, far_x, lift_near, lift_far, arm_dx, bob = SIDE_WALK[step]
+        for k in ("head", "neck", "sh", "waist", "hip", "hand_y"):
+            s[k] += bob
+        s["sh_w"] *= 0.74
+        s["waist_w"] *= 0.90
+        s["hip_w"] *= 0.86
+        s["sides"] = (0,)
+        s["legs"] = [("far", cx + far_x, s["foot"] + lift_far), ("near", cx + near_x, s["foot"] + lift_near)]
+        s["arms"] = [("near", cx + 0.6, cx + 0.6 + arm_dx, s["hand_y"])]
+        s["main"] = (cx + 0.6 + arm_dx, s["hand_y"])
+        s["off"] = (cx - 0.4 - arm_dx * 0.5, s["hand_y"] - 1.0)
+        # in profile a leg bends: (knee x, knee y, foot x, foot y) for the far and the near leg
+        k, ft = s["knee"], s["foot"]
+        bent = {None: ((cx - 0.6, k, cx - 1.0, ft), (cx + 1.0, k, cx + 0.8, ft)),
+                0: ((cx - 1.6, k + 0.6, cx - 5.0, ft - 0.8), (cx + 3.8, k - 0.4, cx + 5.2, ft)),
+                1: ((cx + 3.0, k - 1.6, cx - 0.6, ft - 3.4), (cx + 0.8, k, cx + 0.4, ft)),
+                2: ((cx + 3.8, k - 0.4, cx + 5.2, ft), (cx - 1.6, k + 0.6, cx - 5.0, ft - 0.8)),
+                3: ((cx + 0.8, k, cx + 0.4, ft), (cx + 3.0, k - 1.6, cx - 0.6, ft - 3.4))}[step]
+        s["side_legs"] = [("far",) + bent[0], ("near",) + bent[1]]
+        s["elbow"] = (cx + 0.2 + arm_dx * 0.35 - 0.8, (s["sh"] + s["hand_y"]) / 2 + 1.0)
+        s["sway"] = {None: 0.0, 0: 1.2, 1: 0.4, 2: -0.8, 3: 0.2}[step]
+    else:
+        lift_l, lift_r, swing, bob = FRONT_WALK[step]
+        for k in ("head", "neck", "sh", "waist", "hip", "hand_y"):
+            s[k] += bob
+        s["sides"] = (-1, 1)
+        s["legs"] = [("L", cx - s["leg_dx"], s["foot"] + lift_l), ("R", cx + s["leg_dx"], s["foot"] + lift_r)]
+        lx, rx = cx - (s["sh_w"] + 1.4), cx + (s["sh_w"] + 1.4)
+        s["arms"] = [("L", lx, lx - 0.8, s["hand_y"] + swing), ("R", rx, rx + 0.8, s["hand_y"] - swing)]
+        left, right = (lx - 0.8, s["hand_y"] + swing), (rx + 0.8, s["hand_y"] - swing)
+        # seen from behind, the figure's right hand is on our right
+        s["main"], s["off"] = (left, right) if facing == "down" else (right, left)
+    return s
+
+
+def limbs2(p, s, arm_mat, leg_mat, boot_mat, glove_mat):
+    side = s["facing"] == "right"
+    for name, x, foot in s["legs"]:
+        out = 0.0 if side else (0.5 if x > s["cx"] else -0.5)
+        p.add("leg" + name, leg_mat, tube(x, x + out, s["hip"] - 6, foot - 1, s["leg_r"], s["leg_r"] - 0.6))
+        p.add("boot" + name, boot_mat, ell(x + (1.4 if side else out * 2), foot + 0.5, 4.6 if side else 4.2, 2.6))
+    for name, sx, hx, hy in s["arms"]:
+        p.add("arm" + name, arm_mat, tube(sx, hx, s["sh"] + 2, hy - 1.5, s["arm_r"], s["arm_r"] - 0.4))
+        p.add("hand" + name, glove_mat, ell(hx, hy, 3.0, 2.9))
+
+
+def knight_side(s):
+    """The same plate in profile: a deeper chest, one arm over the body, legs that bend."""
+    p = Part()
+    cx = s["cx"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    p.add("cape", "blue", tube(cx - 4.6, cx - 7.0 - s["sway"], sh, s["foot"] - 4, 2.8, 5.2, 0.4),
+          lambda x, y, h: "brass" if y > s["foot"] - 5.4 else None)
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, "steel", tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.4, 3.0))
+        p.add("shin" + name, "steel", tube(kx, fx, ky, fy - 1, 3.0, 2.4))
+        p.add("boot" + name, "dleather", ell(fx + 1.7, fy + 0.5, 4.8, 2.6))
+        p.add("knee" + name, "brass", ell(kx + 1.2, ky, 2.7, 2.5, 1.3))
+    p.add("skirt", "mail", tube(cx, cx + 0.3, waist - 1, hip, 5.6, 6.8, 0.9))
+    p.add("tabard", "crimson", slab(cx + 5.0, waist, hip + 2, 1.5, 1.8, 1.0, 0.2), lambda x, y, h: "brass" if y > hip + 0.6 else None)
+    mid = (sh + waist) / 2 + 0.5
+    p.add("back", "steel", tube(cx - 0.8, cx - 0.4, sh - 1, waist, 5.4, 4.8, 1.0))
+    p.add("chest", "steel", ell(cx + 1.6, sh + 5.4, 5.4, 6.6, 1.5), lambda x, y, h: "brass" if abs(y - mid) < 0.55 else None)
+    p.add("belt", "leather", tube(cx + 0.2, cx + 0.2, waist - 1.8, waist + 0.6, 5.6, 5.8, 1.35),
+          lambda x, y, h: "brass" if x > cx + 4.2 else None)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", "mail", tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
+    p.add("fore", "steel", tube(ex, hx, ey, hy - 1.2, 2.8, 2.4, 1.3), lambda x, y, h: "brass" if abs(y - (ey + 0.8)) < 0.6 else None)
+    p.add("hand", "steel", ell(hx, hy, 3.0, 2.9, 1.4))
+    p.add("paul", "steel", ell(cx + 0.2, sh + 1.4, 5.6, 4.8, 1.8), lambda x, y, h: "brass" if h < 0.7 else None)
+    p.add("collar", "fur", ell(cx - 0.2, sh - 1.0, 6.2, 2.8, 1.7))
+    p.px(cx - 1, sh + 1, "steel", 6)
+    p.px(cx + 2, sh + 2, "steel", 6)
+    return p
+
+
+def knight_body(s):
+    """The crafted plate of the first sheet, for any facing and step."""
+    if s["facing"] == "right":
+        return knight_side(s)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    cape_hem = lambda x, y, h: "brass" if y > s["foot"] - 5.4 else None
+    if f == "down":
+        p.add("cape", "blue", slab(cx, s["sh"], s["foot"] - 4, 10.5, 13.5, 0.2, 0.3), cape_hem)
+    elif f == "right":
+        p.add("cape", "blue", slab(cx - 5.2, s["sh"], s["foot"] - 4, 3.6, 5.6, 0.2, 0.3), cape_hem)
+    limbs2(p, s, "mail", "steel", "dleather", "steel")
+    for name, x, foot in s["legs"]:
+        p.add("knee" + name, "brass", ell(x + (0.8 if f == "right" else 0), s["knee"] + (foot - s["foot"]) * 0.5, 2.9, 2.4, 1.3))
+    p.add("skirt", "mail", tube(cx, cx, s["waist"] - 1, s["hip"], s["waist_w"] + 0.2, s["hip_w"], 0.9))
+    if f != "right":
+        p.add("tabard", "crimson", slab(cx, s["waist"], s["hip"] + 2, 2.6, 3.2, 1.0, 0.2),
+              lambda x, y, h: "brass" if y > s["hip"] + 0.6 else None)
+    mid = (s["sh"] + s["waist"]) / 2 + 0.5
+    if f == "down":
+        chest = lambda x, y, h: "brass" if abs(x - cx) < 0.7 or abs(y - mid) < 0.55 else None
+    else:
+        chest = lambda x, y, h: "brass" if abs(y - mid) < 0.55 else None
+    p.add("torso", "steel", tube(cx, cx, s["sh"] - 1, s["waist"], s["sh_w"], s["waist_w"], 1.2), chest)
+    p.add("belt", "leather", tube(cx, cx, s["waist"] - 1.8, s["waist"] + 0.6, s["waist_w"] + 0.3, s["waist_w"] + 0.5, 1.35),
+          (lambda x, y, h: "brass" if abs(x - cx) < 1.4 else None) if f == "down" else None)
+    if f == "right":     # the near arm lies over the body
+        for name, sx, hx, hy in s["arms"]:
+            p.add("arm2", "mail", tube(sx, hx, s["sh"] + 2, hy - 1.5, s["arm_r"], s["arm_r"] - 0.4))
+            p.add("hand2", "steel", ell(hx, hy, 3.0, 2.9))
+    if f == "up":        # the cape hangs over the back, under the shoulders
+        p.add("cape", "blue", slab(cx, s["sh"] - 0.5, s["foot"] - 5, 7.4, 11.0, 1.9, 0.25), cape_hem)
+    for sign in s["sides"]:
+        p.add("paul", "steel", ell(cx + sign * (s["sh_w"] + 0.8) + (0.6 if f == "right" else 0), s["sh"] + 0.8, 5.2, 4.3, 1.6),
+              lambda x, y, h: "brass" if h < 0.62 else None)
+    p.add("collar", "fur", ell(cx, s["sh"] - 1.0, 8.4 if f != "right" else s["sh_w"] + 1.6, 2.9, 1.7))
+    if f == "down":
+        for dx, dy in ((-2, -4), (2, -4), (-3, 3), (3, 3)):
+            p.px(cx + dx, mid + dy, "steel", 6)
+    return p
+
+
+def head2(s, skin="skin", hair="hair_brown", eye=(52, 96, 150)):
+    p = Part()
+    cx, cy, f = s["cx"], s["head"], s["facing"]
+    p.add("neck", skin, tube(cx, cx, cy + 5, s["sh"], 2.6, 3.0, 1.3))
+    if f == "up":
+        p.add("head", hair, ell(cx, cy, 6.6, 7.6, 1.5))
+        return p
+    if f == "right":
+        p.add("skull", skin, ell(cx - 0.2, cy - 0.8, 6.4, 6.8, 1.4))
+        p.add("jaw", skin, ell(cx + 2.2, cy + 3.0, 4.6, 4.4, 1.5))
+        p.add("hair", hair, cut(ell(cx - 1.2, cy - 2.0, 6.8, 6.8, 1.9), ell(cx + 5.6, cy + 2.6, 5.2, 5.6)))
+        p.add("nose", skin, ell(cx + 6.8, cy + 2.0, 1.5, 1.6, 1.7))
+        p.add("ear", skin, ell(cx + 0.4, cy + 1.4, 1.2, 1.6, 2.0))
+        c, y = int(cx), int(cy + 1)
+        for dx in (3, 4, 5):
+            p.px(c + dx, y - 1, skin, 0)          # the brow
+        part_eyes_side(p, c + 4, y, eye)
+        p.px(c + 6, y + 3, skin, 2)
+        p.px(c + 4, y + 4, skin, 1)
+        p.px(c + 5, y + 4, skin, 1)
+        p.px(c + 6, y + 4, skin, 1)
+        return p
+    p.add("head", skin, ell(cx, cy, 6.4, 7.4, 1.5))
+    p.add("hair", hair, ell(cx, cy - 4.4, 6.9, 4.6, 1.9))
+    c, y = int(cx), int(cy + 1)
+    part_eyes(p, c, y, skin, eye)
+    p.px(c - 1, y + 2, skin, 3)
+    p.px(c, y + 2, skin, 2)
+    for dx in (-2, -1, 0):
+        p.px(c + dx, y + 4, skin, 1)
+    return p
+
+
+def part_eyes_side(p, x, y, eye):
+    MAT["_white"] = ([(240, 240, 236)] * 7, 0, 0, None)
+    MAT["_eye"] = ([eye] * 7, 0, 0, None)
+    p.px(x, y, "_white", 0)
+    p.px(x + 1, y, "_eye", 0)
+
+
+def helm2(s, metal="steel", band="brass", crest="crimson"):
+    p = Part()
+    cx, cy, f = s["cx"], s["head"], s["facing"]
+    banded = lambda x, y, h: band if abs(y - (cy - 2.6)) < 0.75 else None
+    if f == "up":
+        p.add("dome", metal, ell(cx, cy - 1.2, 7.7, 9.2, 1.9), banded)
+        p.add("guard", metal, ell(cx, cy + 7.0, 6.6, 2.4, 2.0), lambda x, y, h: band if h < 0.9 else None)
+        if crest:
+            p.add("crest", crest, tube(cx - 0.4, cx + 0.4, cy - 15.5, cy - 8.6, 1.3, 2.4, 2.2))
+        return p
+    if f == "right":
+        face = ell(cx + 5.6, cy + 3.8, 4.8, 5.4)
+        p.add("guard", metal, ell(cx - 5.2, cy + 5.0, 3.6, 2.8, 1.8), lambda x, y, h: band if h < 0.8 else None)
+        p.add("dome", metal, cut(ell(cx - 0.4, cy - 2.6, 7.8, 8.0, 1.9), face), banded)
+        p.add("cheek", metal, ell(cx + 1.2, cy + 4.4, 2.6, 3.8, 2.0), lambda x, y, h: band if h < 0.9 else None)
+        p.add("nasal", metal, bar(cx + 6.0, cy - 2.8, cx + 7.0, cy + 2.2, 0.9, 2.2))
+        if crest:    # seen from the side the crest runs front to back
+            p.add("crest", crest, cut(ell(cx - 0.6, cy - 9.6, 8.4, 6.0, 2.2), ell(cx - 0.6, cy - 5.6, 9.5, 5.4)))
+        return p
+    face = ell(cx, cy + 3.4, 4.7, 5.4)
+    p.add("dome", metal, cut(ell(cx, cy - 2.6, 7.7, 8.0, 1.9), face),
+          lambda x, y, h: band if (abs(y - (cy - 2.6)) < 0.75 or (abs(x - cx) < 0.8 and y < cy - 2)) else None)
+    for sign in (-1, 1):
+        p.add("cheek", metal, tube(cx + sign * 6.0, cx + sign * 5.0, cy - 1, cy + 7.5, 2.0, 1.4, 1.9))
+    p.add("nasal", metal, tube(cx - 0.5, cx - 0.5, cy - 3.0, cy + 2.6, 1.0, 0.8, 2.2))
+    if crest:
+        p.add("crest", crest, tube(cx - 0.5, cx + 1.2, cy - 15.5, cy - 9.2, 1.2, 2.8, 2.2))
+    return p
+
+
+def shield2(s, field="crimson", rim="brass"):
+    p = Part()
+    f = s["facing"]
+    y0, y1 = s["sh"] + 1.0, s["hip"] + 4.5
+    if f == "right":
+        near = s["near_shield"]
+        cx, w = (s["cx"] + 1.4, 5.4) if near else (s["cx"] - 3.6, 3.2)
+        if near:
+            y0, y1 = s["sh"] + 4.0, s["hip"] + 6.0
+    else:
+        cx, w = s["off"][0] + (-1.2 if f == "down" else 1.2), 7.6
+    form = kite(cx, y0, y1, w, 2.6)
+    inside = f == "up"
+
+    def trim(x, y, h):
+        t = (y - y0) / (y1 - y0)
+        if form.width(t) - abs(x - cx) < 1.15 or t < 0.07:
+            return rim
+        if inside:
+            return "leather" if abs(y - (y0 + 5.5)) < 0.8 or abs(y - (y0 + 10)) < 0.8 else None
+        if (abs(x - cx) < 0.8 and 0.14 < t < 0.8) or (abs(y - (y0 + 6.0)) < 0.8 and abs(x - cx) < w * 0.62):
+            return rim
+        return None
+    p.add("shield", "wood" if inside else field, form, trim)
+    return p
+
+
+def sword2(s, blade="steel", guard="brass", grip="leather", length=29.0, half=2.6):
+    p = Part()
+    hx, hy = s["main"]
+    f = s["facing"]
+    lean = {"down": -6.5, "up": 6.5, "right": 7.5}[f]
+    length = min(length, H - 3.0 - hy)       # the point stays inside the frame on every body and step
+    tipx, tipy = hx + lean, hy + length
+    L = math.hypot(tipx - hx, tipy - hy)
+    ux, uy = (tipx - hx) / L, (tipy - hy) / L
+    p.add("blade", blade, bar(hx + ux * 2.2, hy + uy * 2.2, tipx, tipy, half, 2.4, 0.3))
+    p.add("guard", guard, bar(hx + ux * 2.0 + uy * 5.2, hy + uy * 2.0 - ux * 5.2, hx + ux * 2.0 - uy * 5.2, hy + uy * 2.0 + ux * 5.2, 1.3, 2.5))
+    p.add("grip", grip, bar(hx - ux * 4.5, hy - uy * 4.5, hx + ux * 2.0, hy + uy * 2.0, 1.0, 2.45))
+    p.add("pommel", guard, ell(hx - ux * 5.2, hy - uy * 5.2, 1.6, 1.6, 2.6))
+    p.px(hx - ux * 5.2, hy - uy * 5.2, "gem_red", 5)
+    return p
+
+
+def head_soft(s, skin="skin_soft", hair="hair_brown", beard=False):
+    """A round, friendly head: two dark eyes with a glint, no other features."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    p.add("neck", skin, tube(cx, cx, cy + r * 0.6, s["sh"] + 0.5, 2.8, 3.2, 1.2))
+    if f == "up":
+        p.add("head", skin, ell(cx, cy + 1.0, r - 0.6, r - 0.6, 1.3))
+        p.add("hair", hair, ell(cx, cy - 0.6, r + 0.5, r + 0.2, 1.6))
+        return p
+    dark = ("hair_brown", 0)
+    if f == "right":
+        p.add("head", skin, ell(cx + 0.6, cy, r * 0.96, r, 1.4))
+        p.add("hair", hair, cut(ell(cx - 0.8, cy - 0.8, r + 0.4, r + 0.3, 1.7), ell(cx + r * 0.82, cy + r * 0.5, r * 0.86, r * 0.92)))
+        if beard:
+            p.add("beard", hair, ell(cx + 2.6, cy + r * 0.66, r * 0.66, r * 0.52, 1.8))
+        x, y = int(cx + r * 0.42), int(cy)
+        for dy in range(3):
+            p.px(x, y + dy, *dark)
+            p.px(x + 1, y + dy, *dark)
+        MAT["_white"] = ([(240, 240, 236)] * 7, 0, 0, None)
+        p.px(x, y, "_white", 0)
+        return p
+    p.add("head", skin, ell(cx, cy, r, r, 1.4))
+    p.add("hair", hair, cut(ell(cx, cy - r * 0.3, r + 0.5, r * 0.9, 1.7), ell(cx, cy + r * 0.62, r * 0.92, r * 0.8)))
+    if beard:
+        p.add("beard", hair, cut(ell(cx, cy + r * 0.62, r * 0.9, r * 0.66, 1.8), ell(cx, cy + r * 0.05, r * 0.62, r * 0.34)))
+    y = int(cy)
+    MAT["_white"] = ([(240, 240, 236)] * 7, 0, 0, None)
+    for x in (int(cx - r * 0.45), int(cx + r * 0.22)):
+        for dy in range(3):
+            p.px(x, y + dy, *dark)
+            p.px(x + 1, y + dy, *dark)
+        p.px(x, y, "_white", 0)
+    return p
+
+
+def helm_soft(s, metal="steel", band="brass", crest=None):
+    """An open helm: a round dome down to the brow, a short guard over the nose, a crest if named."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    brow = lambda x, y, h: band if band and abs(y - (cy - r * 0.2)) < 0.8 else None
+    top = cy - r * 1.3
+    if f == "up":
+        p.add("dome", metal, ell(cx, cy - 0.4, r + 1.0, r + 0.7, 1.9), brow)
+        if crest:
+            p.add("crest", crest, tube(cx - 0.3, cx + 0.3, top - 5.0, top + 2.0, 1.3, 2.4, 2.2))
+        return p
+    if f == "right":
+        p.add("dome", metal, cut(ell(cx - 0.2, cy - r * 0.34, r + 1.0, r * 0.98, 1.9), ell(cx + r * 0.9, cy + r * 0.66, r * 0.9, r * 0.86)), brow)
+        p.add("nasal", metal, bar(cx + r * 0.86, cy - r * 0.3, cx + r * 0.92, cy + r * 0.28, 0.9, 2.2))
+        if crest:    # seen from the side the crest runs front to back
+            p.add("crest", crest, cut(ell(cx - 0.4, top + 1.6, r + 1.2, 5.6, 2.2), ell(cx - 0.4, top + 5.4, r + 2.4, 5.2)))
+        return p
+    p.add("dome", metal, cut(ell(cx, cy - r * 0.34, r + 1.0, r * 0.98, 1.9), ell(cx, cy + r * 0.62, r * 0.9, r * 0.8)), brow)
+    p.add("nasal", metal, tube(cx - 0.5, cx - 0.5, cy - r * 0.3, cy + r * 0.3, 1.0, 0.8, 2.2))
+    if crest:
+        p.add("crest", crest, tube(cx - 0.4, cx + 0.9, top - 5.0, top + 2.0, 1.2, 2.7, 2.2))
+    return p
+
+
+def knight(kind, facing, step):
+    """One frame of the knight: the parts in the order its facing needs (GEAR_ART 2.1)."""
+    s = pose(kind, facing, step)
+    body, hd, hl, sh, sw = knight_body(s), head2(s), helm2(s), shield2(s), sword2(s)
+    f = s["facing"]
+    if f == "down":
+        order = [body, hd, hl, sh, sw]
+    elif f == "up":
+        order = [sw, sh, body, hd, hl]
+    elif s["near_shield"]:
+        order = [sw, body, hd, hl, sh]
+    else:
+        order = [sh, body, hd, hl, sw]
+    fig = figure(s, order)
+    if s["mirror"]:
+        fig = fig.transpose(Image.FLIP_LEFT_RIGHT)
+    return fig, s
+
+
+def walk():
+    """The knight in four directions: standing and the four walking frames, and a moving picture."""
+    rows = []
+    frames = {}
+    for kind in ("tall", "short"):
+        for facing in ("down", "left", "right", "up"):
+            row = []
+            for step in (None, 0, 1, 2, 3):
+                print("drawing", kind, facing, step)
+                fig, s = knight(kind, facing, step)
+                frames[(kind, facing, step)] = fig
+                label = "%s, facing %s\n%s" % (kind, facing, "standing" if step is None else "step %d" % (step + 1))
+                row.append(cell(fig, s, label, None, "grass" if kind == "short" else "stone", seed=7))
+            rows.append(row)
+    cw, ch = rows[0][0].size
+    im = Image.new("RGB", (5 * (cw + 8) + 8, len(rows) * (ch + 8) + 8), (12, 11, 13))
+    for r, row in enumerate(rows):
+        for c, pic in enumerate(row):
+            im.paste(pic, (8 + c * (cw + 8), 8 + r * (ch + 8)))
+    docs = os.path.join(os.path.dirname(__file__), "..", "docs")
+    im.save(os.path.join(docs, "gear-walk.png"))
+    print("wrote gear-walk.png", im.size)
+    # the moving picture: both bodies, four directions side by side, walking
+    z = 4
+    shots = []
+    for step in (0, 1, 2, 3):
+        shot = Image.new("RGB", (4 * 64 * z, 2 * 88 * z), (0, 0, 0))
+        for r, kind in enumerate(("tall", "short")):
+            for c, facing in enumerate(("down", "left", "right", "up")):
+                bg = ground(64, 88, "grass", 3).convert("RGBA")
+                bg.alpha_composite(frames[(kind, facing, step)], (4, 4))
+                shot.paste(bg.resize((64 * z, 88 * z), Image.NEAREST), (c * 64 * z, r * 88 * z))
+        shots.append(shot)
+    shots[0].save(os.path.join(docs, "gear-walk.gif"), save_all=True, append_images=shots[1:], duration=170, loop=0)
+    print("wrote gear-walk.gif")
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "more":
         return more()
+    if len(sys.argv) > 1 and sys.argv[1] == "walk":
+        return walk()
     tall, short = skeleton("tall"), skeleton("short")
     cells = []
 
