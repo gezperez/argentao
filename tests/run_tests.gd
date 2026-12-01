@@ -14,6 +14,8 @@ const Data = preload("res://sim/data.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const DungeonGen = preload("res://sim/dungeon_gen.gd")
+const Senses = preload("res://sim/ai/senses.gd")
+const Steer = preload("res://sim/ai/steer.gd")
 
 var _failures := 0
 var _checks := 0
@@ -31,14 +33,14 @@ func _init() -> void:
 		"test_safe_zone", "test_player_death_and_respawn", "test_level_up",
 		"test_vendor", "test_potion", "test_equipment", "test_selling_and_bag_limit",
 		"test_pathfinding_around_wall", "test_drops", "test_ground_loot", "test_bank", "test_map_files", "test_travel", "test_death_in_dungeon",
-		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_new_quests", "test_horses_and_tickets", "test_boats", "test_slip_past_creature",
+		"test_classes", "test_dungeon_generation", "test_world", "test_home_town", "test_visited", "test_dungeon_level", "test_isle", "test_creature_abilities", "test_tutorial", "test_mainland", "test_faction_law", "test_change_sides", "test_north", "test_south", "test_armies", "test_persistent_world", "test_ghost", "test_everyone_fights", "test_adventurers", "test_living_towns", "test_sessions", "test_war", "test_events", "test_events_h2", "test_training_grounds", "test_mines", "test_new_skills", "test_assassin", "test_trades", "test_new_quests", "test_horses_and_tickets", "test_boats", "test_sea", "test_slip_past_creature",
 		"test_kill_quests", "test_fetch_quest", "test_crafting",
 		"test_races_and_attributes", "test_combat_rules", "test_item_rules", "test_stamina", "test_creation",
 		"test_archery", "test_line_of_sight", "test_creature_casters", "test_roster", "test_exits_stay_clear",
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
  "test_save_round_trip", "test_map_generation",
-		"test_determinism",
+		"test_senses", "test_steering", "test_dormant", "test_determinism",
 	] + OPTIONAL:
 		# TESTS=test_a,test_b runs only those (also the slow ones left out of
 		# the default run: test_gathering).
@@ -1849,13 +1851,15 @@ func test_world() -> void:
 	check(start.town != "" and start.is_safe(start.spawn), "the start has a town and you begin inside it")
 	for name in maps:
 		var m = maps[name]
-		var reach: Dictionary = MapGen.reachable(m, m.spawn)
-		# Every way out can be walked to, and leads somewhere real and open.
+		# At sea "reachable" and "open" mean by ship, on the water.
+		var reach: Dictionary = MapGen.reachable_water(m, m.spawn) if m.biome == "sea" else MapGen.reachable(m, m.spawn)
+		# Every way out can be walked (or sailed) to, and leads somewhere real and open.
 		for at in m.exits:
 			var e: Dictionary = m.exits[at]
 			var there = maps.get(e["to"])
 			check(reach.has(at), "%s: its %s at %s can be reached" % [name, e["kind"], at])
-			check(there != null and not there.is_blocked(e["at"]), "%s: its %s leads to an open tile in %s" % [name, e["kind"], e["to"]])
+			var open_there: bool = there != null and (there.get_tile(e["at"]) == Tiles.WATER if there.biome == "sea" else not there.is_blocked(e["at"]))
+			check(open_there, "%s: its %s leads to an open tile in %s" % [name, e["kind"], e["to"]])
 			if there != null:
 				# And there is a way straight back near where you arrive.
 				var back := false
@@ -2113,18 +2117,40 @@ func face_npc(w, template: String) -> bool:
 
 
 ## Moves the character to open ground outside any town, with room east of
-## it for kill_in_front.
+## it for kill_in_front, and out of reach of the zone's own creatures (a
+## wanderer that comes to fight would take the tile kill_in_front uses;
+## since A3 the dice that move wanderers differ). Failing that, the first
+## open ground.
 func step_outside(w) -> void:
 	var p = w.player
+	var first := Vector2i(-1, -1)
 	for y in range(4, w.map.height - 4):
 		for x in range(4, w.map.width - 4):
 			var t := Vector2i(x, y)
 			if w.is_walkable(t) and w.is_walkable(t + Vector2i(1, 0)) and not w.map.is_safe(t) and not w.map.is_safe(t + Vector2i(1, 0)) \
 					and not w.map.exits.has(t) and not w.map.exits.has(t + Vector2i(1, 0)):
-				w.occupancy.erase(p.pos)
-				p.pos = t
-				w.occupancy[t] = p.id
+				if first.x < 0:
+					first = t
+				if _wild_near(w, t, 16):
+					continue
+				_put_player(w, t)
 				return
+	if first.x >= 0:
+		_put_player(w, first)
+
+
+func _put_player(w, t: Vector2i) -> void:
+	w.occupancy.erase(w.player.pos)
+	w.player.pos = t
+	w.occupancy[t] = w.player.id
+
+
+func _wild_near(w, at: Vector2i, radius: int) -> bool:
+	for id in w.entities:
+		var c = w.entities[id]
+		if c.alive and c.kind == "npc" and c.hostile and w.distance(c.pos, at) <= radius:
+			return true
+	return false
 
 
 ## The Isle's tutorial (docs/WORLD.md 2.1): the quests run in order from
@@ -2904,7 +2930,7 @@ func test_adventurers() -> void:
 	taker.pos = kspot
 	var gold_before: int = taker.gold
 	check(not kw.try_pickup(taker) and taker.gold == gold_before, "nobody else can pick it up while it is fresh")
-	check(Brain._nearby_pile(kw, taker).x < 0, "and adventurers do not go for it")
+	check(Senses.pile_for(kw, taker).x < 0, "and adventurers do not go for it")
 	kw.tick += kw.LOOT_OWNED_TICKS
 	check(kw.try_pickup(taker) and taker.gold == gold_before + 50, "after a while it is anyone's")
 	# Drinks at 40%.
@@ -3034,10 +3060,14 @@ func test_isle() -> void:
 			if str(m.exits[at]["kind"]) == "path":
 				check(there.landmass.begins_with("grounds_") or m.landmass.begins_with("grounds_"), "%s: its road leads to or from training grounds" % name)
 				continue
+			# Docks lead out to sea and back (PLAN 7.10 M3).
+			if str(m.exits[at]["kind"]) == "dock":
+				check(there.landmass == "the_sea" or m.landmass == "the_sea", "%s: its dock leads to or from the sea" % name)
+				continue
 			check(there.landmass == m.landmass, "%s: its %s stays on %s" % [name, m.exits[at]["kind"], m.landmass])
 	for lm in WorldSpec.LANDMASSES:
 		# Training grounds are reached by road from their city, not by ship.
-		if not lm.begins_with("grounds_"):
+		if not lm.begins_with("grounds_") and lm != "the_sea":
 			check(harbour_on.has(lm), "%s has a harbour" % lm)
 	# The level cap.
 	for i in range(40):
@@ -3186,6 +3216,438 @@ func scripted_run(seed_value: int) -> String:
 		w.try_attack(w.player)
 		w.step()
 	return snapshot(w)
+
+
+## docs/AI.md A1: the senses' buckets find exactly who a walk over the whole
+## zone finds, and an adventurer's look sees what the old scan saw, with
+## ties to the nearer, then the lower id.
+func test_senses() -> void:
+	check(Senses.HUNT_RADIUS == Brain.HUNT_RADIUS and Senses.ROAM_RADIUS == Brain.ROAM_RADIUS, "the senses' radii are the brain's")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var w = senses_world(rng)
+	Senses.rebuild(w)
+	var all_ok := true
+	var kinds_ok := true
+	for i in range(100):
+		var at := Vector2i(rng.randi_range(-2, 41), rng.randi_range(-2, 41))
+		var radius: int = rng.randi_range(1, 14)
+		var got: Array = []
+		Senses.near(w, at, radius, Senses.ALL, got)
+		if ids_of(got) != brute_near(w, at, radius, Senses.ALL):
+			all_ok = false
+		var kinds: int = rng.randi_range(1, 15)
+		Senses.near(w, at, radius, kinds, got)
+		if ids_of(got) != brute_near(w, at, radius, kinds):
+			kinds_ok = false
+	check(all_ok, "near finds exactly who a walk over the zone finds")
+	check(kinds_ok, "and only the kinds asked for")
+	# Moved a step or two after the rebuild, it is found where it stands now.
+	var mover = null
+	for id in w.entities:
+		if w.entities[id].alive and w.entities[id].kind == "npc":
+			mover = w.entities[id]
+			break
+	var from: Vector2i = mover.pos
+	mover.pos = from + Vector2i(2, 1)
+	var got: Array = []
+	Senses.near(w, mover.pos, 0, Senses.ALL, got)
+	check(got.has(mover), "a mover is found at its new tile without a rebuild")
+	Senses.near(w, from, 1, Senses.ALL, got)
+	check(not got.has(mover), "and not beyond the radius from where it was")
+	# Dead after the rebuild: left out.
+	mover.alive = false
+	Senses.near(w, mover.pos, 3, Senses.ALL, got)
+	check(not got.has(mover), "one killed after the rebuild is left out")
+	mover.alive = true
+	# Far moves and arrivals are told to the senses.
+	mover.pos = Vector2i(38, 38)
+	Senses.touch(w, mover, true)
+	Senses.near(w, mover.pos, 0, Senses.ALL, got)
+	check(got.has(mover), "one moved far and touched is found where it is")
+	Senses.near(w, mover.pos, 0, Senses.ALL, got, false)
+	check(not got.has(mover), "and one that arrived this tick can be left out")
+	# Piles: a new one is seen at once.
+	w.drop_on_ground(Vector2i(20, 21), "red_potion", 1, 0)
+	var tiles: Array = []
+	Senses.piles_near(w, Vector2i(20, 20), 1, tiles)
+	check(tiles.has(Vector2i(20, 21)), "a new pile is found without a rebuild")
+	# The look: every key against a reference written from the old scan's
+	# rules and the tie rule, from several adventurers in several worlds.
+	var look_ok := true
+	var looked := 0
+	for layout in range(6):
+		var lw = senses_world(rng)
+		for id in lw.entities:
+			var e = lw.entities[id]
+			if e.kind != "adventurer" or not e.alive:
+				continue
+			var seen: Dictionary = Senses.look(lw, e)
+			var want: Dictionary = look_reference(lw, e)
+			looked += 1
+			for key in ["foes", "enemies"]:
+				if ids_in_order(seen[key]) != ids_in_order(want[key]):
+					look_ok = false
+					print("  look %s: %s, want %s" % [key, ids_in_order(seen[key]), ids_in_order(want[key])])
+			for key in ["ally_foe", "prey"]:
+				if seen[key] != want[key]:
+					look_ok = false
+					print("  look %s differs for %d" % [key, e.id])
+			for key in ["allies", "hostiles", "pile"]:
+				if seen[key] != want[key]:
+					look_ok = false
+					print("  look %s: %s, want %s" % [key, seen[key], want[key]])
+			if seen["hp_share"] != float(e.hp) / float(maxi(1, e.max_hp)) or not is_same(seen, e.percept):
+				look_ok = false
+			e.percept = {}
+	check(look_ok and looked > 30, "an adventurer's look matches the reference (%d looks)" % looked)
+
+
+## 40x40, 60 bodies of every kind on seeded tiles: wolves, Concord soldiers,
+## townsfolk, adventurers of three sides; some dead, some fighting, some
+## with a grudge; piles here and there.
+func senses_world(rng: RandomNumberGenerator, size: int = 40):
+	var m = GameMap.new(size, size)
+	m.spawn = Vector2i(2, 2)
+	var w = World.new(int(rng.randi()), m)
+	w.spawn_player(Vector2i(rng.randi_range(0, size - 1), rng.randi_range(0, size - 1)))
+	var bodies: Array = [w.player]
+	for i in range(60):
+		var at := Vector2i(rng.randi_range(0, size - 1), rng.randi_range(0, size - 1))
+		if w.occupancy.has(at):
+			continue
+		var roll: int = rng.randi_range(0, 9)
+		var e = null
+		if roll < 4:
+			e = w.spawn_npc(["wolf", "wolf", "bandit"][rng.randi_range(0, 2)], at)
+			e.level = rng.randi_range(1, 20)
+		elif roll == 4:
+			e = w.spawn_npc("concord_patrol", at)
+		elif roll == 5:
+			e = w.spawn_npc("citizen", at)
+		else:
+			e = adventurer_at(w, at, "warrior", rng.randi_range(5, 20), ["concord", "host", "unsworn"][rng.randi_range(0, 2)])
+			e.home = Vector2i(rng.randi_range(0, size - 1), rng.randi_range(0, size - 1))
+		bodies.append(e)
+		if rng.randf() < 0.1:
+			e.alive = false
+		if rng.randf() < 0.05 and e.kind == "adventurer":
+			e.hidden = true
+	for e in bodies:
+		if e.kind == "npc" and rng.randf() < 0.5:
+			e.target_id = bodies[rng.randi_range(0, bodies.size() - 1)].id
+		if e.kind == "adventurer":
+			for j in range(3):
+				if rng.randf() < 0.3:
+					e.threat[bodies[rng.randi_range(0, bodies.size() - 1)].id] = 100
+	for i in range(8):
+		var at := Vector2i(rng.randi_range(0, size - 1), rng.randi_range(0, size - 1))
+		w.drop_on_ground(at, "red_potion", 1, 0)
+		if rng.randf() < 0.3:
+			w.ground[at]["bag"] = true
+	return w
+
+
+func ids_of(list: Array) -> Array:
+	var ids: Array = []
+	for c in list:
+		ids.append(c.id)
+	ids.sort()
+	return ids
+
+
+func ids_in_order(list: Array) -> Array:
+	var ids: Array = []
+	for c in list:
+		ids.append(c.id)
+	return ids
+
+
+func brute_near(w, at: Vector2i, radius: int, kinds: int) -> Array:
+	var ids: Array = []
+	for id in w.entities:
+		var c = w.entities[id]
+		if c.alive and w.distance(c.pos, at) <= radius and (kinds & Senses.kind_of(w, c)) != 0:
+			ids.append(c.id)
+	ids.sort()
+	return ids
+
+
+## The old Brain._scan walked the whole zone; this is it, with the tie rule.
+func look_reference(w, e) -> Dictionary:
+	var foes: Array = []
+	var enemies: Array = []
+	var allies := 0
+	var hostiles := 0
+	var ally_foe = null
+	var prey = null
+	var closer := func(a, b): return b == null or w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos) or (w.distance(a.pos, e.pos) == w.distance(b.pos, e.pos) and a.id < b.id)
+	for id in w.entities:
+		var c = w.entities[id]
+		if not c.alive or c == e:
+			continue
+		var d: int = w.distance(c.pos, e.pos)
+		if w.is_character(c):
+			if c.ghost or c.hidden or d > 10:
+				continue
+			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
+			if harms and int(e.threat.get(c.id, 0)) > 0 and d <= 8:
+				foes.append(c)
+			elif harms:
+				enemies.append(c)
+			if w._can_harm(c, e):
+				hostiles += 1
+			elif not w.enemies(c, e):
+				allies += 1
+			continue
+		if d > Brain.HUNT_RADIUS:
+			continue
+		if c.target_id == e.id:
+			if d <= 8:
+				foes.append(c)
+			continue
+		if c.target_id >= 0 and d <= 8:
+			var victim = w.entities.get(c.target_id)
+			if victim != null and victim != e and w.is_character(victim) and not w.enemies(victim, e) and w._can_harm(e, c) and closer.call(c, ally_foe):
+				ally_foe = c
+		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8:
+			if w.distance(c.pos, e.home) <= Brain.ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c) and closer.call(c, prey):
+				prey = c
+	var order := func(a, b): return closer.call(a, b)
+	foes.sort_custom(order)
+	enemies.sort_custom(order)
+	var pile := Vector2i(-1, -1)
+	var pile_d := 999
+	for at in w.ground:
+		var bag: bool = w.ground[at].get("bag", false)
+		if bag and e.greedy <= 0.5:
+			continue
+		if w.loot_owned_by_other(e, at):
+			continue
+		var pd: int = w.distance(at, e.pos)
+		if pd > (8 if bag else 5):
+			continue
+		if pd < pile_d or (pd == pile_d and (at.y < pile.y or (at.y == pile.y and at.x < pile.x))):
+			pile = at
+			pile_d = pd
+	return {"foes": foes, "enemies": enemies, "allies": allies, "hostiles": hostiles, "ally_foe": ally_foe, "prey": prey, "pile": pile}
+
+
+## docs/AI.md A2: a search is kept and followed, failed searches wait
+## longer each time, a zone searches at most 8 times a tick, and a kept
+## path survives a save.
+func test_steering() -> void:
+	# Around a wall: one search, then the kept path, not one search a step.
+	var w = open_world()
+	for y in range(2, 9):
+		w.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	var wolf = w.spawn_npc("wolf", Vector2i(9, 5))
+	var goal := Vector2i(3, 5)
+	w.profile = true
+	w.prof = {}
+	for i in range(200):
+		if wolf.pos == goal:
+			break
+		w.tick += 1
+		wolf.move_cd = 0
+		w.searches_left = Steer.SEARCHES_PER_TICK
+		Steer.toward(w, wolf, goal, 20, true)
+	var searches: int = int(w.prof.get("n:path", 0))
+	check(wolf.pos == goal and searches >= 1 and searches <= 2, "round a wall with %d searches, not one a step" % searches)
+	# Walled in: each failed search waits longer (1, 2, then 4 seconds).
+	var boxed = open_world()
+	for q in [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]:
+		boxed.map.set_tile(q, Tiles.WALL)
+	var far = boxed.spawn_npc("wolf", Vector2i(9, 5))
+	boxed.profile = true
+	boxed.prof = {}
+	var failed_at: Array = []
+	for i in range(400):
+		boxed.tick += 1
+		far.move_cd = 0
+		boxed.searches_left = Steer.SEARCHES_PER_TICK
+		var before: int = int(boxed.prof.get("n:path_failed", 0))
+		Steer.toward(boxed, far, boxed.player.pos, 10)
+		if int(boxed.prof.get("n:path_failed", 0)) > before:
+			failed_at.append(boxed.tick)
+	check(failed_at.size() >= 4, "a walled-in target: searches keep failing (%d)" % failed_at.size())
+	if failed_at.size() >= 4:
+		var gaps: Array = [failed_at[1] - failed_at[0], failed_at[2] - failed_at[1], failed_at[3] - failed_at[2]]
+		check(gaps[0] >= 20 and gaps[1] >= 40 and gaps[2] >= 80, "and they come at least 20, 40 and 80 ticks apart (%s)" % str(gaps))
+	# Budget: thirty walkers behind a wall with no way through; one tick of
+	# searches is eight of them.
+	var m = GameMap.new(40, 40)
+	m.spawn = Vector2i(2, 2)
+	var bw = World.new(3, m)
+	bw.spawn_player(Vector2i(2, 2))
+	for y in range(40):
+		bw.map.set_tile(Vector2i(9, y), Tiles.WALL)
+	var crowd: Array = []
+	for i in range(30):
+		crowd.append(bw.spawn_npc("wolf", Vector2i(10, 5 + i)))
+	bw.profile = true
+	bw.prof = {}
+	bw.searches_left = Steer.SEARCHES_PER_TICK
+	for c in crowd:
+		Steer.toward(bw, c, Vector2i(2, c.pos.y), 20)
+	check(int(bw.prof.get("n:path", 0)) == Steer.SEARCHES_PER_TICK, "thirty blocked walkers make 8 searches in a tick (%d)" % int(bw.prof.get("n:path", 0)))
+	bw.profile = false
+	bw.searches_left = 0
+	bw.step()
+	check(bw.searches_left >= 0 and bw.searches_left <= Steer.SEARCHES_PER_TICK, "each zone's tick starts with its searches")
+	# A kept path survives a save: both worlds go on the same.
+	var sw = open_world()
+	var sp = sw.player
+	sp.max_hp = 100000
+	sp.hp = sp.max_hp
+	for y in range(2, 9):
+		sw.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	var chaser = sw.spawn_npc("wolf", Vector2i(9, 5))
+	chaser.target_id = sp.id
+	var kept := false
+	for i in range(200):
+		sw.step()
+		if not chaser.path.is_empty():
+			kept = true
+			break
+	check(kept, "a chasing creature keeps the path it found")
+	var text: String = JSON.stringify(sw.save_state())
+	var sw2 = open_world()
+	for y in range(2, 9):
+		sw2.map.set_tile(Vector2i(7, y), Tiles.WALL)
+	sw2.load_state(JSON.parse_string(text))
+	var loaded = sw2.entities.get(chaser.id)
+	check(loaded != null and loaded.path == chaser.path and loaded.path_goal == chaser.path_goal, "the kept path is saved")
+	for i in range(100):
+		sw.step()
+		sw2.step()
+	check(snapshot(sw) == snapshot(sw2), "after loading, both worlds go on the same for 100 ticks")
+
+
+## docs/AI.md A3: a creature with nobody near does not think; it still
+## wanders, wakes when someone comes, and nothing under way is cut short.
+func dormant_world():
+	var m = GameMap.new(64, 64)
+	m.spawn = Vector2i(2, 2)
+	var w = World.new(5, m)
+	w.spawn_player(Vector2i(2, 2))
+	w.player.max_hp = 100000
+	w.player.hp = w.player.max_hp
+	return w
+
+
+func test_dormant() -> void:
+	var widest := 0
+	for t in Data.NPCS:
+		widest = maxi(widest, int(Data.NPCS[t].get("aggro", 0)))
+	check(widest + Senses.PAD <= 2 * Senses.CELL, "no creature sees further than the senses' two rings cover (%d)" % widest)
+	# Never "nobody near" while someone it could fight is in its range, even
+	# after characters moved a step or two since the rebuild.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var never_wrong := true
+	var asleep := 0
+	for layout in range(8):
+		var lw = senses_world(rng, 96)
+		for id in lw.entities:
+			var c = lw.entities[id]
+			if c.kind == "npc":
+				c.aggro_range = rng.randi_range(0, 9)
+				c.threat.clear()
+				c.target_id = -1
+		Senses.rebuild(lw)
+		for id in lw.entities:
+			var c = lw.entities[id]
+			if c.kind != "npc" and rng.randf() < 0.5:
+				c.pos += Vector2i(rng.randi_range(-1, 1), rng.randi_range(-1, 1)) * rng.randi_range(1, 2) / 2
+		for id in lw.entities:
+			var e = lw.entities[id]
+			if e.kind != "npc" or not e.alive:
+				continue
+			var someone := false
+			for jd in lw.entities:
+				var c = lw.entities[jd]
+				if c == e or not c.alive or lw.distance(c.pos, e.pos) > e.aggro_range:
+					continue
+				if c.kind != "npc" or (e.faction != "" and c.faction != ""):
+					someone = true
+			var near: bool = Senses.anyone_near(lw, e)
+			if someone and not near:
+				never_wrong = false
+			if not near:
+				asleep += 1
+	check(never_wrong and asleep > 0, "the senses never sleep a creature with someone in its range (%d slept)" % asleep)
+	# The far case: at the edge of its bucket, sight 9, someone 9 tiles off
+	# in the bucket beyond the first ring; and someone who stepped in from
+	# two buckets off after the rebuild.
+	var ew = dormant_world()
+	var watcher = ew.spawn_npc("wolf", Vector2i(15, 15))
+	watcher.aggro_range = 9
+	ew.occupancy.erase(ew.player.pos)
+	ew.player.pos = Vector2i(24, 15)
+	ew.occupancy[ew.player.pos] = ew.player.id
+	Senses.rebuild(ew)
+	check(Senses.anyone_near(ew, watcher), "sight 9 at a bucket's edge reaches the bucket beyond")
+	ew.player.pos = Vector2i(33, 15)
+	Senses.rebuild(ew)
+	ew.player.pos = Vector2i(31, 15)
+	watcher.pos = Vector2i(23, 15)
+	check(Senses.anyone_near(ew, watcher), "and finds someone who moved toward it since the rebuild")
+	# Thirty tiles from anyone: no thinking, but it wanders near home.
+	var w = dormant_world()
+	var wolf = w.spawn_npc("wolf", Vector2i(40, 40))
+	var start: Vector2i = wolf.pos
+	w.profile = true
+	w.prof = {}
+	var moved := false
+	var kept_home := true
+	for i in range(200):
+		w.step()
+		if wolf.pos != start:
+			moved = true
+		if w.distance(wolf.pos, wolf.home) > World.WANDER_RADIUS:
+			kept_home = false
+	check(int(w.prof.get("n:ai", 0)) == 0, "a wolf thirty tiles from anyone does not think (%d)" % int(w.prof.get("n:ai", 0)))
+	check(moved and kept_home, "it still wanders, within its radius of home")
+	# Someone walks up to six tiles: it wakes and attacks.
+	var p = w.player
+	w.occupancy.erase(p.pos)
+	p.pos = wolf.pos + Vector2i(6, 0)
+	w.occupancy[p.pos] = p.id
+	var hp_before: int = p.hp
+	for i in range(300):
+		w.step()
+		if p.hp < hp_before:
+			break
+	check(wolf.target_id == p.id and p.hp < hp_before, "a character six tiles away wakes it, and it attacks")
+	# Two soldiers of opposing sides, no character near: they find each other.
+	var sw = dormant_world()
+	var knight = sw.spawn_npc("concord_patrol", Vector2i(40, 40))
+	var raider = sw.spawn_npc("ember_raider", Vector2i(45, 40))
+	var hurt := false
+	for i in range(400):
+		sw.step()
+		if knight.hp < knight.max_hp or raider.hp < raider.max_hp:
+			hurt = true
+			break
+	check(hurt and (knight.target_id == raider.id or raider.target_id == knight.id), "two opposing soldiers alone still find each other and fight")
+	# A gaze under way is never cut short by sleep.
+	var gw = dormant_world()
+	var r = gw.player
+	var looker = gw.spawn_npc("adder", r.pos + Vector2i(3, 0))
+	looker.abilities = ["stone_gaze"]
+	looker.target_id = r.id
+	gw._use_abilities(looker, r)
+	check(not looker.gaze.is_empty() and not gw._dormant(looker), "a creature gathering a gaze is awake")
+	for i in range(int(Data.CREATURE_SPELLS["stone_gaze"]["warn"]) + 2):
+		gw.step()
+	check(looker.gaze.is_empty() and r.effects.has("stone"), "and its gaze lands")
+	# Nobody near, nothing under way: asleep; a grudge wakes it.
+	var lone = gw.spawn_npc("wolf", Vector2i(50, 50))
+	Senses.rebuild(gw)
+	check(gw._dormant(lone), "alone with nothing to do, it sleeps")
+	lone.threat[r.id] = 100
+	check(not gw._dormant(lone), "a grudge keeps it awake")
 
 
 func test_determinism() -> void:
@@ -3433,14 +3895,14 @@ func test_war() -> void:
 	var weak = adventurer_at(k, Vector2i(5, 15), "warrior", 15, "unsworn", {"bold": 0.0})
 	for i in range(3):
 		adventurer_at(k, Vector2i(9 + i, 15), "warrior", 40, "concord")
-	check(Brain._brave_enough(k, weak, Brain._scan(k, weak), 1.0) == null, "a lone weak Unsworn does not charge three Concord knights")
+	check(Brain._brave_enough(k, weak, Senses.look(k, weak), 1.0) == null, "a lone weak Unsworn does not charge three Concord knights")
 	var b = open_world()
 	b.occupancy.erase(b.player.pos)
 	b.player.pos = Vector2i(1, 1)
 	b.occupancy[b.player.pos] = b.player.id
 	var brute = adventurer_at(b, Vector2i(5, 15), "warrior", 40, "unsworn", {"bold": 1.0})
 	var lone = adventurer_at(b, Vector2i(9, 15), "warrior", 20, "concord")
-	check(Brain._brave_enough(b, brute, Brain._scan(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
+	check(Brain._brave_enough(b, brute, Senses.look(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
 	# Points for kills between sides: once in a while per victim, none for the weak.
 	var p = open_world()
 	var killer = adventurer_at(p, Vector2i(5, 5), "warrior", 30, "host")
@@ -4304,3 +4766,75 @@ func test_boats() -> void:
 	w.try_move(p, Vector2i(1, 0))
 	check(p.pos == Vector2i(14, 5) and not p.sailing, "land again leaves the boat at the shore")
 	check(int(p.inventory.get("rowboat", 0)) == 1, "and you keep it")
+
+
+## One step at sea toward `goal`, over water (a breadth-first search).
+func sail_step(w, goal: Vector2i) -> void:
+	var p = w.player
+	var prev := {p.pos: p.pos}
+	var queue: Array[Vector2i] = [p.pos]
+	var head := 0
+	var found := false
+	while head < queue.size():
+		var at: Vector2i = queue[head]
+		head += 1
+		if at == goal:
+			found = true
+			break
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = at + d
+			if not prev.has(n) and w.map.in_bounds(n) and w.map.get_tile(n) == Tiles.WATER:
+				prev[n] = at
+				queue.append(n)
+	if not found:
+		return
+	var step: Vector2i = goal
+	while prev[step] != p.pos:
+		step = prev[step]
+	p.move_cd = 0
+	w.try_move(p, step - p.pos)
+
+
+## The open sea (PLAN 7.10 M3): docks, ships, sailing between landmasses.
+func test_sea() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.level = 20
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn)
+	var dock := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if str(w.map.exits[at]["kind"]) == "dock":
+			dock = at
+	check(dock.x >= 0 and w.map.is_safe(dock) and str(w.map.exits[dock]["to"]) == "the_strait", "Valemoor has a dock out to the Strait")
+	w.occupancy.erase(p.pos)
+	p.pos = dock + Vector2i(-1, 0)
+	w.occupancy[p.pos] = p.id
+	p.move_cd = 0
+	p.inventory["rowboat"] = 1
+	check(not w.try_move(p, Vector2i(1, 0)) and p.zone == "valemoor", "a rowboat is not for the open sea")
+	p.inventory["sloop"] = 1
+	p.skills["navigation"] = 19
+	p.move_cd = 0
+	check(not w.try_move(p, Vector2i(1, 0)), "a sloop needs Navigation 20")
+	p.skills["navigation"] = 20
+	p.move_cd = 0
+	w.try_move(p, Vector2i(1, 0))
+	check(p.zone == "the_strait" and p.sailing and w.map.get_tile(p.pos) == Tiles.WATER, "with a sloop, the dock takes you out to sea, afloat")
+	# Across the Strait to Thornhold's dock.
+	var goal := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if str(w.map.exits[at]["to"]) == "thornhold":
+			goal = at
+	for i in range(400):
+		if p.zone != "the_strait":
+			break
+		sail_step(w, goal)
+	check(p.zone == "thornhold" and not p.sailing and w.map.is_safe(p.pos), "and across the Strait to Thornhold's dock, ashore in town (%s)" % p.zone)
+	check(int(p.practice.get("navigation", 0)) > 0 or int(p.skills["navigation"]) > 20, "the voyage trains Navigation")
+	var sea = w.zones["the_open_sea"]["map"]
+	var crossing := false
+	for at in w.zones["the_strait"]["map"].exits:
+		if str(w.zones["the_strait"]["map"].exits[at]["to"]) == "the_open_sea":
+			crossing = true
+	check(crossing and sea.biome == "sea", "the Strait opens on the Open Sea, toward the Black Isles")

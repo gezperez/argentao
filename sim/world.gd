@@ -10,6 +10,8 @@ const Adventurers = preload("res://sim/adventurers.gd")
 const Brain = preload("res://sim/brain.gd")
 const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
+const Senses = preload("res://sim/ai/senses.gd")
+const Steer = preload("res://sim/ai/steer.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -152,7 +154,10 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 		dismount(player, "You leave your horse at the entrance.")
 	_switch_zone(zone_name)
 	var dest: Vector2i = at
-	if not is_walkable(dest):
+	# Arriving on water (out to sea, or along the sea): aboard your ship.
+	var afloat: bool = map.get_tile(at) == Tiles.WATER and not occupancy.has(at) and _boat_of(player, map.biome == "sea") != ""
+	player.sailing = afloat
+	if not is_walkable(dest) and not afloat:
 		dest = _free_near(at)
 		if dest.x < 0:
 			dest = at
@@ -160,6 +165,7 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 	player.prev_pos = dest
 	if not player.ghost:
 		occupancy[dest] = player.id
+	Senses.touch(self, player, true)
 	reveal()
 	var first: bool = not visited.has(map.name)
 	visited[map.name] = true
@@ -337,6 +343,7 @@ func _place(e, at: Vector2i) -> void:
 	e.prev_pos = at
 	entities[e.id] = e
 	occupancy[at] = e.id
+	Senses.touch(self, e, true)
 
 
 # --- exploration -----------------------------------------------------------
@@ -558,24 +565,30 @@ func try_move(e, dir: Vector2i) -> bool:
 		return false
 	# Boats (PLAN 7.10 M2): with one in the bag, water is a road; land
 	# again leaves the boat at the shore.
-	var by_boat: bool = is_character(e) and map.get_tile(target) == Tiles.WATER and map.in_bounds(target) and not occupancy.has(target) and _boat_of(e) != ""
+	# Out at sea only a ship will do (PLAN 7.10 M3).
+	var vessel: String = _boat_of(e, map.biome == "sea") if is_character(e) else ""
+	var by_boat: bool = is_character(e) and map.get_tile(target) == Tiles.WATER and map.in_bounds(target) and not occupancy.has(target) and vessel != ""
 	if by_boat:
 		if not e.sailing:
 			if e.mounted != "":
 				dismount(e, "You leave your horse on the shore.")
 			e.sailing = true
-			_tell(e, "You push off in your %s." % str(Data.ITEMS[_boat_of(e)]["name"]).to_lower())
+			_tell(e, "You push off in your %s." % str(Data.ITEMS[vessel]["name"]).to_lower())
 			_emit("boat", {"pos": e.pos, "id": e.id, "on": true})
 		occupancy.erase(e.pos)
 		e.prev_pos = e.pos
 		e.pos = target
 		occupancy[target] = e.id
-		var stroke: float = float(Data.ITEMS[_boat_of(e)].get("speed", 1.0)) * (1.0 - mini(int(e.skills.get("navigation", 0)), Combat.SKILL_CAP) * 0.003)
+		var stroke: float = float(Data.ITEMS[vessel].get("speed", 1.0)) * (1.0 - mini(int(e.skills.get("navigation", 0)), Combat.SKILL_CAP) * 0.003)
 		e.move_cd = maxi(1, int(round(e.move_delay * _cooldown_scale(e, false) * stroke)))
 		e.moved_tick = tick
 		Combat.try_raise(rng, e, "navigation", true)
 		if e.kind == "player":
 			reveal()
+			# Sailing over an edge or onto a dock (PLAN 7.10 M3).
+			if map.exits.has(target):
+				var by_sea: Dictionary = map.exits[target]
+				travel(by_sea["to"], by_sea["at"])
 		return true
 	if not is_walkable(target):
 		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
@@ -586,6 +599,13 @@ func try_move(e, dir: Vector2i) -> bool:
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
+	# A dock leads out to sea, with a ship (PLAN 7.10 M3).
+	if e.kind == "player" and map.exits.has(target) and str(map.exits[target].get("kind", "")) == "dock" and map.biome != "sea":
+		if _boat_of(e, true) == "":
+			if tick - _refused_tick >= REFUSE_MESSAGE_TICKS:
+				_refused_tick = tick
+				_emit("info", {"text": "The open sea wants a ship: the shipwright sells them."})
+			return false
 	# Creatures keep out of towns; soldiers keep to their own side's towns.
 	if e.kind == "npc" and map.is_safe(target) and (e.hostile or (e.faction != "" and map.side != e.faction)):
 		return false
@@ -693,6 +713,7 @@ func resurrect(e) -> bool:
 	e.pos = at
 	e.prev_pos = at
 	occupancy[at] = e.id
+	Senses.touch(self, e, true)
 	_emit("heal", {"pos": at, "amount": e.max_hp})
 	_emit("info", {"text": "You live again."})
 	return true
@@ -1871,6 +1892,8 @@ func _count_kill(e, template: String) -> void:
 func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> void:
 	if (item_id == "" or count <= 0) and gold <= 0:
 		return
+	if not ground.has(at):
+		Senses.piles_changed(self)
 	var pile: Dictionary = ground.get(at, {"items": {}, "gold": 0})
 	if item_id != "" and count > 0:
 		pile["items"][item_id] = int(pile["items"].get(item_id, 0)) + count
@@ -2433,19 +2456,24 @@ func step_some(budget_us: int) -> bool:
 	return _pending.is_empty()
 
 
-## The zone's possible targets this tick: characters and soldiers (creatures
-## are never anyone's target but a character's, and a character is never a
-## creature's prey unless listed here).
-var _fighters: Array = []
+## Scratch list for _choose_target's look around (not saved).
+var _near: Array = []
+## Path searches the zone in use may still make this tick (Steer.toward);
+## reset at the top of each zone's tick.
+var searches_left: int = 0
+## decision_ticks() for the zone in use, worked out at the top of its tick.
+var _zone_decision_ticks: int = Data.DECISION_TICKS
 
 
 ## One tick of the zone in use.
 func _step_zone() -> void:
-	_fighters.clear()
-	for id in entities:
-		var f = entities[id]
-		if f.alive and (is_character(f) or f.faction != ""):
-			_fighters.append(f)
+	searches_left = Steer.SEARCHES_PER_TICK
+	_zone_decision_ticks = decision_ticks()
+	# Who stands where, once per zone per tick (docs/AI.md A1).
+	var t_sense: int = Time.get_ticks_usec() if profile else 0
+	Senses.rebuild(self)
+	if profile:
+		prof["senses"] = int(prof.get("senses", 0)) + Time.get_ticks_usec() - t_sense
 	if tick % TICKS_PER_SECOND == 0:
 		for at in ground.keys():
 			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
@@ -2492,6 +2520,9 @@ func _step_zone() -> void:
 				what = "townsfolk"
 			elif e.template in ["caravan", "host_caravan"]:
 				pass
+			elif _dormant(e):
+				_idle(e)
+				what = "creatures"
 			else:
 				_ai(e)
 				what = "creatures"
@@ -2528,6 +2559,7 @@ func _tick_respawn(e) -> void:
 	e.attack_cd = 0
 	e.cast_cd = 0
 	occupancy[at] = e.id
+	Senses.touch(self, e, true)
 	if e.kind == "adventurer":
 		Adventurers.restock(e)
 	if e.kind == "player":
@@ -2546,14 +2578,43 @@ func _free_near(origin: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Nothing to do this tick (docs/AI.md A3): no grudge, no target, no
+## ability under way, no post to keep, and either not its decision tick or
+## nobody it could fight near. Exact: whenever this is true, _ai would
+## only have wandered.
+func _dormant(e) -> bool:
+	if not e.threat.is_empty() or e.target_id >= 0:
+		return false
+	if not e.gaze.is_empty() or not e.rain.is_empty() or e.guard_post:
+		return false
+	# Between its decisions it does not look round at all (_choose_target
+	# adds threat for whoever is near only at a decision), so it only
+	# wanders: no need to look at the grid either.
+	if (tick + e.id) % _zone_decision_ticks != 0:
+		return true
+	return not Senses.anyone_near(self, e)
+
+
+## A dormant creature or soldier wanders: once a second, with chance 0.45,
+## a step in a random direction within WANDER_RADIUS of home (what _ai's 3%
+## a tick comes to over a second, with twenty times fewer dice).
+func _idle(e) -> void:
+	if (tick + e.id) % TICKS_PER_SECOND != 0 or e.move_cd > 0 or not (e.hostile or e.faction != ""):
+		return
+	if rng.randf() < 0.45:
+		var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
+		if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
+			try_move(e, wander)
+
+
 func _ai(e) -> void:
+	if profile:
+		prof["n:ai"] = int(prof.get("n:ai", 0)) + 1
 	var p = _choose_target(e)
 	if p == null:
 		# Soldiers posted somewhere (an event's squad) keep to their post.
 		if e.guard_post and e.move_cd == 0 and distance(e.pos, e.home) > 2:
-			var back: Vector2i = path_step(e, e.home, 20)
-			if back != Vector2i.ZERO:
-				try_move(e, back)
+			Steer.toward(self, e, e.home, 20, true)
 			return
 		if (e.hostile or e.faction != "") and e.move_cd == 0 and rng.randf() < 0.03:
 			var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
@@ -2589,17 +2650,7 @@ func _ai(e) -> void:
 		if tick < e.flank_until:
 			return
 	e.flank_until = -1
-	var dir_to: Vector2i = path_step(e, p.pos, e.aggro_range + 4)
-	if dir_to != Vector2i.ZERO and try_move(e, dir_to):
-		return
-	var step_x := Vector2i(signi(d.x), 0)
-	var step_y := Vector2i(0, signi(d.y))
-	var first: Vector2i = step_x if absi(d.x) >= absi(d.y) else step_y
-	var second: Vector2i = step_y if first == step_x else step_x
-	if first != Vector2i.ZERO and try_move(e, first):
-		return
-	if second != Vector2i.ZERO:
-		try_move(e, second)
+	Steer.toward(self, e, p.pos, e.aggro_range + 4)
 
 
 # --- who fights whom (docs/PEOPLE.md 6) ----------------------------------------
@@ -2655,8 +2706,14 @@ func _choose_target(e):
 			e.threat.erase(id)
 		else:
 			e.threat[id] = int(e.threat[id]) * Data.THREAT_DECAY_PCT / 100
-	for t in _fighters:
-		if t != e and distance(e.pos, t.pos) <= e.aggro_range and _valid_target(e, t):
+	# The zone's possible targets: characters and soldiers there when the
+	# zone's tick began (creatures are never anyone's target but a
+	# character's). In ascending id order, so equal threat falls to the
+	# lower id.
+	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
+	_near.sort_custom(func(a, b): return a.id < b.id)
+	for t in _near:
+		if t != e and _valid_target(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
 	var best = null
 	var best_threat := 0
@@ -2770,9 +2827,11 @@ func _use_abilities(e, p) -> bool:
 					return true
 			"rally":
 				var rallied := 0
-				for id in entities:
-					var ally = entities[id]
-					if ally != e and ally.alive and ally.kind == "npc" and ally.family == e.family and distance(ally.pos, e.pos) <= int(sp["range"]):
+				var crew: Array = []
+				Senses.near(self, e.pos, int(sp["range"]), Senses.SOLDIERS | Senses.CREATURES | Senses.FOLK, crew)
+				crew.sort_custom(func(a, b): return a.id < b.id)
+				for ally in crew:
+					if ally != e and ally.family == e.family:
 						apply_effect(ally, sp["effect"], int(sp["ticks"]))
 						rallied += 1
 				if rallied > 0:
@@ -2808,6 +2867,7 @@ func _pull(target, toward: Vector2i, steps: int) -> void:
 		target.pos = to
 		occupancy[to] = target.id
 		target.moved_tick = tick
+		Senses.touch(self, target, false)
 
 
 ## Puts back every zone's creatures, people and piles from a version 2 save,
@@ -2955,6 +3015,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	e.prev_pos = e.pos
 	e.pos = land
 	occupancy[land] = e.id
+	Senses.touch(self, e, false)
 	e.heading = step
 	e.moved_tick = tick
 	e.move_cd = e.move_delay
@@ -2990,10 +3051,12 @@ func _charge(e, target, sp: Dictionary) -> bool:
 		target.pos = back
 		occupancy[back] = target.id
 		target.moved_tick = tick
+		Senses.touch(self, target, false)
 	occupancy.erase(e.pos)
 	e.prev_pos = e.pos
 	e.pos = stop
 	occupancy[stop] = e.id
+	Senses.touch(self, e, false)
 	e.heading = step
 	e.moved_tick = tick
 	e.move_cd = e.move_delay
@@ -3004,29 +3067,82 @@ func _charge(e, target, sp: Dictionary) -> bool:
 
 ## First step of the shortest walkable route from `e` to `goal`, searching at
 ## most `radius` tiles out. Returns Vector2i.ZERO when there is no route.
+## The first step of find_path's route, or (0, 0) when there is none. For
+## callers that search every step (World.walk_to); Steer keeps the route.
 func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
+	var route: Array[Vector2i] = find_path(e, goal, radius)
+	if route.is_empty():
+		return Vector2i.ZERO
+	return route[0] - e.pos
+
+
+## The shortest route from `e` to `goal` within `radius` tiles (by
+## distance), every tile of it from the first step to the goal; empty when
+## there is none. Breadth-first, neighbours in DIRS order. It walks round
+## walls and whoever stands in the way; creatures keep off safe ground and
+## ways out. The goal itself may be occupied (it is the target).
+## Reuses two arrays the size of the map on the zone record (not saved):
+## which search last reached a tile, and from which direction.
+func find_path(e, goal: Vector2i, radius: int) -> Array[Vector2i]:
+	if profile:
+		prof["n:path"] = int(prof.get("n:path", 0)) + 1
+	var z: Dictionary = zones[map.name]
+	var width: int = map.width
+	var size: int = width * map.height
+	var stamp: PackedInt32Array = z.get("path_stamp", PackedInt32Array())
+	if stamp.size() != size:
+		stamp = PackedInt32Array()
+		stamp.resize(size)
+		stamp.fill(0)
+		var fresh_from := PackedInt32Array()
+		fresh_from.resize(size)
+		z["path_stamp"] = stamp
+		z["path_from"] = fresh_from
+		z["path_gen"] = 0
+	var came: PackedInt32Array = z["path_from"]
+	var gen: int = int(z["path_gen"]) + 1
+	z["path_gen"] = gen
+	var queue: PackedInt32Array = z.get("path_queue", PackedInt32Array())
+	z["path_queue"] = queue
+	queue.clear()
 	var start: Vector2i = e.pos
-	var first := {start: Vector2i.ZERO}
-	var queue: Array[Vector2i] = [start]
-	var head := 0
+	var route: Array[Vector2i] = []
+	if not map.in_bounds(start):
+		return route
 	var avoid_safe: bool = e.kind == "npc" and (e.hostile or (e.faction != "" and map.side != e.faction))
+	var npc: bool = e.kind == "npc"
+	stamp[start.y * width + start.x] = gen
+	queue.append(start.y * width + start.x)
+	var head := 0
 	while head < queue.size():
-		var p: Vector2i = queue[head]
+		var pi: int = queue[head]
 		head += 1
-		for d in DIRS:
-			var n: Vector2i = p + d
-			if first.has(n) or distance(n, start) > radius:
+		var p := Vector2i(pi % width, pi / width)
+		for k in 4:
+			var n: Vector2i = p + DIRS[k]
+			if not map.in_bounds(n):
 				continue
-			var step_dir: Vector2i = d if p == start else first[p]
+			var ni: int = n.y * width + n.x
+			if stamp[ni] == gen or distance(n, start) > radius:
+				continue
 			if n == goal:
-				return step_dir
+				route.append(n)
+				var at: Vector2i = p
+				while at != start:
+					route.append(at)
+					at -= DIRS[came[at.y * width + at.x]]
+				route.reverse()
+				return route
 			if map.is_blocked(n) or occupancy.has(n) or (avoid_safe and map.is_safe(n)):
 				continue
-			if e.kind == "npc" and map.exits.has(n):
+			if npc and map.exits.has(n):
 				continue
-			first[n] = step_dir
-			queue.append(n)
-	return Vector2i.ZERO
+			stamp[ni] = gen
+			came[ni] = k
+			queue.append(ni)
+	if profile:
+		prof["n:path_failed"] = int(prof.get("n:path_failed", 0)) + 1
+	return route
 
 
 # --- persistence -----------------------------------------------------------
@@ -3168,7 +3284,8 @@ func town_spots() -> Dictionary:
 		for t in [Vector2i(r.position.x + 2, r.position.y + 2), Vector2i(r.end.x - 3, r.position.y + 2),
 				Vector2i(r.position.x + 2, r.end.y - 3), Vector2i(r.end.x - 3, r.end.y - 3),
 				map.spawn + Vector2i(-3, 2), map.spawn + Vector2i(3, 2)]:
-			if map.is_safe(t) and not map.is_blocked(t):
+			# Never on a way out (a dock or the road to the training grounds).
+			if map.is_safe(t) and not map.is_blocked(t) and not map.exits.has(t):
 				benches.append(t)
 		spots["bench"] = benches
 	z["spots"] = spots
@@ -3491,6 +3608,7 @@ func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
 					e.prev_pos = at
 					entities[e.id] = e
 					occupancy[at] = e.id
+					Senses.touch(self, e, true)
 			else:
 				e = spawn_adventurer(c["spec"], at)
 				c["id"] = e.id
@@ -3573,6 +3691,7 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 	e.home = spot
 	entities[e.id] = e
 	occupancy[spot] = e.id
+	Senses.touch(self, e, true)
 	_use_zone(current)
 
 
@@ -3807,9 +3926,16 @@ func ticket_price(from_land: String, to_land: String, e) -> int:
 	return price
 
 
-## The boat a character carries, or "" (PLAN 7.10 M2).
-func _boat_of(e) -> String:
+## The best boat a character carries and can handle (its level and
+## Navigation), or ""; `ship_only` for the open sea (PLAN 7.10).
+func _boat_of(e, ship_only: bool = false) -> String:
+	var best := ""
 	for id in e.inventory:
-		if Data.ITEMS.get(id, {}).get("boat", false) and e.level >= int(Data.ITEMS[id].get("level", 1)):
-			return id
-	return ""
+		var item: Dictionary = Data.ITEMS.get(id, {})
+		if not item.get("boat", false) or (ship_only and not item.get("ship", false)):
+			continue
+		if e.level < int(item.get("level", 1)) or int(e.skills.get("navigation", 0)) < int(item.get("nav", 0)):
+			continue
+		if best == "" or float(item.get("speed", 1.0)) < float(Data.ITEMS[best].get("speed", 1.0)):
+			best = id
+	return best

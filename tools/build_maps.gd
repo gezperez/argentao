@@ -19,7 +19,10 @@ func _init() -> void:
 	var maps := {}
 	var i := 0
 	for id in WorldSpec.AREAS:
-		maps[id] = MapGen.generate(SEED + i * 101, WorldSpec.AREAS[id], id)
+		if WorldSpec.AREAS[id]["biome"] == "sea":
+			maps[id] = MapGen.generate_sea(SEED + i * 101, WorldSpec.AREAS[id], id)
+		else:
+			maps[id] = MapGen.generate(SEED + i * 101, WorldSpec.AREAS[id], id)
 		i += 1
 
 	# Open edges: each open edge tile leads to the tile just inside the same
@@ -28,7 +31,7 @@ func _init() -> void:
 	# be walked to on both sides; otherwise both ends are closed with trees.
 	var reach := {}
 	for id in WorldSpec.AREAS:
-		reach[id] = MapGen.reachable(maps[id], maps[id].spawn)
+		reach[id] = MapGen.reachable_water(maps[id], maps[id].spawn) if maps[id].biome == "sea" else MapGen.reachable(maps[id], maps[id].spawn)
 	var crossings := 0
 	for id in WorldSpec.AREAS:
 		var here = maps[id]
@@ -42,7 +45,7 @@ func _init() -> void:
 				if reach[id].has(t) and reach[other].has(mirror):
 					here.exits[t] = {"to": other, "at": _arrival(t, side, there), "kind": "gate"}
 					crossings += 1
-				else:
+				elif here.biome != "sea":
 					here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 					there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 
@@ -62,6 +65,28 @@ func _init() -> void:
 			m[0].spawns = m[0].spawns.filter(func(s): return s["pos"] != m[1] and s["pos"] != m[1] + Vector2i(1, 0))
 		city.exits[road] = {"to": g, "at": back + Vector2i(1, 0), "kind": "path"}
 		fields.exits[back] = {"to": id, "at": road + Vector2i(1, 0), "kind": "path"}
+
+	# Docks (PLAN 7.10 M3): a dock inside each harbour town leads out to sea
+	# (with a ship), to a water tile by the named edge; that tile leads back.
+	for id in WorldSpec.AREAS:
+		var docks: Dictionary = WorldSpec.AREAS[id].get("docks", {})
+		for sea_id in docks:
+			if not maps.has(sea_id):
+				continue
+			var town = maps[id]
+			var sea = maps[sea_id]
+			var dock := Vector2i(town.safe_rect.end.x - 3, town.safe_rect.position.y + 2)
+			town.set_tile(dock, Tiles.ROAD)
+			town.set_tile(dock + Vector2i(-1, 0), Tiles.FLOOR)
+			town.spawns = town.spawns.filter(func(s): return s["pos"] != dock and s["pos"] != dock + Vector2i(-1, 0))
+			var side: String = docks[sea_id][0]
+			var along: int = int(docks[sea_id][1])
+			var at := Vector2i(3 if side == "west" else sea.width - 4, along)
+			if side == "north" or side == "south":
+				at = Vector2i(along, 3 if side == "north" else sea.height - 4)
+			sea.set_tile(at, Tiles.WATER)
+			town.exits[dock] = {"to": sea_id, "at": at, "kind": "dock"}
+			sea.exits[at] = {"to": id, "at": dock + Vector2i(-1, 0), "kind": "dock"}
 
 	# Dungeons: the entrance leads to floor 1's stairs up; each floor's stairs
 	# down lead to the next floor's stairs up, and back.

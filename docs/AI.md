@@ -666,10 +666,10 @@ already taken (check `_unhandled_input` and `_held_input` in
 
 | # | Step | Changes behaviour? | Needs |
 |---|---|---|---|
-| 1 | A0 Bench | no | - |
-| 2 | A1 Senses | no (ties only) | A0 |
-| 3 | A2 Steering | paths only | A1 |
-| 4 | A3 Dormant creatures | dice stream | A1 |
+| 1 | A0 Bench (done 2026-11-30: also prints median, 99th and the worst tick's number; the world it measures is now 82 zones, budgets raised by the owner to 18,000 / 45,000 us) | no | - |
+| 2 | A1 Senses (done 2026-11-30: far moves and comebacks are told to the grid with `Senses.touch`, new piles with `piles_changed`; `e.percept` is emptied after each decision, or adventurers hold each other and are never freed; `_find_prey` and `_friend_in_trouble` left as they were, unused by the game) | no (ties only) | A0 |
+| 3 | A2 Steering (done 2026-11-30: the kept path is tried **before** the straight step, see the note in A2; beside a goal it may not step onto, a walker stands still without counting a failure; a found route never ends on the goal unless `onto`; the old blind step after a failed search is gone; over the search budget a walker waits a tick without penalty; `_return` clears `blocked_ticks` too; `keep_range` is written but not used yet) | paths only | A1 |
+| 4 | A3 Dormant creatures (done 2026-11-30: between its decision ticks a creature with no grudge, no target and nothing under way sleeps without looking at all, since `_choose_target` only looks round at a decision; the grid is read only on its decision tick. So every idle creature, not only lonely ones, wanders by the once-a-second rule. The rings cover `aggro_range + PAD`, not `aggro_range`: one ring up to 6 tiles, two up to 14. `test_tutorial`'s `step_outside` now picks ground clear of wild creatures: under the new dice a Valemoor wolf wandered over and took the tile `kill_in_front` uses) | dice stream | A1 |
 | 5 | H1 Spells on friends | yes: new rule | - |
 | 5b | H2 Cures and learned spells | yes: new spells | H1 |
 | 5b | H3 Warrior spells (warrior, gladiator, hunter) | yes: new rule | H2 |
@@ -841,6 +841,10 @@ static func keep_range(w, e, at: Vector2i, lo: int, hi: int) -> bool
 `toward`, in this order:
 
 1. `e.move_cd > 0` or `w.tick < e.path_wait`: return false.
+   **Built in a different order (2026-11-30):** kept path first, then the
+   straight step. In the order below, a route round a wall steps sideways
+   and the next tick's straight step undoes it: the walker sways forever.
+   The old `_step_toward` had the same fault.
 2. **Straight step**: the step along the longer axis, then the other
    axis, if the tile is walkable, is not an exit (`w.map.exits`), and is
    not the goal (unless `onto`). This is `Brain._step_toward`'s first two
@@ -952,7 +956,7 @@ still wanders within its radius; a character walking to 6 tiles wakes it
 and it attacks; two opposing soldiers with no character in the zone
 still find each other and fight; a creature holding a `gaze` finishes it.
 
-**Expected:** `creatures` under 1 ms.
+**Expected:** `creatures` under 1 ms. **Measured (2026-11-30): it did not.** An idle creature was already cheap between decisions; nearly all creature time is the ones fighting. A3 saves about 0.6 ms of creature time (seeds 7 to 9, on against off). A first version that read the grid every tick made creatures slower (7.5 ms against 4.3).
 
 *Not in this step:* turning cooldown counters into "ready at tick"
 stamps. It touches every `move_cd`, `attack_cd`, `cast_cd`, `item_cd`
@@ -2251,6 +2255,10 @@ something: fix the engine, not the creature.
 | Date | After step | Avg tick | Worst tick | Notes |
 |---|---|---|---|---|
 | 2026-11-30 | (before A0, first measurement) | 14.1 ms | 25.0 ms | 600 adventurers, 872 creatures, 39 zones; before far zones decided half as often |
+| 2026-11-30 | A0 (`tools/ai_bench.gd`, 3 runs) | 17.0 ms | 32-40 ms (one run 161 ms) | Bigger world: 82 zones, 600 adventurers, 1,850 creatures, 41 soldiers, 132 townsfolk. Median 16.3 ms, 99th 26.6-27.1 ms, 3-6 ticks over 30 ms. Per tick: adventurers 7.2 ms (fight 2.1, decide 1.9, town 1.7), creatures 5.7, townsfolk 0.4. Counts per tick: 28.7 decisions, 28.7 scans, 9.9 path searches, 1.8 failed. Worst tick is noisy; compare averages. Over the starting budgets (16,000 / 30,000 us); owner raised them to 18,000 / 45,000 |
+| 2026-11-30 | A1 (3 runs) | 14.5 ms | 24-29 ms | Median 14.0 ms, 99th 20.5 ms, none over 30 ms. Adventurers 5.1 ms (decide 1.5), creatures 5.4, grid rebuild (`senses`) 1.7. About 1.4 ms of the gain is luck: on seed 7 the old pile choice let a town queue jam form (town 1.6 ms, 1.8 failed paths a tick); with the nearest pile it does not (0.24 ms, 0.8). Other seeds (`BENCH_SEED`) jam either way, with no pattern, so it is not a behaviour change. Like for like the gain is about 1 ms. The grid is exact: 3,600 ticks with buckets and with a walk over the whole zone, same choices, end in the same world |
+| 2026-11-30 | A2 (3 runs) | 12.4 ms | 21-24 ms | Before A2 (same day): 14.6 ms. Median 11.9 ms, 99th 17.2 ms. Searches 8.8 to 0.5 a tick, failed 0.8 to 0.1. Creatures 5.4 to 4.3 ms, adventurers 5.1 to 4.2 (fight 2.1 to 1.3): a third less, not the half the plan hoped. At tick 3,600 the activities match A1's (fight 197 against 190), one walker in ~2,600 is waiting out a failed search, 150 follow a kept path |
+| 2026-11-30 | A3 (seeds 7, 8, 9, against the same code with dormancy off) | 13.8 / 12.4 / 13.2 ms (off: 13.0 / 12.8 / 13.3) | 24-30 ms | Creatures think 188 times a tick instead of ~1,500; creature time 4.6 to 4.0 ms on every seed. The averages move with town jams (town time 1.4 / 0.35 / 0.77 ms on, 0.08 / 0.02 / 0.64 off); without town time A3 saves 0.3 to 0.8 ms. The dice changed, so seed 7 is not comparable with the rows above |
 
 ---
 

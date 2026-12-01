@@ -1,0 +1,343 @@
+extends RefCounted
+## Senses (docs/AI.md 3.1, step A1): who and what is near, without walking
+## the whole zone. Each zone keeps a grid of buckets, CELL tiles a side,
+## rebuilt once at the top of its tick. Static and node-free; `w` is the
+## world, always on the zone in use. Never preload sim/world.gd here.
+##
+## The grid is a cache, never saved: it is rebuilt from the zone as it
+## stands. Between rebuilds a one-tile step stays within PAD of the bucket;
+## anything that moves further or comes back to life (a charge, a pounce,
+## a pull, a respawn, a resurrection, an arrival) is passed to touch(), and
+## new piles to piles_changed().
+
+const CELL := 8          # tiles per bucket side
+const PAD := 2           # extra tiles searched, for those who moved this tick
+
+const CHARS := 1       # player and adventurers
+const SOLDIERS := 2    # kind "npc" with faction != "" (the caravan too, as in _fighters before)
+const CREATURES := 4   # kind "npc", faction "", hostile
+const FOLK := 8        # the rest: townsfolk, and fixed folk (faction "", not hostile)
+const ALL := 15
+
+## Kept equal to Brain.HUNT_RADIUS and Brain.ROAM_RADIUS (test_senses
+## checks): brain.gd preloads this file, so it cannot preload brain.gd.
+const HUNT_RADIUS := 12
+const ROAM_RADIUS := 22
+
+
+## Which of the four kinds `c` is.
+static func kind_of(w, c) -> int:
+	if c.kind != "npc":
+		return CHARS
+	if c.faction != "":
+		return SOLDIERS
+	if c.hostile:
+		return CREATURES
+	return FOLK
+
+
+## The zone in use's grid, made on first use. Rebuilt when it is from
+## another tick, or the zone's records were replaced (a load) or changed
+## size since (someone added or removed outside a tick, as tests do).
+static func grid(w, fill: bool = true) -> Dictionary:
+	var z: Dictionary = w.zones[w.map.name]
+	var g: Dictionary = z.get("grid", {})
+	if g.is_empty():
+		var cols: int = maxi(1, (w.map.width + CELL - 1) / CELL)
+		var rows: int = maxi(1, (w.map.height + CELL - 1) / CELL)
+		var cells: Array = []
+		for i in cols * rows * 4:
+			cells.append([])
+		var piles: Array = []
+		for i in cols * rows:
+			piles.append([])
+		g = {"cols": cols, "rows": rows, "cells": cells, "used": [], "piles": piles, "piles_used": [],
+			"tick": -1, "n": -1, "entities": null, "ground": null, "piles_n": -1, "piles_dirty": true,
+			"loose": [], "loose_ids": {}, "arrived": {}}
+		z["grid"] = g
+	if fill and (int(g["tick"]) != w.tick or int(g["n"]) != w.entities.size() or not is_same(g["entities"], w.entities)):
+		_fill(w, g)
+	return g
+
+
+## Rebuilds the zone in use's buckets. Called once at the top of World._step_zone.
+static func rebuild(w) -> void:
+	_fill(w, grid(w, false))
+
+
+static func _fill(w, g: Dictionary) -> void:
+	# Who came back or arrived this tick stays marked until the tick ends.
+	if int(g["tick"]) != w.tick:
+		g["arrived"].clear()
+	var cells: Array = g["cells"]
+	var used: Array = g["used"]
+	for i in used:
+		cells[i].clear()
+	used.clear()
+	g["loose"].clear()
+	g["loose_ids"].clear()
+	var cols: int = g["cols"]
+	var rows: int = g["rows"]
+	var plane: int = cols * rows
+	# kind_of() and _cell(), inlined: this loop runs for every body of every
+	# zone every tick.
+	for c in w.entities.values():
+		if not c.alive:
+			continue
+		var slot: int = 0
+		if c.kind == "npc":
+			if c.faction != "":
+				slot = 1
+			elif c.hostile:
+				slot = 2
+			else:
+				slot = 3
+		var p: Vector2i = c.pos
+		var i: int = slot * plane + clampi(p.y / CELL if p.y >= 0 else 0, 0, rows - 1) * cols + clampi(p.x / CELL if p.x >= 0 else 0, 0, cols - 1)
+		var bucket: Array = cells[i]
+		if bucket.is_empty():
+			used.append(i)
+		bucket.append(c)
+	g["tick"] = w.tick
+	g["n"] = w.entities.size()
+	g["entities"] = w.entities
+	g["piles_dirty"] = true
+
+
+static func _cell(g: Dictionary, at: Vector2i) -> int:
+	var cx: int = clampi(at.x / CELL if at.x >= 0 else 0, 0, int(g["cols"]) - 1)
+	var cy: int = clampi(at.y / CELL if at.y >= 0 else 0, 0, int(g["rows"]) - 1)
+	return cy * int(g["cols"]) + cx
+
+
+## `e` moved further than a step, or came back to life (`arrived`: it was
+## not among the living when the zone's tick began), since the rebuild.
+## Call it after the move, on the zone `e` is now in, which must be in use.
+static func touch(w, e, arrived: bool) -> void:
+	var g: Dictionary = w.zones[w.map.name].get("grid", {})
+	if g.is_empty() or int(g["tick"]) != w.tick:
+		return
+	if arrived:
+		g["arrived"][e.id] = true
+	if not g["loose_ids"].has(e.id):
+		g["loose_ids"][e.id] = true
+		g["loose"].append(e)
+
+
+## A pile appeared on a new tile of the zone in use.
+static func piles_changed(w) -> void:
+	var g: Dictionary = w.zones[w.map.name].get("grid", {})
+	if not g.is_empty():
+		g["piles_dirty"] = true
+
+
+## Entities of `kinds` within `radius` tiles (by w.distance) of `at`,
+## alive now. Appends to `out` (cleared first). kinds: bit flags above.
+## `arrivals` false leaves out whoever came back to life or arrived since
+## the zone's tick began (they were not there when it began). Sorted by
+## nothing: callers pick with the tie rule.
+static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals: bool = true) -> void:
+	out.clear()
+	var g: Dictionary = grid(w)
+	var cells: Array = g["cells"]
+	var cols: int = g["cols"]
+	var rows: int = g["rows"]
+	var plane: int = cols * rows
+	var r: int = radius + PAD
+	var x0: int = clampi(maxi(0, at.x - r) / CELL, 0, cols - 1)
+	var x1: int = clampi(maxi(0, at.x + r) / CELL, 0, cols - 1)
+	var y0: int = clampi(maxi(0, at.y - r) / CELL, 0, rows - 1)
+	var y1: int = clampi(maxi(0, at.y + r) / CELL, 0, rows - 1)
+	var loose_ids: Dictionary = g["loose_ids"]
+	var arrived: Dictionary = g["arrived"]
+	for slot in 4:
+		if (kinds & (1 << slot)) == 0:
+			continue
+		for cy in range(y0, y1 + 1):
+			for cx in range(x0, x1 + 1):
+				for c in cells[slot * plane + cy * cols + cx]:
+					if loose_ids.has(c.id):
+						continue
+					if not arrivals and arrived.has(c.id):
+						continue
+					if c.alive and w.distance(c.pos, at) <= radius and w.entities.get(c.id) == c:
+						out.append(c)
+	for c in g["loose"]:
+		if (kinds & kind_of(w, c)) == 0:
+			continue
+		if not arrivals and arrived.has(c.id):
+			continue
+		if c.alive and w.distance(c.pos, at) <= radius and w.entities.get(c.id) == c:
+			out.append(c)
+
+
+## Whether anyone `e` could pick as a target may be near (docs/AI.md A3):
+## a character, or for a soldier another soldier, in `e`'s bucket or the
+## rings of buckets round it. Enough rings to cover its aggro range plus
+## PAD (who moved since the rebuild): one ring up to CELL - PAD, two up to
+## 2 * CELL - PAD. Reads bucket sizes, not distances, so it may say yes
+## when nobody is in range (then the creature simply thinks as before);
+## it never says no when someone is.
+static func anyone_near(w, e) -> bool:
+	var g: Dictionary = grid(w)
+	var cells: Array = g["cells"]
+	var cols: int = g["cols"]
+	var rows: int = g["rows"]
+	var plane: int = cols * rows
+	var rings: int = maxi(1, (int(e.aggro_range) + PAD + CELL - 1) / CELL)
+	var soldier: bool = e.faction != ""
+	var cx: int = clampi(e.pos.x / CELL if e.pos.x >= 0 else 0, 0, cols - 1)
+	var cy: int = clampi(e.pos.y / CELL if e.pos.y >= 0 else 0, 0, rows - 1)
+	for y in range(maxi(0, cy - rings), mini(rows - 1, cy + rings) + 1):
+		for x in range(maxi(0, cx - rings), mini(cols - 1, cx + rings) + 1):
+			var i: int = y * cols + x
+			if not cells[i].is_empty():
+				return true
+			if soldier:
+				var them: Array = cells[plane + i]
+				if them.size() > 1 or (them.size() == 1 and them[0] != e):
+					return true
+	for c in g["loose"]:
+		if c != e and (c.kind != "npc" or (soldier and c.faction != "")):
+			return true
+	return false
+
+
+## Piles on the ground within `radius` of `at`: appends their tiles to `out`
+## (cleared first).
+static func piles_near(w, at: Vector2i, radius: int, out: Array) -> void:
+	out.clear()
+	var g: Dictionary = grid(w)
+	if g["piles_dirty"] or int(g["piles_n"]) != w.ground.size() or not is_same(g["ground"], w.ground):
+		var piles: Array = g["piles"]
+		for i in g["piles_used"]:
+			piles[i].clear()
+		g["piles_used"].clear()
+		for tile in w.ground:
+			var i: int = _cell(g, tile)
+			if piles[i].is_empty():
+				g["piles_used"].append(i)
+			piles[i].append(tile)
+		g["piles_n"] = w.ground.size()
+		g["ground"] = w.ground
+		g["piles_dirty"] = false
+	var cols: int = g["cols"]
+	var rows: int = g["rows"]
+	var x0: int = clampi(maxi(0, at.x - radius) / CELL, 0, cols - 1)
+	var x1: int = clampi(maxi(0, at.x + radius) / CELL, 0, cols - 1)
+	var y0: int = clampi(maxi(0, at.y - radius) / CELL, 0, rows - 1)
+	var y1: int = clampi(maxi(0, at.y + radius) / CELL, 0, rows - 1)
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			for tile in g["piles"][cy * cols + cx]:
+				if w.ground.has(tile) and w.distance(tile, at) <= radius:
+					out.append(tile)
+
+
+## Inserts `c` into `list`, kept nearest to `at` first, then lower id.
+static func insert_nearest(w, list: Array, c, at: Vector2i) -> void:
+	var d: int = w.distance(c.pos, at)
+	var i: int = list.size()
+	while i > 0:
+		var o = list[i - 1]
+		var od: int = w.distance(o.pos, at)
+		if od < d or (od == d and o.id < c.id):
+			break
+		i -= 1
+	list.insert(i, c)
+
+
+## Whether `a` comes before `b` by the tie rule, seen from `at`.
+static func nearer(w, a, b, at: Vector2i) -> bool:
+	var da: int = w.distance(a.pos, at)
+	var db: int = w.distance(b.pos, at)
+	return da < db or (da == db and a.id < b.id)
+
+
+## The tile a looter goes for: any pile within 5 tiles; someone's death bag
+## within 8, but only for the greedy; one still someone else's kill, never.
+## Nearest first, then lower row, then lower column. (-1, -1) if none.
+static func pile_for(w, e) -> Vector2i:
+	var tiles: Array = []
+	piles_near(w, e.pos, 8, tiles)
+	var best := Vector2i(-1, -1)
+	var best_d := 999
+	for at in tiles:
+		var bag: bool = w.ground[at].get("bag", false)
+		if bag and e.greedy <= 0.5:
+			continue
+		if w.loot_owned_by_other(e, at):
+			continue
+		var d: int = w.distance(at, e.pos)
+		if d > (8 if bag else 5):
+			continue
+		if d < best_d or (d == best_d and (at.y < best.y or (at.y == best.y and at.x < best.x))):
+			best = at
+			best_d = d
+	return best
+
+
+## What an adventurer sees for one decision (the old Brain._scan, and the
+## pile and health share). Fills and returns e.percept:
+##   foes      nearest first: creatures targeting it within 8, characters
+##             with threat on it within 8
+##   enemies   nearest first: characters it could fight within 10
+##   allies, hostiles  counts of characters within 10
+##   ally_foe  the nearest creature within 8 targeting a friendly character
+##   prey      the nearest fitting creature (level, home, safe ground, claims)
+##   pile      the tile to loot, or (-1, -1)
+##   hp_share  its health share
+static func look(w, e) -> Dictionary:
+	if w.profile:
+		w.prof["n:scans"] = int(w.prof.get("n:scans", 0)) + 1
+	var foes: Array = []
+	var ally_foe = null
+	var prey = null
+	var enemies_near: Array = []
+	var allies := 0
+	var hostiles := 0
+	var seen: Array = []
+	near(w, e.pos, HUNT_RADIUS, ALL, seen)
+	for c in seen:
+		if c == e:
+			continue
+		var d: int = w.distance(c.pos, e.pos)
+		if w.is_character(c):
+			# Other characters (P5): who struck it, who it could fight, friends.
+			if c.ghost or c.hidden or d > 10:
+				continue
+			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
+			if harms and int(e.threat.get(c.id, 0)) > 0 and d <= 8:
+				insert_nearest(w, foes, c, e.pos)
+			elif harms:
+				insert_nearest(w, enemies_near, c, e.pos)
+			if w._can_harm(c, e):
+				hostiles += 1
+			elif not w.enemies(c, e):
+				allies += 1
+			continue
+		if c.target_id == e.id:
+			if d <= 8:
+				insert_nearest(w, foes, c, e.pos)
+			continue
+		if c.target_id >= 0 and d <= 8 and (ally_foe == null or nearer(w, c, ally_foe, e.pos)):
+			var victim = w.entities.get(c.target_id)
+			if victim != null and victim != e and w.is_character(victim) and not w.enemies(victim, e) and w._can_harm(e, c):
+				ally_foe = c
+		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8 and (prey == null or nearer(w, c, prey, e.pos)):
+			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):
+				prey = c
+	e.percept = {"foes": foes, "ally_foe": ally_foe, "prey": prey, "enemies": enemies_near, "allies": allies, "hostiles": hostiles,
+		"pile": pile_for(w, e), "hp_share": float(e.hp) / float(maxi(1, e.max_hp))}
+	return e.percept
+
+
+## Creatures and soldiers fighting `e` now, within 8 tiles, nearest first.
+static func foes_on(w, e) -> Array:
+	var seen: Array = []
+	near(w, e.pos, 8, SOLDIERS | CREATURES | FOLK, seen)
+	var found: Array = []
+	for c in seen:
+		if c.target_id == e.id:
+			insert_nearest(w, found, c, e.pos)
+	return found

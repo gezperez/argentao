@@ -7,6 +7,8 @@ const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
+const Senses = preload("res://sim/ai/senses.gd")
+const Steer = preload("res://sim/ai/steer.gd")
 
 ## Health shares: drink a red potion below DRINK_AT; the cautious flee below
 ## FLEE_AT (the bold go lower, see _flee_at); rest until REST_UNTIL.
@@ -33,6 +35,9 @@ static func think(w, e) -> void:
 	var t0: int = Time.get_ticks_usec() if w.profile else 0
 	if (w.tick + e.id) % w.decision_ticks() == 0 or e.activity == "":
 		_decide(w, e)
+		# The look lasts one decision: kept, it would tie adventurers to each
+		# other (RefCounted cycles) and none would ever be freed.
+		e.percept = {}
 	if w.profile:
 		w.prof["a:decide"] = int(w.prof.get("a:decide", 0)) + Time.get_ticks_usec() - t0
 		t0 = Time.get_ticks_usec()
@@ -86,12 +91,14 @@ static func _flee_at(e) -> float:
 ## The utility layer, kept to plain rules: survival first, then the fight it
 ## is in, then helping a friend, then resting, looting, and hunting.
 static func _decide(w, e) -> void:
+	if w.profile:
+		w.prof["n:decide"] = int(w.prof.get("n:decide", 0)) + 1
 	# Grudges fade: threat from other characters drops a tenth a decision.
 	for id in e.threat.keys():
 		e.threat[id] = int(e.threat[id]) * 9 / 10
 		if int(e.threat[id]) < 50:
 			e.threat.erase(id)
-	var seen: Dictionary = _scan(w, e)
+	var seen: Dictionary = Senses.look(w, e)
 	var foes: Array = seen["foes"]
 	var hp_share: float = float(e.hp) / float(maxi(1, e.max_hp))
 	var potions: int = int(e.inventory.get("red_potion", 0))
@@ -166,7 +173,7 @@ static func _decide(w, e) -> void:
 		e.target_id = -1
 		e.activity = "return"
 		return
-	var pile: Vector2i = _nearby_pile(w, e)
+	var pile: Vector2i = seen["pile"]
 	if pile.x >= 0:
 		e.activity = "loot"
 		e.loot_at = pile
@@ -186,67 +193,6 @@ static func _decide(w, e) -> void:
 static func _engage(w, e, t) -> void:
 	e.target_id = t.id
 	e.activity = "fight"
-
-
-## One look around for a decision: what is fighting it, a creature on a
-## friend nearby, and the best prey (the three questions below, in one pass).
-static func _scan(w, e) -> Dictionary:
-	var foes: Array = []
-	var ally_foe = null
-	var prey = null
-	var prey_d := 999
-	var enemies_near: Array = []
-	var allies := 0
-	var hostiles := 0
-	for id in w.entities:
-		var c = w.entities[id]
-		if not c.alive or c == e:
-			continue
-		if w.is_character(c):
-			# Other characters (P5): who struck it, who it could fight, friends.
-			if c.ghost or c.hidden or w.distance(c.pos, e.pos) > 10:
-				continue
-			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
-			if harms and int(e.threat.get(c.id, 0)) > 0 and w.distance(c.pos, e.pos) <= 8:
-				foes.append(c)
-			elif harms:
-				enemies_near.append(c)
-			if w._can_harm(c, e):
-				hostiles += 1
-			elif not w.enemies(c, e):
-				allies += 1
-			continue
-		if c.kind != "npc":
-			continue
-		var d: int = w.distance(c.pos, e.pos)
-		if d > HUNT_RADIUS:
-			continue
-		if c.target_id == e.id:
-			if d <= 8:
-				foes.append(c)
-			continue
-		if ally_foe == null and c.target_id >= 0 and d <= 8:
-			var victim = w.entities.get(c.target_id)
-			if victim != null and victim != e and w.is_character(victim) and not w.enemies(victim, e) and w._can_harm(e, c):
-				ally_foe = c
-		if c.hostile and c.faction == "" and d < prey_d and c.level <= e.level + 2 and c.level >= e.level - 8:
-			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):
-				prey = c
-				prey_d = d
-	foes.sort_custom(func(a, b): return w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos))
-	enemies_near.sort_custom(func(a, b): return w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos))
-	return {"foes": foes, "ally_foe": ally_foe, "prey": prey, "enemies": enemies_near, "allies": allies, "hostiles": hostiles}
-
-
-## Creatures and enemies fighting this adventurer now.
-static func _foes_on(w, e) -> Array:
-	var found: Array = []
-	for id in w.entities:
-		var c = w.entities[id]
-		if c.alive and c.kind == "npc" and c.target_id == e.id and w.distance(c.pos, e.pos) <= 8:
-			found.append(c)
-	found.sort_custom(func(a, b): return w.distance(a.pos, e.pos) < w.distance(b.pos, e.pos))
-	return found
 
 
 ## A creature fighting someone of its side within 8 tiles, if any.
@@ -282,20 +228,6 @@ static func _find_prey(w, e):
 	return best
 
 
-## Loot lying near: any pile within 5 tiles; someone's death bag within 8,
-## but only for the greedy.
-static func _nearby_pile(w, e) -> Vector2i:
-	for at in w.ground:
-		var bag: bool = w.ground[at].get("bag", false)
-		if bag and e.greedy <= 0.5:
-			continue
-		if w.loot_owned_by_other(e, at):
-			continue
-		if w.distance(at, e.pos) <= (8 if bag else 5):
-			return at
-	return Vector2i(-1, -1)
-
-
 ## Close in and strike, or keep at range and shoot or cast.
 static func _fight(w, e) -> void:
 	var t = w.entities.get(e.target_id) if e.target_id >= 0 else null
@@ -306,7 +238,7 @@ static func _fight(w, e) -> void:
 	var far: int = w.distance(e.pos, t.pos)
 	if Combat.is_ranged(e):
 		# Step back from what reaches it; cornered, shoot point-blank.
-		if far < 2 and e.move_cd == 0 and _step_away(w, e, t.pos):
+		if far < 2 and e.move_cd == 0 and Steer.away(w, e, t.pos):
 			return
 		if far <= 7 and w.has_los(e.pos, t.pos):
 			w.try_shoot(e, t.pos)
@@ -315,7 +247,7 @@ static func _fight(w, e) -> void:
 		return
 	var spell: String = _attack_spell(e)
 	if spell != "" and e.mana >= int(Data.SPELLS[spell]["mana"]):
-		if far < KEEP_AWAY - 1 and e.move_cd == 0 and _step_away(w, e, t.pos):
+		if far < KEEP_AWAY - 1 and e.move_cd == 0 and Steer.away(w, e, t.pos):
 			return
 		if far <= int(Data.SPELLS[spell]["range"]) and w.has_los(e.pos, t.pos):
 			w.try_cast(e, spell, t.pos)
@@ -340,11 +272,11 @@ static func _attack_spell(e) -> String:
 
 
 static func _flee(w, e) -> void:
-	var foes: Array = _foes_on(w, e)
+	var foes: Array = Senses.foes_on(w, e)
 	if foes.is_empty():
 		e.activity = "rest"
 		return
-	_step_away(w, e, foes[0].pos)
+	Steer.away(w, e, foes[0].pos)
 
 
 static func _loot(w, e) -> void:
@@ -368,46 +300,10 @@ static func _roam(w, e) -> void:
 		w.try_move(e, dir)
 
 
+## One step toward `goal` (Steer.toward), searching as far as the goal
+## and a little more, never beyond HUNT_RADIUS + 6.
 static func _step_toward(w, e, goal: Vector2i, onto: bool = false) -> void:
-	if e.move_cd > 0:
-		return
-	# The straight step when it is free (most steps); a search only when not.
-	var d0: Vector2i = goal - e.pos
-	var straight: Vector2i = Vector2i(signi(d0.x), 0) if absi(d0.x) >= absi(d0.y) else Vector2i(0, signi(d0.y))
-	if straight != Vector2i.ZERO and (e.pos + straight != goal or onto) and w.is_walkable(e.pos + straight) and not w.map.exits.has(e.pos + straight):
-		if w.try_move(e, straight):
-			return
-	var other: Vector2i = Vector2i(0, signi(d0.y)) if absi(d0.x) >= absi(d0.y) else Vector2i(signi(d0.x), 0)
-	if other != Vector2i.ZERO and (e.pos + other != goal or onto) and w.is_walkable(e.pos + other) and not w.map.exits.has(e.pos + other):
-		if w.try_move(e, other):
-			return
-	var dir: Vector2i = w.path_step(e, goal, mini(HUNT_RADIUS + 6, w.distance(e.pos, goal) + 6))
-	if dir == Vector2i.ZERO:
-		var d: Vector2i = goal - e.pos
-		dir = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	if dir != Vector2i.ZERO and w.try_move(e, dir):
-		e.blocked_ticks = 0
-		return
-	# No way found: wait a moment before searching again.
-	e.blocked_ticks += 1
-	e.move_cd = 5
-
-
-## Steps to the neighbouring tile furthest from `from`; false when none is
-## further (cornered) or it cannot move yet.
-static func _step_away(w, e, from: Vector2i) -> bool:
-	if e.move_cd > 0:
-		return false
-	var best := Vector2i.ZERO
-	var best_far: int = w.distance(e.pos, from)
-	for d in w.DIRS:
-		var to: Vector2i = e.pos + d
-		if w.is_walkable(to) and not w.map.exits.has(to) and w.distance(to, from) > best_far:
-			best = d
-			best_far = w.distance(to, from)
-	if best != Vector2i.ZERO:
-		return w.try_move(e, best)
-	return false
+	Steer.toward(w, e, goal, mini(HUNT_RADIUS + 6, w.distance(e.pos, goal) + 6), onto)
 
 
 # --- town (P3) ---------------------------------------------------------------
@@ -455,9 +351,11 @@ static func _town(w, e) -> void:
 ## Back to its hunting ground.
 static func _return(w, e) -> void:
 	# Home out of reach (walled off, crowded): it makes camp where it is.
-	if w.distance(e.pos, e.home) <= ROAM_RADIUS / 2 or e.blocked_ticks > 20:
-		if e.blocked_ticks > 20:
+	# Three failed searches in a row (about 7 seconds) make it give up.
+	if w.distance(e.pos, e.home) <= ROAM_RADIUS / 2 or e.path_fails >= 3:
+		if e.path_fails >= 3:
 			e.home = e.pos
+		e.path_fails = 0
 		e.blocked_ticks = 0
 		e.activity = ""
 		return
@@ -543,7 +441,7 @@ static func _next_errand(w, e) -> void:
 ## it walks in first; in the field it stands still for ten seconds (attacked,
 ## it fights and starts again). True while it is busy leaving.
 static func _logging_out(w, e) -> bool:
-	if not _foes_on(w, e).is_empty():
+	if not Senses.foes_on(w, e).is_empty():
 		e.logout_at = -1
 		return false
 	var t = w.entities.get(e.target_id) if e.target_id >= 0 else null

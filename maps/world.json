@@ -171,6 +171,57 @@
 			"town": ""
 		},
 		{
+			"biome": "sea",
+			"dungeon": "",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": false,
+			"id": "the_strait",
+			"landmass": "the_sea",
+			"levels": [
+				15,
+				24
+			],
+			"title": "the Strait",
+			"town": ""
+		},
+		{
+			"biome": "sea",
+			"dungeon": "",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": false,
+			"id": "the_open_sea",
+			"landmass": "the_sea",
+			"levels": [
+				44,
+				50
+			],
+			"title": "the Open Sea",
+			"town": ""
+		},
+		{
+			"biome": "sea",
+			"dungeon": "",
+			"grid": [
+				2,
+				0
+			],
+			"harbour": false,
+			"id": "the_black_waters",
+			"landmass": "the_sea",
+			"levels": [
+				44,
+				50
+			],
+			"title": "the Black Waters",
+			"town": ""
+		},
+		{
 			"biome": "moor",
 			"dungeon": "",
 			"grid": [
@@ -967,6 +1018,13 @@
 				5
 			],
 			"title": "the Mainland"
+		},
+		"the_sea": {
+			"grid": [
+				3,
+				1
+			],
+			"title": "the Sea"
 		}
 	},
 	"maps": [
@@ -980,6 +1038,9 @@
 		"saltmere_wilds",
 		"cinderfall_fields",
 		"cinderfall_wilds",
+		"the_strait",
+		"the_open_sea",
+		"the_black_waters",
 		"thornhold",
 		"saltmere",
 		"gull_coast",

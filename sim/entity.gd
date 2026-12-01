@@ -115,6 +115,9 @@ var rain := {}
 ## Threat on this fighter, by entity id (docs/PEOPLE.md 6.2), and the one it
 ## is fighting now (-1: none).
 var threat := {}
+## What an adventurer saw at its last decision (sim/ai/senses.gd look()).
+## Not saved: refilled at each decision.
+var percept := {}
 var target_id := -1
 ## Attack tokens held on this character, by attacker id: {"kind", "until"}
 ## (PEOPLE 6.3). Only characters hand them out.
@@ -141,6 +144,13 @@ var goal := Vector2i(-1, -1)
 var wait_until := 0
 var booked := -1
 var blocked_ticks := 0
+## Steering (docs/AI.md A2, sim/ai/steer.gd): the rest of the route a
+## search found (tiles, next first, at most 8), the goal it led to, the tick
+## before which it does not search again, and failed searches in a row.
+var path: Array = []
+var path_goal := Vector2i(-1, -1)
+var path_wait := 0
+var path_fails := 0
 var errands_done := 0
 ## Sessions (PEOPLE 7.6): its roster record, when its session ends, and
 ## when it vanishes while logging out in the field (-1: not set).
@@ -233,6 +243,7 @@ func to_npc_dict() -> Dictionary:
 		"errand": errand, "goal": [goal.x, goal.y], "wait_until": wait_until, "booked": booked,
 		"blocked_ticks": blocked_ticks, "errands_done": errands_done, "activity": activity, "speak_ready": speak_ready,
 		"guard_post": guard_post,
+		"path": _path_list(), "path_goal": [path_goal.x, path_goal.y], "path_wait": path_wait, "path_fails": path_fails,
 	}
 
 
@@ -266,6 +277,13 @@ func load_mind(m: Dictionary) -> void:
 	session_end = int(m.get("session_end", -1))
 	logout_at = int(m.get("logout_at", -1))
 	party = int(m.get("party", -1))
+
+
+func _path_list() -> Array:
+	var out: Array = []
+	for step in path:
+		out.append([step.x, step.y])
+	return out
 
 
 ## Restores what to_npc_dict saved onto a creature freshly made from its template.
@@ -309,6 +327,13 @@ func from_npc_dict(d: Dictionary) -> void:
 	wait_until = int(d.get("wait_until", 0))
 	booked = int(d.get("booked", -1))
 	blocked_ticks = int(d.get("blocked_ticks", 0))
+	path = []
+	for step in d.get("path", []):
+		path.append(Vector2i(int(step[0]), int(step[1])))
+	var pg = d.get("path_goal", [-1, -1])
+	path_goal = Vector2i(int(pg[0]), int(pg[1]))
+	path_wait = int(d.get("path_wait", 0))
+	path_fails = int(d.get("path_fails", 0))
 	errands_done = int(d.get("errands_done", 0))
 	activity = str(d.get("activity", activity))
 	speak_ready = int(d.get("speak_ready", speak_ready))

@@ -14,6 +14,8 @@ const LANDMASSES := {
 	"isle": {"title": "the Isle of First Light", "grid": [3, 2]},
 	"mainland": {"title": "the Mainland", "grid": [6, 5]},
 	"black_isles": {"title": "the Black Isles", "grid": [1, 1]},
+	# The sea between the landmasses (PLAN 7.10 M3): sailed with a ship.
+	"the_sea": {"title": "the Sea", "grid": [3, 1]},
 	"grounds_thornhold": {"title": "Thornhold's training grounds", "grid": [2, 1]},
 	"grounds_saltmere": {"title": "Saltmere's training grounds", "grid": [2, 1]},
 	"grounds_cinderfall": {"title": "Cinderfall's training grounds", "grid": [2, 1]},
@@ -34,7 +36,7 @@ const AREAS := {
 		"dungeon": "",
 	},
 	"valemoor": {
-		"title": "Valemoor", "landmass": "isle", "grid": [1, 1], "levels": [1, 5], "biome": "meadow",
+		"title": "Valemoor", "landmass": "isle", "grid": [1, 1], "docks": {"the_strait": ["west", 48]}, "levels": [1, 5], "biome": "meadow",
 		"town": "Valemoor", "harbour": true,
 		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist", "stable_master", "shipwright"],
 		"creatures": [["rat", 10], ["beetle", 12], ["wolf", 12], ["greymane", 1]],
@@ -91,17 +93,31 @@ const AREAS := {
 		"creatures": [["boar", 8], ["bandit", 12], ["spider", 8], ["bandit_archer", 6]],
 		"dungeon": "cinderfall_hollow",
 	},
+	# The sea (PLAN 7.10 M3): water with islets, sailed with a ship from the
+	# docks of the harbour towns ("docks": sea area -> [side, along]).
+	"the_strait": {
+		"title": "the Strait", "landmass": "the_sea", "grid": [0, 0], "levels": [15, 24], "biome": "sea", "town": "",
+		"folk": [], "creatures": [["hermit_crab", 6], ["smuggler", 6]], "dungeon": "",
+	},
+	"the_open_sea": {
+		"title": "the Open Sea", "landmass": "the_sea", "grid": [1, 0], "levels": [44, 50], "biome": "sea", "town": "",
+		"folk": [], "creatures": [["reef_crab", 6], ["sea_serpent", 4]], "dungeon": "",
+	},
+	"the_black_waters": {
+		"title": "the Black Waters", "landmass": "the_sea", "grid": [2, 0], "levels": [44, 50], "biome": "sea", "town": "",
+		"folk": [], "creatures": [["cutthroat", 6], ["corsair_captain", 2], ["reef_crab", 4]], "dungeon": "",
+	},
 	# The Mainland, docs/WORLD.md 2.2. "side" is the side a town belongs to:
 	# "concord", "host" or "free" (docs/FACTIONS.md 3).
 	"thornhold": {
-		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "grounds": "thornhold_fields", "levels": [15, 20], "biome": "moor",
+		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "grounds": "thornhold_fields", "docks": {"the_strait": ["east", 36]}, "levels": [15, 20], "biome": "moor",
 		"town": "Thornhold", "side": "concord", "harbour": true,
 		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner", "tailor", "cook", "carpenter", "alchemist"],
 		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
 		"dungeon": "",
 	},
 	"saltmere": {
-		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "levels": [15, 20], "biome": "coast",
+		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "docks": {"the_strait": ["east", 60]}, "levels": [15, 20], "biome": "coast",
 		"town": "Saltmere", "side": "concord", "harbour": true,
 		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest", "alchemist", "cook", "tailor", "carpenter", "concord_quartermaster", "stable_master"],
 		"creatures": [["hermit_crab", 12], ["smuggler", 10], ["grey_wolf", 8], ["concord_patrol", 3]],
@@ -284,7 +300,7 @@ const AREAS := {
 		"dungeon": "",
 	},
 	"black_isles": {
-		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "levels": [44, 50], "biome": "isle",
+		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "docks": {"the_black_waters": ["east", 48]}, "levels": [44, 50], "biome": "isle",
 		"town": "Gallowsport", "side": "free", "harbour": true,
 		"folk": ["merchant", "banker", "harbour_master", "priest", "cook", "shipwright"],
 		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],

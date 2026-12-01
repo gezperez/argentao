@@ -58,12 +58,14 @@ godot --headless --path . --script res://tests/run_tests.gd               # rule
 godot --path . --script res://tools/playtest.gd                           # play-test robot (needs a window, ~3 min)
 godot --headless --path . --script res://tools/balance.gd                 # class vs creature duels (BALANCE_CLASSES=warrior,gladiator to narrow)
 godot --headless --path . --script res://tools/compare_classes.gd         # melee balance targets (section 5.10); exit 0 = all met
+godot --headless --path . --script res://tools/ai_bench.gd               # AI speed: full world, 2,400 ticks (~1 min); exit 0 = within budget
 godot --headless --path . --script res://tools/build_maps.gd              # regenerate maps/*.json
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 50 tests / 1,009 checks / 0 failures. Robot: 252
-of 252 on its last full run (6.8 is intermittent and did not recur).
+Current results: rule tests 38,576 checks / 0 failures (2026-11-30, after
+AI step A3). AI bench: about 13 ms average tick (see `docs/AI.md`). Robot: 330
+of 330 on its last full run (2026-11-30, after A3).
 `compare_classes.gd`: all targets met.
 
 ### 3.2 Layout
@@ -383,6 +385,71 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
    focused runs (five paralyses, all reported). The robot now prints the
    creature, its effects, the last log lines and the console filters when
    this happens; read that note before changing anything.
+9. **What the AI bench found (docs/AI.md steps A0 and A1, 2026-11-30).**
+   Numbers are in the Bench log at the end of `docs/AI.md`; measure with
+   `godot --headless --path . --script res://tools/ai_bench.gd`
+   (`BENCH_SEED=n` for another world).
+   - **The world outgrew the AI plan.** The plan was written for 39 zones
+     and 872 creatures; the bench world now has 82 zones, 1,850 creatures,
+     600 adventurers. The first bench was over the plan's starting budgets
+     (16,000 / 30,000 us); the owner raised them to 18,000 / 45,000. Lower
+     them again as speed steps land.
+   - **Towns jam.** On some worlds a town's queue (`walk_queue`, `book`)
+     jams: about 1.4 ms a tick of "town" time and one failed path search a
+     tick, for minutes. Whether it forms depends on the seed and on small
+     choices (on seed 7 the old "first pile found" made one; the nearest
+     pile does not; seeds 8 to 10 jam either way). Not a speed bug but a
+     behaviour one: adventurers stand stuck in town. Look at it with A2
+     (steering) or before.
+   - **The grid rebuild costs 1.7 ms a tick** (`senses` in the bench):
+     every zone, every tick, ~2,600 bodies. Most zones are small, so a
+     plain walk over the zone would be about 0.5 to 1 ms faster today.
+     Options: rebuild only the zones where someone looks this tick, or keep
+     the buckets up to date on each move instead of rebuilding. Worth it
+     once A2 and A3 lean on the grid; measure first.
+   - **Deciding is 1.5 ms a tick, not under 1 ms** as A1 hoped. What is
+     left is the decision itself, not the look around; A4 is the step that
+     can cut it.
+   - **The worst tick is noisy** (one run hit 161 ms, the others 30 to
+     40). Compare averages and the median, not the worst tick.
+   - **Nearest pile loots a bit more** on some seeds (seed 8: looting time
+     58 to 143 us a tick). Harmless so far; watch it if adventurers seem
+     greedy.
+   - **Watch for reference cycles.** Entities are `RefCounted`: a field on
+     one that holds others (as `e.percept` does during a decision) keeps
+     them all alive forever. A1 empties `e.percept` after each decision;
+     A4's memory and T1's teams must store ids, not entities.
+   - **Dead code:** `Brain._find_prey` and `Brain._friend_in_trouble` are
+     used only by a test. Fold them into `Senses` or remove them in A4.
+   - **The bench copies `session_world`** from `tests/run_tests.gd`;
+     change both together.
+   - **The robot passed 330 of 330 after A3** (2026-11-30), with the new
+     ties, routes and dice; busy Valemoor held 110 frames a second.
+   - **Adventurers used to sway at walls (fixed in A2).** The old
+     `Brain._step_toward` took the straight step before following a search,
+     so a route round a wall was undone the next tick and the adventurer
+     stepped back and forth. Old notes about adventurers stuck by walls or
+     "making camp" may describe this, not the maps. The AI plan's A2 text
+     had the same order; it now carries a note.
+   - **Town walking is not budgeted.** `World.walk_to` still searches with
+     `path_step` on every blocked step, outside A2's 8 searches a zone a
+     tick (the plan keeps it as it is). If towns jam again, look there.
+   - **A3 saved little (about 0.6 ms).** The plan expected creatures under
+     1 ms; but an idle creature was already cheap, and almost all creature
+     time is creatures that are fighting. The next real gains are in the
+     fight itself (`_ai` with a target, `_use_abilities`, `try_attack`) and
+     the grid rebuild (1.7 ms). A3 also changed the dice: seeded worlds
+     differ from before.
+   - **Town jams are now the biggest swing in the bench** (0 to 1.4 ms a
+     tick depending on the seed). With A3 they were a little higher on all
+     three seeds tried; three seeds cannot tell if that is real. Fix town
+     queues before trusting small bench differences.
+   - **Tests that drop the character into a live zone can be hit by
+     wandering creatures** (A3 found one: `test_tutorial`'s
+     `step_outside`). Helpers that spawn something next to the character
+     should check the tile is free.
+   - **A2 cut a third, not half,** of creature and fight time (plan's
+     guess). The rest is the fighting itself; see the Bench log.
 
 ## 7. Roadmap
 
@@ -759,8 +826,26 @@ for now) and **boats**, both bought with gold.
     with a SAILING badge.
 - **Limits:** an area's edges cannot be crossed by water yet.
 
-**Next:** M3, sea areas and ships between the landmasses (quick trips
-between harbour cities can come later, owner). M3 is world work, like Phase W.
+**M3 built 2026-11-30 (the open sea):**
+- **Three sea areas** on their own landmass, `the_sea`: the Strait (15-24,
+  hermit crabs and smugglers on its islets), the Open Sea (44-50, reef
+  crabs and sea serpents) and the Black Waters (44-50, cutthroats and
+  corsair captains).
+  - Made by `MapGen.generate_sea`: open water and islets, with lanes that
+    keep all the water one sea.
+  - Every shared edge is open on the water.
+- **Docks:**
+  - A dock inside Valemoor, Thornhold, Saltmere and Gallowsport leads out:
+    Valemoor to the Strait's west side, Thornhold and Saltmere to its east
+    side, Gallowsport to the Black Waters.
+  - A dock needs a ship: the **Sloop** (level 15, Navigation 20, 12,000) or
+    the **Galleon** (level 30, Navigation 50, 40,000, faster), both from
+    the shipwright.
+  - Sailing onto a sea area's dock tile brings you ashore in that town.
+- **Sailing:** a rowboat does for coasts and lakes, not the open sea.
+  Adventurers do not log in at sea.
+- **Tickets:** the harbour masters still sell them (quick trips between
+  harbour cities can come later, owner). M3 is world work, like Phase W.
 
 **Owner's answers (2026-11-30):**
 - **On death:** mounts and ships are **kept** (permanent, never dropped).

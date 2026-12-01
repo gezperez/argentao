@@ -72,6 +72,9 @@ static func _zones_for(w, level: int) -> Array:
 		if not w.zones.has(id):
 			continue
 		var area: Dictionary = WorldSpec.AREAS[id]
+		# Nobody logs in out at sea.
+		if area["biome"] == "sea":
+			continue
 		var band: Array = area["levels"]
 		var isle: bool = area["landmass"] == "isle" or str(area["landmass"]).begins_with("grounds_")
 		if isle != (level < Data.ISLE_LEVEL_CAP):
