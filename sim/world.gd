@@ -12,6 +12,7 @@ const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
+const Memory = preload("res://sim/ai/memory.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -1061,6 +1062,7 @@ func _mend(e, t, amount: int) -> void:
 	_emit("heal", {"pos": t.pos, "amount": amount, "from": e.pos})
 	if t == e:
 		return
+	Memory.note(t, e.id, 15)
 	var drawn: int = amount * 100 * Data.THREAT_HEAL_PCT / 100
 	for id in entities:
 		var c = entities[id]
@@ -2357,6 +2359,9 @@ func _damage(target, dmg: int, source) -> void:
 			_turn_renegade(source)
 		if target.kind == "npc" or (target.kind == "adventurer" and is_character(source)):
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
+		# A character striking an adventurer is remembered (AI A4b).
+		if target.kind == "adventurer" and is_character(source):
+			Memory.note(target, source.id, -60)
 		if is_character(source) and target.kind == "npc" and target.faction == "":
 			var owner = entities.get(target.claimed_by)
 			if owner == null or not owner.alive:
@@ -2439,6 +2444,8 @@ func _kill(target, killer) -> void:
 	# Luck (PLAN 7.9): a little more gold and likelier drops for the killer.
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
 	gold = int(round(gold * (1.0 + luck * Data.LUCK_GOLD)))
+	# Read before the lines below clear them.
+	_remember_kill(target, killer)
 	target.threat.clear()
 	target.target_id = -1
 	target.tokens.clear()
@@ -2484,12 +2491,40 @@ func _kill(target, killer) -> void:
 		_emit("level", {"pos": killer.pos, "text": "You reached level %d!" % killer.level})
 
 
+## What the characters near a creature's death remember of each other (AI
+## A4b): two friends who both had threat on it (100, one point of damage,
+## not the 50 of standing near) +10 each way; the one it was attacking, if
+## under 30% health and saved by someone else, +25 for the killer; the one
+## who had claimed it, -20 for someone else's kill.
+func _remember_kill(target, killer) -> void:
+	var fought: Array = []
+	for id in target.threat:
+		var c = entities.get(int(id))
+		if c != null and is_character(c) and int(target.threat[id]) >= 100:
+			fought.append(c)
+	fought.sort_custom(func(a, b): return a.id < b.id)
+	for i in range(fought.size()):
+		for j in range(i + 1, fought.size()):
+			if friend(fought[i], fought[j]):
+				Memory.note(fought[i], fought[j].id, 10)
+				Memory.note(fought[j], fought[i].id, 10)
+	if not is_character(killer):
+		return
+	var victim = entities.get(target.target_id) if target.target_id >= 0 else null
+	if victim != null and victim != killer and victim.alive and victim.hp * 10 < victim.max_hp * 3:
+		Memory.note(victim, killer.id, 25)
+	var owner = entities.get(target.claimed_by) if target.claimed_by >= 0 else null
+	if owner != null and owner != killer:
+		Memory.note(owner, killer.id, -20)
+
+
 ## An adventurer's death (docs/PEOPLE.md 6.7): out in the open it drops all
 ## it carries and wears but permanent gear, and its purse if under 10,000
 ## gold, in a bag where it fell. It comes back at its camp after a while,
 ## restocked from its bank (P2 stands in for the ghost's walk to a priest).
 func _adventurer_dies(e) -> void:
 	speak(e, "died")
+	e.mind["died_at"] = {"zone": map.name, "level": e.level, "tick": tick}
 	e.respawn_in = ADVENTURER_RESPAWN_TICKS
 	e.activity = ""
 	e.target_id = -1

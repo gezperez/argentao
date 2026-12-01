@@ -22,6 +22,10 @@ const Inputs = preload("res://sim/ai/inputs.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Curves = preload("res://sim/ai/curves.gd")
 const Effects = preload("res://sim/ai/effects.gd")
+const Tasks = preload("res://sim/ai/tasks.gd")
+const Memory = preload("res://sim/ai/memory.gd")
+const Act = preload("res://sim/ai/act.gd")
+const Fight = preload("res://sim/ai/actions/fight.gd")
 
 var _failures := 0
 var _checks := 0
@@ -46,7 +50,7 @@ func _init() -> void:
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
  "test_save_round_trip", "test_map_generation",
-		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_reasoner", "test_ai_tables", "test_determinism",
+		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_reasoner", "test_ai_tables", "test_tasks", "test_memory", "test_determinism",
 	] + OPTIONAL:
 		# TESTS=test_a,test_b runs only those (also the slow ones left out of
 		# the default run: test_gathering).
@@ -5430,3 +5434,147 @@ func test_ai_tables() -> void:
 	check(Curves.rising(0.5, 0.0, 1.0) == 0.5 and Curves.falling(0.25, 0.0, 1.0) == 0.75 and Curves.bell(1.0, 2.0, 2.0) == 0.5 \
 			and Curves.below(0.2, 0.3, 0.0) == 1.0 and Curves.above(0.3, 0.3, 0.0) == 1.0 and Curves.not_(0.0, 0.0, 0.0) == 1.0,
 		"the curves give the values of their formulas")
+
+
+## docs/AI.md A4b: task lists. A failing step fails the list; "if" skips to
+## after its "end"; the town trip is the old one, step for step.
+func test_tasks() -> void:
+	var w = reasoner_world()
+	var a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.mind["task"] = {"name": "test", "at": 0}
+	check(Tasks.run(w, a, a.mind["task"], ["end", "no_such_step"]) == Act.FAILED and not a.mind.has("task"), "a list with a failing step fails, and is forgotten")
+	a.gold = 0
+	a.mind["task"] = {"name": "test", "at": 0}
+	var r: int = Tasks.run(w, a, a.mind["task"], ["if:gold_to_bank", "no_such_step", "end", "wait:5"])
+	check(r == Act.RUNNING and a.wait_until == w.tick + 5 and int(a.mind["task"]["at"]) == 3, "if: with nothing to bank skips to the step after its end")
+	# The town trip: merchant, two seconds there, banker, two seconds, home.
+	var m = MapLoader.load_file("res://maps/valemoor.json")
+	var tw = World.new(7, m)
+	tw.spawn_player(m.safe_rect.position + Vector2i(1, 1), "warrior")
+	tw.populate()
+	var spots: Dictionary = tw.town_spots()
+	a = adventurer_at(tw, tw._free_near(spots["merchant"]["tile"] + Vector2i(0, 2)), "warrior", 8)
+	a.home = a.pos
+	a.inventory["red_potion"] = 0
+	a.gold = 5000
+	var done_before: int = a.errands_done
+	var traded_at := -1
+	var banker_at := -1
+	var banked_at := -1
+	var home_at := -1
+	for t in range(3000):
+		tw.step()
+		if traded_at < 0 and int(a.inventory.get("red_potion", 0)) > 0:
+			traded_at = tw.tick
+		if banker_at < 0 and a.errand == "banker":
+			banker_at = tw.tick
+		if banked_at < 0 and a.errand == "banker" and a.wait_until > 0:
+			banked_at = tw.tick
+		if a.activity == "return" or (traded_at >= 0 and a.activity != "town"):
+			home_at = tw.tick
+			break
+	check(traded_at >= 0 and banker_at - traded_at == 40, "it buys at the counter and stays two seconds (%d to %d)" % [traded_at, banker_at])
+	check(banked_at > banker_at and a.gold <= 800, "then queues at the banker and banks its surplus (gold %d)" % a.gold)
+	check(home_at - banked_at == 40 and a.errands_done == done_before + 2 and a.errand == "" and not a.mind.has("task"),
+		"two seconds there, two errands done, and it heads home (%d, %d)" % [home_at - banked_at, a.errands_done - done_before])
+
+
+## docs/AI.md A4b: memory. Each hook by its amount, a full list, the save,
+## searching where a target was last seen, and hunting after a death.
+func test_memory() -> void:
+	var w = reasoner_world()
+	var a = adventurer_at(w, Vector2i(5, 5), "warrior", 10)
+	var b = adventurer_at(w, Vector2i(7, 5), "cleric", 10)
+	var c = adventurer_at(w, Vector2i(9, 5), "warrior", 10)
+	# Struck by a character (you): -60.
+	var you = w.player
+	w._damage(a, 1, you)
+	check(Memory.value(a, you.id) == -60, "struck by a character, it notes -60 (%d)" % Memory.value(a, you.id))
+	# Healed by a friend: +15.
+	w._mend(b, a, 5)
+	check(Memory.value(a, b.id) == 15, "healed by a friend, +15 (%d)" % Memory.value(a, b.id))
+	# Two friends both fought a creature that dies: +10 each way; standing
+	# near (50) does not count.
+	var wolf = w.spawn_npc("wolf", Vector2i(10, 10))
+	wolf.claimed_by = c.id
+	wolf.threat = {c.id: 100, b.id: 300, a.id: 50}
+	w._damage(wolf, wolf.hp, c)
+	check(Memory.value(b, c.id) == 10 and Memory.value(c, b.id) == 10, "fought side by side, +10 each way (%d, %d)" % [Memory.value(b, c.id), Memory.value(c, b.id)])
+	check(Memory.value(a, c.id) == 0, "only standing near does not count")
+	# Saved under 30% health: +25 for the killer.
+	var wolf2 = w.spawn_npc("wolf", Vector2i(12, 12))
+	wolf2.target_id = a.id
+	a.hp = a.max_hp / 5
+	w._damage(wolf2, wolf2.hp, b)
+	check(Memory.value(a, b.id) == 15 + 25, "saved under 30%% health, +25 for the killer (%d)" % Memory.value(a, b.id))
+	# Its claimed creature killed by someone else: -20.
+	var wolf3 = w.spawn_npc("wolf", Vector2i(14, 14))
+	wolf3.claimed_by = c.id
+	w._damage(wolf3, wolf3.hp, b)
+	check(Memory.value(c, b.id) == 10 - 20, "its claim killed by someone else, -20 (%d)" % Memory.value(c, b.id))
+	# A ninth person pushes out the one nearest zero.
+	var full = adventurer_at(w, Vector2i(15, 2), "warrior", 10)
+	var amounts := [50, -40, 30, 5, -70, 60, 90, -20]
+	for i in range(amounts.size()):
+		Memory.note(full, 1000 + i, amounts[i])
+	Memory.note(full, 2000, -10)
+	check(full.mind["people"].size() == 8 and Memory.value(full, 1003) == 0 and Memory.value(full, 2000) == -10, "a ninth pushes out the entry nearest zero")
+	Memory.note(full, 1006, 50)
+	check(Memory.value(full, 1006) == 100, "values stop at 100")
+	# The save keeps it.
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(full.to_adventurer_dict()["mind"]))
+	var back = adventurer_at(w, Vector2i(16, 2), "warrior", 10)
+	back.load_mind(saved)
+	check(Memory.value(back, 1004) == -70 and Memory.value(back, 2000) == -10 and typeof(back.mind["people"]["1004"]) == TYPE_INT, "a save round trip keeps it")
+	# Out of sight, it searches where it last saw its target, then gives up.
+	var sw = reasoner_world()
+	for y in range(3, 18):
+		sw.map.set_tile(Vector2i(10, y), Tiles.WALL)
+	var hunter = adventurer_at(sw, Vector2i(5, 10), "warrior", 10)
+	var quarry = sw.spawn_npc("wolf", Vector2i(8, 10))
+	hunter.target_id = quarry.id
+	hunter.activity = "fight"
+	Fight.tick(sw, hunter, hunter.mind)
+	check(hunter.mind.has("last_seen") and int(hunter.mind["last_seen"][0]) == 8, "in sight, it notes where its target is")
+	sw.occupancy.erase(quarry.pos)
+	quarry.pos = Vector2i(12, 10)
+	sw.occupancy[quarry.pos] = quarry.id
+	var result := Act.RUNNING
+	var went_right := true
+	for i in range(60):
+		sw.tick += 1
+		sw.searches_left = Steer.SEARCHES_PER_TICK
+		hunter.move_cd = 0
+		result = Fight.tick(sw, hunter, hunter.mind)
+		if hunter.pos.y != 10:
+			went_right = false
+		if result != Act.RUNNING:
+			break
+	check(result == Act.FAILED and hunter.pos == Vector2i(8, 10) and hunter.target_id == -1 and went_right,
+		"behind a wall, it walks to where it last saw it and gives up there (%s, %s)" % [hunter.pos, result])
+	hunter.target_id = quarry.id
+	hunter.mind["last_seen"] = [9, 9, sw.tick - Memory.SEARCH_TICKS - 1, quarry.id]
+	check(Fight.tick(sw, hunter, hunter.mind) == Act.FAILED and hunter.target_id == -1, "and gives up after a while, wherever it is")
+	# After dying here, it hunts only below its level for ten minutes.
+	var dw = reasoner_world()
+	var d = adventurer_at(dw, Vector2i(5, 10), "warrior", 5)
+	var killer = dw.spawn_npc("wolf", Vector2i(6, 10))
+	dw._kill(d, killer)
+	check(d.mind.has("died_at") and int(d.mind["died_at"]["level"]) == 5 and str(d.mind["died_at"]["zone"]) == dw.map.name, "its death is remembered: zone, level, tick")
+	check(Memory.too_soon(dw, d, 5) and not Memory.too_soon(dw, d, 4), "there, nothing at its level or above")
+	d.alive = true
+	d.hp = d.max_hp
+	dw.occupancy[d.pos] = d.id
+	dw.occupancy.erase(killer.pos)
+	dw.entities.erase(killer.id)
+	var prey = dw.spawn_npc("wolf", Vector2i(10, 10))
+	prey.level = 5
+	check(why_of(dw, d) != "hunt", "a wolf of its level is left alone (%s)" % why_of(dw, d))
+	prey.level = 4
+	check(why_of(dw, d) == "hunt", "one below its level is hunted")
+	prey.level = 5
+	d.target_id = -1
+	d.activity = ""
+	dw.tick += Memory.DIED_TICKS
+	var later: String = why_of(dw, d)
+	check(later == "hunt", "ten minutes later, its level again (%s)" % later)

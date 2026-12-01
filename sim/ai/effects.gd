@@ -3,10 +3,13 @@ extends RefCounted
 ## "What each rule also does"): (w, e, p) -> void, named by an option's
 ## "then". Never preload sim/world.gd here.
 
+const Tasks = preload("res://sim/ai/tasks.gd")
 
-## The town trip starts in the merchant's queue.
+
+## The town trip starts in the merchant's queue, from its first step.
 static func book_merchant(w, e, p: Dictionary) -> void:
 	w.book(e, "merchant")
+	Tasks.start(e, "town_trip")
 
 
 static func set_loot_at(w, e, p: Dictionary) -> void:

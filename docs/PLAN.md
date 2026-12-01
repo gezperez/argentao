@@ -63,10 +63,10 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,728 checks / 0 failures (2026-12-01, after
-AI step A4). AI bench: 14.3 ms average tick after H and G, on a quiet
-machine; A4 adds about 0.4 ms (see `docs/AI.md`, Bench log, and known
-problem 19). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
+Current results: rule tests 38,750 checks / 0 failures (2026-12-01, after
+AI step A4b). AI bench: 14.3 ms average tick after H and G, on a quiet
+machine; A4 adds about 0.4 ms and A4b about 0.3 more (see `docs/AI.md`,
+Bench log, and known problem 19). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
 best run). `compare_classes.gd`: one target missed at level 1, see known
 problem 11.
 
@@ -536,6 +536,15 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     or skip a whole package when its first input is off (the `party` rows
     need a party). Measure with the bench alternated against the previous
     commit: the machine's own noise is about 2 ms.
+    A4b adds about 0.3 ms of fight time: `fight.gd` checks line of sight
+    each tick for a fighter not beside its target (the bow and spell
+    branches reuse it). It could check every few ticks instead.
+20. **Memory is written but mostly unread (AI A4b).** `e.mind["people"]`
+    fills from the hooks, but nothing uses it until the teams (T1-T3) and
+    greetings. `died_at` uses the adventurer's own level, not its
+    killer's (`_adventurer_dies` is not told the killer); after a death
+    the nearest prey at or above that level stops `hunt` altogether
+    rather than pointing it at a weaker one.
 
 ## 7. Roadmap
 

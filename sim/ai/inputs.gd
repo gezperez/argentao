@@ -9,6 +9,7 @@ const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Events = preload("res://sim/events.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
+const Memory = preload("res://sim/ai/memory.gd")
 
 
 static func foes_on_me(w, e, p: Dictionary) -> float:
@@ -119,6 +120,16 @@ static func pile(w, e, p: Dictionary) -> float:
 
 static func prey(w, e, p: Dictionary) -> float:
 	return 1.0 if p["prey"] != null else 0.0
+
+
+## Its prey is not too strong for where it died lately (AI A4b).
+static func prey_allowed(w, e, p: Dictionary) -> float:
+	return 0.0 if Memory.too_soon(w, e, p["prey"].level) else 1.0
+
+
+## With gold to bank and a banker in this town (the town trip's "if").
+static func gold_to_bank(w, e, p: Dictionary) -> float:
+	return 1.0 if e.gold > (9000 if e.rich else 800) and w.town_spots().has("banker") else 0.0
 
 
 # --- targets -------------------------------------------------------------------
