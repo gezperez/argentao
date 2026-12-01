@@ -232,6 +232,18 @@ In `sim/ai/senses.gd`:
 
 Same world: yes. Prove it.
 
+**Built 2026-12-01, no measurable gain** (owner: commit as is). Same
+world: 31,476 body-checkpoints identical. Bench: `a:decide` 2.45 / 2.42 ms
+to 2.48 / 2.40, inside the noise. Measured afterwards, one look costs about
+22 us: the bucket walk 9.3 (64 bucket lists visited to find 3.6 bodies),
+the pile search 6.4 (4.9 with its buckets up to date; 14 piles a zone),
+the per-body tests and the result 6.3, the only part this step touched.
+About 29 looks a tick: 0.65 ms in all, not the 1.3 assumed. A later
+look at it could skip townsfolk in the walk (they never pass its tests),
+tighten the bucket loop, stop the pile buckets being rebuilt at every grid
+rebuild, and find the pile only when looting is considered: about 0.25 ms.
+P7 and docs/SPEED.md S3 go at the same costs more directly.
+
 ### P7. Keep the grid up to date instead of rebuilding it
 
 *Not tried. Estimate: about 2 ms (the rebuild is 2.6 ms; P3 already

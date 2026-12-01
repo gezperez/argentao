@@ -187,14 +187,16 @@ static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals:
 						continue
 					if not arrivals and arrived.has(c.id):
 						continue
-					if c.alive and w.distance(c.pos, at) <= radius and w.entities.get(c.id) == c:
+					# Alive, in reach (w.distance written out), then the lookup that
+					# guards against one that left the zone since the rebuild.
+					if c.alive and maxi(absi(c.pos.x - at.x), absi(c.pos.y - at.y)) <= radius and w.entities.get(c.id) == c:
 						out.append(c)
 	for c in g["loose"]:
 		if (kinds & kind_of(w, c)) == 0:
 			continue
 		if not arrivals and arrived.has(c.id):
 			continue
-		if c.alive and w.distance(c.pos, at) <= radius and w.entities.get(c.id) == c:
+		if c.alive and maxi(absi(c.pos.x - at.x), absi(c.pos.y - at.y)) <= radius and w.entities.get(c.id) == c:
 			out.append(c)
 
 
@@ -262,8 +264,9 @@ static func piles_near(w, at: Vector2i, radius: int, out: Array) -> void:
 
 
 ## Inserts `c` into `list`, kept nearest to `at` first, then lower id.
-static func insert_nearest(w, list: Array, c, at: Vector2i) -> void:
-	var d: int = w.distance(c.pos, at)
+static func insert_nearest(w, list: Array, c, at: Vector2i, d: int = -1) -> void:
+	if d < 0:
+		d = w.distance(c.pos, at)
 	var i: int = list.size()
 	while i > 0:
 		var o = list[i - 1]
@@ -325,6 +328,9 @@ static func look(w, e) -> Dictionary:
 	var foes: Array = []
 	var ally_foe = null
 	var prey = null
+	# The best ones' distances, kept beside them (FIXES P6).
+	var ally_foe_d := 0
+	var prey_d := 0
 	var enemies_near: Array = []
 	var allies := 0
 	var hostiles := 0
@@ -338,30 +344,34 @@ static func look(w, e) -> Dictionary:
 			# Other characters (P5): who struck it, who it could fight, friends.
 			if c.ghost or c.hidden or d > 10:
 				continue
-			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
-			if harms and int(e.threat.get(c.id, 0)) > 0 and d <= 8:
-				insert_nearest(w, foes, c, e.pos)
-			elif harms:
-				insert_nearest(w, enemies_near, c, e.pos)
-			# A teammate is never a foe and always a friend (docs/AI.md T1).
+			# A teammate is never a foe and always a friend (docs/AI.md T1):
+			# counted before the costly tests (FIXES P6).
 			if Group.mates(c, e):
 				allies += 1
-			elif w._can_harm(c, e):
+				continue
+			var harms: bool = w._can_harm(e, c) and not w.peaceful(e, c)
+			if harms and int(e.threat.get(c.id, 0)) > 0 and d <= 8:
+				insert_nearest(w, foes, c, e.pos, d)
+			elif harms:
+				insert_nearest(w, enemies_near, c, e.pos, d)
+			if w._can_harm(c, e):
 				hostiles += 1
 			elif not w.enemies(c, e):
 				allies += 1
 			continue
 		if c.target_id == e.id:
 			if d <= 8:
-				insert_nearest(w, foes, c, e.pos)
+				insert_nearest(w, foes, c, e.pos, d)
 			continue
-		if c.target_id >= 0 and d <= 8 and (ally_foe == null or nearer(w, c, ally_foe, e.pos)):
+		if c.target_id >= 0 and d <= 8 and (ally_foe == null or d < ally_foe_d or (d == ally_foe_d and c.id < ally_foe.id)):
 			var victim = w.entities.get(c.target_id)
 			if victim != null and victim != e and w.is_character(victim) and (not w.enemies(victim, e) or Group.mates(victim, e)) and w._can_harm(e, c):
 				ally_foe = c
-		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8 and (prey == null or nearer(w, c, prey, e.pos)):
+				ally_foe_d = d
+		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8 and (prey == null or d < prey_d or (d == prey_d and c.id < prey.id)):
 			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):
 				prey = c
+				prey_d = d
 	e.percept = {"foes": foes, "ally_foe": ally_foe, "prey": prey, "enemies": enemies_near, "allies": allies, "hostiles": hostiles,
 		"pile": pile_for(w, e), "hp_share": float(e.hp) / float(maxi(1, e.max_hp))}
 	return e.percept
