@@ -5,7 +5,30 @@ const TESTS: Array[String] = [
 	"test_save_round_trip",
 	"test_persistent_world",
 	"test_determinism",
+	"test_save_busy_world",
+	"test_save_old_and_odd",
 ]
+
+## Fields of sim/entity.gd that a save does not keep, on purpose: caches,
+## scratch values and things worked out again after a load. A new field
+## must either survive test_save_busy_world or be added here with a reason.
+const NOT_SAVED := {
+	"npc.prev_pos": "only for drawing the step between two tiles",
+	"adventurer.prev_pos": "only for drawing the step between two tiles",
+	"player.prev_pos": "only for drawing the step between two tiles",
+	"npc.last_fight": "read only for characters",
+	"npc.moved_tick": "read only for a team's leader",
+	# Read by team rest and following (how long the leader has stood
+	# still): after a load a leader looks as if it never moved. Small, but
+	# it means a loaded team may sit down a moment earlier than the saved
+	# one would have. Save it, then take this line out.
+	"adventurer.moved_tick": "not saved yet: see the comment above",
+	"player.moved_tick": "not saved yet: see the comment above",
+}
+## Parts of a save whose whole numbers come back as decimals after a load
+## (known, harmless while every reader wraps them in int()). Anything else
+## that changes type fails test_save_busy_world.
+const DECIMALS_KNOWN: Array[String] = ["save.roster."]
 
 
 func test_save_round_trip() -> void:
@@ -81,3 +104,175 @@ func test_determinism() -> void:
 	var a: String = scripted_run(7)
 	check(a == scripted_run(7), "same seed and inputs give the same world")
 	check(a != scripted_run(8), "a different seed gives a different world")
+
+
+## Every difference between two saves, as lines "path: what". Whole numbers
+## and decimals are different things here: 5 is not 5.0.
+func save_diff(a, b, path: String, out: Array) -> void:
+	if out.size() >= 5000:
+		return
+	if typeof(a) != typeof(b):
+		out.append("%s: type %s became %s (%s, %s)" % [path, type_string(typeof(a)), type_string(typeof(b)), str(a).left(30), str(b).left(30)])
+	elif typeof(a) == TYPE_DICTIONARY:
+		for k in a:
+			if not b.has(k):
+				out.append("%s.%s: gone" % [path, k])
+			else:
+				save_diff(a[k], b[k], "%s.%s" % [path, k], out)
+		for k in b:
+			if not a.has(k):
+				out.append("%s.%s: new" % [path, k])
+	elif typeof(a) == TYPE_ARRAY:
+		if a.size() != b.size():
+			out.append("%s: %d entries became %d" % [path, a.size(), b.size()])
+		else:
+			for i in a.size():
+				save_diff(a[i], b[i], "%s[%d]" % [path, i], out)
+	elif typeof(a) == TYPE_FLOAT and absf(a - b) < 0.000000001:
+		# A decimal is not kept to its last bit by a save (see the note in
+		# test_save_busy_world); close enough is the same here.
+		pass
+	elif a != b:
+		out.append("%s: %s became %s" % [path, str(a).left(40), str(b).left(40)])
+
+
+## A value as plain data, so a typed array and an untyped one with the same
+## contents are the same.
+func _plain(v):
+	return Array(v) if typeof(v) == TYPE_ARRAY else v
+
+
+## The lines of save_diff with the numbers in their paths taken out, one of
+## each kind: 2,000 adventurers with the same fault are one line.
+func kinds_of(lines: Array) -> Array:
+	var r := RegEx.new()
+	r.compile("\\[\\d+\\]|zones\\.[a-z_0-9]+|\\.\\d+")
+	var seen := {}
+	for line in lines:
+		var path: String = str(line).get_slice(": ", 0)
+		var kind: String = r.sub(path, "*", true)
+		if not seen.has(kind):
+			seen[kind] = "%s  (%s)" % [kind, str(line).get_slice(": ", 1)]
+	return seen.values()
+
+
+## A busy world (adventurers logged in, fights, teams, effects, an event
+## clock) saved in the middle of everything: the load holds exactly what
+## was saved, every field of every body survives, and the two worlds go on
+## alike.
+func test_save_busy_world() -> void:
+	var w = session_world(80, 20.0)
+	w.events_on = true
+	run(w, 1500)
+	var before: Dictionary = w.save_state()
+	# Full precision: the default drops the last digits of decimals.
+	var text: String = JSON.stringify(before, "", true, true)
+	var w2 = session_world(80, 20.0)
+	w2.events_on = true
+	check(w2.load_state(JSON.parse_string(text)), "a busy world loads")
+	var after: Dictionary = w2.save_state()
+	var lines: Array = []
+	save_diff(before, after, "save", lines)
+	var changed: Array = []
+	var decimals: Array = []
+	for line in lines:
+		if str(line).contains(": type int became float"):
+			var known := false
+			for prefix in DECIMALS_KNOWN:
+				if str(line).begins_with(prefix):
+					known = true
+			if not known:
+				decimals.append(line)
+		else:
+			changed.append(line)
+	check(changed.is_empty(), "saved, loaded and saved again, nothing is lost or changed", "; ".join(kinds_of(changed).slice(0, 8)))
+	check(decimals.is_empty(), "whole numbers come back as whole numbers", "; ".join(kinds_of(decimals).slice(0, 8)))
+	# Every field of every body, saved or not: what a save drops must be
+	# on the list above.
+	var lost := {}
+	var bodies := 0
+	for zone_name in w.zones:
+		var there: Dictionary = w2.zones[zone_name]["entities"]
+		for id in w.zones[zone_name]["entities"]:
+			var a = w.zones[zone_name]["entities"][id]
+			var b = there.get(id)
+			if b == null:
+				lost["(the whole body)"] = "%s %d" % [a.template, id]
+				continue
+			bodies += 1
+			for prop in a.get_property_list():
+				if not (int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
+					continue
+				var field: String = "%s.%s" % [a.kind, prop["name"]]
+				if lost.has(field):
+					continue
+				var one: Array = []
+				save_diff(_plain(a.get(prop["name"])), _plain(b.get(prop["name"])), "", one)
+				if not one.is_empty():
+					lost[field] = "id %d: %s became %s" % [id, var_to_str(a.get(prop["name"])).left(40), var_to_str(b.get(prop["name"])).left(40)]
+	var surprises: Array = []
+	for field in lost:
+		if not NOT_SAVED.has(field):
+			surprises.append("%s (%s)" % [field, lost[field]])
+	surprises.sort()
+	check(surprises.is_empty(), "every field of every body survives a save, or is listed in NOT_SAVED (%d bodies)" % bodies, "; ".join(surprises))
+	var stale: Array = []
+	for field in NOT_SAVED:
+		# The player stands still in this run: its entries cannot show.
+		if not lost.has(field) and not str(field).begins_with("player."):
+			stale.append(field)
+	if not stale.is_empty():
+		print("    note: listed in NOT_SAVED but came back the same in this run: %s" % ", ".join(stale))
+	# And from here the two go on alike.
+	run(w, 400)
+	run(w2, 400)
+	lines = []
+	save_diff(w.save_state(), w2.save_state(), "save", lines)
+	changed = lines.filter(func(line): return not str(line).contains(": type int became float"))
+	check(changed.is_empty(), "400 ticks later the loaded world is where the saved one is", "; ".join(kinds_of(changed).slice(0, 8)))
+
+
+## Saves that are not today's: a character alone (before the world was
+## saved), one written with fewer digits, and one with parts missing.
+func test_save_old_and_odd() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.gold = 321
+	p.level = 7
+	p.inventory["red_potion"] = 4
+	run(w, 100)
+	var whole: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	# 1. Only the character, as the first saves were.
+	var w1 = shipped_world()
+	check(w1.load_state({"player": whole["player"].duplicate(true)}), "a save with only the character loads")
+	check(w1.player.gold == 321 and w1.player.level == 7 and int(w1.player.inventory.get("red_potion", 0)) == 4, "and the character is restored")
+	var creatures := 0
+	for id in w1.entities:
+		if w1.entities[id].kind == "npc":
+			creatures += 1
+	check(creatures > 0, "and the world around it is still there (%d in its zone)" % creatures)
+	run(w1, 200)
+	check(w1.player.alive or w1.player.ghost or w1.player.respawn_in > 0, "and it runs on")
+	# 2. Each top-level part missing in turn: it still loads and runs.
+	var broke: Array = []
+	for key in whole.keys():
+		if key == "player":
+			continue
+		var partial: Dictionary = whole.duplicate(true)
+		partial.erase(key)
+		var wp = shipped_world()
+		if not wp.load_state(partial):
+			broke.append("%s: refused" % key)
+			continue
+		run(wp, 40)
+		if wp.player == null or wp.tick <= 0:
+			broke.append("%s: no world after" % key)
+	check(broke.is_empty(), "a save with any one part missing still loads and runs", ", ".join(broke))
+	# 3. A character with fields missing (an older version of the game).
+	var thin: Dictionary = whole.duplicate(true)
+	for key in ["skills", "quests", "hotbar", "equipment", "points", "reputation", "learned", "bestiary"]:
+		thin["player"].erase(key)
+	var wt = shipped_world()
+	check(wt.load_state(thin), "a character saved before some features existed loads")
+	run(wt, 40)
+	check(wt.player.hotbar.size() == Data.HOTBAR_SLOTS, "and has its quick slots")

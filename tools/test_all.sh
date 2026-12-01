@@ -1,6 +1,6 @@
 #!/bin/bash
-# The whole rule suite as five headless Godot processes at once (about 35 s
-# instead of two minutes): each slow test alone, the rest in two halves.
+# The whole rule suite as seven headless Godot processes at once (about 40 s
+# instead of three minutes): each slow test alone, the rest in two halves.
 # Prints each part's summary and its failures; exits 1 if any part failed.
 #
 #   tools/test_all.sh
@@ -10,7 +10,7 @@
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d)
 start=$(date +%s)
-parts=("slow 1/3" "slow 2/3" "slow 3/3" "quick 1/2" "quick 2/2")
+parts=("slow 1/5" "slow 2/5" "slow 3/5" "slow 4/5" "slow 5/5" "quick 1/2" "quick 2/2")
 pids=()
 for i in "${!parts[@]}"; do
 	set -- ${parts[$i]}
