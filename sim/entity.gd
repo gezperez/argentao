@@ -202,6 +202,10 @@ var last_hit := -1
 var last_hit_tick := -100000
 var sociable := 0.5
 var _legacy_party := -1
+## An NPC's kind for the zone loop (FIXES P2), worked out on its first tick:
+## 1 townsfolk, 2 a caravan, 3 a creature or soldier, 0 not yet known. Not
+## saved: it follows from the template.
+var npc_role := 0
 var session_end := -1
 var logout_at := -1
 ## Each skill's value when the character was made (class plus creation

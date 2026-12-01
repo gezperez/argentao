@@ -2949,8 +2949,14 @@ func _step_zone() -> void:
 			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
 				ground.erase(at)
 	var here: Dictionary = entities
-	for id in here.keys():
-		var e = here[id]
+	# The tick's timers, once (FIXES P2), not per body.
+	var sta_tick: bool = tick % (REGEN_INTERVAL / 4) == 0
+	var regen_tick: bool = tick % REGEN_INTERVAL == 0
+	var second_tick: bool = tick % TICKS_PER_SECOND == 0
+	# values() is a copy, like keys(): bodies that leave during the loop
+	# (a logout, a zone change, the player's respawn at home) are only ever
+	# the one being stepped; events that remove others run after the zones.
+	for e in here.values():
 		if not e.alive:
 			if e.kind != "player":
 				_tick_respawn(e)
@@ -2968,9 +2974,9 @@ func _step_zone() -> void:
 			e.item_cd -= 1
 		if not e.effects.is_empty():
 			_tick_effects(e)
-		if tick % (REGEN_INTERVAL / 4) == 0:
+		if sta_tick:
 			e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
-		if tick % REGEN_INTERVAL == 0:
+		if regen_tick:
 			e.hp = mini(e.max_hp, e.hp + 1)
 			e.mana = mini(e.max_mana, e.mana + 2)
 			# Survival (PLAN 7.9): out of a fight, the body mends faster.
@@ -2978,17 +2984,21 @@ func _step_zone() -> void:
 				e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
 				e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
 				Combat.try_raise(rng, e, "survival", true)
-		if e.meditating and tick % TICKS_PER_SECOND == 0:
+		if e.meditating and second_tick:
 			_meditate_second(e)
-		if e.regen > 0 and tick % TICKS_PER_SECOND == 0:
+		if e.regen > 0 and second_tick:
 			e.hp = mini(e.max_hp, e.hp + e.regen)
 		var t0: int = Time.get_ticks_usec() if profile else 0
 		var what := ""
 		if e.kind == "npc":
-			if is_townsfolk(e):
+			# Its kind, worked out once and kept on the body (FIXES P2):
+			# 1 townsfolk, 2 a caravan (Events moves it), 3 a creature or soldier.
+			if e.npc_role == 0:
+				e.npc_role = 1 if is_townsfolk(e) else (2 if e.template in ["caravan", "host_caravan"] else 3)
+			if e.npc_role == 1:
 				Reasoner.think(self, e)
 				what = "townsfolk"
-			elif e.template in ["caravan", "host_caravan"]:
+			elif e.npc_role == 2:
 				pass
 			elif _dormant(e):
 				_idle(e)
