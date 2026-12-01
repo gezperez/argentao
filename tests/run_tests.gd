@@ -25,10 +25,11 @@ const GROUPS := {
 	"people": "res://tests/test_people.gd",
 	"ai": "res://tests/test_ai.gd",
 	"save": "res://tests/test_save.gd",
+	"data": "res://tests/test_data.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.
-const SLOW: Array[String] = ["test_sessions", "test_adventurers", "test_persistent_world"]
+const SLOW: Array[String] = ["test_sessions", "test_adventurers", "test_persistent_world", "test_save_busy_world", "test_save_old_and_odd"]
 ## Slow tests left out of every run but by name (owner, 2026-11-30):
 ## TESTS=test_gathering.
 const OPTIONAL: Array[String] = ["test_gathering"]
