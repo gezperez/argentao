@@ -1330,7 +1330,7 @@ func _menu_highlight() -> void:
 				if chosen:
 					button.add_theme_stylebox_override(state, _lit_box)
 				elif button.has_meta("slot"):
-					button.add_theme_stylebox_override(state, _slot_box)
+					button.add_theme_stylebox_override(state, button.get_meta("box", _slot_box))
 				else:
 					button.remove_theme_stylebox_override(state)
 			if chosen and column == 0:
@@ -1980,6 +1980,50 @@ func _item_icon(item_id: String):
 	return _art.texture("item_" + item_id)
 
 
+## The colour of an item's line (docs/GEAR_ART.md 7), shown as a thin frame
+## round its slot; clear for none. Sold: none. Crafted: brass. Dropped: the
+## colour of the first creature that drops it (a boss's, for boss gear).
+## Army gear: its army's. Until items carry "source" (docs/ITEMS.md I2), only
+## army gear, known by its "army" key, has a line.
+const ARMY_LINE := {"dawn_guard": Color("9fc4ff"), "ember_host": Color("ff8a6a")}
+var _lines := {}
+
+
+func _item_line(item_id: String) -> Color:
+	if _lines.has(item_id):
+		return _lines[item_id]
+	var item: Dictionary = Data.ITEMS.get(item_id, {})
+	var source: String = str(item.get("source", "army" if item.has("army") else ""))
+	var line := Color(0, 0, 0, 0)
+	match source:
+		"craft":
+			line = BRASS
+		"army":
+			line = ARMY_LINE.get(str(item.get("army", "")), Color(0, 0, 0, 0))
+		"drop":
+			for npc in Data.NPCS.values():
+				if npc.get("drops", []).any(func(d): return d[0] == item_id) and npc.has("color"):
+					line = Color(str(npc["color"]))
+					break
+	_lines[item_id] = line
+	return line
+
+
+## A slot's box: the plain one, or one framed in the item's line.
+var _line_boxes := {}
+
+
+func _line_box(item_id: String) -> StyleBoxFlat:
+	var line: Color = _item_line(item_id) if item_id != "" else Color(0, 0, 0, 0)
+	if line.a == 0.0:
+		return _slot_box
+	if not _line_boxes.has(line):
+		var box: StyleBoxFlat = _slot_box.duplicate()
+		box.border_color = line
+		_line_boxes[line] = box
+	return _line_boxes[line]
+
+
 ## One square of the gear row or the bag. Filled squares can be clicked and
 ## reached with the keyboard menu; empty ones are just frames.
 func _add_slot(into: Container, label: String, item_id: String, count: int, action: Callable, live: bool, slot_name: String) -> void:
@@ -1989,8 +2033,10 @@ func _add_slot(into: Container, label: String, item_id: String, count: int, acti
 	button.set_meta("slot", true)
 	button.set_meta("label", label)
 	button.tooltip_text = label
+	var box: StyleBoxFlat = _line_box(item_id)
+	button.set_meta("box", box)
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		button.add_theme_stylebox_override(state, _slot_box)
+		button.add_theme_stylebox_override(state, box)
 	var icon = _item_icon(item_id)
 	if icon != null:
 		button.icon = icon
