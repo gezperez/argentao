@@ -338,6 +338,58 @@ def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands
     return p
 
 
+def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None, studs=None, claws=None):
+    """Something worn on both hands (GEAR_BUILD G); the item takes no shield.
+
+    wrap: bands round the hand (its second material is the stripe); bar_mat: a
+    bar over the knuckles; spikes: three points on the bar; cuff: plates up the
+    forearm in `mat`; studs: a metal for studs on the cuff; claws: a material
+    for three claws over each fist.
+    """
+    p = Part()
+    f, cx = s["facing"], s["cx"]
+    hands = []      # (hand x, hand y, elbow x, elbow y, hole or None)
+    if f == "right":
+        ex, ey = s["elbow"]
+        _, _, hx, hy = s["arms"][0]
+        ox, oy = s["off"]
+        hole = tube(cx, cx, s["sh"] - 2, s["hip"] + 3, s["sh_w"] + 0.6, s["hip_w"] + 0.4)
+        hands = [(ox, oy, ox - 0.6, oy - 7.0, hole), (hx, hy, ex, ey, None)]
+    else:
+        for name, sx, hx, hy in s["arms"]:
+            hands.append((hx, hy, sx + (hx - sx) * 0.55, s["sh"] + 2 + (hy - s["sh"] - 2) * 0.55, None))
+    for i, (hx, hy, ex, ey, hole) in enumerate(hands):
+        keep = (lambda form: cut(form, hole)) if hole else (lambda form: form)
+        n = str(i)
+        out = 1.0 if (f == "right" or hx > cx) else -1.0        # the outer side of this hand
+        if cuff:
+            band = lambda x, y, h, y0=ey, y1=hy: cuff if int((y - y0) * 1.1) % 3 == 0 else None
+            p.add("cuff" + n, mat, keep(tube(ex, hx, ey + 0.5, hy - 1.0, 2.6, 2.9, 1.4)), band)
+        if wrap:
+            stripe = lambda x, y, h: wrap if int(y) % 3 == 0 else None
+            p.add("wrap" + n, mat, keep(tube(hx, hx, hy - 4.6, hy - 1.0, 2.5, 2.7, 1.3)), stripe)
+            p.add("fist" + n, mat, keep(ell(hx, hy, 3.0, 2.9, 1.4)), stripe)
+        if bar_mat:
+            by = hy + 1.0
+            p.add("bar" + n, bar_mat, keep(bar(hx - 3.1, by, hx + 3.1, by, 1.3, 2.5)))
+        if spikes and not hole:
+            for dx in (-2.0, 0.0, 2.0):     # three bright points standing off the bar
+                p.px(hx + dx, hy + 2.6, spikes, 6)
+                p.px(hx + dx, hy + 3.6, spikes, 4)
+        if studs and not hole:
+            for t_ in (0.25, 0.55, 0.85):
+                x, y = ex + (hx - ex) * t_, ey + (hy - 1.0 - ey) * t_
+                p.px(x - out * 1.2, y, studs, 6)
+                p.px(x + out * 1.0, y + 0.5, studs, 4)
+        if claws:
+            for dx in (-1.6, 1.6):
+                p.add("claw" + n, claws, keep(path([(hx + dx, hy - 0.4), (hx + dx * 1.1, hy + 2.8),
+                                                    (hx + dx * 1.1 + out * 1.3, hy + 5.2)], 1.8, 1.8, 0.7)))
+                if not hole:
+                    p.px(hx + dx * 1.1 - 0.4, hy + 2.6, claws, 6)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -387,6 +439,12 @@ LOOKS = {
                                             recurve=True),
         "bow_war": lambda s: bow_soft(s, "darkwood", 19.0, 4.0, grip="dleather", tips="dsteel", bands="brass",
                                       recurve=True),
+        "fists_wraps": lambda s: fists_soft(s, "leather", wrap="dleather"),
+        "fists_iron": lambda s: fists_soft(s, "leather", bar_mat="iron"),
+        "fists_spiked": lambda s: fists_soft(s, "leather", bar_mat="iron", spikes="silver"),
+        "fists_cestus": lambda s: fists_soft(s, "steel", cuff="iron", bar_mat="steel"),
+        "fists_studded": lambda s: fists_soft(s, "dleather", cuff="leather", studs="brass", bar_mat="brass"),
+        "fists_dragonbone": lambda s: fists_soft(s, "bone", cuff="leather", claws="bone"),
         "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
                                            runes=3, rune_pommel=True),
     },
