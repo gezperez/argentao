@@ -67,8 +67,8 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,797 checks / 0 failures (2026-12-01, after
-AI step T3, they ask; `tools/test_all.sh`, about 40 s). AI bench: 14.3 ms average tick after H and G, on a quiet
+Current results: rule tests 38,804 checks / 0 failures (2026-12-01, after
+AI step A5, creatures on the engine; `tools/test_all.sh`, about 35 s). AI bench: 14.3 ms average tick after H and G, on a quiet
 machine; A4 adds about 0.4 ms, A4b about 0.3 and T1 about 0.3 more (see
 `docs/AI.md`, Bench log, and known problem 19). Robot on T1: 329 of 330
 (only known problem 10's "Valemoor is full of people"). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
@@ -549,6 +549,11 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     or skip a whole package when its first input is off (the `party` rows
     need a party). Measure with the bench alternated against the previous
     commit: the machine's own noise is about 2 ms.
+    A5 adds about 0.6 ms more on the creatures' side (5.15 against about
+    4.5 ms): each creature walks its seven options through Callables every
+    tick. Ideas: call the inputs directly (one `match` on the option's
+    index, the table stays data), or skip the options that need a target
+    in one test when there is none.
     A4b adds about 0.3 ms of fight time: `fight.gd` checks line of sight
     each tick for a fighter not beside its target (the bow and spell
     branches reuse it). It could check every few ticks instead.
