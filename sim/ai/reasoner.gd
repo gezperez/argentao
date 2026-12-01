@@ -1,0 +1,281 @@
+extends RefCounted
+## The reasoner (docs/AI.md 3.2, step A4): scores the options of an agent's
+## profile (sim/ai/profiles.gd) and runs the winner's action
+## (sim/ai/actions/). Static and node-free; never preload sim/world.gd here.
+##
+## Actions preload sim/ai/act.gd (their results, step_toward), not this
+## file, so this one preloads them all and calls them directly.
+
+const Senses = preload("res://sim/ai/senses.gd")
+const Profiles = preload("res://sim/ai/profiles.gd")
+const Reflexes = preload("res://sim/ai/reflexes.gd")
+const Inputs = preload("res://sim/ai/inputs.gd")
+const Curves = preload("res://sim/ai/curves.gd")
+const Effects = preload("res://sim/ai/effects.gd")
+const Act = preload("res://sim/ai/act.gd")
+const Fight = preload("res://sim/ai/actions/fight.gd")
+const Flee = preload("res://sim/ai/actions/flee.gd")
+const Loot = preload("res://sim/ai/actions/loot.gd")
+const Rest = preload("res://sim/ai/actions/rest.gd")
+const Roam = preload("res://sim/ai/actions/roam.gd")
+const Follow = preload("res://sim/ai/actions/follow.gd")
+const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
+const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
+const EventAction = preload("res://sim/ai/actions/event.gd")
+const Logout = preload("res://sim/ai/actions/logout.gd")
+
+## What an action's tick returns (sim/ai/act.gd).
+const RUNNING := Act.RUNNING
+const DONE := Act.DONE
+const FAILED := Act.FAILED
+const HANDOVER := Act.HANDOVER
+
+## Every action by its file name. The one that runs for an activity no
+## action owns ("", "leaving" and "logout" after an interrupted logout) is
+## roam, as before.
+const ACTIONS := {
+	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow": Follow,
+	"town_trip": TownTrip, "return_home": ReturnHome, "event": EventAction,
+}
+
+## A compiled option is an Array (faster than a Dictionary in the loop):
+enum { O_NAME, O_RANK, O_WEIGHT, O_WHY, O_ACTIVITY, O_TARGET, O_CLEAR, O_SAY, O_SAY_CHANGE, O_THEN }
+## and a consideration [input Callable, curve, a, b]; curves by number.
+enum { C_SWITCH, C_NOT, C_BELOW, C_ABOVE, C_RISING, C_FALLING, C_BELL }
+const CURVE_CODES := {"switch": C_SWITCH, "not": C_NOT, "below": C_BELOW, "above": C_ABOVE,
+	"rising": C_RISING, "falling": C_FALLING, "bell": C_BELL}
+
+## The same, flat for scoring: a profile's table is an Array of these.
+enum { T_RANKS, T_WEIGHTS, T_STARTS, T_INPUTS, T_CURVES, T_PARAMS, T_NAMES }
+
+## Compiled profiles by name (option rows, and the flat table), built on
+## first use.
+static var _compiled := {}
+static var _tables := {}
+
+
+## Every tick: dead, nothing; the reflexes; the logout pre-check; decide
+## when due; run the action.
+static func think(w, e) -> void:
+	if not e.alive:
+		return
+	Reflexes.drink(w, e)
+	Reflexes.spells(w, e)
+	if e.session_end >= 0 and w.tick >= e.session_end and Logout.run(w, e):
+		return
+	var t0: int = Time.get_ticks_usec() if w.profile else 0
+	if (w.tick + e.id) % w.decision_ticks() == 0 or e.activity == "":
+		decide(w, e)
+		# The look lasts one decision: kept, it would tie adventurers to each
+		# other (RefCounted cycles) and none would ever be freed.
+		e.percept = {}
+	if w.profile:
+		w.prof["a:decide"] = int(w.prof.get("a:decide", 0)) + Time.get_ticks_usec() - t0
+		t0 = Time.get_ticks_usec()
+	act(w, e)
+	if w.profile:
+		w.prof["a:" + e.activity] = int(w.prof.get("a:" + e.activity, 0)) + Time.get_ticks_usec() - t0
+
+
+## Grudges fade, then the options are scored, highest rank first, and the
+## winner applied.
+static func decide(w, e, profile: String = "adventurer") -> void:
+	if w.profile:
+		w.prof["n:decide"] = int(w.prof.get("n:decide", 0)) + 1
+	# Grudges fade: threat from other characters drops a tenth a decision.
+	for id in e.threat.keys():
+		e.threat[id] = int(e.threat[id]) * 9 / 10
+		if int(e.threat[id]) < 50:
+			e.threat.erase(id)
+	var p: Dictionary = Senses.look(w, e)
+	var running: String = str(e.mind.get("why", ""))
+	# The compiled table, flat and typed: walked by index, it costs about
+	# what the old chain of ifs did.
+	var t: Array = _table(profile)
+	var ranks: PackedInt32Array = t[T_RANKS]
+	var weights: PackedFloat64Array = t[T_WEIGHTS]
+	var starts: PackedInt32Array = t[T_STARTS]
+	var inputs: Array[Callable] = t[T_INPUTS]
+	var curves: PackedInt32Array = t[T_CURVES]
+	var names: PackedStringArray = t[T_NAMES]
+	var best := -1
+	var best_score := 0.0
+	for i in range(ranks.size()):
+		if best >= 0 and ranks[i] < ranks[best]:
+			break
+		var score: float = weights[i]
+		for j in range(starts[i], starts[i + 1]):
+			var x: float = inputs[j].call(w, e, p)
+			# On and off, the common case, without a call.
+			var curve: int = curves[j]
+			if curve == C_SWITCH:
+				if x <= 0.0:
+					score = 0.0
+					break
+			elif curve == C_NOT:
+				if x > 0.0:
+					score = 0.0
+					break
+			else:
+				score *= _curve(t[T_PARAMS][j], curve, x, w, e, p)
+				if score == 0.0:
+					break
+		if score <= 0.0:
+			continue
+		if names[i] == running:
+			score *= 1.2
+		if best < 0 or score > best_score or (score == best_score and names[i] == running):
+			best = i
+			best_score = score
+	if best >= 0:
+		_apply(w, e, options(profile)[best], p)
+
+
+## What the winner does on winning, in today's order: speak, target,
+## activity, then its extra.
+static func _apply(w, e, o: Array, p: Dictionary) -> void:
+	var activity: String = o[O_ACTIVITY]
+	if o[O_SAY] != "":
+		w.speak(e, o[O_SAY])
+	if o[O_SAY_CHANGE] != "" and e.activity != activity:
+		w.speak(e, o[O_SAY_CHANGE])
+	if activity != "":
+		if o[O_TARGET] is Callable:
+			e.target_id = o[O_TARGET].call(w, e, p).id
+		elif o[O_CLEAR]:
+			e.target_id = -1
+		e.activity = activity
+	if o[O_THEN] is Callable:
+		o[O_THEN].call(w, e, p)
+	e.mind["why"] = o[O_NAME]
+
+
+## A consideration's curve at x, for the curves with parameters (on and
+## off are worked out in decide).
+static func _curve(params: Array, curve: int, x: float, w, e, p: Dictionary) -> float:
+	var a: float = params[0].call(w, e, p) if params[0] is Callable else params[0]
+	var b: float = params[1].call(w, e, p) if params[1] is Callable else params[1]
+	match curve:
+		C_BELOW:
+			return Curves.below(x, a, b)
+		C_ABOVE:
+			return Curves.above(x, a, b)
+		C_RISING:
+			return Curves.rising(x, a, b)
+		C_FALLING:
+			return Curves.falling(x, a, b)
+	return Curves.bell(x, a, b)
+
+
+## Runs the action of e.activity for one tick and applies its result.
+static func act(w, e) -> void:
+	var result: int
+	match e.activity:
+		"fight":
+			result = Fight.tick(w, e, e.mind)
+		"flee":
+			result = Flee.tick(w, e, e.mind)
+		"loot":
+			result = Loot.tick(w, e, e.mind)
+		"town":
+			result = TownTrip.tick(w, e, e.mind)
+		"return":
+			result = ReturnHome.tick(w, e, e.mind)
+		"rest":
+			result = Rest.tick(w, e, e.mind)
+		"event":
+			result = EventAction.tick(w, e, e.mind)
+		"follow":
+			result = Follow.tick(w, e, e.mind)
+		_:
+			result = Roam.tick(w, e, e.mind)
+	if result == DONE or result == FAILED:
+		e.activity = ""
+	elif result == HANDOVER:
+		var next: String = str(e.mind.get("next", ""))
+		e.mind.erase("next")
+		e.activity = ACTIONS[next].ACTIVITY
+
+
+## One step toward `goal` (sim/ai/act.gd).
+static func step_toward(w, e, goal: Vector2i, onto: bool = false) -> void:
+	Act.step_toward(w, e, goal, onto)
+
+
+# --- compiling the tables ---------------------------------------------------------
+
+## The profile's options, compiled once: sorted by rank (highest first,
+## written order within a rank), names turned into Callables.
+static func options(profile: String) -> Array:
+	if not _compiled.has(profile):
+		_compiled[profile] = compile(profile)
+	return _compiled[profile]
+
+
+## The flat table of a profile's options, in the same order: ranks,
+## weights, where each option's considerations start (one extra at the
+## end), and per consideration its input, curve and [a, b].
+static func _table(profile: String) -> Array:
+	if _tables.has(profile):
+		return _tables[profile]
+	var ranks := PackedInt32Array()
+	var weights := PackedFloat64Array()
+	var starts := PackedInt32Array()
+	var inputs: Array[Callable] = []
+	var curves := PackedInt32Array()
+	var params: Array = []
+	var names := PackedStringArray()
+	for o in options(profile):
+		ranks.append(int(o[O_RANK]))
+		weights.append(float(o[O_WEIGHT]))
+		names.append(str(o[O_NAME]))
+		starts.append(curves.size())
+		for c in o[O_WHY]:
+			inputs.append(c[0])
+			curves.append(int(c[1]))
+			params.append([c[2], c[3]])
+	starts.append(curves.size())
+	var t: Array = [ranks, weights, starts, inputs, curves, params, names]
+	_tables[profile] = t
+	return t
+
+
+static func compile(profile: String) -> Array:
+	var rows: Array = []
+	var order := 0
+	for package in Profiles.PROFILES[profile]:
+		for o in Profiles.PACKAGES[package]:
+			rows.append([order, o])
+			order += 1
+	rows.sort_custom(func(x, y): return int(x[1]["rank"]) > int(y[1]["rank"]) or (int(x[1]["rank"]) == int(y[1]["rank"]) and int(x[0]) < int(y[0])))
+	var out: Array = []
+	for row in rows:
+		var o: Dictionary = row[1]
+		var why: Array = []
+		for c in o["why"]:
+			why.append([Callable(Inputs, c[0]), CURVE_CODES[c[1]], _param(c, 2), _param(c, 3)])
+		var action: String = o["do"]
+		var compiled: Array = []
+		compiled.resize(O_THEN + 1)
+		compiled[O_NAME] = str(o["name"])
+		compiled[O_RANK] = int(o["rank"])
+		compiled[O_WEIGHT] = float(o.get("weight", 1.0))
+		compiled[O_WHY] = why
+		compiled[O_ACTIVITY] = str(ACTIONS[action].ACTIVITY) if action != "" else ""
+		compiled[O_TARGET] = Callable(Inputs, o["target"]) if o.has("target") else null
+		compiled[O_CLEAR] = bool(o.get("clear_target", false))
+		compiled[O_SAY] = str(o.get("say", ""))
+		compiled[O_SAY_CHANGE] = str(o.get("say_on_change", ""))
+		compiled[O_THEN] = Callable(Effects, o["then"]) if o.has("then") else null
+		out.append(compiled)
+	return out
+
+
+## A consideration's parameter: a number, the Callable of an input named,
+## or 0 when not given.
+static func _param(c: Array, i: int):
+	if c.size() <= i:
+		return 0.0
+	if typeof(c[i]) == TYPE_STRING:
+		return Callable(Inputs, c[i])
+	return float(c[i])

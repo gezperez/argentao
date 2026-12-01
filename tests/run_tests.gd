@@ -16,6 +16,12 @@ const WorldSpec = preload("res://sim/world_spec.gd")
 const DungeonGen = preload("res://sim/dungeon_gen.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
+const Reasoner = preload("res://sim/ai/reasoner.gd")
+const Reflexes = preload("res://sim/ai/reflexes.gd")
+const Inputs = preload("res://sim/ai/inputs.gd")
+const Profiles = preload("res://sim/ai/profiles.gd")
+const Curves = preload("res://sim/ai/curves.gd")
+const Effects = preload("res://sim/ai/effects.gd")
 
 var _failures := 0
 var _checks := 0
@@ -40,7 +46,7 @@ func _init() -> void:
 		"test_levels_and_families", "test_bestiary", "test_item_tiers_and_traits", "test_gladiator",
 		"test_exploration", "test_quick_slots", "test_brawling", "test_effects", "test_skill_caps", "test_practice",
  "test_save_round_trip", "test_map_generation",
-		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_determinism",
+		"test_senses", "test_steering", "test_dormant", "test_friendly_spells", "test_cures", "test_warrior_spells", "test_level_gap", "test_reasoner", "test_ai_tables", "test_determinism",
 	] + OPTIONAL:
 		# TESTS=test_a,test_b runs only those (also the slow ones left out of
 		# the default run: test_gathering).
@@ -2966,7 +2972,7 @@ func test_adventurers() -> void:
 	var wolf2 = f.spawn_npc("wolf", Vector2i(15, 14))
 	wolf2.target_id = bold_one.id
 	bold_one.hp = int(bold_one.max_hp * 0.2)
-	Brain._decide(f, bold_one)
+	Reasoner.decide(f, bold_one)
 	check(bold_one.activity == "fight", "a bold one at the same health fights on")
 	# Hunts creatures of its level and keeps range as a hunter.
 	var h = open_world()
@@ -2986,7 +2992,7 @@ func test_adventurers() -> void:
 	var friend = stand_in(g, Vector2i(9, 9), "concord")
 	var biter = g.spawn_npc("wolf", Vector2i(10, 9))
 	biter.target_id = friend.id
-	Brain._decide(g, helper)
+	Reasoner.decide(g, helper)
 	check(helper.activity == "fight" and helper.target_id == biter.id, "a loyal one helps a friend under attack")
 	# Never takes a creature you have claimed.
 	var c = open_world()
@@ -2994,7 +3000,7 @@ func test_adventurers() -> void:
 	var mine = c.spawn_npc("wolf", me.pos + Vector2i(1, 0))
 	c._damage(mine, 1, me)
 	var neighbour = adventurer_at(c, me.pos + Vector2i(3, 0), "warrior", 5)
-	check(Brain._find_prey(c, neighbour) != mine, "an adventurer of your side leaves your creature alone")
+	check(Senses.look(c, neighbour)["prey"] != mine, "an adventurer of your side leaves your creature alone")
 	# Dies like you: a bag where it fell, its small purse in it; back later, restocked.
 	var k = open_world()
 	var victim = adventurer_at(k, Vector2i(10, 10), "warrior", 10)
@@ -3232,7 +3238,7 @@ func scripted_run(seed_value: int) -> String:
 ## zone finds, and an adventurer's look sees what the old scan saw, with
 ## ties to the nearer, then the lower id.
 func test_senses() -> void:
-	check(Senses.HUNT_RADIUS == Brain.HUNT_RADIUS and Senses.ROAM_RADIUS == Brain.ROAM_RADIUS, "the senses' radii are the brain's")
+	check(Senses.HUNT_RADIUS == Profiles.HUNT_RADIUS and Senses.ROAM_RADIUS == Profiles.ROAM_RADIUS, "the senses' radii are the brain's")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var w = senses_world(rng)
@@ -3410,7 +3416,7 @@ func look_reference(w, e) -> Dictionary:
 			elif not w.enemies(c, e):
 				allies += 1
 			continue
-		if d > Brain.HUNT_RADIUS:
+		if d > Profiles.HUNT_RADIUS:
 			continue
 		if c.target_id == e.id:
 			if d <= 8:
@@ -3421,7 +3427,7 @@ func look_reference(w, e) -> Dictionary:
 			if victim != null and victim != e and w.is_character(victim) and not w.enemies(victim, e) and w._can_harm(e, c) and closer.call(c, ally_foe):
 				ally_foe = c
 		if c.hostile and c.faction == "" and c.level <= e.level + 2 and c.level >= e.level - 8:
-			if w.distance(c.pos, e.home) <= Brain.ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c) and closer.call(c, prey):
+			if w.distance(c.pos, e.home) <= Profiles.ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c) and closer.call(c, prey):
 				prey = c
 	var order := func(a, b): return closer.call(a, b)
 	foes.sort_custom(order)
@@ -3864,7 +3870,7 @@ func test_cures() -> void:
 	aw.apply_effect(cleric, "poisoned", 200, 5)
 	# Between the heal's 60% and the cure's 70%: under 60% it heals first.
 	cleric.hp = int(cleric.max_hp * 0.65)
-	Brain._spell_reflex(aw, cleric)
+	Reflexes.spells(aw, cleric)
 	check(not cleric.effects.has("poisoned"), "an adventurer cleric cures its own poison under 70% health")
 	var mate = adventurer_at(aw, Vector2i(8, 8), "warrior", 12, "concord")
 	aw.apply_effect(mate, "bleeding", 200, 3)
@@ -3872,7 +3878,7 @@ func test_cures() -> void:
 	cleric.hp = cleric.max_hp
 	cleric.cast_cd = 0
 	Senses.rebuild(aw)
-	Brain._spell_reflex(aw, cleric)
+	Reflexes.spells(aw, cleric)
 	check(not mate.effects.has("bleeding"), "and purifies a bleeding friend")
 	# 12. The tables.
 	for id in Data.SPELLS:
@@ -3991,7 +3997,7 @@ func test_warrior_spells() -> void:
 	foe.target_id = g.id
 	aw.apply_effect(g, "paralysed", 60)
 	Senses.rebuild(aw)
-	Brain._spell_reflex(aw, g)
+	Reflexes.spells(aw, g)
 	check(not g.effects.has("paralysed"), "an adventurer gladiator paralysed in a fight breaks free")
 
 
@@ -4301,14 +4307,14 @@ func test_war() -> void:
 	var weak = adventurer_at(k, Vector2i(5, 15), "warrior", 15, "unsworn", {"bold": 0.0})
 	for i in range(3):
 		adventurer_at(k, Vector2i(9 + i, 15), "warrior", 40, "concord")
-	check(Brain._brave_enough(k, weak, Senses.look(k, weak), 1.0) == null, "a lone weak Unsworn does not charge three Concord knights")
+	check(Inputs.brave_enough(k, weak, Senses.look(k, weak), 1.0) == null, "a lone weak Unsworn does not charge three Concord knights")
 	var b = open_world()
 	b.occupancy.erase(b.player.pos)
 	b.player.pos = Vector2i(1, 1)
 	b.occupancy[b.player.pos] = b.player.id
 	var brute = adventurer_at(b, Vector2i(5, 15), "warrior", 40, "unsworn", {"bold": 1.0})
 	var lone = adventurer_at(b, Vector2i(9, 15), "warrior", 20, "concord")
-	check(Brain._brave_enough(b, brute, Senses.look(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
+	check(Inputs.brave_enough(b, brute, Senses.look(b, brute), 1.0) == lone, "a strong bold one goes for a lone weak Concord")
 	# Points for kills between sides: once in a while per victim, none for the weak.
 	var p = open_world()
 	var killer = adventurer_at(p, Vector2i(5, 5), "warrior", 30, "host")
@@ -5244,3 +5250,183 @@ func test_sea() -> void:
 		if str(w.zones["the_strait"]["map"].exits[at]["to"]) == "the_open_sea":
 			crossing = true
 	check(crossing and sea.biome == "sea", "the Strait opens on the Open Sea, toward the Black Isles")
+
+
+## docs/AI.md A4: the reasoner's table picks, row by row, what the old rules
+## picked. One small scene per option; each asserts what won (e.mind["why"]).
+func test_reasoner() -> void:
+	# Hurt, attacked, no potions: it flees; with one potion it stands.
+	var w = reasoner_world()
+	var a = adventurer_at(w, Vector2i(10, 10), "warrior", 10, "concord", {"bold": 0.0})
+	a.inventory.erase("red_potion")
+	var wolf = w.spawn_npc("wolf", Vector2i(11, 10))
+	wolf.target_id = a.id
+	a.hp = int(a.max_hp * 0.2)
+	check(why_of(w, a) == "flee" and a.activity == "flee", "hurt, attacked and out of potions: flee")
+	a.inventory["red_potion"] = 1
+	a.activity = ""
+	check(why_of(w, a) == "defend" and a.activity == "fight" and a.target_id == wolf.id, "the same with one potion: defend, against the wolf on it")
+	# Its target still in reach: it keeps fighting it.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	var far_wolf = w.spawn_npc("wolf", Vector2i(13, 10))
+	a.target_id = far_wolf.id
+	check(why_of(w, a) == "keep_fighting" and a.target_id == far_wolf.id, "a target alive and in reach: keep_fighting")
+	# On its way to town: it keeps going.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.activity = "town"
+	a.errand = "merchant"
+	check(why_of(w, a) == "keep_errand" and a.activity == "town", "on a town errand: keep_errand, still in town")
+	# A party: the leader's fight, then following the leader.
+	w = reasoner_world()
+	var leader = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a = adventurer_at(w, Vector2i(12, 10), "warrior", 10)
+	leader.party = leader.id
+	a.party = leader.id
+	var its_wolf = w.spawn_npc("wolf", Vector2i(16, 16))
+	leader.target_id = its_wolf.id
+	check(why_of(w, a) == "leader_fight" and a.target_id == its_wolf.id, "the leader fights: leader_fight, against the leader's target")
+	leader.target_id = -1
+	w.occupancy.erase(its_wolf.pos)
+	w.entities.erase(its_wolf.id)
+	w.occupancy.erase(a.pos)
+	a.pos = Vector2i(17, 10)
+	w.occupancy[a.pos] = a.id
+	a.target_id = -1
+	check(why_of(w, a) == "follow" and a.activity == "follow", "the leader further than 4 tiles: follow")
+	# A friend of its side under attack: it helps.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(5, 8), "warrior", 10)
+	var friend = stand_in(w, Vector2i(9, 9), "concord")
+	var biter = w.spawn_npc("wolf", Vector2i(10, 9))
+	biter.target_id = friend.id
+	check(why_of(w, a) == "assist" and a.target_id == biter.id, "a friend bitten nearby: assist, against the biter")
+	# Hurt and calm: it rests; still under 85% while resting, it keeps resting.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.hp = int(a.max_hp * 0.5)
+	check(why_of(w, a) == "rest" and a.activity == "rest", "under 60% health and calm: rest")
+	a.hp = int(a.max_hp * 0.7)
+	check(why_of(w, a) == "keep_resting" and a.activity == "rest", "resting at 70%: keep_resting")
+	a.hp = a.max_hp
+	check(why_of(w, a) == "roam", "healed: back to roaming")
+	# A caster low on mana meditates; one already meditating stays put.
+	w = reasoner_world()
+	var c = adventurer_at(w, Vector2i(10, 10), "cleric", 10)
+	c.mana = 0
+	c.last_fight = w.tick - Data.CALM_TICKS
+	check(why_of(w, c) == "meditate" and c.activity == "rest" and c.meditating, "a caster under a third of its mana: meditate (it sits down)")
+	a = adventurer_at(w, Vector2i(14, 14), "warrior", 10)
+	a.activity = "loot"
+	a.meditating = true
+	check(why_of(w, a) == "keep_meditating" and a.activity == "loot", "meditating: keep_meditating, nothing changed")
+	# A weak enemy alone nearby, and the odds look good: it picks a fight.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 30, "concord", {"bold": 1.0})
+	var weakling = adventurer_at(w, Vector2i(13, 10), "warrior", 1, "host")
+	check(why_of(w, a) == "pick_fight" and a.target_id == weakling.id, "a lone weak enemy near: pick_fight, against it")
+	# Far from home: it goes back.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	a.home = Vector2i(40, 10)
+	a.target_id = 999
+	check(why_of(w, a) == "go_home" and a.activity == "return" and a.target_id == -1, "beyond its roaming radius: go_home, target forgotten")
+	# Gold on the ground nearby: it loots it.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	w.drop_on_ground(Vector2i(12, 10), "", 0, 30)
+	check(why_of(w, a) == "loot" and a.activity == "loot" and a.loot_at == Vector2i(12, 10), "a pile near: loot, at its tile")
+	# A creature of its level near: it hunts it.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(5, 10), "warrior", 3)
+	var prey = w.spawn_npc("wolf", Vector2i(12, 10))
+	check(why_of(w, a) == "hunt" and a.target_id == prey.id, "prey of its level near: hunt, against it")
+	# Nothing at all: it roams.
+	w = reasoner_world()
+	a = adventurer_at(w, Vector2i(10, 10), "warrior", 10)
+	check(why_of(w, a) == "roam" and a.activity == "roam" and a.target_id == -1, "nothing to do: roam")
+	# In a town, out of potions with gold: off to the merchant, in its queue.
+	var m = MapLoader.load_file("res://maps/valemoor.json")
+	var tw = World.new(7, m)
+	tw.spawn_player(m.safe_rect.position + Vector2i(1, 1), "warrior")
+	tw.populate()
+	var gate: Vector2i = tw.town_spots()["gate"][0]
+	a = adventurer_at(tw, tw._free_near(gate + Vector2i(0, -3)), "warrior", 8)
+	a.inventory["red_potion"] = 0
+	a.gold = 600
+	check(why_of(tw, a) == "town" and a.activity == "town" and tw.spot_queue("merchant").has(a.id), "short of potions in town: town, in the merchant's queue")
+	# A faction event the loyal answer.
+	var ew = marches_world()
+	ew.tick = ew.next_event if ew.next_event > 0 else 0
+	Events.start(ew, "border")
+	clear_squad(ew)
+	var r: Rect2i = Events.rect_of(ew)
+	a = adventurer_at(ew, ew._free_near(r.position + Vector2i(-8, 0)), "warrior", 30, "concord", {"loyal": 1.0})
+	check(why_of(ew, a) == "event" and a.activity == "event", "a faction event here: event")
+	# The why is saved with the adventurer.
+	var saved: Dictionary = a.to_adventurer_dict()
+	var back = adventurer_at(ew, ew._free_near(r.position + Vector2i(-10, 2)), "warrior", 30)
+	back.load_mind(JSON.parse_string(JSON.stringify(saved["mind"])))
+	check(str(back.mind.get("why", "")) == "event", "e.mind comes back from a save")
+
+
+## An open world with nobody in it but what the scene adds.
+func reasoner_world():
+	var w = open_world()
+	w.occupancy.erase(w.player.pos)
+	w.entities.erase(w.player.id)
+	return w
+
+
+## Decides once, on a fresh look, and says what won.
+func why_of(w, e) -> String:
+	Senses.rebuild(w)
+	Reasoner.decide(w, e)
+	return str(e.mind.get("why", ""))
+
+
+## docs/AI.md A4: the tables name only things that exist, and the
+## adventurer's ranks are all different (so it makes the old choices).
+func test_ai_tables() -> void:
+	for profile in Profiles.PROFILES:
+		for package in Profiles.PROFILES[profile]:
+			check(Profiles.PACKAGES.has(package), "%s's package %s exists" % [profile, package])
+	var bad: Array = []
+	for package in Profiles.PACKAGES:
+		for o in Profiles.PACKAGES[package]:
+			var where: String = "%s/%s" % [package, o["name"]]
+			if o["do"] != "" and (not ResourceLoader.exists("res://sim/ai/actions/%s.gd" % o["do"]) or not Reasoner.ACTIONS.has(o["do"])):
+				bad.append(where + " action " + o["do"])
+			if o.has("target") and not Inputs.new().has_method(o["target"]):
+				bad.append(where + " target " + o["target"])
+			if o.has("then") and not Effects.new().has_method(o["then"]):
+				bad.append(where + " then " + o["then"])
+			for cons in o["why"]:
+				if not Inputs.new().has_method(cons[0]):
+					bad.append(where + " input " + str(cons[0]))
+				if not Curves.new().has_method(Curves.func_name(cons[1])) or not Reasoner.CURVE_CODES.has(cons[1]):
+					bad.append(where + " curve " + str(cons[1]))
+				for i in range(2, cons.size()):
+					if typeof(cons[i]) == TYPE_STRING and not Inputs.new().has_method(cons[i]):
+						bad.append(where + " parameter " + cons[i])
+	check(bad.is_empty(), "every action, input, curve, target and effect named exists", ", ".join(bad))
+	var ranks := {}
+	var dup: Array = []
+	for package in Profiles.PROFILES["adventurer"]:
+		for o in Profiles.PACKAGES[package]:
+			if ranks.has(o["rank"]):
+				dup.append("%s and %s" % [ranks[o["rank"]], o["name"]])
+			ranks[o["rank"]] = o["name"]
+	check(dup.is_empty(), "the adventurer's ranks are all different", ", ".join(dup))
+	var opts: Array = Reasoner.options("adventurer")
+	var sorted := true
+	for i in range(1, opts.size()):
+		if int(opts[i][Reasoner.O_RANK]) > int(opts[i - 1][Reasoner.O_RANK]):
+			sorted = false
+	check(sorted and opts.size() == ranks.size(), "compiled highest rank first, every option kept")
+	for name in Reasoner.ACTIONS:
+		check(str(Reasoner.ACTIONS[name].ACTIVITY) != "", "action %s writes an activity" % name)
+	check(Curves.rising(0.5, 0.0, 1.0) == 0.5 and Curves.falling(0.25, 0.0, 1.0) == 0.75 and Curves.bell(1.0, 2.0, 2.0) == 0.5 \
+			and Curves.below(0.2, 0.3, 0.0) == 1.0 and Curves.above(0.3, 0.3, 0.0) == 1.0 and Curves.not_(0.0, 0.0, 0.0) == 1.0,
+		"the curves give the values of their formulas")

@@ -63,11 +63,12 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,688 checks / 0 failures (2026-12-01, after
-AI steps H1, H2, H3, G1). AI bench: about 14.3 ms average tick (see
-`docs/AI.md`). Robot: flaky, see known problem 10 (330 of 330 on its best
-run). `compare_classes.gd`: one target missed at level 1, see known problem 11.
-`compare_classes.gd`: all targets met.
+Current results: rule tests 38,728 checks / 0 failures (2026-12-01, after
+AI step A4). AI bench: 14.3 ms average tick after H and G, on a quiet
+machine; A4 adds about 0.4 ms (see `docs/AI.md`, Bench log, and known
+problem 19). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
+best run). `compare_classes.gd`: one target missed at level 1, see known
+problem 11.
 
 ### 3.2 Layout
 
@@ -473,6 +474,13 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     and print, just before the "holding Space" check in
     `part_spells_and_melee`, the prey's target, threat, `path_wait` and
     position and what stands on the four tiles round the character.
+    Five more runs on the commit `512893c`: 330 of 330 once; the melee
+    chain never; "Valemoor is full of people" in four (6 to 9
+    adventurers, the check wants 10). That check fails on the A3 commit
+    too, so it is older than H and G: either fewer adventurers are in
+    town when the robot counts, or the count of 10 is too strict. Find
+    out where the missing adventurers are (on the road, at their hunting
+    ground, dead) before touching the number.
 11. **`compare_classes.gd` misses a target at level 1**: the gladiator
     deals 1.46 times the warrior's damage (target 1.2 to 1.45). This was
     already so before the H and G steps; section 3.1 claimed all were
@@ -498,6 +506,36 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 17. **A healer notices a friend hurt during a tick on the next tick**
     (`Senses.needy` is built as each zone's tick begins): 1/20 s. Teammates
     (T1) are not in `World.friend` yet.
+18. **"the HUD says so" failed once with an empty HUD** (robot, commit
+    `512893c`, one run in five; four later runs passed it). Two robot checks
+    carry that name: after the character dies (`part_death`, wants "You
+    are dead") and after F6 (wants "Meditating"). The log of that run was
+    not kept, so which one is unknown. A dead character always gets a HUD
+    line, so the meditation check is likelier: something broke the
+    meditation within three frames (a blow, `_still_broken`). Give the two
+    checks different names and print `p.alive`, `p.meditating` and
+    `p.last_fight` in the detail, then run until it fails.
+    Seen again on A4 (2026-12-01), now with "F6 sits the character down to
+    meditate" failing just before it: so it is the meditation check, and
+    F6 did not sit the character down at all. Likely (not proven): the robot sets `last_fight`
+    to a calm moment and then presses F6 a few frames later; a blow in
+    between (the "Spells and melee" section leaves it near creatures)
+    makes `try_meditate` answer "Not in the middle of a fight". The next
+    checks pass by luck: mana comes back anyway, and "F6 again stands it
+    up" is true of a character that never sat. Fix in the robot: move the
+    character somewhere quiet (or kill what is near) before F6, and print
+    the console's last line when F6 fails.
+19. **The reasoner (AI A4) costs about 0.4 ms a tick more than the rules it
+    replaced** (adventurers 6.95 against 6.53 ms, like for like). A decision
+    takes 31 us instead of 25; about 20 of either is the look
+    (`Senses.look`). The rest is the inputs being called one by one as
+    `Callable`s, about 0.2 to 0.4 us each where an inline `if` cost 0.05.
+    Already halved once (flat typed table, on/off curves inline). Ideas if
+    it matters: let an input that several options share (`hp_share`,
+    `foes_on_me`) be worked out once per decision and kept in the percept;
+    or skip a whole package when its first input is off (the `party` rows
+    need a party). Measure with the bench alternated against the previous
+    commit: the machine's own noise is about 2 ms.
 
 ## 7. Roadmap
 

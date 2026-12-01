@@ -19,8 +19,8 @@ const CREATURES := 4   # kind "npc", faction "", hostile
 const FOLK := 8        # the rest: townsfolk, and fixed folk (faction "", not hostile)
 const ALL := 15
 
-## Kept equal to Brain.HUNT_RADIUS and Brain.ROAM_RADIUS (test_senses
-## checks): brain.gd preloads this file, so it cannot preload brain.gd.
+## Kept equal to Profiles.HUNT_RADIUS and Profiles.ROAM_RADIUS
+## (sim/ai/profiles.gd; test_senses checks).
 const HUNT_RADIUS := 12
 const ROAM_RADIUS := 22
 

@@ -139,6 +139,9 @@ var loyal := 0.5
 var rich := false
 var kit := {}
 var activity := ""
+## The reasoner's state (docs/AI.md 3.3): what won the last decision
+## ("why") and whatever an action keeps. Saved whole.
+var mind := {}
 var loot_at := Vector2i(-1, -1)
 var speak_ready := 0
 ## Town errands (docs/PEOPLE.md 5): the spot it is going to ("merchant",
@@ -259,7 +262,8 @@ func to_adventurer_dict() -> Dictionary:
 	d["character"] = to_dict()
 	d["mind"] = {"bold": bold, "greedy": greedy, "loyal": loyal, "rich": rich, "kit": kit.duplicate(true),
 		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready,
-		"record": record, "session_end": session_end, "logout_at": logout_at, "party": party}
+		"record": record, "session_end": session_end, "logout_at": logout_at, "party": party,
+		"state": mind.duplicate(true)}
 	return d
 
 
@@ -283,6 +287,25 @@ func load_mind(m: Dictionary) -> void:
 	session_end = int(m.get("session_end", -1))
 	logout_at = int(m.get("logout_at", -1))
 	party = int(m.get("party", -1))
+	mind = _restored(m.get("state", {}))
+
+
+## A saved mind as it was: whole numbers back to ints (saves bring floats
+## back), keys and strings as they are.
+static func _restored(v):
+	if typeof(v) == TYPE_DICTIONARY:
+		var out := {}
+		for k in v:
+			out[str(k)] = _restored(v[k])
+		return out
+	if typeof(v) == TYPE_ARRAY:
+		var arr: Array = []
+		for x in v:
+			arr.append(_restored(x))
+		return arr
+	if typeof(v) == TYPE_FLOAT and v == floorf(v):
+		return int(v)
+	return v
 
 
 func _path_list() -> Array:

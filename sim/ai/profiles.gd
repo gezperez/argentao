@@ -1,0 +1,86 @@
+extends RefCounted
+## The reasoner's tables (docs/AI.md 3.2, step A4): data only. A profile is
+## a list of packages, a package a list of options. An option:
+##   "name"   what e.mind["why"] shows when it wins
+##   "rank"   higher ranks are scored first; once one scores above zero,
+##            lower ranks are not scored at all
+##   "why"    considerations, multiplied in the order written:
+##            [input, curve, parameters...]; an input is a function of
+##            sim/ai/inputs.gd, a curve one of sim/ai/curves.gd, and a
+##            parameter a number or the name of an input
+##   "do"     the action file in sim/ai/actions/ it starts, or "" to keep
+##            the running one
+##   "target" (optional) an input of inputs.gd returning the one to fight
+##   "clear_target" (optional) forget the target
+##   "say" / "say_on_change" (optional) a speech situation, every time it
+##            wins / only when its action was not already running
+##   "then"   (optional) a function of sim/ai/effects.gd run after it wins
+##   "weight" (optional, 1.0 unless given)
+##
+## The adventurer's table is today's list of rules in today's order (the
+## old Brain._decide): every rank differs and every consideration is on or
+## off, so it makes exactly the old choices.
+
+## Health shares: drink a red potion below DRINK_AT; the cautious flee below
+## FLEE_AT (the bold go lower, see Inputs.flee_at); rest until REST_UNTIL.
+const DRINK_AT := 0.4
+const MANA_DRINK_AT := 0.3
+const FLEE_AT := 0.3
+const REST_BELOW := 0.6
+const REST_UNTIL := 0.85
+## How far it looks for prey, and how far it strays from its camp.
+const HUNT_RADIUS := 12
+const ROAM_RADIUS := 22
+## Casters and archers keep at least this far from their target.
+const KEEP_AWAY := 3
+
+const PROFILES := {
+	"adventurer": ["survive", "combat", "errands", "party", "rest", "courage", "field"],
+}
+
+const PACKAGES := {
+	"survive": [
+		{"name": "flee", "rank": 90, "do": "flee", "say_on_change": "flee", "why": [
+			["foes_on_me", "switch"], ["hp_share", "below", "flee_at"], ["red_potions", "not"]]},
+	],
+	"combat": [
+		{"name": "keep_fighting", "rank": 80, "do": "fight", "why": [["target_valid", "switch"]]},
+		{"name": "defend", "rank": 75, "do": "fight", "target": "who_first_foe", "why": [["foes_on_me", "switch"]]},
+	],
+	"errands": [
+		# On its way to town or back, it keeps going (P3).
+		{"name": "keep_errand", "rank": 70, "do": "", "why": [["errand_under_way", "switch"]]},
+		{"name": "event", "rank": 40, "do": "event", "say_on_change": "event", "clear_target": true, "why": [
+			["event_here", "switch"]]},
+		{"name": "town", "rank": 35, "do": "town_trip", "say": "to_town", "clear_target": true, "then": "book_merchant", "why": [
+			["needs_town", "switch"]]},
+		{"name": "go_home", "rank": 30, "do": "return_home", "clear_target": true, "why": [["beyond_roam", "switch"]]},
+	],
+	"party": [
+		# A party sticks together: the leader's fight is everyone's (P5).
+		{"name": "leader_fight", "rank": 60, "do": "fight", "target": "who_leader_target", "why": [
+			["leader_target", "switch"]]},
+		{"name": "follow", "rank": 58, "do": "follow", "clear_target": true, "why": [["leader_far", "switch"]]},
+		# Help a friend of its side attacked nearby; the roll comes last, so
+		# the dice are drawn only when there is someone to help.
+		{"name": "assist", "rank": 55, "do": "fight", "say": "assist", "target": "who_ally_foe", "why": [
+			["ally_foe", "switch"], ["party_or_loyal", "switch"]]},
+	],
+	"rest": [
+		{"name": "rest", "rank": 50, "do": "rest", "why": [["hp_share", "below", REST_BELOW], ["fighting", "not"]]},
+		# Casters low on mana sit and meditate (PLAN 7.9).
+		{"name": "meditate", "rank": 48, "do": "rest", "then": "meditate", "why": [
+			["caster", "switch"], ["mana_short", "switch"], ["foes_on_me", "not"], ["fighting", "not"]]},
+		{"name": "keep_meditating", "rank": 47, "do": "", "why": [["meditating", "switch"]]},
+		{"name": "keep_resting", "rank": 44, "do": "", "why": [["resting", "switch"], ["hp_share", "below", REST_UNTIL]]},
+	],
+	"courage": [
+		# Someone of the other side in reach, and the odds look good.
+		{"name": "pick_fight", "rank": 45, "do": "fight", "say": "taunt", "target": "who_brave", "why": [["brave", "switch"]]},
+	],
+	"field": [
+		{"name": "loot", "rank": 25, "do": "loot", "then": "set_loot_at", "why": [["pile", "switch"]]},
+		{"name": "hunt", "rank": 20, "do": "fight", "target": "who_prey", "why": [["prey", "switch"]]},
+		{"name": "roam", "rank": 0, "do": "roam", "clear_target": true, "then": "greet", "why": []},
+	],
+}

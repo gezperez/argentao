@@ -1,0 +1,27 @@
+extends RefCounted
+## What a winning option also does, after its action is set (docs/AI.md A4,
+## "What each rule also does"): (w, e, p) -> void, named by an option's
+## "then". Never preload sim/world.gd here.
+
+
+## The town trip starts in the merchant's queue.
+static func book_merchant(w, e, p: Dictionary) -> void:
+	w.book(e, "merchant")
+
+
+static func set_loot_at(w, e, p: Dictionary) -> void:
+	e.loot_at = p["pile"]
+
+
+## Sits down to meditate, if not already.
+static func meditate(w, e, p: Dictionary) -> void:
+	if not e.meditating:
+		w.try_meditate(e)
+
+
+## A word for a passing friend: the dice only when the player is within
+## three tiles and not an enemy.
+static func greet(w, e, p: Dictionary) -> void:
+	var pl = w.player
+	if pl != null and pl.alive and w.entities.has(pl.id) and w.distance(pl.pos, e.pos) <= 3 and not w.enemies(pl, e) and w.rng.randf() < 0.25:
+		w.speak(e, "greet")
