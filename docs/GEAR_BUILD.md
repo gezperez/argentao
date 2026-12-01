@@ -1,0 +1,295 @@
+# Gear art: the build list
+
+Written 2026-12-01, at commit `3f78ee9`. This is the file to hand a model
+with the words: **"Build the gear art by `docs/GEAR_BUILD.md`."**
+
+It lists every worn item of the game in batches, in order, with the look
+each one gets. The procedure for a single item is the skill
+`.claude/skills/gear-art/SKILL.md`; the taste is `docs/GEAR_ART.md`
+(section 2a first: the character design the owner chose). This file only
+says *what* to draw, *in what order*, and *when to stop*.
+
+Where things stand: 6 of 105 worn items have art. The 99 left need about
+30 new shapes; most items are colour or rank variants of a shape.
+
+## How to work through it
+
+1. Run `python3 tools/gear_art.py items`. It is the truth about what is
+   done; this file is the plan. If they disagree, trust the tool and say
+   so.
+2. Take the **first batch below that is not finished**. Do the whole
+   batch, then stop and report. One batch per run.
+3. In a batch, the **first item** is done by the full skill (all nine
+   steps): it writes the shape's recipe.
+4. Each **further item** of the batch is a variant of that shape. For it,
+   do the short path:
+   - add a look to `LOOKS` in `tools/gear_recipes.py` that calls the same
+     recipe with other materials or a rank (see `helm_iron` and
+     `helm_crested`, two looks of `helm_soft`);
+   - `python3 tools/gear_art.py render <slot> <look>`, open the sheet,
+     judge it by the skill's checklist (step 4);
+   - `python3 tools/gear_art.py check <slot> <look>` must print `PASS`;
+   - add `"gear": "<look>"` to the item's line in `sim/data.gd`.
+5. At the end of the batch:
+   - one real-game preview of the batch's most detailed item, alone and in
+     an outfit (skill step 7), and one with `GEAR_RACE=dwarf`;
+   - `TESTS=items,save godot --headless --path . --script res://tests/run_tests.gd`
+     must end with `0 failures`;
+   - `python3 tools/gear_art.py outfit <batch name> ...` with the batch's
+     best pieces worn together, when the batch has pieces of several slots.
+6. Report: the batch, each item and its look, what is weak, the pictures
+   to open. Then stop.
+
+**Variants must be told apart.** Two items may share a look only when this
+file says so. A higher rank or tier is the same shape made richer: more
+trim, a second metal, a gem, a deeper colour. Never just a brighter tint.
+
+**Commits.** Do not commit unless the owner said so when starting you. If
+they did: one commit per batch, only the files the skill allows, with the
+project's usual message style.
+
+**If a batch needs something the tools lack** (a two-handed pose, a second
+weapon in the off hand, a glow), do what the batch's note says. If it says
+nothing, stop and report.
+
+## Rules for every batch
+
+- All of `.claude/skills/gear-art/SKILL.md`, "Rules that do not bend".
+- The figure is small. A few bold shapes; nothing that hides the eyes or
+  covers the chest.
+- Names of looks: lower case, `shape_variant` (`staff_oak`, `axe_war`).
+- Materials come from `MAT`. This list needs a few that do not exist yet;
+  add each when its batch comes, seven tones dark to light, and say so:
+  `silk` (pale, shiny cloth), `shadow` (near-black leather with a violet
+  cast), `dawn` (a warm white-gold metal for the Dawn Guard), `rune` (a
+  cold blue light for runes, like `crystal` but used as single pixels).
+  `ember` and `ashplate` exist for the Ember Host.
+
+## The batches
+
+Order: weapons and shields first (small, quick, and they show on every
+character), then helmets, then armours (the hardest), then the two armies'
+sets, then heads.
+
+### A. One-handed blades
+
+Shape exists (`sword2`). Variants only.
+
+| Item | Look | What it is |
+|---|---|---|
+| `rusty_sword` | `sword_rusty` | a short, notched iron blade, `iron` blade with `leather` grip, darker and shorter than `sword_iron` |
+| `knight_sword` | `sword_knight` | `steel` blade, `brass` guard, a `gem_red` pommel, longer than `sword_fine` |
+| `runed_sword` | `sword_runed` | `dsteel` blade with three `rune` pixels along it, `silver` guard |
+
+### B. Daggers and paired blades
+
+New shape: a short blade (start from `sword2`, about a third of the
+length). The paired ones hold a second blade in the off hand: draw it at
+`s["off"]` in the same Part; these items take no shield.
+
+| Item | Look | What it is |
+|---|---|---|
+| `dagger` | `dagger_iron` | a plain short blade |
+| `twin_blades` | `blades_twin` | two short curved blades, one in each hand |
+| `assassin_blades` | `blades_assassin` | the same, `dsteel` with `brass` guards |
+| `shadow_blades` | `blades_shadow` | the same, `shadow` grips, a `rune` pixel on each blade |
+
+### C. Axes
+
+New shape: a haft held upright with a blade on the side toward the front
+(start from `axe` and `axe_double` in `tools/gear_sample.py`; blades are
+flat, low height).
+
+| Item | Look | What it is |
+|---|---|---|
+| `war_axe` | `axe_war` | one bearded `iron` blade on a `wood` haft |
+| `battle_axe` | `axe_battle` | a `steel` blade with a back spike, `brass` band |
+| `great_axe` | `axe_great` | two blades, a longer haft; two-handed (it is drawn in the main hand; a light shield may still show) |
+
+### D. Maces
+
+New shape: a short haft with a heavy head (start from `hammer`).
+
+| Item | Look | What it is |
+|---|---|---|
+| `blessed_mace` | `mace_blessed` | a round `iron` head with four flanges |
+| `holy_mace` | `mace_holy` | `steel` flanges, a `brass` collar |
+| `sanctified_mace` | `mace_sanctified` | `silver` head, `brass` flanges, a `gem_red` at the top |
+
+### E. Staves
+
+New shape: a tall staff from the ground to above the head, with a head
+piece (start from `staff`).
+
+| Item | Look | What it is |
+|---|---|---|
+| `oak_staff` | `staff_oak` | bare `wood` with a knot at the top |
+| `ash_staff` | `staff_ash` | pale wood, `brass` bands, a `crystal` in a claw |
+| `runed_staff` | `staff_runed` | dark wood, `silver` claw, `rune` pixels down the shaft |
+
+### F. Bows
+
+New shape: a bow held upright in the main hand with its string (start from
+`bow`). Bows are two-handed.
+
+| Item | Look | What it is |
+|---|---|---|
+| `short_bow` | `bow_short` | a small plain `wood` bow |
+| `long_bow` | `bow_long` | taller, with a `leather` grip |
+| `composite_bow` | `bow_composite` | recurved tips, `bone` and `leather` bands |
+| `war_bow` | `bow_war` | the tallest, `dsteel` tips, `brass` bands |
+
+### G. Fist weapons
+
+New shape: something worn on **both** hands (start from `knuckles`; draw
+at `s["main"]` and `s["off"]`). These items take no shield.
+
+| Item | Look | What it is |
+|---|---|---|
+| `leather_wraps` | `fists_wraps` | `leather` bands round the hands |
+| `iron_knuckles` | `fists_iron` | an `iron` bar over each fist |
+| `spiked_knuckles` | `fists_spiked` | the same with three `silver` points |
+| `steel_cestus` | `fists_cestus` | `steel` plates up the forearm |
+| `studded_cestus` | `fists_studded` | `dleather` with `brass` studs up the forearm |
+| `dragonbone_cestus` | `fists_dragonbone` | `bone` plates with a claw over each fist |
+
+### H. Shields
+
+New shapes (start from `shield_round` and `shield_tower`): each needs the
+front, the plain inside for the back view, and the near and far side
+views, as `shield2` does.
+
+| Item | Look | What it is |
+|---|---|---|
+| `wooden_shield` | `round_wood` | a round `wood` shield with an `iron` rim and boss; small (a light shield) |
+| `tower_shield` | `tower_iron` | a tall `iron`-bound board with a cross-band; it must not hide the face |
+
+### I. Helmets
+
+| Item | Look | What it is | Shape |
+|---|---|---|---|
+| `great_helm` | `helm_great` | a closed `steel` helm with an eye slot and a `brass` cross; the only helm that hides the eyes | new (start from `helm_great`) |
+| `warded_circlet` | `circlet_warded` | a thin `brass` band with one `crystal`; hair shows | new (a band, not a dome) |
+| `runed_circlet` | `circlet_runed` | a `silver` band with three points and `rune` pixels | variant |
+
+### J. Leather armours
+
+New shape (start from `knight_body` and `knight_side` for structure, and
+`body_leather_fine` for the idea): a jerkin, bracers, trousers, boots.
+
+| Item | Look | What it is |
+|---|---|---|
+| `leather_armor` | `leather_plain` | a plain `leather` jerkin and trousers, a belt |
+| `studded_leather` | `leather_studded` | `dleather` with rows of `brass` studs and a `fur` collar |
+| `shadow_leather` | `leather_shadow` | `shadow` leather, a hood-collar, a half-cape, `silver` buckles |
+
+### K. Mail armours
+
+New shape: a mail shirt to the knee, belt, boots.
+
+| Item | Look | What it is |
+|---|---|---|
+| `chain_mail` | `mail_plain` | a plain `mail` shirt, `leather` belt and boots |
+| `scale_mail` | `mail_scale` | the same in scales (use the `scale` texture: add a material if needed), `brass` trim at collar and hem |
+
+### L. Robes
+
+New shape: a long robe to the feet with wide sleeves; no separate legs
+(start from `body_robe_fine`). The walk shows as the hem swinging and the
+feet peeking, not as legs.
+
+| Item | Look | What it is |
+|---|---|---|
+| `mage_robe` | `robe_plain` | an `undyed` robe with a rope belt |
+| `silk_robe` | `robe_silk` | `silk` with a `blue` sash and trimmed hems |
+| `archmage_robe` | `robe_archmage` | `violet` with a `pale` front panel, a `blue` mantle, `brass` trim and a `gem_red` clasp |
+
+### M. Plate armours
+
+Shape exists (`knight_body`, `knight_side`). First **simplify
+`plate_fine`**: it crowds the small figure. Remove the tabard and one of
+the trim lines, shrink the shoulder plates, and check the chest is not
+hidden by the shield. Show the owner before going on.
+
+| Item | Look | What it is |
+|---|---|---|
+| `plate_armor` | `plate_fine` (exists) | simplified as above |
+| `full_plate` | `plate_full` | `steel` with fuller leg and arm plates, no cape, `iron` trim |
+| `runed_plate` | `plate_runed` | `dsteel`, `silver` trim, `rune` pixels on chest and shoulders, a cape |
+
+### N. The Dawn Guard's set (army gear, the Concord)
+
+One colour story: `dawn` metal, `blue` cloth, `brass` trim, a sun as the
+emblem. Ranks 1 to 5 are **one recipe with a `rank` argument**: rank 1 is
+plain `dawn` metal; each rank adds one thing in this order: a `brass`
+edge, a `blue` wrap or band, a `gem` (`crystal`), a second `brass` detail,
+the sun emblem or a `rune` pixel.
+
+| Items | Looks | Recipe |
+|---|---|---|
+| `dawn_sword_1` to `_5` | `sword_dawn_1` to `_5` | `sword2` with `rank` |
+| `dawn_dagger_1` to `_5` | `dagger_dawn_1` to `_5` | batch B's dagger with `rank` |
+| `dawn_staff_1` to `_5` | `staff_dawn_1` to `_5` | batch E's staff with `rank` |
+| `dawn_bow_1` to `_5` | `bow_dawn_1` to `_5` | batch F's bow with `rank` |
+| `dawn_knuckles_1` to `_5` | `fists_dawn_1` to `_5` | batch G's fists with `rank` |
+| `dawn_plate_1`, `_2` | `plate_dawn_1`, `_2` | batch M's plate in `dawn` metal with a `blue` cape; rank 2 adds the sun and gold trim |
+| `dawn_robe_1`, `_2` | `robe_dawn_1`, `_2` | batch L's robe, `pale` with `blue` and `brass`; rank 2 adds a mantle and the sun |
+
+Render the five ranks of one weapon first and put them side by side
+(`gear_art.py outfit` once per rank, or one sheet): the owner must be able
+to tell rank 1 from rank 5 at a glance. Then the rest.
+
+### O. The Ember Host's set (army gear, the Host)
+
+The same structure as N with the other colour story: `ashplate` metal with
+`ember` in its cracks, `crimson` cloth, `bone` trim, a flame as the
+emblem. Ranks add: an `ember` edge, a `bone` spike or band, a `gem_red`, a
+second `ember` detail, the flame.
+
+| Items | Looks |
+|---|---|
+| `ember_sword_1` to `_5` | `sword_ember_1` to `_5` |
+| `ember_dagger_1` to `_5` | `dagger_ember_1` to `_5` |
+| `ember_staff_1` to `_5` | `staff_ember_1` to `_5` |
+| `ember_bow_1` to `_5` | `bow_ember_1` to `_5` |
+| `ember_knuckles_1` to `_5` | `fists_ember_1` to `_5` |
+| `ember_plate_1`, `_2` | `plate_ember_1`, `_2` |
+| `ember_robe_1`, `_2` | `robe_ember_1`, `_2` |
+
+### P. Heads
+
+Not items, but nothing looks right without them. The game picks a head by
+race, gender and the face number chosen at creation, and falls back to
+`<race>_m_0`, then `human_m_0`. The owner asked for three faces per race
+and gender. Faces differ by **hair and beard only** (the eyes never
+change): for example short hair, long hair, bald or bearded.
+
+Drawn today: `human_m_0`, `human_m_1`, `dwarf_m_0`, `orc_m_0`.
+
+| Race | To draw |
+|---|---|
+| human | `human_m_2`; `human_f_0` to `_2` |
+| elf | `elf_m_0` to `_2`, `elf_f_0` to `_2`: pointed ears, lighter hair |
+| dwarf | `dwarf_m_1`, `_2` (other beards); `dwarf_f_0` to `_2` (braids, no beard) |
+| halfling | `halfling_m_0` to `_2`, `halfling_f_0` to `_2`: curly hair; uses the short body |
+| orc | `orc_m_1`, `_2`; `orc_f_0` to `_2`: small tusks as two `bone` pixels |
+
+`head_soft` takes the hair and a beard today; extend it with a `style`
+argument (hair shape, ears, tusks) instead of writing a function per head.
+
+## What this list does not cover
+
+- **Clothes for townsfolk and for adventurers with no armour** (the
+  `clothes` family of `docs/GEAR_ART.md` 5.9): there are no such items in
+  the game yet.
+- **Glows** (`docs/GEAR_ART.md` 6): planned, not built in the game.
+- **Attack and casting poses:** the frames are standing and walking only.
+- **Icons** for the bag: still the old ones.
+- **New items** of `docs/ITEMS.md` (the crafted and dropped lines, boss
+  sets): they do not exist in `sim/data.gd` yet. When they are added, they
+  join this list.
+
+## Progress
+
+`python3 tools/gear_art.py items` is the record. Do not keep a second
+list here; it would go stale.
