@@ -63,10 +63,11 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results: rule tests 38,750 checks / 0 failures (2026-12-01, after
-AI step A4b). AI bench: 14.3 ms average tick after H and G, on a quiet
-machine; A4 adds about 0.4 ms and A4b about 0.3 more (see `docs/AI.md`,
-Bench log, and known problem 19). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
+Current results: rule tests 38,776 checks / 0 failures (2026-12-01, after
+AI step T1, teams). AI bench: 14.3 ms average tick after H and G, on a quiet
+machine; A4 adds about 0.4 ms, A4b about 0.3 and T1 about 0.3 more (see
+`docs/AI.md`, Bench log, and known problem 19). Robot on T1: 329 of 330
+(only known problem 10's "Valemoor is full of people"). Robot: flaky, see known problems 10 and 18 (330 of 330 on its
 best run). `compare_classes.gd`: one target missed at level 1, see known
 problem 11.
 
@@ -545,6 +546,19 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     killer's (`_adventurer_dies` is not told the killer); after a death
     the nearest prey at or above that level stops `hunt` altogether
     rather than pointing it at a weaker one.
+21. **Teams, what T1 leaves for later (2026-12-01).**
+    - No team panel yet (T5): you see who is in your team only by talking
+      to them. Asking happens by E on an adventurer; they do not ask you
+      until T3.
+    - The end of each tick grew from about 0.03 to 0.26 ms, most likely
+      the team update (it switches zones once per team, every tick). It could run only on ticks where
+      some team is due, or keep each team's zone with the record.
+    - A member that crosses into another zone gets its `home` there
+      (`move_to_zone`). If it leaves the team away from where it came in,
+      it ends its session at once and logs out by the normal rule (up to
+      ten seconds standing in the field), to come back where it came in.
+    - The "100 teams" bench case of `docs/AI.md` 4.6 is not built.
+    - Experience is not shared yet (T2): the killer takes it all.
 
 ## 7. Roadmap
 
