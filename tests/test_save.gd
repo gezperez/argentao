@@ -17,6 +17,12 @@ const NOT_SAVED := {
 	"adventurer.prev_pos": "only for drawing the step between two tiles",
 	"player.prev_pos": "only for drawing the step between two tiles",
 	"npc.last_fight": "read only for characters",
+	# Worked out again when next needed (docs/FIXES.md P2 and P4).
+	"npc.npc_role": "a cache: townsfolk, caravan or creature, found again on the first tick",
+	"adventurer.fight_spell": "a cache: its attack spell, found again when its key differs",
+	"adventurer.fight_spell_key": "the key of that cache",
+	"adventurer.fight_seen": "a cache: line of sight to its target, checked again within 4 ticks",
+	"adventurer.fight_seen_id": "the target that cache is for",
 	"npc.moved_tick": "read only for a team's leader",
 	# Read by team rest and following (how long the leader has stood
 	# still): after a load a leader looks as if it never moved. Small, but
