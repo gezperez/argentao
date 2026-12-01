@@ -1966,6 +1966,20 @@ func _refresh_panel() -> void:
 	_menu_highlight()
 
 
+## An item's picture in the bag, a slot or a shop: the icon drawn from its
+## gear look (tools/gear_art.py icons) when it has one, else its old icon.
+func _item_icon(item_id: String):
+	if item_id == "":
+		return null
+	var item: Dictionary = Data.ITEMS.get(item_id, {})
+	var look: String = str(item.get("gear", ""))
+	if look != "":
+		var tex = _art.texture("gear/icon/%s_%s" % [str(item.get("slot", "")), look])
+		if tex != null:
+			return tex
+	return _art.texture("item_" + item_id)
+
+
 ## One square of the gear row or the bag. Filled squares can be clicked and
 ## reached with the keyboard menu; empty ones are just frames.
 func _add_slot(into: Container, label: String, item_id: String, count: int, action: Callable, live: bool, slot_name: String) -> void:
@@ -1977,7 +1991,7 @@ func _add_slot(into: Container, label: String, item_id: String, count: int, acti
 	button.tooltip_text = label
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, _slot_box)
-	var icon = _art.texture("item_" + item_id) if item_id != "" else null
+	var icon = _item_icon(item_id)
 	if icon != null:
 		button.icon = icon
 		button.expand_icon = true
@@ -2025,7 +2039,7 @@ func _add_hot_slot(index: int) -> void:
 		var is_item: bool = entry["kind"] == "item"
 		var thing: String = Data.ITEMS[entry["id"]]["name"] if is_item else Data.SPELLS[entry["id"]]["name"]
 		label = "Quick slot %d: %s" % [(index + 1) % 10, thing]
-		var icon = _art.texture(("item_" if is_item else "spell_") + entry["id"])
+		var icon = _item_icon(entry["id"]) if is_item else _art.texture("spell_" + entry["id"])
 		if icon != null:
 			button.icon = icon
 			button.expand_icon = true
@@ -2087,7 +2101,11 @@ func _panel_title(text: String) -> void:
 func _panel_button(text: String, action: Callable, icon_name: String = "") -> void:
 	var button := Button.new()
 	button.text = text
-	var icon = _art.texture(icon_name) if icon_name != "" else null
+	var icon = null
+	if icon_name.begins_with("item_"):
+		icon = _item_icon(icon_name.trim_prefix("item_"))
+	elif icon_name != "":
+		icon = _art.texture(icon_name)
 	if icon != null:
 		button.icon = icon
 		button.add_theme_constant_override("icon_max_width", 24)

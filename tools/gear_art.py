@@ -6,6 +6,8 @@
     python3 tools/gear_art.py check <slot> <look>      PASS or FAIL lines; exit 1 on a failure
     python3 tools/gear_art.py outfit <name> armor=<look> helmet=<look> ...   a sheet of several looks worn together
     python3 tools/gear_art.py auras                    the glow pictures into assets/gear/aura/ (GEAR_ART 6)
+    python3 tools/gear_art.py icon <slot> <look>       the bag icon into assets/gear/icon/<slot>_<look>.png (GEAR_ART 7)
+    python3 tools/gear_art.py icons [sheet.png]        the icon of every look that has frames, and a sheet of them to look at
 
 Slots: armor, head, helmet, shield, weapon. A look's recipe is a function in
 tools/gear_recipes.py. Every frame is 56 by 80 pixels and already in place on
@@ -200,6 +202,74 @@ def auras():
         AURA_AT, AURA_AT[1] + s["head"] + 5, AURA_AT[1] + s["waist"] - 4, AURA_AT[1] + s["waist"] - 2))
 
 
+# Bag icons (GEAR_ART 7): 32 by 32, the piece alone from the front, made from
+# the look's own front-facing standing frame on the tall body, so the icon and
+# the worn piece always agree. Never resampled: placed as is, or made smaller
+# by a whole number, so its pixels stay the frame's pixels.
+ICON = 32
+ICON_SLOTS = ("armor", "helmet", "shield", "weapon")
+
+
+def _fit(im):
+    """`im` cut to its box and halved, thirded... until it fits the icon."""
+    im = im.crop(im.getbbox())
+    k = 1
+    while im.size[0] > ICON * k or im.size[1] > ICON * k:
+        k += 1
+    if k > 1:
+        im = im.resize((max(1, im.size[0] // k), max(1, im.size[1] // k)), Image.NEAREST)
+    return im
+
+
+def icon(slot, look):
+    path = frame_path(slot, look, "tall", "d", 0)
+    if not os.path.exists(path):
+        sys.exit("%s %s has no frames: run render first" % (slot, look))
+    im = Image.open(path).convert("RGBA")
+    box = im.getbbox()
+    if slot == "armor":
+        # A torso: shoulders down as far as fits (the legs go first).
+        im = im.crop((box[0], box[1], box[2], min(box[3], box[1] + ICON)))
+    elif slot == "weapon" and box[2] - box[0] <= box[3] - box[1]:
+        # (A pair, wider than tall, stays as held: turned, it falls apart.)
+        # Onto a diagonal, its head or point up and to the right. In the frame
+        # it hangs from the hand: the end farther from the hand is the head.
+        hand = g.pose("tall", "down", None)["hand_y"]
+        point_down = box[3] - hand > hand - box[1]
+        turned = im.crop(box).rotate(135 if point_down else -45, Image.NEAREST, expand=True)
+        im = turned if max(turned.crop(turned.getbbox()).size) <= ICON or max(box[2] - box[0], box[3] - box[1]) > ICON else im
+    piece = _fit(im)
+    out = Image.new("RGBA", (ICON, ICON), (0, 0, 0, 0))
+    out.alpha_composite(piece, ((ICON - piece.size[0]) // 2, (ICON - piece.size[1]) // 2))
+    folder = os.path.join(ROOT, "assets", "gear", "icon")
+    os.makedirs(folder, exist_ok=True)
+    out.save(os.path.join(folder, "%s_%s.png" % (slot, look)))
+    return out
+
+
+def icons(sheet_path=None):
+    made = []
+    for slot in ICON_SLOTS:
+        for look in LOOKS.get(slot, {}):
+            if os.path.exists(frame_path(slot, look, "tall", "d", 0)):
+                made.append(("%s %s" % (slot, look), icon(slot, look)))
+    print("wrote %d icons to assets/gear/icon/" % len(made))
+    if not sheet_path:
+        return
+    # A sheet to look at: each icon at 4 times on a slot's dark ground.
+    z, cw, ch, per = 4, 32 * 4 + 16, 32 * 4 + 30, 8
+    rows = (len(made) + per - 1) // per
+    sheet = Image.new("RGB", (per * cw + 8, rows * ch + 8), (14, 13, 15))
+    draw = ImageDraw.Draw(sheet)
+    for i, (name, im) in enumerate(made):
+        x, y = 8 + (i % per) * cw, 8 + (i // per) * ch
+        draw.rectangle((x, y, x + 32 * z - 1, y + 32 * z - 1), fill=(36, 32, 30))
+        sheet.paste(im.resize((32 * z, 32 * z), Image.NEAREST), (x, y), im.resize((32 * z, 32 * z), Image.NEAREST))
+        draw.text((x, y + 32 * z + 4), name, fill=(200, 190, 165))
+    sheet.save(sheet_path)
+    print("wrote the sheet %s" % sheet_path)
+
+
 def listing():
     for slot in LOOKS:
         for look in LOOKS[slot]:
@@ -263,6 +333,11 @@ if __name__ == "__main__":
         sys.exit(0 if check(a[1], a[2]) else 1)
     elif a[0] == "auras":
         auras()
+    elif a[0] == "icon" and len(a) == 3:
+        icon(a[1], a[2])
+        print("wrote assets/gear/icon/%s_%s.png" % (a[1], a[2]))
+    elif a[0] == "icons" and len(a) <= 2:
+        icons(a[1] if len(a) == 2 else None)
     elif a[0] == "outfit" and len(a) >= 3:
         outfit(a[1], a[2:])
     else:
