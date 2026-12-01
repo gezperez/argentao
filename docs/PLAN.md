@@ -513,9 +513,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     1.4 points a duel); hunter flat. Levels 1 and 6 are unchanged (Frenzy
     is level 12). PLAN 5.10's targets are unchanged. Not retuned: the
     owner's call (8% health, 30 stamina, 10 s, a quarter faster).
-13. **An Antidote already exists** (the alchemist's, cures poison), while
-    `docs/AI.md` H2 says "no antidote potion" (owner). Left as it was:
-    keep it, or remove it now that Cure Poison and Break Free exist?
+13. **The Antidote: removed 2026-12-01 (docs/FIXES.md F9).** As the owner
+    said in `docs/AI.md` H2; Cure Poison and Break Free cover poison. An
+    old save's antidotes are dropped on load.
 14. **About 1,000 images have no `.import` file in git.** Earlier art runs
     skipped `godot --import`. Running it creates ~1,016 new files; only
     the seven new icons' were kept (2026-12-01). Commit them all once, or

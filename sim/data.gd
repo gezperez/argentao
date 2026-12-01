@@ -1025,11 +1025,10 @@ const ITEMS := {
 		"forbidden": ["warrior", "paladin", "rogue", "hunter", "gladiator", "wanderer"]},
 	"red_potion": {"name": "Red potion", "heal": 35, "price": 20},
 	"blue_potion": {"name": "Blue potion", "mana": 30, "price": 25},
-	# Trades (PLAN 7.3): the alchemist's stronger potions and the antidote,
-	# the cook's food, the herbalist's herbs, and thrown weapons.
+	# Trades (PLAN 7.3): the alchemist's stronger potions (no antidote:
+	# Cure Poison does that, owner, FIXES F9), the cook's food, the herbalist's herbs, and thrown weapons.
 	"greater_red_potion": {"name": "Greater red potion", "heal": 90, "price": 80},
 	"greater_blue_potion": {"name": "Greater blue potion", "mana": 75, "price": 90},
-	"antidote": {"name": "Antidote", "cures": ["poisoned"], "price": 30},
 	# Scrolls teach a spell (docs/AI.md H2): any class with mana may read
 	# them, from the spell's level. Every merchant sells them.
 	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "price": 100},
@@ -1186,7 +1185,6 @@ const RECIPES := {
 	# Alchemy (the alchemist): herbs into potions.
 	"red_potion": {"needs": {"redleaf": 2}, "trade": "alchemy", "skill": 0, "makes": 2},
 	"blue_potion": {"needs": {"bluebell": 2}, "trade": "alchemy", "skill": 5, "makes": 2},
-	"antidote": {"needs": {"redleaf": 1, "bluebell": 1}, "trade": "alchemy", "skill": 15},
 	"greater_red_potion": {"needs": {"redleaf": 3, "sunroot": 1}, "trade": "alchemy", "skill": 30},
 	"greater_blue_potion": {"needs": {"bluebell": 3, "sunroot": 1}, "trade": "alchemy", "skill": 35},
 	# Cooking (the cook): fish and meat.

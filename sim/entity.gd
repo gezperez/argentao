@@ -499,18 +499,24 @@ func from_dict(d: Dictionary) -> void:
 	var s = d.get("skills", {})
 	for key in s:
 		skills[str(key)] = int(s[key])
+	# Items no longer in the game (the Antidote, docs/FIXES.md F9) are
+	# dropped from an old save: from the bag, the vault, what is worn and
+	# the quick slots.
 	inventory = {}
 	var inv = d.get("inventory", {})
 	for key in inv:
-		inventory[str(key)] = int(inv[key])
+		if Data.ITEMS.has(str(key)):
+			inventory[str(key)] = int(inv[key])
 	equipment = {}
 	var eq = d.get("equipment", {})
 	for key in eq:
-		equipment[str(key)] = str(eq[key])
+		if Data.ITEMS.has(str(eq[key])):
+			equipment[str(key)] = str(eq[key])
 	bank = {}
 	var vault = d.get("bank", {})
 	for key in vault:
-		bank[str(key)] = int(vault[key])
+		if Data.ITEMS.has(str(key)):
+			bank[str(key)] = int(vault[key])
 	bank_gold = int(d.get("bank_gold", 0))
 	quests = {}
 	var log = d.get("quests", {})
@@ -544,7 +550,8 @@ func from_dict(d: Dictionary) -> void:
 	if d.has("hotbar"):
 		hotbar = []
 		for slot in d["hotbar"]:
-			if typeof(slot) == TYPE_DICTIONARY and slot.has("kind") and slot.has("id"):
+			if typeof(slot) == TYPE_DICTIONARY and slot.has("kind") and slot.has("id") \
+					and (str(slot["kind"]) != "item" or Data.ITEMS.has(str(slot["id"]))):
 				hotbar.append({"kind": str(slot["kind"]), "id": str(slot["id"])})
 			else:
 				hotbar.append({})

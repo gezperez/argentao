@@ -59,7 +59,7 @@ These hold up steps the implementing session will reach soon.
    alchemist's Antidote already existed. Cure Poison and Break Free now
    cover poison.
    *Recommended: remove it (FIXES F9), as you said.*
-   Waits: `docs/FIXES.md` F9.
+   Done 2026-12-01: removed (`docs/FIXES.md` F9).
 
 6. **Commit about 1,000 missing `.import` files?** Godot expects them in
    git; earlier art runs skipped them.

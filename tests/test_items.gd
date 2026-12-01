@@ -219,11 +219,18 @@ func test_trades() -> void:
 		"two redleaf brew two red potions at the alchemist")
 	check(int(p.practice.get("alchemy", 0)) > 0 or int(p.skills["alchemy"]) > 0, "brewing trains Alchemy")
 	check(not w.craft(p, "greater_red_potion"), "the greater potions need more Alchemy")
-	# Antidote cures poison.
-	p.inventory["antidote"] = 1
-	w.apply_effect(p, "poisoned", 200, 3)
-	p.item_cd = 0
-	check(w.use_item(p, "antidote") and not p.effects.has("poisoned"), "an antidote cures poison")
+	# No antidote (owner, docs/FIXES.md F9): Cure Poison does it. A save
+	# that still holds one loads without it, in the bag, vault and slots.
+	check(not Data.ITEMS.has("antidote") and not Data.RECIPES.has("antidote"), "there is no antidote to buy or brew")
+	var old: Dictionary = p.to_dict()
+	old["inventory"]["antidote"] = 2
+	old["bank"] = {"antidote": 1, "red_potion": 3}
+	old["hotbar"] = [{"kind": "item", "id": "antidote"}, {"kind": "item", "id": "red_potion"}]
+	var back = p.get_script().new()
+	back.from_dict(old)
+	check(not back.inventory.has("antidote") and not back.bank.has("antidote") and int(back.bank.get("red_potion", 0)) == 3,
+		"an old save's antidotes are dropped on load; the rest stays")
+	check(back.hotbar.size() == 2 and back.hotbar[0].is_empty() and back.hotbar[1]["id"] == "red_potion", "and its quick slot is emptied")
 	# Carpentry and Tailoring each at their own bench.
 	var c = open_world()
 	var q = c.player

@@ -531,6 +531,13 @@ on load, drop inventory entries whose id is not in `Data.ITEMS` (check
 whether `entity.gd` already does this; if not, add it there, for every
 unknown id).
 
+**Built 2026-12-01.** The item, its recipe and its test are gone; nothing
+else used the id (no shop list, loot table or tool). `entity.gd` did not
+drop unknown ids, so `from_dict` now leaves out any item not in
+`Data.ITEMS` from the bag, the vault, what is worn and the quick slots
+(an emptied slot stays, so the others keep their keys). The test loads a
+save with antidotes in all three.
+
 ### F10. Missing `.import` files (problem 14)
 
 Commit them all once. Godot's own advice is to keep `.import` files in
