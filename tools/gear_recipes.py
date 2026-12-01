@@ -9,8 +9,13 @@ To add a look: write its function here, add it to LOOKS under its slot, then
     python3 tools/gear_art.py render <slot> <look>
 The skill in .claude/skills/gear-art/SKILL.md walks through the whole job.
 """
-from gear_sample import (Part, MAT, ell, tube, slab, bar, path, kite, cut, limbs2,
+import math
+from gear_sample import (Part, MAT, H, ramp, ell, tube, slab, bar, path, kite, cut, limbs2,
                          knight_body, head_soft, helm_soft, shield2, sword2)
+
+# Materials the build list (docs/GEAR_BUILD.md) needs that the library does not
+# have yet: seven tones dark to light, shine, dither, texture, as in MAT.
+MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
 def bare(s, skin="skin_soft"):
@@ -57,6 +62,54 @@ def cap_leather(s, leather="leather", band="iron", seam="dleather"):
     return p
 
 
+def sword_one(s, blade="steel", guard="brass", grip="leather", length=29.0, half=2.6,
+              guard_w=5.2, pommel=None, gem=None, notches=(), rust=None, runes=0, rune_pommel=False,
+              fuller=None):
+    """A one-handed sword in the main hand: sword2's shape, with what its variants need.
+
+    notches: places along the blade (0 at the guard, 1 at the point) where the
+    edge is bitten; rust: a material for blotches on the blade; runes: how many
+    rune pixels down the middle of the blade; gem: a gem in the pommel.
+    """
+    p = Part()
+    hx, hy = s["main"]
+    f = s["facing"]
+    lean = {"down": -6.5, "up": 6.5, "right": 7.5}[f]
+    length = min(length, H - 3.0 - hy)       # the point stays inside the frame on every body and step
+    tipx, tipy = hx + lean, hy + length
+    L = math.hypot(tipx - hx, tipy - hy)
+    ux, uy = (tipx - hx) / L, (tipy - hy) / L
+    nx, ny = -uy, ux                          # across the blade, toward its outer edge
+    bx0, by0 = hx + ux * 2.2, hy + uy * 2.2
+    along = lambda t: (bx0 + (tipx - bx0) * t, by0 + (tipy - by0) * t)
+    form = bar(bx0, by0, tipx, tipy, half, 2.4, 0.3)
+    for t in notches:
+        x, y = along(t)
+        form = cut(form, ell(x + nx * half * 0.95, y + ny * half * 0.95, 1.5, 1.5))
+    def trim(x, y, h):
+        # distance across the blade from its middle line, and how far along it
+        a = (x - bx0) * ux + (y - by0) * uy
+        c = abs((x - bx0) * nx + (y - by0) * ny)
+        if fuller and c < 0.55 and 1.0 < a < L * 0.62:
+            return fuller
+        if rust and (int(x * 1.6) * 7 + int(y * 1.4) * 5) % 7 in (0, 3):
+            return rust
+        return None
+    p.add("blade", blade, form, trim)
+    p.add("guard", guard, bar(hx + ux * 2.0 + uy * guard_w, hy + uy * 2.0 - ux * guard_w,
+                              hx + ux * 2.0 - uy * guard_w, hy + uy * 2.0 + ux * guard_w, 1.3, 2.5))
+    p.add("grip", grip, bar(hx - ux * 4.5, hy - uy * 4.5, hx + ux * 2.0, hy + uy * 2.0, 1.0, 2.45))
+    p.add("pommel", pommel or guard, ell(hx - ux * 5.2, hy - uy * 5.2, 1.6, 1.6, 2.6))
+    if gem:
+        p.px(hx - ux * 5.2, hy - uy * 5.2, gem, 5)
+    if rune_pommel:
+        p.px(hx - ux * 5.2, hy - uy * 5.2, "rune", 5)
+    for i in range(runes):
+        x, y = along(0.22 + 0.22 * i)
+        p.px(x, y, "rune", 5)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -82,6 +135,12 @@ LOOKS = {
     "weapon": {
         "sword_fine": lambda s: sword2(s, "steel", "brass", "leather"),
         "sword_iron": lambda s: sword2(s, "iron", "iron", "leather", 26.0, 2.3),
+        "sword_rusty": lambda s: sword_one(s, "iron", "iron", "leather", 20.0, 2.5, guard_w=4.0,
+                                           notches=(0.4, 0.78), rust="leather"),
+        "sword_knight": lambda s: sword_one(s, "steel", "brass", "leather", 33.0, 3.0, guard_w=7.0, gem="gem_red",
+                                            fuller="dsteel"),
+        "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
+                                           runes=3, rune_pommel=True),
     },
 }
 

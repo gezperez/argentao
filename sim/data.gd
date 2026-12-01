@@ -1056,7 +1056,7 @@ const ITEMS := {
 	"galleon": {"name": "Galleon", "boat": true, "ship": true, "permanent": true, "level": 30, "nav": 50, "price": 40000, "speed": 0.7},
 	"throwing_knife": {"name": "Throwing knife", "throw": true, "min_hit": 2, "max_hit": 5, "range": 5, "price": 3, "bundle": 10},
 	"throwing_axe": {"name": "Throwing axe", "throw": true, "min_hit": 4, "max_hit": 8, "range": 4, "level": 10, "price": 10, "bundle": 5},
-	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "min_hit": 2, "max_hit": 3, "price": 40},
+	"rusty_sword": {"name": "Rusty sword", "slot": "weapon", "gear": "sword_rusty", "min_hit": 2, "max_hit": 3, "price": 40},
 	"iron_sword": {"level": 4, "name": "Iron sword", "slot": "weapon", "gear": "sword_iron", "min_hit": 4, "max_hit": 7, "melee": 5, "price": 160,
 		"forbidden": ["mage"]},
 	"oak_staff": {"look": "staff", "name": "Oak staff", "slot": "weapon", "min_hit": 1, "max_hit": 2, "spell_bonus": 15, "price": 140,
@@ -1109,8 +1109,8 @@ const ITEMS := {
 		"melee": 4, "level": 8, "price": 280},
 	# Higher tiers (Phase W step 5): small steps above level 12 and below the
 	# armies' gear, sold in the better towns (docs/WORLD.md Phase W).
-	"knight_sword": {"level": 22, "name": "Knight's sword", "slot": "weapon", "min_hit": 6, "max_hit": 11, "melee": 9, "price": 1100, "forbidden": ["mage", "cleric"]},
-	"runed_sword": {"level": 35, "name": "Runed sword", "slot": "weapon", "min_hit": 7, "max_hit": 11, "melee": 10, "price": 2600, "forbidden": ["mage", "cleric"]},
+	"knight_sword": {"level": 22, "name": "Knight's sword", "slot": "weapon", "gear": "sword_knight", "min_hit": 6, "max_hit": 11, "melee": 9, "price": 1100, "forbidden": ["mage", "cleric"]},
+	"runed_sword": {"level": 35, "name": "Runed sword", "slot": "weapon", "gear": "sword_runed", "min_hit": 7, "max_hit": 11, "melee": 10, "price": 2600, "forbidden": ["mage", "cleric"]},
 	"battle_axe": {"level": 22, "look": "axe", "name": "Battle axe", "slot": "weapon", "min_hit": 6, "max_hit": 10, "price": 1000, "forbidden": ["mage", "cleric", "hunter"]},
 	"great_axe": {"level": 35, "look": "axe", "name": "Great axe", "slot": "weapon", "min_hit": 6, "max_hit": 11, "price": 2400, "forbidden": ["mage", "cleric", "hunter"]},
 	"assassin_blades": {"look": "dagger", "name": "Assassin's blades", "slot": "weapon", "min_hit": 5, "max_hit": 7, "melee": 8, "stab": true, "level": 22, "price": 1000, "forbidden": ["mage", "cleric", "paladin", "hunter", "gladiator", "warrior"]},
