@@ -159,6 +159,54 @@ def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half
     return p
 
 
+def axe_soft(s, metal="iron", haft="wood", edge=None, band=None, spike=False, double=False, long=False,
+             beard=True):
+    """An axe held upright in the main hand, the blade on the outer side (GEAR_BUILD C).
+
+    Seen from the front or back the blade faces away from the body; from the
+    side the haft leans forward so the head is in front of the face, not over it.
+    edge: a brighter metal along the cutting edge; band: a ring on the haft
+    under the head; spike: a point on the back; double: a second blade there;
+    long: a longer haft (the great axe).
+    """
+    p = Part()
+    f = s["facing"]
+    hx, hy = s["main"]
+    o = {"down": -1.0, "up": 1.0, "right": 1.0}[f]           # the outer side, where the blade faces
+    tilt = (11.0 if f == "right" else 1.6) + ((4.5 if f == "right" else 2.4) if double else 0.0)
+    rise = (25.0 if long else 21.5) - (3.0 if f == "right" else 0.0)
+    by = min(hy + (11.0 if long else 6.5), H - 3.0)
+    bx = hx - o * (tilt * (by - hy) / rise)
+    tx, ty = hx + o * tilt, hy - rise
+    at = lambda d: (hx + o * tilt * d / rise, hy - d)           # a point on the haft, d above the hand
+    hcx, hcy = at(rise - 4.5)
+    p.add("haft", haft, bar(bx, by, tx, ty, 1.0, 2.4))
+    p.add("butt", metal, ell(bx, by, 1.3, 1.3, 2.4))
+
+    def blade(sign, name, scale=1.0):
+        # a narrow neck from the haft, flaring into a tall curved edge
+        reach, ew, eh = 3.2 * scale, 2.5 * scale, 5.8 * scale
+        drop = 1.2 if beard else 0.0
+        ex = hcx + sign * (reach + ew * 0.6)
+        neck = bar(hcx, hcy, hcx + sign * (reach + 0.5), hcy + drop * 0.4, 1.7 * scale, 0.55)
+        lens = ell(ex, hcy + drop, ew, eh + drop * 0.6, 0.6)
+        form = lambda x, y: max(neck(x, y), lens(x, y))
+        trim = (lambda x, y, h: edge if sign * (x - ex) > ew * 0.35 else None) if edge else None
+        p.add(name, metal, form, trim)
+
+    if double:
+        blade(-o, "blade_back", 0.82)
+    elif spike:
+        p.add("spike", metal, bar(hcx - o * 0.5, hcy, hcx - o * 5.4, hcy + 0.8, 1.5, 2.5, 0.95))
+    blade(o, "blade", 0.9 if double else 1.0)
+    p.add("eye", metal, bar(hcx - 0.1, hcy - 3.2, hcx + 0.1, hcy + 3.2, 1.5, 2.6))
+    if band:
+        bx2, by2 = at(rise - 10.5)
+        p.add("band", band, bar(bx2 - 1.6, by2, bx2 + 1.6, by2, 0.9, 2.6))
+        p.add("cap", band, ell(tx, ty, 1.3, 1.1, 2.6))
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -193,6 +241,9 @@ LOOKS = {
         "blades_assassin": lambda s: dagger_soft(s, "dsteel", "brass", "dleather", 13.0, 2.4, 3.6, curve=2.2, twin=True),
         "blades_shadow": lambda s: dagger_soft(s, "dsteel", "silver", "shadow", 13.5, 2.5, 3.6, curve=2.6,
                                                twin=True, rune=True),
+        "axe_war": lambda s: axe_soft(s, "iron", "wood"),
+        "axe_battle": lambda s: axe_soft(s, "steel", "wood", "silver", "brass", spike=True),
+        "axe_great": lambda s: axe_soft(s, "steel", "dleather", "silver", "brass", double=True, long=True, beard=False),
         "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
                                            runes=3, rune_pommel=True),
     },
