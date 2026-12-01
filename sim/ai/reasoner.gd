@@ -23,6 +23,7 @@ const FollowSlot = preload("res://sim/ai/actions/follow_slot.gd")
 const FollowOut = preload("res://sim/ai/actions/follow_out.gd")
 const Invite = preload("res://sim/ai/actions/invite.gd")
 const Guard = preload("res://sim/ai/actions/guard.gd")
+const Stay = preload("res://sim/ai/actions/stay.gd")
 const CreatureInputs = preload("res://sim/ai/creature_inputs.gd")
 const AbilityHold = preload("res://sim/ai/actions/ability_hold.gd")
 const Abilities = preload("res://sim/ai/actions/abilities.gd")
@@ -57,7 +58,7 @@ const CREATURE_ACTIONS := {
 }
 
 const ACTIONS := {
-	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut, "invite": Invite, "guard": Guard,
+	"fight": Fight, "flee": Flee, "loot": Loot, "rest": Rest, "roam": Roam, "follow_slot": FollowSlot, "follow_out": FollowOut, "invite": Invite, "guard": Guard, "stay": Stay,
 	"town_trip": TownTrip, "return_home": ReturnHome, "event": EventAction,
 }
 
@@ -294,6 +295,8 @@ static func act(w, e) -> void:
 			result = Invite.tick(w, e, e.mind)
 		"guard":
 			result = Guard.tick(w, e, e.mind)
+		"stay":
+			result = Stay.tick(w, e, e.mind)
 		_:
 			result = Roam.tick(w, e, e.mind)
 	if result == DONE or result == FAILED:

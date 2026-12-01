@@ -364,6 +364,20 @@ and walks straight toward the leader when it is not.
    rule tests passed for both earlier attempts while the game still
    circled.
 
+**Built 2026-12-01.** As written, plus one thing the step did not expect:
+in the game you could not face a teammate to talk to it, because a
+friendly adventurer makes way when you press toward it (you swap places),
+so "walked up to the teammate" could never pass. Of three fixes offered
+(the owner left the choice to the implementer), the smallest:
+**E with nobody in front talks to the adventurer beside you** (teammate
+first, then the lower id) and turns you to it (`World._adventurer_beside`;
+test `test_talk_beside`). Movement is unchanged. Robot, `PLAYTEST_ONLY=teams
+PLAYTEST_REPEAT=3`, with screenshots at every step (`PLAYTEST_FOLLOW_SHOTS=1`):
+no circling in any run; one run of three passed whole; the others failed
+on "it waits where it was" (F3, next) and on the cleric's walk from the
+camp failing on the wreck beach (F11). The robot's own follow checks skip
+a run where the follower fought (fighting comes first).
+
 ### F3. "Wait here" members wander off (problem 24, first bullet)
 
 A member told to wait has every team option switched off, so it hunts,

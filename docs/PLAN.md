@@ -578,7 +578,17 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       it ends its session at once and logs out by the normal rule (up to
       ten seconds standing in the field), to come back where it came in.
     - The "100 teams" bench case of `docs/AI.md` 4.6 is not built.
-22. **Teammates circle round you instead of following (2026-12-01, found
+22. **Fixed 2026-12-01 (docs/FIXES.md F2): followers have no places any
+    more.** One stays where it is within 2 tiles of its leader and walks
+    straight toward it from 3 (`off_leader`, `follow_slot.gd`); with nothing
+    else to do it stands (`team_stay`, `stay.gd`); `Group.slot` is gone. Seen
+    in the game: robot screenshots at every step, out and straight back
+    past it; it trails 2-3 tiles on one side and changes side once as you
+    pass, never round you. The robot's teams section then needed a way to
+    talk to a teammate it cannot face (one that makes way swaps places
+    with you): E with nobody in front now talks to the adventurer beside
+    you. The history, kept for reference:
+    **Teammates circle round you instead of following (2026-12-01, found
     in a screen recording of the robot).** Over six seconds, a single
     follower goes above the character, then right, left, lower left, right,
     left, lower right: it runs round you. Two causes, both in T1's code:

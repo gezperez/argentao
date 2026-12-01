@@ -1399,6 +1399,14 @@ func quest_progress(e, qid: String) -> int:
 ## Talks to the character the entity faces: takes, checks or hands in a quest.
 func talk(e) -> bool:
 	var npc = entity_at(e.pos + e.heading)
+	# Nobody in front: the adventurer beside you, if any (teammate first,
+	# then the lower id). A friendly adventurer makes way when you press
+	# toward it, so you could never face it to talk (docs/FIXES.md F2).
+	if (npc == null or not npc.alive) and e.kind == "player":
+		var beside = _adventurer_beside(e)
+		if beside != null:
+			e.heading = beside.pos - e.pos
+			npc = beside
 	# An adventurer: team up, or a word to a teammate (docs/AI.md T1).
 	if npc != null and npc.alive and npc.kind == "adventurer" and e.kind == "player":
 		if e.ghost:
@@ -1811,6 +1819,21 @@ func team_rows() -> Array:
 			"leader": id == int(g["leader"]), "you": m == player,
 		})
 	return rows
+
+
+## The living adventurer on a tile next to `e` (not at a diagonal), a
+## teammate first, then the lower id; null if none.
+func _adventurer_beside(e):
+	var best = null
+	for d in DIRS:
+		var o = entity_at(e.pos + d)
+		if o == null or not o.alive or o.kind != "adventurer":
+			continue
+		var better: bool = best == null or (Group.mates(o, e) and not Group.mates(best, e)) \
+				or (Group.mates(o, e) == Group.mates(best, e) and o.id < best.id)
+		if better:
+			best = o
+	return best
 
 
 ## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads

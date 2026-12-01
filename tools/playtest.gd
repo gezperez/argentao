@@ -1879,13 +1879,33 @@ func part_teams() -> void:
 	check("1 picks Team up: a friendly one says yes, and you lead", p.group >= 0 and friendly.group == p.group and int(w.groups[p.group]["leader"]) == p.id,
 		"you %d, it %d" % [p.group, friendly.group])
 	check("its answer is in the console", _logged_since(lines, friendly.display_name), _log_tail(3))
-	# Walk off: it comes along.
+	# Walk off: it comes along. PLAYTEST_FOLLOW_SHOTS=1 saves a picture at
+	# every step, to see how it follows (docs/FIXES.md F2).
+	var pictures: bool = OS.get_environment("PLAYTEST_FOLLOW_SHOTS") != ""
 	var dir: Vector2i = _open_way(w, p.pos, 8)
+	# Fighting comes before following: a run where it fought proves nothing
+	# about following, and says so.
+	var fought := false
 	for i in range(8):
 		await step(dir)
+		fought = fought or friendly.activity == "fight"
+		if pictures:
+			await shot("follow_out_%d" % i)
 	await frames(240)
-	check("you walk off and it follows you", w.distance(friendly.pos, p.pos) <= 3, "%d tiles behind" % w.distance(friendly.pos, p.pos))
+	if fought:
+		note("it fought on the way; the following checks are skipped this run")
+	check("you walk off and it follows you", fought or w.distance(friendly.pos, p.pos) <= 3, "%d tiles behind" % w.distance(friendly.pos, p.pos))
 	await shot("team_follows")
+	# And straight back past it: it must not run round you.
+	var worst := 0
+	for i in range(8):
+		await step(-dir)
+		worst = maxi(worst, w.distance(friendly.pos, p.pos))
+		fought = fought or friendly.activity == "fight"
+		if pictures:
+			await shot("follow_back_%d" % i)
+	await frames(120)
+	check("you walk straight back past it: it stays within 4 tiles", fought or worst <= 4, "%d tiles at most" % worst)
 	# "Wait here": it stays while you walk on.
 	check("walked up to the teammate", await _catch(friendly))
 	await tap(KEY_E)
@@ -1936,10 +1956,18 @@ func part_teams() -> void:
 ## comes at the team): waits until it is calm, then walks beside it,
 ## trying again if it moved off.
 func _catch(e) -> bool:
+	var p = main.world.player
 	for attempt in range(6):
 		await wait_until(func(): return e.activity != "fight" and e.activity != "flee", 900)
 		if await walk_next_to(e):
 			return true
+		# Beside it is enough: E talks to the adventurer beside you when
+		# nobody is in front (a friendly one makes way, so you may not be
+		# able to face it, docs/FIXES.md F2).
+		var d: Vector2i = e.pos - p.pos
+		if absi(d.x) + absi(d.y) == 1:
+			return true
+	note("could not get beside %s: it at %s (%s, %s), you at %s facing %s" % [e.display_name, e.pos, e.activity, e.mind.get("why", ""), p.pos, p.heading])
 	return false
 
 

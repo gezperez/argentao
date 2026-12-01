@@ -439,33 +439,6 @@ static func focus_now(w, g: Dictionary) -> int:
 	return int(g["focus"])
 
 
-## Where member `e` should stand: behind the leader by its number, or the
-## free tile nearest that. (-1, -1) for the leader or one not in a team.
-static func slot(w, e) -> Vector2i:
-	var g = w.groups.get(e.group)
-	if g == null or int(g["leader"]) == e.id:
-		return Vector2i(-1, -1)
-	var leader = w.body_by_id(int(g["leader"]))
-	var anchor := Vector2i(int(g["anchor"][0]), int(g["anchor"][1]))
-	var h := Vector2i(0, 1)
-	if leader != null and leader.heading != Vector2i.ZERO:
-		h = leader.heading
-	var p := Vector2i(-h.y, h.x)
-	var offsets: Array = [-h - p, -h + p, -2 * h]
-	var k: int = 0
-	for id in g["members"]:
-		if int(id) == int(g["leader"]):
-			continue
-		if int(id) == e.id:
-			break
-		k += 1
-	var tile: Vector2i = anchor + offsets[mini(k, offsets.size() - 1)]
-	if not w.is_walkable(tile) or (w.occupancy.has(tile) and w.occupancy[tile] != e.id):
-		var free: Vector2i = w._free_near(tile)
-		if free.x >= 0:
-			tile = free
-	return tile
-
 
 # --- leaving by itself ------------------------------------------------------------
 

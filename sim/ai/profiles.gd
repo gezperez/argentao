@@ -91,7 +91,10 @@ const PACKAGES := {
 		{"name": "team_rest", "rank": 52, "do": "rest", "then": "note_team_rest", "why": [
 			["in_team", "switch"], ["fighting", "not"], ["team_rest_due", "switch"]]},
 		{"name": "team_follow", "rank": 58, "do": "follow_slot", "clear_target": true, "why": [
-			["follower", "switch"], ["holding", "not"], ["off_slot", "switch"], ["fighting", "not"]]},
+			["follower", "switch"], ["holding", "not"], ["off_leader", "switch"], ["fighting", "not"]]},
+		# Near its leader with nothing else to do, it stands still (FIXES F2):
+		# above roam, below loot, hunt and invite.
+		{"name": "team_stay", "rank": 1, "do": "stay", "why": [["follower", "switch"], ["holding", "not"]]},
 		# Help a friend of its side attacked nearby; the roll comes last, so
 		# the dice are drawn only when there is someone to help.
 		{"name": "assist", "rank": 55, "do": "fight", "say": "assist", "target": "who_ally_foe", "why": [

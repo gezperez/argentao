@@ -69,23 +69,25 @@ static func leader_elsewhere(w, e, p: Dictionary) -> float:
 	return 1.0 if l != null and w.zone_of(l.id) != w.map.name else 0.0
 
 
-## How many tiles further than TEAM_LEASH from its place it stands (0 or
+## How many tiles further than TEAM_LEASH from its leader it stands (0 or
 ## less: within; nothing when the leader is in another zone).
 static func beyond_leash(w, e, p: Dictionary) -> float:
-	return _slot_distance(w, e) - float(Data.TEAM_LEASH)
+	return float(_leader_gap(w, e) - Data.TEAM_LEASH)
 
 
-## How many tiles further than one from its place it stands.
-static func off_slot(w, e, p: Dictionary) -> float:
-	return _slot_distance(w, e) - 1.0
+## Three tiles or more from its leader (docs/FIXES.md F2: no places, so
+## nothing to circle round to).
+static func off_leader(w, e, p: Dictionary) -> float:
+	return 1.0 if _leader_gap(w, e) >= 3 else 0.0
 
 
-static func _slot_distance(w, e) -> float:
+## How far its leader is, read live (the team's anchor is half a second
+## old); 0 with no leader or one in another zone.
+static func _leader_gap(w, e) -> int:
 	var l = Group.leader_of(w, e)
 	if l == null or w.zone_of(l.id) != w.map.name:
-		return 0.0
-	var at: Vector2i = Group.slot(w, e)
-	return float(w.distance(e.pos, at)) if at.x >= 0 else 0.0
+		return 0
+	return w.distance(e.pos, l.pos)
 
 
 # --- invitations (docs/AI.md T3) --------------------------------------------------

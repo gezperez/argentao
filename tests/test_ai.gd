@@ -18,6 +18,8 @@ const TESTS: Array[String] = [
 	"test_team_invites",
 	"test_team_roles",
 	"test_team_heals_across_sides",
+	"test_followers_do_not_circle",
+	"test_talk_beside",
 ]
 
 
@@ -1088,7 +1090,7 @@ func test_teams() -> void:
 	var claimed = w.spawn_npc("wolf", a.pos + Vector2i(1, 0))
 	w._damage(claimed, 1, a)
 	check(claimed.claimed_by == a.id and w._can_harm(p, claimed), "a creature a teammate claimed may be struck")
-	# 6. You walk 20 tiles: the member keeps its place.
+	# 6. You walk 20 tiles: the member keeps up (FIXES F2: no places).
 	var fw = team_world(40)
 	var fp = fw.player
 	var f = adventurer_at(fw, fp.pos + Vector2i(-1, 0), "warrior", 10, "concord", {"sociable": 1.0})
@@ -1100,8 +1102,7 @@ func test_teams() -> void:
 			fw.step()
 	for t in range(100):
 		fw.step()
-	var place: Vector2i = Group.slot(fw, f)
-	check(fw.distance(f.pos, place) <= 2, "you walk 20 tiles: it ends beside its place (%s, place %s, you %s)" % [f.pos, place, fp.pos])
+	check(fw.distance(f.pos, fp.pos) <= 2, "you walk 20 tiles: it ends within 2 tiles of you (%s, you %s)" % [f.pos, fp.pos])
 	# 7. You strike a wolf: the member joins in.
 	var wolf = fw.spawn_npc("wolf", fp.pos + Vector2i(0, 3))
 	fp.max_hp = 100000
@@ -1498,3 +1499,96 @@ func test_team_heals_across_sides() -> void:
 	concord.cast_cd = 0
 	w.try_cast(concord, "mend", other_renegade.pos)
 	check(host.hp == host_before and other_renegade.hp == renegade_before, "a Concord cleric heals neither the Host nor a renegade")
+
+
+## docs/FIXES.md F2: followers do not circle. Turning on the spot moves
+## nobody; walking back through a follower's side does not send it round
+## you; three followers keep up.
+func test_followers_do_not_circle() -> void:
+	# You stand still 200 ticks, turning every 10: its tile never changes.
+	var w = team_world(40)
+	var p = w.player
+	var f = adventurer_at(w, p.pos + Vector2i(-1, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(w, p, f)
+	for t in range(40):
+		w.step()
+	var stood: Vector2i = f.pos
+	var moved := false
+	var ways: Array = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	for t in range(200):
+		if t % 10 == 0:
+			p.heading = ways[(t / 10) % 4]
+		w.step()
+		if f.pos != stood:
+			moved = true
+	check(not moved, "you stand turning on the spot: it does not move (%s -> %s, %s)" % [stood, f.pos, f.mind.get("why", "")])
+	# You walk 10 east, then 10 west straight back past it.
+	var bw = team_world(40)
+	var bp = bw.player
+	bp.pos = Vector2i(15, 20)
+	var b = adventurer_at(bw, Vector2i(14, 20), "warrior", 10, "concord", {"sociable": 1.0})
+	bw.occupancy.erase(Vector2i(5, 5))
+	bw.occupancy[bp.pos] = bp.id
+	Group.form(bw, bp, b)
+	var worst := 0
+	for leg in [Vector2i(1, 0), Vector2i(-1, 0)]:
+		var changes := 0
+		var last: Vector2i = b.pos
+		for i in range(10):
+			bp.move_cd = 0
+			bw.try_move(bp, leg)
+			for t in range(maxi(1, bp.move_delay)):
+				bw.step()
+				worst = maxi(worst, bw.distance(b.pos, bp.pos))
+				if b.pos != last:
+					changes += 1
+					last = b.pos
+		if leg == Vector2i(-1, 0):
+			check(changes <= 12, "walking back past it, it moves no more than it must (%d steps)" % changes)
+	for t in range(60):
+		bw.step()
+		worst = maxi(worst, bw.distance(b.pos, bp.pos))
+	check(worst <= 4, "it never falls more than 4 tiles behind (%d)" % worst)
+	# Three followers, 20 tiles: all keep up.
+	var tw = team_world(40)
+	var tp = tw.player
+	var three: Array = []
+	for i in range(3):
+		var m = adventurer_at(tw, tp.pos + Vector2i(-1, i - 1), "warrior", 10, "concord", {"sociable": 1.0})
+		if tp.group < 0:
+			Group.form(tw, tp, m)
+		else:
+			Group.join(tw, tp.group, m)
+		three.append(m)
+	for i in range(20):
+		tp.move_cd = 0
+		tw.try_move(tp, Vector2i(1, 0))
+		for t in range(maxi(1, tp.move_delay)):
+			tw.step()
+	for t in range(100):
+		tw.step()
+	var far := 0
+	for m in three:
+		far = maxi(far, tw.distance(m.pos, tp.pos))
+	check(far <= 2, "three followers, 20 tiles: all end within 2 of you (furthest %d)" % far)
+
+
+
+## docs/FIXES.md F2: a friendly adventurer makes way when you press toward
+## it, so E with nobody in front talks to the adventurer beside you (a
+## teammate first) and turns you to it. Someone in front still comes first.
+func test_talk_beside() -> void:
+	var w = team_world(30)
+	var p = w.player
+	var mate = adventurer_at(w, p.pos + Vector2i(1, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	var other = adventurer_at(w, p.pos + Vector2i(-1, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(w, p, mate)
+	p.heading = Vector2i(0, 1)
+	check(w.talk(p) and str(w.question().get("speaker", "")) == mate.display_name and p.heading == Vector2i(1, 0),
+		"nobody in front: E talks to the teammate beside you, and turns you to it")
+	check(w.question()["options"][0][0] == "hold", "with a teammate's choices")
+	w.answer("later")
+	var front = adventurer_at(w, p.pos + Vector2i(0, 1), "warrior", 10, "concord", {"sociable": 1.0})
+	p.heading = Vector2i(0, 1)
+	check(w.talk(p) and str(w.question().get("speaker", "")) == front.display_name, "someone in front comes first")
+	w.answer("later")
