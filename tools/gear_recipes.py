@@ -207,6 +207,42 @@ def axe_soft(s, metal="iron", haft="wood", edge=None, band=None, spike=False, do
     return p
 
 
+def mace_soft(s, head="iron", flange="iron", collar=None, gem=None, haft="wood"):
+    """A short haft with a heavy round head and four flanges, held upright like the axe (GEAR_BUILD D).
+
+    The flanges stand out to both sides and on top; the fourth faces us as a
+    ridge down the middle of the head.
+    """
+    p = Part()
+    f = s["facing"]
+    hx, hy = s["main"]
+    o = {"down": -1.0, "up": 1.0, "right": 1.0}[f]
+    tilt = 9.5 if f == "right" else 1.8
+    rise = 13.5 if f == "right" else 15.5
+    by = min(hy + 4.5, H - 3.0)
+    bx = hx - o * (tilt * (by - hy) / rise)
+    hcx, hcy = hx + o * tilt, hy - rise
+    p.add("haft", haft, bar(bx, by, hcx, hcy, 1.0, 2.4))
+    p.add("butt", flange, ell(bx, by, 1.2, 1.2, 2.4))
+    def flanges(start, half):
+        for dx, dy in ((-1, 0), (1, 0), (0, -1)):
+            p.add("flange", flange, bar(hcx + dx * start, hcy + dy * start, hcx + dx * 5.8, hcy + dy * 5.6 + (0.4 if dx else 0.0),
+                                        half, 2.5, 0.5))
+    if flange == head:
+        flanges(0.0, 2.4)
+    p.add("head", head, ell(hcx, hcy, 3.3, 3.4, 2.4),
+          lambda x, y, h: flange if abs(x - hcx) < 0.6 and y > hcy - 3.0 else None)
+    if flange != head:      # a second metal: the flanges lie over the head so they show
+        flanges(2.3, 1.8)
+    if collar:
+        p.add("collar", collar, bar(hcx - 2.4 - o * 0.2, hcy + 4.2, hcx + 2.4 - o * 0.2, hcy + 4.2, 1.0, 2.6))
+    if gem:
+        p.add("gem", gem, ell(hcx, hcy - 4.6, 1.5, 1.5, 2.6))
+        p.px(hcx, hcy - 4.6, gem, 4)
+        p.px(hcx - 0.4, hcy - 5.0, gem, 6)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -244,6 +280,9 @@ LOOKS = {
         "axe_war": lambda s: axe_soft(s, "iron", "wood"),
         "axe_battle": lambda s: axe_soft(s, "steel", "wood", "silver", "brass", spike=True),
         "axe_great": lambda s: axe_soft(s, "steel", "dleather", "silver", "brass", double=True, long=True, beard=False),
+        "mace_blessed": lambda s: mace_soft(s, "iron", "iron"),
+        "mace_holy": lambda s: mace_soft(s, "steel", "steel", "brass"),
+        "mace_sanctified": lambda s: mace_soft(s, "silver", "brass", "brass", "gem_red"),
         "sword_runed": lambda s: sword_one(s, "dsteel", "silver", "dleather", 30.0, 2.6, guard_w=5.6,
                                            runes=3, rune_pommel=True),
     },
