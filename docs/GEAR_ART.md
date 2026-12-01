@@ -283,6 +283,49 @@ is drawn (ITEMS I5 asks the same for names). Starting points:
 | Stone Foreman | granite and iron | a mason's slab armour |
 | Leviathan, Kraken (`docs/MOUNTS.md`) | deep sea teal | shell, coral, pearl |
 
+### 5.9 The reference's item lists, and what we draw for each kind
+
+Read from its archived wiki on 2026-12-01 (the pages for defensive
+gear, weapons and thrown weapons). The counts show the range a full game
+has; the right-hand columns say what our tool draws for that kind today
+(`docs/gear-sample.png`, `docs/gear-sample2.png`) and what is still to
+make. Every shape and name of ours is our own.
+
+| Its list | How many | What varies in it | Ours, drawn in the samples | Still to draw |
+|---|---|---|---|---|
+| Armours | 31 | light armour, breastplate, full plate in five colours, banded mail, mithril, dark and "night" armours, one per class set; several repeated for women | plate, mail (plain and with a surcoat), leather, drake scale, ember plate | banded mail; a light half-armour; colour variants (free: a recipe takes its colours as inputs) |
+| Robes | 18 | plain, infernal, celestial, druid, bard, necromancer, golden, one per caster set | a trimmed robe with a mantle | a plain robe; a druid's (leaf and fur), a bard's costume, a necromancer's (bone trim) |
+| Helmets | 24 | leather cap, sallet, great helm, crested, golden, forked, horned, winged, crowns, a stalker's hood | nasal helm (plain and crested), great helm, winged helm, horned helm, crown, hood, mail coif | sallet, leather cap, a forked or plumed helm |
+| Hats | 14 | pointed hats in colours, "magic" and "astral" hats, a coif, a hood | pointed hat, hood | a skullcap, a wide soft hat, a mitre |
+| Shields | 33 | wood, shell, iron, round, heart-shaped leather, crusader, lion, mirror-bright "reflection" shields, tower, buckler, one per set; a book for the mage | round, kite with a cross or chevron, tower, buckler, shell, a caster's book | heart-shaped; more charges (lion, skull, tree, flower); a mirror-bright finish |
+| Daggers | 11 | plain to silver, a corsair's, fiery, ancestral | dagger | a wavy blade, a curved one |
+| Swords | 26 | short sword, greatsword, sabre, scimitar, kodachi, katana, spatha, viking, curved "sica", cursed, quartz, fire | sword, greatsword, sabre, bone blade, ember blade | katana, short broad blade, crystal blade |
+| Axes | 10 | barbarian, stone, double, orc, **halberd**, heavy | axe, double axe, halberd | a stone axe, a crude orc axe |
+| Hammers | 3 | stone, war, reinforced | war hammer | a stone maul; maces with flanges and spikes (our `mace` family) |
+| Staves | 14 | sapphire, quartz, bone, malachite, oak, dark; DM+10 to DM+20 | staff with a held stone, in two colourings | bone staff, living-wood staff, a staff with a cage or rings |
+| Bows | 12 | bow, composite, reinforced, **crossbow**, elven, ebony | bow | recurved bow, crossbow |
+| Knuckles | 12 | bronze to gold, double, a chakram, gauntlets, a fang | knuckles | cestus (wrapped forearm), clawed knuckles |
+| Thrown | 13 | knives, axes, shuriken, harpoons, spears | spear (held) | throwing knife and axe as icons; they fly as small sprites |
+| Clothes | about 65 | plain clothes, tribal, dresses, "refined" outfits (villager, citizen, innkeeper, beggar, burgher, count, duke, noble) for men, women and short bodies; no defence | villager, noble, dress | innkeeper, beggar, burgher, robes of office: these also dress the townsfolk |
+| Masks | about 45 | eye-masks and full masks, cosmetic, some give off light | - | later, if wanted (question 7) |
+| Faction armours | its own page | per army and rank | ours exist as army gear | redrawn in step G4 with the rest |
+
+Three things its lists show that change this plan:
+
+1. **Clothes are a family of their own.** About a fifth of its worn
+   looks are clothes with no defence. We need them anyway, to dress
+   townsfolk and adventurers in town. Add a `clothes` family to the
+   armour slot: sold by tailors, cheap, no defence, many colours.
+2. **Colour variants are a large share of the count.** "Blue plate", "red
+   plate", "green plate" are one drawing in three colours. Our recipes
+   take their materials as inputs, so a variant costs nothing to draw;
+   the work is in the distinct shapes, about a third of the list.
+3. **Polearms and two-handed swords exist.** Owner (2026-12-01): a big
+   weapon goes with a **small** shield only, as in the reference, and the
+   same holds for bows (`docs/ITEMS.md` 3.3). So a light shield is drawn
+   small and high on the forearm, where it fits beside a greatsword, a
+   halberd or a drawn bow; a great shield is never drawn with one.
+
 ### 5.8 Rings and amulets
 
 Icons only. Nothing is drawn on the body.
@@ -478,6 +521,10 @@ frame measurements of `docs/VIEW.md` (step V0) before and after.
    heads in all, with hair, skin and eye colours on top.
 5. **Weapon size: answered (2026-12-01).** Large, as in the reference,
    adjusted by eye on the sample sheet.
+7. **Masks:** cosmetic masks for the helmet slot, some with a light, as
+   the reference has about forty-five of. Wanted later?
+8. **Two-handed weapons: answered (2026-12-01).** They allow small
+   shields only, bows included (`docs/ITEMS.md` 3.3).
 6. **Who draws the pieces that matter most** (faces, boss gear) is
    decided after G0: the tool alone, the owner or an artist by
    override, or an image tool by override.

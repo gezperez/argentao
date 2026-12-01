@@ -207,6 +207,25 @@ use. `"forbidden"` lists and the assassin's id lists go away.
 | Shield | `shield` (light), `great_shield` (heavy) |
 | Ring, amulet (3.6) | `ring`, `amulet`: open to every class |
 
+**Big weapons and shields (owner, 2026-12-01).** A weapon marked
+`"two_handed": true` may be carried only with a **light** shield (the
+`shield` family: bucklers, small round shields, a caster's book), never
+with a `great_shield`. This is how ImperiumAO does it: its big sword goes
+with its small "arcane" shield, not with its tower shield. It applies to:
+
+- greatswords, great axes and double axes, halberds and other polearms,
+  great hammers;
+- **every bow**;
+- staves (a caster's off-hand piece counts as a light shield).
+
+One-handed weapons go with any shield the class may use. Equipping a
+two-handed weapon while a great shield is worn takes the shield off (it
+goes to the bag, or the weapon is refused if the bag is full); equipping a
+great shield while a two-handed weapon is held is refused with a line
+saying why. A class that may not use light shields at all simply carries
+none with a big weapon. Tests: each of those cases; an adventurer's
+starting kit never breaks the rule.
+
 **What ImperiumAO does, class by class** (owner asked for its table;
 read from the fifteen class pages of its manual on 2026-11-30). It has
 four melee families of twenty weapons each (sword, axe, dagger, staff),
