@@ -535,7 +535,7 @@ func _heard() -> bool:
 # --- status effects --------------------------------------------------------
 
 func has_effect(e, effect: String) -> bool:
-	return int(e.effects.get(effect, 0)) > 0
+	return e.effects.has(effect)
 
 
 ## True when one of the entity's effects stops it doing this action.
@@ -569,11 +569,11 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 		e.effect_power[effect] = mini(current + power, power * stacks) if stacks > 1 else maxi(current, power)
 		if source != null:
 			e.effect_source[effect] = source.id
-		e.effects[effect] = maxi(int(e.effects.get(effect, 0)), lasts)
+		e.effects[effect] = maxi(int(e.effects.get(effect, 0)), _due(e, lasts))
 	else:
-		if int(e.effects.get(effect, 0)) >= lasts:
+		if int(e.effects.get(effect, -1)) >= _due(e, lasts):
 			return false
-		e.effects[effect] = lasts
+		e.effects[effect] = _due(e, lasts)
 	if _heard():
 		_emit("effect", {
 			"pos": e.pos, "effect": effect, "ticks": lasts,
@@ -583,23 +583,22 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	return true
 
 
-func _tick_effects(e) -> void:
+func _tick_effects(e, second: bool) -> void:
 	for effect in e.effects.keys():
 		if not e.alive:
 			return
 		var info: Dictionary = Data.EFFECTS[effect]
 		# Good effects that mend (the cook's stew): health back each second.
-		if int(info.get("regen", 0)) > 0 and tick % TICKS_PER_SECOND == 0:
+		if int(info.get("regen", 0)) > 0 and second:
 			e.hp = mini(e.max_hp, e.hp + int(info["regen"]))
 		# Poison and bleeding bite once a second.
-		if info.get("dot", false) and tick % TICKS_PER_SECOND == 0:
+		if info.get("dot", false) and second:
 			var source = entities.get(int(e.effect_source.get(effect, -1)), e)
 			_damage(e, maxi(1, int(e.effect_power.get(effect, 1))), source if source != null else e)
 			if not e.alive:
 				return
-		var left: int = int(e.effects[effect]) - 1
-		if left > 0:
-			e.effects[effect] = left
+		# Each effect holds the tick it ends at (docs/SPEED.md S2).
+		if tick < int(e.effects[effect]):
 			continue
 		e.effects.erase(effect)
 		e.effect_power.erase(effect)
@@ -607,7 +606,45 @@ func _tick_effects(e) -> void:
 		if _heard():
 			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
 		if effect == "paralysed":
-			e.effects["steadied"] = Data.STEADIED_TICKS
+			e.effects["steadied"] = _due(e, Data.STEADIED_TICKS)
+
+
+## The tick a timer of `n` ticks set now on `e` comes due (docs/SPEED.md
+## S2). Set on a body whose turn this tick has not come yet, a countdown
+## once ran one tick sooner (its turn counted it down this very tick):
+## the same here, so the world stays the same.
+func _due(e, n: int) -> int:
+	return tick + n - (1 if _turns_open and e.last_turn < tick else 0)
+
+
+## A body stepped a second time in one tick (it changed zone into one not
+## yet stepped): its countdowns once ran twice, so every timer comes a tick
+## sooner.
+func _extra_turn(e) -> void:
+	e.move_at -= 1
+	e.attack_at -= 1
+	e.cast_at -= 1
+	e.item_at -= 1
+	if not e.alive and e.kind != "player":
+		e.respawn_at -= 1
+	for effect in e.effects:
+		e.effects[effect] = int(e.effects[effect]) - 1
+
+
+## Ticks left before `e` may "move", "attack", "cast" or "item" again (for
+## the view: quick slots, bars, the swing).
+func cooldown_left(e, which: String) -> int:
+	match which:
+		"move": return maxi(0, e.move_at - tick)
+		"attack": return maxi(0, e.attack_at - tick)
+		"cast": return maxi(0, e.cast_at - tick)
+		"item": return maxi(0, e.item_at - tick)
+	return 0
+
+
+## Ticks left of an effect on `e` (0 if none).
+func effect_left(e, effect: String) -> int:
+	return maxi(0, int(e.effects.get(effect, tick)) - tick)
 
 
 ## How much longer cooldowns run for an entity: slowed makes them longer,
@@ -625,7 +662,7 @@ func _cooldown_scale(e, attacking: bool) -> float:
 
 ## Turns the entity and, if the tile is free, steps onto it.
 func try_move(e, dir: Vector2i) -> bool:
-	if (not e.alive and not e.ghost) or e.move_cd > 0 or e.move_delay <= 0:
+	if (not e.alive and not e.ghost) or tick < e.move_at or e.move_delay <= 0:
 		return false
 	if e.ghost:
 		return _ghost_move(e, dir)
@@ -656,7 +693,7 @@ func try_move(e, dir: Vector2i) -> bool:
 		e.pos = target
 		occupancy[target] = e.id
 		var stroke: float = float(Data.ITEMS[vessel].get("speed", 1.0)) * (1.0 - mini(int(e.skills.get("navigation", 0)), Combat.SKILL_CAP) * 0.003)
-		e.move_cd = maxi(1, int(round(e.move_delay * _cooldown_scale(e, false) * stroke)))
+		e.move_at = _due(e, maxi(1, int(round(e.move_delay * _cooldown_scale(e, false) * stroke))))
 		e.moved_tick = tick
 		Combat.try_raise(rng, e, "navigation", true)
 		if e.kind == "player":
@@ -696,9 +733,11 @@ func try_move(e, dir: Vector2i) -> bool:
 	e.prev_pos = e.pos
 	e.pos = target
 	occupancy[target] = e.id
-	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
+	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
 	if e.mounted != "":
-		e.move_cd = maxi(1, int(round(e.move_cd * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+		step_ticks = maxi(1, int(round(step_ticks * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+	e.move_at = _due(e, step_ticks)
+	if e.mounted != "":
 		Combat.try_raise(rng, e, "riding", true)
 		# Nobody rides into a town (PLAN 7.10).
 		if map.is_safe(target):
@@ -735,7 +774,7 @@ func _ghost_move(e, dir: Vector2i) -> bool:
 		return false
 	e.prev_pos = e.pos
 	e.pos = target
-	e.move_cd = e.move_delay
+	e.move_at = _due(e, e.move_delay)
 	e.moved_tick = tick
 	reveal()
 	if map.exits.has(target):
@@ -798,15 +837,15 @@ func resurrect(e) -> bool:
 
 ## Swings at the tile the entity is facing.
 func try_attack(e) -> bool:
-	if not e.alive or e.attack_cd > 0:
+	if not e.alive or tick < e.attack_at:
 		return false
 	if _blocked(e, "attack"):
 		return false
 	if is_character(e) and Combat.is_ranged(e):
-		e.attack_cd = ATTACK_DELAY / 2
+		e.attack_at = _due(e, ATTACK_DELAY / 2)
 		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
 		return false
-	e.attack_cd = int(round(e.attack_delay * _cooldown_scale(e, true)))
+	e.attack_at = _due(e, int(round(e.attack_delay * _cooldown_scale(e, true))))
 	if is_character(e):
 		if e.sta < ATTACK_STAMINA:
 			if e.kind == "player":
@@ -880,7 +919,7 @@ func has_los(a: Vector2i, b: Vector2i) -> bool:
 
 ## Looses an arrow at the creature on a tile. Needs a bow in hand and ammo.
 func try_shoot(e, target_pos: Vector2i) -> bool:
-	if not e.alive or e.attack_cd > 0 or not Combat.is_ranged(e):
+	if not e.alive or tick < e.attack_at or not Combat.is_ranged(e):
 		return false
 	if _blocked(e, "shoot"):
 		return false
@@ -906,7 +945,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		return false
 	e.sta -= ATTACK_STAMINA
 	# Bows follow the same speed rules as blows: Frenzy hastens, slowed slows.
-	e.attack_cd = int(round(ATTACK_DELAY * _cooldown_scale(e, true)))
+	e.attack_at = _due(e, int(round(ATTACK_DELAY * _cooldown_scale(e, true))))
 	_act_breaks_stillness(e)
 	_take(e, ammo_id)
 	var d: Vector2i = target.pos - e.pos
@@ -931,13 +970,13 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return false
 	var spell: Dictionary = book[spell_id]
 	# Warrior techniques keep a cooldown each (H3); every other spell
-	# shares the caster's cast_cd.
+	# shares the caster's cast_at.
 	var technique: bool = is_character(e) and spell.has("sta")
 	if technique:
 		if tick < int(e.spell_ready.get(spell_id, 0)):
 			_tell(e, "Not ready yet.")
 			return false
-	elif e.cast_cd > 0:
+	elif tick < e.cast_at:
 		return false
 	if not _may_cast_held(e, spell):
 		return false
@@ -964,7 +1003,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
 		var amount: int = rng.randi_range(heal.x, heal.y)
 		e.mana -= int(spell.get("mana", 0))
-		e.cast_cd = int(spell["cooldown"])
+		e.cast_at = _due(e, int(spell["cooldown"]))
 		_act_breaks_stillness(e)
 		_mend(e, mended, amount)
 		Combat.try_raise(rng, e, "magic")
@@ -985,7 +1024,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			_tell(e, "You cannot see the target.")
 		return false
 	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
-	e.cast_cd = int(spell["cooldown"])
+	e.cast_at = _due(e, int(spell["cooldown"]))
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 	var raw: int = rng.randi_range(power.x, power.y)
@@ -1044,7 +1083,7 @@ func cure(target, effects: Array) -> int:
 		if _heard():
 			_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player"})
 		if effect == "paralysed":
-			target.effects["steadied"] = Data.STEADIED_TICKS
+			target.effects["steadied"] = _due(target, Data.STEADIED_TICKS)
 		ended += 1
 	return ended
 
@@ -1065,7 +1104,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		_tell(e, "Nothing to cure.")
 		return false
 	e.mana -= int(spell.get("mana", 0))
-	e.cast_cd = int(spell["cooldown"])
+	e.cast_at = _due(e, int(spell["cooldown"]))
 	_act_breaks_stillness(e)
 	cure(t, cures)
 	if spell.has("heal_min"):
@@ -1161,11 +1200,11 @@ func use_item(e, item_id: String) -> bool:
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
 	# Gear is worn and thrown weapons are thrown (R), not used up here.
-	if item.has("slot") or item.get("throw", false) or e.item_cd > 0:
+	if item.has("slot") or item.get("throw", false) or tick < e.item_at:
 		return false
 	if item.has("teaches"):
 		return _read_scroll(e, item_id, item)
-	e.item_cd = ITEM_DELAY
+	e.item_at = _due(e, ITEM_DELAY)
 	_take(e, item_id)
 	if item.has("heal"):
 		e.hp = mini(e.max_hp, e.hp + int(item["heal"]))
@@ -1202,7 +1241,7 @@ func _read_scroll(e, item_id: String, item: Dictionary) -> bool:
 	if knows(e, spell_id):
 		_tell(e, "You know %s already." % spell["name"])
 		return false
-	e.item_cd = ITEM_DELAY
+	e.item_at = _due(e, ITEM_DELAY)
 	e.learned.append(spell_id)
 	_take(e, item_id)
 	_tell(e, "You learn %s." % spell["name"])
@@ -1276,7 +1315,7 @@ func _take(e, item_id: String) -> void:
 
 ## Works the tile the entity faces: chops a tree, mines a rock or fishes.
 func try_gather(e) -> bool:
-	if not e.alive or e.attack_cd > 0:
+	if not e.alive or tick < e.attack_at:
 		return false
 	if _blocked(e, "gather"):
 		return false
@@ -1287,7 +1326,7 @@ func try_gather(e) -> bool:
 	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
 		return false
 	var g: Dictionary = GATHER[tile]
-	e.attack_cd = GATHER_DELAY
+	e.attack_at = _due(e, GATHER_DELAY)
 	if e.sta < GATHER_STAMINA:
 		_tell(e, "You are too tired to work.")
 		return false
@@ -2660,14 +2699,15 @@ func _kill(target, killer) -> void:
 		# Your team guards your bag, then waits for you (docs/AI.md T4).
 		if target.group >= 0:
 			Group.leader_died(self, target)
-		target.respawn_in = PLAYER_RESPAWN_TICKS
+		# The player's wait runs in step_begin, from the next tick.
+		target.respawn_at = tick + PLAYER_RESPAWN_TICKS
 		# Dying on the Isle of First Light costs nothing (IAO's island).
 		if map.beginner():
 			_emit("death", {"pos": target.pos, "text": "You died. On the Isle of First Light you lose nothing." if map.landmass == "isle" else "You died. In the training grounds you lose nothing."})
 			return
 		# Off the Isle you walk as a ghost until a priest raises you (IAO).
 		target.ghost = true
-		target.respawn_in = 0
+		target.respawn_at = 0
 		# In a free town or one of your side's, nothing is lost. Anywhere else
 		# everything carried and worn that is not permanent lies in a bag
 		# where you fell, until you come back for it. Gold is never lost
@@ -2701,7 +2741,7 @@ func _kill(target, killer) -> void:
 			ground[target.pos]["expires"] = -1
 		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell, %s. You are a ghost: find a priest." % [dropped, gold_line]})
 		return
-	target.respawn_in = int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS))
+	target.respawn_at = _due(target, int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)))
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
 	# Luck (PLAN 7.9): a little more gold and likelier drops for the killer.
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
@@ -2813,7 +2853,7 @@ func _adventurer_dies(e, killer = null) -> void:
 	# did (a fall, its own spell).
 	var level: int = killer.level if killer != null and killer != e else e.level
 	e.mind["died_at"] = {"zone": map.name, "level": level, "tick": tick}
-	e.respawn_in = ADVENTURER_RESPAWN_TICKS
+	e.respawn_at = _due(e, ADVENTURER_RESPAWN_TICKS)
 	e.activity = ""
 	e.target_id = -1
 	if map.is_safe(e.pos) and not enemy_town(e):
@@ -2921,6 +2961,7 @@ func step_begin() -> void:
 	if mid_tick():
 		step_some(-1)
 	tick += 1
+	_turns_open = true
 	# The pardon's wait counts play time.
 	if player != null and player.pardon_left > 0:
 		player.pardon_left -= 1
@@ -2977,6 +3018,8 @@ func step_some(budget_us: int) -> bool:
 		if budget_us >= 0 and Time.get_ticks_usec() - start >= budget_us:
 			break
 	if _pending.is_empty():
+		# Every body has had its turn: what follows runs "after" them all.
+		_turns_open = false
 		var tc: int = Time.get_ticks_usec() if profile else 0
 		if sessions and tick % Sessions.CHECK_TICKS == 0:
 			Sessions.check(self)
@@ -3016,6 +3059,9 @@ var searches_left: int = 0
 var _zone_decision_ticks: int = Data.DECISION_TICKS
 ## The zone in use has no watcher (FIXES P3), worked out at the top of its tick.
 var _zone_quiet := false
+## From step_begin until every zone of the tick has run: bodies may still
+## have their turn to come (World._due). Not saved.
+var _turns_open := false
 
 
 ## One tick of the zone in use.
@@ -3031,36 +3077,37 @@ func _step_zone() -> void:
 		Senses.rebuild(self)
 	if profile:
 		prof["senses"] = int(prof.get("senses", 0)) + Time.get_ticks_usec() - t_sense
-	if tick % TICKS_PER_SECOND == 0:
+	# Once-a-second work runs when a boundary was crossed since this zone
+	# last ran (docs/SPEED.md S2): the same as "tick % N == 0" while every
+	# zone runs every tick, and right when a zone runs less often (S5).
+	var z: Dictionary = zones[map.name]
+	var last: int = int(z.get("last", tick - 1))
+	z["last"] = tick
+	var second_tick: bool = tick / TICKS_PER_SECOND != last / TICKS_PER_SECOND
+	if second_tick:
 		for at in ground.keys():
 			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
 				ground.erase(at)
 	var here: Dictionary = entities
 	# The tick's timers, once (FIXES P2), not per body.
-	var sta_tick: bool = tick % (REGEN_INTERVAL / 4) == 0
-	var regen_tick: bool = tick % REGEN_INTERVAL == 0
-	var second_tick: bool = tick % TICKS_PER_SECOND == 0
+	var sta_tick: bool = tick / (REGEN_INTERVAL / 4) != last / (REGEN_INTERVAL / 4)
+	var regen_tick: bool = tick / REGEN_INTERVAL != last / REGEN_INTERVAL
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
 	for e in here.values():
+		# Timers are "ready at tick N" (docs/SPEED.md S2): nothing counts down
+		# here. A body stepped twice in one tick (it changed zone into one not
+		# yet stepped) once had every countdown run twice: _extra_turn keeps that.
+		if e.last_turn == tick:
+			_extra_turn(e)
+		e.last_turn = tick
 		if not e.alive:
 			if e.kind != "player":
 				_tick_respawn(e)
-			elif e.ghost and e.move_cd > 0:
-				# A ghost walks on: its step timer still runs.
-				e.move_cd -= 1
 			continue
-		if e.move_cd > 0:
-			e.move_cd -= 1
-		if e.attack_cd > 0:
-			e.attack_cd -= 1
-		if e.cast_cd > 0:
-			e.cast_cd -= 1
-		if e.item_cd > 0:
-			e.item_cd -= 1
 		if not e.effects.is_empty():
-			_tick_effects(e)
+			_tick_effects(e, second_tick)
 		if sta_tick:
 			e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
 		if regen_tick:
@@ -3103,15 +3150,14 @@ func _step_zone() -> void:
 
 
 func _tick_respawn(e) -> void:
-	e.respawn_in -= 1
-	if e.respawn_in > 0:
+	if tick < e.respawn_at:
 		return
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
 	if e.kind == "player" and map.name != home:
 		_switch_zone(home)
 	var at: Vector2i = _free_near(map.spawn if e.kind == "player" else e.home)
 	if at.x < 0:
-		e.respawn_in = TICKS_PER_SECOND
+		e.respawn_at = tick + TICKS_PER_SECOND
 		return
 	e.alive = true
 	e.effects.clear()
@@ -3124,9 +3170,9 @@ func _tick_respawn(e) -> void:
 	e.sta = e.max_sta
 	e.pos = at
 	e.prev_pos = at
-	e.move_cd = 0
-	e.attack_cd = 0
-	e.cast_cd = 0
+	e.move_at = 0
+	e.attack_at = 0
+	e.cast_at = 0
 	occupancy[at] = e.id
 	Senses.touch(self, e, true)
 	if e.kind == "adventurer":
@@ -3172,7 +3218,7 @@ func _dormant(e) -> bool:
 ## tick of creature_wander.gd comes to over a second, with twenty times fewer
 ## dice).
 func _idle(e) -> void:
-	if (tick + e.id) % TICKS_PER_SECOND != 0 or e.move_cd > 0 or not (e.hostile or e.faction != ""):
+	if (tick + e.id) % TICKS_PER_SECOND != 0 or tick < e.move_at or not (e.hostile or e.faction != ""):
 		return
 	if rng.randf() < 0.45:
 		var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
@@ -3367,7 +3413,7 @@ func _load_world(state: Dictionary) -> void:
 				if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
 					continue
 				e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
-				e.from_dict(ch)
+				e.from_dict(ch, tick)
 				e.load_mind(d.get("mind", {}))
 			elif Data.NPCS.has(str(d.get("template", ""))):
 				e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
@@ -3377,7 +3423,7 @@ func _load_world(state: Dictionary) -> void:
 				entities.erase(e.id)
 			else:
 				continue
-			e.from_npc_dict(d)
+			e.from_npc_dict(d, tick)
 			e.id = int(d.get("id", e.id))
 			if e.id == player.id:
 				_renamed[e.id] = _next_id
@@ -3493,7 +3539,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	Senses.touch(self, e, false)
 	e.heading = step
 	e.moved_tick = tick
-	e.move_cd = e.move_delay
+	e.move_at = _due(e, e.move_delay)
 	e.sure_blow = true
 	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
 	return true
@@ -3534,7 +3580,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	Senses.touch(self, e, false)
 	e.heading = step
 	e.moved_tick = tick
-	e.move_cd = e.move_delay
+	e.move_at = _due(e, e.move_delay)
 	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
 	apply_effect(target, sp["effect"], int(sp["ticks"]), 0, e)
 	return true
@@ -3638,9 +3684,9 @@ func save_state() -> Dictionary:
 		for id in z["entities"]:
 			var e = z["entities"][id]
 			if e.kind == "adventurer":
-				dump.append(e.to_adventurer_dict())
+				dump.append(e.to_adventurer_dict(tick))
 			elif e.kind != "player":
-				dump.append(e.to_npc_dict())
+				dump.append(e.to_npc_dict(tick))
 		var piles: Array = []
 		for at in z["ground"]:
 			var pile: Dictionary = z["ground"][at]
@@ -3654,7 +3700,7 @@ func save_state() -> Dictionary:
 			faces.append([at.x, at.y, int(z["worked"][at])])
 		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
-	return {"version": 2, "player": player.to_dict(), "explored": seen, "visited": visited.keys(),
+	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
@@ -3664,7 +3710,9 @@ func load_state(state: Dictionary) -> bool:
 	if not state.has("player") or typeof(state["player"]) != TYPE_DICTIONARY:
 		return false
 	occupancy.erase(player.pos)
-	player.from_dict(state["player"])
+	# The tick first: saved timers are kept as ticks left (docs/SPEED.md S2).
+	tick = int(state.get("tick", tick))
+	player.from_dict(state["player"], tick)
 	if zones.has(player.zone) and player.zone != map.name:
 		_switch_zone(player.zone)
 	player.zone = map.name
@@ -3939,8 +3987,11 @@ func _swap(e, other) -> void:
 	other.pos = a
 	occupancy[b] = e.id
 	occupancy[a] = other.id
-	e.move_cd = int(round(e.move_delay * _cooldown_scale(e, false)))
-	other.move_cd = maxi(other.move_cd, e.move_cd)
+	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
+	e.move_at = _due(e, step_ticks)
+	# The one swapped with waits as long (set before its own turn, it would
+	# have counted one tick less: _due keeps that).
+	other.move_at = maxi(other.move_at, _due(other, step_ticks))
 	e.moved_tick = tick
 	other.moved_tick = tick
 
@@ -3948,7 +3999,7 @@ func _swap(e, other) -> void:
 ## One step along the flow toward `goal`. Friendly walkers in the way swap
 ## places; blocked for a second, it steps around. True when it moved.
 func walk_to(e, goal: Vector2i) -> bool:
-	if e.move_cd > 0 or e.pos == goal:
+	if tick < e.move_at or e.pos == goal:
 		return false
 	var field: PackedInt32Array = flow(goal)
 	var here: int = field[e.pos.y * map.width + e.pos.x] if map.in_bounds(e.pos) else -1
@@ -4208,7 +4259,7 @@ func log_out(e) -> void:
 		if entities[id].claimed_by == e.id:
 			entities[id].claimed_by = -1
 	var c: Dictionary = roster["chars"][idx]
-	c["body"] = e.to_adventurer_dict()
+	c["body"] = e.to_adventurer_dict(tick)
 	c["zone"] = map.name
 	c["pos"] = [e.pos.x, e.pos.y]
 	# Left a team away from where it came in: it comes back there next time.
@@ -4236,9 +4287,9 @@ func _adventurer_from_dict(d: Dictionary):
 	if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
 		return null
 	var e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
-	e.from_dict(ch)
+	e.from_dict(ch, tick)
 	e.load_mind(d.get("mind", {}))
-	e.from_npc_dict(d)
+	e.from_npc_dict(d, tick)
 	return e
 
 
@@ -4404,7 +4455,7 @@ func _pick_herb(e) -> String:
 ## Throws a knife or an axe from the bag at whoever stands on `target_pos`:
 ## no bow needed, short range, its own skill (Throwing).
 func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
-	if not e.alive or e.attack_cd > 0 or _blocked(e, "shoot"):
+	if not e.alive or tick < e.attack_at or _blocked(e, "shoot"):
 		return false
 	var item: Dictionary = Data.ITEMS.get(item_id, {})
 	if not item.get("throw", false) or int(e.inventory.get(item_id, 0)) <= 0:
@@ -4428,7 +4479,7 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 		_tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= ATTACK_STAMINA
-	e.attack_cd = ATTACK_DELAY
+	e.attack_at = _due(e, ATTACK_DELAY)
 	_act_breaks_stillness(e)
 	_take(e, item_id)
 	var d: Vector2i = target.pos - e.pos

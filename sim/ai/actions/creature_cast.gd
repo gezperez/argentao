@@ -13,6 +13,6 @@ static func tick(w, e, t) -> int:
 	var d: Vector2i = t.pos - e.pos
 	if w._take_token(e, t, "ranged") and w.try_cast(e, ranged_id, t.pos):
 		e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-		e.move_cd = maxi(e.move_cd, e.move_delay)
+		e.move_at = maxi(e.move_at, w._due(e, e.move_delay))
 		return R.RUNNING
 	return R.SKIP

@@ -838,7 +838,7 @@ func part_spells_and_melee() -> void:
 	var had: int = int(p.inventory["red_potion"])
 	await click_control(main._hot_buttons[0])
 	check("clicking a quick slot uses what is on it", p.hp > p.max_hp - 40 and int(p.inventory["red_potion"]) == had - 1, "hp %d" % p.hp)
-	await wait_until(func(): return p.item_cd == 0)
+	await wait_until(func(): return main.world.tick >= p.item_at)
 	p.hp = p.max_hp - 30
 	var mana: int = p.mana
 	await tap(KEY_H)
@@ -855,7 +855,7 @@ func part_spells_and_melee() -> void:
 		prey = nearest_hostile(["wolf", "boar"])
 		await walk_toward(prey.pos, 4)
 		p.mana = p.max_mana
-		p.cast_cd = 0
+		p.cast_at = 0
 		before_hp = prey.hp
 		mana = p.mana
 		if not main.world.has_los(p.pos, prey.pos) or main.world.map.is_safe(p.pos):
@@ -867,7 +867,7 @@ func part_spells_and_melee() -> void:
 	check("left click casts the attack spell", p.mana < mana and (prey.hp < before_hp or not prey.alive), "mana %d->%d, creature %d->%d" % [mana, p.mana, before_hp, prey.hp])
 	# Wait on the game's own cooldown, not on a number of frames: how many
 	# game ticks pass per frame depends on the display's refresh rate.
-	await wait_until(func(): return p.cast_cd == 0, 1800, true)
+	await wait_until(func(): return main.world.tick >= p.cast_at, 1800, true)
 	if prey.alive and w.distance(p.pos, prey.pos) <= 6 and w.has_los(p.pos, prey.pos) and not w.map.is_safe(p.pos) and not w.map.is_safe(prey.pos):
 		mana = p.mana
 		var aimed_at: Vector2i = prey.pos
@@ -875,8 +875,8 @@ func part_spells_and_melee() -> void:
 		var world_at: Vector2 = main.get_canvas_transform().affine_inverse() * screen_at
 		var resolved: Vector2i = main._target_tile(world_at)
 		var there = w.entity_at(resolved)
-		var facts: String = "player %s, cast_cd %d before, click at screen %s -> tile %s holding %s, attack spell '%s', player alive %s" % [
-			p.pos, p.cast_cd, screen_at.round(), resolved, (there.template if there != null else "nobody"), main._attack_spell(p), p.alive]
+		var facts: String = "player %s, cast wait %d before, click at screen %s -> tile %s holding %s, attack spell '%s', player alive %s" % [
+			p.pos, main.world.cooldown_left(p, "cast"), screen_at.round(), resolved, (there.template if there != null else "nobody"), main._attack_spell(p), p.alive]
 		await click_entity(prey, MOUSE_BUTTON_RIGHT)
 		var under = root.gui_get_hovered_control()
 		await frames(4)
@@ -884,7 +884,7 @@ func part_spells_and_melee() -> void:
 			mana, p.mana, aimed_at, prey.pos, facts, (under.get_class() + " " + str(under.get_path()) if under != null else "none"), str(main._log.slice(-1))])
 	else:
 		note("no clear right-click shot at the creature this run, so that cast was not tried")
-	await wait_until(func(): return p.cast_cd == 0, 1800, true)
+	await wait_until(func(): return main.world.tick >= p.cast_at, 1800, true)
 	if prey.alive and w.distance(p.pos, prey.pos) <= 6 and w.has_los(p.pos, prey.pos) and not w.map.is_safe(p.pos) and not w.map.is_safe(prey.pos):
 		mana = p.mana
 		main._target = null
@@ -934,8 +934,8 @@ func part_spells_and_melee() -> void:
 		for d in DIRS:
 			var o = w.entity_at(p.pos + d)
 			around.append("%s: %s" % [d, (o.display_name if o != null else ("blocked" if not w.is_walkable(p.pos + d) else "free"))])
-		note("the wolf %s at %s: target %d, threat %s, path_wait %d, move_cd %d; you at %s; around you %s" % [
-			prey.display_name, prey.pos, prey.target_id, str(prey.threat), prey.path_wait, prey.move_cd, p.pos, ", ".join(around)])
+		note("the wolf %s at %s: target %d, threat %s, path_wait %d, move wait %d; you at %s; around you %s" % [
+			prey.display_name, prey.pos, prey.target_id, str(prey.threat), prey.path_wait, main.world.cooldown_left(prey, "move"), p.pos, ", ".join(around)])
 	check("swinging used stamina", low_sta < p.max_sta, "lowest %d of %d" % [low_sta, p.max_sta])
 	check("the fight is in the message log", str(main._log).contains("You killed"), str(main._log.slice(-3)))
 	check("the character was not killed while the controls were being tested", not str(main._log).contains("You died") and p.gold >= 30,
@@ -1137,7 +1137,7 @@ func part_keyboard_warrior() -> void:
 	check("moved the potions to quick slot 4 from the keyboard", p.hotbar[3].get("id", "") == "red_potion" and p.hotbar[0].is_empty(), str(p.hotbar))
 	await tap(KEY_ESCAPE)
 	check("Esc closes the menu", not main._menu)
-	await wait_until(func(): return p.item_cd == 0)
+	await wait_until(func(): return main.world.tick >= p.item_at)
 	p.hp = p.max_hp - 50
 	var before_potions: int = int(p.inventory["red_potion"])
 	await tap(KEY_1)
@@ -1414,7 +1414,7 @@ func hunt(quest_id: String, template: String, goal: int, counter: Callable = Cal
 		for i in range(p.hotbar.size()):
 			if p.hotbar[i].get("id", "") == "red_potion":
 				potion_slot = i
-		if p.hp * 100 < p.max_hp * 45 and int(p.inventory.get("red_potion", 0)) > 0 and p.item_cd == 0 and potion_slot >= 0:
+		if p.hp * 100 < p.max_hp * 45 and int(p.inventory.get("red_potion", 0)) > 0 and main.world.tick >= p.item_at and potion_slot >= 0:
 			await tap(main.HOT_KEYS[potion_slot])
 			stats["potions"] += 1
 			last_hp = p.hp
@@ -1593,7 +1593,7 @@ func settle(radius: int = 12, keep: Array = []) -> void:
 		e.hp = 0
 		e.threat.clear()
 		e.target_id = -1
-		e.respawn_in = 1 << 30
+		e.respawn_at = 1 << 60
 	await frames(2)
 
 

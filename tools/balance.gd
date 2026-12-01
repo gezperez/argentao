@@ -141,7 +141,7 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 		if p.hp * 100 < p.max_hp * 40:
 			if not w.use_item(p, "red_potion"):
 				for id in ["greater_mend", "mend"]:
-					if spells.has(id) and p.cast_cd == 0 and p.level >= int(Data.SPELLS[id].get("level", 1)) and p.mana >= int(Data.SPELLS[id]["mana"]):
+					if spells.has(id) and w.tick >= p.cast_at and p.level >= int(Data.SPELLS[id].get("level", 1)) and p.mana >= int(Data.SPELLS[id]["mana"]):
 						w.try_cast(p, id, p.pos)
 						break
 		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
@@ -154,7 +154,7 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 		# A creature far below the character does not start the fight
 		# (docs/AI.md G1): walk up and strike first. Creatures that attack
 		# come on their own, as before.
-		if not adjacent and npc.target_id != p.id and w.ignores(npc, p) and not Combat.is_ranged(p) and p.move_cd == 0:
+		if not adjacent and npc.target_id != p.id and w.ignores(npc, p) and not Combat.is_ranged(p) and w.tick >= p.move_at:
 			var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 			if not w.try_move(p, step):
 				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))
@@ -166,7 +166,7 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 				var s: Dictionary = Data.SPELLS[id]
 				if s.has("range") and p.level >= int(s.get("level", 1)) and p.mana >= int(s["mana"]):
 					best = id
-			if best != "" and p.cast_cd == 0:
+			if best != "" and w.tick >= p.cast_at:
 				w.try_cast(p, best, npc.pos)
 			if adjacent:
 				p.heading = d

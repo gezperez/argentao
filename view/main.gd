@@ -1624,7 +1624,7 @@ func _update_hud() -> void:
 	for effect in p.effects:
 		var info: Dictionary = Data.EFFECTS[effect]
 		if info.get("harmful", false):
-			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(p.effects[effect]) / World.TICKS_PER_SECOND)])
+			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(world.effect_left(p, effect)) / World.TICKS_PER_SECOND)])
 	if not p.alive:
 		lines.append("You are a ghost. Stand beside a priest and right-click them." if p.ghost else "You are dead...")
 	elif world.ground.has(p.pos):
@@ -2314,7 +2314,7 @@ func _paint_status_badges(ci: Control, right: Vector2) -> void:
 		var info: Dictionary = Data.EFFECTS[effect]
 		if not info.has("icon"):
 			continue
-		var secs: int = ceili(float(p.effects[effect]) / World.TICKS_PER_SECOND)
+		var secs: int = ceili(float(world.effect_left(p, effect)) / World.TICKS_PER_SECOND)
 		var box := Rect2(Vector2(x - 34.0, right.y), Vector2(32.0, 16.0))
 		var tint := Color(str(info["icon"]))
 		ci.draw_rect(box, tint.darkened(0.55))
@@ -3165,7 +3165,8 @@ func _draw_actor(e) -> void:
 
 ## A short arc in front of anyone who has just swung.
 func _draw_swing(e, origin: Vector2) -> void:
-	if e.attack_cd > World.ATTACK_DELAY - 4 and e.attack_cd <= World.ATTACK_DELAY:
+	var swing: int = world.cooldown_left(e, "attack")
+	if swing > World.ATTACK_DELAY - 4 and swing <= World.ATTACK_DELAY:
 		var centre: Vector2 = origin + Vector2(16, 12) + Vector2(e.heading) * 14.0
 		var angle: float = Vector2(e.heading).angle()
 		draw_arc(centre, 9.0, angle - 1.1, angle + 1.1, 10, Color(1, 1, 1, 0.85), 1.5)

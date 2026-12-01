@@ -127,7 +127,7 @@ func test_adventurers() -> void:
 	var a = adventurer_at(d, Vector2i(10, 10), "warrior", 10)
 	a.hp = int(a.max_hp * 0.3)
 	var pots: int = int(a.inventory["red_potion"])
-	a.item_cd = 0
+	a.item_at = 0
 	Reasoner.think(d, a)
 	check(int(a.inventory["red_potion"]) == pots - 1 and a.hp > int(a.max_hp * 0.3), "below 40% health it drinks a red potion")
 	# Flees when low with no potions and something on it.
@@ -280,7 +280,7 @@ func test_living_towns() -> void:
 	someone.pos = p.pos + Vector2i(1, 0)
 	w.occupancy[p.pos] = p.id
 	w.occupancy[someone.pos] = someone.id
-	p.move_cd = 0
+	p.move_at = 0
 	var was: Vector2i = p.pos
 	check(w.try_move(p, Vector2i(1, 0)) and p.pos == was + Vector2i(1, 0) and someone.pos == was, "walking into a townsperson swaps places with them")
 	# An adventurer out of potions goes to the merchant, restocks, and goes back.

@@ -15,7 +15,7 @@ const KEEP_STEPS := 8
 ## One step toward `goal`. `onto`: may step onto the goal tile itself.
 ## `radius`: how far a search may look. True when it moved.
 static func toward(w, e, goal: Vector2i, radius: int, onto: bool = false) -> bool:
-	if e.move_cd > 0 or w.tick < e.path_wait:
+	if w.tick < e.move_at or w.tick < e.path_wait:
 		return false
 	var d0: Vector2i = goal - e.pos
 	if d0 == Vector2i.ZERO:
@@ -82,7 +82,7 @@ static func _moved(e) -> void:
 ## One step to the neighbouring tile furthest from `from`. False if
 ## cornered (no tile further) or it cannot move yet.
 static func away(w, e, from: Vector2i) -> bool:
-	if e.move_cd > 0:
+	if w.tick < e.move_at:
 		return false
 	var best := Vector2i.ZERO
 	var best_far: int = w.distance(e.pos, from)

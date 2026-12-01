@@ -94,7 +94,7 @@ func test_spell_rules() -> void:
 	check(p.mana == p.max_mana - 12, "cast costs mana")
 	check(near.hp < near.max_hp, "spell deals damage")
 	check(not w.try_cast(p, "spark", near.pos), "cast is on cooldown")
-	p.cast_cd = 0
+	p.cast_at = 0
 	p.mana = 3
 	check(not w.try_cast(p, "spark", near.pos), "cast without mana fails")
 	p.mana = 60
@@ -250,7 +250,7 @@ func test_creature_abilities() -> void:
 	w.apply_effect(p, "slowed", 100)
 	run(w, p.move_delay + 2)
 	w.try_move(p, Vector2i(0, 1))
-	check(p.move_cd == int(round(p.move_delay * 1.5)), "slowed: a step takes half as long again (%d)" % p.move_cd)
+	check(w.cooldown_left(p, "move") == int(round(p.move_delay * 1.5)), "slowed: a step takes half as long again (%d)" % w.cooldown_left(p, "move"))
 	p.effects.clear()
 	# Root: no walking, but still fighting.
 	w.apply_effect(p, "rooted", 60)
@@ -312,7 +312,7 @@ func test_creature_abilities() -> void:
 	var tough = sw.spawn_npc("wolf", Vector2i(9, 9))
 	tough.control = 0.4
 	sw.apply_effect(tough, "paralysed", 60)
-	check(int(tough.effects["paralysed"]) == 24, "a 0.4-control creature is paralysed for 40% of the time")
+	check(sw.effect_left(tough, "paralysed") == 24, "a 0.4-control creature is paralysed for 40% of the time")
 	tough.effects.clear()
 	tough.shrug = 0.8
 	var took := 0
@@ -361,7 +361,7 @@ func test_slip_past_creature() -> void:
 					if w.try_move(p, side):
 						if alternate:
 							side = -side
-					elif p.move_cd == 0:
+					elif w.tick >= p.move_at:
 						side = -side
 				else:
 					w.try_move(p, Vector2i(1, 0))
@@ -403,7 +403,7 @@ func test_new_skills() -> void:
 	var low: int = Combat.meditation_gain(m)
 	m.skills["meditation"] = 100
 	check(Combat.meditation_gain(m) > low * 3, "more skill, much faster (%d vs %d a second)" % [Combat.meditation_gain(m), low])
-	m.move_cd = 0
+	m.move_at = 0
 	w.try_move(m, Vector2i(1, 0))
 	check(not m.meditating, "moving stands you up")
 	w.try_meditate(m)
@@ -441,7 +441,7 @@ func test_new_skills() -> void:
 	rogue.heading = Vector2i(1, 0)
 	rogue.skills["stabbing"] = 0
 	for i in range(30):
-		rogue.attack_cd = 0
+		rogue.attack_at = 0
 		rogue.sta = rogue.max_sta
 		k.try_attack(rogue)
 	check(int(rogue.practice.get("stabbing", 0)) > 0 or int(rogue.skills["stabbing"]) > 0, "blows with a stabbing weapon train it")
@@ -492,7 +492,7 @@ func test_new_skills() -> void:
 	h._damage(prey2, 10, hider)
 	check(prey2.hp == 1000 - 15 and not hider.ambush, "the first blow from hiding hits harder (%d)" % (1000 - prey2.hp))
 	hider.hidden = true
-	hider.move_cd = 0
+	hider.move_at = 0
 	h.try_move(hider, Vector2i(-1, 0))
 	check(not hider.hidden, "moving gives you away")
 
@@ -528,7 +528,7 @@ func test_assassin() -> void:
 		var stabs := 0
 		var total := 0
 		for i in range(300):
-			x.attack_cd = 0
+			x.attack_at = 0
 			x.sta = x.max_sta
 			var before: int = t.hp
 			var events_before: int = w.events.size()
@@ -684,7 +684,7 @@ func test_combat_rules() -> void:
 	var blocked := 0
 	for i in range(3000):
 		guard.hp = guard.max_hp
-		biter.attack_cd = 0
+		biter.attack_at = 0
 		bw.events.clear()
 		bw.try_attack(biter)
 		for ev in bw.events:
@@ -987,7 +987,7 @@ func test_brawling() -> void:
 	tg.heading = Vector2i(1, 0)
 	for i in range(300):
 		tg.sta = tg.max_sta
-		tg.attack_cd = 0
+		tg.attack_at = 0
 		tw.try_attack(tg)
 	check(int(tg.skills["brawling"]) > 0 and int(tg.skills["melee"]) == 0, "unarmed swings train Brawling, not Weapons (%d, %d)" % [int(tg.skills["brawling"]), int(tg.skills["melee"])])
 	tg.level = 20
@@ -996,7 +996,7 @@ func test_brawling() -> void:
 	var brawl: int = int(tg.skills["brawling"])
 	for i in range(300):
 		tg.sta = tg.max_sta
-		tg.attack_cd = 0
+		tg.attack_at = 0
 		tw.try_attack(tg)
 	check(int(tg.skills["melee"]) > 0 and int(tg.skills["brawling"]) == brawl, "a dagger trains Weapons instead")
 	# The chance to paralyse, by the formula and by measurement.
@@ -1049,7 +1049,7 @@ func test_effects() -> void:
 	run(w, 80)
 	check(p.hp < p.max_hp, "freed, it bites again")
 	check(not w.has_effect(wolf, "steadied") and w.apply_effect(wolf, "paralysed", 60), "once steadiness wears off it can be paralysed again")
-	check(not w.apply_effect(wolf, "paralysed", 10) and int(wolf.effects["paralysed"]) == 60, "a shorter paralysis does not cut a longer one short")
+	check(not w.apply_effect(wolf, "paralysed", 10) and w.effect_left(wolf, "paralysed") == 60, "a shorter paralysis does not cut a longer one short")
 	check(not w.apply_effect(wolf, "dizzy", 60), "an unknown effect is refused")
 	# A paralysed creature further away does not chase.
 	var cw = new_char("warrior")
@@ -1059,7 +1059,7 @@ func test_effects() -> void:
 	check(far.pos == Vector2i(9, 5), "a paralysed creature does not chase")
 	# Bosses resist.
 	var boss = cw.spawn_npc("bone_knight", Vector2i(2, 12))
-	check(boss.control <= Data.BOSS_EFFECT_SHARE and cw.apply_effect(boss, "paralysed", 60) and int(boss.effects["paralysed"]) == int(60 * boss.control),
+	check(boss.control <= Data.BOSS_EFFECT_SHARE and cw.apply_effect(boss, "paralysed", 60) and cw.effect_left(boss, "paralysed") == int(60 * boss.control),
 		"a boss shakes paralysis off in half the time or less (%.1f)" % boss.control)
 	# A paralysed character can do nothing.
 	var kw = new_char("cleric")
@@ -1083,7 +1083,7 @@ func test_effects() -> void:
 	var text: String = JSON.stringify(kw.save_state())
 	var kw2 = new_char("cleric")
 	kw2.load_state(JSON.parse_string(text))
-	check(int(kw2.player.effects.get("paralysed", 0)) == 100 and typeof(kw2.player.effects["paralysed"]) == TYPE_INT, "effects are saved")
+	check(kw2.effect_left(kw2.player, "paralysed") == 100 and typeof(kw2.player.effects["paralysed"]) == TYPE_INT, "effects are saved")
 	# Death clears effects.
 	w.apply_effect(wolf, "paralysed", 60)
 	wolf.hp = 1
@@ -1093,7 +1093,7 @@ func test_effects() -> void:
 	for i in range(40):
 		if not wolf.alive:
 			break
-		p.attack_cd = 0
+		p.attack_at = 0
 		p.sta = p.max_sta
 		w.try_attack(p)
 	check(not wolf.alive and wolf.effects.is_empty(), "a creature that dies loses its effects",
@@ -1191,7 +1191,7 @@ func test_practice() -> void:
 	foe.max_hp = 1000000
 	fighter.heading = Vector2i(1, 0)
 	for i in range(800):
-		fighter.attack_cd = 0
+		fighter.attack_at = 0
 		fighter.sta = fighter.max_sta
 		fighter.hp = fighter.max_hp
 		fw.try_attack(fighter)

@@ -128,7 +128,7 @@ func test_steering() -> void:
 		if wolf.pos == goal:
 			break
 		w.tick += 1
-		wolf.move_cd = 0
+		wolf.move_at = 0
 		w.searches_left = Steer.SEARCHES_PER_TICK
 		Steer.toward(w, wolf, goal, 20, true)
 	var searches: int = int(w.prof.get("n:path", 0))
@@ -143,7 +143,7 @@ func test_steering() -> void:
 	var failed_at: Array = []
 	for i in range(400):
 		boxed.tick += 1
-		far.move_cd = 0
+		far.move_at = 0
 		boxed.searches_left = Steer.SEARCHES_PER_TICK
 		var before: int = int(boxed.prof.get("n:path_failed", 0))
 		Steer.toward(boxed, far, boxed.player.pos, 10)
@@ -332,16 +332,16 @@ func test_friendly_spells() -> void:
 	var other = adventurer_at(w, Vector2i(5, 9), "warrior", 10, "host")
 	other.hp = 10
 	p.hp = p.max_hp - 30
-	p.cast_cd = 0
+	p.cast_at = 0
 	check(w.try_cast(p, "mend", other.pos) and other.hp == 10 and p.hp > p.max_hp - 30, "one of another side is not healed: the caster is")
 	var wolf = w.spawn_npc("wolf", Vector2i(2, 5))
 	wolf.hp = 5
-	p.cast_cd = 0
+	p.cast_at = 0
 	w.try_cast(p, "mend", wolf.pos)
 	check(wolf.hp == 5, "nor a creature")
 	friend.ghost = true
 	friend.hp = 10
-	p.cast_cd = 0
+	p.cast_at = 0
 	w.try_cast(p, "mend", friend.pos)
 	check(friend.hp == 10, "nor a ghost")
 	friend.ghost = false
@@ -349,7 +349,7 @@ func test_friendly_spells() -> void:
 	w.occupancy.erase(friend.pos)
 	friend.pos = Vector2i(12, 5)
 	w.occupancy[friend.pos] = friend.id
-	p.cast_cd = 0
+	p.cast_at = 0
 	mana0 = p.mana
 	check(not w.try_cast(p, "mend", friend.pos) and p.mana == mana0 and friend.hp == 10, "a friend seven tiles away is out of reach")
 	w.occupancy.erase(friend.pos)
@@ -364,14 +364,14 @@ func test_friendly_spells() -> void:
 	# In town too.
 	w.map.safe_rect = Rect2i(0, 0, 14, 14)
 	check(w.map.is_safe(friend.pos), "(the ground is a town)")
-	p.cast_cd = 0
+	p.cast_at = 0
 	check(w.try_cast(p, "mend", friend.pos) and friend.hp > 10, "healing a friend works inside a town")
 	w.map.safe_rect = Rect2i(0, 0, 0, 0)
 	# A wolf fighting the friend turns some of its anger on the healer.
 	var biter = w.spawn_npc("wolf", Vector2i(10, 6))
 	biter.threat[friend.id] = 1000
 	friend.hp = 10
-	p.cast_cd = 0
+	p.cast_at = 0
 	w.try_cast(p, "mend", friend.pos)
 	check(int(biter.threat.get(p.id, 0)) > 0, "a wolf fighting the friend gains threat on the healer")
 	# A level 1 cleric cannot cast Greater Mend on anyone.
@@ -391,7 +391,7 @@ func test_friendly_spells() -> void:
 	check(hurt.hp > before, "an adventurer cleric heals a hurt adventurer of its side")
 	aw.player.hp = aw.player.max_hp / 4
 	aw.player.side = "concord"
-	healer.cast_cd = 0
+	healer.cast_at = 0
 	aw.events.clear()
 	# A new tick: the senses see who is hurt as each tick begins.
 	friend_look_tick(aw, healer, 1)
@@ -400,7 +400,7 @@ func test_friendly_spells() -> void:
 	check(aw.events.filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("mends you")).size() == 1, "and you are told when it mends you")
 	# It heals itself when hurt (before H1 clerics never did).
 	healer.hp = healer.max_hp / 2
-	healer.cast_cd = 0
+	healer.cast_at = 0
 	before = healer.hp
 	Reasoner.think(aw, healer)
 	check(healer.hp > before, "a hurt adventurer cleric heals itself")
@@ -419,13 +419,13 @@ func test_cures() -> void:
 	var mana0: int = p.mana
 	check(w.try_cast(p, "cure_poison", p.pos), "Cure Poison is cast")
 	check(not p.effects.has("poisoned") and not p.effect_power.has("poisoned") and not p.effect_source.has("poisoned"), "the poison is gone from every table")
-	check(p.mana == mana0 - 12 and p.cast_cd > 0, "the mana and the cooldown are spent")
+	check(p.mana == mana0 - 12 and w.tick < p.cast_at, "the mana and the cooldown are spent")
 	var hp0: int = p.hp
 	for i in range(40):
 		w.step()
 	check(p.hp >= hp0, "no more poison damage arrives")
 	# 2. Nothing to cure.
-	p.cast_cd = 0
+	p.cast_at = 0
 	mana0 = p.mana
 	check(not w.try_cast(p, "cure_poison", p.pos) and p.mana == mana0, "with nothing to cure it is refused, nothing spent")
 	# 3. Purify on a friend.
@@ -437,7 +437,7 @@ func test_cures() -> void:
 	check(w.try_cast(p, "purify", friend.pos) and not friend.effects.has("bleeding") and not friend.effects.has("burning") and friend.hp > fh,
 		"Purify ends bleeding and burning on a friend and heals it")
 	friend.hp = friend.max_hp
-	p.cast_cd = 0
+	p.cast_at = 0
 	mana0 = p.mana
 	check(not w.try_cast(p, "purify", friend.pos) and p.mana == mana0, "on a healthy friend with nothing to cure it is refused")
 	friend.hp = friend.max_hp - 40
@@ -451,7 +451,7 @@ func test_cures() -> void:
 	check(not mw.try_cast(mage, "release", mage.pos), "nor Release before reading the scroll")
 	mage.inventory["scroll_release"] = 2
 	check(mw.use_item(mage, "scroll_release") and mage.learned.has("release"), "the mage reads the Scroll of Release")
-	mage.item_cd = 0
+	mage.item_at = 0
 	check(not mw.use_item(mage, "scroll_release") and int(mage.inventory["scroll_release"]) == 1, "reading it twice is refused, and the scroll kept")
 	check(mw.try_cast(mage, "release", mage.pos) and not mage.effects.has("rooted"), "then Release frees it")
 	var text: String = JSON.stringify(mw.save_state())
@@ -469,11 +469,11 @@ func test_cures() -> void:
 	low.player.inventory["scroll_release"] = 1
 	check(not low.use_item(low.player, "scroll_release") and not low.player.learned.has("release"), "a level 5 mage is refused")
 	# 6. Released while paralysed, then steadied; nothing else through a hold.
-	mage.cast_cd = 0
+	mage.cast_at = 0
 	mw.apply_effect(mage, "paralysed", 60)
 	check(mw.try_cast(mage, "release", mage.pos) and not mage.effects.has("paralysed") and mw.has_effect(mage, "steadied"), "a paralysed mage that knows Release frees itself, and is steadied")
 	mage.effects.erase("steadied")
-	mage.cast_cd = 0
+	mage.cast_at = 0
 	mw.apply_effect(mage, "paralysed", 60)
 	check(not mw.try_cast(mage, "spark", mage.pos + Vector2i(1, 0)), "but cannot cast Spark while paralysed")
 	# 7. Dazed: nothing works.
@@ -485,7 +485,7 @@ func test_cures() -> void:
 	check(not mw.try_cast(mage, "release", mage.pos), "nor one both paralysed and dazed")
 	# 8. A cleric frees a rooted friend; not another side; not through a wall.
 	p.learned.append("release")
-	p.cast_cd = 0
+	p.cast_at = 0
 	w.occupancy.erase(friend.pos)
 	friend.pos = Vector2i(9, 5)
 	w.occupancy[friend.pos] = friend.id
@@ -493,17 +493,17 @@ func test_cures() -> void:
 	check(w.try_cast(p, "release", friend.pos) and not friend.effects.has("rooted"), "a cleric frees a rooted friend four tiles away")
 	var enemy = adventurer_at(w, Vector2i(5, 9), "warrior", 10, "host")
 	w.apply_effect(enemy, "rooted", 100)
-	p.cast_cd = 0
+	p.cast_at = 0
 	check(not w.try_cast(p, "release", enemy.pos) and enemy.effects.has("rooted"), "not one of another side")
 	w.apply_effect(friend, "rooted", 100)
 	w.map.set_tile(Vector2i(7, 5), Tiles.WALL)
-	p.cast_cd = 0
+	p.cast_at = 0
 	check(not w.try_cast(p, "release", friend.pos) and friend.effects.has("rooted"), "not through a wall")
 	w.map.set_tile(Vector2i(7, 5), Tiles.GRASS)
 	# 9. Released from a gladiator's paralysis: steadied, cannot be paralysed again at once.
 	friend.effects.clear()
 	w.apply_effect(friend, "paralysed", 60)
-	p.cast_cd = 0
+	p.cast_at = 0
 	w.try_cast(p, "release", friend.pos)
 	check(not friend.effects.has("paralysed") and not w.apply_effect(friend, "paralysed", 60), "released, a warrior cannot be paralysed again while steadied")
 	# 11. Adventurer clerics cure themselves and their friends.
@@ -518,7 +518,7 @@ func test_cures() -> void:
 	aw.apply_effect(mate, "bleeding", 200, 3)
 	mate.hp = mate.max_hp / 2 + 5
 	cleric.hp = cleric.max_hp
-	cleric.cast_cd = 0
+	cleric.cast_at = 0
 	friend_look_tick(aw, cleric)
 	Senses.rebuild(aw)
 	Reflexes.spells(aw, cleric)
@@ -546,7 +546,7 @@ func test_warrior_spells() -> void:
 	check(w.try_cast(p, "break_free", p.pos), "a paralysed level 8 warrior breaks free")
 	check(not p.effects.has("paralysed") and w.has_effect(p, "steadied"), "it is free, and steadied")
 	check(p.hp == hp0 - price and p.sta == p.max_sta - 25, "for a tenth of its health and 25 stamina")
-	check(p.cast_cd == 0 and int(p.skills.get("magic", 0)) == magic0 and str(p.practice) == practice0, "with no cast cooldown and no Magic practice")
+	check(w.tick >= p.cast_at and int(p.skills.get("magic", 0)) == magic0 and str(p.practice) == practice0, "with no cast cooldown and no Magic practice")
 	# Twice in a row: the second waits 200 ticks.
 	w.apply_effect(p, "rooted", 60)
 	check(not w.try_cast(p, "break_free", p.pos) and p.effects.has("rooted"), "a second Break Free at once is refused")
@@ -589,24 +589,24 @@ func test_warrior_spells() -> void:
 	dummy.max_hp = 100000
 	dummy.hp = dummy.max_hp
 	p.heading = Vector2i(0, 1)
-	p.attack_cd = 0
+	p.attack_at = 0
 	w.try_attack(p)
-	var usual: int = p.attack_cd
+	var usual: int = w.cooldown_left(p, "attack")
 	check(w.try_cast(p, "frenzy", p.pos) and w.has_effect(p, "frenzy"), "Frenzy starts")
 	check(not w.try_cast(p, "frenzy", p.pos), "a second Frenzy while it runs is refused")
-	p.attack_cd = 0
+	p.attack_at = 0
 	w.try_attack(p)
-	check(p.attack_cd == int(round(usual * 0.75)), "the next blow comes three quarters as soon (%d against %d)" % [p.attack_cd, usual])
+	check(w.cooldown_left(p, "attack") == int(round(usual * 0.75)), "the next blow comes three quarters as soon (%d against %d)" % [w.cooldown_left(p, "attack"), usual])
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = new_char("warrior")
 	w2.load_state(JSON.parse_string(text))
 	check(w2.has_effect(w2.player, "frenzy") and int(w2.player.spell_ready.get("frenzy", 0)) == int(p.spell_ready["frenzy"]), "a running Frenzy and the techniques' cooldowns survive a save")
 	for i in range(201):
 		w.step()
-	p.attack_cd = 0
+	p.attack_at = 0
 	p.sta = p.max_sta
 	w.try_attack(p)
-	check(not w.has_effect(p, "frenzy") and p.attack_cd == usual, "after 200 ticks the blows are back to their pace")
+	check(not w.has_effect(p, "frenzy") and w.cooldown_left(p, "attack") == usual, "after 200 ticks the blows are back to their pace")
 	# The same for a hunter's shots.
 	var hw = new_char("hunter")
 	var h = hw.player
@@ -617,11 +617,11 @@ func test_warrior_spells() -> void:
 	mark.max_hp = 100000
 	mark.hp = mark.max_hp
 	hw.try_shoot(h, mark.pos)
-	var shot_cd: int = h.attack_cd
+	var shot_cd: int = hw.cooldown_left(h, "attack")
 	hw.try_cast(h, "frenzy", h.pos)
-	h.attack_cd = 0
+	h.attack_at = 0
 	hw.try_shoot(h, mark.pos)
-	check(h.attack_cd == int(round(shot_cd * 0.75)), "Frenzy quickens a hunter's shots too (%d against %d)" % [h.attack_cd, shot_cd])
+	check(hw.cooldown_left(h, "attack") == int(round(shot_cd * 0.75)), "Frenzy quickens a hunter's shots too (%d against %d)" % [hw.cooldown_left(h, "attack"), shot_cd])
 	# Who has them.
 	for c in ["warrior", "hunter", "gladiator"]:
 		check(Data.CLASSES[c]["spells"].has("break_free") and Data.CLASSES[c]["spells"].has("frenzy"), "%s has Break Free and Frenzy" % c)
@@ -661,7 +661,7 @@ func test_level_gap() -> void:
 	rat.hp = rat.max_hp
 	var struck := false
 	for i in range(200):
-		if p.attack_cd == 0:
+		if w.tick >= p.attack_at:
 			var before: int = rat.hp
 			w.try_attack(p)
 			if rat.hp < before:
@@ -1014,7 +1014,7 @@ func test_memory() -> void:
 	for i in range(60):
 		sw.tick += 1
 		sw.searches_left = Steer.SEARCHES_PER_TICK
-		hunter.move_cd = 0
+		hunter.move_at = 0
 		result = Fight.tick(sw, hunter, hunter.mind)
 		if hunter.pos.y != 10:
 			went_right = false
@@ -1132,7 +1132,7 @@ func test_teams() -> void:
 	var f = adventurer_at(fw, fp.pos + Vector2i(-1, 0), "warrior", 10, "concord", {"sociable": 1.0})
 	Group.ask(fw, fp, f)
 	for i in range(20):
-		fp.move_cd = 0
+		fp.move_at = 0
 		fw.try_move(fp, Vector2i(1, 0))
 		for t in range(maxi(1, fp.move_delay)):
 			fw.step()
@@ -1441,7 +1441,7 @@ func test_team_roles() -> void:
 	hurt.hp = hurt.max_hp * 3 / 10
 	var your_hp: int = mp.hp
 	var its_hp: int = hurt.hp
-	cleric.cast_cd = 0
+	cleric.cast_at = 0
 	Senses.rebuild(mw)
 	friend_look_tick(mw, cleric)
 	Reflexes.spells(mw, cleric)
@@ -1458,7 +1458,7 @@ func test_team_roles() -> void:
 	var sat_at: Vector2i = sitter.pos
 	var got_up := false
 	for i in range(13):
-		rp.move_cd = 0
+		rp.move_at = 0
 		rw.try_move(rp, Vector2i(1, 0))
 		for t in range(maxi(1, rp.move_delay)):
 			rw.step()
@@ -1536,13 +1536,13 @@ func test_team_heals_across_sides() -> void:
 	var renegade = adventurer_at(w, Vector2i(12, 10), "warrior", 10, "unsworn")
 	renegade.hp = renegade.max_hp * 3 / 10
 	var before: int = renegade.hp
-	cleric.cast_cd = 0
+	cleric.cast_at = 0
 	cleric.mana = cleric.max_mana
 	check(w.try_cast(cleric, "mend", renegade.pos) and renegade.hp > before, "a Host cleric's Mend heals a renegade (%d -> %d)" % [before, renegade.hp])
 	check(Group.form(w, cleric, renegade) >= 0, "they may team up too")
 	renegade.hp = renegade.max_hp * 3 / 10
 	before = renegade.hp
-	cleric.cast_cd = 0
+	cleric.cast_at = 0
 	check(w.try_cast(cleric, "mend", renegade.pos) and renegade.hp > before, "and heal each other in a team")
 	# The Concord: only its own. A friendly spell aimed at a stranger lands
 	# on the caster.
@@ -1553,10 +1553,10 @@ func test_team_heals_across_sides() -> void:
 	other_renegade.hp = other_renegade.max_hp * 3 / 10
 	var host_before: int = host.hp
 	var renegade_before: int = other_renegade.hp
-	concord.cast_cd = 0
+	concord.cast_at = 0
 	concord.mana = concord.max_mana
 	w.try_cast(concord, "mend", host.pos)
-	concord.cast_cd = 0
+	concord.cast_at = 0
 	w.try_cast(concord, "mend", other_renegade.pos)
 	check(host.hp == host_before and other_renegade.hp == renegade_before, "a Concord cleric heals neither the Host nor a renegade")
 
@@ -1595,7 +1595,7 @@ func test_followers_do_not_circle() -> void:
 		var changes := 0
 		var last: Vector2i = b.pos
 		for i in range(10):
-			bp.move_cd = 0
+			bp.move_at = 0
 			bw.try_move(bp, leg)
 			for t in range(maxi(1, bp.move_delay)):
 				bw.step()
@@ -1621,7 +1621,7 @@ func test_followers_do_not_circle() -> void:
 			Group.join(tw, tp.group, m)
 		three.append(m)
 	for i in range(20):
-		tp.move_cd = 0
+		tp.move_at = 0
 		tw.try_move(tp, Vector2i(1, 0))
 		for t in range(maxi(1, tp.move_delay)):
 			tw.step()
@@ -1666,7 +1666,7 @@ func test_wait_here_holds() -> void:
 	var spot := Vector2i(int(m.mind["hold_at"][0]), int(m.mind["hold_at"][1]))
 	# You walk off: it stays.
 	for i in range(10):
-		p.move_cd = 0
+		p.move_at = 0
 		w.try_move(p, Vector2i(1, 0))
 		for t in range(maxi(1, p.move_delay)):
 			w.step()
@@ -1724,9 +1724,9 @@ func test_fight_sight_every_4() -> void:
 	var last_cast := -1
 	for i in range(20):
 		w.tick += 1
-		mage.cast_cd = 0
+		mage.cast_at = 0
 		mage.mana = mage.max_mana
-		mage.move_cd = 99
+		mage.move_at = w.tick + 99
 		var mana_before: int = mage.mana
 		Fight.tick(w, mage, mage.mind)
 		if mage.mana < mana_before:
@@ -1757,7 +1757,7 @@ func test_heal_friend_every_4() -> void:
 		w.tick += 1
 	check(healed_after >= 0 and healed_after < 4 and (w.tick + healer.id) % 4 == 0, "a hurt friend is healed within 4 ticks, on the caster's look (%d)" % healed_after)
 	healer.hp = healer.max_hp / 2
-	healer.cast_cd = 0
+	healer.cast_at = 0
 	while (w.tick + healer.id) % 4 == 0:
 		w.tick += 1
 	var own: int = healer.hp

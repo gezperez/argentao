@@ -240,6 +240,28 @@ visited to find that out.
 Tests: everything existing; the save tests of point 5; a check that after
 this step `_step_zone` contains no countdown.
 
+**Built 2026-12-01. Same world** (31,476 body-checkpoints identical over
+2,400 ticks). **No measurable gain** (13.65 to 13.96 ms against 13.7 on
+the clean runs; the file expected 0.5): the body is still visited, and
+keeping the world the same costs a mark per visit. Different from the
+file:
+- Exactness needed more than the file said. A timer set on a body whose
+  turn this tick has not come yet (a swap, a spell's effect, a death)
+  once ran one tick sooner; and a body that changes zone into one not yet
+  stepped was stepped twice and counted down twice. Each body keeps
+  `last_turn`; `World._due(e, n)` takes a tick off when its turn is still
+  to come (only while a tick is under way, `_turns_open`), and
+  `_extra_turn` brings every timer a tick nearer on a second visit.
+- Point 7 (a per-zone list of the dead, walked once a second) is left to
+  S3: respawning once a second, or anywhere but in the body's own turn,
+  would change the world. The dead stay in the loop and compare
+  `tick >= respawn_at`.
+- Saves keep the old keys as ticks left; the player's tick is restored
+  before the player loads. `test_save_timers` (written first, passing on
+  the old code too) and the busy save test compare timers as ticks left.
+- Effects hold the tick they end at; `has_effect` is `effects.has`. The
+  view reads `cooldown_left` and `effect_left`.
+
 ### S3. Awake lists: idle bodies are not visited at all
 
 *Expected: 2 to 3 ms. The dice change (creatures out of sight stop

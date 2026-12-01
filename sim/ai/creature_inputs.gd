@@ -34,9 +34,9 @@ static func beside(w, e, t) -> float:
 ## An archer or caster, ready, with the target in range.
 static func can_cast(w, e, t) -> float:
 	var ranged_id: String = Data.NPCS[e.template].get("casts", "")
-	return 1.0 if ranged_id != "" and e.cast_cd == 0 and w.distance(e.pos, t.pos) <= int(Data.CREATURE_SPELLS[ranged_id]["range"]) else 0.0
+	return 1.0 if ranged_id != "" and w.tick >= e.cast_at and w.distance(e.pos, t.pos) <= int(Data.CREATURE_SPELLS[ranged_id]["range"]) else 0.0
 
 
 ## A soldier kept to a post, ready to move, more than 2 tiles from it.
 static func off_post(w, e, t) -> float:
-	return 1.0 if e.guard_post and e.move_cd == 0 and w.distance(e.pos, e.home) > 2 else 0.0
+	return 1.0 if e.guard_post and w.tick >= e.move_at and w.distance(e.pos, e.home) > 2 else 0.0

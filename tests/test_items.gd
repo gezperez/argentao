@@ -200,7 +200,7 @@ func test_trades() -> void:
 	var got := {}
 	for i in range(200):
 		w.zones[w.map.name]["worked"] = {}
-		p.attack_cd = 0
+		p.attack_at = 0
 		p.sta = p.max_sta
 		w.try_gather(p)
 	for h in ["redleaf", "bluebell", "sunroot"]:
@@ -254,7 +254,7 @@ func test_trades() -> void:
 	cook.inventory["redleaf"] = 1
 	check(k.craft(cook, "hunters_stew") and int(cook.inventory.get("hunters_stew", 0)) == 1, "the cook makes a hunter's stew")
 	cook.sta = 0
-	cook.item_cd = 0
+	cook.item_at = 0
 	k.use_item(cook, "hunters_stew")
 	check(cook.sta >= 60 and cook.effects.has("well_fed"), "eating it restores stamina and leaves you well fed")
 	cook.hp = 10
@@ -268,16 +268,16 @@ func test_trades() -> void:
 	var mark = h.spawn_npc("wolf", thrower.pos + Vector2i(3, 0))
 	mark.max_hp = 100000
 	mark.hp = 100000
-	thrower.item_cd = 0
+	thrower.item_at = 0
 	check(not h.use_item(thrower, "throwing_knife") and int(thrower.inventory["throwing_knife"]) == 20, "a thrown weapon is not used up as an item")
 	for i in range(15):
-		thrower.attack_cd = 0
+		thrower.attack_at = 0
 		thrower.sta = thrower.max_sta
 		h.try_throw(thrower, "throwing_knife", mark.pos)
 	check(int(thrower.inventory["throwing_knife"]) == 5 and mark.hp < 100000, "knives are thrown and some hit (%d hp lost)" % (100000 - mark.hp))
 	check(int(thrower.practice.get("throwing", 0)) > 0 or int(thrower.skills["throwing"]) > 0, "throwing trains Throwing")
 	var far = h.spawn_npc("wolf", thrower.pos + Vector2i(8, 0))
-	thrower.attack_cd = 0
+	thrower.attack_at = 0
 	check(not h.try_throw(thrower, "throwing_knife", far.pos), "out of throwing range")
 
 

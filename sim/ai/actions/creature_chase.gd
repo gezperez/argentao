@@ -10,7 +10,7 @@ const ACTIVITY := "chase"
 
 
 static func tick(w, e, t) -> int:
-	if e.move_cd > 0:
+	if w.tick < e.move_at:
 		return R.RUNNING
 	var d: Vector2i = t.pos - e.pos
 	if absi(d.x) == 1 and absi(d.y) == 1:

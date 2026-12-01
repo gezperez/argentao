@@ -9,7 +9,7 @@ const ACTIVITY := "roam"
 
 
 static func tick(w, e, m: Dictionary) -> int:
-	if e.move_cd > 0 or w.rng.randf() > 0.05:
+	if w.tick < e.move_at or w.rng.randf() > 0.05:
 		return R.RUNNING
 	var dir = w.DIRS[w.rng.randi_range(0, 3)]
 	if w.distance(e.pos + dir, e.home) <= Profiles.ROAM_RADIUS:

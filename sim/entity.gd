@@ -72,7 +72,8 @@ var alive := true:
 		alive = value
 		if _grid_ref != null:
 			_regrid()
-var respawn_in := 0
+## The tick a dead body comes back (docs/SPEED.md S2).
+var respawn_at := 0
 ## The senses grid this body is filed in (a WeakRef to Senses' holder, so
 ## the grid and its bodies hold no cycle) and its bucket there, or -1. Not
 ## saved: the grid is a cache (docs/FIXES.md P7).
@@ -110,7 +111,7 @@ var hotbar: Array = []
 ## Spells learned from scrolls (docs/AI.md H2), on top of the class's.
 var learned: Array = []
 ## When each warrior technique is ready again (docs/AI.md H3): spell id
-## to tick. Techniques keep their own cooldowns, apart from cast_cd.
+## to tick. Techniques keep their own cooldowns, apart from cast_at.
 var spell_ready := {}
 ## Status effects: effect name -> ticks left (see Data.EFFECTS).
 var effects := {}
@@ -242,13 +243,18 @@ var skill_base := {}
 var practice := {}
 
 var move_delay := 6
-var move_cd := 0
+## Timers are the tick each one comes due (docs/SPEED.md S2): ready means
+## `w.tick >= move_at`. Saved as ticks left, under the old names.
+var move_at := 0
 ## A creature that finds its target at a diagonal waits until this tick
 ## before stepping round to face it (-1: not waiting). Not saved.
 var flank_until := -1
-var attack_cd := 0
-var cast_cd := 0
-var item_cd := 0
+var attack_at := 0
+var cast_at := 0
+var item_at := 0
+## The last tick this body's turn came in its zone's loop (World._due and
+## _extra_turn). Not saved.
+var last_turn := -1
 
 var aggro_range := 0
 var xp_reward := 0
@@ -256,7 +262,16 @@ var gold_min := 0
 var gold_max := 0
 
 
-func to_dict() -> Dictionary:
+## Effects as ticks left (the save's form), from the ticks they end at.
+func _effects_left(now: int) -> Dictionary:
+	var left := {}
+	for k in effects:
+		left[k] = maxi(0, int(effects[k]) - now)
+	return left
+
+
+## `now`: the world's tick, for the timers kept as ticks left.
+func to_dict(now: int = 0) -> Dictionary:
 	return {
 		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "sailing": sailing, "gender": gender, "head": head, "origin": origin,
 		"group": group, "last_hit": last_hit, "last_hit_tick": last_hit_tick,
@@ -270,7 +285,7 @@ func to_dict() -> Dictionary:
 		"equipment": equipment.duplicate(),
 		"bank": bank.duplicate(), "bank_gold": bank_gold,
 		"quests": quests.duplicate(true), "bestiary": bestiary.duplicate(true), "hotbar": hotbar.duplicate(true),
-		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
+		"effects": _effects_left(now), "effect_power": effect_power.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
 		"tokens": tokens.duplicate(true),
 		"learned": learned.duplicate(), "spell_ready": spell_ready.duplicate(),
 	}
@@ -278,12 +293,13 @@ func to_dict() -> Dictionary:
 
 ## A creature or townsperson as it stands now, for the world save (its
 ## template gives the rest).
-func to_npc_dict() -> Dictionary:
+func to_npc_dict(now: int = 0) -> Dictionary:
 	return {
 		"id": id, "template": template, "pos": [pos.x, pos.y], "home": [home.x, home.y],
-		"heading": [heading.x, heading.y], "hp": hp, "alive": alive, "respawn_in": respawn_in,
-		"move_cd": move_cd, "attack_cd": attack_cd, "cast_cd": cast_cd, "item_cd": item_cd, "mana": mana, "sta": sta,
-		"effects": effects.duplicate(), "effect_power": effect_power.duplicate(), "effect_source": effect_source.duplicate(),
+		"heading": [heading.x, heading.y], "hp": hp, "alive": alive, "respawn_in": maxi(0, respawn_at - now),
+		"move_cd": maxi(0, move_at - now), "attack_cd": maxi(0, attack_at - now), "cast_cd": maxi(0, cast_at - now),
+		"item_cd": maxi(0, item_at - now), "mana": mana, "sta": sta,
+		"effects": _effects_left(now), "effect_power": effect_power.duplicate(), "effect_source": effect_source.duplicate(),
 		"ability_ready": ability_ready.duplicate(), "flank_until": flank_until, "sure_blow": sure_blow,
 		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
 		"gaze": _vec_dict(gaze), "rain": _vec_dict(rain),
@@ -297,9 +313,9 @@ func to_npc_dict() -> Dictionary:
 
 
 ## An adventurer: the character as the player saves it, plus its mind.
-func to_adventurer_dict() -> Dictionary:
-	var d: Dictionary = to_npc_dict()
-	d["character"] = to_dict()
+func to_adventurer_dict(now: int = 0) -> Dictionary:
+	var d: Dictionary = to_npc_dict(now)
+	d["character"] = to_dict(now)
 	d["mind"] = {"bold": bold, "greedy": greedy, "loyal": loyal, "rich": rich, "kit": kit.duplicate(true),
 		"activity": activity, "loot_at": [loot_at.x, loot_at.y], "speak_ready": speak_ready,
 		"record": record, "session_end": session_end, "logout_at": logout_at, "sociable": sociable,
@@ -357,24 +373,25 @@ func _path_list() -> Array:
 
 
 ## Restores what to_npc_dict saved onto a creature freshly made from its template.
-func from_npc_dict(d: Dictionary) -> void:
+func from_npc_dict(d: Dictionary, now: int = 0) -> void:
 	pos = Vector2i(int(d["pos"][0]), int(d["pos"][1]))
 	prev_pos = pos
 	home = Vector2i(int(d["home"][0]), int(d["home"][1]))
 	heading = Vector2i(int(d.get("heading", [0, 1])[0]), int(d.get("heading", [0, 1])[1]))
 	hp = int(d.get("hp", hp))
 	alive = bool(d.get("alive", true))
-	respawn_in = int(d.get("respawn_in", 0))
-	move_cd = int(d.get("move_cd", 0))
-	attack_cd = int(d.get("attack_cd", 0))
-	cast_cd = int(d.get("cast_cd", 0))
-	item_cd = int(d.get("item_cd", 0))
+	# Saved as ticks left (old saves too): due that many ticks from now.
+	respawn_at = now + int(d.get("respawn_in", 0))
+	move_at = now + int(d.get("move_cd", 0))
+	attack_at = now + int(d.get("attack_cd", 0))
+	cast_at = now + int(d.get("cast_cd", 0))
+	item_at = now + int(d.get("item_cd", 0))
 	mana = int(d.get("mana", mana))
 	sta = int(d.get("sta", sta))
 	effects = {}
 	for key in d.get("effects", {}):
 		if Data.EFFECTS.has(str(key)):
-			effects[str(key)] = int(d["effects"][key])
+			effects[str(key)] = now + int(d["effects"][key])
 	effect_power = {}
 	for key in d.get("effect_power", {}):
 		effect_power[str(key)] = int(d["effect_power"][key])
@@ -451,7 +468,7 @@ static func _dict_vec(src) -> Dictionary:
 
 
 ## Accepts data that went through JSON, where every number is a float.
-func from_dict(d: Dictionary) -> void:
+func from_dict(d: Dictionary, now: int = 0) -> void:
 	display_name = str(d.get("display_name", display_name))
 	class_id = str(d.get("class_id", class_id))
 	zone = str(d.get("zone", zone))
@@ -577,7 +594,7 @@ func from_dict(d: Dictionary) -> void:
 	var active = d.get("effects", {})
 	for key in active:
 		if Data.EFFECTS.has(str(key)):
-			effects[str(key)] = int(active[key])
+			effects[str(key)] = now + int(active[key])
 	effect_power = {}
 	var powers = d.get("effect_power", {})
 	if typeof(powers) == TYPE_DICTIONARY:

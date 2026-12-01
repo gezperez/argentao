@@ -55,10 +55,10 @@ static func tick(w, e, m: Dictionary) -> int:
 	# front one; a back blade waits until a front one is beside the target.
 	var front_d: int = Group.front_distance(w, e, t)
 	if Combat.is_ranged(e):
-		if front_d >= 0 and far <= front_d and e.move_cd == 0 and Steer.keep_range(w, e, t.pos, front_d + 1, 7):
+		if front_d >= 0 and far <= front_d and w.tick >= e.move_at and Steer.keep_range(w, e, t.pos, front_d + 1, 7):
 			return R.RUNNING
 		# Step back from what reaches it; cornered, shoot point-blank.
-		if far < 2 and e.move_cd == 0 and Steer.away(w, e, t.pos):
+		if far < 2 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
 			return R.RUNNING
 		if far <= 7 and seen:
 			w.try_shoot(e, t.pos)
@@ -67,9 +67,9 @@ static func tick(w, e, m: Dictionary) -> int:
 		return R.RUNNING
 	var spell: String = _remembered_spell(w, e)
 	if spell != "" and e.mana >= int(Data.SPELLS[spell]["mana"]):
-		if front_d >= 0 and far <= front_d and e.move_cd == 0 and Steer.keep_range(w, e, t.pos, front_d + 1, int(Data.SPELLS[spell]["range"])):
+		if front_d >= 0 and far <= front_d and w.tick >= e.move_at and Steer.keep_range(w, e, t.pos, front_d + 1, int(Data.SPELLS[spell]["range"])):
 			return R.RUNNING
-		if far < Profiles.KEEP_AWAY - 1 and e.move_cd == 0 and Steer.away(w, e, t.pos):
+		if far < Profiles.KEEP_AWAY - 1 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
 			return R.RUNNING
 		if far <= int(Data.SPELLS[spell]["range"]) and seen:
 			w.try_cast(e, spell, t.pos)

@@ -25,6 +25,7 @@ const TESTS: Array[String] = [
 	"test_exploration",
 	"test_map_generation",
 	"test_far_events",
+	"test_no_countdowns",
 ]
 
 
@@ -591,7 +592,7 @@ func test_north() -> void:
 	var wisp = b.spawn_npc("frost_wisp", Vector2i(9, 5))
 	var chilled := false
 	for i in range(20):
-		wisp.cast_cd = 0
+		wisp.cast_at = 0
 		q.effects.clear()
 		b.try_cast(wisp, "frost_bolt", q.pos)
 		if q.effects.has("slowed"):
@@ -667,7 +668,7 @@ func test_south() -> void:
 	var imp = b.spawn_npc("fire_imp", Vector2i(9, 5))
 	var burned := false
 	for i in range(30):
-		imp.cast_cd = 0
+		imp.cast_at = 0
 		q.effects.clear()
 		b.try_cast(imp, "fire_bolt", q.pos)
 		if q.effects.has("burning") and int(q.effect_power.get("burning", 0)) == 6:
@@ -721,7 +722,7 @@ func test_ghost() -> void:
 	for i in range(400):
 		w.step()
 		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
-			if p.move_cd == 0 and w.try_move(p, d):
+			if w.tick >= p.move_at and w.try_move(p, d):
 				walked += 1
 				break
 		if walked >= 20:
@@ -739,7 +740,7 @@ func test_ghost() -> void:
 	w.occupancy.erase(skel.pos)
 	skel.pos = p.pos + Vector2i(1, 0)
 	w.occupancy[skel.pos] = skel.id
-	skel.move_cd = 0
+	skel.move_at = 0
 	var ghost_at: Vector2i = p.pos
 	if w.is_walkable(ghost_at) and w.try_move(skel, Vector2i(-1, 0)):
 		check(skel.pos == ghost_at and p.pos == ghost_at + Vector2i(1, 0), "walking onto a ghost pushes it to where the walker came from")
@@ -838,7 +839,7 @@ func test_training_grounds() -> void:
 	w.occupancy.erase(p.pos)
 	p.pos = road2 + Vector2i(1, 0)
 	w.occupancy[p.pos] = p.id
-	p.move_cd = 0
+	p.move_at = 0
 	w.try_move(p, Vector2i(-1, 0))
 	check(p.zone == "cinderfall_fields" and p.newcomer, "walking onto the road takes you to the grounds' camp, still a beginner")
 	# Beginner rules there: no fights between characters, free deaths.
@@ -862,7 +863,7 @@ func test_training_grounds() -> void:
 	c.occupancy.erase(q.pos)
 	q.pos = gate
 	c.occupancy[gate] = q.id
-	q.move_cd = 0
+	q.move_at = 0
 	c.try_move(q, Vector2i(0, 1))
 	check(not q.newcomer, "walking out of town into the world beyond ends the beginner days")
 	# Adventurers born in a city's grounds belong to its faction.
@@ -912,7 +913,7 @@ func test_mines() -> void:
 		w.map.set_tile(face, tile)
 		w.zones[w.map.name]["worked"] = {}
 		p.skills["mining"] = skill
-		p.attack_cd = 0
+		p.attack_at = 0
 		p.sta = p.max_sta
 		return w.try_gather(p)
 	check(swing.call(Tiles.BRONZE_ORE, 0), "bronze can be mined from the first swing")
@@ -931,7 +932,7 @@ func test_mines() -> void:
 	# A face that gave ore rests a while.
 	w.map.set_tile(face, Tiles.GOLD_ORE)
 	w.zones[w.map.name]["worked"] = {face: w.tick + 100}
-	p.attack_cd = 0
+	p.attack_at = 0
 	check(not w.try_gather(p), "a face that just gave ore must rest before giving again")
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = open_world()
@@ -964,9 +965,9 @@ func test_horses_and_tickets() -> void:
 	var half: int = Combat.mount_bonus(r, "hit")
 	r.skills["riding"] = 100
 	check(Combat.mount_bonus(r, "def") >= half, "and more with Riding")
-	r.move_cd = 0
+	r.move_at = 0
 	f.try_move(r, Vector2i(1, 0))
-	var mounted_cd: int = r.move_cd
+	var mounted_cd: int = f.cooldown_left(r, "move")
 	check(mounted_cd < r.move_delay, "riding is faster (%d ticks a step against %d)" % [mounted_cd, r.move_delay])
 	check(int(r.practice.get("riding", 0)) > 0 or int(r.skills["riding"]) > 0, "and trains Riding")
 	check(not f.try_meditate(r) and not f.try_hide(r), "no meditating or hiding on horseback")
@@ -1021,25 +1022,25 @@ func test_boats() -> void:
 	w.occupancy.erase(p.pos)
 	p.pos = Vector2i(7, 5)
 	w.occupancy[p.pos] = p.id
-	p.move_cd = 0
+	p.move_at = 0
 	check(not w.try_move(p, Vector2i(1, 0)) and p.pos == Vector2i(7, 5), "without a boat, water stops you")
 	p.inventory["rowboat"] = 1
 	p.inventory["riding_horse"] = 1
 	p.level = 12
 	w.try_ride(p)
-	p.move_cd = 0
+	p.move_at = 0
 	check(w.try_move(p, Vector2i(1, 0)) and p.pos == Vector2i(8, 5) and p.sailing and p.mounted == "", "with one, you push off (leaving the horse ashore)")
 	for i in range(4):
-		p.move_cd = 0
+		p.move_at = 0
 		w.try_move(p, Vector2i(1, 0))
 	check(p.pos == Vector2i(12, 5) and p.sailing, "and row across the water")
 	check(int(p.practice.get("navigation", 0)) > 0 or int(p.skills["navigation"]) > 0, "training Navigation")
 	var wolf = w.spawn_npc("wolf", Vector2i(7, 6))
-	wolf.move_cd = 0
+	wolf.move_at = 0
 	check(not w.try_move(wolf, Vector2i(1, 0)), "creatures cannot follow you out")
-	p.move_cd = 0
+	p.move_at = 0
 	w.try_move(p, Vector2i(1, 0))
-	p.move_cd = 0
+	p.move_at = 0
 	w.try_move(p, Vector2i(1, 0))
 	check(p.pos == Vector2i(14, 5) and not p.sailing, "land again leaves the boat at the shore")
 	check(int(p.inventory.get("rowboat", 0)) == 1, "and you keep it")
@@ -1060,15 +1061,15 @@ func test_sea() -> void:
 	w.occupancy.erase(p.pos)
 	p.pos = dock + Vector2i(-1, 0)
 	w.occupancy[p.pos] = p.id
-	p.move_cd = 0
+	p.move_at = 0
 	p.inventory["rowboat"] = 1
 	check(not w.try_move(p, Vector2i(1, 0)) and p.zone == "valemoor", "a rowboat is not for the open sea")
 	p.inventory["sloop"] = 1
 	p.skills["navigation"] = 19
-	p.move_cd = 0
+	p.move_at = 0
 	check(not w.try_move(p, Vector2i(1, 0)), "a sloop needs Navigation 20")
 	p.skills["navigation"] = 20
-	p.move_cd = 0
+	p.move_at = 0
 	w.try_move(p, Vector2i(1, 0))
 	check(p.zone == "the_strait" and p.sailing and w.map.get_tile(p.pos) == Tiles.WATER, "with a sloop, the dock takes you out to sea, afloat")
 	# Across the Strait to Thornhold's dock.
@@ -1209,3 +1210,25 @@ func test_far_events() -> void:
 	check(far_counts[0] > 0, "with far events on, the fight there is reported (%d events)" % far_counts[0])
 	check(far_counts[1] == 0, "with them off, nothing from that zone (%d)" % far_counts[1])
 	check(ends[0] == ends[1], "and the fight ends the same either way")
+
+
+## docs/SPEED.md S2: timers are "ready at tick N", so a zone's tick counts
+## nothing down: no "-= 1" in _step_zone or _tick_effects, and no old
+## countdown fields anywhere in the world or the bodies.
+func test_no_countdowns() -> void:
+	var src: String = FileAccess.get_file_as_string("res://sim/world.gd")
+	var body := ""
+	for name in ["func _step_zone(", "func _tick_effects(", "func _tick_respawn("]:
+		var from: int = src.find(name)
+		var to: int = src.find("\nfunc ", from + 1)
+		body += src.substr(from, to - from)
+	check(not body.contains("-= 1"), "the zone's tick counts nothing down")
+	var old := false
+	for f in ["res://sim/world.gd", "res://sim/entity.gd"]:
+		var text: String = FileAccess.get_file_as_string(f)
+		for field in ["move_cd", "attack_cd", "cast_cd", "item_cd", "respawn_in"]:
+			# Only the save's keys keep the old names (in quotes).
+			for line in text.split("\n"):
+				if line.contains(field) and not line.contains("\"" + field + "\"") and not line.strip_edges().begins_with("#"):
+					old = true
+	check(not old, "no countdown fields are left, only the save's keys")

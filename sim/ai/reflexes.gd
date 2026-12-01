@@ -14,7 +14,7 @@ const FRIEND_EVERY := 4
 
 ## Potions with the same item cooldown as yours.
 static func drink(w, e) -> void:
-	if e.item_cd > 0:
+	if w.tick < e.item_at:
 		return
 	if e.hp < e.max_hp * Profiles.DRINK_AT and int(e.inventory.get("red_potion", 0)) > 0:
 		w.use_item(e, "red_potion")
@@ -31,7 +31,7 @@ static func drink(w, e) -> void:
 ## need was found (the loyalty roll).
 static func spells(w, e) -> void:
 	if e.max_mana > 0:
-		if e.cast_cd > 0:
+		if w.tick < e.cast_at:
 			return
 		if _mana_self(w, e):
 			return

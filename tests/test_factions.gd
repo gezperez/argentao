@@ -117,13 +117,13 @@ func test_change_sides() -> void:
 	h.rank = 3
 	var patrol = k.spawn_npc("concord_patrol", h.pos + Vector2i(1, 0))
 	h.heading = Vector2i(1, 0)
-	h.attack_cd = 0
+	h.attack_at = 0
 	k.try_attack(h)
 	check(patrol.hp == patrol.max_hp and h.side == "concord" and h.safe_mode, "with safe mode on, nobody strikes their own")
 	k.toggle_safe_mode(h)
 	check(not h.safe_mode, "P turns safe mode off")
 	for i in range(40):
-		h.attack_cd = 0
+		h.attack_at = 0
 		h.sta = h.max_sta
 		k.try_attack(h)
 		if h.side == "unsworn":
@@ -460,7 +460,7 @@ func test_events_h2() -> void:
 	p.heading = at - p.pos
 	var digs := 0
 	while p.carrying == "" and digs < 20:
-		p.attack_cd = 0
+		p.attack_at = 0
 		p.sta = p.max_sta
 		w.try_gather(p)
 		digs += 1
@@ -479,7 +479,7 @@ func test_events_h2() -> void:
 	check(str(w.event["squad_zone"]) == "thornhold" and w.zones["thornhold"]["entities"].has(int(w.event["squad"][0])), "the squad follows the carrier into the next area")
 	var town: Rect2i = w.map.safe_rect
 	place(w, p, Vector2i(town.position.x + town.size.x / 2, town.end.y))
-	p.move_cd = 0
+	p.move_at = 0
 	check(not w.try_move(p, Vector2i(0, -1)), "a carrier cannot walk into a town")
 	# Falling drops it where it fell; one dig picks it up again.
 	var fell: Vector2i = p.pos

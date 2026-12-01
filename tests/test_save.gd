@@ -7,12 +7,22 @@ const TESTS: Array[String] = [
 	"test_determinism",
 	"test_save_busy_world",
 	"test_save_old_and_odd",
+	"test_save_timers",
 ]
 
 ## Fields of sim/entity.gd that a save does not keep, on purpose: caches,
 ## scratch values and things worked out again after a load. A new field
 ## must either survive test_save_busy_world or be added here with a reason.
+## Timers kept as the tick they come due and saved as ticks left
+## (docs/SPEED.md S2): compared as ticks left.
+const TIMERS := ["move_at", "attack_at", "cast_at", "item_at", "respawn_at"]
+
 const NOT_SAVED := {
+	# Whose turn already came this tick (docs/SPEED.md S2): a save is made
+	# between ticks, when every body has had its turn.
+	"npc.last_turn": "only within a tick",
+	"adventurer.last_turn": "only within a tick",
+	"player.last_turn": "only within a tick",
 	"npc.prev_pos": "only for drawing the step between two tiles",
 	"adventurer.prev_pos": "only for drawing the step between two tiles",
 	"player.prev_pos": "only for drawing the step between two tiles",
@@ -219,7 +229,16 @@ func test_save_busy_world() -> void:
 				if lost.has(field):
 					continue
 				var one: Array = []
-				save_diff(_plain(a.get(prop["name"])), _plain(b.get(prop["name"])), "", one)
+				var va = a.get(prop["name"])
+				var vb = b.get(prop["name"])
+				# Timers are saved as ticks left (docs/SPEED.md S2): compared so.
+				if TIMERS.has(prop["name"]):
+					va = maxi(0, int(va) - w.tick)
+					vb = maxi(0, int(vb) - w2.tick)
+				elif prop["name"] == "effects":
+					va = _left(va, w.tick)
+					vb = _left(vb, w2.tick)
+				save_diff(_plain(va), _plain(vb), "", one)
 				if not one.is_empty():
 					lost[field] = "id %d: %s became %s" % [id, var_to_str(a.get(prop["name"])).left(40), var_to_str(b.get(prop["name"])).left(40)]
 	var surprises: Array = []
@@ -264,7 +283,7 @@ func test_save_old_and_odd() -> void:
 			creatures += 1
 	check(creatures > 0, "and the world around it is still there (%d in its zone)" % creatures)
 	run(w1, 200)
-	check(w1.player.alive or w1.player.ghost or w1.player.respawn_in > 0, "and it runs on")
+	check(w1.player.alive or w1.player.ghost or w1.player.respawn_at > w1.tick, "and it runs on")
 	# 2. Each top-level part missing in turn: it still loads and runs.
 	var broke: Array = []
 	for key in whole.keys():
@@ -288,3 +307,59 @@ func test_save_old_and_odd() -> void:
 	check(wt.load_state(thin), "a character saved before some features existed loads")
 	run(wt, 40)
 	check(wt.player.hotbar.size() == Data.HOTBAR_SLOTS, "and has its quick slots")
+
+
+## docs/SPEED.md S2 (written before the change): saved mid-cooldown, a
+## body is ready at the same tick after a load, for every timer: moving,
+## attacking, casting, using an item, an effect, and a respawn.
+func test_save_timers() -> void:
+	var w = shipped_world()
+	var p = w.player
+	var still = w.spawn_npc("wolf", w._free_near(p.pos + Vector2i(4, 0)))
+	var dead = w.spawn_npc("wolf", w._free_near(p.pos + Vector2i(-4, 0)))
+	run(w, 3)
+	# Held still for the whole test, so it never resets its own timers.
+	w.apply_effect(still, "paralysed", 400)
+	w.apply_effect(still, "slowed", 30)
+	set_timer(w, still, "move", 5)
+	set_timer(w, still, "attack", 7)
+	set_timer(w, still, "cast", 9)
+	set_timer(w, still, "item", 11)
+	w._kill(dead, p)
+	set_timer(w, dead, "respawn", 25)
+	var text: String = JSON.stringify(w.save_state())
+	var w2 = shipped_world()
+	check(w2.load_state(JSON.parse_string(text)), "the world loads")
+	var zone: String = p.zone
+	var still2 = w2.zones[zone]["entities"].get(still.id)
+	var dead2 = w2.zones[zone]["entities"].get(dead.id)
+	check(still2 != null and dead2 != null, "both wolves are back by id")
+	if still2 == null or dead2 == null:
+		return
+	var same := true
+	var seen_ready := {}
+	for t in range(40):
+		var a: Dictionary = timers_of(w, still)
+		var b: Dictionary = timers_of(w2, still2)
+		var c: Dictionary = timers_of(w, dead)
+		var d: Dictionary = timers_of(w2, dead2)
+		if a != b or c.get("respawn") != d.get("respawn") or c["alive"] != d["alive"]:
+			if same:
+				print("    tick +%d: saved world %s %s, loaded %s %s" % [t, a, c, b, d])
+			same = false
+		for k in ["move", "attack", "cast", "item"]:
+			if int(a[k]) == 0 and not seen_ready.has(k):
+				seen_ready[k] = t
+		w.step()
+		w2.step()
+	check(same, "every timer runs down the same in the saved and the loaded world, for 40 ticks")
+	check(seen_ready.get("move", -1) == 5 and seen_ready.get("item", -1) == 11, "ready after 5 and 11 ticks (%s)" % str(seen_ready))
+	check(dead.alive and dead2.alive, "the dead wolf came back in both")
+
+
+## Effects as ticks left at `now`.
+func _left(effects: Dictionary, now: int) -> Dictionary:
+	var out := {}
+	for k in effects:
+		out[k] = maxi(0, int(effects[k]) - now)
+	return out

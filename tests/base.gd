@@ -90,7 +90,7 @@ func swing_at_dummy(class_id: String, brawling: int, swings: int) -> Dictionary:
 	for i in range(swings):
 		g.skills["brawling"] = brawling
 		g.sta = g.max_sta
-		g.attack_cd = 0
+		g.attack_at = 0
 		dummy.effects.clear()
 		w.events.clear()
 		w.try_attack(g)
@@ -528,7 +528,7 @@ func sail_step(w, goal: Vector2i) -> void:
 	var step: Vector2i = goal
 	while prev[step] != p.pos:
 		step = prev[step]
-	p.move_cd = 0
+	p.move_at = 0
 	w.try_move(p, step - p.pos)
 
 
@@ -597,3 +597,25 @@ func friend_look_tick(w, e, at_least: int = 0) -> void:
 	w.tick += at_least
 	while (w.tick + e.id) % 4 != 0:
 		w.tick += 1
+
+
+## A body's timers as numbers of ticks left, whatever the world keeps
+## (docs/SPEED.md S2): move, attack, cast, item, each effect, respawn.
+func timers_of(w, e) -> Dictionary:
+	var left := {"move": w.cooldown_left(e, "move"), "attack": w.cooldown_left(e, "attack"),
+		"cast": w.cooldown_left(e, "cast"), "item": w.cooldown_left(e, "item"),
+		"respawn": maxi(0, e.respawn_at - w.tick) if not e.alive else 0, "alive": e.alive}
+	for effect in e.effects:
+		left["effect:" + effect] = w.effect_left(e, effect)
+	return left
+
+
+## Sets one of a body's timers to `n` ticks from now, as its own action
+## would (docs/SPEED.md S2).
+func set_timer(w, e, which: String, n: int) -> void:
+	match which:
+		"move": e.move_at = w.tick + n
+		"attack": e.attack_at = w.tick + n
+		"cast": e.cast_at = w.tick + n
+		"item": e.item_at = w.tick + n
+		"respawn": e.respawn_at = w.tick + n

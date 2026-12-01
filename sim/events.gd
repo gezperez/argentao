@@ -305,7 +305,7 @@ static func try_dig(w, e) -> bool:
 	var at := Vector2i(int(w.event["at"][0]), int(w.event["at"][1]))
 	if e.pos != at and e.pos + e.heading != at:
 		return false
-	e.attack_cd = w.GATHER_DELAY
+	e.attack_at = w._due(e, w.GATHER_DELAY)
 	w.event["hits"] = int(w.event["hits"]) - 1
 	if int(w.event["hits"]) > 0:
 		w._tell(e, "You dig... (%d more)" % int(w.event["hits"]))
@@ -505,7 +505,7 @@ static func _caravan_second(w) -> void:
 	# It rolls on, slower the more it is hurt.
 	var share: float = float(cv.hp) / float(maxi(1, cv.max_hp))
 	if w.rng.randf() < 0.4 + 0.6 * share:
-		cv.move_cd = 0
+		cv.move_at = 0
 		if zone == route["from"]:
 			var exit_at: Vector2i = _caravan_exit(w, route["to"])
 			if w.steps_to(cv.pos, exit_at) >= 0 and w.steps_to(cv.pos, exit_at) <= 1:
