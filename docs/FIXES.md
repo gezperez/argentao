@@ -572,6 +572,28 @@ be hurt from the section before. Fix the robot, not the game.
 Done when: the full robot passes five runs in a row, and
 `PLAYTEST_ONLY=teams,team_invite,team_panel PLAYTEST_REPEAT=5` passes.
 
+**Built 2026-12-01.** Items 1 to 7 as written, with what the prints
+showed (PLAN problems 1, 8, 10, 18 and 25 say each in full):
+- Item 3: ten cleric runs never showed 27 gold; the gold watcher stays.
+- Item 5: everyone was in town; the count now keeps the most seen over
+  the watch, at 10.
+- Not foreseen here: the robot could walk out of the zone (a held key
+  carries it a tile past an exit), and that was the stuck cleric. Routes
+  keep a tile off exits; `settle()` moves it off the edge.
+- Also not foreseen: a lapsed invitation, the loot check's 30 gold, and
+  hiding running out of stamina (each fixed in the robot).
+Robot speed, asked for during this step: `tools/robot_all.sh` runs one
+full run split by flow over four windows (about 90 s instead of five
+minutes); `tools/robot_changed.sh` runs only the sections a change can
+affect, spread over windows, and nothing when `tools/same_world.sh` proved
+the change; a watchdog ends a section stuck for 150 s. By the owner's
+choice, gathering and crafting left the normal run (flows `wood` and
+`smithing`, run by name), the Greymane fight is skipped, and the busy
+world watches 5 + 5 s in a shared run. Verification: five full runs in
+a row passed (79 to 107 s each, 0 failures); the three team sections
+passed five times each; `wood` and `smithing` pass (21 s); unit tests 0
+failures.
+
 ### Left to the owner
 
 - **5, 11, 12:** balance (the hard early game, the gladiator's 1.46 at

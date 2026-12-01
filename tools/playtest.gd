@@ -10,6 +10,7 @@ extends SceneTree
 ##
 ## One flow or section instead of the whole run (about a minute instead of
 ## four): PLAYTEST_ONLY names flows or sections, separated by commas, e.g.
+##   PLAYTEST_ONLY=smoke godot --path . --script res://tools/playtest.gd    (every day)
 ##   PLAYTEST_ONLY=cleric godot --path . --script res://tools/playtest.gd
 ##   PLAYTEST_ONLY=teams,death godot --path . --script res://tools/playtest.gd
 ## A section run on its own first runs the section that makes its character
@@ -27,7 +28,11 @@ const Combat = preload("res://sim/combat.gd")
 const World = preload("res://sim/world.gd")
 const Sessions = preload("res://sim/sessions.gd")
 
-const SAVE := "user://playtest_save.json"
+## The robot's own save and settings. With PLAYTEST_ID set (tools/robot_all.sh
+## runs several robots at once), each run has its own of both, and its own
+## screenshot folder, so runs never share a file.
+var SAVE := "user://playtest_save.json"
+var settings_file := "user://settings.cfg"
 const KEYS := {Vector2i(0, -1): KEY_W, Vector2i(0, 1): KEY_S, Vector2i(-1, 0): KEY_A, Vector2i(1, 0): KEY_D}
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 
@@ -48,10 +53,18 @@ var player_sound = null
 ## its character. A section is the name of a part_<name> function.
 const FLOWS := {
 	"hunter": ["creation", "panels", "sound", "slots_and_map", "town", "save_and_reload", "hunting", "travel"],
-	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "team_invite", "team_panel", "forge", "death"],
+	"cleric": ["new_character", "spells_and_melee", "meditate_and_hide", "teams", "team_invite", "team_panel", "death"],
 	"warrior": ["keyboard_warrior", "warrior_campaign"],
 	"gladiator": ["gladiator"],
 	"busy": ["busy_world"],
+	# Gathering and crafting, left out of the normal run (owner, 2026-12-01):
+	# run them by name when that part of the game changes.
+	"wood": ["new_character", "woodcutting"],
+	"smithing": ["new_character", "smithing"],
+	# A minute or two for every day: one of each kind of control (creation,
+	# the panels and slots, a town start, spells and a fight, the team
+	# window). The full run is for the end of a step or before a push.
+	"smoke": ["creation", "panels", "slots_and_map", "new_character", "spells_and_melee", "team_panel"],
 }
 ## What a section needs run before it when it runs alone: the section that
 ## makes its character, or a list when it also counts on what earlier ones
@@ -59,27 +72,32 @@ const FLOWS := {
 ## the town visit bought and stored). Sections not listed need nothing.
 const SETUP := {
 	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": ["creation", "panels"],
-	"save_and_reload": ["creation", "panels", "town"], "hunting": "creation", "travel": "creation", "mining": "creation",
+	"save_and_reload": ["creation", "panels", "town"], "hunting": "creation", "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
-	"forge": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
+	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
 	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
 }
 
 
 func _initialize() -> void:
+	var run_id: String = OS.get_environment("PLAYTEST_ID")
+	if run_id != "":
+		SAVE = "user://playtest_save_%s.json" % run_id
+		settings_file = "user://playtest_settings_%s.cfg" % run_id
 	out_dir = OS.get_environment("PLAYTEST_OUT")
 	if out_dir == "":
-		out_dir = ProjectSettings.globalize_path("user://playtest")
+		out_dir = ProjectSettings.globalize_path("user://playtest" + ("_" + run_id if run_id != "" else ""))
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
 	# Run with sound off, as a new player would, and put the player's own
 	# setting back at the end.
 	var settings := ConfigFile.new()
-	if settings.load("user://settings.cfg") == OK:
-		player_sound = settings.get_value("audio", "sound_on", null)
+	if settings.load(settings_file) == OK:
+		if settings.has_section_key("audio", "sound_on"):
+			player_sound = settings.get_value("audio", "sound_on")
 	settings.set_value("audio", "sound_on", false)
-	settings.save("user://settings.cfg")
+	settings.save(settings_file)
 	Engine.time_scale = 3.0
 	_start_game()
 	_run()
@@ -88,6 +106,7 @@ func _initialize() -> void:
 func _start_game() -> void:
 	main = MainScene.instantiate()
 	main.save_path = SAVE
+	main.settings_path = settings_file
 	# Your own mechanics are checked in a world without other players; the
 	# busy world has a part of its own (part_busy_world).
 	main.quiet_world = true
@@ -109,8 +128,8 @@ func _run() -> void:
 	await part_town()
 	await part_save_and_reload()
 	await part_hunting()
-	# Mining and woodcutting are slow to walk through; left out of the run
-	# (owner, 2026-11-30). part_mining() still exists to run by hand.
+	# Gathering and crafting (woodcutting, mining, the forge, the carpenter)
+	# are flows of their own, run by name: PLAYTEST_ONLY=wood or smithing.
 	await part_travel()
 	await part_new_character()
 	await part_spells_and_melee()
@@ -118,7 +137,6 @@ func _run() -> void:
 	await part_teams()
 	await part_team_invite()
 	await part_team_panel()
-	await part_forge()
 	await part_death()
 	await part_keyboard_warrior()
 	await part_warrior_campaign()
@@ -128,6 +146,10 @@ func _run() -> void:
 
 
 func part_busy_world() -> void:
+	# Run alone it needs a character first; after another section, it uses
+	# that one.
+	if main.world == null:
+		await part_creation()
 	section("A busy world: other players come and go")
 	var w = main.world
 	var p = w.player
@@ -136,29 +158,57 @@ func part_busy_world() -> void:
 	w.start_sessions()
 	var target: int = Sessions.target(w)
 	check("at 9 pm hundreds of players are online", int(w.roster["online"]) >= target - 5 and target >= 500, "%d online, %d wanted" % [int(w.roster["online"]), target])
+	# Straight to Valemoor: walking through the gates is part_travel's job,
+	# and with hundreds online it costs half a minute that proves nothing new.
 	if p.zone != "valemoor":
-		await travel_to("valemoor")
+		w.travel("valemoor", w.zones["valemoor"]["map"].spawn)
+		await frames(5)
+	check("the character is in Valemoor", p.zone == "valemoor", p.zone)
 	# Ten seconds to settle (the first decisions and town routes), then the
-	# frame rate is measured.
-	await frames(600)
+	# frame rate is measured. Players come and go: the count of adventurers
+	# is the most seen in town over those twenty seconds, not one look.
+	# Sharing the machine with other robot windows (PLAYTEST_ID), the frame
+	# rate is not checked, so five and five seconds are enough.
+	var watch: int = 5 if OS.get_environment("PLAYTEST_ID") != "" else 10
+	var people := 0
+	for i in range(watch):
+		await frames(60)
+		people = maxi(people, _adventurers_here(w))
 	var lines_before: int = main._log.size()
 	var fps_low := 999.0
 	var fps_sum := 0.0
 	var seconds: Array[int] = []
-	for i in range(10):
+	for i in range(watch):
 		await frames(60)
 		var fps: float = Engine.get_frames_per_second()
 		fps_low = minf(fps_low, fps)
 		fps_sum += fps
 		seconds.append(int(fps))
-	note("frame rate over ten seconds in busy Valemoor: %s (average %.0f, worst %.0f)" % [str(seconds), fps_sum / 10.0, fps_low])
-	var people := 0
-	for id in w.entities:
-		if w.entities[id].kind == "adventurer":
-			people += 1
-	check("Valemoor is full of people", people >= 10, "%d adventurers" % people)
-	check("the game keeps a smooth frame rate with all of them", fps_sum / 10.0 >= 30.0, "%.0f fps on average, %.0f at worst" % [fps_sum / 10.0, fps_low])
-	check("their chatter does not flood your console", main._log.size() - lines_before <= 25, "%d lines in ten seconds" % (main._log.size() - lines_before))
+		people = maxi(people, _adventurers_here(w))
+	note("frame rate over %d seconds in busy Valemoor: %s (average %.0f, worst %.0f)" % [watch, str(seconds), fps_sum / watch, fps_low])
+	check("Valemoor is full of people", people >= 10, "at most %d adventurers at once" % people)
+	if people < 10:
+		# Where are the others (FIXES F11, problem 10)? Characters of the
+		# roster that log in to Valemoor: online or not, and where their body
+		# is and what it does. (Adventurers have no home zone of their own:
+		# the roster's zone is where they log in.)
+		var places := {}
+		for c in w.roster["chars"]:
+			if str(c["zone"]) != "valemoor":
+				continue
+			var where_now := "offline"
+			if c["online"]:
+				var body = w.body_of(w.roster["chars"].find(c))
+				where_now = "%s %s %s" % [w.zone_of(int(c["id"])), body.activity if body != null else "?", "alive" if body != null and body.alive else "dead"]
+			places[where_now] = int(places.get(where_now, 0)) + 1
+		note("Valemoor's characters: %s" % str(places))
+	# Several robot windows at once (PLAYTEST_ID, tools/robot_all.sh) share
+	# the machine, so the frame rate is only checked in a run of its own.
+	if OS.get_environment("PLAYTEST_ID") != "":
+		note("frame rate not checked in a shared run: %.0f fps on average, %.0f at worst" % [fps_sum / watch, fps_low])
+	else:
+		check("the game keeps a smooth frame rate with all of them", fps_sum / 10.0 >= 30.0, "%.0f fps on average, %.0f at worst" % [fps_sum / 10.0, fps_low])
+	check("their chatter does not flood your console", main._log.size() - lines_before <= 25 * watch / 10, "%d lines in %d seconds" % [main._log.size() - lines_before, watch])
 	main._debug_ai = true
 	await frames(2)
 	await shot("busy_valemoor")
@@ -284,11 +334,11 @@ func part_sound() -> void:
 	check("clicked the Sound button", await click_button(main._side, "Sound off"))
 	check("it turns sound on", main.sound_on and not AudioServer.is_bus_mute(0) and main._sound_button.text.begins_with("Sound on"))
 	var saved := ConfigFile.new()
-	saved.load(main.SETTINGS_PATH)
+	saved.load(main.settings_path)
 	check("and the choice is remembered", bool(saved.get_value("audio", "sound_on", false)))
 	await tap(KEY_M)
 	check("M turns it off again", not main.sound_on and AudioServer.is_bus_mute(0) and main._sound_button.text.begins_with("Sound off"))
-	saved.load(main.SETTINGS_PATH)
+	saved.load(main.settings_path)
 	check("and that is remembered too", not bool(saved.get_value("audio", "sound_on", true)))
 
 
@@ -487,19 +537,6 @@ func part_hunting() -> void:
 		check("G picked the loot up", "%d|%s" % [p.gold, p.inventory] != had and not w.ground.has(died_at))
 	else:
 		note("the creature left nothing behind, so pickup was not exercised this run")
-
-
-func part_mining() -> void:
-	section("Mining")
-	var w = main.world
-	var p = w.player
-	check("there is an ore rock within reach", nearest_tile(Tiles.ORE).x >= 0)
-	check("walked up to the rock and faced it", await work_at(Tiles.ORE, "iron_ore", 1))
-	check("holding F mined ore", int(p.inventory.get("iron_ore", 0)) >= 1, str(p.inventory))
-	# Every swing of the pickaxe is practice; the point itself comes by chance.
-	check("mining trained the skill", int(p.skills["mining"]) > 0 or int(p.practice.get("mining", 0)) > 0,
-		"skill %d practice %d" % [int(p.skills["mining"]), int(p.practice.get("mining", 0))])
-	await shot("mining")
 
 
 func part_travel() -> void:
@@ -785,6 +822,7 @@ func part_new_character() -> void:
 
 func part_spells_and_melee() -> void:
 	section("Spells and melee")
+	await settle()
 	var w = main.world
 	var p = w.player
 	await tap(KEY_U)
@@ -858,9 +896,21 @@ func part_spells_and_melee() -> void:
 	else:
 		note("no clear shot for the quick-slot spell this run, so that cast was not tried")
 	await shot("spell")
-	# Finish it (or the next one) by hand.
-	if not prey.alive:
-		prey = nearest_hostile(["wolf", "boar"])
+	# By hand, against a wolf of its own placed beside the character on a
+	# quiet patch (FIXES F11, problem 10's melee chain).
+	await settle(12, [prey] if prey.alive else [])
+	if prey.alive and w.distance(prey.pos, p.pos) > 3:
+		prey = null
+	if prey == null or not prey.alive:
+		var beside: Vector2i = Vector2i(-1, -1)
+		for d in DIRS:
+			if w.is_walkable(p.pos + d) and not w.occupancy.has(p.pos + d) and not w.map.is_safe(p.pos + d) and not w.map.exits.has(p.pos + d):
+				beside = p.pos + d
+				break
+		if beside.x < 0:
+			beside = w._free_near(p.pos)
+		prey = w.spawn_npc("wolf", beside)
+		note("placed a wolf for the melee at %s, you at %s" % [prey.pos, p.pos])
 	var low_sta: int = p.sta
 	var swings := 0
 	for i in range(400):
@@ -879,6 +929,13 @@ func part_spells_and_melee() -> void:
 		else:
 			await frames(4)
 	check("holding Space next to a creature kills it", not prey.alive, "swings %d, creature hp %d" % [swings, prey.hp])
+	if prey.alive:
+		var around: Array = []
+		for d in DIRS:
+			var o = w.entity_at(p.pos + d)
+			around.append("%s: %s" % [d, (o.display_name if o != null else ("blocked" if not w.is_walkable(p.pos + d) else "free"))])
+		note("the wolf %s at %s: target %d, threat %s, path_wait %d, move_cd %d; you at %s; around you %s" % [
+			prey.display_name, prey.pos, prey.target_id, str(prey.threat), prey.path_wait, prey.move_cd, p.pos, ", ".join(around)])
 	check("swinging used stamina", low_sta < p.max_sta, "lowest %d of %d" % [low_sta, p.max_sta])
 	check("the fight is in the message log", str(main._log).contains("You killed"), str(main._log.slice(-3)))
 	check("the character was not killed while the controls were being tested", not str(main._log).contains("You died") and p.gold >= 30,
@@ -886,8 +943,11 @@ func part_spells_and_melee() -> void:
 	await shot("melee")
 
 
-func part_forge() -> void:
-	section("The forge, from nothing")
+## Wood, from the tree to the arrow (flow "wood"): a hatchet from the
+## merchant, chopping with F, and the carpenter's workbench.
+func part_woodcutting() -> void:
+	section("Woodcutting and the carpenter")
+	await settle()
 	var w = main.world
 	var p = w.player
 	check("walked to the merchant", await walk_next_to(npc("merchant")))
@@ -896,13 +956,50 @@ func part_forge() -> void:
 	check("bought a hatchet", await click_button(main._layer, "Hatchet") and int(p.inventory.get("hatchet", 0)) == 1,
 		"gold %d before, %d after; recent messages: %s" % [gold_at_shop, p.gold, str(main._log.slice(-8))])
 	await tap(KEY_E)
+	if nearest_tile(Tiles.TREE).x < 0:
+		await to_isle()
+	check("there is a tree within reach", nearest_tile(Tiles.TREE).x >= 0)
+	check("walked up to the tree and faced it", await work_at(Tiles.TREE, "wood", 2))
+	check("holding F chopped wood", int(p.inventory.get("wood", 0)) >= 2, str(p.inventory))
+	check("chopping trained the skill", int(p.skills["woodcutting"]) > 0 or int(p.practice.get("woodcutting", 0)) > 0,
+		"skill %d practice %d" % [int(p.skills["woodcutting"]), int(p.practice.get("woodcutting", 0))])
+	await shot("woodcutting")
+	if p.zone != "valemoor":
+		check("walked back to Valemoor", await travel_to("valemoor"), p.zone)
+	# The carpenter's workbench (PLAN 7.3).
+	check("walked to the carpenter", await walk_next_to(npc("carpenter")))
+	await tap(KEY_E)
+	check("E opens the carpenter's workbench", main._trade == "forge" and world_trade() == "carpentry")
+	var wood: int = int(p.inventory.get("wood", 0))
+	check("clicked the arrow recipe", await click_button(main._layer, "Arrow"))
+	check("one wood became fifteen arrows", int(p.inventory.get("arrow", 0)) == 15 and int(p.inventory.get("wood", 0)) == wood - 1, str(p.inventory))
+	check("working wood earned practice toward Carpentry", int(p.practice.get("carpentry", 0)) > 0 or int(p.skills["carpentry"]) > 0, str(p.practice))
+	check("the log reports fifteen arrows, not one", str(main._log).contains("You make 15 arrows."), str(main._log.slice(-2)))
+	await tap(KEY_E)
+
+
+## Ore, from the rock to the forge (flow "smithing"): the smith's quest and
+## pickaxe, mining with F on the Isle, the hand-in, and the forge.
+func part_smithing() -> void:
+	section("Mining and the forge")
+	await settle()
+	var w = main.world
+	var p = w.player
 	check("walked to the smith", await walk_next_to(npc("smith")))
 	await tap(KEY_E)
 	check("took the smith's quest and pickaxe", p.quests.has("ore") and int(p.inventory.get("pickaxe", 0)) == 1)
-	# The ore and wood are handed over rather than mined and chopped (the
-	# gathering walk is left out of the run to keep it fast).
-	main.world.add_item(p, "iron_ore", 4)
-	main.world.add_item(p, "wood", 3)
+	await tap(KEY_E)
+	if nearest_tile(Tiles.ORE).x < 0:
+		await to_isle()
+	check("there is an ore rock within reach", nearest_tile(Tiles.ORE).x >= 0)
+	check("walked up to the rock and faced it", await work_at(Tiles.ORE, "iron_ore", 4))
+	check("holding F mined four ore", int(p.inventory.get("iron_ore", 0)) >= 4, str(p.inventory))
+	# Every swing of the pickaxe is practice; the point itself comes by chance.
+	check("mining trained the skill", int(p.skills["mining"]) > 0 or int(p.practice.get("mining", 0)) > 0,
+		"skill %d practice %d" % [int(p.skills["mining"]), int(p.practice.get("mining", 0))])
+	await shot("mining")
+	if p.zone != "valemoor":
+		check("walked back to Valemoor", await travel_to("valemoor"), p.zone)
 	check("walked back to the smith", await walk_next_to(npc("smith")))
 	var gold: int = p.gold
 	var ore: int = int(p.inventory.get("iron_ore", 0))
@@ -917,16 +1014,6 @@ func part_forge() -> void:
 	check("nothing is forged without them", not p.inventory.has("iron_helm"))
 	await tap(KEY_E)
 	check("E closes the forge", main._trade == "")
-	# The carpenter's workbench (PLAN 7.3).
-	check("walked to the carpenter", await walk_next_to(npc("carpenter")))
-	await tap(KEY_E)
-	check("E opens the carpenter's workbench", main._trade == "forge" and world_trade() == "carpentry")
-	var wood: int = int(p.inventory.get("wood", 0))
-	check("clicked the arrow recipe", await click_button(main._layer, "Arrow"))
-	check("one wood became fifteen arrows", int(p.inventory.get("arrow", 0)) == 15 and int(p.inventory.get("wood", 0)) == wood - 1, str(p.inventory))
-	check("working wood earned practice toward Carpentry", int(p.practice.get("carpentry", 0)) > 0 or int(p.skills["carpentry"]) > 0, str(p.practice))
-	check("the log reports fifteen arrows, not one", str(main._log).contains("You make 15 arrows."), str(main._log.slice(-2)))
-	await tap(KEY_E)
 
 
 ## A new character starts at the castaways' camp; the town is a walk south.
@@ -961,7 +1048,7 @@ func part_death() -> void:
 	if p.alive:
 		return
 	await frames(3)
-	check("the HUD says so", main._hud.text.contains("You are dead"), main._hud.text)
+	check("the HUD says dead", main._hud.text.contains("You are dead"), main._hud.text)
 	check("on the Isle, dying costs nothing", p.gold == gold and main._log[-1].contains("lose nothing"), "%d -> %d" % [gold, p.gold])
 	await shot("dead")
 	await hold(KEY_D, 10)
@@ -1103,6 +1190,9 @@ func part_warrior_campaign() -> void:
 	var w = main.world
 	var p = w.player
 	var clicks_before: int = clicks
+	# What it had before: the bank section may have taken some of its gold.
+	var gold_before: int = p.gold
+	var bag_before: int = _bag_count(p)
 	var r: Dictionary = await hunt("wolves", "wolf", 5)
 	check("five wolves fell to the sword", r["kills"] == 5, str(r["kills"]))
 	check("the wolves fought back", r["blows"] > 0)
@@ -1110,7 +1200,8 @@ func part_warrior_campaign() -> void:
 	# Skills rise by chance per swing, so five wolves may train nothing; this
 	# is checked after the bandits, when there have been many more swings.
 	note("after five wolves: weapons %d, tactics %d, shields %d (all started at 0)" % [int(p.skills["melee"]), int(p.skills["evasion"]), int(p.skills["defense"])])
-	check("loot was picked up with G", r["looted"] > 0 and (p.gold > 30 or int(p.inventory.get("hide", 0)) > 0), "gold %d bag %s" % [p.gold, p.inventory])
+	check("loot was picked up with G", r["looted"] > 0 and (p.gold > gold_before or _bag_count(p) > bag_before),
+		"gold %d -> %d, bag %s" % [gold_before, p.gold, p.inventory])
 	await shot("after_wolves")
 	check("walked back to the warden", await walk_next_to(npc("warden")))
 	var gold: int = p.gold
@@ -1120,8 +1211,10 @@ func part_warrior_campaign() -> void:
 	check("E again takes the next quest: Greymane, the pack leader", p.quests.has("pack"))
 
 	section("Greymane, the pack leader")
-	r = await hunt("pack", "greymane", 1)
-	check("Greymane fell", r["kills"] == 1, "%d killed, %d deaths" % [r["kills"], r["deaths"]])
+	# The fight itself is left out of the run (owner, 2026-12-01): the
+	# wolves and the bandits already prove the fighting. The quest is marked
+	# done so the chain to the smith and the bandits is still walked.
+	p.quests["pack"]["progress"] = int(Data.QUESTS["pack"]["count"])
 	check("walked back to the warden", await walk_next_to(npc("warden")))
 	await tap(KEY_E)
 	check("E hands Greymane in", p.quests["pack"]["state"] == "done")
@@ -1201,6 +1294,7 @@ func part_gladiator() -> void:
 	await tap(KEY_ENTER)
 	await wait_until(func(): return main.world != null, 120)
 	check("the world started", main.world != null)
+	await settle()
 	await to_isle()
 	if main.world == null:
 		return
@@ -1387,18 +1481,23 @@ func menu_to(prefix: String) -> bool:
 
 func restore_sound_setting() -> void:
 	var settings := ConfigFile.new()
-	settings.load("user://settings.cfg")
+	settings.load(settings_file)
 	if player_sound == null:
 		settings.erase_section_key("audio", "sound_on")
 	else:
 		settings.set_value("audio", "sound_on", player_sound)
-	settings.save("user://settings.cfg")
+	settings.save(settings_file)
 
 
 func part_quit() -> void:
 	restore_sound_setting()
 	section("Closing the window")
 	await shot("final")
+	_time_section()
+	_section_times.sort_custom(func(a, b): return a[0] > b[0])
+	print("\nSections by time:")
+	for row in _section_times:
+		print("   %6.1f s  %s" % [row[0], row[1]])
 	print("\n%d checks passed, %d failed. Screenshots: %s" % [passed, failed, out_dir])
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(SAVE)
@@ -1421,7 +1520,98 @@ func part_quit() -> void:
 # --- reporting ---------------------------------------------------------------
 
 func section(title: String) -> void:
+	_watch_gold()
+	_time_section()
+	_section_title = title
+	_section_started = Time.get_ticks_msec()
 	print("\n-- %s" % title)
+
+
+## The watchdog: a section that runs past SECTION_LIMIT_S real seconds is
+## stuck (the slowest takes about 80 in a shared window). It says where,
+## counts as a failure and ends the run, so nobody has to watch the window.
+const SECTION_LIMIT_S := 150
+var _limit_s: int = int(OS.get_environment("PLAYTEST_LIMIT")) if OS.get_environment("PLAYTEST_LIMIT") != "" else SECTION_LIMIT_S
+
+
+func _process(_delta: float) -> bool:
+	if _section_started < 0 or Time.get_ticks_msec() - _section_started < _limit_s * 1000:
+		return false
+	var where := "no world"
+	if main != null and main.world != null:
+		var p = main.world.player
+		where = "zone %s at %s, %s, health %d/%d, menu open %s, trade '%s'" % [p.zone, p.pos, "alive" if p.alive else "dead", p.hp, p.max_hp,
+			str(main._menu), main._trade]
+	print("   STUCK  \"%s\" ran past %d s: %s; last lines: %s" % [_section_title, _limit_s, where, str(main._log.slice(-4)) if main != null else "-"])
+	failed += 1
+	print("%d checks passed, %d failed (stuck). Screenshots: %s" % [passed, failed, ProjectSettings.globalize_path(out_dir)])
+	return true
+
+
+## How long each section took (real seconds), printed as it ends and as a
+## list at the end, slowest first: where the robot's minutes go.
+var _section_started := -1
+var _section_times: Array = []
+
+
+func _time_section() -> void:
+	if _section_started >= 0 and _section_title != "":
+		var took: float = (Time.get_ticks_msec() - _section_started) / 1000.0
+		_section_times.append([took, _section_title])
+		print("   time  %.1f s" % took)
+	_section_started = -1
+
+
+## docs/FIXES.md F11: a quiet start for a section that tests keys, not the
+## world. The character at full health, mana and stamina, with no fight in
+## its recent past; every hostile creature within `radius` tiles put away
+## for good (not killed: no loot, no experience, no lines), except those
+## the section placed itself (`keep`).
+func settle(radius: int = 12, keep: Array = []) -> void:
+	var w = main.world
+	if w == null:
+		return
+	var p = w.player
+	# Off the zone's edge: a character that just came in stands beside the
+	# exit, and a walk from there can carry it back out (F11).
+	if _beside_exit(w, p.pos):
+		var inside: Vector2i = _inside_tile(w, p.pos)
+		if inside.x >= 0:
+			w.travel(p.zone, inside)
+	p.hp = p.max_hp
+	p.mana = p.max_mana
+	p.sta = p.max_sta
+	p.last_fight = w.tick - 100000
+	for e in w.entities.values():
+		if e.kind != "npc" or not e.alive or not e.hostile or e.faction != "" or keep.has(e):
+			continue
+		if w.distance(e.pos, p.pos) > radius:
+			continue
+		if w.occupancy.get(e.pos, -1) == e.id:
+			w.occupancy.erase(e.pos)
+		e.alive = false
+		e.hp = 0
+		e.threat.clear()
+		e.target_id = -1
+		e.respawn_in = 1 << 30
+	await frames(2)
+
+
+## docs/FIXES.md F11, problem 1: where the cleric's gold goes. Every change
+## of the character's gold is noted with the section and the console's last
+## two lines (checked at every frame the robot waits, and at each section).
+var _section_title := ""
+var _gold_seen := -1
+
+
+func _watch_gold() -> void:
+	if main == null or main.world == null:
+		_gold_seen = -1
+		return
+	var p = main.world.player
+	if _gold_seen >= 0 and p.gold != _gold_seen:
+		note("gold %d -> %d in \"%s\" (console: %s)" % [_gold_seen, p.gold, _section_title, " | ".join(main._log.slice(maxi(0, main._log.size() - 2)))])
+	_gold_seen = p.gold
 
 
 func note(text: String) -> void:
@@ -1524,6 +1714,7 @@ func wait_until(condition: Callable, limit: int = 1800, keep_alive: bool = false
 func frames(n: int) -> void:
 	for i in range(n):
 		await process_frame
+		_watch_gold()
 
 
 func _key(code: int, pressed: bool, unicode: int = 0, shift: bool = false) -> void:
@@ -1687,6 +1878,18 @@ func _open_side(at: Vector2i) -> Vector2i:
 ## Shortest walkable route as a list of tiles; stops next to `goal` unless
 ## `onto` is set. Other maps' doors are avoided unless they are the goal.
 func route(goal: Vector2i, onto: bool) -> Array:
+	# A held key can carry the character a tile past where it meant to stop:
+	# unless the walk is meant to leave the zone, keep a tile off any exit
+	# (docs/FIXES.md F11: the cleric stepped off Valemoor's north edge). If
+	# that leaves no way, the plain route.
+	if not main.world.map.exits.has(goal):
+		var wide: Array = _route(goal, onto, true)
+		if not wide.is_empty():
+			return wide
+	return _route(goal, onto, false)
+
+
+func _route(goal: Vector2i, onto: bool, wide: bool) -> Array:
 	var w = main.world
 	var start: Vector2i = w.player.pos
 	var prev := {start: start}
@@ -1708,6 +1911,8 @@ func route(goal: Vector2i, onto: bool) -> Array:
 			if w.occupancy.has(n) and not w.yields(w.entities.get(w.occupancy[n]), w.player):
 				continue
 			if w.map.exits.has(n) and n != goal:
+				continue
+			if wide and n != goal and _beside_exit(w, n):
 				continue
 			prev[n] = at
 			queue.append(n)
@@ -1845,6 +2050,10 @@ func _run_only(only: String) -> void:
 		var failed_before: int = failed
 		for name in names:
 			await call("part_" + name)
+			if main.world != null:
+				_watch_gold()
+				var pp = main.world.player
+				note("after %s: gold %d, health %d/%d, zone %s" % [name, pp.gold, pp.hp, pp.max_hp, pp.zone])
 		if failed > failed_before:
 			bad_runs += 1
 		# Back to the creation screen for the next run.
@@ -1862,6 +2071,7 @@ func _run_only(only: String) -> void:
 ## ways; a loner says no. Two adventurers are placed for it and removed after.
 func part_teams() -> void:
 	section("Teams: asking an adventurer, by keyboard")
+	await settle()
 	var w = main.world
 	var p = w.player
 	var side: String = p.side if p.side != "" else "concord"
@@ -1879,6 +2089,7 @@ func part_teams() -> void:
 	check("1 picks Team up: a friendly one says yes, and you lead", p.group >= 0 and friendly.group == p.group and int(w.groups[p.group]["leader"]) == p.id,
 		"you %d, it %d" % [p.group, friendly.group])
 	check("its answer is in the console", _logged_since(lines, friendly.display_name), _log_tail(3))
+	await settle(12, [friendly])
 	# Walk off: it comes along. PLAYTEST_FOLLOW_SHOTS=1 saves a picture at
 	# every step, to see how it follows (docs/FIXES.md F2).
 	var pictures: bool = OS.get_environment("PLAYTEST_FOLLOW_SHOTS") != ""
@@ -1887,19 +2098,22 @@ func part_teams() -> void:
 	# about following, and says so.
 	var fought := false
 	for i in range(8):
-		await step(dir)
+		await _step_inside(w, dir)
 		fought = fought or friendly.activity == "fight"
 		if pictures:
 			await shot("follow_out_%d" % i)
-	await frames(240)
+	for i in range(240):
+		await frames(1)
+		fought = fought or friendly.activity == "fight"
 	if fought:
 		note("it fought on the way; the following checks are skipped this run")
-	check("you walk off and it follows you", fought or w.distance(friendly.pos, p.pos) <= 3, "%d tiles behind" % w.distance(friendly.pos, p.pos))
+	check("you walk off and it follows you", fought or w.distance(friendly.pos, p.pos) <= 3, "%d tiles behind: it %s (%s) at %s, you at %s, walked %s, path_wait %s" % [
+		w.distance(friendly.pos, p.pos), friendly.activity, friendly.mind.get("why", ""), friendly.pos, p.pos, dir, str(friendly.get("path_wait") if "path_wait" in friendly else "-")])
 	await shot("team_follows")
 	# And straight back past it: it must not run round you.
 	var worst := 0
 	for i in range(8):
-		await step(-dir)
+		await _step_inside(w, -dir)
 		worst = maxi(worst, w.distance(friendly.pos, p.pos))
 		fought = fought or friendly.activity == "fight"
 		if pictures:
@@ -1918,7 +2132,7 @@ func part_teams() -> void:
 		var waited: Vector2i = friendly.pos
 		dir = _open_way(w, p.pos, 6)
 		for i in range(6):
-			await step(dir)
+			await _step_inside(w, dir)
 		await frames(120)
 		# It still defends itself, so a fight may move it a tile.
 		check("it waits where it was while you walk on", w.distance(friendly.pos, waited) <= 1 or friendly.activity == "fight", "moved from %s to %s" % [waited, friendly.pos])
@@ -1930,7 +2144,15 @@ func part_teams() -> void:
 	await tap(KEY_2)
 	check("2 picks Part ways: the team is gone", had_team and p.group == -1 and friendly.group == -1 and w.groups.is_empty())
 	check("and it says goodbye", _logged_since(lines, friendly.display_name), _log_tail(3))
-	# A loner says no.
+	# A loner says no. The friendly one goes first: with the loner not in
+	# front, E talks to the adventurer beside you, and it might be this one.
+	if friendly != null:
+		if w.occupancy.get(friendly.pos, -1) == friendly.id:
+			w.occupancy.erase(friendly.pos)
+		w.entities.erase(friendly.id)
+		w.where.erase(friendly.id)
+		w._watch(w.zones[w.map.name], friendly, -1)
+		friendly = null
 	var loner = _place_adventurer(w, "Grim Alone", side, p.level, 0.05)
 	if loner != null:
 		check("walked up to a loner", await _catch(loner))
@@ -1958,6 +2180,10 @@ func part_teams() -> void:
 func _catch(e) -> bool:
 	var p = main.world.player
 	for attempt in range(6):
+		# In another zone (the character left by an exit): no walk can reach it.
+		if main.world.zone_of(e.id) != p.zone:
+			note("%s is in %s, you in %s: not walking after it" % [e.display_name, main.world.zone_of(e.id), p.zone])
+			return false
 		await wait_until(func(): return e.activity != "fight" and e.activity != "flee", 900)
 		if await walk_next_to(e):
 			return true
@@ -1971,11 +2197,33 @@ func _catch(e) -> bool:
 	return false
 
 
+## How many things are in the character's bag, all stacks together.
+func _bag_count(p) -> int:
+	var n := 0
+	for k in p.inventory:
+		n += int(p.inventory[k])
+	return n
+
+
+## Adventurers in the world's bodies right now (the busy world's count).
+func _adventurers_here(w) -> int:
+	var n := 0
+	for id in w.entities:
+		if w.entities[id].kind == "adventurer":
+			n += 1
+	return n
+
+
 ## docs/AI.md T3: a sociable adventurer near you asks to team up; the line
 ## shows above the quick slots; Y takes it up and you lead.
 func part_team_invite() -> void:
 	section("Teams: an adventurer asks you, Y accepts")
+	await settle()
 	var w = main.world
+	# No invitation left over from an adventurer of an earlier section: the
+	# game refuses a second one while one waits, and still counts it as asked
+	# (known problem 23, FIXES F6).
+	w.invite = {}
 	var p = w.player
 	if p.group >= 0:
 		w.Group.leave(w, p, "dismissed")
@@ -1987,11 +2235,29 @@ func part_team_invite() -> void:
 	# It asks only when calm: a creature may keep it busy for a while.
 	var shown := false
 	for attempt in range(3):
-		shown = await wait_until(func(): return main._invite_line.visible, 1800)
+		# The invitation itself, not only the line: it may come while the
+		# robot walks (it lapses after 10 game seconds, about 3 real ones).
+		shown = await wait_until(func(): return main._invite_line.visible or not w.invite.is_empty(), 1800)
 		if shown:
 			break
 		if asker.activity == "fight":
 			note("it is busy fighting; waiting again")
+		# It asks only within 8 tiles: walk back beside it, calm again.
+		await settle(12, [asker])
+		await _catch(asker)
+		if not w.invite.is_empty():
+			shown = true
+			break
+		# It asked while the robot walked and the question lapsed unseen (a
+		# slow frame rate, several windows at once): it would not ask again
+		# for ASK_EVERY_TICKS, nor ask you again for ASK_AGAIN_TICKS, so the
+		# robot lets it ask once more.
+		if asker.mind.has("asked_at"):
+			note("it asked at tick %s while the robot walked; letting it ask again" % str(asker.mind["asked_at"]))
+			asker.mind.erase("asked_at")
+			asker.mind.get("asked", {}).erase(str(p.id))
+	if shown:
+		await frames(3)
 	if not shown:
 		note("no invitation: it %s (%s), asked_at %s, you fought %d ticks ago, question %s, invite %s, your team %d, its level %d you %d, side %s/%s" % [
 			asker.activity, asker.mind.get("why", ""), str(asker.mind.get("asked_at", "-")), w.tick - p.last_fight,
@@ -2013,6 +2279,7 @@ func part_team_invite() -> void:
 ## shared kill at half the experience, and leaving the team.
 func part_team_panel() -> void:
 	section("Teams: the team window")
+	await settle()
 	var w = main.world
 	var p = w.player
 	if p.group >= 0:
@@ -2085,20 +2352,81 @@ func _place_adventurer(w, name: String, side: String, level: int, sociable: floa
 		return null
 	var spec := {"class": "warrior", "race": "human", "name": name, "level": level, "side": side,
 		"bold": 0.5, "greedy": 0.2, "loyal": 1.0, "rich": false, "newcomer": level < Data.ISLE_LEVEL_CAP, "sociable": sociable}
-	return w.spawn_adventurer(spec, at)
+	var a = w.spawn_adventurer(spec, at)
+	# Home at its tile (spawn_adventurer does that), and too tough for a
+	# passing creature to kill (FIXES F11).
+	a.max_hp = 100000
+	a.hp = a.max_hp
+	return a
 
 
-## A direction with `n` walkable tiles ahead of `from`, or the first one.
+## A direction with `n` walkable tiles ahead of `from`, and two more with
+## no way out (a held key can carry the character a tile further than
+## planned; onto an exit, it would leave the zone), or the first one.
 func _open_way(w, from: Vector2i, n: int) -> Vector2i:
+	# The longest clear way, n + 2 tiles if there is one: no wall, no exit,
+	# not the map's edge (which leads to the next zone too).
+	var best: Vector2i = DIRS[0]
+	var best_len := -1
 	for d in DIRS:
-		var ok := true
-		for i in range(1, n + 1):
-			if not w.is_walkable(from + d * i) or w.map.exits.has(from + d * i):
-				ok = false
+		var clear := 0
+		for i in range(1, n + 3):
+			if not _inside_open(w, from + d * i):
 				break
-		if ok:
+			clear = i
+		if clear == n + 2:
 			return d
-	return DIRS[0]
+		if clear > best_len:
+			best = d
+			best_len = clear
+	return best
+
+
+## The nearest walkable, free tile at least two tiles from any exit and
+## from the map's edge, or (-1, -1).
+func _inside_tile(w, from: Vector2i) -> Vector2i:
+	var seen := {from: true}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size() and head < 4000:
+		var at: Vector2i = queue[head]
+		head += 1
+		var clear: bool = w.is_walkable(at) and not w.occupancy.has(at)
+		for d in DIRS:
+			if _beside_exit(w, at + d):
+				clear = false
+		if clear and not _beside_exit(w, at):
+			return at
+		for d in DIRS:
+			var n: Vector2i = at + d
+			if not seen.has(n) and w.map.in_bounds(n) and not w.map.is_blocked(n):
+				seen[n] = true
+				queue.append(n)
+	return Vector2i(-1, -1)
+
+
+## Whether a tile is next to an exit (or one), or on the map's outer two
+## rows, where a step too many leaves the zone.
+func _beside_exit(w, at: Vector2i) -> bool:
+	if at.x < 2 or at.y < 2 or at.x >= w.map.width - 2 or at.y >= w.map.height - 2:
+		return true
+	for d in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if w.map.exits.has(at + d):
+			return true
+	return false
+
+
+## A tile the robot may walk onto without leaving the zone.
+func _inside_open(w, at: Vector2i) -> bool:
+	return w.is_walkable(at) and not w.map.exits.has(at) and at.x >= 2 and at.y >= 2 and at.x < w.map.width - 2 and at.y < w.map.height - 2
+
+
+## One step, unless it would lead out of the zone (then it waits a frame).
+func _step_inside(w, dir: Vector2i) -> void:
+	if _inside_open(w, w.player.pos + dir):
+		await step(dir)
+	else:
+		await frames(5)
 
 
 ## Whether a console line since `from` contains `text`. The console keeps
@@ -2122,12 +2450,13 @@ func part_meditate_and_hide() -> void:
 	if p.max_mana <= 0:
 		note("this character has no mana; skipping meditation")
 		return
+	await settle()
 	p.last_fight = w.tick - Data.CALM_TICKS
 	p.mana = 0
 	await tap(KEY_F6)
-	check("F6 sits the character down to meditate", p.meditating)
+	check("F6 sits the character down to meditate", p.meditating, "console: %s" % _log_tail(2))
 	await frames(3)
-	check("the HUD says so", main._hud.text.contains("Meditating"), main._hud.text)
+	check("the HUD says meditating", main._hud.text.contains("Meditating"), main._hud.text)
 	var mana: int = p.mana
 	await frames(70)
 	check("mana comes back while meditating", p.mana > mana, "%d -> %d" % [mana, p.mana])
@@ -2136,10 +2465,14 @@ func part_meditate_and_hide() -> void:
 	check("F6 again stands it up", not p.meditating)
 	var presses := 0
 	while not p.hidden and presses < 40:
+		# Each try costs stamina and has a wait before the next: the robot
+		# tests the key and the chance, not how long its stamina lasts.
+		p.sta = p.max_sta
+		await wait_until(func(): return w.tick >= p.hide_ready, 120)
 		await tap(KEY_O)
-		await frames(16)
+		await frames(4)
 		presses += 1
-	check("pressing O until it works hides the character", p.hidden, "%d presses" % presses)
+	check("pressing O until it works hides the character", p.hidden, "%d presses; console: %s" % [presses, _log_tail(2)])
 	await shot("hidden")
 	var free: Vector2i = Vector2i.ZERO
 	for d in DIRS:

@@ -373,13 +373,12 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 
 ## 6. Known problems
 
-1. **Intermittent robot failure, cause unknown.** About one run in five, the
-   Cleric reaches the merchant with 27 gold instead of 30 and cannot buy a
-   hatchet (five checks then fail). It is *not* death during the spell tests
-   (a check proves that). Unverified guess: the character dies on the walk
-   back to town while a blocked path makes the robot wait without topping
-   health up. The failing check now prints the game's last eight messages;
-   run the robot until it fails and read them before fixing anything.
+1. **The cleric's 27 gold: watched, not seen again (FIXES F11,
+   2026-12-01).** The robot now notes every change of the character's
+   gold with the section and the console's last lines. Ten cleric runs and
+   every full run since showed only expected changes (shop, quests, loot,
+   the bank). The hatchet purchase that failed has moved to the `wood`
+   flow, out of the normal run. If 27 comes back, its note says where.
 2. **Sprites are simple.** Flat shading, one look per class and race. This
    is the part furthest from the owner's taste.
 3. **Helmets and armor do not show on the character**; only weapon and
@@ -397,12 +396,10 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 6. **No README section for the newest keys in one place**; the README table
    is roughly current but check it when adding keys.
 7. **`assets/` is large in git** (about 1,900 files with imports).
-8. **Intermittent: a paralysis not found in the console.** Once in about
-   five full robot runs, `part_gladiator` saw a creature paralysed but not
-   the line "The X is paralysed." in the console. Not reproduced in three
-   focused runs (five paralyses, all reported). The robot now prints the
-   creature, its effects, the last log lines and the console filters when
-   this happens; read that note before changing anything.
+8. **A paralysis not found in the console: not seen again (FIXES F11,
+   2026-12-01).** The gladiator now gets a quiet start (`settle()`) and
+   its own wolves; the print the earlier note describes is kept. No
+   failure in any run since.
 9. **What the AI bench found (docs/AI.md steps A0 and A1, 2026-11-30).**
    Numbers are in the Bench log at the end of `docs/AI.md`; measure with
    `godot --headless --path . --script res://tools/ai_bench.gd`
@@ -482,25 +479,30 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
      holds the counter.
    - **A2 cut a third, not half,** of creature and fight time (plan's
      guess). The rest is the fighting itself; see the Bench log.
-10. **The robot is flaky (2026-12-01).** In seven runs after the H and G
-    steps: 330 of 330 twice; in two runs eleven checks failed in a chain
-    (the wolf of "Spells and melee" never closes in, swings 0; then the
-    character stands boxed in at (14, 11) and the forge walk finds no
-    route); "Valemoor is full of people" (8 or 9 adventurers) failed in
-    four runs; "loot was picked up with G" once. On the A3 commit, two runs:
-    "Valemoor is full of people" failed both times, the melee chain never.
-    Two of seven against none of two cannot say whether H and G made the
-    melee chain likelier. Not root-caused: run the robot until it fails
-    and print, just before the "holding Space" check in
-    `part_spells_and_melee`, the prey's target, threat, `path_wait` and
-    position and what stands on the four tiles round the character.
-    Five more runs on the commit `512893c`: 330 of 330 once; the melee
-    chain never; "Valemoor is full of people" in four (6 to 9
-    adventurers, the check wants 10). That check fails on the A3 commit
-    too, so it is older than H and G: either fewer adventurers are in
-    town when the robot counts, or the count of 10 is too strict. Find
-    out where the missing adventurers are (on the road, at their hunting
-    ground, dead) before touching the number.
+10. **The robot is flaky: fixed in the robot (FIXES F11, 2026-12-01).**
+    The causes were the robot's, not the game's:
+    - The melee chain: creatures from the section before. Each controls
+      section now starts with `settle()` (full health, mana and stamina,
+      no recent fight, hostile creatures near put away), and the melee
+      check places its own wolf.
+    - "Valemoor is full of people": all of Valemoor's online characters
+      were in town; the count was one look at a moving crowd. It now
+      keeps the most seen over the section's watch, still wanting 10.
+    - The character walked out of the zone: the robot walks by holding
+      keys, which can carry it a tile past where it meant to stop, so a
+      route ending beside an exit could leave the zone (the cleric ended
+      on the wreck beach and waited for a teammate it could not reach).
+      Routes now keep a tile off exits and the map's edge unless the walk
+      is meant to leave, and `settle()` moves a character standing on the
+      edge inward.
+    - "loot was picked up with G" assumed 30 gold to start; the bank
+      section may have taken some. It now compares with what the
+      character had before the hunt.
+    - Hiding: failed tries cost stamina, so 40 presses could all come
+      after the character was too tired. Stamina is topped up and each
+      press waits for the next try.
+    A section that runs past 150 s is now reported as STUCK, with where
+    the character is, and ends its window.
 11. **`compare_classes.gd` misses a target at level 1**: the gladiator
     deals 1.46 times the warrior's damage (target 1.2 to 1.45). This was
     already so before the H and G steps; section 3.1 claimed all were
@@ -528,25 +530,11 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     FIXES P5 (2026-12-01) it looks for a friend every 4 ticks, so a friend
     is healed up to 0.2 s later; itself, at once. (Teammates: who may be
     healed now follows FIXES F1, item 26.)
-18. **"the HUD says so" failed once with an empty HUD** (robot, commit
-    `512893c`, one run in five; four later runs passed it). Two robot checks
-    carry that name: after the character dies (`part_death`, wants "You
-    are dead") and after F6 (wants "Meditating"). The log of that run was
-    not kept, so which one is unknown. A dead character always gets a HUD
-    line, so the meditation check is likelier: something broke the
-    meditation within three frames (a blow, `_still_broken`). Give the two
-    checks different names and print `p.alive`, `p.meditating` and
-    `p.last_fight` in the detail, then run until it fails.
-    Seen again on A4 (2026-12-01), now with "F6 sits the character down to
-    meditate" failing just before it: so it is the meditation check, and
-    F6 did not sit the character down at all. Likely (not proven): the robot sets `last_fight`
-    to a calm moment and then presses F6 a few frames later; a blow in
-    between (the "Spells and melee" section leaves it near creatures)
-    makes `try_meditate` answer "Not in the middle of a fight". The next
-    checks pass by luck: mana comes back anyway, and "F6 again stands it
-    up" is true of a character that never sat. Fix in the robot: move the
-    character somewhere quiet (or kill what is near) before F6, and print
-    the console's last line when F6 fails.
+18. **"the HUD says so": fixed in the robot (FIXES F11, 2026-12-01).** It
+    was the meditation check: F6 never sat the character down because a
+    creature from the section before struck it first. `settle()` before
+    F6; the checks are now "the HUD says dead" and "the HUD says
+    meditating", and a failed F6 prints the console.
 19. **The reasoner (AI A4) costs about 0.4 ms a tick more than the rules it
     replaced** (adventurers 6.95 against 6.53 ms, like for like). A decision
     takes 31 us instead of 25; about 20 of either is the look
@@ -659,17 +647,13 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       a zone with no town keeps them by the bag for the whole wait.
     - Teammates still circle (known problem 22), and T4 makes them move
       more: resting, regrouping, guarding.
-25. **The robot's team sections are at the mercy of the live world
-    (2026-12-01).** `PLAYTEST_ONLY=team_invite,team_panel PLAYTEST_REPEAT=3`
-    after T4: the placed adventurer may fight a creature near Valemoor,
-    then roam more than 8 tiles off, and so never ask (correct: it only
-    asks within 8); the robot waits up to three times but does not walk
-    back to it. Fix: after each wait, walk beside it (`_catch`) before
-    waiting again. In one run the cleric's own walk from the camp to
-    Valemoor failed ("gave up walking ... route 0 steps" from (50, 94) on
-    the wreck beach), before any team existed; whether that is new is not
-    known (the cleric start passed many times the same day). A teammate
-    left far behind then rightly got no share of a kill.
+25. **The robot's team sections: fixed in the robot (FIXES F11,
+    2026-12-01).** The placed adventurers are too tough to be killed and
+    the robot walks back beside them between waits. An invitation that
+    came and lapsed while the robot walked (more likely with several
+    windows at once) left the adventurer unwilling to ask again for ten
+    minutes; the robot now lets it ask once more. The follow checks skip a
+    run where the follower fought, during the walk or the wait after it.
 
 26. **Fixed 2026-12-01 (docs/FIXES.md F1): the Ember Host and renegades
     could not heal each other.** `World.friend` allowed only the same

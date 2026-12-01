@@ -159,6 +159,10 @@ var _music: AudioStreamPlayer
 var sound_on := false
 var _sound_button: Button
 const SETTINGS_PATH := "user://settings.cfg"
+## Where the settings are kept: SETTINGS_PATH, or the robot's own file
+## (a robot run sets it before the game starts, so parallel runs and your
+## own settings never meet).
+var settings_path := SETTINGS_PATH
 var _portrait: TextureRect
 var _next_player := 0
 var _creation: PanelContainer
@@ -235,7 +239,7 @@ func _ready() -> void:
 		_music.stream = tune
 		_music.play()
 	var settings := ConfigFile.new()
-	if settings.load(SETTINGS_PATH) == OK:
+	if settings.load(settings_path) == OK:
 		sound_on = bool(settings.get_value("audio", "sound_on", false))
 	_apply_sound()
 
@@ -1399,9 +1403,9 @@ func set_sound(on: bool) -> void:
 	sound_on = on
 	_apply_sound()
 	var settings := ConfigFile.new()
-	settings.load(SETTINGS_PATH)
+	settings.load(settings_path)
 	settings.set_value("audio", "sound_on", on)
-	settings.save(SETTINGS_PATH)
+	settings.save(settings_path)
 
 
 ## Mutes the master bus when sound is off, and labels the button to match.

@@ -38,6 +38,10 @@ fi
 lines=$(wc -l < "$out/old.txt")
 if [ "$lines" -gt 0 ] && cmp -s "$out/old.txt" "$out/new.txt"; then
 	echo "same world: $lines body-checkpoints identical ($(tail -1 "$out/new.txt" | cut -d' ' -f1) at the end)"
+	# What was proven, for tools/robot_changed.sh: the robot has nothing to
+	# see in a change that leaves every body the same (kept in the git folder, never
+	# committed).
+	tools/sim_change_id.sh > "$(git rev-parse --git-dir)/same_world_ok"
 	exit 0
 fi
 echo "DIFFERENT ($lines lines before, $(wc -l < "$out/new.txt") after); first differences:"
