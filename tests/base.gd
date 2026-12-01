@@ -431,10 +431,11 @@ func raise_to(e, level: int) -> void:
 	e.sta = e.max_sta
 
 
-func session_world(peak: int, at_hour: float):
+## (tools/ai_bench.gd builds its world with this too, on BENCH_SEED.)
+func session_world(peak: int, at_hour: float, seed_value: int = 7):
 	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
 	var first = MapLoader.load_file("res://maps/%s.json" % index["start"])
-	var w = World.new(7, first)
+	var w = World.new(seed_value, first)
 	w.sessions = true
 	w.online_peak = peak
 	w.hour = at_hour

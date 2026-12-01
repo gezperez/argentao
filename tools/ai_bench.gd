@@ -4,16 +4,19 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tools/ai_bench.gd
 ##
-## Builds the world as `session_world(600, 20.0)` in tests/base.gd does
-## (seed 7), warms up, then profiles MEASURE_TICKS ticks. Exits 1 when the
-## average or worst tick is over budget. Lower the budgets as steps land.
+## Builds the world with `session_world(600, 20.0)` of tests/base.gd (seed
+## 7, or BENCH_SEED), warms up, then profiles MEASURE_TICKS ticks. Exits 1
+## when the average or the 99th-percentile tick is over budget. The worst
+## single tick is printed but not budgeted: it is noise (one run 99 ms, the
+## next 26 with the same code). Lower the budgets as steps land.
 
 const World = preload("res://sim/world.gd")
-const MapLoader = preload("res://sim/map_loader.gd")
 const Sessions = preload("res://sim/sessions.gd")
+## The tests' helpers: the bench's world is their session_world.
+const Base = preload("res://tests/base.gd")
 
 const BUDGET_AVG_US := 18000
-const BUDGET_WORST_US := 45000
+const BUDGET_P99_US := 25000
 const WARMUP_TICKS := 1200
 const MEASURE_TICKS := 2400
 ## Keys of w.prof that are a maximum or a label, not a sum over ticks.
@@ -22,7 +25,9 @@ const NOT_SUMS := ["zone_max", "zone_max_name", "finish_max", "steps"]
 
 func _init() -> void:
 	var t_build: int = Time.get_ticks_msec()
-	var w = session_world(600, 20.0)
+	# BENCH_SEED=n tries another world; the log uses the default, 7.
+	var seed_value: int = int(OS.get_environment("BENCH_SEED")) if OS.get_environment("BENCH_SEED") != "" else 7
+	var w = Base.new().session_world(600, 20.0, seed_value)
 	print("built in %.1f s" % ((Time.get_ticks_msec() - t_build) / 1000.0))
 	for i in WARMUP_TICKS:
 		w.step()
@@ -53,8 +58,8 @@ func _init() -> void:
 	print("")
 	print("ticks measured: %d (after %d warm-up)" % [MEASURE_TICKS, WARMUP_TICKS])
 	print("average tick:   %d us (budget %d)" % [avg, BUDGET_AVG_US])
-	print("worst tick:     %d us (budget %d), at tick %d" % [worst, BUDGET_WORST_US, worst_tick])
-	print("median, 99th:   %d us, %d us; ticks over 30 ms: %d" % [all[MEASURE_TICKS / 2], all[MEASURE_TICKS * 99 / 100], all.filter(func(x): return x > 30000).size()])
+	print("worst tick:     %d us (not budgeted: noise), at tick %d" % [worst, worst_tick])
+	print("median, 99th:   %d us, %d us (99th budget %d); ticks over 30 ms: %d" % [all[MEASURE_TICKS / 2], all[MEASURE_TICKS * 99 / 100], BUDGET_P99_US, all.filter(func(x): return x > 30000).size()])
 	print("")
 	print("per tick, microseconds (w.prof / %d), largest first:" % MEASURE_TICKS)
 	var times: Array = []
@@ -84,31 +89,13 @@ func _init() -> void:
 	if avg > BUDGET_AVG_US:
 		print("OVER BUDGET: average %d us > %d us" % [avg, BUDGET_AVG_US])
 		code = 1
-	if worst > BUDGET_WORST_US:
-		print("OVER BUDGET: worst %d us > %d us" % [worst, BUDGET_WORST_US])
+	var p99: int = all[MEASURE_TICKS * 99 / 100]
+	if p99 > BUDGET_P99_US:
+		print("OVER BUDGET: 99th %d us > %d us" % [p99, BUDGET_P99_US])
 		code = 1
 	if code == 0:
 		print("within budget")
 	quit(code)
-
-
-## Same body as session_world in tests/base.gd: keep the two in step.
-func session_world(peak: int, at_hour: float):
-	var index = JSON.parse_string(FileAccess.get_file_as_string("res://maps/world.json"))
-	var first = MapLoader.load_file("res://maps/%s.json" % index["start"])
-	# BENCH_SEED=n tries another world; the log uses the default, 7.
-	var seed_value: int = int(OS.get_environment("BENCH_SEED")) if OS.get_environment("BENCH_SEED") != "" else 7
-	var w = World.new(seed_value, first)
-	w.sessions = true
-	w.online_peak = peak
-	w.hour = at_hour
-	w.spawn_player(first.spawn, "warrior")
-	w.populate()
-	for name in index["maps"]:
-		if name != index["start"]:
-			w.add_zone(MapLoader.load_file("res://maps/%s.json" % name))
-	w.start_sessions()
-	return w
 
 
 ## Living and dead bodies in every zone, by kind.

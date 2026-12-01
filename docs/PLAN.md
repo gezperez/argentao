@@ -67,11 +67,11 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results (2026-12-01, during docs/FIXES.md, after P1): rule tests
-38,838 checks / 0 failures (`tools/test_all.sh`, about 36 s). AI bench,
-seed 7, on a noisy machine (the same code varies by 1.5 to 2 ms): about
-17.5 to 19.5 ms average, over the 18 ms budget (FIXES section 1 measured
-19.9); the speed steps P2 to P7 and docs/SPEED.md bring it down. Compare
+Current results (2026-12-01, during docs/FIXES.md, after P1 to P6): rule
+tests 38,849 checks / 0 failures (`tools/test_all.sh`, about 42 s). AI
+bench (seeds 7, 7, 7, 8, 9): average 17.5 to 17.9 ms (budget 18,000 us;
+FIXES section 1 measured 19.9 before), 99th 22.1 to 23.8 ms (budget
+25,000 us); P7 and docs/SPEED.md bring it down further. Compare
 changes with `tools/bench_compare.sh` (old and new alternated) and prove
 "same world" with `tools/same_world.sh`. Robot: the teams section passes
 3 of 3 (`PLAYTEST_ONLY=teams PLAYTEST_REPEAT=3`); the full run is flaky,
@@ -410,8 +410,12 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
    - **The world outgrew the AI plan.** The plan was written for 39 zones
      and 872 creatures; the bench world now has 82 zones, 1,850 creatures,
      600 adventurers. The first bench was over the plan's starting budgets
-     (16,000 / 30,000 us); the owner raised them to 18,000 / 45,000. Lower
-     them again as speed steps land.
+     (16,000 / 30,000 us); the owner raised them to 18,000 / 45,000. After
+     FIXES P1 to P6 (2026-12-01) the bench budgets the average (18,000 us)
+     and the 99th-percentile tick (25,000 us) instead of the worst, which
+     is noise (26 to 173 ms with the same code). A busy machine (another
+     program on a core) can push even the 99th over: rerun before
+     believing a failure. Lower them again as speed steps land.
    - **Towns jam.** On some worlds a town's queue (`walk_queue`, `book`)
      jams: about 1.4 ms a tick of "town" time and one failed path search a
      tick, for minutes. Whether it forms depends on the seed and on small
