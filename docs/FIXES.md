@@ -288,6 +288,24 @@ Tests: the `test_senses` group; a new check that after 1,200 ticks of a
 session world every living body is in exactly one bucket, the one its
 tile belongs to, and no dead body is in any.
 
+**Built 2026-12-01.** About 1.1 ms a tick saved (13.8 / 14.0 ms against
+15.1 / 15.0, alternated twice; the file expected 2): the rebuild's 1.5 ms
+is gone, but the `needy` list built on request costs 0.4 ms in
+`a:reflexes`, and the move hook a little. Different from the file:
+- Not a call at each of the fifteen places that write `pos`: `pos` and
+  `alive` are setters on the entity (`Entity._regrid`), so no write can
+  be missed, tests' included. The body holds its grid through a WeakRef
+  to a small holder the zone keeps: a direct link would be a cycle Godot
+  never frees.
+- `touch()` stays, for a body arriving from another zone; it files it in
+  this zone's grid. Spawns and departures still refill a zone (its
+  record count changed), and `near()` keeps its cheap "alive and of this
+  zone" guard, because a leave and an arrival in the same tick keep the
+  count the same.
+- New check `test_grid_exact` (fails when the `alive` hook is removed).
+  The grid's link and bucket are listed as unsaved in `test_save`; the
+  stale `fight_seen` lines there (saved since P4) are gone.
+
 ### After the speed steps
 
 - Set the bench budgets just above the new numbers

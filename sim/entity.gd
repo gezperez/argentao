@@ -2,6 +2,8 @@ extends RefCounted
 ## One actor in the world: the player or a creature.
 
 const Data = preload("res://sim/data.gd")
+## Tiles per side of a senses bucket: equal to Senses.CELL (test_senses checks).
+const CELL_TILES := 8
 
 var id := 0
 var kind := "npc"
@@ -41,7 +43,13 @@ var concord_kills := 0
 var display_name := ""
 var color := "ffffff"
 
-var pos := Vector2i.ZERO
+## Where it stands. Writing it keeps the zone's senses grid exact
+## (docs/FIXES.md P7): the bucket follows the body.
+var pos := Vector2i.ZERO:
+	set(value):
+		pos = value
+		if _grid_ref != null:
+			_regrid()
 var prev_pos := Vector2i.ZERO
 var heading := Vector2i(0, 1)
 var home := Vector2i.ZERO
@@ -58,8 +66,18 @@ var attack_delay := 16
 ## For the bestiary feats: when the player first hit it, and whether it ever hurt them.
 var first_blow_tick := -1
 var hurt_player := false
-var alive := true
+## Alive or not. A dead body is in no bucket of the senses grid (P7).
+var alive := true:
+	set(value):
+		alive = value
+		if _grid_ref != null:
+			_regrid()
 var respawn_in := 0
+## The senses grid this body is filed in (a WeakRef to Senses' holder, so
+## the grid and its bodies hold no cycle) and its bucket there, or -1. Not
+## saved: the grid is a cache (docs/FIXES.md P7).
+var _grid_ref: WeakRef = null
+var cell := -1
 
 var level := 1
 var xp := 0
@@ -582,3 +600,34 @@ func from_dict(d: Dictionary) -> void:
 	var earned = d.get("practice", {})
 	for key in earned:
 		practice[str(key)] = int(earned[key])
+
+
+## Files this body in the bucket its tile and kind belong to, or in none
+## when dead or no longer in that grid's zone (docs/FIXES.md P7). Kept in
+## step with Senses._fill, which does the same for a whole zone at once.
+func _regrid() -> void:
+	var holder = _grid_ref.get_ref()
+	if holder == null:
+		_grid_ref = null
+		cell = -1
+		return
+	var g: Dictionary = holder.g
+	var cells: Array = g["cells"]
+	var i := -1
+	if g["entities"].get(id) != self:
+		_grid_ref = null
+	elif alive:
+		var cols: int = g["cols"]
+		var rows: int = g["rows"]
+		var slot := 0
+		if kind == "npc":
+			slot = 1 if faction != "" else (2 if hostile else 3)
+		i = slot * cols * rows + clampi(pos.y / CELL_TILES if pos.y >= 0 else 0, 0, rows - 1) * cols \
+			+ clampi(pos.x / CELL_TILES if pos.x >= 0 else 0, 0, cols - 1)
+	if i == cell:
+		return
+	if cell >= 0 and cell < cells.size():
+		cells[cell].erase(self)
+	if i >= 0:
+		cells[i].append(self)
+	cell = i

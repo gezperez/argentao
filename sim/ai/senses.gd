@@ -1,21 +1,21 @@
 extends RefCounted
 ## Senses (docs/AI.md 3.1, step A1): who and what is near, without walking
-## the whole zone. Each zone keeps a grid of buckets, CELL tiles a side,
-## rebuilt once at the top of its tick. Static and node-free; `w` is the
-## world, always on the zone in use. Never preload sim/world.gd here.
+## the whole zone. Each zone keeps a grid of buckets, CELL tiles a side.
+## Static and node-free; `w` is the world, always on the zone in use. Never
+## preload sim/world.gd here.
 ##
-## The grid is a cache, never saved: it is rebuilt from the zone as it
-## stands. Between rebuilds a one-tile step stays within PAD of the bucket;
-## anything that moves further or comes back to life (a charge, a pounce,
-## a pull, a respawn, a resurrection, an arrival) is passed to touch(), and
-## new piles to piles_changed().
+## The grid is a cache, never saved, and always exact (docs/FIXES.md P7):
+## it is filled from the zone once (first use, a load, or bodies added or
+## removed outside the hooks), and then each body keeps its own bucket up
+## to date as its `pos` or `alive` is written (Entity._regrid). A body that
+## arrives in the zone is passed to touch(); new piles to piles_changed().
 
 const Group = preload("res://sim/ai/group.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Data = preload("res://sim/data.gd")
 
 const CELL := 8          # tiles per bucket side
-const PAD := 2           # extra tiles searched, for those who moved this tick
+const PAD := 0           # extra tiles searched: none, the buckets are exact (P7)
 
 const CHARS := 1       # player and adventurers
 const SOLDIERS := 2    # kind "npc" with faction != "" (the caravan too, as in _fighters before)
@@ -29,6 +29,14 @@ const HUNT_RADIUS := 12
 const ROAM_RADIUS := 22
 
 
+## The bucket plane of `c`'s kind: 0 characters, 1 soldiers, 2 creatures,
+## 3 the rest (as Entity._regrid files it).
+static func kind_slot(c) -> int:
+	if c.kind != "npc":
+		return 0
+	return 1 if c.faction != "" else (2 if c.hostile else 3)
+
+
 ## Which of the four kinds `c` is.
 static func kind_of(w, c) -> int:
 	if c.kind != "npc":
@@ -40,9 +48,16 @@ static func kind_of(w, c) -> int:
 	return FOLK
 
 
-## The zone in use's grid, made on first use. Rebuilt when it is from
-## another tick, or the zone's records were replaced (a load) or changed
-## size since (someone added or removed outside a tick, as tests do).
+## Holds a zone's grid record for its bodies' weak references (a body
+## pointing at the record itself would make a cycle that is never freed).
+class Holder extends RefCounted:
+	var g: Dictionary
+
+
+## The zone in use's grid, made and filled on first use. Filled again only
+## when the zone's records were replaced (a load) or their count changed
+## outside touch() (a spawn, someone leaving, a test). A new tick only
+## clears the tick's marks.
 static func grid(w, fill: bool = true) -> Dictionary:
 	var z: Dictionary = w.zones[w.map.name]
 	var g: Dictionary = z.get("grid", {})
@@ -55,61 +70,45 @@ static func grid(w, fill: bool = true) -> Dictionary:
 		var piles: Array = []
 		for i in cols * rows:
 			piles.append([])
-		g = {"cols": cols, "rows": rows, "cells": cells, "used": [], "piles": piles, "piles_used": [],
+		var holder := Holder.new()
+		g = {"cols": cols, "rows": rows, "cells": cells, "piles": piles, "piles_used": [],
 			"tick": -1, "n": -1, "entities": null, "ground": null, "piles_n": -1, "piles_dirty": true,
-			"loose": [], "loose_ids": {}, "arrived": {}, "needy": []}
+			"arrived": {}, "needy": [], "needy_tick": -1, "holder": null}
+		holder.g = g
+		# The zone keeps the holder; the record does not (no cycle).
+		z["grid_holder"] = holder
 		z["grid"] = g
-	if fill and (int(g["tick"]) != w.tick or int(g["n"]) != w.entities.size() or not is_same(g["entities"], w.entities)):
+	if fill and (int(g["n"]) != w.entities.size() or not is_same(g["entities"], w.entities)):
 		_fill(w, g)
+	if int(g["tick"]) != w.tick:
+		# Who came back or arrived stays marked until the tick ends; piles
+		# are looked at afresh each tick.
+		g["arrived"].clear()
+		g["piles_dirty"] = true
+		g["tick"] = w.tick
 	return g
 
 
-## Rebuilds the zone in use's buckets. Called once at the top of World._step_zone.
+## The zone in use's grid, ready for its tick. Called once at the top of
+## World._step_zone: fills only when needed (see grid()).
 static func rebuild(w) -> void:
-	_fill(w, grid(w, false))
+	grid(w)
 
 
+## Files every body of the zone in use in its bucket, from scratch.
 static func _fill(w, g: Dictionary) -> void:
-	# Who came back or arrived this tick stays marked until the tick ends.
-	if int(g["tick"]) != w.tick:
-		g["arrived"].clear()
 	var cells: Array = g["cells"]
-	var used: Array = g["used"]
-	for i in used:
-		cells[i].clear()
-	used.clear()
-	g["loose"].clear()
-	g["loose_ids"].clear()
-	var needy: Array = g["needy"]
-	needy.clear()
-	var cols: int = g["cols"]
-	var rows: int = g["rows"]
-	var plane: int = cols * rows
-	# kind_of() and _cell(), inlined: this loop runs for every body of every
-	# zone every tick.
-	for c in w.entities.values():
-		if not c.alive:
-			continue
-		var slot: int = 0
-		if c.kind != "npc" and (c.hp * 2 < c.max_hp or _ails(c)):
-			needy.append(c)
-		if c.kind == "npc":
-			if c.faction != "":
-				slot = 1
-			elif c.hostile:
-				slot = 2
-			else:
-				slot = 3
-		var p: Vector2i = c.pos
-		var i: int = slot * plane + clampi(p.y / CELL if p.y >= 0 else 0, 0, rows - 1) * cols + clampi(p.x / CELL if p.x >= 0 else 0, 0, cols - 1)
-		var bucket: Array = cells[i]
-		if bucket.is_empty():
-			used.append(i)
-		bucket.append(c)
-	g["tick"] = w.tick
-	g["n"] = w.entities.size()
+	for bucket in cells:
+		bucket.clear()
+	var holder = w.zones[w.map.name]["grid_holder"]
+	var ref: WeakRef = weakref(holder)
 	g["entities"] = w.entities
-	g["piles_dirty"] = true
+	g["n"] = w.entities.size()
+	g["needy_tick"] = -1
+	for c in w.entities.values():
+		c.cell = -1
+		c._grid_ref = ref
+		c._regrid()
 
 
 ## Effects a friend's spell may end (docs/AI.md H2).
@@ -125,11 +124,22 @@ static func _ails(c) -> bool:
 	return false
 
 
-## Characters that were below half health or held, bleeding, burning or
-## poisoned when the zone's tick began: the only ones a healer's reflex
-## need look at (docs/AI.md H1). Check their state now before acting.
+## Characters below half health or held, bleeding, burning or poisoned
+## when first asked in the zone's tick: the only ones a healer's reflex
+## need look at (docs/AI.md H1). Made from the character buckets alone,
+## once per tick (P7). Check their state now before acting.
 static func needy(w) -> Array:
-	return grid(w)["needy"]
+	var g: Dictionary = grid(w)
+	var needy: Array = g["needy"]
+	if int(g["needy_tick"]) != w.tick:
+		needy.clear()
+		var cells: Array = g["cells"]
+		for i in int(g["cols"]) * int(g["rows"]):
+			for c in cells[i]:
+				if c.alive and (c.hp * 2 < c.max_hp or _ails(c)):
+					needy.append(c)
+		g["needy_tick"] = w.tick
+	return needy
 
 
 static func _cell(g: Dictionary, at: Vector2i) -> int:
@@ -138,18 +148,30 @@ static func _cell(g: Dictionary, at: Vector2i) -> int:
 	return cy * int(g["cols"]) + cx
 
 
-## `e` moved further than a step, or came back to life (`arrived`: it was
-## not among the living when the zone's tick began), since the rebuild.
-## Call it after the move, on the zone `e` is now in, which must be in use.
+## `e` arrived in the zone in use, or moved further than a step, or came
+## back to life (`arrived`: it was not among the living when the zone's
+## tick began). Call it after the move, on the zone `e` is now in. Files a
+## newcomer in this zone's grid (its moves keep it there from then on).
 static func touch(w, e, arrived: bool) -> void:
-	var g: Dictionary = w.zones[w.map.name].get("grid", {})
-	if g.is_empty() or int(g["tick"]) != w.tick:
+	var z: Dictionary = w.zones[w.map.name]
+	var g: Dictionary = z.get("grid", {})
+	if g.is_empty():
 		return
-	if arrived:
+	if arrived and int(g["tick"]) == w.tick:
 		g["arrived"][e.id] = true
-	if not g["loose_ids"].has(e.id):
-		g["loose_ids"][e.id] = true
-		g["loose"].append(e)
+	var holder = z["grid_holder"]
+	if e._grid_ref == null or e._grid_ref.get_ref() != holder:
+		# Out of its old zone's grid first, then into this one.
+		if e._grid_ref != null:
+			var was = e._grid_ref.get_ref()
+			if was != null and e.cell >= 0 and e.cell < was.g["cells"].size():
+				was.g["cells"][e.cell].erase(e)
+		e.cell = -1
+		e._grid_ref = weakref(holder)
+		if is_same(g["entities"], w.entities) and w.entities.get(e.id) == e and int(g["n"]) == w.entities.size() - 1:
+			# The one new body of this zone, filed by hand: no refill needed.
+			g["n"] = w.entities.size()
+	e._regrid()
 
 
 ## A pile appeared on a new tile of the zone in use.
@@ -171,12 +193,11 @@ static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals:
 	var cols: int = g["cols"]
 	var rows: int = g["rows"]
 	var plane: int = cols * rows
-	var r: int = radius + PAD
+	var r: int = radius
 	var x0: int = clampi(maxi(0, at.x - r) / CELL, 0, cols - 1)
 	var x1: int = clampi(maxi(0, at.x + r) / CELL, 0, cols - 1)
 	var y0: int = clampi(maxi(0, at.y - r) / CELL, 0, rows - 1)
 	var y1: int = clampi(maxi(0, at.y + r) / CELL, 0, rows - 1)
-	var loose_ids: Dictionary = g["loose_ids"]
 	var arrived: Dictionary = g["arrived"]
 	for slot in 4:
 		if (kinds & (1 << slot)) == 0:
@@ -184,28 +205,18 @@ static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals:
 		for cy in range(y0, y1 + 1):
 			for cx in range(x0, x1 + 1):
 				for c in cells[slot * plane + cy * cols + cx]:
-					if loose_ids.has(c.id):
-						continue
 					if not arrivals and arrived.has(c.id):
 						continue
-					# Alive, in reach (w.distance written out), then the lookup that
-					# guards against one that left the zone since the rebuild.
-					if c.alive and maxi(absi(c.pos.x - at.x), absi(c.pos.y - at.y)) <= radius and w.entities.get(c.id) == c:
+					# In reach (w.distance written out). Alive and still of this
+					# zone: one that left without a hook stays filed until a refill.
+					if maxi(absi(c.pos.x - at.x), absi(c.pos.y - at.y)) <= radius and c.alive and w.entities.get(c.id) == c:
 						out.append(c)
-	for c in g["loose"]:
-		if (kinds & kind_of(w, c)) == 0:
-			continue
-		if not arrivals and arrived.has(c.id):
-			continue
-		if c.alive and maxi(absi(c.pos.x - at.x), absi(c.pos.y - at.y)) <= radius and w.entities.get(c.id) == c:
-			out.append(c)
 
 
 ## Whether anyone `e` could pick as a target may be near (docs/AI.md A3):
 ## a character, or for a soldier another soldier, in `e`'s bucket or the
-## rings of buckets round it. Enough rings to cover its aggro range plus
-## PAD (who moved since the rebuild): one ring up to CELL - PAD, two up to
-## 2 * CELL - PAD. Reads bucket sizes, not distances, so it may say yes
+## rings of buckets round it. Enough rings to cover its aggro range: one
+## ring up to CELL, two up to 2 * CELL. Reads bucket sizes, not distances, so it may say yes
 ## when nobody is in range (then the creature simply thinks as before);
 ## it never says no when someone is.
 static func anyone_near(w, e) -> bool:
@@ -227,9 +238,6 @@ static func anyone_near(w, e) -> bool:
 				var them: Array = cells[plane + i]
 				if them.size() > 1 or (them.size() == 1 and them[0] != e):
 					return true
-	for c in g["loose"]:
-		if c != e and (c.kind != "npc" or (soldier and c.faction != "")):
-			return true
 	return false
 
 

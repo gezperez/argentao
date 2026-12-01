@@ -23,6 +23,7 @@ const TESTS: Array[String] = [
 	"test_wait_here_holds",
 	"test_fight_sight_every_4",
 	"test_heal_friend_every_4",
+	"test_grid_exact",
 ]
 
 
@@ -1762,3 +1763,44 @@ func test_heal_friend_every_4() -> void:
 	var own: int = healer.hp
 	Reflexes.spells(w, healer)
 	check(healer.hp > own, "it heals itself at once, off its look tick too")
+
+
+## docs/FIXES.md P7: the senses grid is kept up to date, not rebuilt. After
+## 1,200 ticks of a session world, in every zone with a grid, each living
+## body is in exactly one bucket, the one its tile and kind belong to, and
+## no dead body and no body of another zone is in any.
+func test_grid_exact() -> void:
+	var w = session_world(600, 20.0)
+	for t in range(1200):
+		w.step()
+	var zones_checked := 0
+	var wrong: Array = []
+	var here_zone: String = w.map.name
+	for zn in w.zones:
+		var z: Dictionary = w.zones[zn]
+		var g: Dictionary = z.get("grid", {})
+		if g.is_empty():
+			continue
+		w._use_zone(zn)
+		# Refill first if the zone's records changed outside a hook (that
+		# refill is part of the design); then the buckets must be exact.
+		Senses.grid(w)
+		zones_checked += 1
+		var cols: int = g["cols"]
+		var rows: int = g["rows"]
+		var count := {}
+		for i in g["cells"].size():
+			for c in g["cells"][i]:
+				if not c.alive or w.entities.get(c.id) != c:
+					wrong.append("%s: %d filed but %s" % [zn, c.id, "dead" if not c.alive else "not of this zone"])
+					continue
+				var want: int = Senses.kind_slot(c) * cols * rows + Senses._cell(g, c.pos)
+				if i != want:
+					wrong.append("%s: %d in bucket %d, its tile wants %d" % [zn, c.id, i, want])
+				count[c.id] = int(count.get(c.id, 0)) + 1
+		for c in w.entities.values():
+			if c.alive and int(count.get(c.id, 0)) != 1:
+				wrong.append("%s: %d living, in %d buckets" % [zn, c.id, int(count.get(c.id, 0))])
+	w._use_zone(here_zone)
+	check(zones_checked > 5, "grids to check (%d zones)" % zones_checked)
+	check(wrong.is_empty(), "every living body in exactly its own bucket, no dead or departed one (%s)" % str(wrong.slice(0, 5)))
