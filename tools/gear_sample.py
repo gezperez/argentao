@@ -984,7 +984,19 @@ SIDE_WALK = {None: (1.0, -1.0, 0, 0, 0.0, 0), 0: (4.4, -4.4, 0, 0, -3.0, 0), 1: 
              2: (-4.4, 4.4, 0, 0, 3.0, 0), 3: (-0.8, 0.8, -3, 0, 0.0, -1)}
 
 
+# Striking and casting (GEAR_ART 8.3, PARALLEL A4): steps besides None (standing) and 0 to 3
+# (walking). "strike1" draws the weapon back, "strike2" swings it through, "cast" raises the main
+# hand. The legs stand (strike2 steps into the blow); the main hand moves; s["swing"][kind] is how
+# far a weapon of that kind turns about the hand, in degrees, clockwise on the screen (gear_recipes
+# turns the weapon's forms by it). Kinds: "blade" (held point down), "upright" (axe, mace, staff:
+# held head up), "bow", "none" (twin blades and fists: the hands move, nothing turns). Arms stay
+# below the shoulders, so every armour's sleeves still draw.
+ACTIONS = ("strike1", "strike2", "cast")
+
+
 def pose(kind, facing="down", step=None):
+    if step in ACTIONS:
+        return _action_pose(kind, facing, step)
     s = skeleton(kind)
     cx = s["cx"]
     side = facing in ("right", "left")
@@ -1025,6 +1037,76 @@ def pose(kind, facing="down", step=None):
         # seen from behind, the figure's right hand is on our right
         s["main"], s["off"] = (left, right) if facing == "down" else (right, left)
     return s
+
+
+# The turn of each kind of weapon (degrees, clockwise on the screen), seen from the front with
+# the weapon in the hand on our left, and in profile facing right.
+SWING_FRONT = {"strike1": dict(blade=136.0, upright=-45.0, bow=0.0, none=0.0),
+               "strike2": dict(blade=-66.0, upright=122.0, bow=0.0, none=0.0),
+               "cast": dict(blade=20.0, upright=-10.0, bow=0.0, none=0.0)}
+SWING_SIDE = {"strike1": dict(blade=167.0, upright=-67.0, bow=-12.0, none=0.0),
+              "strike2": dict(blade=-45.0, upright=84.0, bow=-12.0, none=0.0),
+              "cast": dict(blade=-25.0, upright=-12.0, bow=0.0, none=0.0)}
+
+
+def _action_pose(kind, facing, step):
+    """A strike or cast frame: the standing pose (or a step's legs for the blow), the main hand
+    moved, and the swing the weapon takes about it."""
+    s = pose(kind, facing, 0 if step == "strike2" and facing in ("right", "left") else None)
+    cx, sh = s["cx"], s["sh"]
+    f = s["facing"]
+    if f == "right":
+        # (hand x from the centre, hand y below the shoulder, elbow x, elbow y below the shoulder, swing)
+        hx, hy, ex, ey = {"strike1": (-3.2, 5.6, -0.6, 3.0),
+                          "strike2": (7.6, 7.2, 3.2, 4.0),
+                          "cast": (6.4, 5.8, 2.6, 3.4)}[step]
+        swing = SWING_SIDE[step]
+        s["arms"] = [("near", cx + 0.6, cx + hx, sh + hy)]
+        s["main"] = (cx + hx, sh + hy)
+        s["elbow"] = (cx + ex, sh + ey)
+        s["hand_y"] = sh + hy
+    else:
+        main_left = f == "down"            # the figure's right hand: on our left from the front
+        out = -1.0 if main_left else 1.0
+        hx, hy = {"strike1": (3.6, 4.6), "strike2": (-0.6, 9.0), "cast": (2.8, 4.8)}[step]
+        swing = SWING_FRONT[step]
+        name = "L" if main_left else "R"
+        arms = []
+        for nm, sx, ax, ay in s["arms"]:
+            if nm == name:
+                ax, ay = sx + out * (0.8 + hx), sh + hy
+                s["main"] = (ax, ay)
+            arms.append((nm, sx, ax, ay))
+        s["arms"] = arms
+        if not main_left:                  # from behind the same swing, mirrored
+            swing = {k: -v for k, v in swing.items()}
+    s["swing"] = swing
+    s["action"] = step
+    return s
+
+
+def turn_part(p, pivot, degrees):
+    """The Part turned about `pivot` by `degrees` (clockwise on the screen): its forms, trims and
+    pixels, so the light and the outline are drawn after the turn, as on any other frame."""
+    if not degrees:
+        return p
+    a = math.radians(degrees)
+    c, sn = math.cos(a), math.sin(a)
+    px0, py0 = pivot
+
+    def back(x, y):             # a point of the turned picture -> where it was before the turn
+        dx, dy = x - px0, y - py0
+        return px0 + dx * c + dy * sn, py0 - dx * sn + dy * c
+    q = Part()
+    for name, mat, form, trim in p.shapes:
+        f2 = (lambda form: lambda x, y: form(*back(x, y)))(form)
+        t2 = (lambda trim: (lambda x, y, h: trim(*back(x, y), h)) if trim else None)(trim)
+        q.add(name, mat, f2, t2)
+    for (x, y, mat, tone) in p.pixels:
+        dx, dy = x + 0.5 - px0, y + 0.5 - py0
+        q.px(px0 + dx * c - dy * sn - 0.5, py0 + dx * sn + dy * c - 0.5, mat, tone)
+    q.anchors = dict(p.anchors)
+    return q
 
 
 def limbs2(p, s, arm_mat, leg_mat, boot_mat, glove_mat):

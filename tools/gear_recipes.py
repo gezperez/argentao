@@ -2455,6 +2455,29 @@ for _slot, _kinds in PLAIN_LOOKS.items():
     for _k in _kinds:
         LOOKS[_slot][_k] = (lambda k: lambda s: plain(s, k))(_k)
 
+
+# Striking and casting (GEAR_ART 8.3): a weapon turns about the main hand by the pose's swing.
+# Standing and walking poses have no swing, so their frames are drawn exactly as before.
+from gear_sample import turn_part   # noqa: E402
+
+
+
+def weapon_kind(look):
+    """How a weapon is held, from its look's name: point down, head up, a bow, or in both hands."""
+    stem = look.split("_")[0]
+    if stem in ("blades", "dirks", "stilettos", "fists"):
+        return "none"
+    if stem == "bow":
+        return "bow"
+    if stem in ("axe", "mace", "club", "maul", "staff"):
+        return "upright"
+    return "blade"
+
+
+for _k, _fn in list(LOOKS["weapon"].items()):
+    LOOKS["weapon"][_k] = (lambda fn, kind: lambda s: turn_part(fn(s), s["main"], s.get("swing", {}).get(kind, 0.0)))(
+        _fn, weapon_kind(_k))
+
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
 
