@@ -311,7 +311,7 @@ func to_dict(now: int = 0) -> Dictionary:
 		# A gate opening (SPELLS S3): the ticks left.
 		"gate_in": maxi(0, gate_at - now) if gate_at > 0 else 0,
 		# A readied blow (SPELLS S4): its kind, the blows left, the ticks left.
-		"next_blow": {"what": next_blow["what"], "left": next_blow["left"], "in": int(next_blow["until"]) - now} if not next_blow.is_empty() else {},
+		"next_blow": {"what": next_blow["what"], "left": next_blow["left"], "in": int(next_blow["until"]) - now, "ticks": int(next_blow.get("ticks", 0))} if not next_blow.is_empty() else {},
 	}
 
 
@@ -617,7 +617,7 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 			bestiary[str(key)]["found"] = found
 	gate_at = now + int(d["gate_in"]) if int(d.get("gate_in", 0)) > 0 else 0
 	var nb: Dictionary = d.get("next_blow", {})
-	next_blow = {"what": str(nb["what"]), "left": int(nb.get("left", 1)), "until": now + int(nb.get("in", 0))} if nb.has("what") else {}
+	next_blow = {"what": str(nb["what"]), "left": int(nb.get("left", 1)), "until": now + int(nb.get("in", 0)), "ticks": int(nb.get("ticks", 0))} if nb.has("what") else {}
 	learned = []
 	for id in d.get("learned", []):
 		if Data.SPELLS.has(str(id)):

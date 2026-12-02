@@ -954,6 +954,11 @@ func try_attack(e) -> bool:
 			_emit("stab", {"pos": target.pos})
 	_damage(target, dmg, e)
 	var stun: float = Combat.paralyse_chance(e)
+	# Blessed Edge (SPELLS S5): the next blow that lands disarms its target.
+	if is_character(e) and next_blow_is(e, "disarm") and target.alive:
+		var disarm_ticks: int = int(e.next_blow.get("ticks", 60))
+		_spend_next_blow(e)
+		apply_effect(target, "disarmed", disarm_ticks, 0, e)
 	# Eclipse Fist (SPELLS S4): the next fist blow that lands surely paralyses.
 	if is_character(e) and Combat.is_unarmed(e) and next_blow_is(e, "eclipse"):
 		_spend_next_blow(e)
@@ -1033,7 +1038,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## neither can use the other's (docs/CREATURES.md 3.2).
 ## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
 ## each in try_cast.
-const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate", "blow"]
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate", "blow", "aura"]
 
 
 ## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
@@ -1089,6 +1094,8 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			return _cast_veil(e, spell_id, spell)
 		"gate":
 			return _cast_gate(e, spell_id, spell)
+		"aura":
+			return _cast_aura(e, spell_id, spell)
 	return false
 
 
@@ -1109,8 +1116,13 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var mended = _friendly_target(e, spell, target_pos)
 	if mended == null:
 		return false
-	var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-	var amount: int = rng.randi_range(heal.x, heal.y)
+	var amount: int
+	if spell.has("heal_pct"):
+		# A share of the one healed's health (Font of Life, SPELLS S5).
+		amount = maxi(1, int(mended.max_hp) * int(spell["heal_pct"]) / 100)
+	else:
+		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+		amount = rng.randi_range(heal.x, heal.y)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	_mend(e, mended, amount)
@@ -1170,7 +1182,33 @@ func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
-	apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	if spell.has("effect"):
+		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	# Several at once (Oathguard, SPELLS S5): [effect, ticks, power] each.
+	for each in spell.get("effects", []):
+		apply_effect(t, str(each[0]), int(each[1]), int(each[2]), e)
+	# The next blow readied (Blessed Edge, SPELLS S5).
+	if spell.has("next_blow"):
+		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"]), "ticks": int(spell.get("blow_ticks", 0))}
+	return true
+
+
+## "aura" (SPELLS S5): the spell's effect on every teammate within reach,
+## the caster included; alone, on the caster only.
+func _cast_aura(e, spell_id: String, spell: Dictionary) -> bool:
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": e.pos, "spell": spell_id})
+	var touched: Array = [e]
+	if e.group >= 0 and groups.has(e.group):
+		for mid in groups[e.group]["members"]:
+			var m = body_by_id(int(mid))
+			if m != null and m != e and m.alive and m.zone == e.zone and distance(m.pos, e.pos) <= int(spell.get("reach", 5)):
+				touched.append(m)
+	for t in touched:
+		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
 	return true
 
 

@@ -140,12 +140,15 @@ static func spell_cost(e, spell: Dictionary) -> int:
 static func meets_gate(e, spell_id: String) -> bool:
 	var spell: Dictionary = Data.SPELLS[spell_id]
 	if spell.has("magic"):
-		return e.grandfathered.has(spell_id) or int(e.skills.get("magic", 0)) >= int(spell["magic"])
+		# Some ask a level as well (Blessed Edge, SPELLS S5).
+		return e.grandfathered.has(spell_id) or (int(e.skills.get("magic", 0)) >= int(spell["magic"]) and int(e.level) >= int(spell.get("level", 1)))
 	return int(e.level) >= int(spell.get("level", 1))
 
 
 ## The gate as words: "Magic 20" or "level 8".
 static func gate_text(spell: Dictionary) -> String:
+	if spell.has("magic") and spell.has("level"):
+		return "Magic %d and level %d" % [int(spell["magic"]), int(spell["level"])]
 	if spell.has("magic"):
 		return "Magic %d" % int(spell["magic"])
 	return "level %d" % int(spell.get("level", 1))
@@ -256,7 +259,9 @@ static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: S
 ## it, then warded gear removes its percentage. Being hit trains the skill.
 static func resist(rng: RandomNumberGenerator, defender, raw: int) -> int:
 	try_raise(rng, defender, "resistance")
-	var kept: float = (1.0 - resist_share(defender)) * (1.0 - minf(bonus(defender, "magic_resist"), 75.0) / 100.0)
+	# Blessed (SPELLS S5): its power more magic resistance while it lasts.
+	var blessed: int = int(defender.effect_power.get("blessed", 0)) if defender.effects.has("blessed") else 0
+	var kept: float = (1.0 - resist_share(defender)) * (1.0 - minf(bonus(defender, "magic_resist") + blessed, 75.0) / 100.0)
 	return maxi(1, int(raw * kept))
 
 

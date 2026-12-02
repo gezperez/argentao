@@ -689,6 +689,24 @@ Mage, cleric, paladin: entries of kinds built above, plus **`aura`**
 (`Group.mates`, AI.md T1). Without a team an aura reaches the caster
 only.
 
+**Built (2026-12-02, owner's yes on strengths, cooldowns and prices).**
+Pile A's signatures for the classes that exist: the mage's Immolate (Magic
+100, 35% of mana, 120-180, burns 12 a second for 6 s) and Cataclysm (100,
+150 mana, 180-260, 60 s of its own); the cleric's Restore (65, 45 mana,
+90-135 on a friend) and Hallowed Ground (aura, 100, 90 mana, blessed +20%
+magic resistance on teammates within 5 tiles for 30 s; alone, the caster);
+the paladin's Blessed Edge (Magic 0 and level 10, 25% of mana: the next blow
+that lands within 10 s disarms for 3 s), Font of Life (75, 25% of mana, a
+third of health) and Oathguard (85, 60 mana, warded +4 and blessed +20% for
+20 s). Scrolls 1,500 to 10,000 gold, offered to the class only.
+
+New: the kind `aura` (`World._cast_aura`); the effects `blessed` (read in
+`Combat.resist`) and `disarmed` (cannot strike or shoot); a gate of Magic
+and level together; heals by a share of health (`"heal_pct"`); wards with
+several effects (`"effects"`) or a readied blow. Adventurers open with a
+ward or aura not running, or a bolt with a cooldown of its own when ready;
+such bolts are never their usual bolt.
+
 ### S6. Summons
 
 Owner (2026-11-30): the necromancer should raise skeletons "if we can".

@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "scroll_revive", "scroll_veil", "scroll_homeward_gate", "warding_knot"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "scroll_revive", "scroll_veil", "scroll_homeward_gate", "scroll_immolate", "scroll_cataclysm", "scroll_restore", "scroll_hallowed_ground", "scroll_blessed_edge", "scroll_font_of_life", "scroll_oathguard", "warding_knot"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1089,6 +1089,13 @@ const ITEMS := {
 	"scroll_revive": {"name": "Scroll of Revive", "teaches": "revive", "price": 6000, "source": "shop"},
 	"scroll_veil": {"name": "Scroll of Veil", "teaches": "veil", "price": 7500, "source": "shop"},
 	"scroll_homeward_gate": {"name": "Scroll of Homeward Gate", "teaches": "homeward_gate", "price": 10000, "source": "shop"},
+	"scroll_immolate": {"name": "Scroll of Immolate", "teaches": "immolate", "price": 9000, "source": "shop"},
+	"scroll_cataclysm": {"name": "Scroll of Cataclysm", "teaches": "cataclysm", "price": 10000, "source": "shop"},
+	"scroll_restore": {"name": "Scroll of Restore", "teaches": "restore", "price": 4000, "source": "shop"},
+	"scroll_hallowed_ground": {"name": "Scroll of Hallowed Ground", "teaches": "hallowed_ground", "price": 9500, "source": "shop"},
+	"scroll_blessed_edge": {"name": "Scroll of Blessed Edge", "teaches": "blessed_edge", "price": 1500, "source": "shop"},
+	"scroll_font_of_life": {"name": "Scroll of Font of Life", "teaches": "font_of_life", "price": 6000, "source": "shop"},
+	"scroll_oathguard": {"name": "Scroll of Oathguard", "teaches": "oathguard", "price": 7500, "source": "shop"},
 	# The Warding Knot (docs/ITEMS.md 3.8, I8): carried in the bag, it saves
 	# everything once on a death that would drop your things, and breaks.
 	"warding_knot": {"name": "Warding Knot", "saves_on_death": true, "price": 10000, "source": "shop"},
@@ -1696,6 +1703,24 @@ const SPELLS := {
 	"revive": {"name": "Revive", "mana": 70, "reach": 6, "cooldown": 60, "share": 0.25, "learned": true, "kind": "revive", "who": "common", "magic": 75},
 	"veil": {"name": "Veil", "mana": 60, "cooldown": 40, "effect": "veiled", "ticks": 400, "learned": true, "kind": "veil", "who": "common", "magic": 85},
 	"homeward_gate": {"name": "Homeward Gate", "mana_pct": 80, "cooldown": 100, "wait": 100, "learned": true, "kind": "gate", "who": "casters", "magic": 100},
+	# Signatures (docs/SPELLS.md 4.5, S5; owner's yes 2026-12-02): the mage's,
+	# the cleric's (Purify below) and the paladin's of pile A.
+	"immolate": {"name": "Immolate", "mana_pct": 35, "min": 120, "max": 180, "range": 7, "cooldown": 50,
+		"effect": "burning", "effect_chance": 1.0, "effect_ticks": 120, "effect_power": 12, "learned": true, "kind": "bolt", "who": ["mage"], "magic": 100},
+	"cataclysm": {"name": "Cataclysm", "mana": 150, "min": 180, "max": 260, "range": 7, "cooldown": 1200, "learned": true, "kind": "bolt", "who": ["mage"], "magic": 100, "own_cooldown": true},
+	"restore": {"name": "Restore", "mana": 45, "heal_min": 90, "heal_max": 135, "cooldown": 30, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": ["cleric"], "magic": 65},
+	# "aura": a ward on every teammate within "reach" (the caster too; alone,
+	# the caster only).
+	"hallowed_ground": {"name": "Hallowed Ground", "mana": 90, "cooldown": 600, "reach": 5, "effect": "blessed", "ticks": 600, "power": 20,
+		"learned": true, "kind": "aura", "who": ["cleric"], "magic": 100, "own_cooldown": true},
+	# A ward may ready the next blow ("next_blow": Entity.next_blow): Blessed
+	# Edge's that lands disarms its target for "blow_ticks".
+	"blessed_edge": {"name": "Blessed Edge", "mana_pct": 25, "cooldown": 200, "next_blow": "disarm", "ticks": 200, "blow_ticks": 60,
+		"learned": true, "kind": "ward", "who": ["paladin"], "magic": 0, "level": 10, "own_cooldown": true},
+	"font_of_life": {"name": "Font of Life", "mana_pct": 25, "cooldown": 1200, "heal_pct": 33, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": ["paladin"], "magic": 75, "own_cooldown": true},
+	# "effects": several on the caster at once, each [effect, ticks, power].
+	"oathguard": {"name": "Oathguard", "mana": 60, "cooldown": 600, "effects": [["warded", 400, 4], ["blessed", 400, 20]],
+		"learned": true, "kind": "ward", "who": ["paladin"], "magic": 85, "own_cooldown": true},
 	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
 		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
 	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,
@@ -1764,6 +1789,10 @@ const EFFECTS := {
 	"veiled": {"name": "Veiled", "blocks": [], "icon": "7a7aa8"},
 	# War Cry (SPELLS S4): blows and shots a fifth harder (Combat._melee_damage).
 	"war_cry": {"name": "War Cry", "blocks": [], "icon": "d06030"},
+	# SPELLS S5: blessed adds its power to a character's magic resistance
+	# (Combat.resist); disarmed cannot strike or shoot.
+	"blessed": {"name": "Blessed", "blocks": [], "icon": "f0e0a0"},
+	"disarmed": {"name": "Disarmed", "blocks": ["attack", "shoot"], "harmful": true, "icon": "a07050"},
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
