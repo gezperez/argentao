@@ -1491,8 +1491,10 @@ def drake(P, facing, step, main, wingm, belly):
             p.add("bone", main, bar(cx + sg * 6, cy - 6, cx + sg * 26, cy - 24 + flap, 1.2, 1.3))
         p.add("tail", main, path([(cx + 4, cy - 4), (cx + 14, cy - 10), (cx + 18, cy - 18)], 3.0, 1.0, 0.85))
         p.add("back", main, ell(cx, cy - 3, 10, 10, 1.2))
-        for i, sg in enumerate((-1, 1)):
-            p.add("hind", main, tube(cx + sg * 9, cx + sg * 9.5, cy + 2, Gd - 3, 3.0, 2.2, 1.0))
+        for i, sg in enumerate((-1, 1)):    # a rounded haunch and a tapered shin, not a straight slab
+            p.add("haunch", main, ell(cx + sg * 8.6, cy + 2.5, 3.8, 4.6, 1.2))
+            p.add("hind", main, tube(cx + sg * 9.2, cx + sg * 9.8, cy + 5, Gd - 2.5, 2.2, 1.5, 1.0))
+            p.add("hclaw", main, ell(cx + sg * 9.9, Gd - 2.2, 2.4, 1.3, 1.1))
         p.add("chest", belly, ell(cx, cy + 2, 7, 7, 1.3))
         for i, sg in enumerate((-1, 1)):
             up = lift[i]
