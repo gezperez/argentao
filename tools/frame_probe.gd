@@ -13,9 +13,14 @@ extends SceneTree
 ## puts items on the character (a comma list), PROBE_AURAS tries glows on
 ## them as tools/gear_preview.gd's GEAR_AURAS does (item:shape:rrggbb).
 ## PROBE_WAIT and PROBE_SECONDS change the fifteen and twelve.
+## For judging the world art (docs/world-art B3): PROBE_NEAR=lava (a tile name
+## of sim/tiles.gd) stands the character beside the nearest such tile,
+## PROBE_OLD_ART=1 draws the world in the older art (the view's F7), and
+## PROBE_SHOT=<file.png> saves the screen once the measuring is done.
 
 const MainScene = preload("res://scenes/main.tscn")
 const Data = preload("res://sim/data.gd")
+const Tiles = preload("res://sim/tiles.gd")
 
 const SAVE := "user://frame_probe_save.json"
 const PARTS := ["simulation", "_paint_ground", "_paint_glows", "_draw", "_paint_chrome", "_paint_overlay", "_update_hud", "_refresh_panel"]
@@ -63,7 +68,8 @@ func _run() -> void:
 		print("FAIL  no zone called '%s'" % zone)
 		quit(1)
 		return
-	w.travel(zone, w.zones[zone]["map"].spawn)
+	w.travel(zone, _near(w.zones[zone]["map"], _env("PROBE_NEAR", "")))
+	main.old_world_art = _env("PROBE_OLD_ART", "") == "1"
 	for raw in _env("PROBE_ITEMS", "").split(",", false):
 		var id: String = raw.strip_edges()
 		if Data.ITEMS.has(id) and Data.ITEMS[id].has("slot"):
@@ -112,4 +118,37 @@ func _run() -> void:
 		for part in PARTS:
 			var spent: int = int(main.frame_prof.get(part, 0)) - int(before.get(part, 0))
 			print("| %s | %.3f |" % [part, spent / 1000.0 / n])
+	var shot: String = _env("PROBE_SHOT", "")
+	if shot != "":
+		RenderingServer.force_draw()
+		root.get_texture().get_image().save_png(shot)
+		print("screen saved to %s" % shot)
 	quit(0)
+
+
+## Where to stand: the map's spawn, or with `kind` (a tile name such as
+## "lava") an open tile beside the such tile nearest the spawn.
+func _near(m, kind: String) -> Vector2i:
+	var tiles: Dictionary = (Tiles as Script).get_script_constant_map()
+	if kind == "":
+		return m.spawn
+	if not tiles.has(kind.to_upper()):
+		print("FAIL  no tile called '%s'; standing at the spawn" % kind)
+		return m.spawn
+	var want: int = tiles[kind.to_upper()]
+	var best := Vector2i(-1, -1)
+	for y in range(m.height):
+		for x in range(m.width):
+			var at := Vector2i(x, y)
+			if m.get_tile(at) == want and (best.x < 0 or (at - m.spawn).length_squared() < (best - m.spawn).length_squared()):
+				best = at
+	if best.x < 0:
+		print("FAIL  no %s in this zone; standing at the spawn" % kind)
+		return m.spawn
+	for r in range(0, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var at: Vector2i = best + Vector2i(dx, dy)
+				if m.in_bounds(at) and not Tiles.blocks(m.get_tile(at)):
+					return at
+	return m.spawn

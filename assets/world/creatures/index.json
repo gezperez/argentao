@@ -1,0 +1,2034 @@
+{
+ "adder": {
+  "bbox": [
+   19,
+   26,
+   37,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 26,
+  "top_any": 24
+ },
+ "alchemist": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "ash_giant": {
+  "bbox": [
+   16,
+   36,
+   64,
+   119
+  ],
+  "boss": false,
+  "feet": 113,
+  "frame": [
+   88,
+   120
+  ],
+  "top": 36,
+  "top_any": 36
+ },
+ "ashen_dragon": {
+  "bbox": [
+   21,
+   46,
+   107,
+   114
+  ],
+  "boss": true,
+  "feet": 113,
+  "frame": [
+   128,
+   120
+  ],
+  "top": 46,
+  "top_any": 28
+ },
+ "bandit": {
+  "bbox": [
+   14,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "bandit_archer": {
+  "bbox": [
+   14,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "banker": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "banshee": {
+  "bbox": [
+   14,
+   18,
+   42,
+   67
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 17
+ },
+ "barrow_wight": {
+  "bbox": [
+   17,
+   23,
+   47,
+   75
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 23,
+  "top_any": 22
+ },
+ "basilisk": {
+  "bbox": [
+   25,
+   30,
+   47,
+   64
+  ],
+  "boss": false,
+  "feet": 65,
+  "frame": [
+   72,
+   72
+  ],
+  "top": 30,
+  "top_any": 30
+ },
+ "beetle": {
+  "bbox": [
+   16,
+   29,
+   40,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 29,
+  "top_any": 27
+ },
+ "boar": {
+  "bbox": [
+   19,
+   23,
+   37,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 23,
+  "top_any": 16
+ },
+ "bog_slime": {
+  "bbox": [
+   17,
+   32,
+   39,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 32,
+  "top_any": 30
+ },
+ "bone_guard": {
+  "bbox": [
+   12,
+   26,
+   48,
+   79
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 26,
+  "top_any": 26
+ },
+ "bone_knight": {
+  "bbox": [
+   13,
+   32,
+   53,
+   102
+  ],
+  "boss": true,
+  "feet": 97,
+  "frame": [
+   72,
+   104
+  ],
+  "top": 32,
+  "top_any": 32
+ },
+ "bone_rat": {
+  "bbox": [
+   22,
+   35,
+   38,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 35,
+  "top_any": 32
+ },
+ "broodmother": {
+  "bbox": [
+   16,
+   49,
+   80,
+   87
+  ],
+  "boss": true,
+  "feet": 89,
+  "frame": [
+   96,
+   96
+  ],
+  "top": 49,
+  "top_any": 44
+ },
+ "brown_bear": {
+  "bbox": [
+   26,
+   37,
+   54,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 37,
+  "top_any": 30
+ },
+ "bull_toad": {
+  "bbox": [
+   16,
+   31,
+   40,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 31,
+  "top_any": 30
+ },
+ "carapace_beetle": {
+  "bbox": [
+   17,
+   32,
+   47,
+   56
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 32,
+  "top_any": 30
+ },
+ "caravan": {
+  "bbox": [
+   20,
+   35,
+   60,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 35,
+  "top_any": 35
+ },
+ "carpenter": {
+  "bbox": [
+   9,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "castaway_elder": {
+  "bbox": [
+   12,
+   18,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "catacomb_warden": {
+  "bbox": [
+   16,
+   23,
+   57,
+   102
+  ],
+  "boss": true,
+  "feet": 97,
+  "frame": [
+   80,
+   104
+  ],
+  "top": 23,
+  "top_any": 23
+ },
+ "cave_weaver": {
+  "bbox": [
+   7,
+   29,
+   57,
+   55
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 29,
+  "top_any": 21
+ },
+ "cellar_spider": {
+  "bbox": [
+   10,
+   29,
+   46,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 29,
+  "top_any": 23
+ },
+ "child": {
+  "bbox": [
+   16,
+   21,
+   40,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   56,
+   64
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "cinder_hound": {
+  "bbox": [
+   22,
+   25,
+   44,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 25,
+  "top_any": 19
+ },
+ "citizen": {
+  "bbox": [
+   15,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "concord_captain": {
+  "bbox": [
+   10,
+   16,
+   44,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 16,
+  "top_any": 16
+ },
+ "concord_general": {
+  "bbox": [
+   12,
+   24,
+   47,
+   85
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 24,
+  "top_any": 24
+ },
+ "concord_guard": {
+  "bbox": [
+   10,
+   21,
+   41,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "concord_patrol": {
+  "bbox": [
+   10,
+   21,
+   44,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "concord_quartermaster": {
+  "bbox": [
+   15,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "concord_soldier": {
+  "bbox": [
+   10,
+   21,
+   44,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "cook": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "corsair_captain": {
+  "bbox": [
+   10,
+   22,
+   41,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "cutthroat": {
+  "bbox": [
+   12,
+   22,
+   44,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "deserter": {
+  "bbox": [
+   10,
+   21,
+   41,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "drake": {
+  "bbox": [
+   13,
+   23,
+   67,
+   65
+  ],
+  "boss": false,
+  "feet": 65,
+  "frame": [
+   80,
+   72
+  ],
+  "top": 23,
+  "top_any": 11
+ },
+ "drowned_one": {
+  "bbox": [
+   15,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "dune_rhino": {
+  "bbox": [
+   25,
+   37,
+   55,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 37,
+  "top_any": 30
+ },
+ "dune_stalker": {
+  "bbox": [
+   23,
+   28,
+   44,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 28,
+  "top_any": 23
+ },
+ "elder_drake": {
+  "bbox": [
+   19,
+   36,
+   85,
+   89
+  ],
+  "boss": false,
+  "feet": 89,
+  "frame": [
+   104,
+   96
+  ],
+  "top": 36,
+  "top_any": 22
+ },
+ "ember_captain": {
+  "bbox": [
+   9,
+   16,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 16,
+  "top_any": 16
+ },
+ "ember_confessor": {
+  "bbox": [
+   12,
+   18,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "ember_general": {
+  "bbox": [
+   12,
+   24,
+   47,
+   85
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 24,
+  "top_any": 24
+ },
+ "ember_raider": {
+  "bbox": [
+   9,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "ember_soldier": {
+  "bbox": [
+   9,
+   21,
+   44,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "fire_imp": {
+  "bbox": [
+   16,
+   18,
+   40,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   56,
+   64
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "fisher": {
+  "bbox": [
+   15,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "flame_wraith": {
+  "bbox": [
+   17,
+   20,
+   47,
+   75
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 20,
+  "top_any": 19
+ },
+ "free_speaker": {
+  "bbox": [
+   12,
+   18,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "frost_giant": {
+  "bbox": [
+   14,
+   34,
+   64,
+   113
+  ],
+  "boss": false,
+  "feet": 113,
+  "frame": [
+   88,
+   120
+  ],
+  "top": 34,
+  "top_any": 34
+ },
+ "frost_slime": {
+  "bbox": [
+   17,
+   32,
+   39,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 32,
+  "top_any": 30
+ },
+ "frost_wisp": {
+  "bbox": [
+   20,
+   24,
+   36,
+   47
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 24,
+  "top_any": 23
+ },
+ "frost_wolf": {
+  "bbox": [
+   22,
+   26,
+   44,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 26,
+  "top_any": 21
+ },
+ "ghoul": {
+  "bbox": [
+   15,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "giant_rat": {
+  "bbox": [
+   21,
+   33,
+   39,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 33,
+  "top_any": 29
+ },
+ "giant_scorpion": {
+  "bbox": [
+   14,
+   22,
+   50,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "grey_wolf": {
+  "bbox": [
+   22,
+   26,
+   44,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 26,
+  "top_any": 21
+ },
+ "greymane": {
+  "bbox": [
+   28,
+   35,
+   55,
+   73
+  ],
+  "boss": true,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 35,
+  "top_any": 28
+ },
+ "harbour_master": {
+  "bbox": [
+   15,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "healer": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "hedge_mage": {
+  "bbox": [
+   12,
+   18,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "hermit_crab": {
+  "bbox": [
+   14,
+   31,
+   42,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 31,
+  "top_any": 23
+ },
+ "highwayman": {
+  "bbox": [
+   10,
+   22,
+   41,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "host_caravan": {
+  "bbox": [
+   20,
+   35,
+   60,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 35,
+  "top_any": 35
+ },
+ "host_guard": {
+  "bbox": [
+   8,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "host_quartermaster": {
+  "bbox": [
+   15,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "ice_golem": {
+  "bbox": [
+   19,
+   43,
+   61,
+   95
+  ],
+  "boss": false,
+  "feet": 97,
+  "frame": [
+   80,
+   104
+  ],
+  "top": 43,
+  "top_any": 43
+ },
+ "ice_wyvern": {
+  "bbox": [
+   15,
+   27,
+   73,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   88,
+   80
+  ],
+  "top": 27,
+  "top_any": 14
+ },
+ "infernal": {
+  "bbox": [
+   13,
+   31,
+   58,
+   105
+  ],
+  "boss": false,
+  "feet": 105,
+  "frame": [
+   80,
+   112
+  ],
+  "top": 31,
+  "top_any": 31
+ },
+ "leviathan": {
+  "bbox": [
+   38,
+   48,
+   74,
+   104
+  ],
+  "boss": true,
+  "feet": 105,
+  "frame": [
+   112,
+   112
+  ],
+  "top": 48,
+  "top_any": 48
+ },
+ "lynx": {
+  "bbox": [
+   20,
+   23,
+   39,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 23,
+  "top_any": 18
+ },
+ "magma_golem": {
+  "bbox": [
+   19,
+   43,
+   61,
+   95
+  ],
+  "boss": false,
+  "feet": 97,
+  "frame": [
+   80,
+   104
+  ],
+  "top": 43,
+  "top_any": 43
+ },
+ "marsh_viper": {
+  "bbox": [
+   18,
+   23,
+   38,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 23,
+  "top_any": 21
+ },
+ "marsh_wisp": {
+  "bbox": [
+   20,
+   24,
+   36,
+   47
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 24,
+  "top_any": 23
+ },
+ "marshal": {
+  "bbox": [
+   10,
+   16,
+   44,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 16,
+  "top_any": 16
+ },
+ "merchant": {
+  "bbox": [
+   13,
+   21,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "mountain_goat": {
+  "bbox": [
+   20,
+   20,
+   36,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 20,
+  "top_any": 14
+ },
+ "north_smith": {
+  "bbox": [
+   10,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "obsidian_matriarch": {
+  "bbox": [
+   21,
+   46,
+   107,
+   114
+  ],
+  "boss": true,
+  "feet": 113,
+  "frame": [
+   128,
+   120
+  ],
+  "top": 46,
+  "top_any": 28
+ },
+ "pardoner": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "polar_bear": {
+  "bbox": [
+   25,
+   35,
+   55,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 35,
+  "top_any": 26
+ },
+ "porter": {
+  "bbox": [
+   15,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "powder_gunner": {
+  "bbox": [
+   10,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "priest": {
+  "bbox": [
+   12,
+   18,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "ranger": {
+  "bbox": [
+   14,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "rat": {
+  "bbox": [
+   23,
+   36,
+   38,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 36,
+  "top_any": 33
+ },
+ "rat_matron": {
+  "bbox": [
+   31,
+   50,
+   58,
+   73
+  ],
+  "boss": true,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 50,
+  "top_any": 45
+ },
+ "reef_crab": {
+  "bbox": [
+   17,
+   37,
+   47,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 37,
+  "top_any": 29
+ },
+ "rime_crawler": {
+  "bbox": [
+   9,
+   31,
+   55,
+   56
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 31,
+  "top_any": 24
+ },
+ "rime_hound": {
+  "bbox": [
+   25,
+   32,
+   49,
+   65
+  ],
+  "boss": false,
+  "feet": 65,
+  "frame": [
+   72,
+   72
+  ],
+  "top": 32,
+  "top_any": 25
+ },
+ "rime_skeleton": {
+  "bbox": [
+   10,
+   23,
+   38,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 23,
+  "top_any": 23
+ },
+ "rime_wyrm": {
+  "bbox": [
+   20,
+   42,
+   100,
+   106
+  ],
+  "boss": true,
+  "feet": 105,
+  "frame": [
+   120,
+   112
+  ],
+  "top": 42,
+  "top_any": 25
+ },
+ "rock_golem": {
+  "bbox": [
+   16,
+   45,
+   56,
+   95
+  ],
+  "boss": false,
+  "feet": 97,
+  "frame": [
+   72,
+   104
+  ],
+  "top": 45,
+  "top_any": 45
+ },
+ "rootwarden": {
+  "bbox": [
+   24,
+   31,
+   64,
+   113
+  ],
+  "boss": true,
+  "feet": 113,
+  "frame": [
+   88,
+   120
+  ],
+  "top": 31,
+  "top_any": 31
+ },
+ "salamander": {
+  "bbox": [
+   21,
+   14,
+   35,
+   46
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 14,
+  "top_any": 14
+ },
+ "sand_cobra": {
+  "bbox": [
+   18,
+   23,
+   38,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 23,
+  "top_any": 21
+ },
+ "sand_king": {
+  "bbox": [
+   14,
+   34,
+   54,
+   111
+  ],
+  "boss": true,
+  "feet": 105,
+  "frame": [
+   80,
+   112
+  ],
+  "top": 34,
+  "top_any": 34
+ },
+ "sea_serpent": {
+  "bbox": [
+   27,
+   32,
+   53,
+   72
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 32,
+  "top_any": 32
+ },
+ "shipwright": {
+  "bbox": [
+   9,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "shore_crab": {
+  "bbox": [
+   16,
+   33,
+   40,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 33,
+  "top_any": 26
+ },
+ "siren": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "skeleton": {
+  "bbox": [
+   10,
+   23,
+   38,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 23,
+  "top_any": 23
+ },
+ "smith": {
+  "bbox": [
+   10,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "smuggler": {
+  "bbox": [
+   14,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "snow_leopard": {
+  "bbox": [
+   20,
+   22,
+   39,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 22,
+  "top_any": 17
+ },
+ "snow_troll": {
+  "bbox": [
+   16,
+   36,
+   58,
+   105
+  ],
+  "boss": false,
+  "feet": 105,
+  "frame": [
+   80,
+   112
+  ],
+  "top": 36,
+  "top_any": 36
+ },
+ "snow_warg": {
+  "bbox": [
+   25,
+   30,
+   49,
+   65
+  ],
+  "boss": false,
+  "feet": 65,
+  "frame": [
+   72,
+   72
+  ],
+  "top": 30,
+  "top_any": 23
+ },
+ "spider": {
+  "bbox": [
+   8,
+   24,
+   48,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 24,
+  "top_any": 21
+ },
+ "stable_master": {
+  "bbox": [
+   15,
+   21,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "steward": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "stone_foreman": {
+  "bbox": [
+   19,
+   56,
+   69,
+   119
+  ],
+  "boss": true,
+  "feet": 121,
+  "frame": [
+   88,
+   128
+  ],
+  "top": 56,
+  "top_any": 56
+ },
+ "tailor": {
+  "bbox": [
+   13,
+   22,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "thornback": {
+  "bbox": [
+   17,
+   21,
+   47,
+   81
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "tomb_mummy": {
+  "bbox": [
+   15,
+   22,
+   41,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "trainer": {
+  "bbox": [
+   10,
+   22,
+   44,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "walrus": {
+  "bbox": [
+   20,
+   43,
+   52,
+   65
+  ],
+  "boss": false,
+  "feet": 65,
+  "frame": [
+   72,
+   72
+  ],
+  "top": 43,
+  "top_any": 42
+ },
+ "war_hound": {
+  "bbox": [
+   22,
+   30,
+   44,
+   57
+  ],
+  "boss": false,
+  "feet": 57,
+  "frame": [
+   64,
+   64
+  ],
+  "top": 30,
+  "top_any": 24
+ },
+ "warden": {
+  "bbox": [
+   10,
+   22,
+   41,
+   77
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "warlord": {
+  "bbox": [
+   13,
+   29,
+   51,
+   89
+  ],
+  "boss": false,
+  "feet": 89,
+  "frame": [
+   72,
+   96
+  ],
+  "top": 29,
+  "top_any": 29
+ },
+ "web_lurker": {
+  "bbox": [
+   6,
+   24,
+   50,
+   47
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 24,
+  "top_any": 18
+ },
+ "winter_shaman": {
+  "bbox": [
+   12,
+   18,
+   43,
+   73
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 18
+ },
+ "wolf": {
+  "bbox": [
+   19,
+   20,
+   39,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 20,
+  "top_any": 15
+ },
+ "wraith": {
+  "bbox": [
+   14,
+   18,
+   42,
+   67
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 18,
+  "top_any": 17
+ }
+}

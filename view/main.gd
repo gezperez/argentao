@@ -28,6 +28,20 @@ const DIR_NAMES := {Vector2i(0, 1): "d", Vector2i(0, -1): "u", Vector2i(-1, 0): 
 const WALK_CYCLE: Array[int] = [1, 0, 2, 0]
 ## How many texture variants each tile has (water uses them as animation frames).
 const TILE_VARIANTS := {Tiles.GRASS: 3, Tiles.FLOOR: 3, Tiles.DIRT: 2, Tiles.WATER: 2, Tiles.SNOW: 2, Tiles.SAND: 2, Tiles.ASH: 2, Tiles.LAVA: 2}
+## The world art of docs/world-art/TILES.md (tools/world_art.py): each tile
+## kind's picture in assets/world/ and its number of variations, picked by the
+## position hash. Water and lava also have two frames, picked by the clock.
+## A kind not listed here, or with a picture missing, keeps the older art.
+const WORLD_TILES := {
+	Tiles.GRASS: ["grass", 4], Tiles.DIRT: ["dirt", 4], Tiles.ROAD: ["road", 4],
+	Tiles.SAND: ["sand", 4], Tiles.SNOW: ["snow", 4], Tiles.ASH: ["ash", 4],
+	Tiles.FLOOR: ["floor", 4], Tiles.WALL: ["wall", 2], Tiles.HERB: ["herb", 2],
+	Tiles.STAIRS: ["stairs", 1], Tiles.STAIRS_UP: ["stairs_up", 1],
+	Tiles.ORE: ["ore", 1], Tiles.BRONZE_ORE: ["bronze_ore", 1],
+	Tiles.SILVER_ORE: ["silver_ore", 1], Tiles.GOLD_ORE: ["gold_ore", 1],
+	Tiles.WATER: ["water", 2], Tiles.LAVA: ["lava", 2],
+}
+const WORLD_MOVING := [Tiles.WATER, Tiles.LAVA]
 const EVENT_SOUNDS := {
 	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel", "cure": "heal", "technique": "level",
@@ -130,6 +144,11 @@ var _prof_on: bool = OS.get_environment("FRAME_PROF") == "1"
 ## "colour"}}): tools/gear_preview.gd fills it from GEAR_AURAS so test glows
 ## never go into the data.
 var test_auras := {}
+## F7, while the new world art is judged (docs/world-art B3; removed in
+## B3.5): draw the world in the older art again.
+var old_world_art := false
+## Each tile kind's new pictures (WORLD_TILES), [] when one is missing.
+var _world_tiles := {}
 ## The layers drawn before this node (show_behind_parent): the ground, then
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
@@ -1263,6 +1282,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_say("There is nothing here to pick up.")
 			KEY_F5: autosave()
 			KEY_F3: _debug_ai = not _debug_ai
+			KEY_F7:
+				old_world_art = not old_world_art
+				_say("The older world art." if old_world_art else "The new world art.")
 			KEY_P: world.toggle_safe_mode(p)
 			KEY_Y: world.accept_invite()
 			KEY_M:
@@ -3053,6 +3075,12 @@ func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 		ci.draw_rect(rect, Color("16241a"))
 		return
 	var tile: int = world.map.get_tile(p)
+	# The new world art holds the ore's rock and the herb's plant in the
+	# picture, so nothing is drawn over it.
+	var pic = _world_tile(tile, p)
+	if pic != null:
+		ci.draw_texture_rect(pic, rect, false)
+		return
 	var tex = _tile_texture(tile, p)
 	if tex != null:
 		ci.draw_texture_rect(tex, rect, false)
@@ -3094,6 +3122,48 @@ func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 			for i in range(4):
 				var inset: float = 3.0 + i * 3.5
 				ci.draw_rect(Rect2(origin + Vector2(inset, inset), Vector2(TILE - inset * 2.0, TILE - inset * 2.0)), Color("6b6258").darkened(i * 0.22))
+
+
+## The new world art for this tile (WORLD_TILES), or null for the older art.
+func _world_tile(tile: int, p: Vector2i):
+	if old_world_art:
+		return null
+	var pics: Array = _world_tiles.get(tile, [])
+	if not _world_tiles.has(tile):
+		pics = _world_tile_set(tile)
+	if pics.is_empty():
+		return null
+	var count: int = WORLD_TILES[tile][1]
+	var mix: int = absi((p.x * 73856093) ^ (p.y * 19349663)) % count
+	if tile in WORLD_MOVING:
+		return pics[((world.tick / 12) % 2) * count + mix]
+	return pics[mix]
+
+
+## Loads a tile kind's new pictures once: frame by frame, variation by
+## variation. [] when the kind has none or any one is missing.
+func _world_tile_set(tile: int) -> Array:
+	var pics: Array = []
+	if WORLD_TILES.has(tile):
+		var kind: String = WORLD_TILES[tile][0]
+		var count: int = WORLD_TILES[tile][1]
+		var names: Array[String] = []
+		for frame in range(2 if tile in WORLD_MOVING else 1):
+			for v in range(count):
+				if tile in WORLD_MOVING:
+					names.append("world/%s_%d_%d" % [kind, frame, v])
+				elif count > 1:
+					names.append("world/%s_%d" % [kind, v])
+				else:
+					names.append("world/" + kind)
+		for n in names:
+			var tex = _art.texture(n)
+			if tex == null:
+				pics.clear()
+				break
+			pics.append(tex)
+	_world_tiles[tile] = pics
+	return pics
 
 
 func _tile_texture(tile: int, p: Vector2i):
