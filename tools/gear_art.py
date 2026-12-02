@@ -6,6 +6,7 @@
     python3 tools/gear_art.py check <slot> <look>      PASS or FAIL lines; exit 1 on a failure
     python3 tools/gear_art.py outfit <name> armor=<look> helmet=<look> ...   a sheet of several looks worn together
     python3 tools/gear_art.py auras                    the glow pictures into assets/gear/aura/ (GEAR_ART 6)
+    python3 tools/gear_art.py glowsheet <list> <out.gif>   glows on figures, moving as the game moves them
     python3 tools/gear_art.py icon <slot> <look>       the bag icon into assets/gear/icon/<slot>_<look>.png (GEAR_ART 7)
     python3 tools/gear_art.py icons [sheet.png]        the icon of every look that has frames, and a sheet of them to look at
 
@@ -17,7 +18,9 @@ its facing needs) and never has to line anything up.
 Frames: <body>_<dir>_<n>.png with body tall or short, dir d l r u, n 0 standing
 and 1 to 4 walking: 40 files a look.
 """
+import math
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -173,10 +176,61 @@ def check(slot, look):
 # cells; view/main.gd places, turns and drifts them with the same numbers.
 AURA_SIZE = (72, 96)
 AURA_AT = ((AURA_SIZE[0] - g.W) // 2, AURA_SIZE[1] - g.H - 4)
-AURA_SHAPES = ("light", "burst", "bubble")
+AURA_SHAPES = ("light", "burst", "bubble", "sparks", "ring", "embers")
+# Where the figure's feet stand in a glow picture (tall body): the ring lies
+# round them, and the sparks and embers fade out there.
+AURA_FEET = (AURA_SIZE[0] / 2, AURA_AT[1] + 72.5)
+
+
+def _alpha_picture(value):
+    """A white-on-clear glow picture whose alpha at (x, y) is value(x, y), 0 to 1."""
+    out = Image.new("RGBA", AURA_SIZE, (255, 255, 255, 0))
+    alpha = Image.new("L", AURA_SIZE, 0)
+    for y in range(AURA_SIZE[1]):
+        for x in range(AURA_SIZE[0]):
+            alpha.putpixel((x, y), int(255 * max(0.0, min(1.0, value(x, y)))))
+    out.putalpha(alpha)
+    return out
+
+
+def _motes(seed, count, x0, x1, core, halo, trail, haze):
+    """Points of light scattered over the whole picture's height, which repeats
+    from bottom to top (the game scrolls it): `core` pixels across, a dimmer
+    `halo` round them, and a `trail` of rows above (+) or below (-) that fades;
+    over a soft `haze` round the figure, so the colour shows between them."""
+    rnd = random.Random(seed)
+    spots = [(rnd.uniform(x0, x1), rnd.uniform(0, AURA_SIZE[1]), rnd.uniform(0.55, 1.0)) for _ in range(count)]
+    hgt = AURA_SIZE[1]
+
+    def value(x, y):
+        v = haze * math.exp(-((x + 0.5 - AURA_SIZE[0] / 2) / 15.0) ** 2)
+        for sx, sy, k in spots:
+            dx = abs(x + 0.5 - sx)
+            dy = (y + 0.5 - sy + hgt / 2) % hgt - hgt / 2
+            if dx < core / 2 and abs(dy) < core / 2:
+                v = max(v, k)
+            elif dx < core / 2 + halo and abs(dy) < core / 2 + halo:
+                v = max(v, k * 0.35)
+            elif trail and dx < core / 2 and 0 < (dy if trail > 0 else -dy) <= abs(trail):
+                v = max(v, k * 0.6 * (1 - abs(dy) / (abs(trail) + 1)))
+        return v
+    return value
+
+
+def _ring(x, y):
+    cx, cy = AURA_FEET
+    d = math.hypot((x + 0.5 - cx) / 21.0, (y + 0.5 - cy) / 6.5)
+    edge = math.exp(-((d - 1.0) / 0.12) ** 2)
+    return edge * 1.0 + (0.22 * (1 - d) if d < 1 else 0)
 
 
 def aura(shape):
+    if shape == "sparks":
+        return _alpha_picture(_motes(11, 34, 12, 60, 1, 0, 4, 0.22))
+    if shape == "embers":
+        return _alpha_picture(_motes(23, 20, 10, 62, 2, 1, 0, 0.22))
+    if shape == "ring":
+        return _alpha_picture(_ring)
     s = g.pose("tall", "down", None)
     w = AURA_SIZE[0]
     lit = g.glow(shape, (255, 255, 255), s, w).convert("L")
@@ -200,6 +254,97 @@ def auras():
     s = g.pose("tall", "down", None)
     print("figure at %s; centres: light y %.1f, burst y %.1f, bubble y %.1f (tall body)" % (
         AURA_AT, AURA_AT[1] + s["head"] + 5, AURA_AT[1] + s["waist"] - 4, AURA_AT[1] + s["waist"] - 2))
+
+
+# A sheet of glows as the game moves them (view/main.gd, _draw_aura): the light
+# pulses, the burst turns, the bubble drifts, the sparks fall, the embers rise
+# and the ring breathes. Keep the numbers here and there in step.
+AURA_CENTRE_BURST = (36, 59)
+SPARKS_SPEED = 24.0    # pixels a second, down
+EMBERS_SPEED = 12.0    # pixels a second, up
+
+
+def _fade(stops):
+    """An L picture the glow's size: per row, 0 to 1 by straight lines between (y, v) stops."""
+    im = Image.new("L", AURA_SIZE, 0)
+    for y in range(AURA_SIZE[1]):
+        v = stops[0][1] if y <= stops[0][0] else stops[-1][1]
+        for (y0, v0), (y1, v1) in zip(stops, stops[1:]):
+            if y0 <= y <= y1:
+                v = v0 + (v1 - v0) * (y - y0) / max(1, y1 - y0)
+        for x in range(AURA_SIZE[0]):
+            im.putpixel((x, y), int(255 * v))
+    return im
+
+
+FADES = {}
+
+
+def glow_at(shape, pic, t):
+    """The glow's light (an L picture, 0 to 255) at time t seconds, and its strength."""
+    from PIL import ImageChops
+    a = pic.getchannel("A")
+    k = 1.0
+    if shape == "light":
+        k = 0.72 + 0.28 * math.sin(t * 2.4)
+    elif shape == "burst":
+        a = a.rotate(-math.degrees(t * 0.3), Image.BILINEAR, center=AURA_CENTRE_BURST)
+    elif shape == "bubble":
+        dx, dy = math.sin(t * 0.9) * 1.5, math.sin(t * 0.63 + 1.0) * 1.2
+        a = a.transform(a.size, Image.AFFINE, (1, 0, -dx, 0, 1, -dy), Image.BILINEAR)
+        k = 0.55
+    elif shape in ("sparks", "embers"):
+        down = shape == "sparks"
+        a = ImageChops.offset(a, 0, int(t * SPARKS_SPEED) if down else -int(t * EMBERS_SPEED))
+        if shape not in FADES:
+            feet = int(AURA_FEET[1])
+            FADES[shape] = _fade([(4, 0.0), (20, 1.0), (feet - 10, 1.0), (feet + 2, 0.0)] if down
+                                 else [(6, 0.0), (30, 1.0), (feet - 12, 1.0), (feet + 1, 0.0)])
+        a = ImageChops.multiply(a, FADES[shape])
+    elif shape == "ring":
+        z = 1.0 + 0.06 * math.sin(t * 1.8)
+        cx, cy = AURA_FEET
+        a = a.transform(a.size, Image.AFFINE, (1 / z, 0, cx - cx / z, 0, 1 / z, cy - cy / z), Image.BILINEAR)
+        k = 0.75 + 0.25 * math.sin(t * 1.8 + 1.0)
+    return a, k
+
+
+def glowsheet(list_path, out_path):
+    """Each line of `list_path`: label | shape | rrggbb | slot=look ... ; '#' lines are skipped.
+    Writes an animated GIF of every glow behind its figure, ten frames a second."""
+    from PIL import ImageChops
+    rows = []
+    for line in open(list_path):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        label, shape, colour, parts = [p.strip() for p in line.split("|")]
+        rows.append((label, shape, tuple(int(colour[i:i + 2], 16) for i in (0, 2, 4)),
+                     dict(p.split("=") for p in parts.split())))
+    pics = {shape: aura(shape) for shape in AURA_SHAPES}
+    cache = {}
+    cols, z, cw, ch, lab = 6, 2, AURA_SIZE[0], AURA_SIZE[1], 30
+    nrows = (len(rows) + cols - 1) // cols
+    grounds = [g.ground(cw, ch, "stone" if i % 2 == 0 else "grass", 3 + i) for i in range(len(rows))]
+    figs = [worn(parts, "tall", "d", 0, cache) for (_, _, _, parts) in rows]
+    frames = []
+    for f in range(40):
+        t = f / 10.0
+        sheet_im = Image.new("RGB", (cols * cw * z, nrows * (ch * z + lab)), (14, 13, 15))
+        draw = ImageDraw.Draw(sheet_im)
+        for i, (label, shape, colour, parts) in enumerate(rows):
+            a, k = glow_at(shape, pics[shape], t + i * 1.618)
+            light = ImageChops.multiply(Image.new("RGB", AURA_SIZE, tuple(int(c * k) for c in colour)), a.convert("RGB"))
+            cell_im = ImageChops.add(grounds[i], light).convert("RGBA")
+            cell_im.alpha_composite(figs[i], AURA_AT)
+            x, y = (i % cols) * cw * z, (i // cols) * (ch * z + lab)
+            sheet_im.paste(cell_im.resize((cw * z, ch * z), Image.NEAREST), (x, y))
+            draw.text((x + 4, y + ch * z + 2), label, fill=(232, 220, 190))
+            draw.text((x + 4, y + ch * z + 15), "%s  %02x%02x%02x" % ((shape,) + colour), fill=(170, 160, 140))
+        frames.append(sheet_im)
+    frames[0].save(out_path, save_all=True, append_images=frames[1:], duration=100, loop=0)
+    frames[0].save(os.path.splitext(out_path)[0] + ".png")
+    print("wrote %s (and a still .png beside it): %d glows" % (out_path, len(rows)))
 
 
 # Bag icons (GEAR_ART 7): 32 by 32, the piece alone from the front, made from
@@ -333,6 +478,8 @@ if __name__ == "__main__":
         sys.exit(0 if check(a[1], a[2]) else 1)
     elif a[0] == "auras":
         auras()
+    elif a[0] == "glowsheet" and len(a) == 3:
+        glowsheet(a[1], a[2])
     elif a[0] == "icon" and len(a) == 3:
         icon(a[1], a[2])
         print("wrote assets/gear/icon/%s_%s.png" % (a[1], a[2]))
