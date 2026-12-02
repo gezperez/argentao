@@ -42,6 +42,11 @@ MAT.setdefault("seafoam", (ramp("1a2c30", "30484c", "4c686a", "6c8a8a", "90acaa"
 MAT.setdefault("pearl", (ramp("3a3446", "5e5670", "8a82a0", "b4aec8", "d6d0e4", "eeeaf6", "ffffff"), 1.0, 0.5, None))
 MAT.setdefault("char", (ramp("060505", "0e0c0b", "181514", "24201e", "322c2a", "443c38", "5a504a"), 0.1, 0.8, "fold"))
 MAT.setdefault("wine", (ramp("1a0410", "340a1e", "52122e", "701c40", "902a52", "b04468", "d07088"), 0.2, 0.8, "fold"))
+# the creatures' signatures (GEAR_BUILD S to U)
+MAT.setdefault("chitin", (ramp("08060a", "141018", "201a26", "302638", "44364c", "5e4c66", "806c88"), 0.7, 0.6, None))
+MAT.setdefault("stalkerfur", (ramp("2a1606", "4c280c", "744014", "9a5c1e", "bc7a2c", "d89c48", "eec27a"), 0.0, 1.0, "fur"))
+MAT.setdefault("wisp", (ramp("0e2a1c", "1c4a32", "2e704c", "4c9a6c", "78c494", "aee6c0", "e6fff0"), 1.0, 0.4, None))
+MAT.setdefault("thornwood", (ramp("0c1006", "18200c", "263214", "38461c", "4e5e28", "687a38", "88984e"), 0.1, 0.9, "grain"))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -193,7 +198,7 @@ def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half
 
 
 def axe_soft(s, metal="iron", haft="wood", edge=None, band=None, spike=False, double=False, long=False,
-             beard=True, wing=False):
+             beard=True, wing=False, chips=()):
     """An axe held upright in the main hand, the blade on the outer side (GEAR_BUILD C).
 
     Seen from the front or back the blade faces away from the body; from the
@@ -227,6 +232,9 @@ def axe_soft(s, metal="iron", haft="wood", edge=None, band=None, spike=False, do
         if wing:        # the edge scalloped between the fingers of a wing
             bites = [ell(ex + sign * ew * 1.05, hcy + drop + dy * scale, 1.2 * scale, 1.5 * scale) for dy in (-3.0, 0.4)]
             form = cut(form, lambda x, y: max(b(x, y) for b in bites))
+        if chips:       # bites taken out of the edge by use
+            nicks = [ell(ex + sign * ew * 1.0, hcy + drop + dy * scale, 0.9, 0.9) for dy in chips]
+            form = cut(form, lambda x, y, nicks=nicks: max(b(x, y) for b in nicks))
         trim = (lambda x, y, h: edge if sign * (x - ex) > ew * 0.35 else None) if edge else None
         p.add(name, metal, form, trim)
 
@@ -339,7 +347,8 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
     return p
 
 
-def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands=None, recurve=False, spurs=None):
+def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands=None, recurve=False, spurs=None,
+             spur_at=(0.5, -0.5), spur_len=1.0):
     """A bow held upright in the main hand, with its string (GEAR_BUILD F).
 
     The belly bows away from the body (forward in profile, where the bow also
@@ -381,9 +390,9 @@ def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands
         return None
     p.add("limb", wood, path(pts, 1.35, 2.4), trim)
     if spurs:           # horn spurs standing off the back of each limb
-        for u in (0.5, -0.5):
+        for u in spur_at:
             x, y = at(u)
-            p.add("spur", spurs, bar(x, y, x + o * 2.6, y - 1.8 * (1 if u > 0 else -1), 0.8, 2.4, 0.9))
+            p.add("spur", spurs, bar(x, y, x + o * 2.6 * spur_len, y - 1.8 * spur_len * (1 if u > 0 else -1), 0.8, 2.4, 0.9))
     p.anchors["grip"] = at(0.0)
     return p
 
@@ -1364,6 +1373,104 @@ def buckler_corsair(s, field="darkwood", ring="wine", rim="brass", boss="steel")
     return p
 
 
+# --- the creatures' signatures (GEAR_BUILD S to U): each of its creature's matter --------------
+
+def _held_blade(s, length, lean=None):
+    """The hand, the blade's direction and its outward side for a short blade held as dagger_soft holds it."""
+    hx, hy = s["main"]
+    if lean is None:
+        lean = {"down": -6.5, "up": 6.5, "right": 7.5}[s["facing"]]
+    length = min(length, H - 3.0 - hy)
+    dx, dy = lean * length / 29.0, length
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux
+    if (nx < 0) != (lean < 0):
+        nx, ny = -nx, -ny
+    return hx, hy, ux, uy, nx, ny, L, lean, length
+
+
+def broodfang(s):
+    """Broodfang: a spider's fang of black chitin, barbed along its back, the grip bound in web-silk,
+    a cluster of red eyes in the pommel."""
+    curve = 2.6
+    p = dagger_soft(s, "chitin", "chitin", "silk", 12.5, 2.6, 3.0, curve=curve, gem="gem_red")
+    hx, hy, ux, uy, nx, ny, L, lean, length = _held_blade(s, 12.5)
+    for t in (0.35, 0.65):          # barbs on the back of the fang, raking toward the hilt
+        a = 1.8 + (L - 1.8) * t
+        bend = curve * t * t
+        x, y = hx + ux * a + nx * bend - nx * 2.0, hy + uy * a + ny * bend - ny * 2.0
+        p.add("barb", "chitin", bar(x, y, x - nx * 2.2 - ux * 1.8, y - ny * 2.2 - uy * 1.8, 0.8, 2.4, 0.9))
+    px_, py_ = hx - ux * 3.6, hy - uy * 3.6
+    p.px(px_ + 1, py_, "gem_red", 4)
+    p.px(px_ - 1, py_ + 1, "gem_red", 4)
+    return p
+
+
+def sabre_rough(s, blade="iron", guard="iron", grip="leather", length=22.0, half=2.2, curve=3.6, cup=False, rag=None):
+    """A curved blade worn by sea and road: a knuckle-bow round the hand (or a full cup guard, `cup`),
+    and a rag tied at the hilt (`rag`)."""
+    p = Part()
+    hx, hy, ux, uy, nx, ny, L, lean, length = _held_blade(s, length)
+    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, half, 2.4, curve, False, pommel=guard)
+    g = (hx + ux * 1.6, hy + uy * 1.6)
+    pm = (hx - ux * 3.6, hy - uy * 3.6)
+    if cup:             # a shell of metal over the knuckles
+        p.add("cup", guard, ell(hx + ux * 0.6 + nx * 1.4, hy + uy * 0.6 + ny * 1.4, 3.2, 3.0, 2.2))
+        p.px(hx + ux * 0.6 + nx * 1.4 - 0.6, hy + uy * 0.6 + ny * 1.4 - 0.8, guard, 6)
+    else:
+        mid = (hx - ux * 1.0 + nx * 2.8, hy - uy * 1.0 + ny * 2.8)
+        p.add("bow", guard, path([(g[0] + nx * 1.4, g[1] + ny * 1.4), mid, pm], 0.7, 2.5))
+    if rag:             # a strip of cloth knotted under the guard, hanging loose
+        p.add("rag", rag, path([(g[0] - nx * 0.4, g[1] - ny * 0.4), (g[0] - nx * 2.2, g[1] + 1.6),
+                                (g[0] - nx * 2.8, g[1] + 3.8)], 0.9, 2.0, 0.4))
+    p.anchors["guard"] = g
+    return p
+
+
+def _wisp_head(p, x, y, f):
+    """A wisp caught in a cage of roots at the top of the staff."""
+    for dx in (-2.4, 0.0, 2.4):
+        p.add("root", "darkwood", path([(x + dx * 0.3, y + 1.4), (x + dx * 1.1, y - 1.8), (x + dx * 0.4, y - 5.2)], 0.75, 2.4))
+    p.add("wisp", "wisp", ell(x, y - 2.6, 2.0, 2.3, 2.6))
+    p.px(x - 0.6, y - 3.4, "wisp", 6)
+    p.anchors["top"] = (x, y - 2.6)
+
+
+def _brand_head(p, x, y, f):
+    """The Infernal Brand's top: two horns of an infernal cradling a burning coal."""
+    k = 0.75 if f == "right" else 1.0
+    for sign in (-1, 1):
+        p.add("horn", "bone", path([(x, y + 0.8), (x + sign * 3.2 * k, y - 1.2), (x + sign * 3.6 * k, y - 4.6),
+                                    (x + sign * 2.6 * k, y - 6.6)], 1.2, 2.4, 0.8))
+    p.add("coal", "ember", ell(x, y - 2.8, 2.2, 2.4, 2.6),
+          lambda x_, y_, h: "gem_red" if h < 1.0 else None)
+    p.px(x - 0.5, y - 3.6, "ember", 6)
+    p.anchors["top"] = (x, y - 2.8)
+
+
+def club_trollbone(s, bone="bone", wrap="leather", nails="iron"):
+    """The Trollbone Club: a troll's thigh-bone, thick and knobbed at the top, bound with leather at
+    the grip and driven through with iron nails. Held upright like the mace."""
+    p = Part()
+    f = s["facing"]
+    hx, hy = s["main"]
+    o = {"down": -1.0, "up": 1.0, "right": 1.0}[f]
+    tilt = 9.5 if f == "right" else 1.8
+    rise = 13.5 if f == "right" else 16.0
+    by = min(hy + 4.0, H - 3.0)
+    bx = hx - o * (tilt * (by - hy) / rise)
+    hcx, hcy = hx + o * tilt, hy - rise
+    p.add("shaft", bone, tube(hcx, bx, hcy + 1.0, by, 2.4, 1.3, 2.2),
+          lambda x, y, h: wrap if abs(y - hy) < 2.6 else None)
+    for dx, dy, r in ((-1.6, 0.0, 2.6), (1.7, -0.6, 2.5), (0.0, -2.0, 2.0)):
+        p.add("knob", bone, ell(hcx + dx, hcy + dy, r, r * 0.95, 2.4))
+    for dx, dy in ((-3.4, 0.4), (3.6, -0.4), (0.6, -4.2)):
+        p.px(hcx + dx, hcy + dy, nails, 5)
+    p.anchors["head"] = (hcx, hcy)
+    return p
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -1617,6 +1724,29 @@ LOOKS["weapon"]["axe_cinderwing"] = axe_cinderwing
 LOOKS["weapon"]["maul_lightbringer"] = maul_lightbringer
 LOOKS["weapon"]["fists_cinder"] = lambda s: fists_soft(s, "ashplate", cuff="ember", bar_mat="dsteel", claws="ember", gem="gem_red")
 LOOKS["weapon"]["sabre_captain"] = sabre_captain
+
+# the creatures' signatures, weapons (GEAR_BUILD S)
+LOOKS["weapon"]["dagger_broodfang"] = broodfang
+LOOKS["weapon"]["sabre_highwayman"] = lambda s: sabre_rough(s, "iron", "iron", "leather", 22.0, 2.2, 3.6, rag="crimson")
+LOOKS["weapon"]["cutlass_corsair"] = lambda s: sabre_rough(s, "steel", "brass", "wine", 18.0, 3.0, 2.4, cup=True)
+LOOKS["weapon"]["fists_gnawbone"] = lambda s: fists_soft(s, "dleather", wrap="leather", bar_mat="bone", spikes="bone")
+def fists_stalker(s):
+    """Stalker's Claws: gauntlets of the stalker's spotted pelt, with long ivory claws over each fist."""
+    p = fists_soft(s, "stalkerfur", wrap="stalkerfur", cuff="dleather", claws="bone")
+    _wrap_trim(p, ("stalkerfur",), lambda x, y, h: "dleather" if (int(x) * 3 + int(y) * 5) % 7 == 0 else None)
+    return p
+
+
+LOOKS["weapon"]["fists_stalker"] = fists_stalker
+LOOKS["weapon"]["staff_wisplight"] = lambda s: staff_soft(s, "darkwood", knot=False, bands="thornwood", light=False,
+                                                          head=_wisp_head)
+LOOKS["weapon"]["bow_thornwood"] = lambda s: bow_soft(s, "thornwood", 15.0, 3.6, grip="forest", spurs="thornwood",
+                                                      spur_at=(0.78, 0.5, 0.22, -0.22, -0.5, -0.78), spur_len=0.6)
+LOOKS["weapon"]["club_trollbone"] = club_trollbone
+LOOKS["weapon"]["axe_giantsplitter"] = lambda s: axe_soft(s, "dsteel", "darkwood", "steel", "fur", spike=True, long=True,
+                                                          chips=(-2.6, 1.6))
+LOOKS["weapon"]["staff_infernal"] = lambda s: staff_soft(s, "dsteel", knot=False, bands="crimson", bands2="ember", light=False,
+                                                         head=_brand_head)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}

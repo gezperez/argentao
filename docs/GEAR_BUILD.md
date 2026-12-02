@@ -354,6 +354,46 @@ colours (N and O), but in boss form: richer than rank 5 or rank 2, with a
 shape no army piece has (the maul's head, the plume, the flames, the
 gauntlets).
 
+### S to U. The creatures' signatures (added by ITEMS I5)
+
+Twenty-two pieces found only on their creatures (`"line": "signature"`),
+levels 5 to 40. The signature line (`docs/GEAR_ART.md` 5.1): **its own
+outline** (spikes, horns, teeth, frayed edges), the creature's matter
+worked in, the creature's colour. Grouped by shape: S the weapons, T the
+shields and helmets, U the body armour.
+
+New materials, registered in `tools/gear_recipes.py`: `chitin` (a spider's
+black-violet shell), `stalkerfur` (a tawny pelt, spotted with `dleather`),
+`wisp` (a marsh wisp's pale green), `thornwood` (green-brown wood).
+
+#### S. Weapons
+
+| Item | From | Look | What it is |
+|---|---|---|---|
+| `broodfang` | spiders | `dagger_broodfang` | a curved `chitin` fang barbed along its back, a `silk`-bound grip, a cluster of `gem_red` eyes in the pommel |
+| `highwayman_sabre` | bandits | `sabre_highwayman` | a rough `iron` sabre with an iron knuckle-bow and a `crimson` rag knotted at the hilt |
+| `corsair_cutlass` | corsairs | `cutlass_corsair` | short and broad, `steel` with a `brass` cup over the knuckles, a `wine` grip |
+| `gnawbone_knuckles` | bone rats | `fists_gnawbone` | leather-wrapped fists behind a `bone` bar studded with rat's teeth |
+| `stalker_claws` | snow leopards, dune stalkers | `fists_stalker` | gauntlets of spotted `stalkerfur` with long `bone` claws |
+| `wisplight_staff` | wisps | `staff_wisplight` | `darkwood` bound in `thornwood`, a `wisp` caught in a cage of roots at the top |
+| `thornwood_bow` | thornbacks, the Rootwarden | `bow_thornwood` | a `thornwood` bow with thorns along both limbs and a `forest` vine grip |
+| `trollbone_club` | snow trolls | `club_trollbone` | a troll's thigh-bone, knobbed at the top, `leather` at the grip, `iron` nails |
+| `giantsplitter` | frost and ash giants | `axe_giantsplitter` | a long `dsteel` axe with a back spike, its edge chipped, a `fur` band |
+| `infernal_brand` | imps, infernals | `staff_infernal` | a `dsteel` staff banded `crimson` and `ember`, two horns cradling a burning coal |
+
+#### T. Shields and helmets
+
+`carapace_buckler` (beetles), `gelshield` (frost slimes),
+`gravewarden_bulwark` (the barrow dead), `hermit_shell_helm` (hermit
+crabs), `toadskin_cap` (bull toads), `basilisk_eye_circlet` (basilisks,
+sand cobras), `salamander_helm` (salamanders). Looks written when drawn.
+
+#### U. Body armour
+
+`greypelt_jerkin` (wolves and rats), `sirenscale_leathers` (sirens),
+`drakescale_mail` (drakes), `golemheart_plate` (golems),
+`wailing_shroud` (banshees, flame wraiths). Looks written when drawn.
+
 ## What this list does not cover
 
 - **Clothes for townsfolk and for adventurers with no armour** (the
