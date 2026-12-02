@@ -2282,8 +2282,68 @@ func _paint_ground(ci: CanvasItem) -> void:
 			_draw_tile(ci, Vector2i(x, y))
 	for at in world.ground:
 		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
+			if not old_world_art:
+				_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET - 2.0), 9.0)
 			_draw_loot(ci, at, world.ground[at])
+	if not old_world_art:
+		for e in _view_actors(v[0], v[1], v[2], v[3]):
+			if e.ghost or e.sailing or (e.hidden and e != world.player):
+				continue
+			_draw_shadow(ci, _visual_pos(e) + Vector2(TILE * 0.5, TILE - SHADOW_FEET), _shadow_half_width(e))
 	_prof_add("_paint_ground", since)
+
+
+## Shadows on the ground (docs/world-art, the owner's "B with shadows"): a
+## soft dark oval under everyone standing in the world and every loot pile,
+## centred on the feet line, darkest in the middle and fading to nothing,
+## a little to the right of the feet since the light comes from the upper
+## left. Ore and herb tiles carry their own in the picture. Only with the
+## new world art (F7 shows the older art without them).
+const SHADOW_FEET := 4.5
+const SHADOW_HALF_HEIGHT := 3.0
+const SHADOW_ALPHA := 0.5
+const SHADOW_SIDES := 20
+const SHADOW_CORE := 0.55
+var _shadow_mesh: ArrayMesh
+
+
+## How wide `e`'s shadow is, from the centre to one side: 0.42 of its drawn
+## width (a creature's from line B's index), never under 8.
+func _shadow_half_width(e) -> float:
+	var width := 20.0
+	if e.mounted != "":
+		width = 30.0
+	elif not World.is_character(e):
+		var info: Dictionary = _creature_info(e.template)
+		if not info.is_empty():
+			var bb: Array = info["bbox"]
+			width = float(bb[2]) - float(bb[0])
+	return maxf(8.0, width * 0.42)
+
+
+## One shadow: a unit disc made once (dark centre, clear rim, one mesh)
+## stretched to the oval wanted.
+func _draw_shadow(ci: CanvasItem, centre: Vector2, half_width: float) -> void:
+	if _shadow_mesh == null:
+		var verts := PackedVector2Array()
+		var colours := PackedColorArray()
+		# Dark to SHADOW_CORE of the way out, then fading to the rim.
+		var dark := Color(0, 0, 0, SHADOW_ALPHA)
+		var core := Color(0, 0, 0, SHADOW_ALPHA * 0.8)
+		var clear := Color(0, 0, 0, 0)
+		for i in range(SHADOW_SIDES):
+			var d0 := Vector2(cos(TAU * i / SHADOW_SIDES), sin(TAU * i / SHADOW_SIDES))
+			var d1 := Vector2(cos(TAU * (i + 1) / SHADOW_SIDES), sin(TAU * (i + 1) / SHADOW_SIDES))
+			verts.append_array([Vector2.ZERO, d0 * SHADOW_CORE, d1 * SHADOW_CORE,
+				d0 * SHADOW_CORE, d0, d1, d0 * SHADOW_CORE, d1, d1 * SHADOW_CORE])
+			colours.append_array([dark, core, core, core, clear, clear, core, clear, core])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = colours
+		_shadow_mesh = ArrayMesh.new()
+		_shadow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	ci.draw_mesh(_shadow_mesh, null, Transform2D(0.0, Vector2(half_width, SHADOW_HALF_HEIGHT), 0.0, centre + Vector2(1.0, 0.0)))
 
 
 func _draw() -> void:
