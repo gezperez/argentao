@@ -66,6 +66,7 @@ MAT.setdefault("yew", (ramp("1a0806", "32120a", "4e1e10", "6c2e18", "8c4424", "a
 MAT.setdefault("horn", (ramp("0e0a08", "1c1410", "2c2018", "3e3022", "544430", "6e5c44", "8e7a5e"), 0.5, 0.7, None))
 MAT.setdefault("boiled", (ramp("1e0c06", "38180c", "562612", "74381c", "925028", "ae6c3c", "c88c58"), 0.3, 0.9, None))
 MAT.setdefault("wool", (ramp("201c18", "3a342c", "564e44", "726a5e", "908878", "aea696", "ccc4b4"), 0.0, 0.9, "fold"))
+MAT.setdefault("tideglass", (ramp("0a2a2a", "145048", "22786a", "3aa090", "62c4b0", "9ce4d4", "dcfff6"), 1.0, 0.4, None))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -2038,6 +2039,119 @@ PLAIN_LOOKS = {
 }
 
 
+# --- jewellery icons (ITEMS I6): rings and amulets have no worn look, only a bag icon -----------
+# Drawn with the gear line's forms and light, at twice the detail (RES 2), into a 32 by 32 unit
+# box: the 64 by 64 assets/item_<id>.png the view falls back to (view/main.gd _item_icon).
+
+def _ring(p, band, cx=16.0, cy=19.0, rx=10.0, ry=6.6, w=2.6, trim=None):
+    """A ring seen from above and in front: an upright oval band."""
+    p.add("band", band, cut(ell(cx, cy, rx, ry, 1.6), ell(cx, cy + 0.6, rx - w, ry - w * 0.75)), trim)
+
+
+def _chain(p, mat, pts, step=1.5, r=0.8):
+    """A chain of small links along a bent line."""
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / step))
+        for i in range(n):
+            t = i / n
+            p.add("link", mat, ell(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, r * (0.7 if i % 2 else 1.0), 2.2))
+
+
+def _amulet_chain(p, mat, bottom=15.0):
+    _chain(p, mat, [(3.0, 3.0), (6.0, 10.0), (11.0, bottom - 1.0), (16.0, bottom)])
+    _chain(p, mat, [(29.0, 3.0), (26.0, 10.0), (21.0, bottom - 1.0), (16.0, bottom)])
+
+
+def jewel(item):
+    p = Part()
+    if item == "silver_band":
+        _ring(p, "silver", w=3.0)
+    elif item == "twisted_silver_ring":
+        _ring(p, "silver", w=2.8, trim=lambda x, y, h: "dsteel" if int((math.atan2((y - 19) / 6.6, (x - 16) / 10) * 9) % 2) == 0 else None)
+    elif item == "gold_signet":
+        _ring(p, "brass", cy=21.0, rx=9.0, ry=5.6, w=2.4)
+        p.add("face", "brass", ell(16, 12.5, 6.2, 4.6, 1.8))
+        p.add("seal", "brass", ell(16, 12.2, 4.4, 3.0, 0.8))
+        for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):     # an engraved mark: a small diamond
+            p.px(16 + dx, 12 + dy, "brass", 1)
+    elif item == "tideglass_ring":
+        _ring(p, "silver", cy=21.5, rx=9.0, ry=5.6, w=2.2)
+        for sx in (-1, 1):
+            p.add("claw", "silver", bar(16 + sx * 3.6, 16.5, 16 + sx * 5.0, 12.0, 0.9, 2.4, 0.6))
+        p.add("stone", "tideglass", ell(16, 12.0, 5.4, 4.8, 2.6))
+        p.px(14, 10, "tideglass", 6)
+        p.px(13, 11, "tideglass", 6)
+        for dx in (-2, 0, 2):           # a wave caught in the glass
+            p.px(16 + dx, 13 + (dx % 4 == 0), "seafoam", 6)
+    elif item == "ember_seal":
+        _ring(p, "ashplate", cy=21.5, rx=9.0, ry=5.6, w=2.6)
+        p.add("face", "ashplate", ell(16, 12.5, 6.6, 5.0, 1.8))
+        p.add("seal", "gem_red", ell(16, 12.3, 4.6, 3.4, 2.4))
+        for dx, dy, t in ((0, -2, 6), (0, -1, 6), (-1, 0, 5), (0, 0, 6), (1, 0, 5), (-1, 1, 4), (0, 1, 5), (1, 1, 4)):
+            p.px(16 + dx, 12.5 + dy, "ember", t)
+    elif item == "silver_pendant":
+        _amulet_chain(p, "silver")
+        p.add("loop", "silver", ell(16, 16.0, 1.4, 1.4, 2.0))
+        p.add("drop", "silver", lambda x, y: max(ell(16, 23.5, 4.2, 4.6, 2.4)(x, y),
+                                                  bar(16, 17.5, 16, 22.0, 2.4, 2.4, 0.8)(x, y)))
+    elif item == "gold_locket":
+        _amulet_chain(p, "brass")
+        p.add("loop", "brass", ell(16, 16.0, 1.4, 1.4, 2.0))
+        p.add("locket", "brass", ell(16, 23.5, 5.4, 6.4, 2.2),
+              lambda x, y, h: "brass" if h > 1.2 else None)
+        p.add("lid", "brass", ell(16, 23.5, 3.8, 4.8, 1.0))
+        for dy in range(-3, 4):          # the seam of the lid
+            p.px(19, 23.5 + dy, "brass", 1)
+    elif item == "troll_heart_amulet":
+        _amulet_chain(p, "dleather", 14.0)
+        p.add("heart", "gem_red", lambda x, y: max(ell(13.6, 20.5, 3.8, 3.6, 2.2)(x, y), ell(18.4, 20.5, 3.8, 3.6, 2.2)(x, y),
+                                                    slab(16, 21.0, 28.5, 7.2, 0.4, 2.0, 0.2)(x, y)),
+              lambda x, y, h: "rime" if (int(x) * 5 + int(y) * 3) % 13 == 0 and h > 1.4 else None)
+        for sx in (-1, 0, 1):           # a claw of bone gripping its top
+            p.add("claw", "bone", bar(16 + sx * 3.0, 14.5, 16 + sx * 4.0, 19.0, 0.9, 2.4, 0.7))
+    elif item == "wailing_lantern":
+        _amulet_chain(p, "dsteel", 13.0)
+        p.add("ring", "dsteel", ell(16, 14.0, 1.6, 1.4, 2.0))
+        p.add("cap", "dsteel", ell(16, 16.6, 4.4, 2.0, 2.0))
+        p.add("light", "shroud", ell(16, 22.5, 3.8, 5.4, 2.6),
+              lambda x, y, h: "pearl" if h > 2.0 else None)
+        for dx in (-3.6, 0.0, 3.6):     # the cage
+            p.add("bar", "dsteel", bar(16 + dx * 0.9, 17.4, 16 + dx, 27.0, 0.6, 2.4))
+        p.add("base", "dsteel", ell(16, 28.0, 4.2, 1.6, 2.0))
+        p.px(15, 21, "violet", 3)       # a face in the light, two dark eyes
+        p.px(17, 21, "violet", 3)
+    elif item == "sun_kings_medallion":
+        _amulet_chain(p, "brass", 12.5)
+        for i in range(12):             # rays round the disc
+            a = i * math.pi / 6
+            p.add("ray", "brass", bar(16 + math.cos(a) * 5.0, 21.5 + math.sin(a) * 5.0,
+                                      16 + math.cos(a) * 8.2, 21.5 + math.sin(a) * 8.2, 1.0, 2.4, 0.9))
+        p.add("disc", "brass", ell(16, 21.5, 6.0, 6.0, 2.4), lambda x, y, h: "sand" if 3.6 < math.hypot(x - 16, y - 21.5) < 4.4 else None)
+        p.add("gem", "turquoise", ell(16, 21.5, 2.6, 2.6, 2.8))
+        p.px(15, 20.5, "turquoise", 6)
+    else:
+        raise ValueError(item)
+    return p
+
+
+JEWELS = ("silver_band", "twisted_silver_ring", "gold_signet", "silver_pendant", "gold_locket",
+          "tideglass_ring", "ember_seal", "troll_heart_amulet", "wailing_lantern", "sun_kings_medallion")
+
+
+def jewel_icons(out_dir):
+    """Write assets/item_<id>.png for the ten jewels: 64 by 64, drawn at RES 2."""
+    import os
+    import gear_sample
+    old = gear_sample.RES
+    gear_sample.RES = 2
+    try:
+        for item in JEWELS:
+            im = gear_sample.render(jewel(item)).crop((0, 0, 64, 64))
+            im.save(os.path.join(out_dir, "item_%s.png" % item))
+    finally:
+        gear_sample.RES = old
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -2343,3 +2457,11 @@ for _slot, _kinds in PLAIN_LOOKS.items():
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
+
+
+if __name__ == "__main__":
+    import os
+    import sys
+    if sys.argv[1:] == ["jewels"]:      # python3 tools/gear_recipes.py jewels
+        jewel_icons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets"))
+        print("wrote the ten jewellery icons")
