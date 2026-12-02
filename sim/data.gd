@@ -768,6 +768,15 @@ const NPCS := {
 		"sells": ["riding_horse", "war_horse", "destrier"],
 		"idle": "A good horse gets you there and back. Not into town, mind.",
 	},
+	# The magician (docs/ITEMS.md I7): sells the scrolls, and shows each
+	# class only those it may learn (World.shop_list).
+	"magician": {
+		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
+		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
+		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release"],
+		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
+	},
 	"shipwright": {
 		"name": "Shipwright", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
@@ -1057,8 +1066,14 @@ const ITEMS := {
 	"greater_blue_potion": {"name": "Greater blue potion", "mana": 75, "price": 90, "source": "craft"},
 	# Scrolls teach a spell (docs/AI.md H2): any class with mana may read
 	# them, from the spell's level. Every merchant sells them.
-	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "price": 100, "source": "shop"},
-	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "price": 1500, "source": "shop"},
+	# Scrolls (docs/ITEMS.md I7): sold by the magician; "classes" may learn
+	# them. Written out until SPELLS S0 derives them.
+	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 100, "source": "shop"},
+	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 1500, "source": "shop"},
+	"scroll_mend": {"name": "Scroll of Mend", "teaches": "mend", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 60, "source": "shop"},
+	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "classes": ["mage"], "price": 250, "source": "shop"},
+	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "classes": ["cleric"], "price": 400, "source": "shop"},
+	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "classes": ["cleric"], "price": 1200, "source": "shop"},
 	"redleaf": {"name": "Redleaf", "price": 5, "source": "material"},
 	"bluebell": {"name": "Bluebell", "price": 6, "source": "material"},
 	"sunroot": {"name": "Sunroot", "price": 30, "source": "material"},
@@ -1585,26 +1600,26 @@ const QUESTS := {
 ## What each town's merchant sells (docs/WORLD.md 2.4), by area id. Towns
 ## not listed sell the Valemoor list, SHOP.
 const SHOPS := {
-	"thornhold": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "spiked_knuckles",
+	"thornhold": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "spiked_knuckles",
 		"long_bow", "blessed_mace", "iron_helm", "chain_mail", "tower_shield", "plate_armor", "knight_sword", "battle_axe", "full_plate", "great_helm", "kite_shield", "runed_sword", "runed_plate", "sanctified_mace", "broadsword", "bearded_axe", "broad_axe", "flanged_mace", "wardens_mace", "bronze_cestus", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "nasal_helm", "barred_helm", "visored_helm", "heater_shield", "pavise", "runed_tower_shield"],
-	"saltmere": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "fishing_rod", "dagger", "twin_blades", "short_bow", "long_bow",
+	"saltmere": ["red_potion", "blue_potion", "arrow", "fishing_rod", "dagger", "twin_blades", "short_bow", "long_bow",
 		"leather_cap", "leather_armor", "chain_mail", "assassin_blades", "composite_bow", "studded_leather", "scale_mail", "steel_sword", "plate_armor", "shadow_blades", "war_bow", "shadow_leather", "broadsword", "paired_dirks", "stilettos", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "hardened_leather", "boiled_leather", "padded_cap", "hide_cap", "fur_hood", "rangers_hood"],
-	"elderwood": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
+	"elderwood": ["red_potion", "blue_potion", "arrow", "hatchet", "short_bow", "long_bow", "oak_staff", "mage_robe",
 		"warded_circlet", "steel_cestus", "leather_armor", "ash_staff", "silk_robe", "studded_cestus", "plate_armor", "runed_staff", "archmage_robe", "dragonbone_cestus", "bronze_cestus", "yew_staff", "bound_staff", "hunting_bow", "horn_bow", "banded_plate", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "copper_circlet", "bronze_circlet", "gilded_circlet"],
-	"cinderfall": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "steel_sword", "war_axe", "steel_cestus", "long_bow",
+	"cinderfall": ["red_potion", "blue_potion", "arrow", "steel_sword", "war_axe", "steel_cestus", "long_bow",
 		"iron_helm", "plate_armor", "tower_shield", "mage_robe", "warded_circlet", "knight_sword", "battle_axe", "full_plate", "great_helm", "kite_shield", "great_axe", "runed_plate", "archmage_robe", "broadsword", "bearded_axe", "broad_axe", "bronze_cestus", "hunting_bow", "horn_bow", "banded_plate", "wool_robe", "scholars_robe", "nasal_helm", "barred_helm", "visored_helm", "copper_circlet", "bronze_circlet", "gilded_circlet", "heater_shield", "pavise", "runed_tower_shield"],
-	"black_isles": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "fishing_rod", "twin_blades", "dagger", "long_bow",
+	"black_isles": ["red_potion", "blue_potion", "arrow", "fishing_rod", "twin_blades", "dagger", "long_bow",
 		"chain_mail", "warded_circlet", "steel_sword", "plate_armor", "assassin_blades", "composite_bow", "studded_leather", "shadow_blades", "war_bow", "shadow_leather", "runed_sword", "runed_plate", "broadsword", "paired_dirks", "stilettos", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "hardened_leather", "boiled_leather", "copper_circlet", "bronze_circlet", "gilded_circlet"],
-	"frostmarch": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
+	"frostmarch": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "steel_sword", "war_axe", "steel_cestus",
 		"long_bow", "iron_helm", "chain_mail", "plate_armor", "tower_shield", "warded_circlet", "knight_sword", "battle_axe", "studded_cestus", "composite_bow", "full_plate", "great_helm", "runed_circlet", "great_axe", "runed_plate", "war_bow", "broadsword", "bearded_axe", "broad_axe", "bronze_cestus", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "nasal_helm", "barred_helm", "visored_helm", "copper_circlet", "bronze_circlet", "gilded_circlet", "heater_shield", "pavise", "runed_tower_shield"],
 	# The free towns kept for exploring sell the widest choice (PLAN 7.3a).
-	"southwood": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate", "runed_sword", "great_axe", "shadow_blades", "dragonbone_cestus", "war_bow", "sanctified_mace", "runed_staff", "runed_plate", "shadow_leather", "archmage_robe", "runed_circlet", "broadsword", "bearded_axe", "broad_axe", "flanged_mace", "wardens_mace", "paired_dirks", "stilettos", "bronze_cestus", "yew_staff", "bound_staff", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "nasal_helm", "barred_helm", "visored_helm", "padded_cap", "hide_cap", "fur_hood", "rangers_hood", "copper_circlet", "bronze_circlet", "gilded_circlet", "iron_buckler", "round_shield", "steel_buckler", "runed_buckler", "heater_shield", "pavise", "runed_tower_shield"],
-	"obsidian_coast": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate", "runed_sword", "great_axe", "shadow_blades", "dragonbone_cestus", "war_bow", "sanctified_mace", "runed_staff", "runed_plate", "shadow_leather", "archmage_robe", "runed_circlet", "broadsword", "bearded_axe", "broad_axe", "flanged_mace", "wardens_mace", "paired_dirks", "stilettos", "bronze_cestus", "yew_staff", "bound_staff", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "nasal_helm", "barred_helm", "visored_helm", "padded_cap", "hide_cap", "fur_hood", "rangers_hood", "copper_circlet", "bronze_circlet", "gilded_circlet", "iron_buckler", "round_shield", "steel_buckler", "runed_buckler", "heater_shield", "pavise", "runed_tower_shield"],
-	"mirefen": ["red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles", "steel_cestus", "plate_armor", "ash_staff", "silk_robe", "assassin_blades", "studded_leather", "runed_staff", "archmage_robe", "shadow_leather", "paired_dirks", "stilettos", "bronze_cestus", "yew_staff", "bound_staff", "banded_plate", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "copper_circlet", "bronze_circlet", "gilded_circlet"],
+	"southwood": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate", "runed_sword", "great_axe", "shadow_blades", "dragonbone_cestus", "war_bow", "sanctified_mace", "runed_staff", "runed_plate", "shadow_leather", "archmage_robe", "runed_circlet", "broadsword", "bearded_axe", "broad_axe", "flanged_mace", "wardens_mace", "paired_dirks", "stilettos", "bronze_cestus", "yew_staff", "bound_staff", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "nasal_helm", "barred_helm", "visored_helm", "padded_cap", "hide_cap", "fur_hood", "rangers_hood", "copper_circlet", "bronze_circlet", "gilded_circlet", "iron_buckler", "round_shield", "steel_buckler", "runed_buckler", "heater_shield", "pavise", "runed_tower_shield"],
+	"obsidian_coast": ["red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "iron_sword", "steel_sword", "war_axe", "dagger", "twin_blades", "spiked_knuckles", "steel_cestus", "short_bow", "long_bow", "blessed_mace", "oak_staff", "mage_robe", "warded_circlet", "wooden_shield", "tower_shield", "leather_cap", "iron_helm", "leather_armor", "chain_mail", "plate_armor", "knight_sword", "battle_axe", "assassin_blades", "studded_cestus", "composite_bow", "holy_mace", "ash_staff", "scale_mail", "studded_leather", "silk_robe", "kite_shield", "great_helm", "full_plate", "runed_sword", "great_axe", "shadow_blades", "dragonbone_cestus", "war_bow", "sanctified_mace", "runed_staff", "runed_plate", "shadow_leather", "archmage_robe", "runed_circlet", "broadsword", "bearded_axe", "broad_axe", "flanged_mace", "wardens_mace", "paired_dirks", "stilettos", "bronze_cestus", "yew_staff", "bound_staff", "hunting_bow", "horn_bow", "banded_plate", "ring_mail", "splint_mail", "lamellar_mail", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "nasal_helm", "barred_helm", "visored_helm", "padded_cap", "hide_cap", "fur_hood", "rangers_hood", "copper_circlet", "bronze_circlet", "gilded_circlet", "iron_buckler", "round_shield", "steel_buckler", "runed_buckler", "heater_shield", "pavise", "runed_tower_shield"],
+	"mirefen": ["red_potion", "blue_potion", "oak_staff", "mage_robe", "warded_circlet", "dagger", "spiked_knuckles", "steel_cestus", "plate_armor", "ash_staff", "silk_robe", "assassin_blades", "studded_leather", "runed_staff", "archmage_robe", "shadow_leather", "paired_dirks", "stilettos", "bronze_cestus", "yew_staff", "bound_staff", "banded_plate", "hardened_leather", "boiled_leather", "wool_robe", "scholars_robe", "copper_circlet", "bronze_circlet", "gilded_circlet"],
 }
 ## What the merchant sells in Valemoor, and anywhere without a list.
 const SHOP: Array[String] = [
-	"red_potion", "blue_potion", "scroll_cure_poison", "scroll_release", "arrow", "hatchet", "pickaxe", "fishing_rod", "sickle", "throwing_knife", "dagger", "iron_knuckles", "short_bow",
+	"red_potion", "blue_potion", "arrow", "hatchet", "pickaxe", "fishing_rod", "sickle", "throwing_knife", "dagger", "iron_knuckles", "short_bow",
 	"iron_sword", "blessed_mace", "twin_blades", "oak_staff", "mage_robe", "warded_circlet",
 	"wooden_shield", "leather_cap", "leather_armor", "chain_mail",
 	"steel_sword", "plate_armor",
@@ -1624,9 +1639,9 @@ const SPELLS := {
 	# "friendly": may be cast on a friend (World.friend) within "reach" tiles
 	# and in sight, else on the caster (docs/AI.md H1). Never call that key
 	# "range": attack spells are told apart by having "range".
-	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6},
-	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "level": 3},
-	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4, "friendly": true, "reach": 6},
+	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6, "learned": true},
+	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "level": 3, "learned": true},
+	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4, "friendly": true, "reach": 6, "learned": true},
 	# Cures (docs/AI.md H2; owner approved names and numbers 2026-11-30).
 	# Cure Poison and Release are learned from scrolls by any class with
 	# mana; Purify is the cleric's alone. Gates by level for now (SPELLS.md
@@ -1635,7 +1650,7 @@ const SPELLS := {
 		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true},
 	"purify": {"name": "Purify", "mana": 35, "cooldown": 40, "level": 10,
 		"friendly": true, "reach": 6, "heal_min": 30, "heal_max": 45,
-		"cures": ["bleeding", "burning", "poisoned", "slowed"]},
+		"cures": ["bleeding", "burning", "poisoned", "slowed"], "learned": true},
 	"release": {"name": "Release", "mana": 20, "cooldown": 30, "level": 8,
 		"friendly": true, "reach": 6, "cures": ["paralysed", "rooted", "slowed"],
 		"through_hold": true, "learned": true},
@@ -2075,13 +2090,18 @@ const RACES := {
 ## level] for the bare-fist roll (default FIST_MIN..FIST_MAX).
 ## "role" is its place in a team (docs/AI.md T4): "front" engages first,
 ## "back" keeps behind a front teammate, "mender" heals teammates first.
+## The spells each class started with before scrolls (docs/ITEMS.md I7),
+## kept only so an older save's characters keep what they had: on load they
+## learn each of these whose level they have reached.
+const SPELLS_BEFORE_SCROLLS := {"wanderer": ["spark", "mend"], "mage": ["spark", "mend", "firebolt"], "rogue": ["mend"],
+	"cleric": ["spark", "mend", "greater_mend", "purify"], "paladin": ["mend"]}
 const CLASSES := {
 	"wanderer": {
 		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85},
 		"name": "Wanderer", "role": "front", "about": "Balanced. Handy with a blade and knows a little magic.",
 		"hp": 100, "mana": 60, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
-		"hp_gain": 10, "mana_gain": 5, "spells": ["spark", "mend"],
+		"hp_gain": 10, "mana_gain": 5, "spells": ["spark"],
 		"inventory": {"red_potion": 3, "blue_potion": 2},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3f7fd9",
 		"gear": {"weapon": ["sword", "mace", "staff", "bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2098,10 +2118,10 @@ const CLASSES := {
 	},
 	"mage": {
 		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5},
-		"name": "Mage", "role": "back", "about": "Fragile, with strong ranged spells. Learns Firebolt at level 3.",
+		"name": "Mage", "role": "back", "about": "Fragile, with strong ranged spells. Buys Firebolt from a magician at level 3.",
 		"hp": 70, "mana": 110, "min_hit": 1, "max_hit": 2, "armor": 0,
 		"move_delay": 4,
-		"hp_gain": 6, "mana_gain": 12, "spells": ["spark", "mend", "firebolt"],
+		"hp_gain": 6, "mana_gain": 12, "spells": ["spark"],
 		"inventory": {"red_potion": 2, "blue_potion": 5},
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
 		"gear": {"weapon": ["staff", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2112,7 +2132,7 @@ const CLASSES := {
 		"name": "Rogue", "role": "front", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 3,
-		"hp_gain": 9, "mana_gain": 4, "spells": ["mend"],
+		"hp_gain": 9, "mana_gain": 4, "spells": ["spark"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
 		"gear": {"weapon": ["sword", "axe", "knife", "dagger", "bow"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2133,10 +2153,10 @@ const CLASSES := {
 	},
 	"cleric": {
 		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6},
-		"name": "Cleric", "role": "mender", "about": "A healer who can hold a line. Learns Greater Mend at level 4.",
+		"name": "Cleric", "role": "mender", "about": "A healer who can hold a line. Buys its mends from a magician.",
 		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
-		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend", "purify"],
+		"hp_gain": 9, "mana_gain": 9, "spells": ["spark"],
 		"inventory": {"red_potion": 2, "blue_potion": 3},
 		"equipment": {"weapon": "oak_staff", "shield": "wooden_shield"}, "color": "d8d2b0",
 		"gear": {"weapon": ["mace", "staff", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2146,7 +2166,7 @@ const CLASSES := {
 		"name": "Paladin", "role": "front", "about": "A sturdy fighter with a little healing magic.",
 		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
 		"move_delay": 4,
-		"hp_gain": 12, "mana_gain": 4, "spells": ["mend"],
+		"hp_gain": 12, "mana_gain": 4, "spells": ["spark"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "c9b458",
 		"gear": {"weapon": ["sword", "mace", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},

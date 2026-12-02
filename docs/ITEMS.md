@@ -1038,6 +1038,28 @@ character sheet shows what is worn ("+1 worn").
   starting spell or a warrior spell has exactly one scroll; the robot
   buys and reads a scroll with the keyboard.
 
+**Built (2026-12-02, owner's yes on the scrolls and on "Spark only").**
+
+| Scroll | Classes | Level | Price |
+|---|---|---|---|
+| Mend | wanderer, mage, rogue, cleric, paladin | 1 | 60 |
+| Firebolt | mage | 3 | 250 |
+| Greater Mend | cleric | 4 | 400 |
+| Purify | cleric | 10 | 1200 |
+| Cure Poison | every class with mana | 5 | 100 |
+| Release | every class with mana | 8 | 1500 |
+
+Class lists are written out (SPELLS S0 will derive them) and match who had
+each spell before. The magician is a vendor with its own `"sells"` list and
+`"mage_shop"`; `World.shop_list` shows each class only the scrolls it may
+learn, so the shop window needs no change. It stands in the eleven towns
+with a merchant, on a new thirteenth folk spot (the maps rebuilt; only the
+towns changed, their ambient citizens moving with the longer folk lists).
+Scrolls left the merchants. A save without the `"scrolls"` mark is older:
+its characters learn their class's old spells up to their level
+(`Data.SPELLS_BEFORE_SCROLLS`). Adventurers know every spell their class's
+scrolls teach at their level.
+
 ### I8. The Warding Knot
 
 **Read first:** the player's branch of `World._kill` (where the bag is

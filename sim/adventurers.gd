@@ -85,8 +85,6 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 
 
 ## Levels, skills, gear, potions and gold for a fresh adventurer.
-## Share of adventurers with mana who have learned each scroll spell.
-const LEARN_SHARE := 40
 
 
 static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -113,15 +111,14 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	for key in PRACTISED:
 		if _uses(e.class_id, key):
 			e.skills[key] = int(Combat.skill_cap(e, key) * rng.randf_range(0.55, 0.85))
-	# Spells learned from scrolls (docs/AI.md H2), decided by name without
-	# dice: about 40% of those with mana who are old enough (tunable).
+	# Spells from scrolls (docs/ITEMS.md I7): an adventurer knows every spell
+	# whose scroll names its class and whose level it has reached; it does
+	# not shop for them.
 	e.learned = []
-	if int(Data.CLASSES[e.class_id]["mana_gain"]) > 0:
-		var name: String = str(spec.get("name", e.display_name))
-		for pair in [["cure_poison", "cur"], ["release", "rel"]]:
-			var id: String = pair[0]
-			if e.level >= int(Data.SPELLS[id].get("level", 1)) and absi(hash("%s|%s" % [pair[1], name])) % 100 < LEARN_SHARE:
-				e.learned.append(id)
+	for id in Data.ITEMS:
+		var scroll: Dictionary = Data.ITEMS[id]
+		if scroll.has("teaches") and scroll.get("classes", []).has(e.class_id) and e.level >= int(Data.SPELLS[scroll["teaches"]].get("level", 1)):
+			e.learned.append(str(scroll["teaches"]))
 	e.inventory = {}
 	e.equipment = {}
 	for slot in ["weapon", "shield", "helmet", "armor"]:

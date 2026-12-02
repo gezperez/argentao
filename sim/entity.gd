@@ -298,6 +298,8 @@ func to_dict(now: int = 0) -> Dictionary:
 		"effects": _effects_left(now), "effect_power": effect_power.duplicate(), "skill_base": skill_base.duplicate(), "practice": practice.duplicate(),
 		"tokens": tokens.duplicate(true),
 		"learned": learned.duplicate(), "spell_ready": spell_ready.duplicate(),
+		# Saved since spells became scrolls (docs/ITEMS.md I7).
+		"scrolls": true,
 	}
 
 
@@ -605,6 +607,12 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	for id in d.get("learned", []):
 		if Data.SPELLS.has(str(id)):
 			learned.append(str(id))
+	# A save from before scrolls (docs/ITEMS.md I7): the character keeps every
+	# spell its class gave it then, up to its level.
+	if not d.has("scrolls"):
+		for id in Data.SPELLS_BEFORE_SCROLLS.get(class_id, []):
+			if level >= int(Data.SPELLS[id].get("level", 1)) and not learned.has(id) and not Data.CLASSES.get(class_id, {}).get("spells", []).has(id):
+				learned.append(id)
 	spell_ready = {}
 	for key in d.get("spell_ready", {}):
 		spell_ready[str(key)] = int(d["spell_ready"][key])

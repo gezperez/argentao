@@ -1261,11 +1261,14 @@ func use_item(e, item_id: String) -> bool:
 
 
 ## Reading a scroll teaches its spell (H2), and uses the scroll up. Refused,
-## keeping it, for a class with no mana, under the spell's level, or when
-## the spell is known already.
+## keeping it, for a class the scroll does not name (ITEMS I7), a class with
+## no mana, under the spell's level, or when the spell is known already.
 func _read_scroll(e, item_id: String, item: Dictionary) -> bool:
 	var spell_id: String = item["teaches"]
 	var spell: Dictionary = Data.SPELLS[spell_id]
+	if item.has("classes") and not item["classes"].has(e.class_id):
+		_tell(e, "A %s cannot learn this." % str(Data.CLASSES[e.class_id]["name"]).to_lower())
+		return false
 	if int(Data.CLASSES[e.class_id]["mana_gain"]) == 0:
 		_tell(e, "You have no gift for magic.")
 		return false
@@ -1648,6 +1651,9 @@ func shop_list(e = null) -> Array:
 	if who != null:
 		var v = entity_at(who.pos + who.heading)
 		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
+			# The magician shows each class only the scrolls it may learn (ITEMS I7).
+			if Data.NPCS[v.template].get("mage_shop", false):
+				return Data.NPCS[v.template]["sells"].filter(func(id): return Data.ITEMS[id].get("classes", []).has(who.class_id))
 			return Data.NPCS[v.template]["sells"]
 	return Data.SHOPS.get(map.name, Data.SHOP)
 

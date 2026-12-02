@@ -99,6 +99,7 @@ func test_spell_rules() -> void:
 	check(not w.try_cast(p, "spark", near.pos), "cast without mana fails")
 	p.mana = 60
 	p.hp = 10
+	p.learned.append("mend")  # bought from the magician (ITEMS I7)
 	check(w.try_cast(p, "mend", p.pos), "mend succeeds")
 	check(p.hp > 10, "mend heals")
 	check(not w.try_cast(p, "spark", Vector2i(1, 1)), "cast at empty tile fails")
@@ -210,6 +211,7 @@ func test_classes() -> void:
 	check(not w.try_cast(warrior, "spark", target.pos) and warrior.mana == warrior.max_mana, "a warrior cannot cast")
 	var w2 = World.new(3, GameMap.new(12, 12))
 	var mage = w2.spawn_player(Vector2i(5, 5), "mage")
+	mage.learned.append("firebolt")  # bought from the magician (ITEMS I7)
 	var dummy = w2.spawn_npc("skeleton", Vector2i(8, 5))
 	check(not w2.try_cast(mage, "firebolt", dummy.pos), "firebolt is locked below level 3")
 	mage.level = 3
@@ -741,6 +743,7 @@ func test_creation() -> void:
 	check(named.spawn_player(Vector2i(2, 2), "cleric", "elf", "  Maren  ").display_name == "Maren", "the chosen name is used")
 	check(World.new(1, GameMap.new(10, 10)).spawn_player(Vector2i(2, 2), "cleric").display_name == "Cleric", "with no name the class is the name")
 	var cleric = new_char("cleric")
+	cleric.player.learned.append("greater_mend")  # bought from the magician (ITEMS I7)
 	check(not cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos), "greater mend is locked below level 4")
 	cleric.player.level = 4
 	cleric.player.hp = 1

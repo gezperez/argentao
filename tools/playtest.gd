@@ -837,6 +837,24 @@ func part_new_character() -> void:
 	check("the creatures of the old world are back", nearest_hostile(["shore_crab", "rat"]) != null)
 	await shot("cleric")
 	await walk_to_valemoor()
+	# The magician (ITEMS I7): a cleric starts with Spark only and buys Mend,
+	# all by keyboard: E opens the scrolls, Enter buys, the bag menu reads it.
+	p = main.world.player
+	p.gold = maxi(p.gold, 100)
+	check("walked to the magician", await walk_next_to(npc("magician")))
+	await tap(KEY_E)
+	check("E opens the magician's scrolls as a menu", main._trade == "shop" and main._menu)
+	check("a cleric is offered Mend but not Firebolt", await menu_to("Scroll of Mend") and not await menu_to("Scroll of Firebolt"))
+	check("moved the highlight back to the Scroll of Mend", await menu_to("Scroll of Mend"))
+	await tap(KEY_ENTER)
+	check("Enter bought it", int(p.inventory.get("scroll_mend", 0)) == 1, "gold %d" % p.gold)
+	await tap(KEY_ESCAPE)
+	await tap(KEY_TAB)
+	check("Tab opens the bag as a menu", main._menu and main._tab == "inventory")
+	check("moved the highlight to the scroll in the bag", await menu_to("Scroll of Mend x1"))
+	await tap(KEY_ENTER)
+	check("Enter read it: Mend is learned, the scroll used up", main.world.knows(p, "mend") and not p.inventory.has("scroll_mend"))
+	await tap(KEY_ESCAPE)
 
 
 func part_spells_and_melee() -> void:
@@ -907,11 +925,22 @@ func part_spells_and_melee() -> void:
 	if prey.alive and w.distance(p.pos, prey.pos) <= 6 and w.has_los(p.pos, prey.pos) and not w.map.is_safe(p.pos) and not w.map.is_safe(prey.pos):
 		mana = p.mana
 		main._target = null
+		# "The nearest creature" may be another one standing as near as the
+		# prey: note every hostile within reach, and see which one it hit.
+		var near_hp := {}
+		for id in w.entities:
+			var c = w.entities[id]
+			if c.kind == "npc" and c.hostile and c.alive and w.distance(p.pos, c.pos) <= 7:
+				near_hp[id] = c.hp
 		await tap(KEY_6)
 		await frames(4)
+		var hit := false
+		for id in near_hp:
+			var c = w.entities.get(id)
+			hit = hit or c == null or not c.alive or c.hp < int(near_hp[id])
 		# The target is cleared once it dies, so a killing blow leaves none selected.
-		check("the spell on quick slot 6 casts at the nearest creature", p.mana < mana and (main._target != null or not prey.alive),
-			"mana %d->%d, creature alive %s, target %s" % [mana, p.mana, prey.alive, "set" if main._target != null else "none"])
+		check("the spell on quick slot 6 casts at the nearest creature", p.mana < mana and (main._target != null or hit),
+			"mana %d->%d, prey alive %s, target %s, a creature near was hit %s" % [mana, p.mana, prey.alive, "set" if main._target != null else "none", hit])
 	else:
 		note("no clear shot for the quick-slot spell this run, so that cast was not tried")
 	await shot("spell")

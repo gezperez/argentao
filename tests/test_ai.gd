@@ -331,6 +331,7 @@ func test_friendly_spells() -> void:
 	var w = new_char("cleric")
 	var p = w.player
 	raise_to(p, 10)
+	p.learned.append_array(["mend", "greater_mend", "purify"])  # bought (ITEMS I7)
 	var friend = adventurer_at(w, Vector2i(9, 5), "warrior", 10, "concord")
 	friend.hp = 10
 	var mana0: int = p.mana
@@ -419,6 +420,7 @@ func test_cures() -> void:
 	var w = new_char("cleric")
 	var p = w.player
 	raise_to(p, 12)
+	p.learned.append_array(["mend", "greater_mend", "purify"])  # bought (ITEMS I7)
 	p.inventory["scroll_cure_poison"] = 1
 	check(w.use_item(p, "scroll_cure_poison") and p.learned.has("cure_poison") and int(p.inventory.get("scroll_cure_poison", 0)) == 0, "a cleric reads the scroll and learns Cure Poison")
 	# 1. Poison cured.

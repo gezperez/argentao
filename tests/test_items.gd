@@ -20,6 +20,7 @@ const TESTS: Array[String] = [
 	"test_item_ladder",
 	"test_item_lines",
 	"test_jewellery",
+	"test_magician",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -786,6 +787,64 @@ func test_jewellery() -> void:
 	check(not back.player.equipment.has("amulet") and back.player.max_hp == hp_before, "dying drops the pendant, and the health it gave")
 
 
+## ITEMS I7: spells are bought as scrolls from the magician; a class with
+## mana starts with Spark only.
+func test_magician() -> void:
+	var w = new_char("mage")
+	var p = w.player
+	check(w.spells_of(p) == ["spark"], "a new mage knows only Spark (%s)" % str(w.spells_of(p)))
+	var pal = new_char("paladin").player
+	check(w.spells_of(pal) == ["spark"], "a paladin starts with Spark too")
+	w.spawn_npc("magician", p.pos + Vector2i(1, 0))
+	p.heading = Vector2i(1, 0)
+	var offered: Array = w.shop_list(p)
+	check(offered.has("scroll_mend") and offered.has("scroll_firebolt") and not offered.has("scroll_greater_mend"),
+		"the magician shows a mage only the scrolls it may learn (%s)" % str(offered))
+	check(not w.try_buy(p, "scroll_greater_mend") and not p.inventory.has("scroll_greater_mend"), "and does not sell it another class's")
+	p.gold = 500
+	check(w.try_buy(p, "scroll_mend") and int(p.inventory.get("scroll_mend", 0)) == 1, "a mage buys the Scroll of Mend")
+	check(w.use_item(p, "scroll_mend") and w.knows(p, "mend") and not p.inventory.has("scroll_mend"), "reads it, learns Mend, and the scroll is used up")
+	w.add_item(p, "scroll_greater_mend")
+	p.level = 10
+	p.item_at = 0
+	check(not w.use_item(p, "scroll_greater_mend") and not w.knows(p, "greater_mend") and int(p.inventory.get("scroll_greater_mend", 0)) == 1,
+		"cannot read the Scroll of Greater Mend (not its class), and keeps it")
+	# The merchants sell no scrolls now.
+	for town in Data.SHOPS:
+		check(not Data.SHOPS[town].any(func(id): return Data.ITEMS[id].has("teaches")), "the merchant of %s sells no scrolls" % town)
+	check(not Data.SHOP.any(func(id): return Data.ITEMS[id].has("teaches")), "nor the Isle's")
+	# A mage from an older save keeps its spells.
+	var old = new_char("mage")
+	raise_to(old.player, 5)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(old.player.to_dict()))
+	d.erase("scrolls")
+	d["learned"] = []
+	var back = new_char("mage")
+	back.player.from_dict(d)
+	check(back.knows(back.player, "firebolt") and back.knows(back.player, "mend"), "a level 5 mage from an older save still knows Firebolt and Mend")
+	var fresh = new_char("mage")
+	raise_to(fresh.player, 5)
+	var again = new_char("mage")
+	again.player.from_dict(JSON.parse_string(JSON.stringify(fresh.player.to_dict())))
+	check(not again.knows(again.player, "firebolt"), "but a new save gives nothing it did not buy")
+	# Adventurers know what their class may learn at their level.
+	var aw = open_world()
+	var cleric = adventurer_at(aw, Vector2i(10, 10), "cleric", 20)
+	check(aw.knows(cleric, "greater_mend") and aw.knows(cleric, "purify") and aw.knows(cleric, "mend"), "a level 20 adventurer cleric knows Greater Mend, Purify and Mend")
+	var young = adventurer_at(aw, Vector2i(12, 10), "mage", 2)
+	check(young.learned.has("mend") and not young.learned.has("firebolt"), "a level 2 adventurer mage knows Mend, not yet Firebolt")
+	# Every spell but the starting ones and the warriors' has exactly one scroll.
+	var starting := {}
+	for c in Data.CLASSES:
+		for sp in Data.CLASSES[c]["spells"]:
+			starting[sp] = true
+	for sp in Data.SPELLS:
+		if starting.has(sp):
+			continue
+		var scrolls: Array = Data.ITEMS.keys().filter(func(id): return Data.ITEMS[id].get("teaches", "") == sp)
+		check(scrolls.size() == 1, "%s has exactly one scroll (%s)" % [sp, str(scrolls)])
+
+
 ## ITEMS I4: the tiers of gear, by level.
 const TIER_BANDS := [[1, 9], [10, 19], [20, 29], [30, 34], [35, 40]]
 
@@ -1035,6 +1094,7 @@ func test_quick_slots() -> void:
 	check(not w.set_hot(p, 10, "item", "red_potion") and not w.set_hot(p, -1, "item", "red_potion"), "there is no eleventh slot")
 	check(w.set_hot(p, 7, "item", "red_potion") and p.hotbar[0].is_empty() and p.hotbar[7]["id"] == "red_potion", "putting something on a new slot moves it")
 	check(w.clear_hot(p, 5) and p.hotbar[5].is_empty() and not w.clear_hot(p, 5), "a slot can be emptied once")
+	p.learned.append("mend")  # bought from the magician (ITEMS I7)
 	w.set_hot(p, 3, "spell", "mend")
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = new_char("cleric")

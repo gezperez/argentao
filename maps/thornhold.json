@@ -3584,6 +3584,13 @@
 		},
 		{
 			"pos": [
+				52,
+				44
+			],
+			"template": "magician"
+		},
+		{
+			"pos": [
 				43,
 				13
 			],
@@ -3829,71 +3836,71 @@
 		},
 		{
 			"pos": [
+				47,
+				45
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				55,
+				42
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
 				44,
+				52
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				49,
+				52
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				41,
+				51
+			],
+			"template": "fisher"
+		},
+		{
+			"pos": [
+				45,
+				51
+			],
+			"template": "citizen"
+		},
+		{
+			"pos": [
+				54,
+				43
+			],
+			"template": "porter"
+		},
+		{
+			"pos": [
+				48,
 				50
 			],
 			"template": "citizen"
 		},
 		{
 			"pos": [
-				46,
-				47
-			],
-			"template": "porter"
-		},
-		{
-			"pos": [
 				50,
-				47
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				39,
-				53
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				47,
-				48
-			],
-			"template": "fisher"
-		},
-		{
-			"pos": [
-				46,
-				53
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				52,
-				46
-			],
-			"template": "porter"
-		},
-		{
-			"pos": [
-				54,
-				53
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				46,
-				52
+				50
 			],
 			"template": "child"
 		},
 		{
 			"pos": [
-				41,
-				49
+				52,
+				51
 			],
 			"template": "fisher"
 		}

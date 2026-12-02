@@ -38,7 +38,7 @@ const AREAS := {
 	"valemoor": {
 		"title": "Valemoor", "landmass": "isle", "grid": [1, 1], "docks": {"the_strait": ["west", 48]}, "levels": [1, 5], "biome": "meadow",
 		"town": "Valemoor", "harbour": true,
-		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist", "stable_master", "shipwright"],
+		"folk": ["merchant", "banker", "warden", "smith", "harbour_master", "priest", "carpenter", "alchemist", "stable_master", "shipwright", "magician"],
 		"creatures": [["rat", 10], ["beetle", 12], ["wolf", 12], ["greymane", 1]],
 		"dungeon": "",
 	},
@@ -112,14 +112,14 @@ const AREAS := {
 	"thornhold": {
 		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "grounds": "thornhold_fields", "docks": {"the_strait": ["east", 36]}, "levels": [15, 20], "biome": "moor",
 		"town": "Thornhold", "side": "concord", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner", "tailor", "cook", "carpenter", "alchemist"],
+		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner", "tailor", "cook", "carpenter", "alchemist", "magician"],
 		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
 		"dungeon": "",
 	},
 	"saltmere": {
 		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "docks": {"the_strait": ["east", 60]}, "levels": [15, 20], "biome": "coast",
 		"town": "Saltmere", "side": "concord", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest", "alchemist", "cook", "tailor", "carpenter", "concord_quartermaster", "stable_master"],
+		"folk": ["merchant", "banker", "harbour_master", "concord_guard", "concord_guard", "priest", "alchemist", "cook", "tailor", "carpenter", "concord_quartermaster", "stable_master", "magician"],
 		"creatures": [["hermit_crab", 12], ["smuggler", 10], ["grey_wolf", 8], ["concord_patrol", 3]],
 		"dungeon": "",
 	},
@@ -144,14 +144,14 @@ const AREAS := {
 	"mirefen": {
 		"title": "Mirefen", "landmass": "mainland", "grid": [2, 1], "levels": [18, 24], "biome": "marsh",
 		"town": "Duskwater", "side": "free",
-		"folk": ["merchant", "banker", "priest", "alchemist", "cook"],
+		"folk": ["merchant", "banker", "priest", "alchemist", "cook", "magician"],
 		"creatures": [["marsh_viper", 10], ["bog_slime", 8], ["marsh_wisp", 8], ["bull_toad", 6]],
 		"dungeon": "",
 	},
 	"elderwood": {
 		"title": "Elderwood", "landmass": "mainland", "grid": [3, 1], "levels": [15, 21], "biome": "forest",
 		"town": "Eldergrove", "side": "free",
-		"folk": ["merchant", "banker", "free_speaker", "priest", "tailor", "alchemist", "stable_master"],
+		"folk": ["merchant", "banker", "free_speaker", "priest", "tailor", "alchemist", "stable_master", "magician"],
 		"creatures": [["grey_wolf", 10], ["lynx", 8], ["carapace_beetle", 6], ["hedge_mage", 4]],
 		"dungeon": "",
 	},
@@ -165,7 +165,7 @@ const AREAS := {
 	"frostmarch": {
 		"title": "Frostmarch", "landmass": "mainland", "grid": [2, 0], "levels": [26, 32], "biome": "snow",
 		"town": "Rimeholt", "side": "free",
-		"folk": ["merchant", "banker", "north_smith", "priest", "carpenter", "cook", "stable_master"],
+		"folk": ["merchant", "banker", "north_smith", "priest", "carpenter", "cook", "stable_master", "magician"],
 		"creatures": [["frost_wolf", 12], ["snow_troll", 6], ["frost_slime", 6], ["frost_wisp", 6]],
 		"dungeon": "",
 	},
@@ -204,7 +204,7 @@ const AREAS := {
 	"cinderfall": {
 		"title": "Cinderfall", "landmass": "mainland", "grid": [4, 3], "grounds": "cinderfall_fields", "levels": [34, 40], "biome": "volcanic",
 		"town": "Cinderfall", "side": "host",
-		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord", "ember_confessor", "alchemist", "carpenter", "tailor", "cook", "stable_master"],
+		"folk": ["merchant", "banker", "healer", "host_guard", "host_guard", "warlord", "ember_confessor", "alchemist", "carpenter", "tailor", "cook", "stable_master", "magician"],
 		"creatures": [["cinder_hound", 10], ["salamander", 8], ["fire_imp", 6], ["ember_soldier", 4]],
 		"dungeon": "",
 	},
@@ -259,7 +259,7 @@ const AREAS := {
 	},
 	"obsidian_coast": {
 		"title": "the Obsidian Coast", "landmass": "mainland", "grid": [5, 3], "levels": [44, 50], "biome": "volcanic",
-		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "steward", "stable_master", "shipwright"],
+		"town": "Blackreach", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "steward", "stable_master", "shipwright", "magician"],
 		"creatures": [["ash_giant", 6], ["drake", 6], ["flame_wraith", 6], ["elder_drake", 3], ["infernal", 2]],
 		"dungeon": "obsidian_vault",
 	},
@@ -271,7 +271,7 @@ const AREAS := {
 	},
 	"southwood": {
 		"title": "Southwood", "landmass": "mainland", "grid": [1, 4], "levels": [22, 28], "biome": "forest",
-		"town": "Southwatch", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "ranger", "stable_master"],
+		"town": "Southwatch", "side": "free", "folk": ["merchant", "banker", "healer", "smith", "priest", "carpenter", "tailor", "alchemist", "cook", "ranger", "stable_master", "magician"],
 		"creatures": [["brown_bear", 8], ["thornback", 8], ["cave_weaver", 8], ["wraith", 4], ["bull_toad", 4]],
 		"dungeon": "rootdeep",
 	},
@@ -289,7 +289,7 @@ const AREAS := {
 	},
 	"cinder_coast": {
 		"title": "the Cinder Coast", "landmass": "mainland", "grid": [4, 4], "levels": [40, 46], "biome": "volcanic",
-		"town": "Ashgate", "side": "host", "folk": ["merchant", "banker", "healer", "priest", "smith", "host_guard", "host_guard", "host_quartermaster", "stable_master", "shipwright"],
+		"town": "Ashgate", "side": "host", "folk": ["merchant", "banker", "healer", "priest", "smith", "host_guard", "host_guard", "host_quartermaster", "stable_master", "shipwright", "magician"],
 		"creatures": [["fire_imp", 8], ["reef_crab", 8], ["cutthroat", 6]],
 		"dungeon": "",
 	},
@@ -302,7 +302,7 @@ const AREAS := {
 	"black_isles": {
 		"title": "the Black Isles", "landmass": "black_isles", "grid": [0, 0], "docks": {"the_black_waters": ["east", 48]}, "levels": [44, 50], "biome": "isle",
 		"town": "Gallowsport", "side": "free", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "priest", "cook", "shipwright"],
+		"folk": ["merchant", "banker", "harbour_master", "priest", "cook", "shipwright", "magician"],
 		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],
 		"dungeon": "drowned_hold",
 	},
@@ -423,7 +423,9 @@ const DUNGEONS := {
 ## Where townsfolk stand, relative to the town centre, in "folk" order.
 const FOLK_SPOTS: Array[Vector2i] = [Vector2i(3, -2), Vector2i(-4, -2), Vector2i(0, -4), Vector2i(6, 3), Vector2i(-6, 3), Vector2i(-9, 0), Vector2i(9, 0), Vector2i(0, 4),
 	# More room for the artisans (PLAN 7.3).
-	Vector2i(-3, 4), Vector2i(4, 4), Vector2i(-8, -3), Vector2i(8, -3)]
+	Vector2i(-3, 4), Vector2i(4, 4), Vector2i(-8, -3), Vector2i(8, -3),
+	# The magician (docs/ITEMS.md I7).
+	Vector2i(4, -4)]
 
 const SIDES := {"north": Vector2i(0, -1), "south": Vector2i(0, 1), "west": Vector2i(-1, 0), "east": Vector2i(1, 0)}
 const OPPOSITE := {"north": "south", "south": "north", "west": "east", "east": "west"}
