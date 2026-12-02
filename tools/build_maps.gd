@@ -10,6 +10,7 @@ const DungeonGen = preload("res://sim/dungeon_gen.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const CityGen = preload("res://sim/city_gen.gd")
 
 const SEED := 20261130
 ## Dungeons added after the world was first built (docs/MAPS.md step 7), in
@@ -24,6 +25,9 @@ func _init() -> void:
 	for id in WorldSpec.AREAS:
 		if WorldSpec.AREAS[id]["biome"] == "sea":
 			maps[id] = MapGen.generate_sea(SEED + i * 101, WorldSpec.AREAS[id], id)
+		elif WorldSpec.AREAS[id].get("district", false):
+			# A capital's district, laid out by hand (docs/MAPS.md 8).
+			maps[id] = CityGen.build(id, WorldSpec.AREAS[id])
 		else:
 			maps[id] = MapGen.generate(SEED + i * 101, WorldSpec.AREAS[id], id)
 		i += 1
@@ -49,11 +53,12 @@ func _init() -> void:
 					here.exits[t] = {"to": other, "at": _arrival(t, side, there), "kind": "gate"}
 					crossings += 1
 				elif here.biome != "sea":
-					# Closed with trees, but a river's mouth stays water.
-					if here.get_tile(t) != Tiles.WATER:
-						here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
-					if there.get_tile(mirror) != Tiles.WATER:
-						there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
+					# Closed with trees (a city's districts with wall), but a
+					# river's mouth stays water.
+					for pair in [[here, t], [there, mirror]]:
+						var mm = pair[0]
+						if mm.get_tile(pair[1]) != Tiles.WATER:
+							mm.set_tile(pair[1], Tiles.WALL if mm.biome == "city" else (Tiles.PINE if mm.biome in MapGen.SNOW_BIOMES else Tiles.TREE))
 
 	# Training grounds (PLAN 7.3a): a road inside each starting city's walls
 	# leads out to its grounds' camp, and back.
@@ -65,6 +70,15 @@ func _init() -> void:
 		var fields = maps[g]
 		var road := Vector2i(city.safe_rect.position.x + 2, city.safe_rect.position.y + 2)
 		var back := Vector2i(fields.safe_rect.position.x + 2, fields.safe_rect.position.y + 2)
+		if city.has_meta("postern"):
+			# A district's postern in its wall (docs/MAPS.md 8).
+			road = city.get_meta("postern")[0]
+			city.exits[road] = {"to": g, "at": back + Vector2i(1, 0), "kind": "path"}
+			fields.set_tile(back, Tiles.ROAD)
+			fields.set_tile(back + Vector2i(1, 0), Tiles.FLOOR)
+			fields.spawns = fields.spawns.filter(func(s): return s["pos"] != back and s["pos"] != back + Vector2i(1, 0))
+			fields.exits[back] = {"to": id, "at": city.get_meta("postern")[1], "kind": "path"}
+			continue
 		for m in [[city, road], [fields, back]]:
 			m[0].set_tile(m[1], Tiles.ROAD)
 			m[0].set_tile(m[1] + Vector2i(1, 0), Tiles.FLOOR)
@@ -82,9 +96,15 @@ func _init() -> void:
 			var town = maps[id]
 			var sea = maps[sea_id]
 			var dock := Vector2i(town.safe_rect.end.x - 3, town.safe_rect.position.y + 2)
-			town.set_tile(dock, Tiles.ROAD)
-			town.set_tile(dock + Vector2i(-1, 0), Tiles.FLOOR)
-			town.spawns = town.spawns.filter(func(s): return s["pos"] != dock and s["pos"] != dock + Vector2i(-1, 0))
+			var landing: Vector2i = dock + Vector2i(-1, 0)
+			if town.has_meta("dock"):
+				# A district's own dock: the end of its pier (docs/MAPS.md 8).
+				dock = town.get_meta("dock")[0]
+				landing = town.get_meta("dock")[1]
+			else:
+				town.set_tile(dock, Tiles.ROAD)
+				town.set_tile(landing, Tiles.FLOOR)
+			town.spawns = town.spawns.filter(func(s): return s["pos"] != dock and s["pos"] != landing)
 			var side: String = docks[sea_id][0]
 			var along: int = int(docks[sea_id][1])
 			var at := Vector2i(3 if side == "west" else sea.width - 4, along)
@@ -92,7 +112,24 @@ func _init() -> void:
 				at = Vector2i(along, 3 if side == "north" else sea.height - 4)
 			sea.set_tile(at, Tiles.WATER)
 			town.exits[dock] = {"to": sea_id, "at": at, "kind": "dock"}
-			sea.exits[at] = {"to": id, "at": dock + Vector2i(-1, 0), "kind": "dock"}
+			sea.exits[at] = {"to": id, "at": landing, "kind": "dock"}
+
+	# A capital's gates (docs/MAPS.md 8): each gate of the walled city on the
+	# moor leads into the district on that side, and that district's gate
+	# back out in front of it.
+	for id in WorldSpec.AREAS:
+		var city: Dictionary = WorldSpec.AREAS[id].get("city", {})
+		if city.is_empty():
+			continue
+		var moor = maps[id]
+		var gates: Dictionary = moor.get_meta("city_gates")
+		for side in city:
+			var district = maps[city[side]]
+			var g: Array = district.get_meta("gate")
+			var outside: Vector2i = gates[side] + WorldSpec.SIDES[side]
+			# "city": a city gate, joining the moor's landmass to the city's.
+			moor.exits[gates[side]] = {"to": district.name, "at": g[1], "kind": "city"}
+			district.exits[g[0]] = {"to": id, "at": outside, "kind": "city"}
 
 	# Dungeons: the entrance leads to floor 1's stairs up; each floor's stairs
 	# down lead to the next floor's stairs up, and back.

@@ -1102,21 +1102,21 @@
 			"kind": "dock",
 			"pos": [
 				92,
-				36
+				60
 			],
-			"to": "thornhold"
+			"to": "saltmere"
 		},
 		{
 			"at": [
-				55,
-				43
+				50,
+				7
 			],
 			"kind": "dock",
 			"pos": [
 				92,
-				60
+				36
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		}
 	],
 	"floor": 0,

@@ -868,15 +868,15 @@
 		},
 		{
 			"at": [
-				40,
-				43
+				30,
+				42
 			],
 			"kind": "path",
 			"pos": [
 				39,
 				43
 			],
-			"to": "thornhold"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
