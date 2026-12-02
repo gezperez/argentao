@@ -73,7 +73,11 @@ static func grid(w, fill: bool = true) -> Dictionary:
 		var holder := Holder.new()
 		g = {"cols": cols, "rows": rows, "cells": cells, "piles": piles, "piles_used": [],
 			"tick": -1, "n": -1, "entities": null, "ground": null, "piles_n": -1, "piles_dirty": true,
-			"arrived": {}, "needy": [], "needy_tick": -1, "holder": null}
+			"arrived": {}, "needy": [], "needy_tick": -1, "holder": null,
+			"asleep": z.get("asleep", {})}
+		# The zone's set of sleepers (S3), shared: a character moving into a
+		# new bucket wakes the creatures round it (Entity._regrid).
+		z["asleep"] = g["asleep"]
 		holder.g = g
 		# The zone keeps the holder; the record does not (no cycle).
 		z["grid_holder"] = holder

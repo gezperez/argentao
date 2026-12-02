@@ -618,4 +618,8 @@ func set_timer(w, e, which: String, n: int) -> void:
 		"attack": e.attack_at = w.tick + n
 		"cast": e.cast_at = w.tick + n
 		"item": e.item_at = w.tick + n
-		"respawn": e.respawn_at = w.tick + n
+		"respawn":
+			e.respawn_at = w.tick + n
+			# Waiting in its zone's list of the dead (S3): rescheduled there too.
+			if not e.alive:
+				w._rest_dead(e)

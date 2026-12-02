@@ -42,6 +42,8 @@ for i in "${!jobs[@]}"; do
 	echo "window $((i + 1)) (${jobs[$i]:-full run}): ${summary:-no summary (crashed?)}"
 	grep -E "^   FAIL|^   STUCK|SCRIPT ERROR|Parse Error" "$out/$i.log" | sed 's/^/    /'
 	[ -z "$summary" ] && status=1
+	# A failed or stuck check fails the run too (a stuck window quits cleanly).
+	echo "$summary" | grep -qE ' [1-9][0-9]* failed' && status=1
 done
 echo "${#jobs[@]} windows done in $(( $(date +%s) - start )) s"
 if [ $status -eq 0 ]; then rm -rf "$out"; else echo "full logs kept in $out"; fi
