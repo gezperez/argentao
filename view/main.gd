@@ -3728,9 +3728,16 @@ func _prop_look(kind: String, at: Vector2i, count: int) -> int:
 		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
 		return (int(t * float(info.get("fps", 6))) + absi(at.x * 7 + at.y * 13)) % count
 	if bool(info.get("joins", false)):
+		# Neighbours of the same kind join; so do tiles the index names in
+		# "joins_with" (a bridge joins the road at its ends: the WORLD_TILES
+		# kind names, "road", "dirt"...), so no railing crosses the road.
+		var with: Array = info.get("joins_with", [])
 		var mask := 0
 		for d in [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]:
-			if str(world.map.props.get(at + d[0], "")) == kind:
+			var q: Vector2i = at + d[0]
+			if str(world.map.props.get(q, "")) == kind:
+				mask += int(d[1])
+			elif not with.is_empty() and world.map.in_bounds(q) and with.has(str(WORLD_TILES.get(world.map.get_tile(q), [""])[0])):
 				mask += int(d[1])
 		return mini(mask, count - 1)
 	return absi((at.x * 73856093) ^ (at.y * 19349663)) % count
