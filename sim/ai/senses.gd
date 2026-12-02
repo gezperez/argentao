@@ -181,6 +181,9 @@ static func touch(w, e, arrived: bool) -> void:
 			# The one new body of this zone, filed by hand: no refill needed.
 			g["n"] = w.entities.size()
 	e._regrid()
+	# A character or soldier arriving wakes the creatures round it (S3).
+	if e.cell >= 0 and (e.kind != "npc" or e.faction != "") and not g["asleep"].is_empty():
+		e._wake_round(g, e.cell)
 
 
 ## A pile appeared on a new tile of the zone in use.

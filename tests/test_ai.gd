@@ -26,6 +26,10 @@ const TESTS: Array[String] = [
 	"test_grid_exact",
 	"test_awake",
 	"test_sleeper_wakes",
+	"test_far_fairness",
+	"test_far_progress",
+	"test_far_nobody_starves",
+	"test_far_arrival",
 ]
 
 
@@ -703,7 +707,8 @@ func test_level_gap() -> void:
 	var weak = adventurer_at(tw, Vector2i(9, 5), "warrior", 5, "concord")
 	var rat3 = tw.spawn_npc("rat", Vector2i(7, 5))
 	# One decision, with nobody else moving (a level 5 warrior kills a rat fast).
-	tw.tick = (tw.tick / tw.decision_ticks() + 1) * tw.decision_ticks() - rat3.id % tw.decision_ticks()
+	# Its turn by the zone's own clock (docs/SPEED.md S5).
+	tw.ztick = (tw.ztick / tw.decision_steps() + 1) * tw.decision_steps() - rat3.id % tw.decision_steps()
 	Senses.rebuild(tw)
 	check(tw._choose_target(rat3) == weak and not rat3.threat.has(tw.player.id), "with a level 5 and a level 30 character in range, the rat goes for the level 5")
 
@@ -1756,13 +1761,15 @@ func test_heal_friend_every_4() -> void:
 		if hurt.hp > before:
 			healed_after = i
 			break
-		check((w.tick + healer.id) % 4 != 0, "no heal yet only off its look tick")
+		check((w.ztick + healer.id) % 4 != 0, "no heal yet only off its look tick")
 		w.tick += 1
-	check(healed_after >= 0 and healed_after < 4 and (w.tick + healer.id) % 4 == 0, "a hurt friend is healed within 4 ticks, on the caster's look (%d)" % healed_after)
+		w.ztick += 1
+	check(healed_after >= 0 and healed_after < 4 and (w.ztick + healer.id) % 4 == 0, "a hurt friend is healed within 4 ticks, on the caster's look (%d)" % healed_after)
 	healer.hp = healer.max_hp / 2
 	healer.cast_at = 0
-	while (w.tick + healer.id) % 4 == 0:
+	while (w.ztick + healer.id) % 4 == 0:
 		w.tick += 1
+		w.ztick += 1
 	var own: int = healer.hp
 	Reflexes.spells(w, healer)
 	check(healer.hp > own, "it heals itself at once, off its look tick too")
@@ -1860,3 +1867,194 @@ func test_sleeper_wakes() -> void:
 		check(in_reach >= 0 and targeted >= 0, "the wolf finds you (%s world)" % ("sleeping" if sleeping else "awake"))
 		lag.append(targeted - in_reach)
 	check(lag[0] <= maxi(lag[1], Data.DECISION_TICKS), "asleep, it takes no longer to notice you (%d ticks against %d awake)" % [lag[0], lag[1]])
+
+
+## A world with the player's small zone, a field next to it (one exit:
+## tier 0 under docs/SPEED.md S5) and a copy of the same field with no way
+## in (tier 1). Returns [world, near zone name, far zone name].
+func tier_world(seed_value: int, field: String = "southfields") -> Array:
+	var home = GameMap.new(12, 12)
+	home.name = "home_test"
+	home.spawn = Vector2i(2, 2)
+	var w = World.new(seed_value, home)
+	w.spawn_player(Vector2i(2, 2))
+	var near = MapLoader.load_file("res://maps/%s.json" % field)
+	near.name = "near_field"
+	var far = MapLoader.load_file("res://maps/%s.json" % field)
+	far.name = "far_field"
+	home.exits[Vector2i(10, 10)] = {"to": "near_field", "at": near.spawn, "kind": "gate"}
+	w.add_zone(near)
+	w.add_zone(far)
+	return [w, "near_field", "far_field"]
+
+
+## docs/SPEED.md S5, written before the change: a far zone resolves fights
+## as fairly as a near one. 200 duels of a level 10 warrior against a wolf
+## in each (same seeds): win rate within 3 points, mean length within 10%.
+func test_far_fairness() -> void:
+	var results := {}
+	for zone in ["near_field", "far_field"]:
+		var wins := 0
+		var total := 0
+		var n := 0
+		for i in range(200):
+			var parts: Array = tier_world(100 + i, "southfields")
+			var w = parts[0]
+			var home: String = w.map.name
+			# Only the two duellists, in either field: nothing else draws on
+			# the dice, so near and far duels see the same rolls.
+			for zn in ["near_field", "far_field"]:
+				w._use_zone(zn)
+				for id in w.entities.keys():
+					if w.entities[id].kind == "npc":
+						w.occupancy.erase(w.entities[id].pos)
+						w.entities.erase(id)
+			w._use_zone(zone)
+			var at: Vector2i = w._free_near(w.map.spawn + Vector2i(6, 6))
+			var a = adventurer_at(w, at, "warrior", 10, "concord", {"sociable": 0.0})
+			var wolf = w.spawn_npc("wolf", w._free_near(at + Vector2i(3, 0)))
+			wolf.level = 9
+			w._use_zone(home)
+			var ticks := 0
+			while ticks < 4000 and a.alive and wolf.alive:
+				w.step()
+				ticks += 1
+			if wolf.alive == false and a.alive:
+				wins += 1
+			if not wolf.alive or not a.alive:
+				total += ticks
+				n += 1
+		results[zone] = [wins, float(total) / maxf(1.0, n)]
+	var near: Array = results["near_field"]
+	var far: Array = results["far_field"]
+	print("    near: %d of 200 won, %.0f ticks a duel; far: %d won, %.0f ticks" % [near[0], near[1], far[0], far[1]])
+	check(absi(int(near[0]) - int(far[0])) <= 6, "far duels are won as often (within 3 points: %d against %d of 200)" % [far[0], near[0]])
+	check(absf(float(far[1]) - float(near[1])) <= 0.1 * float(near[1]), "and last as long (within 10%%: %.0f against %.0f ticks)" % [far[1], near[1]])
+
+
+## docs/SPEED.md S5, written before the change: adventurers progress as
+## fast in a far zone. 20 hunting for 12,000 ticks in each: experience
+## gained within 10%, deaths within 2.
+func test_far_progress() -> void:
+	# Three seeds summed: one alone differs by about 10% with every zone
+	# running every tick (measured before the change: 10,061 against 9,070).
+	var gained := {"near_field": 0, "far_field": 0}
+	var deaths := {"near_field": 0, "far_field": 0}
+	for seed_value in [77, 78, 79]:
+		var parts: Array = tier_world(seed_value, "southfields")
+		var w = parts[0]
+		var home: String = w.map.name
+		var crews := {}
+		for zone in ["near_field", "far_field"]:
+			w._use_zone(zone)
+			var crew: Array = []
+			for i in range(20):
+				var at: Vector2i = w._free_near(w.map.spawn + Vector2i(4 + i % 5, 4 + i / 5))
+				crew.append(adventurer_at(w, at, ["warrior", "hunter", "cleric", "mage"][i % 4], 4, "concord", {"sociable": 0.0}))
+			crews[zone] = crew
+		w._use_zone(home)
+		var start := {}
+		var was_alive := {}
+		for zone in crews:
+			var xp := 0
+			for a in crews[zone]:
+				xp += _xp_total(a)
+				was_alive[a.id] = true
+			start[zone] = xp
+		for t in range(12000):
+			w.step()
+			for zone in crews:
+				for a in crews[zone]:
+					if was_alive[a.id] and not a.alive:
+						deaths[zone] += 1
+					was_alive[a.id] = a.alive
+		for zone in crews:
+			var xp := 0
+			for a in crews[zone]:
+				xp += _xp_total(a)
+			gained[zone] += xp - int(start[zone])
+	print("    near: %d xp, %d deaths; far: %d xp, %d deaths (three seeds)" % [gained["near_field"], deaths["near_field"], gained["far_field"], deaths["far_field"]])
+	check(gained["near_field"] > 0, "they gain experience")
+	check(absi(int(gained["far_field"]) - int(gained["near_field"])) <= int(0.1 * float(gained["near_field"])), "as much far as near (within 10%%: %d against %d)" % [gained["far_field"], gained["near_field"]])
+	check(absi(int(deaths["far_field"]) - int(deaths["near_field"])) <= 2, "and die as often (%d against %d)" % [deaths["far_field"], deaths["near_field"]])
+
+
+func _xp_total(a) -> int:
+	var xp: int = a.xp
+	for l in range(1, a.level):
+		xp += Combat.xp_for_level(l)
+	return xp
+
+
+## docs/SPEED.md S5: in a far zone over 400 ticks every living adventurer
+## decides at least 3 times, and every creature awake throughout at least
+## once (by its zone's own clock, nobody's turn is skipped for ever).
+func test_far_nobody_starves() -> void:
+	var parts: Array = tier_world(31, "southfields")
+	var w = parts[0]
+	var home: String = w.map.name
+	w._use_zone("far_field")
+	var crew: Array = []
+	for i in range(12):
+		crew.append(adventurer_at(w, w._free_near(w.map.spawn + Vector2i(3 + i, 3)), "warrior", 4, "concord", {"sociable": 0.0}))
+	var bodies: Array = w.entities.values()
+	w._use_zone(home)
+	w.step()
+	check(int(w.zones["far_field"].get("tier", 0)) == 1, "the copied field is a far zone")
+	for e in bodies:
+		e.decisions = 0
+	var awake_all := {}
+	for e in bodies:
+		awake_all[e.id] = true
+	for t in range(400):
+		w.step()
+		for id in w.zones["far_field"].get("asleep", {}):
+			awake_all.erase(id)
+	var starved: Array = []
+	for a in crew:
+		if a.alive and a.decisions < 3:
+			starved.append("%s %d: %d" % [a.display_name, a.id, a.decisions])
+	for e in bodies:
+		if e.kind == "npc" and e.alive and awake_all.has(e.id) and e.faction == "" and e.hostile and e.decisions < 1:
+			starved.append("%s %d: %d" % [e.template, e.id, e.decisions])
+	check(starved.is_empty(), "nobody starves (%s)" % str(starved.slice(0, 4)))
+
+
+## docs/SPEED.md S5: you walk into a far zone mid-fight. The fight goes on,
+## nobody moves more than a tile a tick, and no timer runs wild.
+func test_far_arrival() -> void:
+	var parts: Array = tier_world(41, "southfields")
+	var w = parts[0]
+	var home: String = w.map.name
+	w._use_zone("far_field")
+	for id in w.entities.keys():
+		if w.entities[id].kind == "npc":
+			w.occupancy.erase(w.entities[id].pos)
+			w.entities.erase(id)
+	var at: Vector2i = w._free_near(w.map.spawn + Vector2i(6, 6))
+	var a = adventurer_at(w, at, "warrior", 10, "concord", {"sociable": 0.0})
+	var wolf = w.spawn_npc("wolf", w._free_near(at + Vector2i(2, 0)))
+	wolf.level = 9
+	wolf.max_hp = 2000
+	wolf.hp = wolf.max_hp
+	w._use_zone(home)
+	for t in range(40):
+		w.step()
+	check(int(w.zones["far_field"].get("tier", 0)) == 1 and (a.target_id == wolf.id or wolf.target_id == a.id), "a fight is under way in the far zone")
+	w.travel("far_field", w._free_near(at + Vector2i(0, 4)))
+	var jumps := 0
+	var wild := 0
+	var before := {a.id: a.pos, wolf.id: wolf.pos}
+	for t in range(80):
+		w.step()
+		for e in [a, wolf]:
+			if e.alive and w.distance(e.pos, before[e.id]) > 1:
+				jumps += 1
+			before[e.id] = e.pos
+			for which in ["move", "attack", "cast", "item"]:
+				if w.cooldown_left(e, which) > 200:
+					wild += 1
+	check(int(w.zones["far_field"].get("tier", 0)) == 0, "your arrival makes it a near zone at once")
+	check(a.alive and wolf.hp < wolf.max_hp and (a.target_id == wolf.id or not wolf.alive), "the fight goes on")
+	check(jumps == 0, "nobody moves more than a tile a tick (%d jumps)" % jumps)
+	check(wild == 0, "no timer runs wild (%d)" % wild)

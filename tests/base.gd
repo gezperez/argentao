@@ -594,9 +594,14 @@ func last_info(w) -> String:
 ## Moves the world on to the next tick (at least `at_least` ahead) on which
 ## `e` looks for a friend to heal (every 4 ticks, docs/FIXES.md P5).
 func friend_look_tick(w, e, at_least: int = 0) -> void:
+	# The reflex goes by the zone's own clock (docs/SPEED.md S5): both move.
+	w.ztick = int(w.zones[w.map.name].get("steps", w.tick))
 	w.tick += at_least
-	while (w.tick + e.id) % 4 != 0:
+	w.ztick += at_least
+	while (w.ztick + e.id) % 4 != 0:
 		w.tick += 1
+		w.ztick += 1
+	w.zones[w.map.name]["steps"] = w.ztick
 
 
 ## A body's timers as numbers of ticks left, whatever the world keeps

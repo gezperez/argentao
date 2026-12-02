@@ -675,6 +675,32 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     - Once, a gladiator after the cleric saw no paralysis in 17 wolves
       (5% or more a blow, so very unlikely by luck); three gladiator runs
       alone and the next full runs passed. Watch for it again.
+    - Seen again in S5: the hunter at Valemoor's spawn (48, 48) gave up
+      walking to its kill's loot at (48, 67). The give-up note now names
+      what stands on the goal (a sleeping creature on it would never move
+      since S3). And `PLAYTEST_ONLY=hunting` alone fails "there is a wolf
+      to hunt": its setup (`creation`) leaves it on the wreck beach, where
+      there are none; it passes inside the hunter flow.
+29. **Five rule bugs found by tests/test_town.gd (2026-12-01, Line C; not
+    fixed).** Each reproduced with a throwaway script; the tests in main do
+    not check the buggy behaviour.
+    1. `World.sail` takes the fare, then refuses the trip: from Thornhold,
+       `sail("saltmere")` with 1,000 gold returns false and leaves 500.
+       Not reachable in play today (the harbour master offers only other
+       landmasses), but any new caller would hit it.
+    2. The healer weakens burning instead of curing it: `_heal_for_gold`
+       cures poison and bleeding, then clears every effect's strength, so
+       burning stays and falls from 6 damage to 1.
+    3. "Your pardon is ready" always names the Dawn Shrine in Thornhold,
+       even for a Host renegade whose pardon is in Cinderfall.
+    4. The Ember Confessor always asks "Ask the Concord's pardon?",
+       whichever side the renegade left.
+    5. The Warlord tells a Concord citizen the Ember Host takes only those
+       "to follow no one (Unsworn)": the join rule (side "host") is right,
+       the text is out of date.
+    For the owner: the harbour master sells passage to a renegade in an
+    enemy town, though the merchant, banker and healer refuse them; it may
+    be deliberate, as a way out.
 
 ## 7. Roadmap
 

@@ -9,7 +9,7 @@ const ACTIVITY := "wander"
 
 
 static func tick(w, e, t) -> int:
-	if (e.hostile or e.faction != "") and w.tick >= e.move_at and w.rng.randf() < 0.03:
+	if (e.hostile or e.faction != "") and w.tick >= e.move_at and w.rng.randf() < w.per_step(0.03):
 		var wander: Vector2i = w.DIRS[w.rng.randi_range(0, 3)]
 		if w.distance(e.pos + wander, e.home) <= w.WANDER_RADIUS:
 			w.try_move(e, wander)

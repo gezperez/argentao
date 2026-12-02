@@ -1972,8 +1972,12 @@ func _walk(goal: Vector2i, onto: bool, stop_within: int) -> bool:
 		if top_up:
 			p.hp = p.max_hp
 		await step(path[0] - p.pos)
-	print("   note  gave up walking to %s from %s in %s: route %d steps, menu open %s, alive %s" % [
-		goal, p.pos, p.zone, route(goal, onto).size(), main._menu, p.alive])
+	var ww = main.world
+	var on_goal = ww.entities.get(ww.occupancy.get(goal, -1))
+	print("   note  gave up walking to %s from %s in %s: route %d steps, menu open %s, alive %s; on the goal: %s" % [
+		goal, p.pos, p.zone, route(goal, onto).size(), main._menu, p.alive,
+		"nothing" if on_goal == null else "%s %d%s" % [on_goal.template if on_goal.kind == "npc" else on_goal.kind, on_goal.id,
+			" (asleep)" if ww.zones[ww.map.name].get("asleep", {}).has(on_goal.id) else ""]])
 	return false
 
 

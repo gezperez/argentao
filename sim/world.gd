@@ -151,6 +151,10 @@ func _use_zone(zone_name: String) -> void:
 	entities = z["entities"]
 	occupancy = z["occupancy"]
 	ground = z["ground"]
+	# The zone's own clock and step (docs/SPEED.md S5): "whose turn is it"
+	# goes by ztick; durations stay on tick.
+	ztick = int(z.get("steps", tick))
+	_zone_step = Data.FAR_EVERY if int(z.get("tier", 0)) == 1 else 1
 
 
 ## Moves the player's registration to another zone without placing them.
@@ -584,20 +588,21 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	return true
 
 
-func _tick_effects(e, second: bool) -> void:
+func _tick_effects(e, seconds: int) -> void:
 	for effect in e.effects.keys():
 		if not e.alive:
 			return
 		var info: Dictionary = Data.EFFECTS[effect]
 		# Good effects that mend (the cook's stew): health back each second.
-		if int(info.get("regen", 0)) > 0 and second:
-			e.hp = mini(e.max_hp, e.hp + int(info["regen"]))
+		if int(info.get("regen", 0)) > 0 and seconds > 0:
+			e.hp = mini(e.max_hp, e.hp + int(info["regen"]) * seconds)
 		# Poison and bleeding bite once a second.
-		if info.get("dot", false) and second:
-			var source = entities.get(int(e.effect_source.get(effect, -1)), e)
-			_damage(e, maxi(1, int(e.effect_power.get(effect, 1))), source if source != null else e)
-			if not e.alive:
-				return
+		if info.get("dot", false):
+			for k in seconds:
+				var source = entities.get(int(e.effect_source.get(effect, -1)), e)
+				_damage(e, maxi(1, int(e.effect_power.get(effect, 1))), source if source != null else e)
+				if not e.alive:
+					return
 		# Each effect holds the tick it ends at (docs/SPEED.md S2).
 		if tick < int(e.effects[effect]):
 			continue
@@ -616,6 +621,34 @@ func _tick_effects(e, second: bool) -> void:
 ## the same here, so the world stays the same.
 func _due(e, n: int) -> int:
 	return tick + n - (1 if _turns_open and e.last_turn < tick else 0)
+
+
+## A chance of `p` a tick, over the ticks one step of the zone in use
+## covers (docs/SPEED.md S5): `p` itself where the zone runs every tick.
+func per_step(p: float) -> float:
+	if _zone_step <= 1:
+		return p
+	return 1.0 - pow(1.0 - p, _zone_step)
+
+
+## The tick a body that has just acted may act again (docs/SPEED.md S5).
+## In a far zone a body that became ready during this step (`old_at` within
+## it) is acting late: its next wait counts from when it became ready, so
+## far fights run at the same pace. One that was ready before the step (it
+## waited by choice: roaming, a decision) would have acted somewhere within
+## the step's ticks: it counts from their middle. Where a zone runs every
+## tick this is _due.
+func _after(e, old_at: int, n: int, step: bool = false) -> int:
+	if _zone_step <= 1:
+		return _due(e, n)
+	if old_at > tick - _zone_step:
+		return old_at + n
+	# Ready before this step: a blow, spell or item was held back by the
+	# zone's step (counted from the step's first tick, as for a late one);
+	# a step taken after waiting by choice counts from the step's middle.
+	if step:
+		return tick - (_zone_step - 1) / 2 + n
+	return tick - _zone_step + 1 + n
 
 
 ## A body stepped a second time in one tick (it changed zone into one not
@@ -694,7 +727,7 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 		e.pos = target
 		occupancy[target] = e.id
 		var stroke: float = float(Data.ITEMS[vessel].get("speed", 1.0)) * (1.0 - mini(int(e.skills.get("navigation", 0)), Combat.SKILL_CAP) * 0.003)
-		e.move_at = _due(e, maxi(1, int(round(e.move_delay * _cooldown_scale(e, false) * stroke))))
+		e.move_at = _after(e, e.move_at, maxi(1, int(round(e.move_delay * _cooldown_scale(e, false) * stroke))), true)
 		e.moved_tick = tick
 		Combat.try_raise(rng, e, "navigation", true)
 		if e.kind == "player":
@@ -737,7 +770,7 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
 	if e.mounted != "":
 		step_ticks = maxi(1, int(round(step_ticks * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
-	e.move_at = _due(e, step_ticks)
+	e.move_at = _after(e, e.move_at, step_ticks, true)
 	if e.mounted != "":
 		Combat.try_raise(rng, e, "riding", true)
 		# Nobody rides into a town (PLAN 7.10).
@@ -775,7 +808,7 @@ func _ghost_move(e, dir: Vector2i) -> bool:
 		return false
 	e.prev_pos = e.pos
 	e.pos = target
-	e.move_at = _due(e, e.move_delay)
+	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	e.moved_tick = tick
 	reveal()
 	if map.exits.has(target):
@@ -843,10 +876,10 @@ func try_attack(e) -> bool:
 	if _blocked(e, "attack"):
 		return false
 	if is_character(e) and Combat.is_ranged(e):
-		e.attack_at = _due(e, ATTACK_DELAY / 2)
+		e.attack_at = _after(e, e.attack_at, ATTACK_DELAY / 2)
 		_emit("info", {"text": "A bow is no use up close. Click a target to shoot."})
 		return false
-	e.attack_at = _due(e, int(round(e.attack_delay * _cooldown_scale(e, true))))
+	e.attack_at = _after(e, e.attack_at, int(round(e.attack_delay * _cooldown_scale(e, true))))
 	if is_character(e):
 		if e.sta < ATTACK_STAMINA:
 			if e.kind == "player":
@@ -946,7 +979,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		return false
 	e.sta -= ATTACK_STAMINA
 	# Bows follow the same speed rules as blows: Frenzy hastens, slowed slows.
-	e.attack_at = _due(e, int(round(ATTACK_DELAY * _cooldown_scale(e, true))))
+	e.attack_at = _after(e, e.attack_at, int(round(ATTACK_DELAY * _cooldown_scale(e, true))))
 	_act_breaks_stillness(e)
 	_take(e, ammo_id)
 	var d: Vector2i = target.pos - e.pos
@@ -1004,7 +1037,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
 		var amount: int = rng.randi_range(heal.x, heal.y)
 		e.mana -= int(spell.get("mana", 0))
-		e.cast_at = _due(e, int(spell["cooldown"]))
+		e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
 		_act_breaks_stillness(e)
 		_mend(e, mended, amount)
 		Combat.try_raise(rng, e, "magic")
@@ -1025,7 +1058,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			_tell(e, "You cannot see the target.")
 		return false
 	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
-	e.cast_at = _due(e, int(spell["cooldown"]))
+	e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 	var raw: int = rng.randi_range(power.x, power.y)
@@ -1105,7 +1138,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		_tell(e, "Nothing to cure.")
 		return false
 	e.mana -= int(spell.get("mana", 0))
-	e.cast_at = _due(e, int(spell["cooldown"]))
+	e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
 	_act_breaks_stillness(e)
 	cure(t, cures)
 	if spell.has("heal_min"):
@@ -1205,7 +1238,7 @@ func use_item(e, item_id: String) -> bool:
 		return false
 	if item.has("teaches"):
 		return _read_scroll(e, item_id, item)
-	e.item_at = _due(e, ITEM_DELAY)
+	e.item_at = _after(e, e.item_at, ITEM_DELAY)
 	_take(e, item_id)
 	if item.has("heal"):
 		e.hp = mini(e.max_hp, e.hp + int(item["heal"]))
@@ -1242,7 +1275,7 @@ func _read_scroll(e, item_id: String, item: Dictionary) -> bool:
 	if knows(e, spell_id):
 		_tell(e, "You know %s already." % spell["name"])
 		return false
-	e.item_at = _due(e, ITEM_DELAY)
+	e.item_at = _after(e, e.item_at, ITEM_DELAY)
 	e.learned.append(spell_id)
 	_take(e, item_id)
 	_tell(e, "You learn %s." % spell["name"])
@@ -1327,7 +1360,7 @@ func try_gather(e) -> bool:
 	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
 		return false
 	var g: Dictionary = GATHER[tile]
-	e.attack_at = _due(e, GATHER_DELAY)
+	e.attack_at = _after(e, e.attack_at, GATHER_DELAY)
 	if e.sta < GATHER_STAMINA:
 		_tell(e, "You are too tired to work.")
 		return false
@@ -2985,6 +3018,7 @@ func _zone_order() -> Array:
 	var order: Array = []
 	if player == null or not zones.has(player.zone):
 		return zones.keys()
+	_work_tiers()
 	order.append(player.zone)
 	var seen := {player.zone: true}
 	for at in zones[player.zone]["map"].exits:
@@ -2992,10 +3026,44 @@ func _zone_order() -> Array:
 		if zones.has(to) and not seen.has(to):
 			seen[to] = true
 			order.append(to)
-	for z in zones:
-		if not seen.has(z):
-			order.append(z)
+	# The rest: near ones every tick, far ones (tier 1) every FAR_EVERY ticks,
+	# a quarter of them each tick, by their place in a fixed list (S5).
+	for i in _far_order.size():
+		var z: String = _far_order[i]
+		if seen.has(z) or not zones.has(z):
+			continue
+		if int(zones[z].get("tier", 0)) == 1 and (tick + i) % Data.FAR_EVERY != 0:
+			continue
+		order.append(z)
 	return order
+
+
+## Each zone's tier (docs/SPEED.md S5): 0 within NEAR_EXITS exits of the
+## player's zone, 1 for the rest. Worked out again when the player changes
+## zone or zones are added. With `far` off, every zone is tier 0.
+func _work_tiers() -> void:
+	if player == null:
+		return
+	if _tier_zone == player.zone and _tier_n == zones.size():
+		return
+	_tier_zone = player.zone
+	_tier_n = zones.size()
+	_far_order = zones.keys()
+	var dist := {player.zone: 0}
+	var frontier: Array = [player.zone]
+	while not frontier.is_empty():
+		var z: String = frontier.pop_front()
+		if int(dist[z]) >= Data.NEAR_EXITS:
+			continue
+		for at in zones[z]["map"].exits:
+			var to: String = str(zones[z]["map"].exits[at]["to"])
+			if zones.has(to) and not dist.has(to):
+				dist[to] = int(dist[z]) + 1
+				frontier.append(to)
+	for z in zones:
+		zones[z]["tier"] = 0 if (dist.has(z) or not far_zones) else 1
+	if zones.has(map.name):
+		_zone_step = Data.FAR_EVERY if int(zones[map.name].get("tier", 0)) == 1 else 1
 
 
 ## Steps the tick's remaining zones until `budget_us` microseconds are used
@@ -3035,16 +3103,15 @@ func step_some(budget_us: int) -> bool:
 		# Each team's blackboard, in its leader's zone (docs/AI.md T1).
 		var t_teams: int = Time.get_ticks_usec() if profile else 0
 		for gid in groups.keys():
-			# decision_ticks() is DECISION_TICKS or twice that: a tick that
-			# fails this is never due, so no zone switch for it (FIXES P1).
-			if (tick + int(gid)) % Data.DECISION_TICKS != 0:
-				continue
 			var g = groups.get(gid)
 			var lz: String = zone_of(int(g["leader"])) if g != null else ""
 			if lz == "" or not zones.has(lz):
 				continue
+			# Only when the leader's zone ran this tick, by its own clock (S5).
+			if int(zones[lz].get("last", -1)) != tick:
+				continue
 			_use_zone(lz)
-			if (tick + int(gid)) % decision_ticks() == 0:
+			if (ztick + int(gid)) % decision_steps() == 0:
 				Group.update(self, g)
 		if profile:
 			prof["teams"] = int(prof.get("teams", 0)) + Time.get_ticks_usec() - t_teams
@@ -3059,10 +3126,21 @@ var _near: Array = []
 ## Path searches the zone in use may still make this tick (Steer.toward);
 ## reset at the top of each zone's tick.
 var searches_left: int = 0
-## decision_ticks() for the zone in use, worked out at the top of its tick.
-var _zone_decision_ticks: int = Data.DECISION_TICKS
+## decision_steps() for the zone in use, worked out at the top of its step.
+var _zone_decision_steps: int = Data.DECISION_TICKS
 ## The zone in use has no watcher (FIXES P3), worked out at the top of its tick.
 var _zone_quiet := false
+## The zone in use's own step count (docs/SPEED.md S5), for "whose turn is
+## it" tests; and how many ticks one of its steps covers (1, or FAR_EVERY
+## for a far zone).
+var ztick := 0
+var _zone_step := 1
+## Whether zones far from the player run less often (S5). Off only to
+## compare with a world where every zone runs every tick (tests).
+var far_zones := true
+var _tier_zone := ""
+var _tier_n := -1
+var _far_order: Array = []
 ## Whether idle creatures fall asleep (docs/SPEED.md S3). Off only to
 ## compare with a world where every body is awake (tests).
 var sleeping := true
@@ -3074,7 +3152,12 @@ var _turns_open := false
 ## One tick of the zone in use.
 func _step_zone() -> void:
 	searches_left = Steer.SEARCHES_PER_TICK
-	_zone_decision_ticks = decision_ticks()
+	# The zone's own clock (docs/SPEED.md S5): one more step of it.
+	var zr: Dictionary = zones[map.name]
+	zr["steps"] = int(zr.get("steps", tick - 1)) + 1
+	ztick = int(zr["steps"])
+	_zone_step = Data.FAR_EVERY if int(zr.get("tier", 0)) == 1 else 1
+	_zone_decision_steps = decision_steps()
 	# No watcher here (FIXES P3): nothing can look at anything, so no grid
 	# rebuild (Senses.grid still fills on demand if something asks).
 	_zone_quiet = int(zones[map.name].get("watchers", 0)) == 0
@@ -3090,7 +3173,10 @@ func _step_zone() -> void:
 	var z: Dictionary = zones[map.name]
 	var last: int = int(z.get("last", tick - 1))
 	z["last"] = tick
-	var second_tick: bool = tick / TICKS_PER_SECOND != last / TICKS_PER_SECOND
+	# How many boundaries each period crossed since then: one step of a far
+	# zone can cover several ticks (S5); the work is done once per boundary.
+	var seconds: int = tick / TICKS_PER_SECOND - last / TICKS_PER_SECOND
+	var second_tick: bool = seconds > 0
 	if second_tick:
 		for at in ground.keys():
 			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
@@ -3115,8 +3201,8 @@ func _step_zone() -> void:
 				next = mini(next, b.respawn_at)
 		z["dead_next"] = next
 	# The tick's timers, once (FIXES P2), not per body.
-	var sta_tick: bool = tick / (REGEN_INTERVAL / 4) != last / (REGEN_INTERVAL / 4)
-	var regen_tick: bool = tick / REGEN_INTERVAL != last / REGEN_INTERVAL
+	var sta_n: int = tick / (REGEN_INTERVAL / 4) - last / (REGEN_INTERVAL / 4)
+	var regen_n: int = tick / REGEN_INTERVAL - last / REGEN_INTERVAL
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
@@ -3134,10 +3220,10 @@ func _step_zone() -> void:
 				_tick_respawn(e)
 			continue
 		if not e.effects.is_empty():
-			_tick_effects(e, second_tick)
-		if sta_tick:
+			_tick_effects(e, seconds)
+		for k in sta_n:
 			e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
-		if regen_tick:
+		for k in regen_n:
 			e.hp = mini(e.max_hp, e.hp + 1)
 			e.mana = mini(e.max_mana, e.mana + 2)
 			# Survival (PLAN 7.9): out of a fight, the body mends faster.
@@ -3145,10 +3231,12 @@ func _step_zone() -> void:
 				e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
 				e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
 				Combat.try_raise(rng, e, "survival", true)
-		if e.meditating and second_tick:
-			_meditate_second(e)
+		if e.meditating:
+			for k in seconds:
+				if e.meditating:
+					_meditate_second(e)
 		if e.regen > 0 and second_tick:
-			e.hp = mini(e.max_hp, e.hp + e.regen)
+			e.hp = mini(e.max_hp, e.hp + e.regen * seconds)
 		var t0: int = Time.get_ticks_usec() if profile else 0
 		var what := ""
 		if e.kind == "npc":
@@ -3161,7 +3249,7 @@ func _step_zone() -> void:
 				what = "townsfolk"
 			elif e.npc_role == 2:
 				pass
-			elif sleeping and e.faction == "" and not e.guard_post and (tick + e.id) % _zone_decision_ticks == 0 \
+			elif sleeping and e.faction == "" and not e.guard_post and (ztick + e.id) % _zone_decision_steps == 0 \
 					and _may_sleep(e) and (_zone_quiet or not Senses.anyone_near(self, e)):
 				# Nothing to do and nobody near: asleep until something wakes it
 				# (S3). It stands where it is.
@@ -3241,7 +3329,7 @@ func _dormant(e) -> bool:
 	# Between its decisions it does not look round at all (_choose_target
 	# adds threat for whoever is near only at a decision), so it only
 	# wanders: no need to look at the grid either.
-	if (tick + e.id) % _zone_decision_ticks != 0:
+	if (ztick + e.id) % _zone_decision_steps != 0:
 		return true
 	return not Senses.anyone_near(self, e)
 
@@ -3331,7 +3419,7 @@ func check_awake() -> Array:
 ## tick of creature_wander.gd comes to over a second, with twenty times fewer
 ## dice).
 func _idle(e) -> void:
-	if (tick + e.id) % TICKS_PER_SECOND != 0 or tick < e.move_at or not (e.hostile or e.faction != ""):
+	if (ztick + e.id) % maxi(1, TICKS_PER_SECOND / _zone_step) != 0 or tick < e.move_at or not (e.hostile or e.faction != ""):
 		return
 	if rng.randf() < 0.45:
 		var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
@@ -3383,9 +3471,10 @@ func _choose_target(e: Entity):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
 	# with no target yet.
-	var deciding: bool = (tick + e.id) % decision_ticks() == 0 or (current == null and not e.threat.is_empty())
+	var deciding: bool = (ztick + e.id) % decision_steps() == 0 or (current == null and not e.threat.is_empty())
 	if not deciding:
 		return current
+	e.decisions += 1
 	for id in e.threat.keys():
 		var t: Entity = entities.get(id)
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
@@ -3430,10 +3519,13 @@ func ignores(creature, character) -> bool:
 ## How often minds in the zone in use decide (PEOPLE 7.2): every
 ## DECISION_TICKS where you are, twice that elsewhere. Everything still
 ## moves and fights every tick; only choices come less often out of sight.
-func decision_ticks() -> int:
+## How many of the zone in use's own steps between two decisions of a body
+## (docs/SPEED.md S5): 10 in the player's zone, 20 in the others; a far
+## zone's step covers FAR_EVERY ticks, so 5 of them make the same 20 ticks.
+func decision_steps() -> int:
 	if player != null and map.name == player.zone:
 		return Data.DECISION_TICKS
-	return Data.DECISION_TICKS * 2
+	return maxi(1, Data.DECISION_TICKS * 2 / _zone_step)
 
 
 func _set_target(e, t) -> void:
@@ -3578,6 +3670,10 @@ func _load_world(state: Dictionary) -> void:
 			entities.clear()
 			for id in sorted:
 				entities[id] = sorted[id]
+		# The zone's own clock (S5).
+		if state["zones"][zone_name].has("steps"):
+			zones[zone_name]["steps"] = int(state["zones"][zone_name]["steps"])
+			zones[zone_name]["last"] = int(state["zones"][zone_name].get("last", tick))
 		# The sleepers (S3), and the dead waiting in their list, in its order.
 		for raw in state["zones"][zone_name].get("asleep", []):
 			var sid: int = int(_renamed.get(int(raw), int(raw)))
@@ -3669,7 +3765,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	Senses.touch(self, e, false)
 	e.heading = step
 	e.moved_tick = tick
-	e.move_at = _due(e, e.move_delay)
+	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	e.sure_blow = true
 	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
 	return true
@@ -3710,7 +3806,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	Senses.touch(self, e, false)
 	e.heading = step
 	e.moved_tick = tick
-	e.move_at = _due(e, e.move_delay)
+	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
 	apply_effect(target, sp["effect"], int(sp["ticks"]), 0, e)
 	return true
@@ -3833,7 +3929,9 @@ func save_state() -> Dictionary:
 			# (sorted: only membership counts), and the dead in the order they
 			# are tried for respawning.
 			"asleep": _sorted_ids(z.get("asleep", {}).keys().filter(func(id): return z["entities"].has(id) and z["entities"][id].alive)),
-			"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id))}
+			"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id)),
+			# The zone's own clock (S5): its steps and the tick it last ran.
+			"steps": int(z.get("steps", tick)), "last": int(z.get("last", tick))}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
@@ -4127,7 +4225,7 @@ func _swap(e, other) -> void:
 	occupancy[b] = e.id
 	occupancy[a] = other.id
 	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
-	e.move_at = _due(e, step_ticks)
+	e.move_at = _after(e, e.move_at, step_ticks, true)
 	# The one swapped with waits as long (set before its own turn, it would
 	# have counted one tick less: _due keeps that).
 	other.move_at = maxi(other.move_at, _due(other, step_ticks))
@@ -4618,7 +4716,7 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 		_tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= ATTACK_STAMINA
-	e.attack_at = _due(e, ATTACK_DELAY)
+	e.attack_at = _after(e, e.attack_at, ATTACK_DELAY)
 	_act_breaks_stillness(e)
 	_take(e, item_id)
 	var d: Vector2i = target.pos - e.pos

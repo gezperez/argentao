@@ -1592,6 +1592,10 @@ const AGGRO_LEVEL_GAP := 10
 ## (docs/AI.md H1; tunable).
 const THREAT_HEAL_PCT := 50
 const DECISION_TICKS := 10
+## Far zones (docs/SPEED.md S5): zones more than NEAR_EXITS exits from the
+## player's run every FAR_EVERY ticks.
+const FAR_EVERY := 4
+const NEAR_EXITS := 1
 ## Ticks between two things one adventurer or townsperson says.
 const SPEAK_EVERY := 20 * 20
 ## Teams (docs/AI.md T1): at most this many members; experience shared

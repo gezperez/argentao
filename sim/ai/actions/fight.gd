@@ -36,7 +36,7 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 	var seen: bool = beside
 	var looked: bool = beside
 	if not beside:
-		if (w.tick + e.id) % SIGHT_EVERY == 0 or e.fight_seen_id != t.id:
+		if (w.ztick + e.id) % SIGHT_EVERY == 0 or e.fight_seen_id != t.id:
 			e.fight_seen = w.has_los(e.pos, t.pos)
 			e.fight_seen_id = t.id
 			looked = true

@@ -41,7 +41,7 @@ const PROFILES := {
 }
 
 ## How a profile is run. The adventurer's: decided every decision tick
-## (World.decision_ticks), the running option at 1.2 (inertia), the winner
+## (World.decision_steps), the running option at 1.2 (inertia), the winner
 ## kept. A creature's ("beast", creatures and soldiers, docs/AI.md A5):
 ## every tick, no inertia, and walked top to bottom in written order: the
 ## first option whose considerations hold runs its action, and an action
