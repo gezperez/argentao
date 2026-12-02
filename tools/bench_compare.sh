@@ -3,37 +3,26 @@
 # last commit and on the working tree, alternating (old, new, old, new),
 # and the per-part lines of each run side by side.
 #
-# The changes to sim/ are stashed for the "old" runs and always put back:
-# on success, on failure and when interrupted (a trap on exit). It refuses
-# to start when a stash already exists.
+# The last commit runs from a temporary worktree (removed on exit, even
+# when interrupted): nothing in this folder is stashed or touched, so
+# other sessions' uncommitted work stays where it is. "New" is this
+# folder as it stands, their uncommitted changes included.
 #
 #   tools/bench_compare.sh [rounds, default 2]
 #   BENCH_SEED=8 tools/bench_compare.sh
 cd "$(dirname "$0")/.." || exit 1
 rounds=${1:-2}
-if [ -n "$(git stash list)" ]; then
-	echo "A git stash already exists; not starting (git stash list)." >&2
-	exit 2
-fi
-if [ -z "$(git status --porcelain -- sim)" ]; then
-	echo "No changes in sim/ to compare against the last commit." >&2
-	exit 2
-fi
 out=$(mktemp -d)
-stashed=0
+old=$(mktemp -d)/old
+git worktree add -q --detach "$old" HEAD || exit 1
 cleanup() {
-	if [ "$stashed" = 1 ]; then
-		git stash pop -q || echo "Could not put the stash back: see git stash list." >&2
-		stashed=0
-	fi
+	git worktree remove --force "$old" 2>/dev/null
+	rm -rf "$out" "$(dirname "$old")"
 }
-trap 'cleanup; rm -rf "$out"' EXIT
+trap cleanup EXIT
 trap 'exit 130' INT TERM
 for r in $(seq 1 "$rounds"); do
-	git stash push -q -u -- sim || exit 1
-	stashed=1
-	godot --headless --path . --script res://tools/ai_bench.gd > "$out/old_$r.log" 2>&1
-	cleanup
+	godot --headless --path "$old" --script res://tools/ai_bench.gd > "$out/old_$r.log" 2>&1
 	godot --headless --path . --script res://tools/ai_bench.gd > "$out/new_$r.log" 2>&1
 done
 for r in $(seq 1 "$rounds"); do
