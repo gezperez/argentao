@@ -38,26 +38,37 @@ func test_maps_index() -> void:
 	check(MapLoader.load_zone("no_such_place") == null, "an unknown zone does not load")
 
 
-## Which tree grows where (Props.TREE_KINDS): every biome's weights add up
-## to 100, every kind has pictures, the pick is fixed by position, and over
-## a field each listed kind shows up.
+## Which tree grows where (Props.TREE_KINDS, the owner's mix): every kind
+## has pictures; the pick is fixed by position; a field shows broadleaf,
+## young trees and tall pines in about equal shares; volcanic trees are all
+## dead and about half a marsh's; snow pines split between snowy and bare.
 func test_props_tree_kinds() -> void:
 	for tile in Props.TREE_KINDS:
 		for biome in Props.TREE_KINDS[tile]:
-			var total := 0
 			for c in Props.TREE_KINDS[tile][biome]:
-				total += int(c[1])
+				check(int(c[1]) > 0, "%s's share is positive" % c[0])
 				check(FileAccess.file_exists("res://assets/world/%s_0.png" % c[0]), "the %s tree has a picture" % c[0])
-			check(total == 100, "%s weights add up to 100 for tile %d" % [biome, tile], str(total))
 	check(Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)) == Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)), "the pick is fixed")
 	check(Props.tree_kind(Tiles.GRASS, "forest", Vector2i(7, 9)) == "", "grass grows no tree")
-	check(Props.tree_kind(Tiles.TREE, "desert", Vector2i(3, 4)) == "dead", "the desert's edge trees are dead")
-	var seen := {}
-	for y in range(40):
-		for x in range(40):
-			seen[Props.tree_kind(Tiles.TREE, "forest", Vector2i(x, y))] = true
-	for c in Props.TREE_KINDS[Tiles.TREE]["forest"]:
-		check(seen.has(c[0]), "a forest shows its %s trees" % c[0], str(seen.keys()))
+	var third := 1.0 / 3.0
+	var cases := [
+		[Tiles.TREE, "meadow", {"broadleaf": third, "tree": third, "pine_tall": third}],
+		[Tiles.TREE, "desert", {"broadleaf": third, "tree": third, "pine_tall": third}],
+		[Tiles.TREE, "marsh", {"dead": 0.5, "broadleaf": third / 2, "tree": third / 2, "pine_tall": third / 2}],
+		[Tiles.TREE, "volcanic", {"dead": 1.0}],
+		[Tiles.PINE, "snow", {"pine_snow": 0.5, "bare_snow": 0.5}],
+		[Tiles.PINE, "ice", {"pine_snow": 0.5, "bare_snow": 0.5}],
+	]
+	for case in cases:
+		var counts := {}
+		for y in range(60):
+			for x in range(60):
+				var k: String = Props.tree_kind(case[0], case[1], Vector2i(x, y))
+				counts[k] = int(counts.get(k, 0)) + 1
+		check(counts.size() == case[2].size(), "%s grows only its kinds" % case[1], str(counts))
+		for k in case[2]:
+			var share: float = float(counts.get(k, 0)) / 3600.0
+			check(absf(share - case[2][k]) < 0.05, "%s: %s about %.0f%%" % [case[1], k, case[2][k] * 100], "%.3f" % share)
 
 
 ## Every kind is well formed: its anchor is the bottom middle of its base,

@@ -181,6 +181,12 @@ to suit one tile (under about 40 units, line B).
 | Young tree (today's tree, kept) | 1.3 x 1.8 | 2 |
 | Landmark, one per town square | 7 x 8 | 1 |
 
+**Which tree grows where (owner, 2026-12-02, line B's mix):** tree tiles
+grow broadleaf, young trees and tall pines in equal shares; snow pine
+tiles grow snowy pines and bare snowy trees half and half; trees in the
+volcanic lands are dead, and so are half of a marsh's. The table is
+`Props.TREE_KINDS` in `sim/props.gd`; the view draws from it.
+
 Snow lies on the upper face of each tier or bough, white on the lit side,
 pale blue on its lower edge, with the dark green showing beneath. The full
 study, with line B's notes, is in the shared notes folder

@@ -64,28 +64,21 @@ const KINDS := {
 }
 
 
-## Which tree grows on a tree tile, by the map's biome (docs/MAPS.md 4):
-## {tile: {biome: [[kind, weight], ...]}}, "*" for any other biome. Kinds are
-## the art's (assets/world/trees.json; "tree" is the young tree, today's
-## smaller picture). The rules do not care: every tree blocks its one tile.
+## Which tree grows on a tree tile, by the map's biome (owner, 2026-12-02,
+## line B's mix): {tile: {biome: [[kind, share], ...]}}, "*" for any other
+## biome. Tree tiles grow broadleaf, young trees ("tree", the smaller
+## picture) and tall pines in equal shares; snow pine tiles, snowy pines and
+## bare snowy trees half and half. Trees die in volcanic zones (the only ones
+## with ash ground), and half of a marsh's. Kinds are the art's
+## (assets/world/trees.json). The rules do not care: a tree blocks one tile.
 const TREE_KINDS := {
 	3: {  # Tiles.TREE
-		"meadow": [["broadleaf", 70], ["tree", 30]],
-		"plain": [["broadleaf", 70], ["tree", 30]],
-		"isle": [["broadleaf", 70], ["tree", 30]],
-		"coast": [["broadleaf", 60], ["tree", 40]],
-		"forest": [["broadleaf", 60], ["pine_tall", 25], ["tree", 15]],
-		"moor": [["broadleaf", 50], ["pine_tall", 30], ["dead", 20]],
-		"rock": [["pine_tall", 70], ["dead", 30]],
-		"marsh": [["dead", 50], ["broadleaf", 30], ["tree", 20]],
-		"desert": [["dead", 100]],
-		"volcanic": [["dead", 100]],
-		"*": [["broadleaf", 70], ["tree", 30]],
+		"marsh": [["dead", 3], ["broadleaf", 1], ["tree", 1], ["pine_tall", 1]],
+		"volcanic": [["dead", 1]],
+		"*": [["broadleaf", 1], ["tree", 1], ["pine_tall", 1]],
 	},
 	11: {  # Tiles.PINE, the snow biomes
-		"ice": [["pine_snow", 60], ["bare_snow", 40]],
-		"frozen_coast": [["pine_snow", 60], ["bare_snow", 40]],
-		"*": [["pine_snow", 75], ["bare_snow", 25]],
+		"*": [["pine_snow", 1], ["bare_snow", 1]],
 	},
 }
 
@@ -98,7 +91,10 @@ static func tree_kind(tile: int, biome: String, p: Vector2i) -> String:
 		return ""
 	var table: Dictionary = TREE_KINDS[tile]
 	var choices: Array = table.get(biome, table["*"])
-	var roll: int = (absi(p.x * 73856093 ^ p.y * 19349663) >> 3) % 100
+	var total := 0
+	for c in choices:
+		total += int(c[1])
+	var roll: int = (absi(p.x * 73856093 ^ p.y * 19349663) >> 3) % total
 	for c in choices:
 		roll -= int(c[1])
 		if roll < 0:
