@@ -386,6 +386,8 @@ static func is_watcher(e) -> bool:
 
 
 static func _watch(z: Dictionary, e, delta: int) -> void:
+	# A body came or went: the zone changed (S7c).
+	z["dirty"] = true
 	if is_watcher(e):
 		z["watchers"] = int(z.get("watchers", 0)) + delta
 
@@ -3253,6 +3255,8 @@ func _step_zone() -> void:
 	searches_left = Steer.SEARCHES_PER_TICK
 	# The zone's own clock (docs/SPEED.md S5): one more step of it.
 	var zr: Dictionary = zones[map.name]
+	# It runs: it changes (S7c).
+	zr["dirty"] = true
 	zr["steps"] = int(zr.get("steps", tick - 1)) + 1
 	ztick = int(zr["steps"])
 	_zone_step = Data.FAR_EVERY if int(zr.get("tier", 0)) == 1 else 1
@@ -3483,6 +3487,19 @@ func _asleep_of(z: Dictionary) -> Dictionary:
 	if not z.has("asleep"):
 		z["asleep"] = {}
 	return z["asleep"]
+
+
+## Every zone goes in the next save (S7c: after a save that failed).
+func mark_all_changed() -> void:
+	for zn in zones:
+		zones[zn]["dirty"] = true
+
+
+## The zone `e` is in has changed (S7c): its next save writes it.
+func touched(e) -> void:
+	var zn: String = zone_of(e.id)
+	if zones.has(zn):
+		zones[zn]["dirty"] = true
 
 
 ## The S3 safety check (docs/SPEED.md S3): every sleeping body of every
@@ -3721,6 +3738,8 @@ func _load_world(state: Dictionary) -> void:
 		if not zones.has(zone_name):
 			continue
 		_use_zone(zone_name)
+		# Its timers count from when this zone was written (S7c).
+		var base: int = int(state["zones"][zone_name].get("saved_at", tick))
 		for id in entities.keys():
 			if entities[id] != player:
 				occupancy.erase(entities[id].pos)
@@ -3734,7 +3753,7 @@ func _load_world(state: Dictionary) -> void:
 				if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
 					continue
 				e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
-				e.from_dict(ch, tick)
+				e.from_dict(ch, base)
 				e.load_mind(d.get("mind", {}))
 			elif Data.NPCS.has(str(d.get("template", ""))):
 				e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
@@ -3744,7 +3763,7 @@ func _load_world(state: Dictionary) -> void:
 				entities.erase(e.id)
 			else:
 				continue
-			e.from_npc_dict(d, tick)
+			e.from_npc_dict(d, base)
 			e.id = int(d.get("id", e.id))
 			if e.id == player.id:
 				_renamed[e.id] = _next_id
@@ -4011,7 +4030,10 @@ func find_path(e: Entity, goal: Vector2i, radius: int) -> Array[Vector2i]:
 
 # --- persistence -----------------------------------------------------------
 
-func save_state() -> Dictionary:
+## `changed_only` (docs/SPEED.md S7c): only the zones changed since the
+## last save ("dirty"), for a save kept as a folder of one file per zone;
+## the rest stay as they were written. Every zone written is marked clean.
+func save_state(changed_only: bool = false) -> Dictionary:
 	# Never half a tick in a save.
 	if mid_tick():
 		step_some(-1)
@@ -4023,6 +4045,9 @@ func save_state() -> Dictionary:
 	var world_zones := {}
 	for zone_name in zones:
 		var z: Dictionary = zones[zone_name]
+		if changed_only and not z.get("dirty", true):
+			continue
+		z["dirty"] = false
 		var dump: Array = []
 		for id in z["entities"]:
 			var e = z["entities"][id]
@@ -4053,7 +4078,10 @@ func save_state() -> Dictionary:
 			# In outline (S7b): the tick it is caught up to, when it is due,
 			# its own dice. A far zone is saved as of its last catch-up.
 			"as_of": int(z.get("as_of", -1)), "due": int(z.get("due", -1)),
-			"rng": str(z["rng"].state) if z.has("rng") else ""}
+			"rng": str(z["rng"].state) if z.has("rng") else "",
+			# The tick its timers (kept as ticks left) were written at: a zone
+			# file may be older than the rest of a folder save (S7c).
+			"saved_at": tick}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,

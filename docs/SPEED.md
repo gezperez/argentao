@@ -769,7 +769,23 @@ autosave. All four grow in step with the world. After S7b.*
    of the normal one; a save taken in the `big` world gathers in under
    5 ms on the main thread.
 
-**Not built: it rests on S7b, which was skipped (2026-12-02).** Measured
+**Point 1 built 2026-12-02** (S7b and S7c asked for after all: the world
+is to grow). Zones carry `dirty` (set when a zone runs, is caught up, a
+body comes or goes, a team changes, a session there is ended); the
+autosave gathers `save_state(true)`, only the changed zones, and the view
+keeps the save as `save.json` (the head) and `save_zones/<zone>.json`.
+Each zone file has `saved_at` (its timers count from it) and the save's
+id (zone files of an earlier character are left out). Old single-file
+saves load and are written back in the new form. `test_save_changed_zones`:
+a changed-zones save over the last full one goes on exactly. Gathering at
+an autosave, outline on: evening world 55 ms full, **16 ms** changed only
+(10 zones); every zone twice, 191 ms full, **25 ms** (10 zones). Not the
+5 ms of point 4: the head alone is 6 ms (the roster: 3,000 characters,
+1.1 MB, written whole) and the ten zones near the player always run.
+Points 2 and 3 wait for the Maps line (map loading is in its files).
+
+Earlier, before S7b was asked for: **not built, it rests on S7b, which was
+skipped (2026-12-02).** Measured
 on the evening world: gathering a save takes 35 to 38 ms on the main
 thread at each autosave (every 30 seconds); turning it into text (112 to
 320 ms) already runs on a thread (`view/main.gd` `autosave`); the save is

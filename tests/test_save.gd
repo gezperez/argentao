@@ -8,6 +8,7 @@ const TESTS: Array[String] = [
 	"test_save_busy_world",
 	"test_save_old_and_odd",
 	"test_save_timers",
+	"test_save_changed_zones",
 ]
 
 ## Fields of sim/entity.gd that a save does not keep, on purpose: caches,
@@ -366,3 +367,34 @@ func _left(effects: Dictionary, now: int) -> Dictionary:
 	for k in effects:
 		out[k] = maxi(0, int(effects[k]) - now)
 	return out
+
+
+## docs/SPEED.md S7c: a save of only the zones changed since the last one,
+## put over the last full save as a folder of zone files would be, loads
+## into a world that goes on exactly as the saved one.
+func test_save_changed_zones() -> void:
+	var w = session_world(300, 20.0)
+	w.outline_on = true
+	w.events_on = true
+	run(w, 600)
+	var full: Dictionary = JSON.parse_string(JSON.stringify(w.save_state(), "", true, true))
+	run(w, 400)
+	var part: Dictionary = JSON.parse_string(JSON.stringify(w.save_state(true), "", true, true))
+	check(part["zones"].size() < full["zones"].size(), "only the zones that changed are written (%d of %d)" % [part["zones"].size(), full["zones"].size()])
+	# As the folder is read: the newest head, each zone from its newest file.
+	var merged: Dictionary = full.duplicate(true)
+	for key in part:
+		if key != "zones":
+			merged[key] = part[key]
+	for zn in part["zones"]:
+		merged["zones"][zn] = part["zones"][zn]
+	var w2 = session_world(300, 20.0)
+	w2.outline_on = true
+	w2.events_on = true
+	check(w2.load_state(merged), "the folder's pieces load")
+	run(w, 200)
+	run(w2, 200)
+	var lines: Array = []
+	save_diff(w.save_state(), w2.save_state(), "save", lines)
+	var changed: Array = lines.filter(func(line): return not str(line).contains(": type int became float"))
+	check(changed.is_empty(), "200 ticks later it is where the saved world is", "; ".join(kinds_of(changed).slice(0, 8)))
