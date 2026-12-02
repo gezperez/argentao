@@ -19,6 +19,11 @@ var attrs := {}
 ## numbers (Combat.refresh_worn). Not saved: worked out again from the
 ## equipment on load, since the saved numbers already include them.
 var worn_applied := {}
+## Spells known from before the Magic gates (docs/SPELLS.md S0) that the
+## character's Magic does not reach: still castable. Worked out on load.
+var grandfathered: Array = []
+## The tick a Homeward Gate opens (SPELLS S3), 0 when none is opening.
+var gate_at := 0
 ## Name of the map the entity is on.
 var zone := ""
 ## The map whose town the character last walked into; it wakes there after
@@ -300,6 +305,8 @@ func to_dict(now: int = 0) -> Dictionary:
 		"learned": learned.duplicate(), "spell_ready": spell_ready.duplicate(),
 		# Saved since spells became scrolls (docs/ITEMS.md I7).
 		"scrolls": true,
+		# A gate opening (SPELLS S3): the ticks left.
+		"gate_in": maxi(0, gate_at - now) if gate_at > 0 else 0,
 	}
 
 
@@ -603,6 +610,7 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 				found.append(str(item_id))
 		if not found.is_empty():
 			bestiary[str(key)]["found"] = found
+	gate_at = now + int(d["gate_in"]) if int(d.get("gate_in", 0)) > 0 else 0
 	learned = []
 	for id in d.get("learned", []):
 		if Data.SPELLS.has(str(id)):
@@ -611,8 +619,14 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	# spell its class gave it then, up to its level.
 	if not d.has("scrolls"):
 		for id in Data.SPELLS_BEFORE_SCROLLS.get(class_id, []):
-			if level >= int(Data.SPELLS[id].get("level", 1)) and not learned.has(id) and not Data.CLASSES.get(class_id, {}).get("spells", []).has(id):
+			if level >= int(Data.SPELL_LEVELS_BEFORE_MAGIC.get(id, 1)) and not learned.has(id) and not Data.CLASSES.get(class_id, {}).get("spells", []).has(id):
 				learned.append(id)
+	# Spells known but above the Magic gate (SPELLS S0) stay castable.
+	grandfathered = []
+	for id in Data.CLASSES.get(class_id, {}).get("spells", []) + learned:
+		var spell: Dictionary = Data.SPELLS.get(id, {})
+		if spell.has("magic") and int(skills.get("magic", 0)) < int(spell["magic"]) and not grandfathered.has(id):
+			grandfathered.append(id)
 	spell_ready = {}
 	for key in d.get("spell_ready", {}):
 		spell_ready[str(key)] = int(d["spell_ready"][key])

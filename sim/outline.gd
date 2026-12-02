@@ -93,6 +93,7 @@ static func catch_up(w, to_tick: int) -> void:
 		if e.kind == "adventurer" and e.alive and not e.mind.has("ol_fight"):
 			_calm(w, e)
 	z["as_of"] = to_tick
+	z["dirty"] = true
 	w.rng = real_rng
 	w.tick = real_tick
 	w._turns_open = open
@@ -122,6 +123,7 @@ static func set_due(w, z: Dictionary) -> void:
 ## A session in a far zone ends sooner than its zone expected (Sessions
 ## wraps some up): the zone is due then.
 static func session_ends(w, z: Dictionary, e) -> void:
+	z["dirty"] = true
 	if z.has("due") and e.session_end >= 0:
 		z["due"] = mini(int(z["due"]), e.session_end)
 

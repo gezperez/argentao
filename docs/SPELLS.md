@@ -486,6 +486,25 @@ AI.md H2 and H3.
   costs more for a larger pool; `test_spell_rules` passes with its
   checks unchanged.
 
+**Built (2026-12-02).** Every spell has `"kind"` (bolt, heal, cure, ward;
+`World.SPELL_KINDS`), `"who"`, and a gate: `"magic"` for mana spells (Spark
+0, Mend 0, Cure Poison 10, Firebolt 20, Purify 25, Greater Mend 35, Release
+45), `"level"` for Break Free (8) and Frenzy (12), which also have
+`"own_cooldown"`. `try_cast` does the shared checks, then one function per
+kind. `Combat.meets_gate`, `gate_text`, `spell_cost` (`"mana_pct"`) and
+`spell_classes` are used by the world, the AI, the view and the scrolls,
+whose class lists are now worked out from `"who"` (still today's limits:
+Firebolt the mage's, Greater Mend and Purify the cleric's, until S1). The
+magic group is the `"magic_group"` key of each class entry (folded in
+once CLASSES C0 landed), read through `Combat.magic_group`; the rogue, in
+no group of the plan, is a half-fighter. A character that knows a
+spell its Magic does not reach (an older save) keeps it castable
+(`Entity.grandfathered`, worked out on load).
+
+What changes in play: a new mage casts Firebolt at Magic 20, which its
+skill cap allows from about level 10 (it was level 3); a cleric's Greater
+Mend asks Magic 35, Release Magic 45.
+
 ### S1. The common ladder
 
 - Firebolt and Greater Mend lose their class limits (`"who": "common"`).
@@ -509,6 +528,24 @@ AI.md H2 and H3.
   moving and not striking; Bind on a boss lasts half as long; a second
   Bind inside the 2 seconds does nothing.
 
+**Built (2026-12-02, owner's yes on the numbers).** Firebolt and Greater
+Mend are `"who": "common"`. New: Frost Shard (Magic 30, 30 mana, 32-52,
+range 7, 1.4 s, slows 3 s half the time), Arc Bolt (40, 40, 48-76, 7,
+1.5 s), Thunderclap (70, 55, 72-112, 7, 1.8 s), Snare (60, 40, rooted 4 s,
+range 6, 2 s), Bind (60, 55, paralysed 3 s, range 6, 3 s); scrolls 600,
+1,200, 4,000, 2,500 and 3,000 gold at the magician. The new kind `hold`
+(`World._cast_hold`) goes through `apply_effect` and counts as a hostile
+act with no blow (`_damage(..., no_hit)`, plus threat). Holds are never
+picked as "the strongest attack" (AI, view, balance tools: bolts only).
+Adventurers open with Snare on a target running away and Bind on a
+character that could cast (`Fight._opener`); their remembered attack spell
+now also follows their Magic.
+
+Balance tools: `tools/balance.gd` gives each class only its starting spells
+(Spark since ITEMS I7), so it cannot show what Firebolt and Greater Mend for
+everyone change; `compare_classes` is melee only. Measuring it needs the
+tools to model bought spells: Balance's call.
+
 ### S2. Groups
 
 - **`area`**: a point within range and sight; everything the caster may
@@ -526,6 +563,34 @@ AI.md H2 and H3.
   hurts the three and not the teammate; a blinded archer's range is
   halved; Second Skin's armour is gone after 30 seconds; True Sight
   shows a hidden assassin within 8 tiles and not at 9.
+
+**Built (2026-12-02, owner's yes on the numbers).** The groups of pile A
+for the classes that exist: Ember Lash (half-fighters, bolt, Magic 60, range
+4), Second Skin (half-fighters, ward, Magic 100, armour +4 for 30 s),
+Envenom (half-casters, hold, Magic 50, poison 8 a second for 8 s), Blind
+(half-casters, hold, Magic 65, blinded 6 s), Hailfall (half-casters, area,
+Magic 75, 40-60 within 2 of a point, slows 3 s), Sunwrath (half-casters,
+bolt, Magic 90), Glacial Maw (casters, bolt, Magic 90, roots 2 s); scrolls
+2,000 to 9,000 gold. True Sight is not in pile A, so its test waits with it;
+Homeward Gate comes with S3's `gate`.
+
+New kinds: `area` (`World._cast_area`: a point in reach and sight; every
+foe the caster may harm within the radius, never friends or teammates,
+even with safe mode off; each resists and turns on the caster) and `ward`
+for mana spells (`World._cast_ward`: on a friend in reach, else the caster).
+`apply_effect` now keeps a power on any effect given one, not only on damage
+over time.
+
+Where the number-changing effects are read, one place each:
+- `warded`: `Combat.absorb` (its power on every blow, characters and
+  creatures).
+- `blinded`: hit chance in `Combat._sight`, used by `Combat.hit_chance` and
+  `Combat.shot_chance`; reach in `Combat.reach`, used by `World.try_shoot`,
+  `World._foe_target` (bolts, holds), `World._cast_area`, the creatures'
+  gaze and rain (`World`), and the AI's fight spell (`fight.gd`).
+
+Adventurers: a ward on themselves when a fight starts, an area spell when
+three foes or more stand within its radius of the target (`Fight._opener`).
 
 ### S3. Revive, Veil, Gate
 
@@ -557,6 +622,30 @@ AI.md H2 and H3.
 - Tests: Revive raises a ghost at a quarter health and not an enemy's;
   Veil lasts 20 seconds through walking and ends on a blow; Gate takes
   the player home after 100 ticks still, and a blow cancels it.
+
+**Built (2026-12-02, owner's yes on the numbers).** Revive (common, Magic
+75, 70 mana, reach 6, a quarter of health, 3 s, scroll 6,000), Veil (common,
+Magic 85, 60 mana, 20 s, 2 s, scroll 7,500), Homeward Gate (casters, Magic
+100, 80% of mana, 5 s still, 5 s, scroll 10,000).
+
+- `revive`: the ghost nearest the tile aimed at, within reach and sight, a
+  teammate or not of the other side, raised by `World.resurrect` with the
+  spell's share (a priest still gives all). An adventurer raised leaves its
+  zone's dead list at once. A teammate of the player dying within 12 tiles
+  of a living teammate who knows Revive waits a ghost for 60 seconds
+  (`GHOST_WAIT_TICKS`), then goes home as before; a ghost's state is not
+  saved for adventurers (after a load it simply goes home). Adventurers
+  raise a teammate's ghost, the player's included, as soon as no creature
+  is on them (`Reflexes._revive_reflex`). From the view, Revive aimed at
+  yourself takes the nearest friendly ghost in reach.
+- `veil`: `hidden` plus the effect `veiled`; while veiled, walking and
+  blows taken do not break the hiding, the caster's own act does
+  (`_act_breaks_stillness`), and so does the time running out. Every place
+  that tests `hidden` is unchanged.
+- `gate`: `Entity.gate_at` (saved as the ticks left); moving, acting or
+  being struck closes it (`_gate_closes` in the stillness breaks); refused
+  within 10 s of a blow (`GATE_CALM_TICKS`), as a ghost or with the Relic;
+  only the player travels.
 
 ### S4. Warrior spells beyond the two
 
@@ -641,10 +730,8 @@ songs with C6, the druid's shapes with C7, the berserker's with C1.
 
 1. (Settled: the first set of 4.7 is built; the rest waits. Move a
    spell between the two columns whenever you like.)
-2. **The gate**: the Magic skill, as IAO does (planned), or character
-   level as our four spells use today? *Owner (2026-11-30): level for
-   now (the cures of AI.md H2 use levels); S0 moves every spell to Magic
-   gates later.*
+2. *(Settled, built in S0: the Magic skill for mana spells, character
+   level for warrior spells.)*
 3. **The wanderer** has no signature spells. Give it one?
 4. **Names**: every spell name here is a proposal. Rename freely.
 5. **Prices**: nearly free at the bottom, about 10,000 gold at Magic

@@ -491,11 +491,14 @@ func part_save_and_reload() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	main._autosave_left = 0.05
 	await frames(10)
+	# The save is written on a thread: a new world's first one writes every
+	# zone's file before the head (S7c), so wait for it as closing does.
+	main._finish_save()
 	check("the game saved itself without a key", FileAccess.file_exists(SAVE))
 	main.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await frames(2)
 	check("and again on losing focus, with the whole world in it",
-		FileAccess.file_exists(SAVE) and JSON.parse_string(FileAccess.get_file_as_string(SAVE)).get("zones", {}).size() == main.world.zones.size())
+		FileAccess.file_exists(SAVE) and main._read_save(SAVE).get("zones", {}).size() == main.world.zones.size())
 	main.queue_free()
 	await frames(5)
 	_start_game()
@@ -844,7 +847,7 @@ func part_new_character() -> void:
 	check("walked to the magician", await walk_next_to(npc("magician")))
 	await tap(KEY_E)
 	check("E opens the magician's scrolls as a menu", main._trade == "shop" and main._menu)
-	check("a cleric is offered Mend but not Firebolt", await menu_to("Scroll of Mend") and not await menu_to("Scroll of Firebolt"))
+	check("a cleric is offered Mend, and Purify, its own", await menu_to("Scroll of Mend") and await menu_to("Scroll of Purify"))
 	check("moved the highlight back to the Scroll of Mend", await menu_to("Scroll of Mend"))
 	await tap(KEY_ENTER)
 	check("Enter bought it", int(p.inventory.get("scroll_mend", 0)) == 1, "gold %d" % p.gold)

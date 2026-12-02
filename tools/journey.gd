@@ -463,7 +463,7 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 				potions += 1
 			else:
 				for id in ["greater_mend", "mend"]:
-					if spells.has(id) and w.tick >= p.cast_at and p.level >= int(Data.SPELLS[id].get("level", 1)) and p.mana >= int(Data.SPELLS[id]["mana"]):
+					if spells.has(id) and w.tick >= p.cast_at and Combat.meets_gate(p, id) and p.mana >= Combat.spell_cost(p, Data.SPELLS[id]):
 						w.try_cast(p, id, p.pos)
 						break
 		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
@@ -497,7 +497,7 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 			var best := ""
 			for id in spells:
 				var s: Dictionary = Data.SPELLS[id]
-				if s.has("range") and p.level >= int(s.get("level", 1)) and p.mana >= int(s["mana"]):
+				if s.get("kind", "") == "bolt" and Combat.meets_gate(p, id) and p.mana >= Combat.spell_cost(p, s):
 					best = id
 			if best != "" and w.tick >= p.cast_at:
 				if w.try_cast(p, best, npc.pos):

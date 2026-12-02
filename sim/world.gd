@@ -22,6 +22,12 @@ const REGEN_INTERVAL := 40
 const NPC_RESPAWN_TICKS := 20 * TICKS_PER_SECOND
 const PLAYER_RESPAWN_TICKS := 3 * TICKS_PER_SECOND
 const ADVENTURER_RESPAWN_TICKS := 30 * TICKS_PER_SECOND
+## How long a teammate who could be raised stays a ghost (SPELLS S3).
+const GHOST_WAIT_TICKS := 60 * TICKS_PER_SECOND
+## How near a teammate who knows Revive must be for one to wait as a ghost.
+const RAISER_REACH := 12
+## A gate opens only this long after the last blow given or taken.
+const GATE_CALM_TICKS := 10 * TICKS_PER_SECOND
 const WANDER_RADIUS := 6
 ## Loot left on the ground disappears after five minutes.
 const LOOT_TICKS := 300 * TICKS_PER_SECOND
@@ -386,6 +392,8 @@ static func is_watcher(e) -> bool:
 
 
 static func _watch(z: Dictionary, e, delta: int) -> void:
+	# A body came or went: the zone changed (S7c).
+	z["dirty"] = true
 	if is_watcher(e):
 		z["watchers"] = int(z.get("watchers", 0)) + delta
 
@@ -580,6 +588,10 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 		if int(e.effects.get(effect, -1)) >= _due(e, lasts):
 			return false
 		e.effects[effect] = _due(e, lasts)
+		# An effect that changes a number (a ward's armour, SPELLS S2) keeps
+		# the strongest power on it.
+		if power > 0:
+			e.effect_power[effect] = maxi(int(e.effect_power.get(effect, 0)), power)
 	if _heard():
 		_emit("effect", {
 			"pos": e.pos, "effect": effect, "ticks": lasts,
@@ -614,6 +626,10 @@ func _tick_effects(e, seconds: int) -> void:
 			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
 		if effect == "paralysed":
 			e.effects["steadied"] = _due(e, Data.STEADIED_TICKS)
+		# A Veil's time out: seen again (SPELLS S3).
+		if effect == "veiled" and e.hidden:
+			e.hidden = false
+			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
 
 
 ## The tick a timer of `n` ticks set now on `e` comes due (docs/SPEED.md
@@ -777,7 +793,7 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 		# Nobody rides into a town (PLAN 7.10).
 		if map.is_safe(target):
 			dismount(e, "You dismount at the edge of town.")
-	if e.meditating or e.hidden:
+	if e.meditating or (e.hidden and not e.effects.has("veiled")) or e.gate_at > 0:
 		_still_broken(e, "move")
 	e.moved_tick = tick
 	_push_ghost(e)
@@ -847,7 +863,7 @@ func touch_priest(e, at: Vector2i) -> bool:
 
 ## A priest brings a ghost back to life where it stands (or the nearest free
 ## tile), with full health.
-func resurrect(e) -> bool:
+func resurrect(e, share: float = 1.0) -> bool:
 	if not e.ghost:
 		return false
 	var at: Vector2i = e.pos if is_walkable(e.pos) else _free_near(e.pos)
@@ -855,9 +871,16 @@ func resurrect(e) -> bool:
 		return false
 	e.ghost = false
 	e.alive = true
-	e.hp = e.max_hp
-	e.mana = e.max_mana
-	e.sta = e.max_sta
+	# A priest gives back everything; Revive (SPELLS S3) a share.
+	e.hp = maxi(1, int(e.max_hp * share))
+	e.mana = int(e.max_mana * share)
+	e.sta = int(e.max_sta * share)
+	# An adventurer's body waited among its zone's dead: out of that list.
+	if e.kind == "adventurer":
+		var z: Dictionary = zones[map.name]
+		z.get("dead", {}).erase(e.id)
+		_asleep_of(z).erase(e.id)
+		e.respawn_at = 0
 	e.effects.clear()
 	e.effect_power.clear()
 	e.pos = at
@@ -865,8 +888,9 @@ func resurrect(e) -> bool:
 	occupancy[at] = e.id
 	Senses.touch(self, e, true)
 	if _heard():
-		_emit("heal", {"pos": at, "amount": e.max_hp})
-	_emit("info", {"text": "You live again."})
+		_emit("heal", {"pos": at, "amount": e.hp})
+	if e.kind == "player":
+		_emit("info", {"text": "You live again."})
 	return true
 
 
@@ -966,7 +990,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	if int(e.inventory.get(ammo_id, 0)) <= 0:
 		_tell(e, "You are out of %ss." % Data.ITEMS[ammo_id]["name"].to_lower())
 		return false
-	if distance(e.pos, target.pos) > int(bow["range"]):
+	if distance(e.pos, target.pos) > Combat.reach(e, int(bow["range"])):
 		_tell(e, "Too far away.")
 		return false
 	if not has_los(e.pos, target.pos):
@@ -999,67 +1023,289 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 
 ## Characters cast from Data.SPELLS, creatures from Data.CREATURE_SPELLS;
 ## neither can use the other's (docs/CREATURES.md 3.2).
+## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
+## each in try_cast.
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate"]
+
+
+## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
+## known, gate, hold rule, cooldown, price), then its kind's own work, which
+## checks its target and spends the price.
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
 	if not e.alive or not book.has(spell_id):
 		return false
 	var spell: Dictionary = book[spell_id]
-	# Warrior techniques keep a cooldown each (H3); every other spell
-	# shares the caster's cast_at.
-	var technique: bool = is_character(e) and spell.has("sta")
-	if technique:
+	if not is_character(e):
+		# Creatures: their bolts only, on the shared cooldown.
+		if tick < e.cast_at or not _may_cast_held(e, spell) or spell.get("kind", "bolt") != "bolt":
+			return false
+		return _cast_bolt(e, spell_id, spell, target_pos)
+	if not knows(e, spell_id):
+		_tell(e, "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]])
+		return false
+	if not Combat.meets_gate(e, spell_id):
+		_tell(e, "You need %s to cast %s." % [Combat.gate_text(spell), spell["name"]])
+		return false
+	if not _may_cast_held(e, spell):
+		return false
+	# A cooldown of its own (warrior spells, AI.md H3), or the shared one.
+	if spell.get("own_cooldown", false):
 		if tick < int(e.spell_ready.get(spell_id, 0)):
 			_tell(e, "Not ready yet.")
 			return false
 	elif tick < e.cast_at:
 		return false
-	if not _may_cast_held(e, spell):
-		return false
-	if not is_character(e) and spell.get("kind", "bolt") != "bolt":
-		return false
-	if is_character(e):
-		if not knows(e, spell_id):
-			_tell(e, "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]])
-			return false
-		if e.level < int(spell.get("level", 1)):
-			_tell(e, "You need level %d to cast %s." % [int(spell["level"]), spell["name"]])
-			return false
-	if technique:
+	# Health and stamina (warrior spells), or mana.
+	if spell.has("sta"):
 		return _cast_technique(e, spell_id, spell)
-	if is_character(e) and e.mana < int(spell.get("mana", 0)):
+	if e.mana < Combat.spell_cost(e, spell):
 		_tell(e, "Not enough mana.")
 		return false
-	if spell.has("cures"):
-		return _cast_cure(e, spell_id, spell, target_pos)
-	if spell.has("heal_min"):
-		var mended = _friendly_target(e, spell, target_pos)
-		if mended == null:
-			return false
-		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-		var amount: int = rng.randi_range(heal.x, heal.y)
-		e.mana -= int(spell.get("mana", 0))
+	match str(spell.get("kind", "")):
+		"bolt":
+			return _cast_bolt(e, spell_id, spell, target_pos)
+		"heal":
+			return _cast_heal(e, spell_id, spell, target_pos)
+		"cure":
+			return _cast_cure(e, spell_id, spell, target_pos)
+		"hold":
+			return _cast_hold(e, spell_id, spell, target_pos)
+		"ward":
+			return _cast_ward(e, spell_id, spell, target_pos)
+		"area":
+			return _cast_area(e, spell_id, spell, target_pos)
+		"revive":
+			return _cast_revive(e, spell_id, spell, target_pos)
+		"veil":
+			return _cast_veil(e, spell_id, spell)
+		"gate":
+			return _cast_gate(e, spell_id, spell)
+	return false
+
+
+## Pays a mana spell: its cost, and the shared cooldown or its own.
+func _pay_spell(e, spell_id: String, spell: Dictionary) -> void:
+	if is_character(e):
+		e.mana = maxi(0, e.mana - Combat.spell_cost(e, spell))
+	else:
+		e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
+	if spell.get("own_cooldown", false):
+		e.spell_ready[spell_id] = tick + int(spell["cooldown"])
+	else:
 		e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
-		_act_breaks_stillness(e)
-		_mend(e, mended, amount)
-		Combat.try_raise(rng, e, "magic")
-		return true
+
+
+## "heal": on a friend in reach and sight, else the caster (H1).
+func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var mended = _friendly_target(e, spell, target_pos)
+	if mended == null:
+		return false
+	var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+	var amount: int = rng.randi_range(heal.x, heal.y)
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	_mend(e, mended, amount)
+	Combat.try_raise(rng, e, "magic")
+	return true
+
+
+## The target of a spell aimed at a foe: one the caster may harm, in range
+## and sight, not in a town's peace; null (with a word to the player) if not.
+func _foe_target(e, spell: Dictionary, target_pos: Vector2i):
 	var target = entity_at(target_pos)
 	if target == null or not target.alive or not _can_harm(e, target):
-		return false
-	if distance(e.pos, target.pos) > int(spell["range"]):
+		return null
+	if distance(e.pos, target.pos) > Combat.reach(e, int(spell["range"])):
 		if e.kind == "player":
 			_tell(e, "Too far away.")
-		return false
+		return null
 	if peaceful(e, target):
 		if e.kind == "player":
 			_tell(e, "You cannot fight inside the town.")
-		return false
+		return null
 	if not has_los(e.pos, target.pos):
 		if e.kind == "player":
 			_tell(e, "You cannot see the target.")
+		return null
+	return target
+
+
+## "hold" (SPELLS S1): a control effect on one foe, through apply_effect,
+## so creatures' control shares, bosses' shorter holds and the paralysis
+## rule (no new paralysis while steadied) apply as for every other.
+func _cast_hold(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var target = _foe_target(e, spell, target_pos)
+	if target == null:
 		return false
-	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
-	e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
+	apply_effect(target, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	# A hold is a hostile act: struck with no blow, and some threat.
+	_damage(target, 0, e, true)
+	if target.kind == "npc" or (target.kind == "adventurer" and is_character(e)):
+		target.threat[e.id] = int(target.threat.get(e.id, 0)) + int(spell.get("mana", 0)) * 100
+	return true
+
+
+## "ward" (SPELLS S2): a helpful effect on a friend within reach and sight,
+## else on the caster.
+func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var t = _friendly_target(e, spell, target_pos)
+	if t == null:
+		return false
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
+	apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	return true
+
+
+## "area" (SPELLS S2): a point in reach and sight; every foe the caster may
+## harm within "radius" of it takes the spell as a bolt, each resisting on
+## its own and each turning on the caster. Never friends or teammates.
+func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	if distance(e.pos, target_pos) > Combat.reach(e, int(spell["range"])):
+		if e.kind == "player":
+			_tell(e, "Too far away.")
+		return false
+	if not has_los(e.pos, target_pos):
+		if e.kind == "player":
+			_tell(e, "You cannot see there.")
+		return false
+	var struck: Array = []
+	for id in entities:
+		var t = entities[id]
+		if t == e or not t.alive or distance(t.pos, target_pos) > int(spell["radius"]):
+			continue
+		if not _can_harm(e, t) or peaceful(e, t) or friend(e, t) or Group.mates(e, t):
+			continue
+		struck.append(t)
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": target_pos, "spell": spell_id})
+	for t in struck:
+		var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
+		var raw: int = rng.randi_range(power.x, power.y)
+		var dmg: int = Combat.resist(rng, t, raw) if is_character(t) else maxi(1, raw - Combat.absorb(rng, t) / 2 - t.ward)
+		_damage(t, dmg, e)
+		if spell.has("effect") and t.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+			apply_effect(t, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
+	return true
+
+
+## "revive" (SPELLS S3): raises the ghost nearest the tile aimed at, a
+## teammate or one not of the other side, within reach and sight, at the
+## spell's share of health, through the priest's own code (resurrect).
+func _cast_revive(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var ghost = _ghost_near(e, target_pos, int(spell.get("reach", 6)))
+	if ghost == null:
+		if e.kind == "player":
+			_tell(e, "There is no ghost of a friend there.")
+		return false
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": ghost.pos, "spell": spell_id})
+	resurrect(ghost, float(spell.get("share", 0.25)))
+	if ghost.kind == "player" and e != ghost:
+		_emit("info", {"text": "%s brings you back." % e.display_name})
+	return true
+
+
+## The ghost a Revive may raise: nearest to `at`, within `reach` of the
+## caster and in its sight, a teammate or one not of the other side.
+func _ghost_near(e, at: Vector2i, reach: int):
+	var best = null
+	for id in entities:
+		var g = entities[id]
+		if not g.ghost or g == e or not is_character(g):
+			continue
+		if distance(e.pos, g.pos) > reach or not has_los(e.pos, g.pos):
+			continue
+		if not Group.mates(e, g) and enemies(e, g):
+			continue
+		if best == null or distance(g.pos, at) < distance(best.pos, at):
+			best = g
+	return best
+
+
+## A living teammate within RAISER_REACH of a dying adventurer who knows
+## Revive and could cast it, when the adventurer is the player's teammate.
+func _raiser_near(e):
+	if e.group < 0 or not groups.has(e.group) or player == null or not groups[e.group]["members"].has(player.id):
+		return null
+	for mid in groups[e.group]["members"]:
+		var m = body_by_id(int(mid))
+		if m == null or m == e or not m.alive or distance(m.pos, e.pos) > RAISER_REACH:
+			continue
+		if knows(m, "revive") and Combat.meets_gate(m, "revive"):
+			return m
+	return null
+
+
+## "veil" (SPELLS S3): hidden for the spell's time, through walking and
+## blows taken; the caster's own attack or harmful spell ends it, and so
+## does its time running out (_tick_effects).
+func _cast_veil(e, spell_id: String, spell: Dictionary) -> bool:
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	apply_effect(e, str(spell["effect"]), int(spell["ticks"]), 0, e)
+	e.hidden = true
+	_emit("hide", {"pos": e.pos, "id": e.id, "on": true})
+	_tell(e, "You fade from sight.")
+	return true
+
+
+## "gate" (SPELLS S3): after the spell's wait standing still, home. Refused
+## in a fight, as a ghost, or carrying the Relic; only the player travels.
+func _cast_gate(e, spell_id: String, spell: Dictionary) -> bool:
+	if e.kind != "player" or e.ghost:
+		return false
+	if e.carrying == "relic":
+		_tell(e, "The Relic will not pass through a gate.")
+		return false
+	if tick - e.last_fight < GATE_CALM_TICKS:
+		_tell(e, "You cannot open a gate in a fight.")
+		return false
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	e.gate_at = tick + int(spell["wait"])
+	_tell(e, "A gate begins to open. Stand still.")
+	return true
+
+
+## A gate in the opening closes when its caster moves, acts or is struck.
+func _gate_closes(e) -> void:
+	if e.gate_at > 0:
+		e.gate_at = 0
+		_tell(e, "The gate closes.")
+
+
+## The gate opens: home to the home town's gate tile.
+func _gate_home(e) -> void:
+	e.gate_at = 0
+	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
+	travel(home, zones[home]["map"].spawn)
+
+
+## "bolt": damage to one target the caster may harm, in range and sight;
+## some carry an effect.
+func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var target = _foe_target(e, spell, target_pos)
+	if target == null:
+		return false
+	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 	var raw: int = rng.randi_range(power.x, power.y)
@@ -1138,8 +1384,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	if not ails and (not spell.has("heal_min") or t.hp >= t.max_hp):
 		_tell(e, "Nothing to cure.")
 		return false
-	e.mana -= int(spell.get("mana", 0))
-	e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
+	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	cure(t, cures)
 	if spell.has("heal_min"):
@@ -1262,19 +1507,19 @@ func use_item(e, item_id: String) -> bool:
 
 
 ## Reading a scroll teaches its spell (H2), and uses the scroll up. Refused,
-## keeping it, for a class the scroll does not name (ITEMS I7), a class with
-## no mana, under the spell's level, or when the spell is known already.
+## keeping it, for a class the spell's "who" leaves out (ITEMS I7, SPELLS
+## S0), a class with no mana, under the spell's gate, or when it is known.
 func _read_scroll(e, item_id: String, item: Dictionary) -> bool:
 	var spell_id: String = item["teaches"]
 	var spell: Dictionary = Data.SPELLS[spell_id]
-	if item.has("classes") and not item["classes"].has(e.class_id):
+	if not Combat.spell_classes(spell_id).has(e.class_id):
 		_tell(e, "A %s cannot learn this." % str(Data.CLASSES[e.class_id]["name"]).to_lower())
 		return false
 	if int(Data.CLASSES[e.class_id]["mana_gain"]) == 0:
 		_tell(e, "You have no gift for magic.")
 		return false
-	if e.level < int(spell.get("level", 1)):
-		_tell(e, "You need level %d to learn %s." % [int(spell.get("level", 1)), spell["name"]])
+	if not Combat.meets_gate(e, spell_id):
+		_tell(e, "You need %s to learn %s." % [Combat.gate_text(spell), spell["name"]])
 		return false
 	if knows(e, spell_id):
 		_tell(e, "You know %s already." % spell["name"])
@@ -1654,7 +1899,7 @@ func shop_list(e = null) -> Array:
 		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
 			# The magician shows each class only the scrolls it may learn (ITEMS I7).
 			if Data.NPCS[v.template].get("mage_shop", false):
-				return Data.NPCS[v.template]["sells"].filter(func(id): return not Data.ITEMS[id].has("teaches") or Data.ITEMS[id].get("classes", []).has(who.class_id))
+				return Data.NPCS[v.template]["sells"].filter(func(id): return not Data.ITEMS[id].has("teaches") or Combat.spell_classes(Data.ITEMS[id]["teaches"]).has(who.class_id))
 			return Data.NPCS[v.template]["sells"]
 	return Data.SHOPS.get(map.name, Data.SHOP)
 
@@ -2690,7 +2935,9 @@ func serves(e) -> bool:
 	return true
 
 
-func _damage(target, dmg: int, source) -> void:
+## `no_hit`: a hostile act with no blow (a hold, SPELLS S1): every rule of
+## being struck applies, but no hit is shown.
+func _damage(target, dmg: int, source, no_hit := false) -> void:
 	wake(target)
 	if source != target:
 		# The first blow from hiding hits harder (PLAN 7.9).
@@ -2700,7 +2947,7 @@ func _damage(target, dmg: int, source) -> void:
 		source.ambush = false
 		source.last_fight = tick
 		target.last_fight = tick
-		if target.meditating or target.hidden:
+		if target.meditating or (target.hidden and not target.effects.has("veiled")) or target.gate_at > 0:
 			_still_broken(target, "hit")
 	if source.kind == "player" and target.kind == "npc" and target.first_blow_tick < 0:
 		target.first_blow_tick = tick
@@ -2740,7 +2987,7 @@ func _damage(target, dmg: int, source) -> void:
 			if owner == null or not owner.alive:
 				target.claimed_by = source.id
 	target.hp -= dmg
-	if _heard():
+	if _heard() and not no_hit:
 		_emit("hit", {
 			"pos": target.pos, "amount": dmg,
 			"attacker": source.display_name, "target": target.display_name,
@@ -2949,6 +3196,11 @@ func _adventurer_dies(e, killer = null) -> void:
 	var level: int = killer.level if killer != null and killer != e else e.level
 	e.mind["died_at"] = {"zone": map.name, "level": level, "tick": tick}
 	e.respawn_at = _due(e, ADVENTURER_RESPAWN_TICKS)
+	# The player's teammate with a living teammate near who knows Revive
+	# (SPELLS S3) stays a ghost a while, to be raised; then home as ever.
+	if _raiser_near(e) != null:
+		e.ghost = true
+		e.respawn_at = _due(e, GHOST_WAIT_TICKS)
 	_rest_dead(e)
 	e.activity = ""
 	e.target_id = -1
@@ -3068,6 +3320,9 @@ func step_begin() -> void:
 	# A ghost has no timer: it waits for a priest.
 	if player != null and not player.alive and not player.ghost:
 		_tick_respawn(player)
+	# Homeward Gate (SPELLS S3): home when the count is out.
+	if player != null and player.gate_at > 0 and tick >= player.gate_at:
+		_gate_home(player)
 	_pending = _zone_order()
 
 
@@ -3253,6 +3508,8 @@ func _step_zone() -> void:
 	searches_left = Steer.SEARCHES_PER_TICK
 	# The zone's own clock (docs/SPEED.md S5): one more step of it.
 	var zr: Dictionary = zones[map.name]
+	# It runs: it changes (S7c).
+	zr["dirty"] = true
 	zr["steps"] = int(zr.get("steps", tick - 1)) + 1
 	ztick = int(zr["steps"])
 	_zone_step = Data.FAR_EVERY if int(zr.get("tier", 0)) == 1 else 1
@@ -3365,6 +3622,7 @@ func _tick_respawn(e) -> void:
 		e.respawn_at = tick + TICKS_PER_SECOND
 		return
 	e.alive = true
+	e.ghost = false
 	e.effects.clear()
 	e.ability_ready.clear()
 	e.gaze = {}
@@ -3428,6 +3686,10 @@ func wake(e) -> void:
 ## Whether a creature has nothing on it that needs its turn: no target,
 ## grudge, effect, gaze or rain, rested, every timer ready (S3).
 func _may_sleep(e) -> bool:
+	# Not on loot: a sleeper never moves, and would keep a pile from everyone
+	# (PLAN problem 28: a rat asleep on a kill's loot).
+	if ground.has(e.pos):
+		return false
 	return e.target_id < 0 and e.threat.is_empty() and e.effects.is_empty() and e.gaze.is_empty() and e.rain.is_empty() \
 		and e.hp >= e.max_hp and e.mana >= e.max_mana and e.sta >= e.max_sta \
 		and tick >= e.move_at and tick >= e.attack_at and tick >= e.cast_at and tick >= e.item_at
@@ -3479,6 +3741,19 @@ func _asleep_of(z: Dictionary) -> Dictionary:
 	if not z.has("asleep"):
 		z["asleep"] = {}
 	return z["asleep"]
+
+
+## Every zone goes in the next save (S7c: after a save that failed).
+func mark_all_changed() -> void:
+	for zn in zones:
+		zones[zn]["dirty"] = true
+
+
+## The zone `e` is in has changed (S7c): its next save writes it.
+func touched(e) -> void:
+	var zn: String = zone_of(e.id)
+	if zones.has(zn):
+		zones[zn]["dirty"] = true
 
 
 ## The S3 safety check (docs/SPEED.md S3): every sleeping body of every
@@ -3717,6 +3992,8 @@ func _load_world(state: Dictionary) -> void:
 		if not zones.has(zone_name):
 			continue
 		_use_zone(zone_name)
+		# Its timers count from when this zone was written (S7c).
+		var base: int = int(state["zones"][zone_name].get("saved_at", tick))
 		for id in entities.keys():
 			if entities[id] != player:
 				occupancy.erase(entities[id].pos)
@@ -3730,7 +4007,7 @@ func _load_world(state: Dictionary) -> void:
 				if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
 					continue
 				e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
-				e.from_dict(ch, tick)
+				e.from_dict(ch, base)
 				e.load_mind(d.get("mind", {}))
 			elif Data.NPCS.has(str(d.get("template", ""))):
 				e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
@@ -3740,7 +4017,7 @@ func _load_world(state: Dictionary) -> void:
 				entities.erase(e.id)
 			else:
 				continue
-			e.from_npc_dict(d, tick)
+			e.from_npc_dict(d, base)
 			e.id = int(d.get("id", e.id))
 			if e.id == player.id:
 				_renamed[e.id] = _next_id
@@ -3865,7 +4142,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	if d.x != 0 and d.y != 0:
 		return false
 	var far: int = absi(d.x) + absi(d.y)
-	if far < 2 or far > int(sp["range"]) or map.is_safe(target.pos):
+	if far < 2 or far > Combat.reach(e, int(sp["range"])) or map.is_safe(target.pos):
 		return false
 	var step := Vector2i(signi(d.x), signi(d.y))
 	var land: Vector2i = target.pos - step
@@ -3891,7 +4168,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	if d.x != 0 and d.y != 0:
 		return false
 	var far: int = absi(d.x) + absi(d.y)
-	if far < 2 or far > int(sp["range"]):
+	if far < 2 or far > Combat.reach(e, int(sp["range"])):
 		return false
 	var step := Vector2i(signi(d.x), signi(d.y))
 	var stop: Vector2i = target.pos - step
@@ -4007,7 +4284,10 @@ func find_path(e: Entity, goal: Vector2i, radius: int) -> Array[Vector2i]:
 
 # --- persistence -----------------------------------------------------------
 
-func save_state() -> Dictionary:
+## `changed_only` (docs/SPEED.md S7c): only the zones changed since the
+## last save ("dirty"), for a save kept as a folder of one file per zone;
+## the rest stay as they were written. Every zone written is marked clean.
+func save_state(changed_only: bool = false) -> Dictionary:
 	# Never half a tick in a save.
 	if mid_tick():
 		step_some(-1)
@@ -4019,6 +4299,9 @@ func save_state() -> Dictionary:
 	var world_zones := {}
 	for zone_name in zones:
 		var z: Dictionary = zones[zone_name]
+		if changed_only and not z.get("dirty", true):
+			continue
+		z["dirty"] = false
 		var dump: Array = []
 		for id in z["entities"]:
 			var e = z["entities"][id]
@@ -4049,7 +4332,10 @@ func save_state() -> Dictionary:
 			# In outline (S7b): the tick it is caught up to, when it is due,
 			# its own dice. A far zone is saved as of its last catch-up.
 			"as_of": int(z.get("as_of", -1)), "due": int(z.get("due", -1)),
-			"rng": str(z["rng"].state) if z.has("rng") else ""}
+			"rng": str(z["rng"].state) if z.has("rng") else "",
+			# The tick its timers (kept as ticks left) were written at: a zone
+			# file may be older than the rest of a folder save (S7c).
+			"saved_at": tick}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
@@ -4786,15 +5072,19 @@ func _act_breaks_stillness(e) -> void:
 	if e.hidden:
 		e.hidden = false
 		e.ambush = true
+		# The caster's own act ends a Veil (SPELLS S3).
+		e.effects.erase("veiled")
 		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+	_gate_closes(e)
 
 
 func _still_broken(e, why: String) -> void:
+	_gate_closes(e)
 	if e.meditating:
 		e.meditating = false
 		_tell(e, "Your meditation is broken." if why == "hit" else "You stop meditating.")
 		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-	if e.hidden:
+	if e.hidden and not e.effects.has("veiled"):
 		e.hidden = false
 		_tell(e, "You are seen!" if why == "hit" else "You leave your hiding place.")
 		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})

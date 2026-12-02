@@ -2,22 +2,19 @@ extends "res://tests/base.gd"
 ## The class table (docs/CLASSES.md C0): one entry says everything about a
 ## class, and moving the old tables into it changed nothing.
 ##
-## tests/fixtures/adventurers_c0.txt holds what the rules made before C0:
-## its first line the class facts the old tables gave, then one line per
-## seed with the adventurer Adventurers.describe and outfit made from it.
-## It is never rewritten: a later step that changes adventurers on purpose
-## retires this test instead.
+## test_adventurers_unchanged compared 500 seeded adventurers with a record
+## taken before C0 (tests/fixtures/adventurers_c0.txt). SPELLS S0 retired it,
+## as this header asked of the first step to change adventurers on purpose:
+## its Magic gates change which spells an adventurer knows (by its Magic,
+## no longer its level), so 147 of the 500 differ, every one in its spells.
 
 const TESTS: Array[String] = [
 	"test_class_table",
-	"test_adventurers_unchanged",
 ]
 
-const FIXTURE := "res://tests/fixtures/adventurers_c0.txt"
-const SEEDS := 500
 ## The keys of CLASSES 2.1 every entry must have ("mods" must hold "heal"
 ## and "cast").
-const KEYS: Array[String] = ["attributes", "practises", "prefers", "role", "army_weapon", "army_body", "weight", "throw", "gear", "mods"]
+const KEYS: Array[String] = ["attributes", "practises", "prefers", "role", "army_weapon", "army_body", "weight", "throw", "gear", "mods", "magic_group"]
 const ROLES: Array[String] = ["front", "back", "mender"]
 
 
@@ -51,88 +48,3 @@ func test_class_table() -> void:
 			for item_id in ["%s_%s_1" % [prefix, c.get("army_weapon", "")], "%s_%s_1" % [prefix, c.get("army_body", "")]]:
 				check(Data.ITEMS.has(item_id), "%s's army gear exists (%s)" % [id, item_id])
 	check(total > 0, "some class is played by adventurers")
-
-
-## The same seed gives the same adventurer as before C0, field by field;
-## and the class facts the old tables held are the entries' now.
-func test_adventurers_unchanged() -> void:
-	var lines: PackedStringArray = FileAccess.get_file_as_string(FIXTURE).split("\n", false)
-	check(lines.size() == SEEDS + 1, "the record holds the class facts and %d adventurers (%d lines)" % [SEEDS, lines.size()])
-	if lines.size() != SEEDS + 1:
-		return
-	var before_classes: Dictionary = JSON.parse_string(lines[0])
-	check(before_classes.size() == Data.CLASSES.size(), "the record knows every class")
-	for id in before_classes:
-		var was: Dictionary = before_classes[id]
-		var c: Dictionary = Data.CLASSES.get(id, {})
-		var now := {"attributes": c.get("attributes"), "throw": c.get("throw"), "weight": c.get("weight"), "army": army_record(id)}
-		_same("class %s" % id, was, _normal(now))
-	var w = World.new(0, GameMap.new(3, 3))
-	var differ := 0
-	for i in range(SEEDS):
-		var was: Dictionary = JSON.parse_string(lines[i + 1])
-		var now: Dictionary = _normal(adventurer_record(w, i))
-		if not _same("seed %d" % i, was, now):
-			differ += 1
-	check(differ == 0, "every one of the %d seeded adventurers is as before (%d differ)" % [SEEDS, differ])
-
-
-## Compares two records field by field; prints each field that differs.
-func _same(what: String, was: Dictionary, now: Dictionary) -> bool:
-	var ok := true
-	var keys: Dictionary = {}
-	for k in was:
-		keys[k] = true
-	for k in now:
-		keys[k] = true
-	for k in keys:
-		var a: String = JSON.stringify(was.get(k), "", true, true)
-		var b: String = JSON.stringify(now.get(k), "", true, true)
-		if a != b:
-			check(false, "%s: field %s is as before" % [what, k], "was %s, now %s" % [a, b])
-			ok = false
-	return ok
-
-
-## A record as it reads back from the fixture (JSON's numbers).
-static func _normal(record: Dictionary) -> Dictionary:
-	return JSON.parse_string(JSON.stringify(record, "", true, true))
-
-
-## The adventurer seed `i` gives: a band from 1 to 50, every fourth on the
-## Isle (newcomers), described and outfitted with one generator.
-static func adventurer_record(w, i: int) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = i
-	var spec: Dictionary = Adventurers.describe(rng, Vector2i(1, Data.MAX_LEVEL), "isle" if i % 4 == 0 else "mainland")
-	var e = w._new_character("adventurer", spec["class"], spec["race"], spec["name"])
-	Adventurers.outfit(e, spec, rng)
-	var skills := {}
-	for key in e.skills:
-		if int(e.skills[key]) != 0:
-			skills[key] = e.skills[key]
-	return {
-		"spec": spec, "class_id": e.class_id, "race_id": e.race_id, "name": e.display_name, "color": e.color,
-		"level": e.level, "xp": e.xp, "side": e.side, "newcomer": e.newcomer, "bold": e.bold, "greedy": e.greedy,
-		"loyal": e.loyal, "rich": e.rich, "sociable": e.sociable, "former_side": e.former_side, "army": e.army,
-		"rank": e.rank, "points": e.points, "attrs": e.attrs, "skills": skills, "learned": e.learned,
-		"inventory": e.inventory, "equipment": e.equipment, "gold": e.gold, "hp": e.hp, "max_hp": e.max_hp,
-		"mana": e.mana, "max_mana": e.max_mana, "sta": e.sta, "max_sta": e.max_sta, "hp_gain": e.hp_gain,
-		"mana_gain": e.mana_gain, "min_hit": e.min_hit, "max_hit": e.max_hit, "move_delay": e.move_delay,
-		"attack_delay": e.attack_delay, "kit": e.kit, "gear_due": World.gear_due(e),
-	}
-
-
-## The army gear a member of this class is owed, in each army, at the
-## first and the last rank.
-static func army_record(class_id: String) -> Dictionary:
-	var out := {}
-	for army_id in Data.ARMIES:
-		for rank in [1, Data.MAX_RANK]:
-			var e = preload("res://sim/entity.gd").new()
-			e.kind = "player"
-			e.class_id = class_id
-			e.army = army_id
-			e.rank = rank
-			out["%s_%d" % [army_id, rank]] = World.gear_due(e)
-	return out

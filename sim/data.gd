@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "warding_knot"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "scroll_revive", "scroll_veil", "scroll_homeward_gate", "warding_knot"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1066,14 +1066,29 @@ const ITEMS := {
 	"greater_blue_potion": {"name": "Greater blue potion", "mana": 75, "price": 90, "source": "craft"},
 	# Scrolls teach a spell (docs/AI.md H2): any class with mana may read
 	# them, from the spell's level. Every merchant sells them.
-	# Scrolls (docs/ITEMS.md I7): sold by the magician; "classes" may learn
-	# them. Written out until SPELLS S0 derives them.
-	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 100, "source": "shop"},
-	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 1500, "source": "shop"},
-	"scroll_mend": {"name": "Scroll of Mend", "teaches": "mend", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 60, "source": "shop"},
-	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "classes": ["mage"], "price": 250, "source": "shop"},
-	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "classes": ["cleric"], "price": 400, "source": "shop"},
-	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "classes": ["cleric"], "price": 1200, "source": "shop"},
+	# Scrolls (docs/ITEMS.md I7): sold by the magician; who may learn one is
+	# its spell's "who" (Combat.spell_classes, SPELLS S0).
+	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "price": 100, "source": "shop"},
+	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "price": 1500, "source": "shop"},
+	"scroll_mend": {"name": "Scroll of Mend", "teaches": "mend", "price": 60, "source": "shop"},
+	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "price": 250, "source": "shop"},
+	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "price": 400, "source": "shop"},
+	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "price": 1200, "source": "shop"},
+	"scroll_frost_shard": {"name": "Scroll of Frost Shard", "teaches": "frost_shard", "price": 600, "source": "shop"},
+	"scroll_arc_bolt": {"name": "Scroll of Arc Bolt", "teaches": "arc_bolt", "price": 1200, "source": "shop"},
+	"scroll_snare": {"name": "Scroll of Snare", "teaches": "snare", "price": 2500, "source": "shop"},
+	"scroll_bind": {"name": "Scroll of Bind", "teaches": "bind", "price": 3000, "source": "shop"},
+	"scroll_thunderclap": {"name": "Scroll of Thunderclap", "teaches": "thunderclap", "price": 4000, "source": "shop"},
+	"scroll_ember_lash": {"name": "Scroll of Ember Lash", "teaches": "ember_lash", "price": 2500, "source": "shop"},
+	"scroll_second_skin": {"name": "Scroll of Second Skin", "teaches": "second_skin", "price": 9000, "source": "shop"},
+	"scroll_envenom": {"name": "Scroll of Envenom", "teaches": "envenom", "price": 2000, "source": "shop"},
+	"scroll_blind": {"name": "Scroll of Blind", "teaches": "blind", "price": 3500, "source": "shop"},
+	"scroll_hailfall": {"name": "Scroll of Hailfall", "teaches": "hailfall", "price": 5000, "source": "shop"},
+	"scroll_sunwrath": {"name": "Scroll of Sunwrath", "teaches": "sunwrath", "price": 7500, "source": "shop"},
+	"scroll_glacial_maw": {"name": "Scroll of Glacial Maw", "teaches": "glacial_maw", "price": 8000, "source": "shop"},
+	"scroll_revive": {"name": "Scroll of Revive", "teaches": "revive", "price": 6000, "source": "shop"},
+	"scroll_veil": {"name": "Scroll of Veil", "teaches": "veil", "price": 7500, "source": "shop"},
+	"scroll_homeward_gate": {"name": "Scroll of Homeward Gate", "teaches": "homeward_gate", "price": 10000, "source": "shop"},
 	# The Warding Knot (docs/ITEMS.md 3.8, I8): carried in the bag, it saves
 	# everything once on a death that would drop your things, and breaks.
 	"warding_knot": {"name": "Warding Knot", "saves_on_death": true, "price": 10000, "source": "shop"},
@@ -1629,6 +1644,13 @@ const SHOP: Array[String] = [
 	"flanged_mace", "paired_dirks", "yew_staff", "hunting_bow", "ring_mail", "hardened_leather", "wool_robe", "padded_cap", "copper_circlet", "iron_buckler",
 ]
 
+## Every spell has a "kind" (bolt, heal, cure, ward: docs/SPELLS.md S0), one
+## piece of World.try_cast each; "who" may learn it ("common": every class
+## with mana; a group, "half_fighters", "half_casters", "casters"; or a list
+## of class ids: Combat.spell_classes); and a gate: "magic": N, the Magic
+## skill, for mana spells, "level" for warrior spells. "mana_pct" costs that
+## share of the caster's maximum mana instead of "mana"; "own_cooldown"
+## keeps a cooldown of its own (Entity.spell_ready) instead of cast_at.
 ## A spell with "range" is an attack; one with "heal_min" heals; one with
 ## "cures" ends the effects it lists (docs/AI.md H2). "friendly": cast on a
 ## friend within "reach" or on oneself (H1). "learned": no class has it;
@@ -1638,31 +1660,56 @@ const SHOP: Array[String] = [
 ## ("hp_pct" of maximum) and stamina, no mana, its own cooldown
 ## (Entity.spell_ready), no Magic practice; "self_only" acts on the caster.
 const SPELLS := {
-	"spark": {"name": "Spark", "mana": 12, "min": 12, "max": 20, "range": 7, "cooldown": 20},
+	"spark": {"name": "Spark", "mana": 12, "min": 12, "max": 20, "range": 7, "cooldown": 20, "kind": "bolt", "who": "common", "magic": 0},
 	# "friendly": may be cast on a friend (World.friend) within "reach" tiles
 	# and in sight, else on the caster (docs/AI.md H1). Never call that key
 	# "range": attack spells are told apart by having "range".
-	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6, "learned": true},
-	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "level": 3, "learned": true},
-	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4, "friendly": true, "reach": 6, "learned": true},
+	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": "common", "magic": 0},
+	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "learned": true, "kind": "bolt", "who": "common", "magic": 20},
+	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": "common", "magic": 35},
 	# Cures (docs/AI.md H2; owner approved names and numbers 2026-11-30).
 	# Cure Poison and Release are learned from scrolls by any class with
-	# mana; Purify is the cleric's alone. Gates by level for now (SPELLS.md
-	# S0 moves every spell to Magic gates).
-	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20, "level": 5,
-		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true},
-	"purify": {"name": "Purify", "mana": 35, "cooldown": 40, "level": 10,
+	# mana; Purify is the cleric's alone. Gated by the Magic skill (SPELLS.md S0).
+	# The common ladder (docs/SPELLS.md 4.1, S1; owner's yes 2026-12-02).
+	"frost_shard": {"name": "Frost Shard", "mana": 30, "min": 32, "max": 52, "range": 7, "cooldown": 28,
+		"effect": "slowed", "effect_chance": 0.5, "effect_ticks": 60, "learned": true, "kind": "bolt", "who": "common", "magic": 30},
+	"arc_bolt": {"name": "Arc Bolt", "mana": 40, "min": 48, "max": 76, "range": 7, "cooldown": 30, "learned": true, "kind": "bolt", "who": "common", "magic": 40},
+	"thunderclap": {"name": "Thunderclap", "mana": 55, "min": 72, "max": 112, "range": 7, "cooldown": 36, "learned": true, "kind": "bolt", "who": "common", "magic": 70},
+	# "hold": puts "effect" on one target for "ticks" (apply_effect: creatures'
+	# control and bosses' shorter holds apply; Bind follows the paralysis rule).
+	"snare": {"name": "Snare", "mana": 40, "range": 6, "cooldown": 40, "effect": "rooted", "ticks": 80, "learned": true, "kind": "hold", "who": "common", "magic": 60},
+	"bind": {"name": "Bind", "mana": 55, "range": 6, "cooldown": 60, "effect": "paralysed", "ticks": 60, "learned": true, "kind": "hold", "who": "common", "magic": 60},
+	# The groups (docs/SPELLS.md 4.2-4.4, S2; owner's yes 2026-12-02).
+	"ember_lash": {"name": "Ember Lash", "mana": 25, "min": 40, "max": 60, "range": 4, "cooldown": 24, "learned": true, "kind": "bolt", "who": "half_fighters", "magic": 60},
+	# "ward": a helpful effect on a friend within "reach", else the caster.
+	"second_skin": {"name": "Second Skin", "mana": 40, "cooldown": 40, "effect": "warded", "ticks": 600, "power": 4,
+		"friendly": true, "reach": 6, "learned": true, "kind": "ward", "who": "half_fighters", "magic": 100},
+	"envenom": {"name": "Envenom", "mana": 35, "range": 6, "cooldown": 30, "effect": "poisoned", "ticks": 160, "power": 8, "learned": true, "kind": "hold", "who": "half_casters", "magic": 50},
+	"blind": {"name": "Blind", "mana": 60, "range": 6, "cooldown": 50, "effect": "blinded", "ticks": 120, "learned": true, "kind": "hold", "who": "half_casters", "magic": 65},
+	# "area": a point in range and sight; every foe within "radius" of it.
+	"hailfall": {"name": "Hailfall", "mana": 60, "min": 40, "max": 60, "range": 7, "radius": 2, "cooldown": 50,
+		"effect": "slowed", "effect_chance": 1.0, "effect_ticks": 60, "learned": true, "kind": "area", "who": "half_casters", "magic": 75},
+	"sunwrath": {"name": "Sunwrath", "mana": 70, "min": 90, "max": 140, "range": 7, "cooldown": 40, "learned": true, "kind": "bolt", "who": "half_casters", "magic": 90},
+	"glacial_maw": {"name": "Glacial Maw", "mana": 90, "min": 110, "max": 165, "range": 7, "cooldown": 44,
+		"effect": "rooted", "effect_chance": 1.0, "effect_ticks": 40, "learned": true, "kind": "bolt", "who": "casters", "magic": 90},
+	# Revive, Veil, Homeward Gate (docs/SPELLS.md S3; owner's yes 2026-12-02).
+	"revive": {"name": "Revive", "mana": 70, "reach": 6, "cooldown": 60, "share": 0.25, "learned": true, "kind": "revive", "who": "common", "magic": 75},
+	"veil": {"name": "Veil", "mana": 60, "cooldown": 40, "effect": "veiled", "ticks": 400, "learned": true, "kind": "veil", "who": "common", "magic": 85},
+	"homeward_gate": {"name": "Homeward Gate", "mana_pct": 80, "cooldown": 100, "wait": 100, "learned": true, "kind": "gate", "who": "casters", "magic": 100},
+	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
+		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
+	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,
 		"friendly": true, "reach": 6, "heal_min": 30, "heal_max": 45,
-		"cures": ["bleeding", "burning", "poisoned", "slowed"], "learned": true},
-	"release": {"name": "Release", "mana": 20, "cooldown": 30, "level": 8,
+		"cures": ["bleeding", "burning", "poisoned", "slowed"], "learned": true, "kind": "cure", "who": ["cleric"], "magic": 25},
+	"release": {"name": "Release", "mana": 20, "cooldown": 30,
 		"friendly": true, "reach": 6, "cures": ["paralysed", "rooted", "slowed"],
-		"through_hold": true, "learned": true},
+		"through_hold": true, "learned": true, "kind": "cure", "who": "common", "magic": 45},
 	# Warrior techniques (H3; decided by the owner): warrior, gladiator, hunter.
 	"break_free": {"name": "Break Free", "level": 8, "hp_pct": 10, "sta": 25, "cooldown": 200,
 		"cures": ["paralysed", "rooted", "slowed", "poisoned", "bleeding", "burning"],
-		"through_hold": true, "self_only": true},
+		"through_hold": true, "self_only": true, "kind": "cure", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 8, "sta": 30, "cooldown": 600,
-		"effect": "frenzy", "ticks": 200, "self_only": true},
+		"effect": "frenzy", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 }
 
 ## Bestiary marks (IAO's bronze, silver and gold): the kills of one kind of
@@ -1696,6 +1743,14 @@ const EFFECTS := {
 	"slowed": {"name": "Slowed", "blocks": [], "harmful": true, "slow": 1.5, "icon": "7ab8f0"},
 	"stone": {"name": "Turned to stone", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "a8a39a"},
 	"dread": {"name": "Dread", "blocks": ["attack", "cast", "shoot"], "harmful": true, "icon": "9a5ad0"},
+	# SPELLS S2: blinded halves hit chance and spell range (Combat.hit_chance,
+	# Combat.spell_reach); warded adds its power to the armour a blow meets
+	# (Combat.absorb).
+	"blinded": {"name": "Blinded", "blocks": [], "harmful": true, "icon": "9a9aa8"},
+	"warded": {"name": "Warded", "blocks": [], "icon": "c8b060"},
+	# Veiled (SPELLS S3): hidden for its time, through walking and blows
+	# taken; the caster's own attack or harmful spell ends it.
+	"veiled": {"name": "Veiled", "blocks": [], "icon": "7a7aa8"},
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
@@ -2094,6 +2149,9 @@ const RACES := {
 ## The spells each class started with before scrolls (docs/ITEMS.md I7),
 ## kept only so an older save's characters keep what they had: on load they
 ## learn each of these whose level they have reached.
+## And the levels those spells asked before the Magic gates (SPELLS S0), for
+## the same purpose.
+const SPELL_LEVELS_BEFORE_MAGIC := {"firebolt": 3, "greater_mend": 4, "purify": 10, "cure_poison": 5, "release": 8}
 const SPELLS_BEFORE_SCROLLS := {"wanderer": ["spark", "mend"], "mage": ["spark", "mend", "firebolt"], "rogue": ["mend"],
 	"cleric": ["spark", "mend", "greater_mend", "purify"], "paladin": ["mend"]}
 const CLASSES := {
@@ -2103,6 +2161,8 @@ const CLASSES := {
 		"hp": 100, "mana": 60, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 5, "spells": ["spark"],
+		# Its magic group (docs/SPELLS.md 3.1, S0): half_fighter, half_caster, caster, or "" with no mana.
+		"magic_group": "half_fighter",
 		"inventory": {"red_potion": 3, "blue_potion": 2},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3f7fd9",
 		"gear": {"weapon": ["sword", "mace", "staff", "bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2114,6 +2174,7 @@ const CLASSES := {
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
 		"move_delay": 4,
 		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"magic_group": "",
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
 		"gear": {"weapon": ["sword", "axe", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2125,6 +2186,7 @@ const CLASSES := {
 		"hp": 70, "mana": 110, "min_hit": 1, "max_hit": 2, "armor": 0,
 		"move_delay": 4,
 		"hp_gain": 6, "mana_gain": 12, "spells": ["spark"],
+		"magic_group": "caster",
 		"inventory": {"red_potion": 2, "blue_potion": 5},
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
 		"gear": {"weapon": ["staff", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2137,6 +2199,7 @@ const CLASSES := {
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 3,
 		"hp_gain": 9, "mana_gain": 4, "spells": ["spark"],
+		"magic_group": "half_fighter",
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
 		"gear": {"weapon": ["sword", "axe", "knife", "dagger", "bow"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2151,6 +2214,7 @@ const CLASSES := {
 		"hp": 80, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 3,
 		"hp_gain": 8, "mana_gain": 0, "spells": [],
+		"magic_group": "",
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "dagger"}, "color": "4a3a5a",
 		"gear": {"weapon": ["dagger", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["leather"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2163,6 +2227,7 @@ const CLASSES := {
 		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 9, "spells": ["spark"],
+		"magic_group": "half_caster",
 		"inventory": {"red_potion": 2, "blue_potion": 3},
 		"equipment": {"weapon": "oak_staff", "shield": "wooden_shield"}, "color": "d8d2b0",
 		"gear": {"weapon": ["mace", "staff", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2174,6 +2239,7 @@ const CLASSES := {
 		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 12, "mana_gain": 4, "spells": ["spark"],
+		"magic_group": "half_fighter",
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "c9b458",
 		"gear": {"weapon": ["sword", "mace", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2185,6 +2251,7 @@ const CLASSES := {
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"magic_group": "",
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
 		"gear": {"weapon": ["bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap"], "armor": ["mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
@@ -2198,6 +2265,7 @@ const CLASSES := {
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
 		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"magic_group": "",
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",
 		"gear": {"weapon": ["knuckles", "knife"], "shield": [], "helmet": ["helm", "cap"], "armor": ["mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},

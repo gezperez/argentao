@@ -4,6 +4,7 @@ extends RefCounted
 ## Never preload sim/world.gd here.
 
 const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
@@ -35,6 +36,8 @@ static func spells(w, e) -> void:
 			return
 		if _mana_self(w, e):
 			return
+		if _revive_reflex(w, e):
+			return
 		# A friend in need is looked for every 4 ticks (FIXES P5); itself, at
 		# once.
 		if (w.ztick + e.id) % FRIEND_EVERY == 0:
@@ -43,12 +46,28 @@ static func spells(w, e) -> void:
 		_technique_reflex(w, e)
 
 
+## Revive (SPELLS S3): a teammate's ghost within reach, the player's
+## included, raised as soon as no creature is on the caster.
+static func _revive_reflex(w, e) -> bool:
+	if e.group < 0 or not _can(w, e, "revive"):
+		return false
+	for id in w.entities:
+		var c = w.entities[id]
+		if c.alive and c.target_id == e.id and c.kind == "npc":
+			return false
+	for id in w.entities:
+		var g = w.entities[id]
+		if g.ghost and g != e and Group.mates(e, g) and w.distance(e.pos, g.pos) <= int(Data.SPELLS["revive"].get("reach", 6)):
+			return w.try_cast(e, "revive", g.pos)
+	return false
+
+
 ## The strongest plain heal (no cures) it knows, may cast and can pay for.
 static func _best_heal(w, e) -> String:
 	var best := ""
 	for id in Data.CLASSES[e.class_id]["spells"] + e.learned:
 		var sp: Dictionary = Data.SPELLS[id]
-		if sp.has("heal_min") and not sp.has("cures") and e.level >= int(sp.get("level", 1)) and e.mana >= int(sp.get("mana", 0)):
+		if sp.has("heal_min") and not sp.has("cures") and Combat.meets_gate(e, id) and e.mana >= Combat.spell_cost(e, sp):
 			if best == "" or int(sp["heal_max"]) > int(Data.SPELLS[best]["heal_max"]):
 				best = id
 	return best
@@ -57,7 +76,7 @@ static func _best_heal(w, e) -> String:
 ## Whether it knows `id`, may cast it and can pay for it now.
 static func _can(w, e, id: String) -> bool:
 	var sp: Dictionary = Data.SPELLS[id]
-	return w.knows(e, id) and e.level >= int(sp.get("level", 1)) and e.mana >= int(sp.get("mana", 0))
+	return w.knows(e, id) and Combat.meets_gate(e, id) and e.mana >= Combat.spell_cost(e, sp)
 
 
 ## The cure `t` needs from `e`, or "": Release when held with a foe on it;
@@ -152,4 +171,4 @@ static func _technique_reflex(w, e) -> void:
 
 
 static func _ready(w, e, id: String) -> bool:
-	return w.knows(e, id) and e.level >= int(Data.SPELLS[id].get("level", 1)) and w.tick >= int(e.spell_ready.get(id, 0))
+	return w.knows(e, id) and Combat.meets_gate(e, id) and w.tick >= int(e.spell_ready.get(id, 0))
