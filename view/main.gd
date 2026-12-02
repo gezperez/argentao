@@ -1263,6 +1263,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_friend = clicked
 			_say("Friend: %s." % clicked.display_name)
 			return
+		# A friend's ghost, for Revive (SPELLS S3): ghosts hold no tile, so it
+		# is found by where it is drawn.
+		var ghost = _ghost_at(get_canvas_transform().affine_inverse() * event.position)
+		if p.safe_mode and ghost != null:
+			_friend = ghost
+			_say("Friend: %s (a ghost: Revive raises them)." % ghost.display_name)
+			return
 		_target = clicked if clicked != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
@@ -1465,10 +1472,38 @@ func _friends_in_reach() -> Array:
 	return found
 
 
-## The picked friend is still there: alive, here, a friend, within 12 tiles.
+## The picked friend is still there: alive, here, a friend, within 12 tiles;
+## or a friend's ghost (for Revive) that is still a ghost.
 func _friend_valid() -> bool:
 	var p = world.player
-	return _friend != null and world.entities.has(_friend.id) and world.friend(p, _friend) and world.distance(_friend.pos, p.pos) <= 12
+	if _friend == null or not world.entities.has(_friend.id) or world.distance(_friend.pos, p.pos) > 12:
+		return false
+	return world.friend(p, _friend) or _ghost_friend(_friend)
+
+
+## A ghost Revive may raise for you: a character's, a teammate's or one
+## not of the other side (World._ghost_near's rule).
+func _ghost_friend(g) -> bool:
+	var p = world.player
+	return g != null and g != p and g.ghost and World.is_character(g) and (World.Group.mates(p, g) or not World.enemies(p, g))
+
+
+## The friend's ghost drawn under `world_pos`, or null.
+func _ghost_at(world_pos: Vector2):
+	var best = null
+	var best_d := INF
+	for id in world.entities:
+		var g = world.entities[id]
+		if not _ghost_friend(g):
+			continue
+		var origin: Vector2 = _visual_pos(g)
+		var body := Rect2(origin + Vector2(-3, -TILE * 1.6), Vector2(TILE + 6, TILE * 2.6))
+		if body.has_point(world_pos):
+			var d: float = world_pos.distance_squared_to(origin + Vector2(TILE * 0.5, 0))
+			if d < best_d:
+				best_d = d
+				best = g
+	return best
 
 
 ## Shift+T picks the nearest friend, then the next on each press.
@@ -1489,7 +1524,13 @@ func _cycle_friend() -> void:
 func _friendly_tile(id: String) -> Vector2i:
 	var p = world.player
 	var spell: Dictionary = Data.SPELLS[id]
-	if not spell.get("friendly", false) or not _friend_valid():
+	# Revive goes to the picked ghost when it is in reach; else, as the rules
+	# do, to the ghost nearest you.
+	if str(spell.get("kind", "")) == "revive":
+		if _friend_valid() and _friend.ghost and world.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
+			return _friend.pos
+		return p.pos
+	if not spell.get("friendly", false) or not _friend_valid() or _friend.ghost:
 		return p.pos
 	if world.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not world.has_los(p.pos, _friend.pos):
 		return p.pos
