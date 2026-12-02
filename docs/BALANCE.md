@@ -1,6 +1,7 @@
 # Balance: the early game first
 
-Status: plan, 2026-12-01. Nothing here is built.
+Status: plan, 2026-12-01. B0 built (`tools/journey.gd`, not committed);
+B1 waits for the owner's answers (section "Measured, 2026-12-01").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -72,6 +73,171 @@ Read from the code on 2026-12-01; check each before relying on it.
 - **`tools/balance.gd`** fights every class against every creature at
   three fixed tiers (levels 1, 6 and 12). It never plays a character
   *through* the levels, so it cannot show what a new player meets.
+
+---
+
+## Measured, 2026-12-01
+
+`tools/journey.gd` (step B0), 40 runs per class, at commit `124b60a` plus
+the uncommitted `sim/` work in the folder that day, with the hunting step
+the owner asked for (B1 answer 4). Whole table in about 4 minutes, most of
+it the Broodmother's lost fights; `JOURNEY_UNTIL=<quest>` stops each run
+after that quest. (The first table, without hunting, took 69 s and
+differed only in the bandit and Broodmother rows.)
+
+```bash
+godot --headless --path . --script res://tools/journey.gd
+```
+
+"Hunted" and "Hunt deaths" are the kills and deaths of the hunt before
+the quest: when the quest's creature is more than 2 levels above the
+character, it fights Isle creatures of its own level until it is 2 below.
+"Taken" is health lost per kill as a share of full health (over 100%
+means potions were drunk). "Hit by" is the creature's chance to land a
+blow before the shield's block. A quest is abandoned after 10 deaths
+("gave up"): its deaths are then a floor, not a measure, and that run goes
+on to the next quest without the reward.
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 5.9 | 8% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 45 | 55 | 46.6 | 184% | 4.7 | ≥ 2.80 | 10 (gave up 11 of 40) |
+| wanderer | bandits | 2.3 | 0.00 | 6.0 | 9/12 | 44 | 54 | 9.8 | 23% | 0.0 | 0.00 | 0 |
+| wanderer | brood | 87.0 | 0.00 | 13.0 | 24/26 | 47 | 50 | 0.0 | 0% | 4.8 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.4 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.5 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 47 | 52 | 47.1 | 96% | 2.1 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 14.9 | 31% | 0.2 | 0.00 | 0 |
+| warrior | brood | 85.9 | 0.00 | 13.0 | 24/26 | 48 | 49 | 60.0 | 156% | 6.5 | ≥ 9.00 | 10 (gave up 36 of 40) |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.3 | 2% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 4.9 | 13% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 4/10 | 45 | 55 | 31.7 | 185% | 3.5 | ≥ 3.70 | 10 (gave up 13 of 40) |
+| mage | bandits | 2.9 | 0.00 | 6.0 | 7/12 | 43 | 56 | 7.2 | 28% | 0.1 | 0.00 | 0 |
+| mage | brood | 86.4 | 0.00 | 13.0 | 24/26 | 44 | 56 | 0.0 | 0% | 3.8 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.8 | 6% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 10.5 | 30% | 0.2 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 8/10 | 48 | 51 | 60.6 | 320% | 5.6 | ≥ 0.85 | 10 (gave up 3 of 40) |
+| rogue | bandits | 0.7 | 0.00 | 6.0 | 10/12 | 45 | 52 | 18.1 | 89% | 4.2 | 0.00 | 0 |
+| rogue | brood | 86.6 | 0.00 | 13.0 | 24/26 | 48 | 46 | 69.0 | 258% | 4.0 | ≥ 9.90 | 10 (gave up 39 of 40) |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 8.3 | 26% | 0.0 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 51 | 51 | 42.7 | 250% | 6.0 | ≥ 2.25 | 10 (gave up 9 of 40) |
+| assassin | bandits | 2.1 | 0.00 | 6.0 | 10/12 | 48 | 52 | 13.4 | 73% | 3.4 | 0.07 | 1 |
+| assassin | brood | 86.9 | 0.00 | 13.0 | 24/26 | 52 | 47 | 0.0 | 0% | 5.0 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.1 | 7% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 3/10 | 45 | 55 | 46.6 | 168% | 3.5 | ≥ 0.62 | 10 (gave up 2 of 40) |
+| cleric | bandits | 0.4 | 0.00 | 6.0 | 8/12 | 44 | 55 | 10.3 | 22% | 0.0 | 0.00 | 0 |
+| cleric | brood | 85.7 | 0.00 | 13.0 | 24/26 | 46 | 52 | 0.0 | 0% | 3.2 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.0 | 2% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 9.8 | 17% | 0.0 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 8/10 | 47 | 52 | 56.4 | 192% | 5.2 | 0.07 | 3 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 17.7 | 60% | 2.5 | 0.00 | 0 |
+| paladin | brood | 86.1 | 0.00 | 13.0 | 24/26 | 47 | 51 | 77.2 | 223% | 4.2 | ≥ 9.22 | 10 (gave up 36 of 40) |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.3 | 3% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 7.3 | 20% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 7/10 | 47 | 53 | 37.6 | 195% | 4.5 | ≥ 3.00 | 10 (gave up 12 of 40) |
+| hunter | bandits | 2.8 | 0.00 | 6.0 | 10/12 | 45 | 53 | 12.6 | 59% | 2.0 | 0.10 | 2 |
+| hunter | brood | 87.3 | 0.00 | 13.0 | 24/26 | 48 | 50 | 0.0 | 0% | 3.0 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.5 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 47 | 53 | 38.5 | 115% | 2.4 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 12.1 | 32% | 0.3 | 0.00 | 0 |
+| gladiator | brood | 85.1 | 0.00 | 13.0 | 24/26 | 48 | 50 | 44.4 | 123% | 5.2 | ≥ 8.60 | 10 (gave up 33 of 40) |
+
+Deaths over the whole line, average of a run, and the level each class
+ends at (the Broodmother counts 10 in every run, see below):
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 12.80 | 13.0 |
+| warrior | 9.00 | 13.1 |
+| mage | 13.70 | 13.0 |
+| rogue | 10.75 | 13.0 |
+| assassin | 12.32 | 13.0 |
+| cleric | 10.62 | 13.0 |
+| paladin | 9.30 | 13.1 |
+| hunter | 13.10 | 13.0 |
+| gladiator | 8.60 | 13.2 |
+
+**The tool can fail.** With the wolf's top hit raised to 90 for the run
+only (`JOURNEY_SET=wolf.max_hit=90`, which sets the number on each wolf the
+tool spawns, so `sim/data.gd` was never edited), the Warrior's wolf quest
+goes from 0 deaths and 7% health a kill to 1.8 deaths (worst run 5) and
+69% a kill; the Mage's from 0 to 2.9 deaths. Two runs of the same command
+print the same table.
+
+What the table says:
+
+1. **The shore and the wolves are easy for everyone**: no deaths, no
+   potions. The Rogue and the Assassin lose 26 to 30% of their health a
+   wolf, the rest 7 to 20%.
+2. **Greymane is the hard step, not the bandits.** Met at level 5, it
+   costs every class 1 to 3 full health bars and most of the potions.
+   The Warrior and Gladiator never die, the Paladin almost never (0.07);
+   the Wanderer, Mage, Hunter and Assassin die 2 to 4 times on average and
+   a quarter to a third of their runs reach the 10-death wall.
+3. **The bandits (level 8) are met at level 6 and are fine**: 0 to 0.15
+   deaths, the Rogue and Assassin drink about 4 potions. The data's level
+   8 is the current one; PLAN section 6's "level 5" is from before the Isle
+   (`13cbc0c` raised bandits from level 5, 70 health, hits 5-11).
+4. **The Broodmother is out of reach even after hunting.** The quests
+   alone bring a character to level 8. Hunting to level 13 takes about 86
+   kills (bandits, spiders, web lurkers) and costs no deaths. At level 13
+   only the Warrior, Rogue, Paladin and Gladiator ever win, and only in a
+   few runs: 33 to 40 runs of 40 reach the 10-death wall for every class.
+5. **The tool does not agree with the robot note in PLAN section 6**
+   (Warrior at 8% health after five wolves, three deaths on bandits). That
+   note is older than the Isle: then the Warrior met wolves at level 1 (no
+   shore quest) and bandits were weaker but met at a lower level. It also
+   fought wolves back to back without resting, and in packs. The tool
+   rests between fights and meets one creature at a time, as this plan
+   asks. Step B3's robot run is the real check; until then, read the
+   tool's "taken" as the cost of one fight, not of a quest walked.
+
+### Questions for the owner (step B1)
+
+1. **The targets.** Do these hold? (PLAN section 8, question 5.)
+
+   | Quest kind | Deaths, average | Potions | Worst run |
+   |---|---|---|---|
+   | Ordinary creatures at or under the character's level | 0 | 1 or 2 | 0 deaths |
+   | Ordinary creatures above the character's level | under 0.3 | 3 or 4 | 1 death |
+   | A quest boss (Greymane, the Broodmother) | under 0.7 | most of the bag | 2 deaths |
+
+   Measured against them today: the shore and the wolves pass for every
+   class, with no potions at all. The bandits pass for every class (the
+   first table, without hunting, had the Hunter at a worst run of 3). Greymane passes for the
+   Warrior and the Gladiator only; the Paladin (worst run 3), the Cleric
+   (0.62, but 2 runs of 40 gave up) and the Rogue (0.85) are close, the
+   rest far. The Broodmother fails for everyone.
+2. **Casters in the first five levels.** May they be weaker than the melee
+   classes? Today at Greymane the Mage dies 3.7 times, the Wanderer 2.8,
+   the Hunter 3.0, against 0 for the Warrior.
+3. **The bandit quest: at level 4, or after some hunting?** By quests
+   alone it is met at level 6 and is easy. If it is meant for level 4, it
+   is not reached that early by the quest line as it is.
+4. **The Broodmother: how much hunting before her?** The quests bring a
+   character to level 8; she is level 15. Is she meant after hunting to
+   about level 13-15 (then the tool should be given a hunting step, and her
+   row today says nothing), or near level 8-10 from the quests (then she
+   or the quests' experience must move, step B2a)?
+
+### The owner's answers (2026-12-01)
+
+1. **The targets hold** as proposed (the table in question 1).
+2. **Casters** may drink more potions than the melee classes in the first
+   five levels, but must meet the same death targets.
+3. **The bandits stay as they are**: met at level 6, and fine.
+4. **The Broodmother is the Isle's last boss, meant after hunting to about
+   level 13.** The tool therefore hunts: before a quest whose creature is
+   more than 2 levels above the character, it fights Isle creatures of its
+   own level until it is 2 below.
+
+Next, by the owner's order: B2 for Greymane only, until every class meets
+the boss target (under 0.7 deaths, worst run 2) while the Warrior still
+needs at least one potion.
 
 ---
 

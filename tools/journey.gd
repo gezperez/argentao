@@ -1,0 +1,390 @@
+extends SceneTree
+## Plays a new character of each class through the Isle's kill quests, in
+## order, keeping it between fights, and prints how each quest went
+## (docs/BALANCE.md step B0).
+##
+##   godot --headless --path . --script res://tools/journey.gd
+##   JOURNEY_CLASSES=warrior,mage JOURNEY_RUNS=20 godot --headless --path . --script res://tools/journey.gd
+##   JOURNEY_SET=wolf.max_hit=90 godot --headless --path . --script res://tools/journey.gd
+##   JOURNEY_UNTIL=pack godot --headless --path . --script res://tools/journey.gd
+##
+## JOURNEY_UNTIL stops each run after that quest (quick when tuning an
+## early quest).
+## JOURNEY_SET changes a creature's number for this run only, on each body
+## the tool spawns (creature.field=value, comma-separated), so a number can
+## be tried, or the tool proven able to fail, without touching sim/data.gd.
+## A quest abandoned after MAX_TRIES deaths shows "gave up": its deaths are
+## then a floor, not a measure, and the next quests start without its reward.
+##
+## One world per run, on an empty floor, as tools/balance.gd builds it at its
+## first tier: level 1, every skill 0, the class's own gear and potions. The
+## fights use balance.gd's duel() bot, copied. Experience, levels, practice,
+## skills, gold, loot and potions carry over; between two fights the
+## character rests to full. A death costs nothing (the Isle): the character
+## is put back on its feet and meets a fresh creature of the same kind. When
+## a quest's count is reached its experience, gold and item are granted; before
+## each quest it buys red potions up to the number the class started with.
+##
+## Hunting (owner, 2026-12-01): before a quest whose creature is more than
+## HUNT_GAP levels above the character, it hunts Isle creatures of its own
+## level (the highest level not above its own, from WorldSpec's Isle areas
+## and their dungeons, no bosses, no creatures that shoot) one at a time
+## until it is HUNT_GAP below. The "hunted" and "h.deaths" columns are the
+## kills and deaths of that hunt, before the quest's own row.
+##
+## What it cannot see: packs, walking, bad luck beyond the seeds. The robot
+## is the last word.
+
+const World = preload("res://sim/world.gd")
+const GameMap = preload("res://sim/game_map.gd")
+const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
+const WorldSpec = preload("res://sim/world_spec.gd")
+
+## The Isle's kill quests in the order they are given (docs/BALANCE.md 1).
+const QUEST_LINE := ["shore", "wolves", "pack", "bandits", "brood"]
+## A fight that has not ended after this many ticks counts as a death.
+const FIGHT_TICKS := 6000
+## Never more attempts than this at one quest (a wall, not a loop).
+const MAX_TRIES := 10
+const NEVER := 1 << 60
+## Hunt before a quest whose creature is more than this many levels up.
+const HUNT_GAP := 2
+## Never more hunting fights than this before one quest.
+const MAX_HUNT := 600
+
+
+func _init() -> void:
+	var runs: int = int(OS.get_environment("JOURNEY_RUNS")) if OS.get_environment("JOURNEY_RUNS") != "" else 40
+	var only: PackedStringArray = OS.get_environment("JOURNEY_CLASSES").split(",", false)
+	var started: int = Time.get_ticks_msec()
+	var until: String = OS.get_environment("JOURNEY_UNTIL")
+	var line: Array = QUEST_LINE.duplicate()
+	if line.has(until):
+		line = line.slice(0, line.find(until) + 1)
+	var pool: Array = hunt_pool()
+	print("journey: %d runs per class, quests %s%s" % [runs, ", ".join(line),
+		"  JOURNEY_SET " + OS.get_environment("JOURNEY_SET") if OS.get_environment("JOURNEY_SET") != "" else ""])
+	print("hunting from: %s" % ", ".join(pool.map(func(t): return "%s %d" % [t, int(Data.NPCS[t]["level"])])))
+	print("%-9s %-8s %6s %8s %5s %-7s %5s %7s %6s %6s %7s %6s %5s" % ["class", "quest", "hunted", "h.deaths", "lvl", "skill", "hit%", "hit by%", "swings", "taken", "potions", "deaths", "worst"])
+	var summary: Array[String] = []
+	for class_id in Data.CLASSES:
+		if not only.is_empty() and not only.has(class_id):
+			continue
+		var rows: Array = []
+		for q in line:
+			rows.append({"hunted": 0.0, "hunt_deaths": 0.0, "level": 0.0, "skill": 0.0, "cap": 0.0, "hit": 0.0, "hit_by": 0.0, "swings": 0.0,
+				"kills": 0, "taken": 0.0, "potions": 0.0, "deaths": 0.0, "worst": 0, "skill_key": "", "gave_up": 0})
+		var total_deaths := 0.0
+		var end_level := 0.0
+		for r in range(runs):
+			var out: Dictionary = journey(class_id, 7000 + r, rows, line, pool)
+			total_deaths += float(out["deaths"])
+			end_level += float(out["level"])
+		for i in range(line.size()):
+			var row: Dictionary = rows[i]
+			var kills: int = maxi(1, int(row["kills"]))
+			print("%-9s %-8s %6.1f %8.2f %5.1f %-7s %5d %7d %6.1f %5d%% %7.1f %6.2f %5d%s" % [
+				class_id, line[i], row["hunted"] / runs, row["hunt_deaths"] / runs, row["level"] / runs,
+				"%d/%d" % [int(round(row["skill"] / runs)), int(round(row["cap"] / runs))],
+				int(round(row["hit"] / runs * 100.0)), int(round(row["hit_by"] / runs * 100.0)),
+				row["swings"] / kills, int(round(row["taken"] / kills * 100.0)),
+				row["potions"] / runs, row["deaths"] / runs, int(row["worst"]),
+				"  (gave up %d)" % int(row["gave_up"]) if int(row["gave_up"]) > 0 else ""])
+		summary.append("%-9s deaths %.2f a run, ends at level %.1f (skill: %s)" % [class_id, total_deaths / runs, end_level / runs, rows[0]["skill_key"]])
+	print("")
+	for s in summary:
+		print(s)
+	print("(%d ms)" % (Time.get_ticks_msec() - started))
+	quit()
+
+
+## One run: a new character through the whole quest line. Adds into `rows`
+## and returns {"deaths", "level"} (deaths of the hunts too).
+func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: Array) -> Dictionary:
+	var w = World.new(seed_value, GameMap.new(18, 16))
+	# The quests are the Isle's: a death there costs nothing.
+	w.map.landmass = "isle"
+	var p = build(w, class_id)
+	var start_potions: int = int(Data.CLASSES[class_id]["inventory"].get("red_potion", 0))
+	var deaths := 0
+	for i in range(line.size()):
+		var qid: String = line[i]
+		var q: Dictionary = Data.QUESTS[qid]
+		var row: Dictionary = rows[i]
+		var h: Vector2i = hunt(w, p, int(Data.NPCS[q["target"]]["level"]) - HUNT_GAP, pool, start_potions)
+		row["hunted"] += h.x
+		row["hunt_deaths"] += h.y
+		deaths += h.y
+		buy_potions(p, start_potions)
+		var key: String = main_skill(p)
+		row["skill_key"] = key
+		row["level"] += p.level
+		row["skill"] += int(p.skills.get(key, 0))
+		row["cap"] += Combat.skill_cap(p, key)
+		var kills := 0
+		var died := 0
+		var tries := 0
+		var first := true
+		while kills < int(q["count"]):
+			if tries >= MAX_TRIES:
+				row["gave_up"] += 1
+				break
+			tries += 1
+			rest(p)
+			var npc = spawn_near(w, p, q["target"])
+			if npc == null:
+				push_error("journey: no room to spawn %s" % q["target"])
+				break
+			if first:
+				row["hit"] += Combat.shot_chance(p, npc) if Combat.is_ranged(p) else Combat.hit_chance(p, npc)
+				row["hit_by"] += Combat.hit_chance(npc, p)
+				first = false
+			var f: Dictionary = fight(w, p, npc)
+			row["potions"] += int(f["potions"])
+			if f["won"]:
+				kills += 1
+				row["kills"] += 1
+				row["swings"] += int(f["swings"])
+				row["taken"] += float(f["taken"]) / float(f["full"])
+				pick_up(w, p, npc.pos)
+				# Dead creatures stay dead: the next one is spawned fresh.
+				npc.respawn_at = NEVER
+			else:
+				died += 1
+				revive(w, p)
+				retire(w, npc)
+		row["deaths"] += died
+		row["worst"] = maxi(int(row["worst"]), died)
+		deaths += died
+		if kills >= int(q["count"]):
+			hand_in(w, p, qid)
+	return {"deaths": deaths, "level": p.level}
+
+
+## The creatures a character can hunt on the Isle: those of its areas and
+## their dungeons' floors, without bosses or creatures that shoot, by level.
+func hunt_pool() -> Array:
+	var found := {}
+	for area_id in WorldSpec.AREAS:
+		var a: Dictionary = WorldSpec.AREAS[area_id]
+		if a.get("landmass", "") != "isle":
+			continue
+		for c in a.get("creatures", []):
+			found[c[0]] = true
+		if WorldSpec.DUNGEONS.has(a.get("dungeon", "")):
+			for f in WorldSpec.DUNGEONS[a["dungeon"]]["floors"]:
+				for t in f.get("creatures", []):
+					found[t] = true
+	var pool: Array = []
+	for t in found:
+		var n: Dictionary = Data.NPCS.get(t, {})
+		if n.is_empty() or not n.get("hostile", false) or n.get("boss", false) or n.has("casts"):
+			continue
+		pool.append(t)
+	pool.sort_custom(func(a, b): return int(Data.NPCS[a]["level"]) < int(Data.NPCS[b]["level"]) or (int(Data.NPCS[a]["level"]) == int(Data.NPCS[b]["level"]) and a < b))
+	return pool
+
+
+## Hunts until the character's level reaches `target`: each fight is against
+## the highest-level creature of the pool not above the character's level
+## (the first such in name order). Returns (kills, deaths).
+func hunt(w, p, target: int, pool: Array, potions: int) -> Vector2i:
+	var kills := 0
+	var died := 0
+	var fights := 0
+	while p.level < target and fights < MAX_HUNT:
+		fights += 1
+		var prey: String = pool[0]
+		for t in pool:
+			if int(Data.NPCS[t]["level"]) <= p.level and int(Data.NPCS[t]["level"]) > int(Data.NPCS[prey]["level"]):
+				prey = t
+		buy_potions(p, potions)
+		rest(p)
+		var npc = spawn_near(w, p, prey)
+		if npc == null:
+			break
+		var f: Dictionary = fight(w, p, npc)
+		if f["won"]:
+			kills += 1
+			pick_up(w, p, npc.pos)
+			npc.respawn_at = NEVER
+		else:
+			died += 1
+			revive(w, p)
+			retire(w, npc)
+	return Vector2i(kills, died)
+
+
+## As balance.gd's build() at its first tier, but with the class's own
+## starting bag (it keeps its potions; arrows are topped up, never bought).
+func build(w, class_id: String):
+	var p = w.spawn_player(Vector2i(4, 8), class_id)
+	Combat.grant_xp(p, 0)
+	p.inventory["arrow"] = 400
+	p.hp = p.max_hp
+	p.mana = p.max_mana
+	return p
+
+
+## The skill the character fights with: its bow, its fists, a caster's
+## spells, otherwise its blade.
+func main_skill(p) -> String:
+	if Combat.is_ranged(p):
+		return "archery"
+	if Combat.is_unarmed(p):
+		return "brawling"
+	if Data.CLASSES[p.class_id]["role"] == "back":
+		for id in Data.CLASSES[p.class_id]["spells"]:
+			if Data.SPELLS[id].has("range") and Data.SPELLS[id].has("mana"):
+				return "magic"
+	return "melee"
+
+
+## A rest between two fights: full health, mana and stamina, nothing lingering.
+func rest(p) -> void:
+	p.hp = p.max_hp
+	p.mana = p.max_mana
+	p.sta = p.max_sta
+	p.effects.clear()
+	p.effect_power.clear()
+	p.effect_source.clear()
+	p.inventory["arrow"] = maxi(int(p.inventory.get("arrow", 0)), 400)
+
+
+## Red potions bought with the gold in hand, up to `upto` in the bag.
+func buy_potions(p, upto: int) -> void:
+	var price: int = int(Data.ITEMS["red_potion"]["price"])
+	while int(p.inventory.get("red_potion", 0)) < upto and p.gold >= price:
+		p.gold -= price
+		p.inventory["red_potion"] = int(p.inventory.get("red_potion", 0)) + 1
+
+
+## A creature three steps from the character, on a free tile of the floor.
+func spawn_near(w, p, template: String):
+	for d in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2), Vector2i(-2, -2)]:
+		var at: Vector2i = p.pos + d
+		if at.x < 1 or at.y < 1 or at.x >= w.map.width - 1 or at.y >= w.map.height - 1:
+			continue
+		if not w.is_walkable(at) or w.occupancy.has(at):
+			continue
+		var npc = w.spawn_npc(template, at)
+		for pair in OS.get_environment("JOURNEY_SET").split(",", false):
+			var kv: PackedStringArray = pair.split("=")
+			var who: PackedStringArray = kv[0].split(".")
+			if who[0] == template:
+				npc.set(who[1], int(kv[1]))
+				if who[1] == "max_hp":
+					npc.hp = int(kv[1])
+		return npc
+	return null
+
+
+## The fight, with balance.gd's duel() bot (copied, not improved). Returns
+## {"won", "swings", "taken", "full", "potions"}.
+func fight(w, p, npc) -> Dictionary:
+	var spells: Array = Data.CLASSES[p.class_id]["spells"]
+	var full: float = float(p.max_hp)
+	var taken := 0.0
+	var last_hp: int = p.hp
+	var swings := 0
+	var potions := 0
+	for t in range(FIGHT_TICKS):
+		if p.hp < last_hp:
+			taken += last_hp - p.hp
+		last_hp = p.hp
+		if not p.alive:
+			return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions}
+		if not npc.alive:
+			return {"won": true, "swings": swings, "taken": taken, "full": full, "potions": potions}
+		var d: Vector2i = npc.pos - p.pos
+		var adjacent: bool = absi(d.x) + absi(d.y) == 1
+		if p.hp * 100 < p.max_hp * 40:
+			if w.use_item(p, "red_potion"):
+				potions += 1
+			else:
+				for id in ["greater_mend", "mend"]:
+					if spells.has(id) and w.tick >= p.cast_at and p.level >= int(Data.SPELLS[id].get("level", 1)) and p.mana >= int(Data.SPELLS[id]["mana"]):
+						w.try_cast(p, id, p.pos)
+						break
+		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
+		if spells.has("break_free") and (p.effects.has("paralysed") or p.effects.has("rooted")):
+			w.try_cast(p, "break_free", p.pos)
+		var fighting: bool = adjacent or npc.target_id == p.id
+		if spells.has("frenzy") and fighting and not p.effects.has("frenzy") and p.hp * 10 > p.max_hp * 7 \
+				and p.sta * 10 > p.max_sta * 6 and npc.hp * 2 > npc.max_hp:
+			w.try_cast(p, "frenzy", p.pos)
+		# A creature far below the character does not start the fight
+		# (docs/AI.md G1): walk up and strike first.
+		if not adjacent and npc.target_id != p.id and w.ignores(npc, p) and not Combat.is_ranged(p) and w.tick >= p.move_at:
+			var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+			if not w.try_move(p, step):
+				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))
+		if Combat.is_ranged(p):
+			if w.try_shoot(p, npc.pos):
+				swings += 1
+		else:
+			var best := ""
+			for id in spells:
+				var s: Dictionary = Data.SPELLS[id]
+				if s.has("range") and p.level >= int(s.get("level", 1)) and p.mana >= int(s["mana"]):
+					best = id
+			if best != "" and w.tick >= p.cast_at:
+				if w.try_cast(p, best, npc.pos):
+					swings += 1
+			if adjacent:
+				p.heading = d
+				if w.try_attack(p):
+					swings += 1
+		w.step()
+	return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions}
+
+
+## Takes the gold and items the creature left on its tile.
+func pick_up(w, p, at: Vector2i) -> void:
+	if not w.ground.has(at):
+		return
+	var pile: Dictionary = w.ground[at]
+	p.gold += int(pile.get("gold", 0))
+	for item_id in pile["items"].keys():
+		w.add_item(p, item_id, int(pile["items"][item_id]))
+	w.ground.erase(at)
+
+
+## On the Isle a death costs nothing: back on its feet where it fell (or as
+## near as there is room), before the world's own respawn would move it.
+func revive(w, p) -> void:
+	if p.alive:
+		return
+	var at: Vector2i = p.pos
+	if w.occupancy.has(at):
+		at = w._free_near(at)
+	p.pos = at
+	p.prev_pos = at
+	p.alive = true
+	p.ghost = false
+	p.respawn_at = 0
+	w.occupancy[at] = p.id
+
+
+## The creature that won (or outlasted) the fight leaves: it never comes back.
+func retire(w, npc) -> void:
+	if not npc.alive:
+		npc.respawn_at = NEVER
+		return
+	npc.alive = false
+	npc.hp = 0
+	npc.target_id = -1
+	npc.threat.clear()
+	w.occupancy.erase(npc.pos)
+	npc.respawn_at = NEVER
+	w._rest_dead(npc)
+
+
+## Hands the quest in as World._finish_quest does: experience, gold, item.
+func hand_in(w, p, qid: String) -> void:
+	var q: Dictionary = Data.QUESTS[qid]
+	p.gold += int(q.get("gold", 0))
+	if q.has("item"):
+		w.add_item(p, q["item"])
+	Combat.grant_xp(p, int(q.get("xp", 0)))
