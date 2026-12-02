@@ -35,6 +35,32 @@ const KINDS := {
 	"crop_bed": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	# The graveyard.
 	"headstone": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	# Thornhold's yards and harbour.
+	"training_dummy": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"weapon_rack": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"timber_stack": {"base": [-1, 0, 2, 1], "blocks": "walk", "shadow": true},
+	"fountain": {"base": [-1, -1, 3, 2], "blocks": "walk", "shadow": true},
+	"ship": {"base": [-3, -2, 7, 3], "blocks": "all", "shadow": true},
+	# Dungeon dressing. A wall torch is anchored on its wall tile and drawn on
+	# the wall's face.
+	"torch_wall": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"torch_stand": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"brazier": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"pillar": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
+	"bones": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"web": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"crystal": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"coffin": {"base": [0, -1, 1, 2], "blocks": "walk", "shadow": true},
+	"urn": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"mine_cart": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"rails": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"fungi": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": true},
+	# The land.
+	"boulder": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"bush": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"palm": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
+	"cactus": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"standing_stone": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
 }
 
 
