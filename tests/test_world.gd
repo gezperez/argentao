@@ -538,7 +538,7 @@ func test_mainland() -> void:
 	w.talk(p)
 	check(p.hp == p.max_hp - 40 and p.gold == 5, "not without the gold")
 	# Each town has its own shop list.
-	check(w.shop_list().has("plate_armor") and not Data.SHOP.has("plate_armor"), "Thornhold's merchant sells plate, Valemoor's does not")
+	check(w.shop_list().has("full_plate") and not Data.SHOP.has("full_plate"), "Thornhold's merchant sells full plate, Valemoor's does not")
 	check(face_npc(w, "merchant"), "Thornhold has a merchant")
 	p.gold = 100000
 	check(not w.try_buy(p, "fishing_rod"), "and will not sell what is not on its list")

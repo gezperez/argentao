@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_fetch_quest",
 	"test_crafting",
 	"test_item_rules",
+	"test_item_sources",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -482,6 +483,93 @@ func test_item_rules() -> void:
 			if Data.SPELLS[spell].has("mana"):
 				mana_spells += 1
 		check((hero.max_mana > 0) == (mana_spells > 0), "%s has mana exactly when it has a spell that costs mana" % id)
+
+
+## ITEMS I2 (docs/ITEMS.md 3.1, 5 I2): every item says where it comes from
+## ("source") and every worn piece which line it belongs to ("line"). The
+## three sets of gear are kept apart: a sold piece is never crafted or
+## dropped, a crafted one never sold or dropped, a dropped one never sold or
+## crafted (worn gear only: potions, arrows and materials may come from
+## several places, ITEMS 3.5). Today's gear breaks that in many places: the offenders are
+## listed and counted, and the count may only fall (OFFENDERS_MAX). I3
+## clears the drops, I4 the recipes; then any offender fails.
+const SOURCES: Array[String] = ["shop", "craft", "drop", "army", "quest", "kit", "material"]
+const LINES := {"plain": ["shop", "kit"], "fine": ["craft"], "signature": ["drop"], "boss": ["drop"], "army": ["army"]}
+const OFFENDERS_MAX := 65
+
+
+func test_item_sources() -> void:
+	var sold := {}
+	for id in Data.SHOP:
+		sold[id] = true
+	for town in Data.SHOPS:
+		for id in Data.SHOPS[town]:
+			sold[id] = true
+	for n in Data.NPCS:
+		for id in Data.NPCS[n].get("sells", []):
+			sold[id] = true
+	var dropped := {}
+	for n in Data.NPCS:
+		for d in Data.NPCS[n].get("drops", []):
+			dropped[d[0]] = true
+	var offenders: Array = []
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		var source: String = str(item.get("source", ""))
+		check(source in SOURCES, "%s says where it comes from (%s)" % [id, source])
+		check((source == "army") == (item.has("army") and item.has("rank")), "%s is army gear exactly when it has an army and a rank" % id)
+		check(source != "material" or not item.has("slot"), "%s: a material is not worn" % id)
+		if item.has("slot"):
+			var line: String = str(item.get("line", ""))
+			check(LINES.has(line) and source in LINES[line], "%s: its line (%s) goes with its source (%s)" % [id, line, source])
+		if sold.has(id) and int(item.get("level", 1)) > 40:
+			offenders.append("%s: sold above level 40" % id)
+		if not item.has("slot"):
+			continue
+		var made: bool = Data.RECIPES.has(id)
+		match source:
+			"shop", "kit":
+				if made:
+					offenders.append("%s: %s, but has a recipe" % [id, source])
+				if dropped.has(id):
+					offenders.append("%s: %s, but dropped" % [id, source])
+				if source == "shop" and not sold.has(id):
+					offenders.append("%s: shop, but in no shop list" % id)
+			"craft":
+				if not made:
+					offenders.append("%s: craft, but has no recipe" % id)
+				if sold.has(id) or dropped.has(id):
+					offenders.append("%s: craft, but sold or dropped" % id)
+			"drop":
+				if not dropped.has(id):
+					offenders.append("%s: drop, but in no drop table" % id)
+				if sold.has(id) or made:
+					offenders.append("%s: drop, but sold or crafted" % id)
+			"army", "quest":
+				if sold.has(id) or made or dropped.has(id):
+					offenders.append("%s: %s, but sold, crafted or dropped" % [id, source])
+	print("    %d items break the source rules (at most %d allowed):" % [offenders.size(), OFFENDERS_MAX])
+	for o in offenders:
+		print("      " + o)
+	# Owner (2026-12-01, open question 5): "every city needs to sell
+	# equipment for every range of levels"; which pieces may differ from
+	# town to town. Each town's list has a weapon and a body armour in each
+	# band. The Isle's merchant (Data.SHOP) only up to the Isle's cap.
+	var lists := {"(Data.SHOP)": Data.SHOP}
+	for town in Data.SHOPS:
+		lists[town] = Data.SHOPS[town]
+	for town in lists:
+		for band in [[1, 9], [10, 19], [20, 29], [30, 40]]:
+			if town == "(Data.SHOP)" and band[0] > Data.ISLE_LEVEL_CAP:
+				continue
+			for slot in ["weapon", "armor"]:
+				var has := false
+				for id in lists[town]:
+					var lv: int = int(Data.ITEMS[id].get("level", 1))
+					if Data.ITEMS[id].get("slot", "") == slot and lv >= band[0] and lv <= band[1]:
+						has = true
+				check(has, "%s sells a %s of level %d to %d" % [town, slot, band[0], band[1]])
+	check(offenders.size() <= OFFENDERS_MAX, "no more items break the source rules than before (%d, at most %d)" % [offenders.size(), OFFENDERS_MAX])
 
 
 func test_bestiary() -> void:
