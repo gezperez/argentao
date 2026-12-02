@@ -22,6 +22,7 @@ const TESTS: Array[String] = [
 	"test_new_skills",
 	"test_assassin",
 	"test_assassin_mana",
+	"test_rogue_removed",
 	"test_races_and_attributes",
 	"test_combat_rules",
 	"test_stamina",
@@ -552,8 +553,8 @@ func test_classes() -> void:
 	mage.skills["magic"] = 20
 	check(w2.try_cast(mage, "firebolt", dummy.pos) and dummy.hp < dummy.max_hp, "with Magic 20 it can")
 	var w3 = World.new(3, GameMap.new(12, 12))
-	var rogue = w3.spawn_player(Vector2i(5, 5), "rogue")
-	check(rogue.move_delay < warrior.move_delay, "the rogue is faster on its feet")
+	var quick = w3.spawn_player(Vector2i(5, 5), "assassin")
+	check(quick.move_delay < warrior.move_delay, "the assassin is faster on its feet")
 	var text: String = JSON.stringify(w2.save_state())
 	var w4 = World.new(3, GameMap.new(12, 12))
 	w4.spawn_player(Vector2i(5, 5), "mage")
@@ -763,7 +764,7 @@ func test_new_skills() -> void:
 	check(sv.hp - 10 > in_fight, "out of a fight, Survival mends faster (%d vs %d)" % [sv.hp - 10, in_fight])
 	# Stabbing.
 	var k = open_world()
-	var rogue = k.spawn_player(Vector2i(12, 12), "rogue")
+	var rogue = k.spawn_player(Vector2i(12, 12), "assassin")
 	rogue.equipment["weapon"] = "dagger"
 	var warrior = k.spawn_player(Vector2i(14, 14), "warrior")
 	warrior.equipment["weapon"] = "dagger"
@@ -771,7 +772,7 @@ func test_new_skills() -> void:
 	rogue.skills["stabbing"] = 100
 	check(Combat.stab_chance(rogue) > raw * 2.0, "Stabbing raises the chance of a deep wound (%.2f -> %.2f)" % [raw, Combat.stab_chance(rogue)])
 	warrior.skills["stabbing"] = 100
-	check(Combat.stab_chance(warrior) < Combat.stab_chance(rogue), "rogues have the knack for it")
+	check(Combat.stab_chance(warrior) < Combat.stab_chance(rogue), "assassins have the knack for it")
 	var target = k.spawn_npc("wolf", rogue.pos + Vector2i(1, 0))
 	target.max_hp = 100000
 	target.hp = 100000
@@ -834,6 +835,45 @@ func test_new_skills() -> void:
 	check(not hider.hidden, "moving gives you away")
 
 
+## CLASSES C0c: the rogue is removed; a saved rogue comes back an assassin
+## with its level and gold, wearing only what an assassin may use, with mana.
+func test_rogue_removed() -> void:
+	check(not Data.CLASSES.has("rogue") and Data.CLASSES.size() == 8, "eight classes, no rogue")
+	check(int(Data.CLASSES["assassin"]["weight"]) == 24, "the assassin has the rogue's share of adventurers too (10 + 14)")
+	# An adventurer saved as a rogue.
+	var aw = open_world()
+	var was = adventurer_at(aw, Vector2i(5, 5), "warrior", 20)
+	was.equipment["weapon"] = "steel_sword"
+	was.equipment["armor"] = "chain_mail"
+	was.equipment["helmet"] = "leather_cap"
+	was.gold = 345
+	var d: Dictionary = JSON.parse_string(JSON.stringify(was.to_adventurer_dict(aw.tick)))
+	d["character"]["class_id"] = "rogue"
+	d["character"]["max_mana"] = 0
+	var e = aw._adventurer_from_dict(d)
+	check(e != null and e.class_id == "assassin" and e.level == 20 and e.gold == 345, "a saved rogue adventurer loads as an assassin of the same level and gold")
+	check(e.equipment.values().all(func(id): return Combat.can_use(e, id)) and e.equipment.get("helmet", "") == "leather_cap", "wearing only what an assassin may use (%s)" % str(e.equipment))
+	check(int(e.inventory.get("steel_sword", 0)) == 1 and int(e.inventory.get("chain_mail", 0)) == 1, "the rest in its bag")
+	check(e.max_mana == Combat._mana_base(Data.CLASSES["assassin"], Combat.attr(e, "intelligence")) + e.mana_gain * 19, "with the assassin's mana (%d)" % e.max_mana)
+	# A player saved as a rogue, bag full: what it may not use lies at its feet.
+	var w = new_char("warrior")
+	var p = w.player
+	raise_to(p, 10)
+	p.equipment["weapon"] = "steel_sword"
+	var filler: Array = ["red_potion", "blue_potion", "hide", "silk", "wood", "iron_ore", "bronze_ore", "silver_ore", "gold_ore", "raw_fish",
+		"raw_meat", "redleaf", "bluebell", "sunroot", "arrow", "hatchet", "pickaxe", "fishing_rod", "sickle", "throwing_knife"]
+	p.inventory.clear()
+	for id in filler:
+		p.inventory[id] = 1
+	var state: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	state["player"]["class_id"] = "rogue"
+	var w2 = new_char("warrior")
+	check(w2.load_state(state), "a save with a rogue player loads")
+	var q = w2.player
+	check(q.class_id == "assassin" and not q.equipment.has("weapon") and q.max_mana > 0, "the player is an assassin, without the sword, with mana")
+	check(w2.ground.has(q.pos) and w2.ground[q.pos]["items"].has("steel_sword"), "the sword lies at its feet, its bag being full")
+
+
 ## CLASSES C0b: the assassin gains mana, like a paladin, and nothing else
 ## changes (health and stabbing compared with values recorded before).
 func test_assassin_mana() -> void:
@@ -868,22 +908,24 @@ func test_assassin_mana() -> void:
 func test_assassin() -> void:
 	var w = open_world()
 	var a = w.spawn_player(Vector2i(12, 12), "assassin")
-	var r = w.spawn_player(Vector2i(14, 12), "rogue")
+	# The hunter, the other class with a knack for stabbing (the rogue is
+	# gone, CLASSES C0c), is the yardstick.
+	var r = w.spawn_player(Vector2i(14, 12), "hunter")
 	var pal = w.spawn_player(Vector2i(16, 12), "paladin")
 	check(a.equipment.get("weapon", "") == "dagger" and a.max_mana > 0, "an Assassin starts with a dagger, and a little magic since CLASSES C0b")
-	check(a.max_hp < r.max_hp and a.max_hp < pal.max_hp and a.hp_gain < pal.hp_gain, "and is frailer than a Rogue or a Paladin (%d hp)" % a.max_hp)
+	check(a.max_hp < r.max_hp and a.max_hp < pal.max_hp and a.hp_gain < pal.hp_gain, "and is frailer than a Hunter or a Paladin (%d hp)" % a.max_hp)
 	for x in [a, r]:
 		x.equipment["weapon"] = "dagger"
 		x.skills["stabbing"] = 60
-	check(Combat.stab_chance(a) > Combat.stab_chance(r), "it lands deep wounds more often than a Rogue (%.2f vs %.2f)" % [Combat.stab_chance(a), Combat.stab_chance(r)])
-	check(float(Data.CLASSES["assassin"]["mods"]["stab_damage"]) > 1.0 and not Data.CLASSES["rogue"]["mods"].has("stab_damage"), "and they cut deeper")
+	check(Combat.stab_chance(a) > Combat.stab_chance(r), "it lands deep wounds more often than a Hunter (%.2f vs %.2f)" % [Combat.stab_chance(a), Combat.stab_chance(r)])
+	check(float(Data.CLASSES["assassin"]["mods"]["stab_damage"]) > 1.0 and not Data.CLASSES["hunter"]["mods"].has("stab_damage"), "and they cut deeper")
 	check(Combat.can_use(a, "twin_blades") and Combat.can_use(a, "assassin_blades") and not Combat.can_use(a, "steel_sword") and not Combat.can_use(a, "war_axe"),
 		"stabbing blades only: no swords or axes")
 	check(not Combat.can_use(a, "wooden_shield") and not Combat.can_use(a, "kite_shield"), "no shield at all")
 	check(Combat.can_use(a, "studded_leather") and not Combat.can_use(a, "chain_mail") and not Combat.can_use(a, "plate_armor") and not Combat.can_use(a, "iron_helm"),
 		"light armour only, where a Paladin wears plate")
 	check(Combat.can_use(pal, "plate_armor") and Combat.can_use(pal, "iron_helm"), "(the Paladin does)")
-	# A deep wound from an Assassin hits harder than one from a Rogue.
+	# A deep wound from an Assassin hits harder than one from a Hunter.
 	var dealt := {}
 	for x in [a, r]:
 		var t = w.spawn_npc("wolf", x.pos + Vector2i(0, 1))
@@ -906,7 +948,7 @@ func test_assassin() -> void:
 					total += before - t.hp
 		dealt[x.class_id] = float(total) / float(maxi(1, stabs))
 		w.events.clear()
-	check(dealt["assassin"] > dealt["rogue"], "its deep wounds hurt more (%.1f vs %.1f a stab)" % [dealt["assassin"], dealt["rogue"]])
+	check(dealt["assassin"] > dealt["hunter"], "its deep wounds hurt more (%.1f vs %.1f a stab)" % [dealt["assassin"], dealt["hunter"]])
 
 
 func test_races_and_attributes() -> void:
@@ -1114,7 +1156,7 @@ func test_creation() -> void:
 	cleric.player.skills["magic"] = 35
 	cleric.player.hp = 1
 	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at Magic 35")
-	check(Data.CLASSES.size() == 9 and Data.RACES.size() == 5, "nine classes (the Assassin joined) and five races")
+	check(Data.CLASSES.size() == 8 and Data.RACES.size() == 5, "eight classes (the Assassin joined, the rogue left in CLASSES C0c) and five races")
 
 
 func test_archery() -> void:
@@ -1294,11 +1336,11 @@ func test_gladiator() -> void:
 	w.add_item(g, "twin_blades")
 	g.level = 20
 	check(not w.equip(g, "plate_armor") and not w.equip(g, "tower_shield"), "it cannot wear heavy plate or a tower shield")
-	check(not w.equip(g, "twin_blades"), "and twin blades are a rogue's weapon now")
+	check(not w.equip(g, "twin_blades"), "and twin blades are an assassin's weapon now")
 	w.add_item(g, "dagger")
 	check(w.equip(g, "dagger") and not Combat.is_unarmed(g), "it may still pick up a dagger")
 	var gladiator_stab: float = Combat.stab_chance(g)
-	g.class_id = "rogue"
+	g.class_id = "assassin"
 	var rogue_stab: float = Combat.stab_chance(g)
 	g.class_id = "gladiator"
 	check(Combat.paralyse_chance(g) == 0.0 and gladiator_stab < rogue_stab, "but then it neither paralyses nor stabs well")

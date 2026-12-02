@@ -1082,15 +1082,15 @@ func test_item_tiers_and_traits() -> void:
 	check(Combat.stab_chance(p) == 0.0, "a sword does not stab")
 	p.equipment["weapon"] = "dagger"
 	var plain: float = Combat.stab_chance(p)
-	var rogue = new_char("rogue").player
+	var rogue = new_char("assassin").player
 	rogue.equipment["weapon"] = "dagger"
 	# Stabbing is a trained skill now (PLAN 7.9): trained the same, the
-	# rogue's aptitude makes it far likelier.
+	# assassin's aptitude makes it far likelier.
 	p.skills["stabbing"] = 80
 	rogue.skills["stabbing"] = 80
 	plain = Combat.stab_chance(p)
-	check(plain > 0.0 and Combat.stab_chance(rogue) > plain * 2.5, "trained the same, a rogue stabs far more often than a warrior")
-	var rw = new_char("rogue")
+	check(plain > 0.0 and Combat.stab_chance(rogue) > plain * 2.5, "trained the same, an assassin stabs far more often than a warrior")
+	var rw = new_char("assassin")
 	var thief = rw.player
 	thief.equipment["weapon"] = "dagger"
 	thief.skills["melee"] = 100

@@ -2169,7 +2169,7 @@ func test_outline_table() -> void:
 ## rules and in outline: experience, deaths and gold an hour within 15%.
 func test_outline_same_lives() -> void:
 	var fields := {5: "southfields", 15: "greywood", 30: "frozen_shore"}
-	var classes: Array = ["warrior", "hunter", "mage", "cleric", "rogue", "paladin"]
+	var classes: Array = ["warrior", "hunter", "mage", "cleric", "assassin", "paladin"]
 	var lines: Array[String] = []
 	var off := 0
 	for level in fields:
@@ -2257,7 +2257,7 @@ func test_outline_catch_up() -> void:
 				w.entities.erase(id)
 		var crew: Array = []
 		for i in range(20):
-			crew.append(adventurer_at(w, w._free_near(w.map.spawn + Vector2i(4 + i % 5, 4 + i / 5)), ["warrior", "hunter", "mage", "cleric", "rogue", "paladin"][i % 6], 15, "concord", {"sociable": 0.0}))
+			crew.append(adventurer_at(w, w._free_near(w.map.spawn + Vector2i(4 + i % 5, 4 + i / 5)), ["warrior", "hunter", "mage", "cleric", "assassin", "paladin"][i % 6], 15, "concord", {"sociable": 0.0}))
 		w._use_zone(home)
 		w.zones["hop_test"]["map"].exits.clear()
 		w._tier_key = ""

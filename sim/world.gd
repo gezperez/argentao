@@ -4092,6 +4092,9 @@ func _load_world(state: Dictionary) -> void:
 	if typeof(saved_roster) == TYPE_DICTIONARY and saved_roster.has("chars"):
 		roster = saved_roster
 		for c in roster["chars"]:
+			# The rogue is gone (CLASSES C0c): offline rogues are assassins.
+			if typeof(c.get("spec")) == TYPE_DICTIONARY and str(c["spec"].get("class", "")) == "rogue":
+				c["spec"]["class"] = "assassin"
 			c["id"] = int(c["id"])
 			c["player"] = int(c["player"])
 		for p in roster["players"]:
@@ -4390,6 +4393,12 @@ func load_state(state: Dictionary) -> bool:
 			if Data.ITEMS.has(str(item_id)):
 				items[str(item_id)] = int(bag["items"][item_id])
 		zones[str(bag["zone"])]["ground"][at] = {"items": items, "gold": int(bag.get("gold", 0)), "expires": -1, "bag": true}
+	# A rogue's gear its new class may not use, when the bag was full (C0c):
+	# set down once the zones' ground is loaded and the player stands where
+	# it will stay.
+	for item_id in player.spill:
+		drop_on_ground(player.pos, item_id, 1, 0)
+	player.spill.clear()
 	_load_teams(state)
 	reveal()
 	return true
@@ -4928,9 +4937,11 @@ func _adventurer_from_dict(d: Dictionary):
 	if typeof(d.get("character")) != TYPE_DICTIONARY:
 		return null
 	var ch: Dictionary = d["character"]
-	if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
+	# A rogue from an old save comes back an assassin (CLASSES C0c).
+	var cls: String = "assassin" if str(ch.get("class_id", "")) == "rogue" else str(ch.get("class_id", ""))
+	if not Data.CLASSES.has(cls) or not Data.RACES.has(str(ch.get("race_id", ""))):
 		return null
-	var e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
+	var e = _new_character("adventurer", cls, str(ch["race_id"]), str(ch.get("display_name", "")))
 	e.from_dict(ch, tick)
 	e.load_mind(d.get("mind", {}))
 	e.from_npc_dict(d, tick)
