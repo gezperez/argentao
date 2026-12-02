@@ -29,7 +29,7 @@ extends SceneTree
 ## is put back on its feet and meets a fresh creature of the same kind. When
 ## a quest's count is reached its experience, gold and item are granted.
 ## Within a kill quest it does not rest between kills (only WALK_TICKS of
-## regeneration), and a creature of GROUPS brings a second at half health. Before
+## regeneration), and a creature of CROWDS comes as Greywood's bandits do. Before
 ## each quest and each hunting fight, and after each death (it wakes in
 ## town), it sells its loot and buys red potions up to POTIONS_WANTED (20),
 ## as far as its gold goes.
@@ -63,9 +63,12 @@ const POTIONS_WANTED := 20
 ## Within a kill quest there is no rest between kills (BALANCE B3, agreed
 ## 2026-12-02): only the regeneration of the walk to the next creature.
 const WALK_TICKS := 200
-## Creatures that come in groups: a second joins when the first is at half
-## health (BALANCE B3). Greywood's bandits stand a dozen together.
-const GROUPS := ["bandit"]
+## Where a quest's creature lives in a crowd (BALANCE B3, as the robot meets
+## Greywood): up to `max` of it fight at once, each next one joining when the
+## last is at half health; one fight in `archer_one_in` an archer of the place
+## joins, shooting from range; and each time the character sets out (first,
+## and after waking from a death) it meets one `on_the_way` creature first.
+const CROWDS := {"bandit": {"max": 3, "archer": "bandit_archer", "archer_one_in": 2, "on_the_way": "spider"}}
 ## Hunt before a quest whose creature is more than this many levels up.
 const HUNT_GAP := 2
 ## Never more hunting fights than this before one quest.
@@ -157,8 +160,27 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 				row["gave_up"] += 1
 				break
 			tries += 1
+			var crowd: Dictionary = CROWDS.get(q["target"], {})
 			if fresh:
 				rest(p)
+				# The walk out meets a creature of the way first.
+				if crowd.has("on_the_way"):
+					var way = spawn_near(w, p, crowd["on_the_way"])
+					if way != null:
+						var fw: Dictionary = fight(w, p, way)
+						row["potions"] += int(fw["potions"])
+						for foe in fw["foes"]:
+							if foe.alive:
+								retire(w, foe)
+							else:
+								pick_up(w, p, foe.pos)
+								foe.respawn_at = NEVER
+						if not fw["won"]:
+							died += 1
+							revive(w, p)
+							buy_potions(p, start_potions)
+							continue
+					walk(w, p)
 			else:
 				walk(w, p)
 			fresh = false
@@ -170,8 +192,11 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 				row["hit"] += Combat.shot_chance(p, npc) if Combat.is_ranged(p) else Combat.hit_chance(p, npc)
 				row["hit_by"] += Combat.hit_chance(npc, p)
 				first = false
-			var join: String = q["target"] if GROUPS.has(q["target"]) and kills + 1 < int(q["count"]) else ""
-			var f: Dictionary = fight(w, p, npc, join)
+			var extra: int = mini(int(crowd.get("max", 1)) - 1, int(q["count"]) - kills - 1)
+			var archer: String = ""
+			if crowd.has("archer") and w.rng.randi_range(1, int(crowd["archer_one_in"])) == 1:
+				archer = crowd["archer"]
+			var f: Dictionary = fight(w, p, npc, q["target"] if extra > 0 else "", extra, archer)
 			row["potions"] += int(f["potions"])
 			var fell := 0
 			for foe in f["foes"]:
@@ -318,9 +343,9 @@ func buy_potions(p, upto: int) -> void:
 ## A creature three steps from the character, on a free tile of the floor;
 ## if none is free (a bow backed into a corner), the first free tile 3 to 6
 ## steps away.
-func spawn_near(w, p, template: String):
-	var offsets: Array = [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2), Vector2i(-2, -2)]
-	for r in range(3, 7):
+func spawn_near(w, p, template: String, from_r: int = 3):
+	var offsets: Array = [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2), Vector2i(-2, -2)] if from_r == 3 else []
+	for r in range(from_r, from_r + 4):
 		for x in range(-r, r + 1):
 			for y in [r - absi(x), absi(x) - r]:
 				offsets.append(Vector2i(x, y))
@@ -355,10 +380,18 @@ func spawn_near(w, p, template: String):
 ## The fight, with balance.gd's duel() bot, copied; its one change (owner,
 ## 2026-12-01) is that a bow keeps its distance. Returns
 ## {"won", "swings", "taken", "full", "potions"}.
-func fight(w, p, npc, join: String = "") -> Dictionary:
-	# A creature that comes in a group brings a second at half health; the
-	# bot fights the first still standing.
+func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") -> Dictionary:
+	# A creature of a crowd brings up to `extra` more, each when the last is at
+	# half health, and maybe an archer from range; the bot fights the quest's
+	# creatures first, then the archer.
 	var foes: Array = [npc]
+	var kind: String = npc.template
+	if archer != "":
+		var a = spawn_near(w, p, archer, 5)
+		if a != null:
+			foes.append(a)
+	var joined := 0
+	var last = npc
 	var spells: Array = Data.CLASSES[p.class_id]["spells"]
 	var full: float = float(p.max_hp)
 	var taken := 0.0
@@ -371,15 +404,22 @@ func fight(w, p, npc, join: String = "") -> Dictionary:
 		last_hp = p.hp
 		if not p.alive:
 			return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions, "foes": foes}
-		if join != "" and foes.size() == 1 and foes[0].hp * 2 <= foes[0].max_hp:
-			var second = spawn_near(w, p, join)
-			if second != null:
-				foes.append(second)
+		if join != "" and joined < extra and last.hp * 2 <= last.max_hp:
+			var more = spawn_near(w, p, join)
+			if more != null:
+				foes.append(more)
+				last = more
+				joined += 1
 		npc = null
 		for foe in foes:
-			if foe.alive:
+			if foe.alive and foe.template == kind:
 				npc = foe
 				break
+		if npc == null:
+			for foe in foes:
+				if foe.alive:
+					npc = foe
+					break
 		if npc == null:
 			return {"won": true, "swings": swings, "taken": taken, "full": full, "potions": potions, "foes": foes}
 		var d: Vector2i = npc.pos - p.pos
@@ -401,7 +441,9 @@ func fight(w, p, npc, join: String = "") -> Dictionary:
 			w.try_cast(p, "frenzy", p.pos)
 		# A creature far below the character does not start the fight
 		# (docs/AI.md G1): walk up and strike first.
-		if not adjacent and npc.target_id != p.id and w.ignores(npc, p) and not Combat.is_ranged(p) and w.tick >= p.move_at:
+		# (BALANCE B3) and a creature that shoots from range is walked up to.
+		var shoots: bool = Data.NPCS[npc.template].has("casts")
+		if not adjacent and ((npc.target_id != p.id and w.ignores(npc, p)) or shoots) and not Combat.is_ranged(p) and w.tick >= p.move_at:
 			var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 			if not w.try_move(p, step):
 				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))

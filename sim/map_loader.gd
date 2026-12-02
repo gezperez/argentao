@@ -46,6 +46,11 @@ static func from_dict(d: Dictionary):
 		m.spawns.append({"template": str(entry["template"]), "pos": _vec(entry["pos"])})
 	for entry in d.get("exits", []):
 		m.exits[_vec(entry["pos"])] = {"to": str(entry["to"]), "at": _vec(entry["at"]), "kind": str(entry.get("kind", "gate"))}
+	# Props (docs/MAPS.md 3.1): [kind, x, y]. An unknown kind or a clash is
+	# left out with a warning, so an old game never fails on a newer map.
+	for entry in d.get("props", []):
+		if not m.add_prop(str(entry[0]), Vector2i(int(entry[1]), int(entry[2]))):
+			push_warning("map %s: prop %s left out" % [m.name, str(entry)])
 	return m
 
 
@@ -66,7 +71,11 @@ static func to_dict(m) -> Dictionary:
 	for at in m.exits:
 		var e: Dictionary = m.exits[at]
 		exits.append({"pos": [at.x, at.y], "to": e["to"], "at": [e["at"].x, e["at"].y], "kind": e.get("kind", "gate")})
-	return {
+	var props: Array = []
+	for at in m.props:
+		props.append([m.props[at], at.x, at.y])
+	props.sort_custom(func(a, b): return a[2] < b[2] or (a[2] == b[2] and a[1] < b[1]))
+	var out := {
 		"name": m.name, "title": m.title, "kind": m.kind,
 		"levels": [m.levels.x, m.levels.y], "biome": m.biome, "town": m.town, "landmass": m.landmass, "harbour": m.harbour, "side": m.side,
 		"grid": [m.grid.x, m.grid.y], "dungeon": m.dungeon, "floor": m.floor,
@@ -74,6 +83,9 @@ static func to_dict(m) -> Dictionary:
 		"spawn": [m.spawn.x, m.spawn.y],
 		"spawns": spawns, "exits": exits, "rows": rows,
 	}
+	if not props.is_empty():
+		out["props"] = props
+	return out
 
 
 ## Returns the map, or null when the file is missing or malformed.

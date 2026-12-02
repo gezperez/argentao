@@ -96,7 +96,7 @@ static func _mana_gain(c: Dictionary, wit: int) -> int:
 ## A class's magic group (docs/SPELLS.md S0): "half_fighter", "half_caster",
 ## "caster", or "" with no mana.
 static func magic_group(class_id: String) -> String:
-	return str(Data.MAGIC_GROUPS.get(class_id, ""))
+	return str(Data.CLASSES.get(class_id, {}).get("magic_group", ""))
 
 
 ## The classes that may learn a spell, from its "who": "common" (every class

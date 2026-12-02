@@ -947,7 +947,7 @@ func has_los(a: Vector2i, b: Vector2i) -> bool:
 	for i in range(1, steps):
 		var t: float = float(i) / float(steps)
 		var p := Vector2i(roundi(lerpf(a.x, b.x, t)), roundi(lerpf(a.y, b.y, t)))
-		if Tiles.blocks_sight(map.get_tile(p)):
+		if map.blocks_sight(p):
 			return false
 	return true
 
@@ -1686,7 +1686,7 @@ func shop_list(e = null) -> Array:
 		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
 			# The magician shows each class only the scrolls it may learn (ITEMS I7).
 			if Data.NPCS[v.template].get("mage_shop", false):
-				return Data.NPCS[v.template]["sells"].filter(func(id): return Combat.spell_classes(Data.ITEMS[id]["teaches"]).has(who.class_id))
+				return Data.NPCS[v.template]["sells"].filter(func(id): return not Data.ITEMS[id].has("teaches") or Combat.spell_classes(Data.ITEMS[id]["teaches"]).has(who.class_id))
 			return Data.NPCS[v.template]["sells"]
 	return Data.SHOPS.get(map.name, Data.SHOP)
 
@@ -2141,9 +2141,9 @@ static func gear_due(e) -> Array:
 	for i in range(Data.WEAPON_TIER_RANKS.size()):
 		if e.rank >= Data.WEAPON_TIER_RANKS[i]:
 			tier = i + 1
-	var weapon: String = "%s_%s_%d" % [prefix, Data.ARMY_WEAPON.get(e.class_id, "sword"), tier]
+	var weapon: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_weapon"], tier]
 	var atier := 2 if e.rank >= Data.ARMOUR_TIER_RANKS[1] else 1
-	var body: String = "%s_%s_%d" % [prefix, Data.ARMY_ARMOUR.get(e.class_id, "plate"), atier]
+	var body: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_body"], atier]
 	for item_id in [weapon, body]:
 		if tier > 0 and not _holds(e, item_id):
 			due.append(item_id)
@@ -2823,6 +2823,13 @@ func _kill(target, killer) -> void:
 		if map.is_safe(target.pos) and not enemy_town(target):
 			_emit("death", {"pos": target.pos, "text": "You died, but in town you lose nothing. You are a ghost: find a priest."})
 			return
+		# A Warding Knot in the bag (docs/ITEMS.md I8) saves everything, gold
+		# included, once: one breaks and nothing drops.
+		for item_id in target.inventory.keys():
+			if Data.ITEMS.get(item_id, {}).get("saves_on_death", false):
+				_take(target, item_id)
+				_emit("death", {"pos": target.pos, "text": "You died. Your %s breaks: you keep everything. You are a ghost: find a priest." % Data.ITEMS[item_id]["name"]})
+				return
 		var dropped := 0
 		for item_id in target.inventory.keys():
 			if Data.ITEMS.get(item_id, {}).get("permanent", false):
@@ -4852,7 +4859,7 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 	if _heard():
 		_emit("shot", {"from": e.pos, "to": target.pos})
 	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
-	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.THROW_APTITUDE.get(e.class_id, 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
+	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.CLASSES.get(e.class_id, {}).get("throw", 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
 	var hit: bool = rng.randf() < chance
 	Combat.try_raise(rng, e, "throwing", hit)
 	if not hit:

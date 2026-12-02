@@ -17,6 +17,7 @@ extends SceneTree
 ##   BENCH_WORLD=quiet      online peak 100 at 4 am: an empty night
 ##   BENCH_WORLD=big        every zone twice (`<name>_b`, its exits to the
 ##                          copies) and online peak 1,200: how the cost grows
+##   BENCH_OUTLINE=1        the far world in outline (S7) on; =0 off
 
 const World = preload("res://sim/world.gd")
 const Sessions = preload("res://sim/sessions.gd")
@@ -67,6 +68,9 @@ func _bench(seed_value: int, kind: String, mode: String) -> Dictionary:
 	# commits.)
 	if "far_events" in w:
 		w.far_events = false
+	# BENCH_OUTLINE=1 / 0: the far world in outline on or off (SPEED S7).
+	if OS.get_environment("BENCH_OUTLINE") != "" and "outline_on" in w:
+		w.outline_on = OS.get_environment("BENCH_OUTLINE") == "1"
 	print("built %s world, seed %d, in %.1f s" % [kind if kind != "" else "evening", seed_value, (Time.get_ticks_msec() - t_build) / 1000.0])
 	for i in WARMUP_TICKS:
 		w.step()
@@ -166,7 +170,10 @@ func _world(seed_value: int, kind: String):
 	var first = MapLoader.load_file("res://maps/%s.json" % index["start"])
 	var w = World.new(seed_value, first)
 	w.sessions = true
-	w.online_peak = 1200
+	# BENCH_PEAK: the online peak (1,200 by default). The roster logs everyone
+	# into the original zones (the copies are not in maps/world.json), so
+	# 1,200 doubles the crowd near the player; 600 measures the zones alone.
+	w.online_peak = int(OS.get_environment("BENCH_PEAK")) if OS.get_environment("BENCH_PEAK") != "" else 1200
 	w.hour = 20.0
 	w.spawn_player(first.spawn, "warrior")
 	w.populate()

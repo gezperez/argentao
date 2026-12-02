@@ -443,7 +443,10 @@ def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None
         out = 1.0 if (f == "right" or hx > cx) else -1.0        # the outer side of this hand
         if cuff:
             band = lambda x, y, h, y0=ey, y1=hy: cuff if int((y - y0) * 1.1) % 3 == 0 else None
-            p.add("cuff" + n, mat, keep(tube(ex, hx, ey + 0.5, hy - 1.0, 2.6, 2.9, 1.4)), band)
+            # (in a strike or cast the forearm can lie flat: a bar from elbow to hand keeps its size)
+            cuff_form = bar(ex, ey + 0.5, hx, hy - 1.0, 2.75, 1.4) if s.get("action") else \
+                tube(ex, hx, ey + 0.5, hy - 1.0, 2.6, 2.9, 1.4)
+            p.add("cuff" + n, mat, keep(cuff_form), band)
         if wrap:
             stripe = lambda x, y, h: wrap if int(y) % 3 == 0 else None
             p.add("wrap" + n, mat, keep(tube(hx, hx, hy - 4.6, hy - 1.0, 2.5, 2.7, 1.3)), stripe)
@@ -2129,17 +2132,31 @@ def jewel(item):
         p.add("disc", "brass", ell(16, 21.5, 6.0, 6.0, 2.4), lambda x, y, h: "sand" if 3.6 < math.hypot(x - 16, y - 21.5) < 4.4 else None)
         p.add("gem", "turquoise", ell(16, 21.5, 2.6, 2.6, 2.8))
         p.px(15, 20.5, "turquoise", 6)
+    elif item == "warding_knot":
+        # a magician's charm: an endless knot of silk cord bound in gold, a warding crystal at its heart
+        gold = lambda x, y, h: "brass" if (int(x) + int(y)) % 5 == 0 else None
+        for dx, dy in ((-4.4, 0.0), (4.4, 0.0), (0.0, -4.4), (0.0, 4.4)):
+            p.add("loop", "silk", cut(ell(16 + dx, 13 + dy, 4.6, 4.6, 1.6), ell(16 + dx, 13 + dy, 2.9, 2.9)), gold)
+        p.add("heart", "brass", ell(16, 13, 3.0, 3.0, 2.2))
+        p.add("crystal", "crystal", ell(16, 13, 1.9, 2.1, 2.8))
+        p.px(15, 12, "crystal", 6)
+        p.add("cord", "silk", bar(16, 19.5, 16, 22.5, 1.0, 2.2))
+        p.add("band", "brass", ell(16, 23.0, 1.8, 1.2, 2.2))
+        p.add("tassel", "violet", slab(16, 23.5, 30.0, 1.4, 2.8, 1.2, 0.4))
+        for x in (15, 17):
+            p.px(x, 29, "violet", 1)
     else:
         raise ValueError(item)
     return p
 
 
 JEWELS = ("silver_band", "twisted_silver_ring", "gold_signet", "silver_pendant", "gold_locket",
-          "tideglass_ring", "ember_seal", "troll_heart_amulet", "wailing_lantern", "sun_kings_medallion")
+          "tideglass_ring", "ember_seal", "troll_heart_amulet", "wailing_lantern", "sun_kings_medallion",
+          "warding_knot")
 
 
 def jewel_icons(out_dir):
-    """Write assets/item_<id>.png for the ten jewels: 64 by 64, drawn at RES 2."""
+    """Write assets/item_<id>.png for the jewels and charms: 64 by 64, drawn at RES 2."""
     import os
     import gear_sample
     old = gear_sample.RES
@@ -2469,13 +2486,57 @@ def weapon_kind(look):
         return "none"
     if stem == "bow":
         return "bow"
-    if stem in ("axe", "mace", "club", "maul", "staff"):
+    if stem == "staff":
+        return "staff"
+    if stem in ("axe", "mace", "club", "maul"):
         return "upright"
     return "blade"
 
 
+def _scaled(p, pivot, k):
+    """The Part drawn k times its size about `pivot` (forms, trims and pixels)."""
+    if k == 1.0:
+        return p
+    px0, py0 = pivot
+    back = lambda x, y: (px0 + (x - px0) / k, py0 + (y - py0) / k)
+    q = Part()
+    for name, mat, form, trim in p.shapes:
+        q.add(name, mat, (lambda form: lambda x, y: form(*back(x, y)))(form),
+              (lambda trim: (lambda x, y, h: trim(*back(x, y), h)) if trim else None)(trim))
+    for (x, y, mat, tone) in p.pixels:
+        q.px(px0 + (x + 0.5 - px0) * k - 0.5, py0 + (y + 0.5 - py0) * k - 0.5, mat, tone)
+    q.anchors = dict(p.anchors)
+    return q
+
+
+# every sample point (as gear_sample.render takes them) of the frame's outermost pixels
+_SUB = [(i + 0.5) / 4.0 for i in range(4)]
+_EDGE = [(x + a, y + b) for x in range(W) for y in (0, H - 1) for a in _SUB for b in _SUB] + \
+        [(x + a, y + b) for y in range(1, H - 1) for x in (0, W - 1) for a in _SUB for b in _SUB]
+
+
+def _inside(p):
+    """True when nothing of the Part reaches the frame's outermost pixels (as gear_art.py check asks)."""
+    if any(not (1 <= x < W - 1 and 1 <= y < H - 1) for (x, y, _m, _t) in p.pixels):
+        return False
+    return not any(form(x, y) >= 0 for (_n, _m, form, _t) in p.shapes for (x, y) in _EDGE)
+
+
+def _swung(p, pivot, degrees):
+    """The weapon turned by its swing; if that carries it out of the frame, turned a little less,
+    and failing that drawn a little smaller about the hand, so it stays whole in the frame."""
+    if not degrees:
+        return p
+    for k in (1.0, 0.9, 0.8, 0.7, 0.6):
+        for frac in (1.0, 0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0.0):
+            q = turn_part(_scaled(p, pivot, k), pivot, degrees * frac)
+            if _inside(q):
+                return q
+    return turn_part(_scaled(p, pivot, 0.6), pivot, degrees * 0.25)
+
+
 for _k, _fn in list(LOOKS["weapon"].items()):
-    LOOKS["weapon"][_k] = (lambda fn, kind: lambda s: turn_part(fn(s), s["main"], s.get("swing", {}).get(kind, 0.0)))(
+    LOOKS["weapon"][_k] = (lambda fn, kind: lambda s: _swung(fn(s), s["main"], s.get("swing", {}).get(kind, 0.0)))(
         _fn, weapon_kind(_k))
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
@@ -2487,4 +2548,4 @@ if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["jewels"]:      # python3 tools/gear_recipes.py jewels
         jewel_icons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets"))
-        print("wrote the ten jewellery icons")
+        print("wrote the %d jewellery icons" % len(JEWELS))
