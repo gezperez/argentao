@@ -2364,6 +2364,44 @@ NEW_CREATURES = {
 CREATURES.update(NEW_CREATURES)
 
 
+def scroll_in_hand(s, paper="pale", caps="brass", seal="gem_red"):
+    """A rolled scroll held in the main hand, half open, with a wax seal; the magician's sign."""
+    p = Part()
+    hx, hy = s["main"]
+    side = s["facing"] == "right"
+    if side:
+        p.add("roll", paper, tube(hx + 1, hx + 1, hy - 7, hy + 5, 1.8, 1.8, 1.4), lambda x, y, h: caps if y < hy - 6 or y > hy + 4 else None)
+        return p
+    p.add("sheet", paper, block(hx - 5, hy - 3, hx + 1, hy + 7, 0.6, 0.6), lambda x, y, h: "undyed" if int(y) % 3 == 0 and h > 0.5 else None)
+    p.add("roll", paper, bar(hx - 6, hy - 3.5, hx + 2, hy - 3.5, 1.7, 1.4), lambda x, y, h: caps if x < hx - 5 or x > hx + 1 else None)
+    p.px(hx - 2, hy + 6, seal, 4)
+    return p
+
+
+def satchel(s, leather="leather", paper="pale"):
+    """A satchel at the hip, scroll ends showing over its flap."""
+    p = Part()
+    cx = s["cx"]
+    if s["facing"] == "up":
+        return p
+    x = s["off"][0] - (1 if s["facing"] != "right" else 3)
+    y = s["hip"] - 2
+    for k in range(3):
+        p.add("scroll", paper, tube(x - 2 + k * 2, x - 2 + k * 2, y - 7 - (k % 2) * 2, y - 2, 0.9, 0.9, 1.4))
+    p.add("bag", leather, block(x - 4, y - 3, x + 4, y + 5, 0.9, 1.4), lambda xx, yy, h: "brass" if abs(xx - x) < 0.8 and yy < y else None)
+    return p
+
+
+def magician_body(s, m):
+    body = gr.robe_soft(s, m["main"], "brass", hem_trim="brass", mantle=m["accent"], mantle_trim="brass")
+    body.shapes += satchel(s).shapes
+    return body
+
+
+CREATURES["magician"] = ("biped", 1.0, person(magician_body, weapon=lambda s, m: scroll_in_hand(s),
+                                               hair="hair_grey", beard=True))
+
+
 def new_creatures_sample():
     """The five creatures of the Undercroft and the Bog Warrens, for the owner."""
     data = npc_data()
@@ -4433,6 +4471,7 @@ def river_sample(pieces=None):
     sheet.paste(sc.convert("RGB"), (10, 40))
     sheet.save(os.path.join(OUT, "river-sample.png"))
     print("wrote docs/world-art/river-sample.png", sheet.size)
+
 
 
 if __name__ == "__main__":

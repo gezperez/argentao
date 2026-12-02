@@ -2001,6 +2001,28 @@
   "top": 23,
   "top_any": 18
  },
+ "magician": {
+  "bbox": [
+   11,
+   22,
+   43,
+   73
+  ],
+  "bbox_any": [
+   11,
+   22,
+   43,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
  "magma_golem": {
   "bbox": [
    19,
