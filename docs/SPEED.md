@@ -714,6 +714,11 @@ to date, and catch it up when someone needs it.
    each other and of the full rules; the bench's `big` world (S0) costs
    within 5% of the normal one per tick.
 
+**S7b skipped (owner, 2026-12-02).** S7 already leaves the tick nearly
+flat with the world's size (every zone twice, same people: +3%); what S7b
+could still save is the outline's own work, about 0.3 ms a tick, for a
+large change to how far zones advance.
+
 ### S7c. Saving and loading that do not grow with the world
 
 *Measured today (82 zones): maps load in 276 ms, the world takes 61 MB,
@@ -739,6 +744,16 @@ autosave. All four grow in step with the world. After S7b.*
 4. Tests: start-up time and memory in the bench's `big` world within 10%
    of the normal one; a save taken in the `big` world gathers in under
    5 ms on the main thread.
+
+**Not built: it rests on S7b, which was skipped (2026-12-02).** Measured
+on the evening world: gathering a save takes 35 to 38 ms on the main
+thread at each autosave (every 30 seconds); turning it into text (112 to
+320 ms) already runs on a thread (`view/main.gd` `autosave`); the save is
+about 4 MB. Without S7b every outline zone with adventurers changes each
+second, so saving only changed zones (point 1) would still gather most of
+the world; point 3 is for zones that do not run at all (S7b); point 2,
+maps on demand, now lies in the Maps line's files. Waiting for the owner:
+build S7b after all, or leave both.
 
 ### S8. Small things, when the list above is done
 
