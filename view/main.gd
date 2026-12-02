@@ -3416,10 +3416,19 @@ const AURA_SIZE := Vector2(72, 96)
 const AURA_FRAME_AT := Vector2(8, 12)
 ## Each shape's centre in its picture (tall body), and how much lower it sits
 ## on a short body, whose head and waist are lower.
-const AURA_CENTRE := {"light": Vector2(36, 47.5), "burst": Vector2(36, 59), "bubble": Vector2(36, 61)}
-const AURA_SHORT_DROP := {"light": 6.5, "burst": 5.0, "bubble": 5.0}
+const AURA_CENTRE := {"light": Vector2(36, 47.5), "burst": Vector2(36, 59), "bubble": Vector2(36, 61),
+	"sparks": Vector2(36, 48), "embers": Vector2(36, 48), "ring": Vector2(36, 84.5)}
+const AURA_SHORT_DROP := {"light": 6.5, "burst": 5.0, "bubble": 5.0, "sparks": 0.0, "embers": 0.0, "ring": 0.0}
+## Sparks fall and embers rise (pixels a second), scrolling a picture that
+## repeats from bottom to top; each fades in and out by height, in bands of
+## AURA_BAND rows (tools/gear_art.py glow_at draws the same).
+const SPARKS_SPEED := 24.0
+const EMBERS_SPEED := 12.0
+const AURA_BAND := 8.0
+const AURA_FADES := {"sparks": [[4.0, 0.0], [20.0, 1.0], [74.0, 1.0], [86.0, 0.0]],
+	"embers": [[6.0, 0.0], [30.0, 1.0], [72.0, 1.0], [85.0, 0.0]]}
 ## Larger first, so the larger is behind (GEAR_ART 6.2: two at most).
-const AURA_ORDER := ["burst", "bubble", "light"]
+const AURA_ORDER := ["ring", "burst", "bubble", "embers", "sparks", "light"]
 
 
 ## An item's glow, {} for none.
@@ -3470,7 +3479,8 @@ func _paint_glows(ci: CanvasItem) -> void:
 
 
 ## One glow, its picture's corner at `at`: the light pulses, the burst
-## turns, the bubble drifts.
+## turns, the bubble drifts, the sparks fall, the embers rise, the ring
+## breathes.
 func _draw_aura(ci: CanvasItem, shape: String, colour: Color, at: Vector2, t: float, strength: float) -> void:
 	var tex = _art.texture("gear/aura/" + shape)
 	if tex == null:
@@ -3492,6 +3502,42 @@ func _draw_aura(ci: CanvasItem, shape: String, colour: Color, at: Vector2, t: fl
 			var drift := Vector2(sin(t * 0.9) * 1.5, sin(t * 0.63 + 1.0) * 1.2)
 			tint = Color(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55, strength)
 			ci.draw_texture_rect(tex, Rect2(at + drift, AURA_SIZE), false, tint)
+		"sparks", "embers":
+			# The picture scrolled by `shift` rows, wrapping, band by band so
+			# each band can fade by its height.
+			var shift: float = fposmod(t * (SPARKS_SPEED if shape == "sparks" else -EMBERS_SPEED), AURA_SIZE.y)
+			var y0 := 0.0
+			while y0 < AURA_SIZE.y:
+				var k: float = _aura_fade(shape, y0 + AURA_BAND * 0.5)
+				if k > 0.0:
+					var band_tint := Color(colour.r, colour.g, colour.b, strength * k)
+					var src: float = fposmod(y0 - shift, AURA_SIZE.y)
+					var first: float = minf(AURA_BAND, AURA_SIZE.y - src)
+					ci.draw_texture_rect_region(tex, Rect2(at + Vector2(0, y0), Vector2(AURA_SIZE.x, first)), Rect2(0, src, AURA_SIZE.x, first), band_tint)
+					if first < AURA_BAND:
+						ci.draw_texture_rect_region(tex, Rect2(at + Vector2(0, y0 + first), Vector2(AURA_SIZE.x, AURA_BAND - first)), Rect2(0, 0, AURA_SIZE.x, AURA_BAND - first), band_tint)
+				y0 += AURA_BAND
+		"ring":
+			# Round the feet, breathing a little in size and strength.
+			var z: float = 1.0 + 0.06 * sin(t * 1.8)
+			var k: float = 0.75 + 0.25 * sin(t * 1.8 + 1.0)
+			var feet: Vector2 = AURA_CENTRE["ring"]
+			ci.draw_set_transform(at + feet, 0.0, Vector2(z, z))
+			ci.draw_texture_rect(tex, Rect2(-feet, AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, strength))
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## How strongly the sparks or embers show at row `y` of their picture, 0 to 1.
+func _aura_fade(shape: String, y: float) -> float:
+	var stops: Array = AURA_FADES[shape]
+	if y <= stops[0][0]:
+		return stops[0][1]
+	for i in range(stops.size() - 1):
+		if y <= stops[i + 1][0]:
+			var a: Array = stops[i]
+			var b: Array = stops[i + 1]
+			return lerpf(a[1], b[1], (y - a[0]) / (b[0] - a[0]))
+	return stops[-1][1]
 
 
 ## The frame timers (docs/VIEW.md V0): nothing is read or kept when off.

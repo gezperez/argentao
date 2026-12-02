@@ -11,8 +11,9 @@ extends SceneTree
 ## dwarf, halfling, orc), GEAR_CLASS, GEAR_NAME (default: the first item).
 ## GEAR_AURAS tries glows on items that have none in the data, without
 ## touching it: GEAR_AURAS=steel_sword:burst:ffa040,kite_shield:bubble:3c6eff
-## (shapes light, burst, bubble; docs/GEAR_ART.md 6). With a glow worn the
+## (shapes light, burst, bubble, sparks, embers, ring; docs/GEAR_ART.md 6). With a glow worn the
 ## pictures are cut wider and taller, so the whole glow shows.
+## GEAR_OUT=<file.png> writes the picture there instead of docs/gear/.
 ## Exit code 1 when an item does not exist, cannot be worn, or the game drew
 ## the old sprite because a worn piece has no gear frames.
 
@@ -98,7 +99,7 @@ func _run() -> void:
 		p.equipment[item["slot"]] = id
 	for raw in _env("GEAR_AURAS", "").split(",", false):
 		var bits: PackedStringArray = raw.strip_edges().split(":")
-		if bits.size() != 3 or not bits[1] in ["light", "burst", "bubble"]:
+		if bits.size() != 3 or not main.AURA_CENTRE.has(bits[1]):
 			fail("GEAR_AURAS wants item:shape:rrggbb, not '%s'" % raw)
 			continue
 		main.test_auras[bits[0]] = {"shape": bits[1], "colour": bits[2]}
@@ -127,7 +128,7 @@ func _run() -> void:
 		sheet.blit_rect(shots[i], Rect2i(0, 0, cw, ch), Vector2i((i % 3) * cw, (i / 3) * ch))
 	var name: String = _env("GEAR_NAME", items[0].strip_edges() if items.size() > 0 else "bare")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/gear"))
-	var out: String = "res://docs/gear/client_%s.png" % name
+	var out: String = _env("GEAR_OUT", "res://docs/gear/client_%s.png" % name)
 	sheet.save_png(out)
 	print("wrote %s  (rows: facing down, left, right, up; columns: standing, walking, walking)" % out)
 	print("gear preview: %s" % ("FAILED" if failed else "PASS"))
