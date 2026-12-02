@@ -8,6 +8,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
+const Props = preload("res://sim/props.gd")
 
 
 ## A layer of the world drawn by a function of the main scene.
@@ -2325,6 +2326,16 @@ func _paint_ground(ci: CanvasItem) -> void:
 	for y in range(v[1], v[3] + 1):
 		for x in range(v[0], v[2] + 1):
 			_draw_tile(ci, Vector2i(x, y))
+	# Props lying flat on the ground (crop beds): under every shadow and body.
+	var flat: Dictionary = _props_in_view(v[0], v[1], v[2], v[3], true)
+	for r in flat:
+		_draw_prop_row(ci, flat, r)
+	# Standing props' shadows, with the trees'.
+	for at in world.map.props_in(Rect2i(v[0] - _prop_reach().x, v[1], v[2] - v[0] + 1 + 2 * _prop_reach().x, v[3] - v[1] + 1 + _prop_reach().y)):
+		var kind: String = world.map.props[at]
+		var s = _prop_info(kind).get("shadow", null)
+		if bool(Props.KINDS[kind].get("shadow", false)) and s is Array and s.size() == 3:
+			_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + Vector2(float(s[0]), float(s[1])), float(s[2]))
 	# Trees' shadows, once all the ground is down (one spills into the next tile).
 	for y in range(v[1], v[3] + 1):
 		for x in range(v[0], v[2] + 1):
@@ -2408,16 +2419,21 @@ func _draw() -> void:
 	var x1: int = v[2]
 	var y1: int = v[3]
 
-	# Back to front, row by row: a row's trees, then whoever stands in it.
+	# Back to front, row by row: a row's trees and standing props, then
+	# whoever stands in it.
 	var trees: Dictionary = _trees_in_view(x0, y0, x1, y1)
+	var props: Dictionary = _props_in_view(x0, y0, x1, y1, false)
+	var last_row: int = y1 + maxi(_tree_reach().y, _prop_reach().y)
 	var row: int = y0
 	for e in _view_actors(x0, y0, x1, y1):
 		while row <= e.pos.y:
 			_draw_tree_row(trees, row)
+			_draw_prop_row(self, props, row)
 			row += 1
 		_draw_actor(e)
-	while row <= y1 + _tree_reach().y:
+	while row <= last_row:
 		_draw_tree_row(trees, row)
+		_draw_prop_row(self, props, row)
 		row += 1
 
 	# Projectiles: a short streak travelling from the shooter to the target.
@@ -3458,6 +3474,107 @@ func _trees_in_view(x0: int, y0: int, x1: int, y1: int) -> Dictionary:
 					rows[y] = []
 				rows[y].append(p)
 	return rows
+
+
+## Props on maps (docs/MAPS.md step 2): the map holds {anchor: kind}
+## (sim/props.gd); line B's assets/world/props/index.json holds per kind the
+## trees' keys ("size", "base", "box", "looks", "ppu", "shadow"), plus "flat"
+## (drawn with the ground, under everyone) and "joins" (a fence: its look is
+## the mask of fence neighbours, N 1, E 2, S 4, W 8). Pictures are
+## world/props/<kind>_<look>, a fence's world/props/fence_m<mask>. A prop
+## stands with its "base" point on its anchor tile's bottom middle and is
+## drawn in its anchor's row, with the trees and the figures. Solid always.
+const PROP_INDEX := "res://assets/world/props/index.json"
+var _prop_index = null
+var _prop_pics := {}
+
+
+func _prop_info(kind: String) -> Dictionary:
+	if _prop_index == null:
+		_prop_index = {}
+		if FileAccess.file_exists(PROP_INDEX):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(PROP_INDEX))
+			if parsed is Dictionary:
+				_prop_index = parsed
+	return _prop_index.get(kind, {})
+
+
+## A kind's pictures, loaded once; [] when any is missing (it is then not drawn).
+func _prop_set(kind: String) -> Array:
+	if not _prop_pics.has(kind):
+		var info: Dictionary = _prop_info(kind)
+		var pics: Array = []
+		for v in range(int(info.get("looks", 1))):
+			var name: String = "world/props/fence_m%d" % v if info.get("joins", false) else "world/props/%s_%d" % [kind, v]
+			var tex = _art.texture(name)
+			if tex == null:
+				pics.clear()
+				break
+			pics.append(tex)
+		_prop_pics[kind] = pics
+	return _prop_pics[kind]
+
+
+## How far props reach past their anchor, in tiles: [sideways, rows below
+## the view whose props reach up into it], the largest of all kinds drawn.
+var _prop_reach_cache = null
+
+
+func _prop_reach() -> Vector2i:
+	if _prop_reach_cache == null:
+		var reach := Vector2i(0, 0)
+		for kind in Props.KINDS:
+			var info: Dictionary = _prop_info(kind)
+			if info.has("size") and info.has("base"):
+				var size := Vector2(float(info["size"][0]), float(info["size"][1]))
+				var base := Vector2(float(info["base"][0]), float(info["base"][1]))
+				reach.x = maxi(reach.x, ceili(maxf(base.x, size.x - base.x) / TILE))
+				reach.y = maxi(reach.y, ceili(base.y / TILE) - 1)
+		_prop_reach_cache = reach
+	return _prop_reach_cache
+
+
+## The props round the view, by their anchor's row: {row: [anchor, ...]};
+## only the flat ones, or only the standing ones.
+func _props_in_view(x0: int, y0: int, x1: int, y1: int, flat: bool) -> Dictionary:
+	var rows := {}
+	var r: Vector2i = _prop_reach()
+	for at in world.map.props_in(Rect2i(x0 - r.x, y0, x1 - x0 + 1 + 2 * r.x, y1 - y0 + 1 + r.y + 1)):
+		if bool(_prop_info(world.map.props[at]).get("flat", false)) != flat:
+			continue
+		if not rows.has(at.y):
+			rows[at.y] = []
+		rows[at.y].append(at)
+	return rows
+
+
+func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
+	for at in rows.get(row, []):
+		var kind: String = world.map.props[at]
+		var pics: Array = _prop_set(kind)
+		if pics.is_empty():
+			continue
+		var info: Dictionary = _prop_info(kind)
+		var tex = pics[_prop_look(kind, at, pics.size())]
+		var size: Vector2 = Vector2(tex.get_size()) / maxf(1.0, float(info.get("ppu", 1)))
+		if info.has("size"):
+			size = Vector2(float(info["size"][0]), float(info["size"][1]))
+		var base := Vector2(size.x * 0.5, size.y)
+		if info.has("base"):
+			base = Vector2(float(info["base"][0]), float(info["base"][1]))
+		ci.draw_texture_rect(tex, Rect2(Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base, size), false)
+
+
+## Which look of `kind` stands at `at`: a fence's by its fence neighbours,
+## anything else by the position's hash.
+func _prop_look(kind: String, at: Vector2i, count: int) -> int:
+	if bool(_prop_info(kind).get("joins", false)):
+		var mask := 0
+		for d in [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]:
+			if str(world.map.props.get(at + d[0], "")) == kind:
+				mask += int(d[1])
+		return mini(mask, count - 1)
+	return absi((at.x * 73856093) ^ (at.y * 19349663)) % count
 
 
 func _draw_tree_row(rows: Dictionary, row: int) -> void:
