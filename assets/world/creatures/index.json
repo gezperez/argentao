@@ -483,6 +483,28 @@
   "top": 23,
   "top_any": 16
  },
+ "bog_hag": {
+  "bbox": [
+   13,
+   21,
+   42,
+   73
+  ],
+  "bbox_any": [
+   5,
+   21,
+   51,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
  "bog_slime": {
   "bbox": [
    17,
@@ -1671,6 +1693,28 @@
   "top": 35,
   "top_any": 28
  },
+ "gutter_king": {
+  "bbox": [
+   18,
+   39,
+   66,
+   113
+  ],
+  "bbox_any": [
+   16,
+   37,
+   72,
+   115
+  ],
+  "boss": true,
+  "feet": 113,
+  "frame": [
+   88,
+   120
+  ],
+  "top": 39,
+  "top_any": 37
+ },
  "harbour_master": {
   "bbox": [
    15,
@@ -2132,6 +2176,28 @@
   ],
   "top": 46,
   "top_any": 28
+ },
+ "old_nettle": {
+  "bbox": [
+   18,
+   19,
+   60,
+   105
+  ],
+  "bbox_any": [
+   7,
+   19,
+   73,
+   106
+  ],
+  "boss": true,
+  "feet": 105,
+  "frame": [
+   80,
+   112
+  ],
+  "top": 19,
+  "top_any": 19
  },
  "pardoner": {
   "bbox": [
@@ -2595,6 +2661,28 @@
   "top": 32,
   "top_any": 32
  },
+ "sewer_rat": {
+  "bbox": [
+   22,
+   34,
+   39,
+   49
+  ],
+  "bbox_any": [
+   7,
+   31,
+   49,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 34,
+  "top_any": 31
+ },
  "shipwright": {
   "bbox": [
    9,
@@ -3012,6 +3100,28 @@
   ],
   "top": 22,
   "top_any": 22
+ },
+ "vault_guard": {
+  "bbox": [
+   15,
+   29,
+   55,
+   93
+  ],
+  "bbox_any": [
+   15,
+   29,
+   57,
+   94
+  ],
+  "boss": false,
+  "feet": 89,
+  "frame": [
+   72,
+   96
+  ],
+  "top": 29,
+  "top_any": 29
  },
  "walrus": {
   "bbox": [
