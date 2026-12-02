@@ -45,7 +45,7 @@ const WORLD_TILES := {
 	Tiles.TREE: ["grass", 4], Tiles.PINE: ["snow", 4],
 }
 const WORLD_MOVING := [Tiles.WATER, Tiles.LAVA]
-## Trees are whole pictures (clear round the tree, any size: TREE_KINDS and
+## Trees are whole pictures (clear round the tree, any size: Props.TREE_KINDS and
 ## Line B's trees.json) standing with their trunk's foot on their tile,
 ## picked by the position hash; drawn with everyone, row by row (_draw), so
 ## whoever is north of a tree is behind it. Every tree, the landmark too,
@@ -3440,12 +3440,21 @@ func _world_tile_set(tile: int) -> Array:
 ## the trunk (the study's: to the lower right). Without the file or a key:
 ## the picture's size at 1 px a unit, base at its bottom middle, 2 looks,
 ## a round TREE_SHADOWS blot under the trunk, as the trees drawn today.
-## Where each grows (owner, 2026-12-02, line B's suggestion): woods mix the
-## broadleaf, the young tree and the tall pine; the north's pines are snowy
-## pines and bare snowy trees; a tree by ash (or in a volcanic zone) is dead,
-## and so is about half of a marsh's.
-const TREE_KINDS := {Tiles.TREE: ["broadleaf", "tree", "pine_tall"], Tiles.PINE: ["pine_snow", "bare_snow"]}
-const DEAD_TREE := "dead"
+## Which kind grows on which tile is the maps' (Props.tree_kind, by the
+## zone's biome; the owner chose its table, 2026-12-02). The view only loads
+## every kind that table can name, per tile id.
+var _tree_kinds_cache := {}
+
+
+func _tree_kinds_of(tile: int) -> Array:
+	if not _tree_kinds_cache.has(tile):
+		var kinds: Array = []
+		for biome in Props.TREE_KINDS.get(tile, {}):
+			for c in Props.TREE_KINDS[tile][biome]:
+				if not kinds.has(c[0]):
+					kinds.append(c[0])
+		_tree_kinds_cache[tile] = kinds
+	return _tree_kinds_cache[tile]
 const TREE_INDEX := "res://assets/world/trees.json"
 var _tree_index = null
 var _tree_kind_pics := {}
@@ -3480,7 +3489,7 @@ func _tree_kind_set(kind: String) -> Array:
 func _tree_kinds_drawn(tile: int) -> Array:
 	if not _tree_pics.has(tile):
 		var kinds: Array = []
-		for kind in TREE_KINDS.get(tile, []):
+		for kind in _tree_kinds_of(tile):
 			if not _tree_kind_set(kind).is_empty():
 				kinds.append(kind)
 		_tree_pics[tile] = kinds
@@ -3495,11 +3504,11 @@ func _tree_set(tile: int) -> Array:
 ## Which kind stands at `p` (a hash of the position, apart from the one that
 ## picks the look, so kind and look do not go together).
 func _tree_kind(tile: int, p: Vector2i) -> String:
-	var hash: int = absi((p.x * 19349663) ^ (p.y * 83492791))
-	if tile == Tiles.TREE and _dead_ground(p, hash) and not _tree_kind_set(DEAD_TREE).is_empty():
-		return DEAD_TREE
-	var kinds: Array = _tree_kinds_drawn(tile)
-	return kinds[hash % kinds.size()]
+	var kind: String = Props.tree_kind(tile, world.map.biome, p)
+	if _tree_kind_set(kind).is_empty():
+		var kinds: Array = _tree_kinds_drawn(tile)
+		return kinds[0] if not kinds.is_empty() else kind
+	return kind
 
 
 ## The ground a tree kind's tile is drawn with (WORLD_TILES).
@@ -3511,19 +3520,6 @@ func _tree_own_ground(tile: int) -> int:
 func _ground_near(p: Vector2i, ground: int) -> bool:
 	for d in NEIGHBOURS:
 		if world.map.in_bounds(p + d) and world.map.get_tile(p + d) == ground:
-			return true
-	return false
-
-
-## Whether a tree at `p` stands where trees die: by ash, in a volcanic zone,
-## or (half of them) in a marsh.
-func _dead_ground(p: Vector2i, hash: int) -> bool:
-	if world.map.biome == "volcanic":
-		return true
-	if world.map.biome == "marsh" and (hash / 7) % 2 == 0:
-		return true
-	for d in NEIGHBOURS:
-		if world.map.in_bounds(p + d) and world.map.get_tile(p + d) == Tiles.ASH:
 			return true
 	return false
 
@@ -3559,7 +3555,7 @@ func _tree_is_prop(tile: int) -> bool:
 ## drawn, since their crowns reach into it.
 func _tree_reach() -> Vector2i:
 	var reach := Vector2i(1, 1)
-	for tile in TREE_KINDS:
+	for tile in Props.TREE_KINDS:
 		for kind in _tree_kinds_drawn(tile):
 			var pics: Array = _tree_kind_set(kind)
 			var f: Array = _tree_frame(kind, pics[0])
