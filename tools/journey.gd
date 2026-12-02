@@ -7,7 +7,11 @@ extends SceneTree
 ##   JOURNEY_CLASSES=warrior,mage JOURNEY_RUNS=20 godot --headless --path . --script res://tools/journey.gd
 ##   JOURNEY_SET=wolf.max_hit=90 godot --headless --path . --script res://tools/journey.gd
 ##   JOURNEY_UNTIL=pack godot --headless --path . --script res://tools/journey.gd
+##   JOURNEY_HUNT_GAP=0 JOURNEY_POTIONS=5 godot --headless --path . --script res://tools/journey.gd
 ##
+## JOURNEY_HUNT_GAP replaces HUNT_GAP (0: hunt to the quest creature's own
+## level); JOURNEY_POTIONS replaces the number of red potions bought up to
+## (by default the number the class started with).
 ## JOURNEY_UNTIL stops each run after that quest (quick when tuning an
 ## early quest).
 ## JOURNEY_SET changes a creature's number for this run only, on each body
@@ -108,12 +112,15 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 	w.map.landmass = "isle"
 	var p = build(w, class_id)
 	var start_potions: int = int(Data.CLASSES[class_id]["inventory"].get("red_potion", 0))
+	if OS.get_environment("JOURNEY_POTIONS") != "":
+		start_potions = int(OS.get_environment("JOURNEY_POTIONS"))
+	var gap: int = int(OS.get_environment("JOURNEY_HUNT_GAP")) if OS.get_environment("JOURNEY_HUNT_GAP") != "" else HUNT_GAP
 	var deaths := 0
 	for i in range(line.size()):
 		var qid: String = line[i]
 		var q: Dictionary = Data.QUESTS[qid]
 		var row: Dictionary = rows[i]
-		var h: Vector2i = hunt(w, p, int(Data.NPCS[q["target"]]["level"]) - HUNT_GAP, pool, start_potions)
+		var h: Vector2i = hunt(w, p, int(Data.NPCS[q["target"]]["level"]) - gap, pool, start_potions)
 		row["hunted"] += h.x
 		row["hunt_deaths"] += h.y
 		deaths += h.y

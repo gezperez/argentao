@@ -1,7 +1,7 @@
 # Balance: the early game first
 
-Status: 2026-12-01. B0 and B1 done; B2 done for Greymane only (section
-"Measured after B2: Greymane"). The Broodmother is next.
+Status: 2026-12-01. B0 and B1 done; B2 done for Greymane. B2 for the
+Broodmother stopped for the owner (section "B2: the Broodmother, stopped").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -341,6 +341,65 @@ class. **The Broodmother does not.** After hunting to level 13 (about 86
 kills, no deaths) the Warrior, Paladin and Gladiator win in a third to a
 half of the runs. The Rogue, Assassin and Cleric win in one to three, and
 the Wanderer, Mage and Hunter never. She is the next B2 step.
+
+## B2: the Broodmother, stopped (2026-12-01)
+
+Measured on `main` at `c5d3664` (ITEMS I1-I2 merged; through the bandits
+it changes only the Cleric's rows, and only a little). Trials through
+`JOURNEY_SET`, 20 runs a class; `sim/data.gd` was not changed. She is level
+15, so B2b (Attack, Evasion: creatures of level 10 and under) is closed;
+only B2c (health, hits) is open. Deaths a run at the Broodmother, worst run
+in brackets (10 = the wall):
+
+| Her numbers | Warrior | Paladin | Gladiator | Cleric | Mage | Rogue | Wanderer | Assassin | Hunter |
+|---|---|---|---|---|---|---|---|---|---|
+| as now: 799 health, hits 14-24 | 7.2 | 7.9 | 7.4 | 9.9 | 10 | 9.7 | 10 | 9.6 | 10 |
+| health 719 | 5.0 | 3.25 | 5.65 | 9.55 | 10 | 8.75 | 10 | 8.9 | 10 |
+| health 647 | 3.0 | 1.7 (8) | 2.35 (8) | 7.65 | 6.0 | 5.0 | 9.6 | 6.95 | 10 |
+| health 582 | 0.8 (3) | 0.45 (2) | 1.05 (5) | 3.5 | 1.0 (7) | 2.15 | 8.7 | 4.4 | 9.8 |
+| health 524 | 0.55 (3) | 0.15 (1) | 0.6 (5) | 0.45 (3) | 0.1 (1) | 1.05 (5) | 4.25 | 2.95 | 8.2 |
+| health 524, top hit 22 | 0.3 (2) | 0.55 (3) | 0.65 (7) | 0.2 (1) | 0.1 (2) | 0.85 (3) | 2.95 (9) | 2.1 (5) | 8.0 |
+| health 524, top hit 20 | 0.4 (3) | 0.15 (1) | 0.25 (2) | 0.3 (3) | 0.05 (1) | 0.45 (2) | 2.3 | 1.6 (5) | 7.5 |
+| health 472 | 0.25 (2) | 0.15 (1) | 0.3 (3) | 0.05 (1) | 0 | 0.65 (3) | 1.2 (5) | 2.15 | 7.2 |
+| health 472, top hit 20 | 0.1 (2) | 0.1 (1) | 0.2 (2) | 0.05 (1) | 0 | 0.3 (2) | 0.9 (5) | 1.05 (3) | 4.9 |
+| health 425, top hit 22 | 0.05 (1) | 0.05 (1) | 0.25 (3) | 0 | 0 | 0.35 (1) | 0.45 (2) | 0.85 (3) | 2.95 |
+
+Not her numbers, as now (799, 14-24):
+
+| Instead | Warrior | Paladin | Gladiator | Cleric | Mage | Rogue | Wanderer | Assassin | Hunter |
+|---|---|---|---|---|---|---|---|---|---|
+| hunt to level 14 (`JOURNEY_HUNT_GAP=1`) | 4.7 | 1.9 | 4.0 | 9.55 | 10 | 4.8 | 10 | 7.35 | 10 |
+| hunt to level 15 (`JOURNEY_HUNT_GAP=0`) | 0.55 (3) | 0.55 (3) | 1.1 (8) | 5.95 | 9.1 | 1.45 (7) | 9.05 | 5.05 | 10 |
+| 5 red potions for every class (`JOURNEY_POTIONS=5`) | 6.95 | 7.5 | 7.9 | 10 | 10 | 9.15 | 10 | 9.95 | 10 |
+
+Why it stops here (rule 1 of section 0):
+
+1. **Passing every class but the Hunter takes about half her health and a
+   tenth of her hits** (near 425 health, top hit 20-22). Even then the
+   Assassin and Gladiator are on the edge. On the curve of
+   `docs/CREATURES.md` 4, a standard level-15 creature has about 180
+   health. At 425 she would be 2.4 times that; Greymane, the Isle's other
+   boss, is about 4 times its level's standard. That is a change to what
+   she is, not a tuning step.
+2. **The Hunter cannot pass with the tool's bot.** `balance.gd`'s bot,
+   copied as the plan asks, shoots from where it stands: next to her. It
+   never steps back, so a bow gives no edge, and each fight ends with her
+   near half health. Only a bot that keeps its distance would measure the
+   Hunter, and the plan forbids a cleverer bot without the owner.
+3. **Neither more levels nor more potions are enough.** Hunting to her
+   own level helps the three toughest classes only. The 5-potion cap
+   changes nothing: the classes that lose, lose with potions left
+   unbought for want of gold, or die between two drinks.
+
+Questions for the owner:
+
+1. **Cut her (about 425 health, top hit 22), or keep her as a wall** that
+   only the toughest classes beat, and only after hunting past level 13?
+2. **Her two abilities** (venom: 30% of her blows poison for 5 a second;
+   root) are part of her line but are not numbers. Should B2 look at them,
+   for example dropping root, before her health?
+3. **The Hunter:** may the tool's bot keep its distance with a bow? Then
+   all the Hunter's rows are measured again (Greymane included).
 
 ---
 
