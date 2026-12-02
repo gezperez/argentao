@@ -7,6 +7,20 @@ The ImperiumAO notes below are taken from its manual
 old copies of its site on web.archive.org. As always, we take the kinds of
 places, never their names, layouts or art (ART.md 4.0).
 
+**Owner's decisions, 2026-12-02:**
+
+- **Trees:** the broadleaf and pine sizes are approved. A tree's picture
+  spreads over several tiles, but the tree takes only the one tile its
+  trunk stands on. That holds for every tree, the landmark included.
+- **Service people stand at their building's door.** Buildings are not
+  entered.
+- **Town layouts:** by hand for the two capitals, from a template per
+  climate for the other towns.
+- **Capitals span several maps** (3.6).
+- **New places:** all of them, in the order chosen here (3.5, 6).
+- **An arena** goes into the plan for later, not now (3.7).
+- **Names** of new places are chosen by this plan.
+
 ## 1. In short
 
 **We already have about as many places as ImperiumAO has.** It has 12
@@ -50,6 +64,9 @@ kinds of tile and nothing else: no buildings, no props.
 
 ### 3.2 Towns rebuilt
 
+- **How layouts are made (owner):** the two capitals are laid out by hand,
+  district by district (3.6). Every other town is built from its
+  climate's template, with its own services and size.
 - **Every town gets a layout:** a gate on each road, paved streets, a
   square with the **landmark tree**, and one building per service
   (temple, bank, smithy with an anvil outside, an inn with the cook, a
@@ -60,10 +77,10 @@ kinds of tile and nothing else: no buildings, no props.
 - **Each climate has its own look:** timber in the meadows, grey stone on
   the moors, log and steep roofs in the snow, mud brick in the desert,
   black stone in the volcanic lands, stilts and boardwalks in the marsh.
-- **Sizes:** the two sides' capitals (Thornhold, Cinderfall) about 44 by 34 tiles, other
-  towns about 32 by 24, camps about 16 by 12.
-- **Where the folk stand:** at their building's door or stall. Whether you
-  can walk into buildings is question 2.
+- **Sizes:** other towns about 32 by 24 tiles inside their walls, camps
+  about 16 by 12. The capitals are whole maps (3.6).
+- **Where the folk stand (owner):** at their building's door, or behind
+  their stall. Buildings are solid pictures; nobody walks inside.
 
 ### 3.3 The land between towns
 
@@ -91,17 +108,49 @@ kinds of tile and nothing else: no buildings, no props.
 - **Rooms with a purpose:** a boss hall, a guard room, a shrine. Not just
   rooms and corridors.
 
-### 3.5 New places (names are placeholders)
+### 3.5 New places, in order
 
-| Place | Where | Levels | What | Taken from IAO's |
-|---|---|---|---|---|
-| Thornhold Undercroft | under Thornhold, entered inside the town | 15-22, 2 floors | sewers and old vaults under the Concord capital | catacombs under the capitals |
-| The Bog Warrens | Mirefen, two entrances | 20-28, 2 floors | a drowned swamp maze | the swamp dungeon with two entrances |
-| The Wreckers' Cave | Wreckers' Strand | 20-30, 2 floors | a sea cave of wreckers and their loot | the pirate sea cave |
-| The Sealed Gaol | Greyrock Pass | 26-34, 3 floors, mines in the lowest | a prison for mages, broken open | the magical prison with mines below |
-| Sunwell | the Dune Sea | 34-40 | a free oasis town, the desert's only one | the desert towns |
-| The Middle Isles | a new island group in the Strait | 24-32 | a fishing port (free) and a serpent-folk ruin dungeon, 28-36 | the mid-game island town and archipelago |
-| Two border forts | the Marches | 28-34 | a Concord fort and an Ember Host fort facing each other; armies muster there (FACTIONS, phase G) | the clan forts and castle |
+All seven, from the lowest levels up (owner: all of them; the order and the
+names are this plan's). The stretch from 20 to 34, where most characters
+spend longest, is filled first. The forts come last because they serve the
+armies (FACTIONS, phase G).
+
+| # | Place | Where | Levels | What | Taken from IAO's |
+|---|---|---|---|---|---|
+| 1 | **the Undercroft** | under Thornhold, entered in its Low Town (3.6) | 15-22, 2 floors | sewers and old vaults under the Concord capital | catacombs under the capitals |
+| 2 | **the Bog Warrens** | Mirefen, two entrances | 20-28, 2 floors | a drowned swamp maze of bog creatures | the swamp dungeon with two entrances |
+| 3 | **the Wreckers' Cave** | Wreckers' Strand | 20-30, 2 floors | a sea cave of wreckers and their loot | the pirate sea cave |
+| 4 | **the Shoal Isles**, with the free fishing port **Gullhaven** and the dungeon **the Coiled Temple** | a new island group in the Strait, by ship from Saltmere and Thornhold | isles 24-32, temple 28-36 (2 floors) | the mid-game islands, a port, and a sunken temple of serpent-folk | the mid-game island town and archipelago |
+| 5 | **the Sealed Gaol** | Greyrock Pass | 26-34, 3 floors, mines in the lowest | a prison for mages, broken open | the magical prison with mines below |
+| 6 | **Sunwell** | the Dune Sea | 34-40 | a free oasis town, the desert's only one | the desert towns |
+| 7 | **Dawnwatch** and **Cinderkeep** | the Marches, facing each other | 28-34 | the Concord fort and the Ember Host fort, where the armies muster | the clan forts and castle |
+
+### 3.6 The capitals span several maps (owner)
+
+The capital's area keeps its outer wall and gates. Its gates lead into the
+city's own districts, maps of about 64 by 48 joined edge to edge, as the
+training grounds are joined today. Each is laid out by hand.
+
+| Capital | Districts | What stands in each |
+|---|---|---|
+| **Thornhold** (Concord), 4 districts | **the High Square** | the square with the landmark tree, the temple, the bank, the merchant, the notice board, the Dawn Shrine |
+| | **the Low Town** | houses, the inn (cook), the tailor, the carpenter, the alchemist, the way down to the Undercroft |
+| | **the Keep** | the marshal, the Dawn Guard's barracks, the pardoner, the healer |
+| | **the Harbour** | the harbour master, piers and moored ships, a lighthouse, warehouses |
+| **Cinderfall** (Ember Host), 3 districts | **the Ash Market** | the square with its landmark (a dead giant tree of black wood), the bank, the merchant, stalls, the alchemist |
+| | **the Forge Ward** | forges and lava channels, the tailor, the carpenter, the stable, the magician |
+| | **the Warlord's Hall** | the warlord, the Host guards, the Ember confessor, the healer |
+
+The district maps, how gates lead into them, and their safe zones are map
+and rule work in `sim/` (the Speed line's files).
+
+### 3.7 Later: an arena (owner: in the plan, not now)
+
+**the Proving Ring**, in Thornhold's Low Town: a walled ring where you
+fight adventurers (PEOPLE.md) and creatures in matches, one against one
+and in teams, with a banker and stands. It needs rules of its own
+(matches, wagers, what is lost on a defeat) and is designed when the
+owner asks for it.
 
 ## 4. Trees (the study)
 
@@ -112,8 +161,11 @@ clumps, each lit from the upper left, darker toward the lower right, with
 deep gaps; the trunk is slim; the shadow falls to the lower right. No snowy
 tree of theirs was found in their new art.
 
-Proposed (in tiles; each tree still blocks only the tile its trunk stands
-on):
+In tiles. **The broadleaf and pine sizes are approved (owner).** The
+others follow them and are judged on line B's first sample. A picture
+spreads over several tiles, but **every tree takes only the one tile its
+trunk stands on**, the landmark included: its trunk is drawn slim enough
+to suit one tile (under about 40 units, line B).
 
 | Kind | Size | Looks |
 |---|---|---|
@@ -167,14 +219,17 @@ Each step is shown to the owner as a sample before the whole set is made.
 2. **Props on maps:** the data (Speed line: `sim/`, after its S7), the
    view's drawing and sorting (line A), and a first set of town props (line
    B).
-3. **One model town: Thornhold,** with its square, landmark tree, services
-   in buildings, stalls and graveyard. Its look is settled with the owner.
-4. **The other towns,** climate by climate, then the camps.
+3. **Thornhold's four districts (3.6),** laid out by hand: the square and
+   its landmark tree, the services at their doors, stalls, graveyard,
+   harbour. Its look is settled with the owner. Then **Cinderfall's three.**
+4. **The other towns** from a template per climate, then the camps.
 5. **The land:** rivers, bridges, fords, cliffs, lakes, landmarks; trees
    spread out (the map generator).
 6. **Dungeons dressed:** light, chasms, and theme props, one dungeon of
    each theme first.
-7. **New places,** in the table's order (3.5), each with its creatures.
+7. **New places** in the table's order (3.5), each with its creatures.
+   Sunwell is built from the desert template made in step 4.
+8. Later, when the owner asks: **the Proving Ring** (3.7).
 
 Who does what: maps and their rules are in `sim/` (the Speed line today),
 drawing is `view/main.gd` (line A), and art is `tools/world_art.py` (line
@@ -182,19 +237,11 @@ B).
 
 ## 7. Questions for the owner
 
-1. **Trees:** yes to the sizes in section 4? When your character stands
-   behind a crown, should it turn half see-through? Should the landmark
-   tree block 2 by 1 tiles (matching its thick trunk), or keep one tile
-   with a slimmer trunk?
-2. **Buildings:** solid pictures, with each service's person at the door
-   (simpler), or enterable, with the roof hidden while you are inside (as
-   in the reference, much more work)?
-3. **Town layouts:** drawn by hand, one per town (each different, slower),
-   or built from a template per climate (faster, more alike)? Proposed: by
-   hand for the capitals, from templates for the rest.
-4. **Capitals:** one larger map each (proposed), or spread over several
-   maps as the reference's capital is?
-5. **New places:** which of section 3.5 do you want, and in what order?
-6. **An arena and a jail:** wanted? The reference has both; we have
-   neither.
-7. **Names** in section 3.5 are placeholders. Keep or rename?
+Answered on 2026-12-02 (see the top of this file): the tree sizes, doors,
+layouts, capitals, new places, the arena and the names. No jail is planned.
+
+Still open:
+
+1. **When your character stands behind a tree's crown,** should the crown
+   turn half see-through so you can see yourself? The new trees are tall
+   enough to hide a figure two rows behind them.
