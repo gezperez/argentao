@@ -22,8 +22,9 @@ extends SceneTree
 ## skills, gold, loot and potions carry over; between two fights the
 ## character rests to full. A death costs nothing (the Isle): the character
 ## is put back on its feet and meets a fresh creature of the same kind. When
-## a quest's count is reached its experience, gold and item are granted; before
-## each quest it buys red potions up to the number the class started with.
+## a quest's count is reached its experience, gold and item are granted. Before
+## each quest, and after each death (it wakes in town), it sells its loot and
+## buys red potions up to the number the class started with.
 ##
 ## Hunting (owner, 2026-12-01): before a quest whose creature is more than
 ## HUNT_GAP levels above the character, it hunts Isle creatures of its own
@@ -154,6 +155,9 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 				died += 1
 				revive(w, p)
 				retire(w, npc)
+				# It wakes in town, by the merchant: it restocks with the
+				# gold it has before trying again.
+				buy_potions(p, start_potions)
 		row["deaths"] += died
 		row["worst"] = maxi(int(row["worst"]), died)
 		deaths += died
@@ -252,8 +256,15 @@ func rest(p) -> void:
 	p.inventory["arrow"] = maxi(int(p.inventory.get("arrow", 0)), 400)
 
 
-## Red potions bought with the gold in hand, up to `upto` in the bag.
+## At the merchant: sells all the bag holds but potions and arrows (hides,
+## meat, spare gear, as the robot does), then buys red potions with the gold
+## in hand, up to `upto` in the bag.
 func buy_potions(p, upto: int) -> void:
+	for item_id in p.inventory.keys():
+		if item_id in ["red_potion", "blue_potion", "arrow"] or not Data.ITEMS[item_id].has("price"):
+			continue
+		p.gold += Combat.sell_price(p, item_id) * int(p.inventory[item_id])
+		p.inventory.erase(item_id)
 	var price: int = int(Data.ITEMS["red_potion"]["price"])
 	while int(p.inventory.get("red_potion", 0)) < upto and p.gold >= price:
 		p.gold -= price
@@ -272,10 +283,17 @@ func spawn_near(w, p, template: String):
 		for pair in OS.get_environment("JOURNEY_SET").split(",", false):
 			var kv: PackedStringArray = pair.split("=")
 			var who: PackedStringArray = kv[0].split(".")
-			if who[0] == template:
+			if who[0] != template:
+				continue
+			# Attack and Evasion live in the creature's skills.
+			if npc.skills.has(who[1]):
+				npc.skills[who[1]] = int(kv[1])
+			elif who[1] in npc:
 				npc.set(who[1], int(kv[1]))
 				if who[1] == "max_hp":
 					npc.hp = int(kv[1])
+			else:
+				push_error("journey: a creature has no %s" % who[1])
 		return npc
 	return null
 
