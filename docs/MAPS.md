@@ -240,8 +240,7 @@ B).
 Answered on 2026-12-02 (see the top of this file): the tree sizes, doors,
 layouts, capitals, new places, the arena and the names. No jail is planned.
 
-Still open:
+- **Tree crowns stay solid** (owner, 2026-12-02): a figure behind a crown
+  is hidden by it, as in the reference. No see-through crown.
 
-1. **When your character stands behind a tree's crown,** should the crown
-   turn half see-through so you can see yourself? The new trees are tall
-   enough to hide a figure two rows behind them.
+No questions are open.
