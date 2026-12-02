@@ -162,7 +162,7 @@ const NPCS := {
 	# Valemoor's pack leader, a mini-boss (docs/CREATURES.md 3.3).
 	"greymane": {
 		"level": 5, "family": "beast", "boss": true, "name": "Greymane", "hp": 297, "min_hit": 6, "max_hit": 12, "armor": 2,
-		"melee": 16, "evasion": 18, "move_delay": 7, "aggro": 7,
+		"melee": 13, "evasion": 18, "move_delay": 7, "aggro": 7,
 		"xp": 260, "gold": [10, 30], "hostile": true, "color": "b0b2ba",
 		"drops": [["hide", 1.0], ["leather_cap", 0.3], ["red_potion", 0.5]],
 		"abilities": ["fury"], "attack_delay": CREATURE_ATTACK_FAST, "control": 0.8,
