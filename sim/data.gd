@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "warding_knot"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1074,6 +1074,9 @@ const ITEMS := {
 	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "classes": ["mage"], "price": 250, "source": "shop"},
 	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "classes": ["cleric"], "price": 400, "source": "shop"},
 	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "classes": ["cleric"], "price": 1200, "source": "shop"},
+	# The Warding Knot (docs/ITEMS.md 3.8, I8): carried in the bag, it saves
+	# everything once on a death that would drop your things, and breaks.
+	"warding_knot": {"name": "Warding Knot", "saves_on_death": true, "price": 10000, "source": "shop"},
 	"redleaf": {"name": "Redleaf", "price": 5, "source": "material"},
 	"bluebell": {"name": "Bluebell", "price": 6, "source": "material"},
 	"sunroot": {"name": "Sunroot", "price": 30, "source": "material"},
