@@ -213,6 +213,18 @@ const AMBUSH := 4
 const CARAVAN_NEAR := 8
 
 
+## Every zone an event has a part in now (its zone, a Relic carrier's, a
+## squad's): none of them runs in outline (docs/SPEED.md S7).
+static func zones_of(w) -> Array:
+	var out: Array = []
+	if w.event.is_empty():
+		return out
+	for z in [zone_of(w), str(w.event.get("zone", "")), str(w.event.get("carrier_zone", "")), str(w.event.get("squad_zone", ""))]:
+		if z != "" and not out.has(z):
+			out.append(z)
+	return out
+
+
 ## The zone an event is happening in right now.
 static func zone_of(w) -> String:
 	if w.event.is_empty():

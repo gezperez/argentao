@@ -44,3 +44,13 @@ Data.NPCS (12 frames each) into `assets/world/creatures/<id>/`, the overview
 `creatures.png` and the listing `CREATURES.md` (about 10 minutes). Colours
 come from each creature's `color` in `sim/data.gd`; people wear the gear
 line's recipes (called, never changed).
+
+## B1, second version: the ground in the reference's direction (2026-12-01)
+
+After `GROUND-STUDY.md` (and a look at the reference's own in-game pictures,
+section 1b), the owner chose "B with shadows" and said to follow ImperiumAO's
+art direction. `python3 tools/world_art.py tiles` now draws every tile at
+64 by 64 for its 32-unit square: smooth, fine, calm ground on narrow
+seven-tone ramps. Objects on tiles (ore, herb, stairs) stay at the figures'
+density with a soft shadow. Names and counts are unchanged. The shadows under
+figures are line A's (view code). `tiles-v1` still draws the first set.

@@ -384,10 +384,16 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 3. **Helmets and armor do not show on the character**; only weapon and
    shield are layered, and shields only front and back.
 4. **Paladin balance** (see 5.10).
-5. **The early game is now hard.** With every skill at 0, the robot's
-   Warrior falls to 8% health killing five wolves and dies three times on
-   the bandit quest (bandits are level 5). Next balance pass: early
-   creature damage, or the first quests' creatures and levels.
+5. **The early game (docs/BALANCE.md, 2026-12-02).** `tools/journey.gd`
+   plays every class through the Isle's quests. Greymane and the
+   Broodmother were retuned (Greymane health 297, Attack 13, Evasion 14;
+   the Broodmother venom only, health 472, hits 12-20). With potions
+   bought freely, the tool shows no deaths for any class. **The robot
+   disagrees on the bandits:** its Warrior keeps the wolves above half
+   health (three runs of three) but dies on the bandit quest in two runs of
+   three, drinking 8 to 11 potions. The tool rests between fights and meets
+   one creature at a time; it must learn packs and no rest (BALANCE B3)
+   before the bandits are judged.
    **Balance is otherwise a first guess** outside the melee targets. Mid and late
    creatures were tuned once by simulator; nothing was tuned after the
    bestiary's bonus experience.

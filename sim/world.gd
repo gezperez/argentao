@@ -3,6 +3,7 @@ extends RefCounted
 ## ticks and reports what happened through `events`, so it runs headless.
 
 const Entity = preload("res://sim/entity.gd")
+const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
@@ -3078,7 +3079,8 @@ func _zone_order() -> Array:
 		var z: String = _far_order[i]
 		if seen.has(z) or not zones.has(z):
 			continue
-		if int(zones[z].get("tier", 0)) == 1 and (tick + i) % Data.FAR_EVERY != 0:
+		var tier: int = int(zones[z].get("tier", 0))
+		if tier == 2 or (tier == 1 and (tick + i) % Data.FAR_EVERY != 0):
 			continue
 		order.append(z)
 	return order
@@ -3090,8 +3092,11 @@ func _zone_order() -> Array:
 func _work_tiers() -> void:
 	if player == null:
 		return
-	if _tier_zone == player.zone and _tier_n == zones.size():
+	var held: Array = Events.zones_of(self) if events_on else []
+	var key: String = "%s|%d|%s|%s|%s" % [player.zone, zones.size(), ",".join(held), far_zones, outline_on]
+	if key == _tier_key:
 		return
+	_tier_key = key
 	_tier_zone = player.zone
 	_tier_n = zones.size()
 	_far_order = zones.keys()
@@ -3099,15 +3104,31 @@ func _work_tiers() -> void:
 	var frontier: Array = [player.zone]
 	while not frontier.is_empty():
 		var z: String = frontier.pop_front()
-		if int(dist[z]) >= Data.NEAR_EXITS:
+		if int(dist[z]) >= Data.OUTLINE_EXITS:
 			continue
 		for at in zones[z]["map"].exits:
 			var to: String = str(zones[z]["map"].exits[at]["to"])
 			if zones.has(to) and not dist.has(to):
 				dist[to] = int(dist[z]) + 1
 				frontier.append(to)
+	var home: String = map.name
 	for z in zones:
-		zones[z]["tier"] = 0 if (dist.has(z) or not far_zones) else 1
+		var d: int = int(dist.get(z, 1 << 20))
+		var tier := 0
+		if far_zones and d > Data.NEAR_EXITS:
+			tier = 1
+		if outline_on and d >= Data.OUTLINE_EXITS and not held.has(z):
+			tier = 2
+		var was = zones[z].get("tier")
+		zones[z]["tier"] = tier
+		# Into outline and out of it (S7); a zone's first tiers are no change.
+		if was != null and (int(was) == 2) != (tier == 2):
+			_use_zone(z)
+			if tier == 2:
+				Outline.enter(self)
+			else:
+				Outline.leave(self)
+	_use_zone(home)
 	if zones.has(map.name):
 		_zone_step = Data.FAR_EVERY if int(zones[map.name].get("tier", 0)) == 1 else 1
 
@@ -3138,6 +3159,16 @@ func step_some(budget_us: int) -> bool:
 	if _pending.is_empty():
 		# Every body has had its turn: what follows runs "after" them all.
 		_turns_open = false
+		# Zones in outline: a second each, staggered by their place (S7).
+		var t_outline: int = Time.get_ticks_usec() if profile else 0
+		for i in _far_order.size():
+			var oz: String = _far_order[i]
+			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and (tick + i) % TICKS_PER_SECOND == 0:
+				_use_zone(oz)
+				_respawn_due(zones[oz])
+				Outline.second(self)
+		if profile:
+			prof["outline"] = int(prof.get("outline", 0)) + Time.get_ticks_usec() - t_outline
 		var tc: int = Time.get_ticks_usec() if profile else 0
 		if sessions and tick % Sessions.CHECK_TICKS == 0:
 			Sessions.check(self)
@@ -3184,8 +3215,13 @@ var _zone_step := 1
 ## Whether zones far from the player run less often (S5). Off only to
 ## compare with a world where every zone runs every tick (tests).
 var far_zones := true
+## Whether zones OUTLINE_EXITS or more exits away run in outline (S7).
+## OFF until the outline's lives match full rules (test_outline_same_lives:
+## rest and town trips are not calibrated yet); tests turn it on.
+var outline_on := false
 var _tier_zone := ""
 var _tier_n := -1
+var _tier_key := ""
 var _far_order: Array = []
 ## Whether idle creatures fall asleep (docs/SPEED.md S3). Off only to
 ## compare with a world where every body is awake (tests).
@@ -3230,22 +3266,7 @@ func _step_zone() -> void:
 	var here: Dictionary = entities
 	# Sleeping bodies are skipped; the dead wait in their list until due (S3).
 	var asleep: Dictionary = _asleep_of(z)
-	var dead: Dictionary = z.get("dead", {})
-	if not dead.is_empty() and tick >= int(z.get("dead_next", 0)):
-		var next := 1 << 60
-		for id in dead.keys():
-			var b = here.get(id)
-			if b == null or b.alive:
-				dead.erase(id)
-				asleep.erase(id)
-				continue
-			_tick_respawn(b)
-			if b.alive:
-				dead.erase(id)
-				asleep.erase(id)
-			else:
-				next = mini(next, b.respawn_at)
-		z["dead_next"] = next
+	_respawn_due(z)
 	# The tick's timers, once (FIXES P2), not per body.
 	var sta_n: int = tick / (REGEN_INTERVAL / 4) - last / (REGEN_INTERVAL / 4)
 	var regen_n: int = tick / REGEN_INTERVAL - last / REGEN_INTERVAL
@@ -3400,6 +3421,28 @@ static func _sorted_ids(ids: Array) -> Array:
 	var out: Array = ids.duplicate()
 	out.sort()
 	return out
+
+
+## The dead of the zone in use whose respawn tick has come come back (S3).
+func _respawn_due(z: Dictionary) -> void:
+	var dead: Dictionary = z.get("dead", {})
+	if dead.is_empty() or tick < int(z.get("dead_next", 0)):
+		return
+	var asleep: Dictionary = _asleep_of(z)
+	var next := 1 << 60
+	for id in dead.keys():
+		var b = entities.get(id)
+		if b == null or b.alive:
+			dead.erase(id)
+			asleep.erase(id)
+			continue
+		_tick_respawn(b)
+		if b.alive:
+			dead.erase(id)
+			asleep.erase(id)
+		else:
+			next = mini(next, b.respawn_at)
+	z["dead_next"] = next
 
 
 ## A dead creature or adventurer waits in its zone's list, out of the loop,
@@ -3717,7 +3760,7 @@ func _load_world(state: Dictionary) -> void:
 			for id in sorted:
 				entities[id] = sorted[id]
 		# The zone's own clock (S5).
-		if state["zones"][zone_name].has("steps"):
+		if int(state["zones"][zone_name].get("steps", -1)) >= 0:
 			zones[zone_name]["steps"] = int(state["zones"][zone_name]["steps"])
 			zones[zone_name]["last"] = int(state["zones"][zone_name].get("last", tick))
 		# The sleepers (S3), and the dead waiting in their list, in its order.
@@ -3976,8 +4019,9 @@ func save_state() -> Dictionary:
 			# are tried for respawning.
 			"asleep": _sorted_ids(z.get("asleep", {}).keys().filter(func(id): return z["entities"].has(id) and z["entities"][id].alive)),
 			"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id)),
-			# The zone's own clock (S5): its steps and the tick it last ran.
-			"steps": int(z.get("steps", tick)), "last": int(z.get("last", tick))}
+			# The zone's own clock (S5): its steps and the tick it last ran
+			# (none for a zone that never ran: in outline from the start).
+			"steps": int(z.get("steps", -1)), "last": int(z.get("last", -1))}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
