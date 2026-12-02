@@ -19,6 +19,7 @@ MAT.setdefault("shadow", (ramp("08060c", "120c1a", "1c1428", "281e38", "362a4a",
 MAT.setdefault("ashwood", (ramp("2a2418", "463e2c", "665c44", "877c60", "a89c7e", "c6bc9e", "e0d8bc"), 0.1, 0.9, "grain"))
 MAT.setdefault("darkwood", (ramp("0a0604", "160e08", "22160c", "302014", "402c1c", "523a26", "684c32"), 0.15, 0.9, "grain"))
 MAT.setdefault("scalemail", (ramp("141210", "26221c", "3e3830", "5a5246", "7c7262", "a09682", "c8bea8"), 0.5, 1.0, "scale"))
+MAT.setdefault("silk", (ramp("3e3a48", "5e5a6a", "827e90", "a8a4b6", "c8c4d6", "e2def0", "f8f6ff"), 0.6, 0.6, "fold"))
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -669,6 +670,78 @@ def mail_soft(s, shirt="mail", belt="leather", boots="leather", legs="dleather",
     return p
 
 
+def robe_soft(s, cloth="undyed", belt="pale", hem_trim=None, panel=None, mantle=None, mantle_trim=None,
+              clasp=None, shoes="dleather", skin="skin_soft"):
+    """A long robe to the feet with wide sleeves and no separate legs (GEAR_BUILD L).
+
+    The walk shows as the hem swinging and the feet peeking out. hem_trim: a
+    band at the hem and the cuffs; panel: a front panel down the middle;
+    mantle: a short cape over the shoulders (mantle_trim on its edge); clasp:
+    a gem at the throat.
+    """
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip, foot = s["sh"], s["waist"], s["hip"], s["foot"]
+    hem = foot - 1.2
+    trim_hem = lambda x, y, h: hem_trim if hem_trim and y > hem - 1.6 else None
+    if f == "right":
+        sway = s["sway"]
+        for name, kx, ky, fx, fy in s["side_legs"]:
+            p.add("foot" + name, shoes, ell(fx + 1.6, fy + 0.4, 3.8, 2.2))
+        p.add("robe", cloth, tube(cx + 0.2, cx - sway * 0.8, sh - 1, hem, 5.0, 7.0, 1.0), trim_hem)
+        p.add("chest", cloth, ell(cx + 1.0, sh + 5.4, 4.8, 6.2, 1.3),
+              (lambda x, y, h: panel if x > cx + 4.0 else None) if panel else None)
+        p.add("sash", belt, tube(cx + 0.2, cx + 0.2, waist - 1.4, waist + 0.6, 5.2, 5.4, 1.35))
+        ex, ey = s["elbow"]
+        name, sx, hx, hy = s["arms"][0]
+        p.add("sleeve", cloth, tube(sx, hx - 0.4, sh + 1.5, hy - 0.5, 2.9, 4.0, 1.3),
+              (lambda x, y, h: hem_trim if y > hy - 2.2 else None) if hem_trim else None)
+        p.add("hand", skin, ell(hx + 0.6, hy + 0.4, 2.4, 2.4, 1.4))
+        if mantle:
+            p.add("mantle", mantle, ell(cx - 0.6, sh + 2.0, 5.8, 5.0, 1.6),
+                  (lambda x, y, h: mantle_trim if y > sh + 5.4 else None) if mantle_trim else None)
+        p.add("collar", mantle or cloth, ell(cx - 0.2, sh - 0.8, 4.8, 2.2, 1.6))
+        if clasp:
+            p.px(cx + 3.6, sh + 0.4, clasp, 5)
+        return p
+    # the hem swings toward the foot that is lifted, and the feet peek out under it
+    lift = sum((foot - fy) * (1 if x > cx else -1) for _, x, fy in s["legs"])
+    for name, x, fy in s["legs"]:
+        p.add("foot" + name, shoes, ell(x + (0.5 if x > cx else -0.5), fy + 0.5, 3.6, 2.3))
+    w0, w1 = s["sh_w"] - 0.6, s["hip_w"] + 2.6
+    def robe(x, y):
+        if y < sh - 1 or y > hem:
+            return -1
+        t_ = (y - sh + 1) / (hem - sh + 1)
+        c = cx + lift * 0.35 * t_ * t_
+        w = w0 + (w1 - w0) * t_
+        d = abs(x - c) / w
+        return 0.9 * (1 - 0.4 * d * d) if d < 1 else -1
+    def robe_trim(x, y, h):
+        if hem_trim and y > hem - 1.6:
+            return hem_trim
+        if panel and f == "down" and abs(x - cx) < 2.2 and y > sh + 1:
+            return panel
+        return None
+    p.add("robe", cloth, robe, robe_trim)
+    for name, sx, hx, hy in s["arms"]:          # wide sleeves, flaring to the wrist
+        p.add("sleeve" + name, cloth, tube(sx, hx, sh + 1.5, hy - 0.4, s["arm_r"] + 0.2, s["arm_r"] + 1.9, 1.3),
+              (lambda x, y, h, hy=hy: hem_trim if y > hy - 2.0 else None) if hem_trim else None)
+        p.add("hand" + name, skin, ell(hx, hy + 0.6, 2.5, 2.4, 1.4))
+    p.add("sash", belt, tube(cx, cx, waist - 1.4, waist + 0.7, s["waist_w"] + 0.6, s["waist_w"] + 0.8, 1.35),
+          (lambda x, y, h: belt if True else None))
+    if f == "down" and belt == "pale":          # the rope's knot and hanging ends
+        p.add("knot", belt, bar(cx + 2.0, waist, cx + 2.6, waist + 6.0, 0.8, 2.2))
+    if mantle:
+        p.add("mantle", mantle, ell(cx, sh + 1.6, s["sh_w"] + 1.4, 4.8, 1.6),
+              (lambda x, y, h: mantle_trim if y > sh + 5.0 else None) if mantle_trim else None)
+    p.add("collar", mantle or cloth, ell(cx, sh - 0.8, s["sh_w"] - 2.0, 2.2, 1.6))
+    if clasp and f == "down":
+        p.add("clasp", clasp, ell(cx, sh + 0.6, 1.3, 1.3, 2.6))
+        p.px(cx - 0.4, sh + 0.2, clasp, 6)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -676,6 +749,10 @@ LOOKS = {
         "plate_fine": knight_body,
         "leather_plain": lambda s: leather_soft(s),
         "mail_plain": lambda s: mail_soft(s),
+        "robe_plain": lambda s: robe_soft(s, "undyed", "pale"),
+        "robe_silk": lambda s: robe_soft(s, "silk", "blue", hem_trim="blue"),
+        "robe_archmage": lambda s: robe_soft(s, "violet", "brass", hem_trim="brass", panel="pale", mantle="blue",
+                                             mantle_trim="brass", clasp="gem_red"),
         "mail_scale": lambda s: mail_soft(s, "scalemail", "leather", "leather", "dleather", trim="brass"),
         "leather_studded": lambda s: leather_soft(s, "dleather", "leather", "dleather", "leather", "brass",
                                                   studs="brass", collar="fur"),
