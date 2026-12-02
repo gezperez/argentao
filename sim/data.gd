@@ -208,6 +208,42 @@ const NPCS := {
 		"xp": 173, "gold": [0, 4], "hostile": true, "color": "d8d0b8",
 		"drops": [["red_potion", 0.08], ["gnawbone_knuckles", 0.005]],
 	},
+	# The Undercroft and the Bog Warrens (docs/MAPS.md 11): proposed, numbers
+	# by their neighbours of the same level and role; checked by Balance.
+	"sewer_rat": {
+		"level": 15, "family": "vermin", "name": "Sewer Rat", "hp": 130, "min_hit": 8, "max_hit": 14, "armor": 1,
+		"melee": 30, "evasion": 42, "move_delay": 6, "aggro": 6,
+		"xp": 150, "gold": [0, 3], "hostile": true, "color": "6a5a4a",
+		"drops": [["hide", 0.3], ["red_potion", 0.06]],
+	},
+	"vault_guard": {
+		"level": 22, "family": "undead", "name": "Vault Guard", "hp": 760, "min_hit": 18, "max_hit": 32, "armor": 7,
+		"melee": 58, "evasion": 46, "move_delay": 10, "aggro": 6,
+		"xp": 900, "gold": [40, 120], "hostile": true, "color": "a8a49a",
+		"drops": [["blue_potion", 0.6], ["iron_ore", 0.5]],
+		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.6,
+	},
+	"gutter_king": {
+		"level": 23, "family": "vermin", "boss": true, "name": "the Gutter King", "hp": 1000, "min_hit": 16, "max_hit": 28, "armor": 6,
+		"melee": 54, "evasion": 58, "move_delay": 7, "aggro": 7,
+		"xp": 1700, "gold": [80, 160], "hostile": true, "color": "5a4636",
+		"drops": [["red_potion", 1.0], ["hide", 1.0]],
+		"abilities": ["rend", "rally", "venom_1"], "control": 0.5,
+	},
+	"bog_hag": {
+		"level": 26, "family": "humanoid", "name": "Bog Hag", "hp": 330, "min_hit": 16, "max_hit": 27, "armor": 5,
+		"melee": 50, "evasion": 55, "move_delay": 8, "aggro": 7,
+		"xp": 480, "gold": [25, 70], "hostile": true, "color": "5e6a44", "casts": "hex",
+		"drops": [["blue_potion", 0.25]],
+		"abilities": ["root"], "control": 0.8,
+	},
+	"old_nettle": {
+		"level": 29, "family": "humanoid", "boss": true, "name": "Old Nettle", "hp": 1200, "min_hit": 24, "max_hit": 42, "armor": 8,
+		"melee": 66, "evasion": 62, "move_delay": 8, "aggro": 7,
+		"xp": 2300, "gold": [120, 240], "hostile": true, "color": "4e5a3a", "casts": "hex",
+		"drops": [["blue_potion", 1.0], ["red_potion", 1.0]],
+		"abilities": ["root", "venom_2", "dread_touch"], "control": 0.5,
+	},
 	"highwayman": {
 		"level": 20, "family": "humanoid", "name": "Highwayman", "hp": 229, "min_hit": 12, "max_hit": 21, "armor": 4,
 		"melee": 40, "evasion": 47, "move_delay": 8, "aggro": 7,
