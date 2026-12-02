@@ -2169,6 +2169,118 @@ def jewel_icons(out_dir):
         gear_sample.RES = old
 
 
+# --- spell scroll icons (SPELLS S0 to S2): one scroll, a seal whose colour and mark tell the school ------
+
+SCROLL_SCHOOLS = {
+    # school: (seal material, mark material, cord material)
+    "fire": ("gem_red", "ember", "crimson"),
+    "frost": ("rime", "pearl", "blue"),
+    "lightning": ("amethyst", "brass", "violet"),
+    "heal": ("forest", "pale", "forest"),
+    "cleanse": ("rune", "pearl", "silk"),
+    "poison": ("toadskin", "bone", "dleather"),
+    "hold": ("boiled", "iron", "dleather"),
+    "ward": ("brass", "silver", "blue"),
+    "veil": ("shadow", "silver", "shadow"),
+    "gate": ("mithril", "rune", "blue"),
+}
+# spell: (school, tier 1 to 3: a plain cord, a cord in the school's colour, gilded rods as well)
+SCROLLS = {
+    "firebolt": ("fire", 1), "ember_lash": ("fire", 2), "sunwrath": ("fire", 3),
+    "frost_shard": ("frost", 1), "hailfall": ("frost", 2), "glacial_maw": ("frost", 3),
+    "arc_bolt": ("lightning", 2), "thunderclap": ("lightning", 3),
+    "mend": ("heal", 1), "greater_mend": ("heal", 2),
+    "cure_poison": ("cleanse", 1), "purify": ("cleanse", 2), "release": ("cleanse", 3),
+    "envenom": ("poison", 2),
+    "snare": ("hold", 1), "bind": ("hold", 2), "blind": ("hold", 3),
+    "second_skin": ("ward", 3),
+    "revive": ("heal", 3), "veil": ("veil", 3), "homeward_gate": ("gate", 3),
+}
+def _scroll_mark(p, school, mat, cx, cy):
+    """The school's mark on the seal, drawn as small forms so it reads at the bag's size."""
+    if school == "fire":
+        p.add("mark", mat, path([(cx, cy + 2.2), (cx - 0.4, cy), (cx + 0.6, cy - 2.6)], 1.4, 2.4, 0.9))
+    elif school == "frost":
+        for a in (0.0, math.pi / 3, 2 * math.pi / 3):
+            dx, dy = math.cos(a) * 2.6, math.sin(a) * 2.6
+            p.add("mark", mat, bar(cx - dx, cy - dy, cx + dx, cy + dy, 0.5, 2.4))
+    elif school == "lightning":
+        p.add("mark", mat, path([(cx + 1.4, cy - 2.8), (cx - 0.8, cy - 0.2), (cx + 0.8, cy + 0.2), (cx - 1.2, cy + 2.8)],
+                                0.6, 2.4))
+    elif school == "heal":
+        p.add("mark", mat, bar(cx, cy - 2.4, cx, cy + 2.4, 0.75, 2.4))
+        p.add("mark", mat, bar(cx - 2.4, cy, cx + 2.4, cy, 0.75, 2.4))
+    elif school == "cleanse":
+        p.add("mark", mat, ell(cx, cy + 0.8, 1.6, 1.7, 2.4))
+        p.add("mark", mat, bar(cx, cy + 0.4, cx, cy - 2.8, 1.2, 2.4, 0.9))
+    elif school == "poison":
+        p.add("mark", mat, ell(cx, cy - 0.5, 2.0, 1.9, 2.4))
+        p.add("mark", mat, ell(cx, cy + 1.6, 1.2, 0.9, 2.4))
+        for dx in (-0.8, 0.8):
+            p.px(cx + dx, cy - 0.5, "dleather", 0)
+    elif school == "hold":
+        for dx in (-1.2, 1.2):
+            p.add("mark", mat, cut(ell(cx + dx, cy, 1.7, 1.3, 2.4), ell(cx + dx, cy, 0.8, 0.5)))
+    elif school == "veil":                  # a crescent moon
+        p.add("mark", mat, cut(ell(cx, cy, 2.4, 2.4, 2.4), ell(cx + 1.2, cy - 0.6, 2.0, 2.0)))
+    elif school == "gate":                  # an arch with light in it
+        p.add("mark", mat, cut(lambda x, y: 2.4 if abs(x - cx) < 2.2 and cy - 0.6 < y < cy + 2.6 or
+                               ((x - cx) / 2.2) ** 2 + ((y - cy + 0.6) / 2.4) ** 2 < 1 and y <= cy - 0.6 else -1,
+                               lambda x, y: 1 if abs(x - cx) < 1.0 and y > cy - 1.6 else -1))
+        p.add("light", "pearl", bar(cx, cy - 1.4, cx, cy + 2.4, 0.9, 2.6))
+    elif school == "ward":
+        p.add("mark", mat, lambda x, y: (2.4 if abs(x - cx) < 2.0 - max(0.0, y - cy) * 0.7 and cy - 2.4 < y < cy + 2.6 else -1))
+
+
+def scroll(spell):
+    """A rolled parchment lying aslant, rods at its ends, a cord round its middle and a wax seal with
+    its school's mark. Tier 2 bands the roll in the school's colour near each end; tier 3 bands it in
+    gold and rims the seal in gold."""
+    school, tier = SCROLLS[spell]
+    seal, mark, cord = SCROLL_SCHOOLS[school]
+    p = Part()
+    a0, a1 = (6.0, 24.0), (26.0, 10.0)                       # the roll's two ends, lower left to upper right
+    ux, uy = (a1[0] - a0[0]) / math.hypot(a1[0] - a0[0], a1[1] - a0[1]), (a1[1] - a0[1]) / math.hypot(a1[0] - a0[0], a1[1] - a0[1])
+    band_mat = "brass" if tier >= 3 else cord
+
+    def paper(x, y, h):
+        t = (x - a0[0]) * ux + (y - a0[1]) * uy               # how far along the roll
+        L = math.hypot(a1[0] - a0[0], a1[1] - a0[1])
+        if tier >= 2 and (abs(t - L * 0.18) < 1.0 or abs(t - L * 0.82) < 1.0):
+            return band_mat
+        if h < 0.5:
+            return "undyed"
+        return "bone" if (int(x) + int(y)) % 9 == 0 else None
+    p.add("roll", "pale", bar(a0[0], a0[1], a1[0], a1[1], 5.2, 1.6), paper)
+    for (x, y) in (a0, a1):                                   # the rolled ends: a spiral seen end-on
+        p.add("end", "pale", ell(x, y, 3.2, 4.6, 1.2),
+              lambda xx, yy, h, x=x, y=y: "undyed" if int(math.hypot(xx - x, (yy - y) * 0.7) * 1.6) % 2 == 0 else None)
+    cx, cy = 16.0, 17.0
+    band = cord if tier >= 2 else "leather"
+    p.add("cord", band, bar(cx - 2.6, cy - 4.6, cx + 2.6, cy + 4.6, 1.1, 1.4))
+    for sg in (-1, 1):                                        # the cord's tails hanging from the seal
+        p.add("tail", band, path([(cx, cy + 2), (cx + sg * 2.0, cy + 7), (cx + sg * 3.0, cy + 11)], 0.8, 1.2, 0.5))
+    if tier >= 3:
+        p.add("rim", "brass", ell(cx, cy + 1.0, 4.6, 4.4, 2.0))
+    p.add("seal", seal, ell(cx, cy + 1.0, 3.8, 3.6, 2.2))
+    _scroll_mark(p, school, mark, cx, cy + 1.0)
+    return p
+
+
+def scroll_icons(out_dir, spells=None):
+    """Write assets/item_scroll_<spell>.png for the spell scrolls: 64 by 64, drawn at RES 2."""
+    import os
+    import gear_sample
+    old = gear_sample.RES
+    gear_sample.RES = 2
+    try:
+        for spell in spells or SCROLLS:
+            im = gear_sample.render(scroll(spell)).crop((0, 0, 64, 64))
+            im.save(os.path.join(out_dir, "item_scroll_%s.png" % spell))
+    finally:
+        gear_sample.RES = old
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -2546,6 +2658,9 @@ REFERENCE = {"armor": "bare", "head": "human_m_0"}
 if __name__ == "__main__":
     import os
     import sys
+    if sys.argv[1:] == ["scrolls"]:     # python3 tools/gear_recipes.py scrolls
+        scroll_icons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets"))
+        print("wrote the %d spell scroll icons" % len(SCROLLS))
     if sys.argv[1:] == ["jewels"]:      # python3 tools/gear_recipes.py jewels
         jewel_icons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets"))
         print("wrote the %d jewellery icons" % len(JEWELS))

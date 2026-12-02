@@ -1263,6 +1263,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_friend = clicked
 			_say("Friend: %s." % clicked.display_name)
 			return
+		# A friend's ghost, for Revive (SPELLS S3): ghosts hold no tile, so it
+		# is found by where it is drawn.
+		var ghost = _ghost_at(get_canvas_transform().affine_inverse() * event.position)
+		if p.safe_mode and ghost != null:
+			_friend = ghost
+			_say("Friend: %s (a ghost: Revive raises them)." % ghost.display_name)
+			return
 		_target = clicked if clicked != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
@@ -1465,10 +1472,38 @@ func _friends_in_reach() -> Array:
 	return found
 
 
-## The picked friend is still there: alive, here, a friend, within 12 tiles.
+## The picked friend is still there: alive, here, a friend, within 12 tiles;
+## or a friend's ghost (for Revive) that is still a ghost.
 func _friend_valid() -> bool:
 	var p = world.player
-	return _friend != null and world.entities.has(_friend.id) and world.friend(p, _friend) and world.distance(_friend.pos, p.pos) <= 12
+	if _friend == null or not world.entities.has(_friend.id) or world.distance(_friend.pos, p.pos) > 12:
+		return false
+	return world.friend(p, _friend) or _ghost_friend(_friend)
+
+
+## A ghost Revive may raise for you: a character's, a teammate's or one
+## not of the other side (World._ghost_near's rule).
+func _ghost_friend(g) -> bool:
+	var p = world.player
+	return g != null and g != p and g.ghost and World.is_character(g) and (World.Group.mates(p, g) or not World.enemies(p, g))
+
+
+## The friend's ghost drawn under `world_pos`, or null.
+func _ghost_at(world_pos: Vector2):
+	var best = null
+	var best_d := INF
+	for id in world.entities:
+		var g = world.entities[id]
+		if not _ghost_friend(g):
+			continue
+		var origin: Vector2 = _visual_pos(g)
+		var body := Rect2(origin + Vector2(-3, -TILE * 1.6), Vector2(TILE + 6, TILE * 2.6))
+		if body.has_point(world_pos):
+			var d: float = world_pos.distance_squared_to(origin + Vector2(TILE * 0.5, 0))
+			if d < best_d:
+				best_d = d
+				best = g
+	return best
 
 
 ## Shift+T picks the nearest friend, then the next on each press.
@@ -1489,7 +1524,13 @@ func _cycle_friend() -> void:
 func _friendly_tile(id: String) -> Vector2i:
 	var p = world.player
 	var spell: Dictionary = Data.SPELLS[id]
-	if not spell.get("friendly", false) or not _friend_valid():
+	# Revive goes to the picked ghost when it is in reach; else, as the rules
+	# do, to the ghost nearest you.
+	if str(spell.get("kind", "")) == "revive":
+		if _friend_valid() and _friend.ghost and world.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
+			return _friend.pos
+		return p.pos
+	if not spell.get("friendly", false) or not _friend_valid() or _friend.ghost:
 		return p.pos
 	if world.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not world.has_los(p.pos, _friend.pos):
 		return p.pos
@@ -3611,8 +3652,11 @@ func _prop_set(kind: String) -> Array:
 	if not _prop_pics.has(kind):
 		var info: Dictionary = _prop_info(kind)
 		var pics: Array = []
-		for v in range(int(info.get("looks", 1))):
-			var name: String = "world/props/fence_m%d" % v if info.get("joins", false) else "world/props/%s_%d" % [kind, v]
+		# A joining kind's 16 pictures may be named <kind>_m<mask> (the fence)
+		# or <kind>_<mask> (the rails).
+		var masked: bool = info.get("joins", false) and _art.texture("world/props/%s_m0" % kind) != null
+		for v in range(int(info.get("frames", info.get("looks", 1)))):
+			var name: String = "world/props/%s_m%d" % [kind, v] if masked else "world/props/%s_%d" % [kind, v]
 			var tex = _art.texture(name)
 			if tex == null:
 				pics.clear()
@@ -3672,10 +3716,15 @@ func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
 		ci.draw_texture_rect(tex, Rect2(Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base, size), false)
 
 
-## Which look of `kind` stands at `at`: a fence's by its fence neighbours,
-## anything else by the position's hash.
+## Which look of `kind` stands at `at`: an animated kind's frame by the
+## clock ("frames" at "fps", out of step with its neighbours), a joining
+## kind's by its neighbours of the same kind, anything else by the hash.
 func _prop_look(kind: String, at: Vector2i, count: int) -> int:
-	if bool(_prop_info(kind).get("joins", false)):
+	var info: Dictionary = _prop_info(kind)
+	if info.has("frames"):
+		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+		return (int(t * float(info.get("fps", 6))) + absi(at.x * 7 + at.y * 13)) % count
+	if bool(info.get("joins", false)):
 		var mask := 0
 		for d in [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]:
 			if str(world.map.props.get(at + d[0], "")) == kind:
@@ -4030,7 +4079,57 @@ func _paint_glows(ci: CanvasItem) -> void:
 			var shape: String = aura["shape"]
 			var spot: Vector2 = at + Vector2(0, AURA_SHORT_DROP[shape] if short else 0.0)
 			_draw_aura(ci, shape, Color(str(aura["colour"])), spot, t, 0.35 if e.hidden else 1.0)
+	_paint_prop_lights(ci, v)
 	_prof_add("_paint_glows", since)
+
+
+## Props that give light (index "light": {"radius", "colour"}, a colour per
+## look allowed): the light glow picture, grown to the radius, added round
+## the flame or the stone; fire (torches, braziers, or "flicker": true)
+## flickers, the rest holds steady. At most PROP_LIGHTS_MAX, nearest you
+## first, so a crowded dungeon stays cheap.
+const PROP_LIGHTS_MAX := 24
+## How far the light picture's glow reaches from its centre, in its pixels.
+const LIGHT_PIC_REACH := 19.0
+
+
+func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
+	var tex = _art.texture("gear/aura/light")
+	if tex == null:
+		return
+	var r: Vector2i = _prop_reach()
+	var found: Array = []
+	for at in world.map.props_in(Rect2i(v[0] - r.x - 2, v[1] - 2, v[2] - v[0] + 5 + 2 * r.x, v[3] - v[1] + 5 + r.y)):
+		if _prop_info(world.map.props[at]).has("light"):
+			found.append(at)
+	if found.is_empty():
+		return
+	var me: Vector2i = world.player.pos
+	found.sort_custom(func(a, b): return (a - me).length_squared() < (b - me).length_squared())
+	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+	for i in range(mini(found.size(), PROP_LIGHTS_MAX)):
+		var at: Vector2i = found[i]
+		var kind: String = world.map.props[at]
+		var info: Dictionary = _prop_info(kind)
+		var light: Dictionary = info["light"]
+		var pics: Array = _prop_set(kind)
+		var look: int = _prop_look(kind, at, maxi(1, pics.size())) if not info.has("frames") else 0
+		var c = light.get("colour", "ffffff")
+		var colour := Color(str(c[look % c.size()]) if c is Array else str(c))
+		var k := 0.62
+		if bool(info.get("flicker", kind.contains("torch") or kind.contains("brazier"))):
+			var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
+			k *= 0.82 + 0.12 * sin(t * 11.0 + h) + 0.06 * sin(t * 17.3 + h * 2.0)
+		# Its centre: the upper part of the drawn box (the flame, the stone).
+		var size := Vector2(float(info["size"][0]), float(info["size"][1]))
+		var base := Vector2(float(info["base"][0]), float(info["base"][1]))
+		var box: Array = info.get("box", [0, 0, size.x, size.y])
+		var spot := Vector2((float(box[0]) + float(box[2])) * 0.5, float(box[1]) + (float(box[3]) - float(box[1])) * 0.25)
+		var centre: Vector2 = Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base + spot
+		var grow: float = float(light.get("radius", 40)) / LIGHT_PIC_REACH
+		ci.draw_set_transform(centre, 0.0, Vector2(grow, grow))
+		ci.draw_texture_rect(tex, Rect2(-AURA_CENTRE["light"], AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Bosses (docs/world-art B3.4): the light glow behind each, in a bright
