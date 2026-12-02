@@ -69,21 +69,31 @@ const KINDS := {
 }
 
 
-## Which tree grows on a tree tile, by the map's biome (owner, 2026-12-02,
-## line B's mix): {tile: {biome: [[kind, share], ...]}}, "*" for any other
-## biome. Tree tiles grow broadleaf, young trees ("tree", the smaller
-## picture) and tall pines in equal shares; snow pine tiles, snowy pines and
-## bare snowy trees half and half. Trees die in volcanic zones (the only ones
-## with ash ground), and half of a marsh's. Kinds are the art's
-## (assets/world/trees.json). The rules do not care: a tree blocks one tile.
+## Which tree grows on a tree tile, by the map's biome (owner, 2026-12-02:
+## "Use the Maps table"): {tile: {biome: [[kind, share], ...]}}, "*" for any
+## other biome. "tree" is the young tree (the smaller picture). Trees are
+## dead in the volcanic lands (the only ones with ash ground) and the
+## desert's edges, half of a marsh's, and some on moors and rock. Kinds are
+## the art's (assets/world/trees.json). The rules do not care: a tree blocks
+## one tile.
 const TREE_KINDS := {
 	3: {  # Tiles.TREE
-		"marsh": [["dead", 3], ["broadleaf", 1], ["tree", 1], ["pine_tall", 1]],
-		"volcanic": [["dead", 1]],
-		"*": [["broadleaf", 1], ["tree", 1], ["pine_tall", 1]],
+		"meadow": [["broadleaf", 70], ["tree", 30]],
+		"plain": [["broadleaf", 70], ["tree", 30]],
+		"isle": [["broadleaf", 70], ["tree", 30]],
+		"coast": [["broadleaf", 60], ["tree", 40]],
+		"forest": [["broadleaf", 60], ["pine_tall", 25], ["tree", 15]],
+		"moor": [["broadleaf", 50], ["pine_tall", 30], ["dead", 20]],
+		"rock": [["pine_tall", 70], ["dead", 30]],
+		"marsh": [["dead", 50], ["broadleaf", 30], ["tree", 20]],
+		"desert": [["dead", 100]],
+		"volcanic": [["dead", 100]],
+		"*": [["broadleaf", 70], ["tree", 30]],
 	},
 	11: {  # Tiles.PINE, the snow biomes
-		"*": [["pine_snow", 1], ["bare_snow", 1]],
+		"ice": [["pine_snow", 60], ["bare_snow", 40]],
+		"frozen_coast": [["pine_snow", 60], ["bare_snow", 40]],
+		"*": [["pine_snow", 75], ["bare_snow", 25]],
 	},
 }
 

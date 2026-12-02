@@ -181,10 +181,12 @@ to suit one tile (under about 40 units, line B).
 | Young tree (today's tree, kept) | 1.3 x 1.8 | 2 |
 | Landmark, one per town square | 7 x 8 | 1 |
 
-**Which tree grows where (owner, 2026-12-02, line B's mix):** tree tiles
-grow broadleaf, young trees and tall pines in equal shares; snow pine
-tiles grow snowy pines and bare snowy trees half and half; trees in the
-volcanic lands are dead, and so are half of a marsh's. The table is
+**Which tree grows where (owner, 2026-12-02: "Use the Maps table"):** by
+biome. Meadows, plains and islands: broadleaf 70, young 30. Coasts 60/40.
+Forests: broadleaf 60, tall pine 25, young 15. Moors: broadleaf 50, tall
+pine 30, dead 20. Rock: tall pine 70, dead 30. Marsh: dead 50, broadleaf
+30, young 20. Desert and volcanic lands: dead. Snow: snowy pine 75, bare
+snowy tree 25; ice and frozen coasts 60/40. The table is
 `Props.TREE_KINDS` in `sim/props.gd`; the view draws from it.
 
 Snow lies on the upper face of each tier or bough, white on the lit side,

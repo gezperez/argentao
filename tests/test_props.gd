@@ -38,10 +38,9 @@ func test_maps_index() -> void:
 	check(MapLoader.load_zone("no_such_place") == null, "an unknown zone does not load")
 
 
-## Which tree grows where (Props.TREE_KINDS, the owner's mix): every kind
-## has pictures; the pick is fixed by position; a field shows broadleaf,
-## young trees and tall pines in about equal shares; volcanic trees are all
-## dead and about half a marsh's; snow pines split between snowy and bare.
+## Which tree grows where (Props.TREE_KINDS, the Maps table the owner
+## chose): every kind has pictures; the pick is fixed by position; over a
+## field each biome shows its kinds in about their shares.
 func test_props_tree_kinds() -> void:
 	for tile in Props.TREE_KINDS:
 		for biome in Props.TREE_KINDS[tile]:
@@ -50,14 +49,15 @@ func test_props_tree_kinds() -> void:
 				check(FileAccess.file_exists("res://assets/world/%s_0.png" % c[0]), "the %s tree has a picture" % c[0])
 	check(Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)) == Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)), "the pick is fixed")
 	check(Props.tree_kind(Tiles.GRASS, "forest", Vector2i(7, 9)) == "", "grass grows no tree")
-	var third := 1.0 / 3.0
 	var cases := [
-		[Tiles.TREE, "meadow", {"broadleaf": third, "tree": third, "pine_tall": third}],
-		[Tiles.TREE, "desert", {"broadleaf": third, "tree": third, "pine_tall": third}],
-		[Tiles.TREE, "marsh", {"dead": 0.5, "broadleaf": third / 2, "tree": third / 2, "pine_tall": third / 2}],
+		[Tiles.TREE, "meadow", {"broadleaf": 0.7, "tree": 0.3}],
+		[Tiles.TREE, "forest", {"broadleaf": 0.6, "pine_tall": 0.25, "tree": 0.15}],
+		[Tiles.TREE, "moor", {"broadleaf": 0.5, "pine_tall": 0.3, "dead": 0.2}],
+		[Tiles.TREE, "desert", {"dead": 1.0}],
+		[Tiles.TREE, "marsh", {"dead": 0.5, "broadleaf": 0.3, "tree": 0.2}],
 		[Tiles.TREE, "volcanic", {"dead": 1.0}],
-		[Tiles.PINE, "snow", {"pine_snow": 0.5, "bare_snow": 0.5}],
-		[Tiles.PINE, "ice", {"pine_snow": 0.5, "bare_snow": 0.5}],
+		[Tiles.PINE, "snow", {"pine_snow": 0.75, "bare_snow": 0.25}],
+		[Tiles.PINE, "ice", {"pine_snow": 0.6, "bare_snow": 0.4}],
 	]
 	for case in cases:
 		var counts := {}
