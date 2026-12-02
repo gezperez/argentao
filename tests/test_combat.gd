@@ -21,6 +21,7 @@ const TESTS: Array[String] = [
 	"test_slip_past_creature",
 	"test_new_skills",
 	"test_assassin",
+	"test_assassin_mana",
 	"test_races_and_attributes",
 	"test_combat_rules",
 	"test_stamina",
@@ -833,13 +834,43 @@ func test_new_skills() -> void:
 	check(not hider.hidden, "moving gives you away")
 
 
+## CLASSES C0b: the assassin gains mana, like a paladin, and nothing else
+## changes (health and stabbing compared with values recorded before).
+func test_assassin_mana() -> void:
+	var w = new_char("assassin")
+	var a = w.player
+	check(a.max_mana == 50 and Combat.magic_group("assassin") == "half_fighter" and int(a.inventory.get("blue_potion", 0)) == 2, "a new assassin has 50 mana, two blue potions, and is a half-fighter")
+	var dummy = w.spawn_npc("skeleton", a.pos + Vector2i(3, 0))
+	check(w.try_cast(a, "spark", dummy.pos) and dummy.hp < dummy.max_hp, "and casts Spark")
+	a.skills["stabbing"] = 60
+	check(a.max_hp == 80 and a.hp_gain == 8 and is_equal_approx(Combat.stab_chance(a), 0.38) and Combat.damage_range(a) == Vector2i(8, 16),
+		"its health and stabbing are as before (80, +8 a level, 0.38, 8-16)")
+	var b = new_char("assassin")
+	raise_to(b.player, 20)
+	b.player.skills["stabbing"] = 60
+	check(b.player.max_hp == 232 and is_equal_approx(Combat.stab_chance(b.player), 0.418) and Combat.damage_range(b.player) == Vector2i(26, 34), "at level 20 too (232, 0.418, 26-34)")
+	# A level 20 assassin from a save made before it had mana.
+	var d: Dictionary = JSON.parse_string(JSON.stringify(b.player.to_dict()))
+	d["max_mana"] = 0
+	d["mana"] = 0
+	d["mana_gain"] = 0
+	var back = new_char("assassin")
+	back.player.from_dict(d)
+	check(back.player.max_mana == 50 + 4 * 19 and back.player.mana_gain == 4 and back.player.mana == back.player.max_mana, "loaded from an old save it has the mana of 19 levels' gain (%d)" % back.player.max_mana)
+	check(back.knows(back.player, "spark"), "and knows Spark")
+	# Adventurer assassins have practised Magic.
+	var aw = open_world()
+	var adv = adventurer_at(aw, Vector2i(5, 5), "assassin", 20)
+	check(int(adv.skills.get("magic", 0)) > 0 and adv.max_mana > 0, "an adventurer assassin has practised Magic (%d)" % int(adv.skills.get("magic", 0)))
+
+
 ## The Assassin (owner, 2026-11-30): daggers, the deepest wounds, frail.
 func test_assassin() -> void:
 	var w = open_world()
 	var a = w.spawn_player(Vector2i(12, 12), "assassin")
 	var r = w.spawn_player(Vector2i(14, 12), "rogue")
 	var pal = w.spawn_player(Vector2i(16, 12), "paladin")
-	check(a.equipment.get("weapon", "") == "dagger" and a.max_mana == 0, "an Assassin starts with a dagger and no magic")
+	check(a.equipment.get("weapon", "") == "dagger" and a.max_mana > 0, "an Assassin starts with a dagger, and a little magic since CLASSES C0b")
 	check(a.max_hp < r.max_hp and a.max_hp < pal.max_hp and a.hp_gain < pal.hp_gain, "and is frailer than a Rogue or a Paladin (%d hp)" % a.max_hp)
 	for x in [a, r]:
 		x.equipment["weapon"] = "dagger"

@@ -2,6 +2,7 @@ extends RefCounted
 ## One actor in the world: the player or a creature.
 
 const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
 ## Tiles per side of a senses bucket: equal to Senses.CELL (test_senses checks).
 const CELL_TILES := 8
 ## Rings of buckets round a character whose sleepers it wakes (S3): two
@@ -589,6 +590,14 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	for key in saved_attrs:
 		attrs[str(key)] = int(saved_attrs[key])
 	max_sta = int(d.get("max_sta", max_sta))
+	# A class that gained mana after the save was made (the assassin, CLASSES
+	# C0b): its mana worked out as at creation and on every level since.
+	var c: Dictionary = Data.CLASSES.get(class_id, {})
+	if not c.is_empty() and int(c["mana"]) > 0 and max_mana <= 0:
+		var wit: int = int(attrs.get("intelligence", Data.BASE_ATTRIBUTE)) + int(worn_applied.get("intelligence", 0))
+		mana_gain = Combat._mana_gain(c, wit)
+		max_mana = Combat._mana_base(c, wit) + mana_gain * maxi(0, level - 1)
+		mana = max_mana
 	sta = int(d.get("sta", max_sta))
 	bestiary = {}
 	var book = d.get("bestiary", {})

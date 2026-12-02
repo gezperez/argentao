@@ -2207,18 +2207,19 @@ const CLASSES := {
 	},
 	# The Assassin (owner, 2026-11-30): a dagger specialist. The best at
 	# stabbing, and its deep wounds cut deeper ("stab_damage"), but frail:
-	# little health, light armour only, no shield, no magic.
+	# little health, light armour only, no shield. Mana like a paladin's
+	# (CLASSES C0b, owner): a half-fighter.
 	"assassin": {
 		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.15, "shield": 0.0, "ranged": 0.7, "stab_damage": 1.3, "heal": 1.0, "cast": 1.0},
-		"name": "Assassin", "role": "back", "about": "A dagger specialist: the deepest wounds, but frail, and only in light armour.",
-		"hp": 80, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
+		"name": "Assassin", "role": "back", "about": "A dagger specialist with a little magic: the deepest wounds, but frail, and only in light armour.",
+		"hp": 80, "mana": 50, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 3,
-		"hp_gain": 8, "mana_gain": 0, "spells": [],
-		"magic_group": "",
-		"inventory": {"red_potion": 5},
+		"hp_gain": 8, "mana_gain": 4, "spells": ["spark"],
+		"magic_group": "half_fighter",
+		"inventory": {"red_potion": 5, "blue_potion": 2},
 		"equipment": {"weapon": "dagger"}, "color": "4a3a5a",
 		"gear": {"weapon": ["dagger", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["leather"], "ring": ["ring"], "amulet": ["amulet"]},
-		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "resistance", "stabbing"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 10, "throw": 0.1,
+		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "resistance", "stabbing", "magic"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 10, "throw": 0.1,
 		"art": "rogue",
 	},
 	"cleric": {
