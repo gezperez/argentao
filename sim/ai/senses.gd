@@ -232,12 +232,17 @@ static func anyone_near(w, e) -> bool:
 	for y in range(maxi(0, cy - rings), mini(rows - 1, cy + rings) + 1):
 		for x in range(maxi(0, cx - rings), mini(cols - 1, cx + rings) + 1):
 			var i: int = y * cols + x
-			if not cells[i].is_empty():
-				return true
-			if soldier:
-				var them: Array = cells[plane + i]
-				if them.size() > 1 or (them.size() == 1 and them[0] != e):
+			# Only bodies still alive and of this zone count: one that left
+			# without a hook stays filed until a refill, and a world loaded
+			# from a save has no such leftovers, so counting them would make
+			# a loaded world think differently from the one it was saved from.
+			for c in cells[i]:
+				if c.alive and w.entities.get(c.id) == c:
 					return true
+			if soldier:
+				for c in cells[plane + i]:
+					if c != e and c.alive and w.entities.get(c.id) == c:
+						return true
 	return false
 
 
