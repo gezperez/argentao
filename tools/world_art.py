@@ -1687,6 +1687,8 @@ def golem_body(s, stone, accent):
     p = Part()
     cx = s["cx"]
     side = s["facing"] == "right"
+    if side:
+        return golem_side(s, stone, accent)
     for (name, lx, fy) in (s["legs"] if not side else [(n, kx, fy) for (n, kx, ky, fx, fy) in s["side_legs"]]):
         p.add("leg", stone, tube(lx, lx, s["hip"] - 3, fy - 1, 4.2 if side else 3.8, 3.8 if side else 3.4, 1.1))
         p.add("foot", stone, ell(lx + (1.5 if side else 0), fy - 0.6, 4.4, 2.0, 1.2))
@@ -1705,12 +1707,35 @@ def golem_body(s, stone, accent):
     return p
 
 
+def golem_side(s, stone, accent):
+    """In profile a golem leans forward: a deep chest over the hips, a hump of shoulder behind,
+    and long arms that hang in front of it to the knees."""
+    p = Part()
+    cx = s["cx"]
+    swing = s["main"][0] - (cx + 0.6)
+    p.add("farm", stone, tube(cx + 4.0, cx + 6.5 - swing * 0.6, s["sh"] + 2, s["hand_y"] + 4, 3.6, 3.2, 1.0))
+    p.add("ffist", stone, ell(cx + 6.5 - swing * 0.6, s["hand_y"] + 5, 3.8, 3.4, 1.1))
+    for (name, kx, ky, fx, fy) in s["side_legs"]:
+        x = cx + (kx - cx) * 1.25
+        f = cx + (fx - cx) * 1.25
+        p.add("leg", stone, tube(x, f, s["hip"] - 3, fy - 1, 4.6, 4.0, 1.1))
+        p.add("foot", stone, ell(f + 2.0, fy - 0.8, 5.0, 2.2, 1.2))
+    p.add("hips", stone, ell(cx - 0.5, s["hip"] - 2.5, 7.0, 4.5, 1.2))
+    p.add("hump", stone, ell(cx - 3.5, s["sh"] + 2.0, 6.5, 5.5, 1.5))
+    p.add("chest", stone, ell(cx + 2.5, s["sh"] + 5.5, 9.8, 9.2, 1.4),
+          lambda x, y, h: accent if abs(y - (s["sh"] + 9)) < 0.6 and h < 1.2 else None)
+    p.add("shoulder", stone, ell(cx + 2.0, s["sh"] + 1.5, 5.4, 4.4, 1.6))
+    p.add("arm", stone, tube(cx + 2.5, cx + 7.5 + swing, s["sh"] + 2, s["hand_y"] + 4, 4.4, 3.8, 1.3))
+    p.add("fist", stone, ell(cx + 7.5 + swing, s["hand_y"] + 5.5, 4.4, 4.0, 1.3))
+    return p
+
+
 def golem_head(s, stone):
     p = Part()
     cx, hy = s["cx"], s["head"] + 5
-    if s["facing"] == "right":
-        p.add("head", stone, ell(cx + 1.5, hy, 4.4, 4.0, 1.5))
-        eye(p, int(cx + 3), int(hy - 1))
+    if s["facing"] == "right":     # sunk forward between the shoulders
+        p.add("head", stone, ell(cx + 6.0, hy + 2.5, 4.4, 4.0, 1.5))
+        eye(p, int(cx + 8), int(hy + 1.5))
         return p
     p.add("head", stone, ell(cx, hy, 5.0, 4.2, 1.5))
     if s["facing"] == "down":
