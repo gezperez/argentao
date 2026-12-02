@@ -47,9 +47,9 @@ const WORLD_MOVING := [Tiles.WATER, Tiles.LAVA]
 ## Trees are whole pictures (clear round the tree, any size: TREE_KINDS and
 ## Line B's trees.json) standing with their trunk's foot on their tile,
 ## picked by the position hash; drawn with everyone, row by row (_draw), so
-## whoever is north of a tree is behind it. Which tiles a tree blocks is a
-## rule (sim/tiles.gd), not the view's: a landmark tree's wider footprint
-## (MAPS 7.1, the owner's question) goes there.
+## whoever is north of a tree is behind it. Every tree, the landmark too,
+## stands on and blocks only its trunk's tile; crowns stay solid when
+## someone is behind them (owner, docs/MAPS.md 2026-12-02).
 const TREE_PROPS := {Tiles.TREE: "tree", Tiles.PINE: "pine"}
 ## Their shadows' half widths (a tree's crown is wider than a pine's).
 const TREE_SHADOWS := {Tiles.TREE: 15.0, Tiles.PINE: 10.0}
@@ -2305,7 +2305,8 @@ func _paint_ground(ci: CanvasItem) -> void:
 		for x in range(v[0], v[2] + 1):
 			var t: int = world.map.get_tile(Vector2i(x, y))
 			if _tree_is_prop(t) and world.map.in_bounds(Vector2i(x, y)):
-				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET), _tree_shadow(t, Vector2i(x, y)))
+				var shade: Array = _tree_shadow(t, Vector2i(x, y))
+				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + shade[0], shade[1])
 	for at in world.ground:
 		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
 			if not old_world_art:
@@ -3311,11 +3312,16 @@ func _world_tile_set(tile: int) -> Array:
 
 ## Tree kinds (docs/MAPS.md 4). Each tile id may hold several kinds; which
 ## one stands on a tile is picked by its position. Today one each, as drawn.
-## Line B's assets/world/trees.json, when it exists, says per kind:
-##   {"<kind>": {"frame": [w, h], "foot": [x, y], "count": n, "shadow": r}}
-## "foot" is the pixel where the trunk meets the ground: it stands on the
-## middle of the tile's bottom edge. Without the file (or a key): the
-## picture's own size, foot at its bottom middle, 2 looks, TREE_SHADOWS.
+## Line B's assets/world/trees.json, when it exists, says per kind (the
+## same keys as the props' index, docs/MAPS.md step 2; sizes in world units):
+##   {"<kind>": {"size": [w, h], "base": [x, y], "looks": n, "ppu": 2,
+##               "shadow": [dx, dy, half_width]}}
+## "base" is where the trunk meets the ground: it stands on the middle of
+## the tile's bottom edge. "ppu" is the picture's pixels per unit (the new
+## trees are drawn at 2). "shadow" moves and sizes its ground shadow from
+## the trunk (the study's: to the lower right). Without the file or a key:
+## the picture's size at 1 px a unit, base at its bottom middle, 2 looks,
+## a round TREE_SHADOWS blot under the trunk, as the trees drawn today.
 const TREE_KINDS := {Tiles.TREE: ["tree"], Tiles.PINE: ["pine"]}
 const TREE_INDEX := "res://assets/world/trees.json"
 var _tree_index = null
@@ -3337,7 +3343,7 @@ func _tree_info(kind: String) -> Dictionary:
 func _tree_kind_set(kind: String) -> Array:
 	if not _tree_kind_pics.has(kind):
 		var pics: Array = []
-		for v in range(int(_tree_info(kind).get("count", 2))):
+		for v in range(int(_tree_info(kind).get("looks", 2))):
 			var tex = _art.texture("world/%s_%d" % [kind, v])
 			if tex == null:
 				pics.clear()
@@ -3370,28 +3376,24 @@ func _tree_kind(tile: int, p: Vector2i) -> String:
 	return kinds[absi((p.x * 19349663) ^ (p.y * 83492791)) % kinds.size()]
 
 
-## A kind's picture size and trunk foot, from the index or the picture.
+## A kind's size and trunk base in world units, from the index or the picture.
 func _tree_frame(kind: String, tex) -> Array:
 	var info: Dictionary = _tree_info(kind)
-	var size: Vector2 = Vector2(tex.get_size())
-	if info.has("frame"):
-		size = Vector2(float(info["frame"][0]), float(info["frame"][1]))
+	var size: Vector2 = Vector2(tex.get_size()) / maxf(1.0, float(info.get("ppu", 1)))
+	if info.has("size"):
+		size = Vector2(float(info["size"][0]), float(info["size"][1]))
 	var foot := Vector2(size.x * 0.5, size.y)
-	if info.has("foot"):
-		foot = Vector2(float(info["foot"][0]), float(info["foot"][1]))
+	if info.has("base"):
+		foot = Vector2(float(info["base"][0]), float(info["base"][1]))
 	return [size, foot]
 
 
-## How opaque the tree at `p` is drawn. The owner's question (MAPS 7.1):
-## whether a crown turns half see-through while your character stands
-## behind it. Until answered, always solid.
-func _tree_alpha(_p: Vector2i) -> float:
-	return 1.0
-
-
-## Its shadow's size under the trunk.
-func _tree_shadow(tile: int, p: Vector2i) -> float:
-	return float(_tree_info(_tree_kind(tile, p)).get("shadow", TREE_SHADOWS.get(tile, 12.0)))
+## Its ground shadow: [offset from the trunk's foot, half width].
+func _tree_shadow(tile: int, p: Vector2i) -> Array:
+	var s = _tree_info(_tree_kind(tile, p)).get("shadow", null)
+	if s is Array and s.size() == 3:
+		return [Vector2(float(s[0]), float(s[1])), float(s[2])]
+	return [Vector2.ZERO, float(TREE_SHADOWS.get(tile, 12.0))]
 
 
 ## Whether trees of this kind stand as props now (new art, pictures there).
@@ -3443,7 +3445,7 @@ func _draw_tree_row(rows: Dictionary, row: int) -> void:
 		var size: Vector2 = f[0]
 		var foot: Vector2 = f[1]
 		var at: Vector2 = Vector2(p) * TILE + Vector2(TILE * 0.5, TILE) - foot
-		draw_texture_rect(tex, Rect2(at, size), false, Color(1, 1, 1, _tree_alpha(p)))
+		draw_texture_rect(tex, Rect2(at, size), false)
 
 
 func _tile_texture(tile: int, p: Vector2i):
