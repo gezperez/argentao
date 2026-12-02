@@ -94,6 +94,10 @@ kinds of tile and nothing else: no buildings, no props.
   region.
 - **Fewer, larger trees** (the tree study): a tree every 2 or 3 tiles in
   woods, with dense stands left as walls.
+- **Keep three fields stocked (Speed line, 2026-12-02):** the outline tests
+  hunt in the real fields of Southfields, Greywood and the Frozen Shore.
+  When reworking the land, keep those three areas' creatures as they are,
+  or tell the Speed line first.
 
 ### 3.4 Dungeons dressed by theme
 

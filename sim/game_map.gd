@@ -2,6 +2,7 @@ extends RefCounted
 ## A rectangular tile grid plus the metadata the simulation needs.
 
 const Tiles = preload("res://sim/tiles.gd")
+const Props = preload("res://sim/props.gd")
 
 ## Unique id used by exits and saves.
 var name := "overworld"
@@ -38,6 +39,13 @@ var spawns: Array = []
 ## the tile travels. Kinds: "gate" (to a neighbouring area), "entrance" (down
 ## into a dungeon), "down" and "up" (between floors, or up out of floor 1).
 var exits := {}
+## Props standing on the map (sim/props.gd): anchor Vector2i -> kind.
+var props := {}
+## Every tile under a prop that blocks walking -> true if it also blocks
+## sight; and every tile under any prop -> its anchor. Kept by add_prop and
+## remove_prop.
+var _prop_solid := {}
+var _prop_tiles := {}
 
 
 func _init(w: int, h: int) -> void:
@@ -63,7 +71,45 @@ func set_tile(p: Vector2i, tile: int) -> void:
 
 
 func is_blocked(p: Vector2i) -> bool:
-	return not in_bounds(p) or Tiles.blocks(get_tile(p))
+	return not in_bounds(p) or Tiles.blocks(get_tile(p)) or _prop_solid.has(p)
+
+
+## True when a tile or a prop on it stops arrows, spells and sight.
+func blocks_sight(p: Vector2i) -> bool:
+	return Tiles.blocks_sight(get_tile(p)) or _prop_solid.get(p, false)
+
+
+## Puts a prop of `kind` with its anchor on `at`. False (and nothing placed)
+## for an unknown kind, a base off the map, or a base overlapping another
+## prop's.
+func add_prop(kind: String, at: Vector2i) -> bool:
+	if not Props.known(kind) or props.has(at):
+		return false
+	var feet: Array[Vector2i] = Props.footprint(kind, at)
+	for t in feet:
+		if not in_bounds(t) or prop_on(t) != Vector2i(-1, -1):
+			return false
+	props[at] = kind
+	for t in feet:
+		_prop_tiles[t] = at
+		if Props.blocks_walk(kind):
+			_prop_solid[t] = Props.blocks_sight(kind)
+	return true
+
+
+func remove_prop(at: Vector2i) -> void:
+	if not props.has(at):
+		return
+	var kind: String = props[at]
+	props.erase(at)
+	for t in Props.footprint(kind, at):
+		_prop_solid.erase(t)
+		_prop_tiles.erase(t)
+
+
+## The anchor of the prop standing on tile `p`, or (-1, -1).
+func prop_on(p: Vector2i) -> Vector2i:
+	return _prop_tiles.get(p, Vector2i(-1, -1))
 
 
 ## Beginner ground: the Isle of First Light, or a city's training grounds

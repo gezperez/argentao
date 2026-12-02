@@ -1,0 +1,115 @@
+extends "res://tests/base.gd"
+## Props on maps (docs/MAPS.md 3.1, sim/props.gd): placing them, what they
+## block, reading and writing them, and the shipped maps' props. Each check
+## says what it proves.
+
+const Props = preload("res://sim/props.gd")
+
+const TESTS: Array[String] = [
+	"test_props_kinds",
+	"test_props_place",
+	"test_props_blocking",
+	"test_props_round_trip",
+	"test_props_shipped_maps",
+]
+
+
+## Every kind is well formed: its anchor is the bottom middle of its base,
+## "blocks" is one of the three words, and a building's door is the tile just
+## in front of the base, off it.
+func test_props_kinds() -> void:
+	for kind in Props.KINDS:
+		var k: Dictionary = Props.KINDS[kind]
+		var b: Array = k["base"]
+		var w: int = int(b[2])
+		var h: int = int(b[3])
+		check(w >= 1 and h >= 1, "%s has a base" % kind)
+		check(int(b[1]) == 1 - h, "%s's anchor is on its base's bottom row" % kind, str(b))
+		check(int(b[0]) == -(w / 2), "%s's anchor is its bottom row's middle" % kind, str(b))
+		check(k["blocks"] in ["all", "walk", "none"], "%s blocks all, walk or none" % kind, str(k["blocks"]))
+		check(k.has("shadow"), "%s says whether it casts a shadow" % kind)
+		if k.has("door"):
+			var d: Vector2i = Props.door(kind, Vector2i(10, 10))
+			check(not Props.footprint(kind, Vector2i(10, 10)).has(d), "%s's door is off its base" % kind)
+			check(d.y == 11, "%s's door is in front of it" % kind, str(d))
+
+
+## Placing: a prop covers its whole base; another cannot overlap it, stand off
+## the map or be of an unknown kind; removing frees every tile.
+func test_props_place() -> void:
+	var m = GameMap.new(20, 20)
+	check(m.add_prop("house_m", Vector2i(8, 8)), "a house can be placed")
+	for t in Props.footprint("house_m", Vector2i(8, 8)):
+		check(m.prop_on(t) == Vector2i(8, 8), "every tile of the house's base belongs to it", str(t))
+	check(m.prop_on(Vector2i(8, 9)) == Vector2i(-1, -1), "the tile in front of the house is free")
+	check(not m.add_prop("well", Vector2i(7, 7)), "a well cannot stand inside the house")
+	check(not m.add_prop("temple", Vector2i(1, 1)), "a temple cannot hang off the map")
+	check(not m.add_prop("no_such_thing", Vector2i(3, 15)), "an unknown kind is refused")
+	check(m.props.size() == 1, "refused props leave nothing behind", str(m.props))
+	m.remove_prop(Vector2i(8, 8))
+	check(m.props.is_empty() and m.prop_on(Vector2i(7, 7)) == Vector2i(-1, -1), "removing frees the base")
+	check(not m.is_blocked(Vector2i(7, 7)), "removing lets people walk there again")
+
+
+## What props block: "all" stops walking and sight, "walk" stops only
+## walking, "none" stops nothing. A character cannot walk into a well.
+func test_props_blocking() -> void:
+	var m = GameMap.new(20, 20)
+	m.add_prop("house_s", Vector2i(5, 5))
+	m.add_prop("well", Vector2i(10, 5))
+	m.add_prop("crop_bed", Vector2i(12, 5))
+	check(m.is_blocked(Vector2i(4, 4)) and m.blocks_sight(Vector2i(4, 4)), "a house blocks walking and sight")
+	check(m.is_blocked(Vector2i(10, 5)) and not m.blocks_sight(Vector2i(10, 5)), "a well blocks walking, not sight")
+	check(not m.is_blocked(Vector2i(12, 5)) and not m.blocks_sight(Vector2i(12, 5)), "a crop bed blocks nothing")
+	check(not m.is_blocked(Props.door("house_s", Vector2i(5, 5))), "a house's door tile is open")
+	var w = open_world()
+	w.map.add_prop("well", Vector2i(7, 5))
+	walk_to(w, Vector2i(9, 5))
+	check(w.player.pos.x < 7, "walking east stops at the well", str(w.player.pos))
+	# Line of sight (World.has_los): a house stops it, a well does not.
+	var s = open_world()
+	check(s.has_los(Vector2i(2, 12), Vector2i(12, 12)), "open ground: the line is clear")
+	s.map.add_prop("well", Vector2i(7, 12))
+	check(s.has_los(Vector2i(2, 12), Vector2i(12, 12)), "you can see and shoot over a well")
+	s.map.add_prop("house_s", Vector2i(7, 15))
+	check(not s.has_los(Vector2i(2, 14), Vector2i(12, 14)), "a house stops the line")
+
+
+## Reading and writing: props survive a round trip, in a fixed order; a map
+## with none writes no "props" (old files are unchanged); an unknown kind in
+## a file is left out instead of failing the map.
+func test_props_round_trip() -> void:
+	var m = GameMap.new(20, 20)
+	m.add_prop("well", Vector2i(10, 12))
+	m.add_prop("stall", Vector2i(3, 4))
+	m.add_prop("house_s", Vector2i(15, 4))
+	var d: Dictionary = MapLoader.to_dict(m)
+	check(d.get("props", []) == [["stall", 3, 4], ["house_s", 15, 4], ["well", 10, 12]], "props are written row by row", str(d.get("props")))
+	var copy = MapLoader.from_dict(JSON.parse_string(JSON.stringify(d)))
+	check(copy.props == m.props, "props survive a round trip", str(copy.props))
+	check(copy.is_blocked(Vector2i(15, 4)), "a loaded prop still blocks")
+	check(not MapLoader.to_dict(GameMap.new(5, 5)).has("props"), "a map without props writes none")
+	d["props"].append(["no_such_thing", 1, 1])
+	var odd = MapLoader.from_dict(JSON.parse_string(JSON.stringify(d)))
+	check(odd != null and odd.props.size() == 3, "an unknown kind is left out, the map still loads")
+
+
+## The shipped maps: every prop is known and stands wholly on its map; no
+## exit, spawn point or start sits under a blocking prop; every building's
+## door can be walked on.
+func test_props_shipped_maps() -> void:
+	var maps: Dictionary = all_maps()
+	for name in maps:
+		var m = maps[name]
+		var raw = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s.json" % name))
+		check(raw.get("props", []).size() == m.props.size(), "%s: every prop in the file was placed" % name)
+		for at in m.exits:
+			check(not m.is_blocked(at) or m.prop_on(at) == Vector2i(-1, -1), "%s: no prop on the exit at %s" % [name, at])
+		check(m.prop_on(m.spawn) == Vector2i(-1, -1) or not m.is_blocked(m.spawn), "%s: the start is clear of props" % name)
+		for s in m.spawns:
+			var p: Vector2i = s["pos"]
+			check(m.prop_on(p) == Vector2i(-1, -1) or not m.is_blocked(p), "%s: no prop on the spawn at %s" % [name, p])
+		for at in m.props:
+			var door: Vector2i = Props.door(m.props[at], at)
+			if door.x >= 0:
+				check(not m.is_blocked(door), "%s: the door of the %s at %s is open" % [name, m.props[at], at])
