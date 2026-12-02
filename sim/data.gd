@@ -65,7 +65,7 @@ const NPCS := {
 		"abilities": ["fire_rain", "charge", "burn"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.65,
 	},
 	"broodmother": {
-		"level": 15, "family": "arachnid", "boss": true, "name": "Broodmother", "hp": 799, "min_hit": 14, "max_hit": 24, "armor": 3,
+		"level": 15, "family": "arachnid", "boss": true, "name": "Broodmother", "hp": 472, "min_hit": 14, "max_hit": 24, "armor": 3,
 		"melee": 41, "evasion": 35, "move_delay": 7, "aggro": 7,
 		"xp": 891, "gold": [90, 181], "hostile": true, "color": "2e2234",
 		"drops": [["silk", 1.0], ["broodfang", 0.03]],
