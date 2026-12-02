@@ -663,7 +663,8 @@ func _attack_spell(p) -> String:
 	var best := ""
 	for id in known:
 		var spell: Dictionary = Data.SPELLS[id]
-		if spell.has("range") and Combat.meets_gate(p, id):
+		# Holds (SPELLS S1) are cast on purpose, never picked for you.
+		if spell.get("kind", "") == "bolt" and Combat.meets_gate(p, id):
 			best = id
 	return best
 

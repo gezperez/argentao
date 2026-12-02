@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_pathfinding_around_wall",
 	"test_classes",
 	"test_spell_kinds",
+	"test_common_ladder",
 	"test_creature_abilities",
 	"test_slip_past_creature",
 	"test_new_skills",
@@ -209,7 +210,7 @@ func test_spell_kinds() -> void:
 	for c in Data.CLASSES:
 		check((Combat.magic_group(c) != "") == (int(Data.CLASSES[c]["mana"]) > 0), "%s has a magic group exactly when it has mana" % c)
 	# The scrolls teach the same classes as before (ITEMS I7), now worked out.
-	check(Combat.spell_classes("firebolt") == ["mage"] and Combat.spell_classes("purify") == ["cleric"], "Firebolt is the mage's, Purify the cleric's")
+	check(Combat.spell_classes("purify") == ["cleric"], "Purify is the cleric's (Firebolt is everyone's since S1)")
 	var mana_classes: Array = Data.CLASSES.keys().filter(func(c): return int(Data.CLASSES[c]["mana"]) > 0)
 	check(Combat.spell_classes("mend") == mana_classes and Combat.spell_classes("release") == mana_classes, "Mend and Release are every mana class's")
 	# A share of mana: more for a larger pool, never nothing.
@@ -242,6 +243,107 @@ func test_spell_kinds() -> void:
 	fresh.player.learned.append("firebolt")
 	var target = fresh.spawn_npc("skeleton", fresh.player.pos + Vector2i(3, 0))
 	check(not fresh.try_cast(fresh.player, "firebolt", target.pos), "a new mage without the Magic cannot")
+
+
+## SPELLS S1: the common ladder. Firebolt and Greater Mend are every mana
+## class's; three new bolts and two holds.
+func test_common_ladder() -> void:
+	var mana_classes: Array = Data.CLASSES.keys().filter(func(c): return int(Data.CLASSES[c]["mana"]) > 0)
+	for id in ["firebolt", "greater_mend", "frost_shard", "arc_bolt", "thunderclap", "snare", "bind"]:
+		check(Combat.spell_classes(id) == mana_classes, "%s may be learned by every class with mana" % id)
+		check(Data.ITEMS.keys().filter(func(it): return Data.ITEMS[it].get("teaches", "") == id).size() == 1 and Data.NPCS["magician"]["sells"].has("scroll_" + id), "%s has one scroll, sold by the magician" % id)
+	var w = new_char("paladin")
+	var p = w.player
+	raise_to(p, 50)
+	p.skills["magic"] = 100
+	for id in ["firebolt", "frost_shard", "arc_bolt", "thunderclap", "snare", "bind"]:
+		p.learned.append(id)
+	# Each bolt's damage lies in its scaled range over 1,000 seeded casts.
+	var dummy = w.spawn_npc("skeleton", p.pos + Vector2i(3, 0))
+	dummy.armor = 0
+	dummy.ward = 0
+	for id in ["spark", "firebolt", "frost_shard", "arc_bolt", "thunderclap"]:
+		var span: Vector2i = Combat.spell_range(p, Data.SPELLS[id], "min", "max")
+		var lo := 1000000
+		var hi := 0
+		var slowed := 0
+		for i in range(1000):
+			p.cast_at = 0
+			p.mana = p.max_mana
+			dummy.hp = 1000000
+			dummy.effects.erase("slowed")
+			if not w.try_cast(p, id, dummy.pos):
+				lo = -1
+				break
+			var dealt: int = 1000000 - dummy.hp
+			lo = mini(lo, dealt)
+			hi = maxi(hi, dealt)
+			if dummy.effects.has("slowed"):
+				slowed += 1
+		check(lo >= span.x and hi <= span.y and lo < hi, "%s hits within %d-%d over 1,000 casts (%d-%d)" % [id, span.x, span.y, lo, hi])
+		if id == "frost_shard":
+			check(slowed >= 420 and slowed <= 580, "Frost Shard slows about half the time (%d in 1,000)" % slowed)
+	# Snare: a wolf stops moving, and still strikes.
+	var sw = new_char("paladin")
+	var sp = sw.player
+	raise_to(sp, 50)
+	sp.skills["magic"] = 100
+	sp.learned.append("snare")
+	var wolf = sw.spawn_npc("wolf", sp.pos + Vector2i(3, 0))
+	check(sw.try_cast(sp, "snare", wolf.pos) and wolf.effects.has("rooted"), "Snare roots a wolf")
+	var at: Vector2i = wolf.pos
+	for t in range(30):
+		sw.step()
+	check(wolf.pos == at and wolf.effects.has("rooted"), "it does not move while rooted")
+	var near = sw.spawn_npc("wolf", sp.pos + Vector2i(1, 0))
+	sp.cast_at = 0
+	sp.mana = sp.max_mana
+	near.effects.erase("steadied")
+	sw.try_cast(sp, "snare", near.pos)
+	sp.max_hp = 100000
+	sp.hp = sp.max_hp
+	for t in range(100):
+		sw.step()
+	check(near.effects.has("rooted") or sp.hp < sp.max_hp, "a rooted wolf beside you still strikes (%d hp lost)" % (sp.max_hp - sp.hp))
+	check(sp.hp < sp.max_hp, "and did strike")
+	# Bind: half as long on a boss; a second Bind while steadied does nothing.
+	var bw = new_char("paladin")
+	var bp = bw.player
+	raise_to(bp, 50)
+	bp.skills["magic"] = 100
+	bp.learned.append("bind")
+	var foe = bw.spawn_npc("wolf", bp.pos + Vector2i(3, 0))
+	# The Rat Matron takes holds at the boss share, a half (Greymane, a
+	# pack leader, keeps more of them).
+	var boss = bw.spawn_npc("rat_matron", bp.pos + Vector2i(0, 3))
+	check(bw.try_cast(bp, "bind", foe.pos) and foe.effects.has("paralysed"), "Bind paralyses a wolf")
+	var foe_left: int = int(foe.effects["paralysed"]) - bw.tick
+	bp.cast_at = 0
+	bp.mana = bp.max_mana
+	check(bw.try_cast(bp, "bind", boss.pos) and boss.effects.has("paralysed"), "and a boss")
+	var boss_left: int = int(boss.effects["paralysed"]) - bw.tick
+	check(boss_left * 2 <= foe_left + 1, "on the boss it lasts half as long (%d vs %d ticks)" % [boss_left, foe_left])
+	while foe.effects.has("paralysed"):
+		bw.step()
+	check(foe.effects.has("steadied"), "when it wears off the wolf is steadied")
+	bp.cast_at = 0
+	bp.mana = bp.max_mana
+	bw.try_cast(bp, "bind", foe.pos)
+	check(not foe.effects.has("paralysed"), "a second Bind inside the two seconds does nothing")
+	# Adventurers open with a hold when it fits.
+	var aw = open_world()
+	var caster = adventurer_at(aw, Vector2i(5, 5), "mage", 50)
+	caster.learned.append_array(["snare", "bind"])
+	caster.skills["magic"] = 100
+	caster.mana = caster.max_mana
+	var runner = aw.spawn_npc("wolf", Vector2i(8, 5))
+	runner.activity = "flee"
+	check(Fight._opener(aw, caster, runner, 3) == "snare", "an adventurer snares a target running away")
+	var foe_char = adventurer_at(aw, Vector2i(5, 8), "cleric", 30, "host")
+	foe_char.activity = "fight"
+	check(Fight._opener(aw, caster, foe_char, 3) == "bind", "and binds a character that could cast")
+	foe_char.effects["steadied"] = aw.tick + 40
+	check(Fight._opener(aw, caster, foe_char, 3) == "", "but not one that is steadied")
 
 
 func test_classes() -> void:

@@ -528,6 +528,24 @@ Mend asks Magic 35, Release Magic 45.
   moving and not striking; Bind on a boss lasts half as long; a second
   Bind inside the 2 seconds does nothing.
 
+**Built (2026-12-02, owner's yes on the numbers).** Firebolt and Greater
+Mend are `"who": "common"`. New: Frost Shard (Magic 30, 30 mana, 32-52,
+range 7, 1.4 s, slows 3 s half the time), Arc Bolt (40, 40, 48-76, 7,
+1.5 s), Thunderclap (70, 55, 72-112, 7, 1.8 s), Snare (60, 40, rooted 4 s,
+range 6, 2 s), Bind (60, 55, paralysed 3 s, range 6, 3 s); scrolls 600,
+1,200, 4,000, 2,500 and 3,000 gold at the magician. The new kind `hold`
+(`World._cast_hold`) goes through `apply_effect` and counts as a hostile
+act with no blow (`_damage(..., no_hit)`, plus threat). Holds are never
+picked as "the strongest attack" (AI, view, balance tools: bolts only).
+Adventurers open with Snare on a target running away and Bind on a
+character that could cast (`Fight._opener`); their remembered attack spell
+now also follows their Magic.
+
+Balance tools: `tools/balance.gd` gives each class only its starting spells
+(Spark since ITEMS I7), so it cannot show what Firebolt and Greater Mend for
+everyone change; `compare_classes` is melee only. Measuring it needs the
+tools to model bought spells: Balance's call.
+
 ### S2. Groups
 
 - **`area`**: a point within range and sight; everything the caster may

@@ -164,7 +164,7 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 			var best := ""
 			for id in spells:
 				var s: Dictionary = Data.SPELLS[id]
-				if s.has("range") and p.level >= int(s.get("level", 1)) and p.mana >= int(s["mana"]):
+				if s.get("kind", "") == "bolt" and Combat.meets_gate(p, id) and p.mana >= Combat.spell_cost(p, s):
 					best = id
 			if best != "" and w.tick >= p.cast_at:
 				w.try_cast(p, best, npc.pos)

@@ -1001,7 +1001,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## neither can use the other's (docs/CREATURES.md 3.2).
 ## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
 ## each in try_cast.
-const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward"]
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold"]
 
 
 ## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
@@ -1045,6 +1045,8 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			return _cast_heal(e, spell_id, spell, target_pos)
 		"cure":
 			return _cast_cure(e, spell_id, spell, target_pos)
+		"hold":
+			return _cast_hold(e, spell_id, spell, target_pos)
 	return false
 
 
@@ -1074,23 +1076,52 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	return true
 
 
-## "bolt": damage to one target the caster may harm, in range and sight;
-## some carry an effect.
-func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+## The target of a spell aimed at a foe: one the caster may harm, in range
+## and sight, not in a town's peace; null (with a word to the player) if not.
+func _foe_target(e, spell: Dictionary, target_pos: Vector2i):
 	var target = entity_at(target_pos)
 	if target == null or not target.alive or not _can_harm(e, target):
-		return false
+		return null
 	if distance(e.pos, target.pos) > int(spell["range"]):
 		if e.kind == "player":
 			_tell(e, "Too far away.")
-		return false
+		return null
 	if peaceful(e, target):
 		if e.kind == "player":
 			_tell(e, "You cannot fight inside the town.")
-		return false
+		return null
 	if not has_los(e.pos, target.pos):
 		if e.kind == "player":
 			_tell(e, "You cannot see the target.")
+		return null
+	return target
+
+
+## "hold" (SPELLS S1): a control effect on one foe, through apply_effect,
+## so creatures' control shares, bosses' shorter holds and the paralysis
+## rule (no new paralysis while steadied) apply as for every other.
+func _cast_hold(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var target = _foe_target(e, spell, target_pos)
+	if target == null:
+		return false
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
+	apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+	# A hold is a hostile act: struck with no blow, and some threat.
+	_damage(target, 0, e, true)
+	if target.kind == "npc" or (target.kind == "adventurer" and is_character(e)):
+		target.threat[e.id] = int(target.threat.get(e.id, 0)) + int(spell.get("mana", 0)) * 100
+	return true
+
+
+## "bolt": damage to one target the caster may harm, in range and sight;
+## some carry an effect.
+func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var target = _foe_target(e, spell, target_pos)
+	if target == null:
 		return false
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
@@ -2722,7 +2753,9 @@ func serves(e) -> bool:
 	return true
 
 
-func _damage(target, dmg: int, source) -> void:
+## `no_hit`: a hostile act with no blow (a hold, SPELLS S1): every rule of
+## being struck applies, but no hit is shown.
+func _damage(target, dmg: int, source, no_hit := false) -> void:
 	wake(target)
 	if source != target:
 		# The first blow from hiding hits harder (PLAN 7.9).
@@ -2772,7 +2805,7 @@ func _damage(target, dmg: int, source) -> void:
 			if owner == null or not owner.alive:
 				target.claimed_by = source.id
 	target.hp -= dmg
-	if _heard():
+	if _heard() and not no_hit:
 		_emit("hit", {
 			"pos": target.pos, "amount": dmg,
 			"attacker": source.display_name, "target": target.display_name,

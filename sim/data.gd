@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1074,6 +1074,11 @@ const ITEMS := {
 	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "price": 250, "source": "shop"},
 	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "price": 400, "source": "shop"},
 	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "price": 1200, "source": "shop"},
+	"scroll_frost_shard": {"name": "Scroll of Frost Shard", "teaches": "frost_shard", "price": 600, "source": "shop"},
+	"scroll_arc_bolt": {"name": "Scroll of Arc Bolt", "teaches": "arc_bolt", "price": 1200, "source": "shop"},
+	"scroll_snare": {"name": "Scroll of Snare", "teaches": "snare", "price": 2500, "source": "shop"},
+	"scroll_bind": {"name": "Scroll of Bind", "teaches": "bind", "price": 3000, "source": "shop"},
+	"scroll_thunderclap": {"name": "Scroll of Thunderclap", "teaches": "thunderclap", "price": 4000, "source": "shop"},
 	"redleaf": {"name": "Redleaf", "price": 5, "source": "material"},
 	"bluebell": {"name": "Bluebell", "price": 6, "source": "material"},
 	"sunroot": {"name": "Sunroot", "price": 30, "source": "material"},
@@ -1647,11 +1652,20 @@ const SPELLS := {
 	# and in sight, else on the caster (docs/AI.md H1). Never call that key
 	# "range": attack spells are told apart by having "range".
 	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": "common", "magic": 0},
-	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "learned": true, "kind": "bolt", "who": ["mage"], "magic": 20},
-	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": ["cleric"], "magic": 35},
+	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "learned": true, "kind": "bolt", "who": "common", "magic": 20},
+	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": "common", "magic": 35},
 	# Cures (docs/AI.md H2; owner approved names and numbers 2026-11-30).
 	# Cure Poison and Release are learned from scrolls by any class with
 	# mana; Purify is the cleric's alone. Gated by the Magic skill (SPELLS.md S0).
+	# The common ladder (docs/SPELLS.md 4.1, S1; owner's yes 2026-12-02).
+	"frost_shard": {"name": "Frost Shard", "mana": 30, "min": 32, "max": 52, "range": 7, "cooldown": 28,
+		"effect": "slowed", "effect_chance": 0.5, "effect_ticks": 60, "learned": true, "kind": "bolt", "who": "common", "magic": 30},
+	"arc_bolt": {"name": "Arc Bolt", "mana": 40, "min": 48, "max": 76, "range": 7, "cooldown": 30, "learned": true, "kind": "bolt", "who": "common", "magic": 40},
+	"thunderclap": {"name": "Thunderclap", "mana": 55, "min": 72, "max": 112, "range": 7, "cooldown": 36, "learned": true, "kind": "bolt", "who": "common", "magic": 70},
+	# "hold": puts "effect" on one target for "ticks" (apply_effect: creatures'
+	# control and bosses' shorter holds apply; Bind follows the paralysis rule).
+	"snare": {"name": "Snare", "mana": 40, "range": 6, "cooldown": 40, "effect": "rooted", "ticks": 80, "learned": true, "kind": "hold", "who": "common", "magic": 60},
+	"bind": {"name": "Bind", "mana": 55, "range": 6, "cooldown": 60, "effect": "paralysed", "ticks": 60, "learned": true, "kind": "hold", "who": "common", "magic": 60},
 	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
 		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
 	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,

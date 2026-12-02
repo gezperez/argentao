@@ -77,7 +77,9 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 		if far < Profiles.KEEP_AWAY - 1 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
 			return R.RUNNING
 		if far <= int(Data.SPELLS[spell]["range"]) and seen:
-			w.try_cast(e, spell, t.pos)
+			var opener: String = _opener(w, e, t, far)
+			if opener == "" or not w.try_cast(e, opener, t.pos):
+				w.try_cast(e, spell, t.pos)
 		else:
 			R.step_toward(w, e, t.pos)
 		return R.RUNNING
@@ -92,13 +94,30 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 	return R.RUNNING
 
 
+## A hold to open with, when it knows one (SPELLS S1): Snare on a target
+## running away, Bind on a character that could cast now. "" otherwise.
+static func _opener(w, e, t, far: int) -> String:
+	if t.activity == "flee" and not t.effects.has("rooted") and _can_hold(w, e, "snare", far):
+		return "snare"
+	if (t.kind == "player" or t.kind == "adventurer") and t.max_mana > 0 and w.tick >= t.cast_at \
+			and not t.effects.has("paralysed") and not t.effects.has("steadied") and _can_hold(w, e, "bind", far):
+		return "bind"
+	return ""
+
+
+static func _can_hold(w, e, id: String, far: int) -> bool:
+	return w.knows(e, id) and Combat.meets_gate(e, id) and e.mana >= Combat.spell_cost(e, Data.SPELLS[id]) \
+		and far <= int(Data.SPELLS[id]["range"]) and w.tick >= e.cast_at
+
+
 ## Its attack spell, worked out only for those with mana and only when its
 ## level or learned spells changed (FIXES P4): attack_spell builds a list
 ## every call.
 static func _remembered_spell(w, e) -> String:
 	if e.max_mana <= 0:
 		return ""
-	var key: int = e.level * 100 + e.learned.size()
+	# Its Magic too: gates are Magic since SPELLS S0.
+	var key: int = e.level * 100 + e.learned.size() + int(e.skills.get("magic", 0)) * 10000
 	if key != e.fight_spell_key:
 		e.fight_spell = attack_spell(w, e)
 		e.fight_spell_key = key
@@ -110,7 +129,7 @@ static func attack_spell(w, e) -> String:
 	var best := ""
 	for id in w.spells_of(e):
 		var sp: Dictionary = Data.SPELLS[id]
-		if sp.has("range") and Combat.meets_gate(e, id):
+		if sp.get("kind", "") == "bolt" and Combat.meets_gate(e, id):
 			if best == "" or int(sp["max"]) > int(Data.SPELLS[best]["max"]):
 				best = id
 	return best
