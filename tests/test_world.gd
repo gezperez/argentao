@@ -656,6 +656,8 @@ func test_south() -> void:
 	# The Black Isles: a third landmass, by ship.
 	check(w.zones["black_isles"]["map"].landmass == "black_isles" and w.zones["black_isles"]["map"].town == "Gallowsport", "the Black Isles and Gallowsport")
 	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
+	# A citizen again: a renegade is refused passage in an enemy town (owner).
+	p.side = "concord"
 	face_npc(w, "harbour_master")
 	w.talk(p)
 	var dest: Array = w.question().get("options", []).map(func(o): return o[0])

@@ -17,6 +17,7 @@ extends SceneTree
 ## of sim/tiles.gd) stands the character beside the nearest such tile,
 ## PROBE_OLD_ART=1 draws the world in the older art (the view's F7), and
 ## PROBE_SHOT=<file.png> saves the screen once the measuring is done.
+## PROBE_BESIDE=rat_matron stands it beside the first such creature instead.
 
 const MainScene = preload("res://scenes/main.tscn")
 const Data = preload("res://sim/data.gd")
@@ -70,6 +71,17 @@ func _run() -> void:
 		return
 	w.travel(zone, _near(w.zones[zone]["map"], _env("PROBE_NEAR", "")))
 	main.old_world_art = _env("PROBE_OLD_ART", "") == "1"
+	var beside: String = _env("PROBE_BESIDE", "")
+	if beside != "":
+		var found = null
+		for id in w.entities:
+			if w.entities[id].alive and w.entities[id].template == beside:
+				found = w.entities[id]
+				break
+		if found == null:
+			print("FAIL  no %s in %s" % [beside, zone])
+		else:
+			w.travel(zone, _near_spot(w.map, found.pos + Vector2i(0, 2)))
 	for raw in _env("PROBE_ITEMS", "").split(",", false):
 		var id: String = raw.strip_edges()
 		if Data.ITEMS.has(id) and Data.ITEMS[id].has("slot"):
@@ -145,6 +157,11 @@ func _near(m, kind: String) -> Vector2i:
 	if best.x < 0:
 		print("FAIL  no %s in this zone; standing at the spawn" % kind)
 		return m.spawn
+	return _near_spot(m, best)
+
+
+## The open tile nearest `best`, within four; the spawn when there is none.
+func _near_spot(m, best: Vector2i) -> Vector2i:
 	for r in range(0, 5):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):

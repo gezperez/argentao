@@ -570,6 +570,26 @@ for scripts (Godot 4's script ids). The repository already tracked 24
 `.uid` files, so the missing ones are committed with the imports. Nothing
 else changed.
 
+### Town bugs (PLAN problem 29, built 2026-12-01)
+
+The owner's order after SPEED S5: one step for Line C's five bugs and the
+harbour rule, each with a check in `test_town_fixes` (`tests/test_town.gd`,
+seven of its nine checks fail on the code before).
+- `World.sail` checks that the trip can be made before taking the fare.
+- The harbour master refuses those its town will not serve (`serves`): a
+  renegade in an enemy town (owner's ruling). A citizen still sails.
+- The healer ends every effect that bites over time (poison, bleeding,
+  burning) with its strength and source, and leaves the rest alone.
+- "Your pardon is ready" and the pardon's question and answer name the
+  side the renegade left and its keeper (`pardon_place`, `pardon_keeper`):
+  the Ember Confessor in Cinderfall for the Host.
+- The Warlord names the side its army takes (`Data.SIDE_NAMES`).
+`test_change_sides` expected the old "Keeper" for the Host's pardon, and
+`test_south` sailed from Saltmere as a renegade: both updated. Also
+reviewed, from ITEMS I1 and I2: `bfe164e` (`Senses.anyone_near` counts only
+living bodies of the zone; it still never says no when someone is near)
+and `1f34433` (in a town queue the later one makes way): both stand.
+
 ### F11. The robot is flaky (problems 1, 8, 10, 18, 25)
 
 These share one cause: the robot's checks run in the live world, where a

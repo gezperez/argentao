@@ -11,6 +11,7 @@ const TESTS: Array[String] = [
 	"test_town_law",
 	"test_town_harbour",
 	"test_town_quests",
+	"test_town_fixes",
 ]
 
 
@@ -505,3 +506,67 @@ func test_town_quests() -> void:
 	f.talk(c)
 	check(c.quests["fq_host_soldiers"]["state"] == "active" and int(c.quests["fq_host_soldiers"]["progress"]) == 0 and c.gold == g0 + int(fq["gold"]),
 		"talking again starts it afresh, paying nothing until done again")
+
+
+## The town bugs Line C found (docs/PLAN.md problem 29) and the owner's
+## harbour rule, each fixed and held here.
+func test_town_fixes() -> void:
+	# 1. A refused trip costs nothing: Saltmere is on Thornhold's landmass.
+	var w = shipped_world()
+	var p = w.player
+	p.newcomer = false
+	p.side = "concord"
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	p.gold = 1000
+	check(not w.sail("saltmere") and p.gold == 1000 and p.zone == "thornhold", "a trip that cannot be made takes no fare (%d gold)" % p.gold)
+	# 2. The harbour master refuses a renegade in an enemy town (owner); a
+	# citizen there still sails.
+	check(face_npc(w, "harbour_master"), "Thornhold has a harbour master")
+	p.side = "unsworn"
+	p.former_side = "concord"
+	w.ask = {}
+	w.talk(p)
+	check(w.question().is_empty() and p.zone == "thornhold" and p.gold == 1000, "it turns a renegade away in an enemy town")
+	p.side = "concord"
+	p.former_side = ""
+	w.talk(p)
+	check(w.answer("black_isles") and p.zone == "black_isles", "and still takes a citizen")
+	# 3. The healer cures burning (every wound that bites over time), and
+	# leaves other effects alone.
+	var h = facing("healer")
+	var q = h.player
+	q.gold = 1000
+	q.hp = q.max_hp - 20
+	h.apply_effect(q, "burning", 200, 6)
+	h.apply_effect(q, "slowed", 200)
+	h.talk(q)
+	check(not q.effects.has("burning") and not q.effect_power.has("burning"), "the healer cures burning, not only weakens it")
+	check(q.effects.has("slowed"), "and leaves an effect that does not bite alone")
+	# 4. The pardon names the place for the side the renegade left.
+	var r = facing("ember_confessor")
+	var rp = r.player
+	rp.side = "unsworn"
+	rp.former_side = "host"
+	rp.pardon_left = 1
+	r.events.clear()
+	r.step()
+	var told := ""
+	for ev in r.events:
+		if str(ev.get("text", "")).begins_with("Your pardon is ready"):
+			told = str(ev["text"])
+	check(told.contains("Ember Confessor in Cinderfall"), "a Host renegade's pardon is ready at the Ember Confessor in Cinderfall (%s)" % told)
+	# 5. The Ember Confessor asks for the Host's pardon.
+	rp.pardon_left = 0
+	r.ask = {"kind": "pardon"}
+	var qn: Dictionary = r.question()
+	check(str(qn.get("text", "")).contains("the Ember Host's pardon") and qn.get("speaker", "") == "Ember Confessor", "the Ember Confessor asks for the Ember Host's pardon (%s)" % str(qn.get("text", "")))
+	# 6. The Warlord tells a Concord citizen it takes those of the Ember Host.
+	var g = facing("warlord")
+	var gp = g.player
+	gp.side = "concord"
+	g.events.clear()
+	g.talk(gp)
+	var said := ""
+	for ev in g.events:
+		said += str(ev.get("text", ""))
+	check(said.contains("to follow the Ember Host") and not said.contains("Unsworn"), "the Warlord names the Ember Host (%s)" % said.left(120))

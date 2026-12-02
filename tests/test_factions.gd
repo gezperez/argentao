@@ -164,7 +164,7 @@ func test_change_sides() -> void:
 	w.travel("cinderfall", w.zones["cinderfall"]["map"].spawn)
 	check(face_npc(w, "ember_confessor"), "Cinderfall has its Ember Confessor")
 	w.talk(p)
-	check(w.question().get("speaker", "") == "Keeper", "who offers the Host's pardon")
+	check(w.question().get("speaker", "") == "Ember Confessor", "who offers the Host's pardon (PLAN problem 29: it once said Keeper)")
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = shipped_world()
 	w2.load_state(JSON.parse_string(text))

@@ -681,9 +681,8 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       since S3). And `PLAYTEST_ONLY=hunting` alone fails "there is a wolf
       to hunt": its setup (`creation`) leaves it on the wreck beach, where
       there are none; it passes inside the hunter flow.
-29. **Five rule bugs found by tests/test_town.gd (2026-12-01, Line C; not
-    fixed).** Each reproduced with a throwaway script; the tests in main do
-    not check the buggy behaviour.
+29. **Five rule bugs found by tests/test_town.gd (2026-12-01, Line C):
+    fixed the same day ("Town bugs" in docs/FIXES.md, `test_town_fixes`).**
     1. `World.sail` takes the fare, then refuses the trip: from Thornhold,
        `sail("saltmere")` with 1,000 gold returns false and leaves 500.
        Not reachable in play today (the harbour master offers only other
@@ -698,9 +697,8 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     5. The Warlord tells a Concord citizen the Ember Host takes only those
        "to follow no one (Unsworn)": the join rule (side "host") is right,
        the text is out of date.
-    For the owner: the harbour master sells passage to a renegade in an
-    enemy town, though the merchant, banker and healer refuse them; it may
-    be deliberate, as a way out.
+    And the owner's ruling: the harbour master refuses a renegade in an
+    enemy town, as the merchant, banker and healer do (fixed with these).
 
 ## 7. Roadmap
 

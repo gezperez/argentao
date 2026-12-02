@@ -622,6 +622,15 @@ func _target_tile(world_pos: Vector2) -> Vector2i:
 			continue
 		var origin: Vector2 = _visual_pos(e)
 		var body := Rect2(origin + Vector2(-3, -TILE * 0.5), Vector2(TILE + 6, TILE * 1.5 + 3))
+		# A creature drawn from its own frame is clickable over the whole of
+		# its picture too (a boss's is up to four tiles wide).
+		if _creature_drawn.has(e.id):
+			var info: Dictionary = _creature_info(e.template)
+			if not info.is_empty():
+				var at: Vector2 = _creature_rect(origin, info).position
+				# Over all its frames when the index says (a drake side-on is wider).
+				var bb: Array = info.get("bbox_any", info["bbox"])
+				body = body.merge(Rect2(at + Vector2(float(bb[0]), float(bb[1])), Vector2(float(bb[2]) - float(bb[0]), float(bb[3]) - float(bb[1]))).grow(3.0))
 		if body.has_point(world_pos):
 			var d: float = world_pos.distance_squared_to(origin + Vector2(TILE * 0.5, TILE * 0.25))
 			if d < best_d:
@@ -2979,7 +2988,7 @@ func _paint_overlay(ci: Control) -> void:
 		if not e.alive and not e.ghost:
 			continue
 		# A figure drawn from gear frames stands taller than the older sprites.
-		var top: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, -TILE * (0.8 if _gear_tall.has(e.id) else 0.5)))
+		var top: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, _actor_top(e)))
 		if not screen.has_point(top):
 			continue
 		var name_col: Color = Color("ff9a8a") if e.hostile else (Color("ffffff") if e.kind == "player" else Color("bfe6ff"))
@@ -3224,6 +3233,13 @@ func _draw_actor(e) -> void:
 		_draw_swing(e, origin)
 		return
 	_gear_tall.erase(e.id)
+	# World art (docs/world-art/CREATURES.md): creatures and townsfolk from
+	# their own frames; otherwise the older sprite.
+	_creature_drawn.erase(e.id)
+	if not World.is_character(e) and _draw_creature(e, origin):
+		_creature_drawn[e.id] = true
+		_draw_swing(e, origin)
+		return
 	var look: String = e.template
 	var dir_name: String = DIR_NAMES.get(e.heading, "d")
 	var frame := 0
@@ -3299,6 +3315,65 @@ const GEAR_ORDER := {
 }
 ## Who was last drawn from gear frames: their names sit higher.
 var _gear_tall := {}
+## The creature frames of docs/world-art/CREATURES.md (line B's
+## assets/world/creatures/): per Data.NPCS id {"frame": [w, h], "top_any",
+## "bbox", ...}, read once. A frame is drawn as is, centred on its tile, its
+## bottom 3 pixels below the tile's, like a gear frame.
+const CREATURE_INDEX := "res://assets/world/creatures/index.json"
+var _creatures = null
+## Who was last drawn from a creature frame: their names and click boxes
+## follow the frame.
+var _creature_drawn := {}
+
+
+## A creature's entry in the index, {} when it has no frames.
+func _creature_info(template: String) -> Dictionary:
+	if _creatures == null:
+		_creatures = {}
+		if FileAccess.file_exists(CREATURE_INDEX):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(CREATURE_INDEX))
+			if parsed is Dictionary:
+				_creatures = parsed
+	return _creatures.get(template, {})
+
+
+## Where a creature's frame goes, `origin` being where its tile is drawn.
+func _creature_rect(origin: Vector2, info: Dictionary) -> Rect2:
+	var size := Vector2(float(info["frame"][0]), float(info["frame"][1]))
+	return Rect2(origin + Vector2(TILE * 0.5 - size.x * 0.5, TILE + 3.0 - size.y), size)
+
+
+## Draws a creature or townsman from its world-art frame. False, drawing
+## nothing, when it has none (or F7 asks for the older art).
+func _draw_creature(e, origin: Vector2) -> bool:
+	if old_world_art:
+		return false
+	var info: Dictionary = _creature_info(e.template)
+	if info.is_empty():
+		return false
+	var frame := 0
+	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
+		frame = WALK_CYCLE[(world.tick / 3) % WALK_CYCLE.size()]
+	var tex = _art.texture("world/creatures/%s/%s_%d" % [e.template, DIR_NAMES.get(e.heading, "d"), frame])
+	if tex == null:
+		return false
+	# A region's kind (an Ember Wolf, say) keeps its tint over the frame.
+	var shade: Color = Color(e.tint) if e.tint != "" else Color.WHITE
+	if e.hidden:
+		shade.a = 0.35
+	draw_texture_rect(tex, _creature_rect(origin, info), false, shade)
+	return true
+
+
+## How far below its tile's top (negative: above) `e`'s name, health bar and
+## speech sit: just over the creature frame's highest drawn row, over a gear
+## figure's head, or over the older sprite.
+func _actor_top(e) -> float:
+	if _creature_drawn.has(e.id):
+		var info: Dictionary = _creature_info(e.template)
+		if not info.is_empty():
+			return TILE + 3.0 - float(info["frame"][1]) + float(info["top_any"]) - 2.0
+	return -TILE * (0.8 if _gear_tall.has(e.id) else 0.5)
 ## A gear frame is 56 by 80 and stands on the bottom middle of its tile.
 const GEAR_FRAME := Vector2(56, 80)
 const GEAR_SHORT: Array[String] = ["dwarf", "halfling", "gnome"]

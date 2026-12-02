@@ -1628,9 +1628,13 @@ func _heal_for_gold(e, npc) -> bool:
 		return true
 	e.gold -= price
 	e.hp = e.max_hp
-	e.effects.erase("poisoned")
-	e.effects.erase("bleeding")
-	e.effect_power.clear()
+	# Every wound that bites over time goes (poison, bleeding, burning), its
+	# strength and source with it; anything else is left as it is.
+	for effect in e.effects.keys():
+		if Data.EFFECTS[effect].get("dot", false):
+			e.effects.erase(effect)
+			e.effect_power.erase(effect)
+			e.effect_source.erase(effect)
 	if _heard():
 		_emit("heal", {"pos": e.pos, "amount": price})
 	_emit("talk", {"text": "%s: There. That will be %d gold." % [npc.display_name, price]})
@@ -1667,6 +1671,11 @@ func sail(zone_name: String) -> bool:
 		_emit("info", {"text": "No ship will take the Relic aboard."})
 		return false
 	var there = zones[zone_name]["map"]
+	# Ships put in at harbours; leaving the Isle, the captain lands you at the
+	# town you chose, harbour or not (as IAO's ship does). Checked before the
+	# fare is taken (a refused trip costs nothing).
+	if there.town == "" or there.landmass == map.landmass:
+		return false
 	# A ticket (PLAN 7.10); a newcomer's first passage off the Isle is free.
 	var fare: int = ticket_price(map.landmass, there.landmass, player)
 	if not (map.landmass == "isle" and player.newcomer):
@@ -1676,10 +1685,6 @@ func sail(zone_name: String) -> bool:
 		player.gold -= fare
 		if fare > 0:
 			_emit("info", {"text": "You pay %d gold for the passage." % fare})
-	# Ships put in at harbours; leaving the Isle, the captain lands you at the
-	# town you chose, harbour or not (as IAO's ship does).
-	if there.town == "" or there.landmass == map.landmass:
-		return false
 	var from_isle: bool = map.landmass == "isle"
 	travel(zone_name, there.spawn)
 	if from_isle and player.newcomer:
@@ -1693,6 +1698,10 @@ func sail(zone_name: String) -> bool:
 ## Isle's harbour master asks for a side and a home town first: Phase C,
 ## docs/FACTIONS.md 4.)
 func _harbour(e, npc) -> bool:
+	# A town that will not serve you will not sell you passage either, like
+	# its merchant, banker and healer (owner, 2026-12-01).
+	if not serves(e):
+		return true
 	var abroad: Array = harbours_abroad()
 	if abroad.is_empty():
 		_emit("talk", {"text": "%s: No ship sails from here today." % npc.display_name})
@@ -1808,7 +1817,7 @@ func question() -> Dictionary:
 			options.append(["later", "Not now"])
 			return {"speaker": "Harbour Master", "text": "Where to?", "options": options}
 		"pardon":
-			return {"speaker": "Keeper", "text": "Ask the Concord's pardon? It takes %s of play." % _play_time(pardon_wait(player)),
+			return {"speaker": pardon_keeper(player.former_side), "text": "Ask %s's pardon? It takes %s of play." % [Data.SIDE_NAMES.get(player.former_side, "the Concord"), _play_time(pardon_wait(player))],
 				"options": [["yes", "Ask for pardon"], ["later", "Not now"]]}
 		"team":
 			var who = entities.get(int(ask.get("who", -1)))
@@ -1841,7 +1850,7 @@ func answer(option: String) -> bool:
 		"pardon":
 			if option == "yes":
 				player.pardon_left = pardon_wait(player)
-				_emit("talk", {"text": "Keeper: Then keep faith for %s, and come back." % _play_time(player.pardon_left)})
+				_emit("talk", {"text": "%s: Then keep faith for %s, and come back." % [pardon_keeper(player.former_side), _play_time(player.pardon_left)]})
 				return true
 		"pardon_wait":
 			if option == "pay":
@@ -1890,6 +1899,17 @@ func _offer_renounce(e, npc) -> bool:
 	# Renegades are made by deeds now, not by paying (FACTIONS 11).
 	_emit("talk", {"text": "%s: Nobody buys their way out of a faction. Turn your blade on your own, and you will be one of us." % npc.display_name})
 	return true
+
+
+## Where a renegade who left `side` asks its pardon (the keeper that
+## pardons that side, in its town).
+static func pardon_place(side: String) -> String:
+	return "at the Ember Confessor in Cinderfall" if side == "host" else "at the Dawn Shrine in Thornhold"
+
+
+## Who speaks for the pardon of `side`.
+static func pardon_keeper(side: String) -> String:
+	return "Ember Confessor" if side == "host" else "Keeper"
 
 
 func _offer_pardon(e, npc) -> bool:
@@ -2058,7 +2078,7 @@ func _recruiter(e, npc, army_id: String) -> bool:
 		return true
 	var needs: Array[String] = []
 	if e.side != a["side"]:
-		needs.append("to follow %s" % ("the Concord" if a["side"] == "concord" else "no one (Unsworn)"))
+		needs.append("to follow %s" % Data.SIDE_NAMES.get(a["side"], a["side"]))
 	if e.level < int(a["level"]):
 		needs.append("level %d" % int(a["level"]))
 	if rank_for_points(e, army_id) == 0:
@@ -3025,7 +3045,7 @@ func step_begin() -> void:
 	if player != null and player.pardon_left > 0:
 		player.pardon_left -= 1
 		if player.pardon_left == 0:
-			_emit("info", {"text": "Your pardon is ready at the Dawn Shrine in Thornhold."})
+			_emit("info", {"text": "Your pardon is ready %s." % pardon_place(player.former_side)})
 	# The player's respawn can change zone, so it is settled before the loop.
 	# A ghost has no timer: it waits for a priest.
 	if player != null and not player.alive and not player.ghost:
