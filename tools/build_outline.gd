@@ -63,7 +63,11 @@ static func entries() -> Array:
 			var mid: int = band + BAND / 2
 			for t in creatures:
 				var lv: int = int(Data.NPCS[t]["level"])
-				if lv <= mid + 2 and lv >= mid - 8:
+				# Prey (up to 2 above), and aggressive creatures that come at
+				# an adventurer up to Outline.AGGRESSIVE_ABOVE above it: up to
+				# 6 above the band's middle covers its whole band.
+				var reach: int = mid + (6 if int(Data.NPCS[t].get("aggro", 0)) > 0 else 2)
+				if lv <= reach and lv >= mid - 8:
 					keys.append("%s|%d|%s" % [cls, band, t])
 	return keys
 
