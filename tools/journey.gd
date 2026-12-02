@@ -11,7 +11,7 @@ extends SceneTree
 ##
 ## JOURNEY_HUNT_GAP replaces HUNT_GAP (0: hunt to the quest creature's own
 ## level); JOURNEY_POTIONS replaces the number of red potions bought up to
-## (by default the number the class started with).
+## (by default POTIONS_WANTED).
 ## JOURNEY_UNTIL stops each run after that quest (quick when tuning an
 ## early quest).
 ## JOURNEY_SET changes a creature's number for this run only, on each body
@@ -28,8 +28,9 @@ extends SceneTree
 ## character rests to full. A death costs nothing (the Isle): the character
 ## is put back on its feet and meets a fresh creature of the same kind. When
 ## a quest's count is reached its experience, gold and item are granted. Before
-## each quest, and after each death (it wakes in town), it sells its loot and
-## buys red potions up to the number the class started with.
+## each quest and each hunting fight, and after each death (it wakes in
+## town), it sells its loot and buys red potions up to POTIONS_WANTED (20),
+## as far as its gold goes.
 ##
 ## Hunting (owner, 2026-12-01): before a quest whose creature is more than
 ## HUNT_GAP levels above the character, it hunts Isle creatures of its own
@@ -54,6 +55,9 @@ const FIGHT_TICKS := 6000
 ## Never more attempts than this at one quest (a wall, not a loop).
 const MAX_TRIES := 10
 const NEVER := 1 << 60
+## Red potions it buys up to, gold allowing (a player's sensible stock;
+## the game has no limit on one stack).
+const POTIONS_WANTED := 20
 ## Hunt before a quest whose creature is more than this many levels up.
 const HUNT_GAP := 2
 ## Never more hunting fights than this before one quest.
@@ -112,7 +116,9 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 	# The quests are the Isle's: a death there costs nothing.
 	w.map.landmass = "isle"
 	var p = build(w, class_id)
-	var start_potions: int = int(Data.CLASSES[class_id]["inventory"].get("red_potion", 0))
+	# Anyone may buy as many potions as they want (owner, 2026-12-02): it
+	# stocks up to POTIONS_WANTED, as far as its gold goes.
+	var start_potions: int = POTIONS_WANTED
 	if OS.get_environment("JOURNEY_POTIONS") != "":
 		start_potions = int(OS.get_environment("JOURNEY_POTIONS"))
 	var gap: int = int(OS.get_environment("JOURNEY_HUNT_GAP")) if OS.get_environment("JOURNEY_HUNT_GAP") != "" else HUNT_GAP
