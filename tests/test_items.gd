@@ -487,9 +487,9 @@ func test_item_rules() -> void:
 			var prefix: String = Data.ARMIES[army]["prefix"]
 			var given: Array = []
 			for t in range(1, Data.WEAPON_TIER_RANKS.size() + 1):
-				given.append("%s_%s_%d" % [prefix, Data.ARMY_WEAPON.get(id, "sword"), t])
+				given.append("%s_%s_%d" % [prefix, Data.CLASSES[id]["army_weapon"], t])
 			for t in range(1, Data.ARMOUR_TIER_RANKS.size() + 1):
-				given.append("%s_%s_%d" % [prefix, Data.ARMY_ARMOUR.get(id, "plate"), t])
+				given.append("%s_%s_%d" % [prefix, Data.CLASSES[id]["army_body"], t])
 			for item_id in given:
 				check(Data.ITEMS.has(item_id) and Combat.can_use(hero, item_id), "%s may use %s, which its army gives it" % [id, item_id])
 		for spell in Data.CLASSES[id]["spells"]:

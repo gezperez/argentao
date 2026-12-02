@@ -27,6 +27,7 @@ const GROUPS := {
 	"save": "res://tests/test_save.gd",
 	"data": "res://tests/test_data.gd",
 	"town": "res://tests/test_town.gd",
+	"classes": "res://tests/test_class_table.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.
