@@ -662,7 +662,7 @@ func _cooldown_scale(e, attacking: bool) -> float:
 # --- actions ---------------------------------------------------------------
 
 ## Turns the entity and, if the tile is free, steps onto it.
-func try_move(e, dir: Vector2i) -> bool:
+func try_move(e: Entity, dir: Vector2i) -> bool:
 	if (not e.alive and not e.ghost) or tick < e.move_at or e.move_delay <= 0:
 		return false
 	if e.ghost:
@@ -3120,7 +3120,7 @@ func _step_zone() -> void:
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
-	for e in here.values():
+	for e: Entity in here.values():
 		if asleep.has(e.id):
 			continue
 		# Timers are "ready at tick N" (docs/SPEED.md S2): nothing counts down
@@ -3377,8 +3377,8 @@ func _valid_target(e, t) -> bool:
 ## DECISION_TICKS it adds a little threat for whoever stands in its aggro
 ## range, lets old threat fade, and switches only when another clearly
 ## passes the current target.
-func _choose_target(e):
-	var current = entities.get(e.target_id) if e.target_id >= 0 else null
+func _choose_target(e: Entity):
+	var current: Entity = entities.get(e.target_id) if e.target_id >= 0 else null
 	if current != null and not _valid_target(e, current):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
@@ -3387,7 +3387,7 @@ func _choose_target(e):
 	if not deciding:
 		return current
 	for id in e.threat.keys():
-		var t = entities.get(id)
+		var t: Entity = entities.get(id)
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
 			e.threat.erase(id)
 		else:
@@ -3398,10 +3398,10 @@ func _choose_target(e):
 	# lower id.
 	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
 	_near.sort_custom(func(a, b): return a.id < b.id)
-	for t in _near:
+	for t: Entity in _near:
 		if t != e and _valid_target(e, t) and not ignores(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
-	var best = null
+	var best: Entity = null
 	var best_threat := 0
 	for id in e.threat:
 		if int(e.threat[id]) > best_threat:
@@ -3734,7 +3734,7 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 ## ways out. The goal itself may be occupied (it is the target).
 ## Reuses two arrays the size of the map on the zone record (not saved):
 ## which search last reached a tile, and from which direction.
-func find_path(e, goal: Vector2i, radius: int) -> Array[Vector2i]:
+func find_path(e: Entity, goal: Vector2i, radius: int) -> Array[Vector2i]:
 	if profile:
 		prof["n:path"] = int(prof.get("n:path", 0)) + 1
 	var z: Dictionary = zones[map.name]

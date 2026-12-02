@@ -1,9 +1,14 @@
 extends RefCounted
+## Hot path (docs/SPEED.md S4): type bodies as Entity and locals by kind;
+## typed property access is about 15% faster. (Godot sets the "untyped
+## declaration" warning per project, not per file.)
 ## Close in and strike, or keep at range and shoot or cast (the old
 ## Brain._fight and _attack_spell). DONE when the target is gone. Out of
 ## sight it searches where it last saw it (AI A4b, memory).
 
 const Data = preload("res://sim/data.gd")
+## Bodies, typed in the hot paths (docs/SPEED.md S4).
+const Entity = preload("res://sim/entity.gd")
 const Combat = preload("res://sim/combat.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
@@ -16,8 +21,8 @@ const ACTIVITY := "fight"
 const SIGHT_EVERY := 4
 
 
-static func tick(w, e, m: Dictionary) -> int:
-	var t = w.entities.get(e.target_id) if e.target_id >= 0 else null
+static func tick(w, e: Entity, m: Dictionary) -> int:
+	var t: Entity = w.entities.get(e.target_id) if e.target_id >= 0 else null
 	if t == null or not t.alive:
 		m.erase("last_seen")
 		return R.DONE

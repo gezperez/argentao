@@ -1,4 +1,10 @@
 extends RefCounted
+## Hot path (docs/SPEED.md S4): type bodies as Entity and locals by kind;
+## typed property access is about 15% faster. (Godot sets the "untyped
+## declaration" warning per project, not per file.)
+
+## Bodies, typed in the hot paths (docs/SPEED.md S4).
+const Entity = preload("res://sim/entity.gd")
 ## Steering (docs/AI.md 3.4, step A2): getting somewhere with few searches.
 ## First the path a search found (kept for up to KEEP_STEPS steps), then
 ## the straight step, else a new search: only when the kept path is
@@ -14,7 +20,7 @@ const KEEP_STEPS := 8
 
 ## One step toward `goal`. `onto`: may step onto the goal tile itself.
 ## `radius`: how far a search may look. True when it moved.
-static func toward(w, e, goal: Vector2i, radius: int, onto: bool = false) -> bool:
+static func toward(w, e: Entity, goal: Vector2i, radius: int, onto: bool = false) -> bool:
 	if w.tick < e.move_at or w.tick < e.path_wait:
 		return false
 	var d0: Vector2i = goal - e.pos

@@ -359,6 +359,16 @@ function in `sim/ai/` takes untyped `w, e`.
 
 Do this after S3 so it is measured on the code that is left.
 
+**Built 2026-12-01. Same world.** About 0.1 to 0.2 ms (12.48 / 12.70 ms
+against 12.69 / 12.65 on the quieter rounds), under a third of what this
+file expected. `e: Entity` in the signatures of `Senses.look` and
+`anyone_near`, `Reasoner.decide` and `_walk_profile`, `Steer.toward`,
+`Fight.tick`, `World._choose_target`, `try_move`, `find_path`; typed loop
+variables in `Senses.near`, `look` and `_step_zone`; typed body locals in
+`Fight.tick`, `look` and `_choose_target`. The time left is mostly in
+calls (`Callable`s, dictionary reads), not property access. Godot sets the
+untyped-declaration warning per project, so each file says so at the top.
+
 ### S5. Far zones at a quarter of the rate
 
 *Expected: the tick falls to about a third (about 10 ms to about 4).
