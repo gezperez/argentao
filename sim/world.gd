@@ -3134,12 +3134,17 @@ func _work_tiers() -> void:
 			tier = 2
 		var was = zones[z].get("tier")
 		zones[z]["tier"] = tier
+		# In outline from its first tiers (S7b): caught up from now on.
+		if tier == 2 and not zones[z].has("as_of"):
+			zones[z]["as_of"] = tick
+			zones[z]["due"] = tick + Outline.MAX_STALE
 		# Into outline and out of it (S7); a zone's first tiers are no change.
 		if was != null and (int(was) == 2) != (tier == 2):
 			_use_zone(z)
 			if tier == 2:
 				Outline.enter(self)
 			else:
+				Outline.catch_up(self, tick)
 				Outline.leave(self)
 	_use_zone(home)
 	if zones.has(map.name):
@@ -3172,14 +3177,13 @@ func step_some(budget_us: int) -> bool:
 	if _pending.is_empty():
 		# Every body has had its turn: what follows runs "after" them all.
 		_turns_open = false
-		# Zones in outline: a second each, staggered by their place (S7).
+		# Zones in outline do not run (S7b): each is caught up when due (a
+		# session there ends, or it has waited MAX_STALE).
 		var t_outline: int = Time.get_ticks_usec() if profile else 0
-		for i in _far_order.size():
-			var oz: String = _far_order[i]
-			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and (tick + i) % TICKS_PER_SECOND == 0:
+		for oz in _far_order:
+			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and tick >= int(zones[oz].get("due", 0)):
 				_use_zone(oz)
-				_respawn_due(zones[oz])
-				Outline.second(self)
+				Outline.catch_up(self, tick)
 		if profile:
 			prof["outline"] = int(prof.get("outline", 0)) + Time.get_ticks_usec() - t_outline
 		var tc: int = Time.get_ticks_usec() if profile else 0
@@ -3772,6 +3776,13 @@ func _load_world(state: Dictionary) -> void:
 			entities.clear()
 			for id in sorted:
 				entities[id] = sorted[id]
+		# In outline (S7b): its catch-up tick, due time and dice.
+		var zs: Dictionary = state["zones"][zone_name]
+		if int(zs.get("as_of", -1)) >= 0:
+			zones[zone_name]["as_of"] = int(zs["as_of"])
+			zones[zone_name]["due"] = int(zs.get("due", tick))
+		if str(zs.get("rng", "")) != "":
+			Outline.zone_rng(self, zones[zone_name]).state = int(str(zs["rng"]))
 		# The zone's own clock (S5).
 		if int(state["zones"][zone_name].get("steps", -1)) >= 0:
 			zones[zone_name]["steps"] = int(state["zones"][zone_name]["steps"])
@@ -4034,7 +4045,11 @@ func save_state() -> Dictionary:
 			"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id)),
 			# The zone's own clock (S5): its steps and the tick it last ran
 			# (none for a zone that never ran: in outline from the start).
-			"steps": int(z.get("steps", -1)), "last": int(z.get("last", -1))}
+			"steps": int(z.get("steps", -1)), "last": int(z.get("last", -1)),
+			# In outline (S7b): the tick it is caught up to, when it is due,
+			# its own dice. A far zone is saved as of its last catch-up.
+			"as_of": int(z.get("as_of", -1)), "due": int(z.get("due", -1)),
+			"rng": str(z["rng"].state) if z.has("rng") else ""}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
@@ -4528,6 +4543,9 @@ func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
 		return false
 	var current: String = map.name
 	_use_zone(zone)
+	# A far zone is brought up to now before anyone joins it (S7b).
+	if int(zones[zone].get("tier", 0)) == 2:
+		Outline.catch_up(self, tick)
 	var done := false
 	var cap: int = Sessions.CAP_TOWN if map.town != "" else Sessions.CAP_FIELD
 	if _adventurers_in_zone() < cap:
@@ -4639,6 +4657,11 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 	if not zones.has(zone_name):
 		return
 	var current: String = map.name
+	# A far zone is brought up to now before anyone joins it (S7b).
+	if int(zones[zone_name].get("tier", 0)) == 2 and int(zones[zone_name].get("as_of", tick)) < tick:
+		_use_zone(zone_name)
+		Outline.catch_up(self, tick)
+		_use_zone(current)
 	var from: Dictionary = zones[current] if zones[current]["entities"].has(e.id) else {}
 	for z in zones:
 		if zones[z]["entities"].get(e.id) == e:

@@ -34,6 +34,7 @@ const TESTS: Array[String] = [
 	"test_outline_no_seam",
 	"test_outline_table",
 	"test_outline_same_lives",
+	"test_outline_catch_up",
 ]
 
 
@@ -2117,9 +2118,11 @@ func test_outline_no_seam() -> void:
 	check(int(w.zones["outline_field"].get("tier", 0)) == 2, "an unlinked zone is in outline")
 	for t in range(6000):
 		w.step()
-	# You arrive: the zone comes back to full rules.
+	# You arrive: the zone comes back to full rules. Checked at the hand-back
+	# itself, before a full-rules step (in which a creature may die while
+	# someone still holds it as a target, as the full rules allow).
 	w.travel("outline_field", w.zones["outline_field"]["map"].spawn)
-	w.step()
+	w._zone_order()
 	check(int(w.zones["outline_field"].get("tier", 2)) == 0, "your arrival brings it back to full rules")
 	var wrong: Array = []
 	var taken := {}
@@ -2203,6 +2206,12 @@ func test_outline_same_lives() -> void:
 					if was[a.id] and not a.alive:
 						deaths += 1
 					was[a.id] = a.alive
+			# A far zone is current as of its last catch-up (S7b): bring it to
+			# now before counting.
+			if outline:
+				w._use_zone(zone)
+				Outline.catch_up(w, w.tick)
+				w._use_zone(home)
 			var xp := 0
 			var gold := 0
 			for a in crew:
@@ -2224,3 +2233,53 @@ func test_outline_same_lives() -> void:
 	for line in lines:
 		print("    " + line)
 	check(off == 0, "lives in outline match full rules within 15%% (%d off)" % off)
+
+
+## docs/SPEED.md S7b: a far zone caught up once after 12,000 ticks ends like
+## one caught up every 200 ticks: experience, deaths and gold within 15%
+## (gold within 15% or 1,000, as in test_outline_same_lives).
+func test_outline_catch_up() -> void:
+	var got: Array = []
+	for every in [12000, 200]:
+		var parts: Array = tier_world(131, "greywood")
+		var w = parts[0]
+		w.outline_on = true
+		var home: String = w.map.name
+		w._use_zone("far_field")
+		for id in w.entities.keys():
+			if w.entities[id].kind == "adventurer":
+				w.occupancy.erase(w.entities[id].pos)
+				w.entities.erase(id)
+		var crew: Array = []
+		for i in range(20):
+			crew.append(adventurer_at(w, w._free_near(w.map.spawn + Vector2i(4 + i % 5, 4 + i / 5)), ["warrior", "hunter", "mage", "cleric", "rogue", "paladin"][i % 6], 15, "concord", {"sociable": 0.0}))
+		w._use_zone(home)
+		w.zones["hop_test"]["map"].exits.clear()
+		w._tier_key = ""
+		var xp0 := 0
+		var gold0 := 0
+		for a in crew:
+			xp0 += _xp_total(a)
+			gold0 += a.gold
+		var deaths := 0
+		for t in range(12000):
+			# Only the caught-ups this test asks for.
+			w.zones["far_field"]["due"] = 1 << 40
+			w.step()
+			if (t + 1) % every == 0:
+				w._use_zone("far_field")
+				Outline.catch_up(w, w.tick)
+				w._use_zone(home)
+		var xp := 0
+		var gold := 0
+		for a in crew:
+			xp += _xp_total(a)
+			gold += a.gold
+			if a.mind.has("died_at"):
+				deaths += 1
+		got.append([xp - xp0, deaths, gold - gold0])
+	print("    caught up once: xp %d, died %d, gold %d; every 200 ticks: xp %d, died %d, gold %d" % [got[0][0], got[0][1], got[0][2], got[1][0], got[1][1], got[1][2]])
+	check(got[0][0] > 0, "the far zone's adventurers progress")
+	check(absf(float(got[0][0]) - float(got[1][0])) <= 0.15 * float(got[1][0]), "caught up once or often, the same experience within 15%")
+	check(absi(int(got[0][1]) - int(got[1][1])) <= 2, "the same deaths, within 2")
+	check(absf(float(got[0][2]) - float(got[1][2])) <= maxf(1000.0, 0.15 * absf(float(got[1][2]))), "and the same gold")

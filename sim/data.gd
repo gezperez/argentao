@@ -86,7 +86,7 @@ const NPCS := {
 	},
 	"bandit": {
 		"level": 8, "family": "humanoid", "name": "Bandit", "hp": 104, "min_hit": 7, "max_hit": 15, "armor": 1,
-		"melee": 23, "evasion": 22, "move_delay": 8, "aggro": 7,
+		"melee": 23, "evasion": 22, "move_delay": 8, "aggro": 6,
 		"xp": 71, "gold": [7, 29], "hostile": true, "color": "a8543a",
 		"drops": [["red_potion", 0.2], ["iron_ore", 0.2]],
 		"abilities": ["rend"],

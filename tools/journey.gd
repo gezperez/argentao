@@ -29,7 +29,7 @@ extends SceneTree
 ## is put back on its feet and meets a fresh creature of the same kind. When
 ## a quest's count is reached its experience, gold and item are granted.
 ## Within a kill quest it does not rest between kills (only WALK_TICKS of
-## regeneration), and a creature of CROWDS comes as Greywood's bandits do. Before
+## regeneration), and a creature of CROWDS comes as Greywood's map gathers it. Before
 ## each quest and each hunting fight, and after each death (it wakes in
 ## town), it sells its loot and buys red potions up to POTIONS_WANTED (20),
 ## as far as its gold goes.
@@ -64,11 +64,15 @@ const POTIONS_WANTED := 20
 ## 2026-12-02): only the regeneration of the walk to the next creature.
 const WALK_TICKS := 200
 ## Where a quest's creature lives in a crowd (BALANCE B3, as the robot meets
-## Greywood): up to `max` of it fight at once, each next one joining when the
-## last is at half health; one fight in `archer_one_in` an archer of the place
-## joins, shooting from range; and each time the character sets out (first,
+## Greywood). Each fight starts at one of its spawn points on `map`, drawn
+## at random; the others of its kind within its aggro range of that point
+## join, each when the last is at half health, and an `archer` within that
+## range shoots from 5 tiles. Lowering the creature's aggro (the owner's
+## choice, 2026-12-02) brings fewer. Each time the character sets out (first,
 ## and after waking from a death) it meets one `on_the_way` creature first.
-const CROWDS := {"bandit": {"max": 3, "archer": "bandit_archer", "archer_one_in": 2, "on_the_way": "spider"}}
+const CROWDS := {"bandit": {"map": "greywood", "archer": "bandit_archer", "on_the_way": "spider"}}
+## Spawn points read from maps/<map>.json, by template (filled on first use).
+var _spawns := {}
 ## Hunt before a quest whose creature is more than this many levels up.
 const HUNT_GAP := 2
 ## Never more hunting fights than this before one quest.
@@ -192,10 +196,13 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 				row["hit"] += Combat.shot_chance(p, npc) if Combat.is_ranged(p) else Combat.hit_chance(p, npc)
 				row["hit_by"] += Combat.hit_chance(npc, p)
 				first = false
-			var extra: int = mini(int(crowd.get("max", 1)) - 1, int(q["count"]) - kills - 1)
+			var extra := 0
 			var archer: String = ""
-			if crowd.has("archer") and w.rng.randi_range(1, int(crowd["archer_one_in"])) == 1:
-				archer = crowd["archer"]
+			if crowd.has("map"):
+				var near: Vector2i = crowd_at(w, crowd, q["target"], int(npc.aggro_range))
+				extra = mini(near.x, int(q["count"]) - kills - 1)
+				if near.y > 0:
+					archer = crowd["archer"]
 			var f: Dictionary = fight(w, p, npc, q["target"] if extra > 0 else "", extra, archer)
 			row["potions"] += int(f["potions"])
 			var fell := 0
@@ -225,6 +232,33 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 		if kills >= int(q["count"]):
 			hand_in(w, p, qid)
 	return {"deaths": deaths, "level": p.level}
+
+
+## Who stands near a spawn point of `template` on the crowd's map, drawn at
+## random: (others of its kind, archers) within `aggro` tiles of it.
+func crowd_at(w, crowd: Dictionary, template: String, aggro: int) -> Vector2i:
+	var map_id: String = crowd["map"]
+	if not _spawns.has(map_id):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s.json" % map_id))
+		var by := {}
+		for sp in parsed.get("spawns", []):
+			var t: String = str(sp.get("template", ""))
+			if not by.has(t):
+				by[t] = []
+			by[t].append(Vector2i(int(sp["pos"][0]), int(sp["pos"][1])))
+		_spawns[map_id] = by
+	var own: Array = _spawns[map_id].get(template, [])
+	if own.is_empty():
+		return Vector2i.ZERO
+	var at: Vector2i = own[w.rng.randi_range(0, own.size() - 1)]
+	var near := Vector2i.ZERO
+	for q in own:
+		if q != at and maxi(absi(q.x - at.x), absi(q.y - at.y)) <= aggro:
+			near.x += 1
+	for q in _spawns[map_id].get(crowd.get("archer", ""), []):
+		if maxi(absi(q.x - at.x), absi(q.y - at.y)) <= aggro:
+			near.y += 1
+	return near
 
 
 ## The creatures a character can hunt on the Isle: those of its areas and

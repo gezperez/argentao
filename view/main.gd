@@ -61,6 +61,9 @@ const EVENT_SOUNDS := {
 const SAVE_PATH := "user://save.json"
 ## Where this run saves. The play-test robot points it at its own file.
 var save_path := SAVE_PATH
+## Names a save kept as a folder (S7c): its head and its zone files carry
+## it, so zone files of an earlier character are never read into this one.
+var _save_id := ""
 const WORLD_SEED := 20261130
 const MAX_LOG := 40
 ## Screen layout: a console and minimap across the top, the game view under
@@ -327,7 +330,7 @@ func _ready() -> void:
 	_build_interface()
 
 	if FileAccess.file_exists(save_path):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(save_path))
+		var data = _read_save(save_path)
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
 			_start_world(str(data["player"].get("class_id", "wanderer")), str(data["player"].get("race_id", "human")))
 			if world.load_state(data):
@@ -347,6 +350,9 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	var start: String = world_index["start"]
 	var first = MapLoader.load_file(MAP_DIR + start + ".json")
 	world = World.new(WORLD_SEED, first)
+	# A new world's save gets its own name (S7c); a loaded one keeps its.
+	if _save_id == "":
+		_save_id = "%d-%d" % [Time.get_unix_time_from_system(), randi()]
 	# Other players come and go by the hour of this computer's clock (P4).
 	world.sessions = not quiet_world
 	world.events_on = not quiet_world
@@ -1345,6 +1351,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if FileAccess.file_exists(save_path):
 					_finish_save()
 					DirAccess.remove_absolute(save_path)
+					_remove_zone_files(save_path)
+				_save_id = ""
 				_show_creation()
 
 
@@ -2252,7 +2260,10 @@ func autosave(wait: bool = false) -> void:
 	# into text and writing the file (the slow part, 100 ms and more for the
 	# whole world) runs on a thread, so play does not stutter. Closing the
 	# game or losing focus waits for it.
-	var state: Dictionary = world.save_state()
+	# Only the zones changed since the last save (docs/SPEED.md S7c): the
+	# rest are already on disk, one file each.
+	var state: Dictionary = world.save_state(true)
+	state["save_id"] = _save_id
 	_finish_save()
 	_autosave_left = AUTOSAVE_SECONDS
 	if wait:
@@ -2266,13 +2277,60 @@ func autosave(wait: bool = false) -> void:
 ## Writes a save through a temporary file put in place afterwards (a crash
 ## never spoils it). Runs on the save thread; touches nothing of the scene.
 func _write_save(state: Dictionary, path: String) -> bool:
+	# The zones first, each to its own file (docs/SPEED.md S7c), then the
+	# rest of the world: the head names the save they belong to.
+	var dir: String = _zones_dir(path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	for zone_name in state["zones"]:
+		var part: Dictionary = state["zones"][zone_name]
+		part["save_id"] = state.get("save_id", "")
+		if not _write_file(dir.path_join(str(zone_name) + ".json"), part):
+			return false
+	var head: Dictionary = state.duplicate()
+	head["zones"] = {}
+	head["zone_files"] = true
+	return _write_file(path, head)
+
+
+## Writes one file through a temporary one put in place afterwards.
+func _write_file(path: String, data: Dictionary) -> bool:
 	var tmp: String = path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(state))
+	f.store_string(JSON.stringify(data))
 	f.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path)) == OK
+
+
+## The folder of zone files beside a save (save.json: save_zones/).
+static func _zones_dir(path: String) -> String:
+	return path.get_basename() + "_zones"
+
+
+## A save read back whole: the head, and each zone from its own file when
+## the save is kept as a folder (S7c); an older single-file save as it is.
+## Zone files of another save (an earlier character) are left out.
+func _read_save(path: String):
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(data) != TYPE_DICTIONARY or not data.get("zone_files", false):
+		return data
+	_save_id = str(data.get("save_id", ""))
+	var dir: String = _zones_dir(path)
+	for file in DirAccess.get_files_at(dir):
+		if not file.ends_with(".json"):
+			continue
+		var part = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(file)))
+		if typeof(part) == TYPE_DICTIONARY and str(part.get("save_id", "")) == _save_id:
+			data["zones"][file.get_basename()] = part
+	return data
+
+
+## Removes a save's zone files (F9: a new character).
+func _remove_zone_files(path: String) -> void:
+	var dir: String = _zones_dir(path)
+	for file in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(file)))
 
 
 func _exit_tree() -> void:
@@ -2284,6 +2342,9 @@ func _finish_save() -> void:
 	if _save_thread != null and _save_thread.is_started():
 		if not _save_thread.wait_to_finish():
 			_say("Could not save.")
+			# Every zone goes in the next save: nothing is lost (S7c).
+			if world != null:
+				world.mark_all_changed()
 	_save_thread = null
 
 
@@ -3228,6 +3289,20 @@ func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 	# goes under it first, in that neighbour's own picture (owner, B1 v2).
 	var pic = _world_tile(tile, p)
 	if pic != null:
+		if _tree_is_prop(tile):
+			# A tree is drawn standing, as a prop: under it, its neighbour's ground.
+			# In a thick wood with no open neighbour, its own ground (WORLD_TILES:
+			# snow under pines, grass under trees).
+			# Its own ground (WORLD_TILES: grass under trees, snow under pines)
+			# when any neighbour has it, so a wood by a path keeps its grass;
+			# else the nearest open neighbour's (ash under a dead tree).
+			var below: Array = _ground_under(p)
+			var own: int = _tree_own_ground(tile)
+			var ground_pic = null
+			if below[1] != p and below[0] != own and not _ground_near(p, own):
+				ground_pic = _world_tile(below[0], below[1])
+			ci.draw_texture_rect(ground_pic if ground_pic != null else pic, rect, false)
+			return
 		if tile in GROUND_UNDER:
 			var under: Array = _ground_under(p)
 			var floor_pic = _world_tile(under[0], under[1])
@@ -3363,7 +3438,12 @@ func _world_tile_set(tile: int) -> Array:
 ## the trunk (the study's: to the lower right). Without the file or a key:
 ## the picture's size at 1 px a unit, base at its bottom middle, 2 looks,
 ## a round TREE_SHADOWS blot under the trunk, as the trees drawn today.
-const TREE_KINDS := {Tiles.TREE: ["tree"], Tiles.PINE: ["pine"]}
+## Where each grows (owner, 2026-12-02, line B's suggestion): woods mix the
+## broadleaf, the young tree and the tall pine; the north's pines are snowy
+## pines and bare snowy trees; a tree by ash (or in a volcanic zone) is dead,
+## and so is about half of a marsh's.
+const TREE_KINDS := {Tiles.TREE: ["broadleaf", "tree", "pine_tall"], Tiles.PINE: ["pine_snow", "bare_snow"]}
+const DEAD_TREE := "dead"
 const TREE_INDEX := "res://assets/world/trees.json"
 var _tree_index = null
 var _tree_kind_pics := {}
@@ -3413,8 +3493,37 @@ func _tree_set(tile: int) -> Array:
 ## Which kind stands at `p` (a hash of the position, apart from the one that
 ## picks the look, so kind and look do not go together).
 func _tree_kind(tile: int, p: Vector2i) -> String:
+	var hash: int = absi((p.x * 19349663) ^ (p.y * 83492791))
+	if tile == Tiles.TREE and _dead_ground(p, hash) and not _tree_kind_set(DEAD_TREE).is_empty():
+		return DEAD_TREE
 	var kinds: Array = _tree_kinds_drawn(tile)
-	return kinds[absi((p.x * 19349663) ^ (p.y * 83492791)) % kinds.size()]
+	return kinds[hash % kinds.size()]
+
+
+## The ground a tree kind's tile is drawn with (WORLD_TILES).
+func _tree_own_ground(tile: int) -> int:
+	return Tiles.SNOW if tile == Tiles.PINE else Tiles.GRASS
+
+
+## Whether any of `p`'s eight neighbours is `ground`.
+func _ground_near(p: Vector2i, ground: int) -> bool:
+	for d in NEIGHBOURS:
+		if world.map.in_bounds(p + d) and world.map.get_tile(p + d) == ground:
+			return true
+	return false
+
+
+## Whether a tree at `p` stands where trees die: by ash, in a volcanic zone,
+## or (half of them) in a marsh.
+func _dead_ground(p: Vector2i, hash: int) -> bool:
+	if world.map.biome == "volcanic":
+		return true
+	if world.map.biome == "marsh" and (hash / 7) % 2 == 0:
+		return true
+	for d in NEIGHBOURS:
+		if world.map.in_bounds(p + d) and world.map.get_tile(p + d) == Tiles.ASH:
+			return true
+	return false
 
 
 ## A kind's size and trunk base in world units, from the index or the picture.
