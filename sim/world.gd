@@ -947,7 +947,7 @@ func has_los(a: Vector2i, b: Vector2i) -> bool:
 	for i in range(1, steps):
 		var t: float = float(i) / float(steps)
 		var p := Vector2i(roundi(lerpf(a.x, b.x, t)), roundi(lerpf(a.y, b.y, t)))
-		if Tiles.blocks_sight(map.get_tile(p)):
+		if map.blocks_sight(p):
 			return false
 	return true
 
