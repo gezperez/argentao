@@ -36,12 +36,30 @@ static func spells(w, e) -> void:
 			return
 		if _mana_self(w, e):
 			return
+		if _revive_reflex(w, e):
+			return
 		# A friend in need is looked for every 4 ticks (FIXES P5); itself, at
 		# once.
 		if (w.ztick + e.id) % FRIEND_EVERY == 0:
 			_mana_friend(w, e)
 	elif not Data.CLASSES[e.class_id]["spells"].is_empty():
 		_technique_reflex(w, e)
+
+
+## Revive (SPELLS S3): a teammate's ghost within reach, the player's
+## included, raised as soon as no creature is on the caster.
+static func _revive_reflex(w, e) -> bool:
+	if e.group < 0 or not _can(w, e, "revive"):
+		return false
+	for id in w.entities:
+		var c = w.entities[id]
+		if c.alive and c.target_id == e.id and c.kind == "npc":
+			return false
+	for id in w.entities:
+		var g = w.entities[id]
+		if g.ghost and g != e and Group.mates(e, g) and w.distance(e.pos, g.pos) <= int(Data.SPELLS["revive"].get("reach", 6)):
+			return w.try_cast(e, "revive", g.pos)
+	return false
 
 
 ## The strongest plain heal (no cures) it knows, may cast and can pay for.

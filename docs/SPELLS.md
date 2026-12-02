@@ -623,6 +623,30 @@ three foes or more stand within its radius of the target (`Fight._opener`).
   Veil lasts 20 seconds through walking and ends on a blow; Gate takes
   the player home after 100 ticks still, and a blow cancels it.
 
+**Built (2026-12-02, owner's yes on the numbers).** Revive (common, Magic
+75, 70 mana, reach 6, a quarter of health, 3 s, scroll 6,000), Veil (common,
+Magic 85, 60 mana, 20 s, 2 s, scroll 7,500), Homeward Gate (casters, Magic
+100, 80% of mana, 5 s still, 5 s, scroll 10,000).
+
+- `revive`: the ghost nearest the tile aimed at, within reach and sight, a
+  teammate or not of the other side, raised by `World.resurrect` with the
+  spell's share (a priest still gives all). An adventurer raised leaves its
+  zone's dead list at once. A teammate of the player dying within 12 tiles
+  of a living teammate who knows Revive waits a ghost for 60 seconds
+  (`GHOST_WAIT_TICKS`), then goes home as before; a ghost's state is not
+  saved for adventurers (after a load it simply goes home). Adventurers
+  raise a teammate's ghost, the player's included, as soon as no creature
+  is on them (`Reflexes._revive_reflex`). From the view, Revive aimed at
+  yourself takes the nearest friendly ghost in reach.
+- `veil`: `hidden` plus the effect `veiled`; while veiled, walking and
+  blows taken do not break the hiding, the caster's own act does
+  (`_act_breaks_stillness`), and so does the time running out. Every place
+  that tests `hidden` is unchanged.
+- `gate`: `Entity.gate_at` (saved as the ticks left); moving, acting or
+  being struck closes it (`_gate_closes` in the stillness breaks); refused
+  within 10 s of a blow (`GATE_CALM_TICKS`), as a ghost or with the Relic;
+  only the player travels.
+
 ### S4. Warrior spells beyond the two
 
 Entries only (the price, hold and cooldown rules are AI.md H3's), plus:

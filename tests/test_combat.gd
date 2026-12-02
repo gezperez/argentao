@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_spell_kinds",
 	"test_common_ladder",
 	"test_spell_groups",
+	"test_revive_veil_gate",
 	"test_creature_abilities",
 	"test_slip_past_creature",
 	"test_new_skills",
@@ -419,6 +420,107 @@ func test_spell_groups() -> void:
 	check(Fight._opener(aw, pal, lone, 4) == "second_skin", "a paladin wards itself when the fight starts")
 	pal.effects["warded"] = aw.tick + 600
 	check(Fight._opener(aw, pal, lone, 4) != "second_skin", "and not again while warded")
+
+
+## SPELLS S3: Revive, Veil, Homeward Gate.
+func test_revive_veil_gate() -> void:
+	# Revive: a ghost raised at a quarter health; an enemy's ghost is not.
+	var w = new_char("warrior")
+	var p = w.player
+	w.map.landmass = "mainland"
+	raise_to(p, 20)
+	var healer = adventurer_at(w, p.pos + Vector2i(3, 0), "cleric", 50)
+	healer.skills["magic"] = 100
+	healer.learned.append("revive")
+	healer.mana = healer.max_mana
+	var foe = adventurer_at(w, p.pos + Vector2i(0, 3), "cleric", 50, "host")
+	foe.skills["magic"] = 100
+	foe.learned.append("revive")
+	foe.mana = foe.max_mana
+	w._kill(p, p)
+	check(p.ghost and not p.alive, "the player dies a ghost")
+	check(not w.try_cast(foe, "revive", p.pos) and p.ghost and foe.mana == foe.max_mana, "one of the other side does not raise you, and spends nothing")
+	check(w.try_cast(healer, "revive", p.pos) and p.alive and not p.ghost and p.hp == maxi(1, p.max_hp / 4), "Revive raises you at a quarter health (%d of %d)" % [p.hp, p.max_hp])
+	# A teammate who knows Revive raises you by itself, once nothing is on it.
+	var tw = new_char("warrior")
+	var tp = tw.player
+	tw.map.landmass = "mainland"
+	var mate = adventurer_at(tw, tp.pos + Vector2i(2, 0), "cleric", 50)
+	mate.skills["magic"] = 100
+	mate.learned.append("revive")
+	mate.mana = mate.max_mana
+	Group.form(tw, tp, mate)
+	tw._kill(tp, tp)
+	Reflexes.spells(tw, mate)
+	check(tp.alive and not tp.ghost, "a teammate who knows Revive raises you")
+	# The player's teammate dying near one who knows Revive waits a ghost.
+	var third = adventurer_at(tw, tp.pos + Vector2i(0, 2), "warrior", 20)
+	check(Group.join(tw, tp.group, third), "a third joins the team")
+	tw._kill(third, third)
+	check(third.ghost and third.respawn_at - tw.tick >= World.GHOST_WAIT_TICKS - 1, "the player's teammate dying near a raiser waits a ghost for a minute")
+	mate.cast_at = 0
+	mate.mana = mate.max_mana
+	Reflexes.spells(tw, mate)
+	check(third.alive and not third.ghost and not tw.zones[tw.map.name].get("dead", {}).has(third.id), "and the raiser brings it back, out of the dead")
+	var lone = adventurer_at(tw, tp.pos + Vector2i(6, 6), "warrior", 20)
+	tw._kill(lone, lone)
+	check(not lone.ghost, "an adventurer with nobody to raise it goes home as before")
+	# Veil: 20 seconds through walking; the caster's blow ends it.
+	var vw = new_char("mage")
+	var vp = vw.player
+	raise_to(vp, 50)
+	vp.skills["magic"] = 100
+	vp.learned.append("veil")
+	check(vw.try_cast(vp, "veil", vp.pos) and vp.hidden and vp.effects.has("veiled"), "Veil hides the caster")
+	for t in range(10):
+		vp.move_at = 0
+		vw.try_move(vp, Vector2i(1, 0) if t % 2 == 0 else Vector2i(-1, 0))
+		vw.step()
+	check(vp.hidden, "walking does not end it")
+	for t in range(World.TICKS_PER_SECOND * 20):
+		vw.step()
+	check(not vp.hidden and not vp.effects.has("veiled"), "after twenty seconds it is gone")
+	vp.cast_at = 0
+	vp.mana = vp.max_mana
+	vw.try_cast(vp, "veil", vp.pos)
+	var wolf = vw.spawn_npc("wolf", vp.pos + Vector2i(1, 0))
+	vp.heading = Vector2i(1, 0)
+	vp.attack_at = 0
+	vw.try_attack(vp)
+	check(not vp.hidden and not vp.effects.has("veiled"), "the caster's own blow ends it")
+	# Homeward Gate: home after 100 ticks still; a blow cancels it.
+	var gw = new_char("mage")
+	var gp = gw.player
+	raise_to(gp, 50)
+	gp.skills["magic"] = 100
+	gp.learned.append("homeward_gate")
+	gp.mana = gp.max_mana
+	var spawn: Vector2i = gw.map.spawn
+	gp.last_fight = -100000
+	check(gw.try_cast(gp, "homeward_gate", gp.pos) and gp.gate_at == gw.tick + 100 and gp.mana < gp.max_mana / 4 + 2, "the gate opens in 100 ticks and costs four fifths of the mana")
+	var d: Dictionary = JSON.parse_string(JSON.stringify(gp.to_dict(gw.tick)))
+	var copy = new_char("mage").player
+	copy.from_dict(d, gw.tick)
+	check(copy.gate_at == gp.gate_at, "a save keeps the gate's count")
+	gw.occupancy.erase(gp.pos)
+	gp.pos = spawn + Vector2i(5, 5)
+	gw.occupancy[gp.pos] = gp.id
+	for t in range(99):
+		gw.step()
+	check(gp.pos == spawn + Vector2i(5, 5), "nothing yet at 99 ticks")
+	gw.step()
+	gw.step()
+	check(gp.gate_at == 0 and gw.distance(gp.pos, spawn) <= 1, "after 100 ticks still it takes you home (%s)" % str(gp.pos))
+	gp.cast_at = 0
+	gp.mana = gp.max_mana
+	gw.try_cast(gp, "homeward_gate", gp.pos)
+	var at: Vector2i = gp.pos
+	var biter = gw.spawn_npc("wolf", gp.pos + Vector2i(0, 1))
+	gw._damage(gp, 1, biter)
+	check(gp.gate_at == 0, "a blow cancels it")
+	gp.cast_at = 0
+	gp.mana = gp.max_mana
+	check(not gw.try_cast(gp, "homeward_gate", gp.pos) and gp.mana == gp.max_mana, "and in a fight it will not open, spending nothing")
 
 
 func test_classes() -> void:
