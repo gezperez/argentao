@@ -709,6 +709,156 @@ quest in `Data.QUESTS`, the robot's forging pass in `tools/playtest.gd`,
 7. Adventurers: `_choose_gear` takes `fine` pieces only for the rich,
    so the roster does not all wear the better line.
 
+**Built (2026-12-01, owner's yes on each part).** Art direction (point 3)
+is the Gear art line's: no art keys yet.
+
+*How much better* (open question 3). The shop ladder moves by one point
+or none between many tiers, so "half-way to the next tier" rounds onto
+the next tier itself. Proposed rule: a fine piece takes the half-way main
+number **rounded down**, and when that leaves it level with the shop
+piece, one "better made" point instead: +1 melee (swords, daggers,
+knuckles, maces), +2 melee (axes), +1 range (bows), +2 spell (staves),
++1 spell and +1 resist (robes), +2 resist (circlets), +1 evasion (armour,
+helmets, shields). So in the main number plain ≤ fine ≤ the next tier
+(and its signature), and a fine piece always beats the shop piece of its
+level.
+
+*1. Filling the shop line* (37 pieces, sold, line plain): every gear
+family gets a shop piece at each tier 2 to 5. Numbers by the neighbours
+rule (half-way between the tiers either side; at the top, one more
+step); caps, light shields and circlets, which have one shop piece today,
+on a hand-set ladder. Each is sold in every town that sells its family
+now (and in the two free towns).
+
+| Id | Name | Level | Numbers |
+|---|---|---|---|
+| `broadsword` | Broadsword | 30 | 7-11, melee 10 |
+| `bearded_axe` | Bearded axe | 12 | 6-10 |
+| `broad_axe` | Broad axe | 30 | 6-11 |
+| `flanged_mace` | Flanged mace | 12 | 4-7 |
+| `wardens_mace` | Warden's mace | 30 | 5-8, melee 5 |
+| `paired_dirks` | Paired dirks | 12 | 5-7, melee 7 |
+| `stilettos` | Stilettos | 30 | 5-8, melee 9 |
+| `bronze_cestus` | Bronze cestus | 30 | 5-7, melee 8 |
+| `yew_staff` | Yew staff | 12 | 1-3, spell 19 |
+| `bound_staff` | Bound staff | 30 | 2-3, spell 25 |
+| `hunting_bow` | Hunting bow | 12 | 5-8, range 8 |
+| `horn_bow` | Horn bow | 30 | 5-9, range 9 |
+| `banded_plate` | Banded plate | 30 | def 6-11, evasion -10 |
+| `ring_mail` | Ring mail | 12 | def 4-7, evasion -5 |
+| `splint_mail` | Splint mail | 30 | def 4-8, evasion -5 |
+| `lamellar_mail` | Lamellar mail | 38 | def 4-9, evasion -5 |
+| `hardened_leather` | Hardened leather | 12 | def 2-4 |
+| `boiled_leather` | Boiled leather | 30 | def 3-5 |
+| `wool_robe` | Wool robe | 12 | def 1-3, spell 13, resist 8 |
+| `scholars_robe` | Scholar's robe | 30 | def 2-3, spell 18, resist 11 |
+| `nasal_helm` | Nasal helm | 12 | def 3-6 |
+| `barred_helm` | Barred helm | 30 | def 3-7 |
+| `visored_helm` | Visored helm | 38 | def 3-8 |
+| `padded_cap` | Padded cap | 12 | def 1-4 |
+| `hide_cap` | Hide cap | 22 | def 2-4 |
+| `fur_hood` | Fur hood | 30 | def 2-5 |
+| `rangers_hood` | Ranger's hood | 38 | def 3-5 |
+| `copper_circlet` | Copper circlet | 12 | def 0-1, resist 14 |
+| `bronze_circlet` | Bronze circlet | 22 | def 1-2, resist 16 |
+| `gilded_circlet` | Gilded circlet | 38 | def 1-2, resist 20 |
+| `iron_buckler` | Iron buckler | 12 | def 1-3 |
+| `round_shield` | Round shield | 22 | def 2-3 |
+| `steel_buckler` | Steel buckler | 30 | def 2-4 |
+| `runed_buckler` | Runed buckler | 38 | def 3-4 |
+| `heater_shield` | Heater shield | 12 | def 2-5, evasion -3 |
+| `pavise` | Pavise | 30 | def 2-6, evasion -2 |
+| `runed_tower_shield` | Runed tower shield | 38 | def 2-7, evasion -2 |
+
+*2. The fine line* (64 pieces, crafted only, line fine): one per gear
+family at each tier 2 to 5, the knife excepted. Names by trade and tier:
+smith Blackened, Brass-bound, Silver-chased, Masterwork; carpenter
+Blackwood, Brass-bound, Silver-inlaid, Masterwork; tailor Dark-dyed,
+Brass-stitched, Silver-threaded, Masterwork. Skills 10, 30, 48, 65 (70
+for heavy armour at tier 5); the first fine piece of each trade needs
+skill 0, so a beginner still has something to train on (blackened
+blades, blackwood staff, dark-dyed hood). Metals iron; bronze and iron;
+bronze and silver; silver and gold, plus one rare material (I5) at tier 5.
+
+| Id | Name | Level | Numbers | Trade, skill | Needs |
+|---|---|---|---|---|---|
+| `blackened_sword` | Blackened sword | 10 | 6-10, melee 9 | smithing 10 | iron 8, wood 1 |
+| `brass_bound_sword` | Brass-bound sword | 22 | 6-11, melee 10 | smithing 30 | bronze 6, iron 4, wood 1 |
+| `silver_chased_sword` | Silver-chased sword | 30 | 7-11, melee 11 | smithing 48 | bronze 4, silver 4, wood 1 |
+| `masterwork_sword` | Masterwork sword | 35 | 7-11, melee 11 | smithing 65 | silver 6, gold 2, wood 1, obsidian shard 1 |
+| `blackened_axe` | Blackened axe | 12 | 6-10, melee 2 | smithing 10 | iron 8, wood 2 |
+| `brass_bound_axe` | Brass-bound axe | 22 | 6-10, melee 2 | smithing 30 | bronze 6, iron 4, wood 2 |
+| `silver_chased_axe` | Silver-chased axe | 30 | 6-11, melee 2 | smithing 48 | bronze 4, silver 4, wood 2 |
+| `masterwork_axe` | Masterwork axe | 35 | 6-11, melee 2 | smithing 65 | silver 6, gold 2, wood 2, obsidian shard 1 |
+| `blackened_mace` | Blackened mace | 12 | 4-7, melee 1 | smithing 10 | iron 8, wood 1 |
+| `brass_bound_mace` | Brass-bound mace | 22 | 4-7, melee 5 | smithing 30 | bronze 6, iron 4, wood 1 |
+| `silver_chased_mace` | Silver-chased mace | 30 | 5-8, melee 6 | smithing 48 | bronze 4, silver 4, wood 1 |
+| `masterwork_mace` | Masterwork mace | 35 | 5-8, melee 6 | smithing 65 | silver 6, gold 2, wood 1, rime heart 1 |
+| `blackened_blades` | Blackened blades | 12 | 5-7, melee 8 | smithing 0 | iron 4 |
+| `brass_bound_blades` | Brass-bound blades | 22 | 5-7, melee 9 | smithing 30 | bronze 3, iron 2 |
+| `silver_chased_blades` | Silver-chased blades | 30 | 5-8, melee 10 | smithing 48 | bronze 2, silver 2 |
+| `masterwork_blades` | Masterwork blades | 35 | 5-8, melee 10 | smithing 65 | silver 3, gold 1, obsidian shard 1 |
+| `blackened_knuckles` | Blackened knuckles | 12 | 4-7, melee 7 | smithing 10 | iron 4, hide 1 |
+| `brass_bound_knuckles` | Brass-bound knuckles | 22 | 4-7, melee 8 | smithing 30 | bronze 3, iron 2, hide 1 |
+| `silver_chased_knuckles` | Silver-chased knuckles | 30 | 5-7, melee 9 | smithing 48 | bronze 2, silver 2, hide 1 |
+| `masterwork_knuckles` | Masterwork knuckles | 35 | 5-7, melee 9 | smithing 65 | silver 3, gold 1, hide 1, rime heart 1 |
+| `blackwood_staff` | Blackwood staff | 12 | 1-3, spell 20 | carpentry 0 | wood 8, iron 2 |
+| `brass_bound_staff` | Brass-bound staff | 22 | 1-3, spell 23 | carpentry 30 | wood 10, bronze 3 |
+| `silver_inlaid_staff` | Silver-inlaid staff | 30 | 2-3, spell 26 | carpentry 48 | wood 12, bronze 2, silver 2 |
+| `masterwork_staff` | Masterwork staff | 35 | 2-3, spell 29 | carpentry 65 | wood 14, silver 3, gold 1, grave salt 1 |
+| `blackwood_bow` | Blackwood bow | 12 | 5-8, range 9 | carpentry 10 | wood 8, iron 2, silk 2 |
+| `brass_bound_bow` | Brass-bound bow | 22 | 5-8, range 9 | carpentry 30 | wood 10, bronze 3, silk 4 |
+| `silver_inlaid_bow` | Silver-inlaid bow | 30 | 5-9, range 10 | carpentry 48 | wood 12, bronze 2, silver 2, silk 5 |
+| `masterwork_bow` | Masterwork bow | 35 | 5-9, range 10 | carpentry 65 | wood 14, silver 3, gold 1, silk 6, abyssal pearl 1 |
+| `blackened_plate` | Blackened plate | 12 | def 5-9, evasion -9 | smithing 10 | iron 20, hide 2 |
+| `brass_bound_plate` | Brass-bound plate | 25 | def 6-10, evasion -9 | smithing 30 | bronze 15, iron 10, hide 2 |
+| `silver_chased_plate` | Silver-chased plate | 30 | def 6-11, evasion -9 | smithing 48 | bronze 10, silver 10, hide 2 |
+| `masterwork_plate` | Masterwork plate | 38 | def 6-11, evasion -9 | smithing 70 | silver 15, gold 5, hide 2, dragon scale 1 |
+| `blackened_mail` | Blackened mail | 12 | def 4-7, evasion -4 | smithing 10 | iron 16, hide 1 |
+| `brass_bound_mail` | Brass-bound mail | 22 | def 4-7, evasion -4 | smithing 30 | bronze 12, iron 8, hide 1 |
+| `silver_chased_mail` | Silver-chased mail | 30 | def 4-8, evasion -4 | smithing 48 | bronze 8, silver 8, hide 1 |
+| `masterwork_mail` | Masterwork mail | 38 | def 4-9, evasion -4 | smithing 70 | silver 12, gold 4, hide 1, dragon scale 1 |
+| `dark_dyed_leathers` | Dark-dyed leathers | 12 | def 2-4, evasion +1 | tailoring 10 | hide 9, iron 3 |
+| `brass_stitched_leathers` | Brass-stitched leathers | 20 | def 2-4, evasion +1 | tailoring 30 | hide 12, bronze 3 |
+| `silver_threaded_leathers` | Silver-threaded leathers | 30 | def 3-5, evasion +1 | tailoring 48 | hide 15, silver 3 |
+| `masterwork_leathers` | Masterwork leathers | 35 | def 3-5, evasion +4 | tailoring 65 | hide 18, gold 3, abyssal pearl 1 |
+| `dark_dyed_robe` | Dark-dyed robe | 12 | def 1-3, spell 14, resist 8 | tailoring 10 | silk 9, iron 3 |
+| `brass_stitched_robe` | Brass-stitched robe | 22 | def 1-3, spell 16, resist 10 | tailoring 30 | silk 12, bronze 3 |
+| `silver_threaded_robe` | Silver-threaded robe | 30 | def 2-3, spell 19, resist 11 | tailoring 48 | silk 15, silver 3 |
+| `masterwork_robe` | Masterwork robe | 38 | def 2-3, spell 21, resist 12 | tailoring 65 | silk 18, gold 3, grave salt 1 |
+| `blackened_helm` | Blackened helm | 12 | def 3-6, evasion +1 | smithing 10 | iron 8, hide 1 |
+| `brass_bound_helm` | Brass-bound helm | 25 | def 3-6, evasion +1 | smithing 30 | bronze 6, iron 4, hide 1 |
+| `silver_chased_helm` | Silver-chased helm | 30 | def 3-7, evasion +1 | smithing 48 | bronze 4, silver 4, hide 1 |
+| `masterwork_helm` | Masterwork helm | 38 | def 3-8, evasion +1 | smithing 65 | silver 6, gold 2, hide 1, rime heart 1 |
+| `dark_dyed_hood` | Dark-dyed hood | 12 | def 1-4, evasion +1 | tailoring 0 | hide 3, iron 1 |
+| `brass_stitched_hood` | Brass-stitched hood | 22 | def 2-4, evasion +1 | tailoring 30 | hide 4, bronze 1 |
+| `silver_threaded_hood` | Silver-threaded hood | 30 | def 2-5, evasion +1 | tailoring 48 | hide 5, silver 1 |
+| `masterwork_hood` | Masterwork hood | 38 | def 3-5, evasion +1 | tailoring 65 | hide 6, gold 1, war-banner thread 1 |
+| `dark_dyed_circlet` | Dark-dyed circlet | 12 | def 0-1, resist 15 | tailoring 10 | silk 2, iron 1 |
+| `brass_stitched_circlet` | Brass-stitched circlet | 22 | def 1-2, resist 17 | tailoring 30 | silk 3, bronze 1 |
+| `silver_threaded_circlet` | Silver-threaded circlet | 30 | def 1-2, resist 19 | tailoring 48 | silk 4, silver 1 |
+| `masterwork_circlet` | Masterwork circlet | 38 | def 1-2, resist 21 | tailoring 65 | silk 5, gold 1, grave salt 1 |
+| `blackened_buckler` | Blackened buckler | 12 | def 1-3, evasion +1 | smithing 10 | iron 8, wood 2 |
+| `brass_bound_buckler` | Brass-bound buckler | 22 | def 2-3, evasion +1 | smithing 30 | bronze 6, iron 4, wood 2 |
+| `silver_chased_buckler` | Silver-chased buckler | 30 | def 2-4, evasion +1 | smithing 48 | bronze 4, silver 4, wood 2 |
+| `masterwork_buckler` | Masterwork buckler | 38 | def 3-4, evasion +1 | smithing 65 | silver 6, gold 2, wood 2, war-banner thread 1 |
+| `blackened_tower_shield` | Blackened tower shield | 12 | def 2-5, evasion -2 | smithing 10 | iron 12, wood 3 |
+| `brass_bound_tower_shield` | Brass-bound tower shield | 22 | def 2-5, evasion -1 | smithing 30 | bronze 9, iron 6, wood 3 |
+| `silver_chased_tower_shield` | Silver-chased tower shield | 30 | def 2-6, evasion -1 | smithing 48 | bronze 6, silver 6, wood 3 |
+| `masterwork_tower_shield` | Masterwork tower shield | 38 | def 2-7, evasion -1 | smithing 70 | silver 9, gold 3, wood 3, dragon scale 1 |
+
+*4. Recipes retired*: every recipe whose result is sold (37 of them: the
+plain weapons, armour, helmets and shields). Arrows, potions, food and
+thrown weapons keep theirs. The forge quest only asks for ore, so it is
+unchanged; the robot's forging pass tries the first fine smithing recipe.
+
+*5. Rare materials*: the six from I5, already dropped by the bosses and
+by creatures of level 30 and up; each goes into two or three tier 5
+recipes (obsidian shard: sword, axe, blades; rime heart: mace, knuckles,
+helm; dragon scale: plate, mail, tower shield; war-banner thread:
+buckler, hood; grave salt: staff, robe, circlet; abyssal pearl: bow,
+leathers).
+
 ### I5. Found gear
 
 0. Like the fine line, every signature and boss piece is **a new item
@@ -956,10 +1106,13 @@ the reasoner of `docs/AI.md` if built), how a skill rises
     "every city needs to sell equipment for every range of levels";
     the pieces may differ from town to town. Built in I2.
 
+17. **How much better** (was open question 3): a fine piece takes the
+    half-way main number rounded down, plus one "better made" point
+    where that leaves it level with the shop's piece; a signature is the
+    next tier's shop piece plus a trait. Built in I4 and I5.
+
 **Still open:**
 
-3. **How much better**: a fine piece half a tier above the plain one, a
-   signature a whole tier above (3.2). More, or less?
 8. **How much art first** is asked in `docs/ART.md` (its question 5):
    with gear drawn from its family, line and colours, sixty crafted
    pieces cost far less than sixty drawings.

@@ -17,6 +17,8 @@ const TESTS: Array[String] = [
 	"test_item_rules",
 	"test_item_sources",
 	"test_drop_rules",
+	"test_item_ladder",
+	"test_item_lines",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -243,9 +245,9 @@ func test_trades() -> void:
 	var t = open_world()
 	var r = t.player
 	artisan(t, "tailor")
-	r.inventory["hide"] = 4
-	r.inventory.erase("leather_armor")
-	check(t.craft(r, "leather_armor") and int(r.inventory.get("leather_armor", 0)) == 1, "the tailor sews leather armour from hides")
+	r.inventory["hide"] = 3
+	r.inventory["iron_ore"] = 1
+	check(t.craft(r, "dark_dyed_hood") and int(r.inventory.get("dark_dyed_hood", 0)) == 1, "the tailor sews a hood from hides")
 	# Cooking: food restores stamina; the stew leaves you well fed.
 	var k = open_world()
 	var cook = k.player
@@ -404,22 +406,23 @@ func test_crafting() -> void:
 	var p = w.player
 	w.add_item(p, "wood", 10)
 	w.add_item(p, "iron_ore", 30)
-	check(not w.craft(p, "iron_sword"), "no forging away from the smith")
+	check(not w.craft(p, "blackened_blades"), "no forging away from the smith")
 	w.spawn_npc("smith", Vector2i(6, 5))
 	p.heading = Vector2i(1, 0)
-	check(not w.craft(p, "wooden_shield"), "a wooden shield is the carpenter's work now (PLAN 7.3)")
-	check(w.craft(p, "iron_sword"), "a sword is forged")
-	check(p.inventory["wood"] == 9 and p.inventory["iron_ore"] == 26 and p.inventory["iron_sword"] == 1, "materials are consumed")
+	check(not w.craft(p, "blackwood_staff"), "a staff is the carpenter's work (PLAN 7.3)")
+	check(w.craft(p, "blackened_blades"), "the first fine piece is forged at Smithing 0")
+	check(p.inventory["wood"] == 10 and p.inventory["iron_ore"] == 26 and p.inventory["blackened_blades"] == 1, "materials are consumed")
 	check(int(p.practice.get("smithing", 0)) == Data.PRACTICE_SUCCESS and p.skills["smithing"] == 0, "each piece forged is practice toward Smithing")
-	check(not w.craft(p, "steel_sword") and not p.inventory.has("steel_sword"), "advanced pieces need skill")
+	check(not w.craft(p, "blackened_sword") and not p.inventory.has("blackened_sword"), "the rest of the fine line needs skill")
 	check(p.inventory["iron_ore"] == 26, "a refused craft costs nothing")
 	p.skills["smithing"] = 10
-	check(w.craft(p, "steel_sword") and p.inventory["iron_ore"] == 16 and p.inventory["wood"] == 7, "with skill it works")
+	check(w.craft(p, "blackened_sword") and p.inventory["iron_ore"] == 18 and p.inventory["wood"] == 9, "with skill it works")
 	p.inventory["wood"] = 0
-	check(not w.craft(p, "iron_sword"), "missing materials stop the craft")
+	check(not w.craft(p, "blackened_sword"), "missing materials stop the craft")
 	check(not w.craft(p, "red_potion"), "only known recipes can be forged")
+	check(not w.craft(p, "steel_sword"), "a piece the merchants sell has no recipe (ITEMS I4)")
 	p.level = 20
-	check(w.equip(p, "steel_sword") and Combat.weapon_range(p) == Vector2i(6, 10), "forged gear can be worn")
+	check(w.equip(p, "blackened_sword") and Combat.weapon_range(p) == Vector2i(6, 10), "forged gear can be worn")
 	for id in Data.RECIPES:
 		check(Data.ITEMS.has(id), "recipe %s makes a real item" % id)
 		for need in Data.RECIPES[id]["needs"]:
@@ -501,12 +504,9 @@ func test_item_rules() -> void:
 ## three sets of gear are kept apart: a sold piece is never crafted or
 ## dropped, a crafted one never sold or dropped, a dropped one never sold or
 ## crafted (worn gear only: potions, arrows and materials may come from
-## several places, ITEMS 3.5). Today's gear breaks that in many places: the offenders are
-## listed and counted, and the count may only fall (OFFENDERS_MAX). I3
-## clears the drops, I4 the recipes; then any offender fails.
+## several places, ITEMS 3.5). Since I4 any offender fails.
 const SOURCES: Array[String] = ["shop", "craft", "drop", "army", "quest", "kit", "material"]
 const LINES := {"plain": ["shop", "kit"], "fine": ["craft"], "signature": ["drop"], "boss": ["drop"], "army": ["army"]}
-const OFFENDERS_MAX := 37
 
 
 func test_item_sources() -> void:
@@ -559,9 +559,6 @@ func test_item_sources() -> void:
 			"army", "quest":
 				if sold.has(id) or made or dropped.has(id):
 					offenders.append("%s: %s, but sold, crafted or dropped" % [id, source])
-	print("    %d items break the source rules (at most %d allowed):" % [offenders.size(), OFFENDERS_MAX])
-	for o in offenders:
-		print("      " + o)
 	# Owner (2026-12-01, open question 5): "every city needs to sell
 	# equipment for every range of levels"; which pieces may differ from
 	# town to town. Each town's list has a weapon and a body armour in each
@@ -580,7 +577,7 @@ func test_item_sources() -> void:
 					if Data.ITEMS[id].get("slot", "") == slot and lv >= band[0] and lv <= band[1]:
 						has = true
 				check(has, "%s sells a %s of level %d to %d" % [town, slot, band[0], band[1]])
-	check(offenders.size() <= OFFENDERS_MAX, "no more items break the source rules than before (%d, at most %d)" % [offenders.size(), OFFENDERS_MAX])
+	check(offenders.is_empty(), "every item keeps to its one source (%d break it)" % offenders.size(), ", ".join(offenders))
 
 
 ## ITEMS I3 and I5 (docs/ITEMS.md 3.5): what creatures drop. No piece a
@@ -708,9 +705,100 @@ func test_drop_rules() -> void:
 		for slot in Data.SLOTS:
 			for i in range(30):
 				var id: String = Adventurers._choose_gear(hero, slot, rng)
-				if id != "" and Data.ITEMS[id].get("line", "") != "plain":
+				if id != "" and not Data.ITEMS[id].get("line", "") in (["plain", "fine"] if hero.rich else ["plain"]):
 					picked_found.append(id)
-	check(picked_found.is_empty(), "adventurers choose only shop gear for themselves (%s)" % str(picked_found.slice(0, 5)))
+	check(picked_found.is_empty(), "adventurers choose shop gear for themselves, and crafted gear only when rich (%s)" % str(picked_found.slice(0, 5)))
+
+
+## ITEMS I4: the tiers of gear, by level.
+const TIER_BANDS := [[1, 9], [10, 19], [20, 29], [30, 34], [35, 40]]
+
+
+static func _tier_of(level: int) -> int:
+	for t in range(TIER_BANDS.size()):
+		if level >= TIER_BANDS[t][0] and level <= TIER_BANDS[t][1]:
+			return t + 1
+	return 0
+
+
+## ITEMS I4: every class can dress from the shop at every tier, in every
+## slot it may use, and from tier 2 also from an artisan.
+func test_item_ladder() -> void:
+	for cls in Data.CLASSES:
+		var lists: Dictionary = Data.CLASSES[cls]["gear"]
+		for slot in Data.SLOTS:
+			if lists.get(slot, []).is_empty():
+				continue
+			for t in range(1, TIER_BANDS.size() + 1):
+				var has := {"plain": false, "fine": false}
+				for id in Data.ITEMS:
+					var item: Dictionary = Data.ITEMS[id]
+					if item.get("slot", "") != slot or not lists[slot].has(item.get("family", "")):
+						continue
+					if _tier_of(int(item.get("level", 1))) == t and has.has(item.get("line", "")):
+						has[item["line"]] = true
+				check(has["plain"], "a %s can buy a %s of tier %d" % [cls, slot, t])
+				if t >= 2:
+					check(has["fine"], "a %s can have a %s of tier %d made" % [cls, slot, t])
+
+
+## The number that ranks a piece within its family (docs/ITEMS.md I4).
+static func _main_number(item: Dictionary) -> int:
+	match str(item.get("family", "")):
+		"staff", "robe":
+			return int(item.get("spell_bonus", 0))
+		"circlet":
+			return int(item.get("magic_resist", 0))
+	if item.get("slot", "") == "weapon":
+		return int(item["min_hit"]) + int(item["max_hit"])
+	return int(item["min_def"]) + int(item["max_def"])
+
+
+## The small "better made" points a fine piece may add.
+static func _made_points(item: Dictionary) -> int:
+	var n := 0
+	for k in ["melee", "range", "evasion", "spell_bonus", "magic_resist"]:
+		n += int(item.get(k, 0))
+	return n
+
+
+## ITEMS I4: within a family and tier, the shop's piece <= the artisan's <=
+## a signature in the main number, and the artisan's always beats the shop's
+## (in the main number, or else by its "better made" points). No two items
+## of different lines share a name or a look.
+func test_item_lines() -> void:
+	var by := {}
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		if not item.get("line", "") in ["plain", "fine", "signature"]:
+			continue
+		var key := "%s|%d" % [item["family"], _tier_of(int(item.get("level", 1)))]
+		if not by.has(key):
+			by[key] = {"plain": [], "fine": [], "signature": []}
+		by[key][item["line"]].append(id)
+	for key in by:
+		var group: Dictionary = by[key]
+		for f in group["fine"]:
+			var fine: Dictionary = Data.ITEMS[f]
+			for pl in group["plain"]:
+				var plain: Dictionary = Data.ITEMS[pl]
+				check(_main_number(fine) >= _main_number(plain) and (_main_number(fine) > _main_number(plain) or _made_points(fine) > _made_points(plain)),
+					"%s beats %s, the shop's piece of its tier (%s)" % [f, pl, key])
+			for sg in group["signature"]:
+				check(_main_number(Data.ITEMS[sg]) >= _main_number(fine), "%s is at least as good as %s in its main number (%s)" % [sg, f, key])
+	var names := {}
+	var looks := {}
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		if not item.has("slot"):
+			continue
+		var line: String = str(item.get("line", ""))
+		var n: String = str(item["name"]).to_lower()
+		check(not names.has(n) or names[n] == line, "%s: no two lines share the name %s" % [id, n])
+		names[n] = line
+		if item.has("gear"):
+			check(not looks.has(item["gear"]) or looks[item["gear"]] == line, "%s: no two lines share the look %s" % [id, item["gear"]])
+			looks[item["gear"]] = line
 
 
 func test_bestiary() -> void:

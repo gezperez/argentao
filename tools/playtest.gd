@@ -1010,8 +1010,8 @@ func part_smithing() -> void:
 	check("E now opens the forge", main._trade == "forge", main._trade)
 	await shot("forge")
 	check("the forge lists no arrows: they are the carpenter's", find_buttons(main._layer, "Arrow x15").is_empty())
-	check("clicked a recipe with no materials", await click_button(main._layer, "Iron helm"))
-	check("nothing is forged without them", not p.inventory.has("iron_helm"))
+	check("clicked the first fine recipe, with no materials", await click_button(main._layer, "Blackened blades"))
+	check("nothing is forged without them", not p.inventory.has("blackened_blades"))
 	await tap(KEY_E)
 	check("E closes the forge", main._trade == "")
 

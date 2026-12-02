@@ -940,7 +940,7 @@ func test_mines() -> void:
 	var w2 = open_world()
 	w2.load_state(JSON.parse_string(text))
 	check(int(w2.zones[w2.map.name].get("worked", {}).get(face, 0)) == w.tick + 100, "and the rest is saved")
-	check(Data.RECIPES["knight_sword"]["needs"].has("bronze_ore") and Data.RECIPES["runed_sword"]["needs"].has("gold_ore"), "the smith works the metals into the higher gear")
+	check(Data.RECIPES["brass_bound_sword"]["needs"].has("bronze_ore") and Data.RECIPES["masterwork_sword"]["needs"].has("gold_ore"), "the smith works the metals into the higher gear")
 
 
 ## Horses and ship tickets (PLAN 7.10).
