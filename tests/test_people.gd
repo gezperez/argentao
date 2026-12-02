@@ -541,6 +541,12 @@ func _watchers_wrong(w, when: String) -> Array:
 		for id in z["entities"]:
 			if w.is_watcher(z["entities"][id]):
 				fresh += 1
+		# A sleeping zone (docs/SPEED.md S7c) keeps its count; its record
+		# says who is in it.
+		if z.has("dormant"):
+			for d in JSON.parse_string(z["dormant"])["entities"]:
+				if d.has("character") or str(Data.NPCS.get(str(d.get("template", "")), {}).get("side", "")) != "":
+					fresh += 1
 		if int(z.get("watchers", 0)) != fresh:
 			out.append("%s %s: %d kept, %d counted" % [zone_name, when, int(z.get("watchers", 0)), fresh])
 	return out

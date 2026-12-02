@@ -796,6 +796,30 @@ an autosave, outline on: evening world 55 ms full, **16 ms** changed only
 1.1 MB, written whole) and the ten zones near the player always run.
 Points 2 and 3 wait for the Maps line (map loading is in its files).
 
+**Points 2 and 3 built 2026-12-02, as sleeping zones.** A zone in outline
+for `sleep_after` ticks (five minutes) and untouched for 20 seconds
+sleeps: its bodies, ground, clocks and dice become the record a save
+keeps (`zone_part`, held as text), its map's tiles and props are let go
+(the map object stays: title, exits, spawns and the rest are read for far
+zones), and `where` still says where each body is. Anything that needs
+the zone wakes it: `_use_zone` (a catch-up, a login, a move) and
+`bodies_of` (`body_by_id`, `body_of`, events): the tiles come again from
+`maps/`, the bodies from the record, as a load makes them, taking no id,
+no dice and no change mark from the world. A map that is not exactly its
+file (tests build their own) never sleeps. `dormant_zones` off keeps every
+zone whole. `test_dormant_same`: a world whose far zones sleep (72 of 82)
+ends exactly where one keeping them whole ends, and its save, sleeping
+zones written from their records, loads and goes on the same.
+Evening world after 1,600 ticks (machine load about 27): 50.5 MB instead
+of 79.1, 354 bodies in memory instead of about 2,600, a changed-zones save
+gathers in 9 ms instead of 28. A save's first full gathering costs more
+(each record is read back, about 1 ms a zone). **Not met, point 4's start
+-up:** the world is still built whole (populate needs each map's tiles,
+and the sessions log people into far zones at once); zones sleep five
+minutes later. Starting far zones as records needs the outline to work on
+records (it works on bodies) and a map header in `maps/world.json`
+(building tiles is 412 of the 500 ms maps take); not built.
+
 Earlier, before S7b was asked for: **not built, it rests on S7b, which was
 skipped (2026-12-02).** Measured
 on the evening world: gathering a save takes 35 to 38 ms on the main

@@ -410,15 +410,18 @@ static func _end(w) -> void:
 	if ev.has("caravan"):
 		gone.append(ev["caravan"])
 	for id in gone:
-		for z in w.zones:
-			var ents: Dictionary = w.zones[z]["entities"]
-			var s = ents.get(int(id))
-			if s != null and s.kind == "npc":
-				if w.zones[z]["occupancy"].get(s.pos, -1) == s.id:
-					w.zones[z]["occupancy"].erase(s.pos)
-				w._watch(w.zones[z], s, -1)
-				ents.erase(s.id)
-				w.where.erase(s.id)
+		# Where it is (S7c: a sleeping zone wakes to let it go).
+		var z: String = w.zone_of(int(id))
+		if not w.zones.has(z):
+			continue
+		var ents: Dictionary = w.bodies_of(z)
+		var s = ents.get(int(id))
+		if s != null and s.kind == "npc":
+			if w.zones[z]["occupancy"].get(s.pos, -1) == s.id:
+				w.zones[z]["occupancy"].erase(s.pos)
+			w._watch(w.zones[z], s, -1)
+			ents.erase(s.id)
+			w.where.erase(s.id)
 	w.event = {}
 	w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
 
@@ -587,8 +590,4 @@ static func _end_caravan(w, winner: String) -> void:
 static func _find(w, id: int):
 	if w.player != null and w.player.id == id:
 		return w.player
-	for z in w.zones:
-		var e = w.zones[z]["entities"].get(id)
-		if e != null:
-			return e
-	return null
+	return w.body_by_id(id)
