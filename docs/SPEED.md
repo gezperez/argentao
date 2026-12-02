@@ -508,6 +508,24 @@ Closes known problem 19.*
    enemies, piles) every second decision unless the cheap part found
    something.
 
+**Built 2026-12-02 (points 1 to 3). Same world.** About 0.25 ms (6.41 /
+6.35 ms against 6.60 / 6.65), under the 0.5 expected but above a third.
+Nearly all from the creatures' hand-written walk (`_creature_turn`;
+creatures 1.52 to 1.34 ms; `test_creature_turn` fails when one of its
+lines is broken). Different from the file:
+- The gate is per option, not per package: "assist" sits in the team
+  package but needs no team. An option is skipped when the body has no
+  team and its first consideration is `follower` or `in_team` switched on
+  (it would score 0 there, before any input with a side effect).
+- Pure inputs asked once: `foes_on_me`, `hp_share`, `fighting`,
+  `follower`, `holding`, `in_team`. Neither this nor the gate shows in
+  the bench.
+- **Point 4 not built, waiting for the owner.** The look is still 60% of
+  a decision (1.09 of 1.83 ms a tick), so the file says split it; but
+  doing the full scan only every second decision changes what bodies
+  choose, and this step is "same world". Decide whether the split is
+  wanted with the dice changing.
+
 ### S7. The far world in outline
 
 *Expected: the tick falls to about 1.5 to 2 ms and stops growing with the

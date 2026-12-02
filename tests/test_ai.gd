@@ -30,6 +30,7 @@ const TESTS: Array[String] = [
 	"test_far_progress",
 	"test_far_nobody_starves",
 	"test_far_arrival",
+	"test_creature_turn",
 ]
 
 
@@ -2058,3 +2059,21 @@ func test_far_arrival() -> void:
 	check(a.alive and wolf.hp < wolf.max_hp and (a.target_id == wolf.id or not wolf.alive), "the fight goes on")
 	check(jumps == 0, "nobody moves more than a tile a tick (%d jumps)" % jumps)
 	check(wild == 0, "no timer runs wild (%d)" % wild)
+
+
+## docs/SPEED.md S6: the creatures' hand-written walk chooses as the table
+## walk does. A session world for 600 ticks each way ends the same.
+func test_creature_turn() -> void:
+	var ends: Array[String] = []
+	for hand in [true, false]:
+		Reasoner.hand_walk = hand
+		var w = session_world(300, 20.0)
+		for t in range(600):
+			w.step()
+		var parts: Array[String] = []
+		for zn in w.zones:
+			w._use_zone(zn)
+			parts.append(snapshot(w))
+		ends.append("|".join(parts))
+	Reasoner.hand_walk = true
+	check(ends[0] == ends[1], "the hand-written walk and the table walk end in the same world")

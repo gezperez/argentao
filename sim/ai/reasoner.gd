@@ -76,7 +76,18 @@ const CURVE_CODES := {"switch": C_SWITCH, "not": C_NOT, "below": C_BELOW, "above
 	"rising": C_RISING, "falling": C_FALLING, "bell": C_BELL}
 
 ## The same, flat for scoring: a profile's table is an Array of these.
-enum { T_RANKS, T_WEIGHTS, T_STARTS, T_INPUTS, T_CURVES, T_PARAMS, T_NAMES }
+enum { T_RANKS, T_WEIGHTS, T_STARTS, T_INPUTS, T_CURVES, T_PARAMS, T_NAMES, T_GATED, T_SLOTS, T_NSLOTS }
+
+## Inputs that only read (no dice, nothing written into the percept): asked
+## once per decision however many options ask them (docs/SPEED.md S6).
+const PURE := ["foes_on_me", "hp_share", "fighting", "follower", "holding", "in_team"]
+## Options whose first consideration is one of these, switched on, are
+## skipped at once when the body is in no team (they would score 0 there).
+const TEAM_GATES := ["follower", "in_team"]
+
+## Creatures and soldiers walk their profile by hand (S6), the same walk
+## as the table's; off only for the test that proves the two agree.
+static var hand_walk := true
 
 ## Compiled profiles by name (option rows, and the flat table), built on
 ## first use.
@@ -132,7 +143,33 @@ static func _think_adventurer(w, e) -> void:
 static func think_creature(w, e) -> void:
 	if w.profile:
 		w.prof["n:ai"] = int(w.prof.get("n:ai", 0)) + 1
-	_walk_profile(w, e, str(Data.NPCS[e.template].get("ai", "beast")), w._choose_target(e))
+	var profile: String = str(Data.NPCS[e.template].get("ai", "beast"))
+	if hand_walk and profile == "beast":
+		_creature_turn(w, e, w._choose_target(e))
+		return
+	_walk_profile(w, e, profile, w._choose_target(e))
+
+
+## The "beast" profile (Profiles.PACKAGES "creature") walked by hand, in
+## the table's order, without Callables (docs/SPEED.md S6): the first
+## option whose considerations hold runs; SKIP goes on to the next.
+## test_creature_turn proves it chooses as _walk_profile does.
+static func _creature_turn(w, e: Entity, t) -> void:
+	if t != null:
+		if CreatureInputs.holding_ability(w, e, t) > 0.0 and AbilityHold.tick(w, e, t) != SKIP:
+			return
+		if CreatureInputs.has_abilities(w, e, t) > 0.0 and Abilities.tick(w, e, t) != SKIP:
+			return
+		if CreatureInputs.beside(w, e, t) > 0.0 and CreatureMelee.tick(w, e, t) != SKIP:
+			return
+		if CreatureInputs.can_cast(w, e, t) > 0.0 and CreatureCast.tick(w, e, t) != SKIP:
+			return
+		CreatureChase.tick(w, e, t)
+		# post and wander want no target.
+		return
+	if CreatureInputs.off_post(w, e, t) > 0.0 and HoldPost.tick(w, e, t) != SKIP:
+		return
+	CreatureWander.tick(w, e, t)
 
 
 ## Walks a creature-style profile from the top: the first option whose
@@ -211,14 +248,31 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 	var inputs: Array[Callable] = t[T_INPUTS]
 	var curves: PackedInt32Array = t[T_CURVES]
 	var names: PackedStringArray = t[T_NAMES]
+	var gated: PackedByteArray = t[T_GATED]
+	var slots: PackedInt32Array = t[T_SLOTS]
+	# Pure inputs, asked once this decision (S6); NAN: not asked yet.
+	var cache := PackedFloat64Array()
+	cache.resize(int(t[T_NSLOTS]))
+	cache.fill(NAN)
+	var teamless: bool = e.group < 0
 	var best := -1
 	var best_score := 0.0
 	for i in range(ranks.size()):
 		if best >= 0 and ranks[i] < ranks[best]:
 			break
+		if teamless and gated[i] == 1:
+			continue
 		var score: float = weights[i]
 		for j in range(starts[i], starts[i + 1]):
-			var x: float = inputs[j].call(w, e, p)
+			var x: float
+			var slot: int = slots[j]
+			if slot >= 0:
+				x = cache[slot]
+				if is_nan(x):
+					x = inputs[j].call(w, e, p)
+					cache[slot] = x
+			else:
+				x = inputs[j].call(w, e, p)
 			# On and off, the common case, without a call.
 			var curve: int = curves[j]
 			if curve == C_SWITCH:
@@ -348,17 +402,29 @@ static func _table(profile: String) -> Array:
 	var curves := PackedInt32Array()
 	var params: Array = []
 	var names := PackedStringArray()
+	var gated := PackedByteArray()
+	var slots := PackedInt32Array()
+	var slot_of := {}
 	for o in options(profile):
 		ranks.append(int(o[O_RANK]))
 		weights.append(float(o[O_WEIGHT]))
 		names.append(str(o[O_NAME]))
 		starts.append(curves.size())
+		var first: Array = o[O_WHY][0] if not o[O_WHY].is_empty() else []
+		gated.append(1 if not first.is_empty() and int(first[1]) == C_SWITCH and TEAM_GATES.has(str(first[0].get_method())) else 0)
 		for c in o[O_WHY]:
 			inputs.append(c[0])
 			curves.append(int(c[1]))
 			params.append([c[2], c[3]])
+			var input_name: String = str(c[0].get_method())
+			if PURE.has(input_name):
+				if not slot_of.has(input_name):
+					slot_of[input_name] = slot_of.size()
+				slots.append(int(slot_of[input_name]))
+			else:
+				slots.append(-1)
 	starts.append(curves.size())
-	var t: Array = [ranks, weights, starts, inputs, curves, params, names]
+	var t: Array = [ranks, weights, starts, inputs, curves, params, names, gated, slots, slot_of.size()]
 	_tables[profile] = t
 	return t
 
