@@ -15,6 +15,10 @@ var class_id := "wanderer"
 var race_id := "human"
 ## attribute name -> value (players only)
 var attrs := {}
+## The attribute bonuses of the worn pieces as last applied to the stored
+## numbers (Combat.refresh_worn). Not saved: worked out again from the
+## equipment on load, since the saved numbers already include them.
+var worn_applied := {}
 ## Name of the map the entity is on.
 var zone := ""
 ## The map whose town the character last walked into; it wakes there after
@@ -556,6 +560,11 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	for key in eq:
 		if Data.ITEMS.has(str(eq[key])):
 			equipment[str(key)] = str(eq[key])
+	worn_applied = {}
+	for key in equipment:
+		var bonus: Dictionary = Data.ITEMS.get(equipment[key], {}).get("attrs", {})
+		for a in bonus:
+			worn_applied[a] = int(worn_applied.get(a, 0)) + int(bonus[a])
 	bank = {}
 	var vault = d.get("bank", {})
 	for key in vault:

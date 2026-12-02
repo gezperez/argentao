@@ -976,6 +976,36 @@ owner's yes on each before drawing: that is the Gear art line's step.
   the robot equips a ring and checks the bonus on screen.
 - Saves: an old save has no such slots; it must load.
 
+**Built (2026-12-02, owner's yes).** Ten pieces; the full proposal with
+the reasoning is in the I6 notes.
+
+| Id | Name | Slot | Attributes | Extra | Level | Source |
+|---|---|---|---|---|---|---|
+| `silver_band` | Silver band | ring | strength +1 | | 10 | smith, skill 20: silver 2 |
+| `twisted_silver_ring` | Twisted silver ring | ring | agility +1 | | 10 | smith, skill 20: silver 2 |
+| `gold_signet` | Gold signet | ring | charisma +2 | | 25 | smith, skill 40: silver 2, gold 2 |
+| `silver_pendant` | Silver pendant | amulet | constitution +1 | | 15 | smith, skill 25: silver 3 |
+| `gold_locket` | Gold locket | amulet | intelligence +1, constitution +1 | | 30 | smith, skill 50: silver 2, gold 3 |
+| `tideglass_ring` | Tideglass ring | ring | agility +2 | resist 6 | 40 | siren 0.5% |
+| `ember_seal` | Ember seal | ring | strength +2, constitution +1 | resist 5 | 42 | infernal 0.5% |
+| `troll_heart_amulet` | Troll-heart amulet | amulet | constitution +2 | | 25 | snow troll 0.5% |
+| `wailing_lantern` | Wailing lantern | amulet | intelligence +2 | resist 8 | 40 | banshee 0.5% |
+| `sun_kings_medallion` | Sun King's medallion | amulet | charisma +2, intelligence +1 | resist 6 | 45 | Sand King 4% |
+
+Owner (2026-12-01): "a creature can drop more than 1 item" (a jewel comes
+besides a family's gear signature); "that we have available gear for
+every level range doesn't mean that every item needs to be in the shops"
+(jewellery is not sold, so the shop ladder leaves it out).
+
+`Combat.attr` adds the worn pieces' attributes. The numbers worked out
+from constitution and intelligence once and stored (maximum health and
+its gain per level, maximum mana and its gain per level, maximum stamina)
+move by the difference on equip, unequip, death and an adventurer's
+restock (`Combat.refresh_worn`), as if the piece had always been worn, so
+taking it off at any later level gives back exactly what it gave. The
+worn-gear row has six smaller slots (the amulet's tag is "Am"); the
+character sheet shows what is worn ("+1 worn").
+
 ### I7. The magician and scrolls
 
 **Needs** `docs/AI.md` H2 (`Entity.learned`, `World.spells_of`,

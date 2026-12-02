@@ -19,6 +19,7 @@ const TESTS: Array[String] = [
 	"test_drop_rules",
 	"test_item_ladder",
 	"test_item_lines",
+	"test_jewellery",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -464,6 +465,8 @@ func test_item_rules() -> void:
 			check(Data.SLOTS.has(item["slot"]), "%s goes in a real slot" % id)
 			if item["slot"] == "weapon":
 				check(int(item["min_hit"]) <= int(item["max_hit"]), "%s has a sane damage range" % id)
+			elif item["slot"] in JEWELLERY:
+				check(not item.get("attrs", {}).is_empty() and item["attrs"].keys().all(func(k): return k in Data.ATTRIBUTES), "%s raises real attributes" % id)
 			else:
 				check(int(item["min_def"]) <= int(item["max_def"]), "%s has a sane defense range" % id)
 			check(str(item.get("family", "")) in Data.FAMILIES[item["slot"]], "%s has a family that exists for its slot" % id)
@@ -630,7 +633,11 @@ func test_drop_rules() -> void:
 			for n in dropped_by.get(id, []):
 				fams[str(Data.NPCS[n].get("family", ""))] = true
 			check(fams.size() == 1, "%s comes from one creature family (%s)" % [id, str(fams.keys())])
+			# One gear signature per family; a jewel may come besides
+			# (owner, 2026-12-01: "a creature can drop more than 1 item").
 			for f in fams:
+				if item["slot"] in JEWELLERY:
+					continue
 				check(not sig_of.has(f), "%s has one signature, not two (%s)" % [f, id])
 				sig_of[f] = id
 	for f in families:
@@ -710,6 +717,75 @@ func test_drop_rules() -> void:
 	check(picked_found.is_empty(), "adventurers choose shop gear for themselves, and crafted gear only when rich (%s)" % str(picked_found.slice(0, 5)))
 
 
+## The jewellery slots (docs/ITEMS.md I6).
+const JEWELLERY: Array[String] = ["ring", "amulet"]
+
+
+## ITEMS I6: rings and amulets raise attributes; every class may wear them;
+## what was worked out from constitution and intelligence moves with them,
+## and comes back exactly when they are taken off, whatever levels passed.
+func test_jewellery() -> void:
+	for cls in Data.CLASSES:
+		var hero = new_char(cls).player
+		for id in ["silver_band", "silver_pendant", "sun_kings_medallion"]:
+			check(Combat.can_use(hero, id), "a %s may wear the %s" % [cls, id])
+	var w = new_char("cleric")
+	var p = w.player
+	raise_to(p, 30)
+	var before := {"max_hp": p.max_hp, "hp_gain": p.hp_gain, "max_mana": p.max_mana, "mana_gain": p.mana_gain, "max_sta": p.max_sta}
+	var str0: int = Combat.attr(p, "strength")
+	w.add_item(p, "silver_band")
+	check(w.equip(p, "silver_band") and Combat.attr(p, "strength") == str0 + 1, "a silver band adds a point of strength")
+	var price0: int = Combat.buy_price(p, "steel_sword")
+	w.add_item(p, "gold_signet")
+	check(w.equip(p, "gold_signet") and Combat.attr(p, "charisma") == Data.BASE_ATTRIBUTE + int(Data.RACES[p.race_id]["mods"].get("charisma", 0)) + 2, "a gold signet replaces the band and adds two charisma")
+	check(Combat.attr(p, "strength") == str0 and int(p.inventory.get("silver_band", 0)) == 1, "the band goes back to the bag, and its strength with it")
+	check(Combat.buy_price(p, "steel_sword") < price0, "charisma lowers prices (%d -> %d)" % [price0, Combat.buy_price(p, "steel_sword")])
+	# Constitution and intelligence: the stored numbers move, then come back.
+	w.add_item(p, "gold_locket")
+	check(w.equip(p, "gold_locket"), "a level 30 cleric wears a gold locket")
+	check(p.max_hp > int(before["max_hp"]) and p.max_mana > int(before["max_mana"]) and p.max_sta == int(before["max_sta"]) + 2,
+		"constitution and intelligence raise health, mana and stamina (%d -> %d hp, %d -> %d mana)" % [before["max_hp"], p.max_hp, before["max_mana"], p.max_mana])
+	raise_to(p, 38)
+	var twin = new_char("cleric").player
+	raise_to(twin, 30)
+	raise_to(twin, 38)
+	check(w.unequip(p, "amulet") and w.unequip(p, "ring"), "both come off")
+	check(p.max_hp == twin.max_hp and p.hp_gain == twin.hp_gain and p.max_mana == twin.max_mana and p.mana_gain == twin.mana_gain and p.max_sta == twin.max_sta,
+		"taken off eight levels later, it leaves the character as if never worn (%d/%d hp, %d/%d mana, %d/%d stamina)" % [p.max_hp, twin.max_hp, p.max_mana, twin.max_mana, p.max_sta, twin.max_sta])
+	check(p.hp <= p.max_hp and p.mana <= p.max_mana and p.sta <= p.max_sta, "and what was filled stays under the maximums")
+	# Saved while worn: the stored numbers already hold the bonus.
+	w.add_item(p, "troll_heart_amulet")
+	w.equip(p, "troll_heart_amulet")
+	var worn_hp: int = p.max_hp
+	var copy = new_char("cleric").player
+	copy.from_dict(JSON.parse_string(JSON.stringify(p.to_dict())))
+	check(copy.max_hp == worn_hp and Combat.attr(copy, "constitution") == Combat.attr(p, "constitution"), "a save keeps the worn amulet and its numbers")
+	copy.inventory.clear()
+	var cw = new_char("cleric")
+	cw.player.from_dict(JSON.parse_string(JSON.stringify(p.to_dict())))
+	cw.player.inventory.clear()
+	check(cw.unequip(cw.player, "amulet") and cw.player.max_hp == twin.max_hp, "and taking it off after loading gives back the same numbers")
+	# A save from before jewellery: no such slots, it loads and can wear one.
+	var old = new_char("warrior")
+	var d: Dictionary = JSON.parse_string(JSON.stringify(old.player.to_dict()))
+	for slot in JEWELLERY:
+		d["equipment"].erase(slot)
+	d.erase("worn_applied")
+	var back = new_char("warrior")
+	back.player.from_dict(d)
+	raise_to(back.player, 15)
+	back.add_item(back.player, "silver_band")
+	check(back.player.equipment.size() == old.player.equipment.size() and back.equip(back.player, "silver_band"), "a save from before jewellery loads, and the character can wear a ring")
+	# Dying: the ring falls with the rest, and its numbers go with it.
+	var hp_before: int = back.player.max_hp
+	back.add_item(back.player, "silver_pendant")
+	back.equip(back.player, "silver_pendant")
+	back.player.zone = "southfields"
+	back._kill(back.player, back.player)
+	check(not back.player.equipment.has("amulet") and back.player.max_hp == hp_before, "dying drops the pendant, and the health it gave")
+
+
 ## ITEMS I4: the tiers of gear, by level.
 const TIER_BANDS := [[1, 9], [10, 19], [20, 29], [30, 34], [35, 40]]
 
@@ -727,7 +803,9 @@ func test_item_ladder() -> void:
 	for cls in Data.CLASSES:
 		var lists: Dictionary = Data.CLASSES[cls]["gear"]
 		for slot in Data.SLOTS:
-			if lists.get(slot, []).is_empty():
+			# Rings and amulets are made or found, never sold (owner,
+			# 2026-12-01): not every slot needs a shop piece at every tier.
+			if lists.get(slot, []).is_empty() or slot in JEWELLERY:
 				continue
 			for t in range(1, TIER_BANDS.size() + 1):
 				var has := {"plain": false, "fine": false}
@@ -744,6 +822,11 @@ func test_item_ladder() -> void:
 
 ## The number that ranks a piece within its family (docs/ITEMS.md I4).
 static func _main_number(item: Dictionary) -> int:
+	if item.get("slot", "") in JEWELLERY:
+		var n := 0
+		for k in item.get("attrs", {}):
+			n += int(item["attrs"][k])
+		return n
 	match str(item.get("family", "")):
 		"staff", "robe":
 			return int(item.get("spell_bonus", 0))

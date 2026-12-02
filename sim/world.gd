@@ -2566,6 +2566,7 @@ func equip(e, item_id: String) -> bool:
 		_tell(e, "Your bag is full.")
 		return false
 	e.equipment[slot] = item_id
+	Combat.refresh_worn(e)
 	_tell(e, "You equip the %s." % item["name"])
 	return true
 
@@ -2578,6 +2579,7 @@ func unequip(e, slot: String) -> bool:
 		_tell(e, "Your bag is full.")
 		return false
 	e.equipment.erase(slot)
+	Combat.refresh_worn(e)
 	_tell(e, "You remove the %s." % Data.ITEMS[item_id]["name"])
 	return true
 
@@ -2796,6 +2798,7 @@ func _kill(target, killer) -> void:
 			drop_on_ground(target.pos, worn, 1, 0)
 			dropped += 1
 			target.equipment.erase(slot)
+		Combat.refresh_worn(target)
 		var gold_line := "your gold is safe"
 		if target.gold > 0 and target.gold < Data.GOLD_KEPT_FROM:
 			gold_line = "with your %d gold" % target.gold
@@ -2945,6 +2948,7 @@ func _adventurer_dies(e, killer = null) -> void:
 		if not Data.ITEMS.get(e.equipment[slot], {}).get("permanent", false):
 			drop_on_ground(e.pos, e.equipment[slot], 1, 0)
 			e.equipment.erase(slot)
+	Combat.refresh_worn(e)
 	if e.gold > 0 and e.gold < Data.GOLD_KEPT_FROM:
 		drop_on_ground(e.pos, "", 0, e.gold)
 		e.gold = 0

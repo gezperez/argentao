@@ -217,6 +217,7 @@ static func restock(e) -> void:
 	if typeof(e.kit) != TYPE_DICTIONARY or e.kit.is_empty():
 		return
 	e.equipment = e.kit["equipment"].duplicate()
+	Combat.refresh_worn(e)
 	e.inventory["red_potion"] = maxi(int(e.inventory.get("red_potion", 0)), int(e.kit["red"]))
 	if int(e.kit["blue"]) > 0:
 		e.inventory["blue_potion"] = maxi(int(e.inventory.get("blue_potion", 0)), int(e.kit["blue"]))

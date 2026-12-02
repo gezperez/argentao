@@ -412,6 +412,25 @@ func part_town() -> void:
 	check("clicked the helmet slot to take it off", await click_button(main._layer, "Helmet: Leather cap"))
 	check("the cap is back in the bag", not p.equipment.has("helmet") and int(p.inventory.get("leather_cap", 0)) == 1)
 	await click_button(main._layer, "Leather cap x1")
+	# A ring (ITEMS I6): worn from the bag, its bonus on the character sheet,
+	# then taken off again. Handed over here rather than made, at the level
+	# it asks; both put back after.
+	var was_level: int = p.level
+	p.level = 10
+	main.world.add_item(p, "silver_band")
+	var strength: int = Combat.attr(p, "strength")
+	check("clicked the silver band in the bag to wear it", await click_button(main._layer, "Silver band x1"))
+	check("the ring is worn and adds a point of strength", p.equipment.get("ring", "") == "silver_band" and Combat.attr(p, "strength") == strength + 1)
+	await tap(KEY_K)
+	await frames(4)
+	check("K shows the sheet with the ring's strength", main._book_mode == "sheet" and main._book_label.text.contains("Strength  %d  (+1 worn)" % (strength + 1)), main._book_label.text.substr(0, 200))
+	await shot("ring_sheet")
+	await tap(KEY_K)
+	await frames(2)
+	check("clicked the ring slot to take it off", await click_button(main._layer, "Ring: Silver band"))
+	check("the ring is back in the bag and its strength gone", not p.equipment.has("ring") and Combat.attr(p, "strength") == strength)
+	p.inventory.erase("silver_band")
+	p.level = was_level
 
 	check("walked to the banker", await walk_next_to(npc("banker")))
 	await tap(KEY_E)

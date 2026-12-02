@@ -23,7 +23,74 @@ static func bonus(e, key: String) -> int:
 
 
 static func attr(e, key: String) -> int:
-	return int(e.attrs.get(key, Data.BASE_ATTRIBUTE))
+	return int(e.attrs.get(key, Data.BASE_ATTRIBUTE)) + int(e.worn_applied.get(key, 0))
+
+
+## What the worn pieces add to each attribute (rings and amulets, "attrs":
+## docs/ITEMS.md I6).
+static func worn_attrs(e) -> Dictionary:
+	var out := {}
+	for slot in e.equipment:
+		var bonus: Dictionary = Data.ITEMS.get(e.equipment[slot], {}).get("attrs", {})
+		for key in bonus:
+			out[key] = int(out.get(key, 0)) + int(bonus[key])
+	return out
+
+
+## Brings a character's worn attribute bonuses up to date after its gear
+## changed. Most attributes are read live (attr); these numbers were worked
+## out from constitution and intelligence once, when the character was made,
+## and grew every level: maximum health and its gain per level, maximum mana
+## and its gain per level, maximum stamina. They move by the difference, as
+## if the piece had always been worn (so a piece taken off at a higher level
+## takes back exactly what it gave). Health, mana and stamina are never
+## raised by this, only held under the new maximums.
+static func refresh_worn(e) -> void:
+	if not is_char(e):
+		return
+	var now: Dictionary = worn_attrs(e)
+	var was: Dictionary = e.worn_applied
+	e.worn_applied = now
+	var c: Dictionary = Data.CLASSES.get(e.class_id, {})
+	if c.is_empty():
+		return
+	var con0: int = int(e.attrs.get("constitution", Data.BASE_ATTRIBUTE))
+	var int0: int = int(e.attrs.get("intelligence", Data.BASE_ATTRIBUTE))
+	var con1: int = con0 + int(was.get("constitution", 0))
+	var con2: int = con0 + int(now.get("constitution", 0))
+	var int1: int = int0 + int(was.get("intelligence", 0))
+	var int2: int = int0 + int(now.get("intelligence", 0))
+	var levels: int = maxi(0, int(e.level) - 1)
+	if con1 != con2:
+		var gain: int = _hp_gain(c, con2) - _hp_gain(c, con1)
+		e.hp_gain += gain
+		e.max_hp += _hp_base(c, con2) - _hp_base(c, con1) + gain * levels
+		e.max_sta += (con2 - con1) * 2
+	if int1 != int2 and int(c["mana"]) > 0:
+		var mgain: int = _mana_gain(c, int2) - _mana_gain(c, int1)
+		e.mana_gain += mgain
+		e.max_mana += _mana_base(c, int2) - _mana_base(c, int1) + mgain * levels
+	e.hp = mini(e.hp, e.max_hp)
+	e.mana = mini(e.mana, e.max_mana)
+	e.sta = mini(e.sta, e.max_sta)
+
+
+## The class's numbers at a given constitution or intelligence, as
+## World._new_character works them out.
+static func _hp_base(c: Dictionary, con: int) -> int:
+	return maxi(20, int(c["hp"]) + (con - Data.BASE_ATTRIBUTE) * 4)
+
+
+static func _hp_gain(c: Dictionary, con: int) -> int:
+	return maxi(2, int(c["hp_gain"]) + (con - Data.BASE_ATTRIBUTE) / 2)
+
+
+static func _mana_base(c: Dictionary, wit: int) -> int:
+	return maxi(10, int(c["mana"]) + (wit - Data.BASE_ATTRIBUTE) * 5)
+
+
+static func _mana_gain(c: Dictionary, wit: int) -> int:
+	return maxi(1, int(c["mana_gain"]) + (wit - Data.BASE_ATTRIBUTE) / 2)
 
 
 ## A player or an adventurer: a character with a class, skills and gear. The

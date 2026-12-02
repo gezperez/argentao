@@ -54,7 +54,7 @@ const NPCS := {
 		"level": 40, "family": "undead", "boss": true, "name": "Sand King", "hp": 1650, "min_hit": 34, "max_hit": 58, "armor": 12,
 		"melee": 88, "evasion": 95, "move_delay": 8, "aggro": 8,
 		"xp": 3600, "gold": [220, 440], "hostile": true, "color": "c8a860",
-		"drops": [["gold_ore", 1.0], ["sand_king_crown", 0.04], ["sceptre_of_dunes", 0.04], ["grave_salt", 1.0]],
+		"drops": [["gold_ore", 1.0], ["sand_king_crown", 0.04], ["sceptre_of_dunes", 0.04], ["grave_salt", 1.0], ["sun_kings_medallion", 0.04]],
 		"abilities": ["dread_touch", "rend", "stone_gaze"], "attack_delay": CREATURE_ATTACK_SLOW, "control": 0.4, "shrug": 0.5,
 	},
 	"obsidian_matriarch": {
@@ -310,7 +310,7 @@ const NPCS := {
 		"level": 30, "family": "troll", "name": "Snow Troll", "hp": 580, "min_hit": 18, "max_hit": 32, "armor": 5,
 		"melee": 55, "evasion": 48, "move_delay": 8, "aggro": 5,
 		"xp": 689, "gold": [10, 40], "hostile": true, "color": "8a9aa8",
-		"drops": [["red_potion", 0.3], ["hide", 0.4], ["trollbone_club", 0.005]],
+		"drops": [["red_potion", 0.3], ["hide", 0.4], ["trollbone_club", 0.005], ["troll_heart_amulet", 0.005]],
 		"abilities": ["crush"], "attack_delay": CREATURE_ATTACK_SLOW, "regen": 6,
 	},
 	"frost_slime": {
@@ -408,7 +408,7 @@ const NPCS := {
 		"level": 45, "family": "spirit", "name": "Banshee", "hp": 453, "min_hit": 19, "max_hit": 34, "armor": 4,
 		"melee": 75, "evasion": 100, "move_delay": 7, "aggro": 8,
 		"xp": 751, "gold": [30, 90], "hostile": true, "color": "e0e8f0", "casts": "chill",
-		"drops": [["blue_potion", 0.4], ["wailing_shroud", 0.005]],
+		"drops": [["blue_potion", 0.4], ["wailing_shroud", 0.005], ["wailing_lantern", 0.005]],
 		"abilities": ["dread_touch", "venom_3"], "control": 0.8,
 	},
 	"rime_wyrm": {
@@ -534,7 +534,7 @@ const NPCS := {
 		"level": 49, "family": "demon", "name": "Infernal", "hp": 486, "min_hit": 20, "max_hit": 36, "armor": 9,
 		"melee": 80, "evasion": 108, "move_delay": 7, "aggro": 8,
 		"xp": 832, "gold": [60, 160], "hostile": true, "color": "701a1a", "casts": "fire_bolt",
-		"drops": [["blue_potion", 0.5], ["infernal_brand", 0.005]],
+		"drops": [["blue_potion", 0.5], ["infernal_brand", 0.005], ["ember_seal", 0.005]],
 		"abilities": ["burn", "dread_touch"], "control": 0.6, "shrug": 0.4,
 	},
 	"ashen_dragon": {
@@ -568,7 +568,7 @@ const NPCS := {
 		"level": 46, "family": "sea folk", "name": "Siren", "hp": 461, "min_hit": 19, "max_hit": 34, "armor": 4,
 		"melee": 76, "evasion": 102, "move_delay": 7, "aggro": 8,
 		"xp": 771, "gold": [50, 150], "hostile": true, "color": "70c0c0", "casts": "chill",
-		"drops": [["blue_potion", 0.5], ["raw_fish", 0.4], ["abyssal_pearl", 0.15], ["sirenscale_leathers", 0.005]],
+		"drops": [["blue_potion", 0.5], ["raw_fish", 0.4], ["abyssal_pearl", 0.15], ["sirenscale_leathers", 0.005], ["tideglass_ring", 0.005]],
 		"abilities": ["siren_song"], "control": 0.6, "shrug": 0.4,
 	},
 	"sea_serpent": {
@@ -884,7 +884,7 @@ const NPCS := {
 
 const BANK_STACKS := 40
 
-const SLOTS: Array[String] = ["weapon", "shield", "helmet", "armor"]
+const SLOTS: Array[String] = ["weapon", "shield", "helmet", "armor", "ring", "amulet"]
 ## Gear families by slot (docs/ITEMS.md 3.3). Each piece of gear has one
 ## ("family"); a class lists the families it may use per slot ("gear").
 const FAMILIES := {
@@ -892,6 +892,8 @@ const FAMILIES := {
 	"shield": ["shield", "great_shield"],
 	"helmet": ["helm", "cap", "circlet"],
 	"armor": ["plate", "mail", "leather", "robe"],
+	"ring": ["ring"],
+	"amulet": ["amulet"],
 }
 const MAX_STACKS := 20
 ## Quick slots on the bar along the bottom of the view (keys 1 to 9, then 0).
@@ -1313,6 +1315,18 @@ const ITEMS := {
 	"brass_bound_tower_shield": {"name": "Brass-bound tower shield", "slot": "shield", "min_def": 2, "max_def": 5, "evasion": -1, "level": 22, "price": 1600, "family": "great_shield", "source": "craft", "line": "fine"},
 	"silver_chased_tower_shield": {"name": "Silver-chased tower shield", "slot": "shield", "min_def": 2, "max_def": 6, "evasion": -1, "level": 30, "price": 2210, "family": "great_shield", "source": "craft", "line": "fine"},
 	"masterwork_tower_shield": {"name": "Masterwork tower shield", "slot": "shield", "aura": {"shape": "bubble", "colour": "ff7a20"}, "min_def": 2, "max_def": 7, "evasion": -1, "level": 38, "price": 2820, "family": "great_shield", "source": "craft", "line": "fine"},
+	# Jewellery (docs/ITEMS.md I6): rings and amulets raise attributes
+	# ("attrs"); every class may wear them.
+	"silver_band": {"name": "Silver band", "slot": "ring", "attrs": {"strength": 1}, "level": 10, "price": 400, "family": "ring", "source": "craft", "line": "fine"},
+	"twisted_silver_ring": {"name": "Twisted silver ring", "slot": "ring", "attrs": {"agility": 1}, "level": 10, "price": 400, "family": "ring", "source": "craft", "line": "fine"},
+	"gold_signet": {"name": "Gold signet", "slot": "ring", "attrs": {"charisma": 2}, "level": 25, "price": 1200, "family": "ring", "source": "craft", "line": "fine"},
+	"silver_pendant": {"name": "Silver pendant", "slot": "amulet", "attrs": {"constitution": 1}, "level": 15, "price": 600, "family": "amulet", "source": "craft", "line": "fine"},
+	"gold_locket": {"name": "Gold locket", "slot": "amulet", "attrs": {"intelligence": 1, "constitution": 1}, "level": 30, "price": 1600, "family": "amulet", "source": "craft", "line": "fine"},
+	"tideglass_ring": {"name": "Tideglass ring", "slot": "ring", "attrs": {"agility": 2}, "magic_resist": 6, "level": 40, "price": 2800, "family": "ring", "source": "drop", "line": "signature"},
+	"ember_seal": {"name": "Ember seal", "slot": "ring", "attrs": {"strength": 2, "constitution": 1}, "magic_resist": 5, "level": 42, "price": 3000, "family": "ring", "source": "drop", "line": "signature"},
+	"troll_heart_amulet": {"name": "Troll-heart amulet", "slot": "amulet", "attrs": {"constitution": 2}, "level": 25, "price": 1800, "family": "amulet", "source": "drop", "line": "signature"},
+	"wailing_lantern": {"name": "Wailing lantern", "slot": "amulet", "attrs": {"intelligence": 2}, "magic_resist": 8, "level": 40, "price": 2800, "family": "amulet", "source": "drop", "line": "signature"},
+	"sun_kings_medallion": {"name": "Sun King's medallion", "slot": "amulet", "attrs": {"charisma": 2, "intelligence": 1}, "magic_resist": 6, "level": 45, "price": 4000, "family": "amulet", "source": "drop", "line": "boss"},
 }
 
 ## What the smith can forge: materials consumed and Smithing skill required.
@@ -1395,6 +1409,12 @@ const RECIPES := {
 	"brass_bound_tower_shield": {"needs": {"bronze_ore": 9, "iron_ore": 6, "wood": 3}, "trade": "smithing", "skill": 30},
 	"silver_chased_tower_shield": {"needs": {"bronze_ore": 6, "silver_ore": 6, "wood": 3}, "trade": "smithing", "skill": 48},
 	"masterwork_tower_shield": {"needs": {"silver_ore": 9, "gold_ore": 3, "wood": 3, "dragon_scale": 1}, "trade": "smithing", "skill": 70},
+	# Jewellery (docs/ITEMS.md I6): the smith's, from silver and gold.
+	"silver_band": {"needs": {"silver_ore": 2}, "trade": "smithing", "skill": 20},
+	"twisted_silver_ring": {"needs": {"silver_ore": 2}, "trade": "smithing", "skill": 20},
+	"gold_signet": {"needs": {"silver_ore": 2, "gold_ore": 2}, "trade": "smithing", "skill": 40},
+	"silver_pendant": {"needs": {"silver_ore": 3}, "trade": "smithing", "skill": 25},
+	"gold_locket": {"needs": {"silver_ore": 2, "gold_ore": 3}, "trade": "smithing", "skill": 50},
 }
 
 ## kind "kill": slay `count` creatures of template `target`.
@@ -2064,7 +2084,7 @@ const CLASSES := {
 		"hp_gain": 10, "mana_gain": 5, "spells": ["spark", "mend"],
 		"inventory": {"red_potion": 3, "blue_potion": 2},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3f7fd9",
-		"gear": {"weapon": ["sword", "mace", "staff", "bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"]},
+		"gear": {"weapon": ["sword", "mace", "staff", "bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
 	},
 	"warrior": {
 		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8},
@@ -2074,7 +2094,7 @@ const CLASSES := {
 		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
-		"gear": {"weapon": ["sword", "axe", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"]},
+		"gear": {"weapon": ["sword", "axe", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
 	},
 	"mage": {
 		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5},
@@ -2084,7 +2104,7 @@ const CLASSES := {
 		"hp_gain": 6, "mana_gain": 12, "spells": ["spark", "mend", "firebolt"],
 		"inventory": {"red_potion": 2, "blue_potion": 5},
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
-		"gear": {"weapon": ["staff", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["robe"]},
+		"gear": {"weapon": ["staff", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["robe"], "ring": ["ring"], "amulet": ["amulet"]},
 		"prefers": "staff",
 	},
 	"rogue": {
@@ -2095,7 +2115,7 @@ const CLASSES := {
 		"hp_gain": 9, "mana_gain": 4, "spells": ["mend"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
-		"gear": {"weapon": ["sword", "axe", "knife", "dagger", "bow"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["leather", "robe"]},
+		"gear": {"weapon": ["sword", "axe", "knife", "dagger", "bow"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
 	},
 	# The Assassin (owner, 2026-11-30): a dagger specialist. The best at
 	# stabbing, and its deep wounds cut deeper ("stab_damage"), but frail:
@@ -2108,7 +2128,7 @@ const CLASSES := {
 		"hp_gain": 8, "mana_gain": 0, "spells": [],
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "dagger"}, "color": "4a3a5a",
-		"gear": {"weapon": ["dagger", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["leather"]},
+		"gear": {"weapon": ["dagger", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["leather"], "ring": ["ring"], "amulet": ["amulet"]},
 		"art": "rogue",
 	},
 	"cleric": {
@@ -2119,7 +2139,7 @@ const CLASSES := {
 		"hp_gain": 9, "mana_gain": 9, "spells": ["spark", "mend", "greater_mend", "purify"],
 		"inventory": {"red_potion": 2, "blue_potion": 3},
 		"equipment": {"weapon": "oak_staff", "shield": "wooden_shield"}, "color": "d8d2b0",
-		"gear": {"weapon": ["mace", "staff", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"]},
+		"gear": {"weapon": ["mace", "staff", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
 	},
 	"paladin": {
 		"mods": {"attack": 0.9, "damage": 0.95, "evasion": 0.85, "shield": 1.0, "ranged": 0.6},
@@ -2129,7 +2149,7 @@ const CLASSES := {
 		"hp_gain": 12, "mana_gain": 4, "spells": ["mend"],
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "c9b458",
-		"gear": {"weapon": ["sword", "mace", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"]},
+		"gear": {"weapon": ["sword", "mace", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
 	},
 	"hunter": {
 		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15},
@@ -2139,7 +2159,7 @@ const CLASSES := {
 		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
-		"gear": {"weapon": ["bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap"], "armor": ["mail", "leather"]},
+		"gear": {"weapon": ["bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap"], "armor": ["mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
 		"prefers": "bow",
 	},
 	"gladiator": {
@@ -2151,7 +2171,7 @@ const CLASSES := {
 		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",
-		"gear": {"weapon": ["knuckles", "knife"], "shield": [], "helmet": ["helm", "cap"], "armor": ["mail", "leather"]},
+		"gear": {"weapon": ["knuckles", "knife"], "shield": [], "helmet": ["helm", "cap"], "armor": ["mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
 		"prefers": "knuckles",
 	},
 }

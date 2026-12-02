@@ -58,6 +58,9 @@ const SIDE_W := 316.0
 const TOP_H := 132.0
 const VIEW := Rect2(0.0, 132.0, 964.0, 588.0)
 const SLOT := 52.0
+## The worn-gear row holds six slots (ITEMS I6: ring and amulet), a little
+## smaller than the bag's to fit the side panel.
+const GEAR_SLOT := 44.0
 const PANEL_WIDTH := 264.0
 ## The look: near-black surfaces, parchment text and a single brass accent.
 const INK := Color(0.075, 0.068, 0.062, 0.95)
@@ -1805,7 +1808,9 @@ func _refresh_book() -> void:
 			sheet.append("%s (rank %d of %d, %s)" % [World.army_title(p), p.rank, Data.MAX_RANK, next_rank])
 		sheet.append("")
 		for key in Data.ATTRIBUTES:
-			sheet.append("%s  %d" % [key.capitalize(), int(p.attrs.get(key, Data.BASE_ATTRIBUTE))])
+			# With what worn rings and amulets add (ITEMS I6).
+			var worn: int = int(p.worn_applied.get(key, 0))
+			sheet.append("%s  %d%s" % [key.capitalize(), Combat.attr(p, key), "  (%+d worn)" % worn if worn != 0 else ""])
 		sheet.append("")
 		# Skills in groups (23 of them now): combat, body and mind, gathering,
 		# the trades.
@@ -2060,7 +2065,8 @@ func _line_box(item_id: String) -> StyleBoxFlat:
 ## reached with the keyboard menu; empty ones are just frames.
 func _add_slot(into: Container, label: String, item_id: String, count: int, action: Callable, live: bool, slot_name: String) -> void:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(SLOT, SLOT)
+	var size: float = GEAR_SLOT if into == _gear_row else SLOT
+	button.custom_minimum_size = Vector2(size, size)
 	button.focus_mode = Control.FOCUS_NONE
 	button.set_meta("slot", true)
 	button.set_meta("label", label)
@@ -2085,7 +2091,8 @@ func _add_slot(into: Container, label: String, item_id: String, count: int, acti
 		button.add_child(number)
 	if slot_name != "":
 		var tag := Label.new()
-		tag.text = slot_name.substr(0, 1).to_upper()
+		# One letter each; the amulet takes two, the armour has the A.
+		tag.text = "Am" if slot_name == "amulet" else slot_name.substr(0, 1).to_upper()
 		tag.add_theme_font_size_override("font_size", 10)
 		tag.add_theme_color_override("font_color", BRASS_DIM if item_id == "" else BRASS)
 		tag.position = Vector2(4, 1)
