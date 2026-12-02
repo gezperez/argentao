@@ -580,6 +580,10 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 		if int(e.effects.get(effect, -1)) >= _due(e, lasts):
 			return false
 		e.effects[effect] = _due(e, lasts)
+		# An effect that changes a number (a ward's armour, SPELLS S2) keeps
+		# the strongest power on it.
+		if power > 0:
+			e.effect_power[effect] = maxi(int(e.effect_power.get(effect, 0)), power)
 	if _heard():
 		_emit("effect", {
 			"pos": e.pos, "effect": effect, "ticks": lasts,
@@ -966,7 +970,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	if int(e.inventory.get(ammo_id, 0)) <= 0:
 		_tell(e, "You are out of %ss." % Data.ITEMS[ammo_id]["name"].to_lower())
 		return false
-	if distance(e.pos, target.pos) > int(bow["range"]):
+	if distance(e.pos, target.pos) > Combat.reach(e, int(bow["range"])):
 		_tell(e, "Too far away.")
 		return false
 	if not has_los(e.pos, target.pos):
@@ -1001,7 +1005,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## neither can use the other's (docs/CREATURES.md 3.2).
 ## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
 ## each in try_cast.
-const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold"]
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area"]
 
 
 ## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
@@ -1047,6 +1051,10 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			return _cast_cure(e, spell_id, spell, target_pos)
 		"hold":
 			return _cast_hold(e, spell_id, spell, target_pos)
+		"ward":
+			return _cast_ward(e, spell_id, spell, target_pos)
+		"area":
+			return _cast_area(e, spell_id, spell, target_pos)
 	return false
 
 
@@ -1082,7 +1090,7 @@ func _foe_target(e, spell: Dictionary, target_pos: Vector2i):
 	var target = entity_at(target_pos)
 	if target == null or not target.alive or not _can_harm(e, target):
 		return null
-	if distance(e.pos, target.pos) > int(spell["range"]):
+	if distance(e.pos, target.pos) > Combat.reach(e, int(spell["range"])):
 		if e.kind == "player":
 			_tell(e, "Too far away.")
 		return null
@@ -1109,11 +1117,61 @@ func _cast_hold(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
-	apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+	apply_effect(target, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
 	# A hold is a hostile act: struck with no blow, and some threat.
 	_damage(target, 0, e, true)
 	if target.kind == "npc" or (target.kind == "adventurer" and is_character(e)):
 		target.threat[e.id] = int(target.threat.get(e.id, 0)) + int(spell.get("mana", 0)) * 100
+	return true
+
+
+## "ward" (SPELLS S2): a helpful effect on a friend within reach and sight,
+## else on the caster.
+func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var t = _friendly_target(e, spell, target_pos)
+	if t == null:
+		return false
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
+	apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	return true
+
+
+## "area" (SPELLS S2): a point in reach and sight; every foe the caster may
+## harm within "radius" of it takes the spell as a bolt, each resisting on
+## its own and each turning on the caster. Never friends or teammates.
+func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	if distance(e.pos, target_pos) > Combat.reach(e, int(spell["range"])):
+		if e.kind == "player":
+			_tell(e, "Too far away.")
+		return false
+	if not has_los(e.pos, target_pos):
+		if e.kind == "player":
+			_tell(e, "You cannot see there.")
+		return false
+	var struck: Array = []
+	for id in entities:
+		var t = entities[id]
+		if t == e or not t.alive or distance(t.pos, target_pos) > int(spell["radius"]):
+			continue
+		if not _can_harm(e, t) or peaceful(e, t) or friend(e, t) or Group.mates(e, t):
+			continue
+		struck.append(t)
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": target_pos, "spell": spell_id})
+	for t in struck:
+		var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
+		var raw: int = rng.randi_range(power.x, power.y)
+		var dmg: int = Combat.resist(rng, t, raw) if is_character(t) else maxi(1, raw - Combat.absorb(rng, t) / 2 - t.ward)
+		_damage(t, dmg, e)
+		if spell.has("effect") and t.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+			apply_effect(t, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
 	return true
 
 
@@ -3912,7 +3970,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	if d.x != 0 and d.y != 0:
 		return false
 	var far: int = absi(d.x) + absi(d.y)
-	if far < 2 or far > int(sp["range"]) or map.is_safe(target.pos):
+	if far < 2 or far > Combat.reach(e, int(sp["range"])) or map.is_safe(target.pos):
 		return false
 	var step := Vector2i(signi(d.x), signi(d.y))
 	var land: Vector2i = target.pos - step
@@ -3938,7 +3996,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	if d.x != 0 and d.y != 0:
 		return false
 	var far: int = absi(d.x) + absi(d.y)
-	if far < 2 or far > int(sp["range"]):
+	if far < 2 or far > Combat.reach(e, int(sp["range"])):
 		return false
 	var step := Vector2i(signi(d.x), signi(d.y))
 	var stop: Vector2i = target.pos - step

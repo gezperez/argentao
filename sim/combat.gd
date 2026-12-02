@@ -226,7 +226,18 @@ static func is_ranged(e) -> bool:
 
 
 static func shot_chance(attacker, defender) -> float:
-	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9)
+	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9) * _sight(attacker)
+
+
+## Blinded (SPELLS S2): hit chance, melee and ranged, is halved.
+static func _sight(attacker) -> float:
+	return 0.5 if attacker.effects.has("blinded") else 1.0
+
+
+## How far `e` reaches with a spell or a bow of range `r`: half as far,
+## rounded down but at least one, while blinded (SPELLS S2).
+static func reach(e, r: int) -> int:
+	return maxi(1, r / 2) if e.effects.has("blinded") else r
 
 
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
@@ -269,7 +280,7 @@ static func evasion_power(e) -> float:
 ## Chance that a blow lands: 50%, moved by attack power against evasion power
 ## and by the level gap, never below 10% or above 90%.
 static func hit_chance(attacker, defender) -> float:
-	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9)
+	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9) * _sight(attacker)
 
 
 ## Chance that a blow which would land is stopped on the shield. It grows with
@@ -359,10 +370,12 @@ static func head_defense(e) -> Vector2i:
 
 ## Rolls where the blow lands (one in six hits the head) and what is absorbed.
 static func absorb(rng: RandomNumberGenerator, defender) -> int:
+	# Warded (SPELLS S2, Second Skin): its power more on every blow.
+	var ward: int = int(defender.effect_power.get("warded", 0)) if defender.effects.has("warded") else 0
 	if not is_char(defender):
-		return int(defender.armor)
+		return int(defender.armor) + ward
 	var part: Vector2i = head_defense(defender) if rng.randi_range(1, 6) == 1 else body_defense(defender)
-	return rng.randi_range(part.x, part.y)
+	return rng.randi_range(part.x, part.y) + ward
 
 
 ## The family of creature the weapon in hand is made to fight, or "".

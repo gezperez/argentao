@@ -564,6 +564,34 @@ tools to model bought spells: Balance's call.
   halved; Second Skin's armour is gone after 30 seconds; True Sight
   shows a hidden assassin within 8 tiles and not at 9.
 
+**Built (2026-12-02, owner's yes on the numbers).** The groups of pile A
+for the classes that exist: Ember Lash (half-fighters, bolt, Magic 60, range
+4), Second Skin (half-fighters, ward, Magic 100, armour +4 for 30 s),
+Envenom (half-casters, hold, Magic 50, poison 8 a second for 8 s), Blind
+(half-casters, hold, Magic 65, blinded 6 s), Hailfall (half-casters, area,
+Magic 75, 40-60 within 2 of a point, slows 3 s), Sunwrath (half-casters,
+bolt, Magic 90), Glacial Maw (casters, bolt, Magic 90, roots 2 s); scrolls
+2,000 to 9,000 gold. True Sight is not in pile A, so its test waits with it;
+Homeward Gate comes with S3's `gate`.
+
+New kinds: `area` (`World._cast_area`: a point in reach and sight; every
+foe the caster may harm within the radius, never friends or teammates,
+even with safe mode off; each resists and turns on the caster) and `ward`
+for mana spells (`World._cast_ward`: on a friend in reach, else the caster).
+`apply_effect` now keeps a power on any effect given one, not only on damage
+over time.
+
+Where the number-changing effects are read, one place each:
+- `warded`: `Combat.absorb` (its power on every blow, characters and
+  creatures).
+- `blinded`: hit chance in `Combat._sight`, used by `Combat.hit_chance` and
+  `Combat.shot_chance`; reach in `Combat.reach`, used by `World.try_shoot`,
+  `World._foe_target` (bolts, holds), `World._cast_area`, the creatures'
+  gaze and rain (`World`), and the AI's fight spell (`fight.gd`).
+
+Adventurers: a ward on themselves when a fight starts, an area spell when
+three foes or more stand within its radius of the target (`Fight._opener`).
+
 ### S3. Revive, Veil, Gate
 
 - **`revive`** (asked for by the owner): the target is a ghost

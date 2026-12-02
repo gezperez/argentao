@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_classes",
 	"test_spell_kinds",
 	"test_common_ladder",
+	"test_spell_groups",
 	"test_creature_abilities",
 	"test_slip_past_creature",
 	"test_new_skills",
@@ -344,6 +345,80 @@ func test_common_ladder() -> void:
 	check(Fight._opener(aw, caster, foe_char, 3) == "bind", "and binds a character that could cast")
 	foe_char.effects["steadied"] = aw.tick + 40
 	check(Fight._opener(aw, caster, foe_char, 3) == "", "but not one that is steadied")
+
+
+## SPELLS S2: the groups of pile A. Areas strike foes only; blindness
+## halves hit chance and reach; a ward lasts its time. (True Sight is not in
+## pile A, so its test waits with it.)
+func test_spell_groups() -> void:
+	check(Combat.spell_classes("ember_lash").has("paladin") and not Combat.spell_classes("ember_lash").has("mage"), "Ember Lash is the half-fighters'")
+	check(Combat.spell_classes("hailfall").has("cleric") and Combat.spell_classes("hailfall").has("mage") and not Combat.spell_classes("hailfall").has("paladin"), "Hailfall is the half-casters', and the casters'")
+	check(Combat.spell_classes("glacial_maw") == ["mage"], "Glacial Maw is the casters'")
+	# Hailfall on three wolves and a teammate standing together.
+	var w = new_char("cleric")
+	var p = w.player
+	raise_to(p, 50)
+	p.skills["magic"] = 100
+	p.learned.append("hailfall")
+	var centre: Vector2i = p.pos + Vector2i(4, 0)
+	var wolves: Array = []
+	for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+		var wolf = w.spawn_npc("wolf", centre + d)
+		wolf.hp = 1000
+		wolves.append(wolf)
+	var mate = adventurer_at(w, centre + Vector2i(-1, 1), "warrior", 20)
+	Group.form(w, p, mate)
+	# Safe mode off: the player may strike anyone, yet an area spares its team.
+	p.safe_mode = false
+	var mate_hp: int = mate.hp
+	check(w.try_cast(p, "hailfall", centre), "Hailfall is cast at a point")
+	check(wolves.all(func(x): return x.hp < 1000 and x.effects.has("slowed")), "it hurts and slows the three wolves")
+	check(mate.hp == mate_hp, "and not the teammate among them, even with safe mode off")
+	check(wolves.all(func(x): return int(x.threat.get(p.id, 0)) > 0), "each wolf struck turns on the caster")
+	# Blinded: hit chance and reach halved.
+	var bw = new_char("hunter")
+	var archer = bw.player
+	var prey = bw.spawn_npc("wolf", archer.pos + Vector2i(5, 0))
+	var seen_chance: float = Combat.shot_chance(archer, prey)
+	bw.apply_effect(archer, "blinded", 120)
+	check(is_equal_approx(Combat.shot_chance(archer, prey), seen_chance * 0.5), "a blinded archer hits half as often")
+	check(Combat.reach(archer, int(Data.ITEMS[archer.equipment["weapon"]]["range"])) == int(Data.ITEMS[archer.equipment["weapon"]]["range"]) / 2, "and its bow reaches half as far")
+	archer.inventory["arrow"] = 10
+	archer.attack_at = 0
+	check(not bw.try_shoot(archer, prey.pos) and int(archer.inventory["arrow"]) == 10, "so a wolf five tiles off is out of its reach")
+	# Second Skin: armour up, gone after 30 seconds.
+	var sw = new_char("paladin")
+	var sp = sw.player
+	raise_to(sp, 50)
+	sp.skills["magic"] = 100
+	sp.learned.append("second_skin")
+	check(sw.try_cast(sp, "second_skin", sp.pos) and sp.effects.has("warded") and int(sp.effect_power.get("warded", 0)) == 4, "Second Skin wards the caster (+4 armour)")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var dummy = sw.spawn_npc("wolf", sp.pos + Vector2i(5, 5))
+	sw.apply_effect(dummy, "warded", 600, 4)
+	check(Combat.absorb(rng, dummy) == int(dummy.armor) + 4, "a ward adds its power to every blow's armour")
+	for t in range(World.TICKS_PER_SECOND * 30 + 5):
+		sw.step()
+	check(not sp.effects.has("warded"), "after thirty seconds the ward is gone")
+	# Adventurers: a ward when the fight starts; an area on three foes.
+	var aw = open_world()
+	var cleric = adventurer_at(aw, Vector2i(5, 5), "cleric", 50)
+	cleric.skills["magic"] = 100
+	cleric.learned.append_array(["hailfall"])
+	cleric.mana = cleric.max_mana
+	var lone = aw.spawn_npc("wolf", Vector2i(9, 5))
+	check(Fight._opener(aw, cleric, lone, 4) == "", "one wolf: no area spell")
+	for d in [Vector2i(0, 1), Vector2i(1, 1)]:
+		aw.spawn_npc("wolf", Vector2i(9, 5) + d)
+	check(Fight._opener(aw, cleric, lone, 4) == "hailfall", "three wolves together: Hailfall")
+	var pal = adventurer_at(aw, Vector2i(5, 9), "paladin", 50)
+	pal.skills["magic"] = 100
+	pal.learned.append("second_skin")
+	pal.mana = pal.max_mana
+	check(Fight._opener(aw, pal, lone, 4) == "second_skin", "a paladin wards itself when the fight starts")
+	pal.effects["warded"] = aw.tick + 600
+	check(Fight._opener(aw, pal, lone, 4) != "second_skin", "and not again while warded")
 
 
 func test_classes() -> void:

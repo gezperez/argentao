@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1079,6 +1079,13 @@ const ITEMS := {
 	"scroll_snare": {"name": "Scroll of Snare", "teaches": "snare", "price": 2500, "source": "shop"},
 	"scroll_bind": {"name": "Scroll of Bind", "teaches": "bind", "price": 3000, "source": "shop"},
 	"scroll_thunderclap": {"name": "Scroll of Thunderclap", "teaches": "thunderclap", "price": 4000, "source": "shop"},
+	"scroll_ember_lash": {"name": "Scroll of Ember Lash", "teaches": "ember_lash", "price": 2500, "source": "shop"},
+	"scroll_second_skin": {"name": "Scroll of Second Skin", "teaches": "second_skin", "price": 9000, "source": "shop"},
+	"scroll_envenom": {"name": "Scroll of Envenom", "teaches": "envenom", "price": 2000, "source": "shop"},
+	"scroll_blind": {"name": "Scroll of Blind", "teaches": "blind", "price": 3500, "source": "shop"},
+	"scroll_hailfall": {"name": "Scroll of Hailfall", "teaches": "hailfall", "price": 5000, "source": "shop"},
+	"scroll_sunwrath": {"name": "Scroll of Sunwrath", "teaches": "sunwrath", "price": 7500, "source": "shop"},
+	"scroll_glacial_maw": {"name": "Scroll of Glacial Maw", "teaches": "glacial_maw", "price": 8000, "source": "shop"},
 	"redleaf": {"name": "Redleaf", "price": 5, "source": "material"},
 	"bluebell": {"name": "Bluebell", "price": 6, "source": "material"},
 	"sunroot": {"name": "Sunroot", "price": 30, "source": "material"},
@@ -1666,6 +1673,19 @@ const SPELLS := {
 	# control and bosses' shorter holds apply; Bind follows the paralysis rule).
 	"snare": {"name": "Snare", "mana": 40, "range": 6, "cooldown": 40, "effect": "rooted", "ticks": 80, "learned": true, "kind": "hold", "who": "common", "magic": 60},
 	"bind": {"name": "Bind", "mana": 55, "range": 6, "cooldown": 60, "effect": "paralysed", "ticks": 60, "learned": true, "kind": "hold", "who": "common", "magic": 60},
+	# The groups (docs/SPELLS.md 4.2-4.4, S2; owner's yes 2026-12-02).
+	"ember_lash": {"name": "Ember Lash", "mana": 25, "min": 40, "max": 60, "range": 4, "cooldown": 24, "learned": true, "kind": "bolt", "who": "half_fighters", "magic": 60},
+	# "ward": a helpful effect on a friend within "reach", else the caster.
+	"second_skin": {"name": "Second Skin", "mana": 40, "cooldown": 40, "effect": "warded", "ticks": 600, "power": 4,
+		"friendly": true, "reach": 6, "learned": true, "kind": "ward", "who": "half_fighters", "magic": 100},
+	"envenom": {"name": "Envenom", "mana": 35, "range": 6, "cooldown": 30, "effect": "poisoned", "ticks": 160, "power": 8, "learned": true, "kind": "hold", "who": "half_casters", "magic": 50},
+	"blind": {"name": "Blind", "mana": 60, "range": 6, "cooldown": 50, "effect": "blinded", "ticks": 120, "learned": true, "kind": "hold", "who": "half_casters", "magic": 65},
+	# "area": a point in range and sight; every foe within "radius" of it.
+	"hailfall": {"name": "Hailfall", "mana": 60, "min": 40, "max": 60, "range": 7, "radius": 2, "cooldown": 50,
+		"effect": "slowed", "effect_chance": 1.0, "effect_ticks": 60, "learned": true, "kind": "area", "who": "half_casters", "magic": 75},
+	"sunwrath": {"name": "Sunwrath", "mana": 70, "min": 90, "max": 140, "range": 7, "cooldown": 40, "learned": true, "kind": "bolt", "who": "half_casters", "magic": 90},
+	"glacial_maw": {"name": "Glacial Maw", "mana": 90, "min": 110, "max": 165, "range": 7, "cooldown": 44,
+		"effect": "rooted", "effect_chance": 1.0, "effect_ticks": 40, "learned": true, "kind": "bolt", "who": "casters", "magic": 90},
 	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
 		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
 	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,
@@ -1713,6 +1733,11 @@ const EFFECTS := {
 	"slowed": {"name": "Slowed", "blocks": [], "harmful": true, "slow": 1.5, "icon": "7ab8f0"},
 	"stone": {"name": "Turned to stone", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "a8a39a"},
 	"dread": {"name": "Dread", "blocks": ["attack", "cast", "shoot"], "harmful": true, "icon": "9a5ad0"},
+	# SPELLS S2: blinded halves hit chance and spell range (Combat.hit_chance,
+	# Combat.spell_reach); warded adds its power to the armour a blow meets
+	# (Combat.absorb).
+	"blinded": {"name": "Blinded", "blocks": [], "harmful": true, "icon": "9a9aa8"},
+	"warded": {"name": "Warded", "blocks": [], "icon": "c8b060"},
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
