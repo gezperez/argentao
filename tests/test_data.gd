@@ -94,9 +94,8 @@ func test_data_items() -> void:
 			bad_name.append(id)
 		if it.has("slot") and not it["slot"] in SLOTS:
 			bad_slot.append("%s: %s" % [id, it["slot"]])
-		for c in it.get("forbidden", []):
-			if not Data.CLASSES.has(c):
-				bad_class.append("%s: %s" % [id, c])
+		if it.has("slot") and it["slot"] in SLOTS and not str(it.get("family", "")).get_slice("/", 0) in Data.FAMILIES[it["slot"]]:
+			bad_class.append("%s: %s" % [id, it.get("family", "")])
 		for e in it.get("cures", []):
 			if not Data.EFFECTS.has(e):
 				bad_effect.append("%s: %s" % [id, e])
@@ -112,7 +111,7 @@ func test_data_items() -> void:
 			bad_range.append(id)
 	none(bad_name, "every item has a name")
 	none(bad_slot, "every worn item goes in a slot that exists")
-	none(bad_class, "every class an item forbids exists")
+	none(bad_class, "every worn item has a family that exists for its slot")
 	none(bad_effect, "every effect an item gives or cures exists")
 	none(bad_spell, "every scroll teaches a spell that exists")
 	none(bad_ammo, "every bow's ammunition is an item")
@@ -163,7 +162,7 @@ func test_data_spells_and_classes() -> void:
 			var item: String = c["equipment"][slot]
 			if not Data.ITEMS.has(item) or Data.ITEMS[item].get("slot", "") != slot:
 				bad_class.append("%s wears %s as %s" % [id, item, slot])
-			elif id in Data.ITEMS[item].get("forbidden", []):
+			elif not Data.ITEMS[item].get("family", "") in c.get("gear", {}).get(slot, []):
 				bad_class.append("%s starts with %s, which it may not use" % [id, item])
 		if not c.get("role", "front") in ["front", "back", "mender"]:
 			bad_class.append("%s role %s" % [id, c["role"]])

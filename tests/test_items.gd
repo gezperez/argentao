@@ -15,7 +15,6 @@ const TESTS: Array[String] = [
 	"test_fetch_quest",
 	"test_crafting",
 	"test_item_rules",
-	"test_families_keep_permissions",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -454,8 +453,6 @@ func test_item_rules() -> void:
 			else:
 				check(int(item["min_def"]) <= int(item["max_def"]), "%s has a sane defense range" % id)
 			check(str(item.get("family", "")).get_slice("/", 0) in Data.FAMILIES[item["slot"]], "%s has a family that exists for its slot" % id)
-		for c in item.get("forbidden", []):
-			check(Data.CLASSES.has(c), "%s forbids a real class" % id)
 	for id in Data.CLASSES:
 		var lists: Dictionary = Data.CLASSES[id].get("gear", {})
 		for slot in Data.SLOTS:
@@ -477,53 +474,6 @@ func test_item_rules() -> void:
 				mana_spells += 1
 		check((hero.max_mana > 0) == (mana_spells > 0), "%s has mana exactly when it has a spell that costs mana" % id)
 
-
-
-## ITEMS I1, first change: the families and the classes' lists answer
-## exactly as the old rules (each item's "forbidden" list and the Assassin's
-## own rule, copied here) for every class and every item, and adventurers
-## pick their weapons from the same pieces as before.
-func test_families_keep_permissions() -> void:
-	var diffs: Array = []
-	var pick_diffs: Array = []
-	for c in Data.CLASSES:
-		var e = new_char(c).player
-		for id in Data.ITEMS:
-			var item: Dictionary = Data.ITEMS[id]
-			var old := _old_can_use(c, id)
-			if Combat.can_use(e, id) != old:
-				diffs.append("%s %s: was %s" % [c, id, old])
-			if item.get("slot", "") == "weapon":
-				var old_pick: bool = (c == "hunter") == item.get("ranged", false)
-				if c == "mage" and int(item.get("spell_bonus", 0)) <= 0:
-					old_pick = false
-				if c == "gladiator" and not item.get("knuckles", false):
-					old_pick = false
-				var prefers: String = str(Data.CLASSES[c].get("prefers", ""))
-				var family: String = str(item.get("family", "")).get_slice("/", 0)
-				var new_pick: bool = not (family != prefers and (prefers != "" or family == "bow"))
-				if old and new_pick != old_pick:
-					pick_diffs.append("%s %s: was %s" % [c, id, old_pick])
-	check(diffs.is_empty(), "the classes' family lists allow exactly what the old rules did", ", ".join(diffs))
-	check(pick_diffs.is_empty(), "adventurers' preferred weapons are the same pieces as before", ", ".join(pick_diffs))
-
-
-func _old_can_use(class_id: String, item_id: String) -> bool:
-	var item: Dictionary = Data.ITEMS[item_id]
-	if item.get("forbidden", []).has(class_id):
-		return false
-	if class_id != "assassin" or not item.has("slot"):
-		return true
-	match str(item["slot"]):
-		"weapon":
-			return item.get("stab", false)
-		"shield":
-			return false
-		"armor":
-			return item_id in ["leather_armor", "studded_leather", "shadow_leather"]
-		"helmet":
-			return item_id in ["leather_cap", "warded_circlet", "runed_circlet"]
-	return true
 
 func test_bestiary() -> void:
 	var w = open_world()
