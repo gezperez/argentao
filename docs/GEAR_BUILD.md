@@ -442,6 +442,27 @@ The same recipes at lower tiers, one batch per tier: W the sixteen
 pieces (`<stem>_blackened`). Then the 37 plain shop pieces, most as cheap
 variants of looks that exist.
 
+### Z. The plain shop line (ITEMS I4)
+
+Thirty-seven sold pieces filling every family at tiers 2 to 5. The sold
+line (`docs/GEAR_ART.md` 5.1): the family's shape in one plain material,
+greys and browns, iron or leather trim at most. Cheap variants of shapes
+that exist (`plain()` in `tools/gear_recipes.py`), each told apart from
+the sold pieces already drawn by one small thing: a straight blade or a
+thin one, a wrapped haft, rings sewn on leather, splints, lamellae, bands
+across plate, bars over the face, quilting, a runed rim. New materials:
+`bronze`, `copper`, `yew`, `horn`, `boiled` (hardened red-brown leather),
+`wool`.
+
+| Items | Looks |
+|---|---|
+| weapons | `broadsword` `sword_broad`, `bearded_axe` `axe_bearded`, `broad_axe` `axe_broad`, `flanged_mace` `mace_flanged`, `wardens_mace` `mace_warden`, `paired_dirks` `dirks_paired`, `stilettos` `stilettos`, `bronze_cestus` `fists_bronze`, `yew_staff` `staff_yew`, `bound_staff` `staff_bound`, `hunting_bow` `bow_hunting`, `horn_bow` `bow_horn` |
+| armour | `banded_plate` `plate_banded`, `ring_mail` `mail_ring`, `splint_mail` `mail_splint`, `lamellar_mail` `mail_lamellar`, `hardened_leather` `leather_hardened`, `boiled_leather` `leather_boiled`, `wool_robe` `robe_wool`, `scholars_robe` `robe_scholar` |
+| helmets | `nasal_helm` `helm_nasal`, `barred_helm` `helm_barred`, `visored_helm` `helm_visored`, `padded_cap` `cap_padded`, `hide_cap` `cap_hide`, `fur_hood` `hood_fur`, `rangers_hood` `hood_ranger`, `copper_circlet` `circlet_copper`, `bronze_circlet` `circlet_bronze`, `gilded_circlet` `circlet_gilded` |
+| shields | `iron_buckler` `buckler_iron`, `round_shield` `shield_round`, `steel_buckler` `buckler_steel`, `runed_buckler` `buckler_runed`, `heater_shield` `shield_heater`, `pavise` `pavise`, `runed_tower_shield` `tower_runed` |
+
+With Z, every worn item in `sim/data.gd` has a look.
+
 ## What this list does not cover
 
 - **Clothes for townsfolk and for adventurers with no armour** (the

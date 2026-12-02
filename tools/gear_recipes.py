@@ -60,6 +60,12 @@ MAT.setdefault("drakescale", (ramp("1e0604", "3c0e08", "62180e", "8a2616", "b03a
 MAT.setdefault("golemstone", (ramp("1c1a18", "302d2a", "46423e", "5e5954", "7a746e", "9a948c", "bcb6ac"), 0.1, 0.9, None))
 MAT.setdefault("shroud", (ramp("2a2c36", "464a58", "686e7e", "8e94a4", "b4bac8", "d6dae4", "f4f6fa"), 0.1, 0.7, "fold"))
 MAT.setdefault("mithrilmail", (ramp("1c2630", "36485a", "587088", "80a0b8", "a8c8dc", "d0e6f2", "f4fcff"), 0.3, 1.0, "mail"))
+MAT.setdefault("bronze", (ramp("201208", "3e2410", "62391a", "86522a", "a8703e", "c8925a", "e2b884"), 0.8, 0.6, None))
+MAT.setdefault("copper", (ramp("260c06", "4a1a0c", "763016", "9e4824", "c26838", "dc8c58", "f0b488"), 0.8, 0.6, None))
+MAT.setdefault("yew", (ramp("1a0806", "32120a", "4e1e10", "6c2e18", "8c4424", "aa5e36", "c67e50"), 0.1, 0.9, "grain"))
+MAT.setdefault("horn", (ramp("0e0a08", "1c1410", "2c2018", "3e3022", "544430", "6e5c44", "8e7a5e"), 0.5, 0.7, None))
+MAT.setdefault("boiled", (ramp("1e0c06", "38180c", "562612", "74381c", "925028", "ae6c3c", "c88c58"), 0.3, 0.9, None))
+MAT.setdefault("wool", (ramp("201c18", "3a342c", "564e44", "726a5e", "908878", "aea696", "ccc4b4"), 0.0, 0.9, "fold"))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -1346,7 +1352,7 @@ def sabre_captain(s, blade="steel", guard="brass", grip="wine"):
     return p
 
 
-def buckler_corsair(s, field="darkwood", ring="wine", rim="brass", boss="steel"):
+def buckler_corsair(s, field="darkwood", ring="wine", rim="brass", boss="steel", star=True):
     """The Corsair's Buckler: a small round shield, dark wood in a wine-red ring, a brass rim and a
     brass compass star round a spiked steel boss. Drawn like round_soft."""
     p = Part()
@@ -1376,11 +1382,12 @@ def buckler_corsair(s, field="darkwood", ring="wine", rim="brass", boss="steel")
             return ring
         return None
     p.add("shield", field, ell(x, cy, r, r * 1.05, 1.3), trim)
-    if not inside:
+    if not inside and star:
         for ang in range(8):
             a = ang * math.pi / 4
             k = 2.6 if ang % 2 == 0 else 1.9
             p.px(x + math.cos(a) * k, cy + math.sin(a) * k, rim, 6 if ang % 2 == 0 else 4)
+    if not inside:
         p.add("boss", boss, ell(x, cy, 1.4, 1.5, 2.4))
         p.px(x - 0.4, cy - 0.4, boss, 6)
     return p
@@ -1899,6 +1906,138 @@ FINE_LOOKS = {
 FINE_TIER_NAMES = {2: "blackened", 3: "brass", 4: "silver", 5: "masterwork"}
 
 
+# --- the plain shop line (GEAR_BUILD Z): one material, plain shapes ------------------------------
+
+def _runes_round(p, s, n=4, r=3.4):
+    """Rune pixels round a small shield's middle, seen from the front only."""
+    if s["facing"] != "down":
+        return p
+    x = s["off"][0] - 1.2
+    cy = (s["sh"] + s["hip"]) / 2 + 2.5
+    for i in range(n):
+        a = i * 2 * math.pi / n + 0.4
+        p.px(x + math.cos(a) * r, cy + math.sin(a) * r, "rune", 5)
+    return p
+
+
+def plain(s, kind):
+    """The sold pieces: the family's shape in one plain material, told apart by small things."""
+    cx, f, sh = s["cx"], s["facing"], s["sh"]
+    if kind == "sword_broad":
+        return sword_one(s, "steel", "iron", "leather", 30.0, 3.1, guard_w=5.8)
+    if kind == "axe_bearded":
+        return axe_soft(s, "iron", "wood", band="leather")
+    if kind == "axe_broad":
+        return axe_soft(s, "steel", "wood", band="iron", long=True)
+    if kind == "mace_flanged":
+        return mace_soft(s, "iron", "iron", "iron", haft="darkwood")
+    if kind == "mace_warden":
+        return mace_soft(s, "steel", "steel", "iron", haft="dleather")
+    if kind == "dirks_paired":
+        return dagger_soft(s, "iron", "iron", "leather", 11.5, 2.3, 3.0, twin=True)
+    if kind == "stilettos":
+        return dagger_soft(s, "steel", "iron", "dleather", 13.5, 1.6, 2.6, twin=True)
+    if kind == "fists_bronze":
+        return fists_soft(s, "leather", wrap="dleather", bar_mat="bronze", cuff="bronze")
+    if kind == "staff_yew":
+        return staff_soft(s, "yew")
+    if kind == "staff_bound":
+        return staff_soft(s, "wood", knot=False, bands="iron", light=False)
+    if kind == "bow_hunting":
+        return bow_soft(s, "wood", 14.5, 3.4, grip="dleather")
+    if kind == "bow_horn":
+        return bow_soft(s, "horn", 14.0, 3.4, grip="leather", tips="bone", recurve=True)
+    if kind == "plate_banded":
+        p = plate_soft(s, "iron", "iron", None, "mail", "dleather")
+        _wrap_trim(p, ("torso", "back", "chest"), lambda x, y, h: "dsteel" if int(y) % 3 == 0 else None)
+        return p
+    if kind == "mail_ring":
+        p = mail_soft(s, "leather", "dleather", "dleather", "dleather")
+        _wrap_trim(p, ("leather",), lambda x, y, h: "iron" if int(x) % 3 == 0 and int(y) % 3 == 0 else None)
+        return p
+    if kind == "mail_splint":
+        p = mail_soft(s, "mail", "leather", "leather", "dleather", trim="iron")
+        _wrap_trim(p, ("torso", "skirt", "back", "chest"), lambda x, y, h: "steel" if int(x) % 3 == 0 else None)
+        return p
+    if kind == "mail_lamellar":
+        p = mail_soft(s, "steel", "leather", "leather", "dleather")
+        _wrap_trim(p, ("steel",), lambda x, y, h: "dsteel" if int(y) % 2 == 0 and (int(x) + int(y) // 2) % 3 == 0 else
+                   ("leather" if int(y) % 4 == 0 else None))
+        return p
+    if kind == "leather_hardened":
+        return leather_soft(s, "leather", "dleather", "dleather", "dleather", "iron", studs="iron")
+    if kind == "leather_boiled":
+        return leather_soft(s, "boiled", "dleather", "dleather", "leather", "iron")
+    if kind == "robe_wool":
+        return robe_soft(s, "wool", "leather")
+    if kind == "robe_scholar":
+        return robe_soft(s, "wool", "undyed", hem_trim="undyed", panel="undyed")
+    if kind == "helm_nasal":
+        return helm_soft(s, "iron", "dleather")
+    if kind == "helm_barred":
+        p = helm_soft(s, "steel", "iron")
+        r, cy = s["hr"], s["head"]
+        if f == "down":
+            for dx in (-2.5, 2.5):
+                for dy in range(int(-r * 0.2), int(r * 0.6)):
+                    p.px(cx + dx, cy + dy, "steel", 4)
+        elif f == "right":
+            for dy in range(int(-r * 0.2), int(r * 0.6)):
+                p.px(cx + r * 0.95, cy + dy, "steel", 4)
+        return p
+    if kind == "helm_visored":
+        return helm_closed(s, "iron", "iron")
+    if kind == "cap_padded":
+        p = cap_leather(s, "wool", "leather", "undyed")
+        _wrap_trim(p, ("crown",), lambda x, y, h: "undyed" if (int(x) + int(y)) % 4 == 0 and h > 0.5 else None)
+        return p
+    if kind == "cap_hide":
+        return cap_leather(s, "dleather", "leather", "leather")
+    if kind == "hood_fur":
+        return hood_soft(s, "fur")
+    if kind == "hood_ranger":
+        return hood_soft(s, "forest", "dleather")
+    if kind == "circlet_copper":
+        return circlet(s, "copper")
+    if kind == "circlet_bronze":
+        return circlet(s, "bronze")
+    if kind == "circlet_gilded":
+        return circlet(s, "brass", points=3)
+    if kind == "buckler_iron":
+        return buckler_corsair(s, "iron", "iron", "dsteel", "iron", star=False)
+    if kind == "shield_round":
+        return round_soft(s, "darkwood", "iron", "steel")
+    if kind == "buckler_steel":
+        return buckler_corsair(s, "steel", "steel", "iron", "steel", star=False)
+    if kind == "buckler_runed":
+        return _runes_round(buckler_corsair(s, "dsteel", "dsteel", "iron", "steel", star=False), s)
+    if kind == "shield_heater":
+        return shield2(s, "leather", "iron")
+    if kind == "pavise":
+        return tower_soft(s, "darkwood", "iron", cross=False)
+    if kind == "tower_runed":
+        p = tower_fine(s, "dsteel", "iron")
+        if f == "down":
+            x = s["off"][0] - 0.8
+            y0, y1 = sh + 0.5, min(s["knee"] + 3.5, H - 3.0)
+            for dy in (0.22, 0.38, 0.62, 0.78):
+                p.px(x - 3.2, y0 + (y1 - y0) * dy, "rune", 5)
+                p.px(x + 3.2, y0 + (y1 - y0) * dy, "rune", 5)
+        return p
+    raise ValueError(kind)
+
+
+PLAIN_LOOKS = {
+    "weapon": ("sword_broad", "axe_bearded", "axe_broad", "mace_flanged", "mace_warden", "dirks_paired", "stilettos",
+               "fists_bronze", "staff_yew", "staff_bound", "bow_hunting", "bow_horn"),
+    "armor": ("plate_banded", "mail_ring", "mail_splint", "mail_lamellar", "leather_hardened", "leather_boiled",
+              "robe_wool", "robe_scholar"),
+    "helmet": ("helm_nasal", "helm_barred", "helm_visored", "cap_padded", "cap_hide", "hood_fur", "hood_ranger",
+               "circlet_copper", "circlet_bronze", "circlet_gilded"),
+    "shield": ("buckler_iron", "shield_round", "buckler_steel", "buckler_runed", "shield_heater", "pavise", "tower_runed"),
+}
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -2196,6 +2335,11 @@ LOOKS["armor"]["robe_wailing"] = robe_wailing
 for _fam, (_slot, _stem) in FINE_LOOKS.items():
     for _tier in (2, 3, 4, 5):
         LOOKS[_slot]["%s_%s" % (_stem, FINE_TIER_NAMES[_tier])] = (lambda fa, ti: lambda s: fine(s, fa, ti))(_fam, _tier)
+
+# the plain shop line (GEAR_BUILD Z)
+for _slot, _kinds in PLAIN_LOOKS.items():
+    for _k in _kinds:
+        LOOKS[_slot][_k] = (lambda k: lambda s: plain(s, k))(_k)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
