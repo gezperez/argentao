@@ -1194,6 +1194,8 @@ func test_far_events() -> void:
 		m.spawn = Vector2i(2, 2)
 		w.add_zone(m)
 		w.far_events = far
+		# The far field must run (S1's events), not be in outline (S7).
+		w.outline_on = false
 		var home: String = w.map.name
 		w._use_zone("far_field")
 		var a = adventurer_at(w, Vector2i(10, 10), "warrior", 5)
