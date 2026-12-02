@@ -1,11 +1,9 @@
 # Balance: the early game first
 
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
-owner's potion rule"). B3: the tool now fights without rest and meets
-bandits two at a time (section "B3: the tool fixed"); it still shows no
-death for the Warrior on the bandits where the robot shows two in three.
-B4 and B5 answered by the owner (below each step); measuring, numbers to
-be committed after SPEED S7.
+owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
+owner's choice (section "B3: bandits join less"). B4 done (Paladin
+damage 0.92). B5 measured, one question open (section "B5: Frenzy").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -820,6 +818,121 @@ level-8 creature that fills Greywood. Three ways:
 3. **Fewer at once in the game:** lower the bandit's `aggro` (7 tiles) so
    fewer join, and let the tool meet two, not three. That changes the
    world, not only the fight; the robot would show it.
+
+## B3: bandits join less (2026-12-02)
+
+The owner's answer to the Greywood question: **"Bandits join less"**:
+lower the bandit's `aggro`, leave its fighting numbers alone.
+
+The tool's crowd now comes from the map (`2e3f1be6`): each bandit fight
+starts at one of Greywood's bandit spawn points, drawn at random, and the
+bandits and archers within the bandit's aggro of it join. At aggro 7 a
+spawn point has 0.67 other bandits in range on average (at most 2) and an
+archer one time in three; at 6, 0.50; at 5, 0.33. This is gentler than
+what the robot meets (bandits wander, and the walk east pulls more): at
+aggro 7 the tool's Warrior dies 0.12 a run, the robot's in two runs of
+three. So the robot judged the number:
+
+| Bandit aggro | Robot's Warrior on the bandits, three runs |
+|---|---|
+| 7 (was) | 1 death, 11 potions / 0 deaths, 8 / 1 death, 9 |
+| **6** | 0 deaths, 7 potions / 0 deaths, 4 / 0 deaths, 9 |
+| 5 | 1 death, 11 potions / 0 deaths, 11 / 0 deaths, 8 |
+
+At 6 the Warrior clears the bandits without dying in three runs of three:
+B3's rule is met. **Committed: `7cb9fb69`, bandit aggro 7 → 6.** (At 5
+the robot did no better: three runs are noisy.)
+
+The whole line now, 40 runs, `main` at `7cb9fb69` (SPEED's uncommitted
+work in `sim/world.gd`, `sim/ai/group.gd`, `sim/outline.gd` present):
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 2.9 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.4 | 7% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 42.6 | 175% | 4.8 | 0.00 | 0 |
+| wanderer | bandits | 0.0 | 0.00 | 6.0 | 8/12 | 44 | 54 | 13.3 | 52% | 9.8 | 0.42 | 1 |
+| wanderer | brood | 82.9 | 0.00 | 13.0 | 24/26 | 47 | 50 | 43.8 | 135% | 5.0 | 0.00 | 0 |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.6 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 49 | 40.4 | 80% | 1.4 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 46 | 53 | 15.7 | 41% | 8.0 | 0.10 | 2 |
+| warrior | brood | 83.2 | 0.00 | 13.0 | 24/26 | 48 | 49 | 42.3 | 90% | 3.4 | 0.00 | 0 |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 2.7 | 1% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 6.0 | 9% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 5/10 | 46 | 53 | 33.0 | 154% | 2.8 | 0.00 | 0 |
+| mage | bandits | 0.0 | 0.00 | 6.0 | 7/12 | 42 | 57 | 10.4 | 48% | 4.8 | 0.07 | 1 |
+| mage | brood | 80.8 | 0.00 | 13.0 | 24/26 | 44 | 56 | 38.6 | 173% | 5.0 | 0.00 | 0 |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.3 | 2% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.4 | 10% | 0.0 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 4/10 | 48 | 51 | 42.0 | 188% | 4.8 | 0.00 | 0 |
+| rogue | bandits | 0.0 | 0.00 | 6.0 | 9/12 | 45 | 52 | 13.6 | 62% | 9.8 | 0.33 | 2 |
+| rogue | brood | 83.1 | 0.00 | 13.0 | 24/26 | 48 | 46 | 43.4 | 157% | 5.8 | 0.00 | 0 |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 7.7 | 23% | 0.4 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 52 | 49 | 38.1 | 221% | 5.4 | ≥ 0.25 | 10 (gave up 1 of 40) |
+| assassin | bandits | 0.2 | 0.00 | 6.0 | 10/12 | 49 | 52 | 13.3 | 77% | 11.3 | 0.42 | 3 |
+| assassin | brood | 84.4 | 0.00 | 13.0 | 24/26 | 52 | 47 | 36.6 | 195% | 7.3 | 0.00 | 0 |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 2.6 | 0% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 0/6 | 46 | 54 | 5.8 | 5% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 2/10 | 47 | 53 | 43.0 | 146% | 3.2 | 0.00 | 0 |
+| cleric | bandits | 0.0 | 0.00 | 6.0 | 6/12 | 43 | 55 | 13.1 | 44% | 9.8 | 0.53 | 3 |
+| cleric | brood | 82.2 | 0.00 | 13.0 | 24/26 | 46 | 52 | 37.4 | 92% | 2.2 | 0.00 | 0 |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.2 | 1% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.7 | 7% | 0.0 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 5/10 | 48 | 52 | 41.6 | 123% | 3.1 | 0.00 | 0 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 9/12 | 45 | 54 | 14.9 | 50% | 8.8 | 0.12 | 1 |
+| paladin | brood | 83.1 | 0.00 | 13.0 | 24/26 | 47 | 51 | 44.2 | 112% | 4.2 | 0.00 | 0 |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.3 | 0% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 54 | 7.0 | 0% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 7/10 | 48 | 54 | 36.4 | 0% | 0.0 | 0.00 | 0 |
+| hunter | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 46 | 58 | 11.8 | 18% | 3.8 | 0.12 | 2 |
+| hunter | brood | 78.2 | 0.00 | 13.0 | 24/26 | 48 | 62 | 40.9 | 5% | 0.0 | 0.00 | 0 |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.7 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 7.9 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 51 | 33.9 | 95% | 1.7 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 11.8 | 36% | 5.2 | 0.05 | 1 |
+| gladiator | brood | 83.0 | 0.00 | 13.0 | 24/26 | 48 | 50 | 36.1 | 100% | 3.0 | 0.00 | 0 |
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 0.42 | 14.3 |
+| warrior | 0.10 | 14.2 |
+| mage | 0.07 | 14.2 |
+| rogue | 0.33 | 14.3 |
+| assassin | 0.68 | 14.2 |
+| cleric | 0.53 | 14.5 |
+| paladin | 0.12 | 14.2 |
+| hunter | 0.12 | 15.0 |
+| gladiator | 0.05 | 14.3 |
+
+**Left on the bandits:** in the tool the Wanderer (0.42), Rogue (0.33),
+Assassin (0.42, worst run 3) and Cleric (0.53, worst 3) are still above
+"under 0.3 deaths, worst run 1"; the other five classes meet it. The tool
+gives aggro 5 as Wanderer 0.30, Rogue 0.28, Assassin 0.40, Cleric 0.30.
+One Assassin run of 40 still reaches the wall at Greymane.
+
+## B5: Frenzy, measured (2026-12-02)
+
+`balance.gd` at level 12 (an uncommitted copy that can switch Frenzy off
+and prints totals; deleted after), Warrior and Gladiator, against the
+creatures both versions beat at least 90% of the time. Health lost a duel,
+Frenzy on against off (negative is better):
+
+| Frenzy | Warrior | Gladiator | Gladiator's wins (sum of win %) |
+|---|---|---|---|
+| as now: 8% health, 30 stamina, a quarter faster | +8.9% | +3.0% | 5,146 → 5,012 |
+| health 6% | +3.1% | -2.5% | → 5,021 |
+| health 4% | -2.0% | -6.4% | → 5,038 |
+| health 4%, stamina 25 | -2.1% | -7.5% | → 5,083 |
+| health 4%, stamina 25, a third faster | **-5.5%** | **-14.1%** | → 5,097 |
+
+The agreed order (health cost, then stamina, then speed) is used up. The
+Gladiator reaches the target (10 to 15% less health lost), with wins a
+hair under (5,097 against 5,146); the Warrior saves 5.5%. Nothing is
+committed for B5. **Question for the owner:** go a little faster still
+(blows at 0.6 of their time), drop the health cost to 0, or accept the
+Warrior's 5.5%?
 
 ---
 
