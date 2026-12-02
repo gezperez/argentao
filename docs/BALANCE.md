@@ -759,6 +759,69 @@ archers (shooting from range while it fights), more than two bandits at
 once, and the walk east past spiders and archers. No creature number was
 changed; the coordinator asked for a report first.
 
+## B3: Greywood as the robot meets it, and the bandits (2026-12-02)
+
+Agreed by the coordinator: the journey now meets Greywood as the robot does
+(`52f2c340`). Up to three bandits fight at once, each joining when the
+last is at half health; a bandit archer joins one fight in two, shooting
+from 5 tiles; and every time the character sets out (first, and after
+waking from a death) it meets a spider on the way. A melee character walks
+up to a creature that shoots. The bandits' row, 40 runs, `main` at
+`f95f63a0` (deaths a run, worst run in brackets, potions):
+
+| Class | Bandits | Potions |
+|---|---|---|
+| Warrior | 0.95 (4) | 16.0 |
+| Gladiator | 0.45 (2) | 10.3 |
+| Mage | 0.25 (2) | 4.4 |
+| Hunter | 1.10 (4) | 11.3 |
+| Cleric | 1.48 (3) | 12.9 |
+| Wanderer | 1.52 (4) | 12.7 |
+| Paladin | 2.08 (4) | 17.3 |
+| Rogue | 2.55 (6) | 12.9 |
+| Assassin | 3.25 (8) | 15.0 |
+
+**The tool and the robot now agree** for the Warrior: 0.95 deaths a run
+with 16 potions in the tool, about 0.67 (two runs of three with a death)
+with 8 to 11 in the robot. The tool is a little the harsher.
+
+**The bandits are then far from their target** (ordinary creatures above
+the character's level: under 0.3 deaths, worst run 1, 3 or 4 potions).
+Trials through `JOURNEY_SET`, 40 runs, through the bandit quest only,
+`main` at `d4366d6a` (CLASSES C0 landed during the last three):
+
+| Change | Warrior | Gladiator | Mage | Hunter | Cleric | Wanderer | Paladin | Rogue | Assassin |
+|---|---|---|---|---|---|---|---|---|---|
+| bandit Attack 23 → 18 | 0.93 (2) | 0.35 | 0.23 | 1.25 | 1.27 | 1.27 | 2.17 | 2.62 | 3.17 (10) |
+| bandit top hit 15 → 13 | 0.82 | 0.38 | 0.28 | 1.15 | 1.38 | 1.30 | 2.02 | 2.67 | 3.12 (10) |
+| bandit health 104 → 94 | 0.75 | 0.12 | 0.17 | 0.88 | 0.88 | 1.18 | 2.02 | 2.00 | 1.55 (7) |
+| archer harmless | 0.68 | 0.23 | 0.12 | 0.72 | 1.18 | 1.38 | 0.88 | 1.48 | 3.17 (8) |
+| spider harmless | 0.85 | 0.33 | 0.10 | 1.48 | 0.42 | 1.12 | 0.62 | 0.85 | 1.82 (7) |
+| both harmless | 0.40 | 0.25 | 0 | 0.70 | 0.38 | 1.07 | 0.15 | 0.62 | 1.60 (7) |
+| bandit health 84 | 0.40 (2) | 0.05 | 0.07 | 0.80 | 0.45 | 0.72 | 0.20 | 0.53 | 1.07 (10) |
+| health 84, top hit 13 | 0.30 (2) | 0.05 | 0.07 | 0.68 | 0.35 | 0.57 | 0.35 (5) | 0.47 | 0.97 (5) |
+| health 84, top hit 13, Attack 18 | 0.28 (2) | 0.05 | 0 | 0.78 | 0.33 | 0.57 | 0.20 | 0.65 | 0.68 (3) |
+
+(The Paladin's rows before "health 84" are from before its damage cut,
+`bed0c34c`.) Even health 84 (two tenths), top hit 13 and Attack 18
+together leave the Hunter, Wanderer, Rogue and Assassin above 0.5, with
+about 10 potions each. No bandit number has been committed.
+
+**Question for the owner:** three bandits at once, with an archer, is what
+the robot meets in Greywood. Meeting "ordinary creatures above your level:
+under 0.3 deaths" against that crowd would take a third or more off a
+level-8 creature that fills Greywood. Three ways:
+
+1. **Cut the bandit** that far (health 84 or less, hits 7-13, Attack 18
+   or less), knowing every Greywood fight gets easier.
+2. **Judge Greywood's crowd by the boss target** (under 0.7 deaths, worst
+   run 2, most of the bag), since it is a fight against several at once.
+   With health 84 and top hit 13, only the Assassin (0.97) and Hunter
+   (0.68, close) would miss.
+3. **Fewer at once in the game:** lower the bandit's `aggro` (7 tiles) so
+   fewer join, and let the tool meet two, not three. That changes the
+   world, not only the fight; the robot would show it.
+
 ---
 
 ## 2. Steps
