@@ -3,6 +3,7 @@
     python3 tools/world_art.py sample      writes docs/world-art/sample.png (step B0)
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
+    python3 tools/world_art.py props-extra [kind ...]   the Gear art line's props (tools/world_props.py) merged into props/
     python3 tools/world_art.py trees-props every tree (assets/world/<kind>_<v>.png, trees.json) and town prop (assets/world/props/)
     python3 tools/world_art.py skins       every region skin in its own colour into assets/world/creatures/<template>@<landmass>/
     python3 tools/world_art.py creatures-index    only assets/world/creatures/index.json, from the frames on disk
@@ -4069,6 +4070,49 @@ def props_full():
     return pics
 
 
+def props_extra(kinds=None):
+    """The Gear art line's props (tools/world_props.py, PROPS_EXTRA): drawn at PROP_RES into
+    assets/world/props/<kind>_<look>.png and merged into assets/world/props/index.json, leaving the
+    entries already there alone. PROPS_EXTRA_META gives looks, frames and fps (an animation's frames
+    are its looks), joins, flat, and shadow (None for no shadow)."""
+    import json
+    try:
+        import world_props as wp
+    except ImportError:
+        print("no tools/world_props.py: nothing to merge")
+        return []
+    dest = os.path.join(ROOT, "assets", "world", "props")
+    os.makedirs(dest, exist_ok=True)
+    path_ = os.path.join(dest, "index.json")
+    index = json.load(open(path_)) if os.path.exists(path_) else {}
+    pics = []
+    for kind, fn in wp.PROPS_EXTRA.items():
+        if kinds and kind not in kinds:
+            continue
+        if kind in PROPS:
+            sys.exit("%s is already one of line B's props: rename it in world_props.py" % kind)
+        meta = getattr(wp, "PROPS_EXTRA_META", {}).get(kind, {})
+        looks = meta.get("looks", 1)
+        for v in range(looks):
+            im, base = draw_prop(fn(v), ss=2 if kind == "ship" else None)
+            im.save(os.path.join(dest, "%s_%d.png" % (kind, v)))
+            pics.append((kind, v, im, base))
+        print("prop", kind, looks, flush=True)
+        bb = im.getbbox()
+        wu = (bb[2] - bb[0]) / PROP_RES
+        sh = meta["shadow"] if "shadow" in meta else [round(wu * 0.12), 3, round(wu * 0.5)]
+        entry = index_entry(im, base, PROP_RES, looks, sh)
+        for key in ("frames", "fps", "joins", "flat"):
+            if key in meta:
+                entry[key] = meta[key]
+        index[kind] = entry
+    with open(path_, "w") as f:
+        json.dump(index, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print("merged %d kinds into assets/world/props/index.json (%d in all)" % (len(set(k for k, _, _, _ in pics)), len(index)))
+    return pics
+
+
 def full_sheet(trees_pics, props_pics):
     """docs/world-art/trees-props.png: every tree and prop picture on grass, at the game's size."""
     gr_ = [at_res(hd_grass, HD, v) for v in range(4)]
@@ -4108,6 +4152,8 @@ if __name__ == "__main__":
         tiles_hd()      # the second version (64 pixels a tile); `tiles-v1` draws the first
     elif len(sys.argv) > 2 and sys.argv[1] == "props-sample":
         props_sample(sys.argv[2])
+    elif len(sys.argv) > 1 and sys.argv[1] == "props-extra":
+        props_extra(sys.argv[2:] or None)
     elif len(sys.argv) > 1 and sys.argv[1] == "trees-props":
         full_sheet(trees_full(), props_full())
     elif len(sys.argv) > 1 and sys.argv[1] == "trees-sample":
