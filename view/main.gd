@@ -3523,21 +3523,36 @@ func _creature_rect(origin: Vector2, info: Dictionary) -> Rect2:
 func _draw_creature(e, origin: Vector2) -> bool:
 	if old_world_art:
 		return false
-	var info: Dictionary = _creature_info(e.template)
-	if info.is_empty():
-		return false
 	var frame := 0
 	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
 		frame = WALK_CYCLE[(world.tick / 3) % WALK_CYCLE.size()]
-	var tex = _art.texture("world/creatures/%s/%s_%d" % [e.template, DIR_NAMES.get(e.heading, "d"), frame])
+	var tail: String = "%s_%d" % [DIR_NAMES.get(e.heading, "d"), frame]
+	# A region's kind (an Ember Wolf, say) has frames of its own colours
+	# (Line B, ce4b98f2): no tint over them. Without them, the plain frames
+	# with the region's tint, as before.
+	var key: String = _creature_key(e)
+	var tex = _art.texture("world/creatures/%s/%s" % [key, tail]) if key != e.template else null
 	if tex == null:
+		key = e.template
+		tex = _art.texture("world/creatures/%s/%s" % [key, tail])
+	var info: Dictionary = _creature_info(key)
+	if info.is_empty() or tex == null:
 		return false
-	# A region's kind (an Ember Wolf, say) keeps its tint over the frame.
-	var shade: Color = Color(e.tint) if e.tint != "" else Color.WHITE
+	var shade: Color = Color(e.tint) if e.tint != "" and key == e.template else Color.WHITE
 	if e.hidden:
 		shade.a = 0.35
 	draw_texture_rect(tex, _creature_rect(origin, info), false, shade)
 	return true
+
+
+## The index key of `e`'s frames: "<template>@<landmass>" where its zone
+## has a skin for it (Data.REGION_SKINS, as World sets its tint) and Line B
+## drew that skin; else its template.
+func _creature_key(e) -> String:
+	if not Data.REGION_SKINS.get(world.map.landmass, {}).has(e.template):
+		return e.template
+	var key: String = "%s@%s" % [e.template, world.map.landmass]
+	return key if not _creature_info(key).is_empty() else e.template
 
 
 ## How far below its tile's top (negative: above) `e`'s name, health bar and
@@ -3545,7 +3560,9 @@ func _draw_creature(e, origin: Vector2) -> bool:
 ## figure's head, or over the older sprite.
 func _actor_top(e) -> float:
 	if _creature_drawn.has(e.id):
-		var info: Dictionary = _creature_info(e.template)
+		var info: Dictionary = _creature_info(_creature_key(e))
+		if info.is_empty():
+			info = _creature_info(e.template)
 		if not info.is_empty():
 			return TILE + 3.0 - float(info["frame"][1]) + float(info["top_any"]) - 2.0
 	return -TILE * (0.8 if _gear_tall.has(e.id) else 0.5)
