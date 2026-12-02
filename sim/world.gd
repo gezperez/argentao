@@ -2109,9 +2109,9 @@ static func gear_due(e) -> Array:
 	for i in range(Data.WEAPON_TIER_RANKS.size()):
 		if e.rank >= Data.WEAPON_TIER_RANKS[i]:
 			tier = i + 1
-	var weapon: String = "%s_%s_%d" % [prefix, Data.ARMY_WEAPON.get(e.class_id, "sword"), tier]
+	var weapon: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_weapon"], tier]
 	var atier := 2 if e.rank >= Data.ARMOUR_TIER_RANKS[1] else 1
-	var body: String = "%s_%s_%d" % [prefix, Data.ARMY_ARMOUR.get(e.class_id, "plate"), atier]
+	var body: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_body"], atier]
 	for item_id in [weapon, body]:
 		if tier > 0 and not _holds(e, item_id):
 			due.append(item_id)
@@ -4820,7 +4820,7 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 	if _heard():
 		_emit("shot", {"from": e.pos, "to": target.pos})
 	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
-	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.THROW_APTITUDE.get(e.class_id, 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
+	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.CLASSES.get(e.class_id, {}).get("throw", 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
 	var hit: bool = rng.randf() < chance
 	Combat.try_raise(rng, e, "throwing", hit)
 	if not hit:

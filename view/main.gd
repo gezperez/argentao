@@ -413,7 +413,15 @@ func _show_creation() -> void:
 	columns.add_child(left)
 	left.add_child(_heading("Characteristics", 18))
 	left.add_child(_heading("Class", 15))
-	left.add_child(_choice_row(Data.CLASSES, "class", 4))
+	# Every class in the table: CLASS_ROWS rows show, more scroll; moving the
+	# focus with the keyboard scrolls to it (docs/CLASSES.md C0).
+	var class_grid := _choice_row(Data.CLASSES, "class", 4)
+	var class_scroll := ScrollContainer.new()
+	class_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	class_scroll.follow_focus = true
+	class_scroll.add_child(class_grid)
+	left.add_child(class_scroll)
+	_fit_rows.call_deferred(class_scroll, class_grid, CLASS_ROWS)
 	left.add_child(_heading("Gender", 15))
 	left.add_child(_choice_row(Data.GENDERS, "gender", 2))
 	left.add_child(_heading("Race", 15))
@@ -492,6 +500,23 @@ func _show_creation() -> void:
 	queue_redraw()
 
 
+## Rows of classes the creation screen shows before it scrolls.
+const CLASS_ROWS := 3
+
+
+## Makes a scroll as tall as `rows` rows of its grid, or the whole grid when
+## it has fewer; the rest is reached by scrolling.
+func _fit_rows(scroll: ScrollContainer, grid: GridContainer, rows: int) -> void:
+	if not is_instance_valid(scroll):
+		return
+	var count: int = ceili(grid.get_child_count() / float(grid.columns))
+	var row_height := 0.0
+	for child in grid.get_children():
+		row_height = maxf(row_height, child.get_combined_minimum_size().y)
+	var shown: int = mini(count, rows)
+	scroll.custom_minimum_size.y = shown * row_height + maxi(0, shown - 1) * grid.get_theme_constant("v_separation")
+
+
 func _centre_creation() -> void:
 	if _creation != null:
 		_creation.reset_size()
@@ -554,7 +579,7 @@ func _update_draft() -> void:
 	# Attributes: shown, not assigned (owner): the race's change and the value.
 	for child in _attr_box.get_children():
 		child.queue_free()
-	var leans: Array = Data.CLASS_ATTRIBUTES.get(_draft["class"], [])
+	var leans: Array = Data.CLASSES[_draft["class"]]["attributes"]
 	for key in Data.ATTRIBUTES:
 		var name_label := Label.new()
 		name_label.text = key.capitalize()
