@@ -18,6 +18,7 @@ from gear_sample import (Part, MAT, W, H, ramp, ell, tube, slab, bar, path, kite
 MAT.setdefault("shadow", (ramp("08060c", "120c1a", "1c1428", "281e38", "362a4a", "4a3a60", "64507c"), 0.2, 0.9, None))
 MAT.setdefault("ashwood", (ramp("2a2418", "463e2c", "665c44", "877c60", "a89c7e", "c6bc9e", "e0d8bc"), 0.1, 0.9, "grain"))
 MAT.setdefault("darkwood", (ramp("0a0604", "160e08", "22160c", "302014", "402c1c", "523a26", "684c32"), 0.15, 0.9, "grain"))
+MAT.setdefault("scalemail", (ramp("141210", "26221c", "3e3830", "5a5246", "7c7262", "a09682", "c8bea8"), 0.5, 1.0, "scale"))
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -614,12 +615,68 @@ def leather_soft(s, jerkin="leather", legs="dleather", boots="dleather", belt="d
     return p
 
 
+def mail_side(s, shirt, belt, boots, legs, trim, skin):
+    p = Part()
+    cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
+    knee = hip + (s["knee"] - hip) * 0.55          # the hem: on this short-legged figure, above the knee
+    hem = lambda x, y, h: trim if trim and y > knee - 0.4 else None
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, legs, tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.2, 2.8))
+        p.add("shin" + name, legs, tube(kx, fx, ky, fy - 1, 2.8, 2.4))
+        p.add("boot" + name, boots, tube(fx, fx + 0.6, fy - 4.5, fy, 2.6, 2.7, 1.2))
+        p.add("foot" + name, boots, ell(fx + 1.6, fy + 0.5, 4.4, 2.4))
+    sway = s["sway"] * 0.6
+    p.add("skirt", shirt, tube(cx, cx - sway, waist - 1, knee + 0.5, 5.4, 6.4, 0.9), hem)
+    p.add("back", shirt, tube(cx - 0.6, cx - 0.2, sh - 1, waist, 5.0, 5.2, 1.0))
+    p.add("chest", shirt, ell(cx + 1.2, sh + 5.4, 5.0, 6.4, 1.4))
+    p.add("belt", belt, tube(cx + 0.2, cx + 0.2, waist - 1.6, waist + 0.6, 5.4, 5.6, 1.35),
+          lambda x, y, h: "iron" if x > cx + 4.0 else None)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", shirt, tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
+    p.add("fore", skin, tube(ex, hx, ey, hy - 1.2, 2.5, 2.2, 1.3))
+    p.add("cuff", shirt, tube(ex, ex + (hx - ex) * 0.25, ey - 0.5, ey + 1.5, 2.9, 2.8, 1.3),
+          lambda x, y, h: trim if trim else None)
+    p.add("hand", skin, ell(hx, hy, 2.6, 2.6, 1.4))
+    p.add("collar", trim or shirt, ell(cx - 0.2, sh - 0.8, 5.0, 2.2, 1.6))
+    return p
+
+
+def mail_soft(s, shirt="mail", belt="leather", boots="leather", legs="dleather", trim=None, skin="skin_soft"):
+    """A mail shirt to the knee with short sleeves, a belt, trousers and boots (GEAR_BUILD K).
+    trim: a metal for the collar, the hem and the sleeve ends."""
+    if s["facing"] == "right":
+        return mail_side(s, shirt, belt, boots, legs, trim, skin)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    knee = hip + (s["knee"] - hip) * 0.55          # the hem: on this short-legged figure, above the knee
+    limbs2(p, s, skin, legs, boots, skin)
+    for name, x, foot in s["legs"]:
+        out = 0.5 if x > cx else -0.5
+        p.add("bootleg" + name, boots, tube(x + out * 0.6, x + out, foot - 5.5, foot - 0.5, s["leg_r"] - 0.2, s["leg_r"]))
+    for name, sx, hx, hy in s["arms"]:          # short mail sleeves to the elbow
+        t1 = 0.5
+        x1, y1 = sx + (hx - sx) * t1, sh + 2 + (hy - 1.5 - sh - 2) * t1
+        p.add("sleeve" + name, shirt, tube(sx, x1, sh + 1.5, y1, s["arm_r"] + 0.4, s["arm_r"] + 0.5, 1.3),
+              (lambda x, y, h, y1=y1: trim if y > y1 - 1.2 else None) if trim else None)
+    hem = lambda x, y, h: trim if trim and y > knee - 0.4 else None
+    p.add("skirt", shirt, slab(cx, waist - 1, knee + 0.8, s["waist_w"] + 0.6, s["hip_w"] + 1.0, 0.9, 0.4), hem)
+    p.add("torso", shirt, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.2, s["waist_w"] + 0.3, 1.2))
+    p.add("belt", belt, tube(cx, cx, waist - 1.6, waist + 0.7, s["waist_w"] + 0.6, s["waist_w"] + 0.8, 1.35),
+          (lambda x, y, h: "iron" if abs(x - cx) < 1.2 else None) if f == "down" else None)
+    p.add("collar", trim or shirt, ell(cx, sh - 0.8, s["sh_w"] - 1.6, 2.4, 1.6))
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
         "bare": bare,
         "plate_fine": knight_body,
         "leather_plain": lambda s: leather_soft(s),
+        "mail_plain": lambda s: mail_soft(s),
+        "mail_scale": lambda s: mail_soft(s, "scalemail", "leather", "leather", "dleather", trim="brass"),
         "leather_studded": lambda s: leather_soft(s, "dleather", "leather", "dleather", "leather", "brass",
                                                   studs="brass", collar="fur"),
         "leather_shadow": lambda s: leather_soft(s, "shadow", "shadow", "dleather", "dleather", "silver",
