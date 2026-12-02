@@ -348,7 +348,8 @@ keys of 2.1; `CLASS_ATTRIBUTES`, `ARMY_WEAPON`, `ARMY_ARMOUR` (which had
 replaced the `"robe" if` test), `THROW_APTITUDE`, `CLASS_WEIGHTS`,
 `PRACTISED` and `_uses` are gone. Proof: `tests/test_class_table.gd`
 (`test_class_table`, `test_adventurers_unchanged`, against
-`tests/fixtures/adventurers_c0.txt`, recorded before the change).
+`tests/fixtures/adventurers_c0.txt`, recorded before the change; SPELLS
+S0 retired the second, since its Magic gates change adventurers' spells).
 Choices to confirm:
 - `"prefers": ""` for a class with none (any weapon it may use but a
   bow): six classes had no preference, and any family would change them.

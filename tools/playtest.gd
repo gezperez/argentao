@@ -844,7 +844,7 @@ func part_new_character() -> void:
 	check("walked to the magician", await walk_next_to(npc("magician")))
 	await tap(KEY_E)
 	check("E opens the magician's scrolls as a menu", main._trade == "shop" and main._menu)
-	check("a cleric is offered Mend but not Firebolt", await menu_to("Scroll of Mend") and not await menu_to("Scroll of Firebolt"))
+	check("a cleric is offered Mend, and Purify, its own", await menu_to("Scroll of Mend") and await menu_to("Scroll of Purify"))
 	check("moved the highlight back to the Scroll of Mend", await menu_to("Scroll of Mend"))
 	await tap(KEY_ENTER)
 	check("Enter bought it", int(p.inventory.get("scroll_mend", 0)) == 1, "gold %d" % p.gold)

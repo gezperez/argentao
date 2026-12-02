@@ -76,8 +76,10 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 			return R.RUNNING
 		if far < Profiles.KEEP_AWAY - 1 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
 			return R.RUNNING
-		if far <= int(Data.SPELLS[spell]["range"]) and seen:
-			w.try_cast(e, spell, t.pos)
+		if far <= Combat.reach(e, int(Data.SPELLS[spell]["range"])) and seen:
+			var opener: String = _opener(w, e, t, far)
+			if opener == "" or not w.try_cast(e, opener, t.pos):
+				w.try_cast(e, spell, t.pos)
 		else:
 			R.step_toward(w, e, t.pos)
 		return R.RUNNING
@@ -92,13 +94,53 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 	return R.RUNNING
 
 
+## A spell to open with, when it knows one: a ward on itself when the fight
+## starts (SPELLS S2), an area spell when three foes or more stand within
+## its radius of the target (S2), Snare on a target running away, Bind on a
+## character that could cast now (S1). "" otherwise.
+static func _opener(w, e, t, far: int) -> String:
+	for id in w.spells_of(e):
+		var sp: Dictionary = Data.SPELLS[id]
+		if sp.get("kind", "") == "ward" and sp.has("mana") and not e.effects.has(str(sp["effect"])) and _can_cast(w, e, id, far):
+			return id
+	for id in w.spells_of(e):
+		var sp: Dictionary = Data.SPELLS[id]
+		if sp.get("kind", "") == "area" and _can_cast(w, e, id, far) and _foes_near(w, e, t.pos, int(sp["radius"])) >= 3:
+			return id
+	if t.activity == "flee" and not t.effects.has("rooted") and _can_cast(w, e, "snare", far):
+		return "snare"
+	if (t.kind == "player" or t.kind == "adventurer") and t.max_mana > 0 and w.tick >= t.cast_at \
+			and not t.effects.has("paralysed") and not t.effects.has("steadied") and _can_cast(w, e, "bind", far):
+		return "bind"
+	return ""
+
+
+## Whether it knows `id`, meets its gate, can pay, reaches (for a spell with
+## a range) and is off the shared cooldown.
+static func _can_cast(w, e, id: String, far: int) -> bool:
+	var sp: Dictionary = Data.SPELLS[id]
+	return w.knows(e, id) and Combat.meets_gate(e, id) and e.mana >= Combat.spell_cost(e, sp) \
+		and (not sp.has("range") or far <= Combat.reach(e, int(sp["range"]))) and w.tick >= e.cast_at
+
+
+## How many it would turn on stand within `radius` of `at`.
+static func _foes_near(w, e, at: Vector2i, radius: int) -> int:
+	var n := 0
+	for id in w.entities:
+		var c = w.entities[id]
+		if c != e and c.alive and w.distance(c.pos, at) <= radius and w._can_harm(e, c) and not w.friend(e, c):
+			n += 1
+	return n
+
+
 ## Its attack spell, worked out only for those with mana and only when its
 ## level or learned spells changed (FIXES P4): attack_spell builds a list
 ## every call.
 static func _remembered_spell(w, e) -> String:
 	if e.max_mana <= 0:
 		return ""
-	var key: int = e.level * 100 + e.learned.size()
+	# Its Magic too: gates are Magic since SPELLS S0.
+	var key: int = e.level * 100 + e.learned.size() + int(e.skills.get("magic", 0)) * 10000
 	if key != e.fight_spell_key:
 		e.fight_spell = attack_spell(w, e)
 		e.fight_spell_key = key
@@ -110,7 +152,7 @@ static func attack_spell(w, e) -> String:
 	var best := ""
 	for id in w.spells_of(e):
 		var sp: Dictionary = Data.SPELLS[id]
-		if sp.has("range") and e.level >= int(sp.get("level", 1)):
+		if sp.get("kind", "") == "bolt" and Combat.meets_gate(e, id):
 			if best == "" or int(sp["max"]) > int(Data.SPELLS[best]["max"]):
 				best = id
 	return best

@@ -93,6 +93,64 @@ static func _mana_gain(c: Dictionary, wit: int) -> int:
 	return maxi(1, int(c["mana_gain"]) + (wit - Data.BASE_ATTRIBUTE) / 2)
 
 
+## A class's magic group (docs/SPELLS.md S0): "half_fighter", "half_caster",
+## "caster", or "" with no mana.
+static func magic_group(class_id: String) -> String:
+	return str(Data.CLASSES.get(class_id, {}).get("magic_group", ""))
+
+
+## The classes that may learn a spell, from its "who": "common" (every class
+## with a magic group), a group (casters also learn the half-casters'), or a
+## list of class ids. The scroll of the spell follows it (ITEMS I7).
+static func spell_classes(spell_id: String) -> Array:
+	return classes_for_who(Data.SPELLS[spell_id].get("who", []))
+
+
+static func classes_for_who(who) -> Array:
+	if typeof(who) == TYPE_ARRAY:
+		return who
+	var groups: Array = []
+	match str(who):
+		"common":
+			groups = ["half_fighter", "half_caster", "caster"]
+		"half_fighters":
+			groups = ["half_fighter"]
+		"half_casters":
+			groups = ["half_caster", "caster"]
+		"casters":
+			groups = ["caster"]
+	var out: Array = []
+	for c in Data.CLASSES:
+		if magic_group(c) in groups:
+			out.append(c)
+	return out
+
+
+## What a spell costs `e` in mana: a share of its maximum ("mana_pct"), or a
+## flat amount.
+static func spell_cost(e, spell: Dictionary) -> int:
+	if spell.has("mana_pct"):
+		return maxi(1, int(e.max_mana) * int(spell["mana_pct"]) / 100)
+	return int(spell.get("mana", 0))
+
+
+## Whether `e` meets a spell's gate: the Magic skill for mana spells, the
+## level for warrior spells. A spell known from before the Magic gates stays
+## castable ("grandfathered", set on load).
+static func meets_gate(e, spell_id: String) -> bool:
+	var spell: Dictionary = Data.SPELLS[spell_id]
+	if spell.has("magic"):
+		return e.grandfathered.has(spell_id) or int(e.skills.get("magic", 0)) >= int(spell["magic"])
+	return int(e.level) >= int(spell.get("level", 1))
+
+
+## The gate as words: "Magic 20" or "level 8".
+static func gate_text(spell: Dictionary) -> String:
+	if spell.has("magic"):
+		return "Magic %d" % int(spell["magic"])
+	return "level %d" % int(spell.get("level", 1))
+
+
 ## A player or an adventurer: a character with a class, skills and gear. The
 ## combat rules treat them alike (docs/PEOPLE.md 1.5).
 static func is_char(e) -> bool:
@@ -168,7 +226,18 @@ static func is_ranged(e) -> bool:
 
 
 static func shot_chance(attacker, defender) -> float:
-	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9)
+	return clampf(0.5 + (ranged_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9) * _sight(attacker)
+
+
+## Blinded (SPELLS S2): hit chance, melee and ranged, is halved.
+static func _sight(attacker) -> float:
+	return 0.5 if attacker.effects.has("blinded") else 1.0
+
+
+## How far `e` reaches with a spell or a bow of range `r`: half as far,
+## rounded down but at least one, while blinded (SPELLS S2).
+static func reach(e, r: int) -> int:
+	return maxi(1, r / 2) if e.effects.has("blinded") else r
 
 
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
@@ -211,7 +280,7 @@ static func evasion_power(e) -> float:
 ## Chance that a blow lands: 50%, moved by attack power against evasion power
 ## and by the level gap, never below 10% or above 90%.
 static func hit_chance(attacker, defender) -> float:
-	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9)
+	return clampf(0.5 + (attack_power(attacker) - evasion_power(defender)) * 0.004 + level_gap(attacker, defender), 0.1, 0.9) * _sight(attacker)
 
 
 ## Chance that a blow which would land is stopped on the shield. It grows with
@@ -301,10 +370,12 @@ static func head_defense(e) -> Vector2i:
 
 ## Rolls where the blow lands (one in six hits the head) and what is absorbed.
 static func absorb(rng: RandomNumberGenerator, defender) -> int:
+	# Warded (SPELLS S2, Second Skin): its power more on every blow.
+	var ward: int = int(defender.effect_power.get("warded", 0)) if defender.effects.has("warded") else 0
 	if not is_char(defender):
-		return int(defender.armor)
+		return int(defender.armor) + ward
 	var part: Vector2i = head_defense(defender) if rng.randi_range(1, 6) == 1 else body_defense(defender)
-	return rng.randi_range(part.x, part.y)
+	return rng.randi_range(part.x, part.y) + ward
 
 
 ## The family of creature the weapon in hand is made to fight, or "".

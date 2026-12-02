@@ -799,17 +799,18 @@ func test_magician() -> void:
 	w.spawn_npc("magician", p.pos + Vector2i(1, 0))
 	p.heading = Vector2i(1, 0)
 	var offered: Array = w.shop_list(p)
-	check(offered.has("scroll_mend") and offered.has("scroll_firebolt") and not offered.has("scroll_greater_mend"),
+	check(offered.has("scroll_mend") and offered.has("scroll_firebolt") and not offered.has("scroll_purify"),
 		"the magician shows a mage only the scrolls it may learn (%s)" % str(offered))
-	check(not w.try_buy(p, "scroll_greater_mend") and not p.inventory.has("scroll_greater_mend"), "and does not sell it another class's")
+	check(not w.try_buy(p, "scroll_purify") and not p.inventory.has("scroll_purify"), "and does not sell it another class's (Purify, the cleric's)")
 	p.gold = 500
 	check(w.try_buy(p, "scroll_mend") and int(p.inventory.get("scroll_mend", 0)) == 1, "a mage buys the Scroll of Mend")
 	check(w.use_item(p, "scroll_mend") and w.knows(p, "mend") and not p.inventory.has("scroll_mend"), "reads it, learns Mend, and the scroll is used up")
-	w.add_item(p, "scroll_greater_mend")
+	w.add_item(p, "scroll_purify")
 	p.level = 10
+	p.skills["magic"] = 50
 	p.item_at = 0
-	check(not w.use_item(p, "scroll_greater_mend") and not w.knows(p, "greater_mend") and int(p.inventory.get("scroll_greater_mend", 0)) == 1,
-		"cannot read the Scroll of Greater Mend (not its class), and keeps it")
+	check(not w.use_item(p, "scroll_purify") and not w.knows(p, "purify") and int(p.inventory.get("scroll_purify", 0)) == 1,
+		"cannot read the Scroll of Purify (not its class), and keeps it")
 	# The merchants sell no scrolls now.
 	for town in Data.SHOPS:
 		check(not Data.SHOPS[town].any(func(id): return Data.ITEMS[id].has("teaches")), "the merchant of %s sells no scrolls" % town)
@@ -830,8 +831,8 @@ func test_magician() -> void:
 	check(not again.knows(again.player, "firebolt"), "but a new save gives nothing it did not buy")
 	# Adventurers know what their class may learn at their level.
 	var aw = open_world()
-	var cleric = adventurer_at(aw, Vector2i(10, 10), "cleric", 20)
-	check(aw.knows(cleric, "greater_mend") and aw.knows(cleric, "purify") and aw.knows(cleric, "mend"), "a level 20 adventurer cleric knows Greater Mend, Purify and Mend")
+	var cleric = adventurer_at(aw, Vector2i(10, 10), "cleric", 40)
+	check(aw.knows(cleric, "greater_mend") and aw.knows(cleric, "purify") and aw.knows(cleric, "mend"), "a level 40 adventurer cleric knows Greater Mend, Purify and Mend (Magic %d)" % int(cleric.skills.get("magic", 0)))
 	var young = adventurer_at(aw, Vector2i(12, 10), "mage", 2)
 	check(young.learned.has("mend") and not young.learned.has("firebolt"), "a level 2 adventurer mage knows Mend, not yet Firebolt")
 	# Every spell but the starting ones and the warriors' has exactly one scroll.
