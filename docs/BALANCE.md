@@ -3,7 +3,8 @@
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
 owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
 owner's choice (section "B3: bandits join less"). B4 done (Paladin
-damage 0.92). B5 measured, one question open (section "B5: Frenzy").
+damage 0.92). B5 measured, one question open (section "B5: Frenzy"). B6
+stopped for the owner (section "B6: the bands above the Isle").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -984,6 +985,79 @@ which the journey cannot give (it ends on the Isle). Proposed for the
 coordinator's yes: build B6's tiers now, with the gold rule "every scroll
 the class may learn and whose gate it meets" (no gold limit) at 20 and
 above, as the upper bound of what a player there could have.
+
+## B6: the bands above the Isle, stopped for the owner (2026-12-02)
+
+Started on the coordinator's yes. `tools/balance.gd` now has:
+
+- **Tiers 20, 30, 40 and 50** with `auto_gear`: for each slot the
+  highest-level shop or forge item of a family the class may use (bows only
+  for the Hunter, staffs only for the Mage, knuckles only for the Gladiator),
+  the dearer on a tie (`BALANCE_PLAIN_GEAR=1`: the cheaper); every scroll the
+  class may learn and whose gate it meets; skills trained to the level's
+  cap; 8 red potions. A character above level 15 is no longer a newcomer
+  (the Isle's cap would stop it levelling).
+- **The band rule, `BALANCE_BANDS=1`**, region by region (the areas of
+  `WorldSpec` and their dungeon floors): every creature from level 15 up
+  that is not a boss, its role read from its health against the curve
+  (18.5 L^0.84): standard 0.8 to 1.6 of it, brute 1.8 to 4. A class must
+  win at least 80% against a standard at the standard's level, and at most
+  50% against a brute from five levels below it. 40 duels a cell; each cell
+  is wins % / health lost %. About 70 s for all classes.
+- For sizing only, never data: `BALANCE_CREATURE_SCALE=k` multiplies the
+  creature's health and hits; `BALANCE_NO_JEWELS=1` leaves rings and amulets
+  off.
+
+**Result on `main` at `99e9423c`: every class wins 100% of its fights
+against every standard and every brute of the mainland.** 81 cells break
+the rule, all of them brutes (9 brutes, 9 classes); no standard breaks it.
+Health lost: about 10% against a standard of the character's own level,
+16 to 42% for the Warrior against a brute five levels up. Excerpt (Warrior,
+Mage, Assassin; wins / health lost):
+
+| Creature | Level | Role | Warrior | Mage | Assassin |
+|---|---|---|---|---|---|
+| grey wolf | 15 | standard | 100/11 | 100/7 | 100/22 |
+| lynx | 20 | standard | 100/12 | 100/11 | 100/17 |
+| brown bear | 22 | brute | 100/28 | 100/37 | 100/83 |
+| bull toad | 22 | brute | 100/25 | 100/34 | 100/74 |
+| snow troll | 30 | brute | 100/17 | 100/25 | 100/50 |
+| dune rhino | 36 | brute | 100/16 | 100/31 | 100/33 |
+| ash giant | 44 | brute | 100/22 | 100/63 | 100/33 |
+| elder drake | 48 | brute | 100/42 | 100/103 | 100/63 |
+| drowned one | 50 | standard | 100/8 | 100/0 | 100/5 |
+
+What it is not: the rings and amulets (identical without them), the gear
+line (the plain line gives nearly the same), the scrolls (only the Mage
+leans on them; without them it still wins every fight, losing more health).
+What it is: a character with its skills at the level's cap and the shop gear
+of its level is far above the mainland's creatures. On the Isle the
+journey's characters never buy gear (they fight in their starting kit),
+which is why the Isle's numbers had to come *down*.
+
+How far the creatures would have to move (health and hits multiplied,
+this run only):
+
+| Scale | Warrior against brutes five levels up | Mage | Assassin | Cells breaking |
+|---|---|---|---|---|
+| 1 (as now) | wins 100% | 100% | 100% | 81 |
+| 1.5 | wins 100%, loses 19-63% health | 100% | 80-100% | 27 of 27 (3 classes) |
+| 2 | wins 95-100%, loses 37-111% health | 5-100% | 10-100% | 21 of 27 |
+
+The rule "loses to a brute five levels up" would take roughly tripling the
+mainland's creatures, every region. **That is not "a creature at a time"
+inside B2c's limits, so nothing was changed.** Questions for the owner:
+
+1. **Is the character the rule should measure right?** Skills at the
+   level's cap and the best shop gear of the level is what a careful player
+   can have. A looser reading (skills a third below cap, gear ten levels
+   behind) would close part of the gap without touching creatures.
+2. **Or should the mainland's creatures rise** (health and hits, and the
+   experience with them), all regions together, by a factor to be measured
+   (around 2 to 3)?
+3. **Or is the rule too strict?** "Loses to a brute five levels up" may be
+   meant for a lone brute without potions; with 8 potions every class
+   survives.
 
 ---
 

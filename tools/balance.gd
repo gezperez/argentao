@@ -19,6 +19,7 @@ extends SceneTree
 ## on a foe moving away, the strongest bolt at range.
 
 const World = preload("res://sim/world.gd")
+const WorldSpec = preload("res://sim/world_spec.gd")
 const GameMap = preload("res://sim/game_map.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
@@ -36,10 +37,30 @@ const TIERS := [
 		"armor": ["plate_armor", "chain_mail", "mage_robe", "leather_armor"],
 		"helmet": ["iron_helm", "warded_circlet", "leather_cap"], "shield": ["tower_shield", "wooden_shield"],
 	}},
+	# BALANCE B6: the bands above the Isle. Gear is the best a shop or the
+	# forge sells for the level (gear_for_level); gold -1 learns every scroll
+	# the class may learn and whose gate it meets.
+	{"level": 20, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true},
+	{"level": 30, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true},
+	{"level": 40, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true},
+	{"level": 50, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true},
 ]
+## The band rule (docs/CREATURES.md 4, step 3), BALANCE_BANDS=1: every class
+## beats each region's standard creature at its level (wins at least
+## BEATS) and loses to a brute five levels up (wins at most LOSES). Roles are
+## read from health against the level curve (18.5 L^0.84): standard 0.8 to
+## 1.6 of it, brute 1.8 to 4 and not a boss. Creatures from MIN_BAND up.
+const BEATS := 0.8
+const LOSES := 0.5
+const BAND_FIGHTS := 40
+const MIN_BAND := 15
 
 
 func _init() -> void:
+	if OS.get_environment("BALANCE_BANDS") != "":
+		bands()
+		quit()
+		return
 	var foes: Array[String] = []
 	for id in Data.NPCS:
 		if Data.NPCS[id]["hostile"]:
@@ -79,9 +100,14 @@ func duel_many(class_id: String, foe: String, tier: Dictionary) -> Vector2:
 func build(w, class_id: String, tier: Dictionary):
 	var p = w.spawn_player(Vector2i(4, 8), class_id)
 	Combat.grant_xp(p, 0)
+	# Above the Isle's cap the character has sailed (no longer a newcomer).
+	if int(tier["level"]) > Data.ISLE_LEVEL_CAP:
+		p.newcomer = false
 	while p.level < int(tier["level"]):
 		Combat.grant_xp(p, Combat.xp_for_level(p.level))
-	for slot in tier["gear"]:
+	if tier.get("auto_gear", false):
+		gear_for_level(p, int(tier["level"]))
+	for slot in tier.get("gear", {}):
 		if slot == "weapon" and Combat.is_ranged(p) and not tier["gear"][slot].has(p.equipment["weapon"]):
 			pass
 		for item_id in tier["gear"][slot]:
@@ -101,11 +127,110 @@ func build(w, class_id: String, tier: Dictionary):
 			break
 	train(p, int(tier["skill"]))
 	if OS.get_environment("BALANCE_SCROLLS") != "0":
-		learn_scrolls(w, p, int(tier.get("gold", 0)))
+		learn_scrolls(w, p, int(tier.get("gold", 0)) if int(tier.get("gold", 0)) >= 0 else 1 << 40)
 	p.inventory = {"red_potion": int(tier["potions"]), "arrow": 400}
 	p.hp = p.max_hp
 	p.mana = p.max_mana
 	return p
+
+
+## The best a shop or the forge gives this class for each slot at `level`:
+## the highest-level item of a family the class may use, the dearer on a tie.
+## A bow only for a class that prefers one, a staff only for one that prefers
+## it, knuckles only for one that fights with its fists.
+static func gear_for_level(p, level: int) -> void:
+	var prefers: String = str(Data.CLASSES[p.class_id].get("prefers", ""))
+	var best := {}
+	for item_id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[item_id]
+		if not item.has("slot") or not ["shop", "craft"].has(str(item.get("source", ""))):
+			continue
+		if int(item.get("level", 1)) > level or not Combat.can_use(p, item_id):
+			continue
+		var slot: String = item["slot"]
+		if slot == "weapon":
+			if item.get("ranged", false) != (prefers == "bow") or item.has("spell_bonus") != (prefers == "staff"):
+				continue
+			if item.get("knuckles", false) != (prefers == "knuckles"):
+				continue
+		# BALANCE_PLAIN_GEAR=1 takes the cheapest of the level instead.
+		var price: int = int(item.get("price", 0))
+		var key := Vector2i(int(item.get("level", 1)), -price if OS.get_environment("BALANCE_PLAIN_GEAR") != "" else price)
+		if not best.has(slot) or key > best[slot][1]:
+			best[slot] = [item_id, key]
+	for slot in best:
+		# BALANCE_NO_JEWELS=1 leaves rings and amulets off (to see their share).
+		if OS.get_environment("BALANCE_NO_JEWELS") != "" and slot in ["ring", "amulet"]:
+			continue
+		p.equipment[slot] = best[slot][0]
+
+
+## The band rule, region by region (BALANCE_BANDS=1): prints each standard
+## and brute with every class's wins, and the cells that break the rule.
+func bands() -> void:
+	var curve := func(l: int) -> float: return 18.5 * pow(float(l), 0.84)
+	var regions := {}
+	for area_id in WorldSpec.AREAS:
+		var a: Dictionary = WorldSpec.AREAS[area_id]
+		var title: String = a.get("title", area_id)
+		for c in a.get("creatures", []):
+			regions[c[0]] = regions.get(c[0], []) + [title]
+		if WorldSpec.DUNGEONS.has(a.get("dungeon", "")):
+			var dg: Dictionary = WorldSpec.DUNGEONS[a["dungeon"]]
+			for f in dg["floors"]:
+				for t in f.get("creatures", []):
+					regions[t] = regions.get(t, []) + [dg["title"]]
+	var only: PackedStringArray = OS.get_environment("BALANCE_CLASSES").split(",", false)
+	var rows := []
+	for id in Data.NPCS:
+		var n: Dictionary = Data.NPCS[id]
+		if not n["hostile"] or n.get("boss", false) or int(n["level"]) < MIN_BAND:
+			continue
+		var r: float = float(n["hp"]) / curve.call(int(n["level"]))
+		var role := ""
+		if r >= 0.8 and r < 1.6:
+			role = "standard"
+		elif r >= 1.8 and r <= 4.0:
+			role = "brute"
+		if role == "":
+			continue
+		var where: Array = regions.get(id, ["(no region)"])
+		rows.append([str(where[0]), int(n["level"]), id, role, r])
+	rows.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var breaks := 0
+	var last := ""
+	for row in rows:
+		if row[0] != last:
+			last = row[0]
+			var head := "\n== %s ==\n%-16s %3s %-8s %5s" % [last, "creature", "lvl", "role", "hp/c"]
+			for class_id in Data.CLASSES:
+				if only.is_empty() or only.has(class_id):
+					head += " %9s" % class_id.substr(0, 9)
+			print(head)
+		var level: int = row[1] if row[3] == "standard" else maxi(1, row[1] - 5)
+		var tier := {"level": level, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true}
+		var line := "%-16s %3d %-8s %5.2f" % [row[2].substr(0, 16), row[1], row[3], row[4]]
+		var bad: Array = []
+		for class_id in Data.CLASSES:
+			if not only.is_empty() and not only.has(class_id):
+				continue
+			var wins := 0
+			var lost := 0.0
+			var fights: int = int(OS.get_environment("BALANCE_BAND_FIGHTS")) if OS.get_environment("BALANCE_BAND_FIGHTS") != "" else BAND_FIGHTS
+			for i in range(fights):
+				var hp: float = duel(class_id, row[2], tier, 5000 + i)
+				lost += absf(hp)
+				if hp >= 0.0:
+					wins += 1
+			var share: float = float(wins) / fights
+			var ok: bool = share >= BEATS if row[3] == "standard" else share <= LOSES
+			line += " %4d/%-3d%s" % [int(round(share * 100.0)), int(round(lost / fights * 100.0)), " " if ok else "!"]
+			if not ok:
+				bad.append(class_id)
+		print(line)
+		if not bad.is_empty():
+			breaks += bad.size()
+	print("\n%d cells break the band rule (standard: wins under %d%%; brute five levels up: wins over %d%%). Marked !." % [breaks, int(BEATS * 100), int(LOSES * 100)])
 
 
 ## Spell kinds worth a scroll in a fight.
@@ -210,6 +335,14 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 	var w = World.new(seed_value, GameMap.new(18, 16))
 	var p = build(w, class_id, tier)
 	var npc = w.spawn_npc(foe, Vector2i(7, 8))
+	# BALANCE_CREATURE_SCALE=1.5 multiplies the creature's health and hits
+	# for this run only (to size a change, never a number in data.gd).
+	if OS.get_environment("BALANCE_CREATURE_SCALE") != "":
+		var k: float = float(OS.get_environment("BALANCE_CREATURE_SCALE"))
+		npc.max_hp = int(round(npc.max_hp * k))
+		npc.hp = npc.max_hp
+		npc.min_hit = int(round(npc.min_hit * k))
+		npc.max_hit = int(round(npc.max_hit * k))
 	var spells: Array = w.spells_of(p)
 	var full: float = float(p.max_hp)
 	var taken := 0.0
