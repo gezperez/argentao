@@ -277,6 +277,36 @@ Drawn today: `human_m_0`, `human_m_1`, `dwarf_m_0`, `orc_m_0`.
 `head_soft` takes the hair and a beard today; extend it with a `style`
 argument (hair shape, ears, tusks) instead of writing a function per head.
 
+### Q. The armies' mail and leathers (army gear, added by ITEMS)
+
+Added with `docs/ITEMS.md` (commit `c5d3664`): the army armour of the
+classes that wear neither plate nor robes (`Data.ARMY_ARMOUR`): mail for
+wanderer, hunter and gladiator, leather for rogue and assassin. Two ranks
+each, as N and O's plate and robes: `_1` at rank 1, `_2` at rank 15.
+
+Shapes exist: batch K's mail (`mail_soft`) and batch J's leather
+(`leather_soft`), dressed in each army's colour story as N and O dressed
+the plate and robes. One recipe per kind with a `side` and a `rank`
+(`army_mail`, `army_leather`). Rank 2 is the same shape made richer, in
+this order: a trim on every edge, a cloth piece in the army's colour (a
+tabard on the mail, a half-cape on the leathers), the emblem.
+
+New materials, registered in `tools/gear_recipes.py`: `dawnmail` and
+`ashmail` (the `dawn` and `ashplate` metals as rings), `dawnhide` (a pale,
+gold-tanned leather) and `ashhide` (a charred leather with `ember` in its
+cracks).
+
+| Items | Looks | What it is |
+|---|---|---|
+| `dawn_mail_1`, `_2` | `mail_dawn_1`, `_2` | a `dawnmail` shirt over `blue` trousers; rank 2 adds `brass` trim, a `blue` tabard and the sun |
+| `dawn_leather_1`, `_2` | `leather_dawn_1`, `_2` | a `dawnhide` jerkin over `blue` trousers, a `dawn` buckle; rank 2 adds `brass` studs, a `blue` collar and half-cape, and the sun |
+| `ember_mail_1`, `_2` | `mail_ember_1`, `_2` | an `ashmail` shirt with `ember` in its links over `crimson` trousers; rank 2 adds `bone` trim, a `crimson` tabard and the flame |
+| `ember_leather_1`, `_2` | `leather_ember_1`, `_2` | an `ashhide` jerkin over `crimson` trousers, a `bone` buckle; rank 2 adds `bone` studs and collar, a `crimson` half-cape and the flame |
+
+Rank 1 must not read as batch J or K's sold pieces: the army's two colours
+show from the first rank. Rank 2 must be told from rank 1 at a glance, by
+its cloth piece, not by a brighter tint.
+
 ## What this list does not cover
 
 - **Clothes for townsfolk and for adventurers with no armour** (the

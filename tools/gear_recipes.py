@@ -25,6 +25,11 @@ MAT.setdefault("hair_blond", (ramp("2a1e0a", "4e3a14", "7a5e24", "a8863a", "cca8
 MAT.setdefault("hair_black", (ramp("060608", "0e0e12", "18181e", "24242c", "32323c", "44444e", "5a5a66"), 0.3, 0.9, "fur"))
 MAT.setdefault("_white", ([(240, 240, 236)] * 7, 0, 0, None))     # the eyes' glint, as head_soft sets it
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
+# batch Q: the armies' metals as rings, and their leathers
+MAT.setdefault("dawnmail", (ramp("201606", "42300e", "6c5420", "9a7e3c", "c4a862", "e2cc8e", "f8ecc4"), 0.3, 1.0, "mail"))
+MAT.setdefault("ashmail", (ramp("0a080a", "161214", "241e20", "342c2e", "4a3e40", "625456", "806e6e"), 0.3, 1.0, "mail"))
+MAT.setdefault("dawnhide", (ramp("2c2010", "503a1c", "7a5c2c", "a48242", "c8a660", "e2c886", "f4e4b4"), 0.15, 0.9, None))
+MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
 def bare(s, skin="skin_soft"):
@@ -929,6 +934,78 @@ def army_robe(s, side, rank):
     return p
 
 
+def _insert_before(p, name, *shapes):
+    """Put shapes into a finished Part just under the first form called `name` (so the belt, the
+    collar and the near arm still cover them)."""
+    at = next((i for i, sh in enumerate(p.shapes) if sh[0] == name), len(p.shapes))
+    p.shapes[at:at] = list(shapes)
+
+
+def _embers(p, mat):
+    """Ember glowing in the links: a sparse pattern of single pixels over every form of `mat`."""
+    def wrap(old):
+        def t(x, y, h):
+            ix, iy = int(x), int(y)
+            return (old(x, y, h) if old else None) or ("ember" if (ix * 7 + iy * 13 + (ix * iy) % 5) % 23 == 0 else None)
+        return t
+    p.shapes = [(n, m, f, wrap(t) if m == mat else t) for (n, m, f, t) in p.shapes]
+
+
+def _army_emblem(p, side, x, y):
+    """The side's emblem drawn bold enough to read on cloth: the sun with a bright heart, or a
+    flame in the light tones of ember."""
+    if side == "dawn":
+        _sun(p, x, y)
+        p.px(x, y, "brass", 6)
+    else:
+        for dx, dy, tone in ((0, -3, 6), (0, -2, 6), (-1, -1, 5), (0, -1, 6), (1, -1, 5), (-1, 0, 4), (0, 0, 5), (1, 0, 4)):
+            p.px(x + dx, y + dy, "ember", tone)
+
+
+ARMY_KIT = {
+    # the mail's rings, the leather's hide, the trousers, the rank-1 buckle, the rank-2 trim
+    "dawn": dict(rings="dawnmail", hide="dawnhide", legs="blue", buckle="dawn", trim="brass"),
+    "ember": dict(rings="ashmail", hide="ashhide", legs="crimson", buckle="bone", trim="bone"),
+}
+
+
+def army_mail(s, side, rank):
+    """Batch K's mail in the side's metal over its cloth; rank 2 adds the trim, a tabard and the emblem."""
+    c, k = SIDES[side], ARMY_KIT[side]
+    p = mail_soft(s, k["rings"], "dleather", "dleather", k["legs"], trim=k["trim"] if rank >= 2 else None)
+    if side == "ember":
+        _embers(p, k["rings"])
+    if rank < 2:
+        return p
+    cx, f, sh = s["cx"], s["facing"], s["sh"]
+    knee = s["hip"] + (s["knee"] - s["hip"]) * 0.55
+    hem = lambda x, y, h: k["trim"] if y > knee + 0.2 else None
+    if f == "right":
+        _insert_before(p, "belt", ("tabard", c["cloth"], tube(cx + 4.4, cx + 4.6 - s["sway"] * 0.6, sh + 1.5, knee + 1.2,
+                                                               1.7, 1.9, 0.7), hem))
+        return p
+    _insert_before(p, "belt", ("tabard", c["cloth"], slab(cx, sh + 1.2, knee + 1.4, 2.8, 3.3, 0.6, 0.3), hem))
+    _army_emblem(p, side, cx, sh + 5.0 if side == "dawn" else sh + 6.5)
+    return p
+
+
+def army_leather(s, side, rank):
+    """Batch J's leathers in the side's hide over its cloth; rank 2 adds studs, a half-cape and the emblem."""
+    c, k = SIDES[side], ARMY_KIT[side]
+    if rank < 2:
+        p = leather_soft(s, k["hide"], k["legs"], "dleather", "dleather", k["buckle"])
+        if side == "ember":
+            _embers(p, k["hide"])
+        return p
+    p = leather_soft(s, k["hide"], k["legs"], "dleather", "dleather", k["trim"], studs=k["trim"],
+                     collar="bone" if side == "ember" else c["cloth"], halfcape=c["cloth"])
+    if side == "ember":
+        _embers(p, k["hide"])
+    if s["facing"] == "up":
+        _army_emblem(p, side, s["cx"] - 3.0, s["sh"] + (6.0 if side == "dawn" else 7.5))
+    return p
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -1152,6 +1229,8 @@ for _side, _sword, _dagger in (("dawn", "sword_dawn", "dagger_dawn"), ("ember", 
     for _r in (1, 2):
         LOOKS["armor"]["plate_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_plate(s, sd, r))(_side, _r)
         LOOKS["armor"]["robe_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_robe(s, sd, r))(_side, _r)
+        LOOKS["armor"]["mail_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_mail(s, sd, r))(_side, _r)
+        LOOKS["armor"]["leather_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_leather(s, sd, r))(_side, _r)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
