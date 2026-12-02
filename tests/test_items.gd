@@ -21,6 +21,7 @@ const TESTS: Array[String] = [
 	"test_item_lines",
 	"test_jewellery",
 	"test_magician",
+	"test_warding_knot",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -843,6 +844,62 @@ func test_magician() -> void:
 			continue
 		var scrolls: Array = Data.ITEMS.keys().filter(func(id): return Data.ITEMS[id].get("teaches", "") == sp)
 		check(scrolls.size() == 1, "%s has exactly one scroll (%s)" % [sp, str(scrolls)])
+
+
+## ITEMS I8: the Warding Knot. A death that would drop your things drops
+## nothing, gold included, and one Knot breaks; it works only from the bag.
+func test_warding_knot() -> void:
+	var knot: Dictionary = Data.ITEMS["warding_knot"]
+	check(knot.get("saves_on_death", false) and int(knot["price"]) == 10000 and not knot.has("level") and not knot.has("slot"), "the Knot is a bag item of 10,000 gold, with no level")
+	check(Data.NPCS["magician"]["sells"].has("warding_knot") and not Data.SHOP.has("warding_knot") and not Data.RECIPES.has("warding_knot"), "only the magician sells it; nobody makes it")
+	for town in Data.SHOPS:
+		check(not Data.SHOPS[town].has("warding_knot"), "the merchant of %s does not sell it" % town)
+	# Every class is offered it.
+	for cls in ["warrior", "mage"]:
+		var mw = new_char(cls)
+		mw.spawn_npc("magician", mw.player.pos + Vector2i(1, 0))
+		mw.player.heading = Vector2i(1, 0)
+		check(mw.shop_list(mw.player).has("warding_knot"), "the magician offers a %s the Knot" % cls)
+	# Dying in the open with one Knot: everything kept, the Knot gone.
+	var w = new_char("warrior")
+	var p = w.player
+	w.map.landmass = "mainland"
+	w.add_item(p, "warding_knot")
+	w.add_item(p, "red_potion", 3)
+	p.gold = 500
+	var bag_before: Dictionary = p.inventory.duplicate()
+	var worn_before: Dictionary = p.equipment.duplicate()
+	w._kill(p, p)
+	bag_before.erase("warding_knot")
+	check(not p.inventory.has("warding_knot") and p.inventory == bag_before and p.equipment == worn_before and p.gold == 500,
+		"dying in the open with a Knot keeps every item, the gear worn and the gold; the Knot breaks")
+	check(w.ground.is_empty(), "and nothing lies where it fell")
+	# With two, one is left.
+	var w2 = new_char("warrior")
+	w2.map.landmass = "mainland"
+	w2.add_item(w2.player, "warding_knot", 2)
+	w2._kill(w2.player, w2.player)
+	check(int(w2.player.inventory.get("warding_knot", 0)) == 1 and w2.ground.is_empty(), "with two Knots, one is left")
+	# In a safe town nothing is lost anyway: the Knot is not used.
+	var w3 = new_char("warrior")
+	w3.map.landmass = "mainland"
+	w3.map.safe_rect = Rect2i(0, 0, 14, 14)
+	w3.add_item(w3.player, "warding_knot")
+	w3._kill(w3.player, w3.player)
+	check(int(w3.player.inventory.get("warding_knot", 0)) == 1, "dying in a safe town does not use the Knot")
+	# A Knot in the vault does nothing.
+	var w4 = new_char("warrior")
+	w4.map.landmass = "mainland"
+	w4.player.bank["warding_knot"] = 1
+	w4.player.gold = 300
+	w4._kill(w4.player, w4.player)
+	check(int(w4.player.bank.get("warding_knot", 0)) == 1 and w4.player.equipment.is_empty() and w4.player.gold == 0 and not w4.ground.is_empty(),
+		"a Knot in the vault does nothing: the bag, the gear and the gold drop")
+	# Adventurers never carry one.
+	var aw = open_world()
+	for i in range(8):
+		var a = adventurer_at(aw, Vector2i(4 + i, 10), ["warrior", "mage", "cleric", "hunter"][i % 4], 10 + i * 5, "concord", {"rich": i % 2 == 0, "name": "Knotless%d" % i})
+		check(not a.inventory.has("warding_knot"), "an adventurer carries no Knot (%s)" % a.class_id)
 
 
 ## ITEMS I4: the tiers of gear, by level.

@@ -1654,7 +1654,7 @@ func shop_list(e = null) -> Array:
 		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
 			# The magician shows each class only the scrolls it may learn (ITEMS I7).
 			if Data.NPCS[v.template].get("mage_shop", false):
-				return Data.NPCS[v.template]["sells"].filter(func(id): return Data.ITEMS[id].get("classes", []).has(who.class_id))
+				return Data.NPCS[v.template]["sells"].filter(func(id): return not Data.ITEMS[id].has("teaches") or Data.ITEMS[id].get("classes", []).has(who.class_id))
 			return Data.NPCS[v.template]["sells"]
 	return Data.SHOPS.get(map.name, Data.SHOP)
 
@@ -2791,6 +2791,13 @@ func _kill(target, killer) -> void:
 		if map.is_safe(target.pos) and not enemy_town(target):
 			_emit("death", {"pos": target.pos, "text": "You died, but in town you lose nothing. You are a ghost: find a priest."})
 			return
+		# A Warding Knot in the bag (docs/ITEMS.md I8) saves everything, gold
+		# included, once: one breaks and nothing drops.
+		for item_id in target.inventory.keys():
+			if Data.ITEMS.get(item_id, {}).get("saves_on_death", false):
+				_take(target, item_id)
+				_emit("death", {"pos": target.pos, "text": "You died. Your %s breaks: you keep everything. You are a ghost: find a priest." % Data.ITEMS[item_id]["name"]})
+				return
 		var dropped := 0
 		for item_id in target.inventory.keys():
 			if Data.ITEMS.get(item_id, {}).get("permanent", false):

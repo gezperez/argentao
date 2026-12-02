@@ -3879,7 +3879,7 @@ func _draw_meditation(e, origin: Vector2) -> void:
 
 ## The character's states as small badges at the bottom left of the view:
 ## safe mode, meditating, hidden, well fed, carrying the Relic, renegade,
-## beginner.
+## beginner, warded by a Knot.
 func _paint_badges(ci: Control) -> void:
 	var p = world.player
 	var badges: Array = []
@@ -3900,6 +3900,10 @@ func _paint_badges(ci: Control) -> void:
 		badges.append(["RENEGADE", Color("b03030")])
 	if p.newcomer:
 		badges.append(["BEGINNER", Color("a0c8a0")])
+	# Carrying a Warding Knot (docs/ITEMS.md I8): a death will not cost the bag.
+	var knots: int = int(p.inventory.get("warding_knot", 0))
+	if knots > 0:
+		badges.append(["WARDED" if knots == 1 else "WARDED x%d" % knots, Color("b89cff")])
 	var at := Vector2(VIEW.position.x + 10.0, VIEW.end.y - 88.0)
 	for b in badges:
 		var text: String = b[0]
