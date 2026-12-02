@@ -1,7 +1,7 @@
 # Balance: the early game first
 
-Status: plan, 2026-12-01. B0 built (`tools/journey.gd`, not committed);
-B1 waits for the owner's answers (section "Measured, 2026-12-01").
+Status: 2026-12-01. B0 and B1 done; B2 done for Greymane only (section
+"Measured after B2: Greymane"). The Broodmother is next.
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -238,6 +238,109 @@ What the table says:
 Next, by the owner's order: B2 for Greymane only, until every class meets
 the boss target (under 0.7 deaths, worst run 2) while the Warrior still
 needs at least one potion.
+
+## Measured after B2: Greymane, 2026-12-01
+
+Four numbers on Greymane's line, one at a time, each its own commit
+(`df7db7b`, `22d59e7`, `cbc212f`, `f414e46`):
+
+| Change | Why (B2's reading of the row) | Greymane row after it, 40 runs |
+|---|---|---|
+| health 330 → 297 | 31 to 60 swings a kill at a fine hit chance (B2c) | Wanderer, Rogue, Assassin, Hunter each one run at the wall |
+| melee 20 → 16 | B2b, a fifth | the Assassin keeps one run at the wall, Hunter worst 3 |
+| melee 16 → 13 | B2b, a second fifth | no wall; one Rogue run dies 4 times |
+| evasion 18 → 14 | B2b, a fifth | **every class meets the boss target**; Warrior 1.2 potions |
+
+Tried and not kept (through `JOURNEY_SET`, `sim/data.gd` untouched):
+health 267 and 240, and top hit 11. Each brought the Warrior under one
+potion before it fixed the worst runs.
+
+Before the numbers, two fixes to the tool (`38c8e5d`). Without them one
+death with an empty bag made every retry hopeless, and that alone put
+runs at the 10-death wall:
+
+- after a death it wakes in town and restocks;
+- when it buys potions it first sells its loot (hides, meat, spare gear),
+  as the robot does.
+
+These fixes alone moved the old Greymane rows (Mage 3.70 → 1.38 deaths,
+Hunter 3.00 → 1.70). `JOURNEY_SET` now also reaches a creature's Attack
+and Evasion, which live in its skills.
+
+Checks after every change: `TESTS=data,combat` pass (570 checks).
+`compare_classes.gd` exits 1, but on a miss that was there before the
+first change and is unchanged by all four (its output is byte-identical):
+at level 1 the Gladiator deals 1.46× the Warrior's damage, over its range.
+It does not fight Greymane. Not ours to fix; reported.
+
+The whole line now (Brood potions count every retry, each restocked with
+the gold of 86 hunting kills):
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 5.9 | 8% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 41.3 | 157% | 4.4 | 0.15 | 2 |
+| wanderer | bandits | 0.0 | 0.00 | 6.0 | 8/12 | 44 | 54 | 10.1 | 23% | 0.0 | 0.00 | 0 |
+| wanderer | brood | 85.6 | 0.00 | 13.0 | 24/26 | 47 | 50 | 0.0 | 0% | 30.9 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.4 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.5 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 49 | 39.4 | 79% | 1.2 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 15.1 | 31% | 0.1 | 0.00 | 0 |
+| warrior | brood | 86.0 | 0.00 | 13.0 | 24/26 | 48 | 49 | 59.9 | 145% | 39.9 | ≥ 7.20 | 10 (gave up 23 of 40) |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.3 | 2% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 4.9 | 13% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 4/10 | 47 | 53 | 23.4 | 130% | 2.1 | 0.00 | 0 |
+| mage | bandits | 0.0 | 0.00 | 6.0 | 5/12 | 42 | 57 | 7.2 | 27% | 0.0 | 0.00 | 0 |
+| mage | brood | 82.8 | 0.00 | 13.0 | 24/26 | 44 | 56 | 0.0 | 0% | 21.5 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.8 | 6% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 10.5 | 30% | 0.2 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 48 | 53.1 | 261% | 5.5 | 0.00 | 0 |
+| rogue | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 52 | 18.2 | 89% | 4.5 | 0.00 | 0 |
+| rogue | brood | 86.2 | 0.00 | 13.0 | 24/26 | 48 | 46 | 79.3 | 328% | 39.0 | ≥ 9.68 | 10 (gave up 37 of 40) |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 8.3 | 26% | 0.0 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 52 | 49 | 37.6 | 213% | 5.4 | 0.07 | 1 |
+| assassin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 48 | 52 | 13.7 | 74% | 3.8 | 0.05 | 1 |
+| assassin | brood | 86.0 | 0.00 | 13.0 | 24/26 | 52 | 47 | 46.0 | 174% | 47.9 | ≥ 9.55 | 10 (gave up 37 of 40) |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.1 | 7% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 39.6 | 137% | 2.9 | 0.00 | 0 |
+| cleric | bandits | 0.0 | 0.00 | 6.0 | 7/12 | 43 | 55 | 10.1 | 24% | 0.0 | 0.00 | 0 |
+| cleric | brood | 85.5 | 0.00 | 13.0 | 24/26 | 46 | 52 | 70.0 | 142% | 21.4 | ≥ 9.93 | 10 (gave up 39 of 40) |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.0 | 2% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 9.8 | 17% | 0.0 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 50 | 50.5 | 163% | 4.3 | 0.00 | 0 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 17.7 | 59% | 2.5 | 0.00 | 0 |
+| paladin | brood | 86.2 | 0.00 | 13.0 | 24/26 | 47 | 51 | 74.6 | 244% | 33.3 | ≥ 7.90 | 10 (gave up 26 of 40) |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.3 | 3% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 7.3 | 20% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 7/10 | 48 | 50 | 33.5 | 170% | 4.3 | 0.12 | 2 |
+| hunter | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 12.2 | 56% | 2.1 | 0.07 | 1 |
+| hunter | brood | 86.0 | 0.00 | 13.0 | 24/26 | 48 | 50 | 0.0 | 0% | 30.0 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.5 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 50 | 33.0 | 88% | 1.4 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 12.3 | 31% | 0.3 | 0.00 | 0 |
+| gladiator | brood | 84.8 | 0.00 | 13.0 | 24/26 | 48 | 50 | 47.1 | 151% | 32.4 | ≥ 7.38 | 10 (gave up 27 of 40) |
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 10.15 | 13.0 |
+| warrior | 7.20 | 13.4 |
+| mage | 10.00 | 13.0 |
+| rogue | 9.68 | 13.1 |
+| assassin | 9.68 | 13.1 |
+| cleric | 9.93 | 13.0 |
+| paladin | 7.90 | 13.3 |
+| hunter | 10.20 | 13.0 |
+| gladiator | 7.38 | 13.3 |
+
+What is left. Every quest up to the bandits meets its target for every
+class. **The Broodmother does not.** After hunting to level 13 (about 86
+kills, no deaths) the Warrior, Paladin and Gladiator win in a third to a
+half of the runs. The Rogue, Assassin and Cleric win in one to three, and
+the Wanderer, Mage and Hunter never. She is the next B2 step.
 
 ---
 
