@@ -33,7 +33,7 @@ const GROUPS := {
 const SLOW: Array[String] = ["test_sessions", "test_adventurers", "test_persistent_world", "test_save_busy_world", "test_save_old_and_odd", "test_far_fairness", "test_far_progress"]
 ## Slow tests left out of every run but by name (owner, 2026-11-30):
 ## TESTS=test_gathering.
-const OPTIONAL: Array[String] = ["test_gathering"]
+const OPTIONAL: Array[String] = ["test_gathering", "test_outline_same_lives"]
 
 
 func _init() -> void:

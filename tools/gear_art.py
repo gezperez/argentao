@@ -15,8 +15,9 @@ tools/gear_recipes.py. Every frame is 56 by 80 pixels and already in place on
 that canvas, so the game only stacks the frames of what is worn (in the order
 its facing needs) and never has to line anything up.
 
-Frames: <body>_<dir>_<n>.png with body tall or short, dir d l r u, n 0 standing
-and 1 to 4 walking: 40 files a look.
+Frames: <body>_<dir>_<n>.png with body tall or short, dir d l r u, n 0 standing,
+1 to 4 walking, 5 and 6 striking (the weapon drawn back, then swung through)
+and 7 casting (GEAR_ART 8.3): 64 files a look.
 """
 import math
 import os
@@ -31,7 +32,8 @@ from PIL import Image, ImageDraw             # noqa: E402
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 BODIES = ("tall", "short")
 DIRS = {"d": "down", "l": "left", "r": "right", "u": "up"}
-STEPS = (None, 0, 1, 2, 3)
+STEPS = (None, 0, 1, 2, 3, "strike1", "strike2", "cast")
+FRAMES = len(BODIES) * 4 * len(STEPS)        # every body, direction and step
 # Back to front, as the game stacks them (view/main.gd, _draw_gear): keep the two in step.
 ORDER = {
     "d": ["armor", "head", "helmet", "shield", "weapon"],
@@ -100,9 +102,9 @@ def render(slot, look):
                 im.save(frame_path(slot, look, body, d, n))
     parts = dict(REFERENCE)
     parts[slot] = look
-    out = sheet(parts, "%s: %s   (standing, then the four steps of the walk)" % (slot, look),
+    out = sheet(parts, "%s: %s   (standing, the four steps of the walk, striking back and through, casting)" % (slot, look),
                 os.path.join(ROOT, "docs", "gear", "%s_%s.png" % (slot, look)), cache)
-    print("wrote 40 frames to assets/gear/%s/%s/" % (slot, look))
+    print("wrote %d frames to assets/gear/%s/%s/" % (FRAMES, slot, look))
     print("wrote the sheet %s" % os.path.relpath(out, ROOT))
 
 
@@ -418,8 +420,8 @@ def icons(sheet_path=None):
 def listing():
     for slot in LOOKS:
         for look in LOOKS[slot]:
-            n = len([f for f in os.listdir(frame_dir(slot, look))]) if os.path.isdir(frame_dir(slot, look)) else 0
-            print("%-8s %-16s %s" % (slot, look, "40 frames" if n >= 40 else ("%d frames (incomplete)" % n if n else "not drawn yet")))
+            n = len([f for f in os.listdir(frame_dir(slot, look)) if f.endswith(".png")]) if os.path.isdir(frame_dir(slot, look)) else 0
+            print("%-8s %-16s %s" % (slot, look, "%d frames" % n if n >= FRAMES else ("%d frames (incomplete)" % n if n else "not drawn yet")))
 
 
 def items():

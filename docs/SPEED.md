@@ -607,6 +607,39 @@ result. 72 of our 82 zones are four or more exits away.
    - *The bench's `big` world* (S0) costs no more than 25% above the
      normal one.
 
+**Built 2026-12-02, switched OFF (`World.outline_on := false`) until
+calibrated.** Everything is in: the third tier (`OUTLINE_EXITS := 4`, never
+a zone an event is in: `Events.zones_of`), `sim/outline.gd` (hunting from
+the table, rest, town trips, logouts, respawns, a team hunting as its
+leader), `enter` and `leave` on a change of tier, the table
+(`tools/build_outline.sh`: 1,800 entries, 200 real duels each, 18 minutes
+on four cores; `test_outline_table` checks its hash of `sim/data.gd` and
+`sim/combat.gd`), `test_outline_no_seam` (passes) and the optional
+`test_outline_same_lives`. With the outline off the world is the same as
+before (same-world proof identical).
+
+Why off: **same lives fails** (24,000 ticks, 20 adventurers of six classes):
+
+| Level | Experience full / outline | Gold full / outline | Deaths |
+|---|---|---|---|
+| 5 | 17,246 / 15,725 (-9%) | 551 / 267 | 0 / 1 |
+| 15 | 25,212 / 25,444 (+1%) | 5,102 / 6,083 | 0 / 0 |
+| 30 | 151,183 / 89,381 (-41%) | -2,255 / -1,496 | 5 / 5 |
+
+At level 30, outline adventurers spent 53% of their time resting, 35%
+with no free prey and 12% fighting. Two things to calibrate before
+switching it on: **rest** (full rules heal faster than the base rate:
+healers' spells on themselves, potions), and **town trips** (full rules
+pay for potions; the outline's restock is free). Then the optional test,
+and the bench on the evening and `big` worlds.
+
+Different from the file: a team hunts as its leader (members keep beside
+it and share the kill by `_kill`'s rule; without that `test_war`'s parties
+scattered); `tier_world` reaches its far field through a stepping zone
+(two exits: still tier 1), and `test_far_fairness` fights 600 duels (200
+swung by about 10% between dice streams); a zone that never ran saves no
+step count.
+
 ### S7b. The far world only when asked
 
 *Expected: the cost of a tick stops depending on the size of the world at

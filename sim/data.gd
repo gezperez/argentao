@@ -1809,6 +1809,8 @@ const DECISION_TICKS := 10
 ## player's run every FAR_EVERY ticks.
 const FAR_EVERY := 4
 const NEAR_EXITS := 1
+## Zones this many exits or more from the player's run in outline (S7).
+const OUTLINE_EXITS := 4
 ## Ticks between two things one adventurer or townsperson says.
 const SPEAK_EVERY := 20 * 20
 ## Teams (docs/AI.md T1): at most this many members; experience shared

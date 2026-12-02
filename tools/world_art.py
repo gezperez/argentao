@@ -4,7 +4,8 @@
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
     python3 tools/world_art.py creatures-index    only assets/world/creatures/index.json, from the frames on disk
-    python3 tools/world_art.py tiles       every tile into assets/world/, docs/world-art/tiles.png and TILES.md (B1)
+    python3 tools/world_art.py tiles       every tile, 64 by 64, into assets/world/, docs/world-art/tiles.png and TILES.md (B1 v2)
+    python3 tools/world_art.py tiles-v1    the first, 32-pixel tile set (kept for comparison)
 
 Step B0 only: one sheet for the owner to judge. Nothing here is used by the
 game yet.
@@ -1490,8 +1491,10 @@ def drake(P, facing, step, main, wingm, belly):
             p.add("bone", main, bar(cx + sg * 6, cy - 6, cx + sg * 26, cy - 24 + flap, 1.2, 1.3))
         p.add("tail", main, path([(cx + 4, cy - 4), (cx + 14, cy - 10), (cx + 18, cy - 18)], 3.0, 1.0, 0.85))
         p.add("back", main, ell(cx, cy - 3, 10, 10, 1.2))
-        for i, sg in enumerate((-1, 1)):
-            p.add("hind", main, tube(cx + sg * 9, cx + sg * 9.5, cy + 2, Gd - 3, 3.0, 2.2, 1.0))
+        for i, sg in enumerate((-1, 1)):    # a rounded haunch and a tapered shin, not a straight slab
+            p.add("haunch", main, ell(cx + sg * 8.6, cy + 2.5, 3.8, 4.6, 1.2))
+            p.add("hind", main, tube(cx + sg * 9.2, cx + sg * 9.8, cy + 5, Gd - 2.5, 2.2, 1.5, 1.0))
+            p.add("hclaw", main, ell(cx + sg * 9.9, Gd - 2.2, 2.4, 1.3, 1.1))
         p.add("chest", belly, ell(cx, cy + 2, 7, 7, 1.3))
         for i, sg in enumerate((-1, 1)):
             up = lift[i]
@@ -2350,15 +2353,709 @@ def w_tiled_bg(tiles, w, h):
     return bg
 
 
+# --- ground study: how to make figures stand out from the ground (analysis, not B1) -----------
+#
+# `python3 tools/world_art.py ground-study` draws docs/world-art/ground-study.png: one scene (a town
+# square, a road, a field) four ways. Nothing here changes the B1 tiles.
+
+def calm(im, k=0.5, shift=-0.5):
+    """Pull every ground pixel toward its material's middle tone: the same palette, less contrast."""
+    table = {}
+    for name, (tones, _, _, _) in g.MAT.items():
+        for i, c in enumerate(tones):
+            table.setdefault(tuple(c), (name, i))
+    out = im.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, gg, b, a = px[x, y]
+            hit = table.get((r, gg, b))
+            if hit is None or a == 0:
+                continue
+            name, t = hit
+            nt = int(math.floor(3 + (t - 3) * k + shift + 0.5))
+            nt = max(0, min(6, nt))
+            px[x, y] = tuple(g.MAT[name][0][nt]) + (a,)
+    return out
+
+
+def at_res(fn, res, *args):
+    """Draw a tile at res times the pixels for the same 32-unit square."""
+    global T
+    old = T
+    T = 32 * res
+    try:
+        return fn(*args)
+    finally:
+        T = old
+
+
+def cobbles_res(v, res):
+    """The B1 cobbles with every stone res times larger in pixels: the same stones, finer drawn."""
+    rnd = random.Random(400 + v)
+    off = 4 * res
+    p = Part()
+    p.add("mortar", "w_mortar", flat(0.1))
+    n = 4
+    for row in range(n):
+        for col in range(n):
+            cx = (col + 0.5) * T / n + (row % 2) * T / (2 * n) + rnd.uniform(-0.8, 0.8) * res
+            cy = (row + 0.5) * T / n + rnd.uniform(-0.6, 0.6) * res
+            rx, ry = rnd.uniform(3.3, 3.9) * res, rnd.uniform(2.9, 3.5) * res
+            mat = "w_cobble2" if rnd.random() < 0.35 else "w_cobble"
+            p.add("stone", mat, toroid(ell(cx, cy, rx, ry, 0.9 * res), cx, cy, off))
+    return render_tile(p, off)
+
+
+def grass_res(v, res):
+    """Grass with its bumps grown to the same size on the ground and its blades kept fine."""
+    rnd = random.Random(100 + v)
+    bs = [(x * res, y * res, r * res, a) for (x, y, r, a) in bumps(rnd, 9, 4, 9, 0.5)]
+    ph = 1.3
+
+    def h(x, y):
+        return bump_h(bs, x, y) + 0.08 * wsin(x, y, 2, 1, ph) + 0.06 * wsin(x, y, -1, 3, ph * 2)
+    im = field(h, lambda x, y, hh: "w_grass", lambda px, py: 0.05 * res * wsin(px, py, 7 * res, 3 * res, ph) * wsin(px, py, 2 * res, 5 * res))
+    for _ in range(rnd.randint(5, 8) * res * res * (2 if res > 1 else 1)):
+        tuft(im, rnd.randrange(T), rnd.randrange(T), rnd)
+    return im
+
+
+def dirt_res(v, res):
+    rnd = random.Random(200 + v)
+    bs = [(x * res, y * res, r * res, a) for (x, y, r, a) in bumps(rnd, 14, 2.5, 6, 0.7)]
+
+    def h(x, y):
+        return bump_h(bs, x, y) + 0.05 * wsin(x, y, 3, 1)
+    im = field(h, lambda x, y, hh: "w_road", lambda px, py: rnd.uniform(-0.05, 0.05))
+    for _ in range(rnd.randint(3, 6) * res * res):
+        pebble(im, rnd.randrange(T), rnd.randrange(T), rnd)
+    return im
+
+
+def loot_bag():
+    p = Part()
+    p.add("bag", "leather", ell(16, 22, 6.0, 5.2, 1.3))
+    p.add("neck", "leather", ell(16, 16.5, 2.6, 1.8, 1.4))
+    p.add("tie", "brass", bar(13.5, 17.5, 18.5, 17.5, 0.7, 1.5))
+    im = render_at(p, T, T, seed=13)
+    for (x, y) in ((22, 26), (24, 25), (23, 27)):
+        im.putpixel((x, y), g.MAT["w_gold"][0][5] + (255,))
+        im.putpixel((x + 1, y), g.MAT["w_gold"][0][3] + (255,))
+    return im
+
+
+def outlined(im, colour=(14, 12, 18)):
+    """A dark rim one pixel wide round everything drawn in the frame."""
+    out = Image.new("RGBA", (im.width + 2, im.height + 2))
+    a = im.split()[3]
+    for dx, dy in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        out.paste(Image.new("RGBA", im.size, colour + (255,)), (dx, dy), a)
+    out.alpha_composite(im, (1, 1))
+    return out
+
+
+def ground_study():
+    z = 2                     # the game shows the world at twice its units (ZOOM)
+    cols, rows = 8, 5
+    data = npc_data()
+    hero = character()
+    merchant = Image.open(os.path.join(ROOT, "assets", "world", "creatures", "merchant", "d_0.png"))
+    citizen = Image.open(os.path.join(ROOT, "assets", "world", "creatures", "porter", "r_0.png"))
+    wolf_f = Image.open(os.path.join(ROOT, "assets", "world", "creatures", "wolf", "r_0.png"))
+    rat_f = Image.open(os.path.join(ROOT, "assets", "world", "creatures", "rat", "d_0.png"))
+    bag = loot_bag()
+    rock = render_at(stone_rock(16, 18, "w_stone", None, random.Random(1000)), T, T, seed=8)
+    for (x, y) in ((11, 13), (18, 11), (21, 17), (14, 19)):
+        rock.putpixel((x, y), g.MAT["w_rust"][0][5] + (255,))
+        rock.putpixel((x + 1, y), g.MAT["w_rust"][0][4] + (255,))
+    figures = [(merchant, 1, 2), (hero, 2, 3), (citizen, 0, 4), (wolf_f, 6, 2), (rat_f, 7, 1)]
+    props = [(bag, 5, 3), (rock, 7, 3)]
+
+    def kind(x):
+        return "cobbles" if x < 4 else ("road" if x == 4 else "grass")
+
+    def ground(treat):
+        res = 2 if treat in ("fine", "fine_outline") else 1
+        sets = {"cobbles": [cobbles(v) for v in range(4)] if treat == "now" else [at_res(cobbles_res, res, v, res) for v in range(4)],
+                "road": [road(v) for v in range(4)] if treat == "now" else [at_res(dirt_res, res, v, res) for v in range(4)],
+                "grass": [grass(v) for v in range(4)] if treat == "now" else [at_res(grass_res, res, v, res) for v in range(4)]}
+        if treat != "now":     # finer ground keeps a little more of its contrast, or it turns to felt
+            kk = 0.5 if res == 1 else 0.7
+            sets = {k_: [calm(t, kk) for t in v_] for k_, v_ in sets.items()}
+        if treat == "now":   # B1 as it is, with its flowers
+            sets["grass"] = [grass(v) for v in range(4)]
+        sc = Image.new("RGBA", (cols * T * z, rows * T * z))
+        for y in range(rows):
+            for x in range(cols):
+                t = sets[kind(x)][vary(x, y) % 4]
+                sc.paste(t.resize((T * z, T * z), Image.NEAREST) if t.width == T else t, (x * T * z, y * T * z))
+        return sc
+
+    def put_on(sc, im, tx, ty, treat, prop=False):
+        if treat == "fine_outline":
+            im = outlined(im)
+        w, h = im.width * z, im.height * z
+        big = im.resize((w, h), Image.NEAREST)
+        if prop:
+            x, y = tx * T * z, ty * T * z
+            if treat != "now":
+                shadow(sc, x + T * z / 2, y + T * z - 7 * z, 11 * z, 2.6 * z, 0.5)
+            sc.alpha_composite(big, (int(x - (z if treat == "fine_outline" else 0)), int(y - (z if treat == "fine_outline" else 0))))
+            return
+        bb = im.getbbox()
+        x = (tx * T + T / 2) * z - w / 2
+        y = ((ty + 1) * T - 4) * z - bb[3] * z
+        if treat != "now":
+            shadow(sc, (tx * T + T / 2) * z, ((ty + 1) * T - 4.5) * z, max(8, (bb[2] - bb[0]) * 0.42) * z, 3.0 * z, 0.5)
+        sc.alpha_composite(big, (int(x), int(y)))
+
+    labels = {"now": "NOW: the B1 tiles as they are (no shadows)",
+              "calm": "A: same 32 px tiles, calmer (half the contrast, a step darker), shadows under everything",
+              "fine": "B: ground drawn at 64 px per tile (twice the detail), calmer, shadows",
+              "fine_outline": "C: as B, plus a dark rim round every figure and object"}
+    shots = []
+    for treat in ("now", "calm", "fine", "fine_outline"):
+        print("drawing", treat)
+        sc = ground(treat)
+        items = sorted([(f, x, y, False) for f, x, y in figures] + [(p_, x, y, True) for p_, x, y in props], key=lambda q: q[2])
+        for (im, x, y, prop) in items:
+            put_on(sc, im, x, y, treat, prop)
+        shots.append((sc, labels[treat]))
+    pad, lab = 12, 18
+    w0, h0 = shots[0][0].size
+    sheet = Image.new("RGB", (2 * w0 + 3 * pad, 2 * (h0 + lab) + 3 * pad + 20), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((pad, 6), "Ground study: one scene (town square, road, field) four ways, at the game's zoom. Figures and objects are the same in all four.",
+           fill=(232, 220, 190))
+    for i, (sc, t) in enumerate(shots):
+        x = pad + (i % 2) * (w0 + pad)
+        y = 26 + pad + (i // 2) * (h0 + lab + pad)
+        d.text((x, y), t, fill=(210, 198, 170))
+        sheet.paste(sc.convert("RGB"), (x, y + lab))
+    sheet.save(os.path.join(OUT, "ground-study.png"))
+    print("wrote docs/world-art/ground-study.png", sheet.size)
+
+
+# --- B1, second version: the ground as ImperiumAO draws it (owner, 2026-12-01) ------------------
+#
+# docs/world-art/GROUND-STUDY.md 1b: the reference's ground is smooth, fine-grained and calm, about
+# one picture pixel per screen pixel, one even value per place, and its detail is in objects. So:
+#
+# - every ground tile is drawn at 64 by 64 pixels for its 32-unit square (the view draws a tile
+#   picture into that square whatever its size; at the game's 2x zoom that is one pixel per
+#   screen pixel);
+# - the ground has fine grain instead of the 4 by 4 checker: each pixel picks between two
+#   neighbouring tones at random, in proportion, so there is no pattern;
+# - its light is flattened: a gentle swell of value over the tile, little shading;
+# - objects on a tile (ore, herb, stairs) keep the figures' density: drawn at 32 and shown 2x,
+#   with a soft shadow made of the ground's own darker tones.
+# Every colour still comes from a seven-tone material.
+
+HD = 2          # picture pixels per world unit for ground
+
+
+def narrow(src, lo, hi, name):
+    """A ground material: seven tones packed between tone `lo` and tone `hi` of `src`, so the
+    grain steps are small and the ground reads as one even, softly textured value."""
+    tones = g.MAT[src][0]
+    out = []
+    for i in range(7):
+        f = lo + (hi - lo) * i / 6.0
+        k = min(5, int(f))
+        t = f - k
+        out.append(tuple(int(round(tones[k][c] + (tones[k + 1][c] - tones[k][c]) * t)) for c in range(3)))
+    g.MAT[name] = (out, 0.0, 0.0, None)
+    return name
+
+
+# the ground's narrow ramps: (source material, from tone, to tone)
+GROUND_RAMPS = {
+    "g_grass": ("w_grass", 2.9, 5.0), "g_dirt": ("w_dirt", 2.2, 4.4), "g_road": ("w_road", 2.4, 4.6),
+    "g_sand": ("w_sand", 2.4, 4.4), "g_snow": ("w_snow", 2.6, 4.6), "g_ash": ("w_ash", 1.8, 4.0),
+    "g_water": ("w_water", 2.0, 4.6), "g_stone": ("w_stone", 2.2, 4.6), "g_stone2": ("w_cobble2", 2.2, 4.6),
+    "g_crust": ("w_crust", 1.4, 4.0),
+}
+for _n, (_src, _lo, _hi) in GROUND_RAMPS.items():
+    narrow(_src, _lo, _hi, _n)
+FLAT = 0.573    # the shade a flat, unlit surface gets from `lit`
+
+
+def grain(mat, s, rnd):
+    """A shade 0..1 to one of the material's tones, choosing between the two nearest at random."""
+    tones = g.MAT[mat][0]
+    f = max(0.0, min(0.999, s)) * (len(tones) - 1)
+    k = int(f)
+    if rnd.random() < f - k:
+        k += 1
+    return tones[min(k, len(tones) - 1)]
+
+
+def tile_noise(seed, cell):
+    """Smooth noise that repeats every tile: random values on a grid of `cell` pixels, blended."""
+    rnd = random.Random(seed)
+    n = max(1, int(round(T / cell)))
+    grid = [[rnd.uniform(-0.5, 0.5) for _ in range(n)] for _ in range(n)]
+
+    def f(x, y):
+        gx, gy = x / T * n, y / T * n
+        x0, y0 = int(math.floor(gx)), int(math.floor(gy))
+        tx, ty = gx - x0, gy - y0
+        tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+        a = grid[y0 % n][x0 % n] + (grid[y0 % n][(x0 + 1) % n] - grid[y0 % n][x0 % n]) * tx
+        b = grid[(y0 + 1) % n][x0 % n] + (grid[(y0 + 1) % n][(x0 + 1) % n] - grid[(y0 + 1) % n][x0 % n]) * tx
+        return a + (b - a) * ty
+    return f
+
+
+def cluster(mat, s, n, rnd):
+    """A shade to a tone with the noise `n` deciding the in-between pixels: soft clumps, not static."""
+    tones = g.MAT[mat][0]
+    f = max(0.0, min(0.999, s)) * (len(tones) - 1) + n + rnd.uniform(-0.12, 0.12)
+    return tones[max(0, min(len(tones) - 1, int(math.floor(f + 0.5))))]
+
+
+def soft_field(seed, value, mat_fn, relief=0.35, bump_list=(), waves=(), patches=(), fine=0.0):
+    """A smooth ground tile of T by T pixels (call inside at_res(..., HD)).
+
+    value: the shade the ground sits at. relief: how much the light on its bumps shows.
+    patches: (x, y, r, amount) soft areas a little lighter or darker, wrapping.
+    waves: (a, b, phase, amount) faint repeating swells. fine: small random grain on top."""
+    rnd = random.Random(seed)
+    im = Image.new("RGBA", (T, T))
+
+    def h(x, y):
+        return bump_h(bump_list, x, y) + sum(am * wsin(x, y, a, b, ph) for (a, b, ph, am) in waves)
+    e = 0.5
+    n1, n2 = tile_noise(seed * 7 + 1, 2.0 * HD), tile_noise(seed * 7 + 2, 1.0 * HD)
+    for py in range(T):
+        for px in range(T):
+            x, y = px + 0.5, py + 0.5
+            dhx = (h(x + e, y) - h(x - e, y)) / (2 * e)
+            dhy = (h(x, y + e) - h(x, y - e)) / (2 * e)
+            s = value + (lit(dhx, dhy) - FLAT) * relief + bump_h(patches, x, y)
+            grainy = (n1(x, y) * 1.1 + n2(x, y) * 0.9) * (1.0 + fine * 3)
+            im.putpixel((px, py), cluster(mat_fn(x, y), s, grainy, rnd) + (255,))
+    return im
+
+
+def hd_patches(rnd, n, rmin, rmax, amount):
+    return [(rnd.uniform(0, T), rnd.uniform(0, T), rnd.uniform(rmin, rmax) * HD, rnd.uniform(-amount, amount)) for _ in range(n)]
+
+
+def speck(im, x, y, mat, tone, below=None):
+    """One small mark: a pixel, and one a tone darker under it (light from above)."""
+    put(im, x, y, mat, tone)
+    if below is not None:
+        put(im, x, y + 1, mat, below)
+
+
+def hd_grass(v):
+    rnd = random.Random(2100 + v)
+    im = soft_field(2100 + v, 0.50, lambda x, y: "g_grass", 0.30,
+                    bumps(rnd, 10, 5 * HD, 10 * HD, 0.35), [(2, 1, 1.3, 0.05)],
+                    hd_patches(rnd, 7, 6, 14, 0.06), 0.07)
+    for _ in range(26):        # fine blades a tone up, a shade down beside them: grain, not tufts
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        speck(im, x, y, "g_grass", 6, 1)
+    return im
+
+
+def hd_dirt(v):
+    rnd = random.Random(2200 + v)
+    im = soft_field(2200 + v, 0.47, lambda x, y: "g_dirt", 0.35,
+                    bumps(rnd, 16, 3 * HD, 7 * HD, 0.45), [], hd_patches(rnd, 6, 5, 12, 0.05), 0.08)
+    for _ in range(5):
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        put(im, x, y, "w_pebble", 4)
+        put(im, x + 1, y, "w_pebble", 3)
+        put(im, x, y + 1, "w_dirt", 2)
+        put(im, x + 1, y + 1, "w_dirt", 2)
+    return im
+
+
+def hd_road(v):
+    rnd = random.Random(2300 + v)
+    im = soft_field(2300 + v, 0.52, lambda x, y: "g_road", 0.25,
+                    bumps(rnd, 10, 5 * HD, 9 * HD, 0.3), [], hd_patches(rnd, 5, 6, 14, 0.04), 0.06)
+    for _ in range(7):
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        put(im, x, y, "w_pebble", 4)
+        put(im, x, y + 1, "w_road", 2)
+    return im
+
+
+def hd_sand(v):
+    rnd = random.Random(2400 + v)
+    return soft_field(2400 + v, 0.50, lambda x, y: "g_sand", 0.30,
+                      bumps(rnd, 6, 8 * HD, 14 * HD, 0.25), [(1, 4, 0.7, 0.05)], hd_patches(rnd, 5, 8, 16, 0.04), 0.05)
+
+
+def hd_snow(v):
+    rnd = random.Random(2500 + v)
+    im = soft_field(2500 + v, 0.52, lambda x, y: "g_snow", 0.35,
+                    bumps(rnd, 8, 6 * HD, 12 * HD, 0.35), [], hd_patches(rnd, 5, 8, 16, 0.04), 0.04)
+    for _ in range(6):
+        put(im, rnd.randrange(T), rnd.randrange(T), "g_snow", 6)
+    return im
+
+
+def hd_ash(v):
+    rnd = random.Random(2600 + v)
+    im = soft_field(2600 + v, 0.45, lambda x, y: "g_ash", 0.30,
+                    bumps(rnd, 12, 3 * HD, 8 * HD, 0.4), [], hd_patches(rnd, 6, 6, 14, 0.06), 0.10)
+    for _ in range(1 if v % 2 else 2):
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        put(im, x, y, "ember", 4)
+        put(im, x + 1, y, "ember", 2)
+    return im
+
+
+def sdf_box(dx, dy, hw, hh, r):
+    """Signed distance to a rounded rectangle centred at the origin: below 0 inside."""
+    qx, qy = abs(dx) - hw + r, abs(dy) - hh + r
+    return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
+
+
+def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_size=0.12, value_jitter=0.04):
+    """Set stones: each an even value, its joints only a shade darker, no highlight per stone."""
+    rnd = random.Random(seed)
+    stones = []
+    ch, cw = T / rows, T / cols
+    for r in range(rows):
+        for c in range(cols):
+            cx = (c + 0.5 + (r % 2) * stagger) * cw + rnd.uniform(-0.6, 0.6) * HD
+            cy = (r + 0.5) * ch + rnd.uniform(-0.4, 0.4) * HD
+            hw = cw / 2 - gap * HD / 2 - rnd.uniform(0, rnd_size) * cw / 2
+            hh = ch / 2 - gap * HD / 2 - rnd.uniform(0, rnd_size) * ch / 2
+            stones.append((cx, cy, hw, hh, min(hw, hh) * 0.45, rnd.choice(mats), base + rnd.uniform(-value_jitter, value_jitter)))
+    im = Image.new("RGBA", (T, T))
+    for py in range(T):
+        for px in range(T):
+            x, y = px + 0.5, py + 0.5
+            best = None
+            for (cx, cy, hw, hh, rr, mat, val) in stones:
+                d = sdf_box(wd(x, cx), wd(y, cy), hw, hh, rr)
+                if best is None or d < best[0]:
+                    best = (d, mat, val, cx, cy)
+            d, mat, val, cx, cy = best
+            if d < 0:
+                # the stone's face: even, a breath lighter toward the upper left, a shade darker near its edge
+                s = val - 0.02 * (wd(x, cx) + wd(y, cy)) / (T / rows) + (0.03 if d < -1.5 * HD else -0.03)
+                im.putpixel((px, py), grain(mat, s, rnd) + (255,))
+            else:      # the joint: the stone's own material, a shade or two darker
+                im.putpixel((px, py), grain(mat, joint, rnd) + (255,))
+    return im
+
+
+def hd_floor(v):
+    """Cobbles: small grey stones, joints a shade darker, no highlight on each stone."""
+    return hd_stones(2700 + v, 5, 5, ("g_stone", "g_stone", "g_stone2"), 0.55, 0.30)
+
+
+def hd_wall(v):
+    """Dressed stone in three courses: a wall keeps more contrast than the ground, as an obstacle."""
+    im = hd_stones(2800 + v, 3, 3, ("g_stone", "g_stone", "g_stone2"), 0.58, 0.12, stagger=0.5, gap=1.4, rnd_size=0.04,
+                   value_jitter=0.06)
+    # the top edge of each course catches the light, the bottom one is in shade
+    out = im.copy()
+    for py in range(T):
+        for px in range(T):
+            ry = py % (T // 3)
+            if ry in (2, 3):
+                c = im.getpixel((px, py))
+                out.putpixel((px, py), shift_tone(c, +1))
+            elif ry in (T // 3 - 3, T // 3 - 4):
+                out.putpixel((px, py), shift_tone(im.getpixel((px, py)), -1))
+    return out
+
+
+_TONE_OF = {}
+
+
+def shift_tone(c, by):
+    """The same material, `by` tones lighter (or darker); unchanged if the colour is in no material."""
+    if not _TONE_OF:
+        for name, (tones, _, _, _) in g.MAT.items():
+            for i, t in enumerate(tones):
+                _TONE_OF.setdefault(tuple(t), (name, i))
+    hit = _TONE_OF.get(tuple(c[:3]))
+    if hit is None:
+        return c
+    name, i = hit
+    return tuple(g.MAT[name][0][max(0, min(6, i + by))]) + (c[3],)
+
+
+def hd_water(frame, v=0):
+    """Deep water: slow darker clouds drifting, fine grain, a few soft glints moved each frame."""
+    rnd = random.Random(2900 + v)
+    clouds = hd_patches(rnd, 8, 8, 18, 0.09)
+    ph = math.pi * frame
+    clouds = [(x + frame * 3 * HD, y + frame * 1 * HD, r, a) for (x, y, r, a) in clouds]
+    im = soft_field(2900 + v + 10 * frame, 0.48, lambda x, y: "g_water", 0.4, [],
+                    [(1, 2, ph, 0.05), (-2, 3, ph * 0.5 + 1, 0.04)], clouds, 0.04)
+    for i in range(5):
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        x += frame * 5
+        n = rnd.choice((3, 4, 5))
+        for dx in range(n):
+            put(im, x + dx, y, "g_water", 6 if 0 < dx < n - 1 else 5)
+    return im
+
+
+def hd_lava(frame, v=0):
+    """A dark crust over a slow glow; the glow moves a step each frame."""
+    rnd = random.Random(3000 + v)
+    plates = bumps(rnd, 9, 5 * HD, 9 * HD, 1.0)
+    ph = math.pi * frame
+
+    def h(x, y):
+        return bump_h(plates, x, y) + 0.25 * wsin(x, y, 1, 2, ph * 0.5) + 0.12 * wsin(x, y, 2, -1, ph)
+    im = Image.new("RGBA", (T, T))
+    for py in range(T):
+        for px in range(T):
+            x, y = px + 0.5, py + 0.5
+            hh = h(x, y)
+            if hh > 0.12:
+                im.putpixel((px, py), grain("g_crust", 0.42 + 0.08 * min(1, hh), rnd) + (255,))
+            else:
+                im.putpixel((px, py), grain("ember", 0.42 + 0.25 * min(1.0, max(0.0, 0.12 - hh) * 3), rnd) + (255,))
+    return im
+
+
+def soft_shadow(im, cx, cy, rx, ry, depth=2):
+    """A shadow made of the ground's own darker tones, deepest in the middle."""
+    out = im.copy()
+    for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+        for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
+            if 0 <= x < im.width and 0 <= y < im.height:
+                d = math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry)
+                if d < 1:
+                    out.putpixel((x, y), shift_tone(im.getpixel((x, y)), -(1 if d > 0.55 else depth)))
+    return out
+
+
+def on_ground(ground, obj, shadow=(16, 50, 22, 6)):
+    """An object drawn at the figures' density (32, shown 2x) on a clear 64-pixel tile, with a soft
+    see-through shadow under it. The view draws the ground below (the nearest walkable
+    neighbour's, owner 2026-12-02), as it does for trees. `ground` is kept for the sheet only."""
+    big = obj.resize((T, T), Image.NEAREST) if obj.width != T else obj
+    out = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    if shadow:
+        cx, cy, rx, ry = shadow[:4]
+        for y in range(T):
+            for x in range(T):
+                d = math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry)
+                if d < 1:
+                    out.putpixel((x, y), (0, 0, 0, int(255 * 0.5 * min(1.0, (1 - d) * 2.0))))
+    out.alpha_composite(big)
+    return out
+
+
+def hd_ore(fleck, ground_fn, v=0):
+    rnd = random.Random(1000 + v + len(fleck or ""))
+    rock = render_at(stone_rock(16, 18, "w_stone", None, rnd), 32, 32, seed=8 + v)
+    for (x, y) in ((11, 13), (18, 11), (21, 17), (14, 19), (9, 18), (17, 22)):
+        if rock.getpixel((x, y))[3] and rock.getpixel((x + 1, y + 1))[3]:
+            rock.putpixel((x, y), g.MAT[fleck][0][5] + (255,))
+            rock.putpixel((x + 1, y), g.MAT[fleck][0][4] + (255,))
+            rock.putpixel((x, y + 1), g.MAT[fleck][0][3] + (255,))
+            rock.putpixel((x + 1, y + 1), g.MAT[fleck][0][1] + (255,))
+    return on_ground(ground_fn(v), rock, (34, 51, 25, 6))
+
+
+def hd_herb(v):
+    rnd = random.Random(1100 + v)
+    p = Part()
+    for (x, y) in ((10, 22), (16, 18), (22, 22), (13, 26), (19, 26), (16, 23)):
+        x += rnd.uniform(-1, 1)
+        p.add("leaf", "w_herb", ell(x, y, 3.6, 2.8, 1.3))
+    p.add("stem", "w_herb", bar(12, 21, 12, 16, 0.6, 1.5))
+    p.add("stem", "w_herb", bar(21, 21, 21, 15, 0.6, 1.5))
+    p.add("bloom", "gem_red", ell(12, 15.5, 2.2, 2.0, 1.6))
+    p.add("bloom", "blue", ell(21, 14.5, 2.2, 2.0, 1.6))
+    plant = render_at(p, 32, 32, seed=9)
+    return on_ground(hd_grass(v), plant, (34, 54, 22, 5))
+
+
+def hd_stairs(up):
+    """Stairs are a thing you use: drawn at the figures' density, as in B1, shown 2x."""
+    old = T
+    return stairs(up).resize((old, old), Image.NEAREST)
+
+
+def tiles_hd():
+    """B1 again, in the reference's direction: every tile 64 by 64 into assets/world/."""
+    dest = os.path.join(ROOT, "assets", "world")
+    os.makedirs(dest, exist_ok=True)
+    out = {}
+
+    def save(name, im):
+        assert im.size == (64, 64), (name, im.size)
+        im.save(os.path.join(dest, name + ".png"))
+        out[name] = im
+
+    def at64(fn, *a):
+        return at_res(fn, HD, *a)
+
+    print("drawing the ground at 64 pixels a tile")
+    for kind, fn, n in (("grass", hd_grass, 4), ("dirt", hd_dirt, 4), ("road", hd_road, 4), ("sand", hd_sand, 4),
+                        ("snow", hd_snow, 4), ("ash", hd_ash, 4), ("floor", hd_floor, 4), ("wall", hd_wall, 2),
+                        ("herb", hd_herb, 2)):
+        for v in range(n):
+            save("%s_%d" % (kind, v), at64(fn, v))
+    for kind, fn in (("water", hd_water), ("lava", hd_lava)):
+        for fr in (0, 1):
+            for v in (0, 1):
+                save("%s_%d_%d" % (kind, fr, v), at64(fn, fr, v))
+    save("stairs", at64(hd_stairs, False))
+    save("stairs_up", at64(hd_stairs, True))
+    for (name, fleck, gfn) in (("ore", "w_rust", hd_grass), ("bronze_ore", "w_copper", hd_floor),
+                               ("silver_ore", "silver", hd_floor), ("gold_ore", "w_gold", hd_floor)):
+        save(name, at64(hd_ore, fleck, gfn))
+    print("wrote %d tiles of 64 by 64 into assets/world/" % len(out))
+    tiles_hd_sheet(out)
+    return out
+
+
+def tiles_hd_sheet(t):
+    """docs/world-art/tiles.png and TILES.md for the 64-pixel tiles: every tile at the game's
+    size (one picture pixel per screen pixel), then a corner of the world with figures in it."""
+    z = 2
+    pad, lab = 10, 16
+    sets = {}
+    for name in sorted(t):
+        base = name.rsplit("_", 1)[0] if name[-1].isdigit() and name.count("_") >= 1 else name
+        if name.startswith(("water_", "lava_")):
+            base = name.split("_")[0]
+        sets.setdefault(base, []).append(name)
+    order = ["grass", "dirt", "road", "sand", "snow", "ash", "floor", "wall", "water", "lava", "herb",
+             "stairs", "stairs_up", "ore", "bronze_ore", "silver_ore", "gold_ore"]
+    rows = []
+    for k in order:
+        names = sets.get(k, [])
+        if names:
+            rows.append((k, names))
+    # a strip per set: each tile, then (for ground) a 3 by 2 field of it to judge the repeat
+    strips = []
+    for k, names in rows:
+        pics = [t[n] for n in names]
+        field_ = Image.new("RGBA", (3 * 64, 2 * 64))
+        for y in range(2):
+            for x in range(3):
+                field_.paste(pics[vary(x, y) % len(pics)], (x * 64, y * 64))
+        w_ = len(pics) * 70 + (3 * 64 + 10 if len(pics) > 1 else 0)
+        st = Image.new("RGBA", (w_, 128), (12, 11, 13, 255))
+        for i, p_ in enumerate(pics):
+            if p_.getpixel((0, 0))[3] == 0:      # a see-through object tile: shown on a ground
+                under = t["floor_0"] if "_ore" in names[i] else t["grass_0"]
+                bgp = under.copy()
+                bgp.alpha_composite(p_)
+                p_ = bgp
+            st.paste(p_, (i * 70, 32))
+        if len(pics) > 1:
+            st.paste(field_, (len(pics) * 70 + 10, 0))
+        strips.append((st, "%s: %s" % (k, ", ".join(names))))
+    # the corner of the world, at the game's zoom: 64 screen pixels a tile, figures shown 2x
+    cols, rws = 12, 7
+    lay = {}
+    for y in range(rws):
+        for x in range(cols):
+            lay[(x, y)] = "grass_%d" % (vary(x, y) % 4)
+    for y in range(rws):
+        lay[(6, y)] = "road_%d" % (vary(6, y) % 4)
+    for y in range(0, 4):
+        for x in range(0, 6):
+            lay[(x, y)] = "floor_%d" % (vary(x, y) % 4)
+    for x in range(0, 6):
+        lay[(x, 0)] = "wall_%d" % (x % 2)
+    lay[(2, 0)] = "stairs"
+    for y in range(4, 7):
+        for x in range(9, 12):
+            lay[(x, y)] = "water_0_%d" % (vary(x, y) % 2)
+    for x in range(9, 12):
+        lay[(x, 3)] = "sand_%d" % (vary(x, 3) % 4)
+    for y in range(0, 3):
+        for x in range(9, 12):
+            lay[(x, y)] = "snow_%d" % (vary(x, y) % 4)
+    lay[(8, 5)] = "ore"
+    lay[(7, 3)] = "herb_0"
+    scene = Image.new("RGBA", (cols * 64, rws * 64))
+    for (x, y), n in lay.items():
+        if n in ("ore", "herb_0", "herb_1"):      # clear round the object: the ground goes under it
+            scene.paste(t["grass_%d" % (vary(x, y) % 4)], (x * 64, y * 64))
+            scene.alpha_composite(t[n], (x * 64, y * 64))
+        else:
+            scene.paste(t[n], (x * 64, y * 64))
+
+    def place(im, tx, ty, shadow_w=None):
+        bb = im.getbbox()
+        w_, h_ = im.width * z, im.height * z
+        x = (tx * 32 + 16) * z - w_ / 2
+        y = ((ty + 1) * 32 - 4) * z - bb[3] * z
+        sw = shadow_w or max(8, (bb[2] - bb[0]) * 0.42)
+        shadow(scene, (tx * 32 + 16) * z, ((ty + 1) * 32 - 4.5) * z, sw * z, 3.0 * z, 0.5)
+        scene.alpha_composite(im.resize((w_, h_), Image.NEAREST), (int(x), int(y)))
+    cre = os.path.join(ROOT, "assets", "world", "creatures")
+    things = [(Image.open(os.path.join(cre, "merchant", "d_0.png")), 1, 2), (character(), 3, 3),
+              (Image.open(os.path.join(cre, "porter", "r_0.png")), 4, 1), (Image.open(os.path.join(cre, "citizen", "l_0.png")), 6, 4),
+              (Image.open(os.path.join(cre, "wolf", "r_0.png")), 7, 5), (Image.open(os.path.join(cre, "rat", "d_0.png")), 8, 2),
+              (Image.open(os.path.join(cre, "frost_wolf", "d_0.png")), 10, 1), (Image.open(os.path.join(cre, "spider", "d_0.png")), 4, 5)]
+    for (im, x, y) in sorted(things, key=lambda q: q[2]):
+        place(im, x, y)
+    for (pic, x, y) in ((tree(), 7, 1), (pine(), 11, 2)):
+        shadow(scene, (x * 32 + 17) * z, ((y + 1) * 32 - 4) * z, 12 * z, 3.5 * z, 0.5)
+        scene.alpha_composite(pic.resize((pic.width * z, pic.height * z), Image.NEAREST),
+                              (int((x * 32 + 16) * z - pic.width), int((y + 1) * 32 * z - pic.height * z)))
+    blocks = strips + [(scene, "In place, at the game's zoom (a made-up corner). Shadows under figures as the view will draw them (line A).")]
+    W_ = max(b.width for b, _ in blocks) + 2 * pad
+    H_ = 28 + sum(b.height + lab + pad for b, _ in blocks)
+    sheet = Image.new("RGB", (W_, H_), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((pad, 8), "B1, second version: tiles of 64 by 64 for each 32-unit square, shown at the game's size. "
+                     "Smooth, fine and calm, in the reference's direction (GROUND-STUDY.md 1b).", fill=(232, 220, 190))
+    y = 28
+    for b, tx in blocks:
+        d.text((pad, y), tx, fill=(210, 198, 170))
+        sheet.paste(b.convert("RGB"), (pad, y + lab))
+        y += b.height + lab + pad
+    sheet.save(os.path.join(OUT, "tiles.png"))
+    print("wrote docs/world-art/tiles.png", sheet.size)
+    lines = ["# World tiles (B1, second version)", "",
+             "Written by `python3 tools/world_art.py tiles` into `assets/world/`. Redrawn on 2026-12-01 in",
+             "the reference's direction (`GROUND-STUDY.md` 1b, owner's choice: B with shadows).", "",
+             "**Every tile is 64 by 64 pixels for its 32-unit square.** The view draws a tile picture into the",
+             "square whatever its size; at the game's 2x zoom that is one picture pixel per screen pixel.",
+             "Names and counts are unchanged, so the view's table (`WORLD_TILES`) needs no change.", "",
+             "Ground is smooth and fine (narrow seven-tone ramps, soft grain, no checker), calm, and repeats",
+             "without a seam. Things you use on a tile (ore, herb, stairs) keep the figures' density (drawn",
+             "at 32, shown 2x). **Ore and herb tiles are clear round the rock or plant**, with a soft",
+             "see-through shadow under it: the view draws the ground below, the nearest walkable",
+             "neighbour's (owner, 2026-12-02), as it does for trees. Stairs carry their own stone frame.", "",
+             "Water and lava: `<kind>_<frame>_<v>`, the frame by the clock, the variation by the position",
+             "hash. Others: `<kind>_<v>` by the position hash, `((x * 73856093) ^ (y * 19349663))`.", "",
+             "Trees (`tree_0`, `tree_1`, `pine_0`, `pine_1`) stay props of 48 by 64 at the figures' density.", "",
+             "| Set | Files |", "|---|---|"]
+    for k, names in rows:
+        lines.append("| %s | %s |" % (k, ", ".join("`%s.png`" % n for n in names)))
+    lines += ["", "%d tiles of 64 by 64, plus the four tree props." % len(t), ""]
+    open(os.path.join(OUT, "TILES.md"), "w").write("\n".join(lines))
+    print("wrote docs/world-art/TILES.md")
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles":
+        tiles_hd()      # the second version (64 pixels a tile); `tiles-v1` draws the first
+    elif len(sys.argv) > 1 and sys.argv[1] == "tiles-v1":
         tiles()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures-sample":
         creatures_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures":
         creatures()
+    elif len(sys.argv) > 1 and sys.argv[1] == "ground-study":
+        ground_study()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures-index":
         creatures_index()
     else:
