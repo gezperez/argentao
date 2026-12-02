@@ -3173,9 +3173,15 @@ func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 		return
 	var tile: int = world.map.get_tile(p)
 	# The new world art holds the ore's rock and the herb's plant in the
-	# picture, so nothing is drawn over it.
+	# picture, clear round it: the ground of the nearest walkable neighbour
+	# goes under it first, in that neighbour's own picture (owner, B1 v2).
 	var pic = _world_tile(tile, p)
 	if pic != null:
+		if tile in GROUND_UNDER:
+			var under: Array = _ground_under(p)
+			var floor_pic = _world_tile(under[0], under[1])
+			if floor_pic != null:
+				ci.draw_texture_rect(floor_pic, rect, false)
 		ci.draw_texture_rect(pic, rect, false)
 		return
 	var tex = _tile_texture(tile, p)
@@ -3237,6 +3243,35 @@ func _world_tile(tile: int, p: Vector2i):
 	if tile in WORLD_MOVING:
 		return pics[((world.tick / 12) % 2) * count + mix]
 	return pics[mix]
+
+
+## The tiles whose new picture is clear round the rock or plant, and the
+## ground a neighbour may lend them (walkable, drawn whole, not a prop).
+const GROUND_UNDER := [Tiles.ORE, Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE, Tiles.HERB]
+const GROUND_KINDS := [Tiles.GRASS, Tiles.DIRT, Tiles.ROAD, Tiles.SAND, Tiles.SNOW, Tiles.ASH, Tiles.FLOOR]
+const NEIGHBOURS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
+## [ground tile, its position] under each such tile, worked out once per zone.
+var _under := {}
+var _under_map = null
+
+
+## The ground under an ore or herb tile: the nearest walkable neighbour's
+## (the four sides, then the corners), else grass where it stands.
+func _ground_under(p: Vector2i) -> Array:
+	if _under_map != world.map:
+		_under.clear()
+		_under_map = world.map
+	if _under.has(p):
+		return _under[p]
+	var found: Array = [Tiles.GRASS, p]
+	for d in NEIGHBOURS:
+		var q: Vector2i = p + d
+		if world.map.in_bounds(q) and world.map.get_tile(q) in GROUND_KINDS:
+			found = [world.map.get_tile(q), q]
+			break
+	_under[p] = found
+	return found
 
 
 ## Loads a tile kind's new pictures once: frame by frame, variation by
