@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "warding_knot"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "scroll_revive", "scroll_veil", "scroll_homeward_gate", "warding_knot"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1086,6 +1086,9 @@ const ITEMS := {
 	"scroll_hailfall": {"name": "Scroll of Hailfall", "teaches": "hailfall", "price": 5000, "source": "shop"},
 	"scroll_sunwrath": {"name": "Scroll of Sunwrath", "teaches": "sunwrath", "price": 7500, "source": "shop"},
 	"scroll_glacial_maw": {"name": "Scroll of Glacial Maw", "teaches": "glacial_maw", "price": 8000, "source": "shop"},
+	"scroll_revive": {"name": "Scroll of Revive", "teaches": "revive", "price": 6000, "source": "shop"},
+	"scroll_veil": {"name": "Scroll of Veil", "teaches": "veil", "price": 7500, "source": "shop"},
+	"scroll_homeward_gate": {"name": "Scroll of Homeward Gate", "teaches": "homeward_gate", "price": 10000, "source": "shop"},
 	# The Warding Knot (docs/ITEMS.md 3.8, I8): carried in the bag, it saves
 	# everything once on a death that would drop your things, and breaks.
 	"warding_knot": {"name": "Warding Knot", "saves_on_death": true, "price": 10000, "source": "shop"},
@@ -1689,6 +1692,10 @@ const SPELLS := {
 	"sunwrath": {"name": "Sunwrath", "mana": 70, "min": 90, "max": 140, "range": 7, "cooldown": 40, "learned": true, "kind": "bolt", "who": "half_casters", "magic": 90},
 	"glacial_maw": {"name": "Glacial Maw", "mana": 90, "min": 110, "max": 165, "range": 7, "cooldown": 44,
 		"effect": "rooted", "effect_chance": 1.0, "effect_ticks": 40, "learned": true, "kind": "bolt", "who": "casters", "magic": 90},
+	# Revive, Veil, Homeward Gate (docs/SPELLS.md S3; owner's yes 2026-12-02).
+	"revive": {"name": "Revive", "mana": 70, "reach": 6, "cooldown": 60, "share": 0.25, "learned": true, "kind": "revive", "who": "common", "magic": 75},
+	"veil": {"name": "Veil", "mana": 60, "cooldown": 40, "effect": "veiled", "ticks": 400, "learned": true, "kind": "veil", "who": "common", "magic": 85},
+	"homeward_gate": {"name": "Homeward Gate", "mana_pct": 80, "cooldown": 100, "wait": 100, "learned": true, "kind": "gate", "who": "casters", "magic": 100},
 	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
 		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
 	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,
@@ -1741,6 +1748,9 @@ const EFFECTS := {
 	# (Combat.absorb).
 	"blinded": {"name": "Blinded", "blocks": [], "harmful": true, "icon": "9a9aa8"},
 	"warded": {"name": "Warded", "blocks": [], "icon": "c8b060"},
+	# Veiled (SPELLS S3): hidden for its time, through walking and blows
+	# taken; the caster's own attack or harmful spell ends it.
+	"veiled": {"name": "Veiled", "blocks": [], "icon": "7a7aa8"},
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
