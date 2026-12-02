@@ -310,3 +310,30 @@ door (in `world_spec.gd`), and the safe zone over all four districts. Tests:
 every gate and door reachable, every person on their door tile, the dock
 and the postern lead where they did. The Speed line's three fields are not
 touched.
+
+## 9. Step 5, the land: first part (sample for the owner)
+
+Built in the map generator, **not yet applied to `maps/`** (waiting for the
+owner's yes on `docs/maps/land-sample.png`, today beside after: a plan view,
+crowns drawn at their real width, not the game's art).
+
+- **Trees spaced** (`MapGen._space_trees`): trees inside an area stand at
+  least three tiles apart (two in forests), so each big crown shows. Forests
+  keep four dense stands each, as walls. The edge rows are left alone.
+- **Rivers** (`MapGen._rivers`): in green country (meadow, forest, moor,
+  marsh, plain), 4 in 10 shared edges carry a river. Both areas place it at
+  the same spot, so it flows on across the edge. Two mouths are joined around
+  the town; a lone one ends in a lake. A river enters straight for six tiles,
+  so travellers never arrive in it.
+- **Bridges and fords:** where a road crosses, the road stays and a
+  **bridge** prop lies on it; every 26 tiles a **ford** (walkable, a prop
+  drawn over it), and more fords wherever a river would cut ground off.
+  Every area keeps at least 99.5% of its ground reachable.
+- Checked: the full rule suite passes on the rebuilt world. The Speed
+  line's three fields get no river, but their trees are spaced like
+  everyone's (asked).
+
+Next in step 5: lakes with reeds, cliffs with ramps in the hills, and
+landmarks (standing stones and ruins on the moors, a dead wood, a frozen
+wood, an oasis, an old watchtower per region). Art needed from line B: the
+bridge and ford pieces (flat, joining their neighbours).

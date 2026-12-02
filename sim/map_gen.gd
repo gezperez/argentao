@@ -174,6 +174,7 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 				m.set_tile(p, Tiles.TREE)
 			elif m.get_tile(p) == Tiles.GRASS and rng.randf() < float(look[0]):
 				m.set_tile(p, Tiles.TREE)
+	_space_trees(m, seed_value)
 	if m.biome in ["coast", "frozen_coast", "isle"]:
 		_coast(m, WorldSpec.neighbours(area_id))
 	# A few outcrops of ore rock.
@@ -206,6 +207,9 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 		_road(m, side, town if m.town != "" else Rect2i(centre - Vector2i(3, 3), Vector2i(6, 6)))
 		edge_open[side] = _open_edge(m, side, edge_pattern(area_id, neighbours[side], w if side in ["north", "south"] else h))
 	m.set_meta("edge_open", edge_open)
+	if m.biome in RIVER_BIOMES:
+		_rivers(m, seed_value, area_id, neighbours, town.grow(5) if m.town != "" else Rect2i(centre - Vector2i(5, 5), Vector2i(10, 10)))
+		_ford_gaps(m, m.spawn)
 
 	var reach: Dictionary = reachable(m, m.spawn)
 	var roads := {}
@@ -296,6 +300,184 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 			taken[p] = true
 			placed += 1
 	return m
+
+
+## Green country where rivers run (docs/MAPS.md 3.3).
+const RIVER_BIOMES: Array[String] = ["meadow", "forest", "moor", "marsh", "plain"]
+## How often a shared edge between two river biomes carries a river (in 100).
+const RIVER_CHANCE := 40
+## Tiles between fords along a river away from roads.
+const FORD_EVERY := 26
+
+
+## Where a river crosses the edge two areas share, the same for both: the
+## tile along the edge, or -1 for none. Seeded by the pair of area ids.
+static func river_crossing(a: String, b: String, length: int) -> int:
+	var pair: Array = [a, b]
+	pair.sort()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("river|%s|%s" % pair)
+	if rng.randi_range(0, 99) >= RIVER_CHANCE:
+		return -1
+	var at: int = rng.randi_range(EDGE_CORNER + 6, length / 2 - 10)
+	return at if rng.randi_range(0, 1) == 0 else length - 1 - at
+
+
+## Rivers (docs/MAPS.md 3.3): water two tiles wide from each crossing shared
+## with a neighbouring river area, bending around the town or clearing
+## (`keep_out`). Two crossings are joined; a lone one runs into a lake.
+## Where a road crosses, the road stays and a bridge stands on it; every
+## FORD_EVERY tiles away from roads, a ford of walkable ground.
+static func _rivers(m, seed_value: int, area_id: String, neighbours: Dictionary, keep_out: Rect2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 13 + 5
+	var mouths: Array = []
+	for side in neighbours:
+		var other: String = neighbours[side]
+		if not WorldSpec.AREAS[other]["biome"] in RIVER_BIOMES:
+			continue
+		var length: int = m.width if side in ["north", "south"] else m.height
+		var at: int = river_crossing(area_id, other, length)
+		if at < 0:
+			continue
+		match side:
+			"north":
+				mouths.append(Vector2i(at, 0))
+			"south":
+				mouths.append(Vector2i(at, m.height - 1))
+			"west":
+				mouths.append(Vector2i(0, at))
+			_:
+				mouths.append(Vector2i(m.width - 1, at))
+	if mouths.is_empty():
+		return
+	var ends: Array = []
+	if mouths.size() == 1:
+		# A lone river ends in a lake away from the town.
+		var lake := Vector2i(-1, -1)
+		for i in range(40):
+			var c := Vector2i(rng.randi_range(14, m.width - 15), rng.randi_range(14, m.height - 15))
+			if not keep_out.grow(8).has_point(c) and (c - mouths[0]).length() > 20:
+				lake = c
+				break
+		if lake.x < 0:
+			return
+		var r: int = rng.randi_range(4, 6)
+		for y in range(lake.y - r, lake.y + r + 1):
+			for x in range(lake.x - r, lake.x + r + 1):
+				var p := Vector2i(x, y)
+				if (p - lake).length_squared() <= r * r - rng.randi_range(0, r) and _river_may_take(m, p, keep_out) and m.get_tile(p) != Tiles.ROAD:
+					m.set_tile(p, Tiles.WATER)
+		ends = [[mouths[0], lake]]
+	else:
+		for i in range(1, mouths.size()):
+			ends.append([mouths[0], mouths[i]])
+	for e in ends:
+		# Bend around the middle: through a waypoint pushed away from it.
+		var mid: Vector2 = (Vector2(e[0]) + Vector2(e[1])) / 2.0
+		var centre := Vector2(keep_out.get_center())
+		var away: Vector2 = mid - centre
+		if away.length() < 1.0:
+			away = Vector2(1, 0).rotated(rng.randf() * TAU)
+		var reach_out: float = maxf(keep_out.size.x, keep_out.size.y) * 0.5 + 14.0
+		var way: Vector2 = centre + away.normalized() * maxf(away.length(), reach_out)
+		var waypoint := Vector2i(clampi(int(way.x), 6, m.width - 7), clampi(int(way.y), 6, m.height - 7))
+		# Both halves start at their mouth, so each enters straight and the
+		# row inside the edge (where travellers arrive) stays dry beside it.
+		var back: Array = _wander(m, rng, e[1], waypoint)
+		back.reverse()
+		var path: Array = _wander(m, rng, e[0], waypoint) + back
+		var since_ford := FORD_EVERY / 2
+		for p in path:
+			since_ford += 1
+			var ford: bool = since_ford >= FORD_EVERY and p.x > 3 and p.y > 3 and p.x < m.width - 4 and p.y < m.height - 4
+			if ford:
+				since_ford = 0
+			for t in [p, p + Vector2i(1, 0), p + Vector2i(0, 1), p + Vector2i(1, 1)]:
+				if not m.in_bounds(t) or not _river_may_take(m, t, keep_out):
+					continue
+				if m.get_tile(t) == Tiles.ROAD:
+					m.add_prop("bridge", t)
+				elif ford:
+					m.set_tile(t, Tiles.DIRT)
+					m.add_prop("ford", t)
+				elif m.prop_on(t) == Vector2i(-1, -1):
+					m.set_tile(t, Tiles.WATER)
+
+
+## Fords wherever a river cuts off ground: from what can be reached from
+## `from`, across water one or two tiles wide, to ground that cannot. Repeats
+## until nothing more is joined (or ten fords).
+static func _ford_gaps(m, from: Vector2i) -> void:
+	for k in range(10):
+		var reach: Dictionary = reachable(m, from)
+		var done := false
+		for r in reach:
+			for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var w1: Vector2i = r + dir
+				if m.get_tile(w1) != Tiles.WATER:
+					continue
+				var crossing: Array = [w1]
+				var land: Vector2i = w1 + dir
+				if m.get_tile(land) == Tiles.WATER:
+					crossing.append(land)
+					land += dir
+				if m.in_bounds(land) and land.x > 0 and land.y > 0 and land.x < m.width - 1 and land.y < m.height - 1 \
+						and not m.is_blocked(land) and not reach.has(land):
+					for t in crossing:
+						m.set_tile(t, Tiles.DIRT)
+						m.add_prop("ford", t)
+					done = true
+					break
+			if done:
+				break
+		if not done:
+			return
+
+
+## Whether a river may turn tile `p` to water: not in the town or clearing,
+## not on stairs, walls or a ford already laid.
+static func _river_may_take(m, p: Vector2i, keep_out: Rect2i) -> bool:
+	var tile: int = m.get_tile(p)
+	return not keep_out.has_point(p) and tile != Tiles.STAIRS and tile != Tiles.WALL and tile != Tiles.FLOOR
+
+
+## A wandering line of tiles from `a` to `b`: mostly toward `b`, now and then
+## a step aside, so a river bends.
+static func _wander(m, rng: RandomNumberGenerator, a: Vector2i, b: Vector2i) -> Array:
+	var path: Array = [a]
+	var c: Vector2i = a
+	# From a mouth on the edge, first straight inward, so the river never runs
+	# along the rows inside the edge where travellers arrive.
+	var inward := Vector2i.ZERO
+	if a.x == 0:
+		inward = Vector2i(1, 0)
+	elif a.x == m.width - 1:
+		inward = Vector2i(-1, 0)
+	elif a.y == 0:
+		inward = Vector2i(0, 1)
+	elif a.y == m.height - 1:
+		inward = Vector2i(0, -1)
+	for i in range(600):
+		if c == b:
+			break
+		var d: Vector2i = b - c
+		var step: Vector2i
+		if i < 6 and inward != Vector2i.ZERO:
+			step = inward
+		elif rng.randf() < 0.25:
+			# Aside: across the main direction.
+			step = Vector2i(0, rng.randi_range(0, 1) * 2 - 1) if absi(d.x) >= absi(d.y) else Vector2i(rng.randi_range(0, 1) * 2 - 1, 0)
+		elif absi(d.x) >= absi(d.y):
+			step = Vector2i(signi(d.x), 0)
+		else:
+			step = Vector2i(0, signi(d.y))
+		var n: Vector2i = c + step
+		if n.x < 0 or n.y < 0 or n.x >= m.width or n.y >= m.height:
+			continue
+		c = n
+		path.append(c)
+	return path
 
 
 ## Which tiles along the edge two areas share are open, the same for both
@@ -415,6 +597,52 @@ static func reachable(m, start: Vector2i) -> Dictionary:
 				seen[n] = true
 				queue.append(n)
 	return seen
+
+
+## Dense stands of trees kept in a forest, as walls among the spaced trees.
+const FOREST_STANDS := {"forest": 4, "snow_forest": 4}
+
+
+## Spaces the trees inside an area (docs/MAPS.md 3.3): the new trees' crowns
+## are three tiles wide, so trees stand at least three tiles apart (two in a
+## forest), except in a forest's few dense stands. The edge rows are left alone (closed edges are walls). Uses
+## its own dice, so the rest of the area comes out as before.
+static func _space_trees(m, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7 + 3
+	var stands: Array = []
+	for i in range(int(FOREST_STANDS.get(m.biome, 0))):
+		stands.append([Vector2i(rng.randi_range(10, m.width - 11), rng.randi_range(10, m.height - 11)), rng.randi_range(3, 5)])
+	for y in range(1, m.height - 1):
+		for x in range(1, m.width - 1):
+			var p := Vector2i(x, y)
+			if m.get_tile(p) != Tiles.TREE:
+				continue
+			var in_stand := false
+			for s in stands:
+				if (p - s[0]).length_squared() <= s[1] * s[1]:
+					in_stand = true
+			if in_stand:
+				continue
+			# Only the trees already kept (above, and to the left) count.
+			var gap: int = 1 if FOREST_STANDS.has(m.biome) else 2
+			var crowded := false
+			for dy in range(-gap, 1):
+				for dx in range(-gap, gap + 1):
+					var n: Vector2i = p + Vector2i(dx, dy)
+					if (dy == 0 and dx >= 0) or n.x <= 0 or n.y <= 0 or n.x >= m.width - 1:
+						continue
+					if m.get_tile(n) == Tiles.TREE:
+						crowded = true
+			if crowded:
+				m.set_tile(p, Tiles.GRASS)
+	# Fill each stand.
+	for s in stands:
+		for y in range(s[0].y - s[1], s[0].y + s[1] + 1):
+			for x in range(s[0].x - s[1], s[0].x + s[1] + 1):
+				var p := Vector2i(x, y)
+				if (p - s[0]).length_squared() <= s[1] * s[1] and m.get_tile(p) == Tiles.GRASS and rng.randf() < 0.75:
+					m.set_tile(p, Tiles.TREE)
 
 
 static func _blobs(m, rng: RandomNumberGenerator, tile: int, count: int, rmin: int, rmax: int) -> void:

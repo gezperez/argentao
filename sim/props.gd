@@ -55,6 +55,11 @@ const KINDS := {
 	"mine_cart": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"rails": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"fungi": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": true},
+	# Rivers (sim/map_gen.gd): a bridge lies on a road tile where it crosses
+	# water, a ford on a walkable tile across a river. Both drawn flat; their
+	# pictures join their neighbours.
+	"bridge": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"ford": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	# The land.
 	"boulder": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"bush": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},

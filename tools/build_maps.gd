@@ -46,8 +46,11 @@ func _init() -> void:
 					here.exits[t] = {"to": other, "at": _arrival(t, side, there), "kind": "gate"}
 					crossings += 1
 				elif here.biome != "sea":
-					here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
-					there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
+					# Closed with trees, but a river's mouth stays water.
+					if here.get_tile(t) != Tiles.WATER:
+						here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
+					if there.get_tile(mirror) != Tiles.WATER:
+						there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 
 	# Training grounds (PLAN 7.3a): a road inside each starting city's walls
 	# leads out to its grounds' camp, and back.
@@ -121,10 +124,13 @@ func _init() -> void:
 		})
 
 	# Write every map, then the index; remove map files no longer in the world.
-	DirAccess.make_dir_recursive_absolute(DIR)
+	# MAPS_OUT=/a/folder/ writes them there instead, to compare a change
+	# before it replaces maps/.
+	var out: String = OS.get_environment("MAPS_OUT") if OS.get_environment("MAPS_OUT") != "" else DIR
+	DirAccess.make_dir_recursive_absolute(out)
 	var ok := true
 	for id in maps:
-		ok = MapLoader.save_file(maps[id], DIR + id + ".json") and ok
+		ok = MapLoader.save_file(maps[id], out + id + ".json") and ok
 	var areas: Array = []
 	for id in WorldSpec.AREAS:
 		var a: Dictionary = WorldSpec.AREAS[id]
@@ -140,13 +146,13 @@ func _init() -> void:
 		"start": WorldSpec.START, "landmasses": WorldSpec.LANDMASSES,
 		"areas": areas, "dungeons": dungeons, "maps": maps.keys(), "zones": zones,
 	}
-	var f := FileAccess.open(DIR + "world.json", FileAccess.WRITE)
+	var f := FileAccess.open(out + "world.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(index, "\t"))
 	f.close()
 	var stale := 0
-	for file in DirAccess.get_files_at(DIR):
+	for file in DirAccess.get_files_at(out):
 		if file.ends_with(".json") and file != "world.json" and not maps.has(file.get_basename()):
-			DirAccess.remove_absolute(DIR + file)
+			DirAccess.remove_absolute(out + file)
 			stale += 1
 	print("%d maps written (%d areas, %d dungeon floors), %d edge crossings, %d stale files removed" % [
 		maps.size(), WorldSpec.AREAS.size(), maps.size() - WorldSpec.AREAS.size(), crossings, stale])
