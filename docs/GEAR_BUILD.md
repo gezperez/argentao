@@ -307,6 +307,53 @@ Rank 1 must not read as batch J or K's sold pieces: the army's two colours
 show from the first rank. Rank 2 must be told from rank 1 at a glance, by
 its cloth piece, not by a brighter tint.
 
+### R. The bosses' pieces (tier 6, added by ITEMS I5)
+
+Sixteen pieces, two from each of the eight bosses, all level 45 and found
+only on their boss (`"line": "boss"`, 4% each). They are the rarest gear
+and the ones that will glow; draw **no glow** into the frames (glows are
+line A's, `docs/GEAR_ART.md` 6). Until ITEMS I3+I5 is in main, read the
+items with `git show claude/items-i1-i3-edfaae:sim/data.gd`, and add the
+`"gear"` keys only once they are in main.
+
+The boss line (`docs/GEAR_ART.md` 5.1): unlike anything else, the richest
+surfaces (three materials, a gem, a pattern), and a colour no other gear
+has. Each piece is made **of its boss**, in its colours and its matter,
+not a recoloured shop piece: start from the family's shape (the batch
+named) and give it the boss's outline.
+
+New materials, registered in `tools/gear_recipes.py`: `sand` (pale sun-
+bleached ochre), `turquoise` (a green-blue gem), `obsidian` (black volcanic
+glass with a violet shine), `amethyst` (a violet gem), `rime` (pale ice,
+shining), `wyrmscale` (ice-blue scales), `ashscale` (the ash dragon's
+grey-brown scales), `abyss` (the leviathan's deep-sea blue, scaled),
+`seafoam` (its pale bands), `pearl` (white with a violet sheen), `char`
+(burnt black cloth) and `wine` (the corsair's dark red).
+
+| Boss | Item | Look | Shape from | What it is |
+|---|---|---|---|---|
+| Sand King | `sand_king_crown` | `crown_sand_king` | I (circlet), new | a tall `brass` crown of five points, a `turquoise` in each, a `sand` band of cloth under it |
+| Sand King | `sceptre_of_dunes` | `staff_dunes` | E | a `brass` sceptre with `turquoise` bands, crowned by a `brass` sun-disc held in two `bone` horns |
+| Obsidian Matriarch | `obsidian_fang` | `dagger_obsidian` | B | a broad, hooked `obsidian` blade like a fang, a `violet` grip, an `amethyst` pommel |
+| Obsidian Matriarch | `obsidian_aegis` | `aegis_obsidian` | H (tower), new | a tall pointed great shield of `obsidian` facets, a `silver` rim, an `amethyst` drake's eye |
+| Rime Wyrm | `wyrmbone_bow` | `bow_wyrmbone` | F | a `bone` recurve with `rime` horn tips and spurs, a `wyrmscale` grip |
+| Rime Wyrm | `wyrmscale_hauberk` | `mail_wyrmscale` | K | a `wyrmscale` shirt with `bone` trim and icicles of `rime` along the hem, `rime` shoulders with `bone` horns, a `rime` clasp |
+| Ashen Dragon | `ashen_dragonplate` | `plate_ashen_dragon` | M | `ashscale` plate with `bone` trim and horned shoulders, a `gem_red` heart, a cape like a folded wing: `bone` fingers fanning to a pointed hem |
+| Ashen Dragon | `cinderwing_axe` | `axe_cinderwing` | C | a double axe whose blades are scalloped like wings, `ashscale` with `ember` smouldering round their rim, a `bone` haft |
+| Leviathan | `leviathan_hide` | `leather_leviathan` | J | an `abyss` jerkin wound in `seafoam` bands like the serpent's, `pearl` buttons and buckle, a `seafoam` collar |
+| Leviathan | `abyssal_cowl` | `cowl_abyssal` | new (cap) | an `abyss` hood leaving the face bare, a `seafoam` fin from brow to nape, a `pearl` on the brow |
+| Concord general | `lightbringer_maul` | `maul_lightbringer` | D, new head | a long `silver` maul with a square head, `brass` bands, a `dawn` sun-disc with a `crystal` heart, a `blue` grip |
+| Concord general | `marshal_greathelm` | `helm_marshal` | I (great helm) | a `silver` great helm with a `brass` cross and crown-rim, the sun on the brow, a tall `blue` plume |
+| Ember general | `pyre_vestments` | `robe_pyre` | L | a `char` robe with `ember` flames licking up from the hem, a `crimson` panel, an `ashplate` mantle, a `gem_red` clasp |
+| Ember general | `cinderfists` | `fists_cinder` | G | `ashplate` gauntlets to the elbow with `ember` bands and flame-claws, a `gem_red` on each fist |
+| Corsair captain | `captain_sabre` | `sabre_captain` | A, new blade | a curved `steel` sabre with a `brass` basket guard, a `wine` grip and tassel |
+| Corsair captain | `corsair_buckler` | `buckler_corsair` | H (round), new | a small `darkwood` buckler in a `wine` ring, a `brass` rim and compass star, a `steel` spike boss |
+
+The two generals are the armies' leaders, so their pieces keep their side's
+colours (N and O), but in boss form: richer than rank 5 or rank 2, with a
+shape no army piece has (the maul's head, the plume, the flames, the
+gauntlets).
+
 ## What this list does not cover
 
 - **Clothes for townsfolk and for adventurers with no armour** (the

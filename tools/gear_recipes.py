@@ -29,6 +29,19 @@ MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "
 MAT.setdefault("dawnmail", (ramp("201606", "42300e", "6c5420", "9a7e3c", "c4a862", "e2cc8e", "f8ecc4"), 0.3, 1.0, "mail"))
 MAT.setdefault("ashmail", (ramp("0a080a", "161214", "241e20", "342c2e", "4a3e40", "625456", "806e6e"), 0.3, 1.0, "mail"))
 MAT.setdefault("dawnhide", (ramp("2c2010", "503a1c", "7a5c2c", "a48242", "c8a660", "e2c886", "f4e4b4"), 0.15, 0.9, None))
+# batch R: the bosses' matter
+MAT.setdefault("sand", (ramp("2e2416", "54442a", "7e6a44", "a69064", "c8b488", "e2d2aa", "f6ecd0"), 0.1, 0.8, "fold"))
+MAT.setdefault("turquoise", (ramp("04201e", "08403a", "106a5e", "1c9686", "38bca8", "78dccb", "c8f6ec"), 1.0, 0.4, None))
+MAT.setdefault("obsidian", (ramp("050308", "0c0812", "160e20", "22162e", "342244", "5a3c72", "a080c8"), 1.0, 0.5, None))
+MAT.setdefault("amethyst", (ramp("1a0628", "360c50", "561878", "7a2ca0", "a04cc8", "c47ee4", "ecc8fa"), 1.0, 0.4, None))
+MAT.setdefault("rime", (ramp("10283a", "1e4660", "32688a", "5290b4", "7cb8d8", "b0dcf0", "eefaff"), 0.9, 0.6, None))
+MAT.setdefault("wyrmscale", (ramp("0c2236", "163a58", "245a80", "3a7ea6", "5ea2c8", "90c6e2", "cceaf8"), 0.6, 1.0, "scale"))
+MAT.setdefault("ashscale", (ramp("141010", "261e1c", "3a302c", "524640", "6e605a", "8e8078", "b4a8a0"), 0.4, 1.0, "scale"))
+MAT.setdefault("abyss", (ramp("040a16", "081428", "0e2240", "163458", "22486e", "345e86", "5078a0"), 0.3, 1.0, "scale"))
+MAT.setdefault("seafoam", (ramp("1a2c30", "30484c", "4c686a", "6c8a8a", "90acaa", "b8d0cc", "e0f0ec"), 0.2, 0.8, None))
+MAT.setdefault("pearl", (ramp("3a3446", "5e5670", "8a82a0", "b4aec8", "d6d0e4", "eeeaf6", "ffffff"), 1.0, 0.5, None))
+MAT.setdefault("char", (ramp("060505", "0e0c0b", "181514", "24201e", "322c2a", "443c38", "5a504a"), 0.1, 0.8, "fold"))
+MAT.setdefault("wine", (ramp("1a0410", "340a1e", "52122e", "701c40", "902a52", "b04468", "d07088"), 0.2, 0.8, "fold"))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -180,7 +193,7 @@ def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half
 
 
 def axe_soft(s, metal="iron", haft="wood", edge=None, band=None, spike=False, double=False, long=False,
-             beard=True):
+             beard=True, wing=False):
     """An axe held upright in the main hand, the blade on the outer side (GEAR_BUILD C).
 
     Seen from the front or back the blade faces away from the body; from the
@@ -211,6 +224,9 @@ def axe_soft(s, metal="iron", haft="wood", edge=None, band=None, spike=False, do
         neck = bar(hcx, hcy, hcx + sign * (reach + 0.5), hcy + drop * 0.4, 1.7 * scale, 0.55)
         lens = ell(ex, hcy + drop, ew, eh + drop * 0.6, 0.6)
         form = lambda x, y: max(neck(x, y), lens(x, y))
+        if wing:        # the edge scalloped between the fingers of a wing
+            bites = [ell(ex + sign * ew * 1.05, hcy + drop + dy * scale, 1.2 * scale, 1.5 * scale) for dy in (-3.0, 0.4)]
+            form = cut(form, lambda x, y: max(b(x, y) for b in bites))
         trim = (lambda x, y, h: edge if sign * (x - ex) > ew * 0.35 else None) if edge else None
         p.add(name, metal, form, trim)
 
@@ -263,7 +279,8 @@ def mace_soft(s, head="iron", flange="iron", collar=None, gem=None, haft="wood")
     return p
 
 
-def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0, light=True, bands2=None):
+def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0, light=True, bands2=None,
+               head=None):
     """A tall staff from the ground to above the head, in the main hand (GEAR_BUILD E).
 
     From the front and back it stands beside the body; from the side it leans
@@ -317,10 +334,12 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
     for i in range(runes):
         x, y = at(0.28 + 0.13 * i)
         p.px(x, y, "rune", 5)
+    if head:            # a top of its own: head(p, x, y, facing) draws it on the shaft's end
+        head(p, tx, top, f)
     return p
 
 
-def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands=None, recurve=False):
+def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands=None, recurve=False, spurs=None):
     """A bow held upright in the main hand, with its string (GEAR_BUILD F).
 
     The belly bows away from the body (forward in profile, where the bow also
@@ -361,6 +380,10 @@ def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands
             return bands
         return None
     p.add("limb", wood, path(pts, 1.35, 2.4), trim)
+    if spurs:           # horn spurs standing off the back of each limb
+        for u in (0.5, -0.5):
+            x, y = at(u)
+            p.add("spur", spurs, bar(x, y, x + o * 2.6, y - 1.8 * (1 if u > 0 else -1), 0.8, 2.4, 0.9))
     p.anchors["grip"] = at(0.0)
     return p
 
@@ -1006,6 +1029,341 @@ def army_leather(s, side, rank):
     return p
 
 
+# --- the bosses' pieces (GEAR_BUILD R): each of its boss's matter -----------------------------
+
+def _wrap_trim(p, names, extra):
+    """Put a pattern over chosen forms of a finished Part: extra(x, y, h) -> material or None wins
+    over the form's own trim. names: form names, or a material to catch every form of it."""
+    def wrap(old):
+        return lambda x, y, h: extra(x, y, h) or (old(x, y, h) if old else None)
+    p.shapes = [(n, m, f, wrap(t) if (n in names or m in names) else t) for (n, m, f, t) in p.shapes]
+
+
+def _scallops(form, xs, y, r):
+    """A form whose lower edge is bitten into points, like a wing's hem."""
+    bites = [ell(x, y, r, r * 0.9) for x in xs]
+    return cut(form, lambda x, y_: max(b(x, y_) for b in bites))
+
+
+def crown_sand_king(s, metal="brass", gem="turquoise", cloth="sand"):
+    """The Sand King's crown: a tall band of five points with a gem in each, over a striped
+    head-cloth that hangs to the shoulders and leaves the face bare."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    y = cy - r * 0.42
+    stripe = lambda x, y_, h: gem if int(y_) % 4 == 0 else None
+    if f == "up":
+        p.add("cloth", cloth, cut(ell(cx, cy + 1.6, r + 1.4, r + 2.6, 1.4), ell(cx, cy - r * 1.6, r * 2, r * 1.2)), stripe)
+        p.add("band", metal, path([(cx - r - 0.4, y + 0.4), (cx, y - 0.6), (cx + r + 0.4, y + 0.4)], 1.8, 2.4))
+        for dx, hgt in ((-r * 0.8, 2.4), (-r * 0.4, 3.4), (0.0, 4.4), (r * 0.4, 3.4), (r * 0.8, 2.4)):
+            by = y - 0.6 + abs(dx) * 0.12
+            p.add("point", metal, ell(cx + dx, by - hgt * 0.5, 1.5, hgt * 0.6 + 0.6, 2.4))
+        return p
+    if f == "right":
+        p.add("cloth", cloth, cut(ell(cx - 2.2, cy + 1.6, r * 0.95, r + 2.4, 1.4), ell(cx + r * 0.7, cy + 2.4, r * 0.9, r * 1.1)),
+              stripe)
+        p.add("band", metal, path([(cx - r - 0.3, y - 0.8), (cx + 0.2, y - 0.4), (cx + r * 0.95, y + 0.6)], 1.8, 2.4))
+        for dx, hgt in ((-r * 0.6, 3.0), (0.0, 4.4), (r * 0.62, 3.6)):
+            by = y - 0.4 + (dx / r) * 0.6
+            p.add("point", metal, ell(cx + dx, by - hgt * 0.5, 1.5, hgt * 0.6 + 0.6, 2.4))
+            p.px(cx + dx, by - 0.4, gem, 5)
+        return p
+    for sign in (-1, 1):            # the cloth's lappets hang beside the face
+        p.add("lappet", cloth, slab(cx + sign * (r + 0.4), y, cy + r + 3.4, 1.8, 2.4, 1.2, 0.3), stripe)
+    p.add("band", metal, path([(cx - r - 0.4, y - 0.4), (cx, y + 0.8), (cx + r + 0.4, y - 0.4)], 1.8, 2.4))
+    for dx, hgt in ((-r * 0.8, 2.6), (-r * 0.42, 3.6), (0.0, 4.8), (r * 0.42, 3.6), (r * 0.8, 2.6)):
+        by = y + 0.4 - abs(dx) * 0.12
+        p.add("point", metal, ell(cx + dx, by - hgt * 0.5, 1.5, hgt * 0.6 + 0.6, 2.4))
+        p.px(cx + dx, by - 0.2, gem, 5)
+    p.px(cx - 0.4, y - 4.6, metal, 6)
+    return p
+
+
+def _dunes_head(p, x, y, f):
+    """The Sceptre of Dunes' top: a sun-disc held between two curling horns of bone."""
+    k = 0.72 if f == "right" else 1.0       # in profile the top leans out toward the frame's edge
+    for sign in (-1, 1):
+        p.add("horn", "bone", path([(x, y + 1.0), (x + sign * 3.8 * k, y - 1.8), (x + sign * 3.8 * k, y - 6.0),
+                                    (x + sign * 2.4 * k, y - 8.0)], 1.1, 2.4, 0.6))
+    p.add("disc", "brass", ell(x, y - 4.4, 3.0 * k, 3.0, 2.6))
+    p.add("gem", "turquoise", ell(x, y - 4.4, 1.4, 1.4, 2.8))
+    p.px(x - 0.5, y - 5.0, "turquoise", 6)
+    p.anchors["top"] = (x, y - 4.4)
+
+
+def aegis_soft(s, field="obsidian", rim="silver", eye="amethyst", facet="amethyst"):
+    """A tall great shield coming to a point, faced in glass facets, with a drake's eye in the middle
+    (the Obsidian Aegis). Shaped like tower_soft: the front, the plain inside, edge-on from the side."""
+    p = Part()
+    f = s["facing"]
+    y0, y1 = s["sh"] + 0.5, min(s["knee"] + 5.0, H - 3.0)
+    if f == "right":
+        near = s["near_shield"]
+        x, w = (s["cx"] + 2.0, 3.0) if near else (s["cx"] - 4.0, 2.2)
+        if near:
+            y0 += 2.0
+        p.add("shield", field, slab(x, y0, y1, w, w * 0.5, 2.4, 0.3),
+              lambda px_, py_, h: rim if abs(px_ - x) > w - 1.1 or py_ - y0 < 1.1 or y1 - py_ < 1.4 else None)
+        if near:
+            p.px(x + 1, (y0 + y1) / 2, eye, 5)
+        return p
+    x = s["off"][0] + (-0.8 if f == "down" else 0.8)
+    w = 6.6
+    point = y1 - 6.0                  # where the sides start to close to the point
+
+    def width(y):
+        return w if y < point else w * max(0.0, (y1 - y) / (y1 - point))
+
+    def form(px_, py_):
+        if py_ < y0 or py_ > y1:
+            return -1
+        ww = width(py_)
+        if ww <= 0:
+            return -1
+        d = abs(px_ - x) / ww
+        return 2.4 * (1 - 0.3 * d * d) if d < 1 else -1
+    inside = f == "up"
+    mid = (y0 + point) / 2 + 1.0
+
+    def trim(px_, py_, h):
+        if width(py_) - abs(px_ - x) < 1.1 or py_ - y0 < 1.1:
+            return rim
+        if inside:
+            return "leather" if abs(py_ - (mid - 3)) < 0.8 or abs(py_ - (mid + 3)) < 0.8 else None
+        u, v = (px_ - x) + (py_ - y0) * 0.7, (px_ - x) - (py_ - y0) * 0.7
+        if abs(u % 6.0 - 3.0) < 0.4 or abs(v % 6.0 - 3.0) < 0.4:
+            return facet
+        return None
+    p.add("shield", field, form, trim)
+    if not inside:
+        p.add("eye", eye, ell(x, mid, 2.6, 1.8, 2.6))
+        for dy in (-1, 0, 1):
+            p.px(x, mid + dy, field, 0)
+        p.px(x - 1.4, mid - 0.8, eye, 6)
+    return p
+
+
+def mail_wyrmscale(s):
+    """The Wyrmscale Hauberk: batch K's mail in the Rime Wyrm's scales, rime trim, scaled shoulders
+    tipped with horns of bone, a clasp of rime at the throat."""
+    p = mail_soft(s, "wyrmscale", "dleather", "dleather", "dleather", trim="bone")
+    cx, f, sh = s["cx"], s["facing"], s["sh"]
+    if f == "right":
+        p.add("pad", "rime", ell(cx + 0.2, sh + 1.0, 4.4, 3.6, 1.6))
+        p.add("horn", "bone", bar(cx - 0.6, sh - 0.4, cx - 3.0, sh - 5.4, 1.5, 2.4, 0.9))
+        return p
+    for sign in s["sides"]:
+        px_ = cx + sign * (s["sh_w"] - 0.2)
+        p.add("pad", "rime", ell(px_, sh + 0.8, 3.9, 3.1, 1.6))
+        p.add("horn", "bone", bar(px_ + sign * 1.6, sh - 0.2, px_ + sign * 3.6, sh - 5.4, 1.5, 2.4, 0.9))
+    knee = s["hip"] + (s["knee"] - s["hip"]) * 0.55
+    w = s["hip_w"] + 0.6
+    for i, x in enumerate(range(int(cx - w) + 1, int(cx + w), 2)):     # icicles hanging from the hem
+        p.px(x, knee + 1.6, "rime", 5)
+        if i % 2 == 0:
+            p.px(x, knee + 2.6, "rime", 6)
+    if f == "down":
+        p.add("clasp", "rime", ell(cx, sh + 0.8, 1.4, 1.3, 2.6))
+        p.px(cx - 0.4, sh + 0.4, "rime", 6)
+    return p
+
+
+def plate_ashen_dragon(s):
+    """Ashen Dragonplate: batch M's plate in the dragon's grey scales, bone trim, horns rising from
+    the shoulders, a red heart in the chest and a cape like a folded wing, ribbed and pointed."""
+    p = plate_soft(s, "ashscale", "bone", None, under="ashmail", boots="dleather")
+    cx, f, sh, foot = s["cx"], s["facing"], s["sh"], s["foot"]
+    def ribs(x, y, h, top=sh, ends=(-10.0, -4.5, 4.5, 10.0)):
+        # the wing's fingers fan out from the shoulders to the points of the hem
+        t = (y - top) / (foot - 3 - top)
+        return "bone" if any(abs(x - (cx + e * 0.15 + e * 0.85 * t)) < 0.5 for e in ends) else None
+    if f == "right":
+        wing = tube(cx - 4.6, cx - 7.6 - s["sway"], sh - 1.0, foot - 3, 2.8, 5.6, 0.4)
+        p.shapes.insert(0, ("wing", "dleather", _scallops(wing, [cx - 5.0 - s["sway"], cx - 9.0 - s["sway"]], foot - 2.2, 1.6),
+                            lambda x, y, h: "bone" if h > 0.33 and abs(x - (cx - 4.6 - (3.0 + s["sway"]) * (y - sh) / (foot - sh))) < 0.5 else None))
+        p.add("horn", "bone", bar(cx + 0.6, sh - 0.2, cx - 1.6, sh - 6.0, 1.5, 2.4, 0.9))
+        return p
+    if f == "down":
+        wing = slab(cx, sh, foot - 3, 10.0, 13.5, 0.2, 0.3)
+        p.shapes.insert(0, ("wing", "dleather", _scallops(wing, [cx - 12, cx - 7, cx + 7, cx + 12], foot - 2.2, 2.0),
+                            lambda x, y, h: ribs(x, y, h, ends=(-13.0, 13.0))))
+        mid = (sh + s["waist"]) / 2
+        p.add("heart", "gem_red", ell(cx, mid - 0.5, 1.5, 1.6, 2.6))
+        p.px(cx - 0.5, mid - 1.0, "gem_red", 6)
+    else:
+        wing = slab(cx, sh - 0.5, foot - 4, 7.5, 11.0, 1.9, 0.25)
+        p.add("wing", "dleather", _scallops(wing, [cx - 7.5, cx, cx + 7.5], foot - 3.4, 2.2), ribs)
+    for sign in s["sides"]:
+        bx = cx + sign * (s["sh_w"] + 1.6)
+        p.add("horn", "bone", bar(bx, sh - 0.2, bx + sign * 2.4, sh - 6.6, 1.6, 2.4, 0.9))
+    return p
+
+
+def leather_leviathan(s):
+    """Leviathan Hide: batch J's leathers in the sea-serpent's deep blue hide, wound with its pale
+    bands, pearl studs and buckle, a collar of its pale skin."""
+    p = leather_soft(s, "abyss", "dleather", "dleather", "dleather", "pearl", collar="seafoam")
+    cx, sh = s["cx"], s["sh"]
+    _wrap_trim(p, ("abyss",), lambda x, y, h: "seafoam" if ((x - cx) * 0.7 + y) % 6.0 < 1.3 else None)
+    if s["facing"] == "down":       # pearls down the front for buttons
+        for dy in (3.0, 6.0):
+            p.px(cx, sh + dy, "pearl", 6)
+    return p
+
+
+def cowl_abyssal(s, mat="abyss", fin="seafoam", gem="pearl"):
+    """The Abyssal Cowl: a hood of leviathan hide that leaves the face bare, a fin running from brow
+    to nape, a pearl on the brow."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    top = cy - r - 1.8
+    ribbed = lambda x, y, h: mat if int(y) % 2 == 0 else None
+    if f == "up":
+        p.add("drape", mat, ell(cx, cy + r + 0.8, r + 2.6, 3.4, 1.3))
+        p.add("hood", mat, ell(cx, cy - 0.4, r + 1.6, r + 1.9, 1.7))
+        p.add("fin", fin, tube(cx, cx, top - 2.4, cy + r * 0.7, 2.0, 0.8, 2.2), ribbed)
+        return p
+    if f == "right":
+        p.add("drape", mat, ell(cx - 2.0, cy + r + 0.6, r + 0.8, 3.2, 1.3))
+        p.add("hood", mat, cut(ell(cx - 0.6, cy - 0.4, r + 1.6, r + 1.9, 1.7), ell(cx + r * 0.85, cy + 1.8, r * 0.72, r * 0.92)))
+        p.add("fin", fin, cut(ell(cx - 2.2, top + 1.2, r * 0.95, 5.6, 2.2), ell(cx - 2.2, top + 6.2, r * 1.35, 5.0)), ribbed)
+        p.px(cx + r * 0.62, cy - r * 0.55, gem, 6)
+        return p
+    p.add("drape", mat, ell(cx, cy + r + 1.0, r + 2.6, 3.2, 1.3))
+    p.add("hood", mat, cut(ell(cx, cy - 0.4, r + 1.6, r + 1.9, 1.7), ell(cx, cy + 1.6, r * 0.8, r * 0.9)))
+    p.add("fin", fin, tube(cx, cx, top - 4.6, top + 2.4, 1.0, 2.4, 2.2), ribbed)
+    p.add("pearl", gem, ell(cx, cy - r * 0.62, 1.2, 1.2, 2.8))
+    p.px(cx - 0.4, cy - r * 0.62 - 0.4, gem, 6)
+    return p
+
+
+def maul_lightbringer(s, head="silver", band="brass", disc="dawn", gem="crystal", grip="blue", haft="silver"):
+    """The Lightbringer Maul: a long haft held upright like the mace, a square head bound in brass,
+    a sun-disc on its face with a crystal heart."""
+    p = Part()
+    f = s["facing"]
+    hx, hy = s["main"]
+    o = {"down": -1.0, "up": 1.0, "right": 1.0}[f]
+    tilt = 9.5 if f == "right" else 2.6
+    rise = 15.0 if f == "right" else 18.0
+    by = min(hy + 5.5, H - 3.0)
+    bx = hx - o * (tilt * (by - hy) / rise)
+    hcx, hcy = hx + o * tilt, hy - rise
+    p.add("haft", haft, bar(bx, by, hcx, hcy, 1.0, 2.4),
+          lambda x, y, h: grip if abs(y - hy) < 3.0 else None)
+    p.add("butt", band, ell(bx, by, 1.3, 1.3, 2.4))
+    half = 3.0 if f == "right" else 5.0      # end-on from the side
+    p.add("head", head, bar(hcx - half, hcy, hcx + half, hcy, 4.2, 2.4),
+          lambda x, y, h: band if abs(abs(x - hcx) - half + 0.2) < 0.7 else None)
+    if f != "up":
+        dx = hcx + (half + 0.6 if f == "right" else 0.0)
+        p.add("disc", disc, ell(dx, hcy, 2.6, 2.8, 2.7))
+        p.px(dx, hcy, gem, 5)
+        p.px(dx - 0.5, hcy - 0.6, gem, 6)
+        p.anchors["disc"] = (dx, hcy)
+    return p
+
+
+def helm_marshal(s):
+    """Marshal's Greathelm: batch I's great helm in silver with a brass cross, the sun on the brow
+    and a tall blue plume that sweeps back."""
+    p = helm_closed(s, "silver", "brass")
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    top = cy - r - 1.6
+    if f == "up":
+        p.add("plume", "blue", tube(cx, cx, top - 4.0, cy + 2.0, 1.6, 2.4, 2.2))
+        return p
+    if f == "right":
+        p.add("plume", "blue", cut(ell(cx - 2.4, top + 1.6, r + 2.4, 5.4, 2.2), ell(cx - 1.2, top + 6.0, r + 3.2, 5.2)))
+        p.px(cx + r - 0.4, cy - 3.2, "brass", 6)
+        return p
+    p.add("plume", "blue", tube(cx - 0.3, cx + 0.8, top - 5.6, top + 2.0, 1.9, 3.4, 2.2))
+    _sun(p, cx, cy - 4.6)
+    p.px(cx, cy - 4.6, "brass", 6)
+    return p
+
+
+def robe_pyre(s):
+    """Pyre Vestments: batch L's robe in burnt black, flames of ember licking up from the hem with
+    crimson round them, a crimson panel, an ashplate mantle edged in ember, a red clasp."""
+    p = robe_soft(s, "char", "crimson", panel="crimson", mantle="ashplate", mantle_trim="ember", clasp="gem_red")
+    hem = s["foot"] - 1.2
+
+    def flame(x, y, h):
+        tongue = 1.4 + 3.8 * abs(math.sin(x * 0.62))
+        if y > hem - tongue:
+            return "ember"
+        if y > hem - tongue - 1.3:
+            return "crimson"
+        return None
+    _wrap_trim(p, ("char",), flame)
+    return p
+
+
+def sabre_captain(s, blade="steel", guard="brass", grip="wine"):
+    """The Captain's Sabre: a long curved blade, a brass basket round the knuckles, a wine grip and tassel."""
+    p = Part()
+    hx, hy = s["main"]
+    f = s["facing"]
+    lean = {"down": -6.5, "up": 6.5, "right": 7.5}[f]
+    length = min(24.0, H - 3.0 - hy)
+    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, 2.3, 2.6, 4.2, False, pommel=guard)
+    dx, dy = lean * length / 29.0, length
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux
+    if (nx < 0) != (lean < 0):
+        nx, ny = -nx, -ny
+    g = (hx + ux * 1.6, hy + uy * 1.6)
+    pm = (hx - ux * 3.6, hy - uy * 3.6)
+    mid = (hx - ux * 1.0 + nx * 3.2, hy - uy * 1.0 + ny * 3.2)
+    p.add("basket", guard, path([(g[0] + nx * 1.6, g[1] + ny * 1.6), mid, pm], 0.85, 2.5))
+    p.px(pm[0] - nx * 0.6, pm[1] + 1.2, grip, 4)
+    p.px(pm[0] - nx * 0.8, pm[1] + 2.2, grip, 3)
+    p.anchors["guard"] = g
+    return p
+
+
+def buckler_corsair(s, field="darkwood", ring="wine", rim="brass", boss="steel"):
+    """The Corsair's Buckler: a small round shield, dark wood in a wine-red ring, a brass rim and a
+    brass compass star round a spiked steel boss. Drawn like round_soft."""
+    p = Part()
+    f = s["facing"]
+    cy = (s["sh"] + s["hip"]) / 2 + 2.5
+    if f == "right":
+        near = s["near_shield"]
+        x = s["cx"] + (4.4 if near else -5.4)
+        rx, ry = (3.4, 5.4) if near else (1.8, 5.0)
+        p.add("shield", field, ell(x, cy + (1.0 if near else 0.0), rx, ry, 1.6),
+              lambda px_, py_, h: rim if (px_ - x) * (1 if near else -1) > rx - 1.0 or abs(py_ - cy - 1.0) > ry - 1.0 else None)
+        if near:
+            p.add("boss", boss, ell(x + 1.0, cy + 1.0, 1.5, 1.8, 2.4))
+            p.add("spike", boss, bar(x + 1.4, cy + 1.0, x + 4.2, cy + 1.0, 1.0, 2.6, 0.95))
+        return p
+    x = s["off"][0] + (-1.2 if f == "down" else -1.4)
+    r = 5.2
+    inside = f == "up"
+
+    def trim(px_, py_, h):
+        d = math.hypot(px_ - x, (py_ - cy) * 0.95)
+        if d > r - 1.1:
+            return rim
+        if inside:
+            return "leather" if abs(py_ - cy) < 0.8 else None
+        if d > r - 2.4:
+            return ring
+        return None
+    p.add("shield", field, ell(x, cy, r, r * 1.05, 1.3), trim)
+    if not inside:
+        for ang in range(8):
+            a = ang * math.pi / 4
+            k = 2.6 if ang % 2 == 0 else 1.9
+            p.px(x + math.cos(a) * k, cy + math.sin(a) * k, rim, 6 if ang % 2 == 0 else 4)
+        p.add("boss", boss, ell(x, cy, 1.4, 1.5, 2.4))
+        p.px(x - 0.4, cy - 0.4, boss, 6)
+    return p
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -1231,6 +1589,34 @@ for _side, _sword, _dagger in (("dawn", "sword_dawn", "dagger_dawn"), ("ember", 
         LOOKS["armor"]["robe_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_robe(s, sd, r))(_side, _r)
         LOOKS["armor"]["mail_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_mail(s, sd, r))(_side, _r)
         LOOKS["armor"]["leather_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_leather(s, sd, r))(_side, _r)
+
+# the bosses' pieces (GEAR_BUILD R)
+LOOKS["helmet"]["crown_sand_king"] = crown_sand_king
+LOOKS["helmet"]["cowl_abyssal"] = cowl_abyssal
+LOOKS["helmet"]["helm_marshal"] = helm_marshal
+LOOKS["armor"]["mail_wyrmscale"] = mail_wyrmscale
+LOOKS["armor"]["plate_ashen_dragon"] = plate_ashen_dragon
+LOOKS["armor"]["leather_leviathan"] = leather_leviathan
+LOOKS["armor"]["robe_pyre"] = robe_pyre
+LOOKS["shield"]["aegis_obsidian"] = aegis_soft
+LOOKS["shield"]["buckler_corsair"] = buckler_corsair
+LOOKS["weapon"]["staff_dunes"] = lambda s: staff_soft(s, "brass", knot=False, bands="turquoise", light=False, head=_dunes_head)
+LOOKS["weapon"]["dagger_obsidian"] = lambda s: dagger_soft(s, "obsidian", "silver", "violet", 13.5, 3.0, 3.6, curve=3.4,
+                                                           pommel="amethyst", gem="amethyst")
+LOOKS["weapon"]["bow_wyrmbone"] = lambda s: bow_soft(s, "bone", 16.0, 3.8, grip="wyrmscale", tips="rime", bands="rime",
+                                                     recurve=True, spurs="rime")
+def axe_cinderwing(s):
+    """The Cinderwing Axe: a double axe whose blades are scalloped like the Ashen Dragon's wings, its
+    scales smouldering with ember all round their rim."""
+    p = axe_soft(s, "ashscale", "bone", "ember", "dleather", double=True, long=True, wing=True)
+    _wrap_trim(p, ("blade", "blade_back"), lambda x, y, h: "ember" if h < 0.3 else None)
+    return p
+
+
+LOOKS["weapon"]["axe_cinderwing"] = axe_cinderwing
+LOOKS["weapon"]["maul_lightbringer"] = maul_lightbringer
+LOOKS["weapon"]["fists_cinder"] = lambda s: fists_soft(s, "ashplate", cuff="ember", bar_mat="dsteel", claws="ember", gem="gem_red")
+LOOKS["weapon"]["sabre_captain"] = sabre_captain
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
