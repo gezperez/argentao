@@ -423,7 +423,10 @@ Plans only; nothing built. Picture: `docs/maps/new-places-plan.png` (drawn by
   3 by 2 building), the coffer (a chest). Light in the marsh from glowing
   fungi; marsh wisps could glow too (line A's view).
 - **Creatures (line B's art, the creature data):** sewer rat, vault guard,
-  the Gutter King, bog hag, Old Nettle.
+  the Gutter King, bog hag, Old Nettle. Drafted in 640c4482 (set aside
+  until their dungeons land). Balance checked them against the curves
+  (2026-12-02): all fit, with one change to make when they land, the sewer
+  rat's evasion 42 → 36 (fodder should not dodge better than a wolf).
 - **Rules (this line, sim/):** the two new themes in the dungeon generator
   (sewer channels with walkways; marsh pools with boardwalks), a dungeon
   with two entrances, an entrance inside a town district, and the dungeon
