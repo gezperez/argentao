@@ -802,8 +802,7 @@ Trials through `JOURNEY_SET`, 40 runs, through the bandit quest only,
 | health 84, top hit 13 | 0.30 (2) | 0.05 | 0.07 | 0.68 | 0.35 | 0.57 | 0.35 (5) | 0.47 | 0.97 (5) |
 | health 84, top hit 13, Attack 18 | 0.28 (2) | 0.05 | 0 | 0.78 | 0.33 | 0.57 | 0.20 | 0.65 | 0.68 (3) |
 
-(The Paladin's rows before "health 84" are from before its damage cut,
-`bed0c34c`.) Even health 84 (two tenths), top hit 13 and Attack 18
+(The first three rows ran before the Paladin's damage cut, `bed0c34c`.) Even health 84 (two tenths), top hit 13 and Attack 18
 together leave the Hunter, Wanderer, Rogue and Assassin above 0.5, with
 about 10 potions each. No bandit number has been committed.
 
@@ -816,8 +815,8 @@ level-8 creature that fills Greywood. Three ways:
    or less), knowing every Greywood fight gets easier.
 2. **Judge Greywood's crowd by the boss target** (under 0.7 deaths, worst
    run 2, most of the bag), since it is a fight against several at once.
-   With health 84 and top hit 13, only the Assassin (0.97) and Hunter
-   (0.68, close) would miss.
+   With health 84 and top hit 13, the Assassin (0.97, worst 5), the
+   Paladin (worst run 5) and the Hunter (worst run 3) would still miss.
 3. **Fewer at once in the game:** lower the bandit's `aggro` (7 tiles) so
    fewer join, and let the tool meet two, not three. That changes the
    world, not only the fight; the robot would show it.
