@@ -88,6 +88,48 @@ static func to_dict(m) -> Dictionary:
 	return out
 
 
+## What the far world needs of a zone without loading its map (docs/SPEED.md
+## S7c point 2): written into maps/world.json "zones" by tools/build_maps.gd.
+## "creatures" counts the map's spawns by template (townsfolk included);
+## "links" are the zones its exits lead to, sorted.
+static func summary(m) -> Dictionary:
+	var creatures := {}
+	for s in m.spawns:
+		creatures[s["template"]] = int(creatures.get(s["template"], 0)) + 1
+	var links: Array = []
+	for at in m.exits:
+		var to: String = m.exits[at]["to"]
+		if not links.has(to):
+			links.append(to)
+	links.sort()
+	return {
+		"kind": m.kind, "landmass": m.landmass, "levels": [m.levels.x, m.levels.y],
+		"town": m.town, "side": m.side, "biome": m.biome, "creatures": creatures, "links": links,
+	}
+
+
+## The world's index (maps/world.json), read once per folder and kept.
+static var _index := {}
+
+
+static func index(dir: String = "res://maps/") -> Dictionary:
+	if not _index.has(dir):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(dir + "world.json"))
+		_index[dir] = data if typeof(data) == TYPE_DICTIONARY else {}
+	return _index[dir]
+
+
+## A zone's entry in the index ({} when unknown): its summary, without its map.
+static func zone_info(name: String, dir: String = "res://maps/") -> Dictionary:
+	return index(dir).get("zones", {}).get(name, {})
+
+
+## Loads one zone's map when it is wanted, or null. Nothing is kept here: the
+## world holds the maps it has loaded and lets far ones go.
+static func load_zone(name: String, dir: String = "res://maps/"):
+	return load_file(dir + name + ".json")
+
+
 ## Returns the map, or null when the file is missing or malformed.
 static func load_file(path: String):
 	if not FileAccess.file_exists(path):

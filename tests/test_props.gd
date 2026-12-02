@@ -12,7 +12,30 @@ const TESTS: Array[String] = [
 	"test_props_round_trip",
 	"test_props_shipped_maps",
 	"test_props_tree_kinds",
+	"test_maps_index",
 ]
+
+
+## The world's index (maps/world.json "zones", docs/SPEED.md S7c): one entry
+## per map, each agreeing with its map file (levels, town, creatures,
+## links), so the far world can trust it without loading the map; and a
+## zone loads on demand by name.
+func test_maps_index() -> void:
+	var index: Dictionary = MapLoader.index()
+	var zones: Dictionary = index.get("zones", {})
+	check(zones.size() == index["maps"].size(), "every map has a zone entry", "%d of %d" % [zones.size(), index["maps"].size()])
+	for name in index["maps"]:
+		var m = MapLoader.load_zone(name)
+		check(m != null, "%s loads on demand" % name)
+		if m == null:
+			continue
+		var info: Dictionary = MapLoader.zone_info(name)
+		var now = JSON.parse_string(JSON.stringify(MapLoader.summary(m)))
+		check(JSON.stringify(info) == JSON.stringify(now), "%s: the index agrees with the map (rebuild with tools/build_maps.gd)" % name)
+		for to in info.get("links", []):
+			check(zones.has(to), "%s links to a known zone, %s" % [name, to])
+	check(MapLoader.zone_info("no_such_place").is_empty(), "an unknown zone has no entry")
+	check(MapLoader.load_zone("no_such_place") == null, "an unknown zone does not load")
 
 
 ## Which tree grows where (Props.TREE_KINDS): every biome's weights add up

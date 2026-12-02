@@ -1111,5 +1111,1948 @@
 		"drowned_hold_1",
 		"drowned_hold_2"
 	],
-	"start": "wreck_beach"
+	"start": "wreck_beach",
+	"zones": {
+		"ashen_dunes": {
+			"biome": "desert",
+			"creatures": {
+				"adventurer": 4,
+				"basilisk": 4,
+				"dune_rhino": 4,
+				"dune_stalker": 6,
+				"giant_scorpion": 8,
+				"sand_cobra": 10,
+				"tomb_mummy": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				38
+			],
+			"links": [
+				"cinderfall",
+				"dune_sea",
+				"greyrock_pass",
+				"the_marches"
+			],
+			"side": "",
+			"town": ""
+		},
+		"ashfall_moor": {
+			"biome": "moor",
+			"creatures": {
+				"adventurer": 4,
+				"fire_imp": 6,
+				"magma_golem": 4,
+				"salamander": 8,
+				"tomb_mummy": 8
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				36,
+				42
+			],
+			"links": [
+				"lava_fields",
+				"scorched_steppe",
+				"southwood"
+			],
+			"side": "",
+			"town": ""
+		},
+		"barrow_hills": {
+			"biome": "moor",
+			"creatures": {
+				"adventurer": 4,
+				"brown_bear": 6,
+				"ghoul": 8,
+				"skeleton": 12,
+				"wraith": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				28
+			],
+			"links": [
+				"gull_coast",
+				"hoarfell",
+				"sunken_crypt_1",
+				"thornhold"
+			],
+			"side": "",
+			"town": ""
+		},
+		"black_isles": {
+			"biome": "isle",
+			"creatures": {
+				"adventurer": 4,
+				"banker": 1,
+				"child": 2,
+				"citizen": 4,
+				"cook": 1,
+				"cutthroat": 10,
+				"fisher": 1,
+				"harbour_master": 1,
+				"magician": 1,
+				"merchant": 1,
+				"porter": 3,
+				"powder_gunner": 6,
+				"priest": 1,
+				"reef_crab": 8,
+				"sea_serpent": 4,
+				"shipwright": 1
+			},
+			"kind": "area",
+			"landmass": "black_isles",
+			"levels": [
+				44,
+				50
+			],
+			"links": [
+				"drowned_hold_1",
+				"the_black_waters"
+			],
+			"side": "free",
+			"town": "Gallowsport"
+		},
+		"burning_shore": {
+			"biome": "volcanic",
+			"creatures": {
+				"adventurer": 4,
+				"drowned_one": 3,
+				"elder_drake": 4,
+				"flame_wraith": 6,
+				"infernal": 4,
+				"sea_serpent": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				46,
+				50
+			],
+			"links": [
+				"cinder_coast",
+				"obsidian_coast"
+			],
+			"side": "",
+			"town": ""
+		},
+		"cinder_coast": {
+			"biome": "volcanic",
+			"creatures": {
+				"adventurer": 4,
+				"banker": 1,
+				"child": 1,
+				"citizen": 3,
+				"cutthroat": 6,
+				"fire_imp": 8,
+				"fisher": 1,
+				"healer": 1,
+				"host_guard": 2,
+				"host_quartermaster": 1,
+				"magician": 1,
+				"merchant": 1,
+				"porter": 5,
+				"priest": 1,
+				"reef_crab": 8,
+				"shipwright": 1,
+				"smith": 1,
+				"stable_master": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				40,
+				46
+			],
+			"links": [
+				"burning_shore",
+				"cinderfall",
+				"lava_fields"
+			],
+			"side": "host",
+			"town": "Ashgate"
+		},
+		"cinderfall": {
+			"biome": "volcanic",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"carpenter": 1,
+				"child": 2,
+				"cinder_hound": 10,
+				"citizen": 6,
+				"cook": 1,
+				"ember_confessor": 1,
+				"ember_soldier": 4,
+				"fire_imp": 6,
+				"fisher": 2,
+				"healer": 1,
+				"host_guard": 2,
+				"magician": 1,
+				"merchant": 1,
+				"salamander": 8,
+				"stable_master": 1,
+				"tailor": 1,
+				"warlord": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				34,
+				40
+			],
+			"links": [
+				"ashen_dunes",
+				"cinder_coast",
+				"cinderfall_fields",
+				"ember_peaks",
+				"obsidian_coast"
+			],
+			"side": "host",
+			"town": "Cinderfall"
+		},
+		"cinderfall_cellars_1": {
+			"biome": "",
+			"creatures": {
+				"adder": 3,
+				"cellar_spider": 6,
+				"giant_rat": 3
+			},
+			"kind": "floor",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				3,
+				6
+			],
+			"links": [
+				"cinderfall_cellars_2",
+				"cinderfall_fields"
+			],
+			"side": "",
+			"town": ""
+		},
+		"cinderfall_cellars_2": {
+			"biome": "",
+			"creatures": {
+				"cellar_spider": 7,
+				"giant_rat": 6,
+				"rat_matron": 1
+			},
+			"kind": "floor",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				5,
+				9
+			],
+			"links": [
+				"cinderfall_cellars_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"cinderfall_fields": {
+			"biome": "plain",
+			"creatures": {
+				"adder": 8,
+				"adventurer": 4,
+				"alchemist": 1,
+				"beetle": 10,
+				"boar": 6,
+				"citizen": 5,
+				"cook": 1,
+				"fisher": 1,
+				"giant_rat": 6,
+				"greymane": 1,
+				"porter": 1,
+				"priest": 1,
+				"rat": 8,
+				"trainer": 1,
+				"wolf": 12
+			},
+			"kind": "area",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				1,
+				8
+			],
+			"links": [
+				"cinderfall",
+				"cinderfall_cellars_1",
+				"cinderfall_wilds"
+			],
+			"side": "",
+			"town": "Emberfield Camp"
+		},
+		"cinderfall_hollow_1": {
+			"biome": "",
+			"creatures": {
+				"spider": 5,
+				"web_lurker": 7
+			},
+			"kind": "floor",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				9,
+				12
+			],
+			"links": [
+				"cinderfall_hollow_2",
+				"cinderfall_wilds"
+			],
+			"side": "",
+			"town": ""
+		},
+		"cinderfall_hollow_2": {
+			"biome": "",
+			"creatures": {
+				"broodmother": 1,
+				"web_lurker": 9
+			},
+			"kind": "floor",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				12,
+				15
+			],
+			"links": [
+				"cinderfall_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"cinderfall_wilds": {
+			"biome": "desert",
+			"creatures": {
+				"adventurer": 4,
+				"bandit": 12,
+				"bandit_archer": 6,
+				"boar": 8,
+				"spider": 8
+			},
+			"kind": "area",
+			"landmass": "grounds_cinderfall",
+			"levels": [
+				6,
+				12
+			],
+			"links": [
+				"cinderfall_fields",
+				"cinderfall_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"drowned_hold_1": {
+			"biome": "",
+			"creatures": {
+				"cutthroat": 4,
+				"powder_gunner": 4,
+				"siren": 5
+			},
+			"kind": "floor",
+			"landmass": "black_isles",
+			"levels": [
+				44,
+				48
+			],
+			"links": [
+				"black_isles",
+				"drowned_hold_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"drowned_hold_2": {
+			"biome": "",
+			"creatures": {
+				"corsair_captain": 5,
+				"drowned_one": 7,
+				"leviathan": 1
+			},
+			"kind": "floor",
+			"landmass": "black_isles",
+			"levels": [
+				48,
+				55
+			],
+			"links": [
+				"drowned_hold_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"dune_sea": {
+			"biome": "desert",
+			"creatures": {
+				"adventurer": 4,
+				"basilisk": 6,
+				"dune_rhino": 4,
+				"dune_stalker": 8,
+				"salamander": 6,
+				"tomb_mummy": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				34,
+				40
+			],
+			"links": [
+				"ashen_dunes",
+				"highcrag",
+				"obsidian_coast",
+				"sunken_tomb_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"elderwood": {
+			"biome": "forest",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"carapace_beetle": 6,
+				"child": 3,
+				"citizen": 1,
+				"fisher": 2,
+				"free_speaker": 1,
+				"grey_wolf": 10,
+				"hedge_mage": 4,
+				"lynx": 8,
+				"magician": 1,
+				"merchant": 1,
+				"porter": 4,
+				"priest": 1,
+				"stable_master": 1,
+				"tailor": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				21
+			],
+			"links": [
+				"greyrock_pass",
+				"mirefen",
+				"rimewood",
+				"the_marches"
+			],
+			"side": "free",
+			"town": "Eldergrove"
+		},
+		"ember_deep_1": {
+			"biome": "",
+			"creatures": {
+				"fire_imp": 6,
+				"magma_golem": 8
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				40,
+				44
+			],
+			"links": [
+				"ember_deep_2",
+				"ember_peaks"
+			],
+			"side": "",
+			"town": ""
+		},
+		"ember_deep_2": {
+			"biome": "",
+			"creatures": {
+				"ash_giant": 4,
+				"drake": 2,
+				"flame_wraith": 6
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				44,
+				47
+			],
+			"links": [
+				"ember_deep_1",
+				"ember_deep_3"
+			],
+			"side": "",
+			"town": ""
+		},
+		"ember_deep_3": {
+			"biome": "",
+			"creatures": {
+				"elder_drake": 6,
+				"infernal": 8
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				47,
+				50
+			],
+			"links": [
+				"ember_deep_2",
+				"ember_deep_4"
+			],
+			"side": "",
+			"town": ""
+		},
+		"ember_deep_4": {
+			"biome": "",
+			"creatures": {
+				"ashen_dragon": 1,
+				"elder_drake": 3,
+				"infernal": 5
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				48,
+				54
+			],
+			"links": [
+				"ember_deep_3"
+			],
+			"side": "",
+			"town": ""
+		},
+		"ember_peaks": {
+			"biome": "volcanic",
+			"creatures": {
+				"adventurer": 4,
+				"ash_giant": 5,
+				"drake": 4,
+				"fire_imp": 8,
+				"magma_golem": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				40,
+				46
+			],
+			"links": [
+				"cinderfall",
+				"ember_deep_1",
+				"lava_fields",
+				"scorched_steppe",
+				"the_marches"
+			],
+			"side": "",
+			"town": ""
+		},
+		"frostmarch": {
+			"biome": "snow",
+			"creatures": {
+				"adventurer": 4,
+				"banker": 1,
+				"carpenter": 1,
+				"child": 3,
+				"citizen": 2,
+				"cook": 1,
+				"fisher": 3,
+				"frost_slime": 6,
+				"frost_wisp": 6,
+				"frost_wolf": 12,
+				"magician": 1,
+				"merchant": 1,
+				"north_smith": 1,
+				"porter": 2,
+				"priest": 1,
+				"snow_troll": 6,
+				"stable_master": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				26,
+				32
+			],
+			"links": [
+				"glacier_reach",
+				"mirefen",
+				"rimewood"
+			],
+			"side": "free",
+			"town": "Rimeholt"
+		},
+		"frozen_shore": {
+			"biome": "frozen_coast",
+			"creatures": {
+				"adventurer": 4,
+				"frost_slime": 8,
+				"snow_warg": 8,
+				"walrus": 10
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				36
+			],
+			"links": [
+				"greyrock_pass",
+				"icebound_strait",
+				"rimewood"
+			],
+			"side": "",
+			"town": ""
+		},
+		"glacier_reach": {
+			"biome": "ice",
+			"creatures": {
+				"adventurer": 4,
+				"frost_giant": 6,
+				"polar_bear": 8,
+				"rime_crawler": 8,
+				"winter_shaman": 5
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				36,
+				44
+			],
+			"links": [
+				"frostmarch",
+				"hoarfell",
+				"rime_caverns_1",
+				"thornhold"
+			],
+			"side": "",
+			"town": ""
+		},
+		"greyrock_pass": {
+			"biome": "rock",
+			"creatures": {
+				"adventurer": 4,
+				"ember_raider": 5,
+				"mountain_goat": 10,
+				"rock_golem": 6,
+				"thornback": 8
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				24,
+				30
+			],
+			"links": [
+				"ashen_dunes",
+				"elderwood",
+				"frozen_shore",
+				"highcrag"
+			],
+			"side": "",
+			"town": ""
+		},
+		"greywood": {
+			"biome": "forest",
+			"creatures": {
+				"adventurer": 4,
+				"bandit": 12,
+				"bandit_archer": 6,
+				"boar": 8,
+				"spider": 8
+			},
+			"kind": "area",
+			"landmass": "isle",
+			"levels": [
+				6,
+				12
+			],
+			"links": [
+				"spider_hollow_1",
+				"valemoor"
+			],
+			"side": "",
+			"town": ""
+		},
+		"gull_coast": {
+			"biome": "coast",
+			"creatures": {
+				"adventurer": 4,
+				"grey_wolf": 6,
+				"hermit_crab": 14,
+				"smuggler": 8
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				18
+			],
+			"links": [
+				"barrow_hills",
+				"saltmere",
+				"wreckers_strand"
+			],
+			"side": "",
+			"town": ""
+		},
+		"highcrag": {
+			"biome": "rock",
+			"creatures": {
+				"adventurer": 4,
+				"barrow_wight": 4,
+				"mountain_goat": 10,
+				"rock_golem": 8,
+				"war_hound": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				26,
+				34
+			],
+			"links": [
+				"dune_sea",
+				"greyrock_pass",
+				"highcrag_mines_1",
+				"icebound_strait"
+			],
+			"side": "",
+			"town": ""
+		},
+		"highcrag_mines_1": {
+			"biome": "",
+			"creatures": {
+				"bone_guard": 7,
+				"rock_golem": 6
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				28,
+				32
+			],
+			"links": [
+				"highcrag",
+				"highcrag_mines_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"highcrag_mines_2": {
+			"biome": "",
+			"creatures": {
+				"barrow_wight": 4,
+				"bone_guard": 8,
+				"stone_foreman": 1
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				34
+			],
+			"links": [
+				"highcrag_mines_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"hoarfell": {
+			"biome": "snow",
+			"creatures": {
+				"adventurer": 4,
+				"frost_wisp": 8,
+				"snow_leopard": 8,
+				"snow_troll": 6,
+				"snow_warg": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				36
+			],
+			"links": [
+				"barrow_hills",
+				"glacier_reach"
+			],
+			"side": "",
+			"town": ""
+		},
+		"icebound_strait": {
+			"biome": "frozen_coast",
+			"creatures": {
+				"adventurer": 4,
+				"banshee": 3,
+				"ice_golem": 6,
+				"ice_wyvern": 3,
+				"polar_bear": 6,
+				"rime_hound": 6,
+				"winter_shaman": 4
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				40,
+				46
+			],
+			"links": [
+				"frozen_shore",
+				"highcrag"
+			],
+			"side": "",
+			"town": ""
+		},
+		"lava_fields": {
+			"biome": "volcanic",
+			"creatures": {
+				"adventurer": 4,
+				"ash_giant": 6,
+				"drake": 6,
+				"flame_wraith": 4,
+				"magma_golem": 8
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				42,
+				48
+			],
+			"links": [
+				"ashfall_moor",
+				"cinder_coast",
+				"ember_peaks"
+			],
+			"side": "",
+			"town": ""
+		},
+		"mirefen": {
+			"biome": "marsh",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"bog_slime": 8,
+				"bull_toad": 6,
+				"child": 1,
+				"citizen": 2,
+				"cook": 1,
+				"fisher": 2,
+				"magician": 1,
+				"marsh_viper": 10,
+				"marsh_wisp": 8,
+				"merchant": 1,
+				"porter": 4,
+				"priest": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				24
+			],
+			"links": [
+				"elderwood",
+				"frostmarch",
+				"sunken_fields",
+				"thornhold"
+			],
+			"side": "free",
+			"town": "Duskwater"
+		},
+		"obsidian_coast": {
+			"biome": "volcanic",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"ash_giant": 6,
+				"banker": 1,
+				"carpenter": 1,
+				"child": 3,
+				"citizen": 6,
+				"cook": 1,
+				"drake": 6,
+				"elder_drake": 3,
+				"fisher": 1,
+				"flame_wraith": 6,
+				"healer": 1,
+				"infernal": 2,
+				"magician": 1,
+				"merchant": 1,
+				"priest": 1,
+				"shipwright": 1,
+				"smith": 1,
+				"stable_master": 1,
+				"steward": 1,
+				"tailor": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				44,
+				50
+			],
+			"links": [
+				"burning_shore",
+				"cinderfall",
+				"dune_sea",
+				"obsidian_vault_1"
+			],
+			"side": "free",
+			"town": "Blackreach"
+		},
+		"obsidian_vault_1": {
+			"biome": "",
+			"creatures": {
+				"drake": 4,
+				"flame_wraith": 7
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				44,
+				48
+			],
+			"links": [
+				"obsidian_coast",
+				"obsidian_vault_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"obsidian_vault_2": {
+			"biome": "",
+			"creatures": {
+				"flame_wraith": 4,
+				"infernal": 7,
+				"obsidian_matriarch": 1
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				46,
+				50
+			],
+			"links": [
+				"obsidian_vault_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"old_catacombs_1": {
+			"biome": "",
+			"creatures": {
+				"bone_rat": 4,
+				"skeleton": 6
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				22
+			],
+			"links": [
+				"old_catacombs_2",
+				"sunken_fields"
+			],
+			"side": "",
+			"town": ""
+		},
+		"old_catacombs_2": {
+			"biome": "",
+			"creatures": {
+				"catacomb_warden": 1,
+				"cave_weaver": 3,
+				"ghoul": 6,
+				"skeleton": 3
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				26
+			],
+			"links": [
+				"old_catacombs_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"old_cellars_1": {
+			"biome": "",
+			"creatures": {
+				"adder": 3,
+				"cellar_spider": 6,
+				"giant_rat": 2
+			},
+			"kind": "floor",
+			"landmass": "isle",
+			"levels": [
+				3,
+				6
+			],
+			"links": [
+				"old_cellars_2",
+				"southfields"
+			],
+			"side": "",
+			"town": ""
+		},
+		"old_cellars_2": {
+			"biome": "",
+			"creatures": {
+				"cellar_spider": 8,
+				"giant_rat": 4,
+				"rat_matron": 1
+			},
+			"kind": "floor",
+			"landmass": "isle",
+			"levels": [
+				5,
+				9
+			],
+			"links": [
+				"old_cellars_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"rime_caverns_1": {
+			"biome": "",
+			"creatures": {
+				"frost_giant": 5,
+				"polar_bear": 4,
+				"rime_crawler": 4
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				36,
+				40
+			],
+			"links": [
+				"glacier_reach",
+				"rime_caverns_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"rime_caverns_2": {
+			"biome": "",
+			"creatures": {
+				"ice_golem": 2,
+				"rime_hound": 6,
+				"winter_shaman": 5
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				40,
+				44
+			],
+			"links": [
+				"rime_caverns_1",
+				"rime_caverns_3"
+			],
+			"side": "",
+			"town": ""
+		},
+		"rime_caverns_3": {
+			"biome": "",
+			"creatures": {
+				"banshee": 7,
+				"ice_wyvern": 3,
+				"rime_hound": 3,
+				"rime_wyrm": 1
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				44,
+				50
+			],
+			"links": [
+				"rime_caverns_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"rimewood": {
+			"biome": "snow_forest",
+			"creatures": {
+				"adventurer": 4,
+				"frost_wisp": 6,
+				"rime_skeleton": 8,
+				"snow_leopard": 8,
+				"snow_troll": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				28,
+				34
+			],
+			"links": [
+				"elderwood",
+				"frostmarch",
+				"frozen_shore"
+			],
+			"side": "",
+			"town": ""
+		},
+		"rootdeep_1": {
+			"biome": "",
+			"creatures": {
+				"cave_weaver": 6,
+				"thornback": 6
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				26
+			],
+			"links": [
+				"rootdeep_2",
+				"southwood"
+			],
+			"side": "",
+			"town": ""
+		},
+		"rootdeep_2": {
+			"biome": "",
+			"creatures": {
+				"cave_weaver": 7,
+				"rootwarden": 1,
+				"wraith": 7
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				24,
+				30
+			],
+			"links": [
+				"rootdeep_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"saltmere": {
+			"biome": "coast",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"carpenter": 1,
+				"child": 1,
+				"citizen": 5,
+				"concord_guard": 2,
+				"concord_patrol": 3,
+				"concord_quartermaster": 1,
+				"cook": 1,
+				"fisher": 1,
+				"grey_wolf": 8,
+				"harbour_master": 1,
+				"hermit_crab": 12,
+				"magician": 1,
+				"merchant": 1,
+				"porter": 3,
+				"priest": 1,
+				"smuggler": 10,
+				"stable_master": 1,
+				"tailor": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				20
+			],
+			"links": [
+				"gull_coast",
+				"saltmere_fields",
+				"sunken_fields",
+				"the_fenlands",
+				"the_strait",
+				"thornhold"
+			],
+			"side": "concord",
+			"town": "Saltmere"
+		},
+		"saltmere_cellars_1": {
+			"biome": "",
+			"creatures": {
+				"adder": 2,
+				"cellar_spider": 5,
+				"giant_rat": 2
+			},
+			"kind": "floor",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				3,
+				6
+			],
+			"links": [
+				"saltmere_cellars_2",
+				"saltmere_fields"
+			],
+			"side": "",
+			"town": ""
+		},
+		"saltmere_cellars_2": {
+			"biome": "",
+			"creatures": {
+				"cellar_spider": 8,
+				"giant_rat": 6,
+				"rat_matron": 1
+			},
+			"kind": "floor",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				5,
+				9
+			],
+			"links": [
+				"saltmere_cellars_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"saltmere_fields": {
+			"biome": "meadow",
+			"creatures": {
+				"adder": 8,
+				"adventurer": 4,
+				"alchemist": 1,
+				"beetle": 10,
+				"boar": 6,
+				"child": 1,
+				"citizen": 3,
+				"cook": 1,
+				"giant_rat": 6,
+				"greymane": 1,
+				"porter": 3,
+				"priest": 1,
+				"rat": 8,
+				"trainer": 1,
+				"wolf": 12
+			},
+			"kind": "area",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				1,
+				8
+			],
+			"links": [
+				"saltmere",
+				"saltmere_cellars_1",
+				"saltmere_wilds"
+			],
+			"side": "",
+			"town": "Tidegrass Camp"
+		},
+		"saltmere_hollow_1": {
+			"biome": "",
+			"creatures": {
+				"spider": 4,
+				"web_lurker": 6
+			},
+			"kind": "floor",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				9,
+				12
+			],
+			"links": [
+				"saltmere_hollow_2",
+				"saltmere_wilds"
+			],
+			"side": "",
+			"town": ""
+		},
+		"saltmere_hollow_2": {
+			"biome": "",
+			"creatures": {
+				"broodmother": 1,
+				"web_lurker": 11
+			},
+			"kind": "floor",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				12,
+				15
+			],
+			"links": [
+				"saltmere_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"saltmere_wilds": {
+			"biome": "marsh",
+			"creatures": {
+				"adventurer": 4,
+				"bandit": 12,
+				"bandit_archer": 6,
+				"boar": 8,
+				"spider": 8
+			},
+			"kind": "area",
+			"landmass": "grounds_saltmere",
+			"levels": [
+				6,
+				12
+			],
+			"links": [
+				"saltmere_fields",
+				"saltmere_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"scorched_steppe": {
+			"biome": "plain",
+			"creatures": {
+				"adventurer": 4,
+				"basilisk": 4,
+				"deserter": 8,
+				"dune_rhino": 6,
+				"giant_scorpion": 8
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				31,
+				38
+			],
+			"links": [
+				"ashfall_moor",
+				"ember_peaks",
+				"sunken_fields",
+				"the_fenlands"
+			],
+			"side": "",
+			"town": ""
+		},
+		"southern_reach": {
+			"biome": "coast",
+			"creatures": {
+				"adventurer": 4,
+				"cave_weaver": 8,
+				"mountain_goat": 6,
+				"thornback": 8,
+				"war_hound": 4,
+				"wraith": 6
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				24,
+				30
+			],
+			"links": [
+				"southwood",
+				"wreckers_strand"
+			],
+			"side": "",
+			"town": ""
+		},
+		"southfields": {
+			"biome": "meadow",
+			"creatures": {
+				"adder": 10,
+				"adventurer": 4,
+				"boar": 8,
+				"giant_rat": 8,
+				"wolf": 10
+			},
+			"kind": "area",
+			"landmass": "isle",
+			"levels": [
+				3,
+				8
+			],
+			"links": [
+				"old_cellars_1",
+				"valemoor"
+			],
+			"side": "",
+			"town": ""
+		},
+		"southwood": {
+			"biome": "forest",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"brown_bear": 8,
+				"bull_toad": 4,
+				"carpenter": 1,
+				"cave_weaver": 8,
+				"child": 2,
+				"citizen": 4,
+				"cook": 1,
+				"fisher": 2,
+				"healer": 1,
+				"magician": 1,
+				"merchant": 1,
+				"porter": 2,
+				"priest": 1,
+				"ranger": 1,
+				"smith": 1,
+				"stable_master": 1,
+				"tailor": 1,
+				"thornback": 8,
+				"wraith": 4
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				28
+			],
+			"links": [
+				"ashfall_moor",
+				"rootdeep_1",
+				"southern_reach",
+				"the_fenlands"
+			],
+			"side": "free",
+			"town": "Southwatch"
+		},
+		"spider_hollow_1": {
+			"biome": "",
+			"creatures": {
+				"spider": 4,
+				"web_lurker": 6
+			},
+			"kind": "floor",
+			"landmass": "isle",
+			"levels": [
+				9,
+				12
+			],
+			"links": [
+				"greywood",
+				"spider_hollow_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"spider_hollow_2": {
+			"biome": "",
+			"creatures": {
+				"broodmother": 1,
+				"web_lurker": 11
+			},
+			"kind": "floor",
+			"landmass": "isle",
+			"levels": [
+				12,
+				15
+			],
+			"links": [
+				"spider_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"sunken_crypt_1": {
+			"biome": "",
+			"creatures": {
+				"ghoul": 6,
+				"skeleton": 5
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				26
+			],
+			"links": [
+				"barrow_hills",
+				"sunken_crypt_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"sunken_crypt_2": {
+			"biome": "",
+			"creatures": {
+				"bone_guard": 9,
+				"wraith": 4
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				26,
+				30
+			],
+			"links": [
+				"sunken_crypt_1",
+				"sunken_crypt_3"
+			],
+			"side": "",
+			"town": ""
+		},
+		"sunken_crypt_3": {
+			"biome": "",
+			"creatures": {
+				"barrow_wight": 7,
+				"bone_guard": 5,
+				"bone_knight": 1
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				30,
+				34
+			],
+			"links": [
+				"sunken_crypt_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"sunken_fields": {
+			"biome": "meadow",
+			"creatures": {
+				"adventurer": 4,
+				"bull_toad": 8,
+				"carapace_beetle": 8,
+				"ghoul": 4,
+				"highwayman": 10
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				20,
+				26
+			],
+			"links": [
+				"mirefen",
+				"old_catacombs_1",
+				"saltmere",
+				"scorched_steppe",
+				"the_marches"
+			],
+			"side": "",
+			"town": ""
+		},
+		"sunken_tomb_1": {
+			"biome": "",
+			"creatures": {
+				"dune_stalker": 5,
+				"tomb_mummy": 6
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				34,
+				38
+			],
+			"links": [
+				"dune_sea",
+				"sunken_tomb_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"sunken_tomb_2": {
+			"biome": "",
+			"creatures": {
+				"basilisk": 8,
+				"sand_king": 1,
+				"tomb_mummy": 6
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				36,
+				40
+			],
+			"links": [
+				"sunken_tomb_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"the_black_waters": {
+			"biome": "sea",
+			"creatures": {
+				"corsair_captain": 2,
+				"cutthroat": 6,
+				"reef_crab": 4
+			},
+			"kind": "area",
+			"landmass": "the_sea",
+			"levels": [
+				44,
+				50
+			],
+			"links": [
+				"black_isles",
+				"the_open_sea"
+			],
+			"side": "",
+			"town": ""
+		},
+		"the_fenlands": {
+			"biome": "marsh",
+			"creatures": {
+				"adventurer": 4,
+				"bog_slime": 8,
+				"bull_toad": 6,
+				"marsh_viper": 8,
+				"marsh_wisp": 6,
+				"thornback": 4
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				24
+			],
+			"links": [
+				"saltmere",
+				"scorched_steppe",
+				"southwood",
+				"wreckers_strand"
+			],
+			"side": "",
+			"town": ""
+		},
+		"the_marches": {
+			"biome": "plain",
+			"creatures": {
+				"adventurer": 4,
+				"concord_captain": 2,
+				"concord_general": 1,
+				"concord_soldier": 6,
+				"deserter": 8,
+				"ember_captain": 2,
+				"ember_general": 1,
+				"ember_soldier": 6,
+				"war_hound": 10
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				28,
+				34
+			],
+			"links": [
+				"ashen_dunes",
+				"elderwood",
+				"ember_peaks",
+				"sunken_fields"
+			],
+			"side": "",
+			"town": ""
+		},
+		"the_open_sea": {
+			"biome": "sea",
+			"creatures": {
+				"reef_crab": 6,
+				"sea_serpent": 4
+			},
+			"kind": "area",
+			"landmass": "the_sea",
+			"levels": [
+				44,
+				50
+			],
+			"links": [
+				"the_black_waters",
+				"the_strait"
+			],
+			"side": "",
+			"town": ""
+		},
+		"the_strait": {
+			"biome": "sea",
+			"creatures": {
+				"hermit_crab": 6,
+				"smuggler": 6
+			},
+			"kind": "area",
+			"landmass": "the_sea",
+			"levels": [
+				15,
+				24
+			],
+			"links": [
+				"saltmere",
+				"the_open_sea",
+				"thornhold",
+				"valemoor"
+			],
+			"side": "",
+			"town": ""
+		},
+		"thornhold": {
+			"biome": "moor",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"carpenter": 1,
+				"child": 1,
+				"citizen": 5,
+				"concord_guard": 2,
+				"concord_patrol": 3,
+				"cook": 1,
+				"fisher": 2,
+				"grey_wolf": 12,
+				"harbour_master": 1,
+				"healer": 1,
+				"hedge_mage": 8,
+				"highwayman": 8,
+				"magician": 1,
+				"marshal": 1,
+				"merchant": 1,
+				"pardoner": 1,
+				"porter": 2,
+				"tailor": 1
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				20
+			],
+			"links": [
+				"barrow_hills",
+				"glacier_reach",
+				"mirefen",
+				"saltmere",
+				"the_strait",
+				"thornhold_fields"
+			],
+			"side": "concord",
+			"town": "Thornhold"
+		},
+		"thornhold_cellars_1": {
+			"biome": "",
+			"creatures": {
+				"adder": 3,
+				"cellar_spider": 5,
+				"giant_rat": 2
+			},
+			"kind": "floor",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				3,
+				6
+			],
+			"links": [
+				"thornhold_cellars_2",
+				"thornhold_fields"
+			],
+			"side": "",
+			"town": ""
+		},
+		"thornhold_cellars_2": {
+			"biome": "",
+			"creatures": {
+				"cellar_spider": 7,
+				"giant_rat": 4,
+				"rat_matron": 1
+			},
+			"kind": "floor",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				5,
+				9
+			],
+			"links": [
+				"thornhold_cellars_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"thornhold_fields": {
+			"biome": "meadow",
+			"creatures": {
+				"adder": 8,
+				"adventurer": 4,
+				"alchemist": 1,
+				"beetle": 10,
+				"boar": 6,
+				"child": 3,
+				"citizen": 1,
+				"cook": 1,
+				"fisher": 3,
+				"giant_rat": 6,
+				"greymane": 1,
+				"priest": 1,
+				"rat": 8,
+				"trainer": 1,
+				"wolf": 12
+			},
+			"kind": "area",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				1,
+				8
+			],
+			"links": [
+				"thornhold",
+				"thornhold_cellars_1",
+				"thornhold_wilds"
+			],
+			"side": "",
+			"town": "Kingsmeadow Camp"
+		},
+		"thornhold_hollow_1": {
+			"biome": "",
+			"creatures": {
+				"spider": 6,
+				"web_lurker": 6
+			},
+			"kind": "floor",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				9,
+				12
+			],
+			"links": [
+				"thornhold_hollow_2",
+				"thornhold_wilds"
+			],
+			"side": "",
+			"town": ""
+		},
+		"thornhold_hollow_2": {
+			"biome": "",
+			"creatures": {
+				"broodmother": 1,
+				"web_lurker": 12
+			},
+			"kind": "floor",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				12,
+				15
+			],
+			"links": [
+				"thornhold_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"thornhold_wilds": {
+			"biome": "forest",
+			"creatures": {
+				"adventurer": 4,
+				"bandit": 12,
+				"bandit_archer": 6,
+				"boar": 8,
+				"spider": 8
+			},
+			"kind": "area",
+			"landmass": "grounds_thornhold",
+			"levels": [
+				6,
+				12
+			],
+			"links": [
+				"thornhold_fields",
+				"thornhold_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"valemoor": {
+			"biome": "meadow",
+			"creatures": {
+				"adventurer": 4,
+				"alchemist": 1,
+				"banker": 1,
+				"beetle": 12,
+				"carpenter": 1,
+				"child": 3,
+				"citizen": 4,
+				"fisher": 1,
+				"greymane": 1,
+				"harbour_master": 1,
+				"magician": 1,
+				"merchant": 1,
+				"porter": 2,
+				"priest": 1,
+				"rat": 10,
+				"shipwright": 1,
+				"smith": 1,
+				"stable_master": 1,
+				"warden": 1,
+				"wolf": 12
+			},
+			"kind": "area",
+			"landmass": "isle",
+			"levels": [
+				1,
+				5
+			],
+			"links": [
+				"greywood",
+				"southfields",
+				"the_strait",
+				"wreck_beach"
+			],
+			"side": "",
+			"town": "Valemoor"
+		},
+		"wreck_beach": {
+			"biome": "coast",
+			"creatures": {
+				"adventurer": 4,
+				"castaway_elder": 1,
+				"citizen": 4,
+				"porter": 1,
+				"priest": 1,
+				"rat": 10,
+				"shore_crab": 14
+			},
+			"kind": "area",
+			"landmass": "isle",
+			"levels": [
+				1,
+				3
+			],
+			"links": [
+				"valemoor"
+			],
+			"side": "",
+			"town": "the Castaways' Camp"
+		},
+		"wreckers_strand": {
+			"biome": "coast",
+			"creatures": {
+				"adventurer": 4,
+				"brown_bear": 4,
+				"bull_toad": 8,
+				"highwayman": 8,
+				"smuggler": 10
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				24
+			],
+			"links": [
+				"gull_coast",
+				"southern_reach",
+				"the_fenlands"
+			],
+			"side": "",
+			"town": ""
+		}
+	}
 }
