@@ -31,6 +31,9 @@ const TESTS: Array[String] = [
 	"test_far_nobody_starves",
 	"test_far_arrival",
 	"test_creature_turn",
+	"test_outline_no_seam",
+	"test_outline_table",
+	"test_outline_same_lives",
 ]
 
 
@@ -1884,7 +1887,15 @@ func tier_world(seed_value: int, field: String = "southfields") -> Array:
 	var far = MapLoader.load_file("res://maps/%s.json" % field)
 	far.name = "far_field"
 	home.exits[Vector2i(10, 10)] = {"to": "near_field", "at": near.spawn, "kind": "gate"}
+	# The far field two exits away, through a small stepping zone (tier 1
+	# under S5; unlinked it would be in outline under S7).
+	var hop = GameMap.new(8, 8)
+	hop.name = "hop_test"
+	hop.spawn = Vector2i(2, 2)
+	home.exits[Vector2i(9, 10)] = {"to": "hop_test", "at": hop.spawn, "kind": "gate"}
+	hop.exits[Vector2i(6, 6)] = {"to": "far_field", "at": far.spawn, "kind": "gate"}
 	w.add_zone(near)
+	w.add_zone(hop)
 	w.add_zone(far)
 	return [w, "near_field", "far_field"]
 
@@ -1892,13 +1903,18 @@ func tier_world(seed_value: int, field: String = "southfields") -> Array:
 ## docs/SPEED.md S5, written before the change: a far zone resolves fights
 ## as fairly as a near one. 200 duels of a level 10 warrior against a wolf
 ## in each (same seeds): win rate within 3 points, mean length within 10%.
+## 600, not 200: with 200 the mean length swings by about 10% between dice
+## streams (measured 47 against 53; with 600, 49 against 52).
+var DUELS := 600
+
+
 func test_far_fairness() -> void:
 	var results := {}
 	for zone in ["near_field", "far_field"]:
 		var wins := 0
 		var total := 0
 		var n := 0
-		for i in range(200):
+		for i in range(DUELS):
 			var parts: Array = tier_world(100 + i, "southfields")
 			var w = parts[0]
 			var home: String = w.map.name
@@ -1928,8 +1944,8 @@ func test_far_fairness() -> void:
 		results[zone] = [wins, float(total) / maxf(1.0, n)]
 	var near: Array = results["near_field"]
 	var far: Array = results["far_field"]
-	print("    near: %d of 200 won, %.0f ticks a duel; far: %d won, %.0f ticks" % [near[0], near[1], far[0], far[1]])
-	check(absi(int(near[0]) - int(far[0])) <= 6, "far duels are won as often (within 3 points: %d against %d of 200)" % [far[0], near[0]])
+	print("    near: %d of %d won, %.0f ticks a duel; far: %d won, %.0f ticks" % [near[0], DUELS, near[1], far[0], far[1]])
+	check(absi(int(near[0]) - int(far[0])) <= DUELS * 3 / 100, "far duels are won as often (within 3 points: %d against %d of %d)" % [far[0], near[0], DUELS])
 	check(absf(float(far[1]) - float(near[1])) <= 0.1 * float(near[1]), "and last as long (within 10%%: %.0f against %.0f ticks)" % [far[1], near[1]])
 
 
@@ -2077,3 +2093,116 @@ func test_creature_turn() -> void:
 		ends.append("|".join(parts))
 	Reasoner.hand_walk = true
 	check(ends[0] == ends[1], "the hand-written walk and the table walk end in the same world")
+
+
+## docs/SPEED.md S7, written before the change: a zone four or more exits
+## from you runs in outline; after 6,000 ticks there it comes back to full
+## rules without a seam: every body on a walkable tile, nobody inside
+## another, nobody above its maximum health, no target that is dead.
+func test_outline_no_seam() -> void:
+	var parts: Array = tier_world(61, "southfields")
+	var w = parts[0]
+	var home: String = w.map.name
+	w.outline_on = true
+	var far = MapLoader.load_file("res://maps/southfields.json")
+	far.name = "outline_field"
+	w.add_zone(far)
+	w._use_zone("outline_field")
+	for i in range(16):
+		adventurer_at(w, w._free_near(w.map.spawn + Vector2i(3 + i % 4, 3 + i / 4)), ["warrior", "hunter", "cleric", "mage"][i % 4], 6, "concord", {"sociable": 0.0})
+	w._use_zone(home)
+	w.step()
+	check(int(w.zones["outline_field"].get("tier", 0)) == 2, "an unlinked zone is in outline")
+	for t in range(6000):
+		w.step()
+	# You arrive: the zone comes back to full rules.
+	w.travel("outline_field", w.zones["outline_field"]["map"].spawn)
+	w.step()
+	check(int(w.zones["outline_field"].get("tier", 2)) == 0, "your arrival brings it back to full rules")
+	var wrong: Array = []
+	var taken := {}
+	for e in w.entities.values():
+		if not e.alive:
+			continue
+		if w.map.is_blocked(e.pos):
+			wrong.append("%d on a blocked tile %s" % [e.id, e.pos])
+		if taken.has(e.pos):
+			wrong.append("%d and %d on %s" % [e.id, taken[e.pos], e.pos])
+		taken[e.pos] = e.id
+		if e.hp > e.max_hp:
+			wrong.append("%d above its health" % e.id)
+		if e.target_id >= 0:
+			var t = w.entities.get(e.target_id)
+			if t != null and not t.alive:
+				wrong.append("%d targets a dead %d" % [e.id, e.target_id])
+	check(wrong.is_empty(), "no seam (%s)" % str(wrong.slice(0, 4)))
+
+
+## docs/SPEED.md S7: the outline's table is built from the combat rules of
+## now (rebuild: tools/build_outline.sh), and its roaming radius is the
+## senses'.
+func test_outline_table() -> void:
+	var now: String = (FileAccess.get_file_as_string("res://sim/data.gd") + FileAccess.get_file_as_string("res://sim/combat.gd")).md5_text()
+	check(OutlineTable.HASH == now, "the outline table is built from today's sim/data.gd and sim/combat.gd (run tools/build_outline.sh)")
+	check(OutlineTable.T.size() > 1000, "and covers every class, band and creature (%d entries)" % OutlineTable.T.size())
+	check(Outline.ROAM_RADIUS == Senses.ROAM_RADIUS, "the outline roams as far as the senses look")
+
+
+## docs/SPEED.md S7, written before the change (OPTIONAL: run it by name,
+## about a quarter of an hour). Six classes at levels 5, 15 and 30, 20
+## adventurers each for 24,000 ticks in a field of their level, under full
+## rules and in outline: experience, deaths and gold an hour within 15%.
+func test_outline_same_lives() -> void:
+	var fields := {5: "southfields", 15: "greywood", 30: "frozen_shore"}
+	var classes: Array = ["warrior", "hunter", "mage", "cleric", "rogue", "paladin"]
+	var lines: Array[String] = []
+	var off := 0
+	for level in fields:
+		var got := {}
+		for outline in [false, true]:
+			var parts: Array = tier_world(91 + level, fields[level])
+			var w = parts[0]
+			w.outline_on = outline
+			var home: String = w.map.name
+			var zone: String = "far_field"
+			w._use_zone(zone)
+			var crew: Array = []
+			for i in range(20):
+				var at: Vector2i = w._free_near(w.map.spawn + Vector2i(4 + i % 5, 4 + i / 5))
+				crew.append(adventurer_at(w, at, classes[i % classes.size()], level, "concord", {"sociable": 0.0}))
+			w._use_zone(home)
+			# In outline: the far field moved out of reach (4+ exits).
+			if outline:
+				w.zones["hop_test"]["map"].exits.clear()
+				w._tier_key = ""
+			var xp0 := 0
+			var gold0 := 0
+			var was := {}
+			var deaths := 0
+			for a in crew:
+				xp0 += _xp_total(a)
+				gold0 += a.gold
+				was[a.id] = true
+			for t in range(24000):
+				w.step()
+				for a in crew:
+					if was[a.id] and not a.alive:
+						deaths += 1
+					was[a.id] = a.alive
+			var xp := 0
+			var gold := 0
+			for a in crew:
+				xp += _xp_total(a)
+				gold += a.gold
+			got[outline] = [xp - xp0, deaths, gold - gold0, int(w.zones[zone].get("tier", 0))]
+		var full: Array = got[false]
+		var out: Array = got[true]
+		lines.append("level %d: full xp %d deaths %d gold %d; outline (tier %d) xp %d deaths %d gold %d" % [level, full[0], full[1], full[2], out[3], out[0], out[1], out[2]])
+		for k in [0, 2]:
+			if absf(float(out[k]) - float(full[k])) > 0.15 * maxf(1.0, float(full[k])):
+				off += 1
+		if absi(int(out[1]) - int(full[1])) > maxi(2, int(0.15 * float(full[1]))):
+			off += 1
+	for line in lines:
+		print("    " + line)
+	check(off == 0, "lives in outline match full rules within 15%% (%d off)" % off)
