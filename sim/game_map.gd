@@ -107,6 +107,17 @@ func remove_prop(at: Vector2i) -> void:
 		_prop_tiles.erase(t)
 
 
+## The anchors of the props whose anchor lies in `rect` (for the view, which
+## widens the rectangle by the tallest picture). A scan: a zone holds a few
+## hundred props at most.
+func props_in(rect: Rect2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for at in props:
+		if rect.has_point(at):
+			out.append(at)
+	return out
+
+
 ## The anchor of the prop standing on tile `p`, or (-1, -1).
 func prop_on(p: Vector2i) -> Vector2i:
 	return _prop_tiles.get(p, Vector2i(-1, -1))
