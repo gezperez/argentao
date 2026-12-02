@@ -3,6 +3,7 @@
     python3 tools/world_art.py sample      writes docs/world-art/sample.png (step B0)
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
+    python3 tools/world_art.py creatures-index    only assets/world/creatures/index.json, from the frames on disk
     python3 tools/world_art.py tiles       every tile into assets/world/, docs/world-art/tiles.png and TILES.md (B1)
 
 Step B0 only: one sheet for the owner to judge. Nothing here is used by the
@@ -2247,7 +2248,27 @@ def creatures():
         for d in "dlru":
             for n, st in enumerate(STEPS3):
                 creature_frame(cid, data[cid]["color"], spec, d, st).save(os.path.join(dest, "%s_%d.png" % (d, n)))
+    creatures_index(data)
     creatures_overview(data)
+
+
+def creatures_index(data=None):
+    """assets/world/creatures/index.json: for each creature, what the view needs to place it without
+    reading pictures: the frame size, where the feet end, and the standing frame's drawn box."""
+    import json
+    data = data or npc_data()
+    base = os.path.join(ROOT, "assets", "world", "creatures")
+    out = {}
+    for cid in data:
+        im = Image.open(os.path.join(base, cid, "d_0.png"))
+        x0, y0, x1, y1 = im.getbbox()
+        boxes = [Image.open(os.path.join(base, cid, "%s_%d.png" % (d, n))).getbbox() for d in "dlru" for n in range(3)]
+        out[cid] = {"frame": [im.width, im.height], "feet": im.height - 7, "top": y0, "bbox": [x0, y0, x1, y1],
+                    "top_any": min(b[1] for b in boxes), "boss": data[cid]["boss"]}
+    with open(os.path.join(base, "index.json"), "w") as f:
+        json.dump(out, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print("wrote assets/world/creatures/index.json (%d creatures)" % len(out))
 
 
 def creatures_overview(data=None):
@@ -2310,5 +2331,7 @@ if __name__ == "__main__":
         creatures_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures":
         creatures()
+    elif len(sys.argv) > 1 and sys.argv[1] == "creatures-index":
+        creatures_index()
     else:
         print(__doc__)
