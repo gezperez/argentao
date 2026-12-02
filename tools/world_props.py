@@ -533,6 +533,176 @@ def standing_stone(look=0):
     return p, size, (bx, by)
 
 
+# --- the Undercroft and the Bog Warrens (docs/MAPS.md 11) ---------------------------------------------------
+
+def grate():
+    """A sewer grate in the floor: iron bars in a stone frame over dark water, rust at the joins."""
+    p, size, (bx, by) = one_tile(4)
+    cy = by - 16
+    p.add("frame", "t_wstone", block(bx - 13, cy - 13, bx + 13, cy + 13, 0.5, 1.2))
+    p.add("pit", "w_water", block(bx - 10, cy - 10, bx + 10, cy + 10, 0.2, 1.0),
+          lambda x, y, h: "w_mortar" if (int(x) + int(y)) % 4 == 0 else None)
+    for k in range(-3, 4):
+        p.add("bar", "iron", bar(bx + k * 3.0, cy - 10, bx + k * 3.0, cy + 10, 0.7, 0.8),
+              lambda x, y, h: "w_rust" if wa._patch(x, y, 2.6) > 1.4 else None)
+    p.add("crossbar", "iron", bar(bx - 10, cy, bx + 10, cy, 0.8, 0.9))
+    return p, size, (bx, by)
+
+
+def nest():
+    """A rat nest on the floor: a ring of straw and twigs, gnawed bones and a scrap of rag in it."""
+    p, size, (bx, by) = one_tile(4)
+    cy = by - 15
+    rnd = random.Random(61)
+    p.add("bed", "t_straw", cut(ell(bx, cy, 13.0, 9.0, 0.6), ell(bx, cy, 6.0, 3.6)),
+          lambda x, y, h: "t_timber" if (int(x * 1.3) + int(y * 2.1)) % 5 == 0 else None)
+    p.add("hollow", "w_dirt", ell(bx, cy, 6.0, 3.6, 0.2))
+    for _ in range(9):                                # twigs sticking out of the ring
+        a = rnd.uniform(0, 2 * math.pi)
+        r0, r1 = rnd.uniform(7, 9), rnd.uniform(11, 14)
+        p.add("twig", "t_bark", bar(bx + math.cos(a) * r0, cy + math.sin(a) * r0 * 0.68,
+                                    bx + math.cos(a) * r1, cy + math.sin(a) * r1 * 0.68, 0.5, 0.6))
+    p.add("bone", "bone", bar(bx - 3, cy - 1, bx + 3, cy + 1, 0.8, 0.8))
+    p.add("rag", "undyed", ell(bx + 4, cy + 2, 2.4, 1.4, 0.5))
+    return p, size, (bx, by)
+
+
+def boardwalk(mask):
+    """A boardwalk over the marsh by its neighbours: N=1, E=2, S=4, W=8. Planks laid across the way,
+    a post at each joint (a lone piece runs east and west)."""
+    p, size, (bx, by) = one_tile(4)
+    cx, cy = bx, by - 16
+    if mask == 0:
+        mask = 2 | 8
+    wet = lambda x, y, h: "t_moss" if wa._patch(x, y, 2.2) > 1.9 else ("w_bark" if (int(x) + int(y)) % 7 == 0 else None)
+    across_ew = bool(mask & (2 | 8)) and not (mask & (1 | 4)) or (mask & (2 | 8)) == (2 | 8)
+    for k in range(-3, 4):                              # the joint's own planks, across the way it runs
+        t = k * 2.6
+        if across_ew:
+            p.add("hubplank", "t_timber", bar(cx + t, cy - 9, cx + t, cy + 9, 1.1, 0.6), wet)
+        else:
+            p.add("hubplank", "t_timber", bar(cx - 9, cy + t, cx + 9, cy + t, 1.1, 0.6), wet)
+    for bit, (dx, dy) in ((1, (0, -1)), (2, (1, 0)), (4, (0, 1)), (8, (-1, 0))):
+        if not mask & bit:
+            continue
+        nx, ny = -dy, dx
+        for k in range(3):                              # three planks toward this neighbour
+            t = 9.5 + k * 2.4
+            x0, y0 = cx + dx * t, cy + dy * t
+            p.add("plank", "t_timber", bar(x0 - nx * 9, y0 - ny * 9, x0 + nx * 9, y0 + ny * 9, 1.0, 0.6), wet)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.add("post", "w_bark", ell(cx + sx * 9.5, cy + sy * 9.5, 1.5, 1.4, 1.0))
+    return p, size, (bx, by)
+
+
+def lily_pad(look=0):
+    """Lily pads floating on still water, a flower among them in the second look."""
+    p, size, (bx, by) = one_tile(4)
+    cy = by - 16
+    rnd = random.Random(look + 71)
+    for (dx, dy, r) in ((-6, -4, 5.0), (5, 3, 4.2), (-2, 7, 3.4)):
+        x, y = bx + dx, cy + dy
+        notch = rnd.uniform(0, 2 * math.pi)
+        p.add("pad", "t_leaf", cut(ell(x, y, r, r * 0.7, 0.4),
+                                   lambda xx, yy, x=x, y=y, notch=notch: 1 if abs((math.atan2((yy - y) / 0.7, xx - x) - notch + math.pi) % (2 * math.pi) - math.pi) < 0.25 else -1),
+              lambda xx, yy, h: "t_leaf_hi" if h > 0.32 else None)
+    if look == 1:
+        for a in range(5):
+            ang = a * 2 * math.pi / 5
+            p.add("petal", "w_flower", ell(bx - 6 + math.cos(ang) * 1.6, cy - 5 + math.sin(ang) * 1.1, 1.4, 1.0, 1.0))
+        p.px(bx - 6, cy - 5, "w_bloom", 5)
+    return p, size, (bx, by)
+
+
+def reeds():
+    """A clump of reeds and cattails standing in the shallows."""
+    p, size, (bx, by) = one_tile(46)
+    rnd = random.Random(81)
+    stalks = []
+    for k in range(11):
+        x0 = bx + rnd.uniform(-10, 10)
+        h = rnd.uniform(26, 42)
+        lean = rnd.uniform(-5, 5)
+        stalks.append((x0, h, lean, k))
+    for x0, h, lean, k in sorted(stalks, key=lambda t: t[0] * 0.1 + t[3] % 2):
+        mat = "t_dry" if k % 4 == 0 else "w_tuft"
+        p.add("stalk", mat, path([(x0, by - 1), (x0 + lean * 0.4, by - h * 0.6), (x0 + lean, by - h)], 0.7, 1.0))
+        if k % 3 == 0:                                   # a cattail's brown head
+            p.add("cattail", "t_hull", bar(x0 + lean * 0.9, by - h * 0.92, x0 + lean * 0.97, by - h * 0.78, 1.4, 1.3))
+    for k in range(5):                                   # long leaves bending out
+        x0 = bx + rnd.uniform(-8, 8)
+        sg = rnd.choice((-1, 1))
+        p.add("blade", "w_tuft", path([(x0, by - 1), (x0 + sg * 4, by - 16), (x0 + sg * 10, by - 22)], 1.0, 1.0, 0.7))
+    return p, size, (bx, by)
+
+
+def drying_rack():
+    """A witch's drying rack: a frame of poles, herb bundles hanging head down, a toad skin stretched."""
+    p, size, (bx, by) = one_tile(46)
+    for sg in (-1, 1):
+        p.add("pole", "w_bark", bar(bx + sg * 12, by - 1, bx + sg * 11, by - 40, 1.3, 1.1))
+    p.add("bar", "w_bark", bar(bx - 13, by - 38, bx + 13, by - 38, 1.1, 1.1))
+    p.add("bar2", "w_bark", bar(bx - 12, by - 24, bx + 12, by - 24, 1.0, 1.1))
+    rnd = random.Random(91)
+    for k, x in enumerate((bx - 8, bx - 3, bx + 2, bx + 7)):
+        mat = ("w_herb", "t_dry", "w_flower", "w_herb")[k]
+        p.add("string", "t_rope", bar(x, by - 38, x, by - 35, 0.3, 0.8))
+        p.add("bundle", mat, bar(x, by - 35, x + rnd.uniform(-0.6, 0.6), by - 28, 1.6, 1.0, 0.4))
+    p.add("skin", "t_cactus", lambda x, y: (0.6 if abs(x - bx) < 7 - abs(y - (by - 17)) * 0.6 and by - 23 < y < by - 11 else -1),
+          lambda x, y, h: "t_dry" if (int(x) + int(y)) % 4 == 0 else None)
+    for sg in (-1, 1):
+        p.add("tie", "t_rope", bar(bx + sg * 7, by - 18, bx + sg * 11, by - 24, 0.3, 0.8))
+    return p, size, (bx, by)
+
+
+def hut():
+    """Old Nettle's hut: crooked timber walls on a stone footing, a sagging thatch thick with moss,
+    a crooked chimney, the door standing open, a lit window, charms hanging from the eaves."""
+    W, H, bx, by = prop_canvas([-1, -1, 3, 2], 70, margin=6)
+    p = Part()
+    L, R = 8.0, W - 8.0
+    B = by
+    wall_top = B - 34
+    lean = 0.06                                       # the whole hut leans a little to the right
+
+    def crooked(form):
+        return lambda x, y: form(x - (B - y) * lean, y)
+    p.add("footing", "t_wstone", block(L, B - 5, R, B, 0.6, 1.0),
+          lambda x, y, h: "t_moss" if wa._patch(x, y, 1.8) > 1.0 else None)
+    p.add("wall", "t_hull", crooked(block(L + 2, wall_top, R - 2, B - 4, 0.7, 1.0)),
+          lambda x, y, h: "t_timber" if int(x + (B - y) * lean) % 7 == 0 else
+          ("t_moss" if y > B - 14 and wa._patch(x, y, 1.6) > 0.4 else None))
+    # the open door: a dark doorway, the door itself swung outward on the left
+    dx0 = bx - 6 + (B - (B - 12)) * lean
+    p.add("doorway", "mane_dark" if "mane_dark" in g.MAT else "t_timber", crooked(block(bx - 6, B - 26, bx + 6, B - 4, 0.3, 0.6)))
+    p.add("door", "t_timber", crooked(block(bx - 13, B - 26, bx - 7, B - 4, 0.7, 0.6)),
+          lambda x, y, h: "iron" if abs(y - (B - 20)) < 0.8 or abs(y - (B - 10)) < 0.8 else None)
+    # a lit window
+    wx = bx + 24
+    p.add("wframe", "t_timber", crooked(block(wx - 6, wall_top + 8, wx + 6, wall_top + 18, 0.9, 0.8)))
+    p.add("window", "t_glow", crooked(block(wx - 4, wall_top + 10, wx + 4, wall_top + 16, 0.5, 0.6)),
+          lambda x, y, h: "t_timber" if abs(x - (B - y) * lean - wx) < 0.6 else None)
+    # the thatch: a sagging gable, straw combed in lines, moss in patches
+    rt, rb = wall_top - 40, wall_top + 6
+    ridge = rt + (rb - rt) * 0.42
+
+    def sag(form):
+        return lambda x, y: form(x, y - 3.0 * math.sin(math.pi * (x - L) / (R - L)))
+    p.add("roof", "t_straw", sag(gable_roof(L - 6, R + 6, rt, rb, ridge, 0.32)),
+          lambda x, y, h: "t_moss" if wa._patch(x, y, 3.2) > 1.7 else ("t_dry" if int(x * 0.8 + y * 0.3) % 3 == 0 else None))
+    cx_ = R - 22
+    p.add("chimney", "t_wstone", path([(cx_, ridge + 4), (cx_ + 2, rt + 4), (cx_ - 1, rt - 8)], 3.6, 1.0),
+          lambda x, y, h: "t_moss" if y > rt + 2 and wa._patch(x, y, 2.0) > 0.8 else None)
+    # charms on strings from the eaves: a bone, a feather, a tiny skull
+    for k, x in enumerate((L + 10, L + 22, R - 12)):
+        y0 = rb - 1
+        p.add("cord", "t_rope", bar(x, y0, x, y0 + 7 + k * 2, 0.3, 0.8))
+        mat = ("bone", "undyed", "bone")[k]
+        p.add("charm", mat, ell(x, y0 + 8 + k * 2, 1.4 if k != 1 else 0.9, 1.6 if k != 1 else 2.4, 1.2))
+    return p, (W, H), (bx, by)
+
+
 # --- the index's view of these kinds ------------------------------------------------------------------------
 
 PROPS_EXTRA = {
@@ -558,6 +728,13 @@ PROPS_EXTRA = {
     "palm": lambda look=0: palm(look),
     "cactus": lambda look=0: cactus(look),
     "standing_stone": lambda look=0: standing_stone(look),
+    "grate": lambda look=0: grate(),
+    "nest": lambda look=0: nest(),
+    "boardwalk": lambda look=0: boardwalk(look),
+    "lily_pad": lambda look=0: lily_pad(look),
+    "reeds": lambda look=0: reeds(),
+    "drying_rack": lambda look=0: drying_rack(),
+    "hut": lambda look=0: hut(),
 }
 
 # What else a kind's index entry needs (line B's writer reads it): "looks" pictures (default 1); for
@@ -579,6 +756,10 @@ PROPS_EXTRA_META = {
     "palm": {"looks": 2},
     "cactus": {"looks": 2},
     "standing_stone": {"looks": 2},
+    "grate": {"flat": True, "shadow": None},
+    "nest": {"flat": True, "shadow": None},
+    "boardwalk": {"looks": 16, "joins": True, "flat": True, "shadow": None},
+    "lily_pad": {"looks": 2, "flat": True, "shadow": None},
 }
 
 SETS = {
@@ -586,6 +767,7 @@ SETS = {
     "dungeon": ("torch_wall", "torch_stand", "brazier", "pillar", "bones", "web", "crystal", "coffin", "urn",
                 "mine_cart", "rails", "fungi"),
     "land": ("boulder", "bush", "palm", "cactus", "standing_stone"),
+    "warrens": ("grate", "nest", "boardwalk", "lily_pad", "reeds", "drying_rack", "hut"),
 }
 
 
@@ -609,7 +791,9 @@ def sheet(name):
             bg = Image.new("RGBA", (cw, ch))
             if kind == "ship":
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (24, 52, 64, 255)))
-            elif name == "dungeon":
+            elif name == "warrens" and kind in ("lily_pad", "reeds", "boardwalk"):
+                bg.alpha_composite(Image.new("RGBA", (cw, ch), (24, 46, 44, 255)))
+            elif name in ("dungeon", "warrens"):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (36, 34, 33, 255)))
             else:
                 for ty in range(0, ch, 64):
