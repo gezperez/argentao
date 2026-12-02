@@ -1042,7 +1042,7 @@ this run only):
 |---|---|---|---|---|
 | 1 (as now) | wins 100% | 100% | 100% | 81 |
 | 1.5 | wins 100%, loses 19-63% health | 100% | 80-100% | 27 of 27 (3 classes) |
-| 2 | wins 95-100%, loses 37-111% health | 5-100% | 10-100% | 21 of 27 |
+| 2 | wins 95-100%, loses 37-111% health | 0-100% | 10-100% | 21 of 27 |
 
 The rule "loses to a brute five levels up" would take roughly tripling the
 mainland's creatures, every region. **That is not "a creature at a time"
