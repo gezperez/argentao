@@ -34,3 +34,13 @@ Line B is done for now (docs/PARALLEL.md 3.B). Next: B3 (switching the view
 to these files) is to be planned with the owner, since it changes
 `view/main.gd` and `view/art.gd`, which line A owns; B2 (creatures) waits for
 the owner's word.
+
+## B2: creatures (drawn 2026-12-01, waiting for the owner)
+
+`python3 tools/world_art.py creatures-sample` drew the 30-creature sample
+(`creatures-sample.png`, `creatures-walk.gif`), which the owner approved for
+the spread. `python3 tools/world_art.py creatures` draws all 127 creatures of
+Data.NPCS (12 frames each) into `assets/world/creatures/<id>/`, the overview
+`creatures.png` and the listing `CREATURES.md` (about 10 minutes). Colours
+come from each creature's `color` in `sim/data.gd`; people wear the gear
+line's recipes (called, never changed).

@@ -1,6 +1,8 @@
 """World and creature art in the characters' style (docs/PARALLEL.md 3.B).
 
     python3 tools/world_art.py sample      writes docs/world-art/sample.png (step B0)
+    python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
+    python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
     python3 tools/world_art.py tiles       every tile into assets/world/, docs/world-art/tiles.png and TILES.md (B1)
 
 Step B0 only: one sheet for the owner to judge. Nothing here is used by the
@@ -997,10 +999,1316 @@ def tiles():
     print("wrote docs/world-art/TILES.md; %d files in assets/world/" % len(files))
 
 
+# --- B2: creatures ---------------------------------------------------------------
+#
+# A creature is one of a few shapes (beast, biped, crawler, serpent, drake, blob,
+# wisp), each a recipe written once at true size in a 56-wide frame around its
+# ground point, then grown or shrunk by `scaled` for its size. Its colours come
+# from its own colour in the game data (Data.NPCS "color"), turned into a
+# seven-tone material by `ramp_from`. Frames: four directions (left is right
+# mirrored), standing and two steps of the walk.
+
+STEPS3 = (None, 0, 1)
+
+
+def _mix(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+def ramp_from(hexcol):
+    """Seven tones from one colour: it sits at tone 4; shadows go cool, lights go warm."""
+    c = tuple(int(hexcol[i:i + 2], 16) for i in (0, 2, 4))
+    dark, light = (16, 12, 26), (255, 246, 222)
+    return [_mix(c, dark, 0.84), _mix(c, dark, 0.66), _mix(c, dark, 0.46), _mix(c, dark, 0.24), c,
+            _mix(c, light, 0.30), _mix(c, light, 0.58)]
+
+
+def cmat(name, hexcol, shine=0.2, dither=0.4, tex=None):
+    """A creature's own material, registered once."""
+    if name not in g.MAT:
+        g.MAT[name] = (ramp_from(hexcol), shine, dither, tex)
+    return name
+
+
+def _darker(hexcol, t):
+    c = tuple(int(hexcol[i:i + 2], 16) for i in (0, 2, 4))
+    return "%02x%02x%02x" % _mix(c, (16, 12, 26), t)
+
+
+def _lighter(hexcol, t):
+    c = tuple(int(hexcol[i:i + 2], 16) for i in (0, 2, 4))
+    return "%02x%02x%02x" % _mix(c, (240, 232, 214), t)
+
+
+def scaled(part, k, ax, ay, bx, by):
+    """`part`, drawn around (ax, ay), placed at (bx, by) and made k times larger."""
+    if k == 1 and ax == bx and ay == by:
+        return part
+    q = Part()
+    for (name, mat, form, trim) in part.shapes:
+        def f(x, y, form=form):
+            h = form(ax + (x - bx) / k, ay + (y - by) / k)
+            return h * k if h >= 0 else -1
+        t = None
+        if trim is not None:
+            def t(x, y, h, trim=trim):
+                return trim(ax + (x - bx) / k, ay + (y - by) / k, h / k)
+        q.add(name, mat, f, t)
+    n = max(1, int(round(k)))
+    for (x, y, mat, tone) in part.pixels:
+        X, Y = bx + (x - ax) * k, by + (y - ay) * k
+        for dx in range(n):
+            for dy in range(n):
+                q.px(X + dx, Y + dy, mat, tone)
+    return q
+
+
+def frame_size(k, w0=56, h0=56):
+    w = max(56, int(math.ceil(w0 * k / 8.0)) * 8)
+    h = max(h0 if k >= 1 else 56, int(math.ceil(h0 * k / 8.0)) * 8)
+    return w, h
+
+
+# -- beasts on four legs ------------------------------------------------------------
+
+BEAST = dict(L=12.0, bh=6.6, legh=9.4, legr=2.2, hrx=5.6, hry=5.0, sn=4.2, ear="point", tail="brush",
+             tusk=False, horn=None, mane=False, pale=True, neck=1.0)
+
+
+def beast(P, facing, step, main, pale):
+    """Four legs: wolves, dogs, cats, bears, boars, rats, goats."""
+    B = dict(BEAST)
+    B.update(P)
+    p = Part()
+    cx = CW / 2.0
+    L, bh, legh, lr = B["L"], B["bh"], B["legh"], B["legr"]
+    sw = {None: 0.0, 0: 2.4, 1: -2.4}[step]
+    lift = {None: (0, 0), 0: (1.3, 0), 1: (0, 1.3)}[step]
+    bob = 0 if step is None else -0.5
+    cy = G - legh - bh + bob
+    under = pale if B["pale"] else main
+    belly = (lambda x, y, h: pale if y > cy + bh * 0.45 else None) if B["pale"] else None
+    hrx, hry, sn = B["hrx"], B["hry"], B["sn"]
+    dark = ("hair_brown", 0)
+
+    def ears(hx, hy, spread, up):
+        for sign in ((-1, 1) if spread else (0,)):
+            ex = hx + sign * spread
+            if B["ear"] == "point":
+                p.add("ear", main, bar(ex, hy - hry * 0.4, ex + sign * 1.6, hy - hry - 4.5, 2.0, 1.5, 0.85))
+            elif B["ear"] == "round":
+                p.add("ear", main, ell(ex + sign * 0.8, hy - hry * 0.75, 2.2, 2.0, 1.3), lambda x, y, h: under if h > 1.0 else None)
+            elif B["ear"] == "big":
+                p.add("ear", main, ell(ex + sign * 1.4, hy - hry * 0.8, 3.0, 2.8, 1.2), lambda x, y, h: under if h > 0.8 else None)
+
+    def horns(hx, hy, sign_list):
+        if B["horn"] == "goat":
+            for sign in sign_list:
+                p.add("horn", "bone", path([(hx + sign * 1.5, hy - hry + 1), (hx + sign * 3.5, hy - hry - 4), (hx + sign * 6.5, hy - hry - 3)], 1.4, 1.6, 0.7))
+
+    if facing == "right":
+        cx -= 2
+        hx, hy = cx + L * 0.85 + 2.0, cy - bh * 0.55 - 2.5 * B["neck"]
+        # tail, behind everything
+        tx = cx - L + 1
+        if B["tail"] == "brush":
+            p.add("tail", main, path([(tx, cy - bh * 0.4), (tx - 5, cy - bh * 0.1), (tx - 8, cy + bh * 0.6)], 2.6, 1.0, 0.55))
+        elif B["tail"] == "long":
+            p.add("tail", main, path([(tx, cy - bh * 0.3), (tx - 6, cy + 1), (tx - 9, cy - 4), (tx - 8, cy - 8)], 1.6, 1.0, 0.3))
+        elif B["tail"] == "thin":
+            p.add("tail", under, path([(tx, cy), (tx - 6, cy + 3), (tx - 12, cy + 4), (tx - 15, cy + 2)], 1.0, 1.0, 0.6))
+        elif B["tail"] == "stub":
+            p.add("tail", main, ell(tx - 1, cy - bh * 0.3, 2.0, 1.8, 1.2))
+        legs = [("far", cx - L * 0.62, -1, lift[1]), ("far", cx + L * 0.6, 1, lift[0]),
+                ("near", cx - L * 0.82, 1, lift[0]), ("near", cx + L * 0.78, -1, lift[1])]
+        shapes = []
+        for (which, lx, d, up) in legs:
+            fx = lx + d * sw
+            r = lr * (0.92 if which == "far" else 1.0)
+            shapes.append((which, tube(lx, fx, cy + bh * 0.2, G - 1 - up, r, r * 0.75, 1.0 if which == "far" else 1.2),
+                           ell(fx + 1.0, G - 1.0 - up, r + 0.4, 1.5, 1.2)))
+        for (which, leg, paw) in shapes[:2]:
+            p.add("legf", main, leg)
+            p.add("pawf", main, paw)
+        p.add("body", main, ell(cx - 1.0, cy, L, bh, 1.3), belly)
+        p.add("chest", main, ell(cx + L * 0.6, cy - bh * 0.3, bh * 0.85, bh * 1.05, 1.3),
+              (lambda x, y, h: under if x > cx + L * 0.75 and y > cy - bh * 0.2 else None) if B["pale"] else None)
+        if B["mane"]:
+            p.add("mane", main, ell(cx + L * 0.55, cy - bh * 0.6, bh * 1.0, bh * 0.9, 1.5))
+        for (which, leg, paw) in shapes[2:]:
+            p.add("legn", main, leg)
+            p.add("pawn", main, paw)
+        if B["ear"] in ("point",):
+            p.add("earb", main, bar(hx - 2, hy - hry * 0.4, hx - 3.0, hy - hry - 4.0, 2.0, 1.5, 0.85))
+        horns(hx - 1, hy, (-1,))
+        p.add("head", main, ell(hx, hy, hrx, hry, 1.4))
+        if sn > 0:
+            p.add("snout", main, ell(hx + hrx * 0.6 + sn * 0.6, hy + hry * 0.36, sn, hry * 0.52, 1.3),
+                  (lambda x, y, h: under if y > hy + hry * 0.5 else None) if B["pale"] else None)
+        nose_x = hx + hrx * 0.6 + sn * 1.5
+        if B["horn"] == "rhino":
+            p.add("horn", "bone", bar(nose_x - 2, hy, nose_x + 1, hy - 6, 1.8, 2.0, 0.9))
+        ears(hx + 0.5, hy, 0, True)
+        horns(hx + 0.5, hy, (1,))
+        p.px(nose_x - 0.5, hy + hry * 0.2, *dark)
+        p.px(nose_x - 1.5, hy + hry * 0.2, *dark)
+        if B["tusk"]:
+            p.px(nose_x - 2.5, hy + hry * 0.6, "bone", 5)
+            p.px(nose_x - 2.5, hy + hry * 0.6 - 1, "bone", 6)
+        eye(p, int(hx + hrx * 0.25), int(hy - hry * 0.35))
+        return p
+    if facing == "down":
+        hy = cy - bh * 0.2 - 2.0 * B["neck"]
+        if B["tail"] in ("brush", "long"):
+            p.add("tail", main, path([(cx + 4, cy + 3), (cx + 8.5, cy + 5), (cx + 10.5, G - 4)], 2.2, 1.0, 0.55),
+                  lambda x, y, h: under if y > G - 6 else None)
+        elif B["tail"] == "thin":
+            p.add("tail", under, path([(cx + 4, cy + 4), (cx + 10, cy + 7), (cx + 14, G - 2)], 1.0, 1.0, 0.6))
+        p.add("back", main, ell(cx, cy - 1.0, L * 0.72, bh + 1.4, 1.2))
+        for sign in (-1, 1):
+            p.add("hind", main, tube(cx + sign * L * 0.58, cx + sign * L * 0.6, cy + 3, G - 3, lr * 1.05, lr * 0.8, 1.0))
+        p.add("chest", under, ell(cx, cy + 3.0, L * 0.48, bh * 0.85, 1.3))
+        for i, sign in enumerate((-1, 1)):
+            up = lift[i]
+            fx = cx + sign * L * 0.3
+            p.add("leg", main, tube(fx, fx + sign * 0.2, cy + 4, G - 1 - up, lr, lr * 0.8, 1.2))
+            p.add("paw", main, ell(fx + sign * 0.2, G - 1.0 - up, lr + 0.1, 1.5, 1.2))
+        if B["mane"]:
+            p.add("mane", main, ell(cx, hy + 1.0, hrx * 1.45, hry * 1.25, 1.3))
+        ears(cx, hy, hrx * 0.68, True)
+        horns(cx, hy, (-1, 1))
+        p.add("head", main, ell(cx, hy, hrx * 1.15, hry * 1.12, 1.4))
+        if sn > 0:
+            p.add("snout", under, ell(cx, hy + hry * 0.75, max(2.6, sn * 0.8), hry * 0.55, 1.5))
+        if B["horn"] == "rhino":
+            p.add("horn", "bone", bar(cx, hy + hry * 0.4, cx, hy - 3.5, 1.8, 2.2, 0.9))
+        p.px(cx - 1, hy + hry * 0.55, *dark)
+        p.px(cx, hy + hry * 0.55, *dark)
+        if B["tusk"]:
+            for x in (cx - 3, cx + 2):
+                p.px(x, hy + hry * 0.95, "bone", 5)
+                p.px(x, hy + hry * 0.95 - 1, "bone", 6)
+        eye(p, int(cx - hrx * 0.68), int(hy - hry * 0.3))
+        eye(p, int(cx + hrx * 0.68) - 1, int(hy - hry * 0.3))
+        return p
+    # up
+    hy = cy - bh * 0.9 - 2.5 * B["neck"]
+    ears(cx, hy, hrx * 0.66, True)
+    horns(cx, hy, (-1, 1))
+    p.add("head", main, ell(cx, hy, hrx * 1.05, hry * 1.0, 1.4))
+    for i, sign in enumerate((-1, 1)):
+        p.add("fore", main, tube(cx + sign * L * 0.38, cx + sign * L * 0.4, cy, G - 5 - lift[1 - i], lr * 0.9, lr * 0.7, 0.9))
+    if B["mane"]:
+        p.add("mane", main, ell(cx, hy + 3.0, hrx * 1.4, hry * 1.0, 1.3))
+    p.add("back", main, ell(cx, cy, L * 0.7, bh + 2.6, 1.3))
+    for i, sign in enumerate((-1, 1)):
+        up = lift[i]
+        fx = cx + sign * L * 0.42
+        p.add("hind", main, tube(fx, fx + sign * 0.3, cy + 3, G - 1 - up, lr * 1.25, lr * 0.8, 1.2))
+        p.add("paw", main, ell(fx + sign * 0.3, G - 1.0 - up, lr + 0.1, 1.4, 1.2))
+    if B["tail"] == "brush":
+        p.add("tail", main, path([(cx, cy + 1), (cx + 0.8 + sw * 0.2, cy + 6), (cx + 2.5 + sw * 0.4, G - 4)], 2.6, 1.2, 0.5),
+              lambda x, y, h: under if y > G - 6 else None)
+    elif B["tail"] == "long":
+        p.add("tail", main, path([(cx, cy + 1), (cx + 2, cy + 6), (cx + 5 + sw * 0.4, G - 3)], 1.6, 1.2, 0.3))
+    elif B["tail"] == "thin":
+        p.add("tail", under, path([(cx, cy + 3), (cx + 1 + sw * 0.4, cy + 9), (cx + 4, G + 1)], 1.0, 1.2, 0.5))
+    elif B["tail"] == "stub":
+        p.add("tail", main, ell(cx, cy + bh * 0.5, 2.0, 1.8, 1.5))
+    return p
+
+
+# -- crawlers: spiders, beetles, crabs, scorpions ----------------------------------------
+
+def crawler(P, facing, step, main, mark):
+    """Many legs: spiders, beetles, crabs and scorpions."""
+    kind = P.get("kind", "spider")
+    lf = P.get("leg", 1.0)
+    p = Part()
+    cx = CW / 2.0
+    wig = {None: 0.0, 0: 1.4, 1: -1.4}[step]
+    nlegs = 3 if kind == "beetle" else 4
+    lr = 1.3 if kind != "crab" else 1.6
+    far = cmat(main + "_far", "000000") if False else main
+    shell = P.get("shell", None)
+
+    def legpaths(hx, hy, side_dirs, ground_y, spread, up_view=False):
+        out = []
+        for sg in side_dirs:
+            for i in range(nlegs):
+                t = i / (nlegs - 1) - 0.5           # -0.5 front .. 0.5 back
+                w = wig * (1 if (i + (sg > 0)) % 2 else -1)
+                ky = hy - 6 * lf + t * 10 * lf * (1 if not up_view else 1)
+                fy = ground_y - (3.0 - abs(t) * 4) * lf + t * 9 * lf + w * 0.6
+                out.append(path([(cx + sg * 3, hy + t * 4), (cx + sg * (spread * 0.6 + 4) * lf, ky + w),
+                                 (cx + sg * (spread + 6) * lf + w, min(G - 1, fy))], lr, 1.2, 0.3))
+        return out
+
+    if facing == "right":
+        cx -= 2
+        hx, hy = cx + 7, G - 9
+        legs = [(-3.0, -7, -15), (-1.0, -1, -6), (1.0, 6, 9), (3.0, 12, 19)][:nlegs] if kind != "beetle" else [(-2.0, -4, -9), (0.0, 2, 3), (2.0, 7, 12)]
+        for j, (dx, kx, fx) in enumerate(legs):
+            w = wig * (1 if j % 2 else -1)
+            p.add("legf", main, path([(hx + dx - 2, hy - 1), (hx + (kx + 1.5) * lf - 2, G - 19 * lf * 0.8), (hx + (fx + 2 + w) * lf - 2, G - 3)], lr * 0.85, 0.9, 0.3))
+        if kind == "scorpion":
+            seg = [(cx - 10, G - 9), (cx - 15, G - 13), (cx - 17, G - 19), (cx - 14, G - 24), (cx - 9 + wig * 0.3, G - 25)]
+            p.add("tail", main, path(seg, 2.6, 1.3, 0.35), lambda x, y, h: mark if h < 0.5 else None)
+            for j, (sx, sy) in enumerate(seg[1:-1]):
+                p.add("joint", main, ell(sx, sy, 2.4 - j * 0.2, 2.3 - j * 0.2, 1.4))
+            p.add("sting", mark, bar(cx - 9, G - 25, cx - 6, G - 21, 1.2, 1.5, 0.9))
+        ab = {"spider": (cx - 6, G - 12.5, 9.5, 7.8), "beetle": (cx - 2, G - 9.5, 10.5, 6.6),
+              "crab": (cx - 1, G - 9.0, 8.5, 5.6), "scorpion": (cx - 3, G - 7.5, 9.0, 4.4)}[kind]
+        p.add("abdomen", main, ell(*ab, hm=1.3),
+              (lambda x, y, h: mark if abs(y - (ab[1] - ab[3] * 0.4 + (x - ab[0]) * 0.12)) < 0.8 and h > 0.5 else None))
+        if kind in ("spider", "beetle"):
+            p.add("head", main, ell(hx if kind == "spider" else hx + 3, hy if kind == "spider" else G - 9.5, 5.0, 4.2, 1.3))
+        if kind in ("crab", "scorpion"):
+            p.add("arm", main, path([(cx + 5, G - 8), (cx + 10, G - 12), (cx + 14, G - 10)], 1.6, 1.1))
+            p.add("claw", main, ell(cx + 16 + wig * 0.3, G - 10.5, 3.4, 2.6, 1.4), lambda x, y, h: mark if h > 1.3 else None)
+        for j, (dx, kx, fx) in enumerate(legs):
+            w = wig * (1 if j % 2 else -1)
+            p.add("legn", main, path([(hx + dx, hy + 1), (hx + kx * lf, G - 16 * lf * 0.85), (hx + (fx - w) * lf, G - 1)], lr, 1.2, 0.3))
+        ex = int(hx + 2) if kind == "spider" else int(cx + 8)
+        ey = int(hy - 2) if kind == "spider" else int(G - 12)
+        if kind == "crab":
+            p.add("stalk", main, bar(cx + 4, G - 12, cx + 5, G - 16, 0.8, 1.2))
+            ey = int(G - 18)
+            ex = int(cx + 4)
+        eye(p, ex, ey)
+        if kind == "beetle":
+            p.add("antenna", main, path([(cx + 11, G - 11), (cx + 15, G - 15), (cx + 17, G - 14)], 0.6, 1.2))
+        return p
+
+    if facing == "down":
+        hy = G - 9
+        legpaths_l = []
+        for sg in (-1, 1):
+            rows = ((-2.5, 10, -20, 19, -13), (-0.5, 12, -15, 20, -6), (1.0, 12, -10, 18, -1), (2.5, 9, -6, 13, 0))
+            if kind == "beetle":
+                rows = ((-1.5, 9, -14, 13, -9), (0.5, 11, -9, 14, -3), (2.0, 9, -5, 11, 0))
+            if kind in ("crab", "scorpion"):
+                rows = ((-1.0, 12, -16, 17, -9), (0.5, 13, -12, 18, -4), (1.5, 12, -8, 16, -1), (2.5, 9, -5, 12, 0))
+            for j, (sy, kx, ky, fx, fy) in enumerate(rows):
+                w = wig * (1 if (j + (sg > 0)) % 2 else -1)
+                p.add("leg", main, path([(cx + sg * 3, hy + sy), (cx + sg * kx * lf, G + ky * lf), (cx + sg * (fx * lf + w * 0.5), G + fy * lf - 1 + w * 0.4)], lr, 1.2, 0.3))
+        if kind == "scorpion":
+            p.add("tail", main, path([(cx, G - 17), (cx + 0.5, G - 23), (cx, G - 28), (cx - 0.5, G - 30)], 2.6, 1.3, 0.3))
+            p.add("sting", mark, bar(cx, G - 31, cx, G - 27, 1.2, 1.5, 0.9))
+        ab = {"spider": (cx, G - 17, 8.8, 7.6), "beetle": (cx, G - 15, 8.0, 8.4),
+              "crab": (cx, G - 12, 10.5, 6.6), "scorpion": (cx, G - 13, 7.0, 6.5)}[kind]
+        if kind == "beetle":
+            p.add("shell", main, ell(*ab, hm=1.4), lambda x, y, h: mark if abs(x - cx) < 0.7 or (h > 1.25) else None)
+        elif kind == "crab":
+            p.add("shell", main, ell(*ab, hm=1.4), lambda x, y, h: mark if h > 1.25 else None)
+        else:
+            p.add("abdomen", main, ell(*ab, hm=1.2), (lambda ax, ay: (lambda x, y, h: mark
+                  if (abs(abs(x - ax) - (y - ay) * 0.7) < 0.8 and y > ay) or (abs(x - ax) < 0.8 and y < ay + 0.5) else None))(cx, ab[1] - 4))
+        if kind in ("crab", "scorpion"):
+            for sg in (-1, 1):
+                p.add("arm", main, path([(cx + sg * 4, G - 9), (cx + sg * 9, G - 6), (cx + sg * 8, G - 3)], 1.5, 1.1))
+                p.add("claw", main, ell(cx + sg * 7.5, G - 2.5 + (wig * 0.3 * sg), 3.2, 2.6, 1.4), lambda x, y, h: mark if h > 1.3 else None)
+        if kind in ("spider", "beetle"):
+            p.add("head", main, ell(cx, hy if kind == "spider" else G - 7, 6.2 if kind == "spider" else 5.0, 4.8 if kind == "spider" else 3.8, 1.4))
+        if kind == "crab":
+            for sg in (-1, 1):
+                p.add("stalk", main, bar(cx + sg * 3, G - 10, cx + sg * 3.5, G - 15, 0.8, 1.2))
+            eye(p, int(cx - 4), int(G - 17))
+            eye(p, int(cx + 3), int(G - 17))
+            return p
+        ey = int(hy - 1.5) if kind == "spider" else int(G - 8.5)
+        eye(p, int(cx - 3.5), ey)
+        eye(p, int(cx + 1.5), ey)
+        if kind == "beetle":
+            for sg in (-1, 1):
+                p.add("antenna", main, path([(cx + sg * 2, G - 4), (cx + sg * 4, G - 1), (cx + sg * 6, G - 1)], 0.6, 1.2))
+        return p
+    # up
+    hy = G - 21
+    rows = ((-1.5, 10, -27, 17, -22), (0.0, 12, -21, 20, -14), (1.5, 12, -14, 19, -6), (3.0, 10, -8, 14, -1))
+    if kind == "beetle":
+        rows = ((-1.5, 9, -20, 13, -16), (0.5, 11, -13, 14, -8), (2.0, 9, -7, 11, -1))
+    for sg in (-1, 1):
+        for j, (sy, kx, ky, fx, fy) in enumerate(rows):
+            w = wig * (1 if (j + (sg > 0)) % 2 else -1)
+            p.add("leg", main, path([(cx + sg * 3, hy + sy + 3), (cx + sg * kx * lf, G + ky * lf), (cx + sg * (fx * lf + w * 0.5), G + fy * lf - 1 + w * 0.4)], lr, 1.2, 0.3))
+    if kind in ("crab", "scorpion"):
+        for sg in (-1, 1):
+            p.add("claw", main, ell(cx + sg * 8, G - 24, 3.0, 2.5, 1.4))
+    p.add("head", main, ell(cx, hy, 5.6, 4.4, 1.3))
+    ab = {"spider": (cx, G - 11, 9.4, 8.4), "beetle": (cx, G - 11, 8.0, 8.8),
+          "crab": (cx, G - 12, 10.5, 6.6), "scorpion": (cx, G - 12, 7.0, 7.0)}[kind]
+    if kind == "beetle":
+        p.add("shell", main, ell(*ab, hm=1.4), lambda x, y, h: mark if abs(x - cx) < 0.7 or (h > 1.25) else None)
+    else:
+        p.add("abdomen", main, ell(*ab, hm=1.3), (lambda ax, ay: (lambda x, y, h: mark
+              if (abs(abs(x - ax) - (y - ay) * 0.7) < 0.8 and y > ay) or (abs(x - ax) < 0.8 and y < ay + 0.5) else None))(cx, ab[1] - 5))
+    if kind == "scorpion":
+        for j, (sx, sy) in enumerate(((0, -6), (0.5, -3), (0, 0))):
+            p.add("tail", main, ell(cx + sx, G - 6 + sy * 0.5 - j * 0.0 + j * 2.2, 2.6, 2.4, 1.3))
+        p.add("sting", mark, bar(cx, G - 1, cx + 1, G + 1, 1.0, 1.5, 0.9))
+    return p
+
+
+# -- serpents and lizards -------------------------------------------------------------------
+
+def serpent(P, facing, step, main, mark):
+    """A snake reared from its coils; with legs, a lizard."""
+    p = Part()
+    cx = CW / 2.0
+    ph = {None: 0.0, 0: 0.8, 1: -0.8}[step]
+    r = P.get("r", 3.0)
+    band = lambda x, y, h: mark if int((x + y * 0.5) / 2.6) % 3 == 0 and h > 0.6 else None
+    dark = ("hair_brown", 0)
+    if P.get("legs"):
+        # a lizard: a long low body on four short legs
+        if facing == "right":
+            cx -= 1
+            pts = [(cx - 18, G - 4 + ph), (cx - 10, G - 6 - ph * 0.5), (cx - 2, G - 7), (cx + 7, G - 7.5), (cx + 12, G - 8.5)]
+            for (lx, d) in ((cx - 5, 1), (cx + 6, -1)):
+                p.add("legf", main, path([(lx, G - 7), (lx + 2 * d * ph + 2, G - 3), (lx + 2 * d * ph + 3, G - 1)], 1.3, 1.0, 0.2))
+            p.add("body", main, path(pts, r, 1.3, 0.7), band)
+            p.add("head", main, ell(cx + 14, G - 9, 4.4, 3.0, 1.4))
+            for (lx, d) in ((cx - 7, -1), (cx + 4, 1)):
+                p.add("legn", main, path([(lx, G - 6), (lx + 2 * d * ph + 1, G - 2), (lx + 2 * d * ph + 3, G - 1)], 1.5, 1.2, 0.2))
+            eye(p, int(cx + 14), int(G - 11))
+            return p
+        if facing == "down":
+            pts = [(cx + ph, G - 30), (cx - ph, G - 24), (cx + ph * 0.5, G - 17), (cx, G - 10)]
+            for sg in (-1, 1):
+                for (ly, d) in ((G - 20, 1), (G - 11, -1)):
+                    p.add("leg", main, path([(cx + sg * 2, ly), (cx + sg * 6, ly + 1 + sg * d * ph), (cx + sg * 7, ly + 3 + sg * d * ph)], 1.4, 1.2, 0.2))
+            p.add("body", main, path(pts, r * 1.5, 1.3, 0.75), band)
+            p.add("head", main, ell(cx, G - 7, 4.8, 4.2, 1.4))
+            eye(p, int(cx - 3), int(G - 8))
+            eye(p, int(cx + 1), int(G - 8))
+            return p
+        pts = [(cx + ph, G - 1), (cx - ph, G - 7), (cx + ph * 0.5, G - 14), (cx, G - 21)]
+        for sg in (-1, 1):
+            for (ly, d) in ((G - 18, 1), (G - 9, -1)):
+                p.add("leg", main, path([(cx + sg * 2, ly), (cx + sg * 6, ly + 1 + sg * d * ph), (cx + sg * 7, ly + 3 + sg * d * ph)], 1.4, 1.2, 0.2))
+        p.add("head", main, ell(cx, G - 24, 4.6, 4.0, 1.4))
+        p.add("body", main, path(pts, r * 1.5, 1.3, 0.0), band)
+        return p
+    # a snake
+    if facing == "right":
+        cx -= 2
+        coil = [(cx - 14, G - 3), (cx - 9 + ph, G - 6), (cx - 3, G - 3), (cx + 2 - ph, G - 6), (cx + 5, G - 11), (cx + 6, G - 17)]
+        p.add("tail", main, path([(cx - 20 + ph, G - 2), (cx - 14, G - 3)], r * 0.6, 1.0, 0.8))
+        p.add("body", main, path(coil, r, 1.3, 0.15), band)
+        p.add("head", main, ell(cx + 9, G - 19, 4.6, 3.0, 1.4), lambda x, y, h: mark if y > G - 18 else None)
+        if P.get("hood"):
+            p.add("hood", main, ell(cx + 5.5, G - 15, 2.6, 5.0, 1.2), band)
+        if P.get("crest"):
+            p.add("crest", mark, bar(cx + 6, G - 21, cx + 9, G - 25, 1.2, 1.5, 0.9))
+        eye(p, int(cx + 9), int(G - 21))
+        p.px(cx + 14, G - 18, "gem_red", 3)
+        return p
+    if facing == "down":
+        p.add("coil", main, ell(cx, G - 5, 9.5, 4.6, 1.0), lambda x, y, h: mark if h < 0.55 else band(x, y, h))
+        p.add("coil2", main, ell(cx + ph * 0.5, G - 8, 6.5, 3.4, 1.1), band)
+        p.add("neck", main, path([(cx + 2, G - 9), (cx - 1 + ph, G - 15), (cx, G - 20)], r, 1.3, 0.1), band)
+        if P.get("hood"):
+            p.add("hood", main, ell(cx, G - 19, 6.0, 4.5, 1.2), lambda x, y, h: mark if h > 0.9 else None)
+        if P.get("crest"):
+            p.add("crest", mark, bar(cx, G - 24, cx, G - 30, 1.4, 1.5, 0.9))
+        p.add("head", main, ell(cx, G - 22, 4.2, 3.6, 1.4))
+        eye(p, int(cx - 3), int(G - 23))
+        eye(p, int(cx + 1), int(G - 23))
+        p.px(cx, G - 18, "gem_red", 3)
+        return p
+    p.add("head", main, ell(cx, G - 24, 4.0, 3.4, 1.4))
+    if P.get("hood"):
+        p.add("hood", main, ell(cx, G - 21, 6.0, 4.5, 1.2), band)
+    p.add("neck", main, path([(cx, G - 21), (cx + 1 - ph, G - 15), (cx - 2, G - 9)], r, 1.3, 0.1), band)
+    p.add("coil", main, ell(cx, G - 5, 9.5, 4.6, 1.0), lambda x, y, h: mark if h < 0.55 else band(x, y, h))
+    p.add("tail", main, path([(cx + 8, G - 3), (cx + 13 + ph, G - 1), (cx + 17, G - 2)], r * 0.6, 1.0, 0.8))
+    return p
+
+
+# -- drakes -----------------------------------------------------------------------------
+
+def wing(root, tip, back, scallops=3):
+    """A membrane: the triangle root-tip-back with a scalloped trailing edge."""
+    (ax, ay), (bx, by), (qx, qy) = root, tip, back
+
+    def f(x, y):
+        # barycentric inside test
+        d = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy)
+        if d == 0:
+            return -1
+        l1 = ((by - qy) * (x - qx) + (qx - bx) * (y - qy)) / d
+        l2 = ((qy - ay) * (x - qx) + (ax - qx) * (y - qy)) / d
+        l3 = 1 - l1 - l2
+        if min(l1, l2, l3) < 0:
+            return -1
+        # bite scallops out of the edge between tip and back (where l1 is small)
+        bite = 0.12 * abs(math.sin(l2 * math.pi * scallops))
+        if l1 < bite:
+            return -1
+        return 0.35 + 0.4 * min(1.0, l1 * 3)
+    return f
+
+
+def drake(P, facing, step, main, wingm, belly):
+    p = Part()
+    cx = 40.0
+    Gd = DH - 7.4
+    sw = {None: 0.0, 0: 2.6, 1: -2.6}[step]
+    lift = {None: (0, 0), 0: (1.4, 0), 1: (0, 1.4)}[step]
+    flap = {None: 0.0, 0: -2.0, 1: 1.5}[step]
+    cy = Gd - 17
+    dark = ("hair_brown", 0)
+    horn = P.get("horn", "bone")
+    scales = lambda x, y, h: belly if y > cy + 4 else None
+    if facing == "right":
+        cx -= 4
+        p.add("wingf", wingm, wing((cx + 2, cy - 5), (cx - 4, cy - 30 + flap), (cx - 20, cy - 10 + flap * 0.4)))
+        p.add("bonef", main, bar(cx + 2, cy - 5, cx - 4, cy - 30 + flap, 1.0, 1.2))
+        p.add("tail", main, path([(cx - 12, cy), (cx - 22, cy + 4), (cx - 30, cy + 9), (cx - 35, cy + 6)], 3.6, 1.2, 0.85), scales)
+        for (lx, d, up) in ((cx - 8, -1, lift[1]), (cx + 8, 1, lift[0])):
+            p.add("legf", main, tube(lx, lx + d * sw, cy + 3, Gd - 1 - up, 2.6, 2.0, 1.0))
+        p.add("body", main, ell(cx, cy, 15, 8.5, 1.3), scales)
+        p.add("neck", main, path([(cx + 10, cy - 2), (cx + 16, cy - 10), (cx + 19, cy - 17)], 3.6, 1.3, 0.2),
+              lambda x, y, h: belly if x > cx + 16 and h < 1.0 else None)
+        for (lx, d, up) in ((cx - 10, 1, lift[0]), (cx + 10, -1, lift[1])):
+            p.add("legn", main, tube(lx, lx + d * sw, cy + 3, Gd - 1 - up, 3.2, 2.2, 1.2))
+            p.add("claw", main, ell(lx + d * sw + 1.5, Gd - 1.0 - up, 3.4, 1.6, 1.2))
+        p.add("hornb", horn, bar(cx + 18, cy - 21, cx + 13, cy - 27, 1.5, 2.0, 0.9))
+        p.add("head", main, ell(cx + 21, cy - 19, 5.6, 4.6, 1.4))
+        p.add("jaw", main, ell(cx + 26.5, cy - 17, 4.4, 2.6, 1.3), lambda x, y, h: belly if y > cy - 16 else None)
+        p.add("horn", horn, bar(cx + 20, cy - 22, cx + 16, cy - 29, 1.6, 2.0, 0.9))
+        p.add("wingn", wingm, wing((cx + 4, cy - 6), (cx + 2, cy - 34 + flap), (cx - 16, cy - 14 + flap * 0.4)))
+        p.add("bonen", main, bar(cx + 4, cy - 6, cx + 2, cy - 34 + flap, 1.2, 1.3))
+        eye(p, int(cx + 22), int(cy - 21))
+        p.px(cx + 30, cy - 18, *dark)
+        return p
+    if facing == "down":
+        for sg in (-1, 1):
+            p.add("wing", wingm, wing((cx + sg * 6, cy - 6), (cx + sg * 26, cy - 24 + flap), (cx + sg * 20, cy + 2 + flap * 0.3)))
+            p.add("bone", main, bar(cx + sg * 6, cy - 6, cx + sg * 26, cy - 24 + flap, 1.2, 1.3))
+        p.add("tail", main, path([(cx + 4, cy - 4), (cx + 14, cy - 10), (cx + 18, cy - 18)], 3.0, 1.0, 0.85))
+        p.add("back", main, ell(cx, cy - 3, 10, 10, 1.2))
+        for i, sg in enumerate((-1, 1)):
+            p.add("hind", main, tube(cx + sg * 9, cx + sg * 9.5, cy + 2, Gd - 3, 3.0, 2.2, 1.0))
+        p.add("chest", belly, ell(cx, cy + 2, 7, 7, 1.3))
+        for i, sg in enumerate((-1, 1)):
+            up = lift[i]
+            p.add("leg", main, tube(cx + sg * 5, cx + sg * 5.5, cy + 4, Gd - 1 - up, 3.0, 2.2, 1.2))
+            p.add("claw", main, ell(cx + sg * 5.5, Gd - 1 - up, 3.2, 1.6, 1.2))
+        p.add("neck", main, tube(cx, cx, cy - 12, cy - 2, 3.6, 4.4, 1.3), lambda x, y, h: belly if abs(x - cx) < 1.6 else None)
+        for sg in (-1, 1):
+            p.add("horn", horn, bar(cx + sg * 3, cy - 18, cx + sg * 7, cy - 25, 1.6, 2.0, 0.9))
+        p.add("head", main, ell(cx, cy - 15, 6.2, 5.2, 1.4))
+        p.add("snout", main, ell(cx, cy - 11, 4.0, 3.0, 1.5))
+        eye(p, int(cx - 4.5), int(cy - 17))
+        eye(p, int(cx + 3), int(cy - 17))
+        p.px(cx - 1, cy - 10, *dark)
+        p.px(cx + 1, cy - 10, *dark)
+        return p
+    for sg in (-1, 1):
+        p.add("horn", horn, bar(cx + sg * 3, cy - 20, cx + sg * 7, cy - 27, 1.6, 2.0, 0.9))
+    p.add("head", main, ell(cx, cy - 17, 5.8, 4.8, 1.4))
+    p.add("neck", main, tube(cx, cx, cy - 15, cy - 3, 3.6, 4.4, 1.3))
+    for i, sg in enumerate((-1, 1)):
+        p.add("fore", main, tube(cx + sg * 6, cx + sg * 6.5, cy, Gd - 6 - lift[1 - i], 2.6, 2.0, 0.9))
+    p.add("back", main, ell(cx, cy, 10.5, 11, 1.3), lambda x, y, h: wingm if abs(x - cx) < 1.0 and h > 0.8 else None)
+    for i, sg in enumerate((-1, 1)):
+        up = lift[i]
+        p.add("hind", main, tube(cx + sg * 7, cx + sg * 7.5, cy + 4, Gd - 1 - up, 3.6, 2.4, 1.2))
+        p.add("claw", main, ell(cx + sg * 7.5, Gd - 1 - up, 3.2, 1.6, 1.2))
+    p.add("tail", main, path([(cx, cy + 6), (cx + 2 + sw * 0.4, cy + 12), (cx + 7, Gd - 2), (cx + 14, Gd - 1)], 3.4, 1.3, 0.85))
+    for sg in (-1, 1):
+        p.add("wing", wingm, wing((cx + sg * 5, cy - 5), (cx + sg * 26, cy - 26 + flap), (cx + sg * 22, cy + 3 + flap * 0.3)))
+        p.add("bone", main, bar(cx + sg * 5, cy - 5, cx + sg * 26, cy - 26 + flap, 1.2, 1.3))
+    return p
+
+
+DW, DH = 80, 72      # a drake's frame at size 1
+
+
+# -- blobs: slimes, toads, walruses --------------------------------------------------------
+
+def blob(P, facing, step, main, pale):
+    kind = P.get("kind", "slime")
+    p = Part()
+    cx = CW / 2.0
+    sq = {None: 0.0, 0: 0.8, 1: -0.6}[step]
+    dark = ("hair_brown", 0)
+    if kind == "slime":
+        rx, ry = 10.5 + sq, 8.5 - sq
+        p.add("body", main, ell(cx, G - ry + 0.6, rx, ry + 0.6, 1.0),
+              lambda x, y, h: pale if h > 0.86 and x < cx - 2 and y < G - ry else None)
+        for dx in (-6, 2, 7):
+            p.add("drip", main, ell(cx + dx, G - 0.6, 2.0, 1.3, 0.6))
+        if facing != "up":
+            ex = cx + (3 if facing == "right" else 0)
+            eye(p, int(ex - 4), int(G - ry + 1), big=True)
+            eye(p, int(ex + 2), int(G - ry + 1), big=True)
+        for (x, y) in ((cx - 5, G - ry * 1.5), (cx - 4, G - ry * 1.5 + 1)):
+            p.px(x, y, pale, 6)
+        return p
+    if kind == "toad":
+        if facing == "right":
+            p.add("legb", main, ell(cx - 6, G - 3.5 - sq, 5.5, 3.8, 1.2))
+            p.add("body", main, ell(cx, G - 8 - sq, 10, 7.5 + sq * 0.5, 1.3), lambda x, y, h: pale if y > G - 6 - sq else None)
+            p.add("head", main, ell(cx + 7, G - 11 - sq, 5.5, 4.4, 1.3), lambda x, y, h: pale if y > G - 9.5 - sq else None)
+            p.add("legf", main, tube(cx + 6, cx + 7, G - 6, G - 1, 1.8, 1.6, 1.2))
+            p.add("eyebump", main, ell(cx + 7, G - 15 - sq, 2.6, 2.2, 1.5))
+            eye(p, int(cx + 7), int(G - 16 - sq))
+            for dx in range(4):
+                p.px(cx + 9 + dx, G - 10 - sq, main, 0)
+            return p
+        p.add("body", main, ell(cx, G - 8 - sq, 11 + sq * 0.5, 8 - sq * 0.5, 1.3),
+              (lambda x, y, h: pale if y > G - 5 - sq and abs(x - cx) < 6 else None) if facing == "down" else None)
+        for sg in (-1, 1):
+            p.add("leg", main, ell(cx + sg * 8.5, G - 2.2, 3.6, 2.2, 1.3))
+        for sg in (-1, 1):
+            p.add("eyebump", main, ell(cx + sg * 5, G - 15 - sq, 3.0, 2.6, 1.5))
+        if facing == "down":
+            eye(p, int(cx - 6), int(G - 16 - sq))
+            eye(p, int(cx + 4), int(G - 16 - sq))
+            for dx in range(-4, 5):
+                p.px(cx + dx, G - 9 - sq + (1 if abs(dx) > 2 else 0), main, 0)
+        return p
+    # walrus
+    if facing == "right":
+        p.add("tail", main, ell(cx - 11, G - 2.5, 5.0, 2.5, 1.0))
+        p.add("body", main, ell(cx - 2, G - 8 - sq, 12, 8 - sq * 0.5, 1.3))
+        p.add("head", main, ell(cx + 9, G - 13, 6, 5.5, 1.4))
+        p.add("muzzle", pale, ell(cx + 13, G - 11, 3.6, 3.0, 1.4))
+        p.add("flipper", main, ell(cx + 4, G - 1.8, 4.6, 2.0, 1.2))
+        p.add("tusk", "bone", bar(cx + 13, G - 9, cx + 13.5, G - 3, 1.0, 1.5, 0.6))
+        eye(p, int(cx + 10), int(G - 16))
+        return p
+    p.add("body", main, ell(cx, G - 9 - sq, 11 + sq * 0.5, 9 - sq * 0.5, 1.3))
+    for sg in (-1, 1):
+        p.add("flipper", main, ell(cx + sg * 9.5, G - 1.8, 4.2, 2.0, 1.2))
+    if facing == "down":
+        p.add("muzzle", pale, ell(cx, G - 11, 5.4, 3.4, 1.4))
+        for sg in (-1, 1):
+            p.add("tusk", "bone", bar(cx + sg * 2.2, G - 9, cx + sg * 2.6, G - 2, 1.0, 1.5, 0.6))
+        eye(p, int(cx - 4), int(G - 17))
+        eye(p, int(cx + 2), int(G - 17))
+    else:
+        p.add("tail", main, ell(cx, G - 2, 6, 2.4, 1.2))
+    return p
+
+
+def wisp(P, facing, step, main, pale):
+    """A floating light: a bright core inside a soft shell; it bobs as it goes."""
+    p = Part()
+    cx = CW / 2.0
+    bob = {None: 0.0, 0: -1.5, 1: 1.0}[step]
+    cy = G - 16 + bob
+    p.add("shell", main, ell(cx, cy, 7.5, 8.5, 0.8))
+    p.add("core", pale, ell(cx - 0.5, cy - 0.5, 4.2, 4.6, 1.5))
+    p.add("tailw", main, path([(cx, cy + 6), (cx + 2 - bob, cy + 11), (cx - 1, cy + 14)], 2.4, 0.8, 0.8))
+    if facing != "up":
+        eye(p, int(cx - 3), int(cy - 1))
+        eye(p, int(cx + 1), int(cy - 1))
+    return p
+
+
+# -- bipeds: people, the dead, golems, giants, spirits ---------------------------------------
+#
+# Built on the characters' own poses (gear_sample.pose), so they walk as the
+# characters walk, and people wear the gear line's recipes in their own colours.
+
+import gear_recipes as gr                     # noqa: E402  (read only: its recipes are called, never changed)
+
+BIPED_ORDER = {"down": ["body", "head", "helmet", "shield", "weapon"], "up": ["weapon", "shield", "body", "head", "helmet"],
+               "right": ["shield", "body", "head", "helmet", "weapon"], "left": ["weapon", "body", "head", "helmet", "shield"]}
+POSE_STEP = {None: None, 0: 0, 1: 2}
+
+
+def skel_body(s, bone="bone"):
+    p = Part()
+    cx = s["cx"]
+    if s["facing"] == "right":
+        p.add("spine", bone, bar(cx - 1.2, s["neck"], cx - 0.8, s["hip"], 1.0, 1.0))
+        for (name, kx, ky, fx, fy) in s["side_legs"]:
+            p.add("thigh", bone, bar(cx - 0.3, s["hip"] - 1, kx, ky, 1.2, 1.0))
+            p.add("shin", bone, bar(kx, ky, fx, fy - 0.8, 1.1, 1.0))
+            p.add("foot", bone, ell(fx + 1.6, fy - 0.4, 2.6, 1.2, 1.1))
+        p.add("pelvis", bone, ell(cx - 0.2, s["hip"] - 1.5, 3.4, 2.6, 1.2))
+        ribs = ell(cx + 0.4, s["sh"] + 5.5, 4.4, 6.8, 1.2)
+        for yy in (s["sh"] + 3.2, s["sh"] + 6.4, s["sh"] + 9.4):
+            ribs = cut(ribs, ell(cx + 0.2, yy, 2.8, 0.7))
+        p.add("ribs", bone, ribs)
+        ex, ey = s["elbow"]
+        hx, hy2 = s["main"]
+        p.add("upper", bone, bar(cx + 0.2, s["sh"] + 1, ex, ey, 1.1, 1.1))
+        p.add("fore", bone, bar(ex, ey, hx, hy2, 1.0, 1.1))
+        p.add("hand", bone, ell(hx, hy2 + 0.5, 1.6, 1.6, 1.2))
+        return p
+    for (name, lx, fy) in s["legs"]:
+        p.add("leg", bone, bar(lx, s["hip"] - 1, lx, fy - 1.2, 1.15, 1.0))
+        p.add("foot", bone, ell(lx, fy - 0.6, 2.2, 1.3, 1.1))
+    p.add("spine", bone, bar(cx, s["neck"], cx, s["hip"], 1.0, 1.0))
+    p.add("pelvis", bone, ell(cx, s["hip"] - 1.6, 4.8, 2.6, 1.2))
+    ribs = ell(cx, s["sh"] + 5.5, s["sh_w"] - 1.6, 7.0, 1.2)
+    for yy in (s["sh"] + 3.0, s["sh"] + 6.2, s["sh"] + 9.3):
+        for sg in (-1, 1):
+            ribs = cut(ribs, ell(cx + sg * 3.3, yy, 2.4, 0.7))
+    p.add("ribs", bone, ribs)
+    if s["facing"] == "up":
+        for sg in (-1, 1):
+            p.add("blade", bone, ell(cx + sg * 3.4, s["sh"] + 2.4, 2.6, 2.2, 1.3))
+    for (name, ax, hx, hy2) in s["arms"]:
+        ax, hx = cx + (ax - cx) * 0.78, cx + (hx - cx) * 0.8
+        p.add("arm", bone, bar(ax, s["sh"] + 1.2, hx, hy2 - 1, 1.1, 1.1))
+        p.add("hand", bone, ell(hx, hy2, 1.7, 1.7, 1.2))
+    p.add("collar", bone, ell(cx, s["sh"] + 0.2, s["sh_w"] - 0.4, 1.2, 1.3))
+    return p
+
+
+def skull(s, bone="bone"):
+    p = Part()
+    cx, hy, r = s["cx"], s["head"], s["hr"] - 0.4
+    if s["facing"] == "right":
+        p.add("skull", bone, ell(cx + 0.6, hy, r * 0.96, r, 1.4))
+        p.add("jaw", bone, ell(cx + 2.8, hy + r * 0.72, r * 0.46, r * 0.34, 1.3))
+        eye(p, int(cx + r * 0.36), int(hy - 0.5), big=True)
+        p.px(int(cx + r * 0.8), int(hy + r * 0.4), "hair_brown", 0)
+        return p
+    p.add("skull", bone, ell(cx, hy, r, r, 1.4))
+    if s["facing"] == "down":
+        p.add("jaw", bone, ell(cx, hy + r * 0.78, r * 0.55, r * 0.36, 1.3))
+        eye(p, int(cx - r * 0.5), int(hy - 1), big=True)
+        eye(p, int(cx + r * 0.22), int(hy - 1), big=True)
+        p.px(int(cx), int(hy + r * 0.38), "hair_brown", 0)
+    return p
+
+
+def golem_body(s, stone, accent):
+    """Heavy blocks: a broad chest, thick arms to the knees, short legs, a small head sunk in."""
+    p = Part()
+    cx = s["cx"]
+    side = s["facing"] == "right"
+    for (name, lx, fy) in (s["legs"] if not side else [(n, kx, fy) for (n, kx, ky, fx, fy) in s["side_legs"]]):
+        p.add("leg", stone, tube(lx, lx, s["hip"] - 3, fy - 1, 4.2 if side else 3.8, 3.8 if side else 3.4, 1.1))
+        p.add("foot", stone, ell(lx + (1.5 if side else 0), fy - 0.6, 4.4, 2.0, 1.2))
+    p.add("hips", stone, ell(cx, s["hip"] - 2, 7.5 if not side else 6.5, 4.0, 1.2))
+    p.add("chest", stone, ell(cx + (0.8 if side else 0), s["sh"] + 4.5, (s["sh_w"] + 3.0) if not side else 8.6, 9.0, 1.4),
+          lambda x, y, h: accent if abs(y - (s["sh"] + 8)) < 0.6 and h < 1.2 else None)
+    arms = s["arms"] if not side else [("near", cx + 1.0, s["main"][0], s["main"][1])]
+    for (name, ax, hx, hy2) in arms:
+        sg = 1 if ax > cx else -1
+        if side:
+            sg = 0
+        p.add("arm", stone, tube(ax + sg * 1.5, hx + sg * 2.0, s["sh"] + 1, hy2 + 3, 4.2 if side else 3.6, 3.6 if side else 3.2, 1.3))
+        p.add("fist", stone, ell(hx + sg * 2.0, hy2 + 4, 4.2 if side else 3.8, 3.8 if side else 3.4, 1.3))
+    for sg in ((-1, 1) if not side else (0,)):
+        p.add("shoulder", stone, ell(cx + sg * (s["sh_w"] + 1.5) + (1.0 if side else 0), s["sh"] + 1.5, 5.0 if side else 4.4, 4.0 if side else 3.6, 1.6))
+    return p
+
+
+def golem_head(s, stone):
+    p = Part()
+    cx, hy = s["cx"], s["head"] + 5
+    if s["facing"] == "right":
+        p.add("head", stone, ell(cx + 1.5, hy, 4.4, 4.0, 1.5))
+        eye(p, int(cx + 3), int(hy - 1))
+        return p
+    p.add("head", stone, ell(cx, hy, 5.0, 4.2, 1.5))
+    if s["facing"] == "down":
+        eye(p, int(cx - 3), int(hy - 1))
+        eye(p, int(cx + 1), int(hy - 1))
+    return p
+
+
+def spirit_body(s, cloth, glow):
+    """A robe with nothing in it: no feet, a hood over a dark face, two pale eyes; it floats."""
+    p = Part()
+    cx = s["cx"]
+    side = s["facing"] == "right"
+    top, hem = s["sh"] - 1, s["foot"] - 3
+    wv = lambda x, y, h: None
+    p.add("robe", cloth, tube(cx, cx + (-1.5 if side else 0), top, hem, (s["sh_w"] - 0.5) if not side else 5.2,
+                              (s["hip_w"] + 2.5) if not side else 6.4, 1.0))
+    for i, dx in enumerate((-5, -1.5, 2, 5.5)):      # a ragged hem
+        p.add("rag", cloth, ell(cx + dx * (0.7 if side else 1.0), hem + (1.2 if i % 2 else 0.4), 2.0, 2.2, 0.9))
+    arms = s["arms"] if not side else [("near", cx + 0.6, s["main"][0], s["main"][1])]
+    for (name, ax, hx, hy2) in arms:
+        p.add("sleeve", cloth, tube(ax, hx, s["sh"] + 1, hy2, 2.8, 3.6, 1.3))
+    return p
+
+
+def spirit_head(s, cloth, glow):
+    p = Part()
+    cx, hy, r = s["cx"], s["head"], s["hr"]
+    side = s["facing"] == "right"
+    p.add("hood", cloth, ell(cx - (0.8 if side else 0), hy - 0.5, r + 1.4, r + 1.6, 1.6))
+    if s["facing"] == "up":
+        return p
+    fx = cx + (2.0 if side else 0)
+    p.add("face", "shadow" if "shadow" in g.MAT else "dleather", ell(fx, hy + 1.0, r * (0.55 if side else 0.78), r * 0.78, 0.4))
+    xs = (int(fx),) if side else (int(cx - 3), int(cx + 2))
+    for x in xs:
+        p.px(x, int(hy + 1), glow, 6)
+        p.px(x, int(hy + 2), glow, 4)
+    return p
+
+
+def horned_head(s, skin, horn="bone", ears=False, bald=True, hair=None):
+    """The characters' round head in another skin, with horns or long ears."""
+    p = gr.head_soft(s, skin, hair or skin) if not bald else gr.head_soft(s, skin, skin)
+    cx, hy, r = s["cx"], s["head"], s["hr"]
+    side = s["facing"] == "right"
+    for sg in ((-1, 1) if not side else (-1,)):
+        hx = cx + sg * r * 0.55 + (1.0 if side else 0)
+        if horn:
+            p.add("horn", horn, path([(hx, hy - r * 0.7), (hx + sg * 2.0, hy - r - 2.5), (hx + sg * 1.0, hy - r - 5.0)], 1.5, 1.8, 0.8))
+        if ears:
+            p.add("ear", skin, bar(cx + sg * r * 0.9, hy, cx + sg * (r + 4.0), hy - 3.0, 1.6, 1.3, 0.8))
+    return p
+
+
+def leafy_head(s, bark, leaf):
+    p = Part()
+    cx, hy, r = s["cx"], s["head"], s["hr"]
+    p.add("head", bark, ell(cx, hy + 1, r * 0.9, r * 0.9, 1.4))
+    for (dx, dy, rr) in ((-4, -5, 4.0), (3, -6, 4.2), (0, -9, 3.8), (-6, -1, 3.0), (6, -1, 3.0)):
+        p.add("leaf", leaf, ell(cx + dx, hy + dy, rr, rr * 0.85, 1.2))
+    if s["facing"] == "down":
+        eye(p, int(cx - 3), int(hy + 1))
+        eye(p, int(cx + 1), int(hy + 1))
+    elif s["facing"] == "right":
+        eye(p, int(cx + 3), int(hy + 1))
+    return p
+
+
+def biped_parts(P, s, mats):
+    """{layer: Part} for one pose. P["kind"] picks the body; gear keys add the gear line's pieces."""
+    kind = P.get("kind", "person")
+    m = mats
+    out = {}
+    if kind == "skeleton":
+        out["body"] = skel_body(s, m["main"])
+        out["head"] = skull(s, m["main"])
+    elif kind == "golem":
+        out["body"] = golem_body(s, m["main"], m["accent"])
+        out["head"] = golem_head(s, m["main"])
+    elif kind == "spirit":
+        out["body"] = spirit_body(s, m["main"], m["accent"])
+        out["head"] = spirit_head(s, m["main"], m["accent"])
+    elif kind == "flesh":     # ghouls, trolls, imps, giants, the drowned: a bare body in their own skin
+        out["body"] = gr.bare(s, m["skin"])
+        out["head"] = horned_head(s, m["skin"], P.get("horn"), P.get("ears", False), P.get("hair") is None,
+                                  m.get("hair"))
+    elif kind == "plant":
+        out["body"] = gr.bare(s, m["main"])
+        out["head"] = leafy_head(s, m["main"], m["accent"])
+    else:     # a person
+        skin = m[P["skin_m"]] if "skin_m" in P else P.get("skin", "skin_soft")
+        out["head"] = gr.head_soft(s, skin, P.get("hair", "hair_brown"), beard=P.get("beard", False))
+    # the gear line's pieces, coloured by the creature's own materials
+    for layer in ("body", "helmet", "shield", "weapon"):
+        if layer in P:
+            out[layer] = P[layer](s, m)
+    return out
+
+
+def biped(P, facing, step, mats):
+    body = P.get("body_kind", "tall")
+    s = g.pose(body, facing, POSE_STEP[step])
+    if P.get("float"):
+        bob = {None: 0, 0: -1, 1: 1}[step]
+        for k_ in ("head", "neck", "sh", "waist", "hip", "hand_y", "foot"):
+            s[k_] -= 3 + bob
+        s["main"] = (s["main"][0], s["main"][1] - 3 - bob)
+        s["off"] = (s["off"][0], s["off"][1] - 3 - bob)
+    parts = biped_parts(P, s, mats)
+    order = BIPED_ORDER["left" if s["near_shield"] else s["facing"]]
+    return [parts[l] for l in order if l in parts], s["mirror"]
+
+
+# -- the creatures' data, read from sim/data.gd ---------------------------------------------
+
+def npc_data():
+    """{id: {"color", "boss", "name", "family"}} from Data.NPCS, without running the game."""
+    import re
+    src = open(os.path.join(ROOT, "sim", "data.gd")).read()
+    start = src.index("const NPCS := {")
+    end = src.index("\n}\n", start)
+    out, cur = {}, None
+    for line in src[start:end].splitlines():
+        m = re.match(r'^\t"(\w+)": \{', line)
+        if m:
+            cur = m.group(1)
+            out[cur] = {"boss": False}
+            continue
+        if cur is None:
+            continue
+        for key in ("color", "name", "family"):
+            mm = re.search(r'"%s": "([^"]+)"' % key, line)
+            if mm and key not in out[cur]:
+                out[cur][key] = mm.group(1)
+        if '"boss": true' in line:
+            out[cur]["boss"] = True
+    return out
+
+
+# -- turning a recipe into frames ---------------------------------------------------------------
+
+SHAPE_BOX = {"beast": (56, 56), "crawler": (56, 56), "serpent": (56, 56), "blob": (56, 56), "wisp": (56, 56),
+             "drake": (DW, DH), "biped": (56, 80)}
+
+
+def mats_for(cid, colour, P):
+    m = {"main": cmat("c_" + cid, colour)}
+    m["pale"] = cmat("c_%s_pale" % cid, P.get("pale_col") or _lighter(colour, 0.45))
+    m["mark"] = cmat("c_%s_mark" % cid, P.get("mark_col") or _lighter(colour, 0.5), 0.3)
+    m["wing"] = cmat("c_%s_wing" % cid, P.get("wing_col") or _darker(colour, 0.25))
+    m["accent"] = cmat("c_%s_acc" % cid, P.get("accent_col") or _lighter(colour, 0.55), 0.5)
+    m["skin"] = m["main"]
+    if P.get("hair_col"):
+        m["hair"] = cmat("c_%s_hair" % cid, P["hair_col"], 0.2, 0.9, "fur")
+    return m
+
+
+def creature_frame(cid, colour, spec, d, step):
+    """One frame: d in d l r u, step None, 0 or 1."""
+    shape, k, P = spec
+    m = mats_for(cid, colour, P)
+    facing = {"d": "down", "u": "up", "r": "right", "l": "right"}[d]
+    w0, h0 = SHAPE_BOX[shape]
+    FW, FH = frame_size(k, w0, h0)
+    mirror = d == "l"
+    if shape == "biped":
+        parts, mirror = biped(P, {"d": "down", "u": "up", "r": "right", "l": "left"}[d], step, m)
+        ax, ay = 28.0, 73.0
+    else:
+        fn = {"beast": lambda: beast(P, facing, step, m["main"], m["pale"]),
+              "crawler": lambda: crawler(P, facing, step, m["main"], m["mark"]),
+              "serpent": lambda: serpent(P, facing, step, m["main"], m["mark"]),
+              "drake": lambda: drake(P, facing, step, m["main"], m["wing"], m["pale"]),
+              "blob": lambda: blob(P, facing, step, m["main"], m["pale"]),
+              "wisp": lambda: wisp(P, facing, step, m["main"], m["accent"]),
+              "wagon": lambda: wagon(P, facing, step, m["main"], m["pale"])}[shape]
+        parts = [fn()]
+        ax, ay = (w0 / 2.0, h0 - 7.4)
+    out = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
+    bx, by = FW / 2.0, FH - (h0 - ay)
+    for i, part in enumerate(parts):
+        out.alpha_composite(render_at(scaled(part, k, ax, ay, bx, by), FW, FH, seed=i + 1))
+    return out.transpose(Image.FLIP_LEFT_RIGHT) if mirror else out
+
+
+def person(body, helmet=None, weapon=None, shield=None, **kw):
+    P = {"kind": "person", "body": body}
+    if helmet:
+        P["helmet"] = helmet
+    if weapon:
+        P["weapon"] = weapon
+    if shield:
+        P["shield"] = shield
+    P.update(kw)
+    return P
+
+
+SAMPLE2 = {
+    "wolf": ("beast", 1.0, {}),
+    "rat": ("beast", 0.75, dict(L=9, bh=4.6, legh=3.6, legr=1.5, hrx=4.2, hry=3.8, sn=3.2, ear="big", tail="thin")),
+    "boar": ("beast", 1.0, dict(L=12, bh=7.4, legh=6.0, legr=2.3, hrx=5.4, hry=5.0, sn=3.6, tail="stub", tusk=True, mane=True, pale=False)),
+    "lynx": ("beast", 0.95, dict(L=11, bh=5.6, legh=9.6, legr=1.9, hrx=5.0, hry=4.6, sn=2.2, tail="long")),
+    "mountain_goat": ("beast", 1.0, dict(L=11, bh=6.4, legh=10, legr=1.9, hrx=4.6, hry=4.4, sn=3.4, tail="stub", horn="goat")),
+    "brown_bear": ("beast", 1.3, dict(L=13, bh=8.6, legh=7.4, legr=3.2, hrx=6.2, hry=5.6, sn=3.0, ear="round", tail="stub", pale=False)),
+    "dune_rhino": ("beast", 1.35, dict(L=13.5, bh=8.4, legh=6.8, legr=3.3, hrx=6.0, hry=5.2, sn=4.0, ear="round", tail="stub", horn="rhino", pale=False)),
+    "spider": ("crawler", 1.0, dict(kind="spider")),
+    "beetle": ("crawler", 0.85, dict(kind="beetle")),
+    "shore_crab": ("crawler", 0.85, dict(kind="crab", leg=0.8)),
+    "giant_scorpion": ("crawler", 1.1, dict(kind="scorpion", leg=0.9)),
+    "adder": ("serpent", 0.9, {}),
+    "sand_cobra": ("serpent", 1.0, dict(hood=True)),
+    "salamander": ("serpent", 1.0, dict(legs=True, mark_col="f0c040")),
+    "drake": ("drake", 1.0, {}),
+    "rime_wyrm": ("drake", 1.5, {}),
+    "bog_slime": ("blob", 1.0, dict(kind="slime")),
+    "bull_toad": ("blob", 1.0, dict(kind="toad")),
+    "walrus": ("blob", 1.2, dict(kind="walrus")),
+    "marsh_wisp": ("wisp", 1.0, {}),
+    "skeleton": ("biped", 1.0, dict(kind="skeleton", weapon=lambda s, m: gr.sword2(s, "iron", "iron", "leather", 24.0, 2.3))),
+    "bone_knight": ("biped", 1.25, dict(kind="skeleton", body=lambda s, m: gr.plate_soft(s, "dsteel", "silver", "crimson"),
+                                        helmet=lambda s, m: gr.helm_closed(s, "dsteel", "silver"),
+                                        weapon=lambda s, m: gr.sword_one(s, "dsteel", "silver", "dleather", 33.0, 3.0, guard_w=7.0))),
+    "rock_golem": ("biped", 1.25, dict(kind="golem")),
+    "frost_giant": ("biped", 1.5, dict(kind="flesh", hair="w", hair_col="e6eef6",
+                                       helmet=lambda s, m: gr.helm_soft(s, "steel", "silver", None),
+                                       weapon=lambda s, m: gr.axe_soft(s, "steel", "wood", "silver", double=True, long=True, beard=False))),
+    "wraith": ("biped", 1.0, dict(kind="spirit", float=True)),
+    "fire_imp": ("biped", 0.8, dict(kind="flesh", horn="bone", ears=True, body_kind="short")),
+    "rootwarden": ("biped", 1.5, dict(kind="plant", accent_col="4a7a30")),
+    "bandit": ("biped", 1.0, person(lambda s, m: gr.leather_soft(s, m["main"], "dleather", "dleather", "dleather", "iron", hood=True),
+                                    weapon=lambda s, m: gr.dagger_soft(s))),
+    "merchant": ("biped", 1.0, person(lambda s, m: gr.robe_soft(s, m["main"], "crimson"), beard=True,
+                                      helmet=lambda s, m: gr.cap_leather(s, "crimson", "brass", "crimson"))),
+    "child": ("biped", 0.8, person(lambda s, m: gr.leather_soft(s, m["main"], "undyed", "dleather", "leather", "iron"),
+                                   hair="hair_red", body_kind="short")),
+}
+
+
+def creature_sheet(table, out_name, data):
+    """Every creature in `table`: a row each, four directions, standing then two steps."""
+    z, pad = 2, 6
+    rows = []
+    for cid, spec in table.items():
+        colour = data[cid]["color"]
+        print("drawing", cid)
+        frames = [creature_frame(cid, colour, spec, d, st) for d in "dlru" for st in STEPS3]
+        rows.append((cid, spec, frames))
+    gtiles = [grass(v) for v in range(4)]
+    W_ = 120 + 12 * (max(f.width for _, _, fr in rows for f in fr) + 8) * z + pad
+    H_ = sum((max(f.height for f in fr) + 8) * z + pad for _, _, fr in rows) + 30
+    sheet = Image.new("RGB", (W_, H_), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((pad, 6), "B2 creatures: down, left, right, up; each standing, then two steps. Shown %dx; frame size under the name." % z,
+           fill=(232, 220, 190))
+    y = 30
+    for cid, spec, frames in rows:
+        ch = max(f.height for f in frames) + 8
+        cellw = max(f.width for f in frames) + 8
+        d.text((pad, y + 4), "%s\n%s, size %.2g\n%dx%d%s" % (cid, spec[0], spec[1], frames[0].width, frames[0].height,
+                                                             "\nboss" if data[cid]["boss"] else ""), fill=(210, 198, 170))
+        for i, f in enumerate(frames):
+            bg = Image.new("RGBA", (cellw, ch))
+            for ty in range(0, ch, T):
+                for tx in range(0, cellw, T):
+                    bg.paste(gtiles[vary(tx // T + i, ty // T) % 4], (tx, ty))
+            shadow(bg, cellw / 2, ch - 4 - 3.0, f.width * 0.22, 2.6)
+            bg.alpha_composite(f, ((cellw - f.width) // 2, ch - 4 - f.height + 3))
+            sheet.paste(bg.resize((cellw * z, ch * z), Image.NEAREST), (120 + i * cellw * z, y))
+        y += ch * z + pad
+    out = os.path.join(OUT, out_name)
+    sheet.save(out)
+    print("wrote", os.path.relpath(out, ROOT), sheet.size)
+
+
+def creatures_sample():
+    creature_sheet(SAMPLE2, "creatures-sample.png", npc_data())
+
+
+# -- a covered wagon, for the supply caravans ----------------------------------------------------
+
+def wagon(P, facing, step, main, pale):
+    """A two-wheeled cart under a cloth cover in its side's colour; the wheels turn a little."""
+    p = Part()
+    cx = CW / 2.0
+    spoke = {None: 0, 0: 1, 1: 2}[step]
+
+    def wheel(x, y, r):
+        p.add("wheel", "darkwood" if "darkwood" in g.MAT else "wood", ell(x, y, r * 0.55, r, 1.1),
+              lambda xx, yy, h, x=x, y=y: "iron" if h < 0.45 else ("wood" if int((yy - y) + spoke * 2) % 4 == 0 else None))
+
+    if facing == "right":
+        p.add("shaft", "wood", bar(cx + 12, G - 9, cx + 22, G - 8, 0.9, 1.0))
+        p.add("bed", "wood", slab_box(cx - 13, G - 15, cx + 13, G - 8))
+        p.add("cover", main, ell(cx, G - 17, 13.5, 9.5, 1.3), lambda x, y, h: pale if int(x) % 6 == 0 else None)
+        p.add("hub", "wood", ell(cx - 1, G - 5.5, 5.4, 5.4, 1.0), lambda x, y, h: "iron" if h < 0.4 else None)
+        p.add("axle", "iron", ell(cx - 1, G - 5.5, 1.2, 1.2, 1.5))
+        for k_ in range(4):
+            a = (k_ + spoke * 0.5) * math.pi / 4
+            p.add("spoke", "wood", bar(cx - 1 - math.cos(a) * 4.4, G - 5.5 - math.sin(a) * 4.4,
+                                        cx - 1 + math.cos(a) * 4.4, G - 5.5 + math.sin(a) * 4.4, 0.5, 1.4))
+        return p
+    p.add("bed", "wood", slab_box(cx - 10, G - 16, cx + 10, G - 7))
+    for sg in (-1, 1):
+        wheel(cx + sg * 11, G - 5.5, 5.5)
+    p.add("cover", main, ell(cx, G - 18, 10.5, 9.0, 1.4), lambda x, y, h: pale if h < 0.55 else None)
+    if facing == "down":
+        p.add("shaft", "wood", bar(cx - 3, G - 8, cx - 3, G - 1, 0.9, 1.6))
+        p.add("shaft2", "wood", bar(cx + 3, G - 8, cx + 3, G - 1, 0.9, 1.6))
+        p.add("opening", "dleather", ell(cx, G - 15, 5.5, 5.0, 0.4))
+    return p
+
+
+def slab_box(x0, y0, x1, y1):
+    return block(x0, y0, x1, y1, 0.8, 1.2)
+
+
+SHAPE_BOX["wagon"] = (56, 56)
+
+
+# -- every creature of Data.NPCS ----------------------------------------------------------------
+#
+# id: (shape, size, recipe). Sizes: a character is 1; bosses 1.25 to 1.9. The
+# colours are not here: they come from the creature's own "color".
+
+def _beast(base, k=None, **kw):
+    shape, k0, P = SAMPLE2[base]
+    P = dict(P)
+    P.update(kw)
+    return (shape, k if k is not None else k0, P)
+
+
+def _w(fn):
+    """A gear-line recipe as a creature layer: (s, mats) -> Part."""
+    return fn
+
+
+def _person(body, helmet=None, weapon=None, shield=None, hair=None, beard=False, k=1.0, body_kind="tall", **kw):
+    P = person(body, helmet, weapon, shield, beard=beard, body_kind=body_kind, **kw)
+    if hair:
+        P["hair"] = hair
+    return ("biped", k, P)
+
+
+LEATHER = lambda s, m: gr.leather_soft(s, m["main"], "dleather", "dleather", "dleather", "iron")
+LEATHER_HOOD = lambda s, m: gr.leather_soft(s, m["main"], "dleather", "dleather", "dleather", "iron", hood=True)
+ROBE = lambda s, m: gr.robe_soft(s, m["main"], "pale")
+ROBE_TRIM = lambda s, m: gr.robe_soft(s, m["main"], "brass", hem_trim="brass")
+MAIL = lambda s, m: gr.mail_soft(s, "mail", "leather", "leather", "dleather", trim=None)
+CAP = lambda s, m: gr.cap_leather(s)
+HELM = lambda s, m: gr.helm_soft(s, "iron", None, None)
+DAGGER = lambda s, m: gr.dagger_soft(s)
+SWORD = lambda s, m: gr.sword2(s, "iron", "iron", "leather", 26.0, 2.3)
+FINE_SWORD = lambda s, m: gr.sword2(s, "steel", "brass", "leather")
+AXE = lambda s, m: gr.axe_soft(s, "iron", "wood")
+STAFF = lambda s, m: gr.staff_soft(s, "wood")
+BOW = lambda s, m: gr.bow_soft(s, "wood", 12.0, 3.2)
+MACE = lambda s, m: gr.mace_soft(s, "iron", "iron")
+ROUND = lambda s, m: gr.round_soft(s)
+
+
+def plate(metal, trim, cape):
+    return lambda s, m: gr.plate_soft(s, metal, trim, cape)
+
+
+CREATURES = {
+    # beasts
+    "rat": SAMPLE2["rat"],
+    "giant_rat": _beast("rat", 0.9),
+    "rat_matron": _beast("rat", 1.3),
+    "bone_rat": _beast("rat", 0.8, pale=False),
+    "wolf": SAMPLE2["wolf"],
+    "grey_wolf": _beast("wolf", 1.05),
+    "frost_wolf": _beast("wolf", 1.05),
+    "greymane": _beast("wolf", 1.3, mane=True),
+    "snow_warg": _beast("wolf", 1.2, mane=True),
+    "rime_hound": _beast("wolf", 1.15),
+    "war_hound": _beast("wolf", 1.05, ear="round", tail="long"),
+    "cinder_hound": _beast("wolf", 1.1, mane=True),
+    "boar": SAMPLE2["boar"],
+    "lynx": SAMPLE2["lynx"],
+    "snow_leopard": _beast("lynx", 1.0),
+    "dune_stalker": _beast("lynx", 1.05),
+    "mountain_goat": SAMPLE2["mountain_goat"],
+    "brown_bear": SAMPLE2["brown_bear"],
+    "polar_bear": _beast("brown_bear", 1.4),
+    "dune_rhino": SAMPLE2["dune_rhino"],
+    # crawlers
+    "spider": SAMPLE2["spider"],
+    "cellar_spider": ("crawler", 0.8, dict(kind="spider", leg=1.15)),
+    "web_lurker": ("crawler", 1.0, dict(kind="spider", leg=1.1)),
+    "cave_weaver": ("crawler", 1.1, dict(kind="spider", leg=1.15)),
+    "rime_crawler": ("crawler", 1.05, dict(kind="spider", leg=1.1)),
+    "broodmother": ("crawler", 1.6, dict(kind="spider")),
+    "beetle": SAMPLE2["beetle"],
+    "carapace_beetle": ("crawler", 1.05, dict(kind="beetle")),
+    "shore_crab": SAMPLE2["shore_crab"],
+    "hermit_crab": ("crawler", 0.95, dict(kind="crab", leg=0.8)),
+    "reef_crab": ("crawler", 1.05, dict(kind="crab", leg=0.8)),
+    "giant_scorpion": SAMPLE2["giant_scorpion"],
+    # serpents and lizards
+    "adder": SAMPLE2["adder"],
+    "marsh_viper": ("serpent", 1.0, {}),
+    "sand_cobra": SAMPLE2["sand_cobra"],
+    "basilisk": ("serpent", 1.2, dict(crest=True, mark_col="c8b440")),
+    "sea_serpent": ("serpent", 1.4, dict(crest=True)),
+    "leviathan": ("serpent", 1.9, dict(crest=True, hood=True)),
+    "salamander": SAMPLE2["salamander"],
+    # drakes
+    "drake": SAMPLE2["drake"],
+    "ice_wyvern": ("drake", 1.1, {}),
+    "elder_drake": ("drake", 1.25, {}),
+    "rime_wyrm": SAMPLE2["rime_wyrm"],
+    "ashen_dragon": ("drake", 1.6, dict(wing_col="2a2224")),
+    "obsidian_matriarch": ("drake", 1.6, dict(wing_col="4a2a5a", pale_col="6a4a7a")),
+    # blobs and wisps
+    "bog_slime": SAMPLE2["bog_slime"],
+    "frost_slime": ("blob", 1.0, dict(kind="slime")),
+    "bull_toad": SAMPLE2["bull_toad"],
+    "walrus": SAMPLE2["walrus"],
+    "marsh_wisp": SAMPLE2["marsh_wisp"],
+    "frost_wisp": ("wisp", 1.0, {}),
+    # the dead
+    "skeleton": SAMPLE2["skeleton"],
+    "rime_skeleton": ("biped", 1.0, dict(kind="skeleton", weapon=SWORD)),
+    "bone_guard": ("biped", 1.05, dict(kind="skeleton", helmet=HELM, weapon=AXE, shield=ROUND)),
+    "bone_knight": SAMPLE2["bone_knight"],
+    "catacomb_warden": ("biped", 1.3, dict(kind="skeleton", body=lambda s, m: gr.plate_soft(s, "iron", "bone", "forest"),
+                                           helmet=lambda s, m: gr.helm_soft(s, "iron", "bone", "forest"),
+                                           weapon=lambda s, m: gr.sword_one(s, "iron", "bone", "dleather", 33.0, 3.0, guard_w=7.0))),
+    "sand_king": ("biped", 1.4, dict(kind="skeleton", helmet=lambda s, m: gr.circlet(s, "w_gold", "gem_red", points=3),
+                                     weapon=lambda s, m: gr.sword_one(s, "w_gold", "w_gold", "dleather", 30.0, 2.8, guard_w=6.0))),
+    "ghoul": ("biped", 1.0, dict(kind="flesh")),
+    "tomb_mummy": ("biped", 1.0, dict(kind="flesh")),
+    "drowned_one": ("biped", 1.0, dict(kind="flesh", hair="w", hair_col="2a4a3a")),
+    "wraith": SAMPLE2["wraith"],
+    "barrow_wight": ("biped", 1.05, dict(kind="spirit", float=True)),
+    "banshee": ("biped", 1.0, dict(kind="spirit", float=True)),
+    "flame_wraith": ("biped", 1.1, dict(kind="spirit", float=True, accent_col="fff0a0")),
+    # stone, wood, flesh of other kinds
+    "rock_golem": SAMPLE2["rock_golem"],
+    "ice_golem": ("biped", 1.3, dict(kind="golem")),
+    "magma_golem": ("biped", 1.3, dict(kind="golem", accent_col="ffb040")),
+    "stone_foreman": ("biped", 1.55, dict(kind="golem")),
+    "thornback": ("biped", 1.1, dict(kind="plant", accent_col="5a7a30")),
+    "rootwarden": SAMPLE2["rootwarden"],
+    "snow_troll": ("biped", 1.35, dict(kind="flesh", ears=True, weapon=lambda s, m: gr.mace_soft(s, "wood", "wood"))),
+    "frost_giant": SAMPLE2["frost_giant"],
+    "ash_giant": ("biped", 1.5, dict(kind="flesh", hair="w", hair_col="2a2626",
+                                     weapon=lambda s, m: gr.sword_one(s, "dsteel", "iron", "dleather", 33.0, 3.0, guard_w=7.0))),
+    "fire_imp": SAMPLE2["fire_imp"],
+    "infernal": ("biped", 1.35, dict(kind="flesh", horn="bone", weapon=lambda s, m: gr.axe_soft(s, "dsteel", "dleather", double=True))),
+    "siren": _person(lambda s, m: gr.robe_soft(s, m["main"], "pale", skin=m["main"]), skin_m="main", hair="hair_brown"),
+    # people who fight
+    "bandit": SAMPLE2["bandit"],
+    "bandit_archer": _person(LEATHER, CAP, BOW),
+    "hedge_mage": _person(ROBE, None, STAFF, hair="hair_grey"),
+    "smuggler": _person(LEATHER, CAP, DAGGER, hair="hair_red"),
+    "highwayman": _person(LEATHER_HOOD, None, SWORD, beard=True),
+    "deserter": _person(MAIL, HELM, SWORD),
+    "winter_shaman": _person(ROBE_TRIM, None, STAFF, hair="hair_grey", beard=True),
+    "cutthroat": _person(LEATHER, None, lambda s, m: gr.dagger_soft(s, "iron", "iron", "leather", 13.0, 2.4, curve=2.2, twin=True), hair="hair_red"),
+    "powder_gunner": _person(LEATHER, CAP, MACE, beard=True),
+    "corsair_captain": _person(lambda s, m: gr.leather_soft(s, m["main"], "dleather", "dleather", "dleather", "brass", halfcape="crimson"),
+                               None, FINE_SWORD, beard=True),
+    "concord_patrol": _person(MAIL, HELM, SWORD, lambda s, m: gr.round_soft(s, "blue", "iron", "iron")),
+    "concord_soldier": _person(MAIL, lambda s, m: gr.helm_soft(s, "steel", "blue", None), SWORD, lambda s, m: gr.tower_soft(s, "blue")),
+    "concord_guard": _person(plate("steel", "brass", "blue"), lambda s, m: gr.helm_soft(s, "steel", "brass", None), FINE_SWORD),
+    "concord_captain": _person(plate("steel", "brass", "blue"), lambda s, m: gr.helm_soft(s, "steel", "brass", "blue"), FINE_SWORD,
+                               lambda s, m: gr.round_soft(s, "blue", "brass", "brass")),
+    "concord_general": _person(plate("silver", "brass", "blue"), lambda s, m: gr.helm_closed(s, "silver", "brass"),
+                               lambda s, m: gr.sword_one(s, "steel", "brass", "leather", 33.0, 3.0, guard_w=7.0, gem="crystal"), k=1.1),
+    "ember_raider": _person(LEATHER_HOOD, None, AXE),
+    "ember_soldier": _person(MAIL, lambda s, m: gr.helm_soft(s, "dsteel", "crimson", None), AXE, lambda s, m: gr.round_soft(s, "crimson", "dsteel", "dsteel")),
+    "host_guard": _person(plate("dsteel", "crimson", "crimson"), lambda s, m: gr.helm_soft(s, "dsteel", "crimson", None),
+                          lambda s, m: gr.axe_soft(s, "dsteel", "dleather", double=True, long=True)),
+    "ember_captain": _person(plate("dsteel", "brass", "crimson"), lambda s, m: gr.helm_soft(s, "dsteel", "brass", "crimson"),
+                             lambda s, m: gr.axe_soft(s, "dsteel", "dleather", "brass", "brass", spike=True)),
+    "ember_general": _person(plate("ashplate", "ember", "crimson"), lambda s, m: gr.helm_closed(s, "ashplate", "ember"),
+                             lambda s, m: gr.sword_one(s, "dsteel", "ember", "dleather", 33.0, 3.0, guard_w=7.0, gem="gem_red"), k=1.1),
+    "warlord": _person(plate("dsteel", "crimson", "crimson"), lambda s, m: gr.helm_closed(s, "dsteel", "crimson"),
+                       lambda s, m: gr.axe_soft(s, "dsteel", "dleather", "silver", double=True, long=True), k=1.15),
+    "marshal": _person(plate("steel", "silver", "blue"), lambda s, m: gr.helm_soft(s, "steel", "silver", "blue"), FINE_SWORD,
+                       lambda s, m: gr.round_soft(s, "blue", "silver", "silver")),
+    # townsfolk
+    "merchant": SAMPLE2["merchant"],
+    "banker": _person(ROBE_TRIM, None, None, hair="hair_grey"),
+    "warden": _person(lambda s, m: gr.leather_soft(s, m["main"], "dleather", "dleather", "dleather", "iron", hood=True, halfcape="forest"),
+                      None, SWORD),
+    "smith": _person(LEATHER, None, lambda s, m: gr.mace_soft(s, "iron", "iron"), beard=True),
+    "north_smith": _person(LEATHER, CAP, lambda s, m: gr.mace_soft(s, "iron", "iron"), beard=True, hair="hair_red"),
+    "carpenter": _person(LEATHER, None, AXE, hair="hair_red"),
+    "shipwright": _person(LEATHER, CAP, AXE, beard=True),
+    "tailor": _person(ROBE, None, None, hair="hair_red"),
+    "alchemist": _person(ROBE_TRIM, None, None, hair="hair_grey"),
+    "cook": _person(lambda s, m: gr.robe_soft(s, "undyed", "pale"), None, None, beard=True),
+    "ranger": _person(LEATHER_HOOD, None, BOW),
+    "steward": _person(ROBE_TRIM, None, None),
+    "concord_quartermaster": _person(MAIL, None, None, beard=True),
+    "host_quartermaster": _person(MAIL, None, None, hair="hair_red"),
+    "stable_master": _person(LEATHER, CAP, None),
+    "trainer": _person(LEATHER, None, SWORD, lambda s, m: gr.round_soft(s)),
+    "castaway_elder": _person(ROBE, None, STAFF, hair="hair_grey", beard=True),
+    "free_speaker": _person(ROBE, None, STAFF, hair="hair_grey"),
+    "pardoner": _person(ROBE_TRIM, None, None, hair="hair_grey", beard=True),
+    "ember_confessor": _person(lambda s, m: gr.robe_soft(s, m["main"], "dleather", hem_trim="ember"), None, STAFF),
+    "priest": _person(ROBE_TRIM, None, STAFF, hair="hair_grey"),
+    "healer": _person(ROBE, None, None, hair="hair_red"),
+    "harbour_master": _person(LEATHER, CAP, None, beard=True, hair="hair_grey"),
+    "citizen": _person(LEATHER, None, None),
+    "porter": _person(LEATHER, CAP, None, hair="hair_red"),
+    "fisher": _person(LEATHER, CAP, None, beard=True),
+    "child": SAMPLE2["child"],
+    "caravan": ("wagon", 1.4, {}),
+    "host_caravan": ("wagon", 1.4, {}),
+}
+
+
+def creatures():
+    """Every creature: frames into assets/world/creatures/<id>/, an overview sheet and a listing."""
+    data = npc_data()
+    missing = [c for c in data if c not in CREATURES]
+    extra = [c for c in CREATURES if c not in data]
+    if missing or extra:
+        sys.exit("CREATURES and Data.NPCS differ: missing %s, unknown %s" % (missing, extra))
+    only = sys.argv[2:]
+    base = os.path.join(ROOT, "assets", "world", "creatures")
+    for i, cid in enumerate(data):
+        if only and cid not in only:
+            continue
+        spec = CREATURES[cid]
+        dest = os.path.join(base, cid)
+        os.makedirs(dest, exist_ok=True)
+        print("%3d/%d %s" % (i + 1, len(data), cid), flush=True)
+        for d in "dlru":
+            for n, st in enumerate(STEPS3):
+                creature_frame(cid, data[cid]["color"], spec, d, st).save(os.path.join(dest, "%s_%d.png" % (d, n)))
+    creatures_overview(data)
+
+
+def creatures_overview(data=None):
+    """All creatures standing, facing down, at true size relative to each other; and the listing."""
+    data = data or npc_data()
+    base = os.path.join(ROOT, "assets", "world", "creatures")
+    gt = [grass(v) for v in range(4)]
+    z, cols, cw, lab = 2, 10, 100, 22
+    pics = [(cid, Image.open(os.path.join(base, cid, "d_0.png"))) for cid in data]
+    rows = [pics[i:i + cols] for i in range(0, len(pics), cols)]
+    hts = [max(p.height for _, p in r) + 10 for r in rows]
+    sheet = Image.new("RGB", (cols * cw * z + 16, sum((h + lab) * z for h in hts) + 40), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((8, 8), "B2: all %d creatures of Data.NPCS, standing, facing down, shown %dx (frames in assets/world/creatures/)" % (len(pics), z),
+           fill=(232, 220, 190))
+    y = 32
+    for r, h in zip(rows, hts):
+        for c, (cid, im) in enumerate(r):
+            bg = w_tiled_bg(gt, cw, h)
+            shadow(bg, cw / 2, h - 7, max(6, im.width * 0.2), 2.6)
+            bg.alpha_composite(im.crop((max(0, (im.width - cw) // 2), 0, max(0, (im.width - cw) // 2) + min(cw, im.width), im.height)),
+                               (max(0, (cw - im.width) // 2), h - 4 - im.height + 3))
+            sheet.paste(bg.resize((cw * z, h * z), Image.NEAREST), (8 + c * cw * z, y + lab))
+            d.text((8 + c * cw * z + 4, y + 6), cid + (" (boss)" if data[cid]["boss"] else ""), fill=(210, 198, 170))
+        y += (h + lab) * z - lab
+    sheet.save(os.path.join(OUT, "creatures.png"))
+    print("wrote docs/world-art/creatures.png", sheet.size)
+    lines = ["# Creatures (B2)", "",
+             "Written by `python3 tools/world_art.py creatures` into `assets/world/creatures/<id>/`. Not used by the",
+             "game yet (step B3). Each creature has 12 frames: `<d>_<n>.png`, d = d l r u, n = 0 standing, 1 and 2",
+             "the two steps of the walk (the game's walk cycle is 1, 0, 2, 0).", "",
+             "A frame is bottom-anchored like a character's: the feet end 7 rows above its bottom, and it is placed",
+             "centred on its tile. Frames are at least 56 wide; larger creatures have larger frames.", "",
+             "| Creature | Shape | Size | Frame |", "|---|---|---|---|"]
+    for cid in data:
+        shape, k, P = CREATURES[cid]
+        im = Image.open(os.path.join(base, cid, "d_0.png"))
+        kind = P.get("kind", "")
+        lines.append("| %s%s | %s%s | %.2g | %dx%d |" % (cid, " (boss)" if data[cid]["boss"] else "", shape,
+                                                       " (%s)" % kind if kind else "", k, im.width, im.height))
+    lines += ["", "%d creatures, %d frames." % (len(data), 12 * len(data)), ""]
+    open(os.path.join(OUT, "CREATURES.md"), "w").write("\n".join(lines))
+    print("wrote docs/world-art/CREATURES.md")
+
+
+def w_tiled_bg(tiles, w, h):
+    bg = Image.new("RGBA", (w, h))
+    for ty in range(0, h, T):
+        for tx in range(0, w, T):
+            bg.paste(tiles[vary(tx // T, ty // T) % 4], (tx, ty))
+    return bg
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles":
         tiles()
+    elif len(sys.argv) > 1 and sys.argv[1] == "creatures-sample":
+        creatures_sample()
+    elif len(sys.argv) > 1 and sys.argv[1] == "creatures":
+        creatures()
     else:
         print(__doc__)
