@@ -3060,6 +3060,7 @@ func _paint_overlay(ci: Control) -> void:
 	if world == null:
 		return
 	_paint_badges(ci)
+	_paint_boss_bar(ci)
 	var screen: Rect2 = VIEW.grow(40.0)
 	if _target_valid():
 		var feet: Vector2 = _to_screen(_visual_pos(_target) + Vector2(TILE * 0.5, TILE * 0.9))
@@ -3592,6 +3593,8 @@ func _paint_glows(ci: CanvasItem) -> void:
 	var since: int = _prof_start()
 	var v: Array[int] = _view_tiles()
 	for e in _view_actors(v[0], v[1], v[2], v[3]):
+		if not World.is_character(e) and not e.ghost and not e.hidden:
+			_draw_boss_glow(ci, e)
 		if not World.is_character(e) or e.ghost or (e.hidden and e != world.player):
 			continue
 		var auras: Array = _auras_of(e)
@@ -3609,6 +3612,55 @@ func _paint_glows(ci: CanvasItem) -> void:
 			var spot: Vector2 = at + Vector2(0, AURA_SHORT_DROP[shape] if short else 0.0)
 			_draw_aura(ci, shape, Color(str(aura["colour"])), spot, t, 0.35 if e.hidden else 1.0)
 	_prof_add("_paint_glows", since)
+
+
+## Bosses (docs/world-art B3.4): the light glow behind each, in a bright
+## version of the boss's own colour, grown to its frame and centred on its
+## body. Only with the creature frames (the older sprites have none).
+func _draw_boss_glow(ci: CanvasItem, e) -> void:
+	if old_world_art or not bool(Data.NPCS.get(e.template, {}).get("boss", false)):
+		return
+	var info: Dictionary = _creature_info(e.template)
+	var tex = _art.texture("gear/aura/light")
+	if info.is_empty() or tex == null:
+		return
+	var rect: Rect2 = _creature_rect(_visual_pos(e), info)
+	var bb: Array = info["bbox"]
+	var body: Vector2 = rect.position + Vector2(float(bb[0]) + float(bb[2]), float(bb[1]) + float(bb[3])) * 0.5
+	var grow: float = maxf(rect.size.x / GEAR_FRAME.x, rect.size.y / GEAR_FRAME.y) * 1.15
+	var own := Color(str(Data.NPCS[e.template]["color"]))
+	var colour: Color = Color.from_hsv(own.h, clampf(own.s, 0.35, 0.85), 1.0)
+	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
+	var k: float = 0.72 + 0.28 * sin(t * 2.4)
+	var centre: Vector2 = AURA_CENTRE["light"]
+	ci.draw_set_transform(body, 0.0, Vector2(grow, grow))
+	ci.draw_texture_rect(tex, Rect2(-centre, AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The boss fighting you, or null: a living boss in view whose target you
+## are, who holds a grudge against you, or whom you have targeted.
+func _boss_fighting_you():
+	var p = world.player
+	var v: Array[int] = _view_tiles()
+	for e in _view_actors(v[0], v[1], v[2], v[3]):
+		if e.alive and not World.is_character(e) and bool(Data.NPCS.get(e.template, {}).get("boss", false)):
+			if e.target_id == p.id or e.threat.has(p.id) or _target == e:
+				return e
+	return null
+
+
+## Its health across the top of the view, framed, with its name (docs/world-art
+## B3.4): clear of the quest card at the top right.
+func _paint_boss_bar(ci: Control) -> void:
+	var boss = _boss_fighting_you()
+	if boss == null:
+		return
+	var size := Vector2(300, 18)
+	var at := Vector2(VIEW.position.x + VIEW.size.x * 0.5 - size.x * 0.5 - 60.0, VIEW.position.y + 14.0)
+	ci.draw_rect(Rect2(at - Vector2(4, 4), size + Vector2(8, 8)), Color(INK.r, INK.g, INK.b, 0.85))
+	ci.draw_rect(Rect2(at - Vector2(4, 4), size + Vector2(8, 8)), BRASS, false, 1.5)
+	_paint_bar(ci, at, size, boss.hp, boss.max_hp, BAR_HEALTH, boss.display_name)
 
 
 ## One glow, its picture's corner at `at`: the light pulses, the burst
