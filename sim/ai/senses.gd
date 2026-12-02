@@ -165,6 +165,11 @@ static func touch(w, e, arrived: bool) -> void:
 	var z: Dictionary = w.zones[w.map.name]
 	var g: Dictionary = z.get("grid", {})
 	if g.is_empty():
+		# No grid here yet (nobody has been here since a load): a character
+		# or soldier arriving still wakes the same creatures a grid would,
+		# so a loaded world wakes what the world it was saved from wakes.
+		if e.kind != "npc" or e.faction != "":
+			_wake_without_grid(w, z, e)
 		return
 	if arrived and int(g["tick"]) == w.tick:
 		g["arrived"][e.id] = true
@@ -184,6 +189,26 @@ static func touch(w, e, arrived: bool) -> void:
 	# A character or soldier arriving wakes the creatures round it (S3).
 	if e.cell >= 0 and (e.kind != "npc" or e.faction != "") and not g["asleep"].is_empty():
 		e._wake_round(g, e.cell)
+
+
+## The sleepers Entity._wake_round would wake round `e`, found from the
+## zone's bodies (no grid): creatures and beasts whose bucket is within two
+## rings of `e`'s.
+static func _wake_without_grid(w, z: Dictionary, e) -> void:
+	var asleep: Dictionary = z.get("asleep", {})
+	if asleep.is_empty():
+		return
+	var cols: int = maxi(1, (w.map.width + CELL - 1) / CELL)
+	var rows: int = maxi(1, (w.map.height + CELL - 1) / CELL)
+	var cx: int = clampi(e.pos.x / CELL if e.pos.x >= 0 else 0, 0, cols - 1)
+	var cy: int = clampi(e.pos.y / CELL if e.pos.y >= 0 else 0, 0, rows - 1)
+	for c in w.entities.values():
+		if not asleep.has(c.id) or c.kind != "npc" or c.faction != "" or not c.alive:
+			continue
+		var x: int = clampi(c.pos.x / CELL if c.pos.x >= 0 else 0, 0, cols - 1)
+		var y: int = clampi(c.pos.y / CELL if c.pos.y >= 0 else 0, 0, rows - 1)
+		if absi(x - cx) <= Entity.WAKE_RINGS and absi(y - cy) <= Entity.WAKE_RINGS:
+			asleep.erase(c.id)
 
 
 ## A pile appeared on a new tile of the zone in use.

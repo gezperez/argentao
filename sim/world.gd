@@ -3533,10 +3533,10 @@ var _zone_step := 1
 ## Whether zones far from the player run less often (S5). Off only to
 ## compare with a world where every zone runs every tick (tests).
 var far_zones := true
-## Whether zones OUTLINE_EXITS or more exits away run in outline (S7).
-## OFF until the outline's lives match full rules (test_outline_same_lives:
-## rest and town trips are not calibrated yet); tests turn it on.
-var outline_on := false
+## Whether zones OUTLINE_EXITS or more exits away run in outline (S7, S7b).
+## On since 2026-12-02 (test_outline_same_lives within its limits); tests
+## that need full rules everywhere turn it off.
+var outline_on := true
 var _tier_zone := ""
 var _tier_n := -1
 var _tier_key := ""
