@@ -13,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_level_up",
 	"test_pathfinding_around_wall",
 	"test_classes",
+	"test_spell_kinds",
 	"test_creature_abilities",
 	"test_slip_past_creature",
 	"test_new_skills",
@@ -191,6 +192,58 @@ func test_pathfinding_around_wall() -> void:
 	check(boxed.path_step(far, boxed.player.pos, 10) == Vector2i.ZERO, "no route to a walled-in target")
 
 
+## SPELLS S0: every spell has a kind the engine casts and a gate (Magic for
+## mana spells, level for warrior spells); a share-of-mana price grows with
+## the pool; "who" gives the classes, and the scrolls follow it; a spell
+## known from before the gates stays castable.
+func test_spell_kinds() -> void:
+	for id in Data.SPELLS:
+		var sp: Dictionary = Data.SPELLS[id]
+		check(str(sp.get("kind", "")) in World.SPELL_KINDS, "%s has a kind the engine casts (%s)" % [id, sp.get("kind", "")])
+		check(sp.has("magic") != sp.has("sta") and (sp.has("magic") or sp.has("level")), "%s has one gate: Magic for a mana spell, level for a warrior spell" % id)
+		check(not Combat.spell_classes(id).is_empty() and Combat.spell_classes(id).all(func(c): return Data.CLASSES.has(c)), "%s names classes that exist" % id)
+	# Groups: casters also learn the half-casters' spells.
+	check(Combat.classes_for_who("common") == Data.CLASSES.keys().filter(func(c): return Combat.magic_group(c) != ""), "common: every class with a magic group")
+	check(Combat.classes_for_who("half_casters").has("cleric") and Combat.classes_for_who("half_casters").has("mage") and not Combat.classes_for_who("half_casters").has("paladin"), "half-casters: the cleric, and the mage too")
+	check(Combat.classes_for_who("casters") == ["mage"] and Combat.classes_for_who("half_fighters").has("paladin") and not Combat.classes_for_who("half_fighters").has("warrior"), "casters, half-fighters")
+	for c in Data.CLASSES:
+		check((Combat.magic_group(c) != "") == (int(Data.CLASSES[c]["mana"]) > 0), "%s has a magic group exactly when it has mana" % c)
+	# The scrolls teach the same classes as before (ITEMS I7), now worked out.
+	check(Combat.spell_classes("firebolt") == ["mage"] and Combat.spell_classes("purify") == ["cleric"], "Firebolt is the mage's, Purify the cleric's")
+	var mana_classes: Array = Data.CLASSES.keys().filter(func(c): return int(Data.CLASSES[c]["mana"]) > 0)
+	check(Combat.spell_classes("mend") == mana_classes and Combat.spell_classes("release") == mana_classes, "Mend and Release are every mana class's")
+	# A share of mana: more for a larger pool, never nothing.
+	var small = new_char("paladin").player
+	var big = new_char("mage").player
+	raise_to(big, 30)
+	var share := {"mana_pct": 35}
+	check(Combat.spell_cost(big, share) > Combat.spell_cost(small, share) and Combat.spell_cost(small, share) == maxi(1, small.max_mana * 35 / 100),
+		"a share-of-mana spell costs more for a larger pool (%d vs %d)" % [Combat.spell_cost(big, share), Combat.spell_cost(small, share)])
+	check(Combat.spell_cost(big, Data.SPELLS["spark"]) == 12, "a flat price stays flat")
+	# Warrior spells keep their own cooldown and leave the shared one alone.
+	var ww = new_char("warrior")
+	var wp = ww.player
+	raise_to(wp, 12)
+	wp.cast_at = 0
+	ww.apply_effect(wp, "rooted", 100)
+	check(ww.try_cast(wp, "break_free", wp.pos) and wp.cast_at == 0 and int(wp.spell_ready.get("break_free", 0)) > ww.tick, "Break Free sets its own cooldown, not the shared one")
+	# Known from before the gates: castable whatever the Magic.
+	var old = new_char("mage")
+	raise_to(old.player, 5)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(old.player.to_dict()))
+	d.erase("scrolls")
+	d["learned"] = []
+	var back = new_char("mage")
+	back.player.from_dict(d)
+	var dummy = back.spawn_npc("skeleton", back.player.pos + Vector2i(3, 0))
+	check(int(back.player.skills.get("magic", 0)) < 20 and back.player.grandfathered.has("firebolt") and back.try_cast(back.player, "firebolt", dummy.pos),
+		"a level 5 mage from an older save casts Firebolt with Magic %d" % int(back.player.skills.get("magic", 0)))
+	var fresh = new_char("mage")
+	fresh.player.learned.append("firebolt")
+	var target = fresh.spawn_npc("skeleton", fresh.player.pos + Vector2i(3, 0))
+	check(not fresh.try_cast(fresh.player, "firebolt", target.pos), "a new mage without the Magic cannot")
+
+
 func test_classes() -> void:
 	for id in Data.CLASSES:
 		var m = GameMap.new(12, 12)
@@ -213,9 +266,11 @@ func test_classes() -> void:
 	var mage = w2.spawn_player(Vector2i(5, 5), "mage")
 	mage.learned.append("firebolt")  # bought from the magician (ITEMS I7)
 	var dummy = w2.spawn_npc("skeleton", Vector2i(8, 5))
-	check(not w2.try_cast(mage, "firebolt", dummy.pos), "firebolt is locked below level 3")
-	mage.level = 3
-	check(w2.try_cast(mage, "firebolt", dummy.pos) and dummy.hp < dummy.max_hp, "firebolt works at level 3")
+	# Gated by the Magic skill (SPELLS S0).
+	mage.skills["magic"] = 19
+	check(not w2.try_cast(mage, "firebolt", dummy.pos), "a mage with Magic 19 cannot cast Firebolt")
+	mage.skills["magic"] = 20
+	check(w2.try_cast(mage, "firebolt", dummy.pos) and dummy.hp < dummy.max_hp, "with Magic 20 it can")
 	var w3 = World.new(3, GameMap.new(12, 12))
 	var rogue = w3.spawn_player(Vector2i(5, 5), "rogue")
 	check(rogue.move_delay < warrior.move_delay, "the rogue is faster on its feet")
@@ -744,10 +799,11 @@ func test_creation() -> void:
 	check(World.new(1, GameMap.new(10, 10)).spawn_player(Vector2i(2, 2), "cleric").display_name == "Cleric", "with no name the class is the name")
 	var cleric = new_char("cleric")
 	cleric.player.learned.append("greater_mend")  # bought from the magician (ITEMS I7)
-	check(not cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos), "greater mend is locked below level 4")
-	cleric.player.level = 4
+	cleric.player.skills["magic"] = 34
+	check(not cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos), "greater mend is locked below Magic 35")
+	cleric.player.skills["magic"] = 35
 	cleric.player.hp = 1
-	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at level 4")
+	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at Magic 35")
 	check(Data.CLASSES.size() == 9 and Data.RACES.size() == 5, "nine classes (the Assassin joined) and five races")
 
 

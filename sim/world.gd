@@ -999,50 +999,84 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 
 ## Characters cast from Data.SPELLS, creatures from Data.CREATURE_SPELLS;
 ## neither can use the other's (docs/CREATURES.md 3.2).
+## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
+## each in try_cast.
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward"]
+
+
+## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
+## known, gate, hold rule, cooldown, price), then its kind's own work, which
+## checks its target and spends the price.
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
 	if not e.alive or not book.has(spell_id):
 		return false
 	var spell: Dictionary = book[spell_id]
-	# Warrior techniques keep a cooldown each (H3); every other spell
-	# shares the caster's cast_at.
-	var technique: bool = is_character(e) and spell.has("sta")
-	if technique:
+	if not is_character(e):
+		# Creatures: their bolts only, on the shared cooldown.
+		if tick < e.cast_at or not _may_cast_held(e, spell) or spell.get("kind", "bolt") != "bolt":
+			return false
+		return _cast_bolt(e, spell_id, spell, target_pos)
+	if not knows(e, spell_id):
+		_tell(e, "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]])
+		return false
+	if not Combat.meets_gate(e, spell_id):
+		_tell(e, "You need %s to cast %s." % [Combat.gate_text(spell), spell["name"]])
+		return false
+	if not _may_cast_held(e, spell):
+		return false
+	# A cooldown of its own (warrior spells, AI.md H3), or the shared one.
+	if spell.get("own_cooldown", false):
 		if tick < int(e.spell_ready.get(spell_id, 0)):
 			_tell(e, "Not ready yet.")
 			return false
 	elif tick < e.cast_at:
 		return false
-	if not _may_cast_held(e, spell):
-		return false
-	if not is_character(e) and spell.get("kind", "bolt") != "bolt":
-		return false
-	if is_character(e):
-		if not knows(e, spell_id):
-			_tell(e, "A %s cannot cast %s." % [Data.CLASSES[e.class_id]["name"], spell["name"]])
-			return false
-		if e.level < int(spell.get("level", 1)):
-			_tell(e, "You need level %d to cast %s." % [int(spell["level"]), spell["name"]])
-			return false
-	if technique:
+	# Health and stamina (warrior spells), or mana.
+	if spell.has("sta"):
 		return _cast_technique(e, spell_id, spell)
-	if is_character(e) and e.mana < int(spell.get("mana", 0)):
+	if e.mana < Combat.spell_cost(e, spell):
 		_tell(e, "Not enough mana.")
 		return false
-	if spell.has("cures"):
-		return _cast_cure(e, spell_id, spell, target_pos)
-	if spell.has("heal_min"):
-		var mended = _friendly_target(e, spell, target_pos)
-		if mended == null:
-			return false
-		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-		var amount: int = rng.randi_range(heal.x, heal.y)
-		e.mana -= int(spell.get("mana", 0))
+	match str(spell.get("kind", "")):
+		"bolt":
+			return _cast_bolt(e, spell_id, spell, target_pos)
+		"heal":
+			return _cast_heal(e, spell_id, spell, target_pos)
+		"cure":
+			return _cast_cure(e, spell_id, spell, target_pos)
+	return false
+
+
+## Pays a mana spell: its cost, and the shared cooldown or its own.
+func _pay_spell(e, spell_id: String, spell: Dictionary) -> void:
+	if is_character(e):
+		e.mana = maxi(0, e.mana - Combat.spell_cost(e, spell))
+	else:
+		e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
+	if spell.get("own_cooldown", false):
+		e.spell_ready[spell_id] = tick + int(spell["cooldown"])
+	else:
 		e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
-		_act_breaks_stillness(e)
-		_mend(e, mended, amount)
-		Combat.try_raise(rng, e, "magic")
-		return true
+
+
+## "heal": on a friend in reach and sight, else the caster (H1).
+func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
+	var mended = _friendly_target(e, spell, target_pos)
+	if mended == null:
+		return false
+	var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+	var amount: int = rng.randi_range(heal.x, heal.y)
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	_mend(e, mended, amount)
+	Combat.try_raise(rng, e, "magic")
+	return true
+
+
+## "bolt": damage to one target the caster may harm, in range and sight;
+## some carry an effect.
+func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) -> bool:
 	var target = entity_at(target_pos)
 	if target == null or not target.alive or not _can_harm(e, target):
 		return false
@@ -1058,8 +1092,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		if e.kind == "player":
 			_tell(e, "You cannot see the target.")
 		return false
-	e.mana = maxi(0, e.mana - int(spell.get("mana", 0)))
-	e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
+	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 	var raw: int = rng.randi_range(power.x, power.y)
@@ -1138,8 +1171,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	if not ails and (not spell.has("heal_min") or t.hp >= t.max_hp):
 		_tell(e, "Nothing to cure.")
 		return false
-	e.mana -= int(spell.get("mana", 0))
-	e.cast_at = _after(e, e.cast_at, int(spell["cooldown"]))
+	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	cure(t, cures)
 	if spell.has("heal_min"):
@@ -1262,19 +1294,19 @@ func use_item(e, item_id: String) -> bool:
 
 
 ## Reading a scroll teaches its spell (H2), and uses the scroll up. Refused,
-## keeping it, for a class the scroll does not name (ITEMS I7), a class with
-## no mana, under the spell's level, or when the spell is known already.
+## keeping it, for a class the spell's "who" leaves out (ITEMS I7, SPELLS
+## S0), a class with no mana, under the spell's gate, or when it is known.
 func _read_scroll(e, item_id: String, item: Dictionary) -> bool:
 	var spell_id: String = item["teaches"]
 	var spell: Dictionary = Data.SPELLS[spell_id]
-	if item.has("classes") and not item["classes"].has(e.class_id):
+	if not Combat.spell_classes(spell_id).has(e.class_id):
 		_tell(e, "A %s cannot learn this." % str(Data.CLASSES[e.class_id]["name"]).to_lower())
 		return false
 	if int(Data.CLASSES[e.class_id]["mana_gain"]) == 0:
 		_tell(e, "You have no gift for magic.")
 		return false
-	if e.level < int(spell.get("level", 1)):
-		_tell(e, "You need level %d to learn %s." % [int(spell.get("level", 1)), spell["name"]])
+	if not Combat.meets_gate(e, spell_id):
+		_tell(e, "You need %s to learn %s." % [Combat.gate_text(spell), spell["name"]])
 		return false
 	if knows(e, spell_id):
 		_tell(e, "You know %s already." % spell["name"])
@@ -1654,7 +1686,7 @@ func shop_list(e = null) -> Array:
 		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
 			# The magician shows each class only the scrolls it may learn (ITEMS I7).
 			if Data.NPCS[v.template].get("mage_shop", false):
-				return Data.NPCS[v.template]["sells"].filter(func(id): return Data.ITEMS[id].get("classes", []).has(who.class_id))
+				return Data.NPCS[v.template]["sells"].filter(func(id): return Combat.spell_classes(Data.ITEMS[id]["teaches"]).has(who.class_id))
 			return Data.NPCS[v.template]["sells"]
 	return Data.SHOPS.get(map.name, Data.SHOP)
 

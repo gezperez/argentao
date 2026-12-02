@@ -658,12 +658,12 @@ func _target_tile(world_pos: Vector2) -> Vector2i:
 ## The strongest attack spell this character can cast right now, or "".
 func _attack_spell(p) -> String:
 	var known: Array = world.spells_of(p)
-	if known.has(_chosen_spell) and Data.SPELLS[_chosen_spell].has("range") and p.level >= int(Data.SPELLS[_chosen_spell].get("level", 1)):
+	if known.has(_chosen_spell) and Data.SPELLS[_chosen_spell].has("range") and Combat.meets_gate(p, _chosen_spell):
 		return _chosen_spell
 	var best := ""
 	for id in known:
 		var spell: Dictionary = Data.SPELLS[id]
-		if spell.has("range") and p.level >= int(spell.get("level", 1)):
+		if spell.has("range") and Combat.meets_gate(p, id):
 			best = id
 	return best
 
@@ -1971,15 +1971,16 @@ func _refresh_panel() -> void:
 			_spell_box.add_child(none)
 		for id in known:
 			var spell: Dictionary = Data.SPELLS[id]
-			var line: String = "%s   %d mana" % [spell["name"], int(spell.get("mana", 0))]
+			var line: String = "%s   %d mana" % [spell["name"], Combat.spell_cost(p, spell)]
 			if spell.has("sta"):
 				# A warrior's technique: its price, and when it is ready (H3).
 				line = "%s   %d%% health, %d stamina" % [spell["name"], int(spell["hp_pct"]), int(spell["sta"])]
 				var wait: int = int(p.spell_ready.get(id, 0)) - world.tick
-				if wait > 0 and p.level >= int(spell.get("level", 1)):
+				if wait > 0 and Combat.meets_gate(p, id):
 					line += "   (ready in %ds)" % ceili(wait / 20.0)
-			if p.level < int(spell.get("level", 1)):
-				line += "   (level %d)" % int(spell["level"])
+			# Its gate (SPELLS S0): Magic for mana spells, level for warrior spells.
+			if not Combat.meets_gate(p, id):
+				line += "   (%s)" % Combat.gate_text(spell)
 			elif spell.has("range") and id == _attack_spell(p):
 				line += "   - readied"
 			var row := Button.new()
@@ -2176,8 +2177,8 @@ func _use_spell(id: String) -> void:
 	var p = world.player
 	var spell: Dictionary = Data.SPELLS[id]
 	if spell.has("range"):
-		if p.level < int(spell.get("level", 1)):
-			_say("You need level %d to cast %s." % [int(spell["level"]), spell["name"]])
+		if not Combat.meets_gate(p, id):
+			_say("You need %s to cast %s." % [Combat.gate_text(spell), spell["name"]])
 			return
 		_chosen_spell = id
 		_say("%s readied." % spell["name"])

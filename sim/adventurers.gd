@@ -112,12 +112,12 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 		if _uses(e.class_id, key):
 			e.skills[key] = int(Combat.skill_cap(e, key) * rng.randf_range(0.55, 0.85))
 	# Spells from scrolls (docs/ITEMS.md I7): an adventurer knows every spell
-	# whose scroll names its class and whose level it has reached; it does
-	# not shop for them.
+	# its class may learn whose gate it meets (SPELLS S0: its Magic, set
+	# above); it does not shop for them.
 	e.learned = []
 	for id in Data.ITEMS:
 		var scroll: Dictionary = Data.ITEMS[id]
-		if scroll.has("teaches") and scroll.get("classes", []).has(e.class_id) and e.level >= int(Data.SPELLS[scroll["teaches"]].get("level", 1)):
+		if scroll.has("teaches") and Combat.spell_classes(scroll["teaches"]).has(e.class_id) and Combat.meets_gate(e, scroll["teaches"]):
 			e.learned.append(str(scroll["teaches"]))
 	e.inventory = {}
 	e.equipment = {}

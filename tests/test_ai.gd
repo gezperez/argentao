@@ -424,6 +424,7 @@ func test_cures() -> void:
 	var p = w.player
 	raise_to(p, 12)
 	p.learned.append_array(["mend", "greater_mend", "purify"])  # bought (ITEMS I7)
+	p.skills["magic"] = 50  # the Magic their gates ask (SPELLS S0)
 	p.inventory["scroll_cure_poison"] = 1
 	check(w.use_item(p, "scroll_cure_poison") and p.learned.has("cure_poison") and int(p.inventory.get("scroll_cure_poison", 0)) == 0, "a cleric reads the scroll and learns Cure Poison")
 	# 1. Poison cured.
@@ -459,6 +460,7 @@ func test_cures() -> void:
 	var mw = new_char("mage")
 	var mage = mw.player
 	raise_to(mage, 10)
+	mage.skills["magic"] = 50  # Release asks Magic 45 (SPELLS S0)
 	check(not mw.try_cast(mage, "purify", mage.pos), "a mage cannot cast Purify")
 	mw.apply_effect(mage, "rooted", 100)
 	check(not mw.try_cast(mage, "release", mage.pos), "nor Release before reading the scroll")
@@ -479,8 +481,9 @@ func test_cures() -> void:
 	check(not ww.use_item(ww.player, "scroll_release") and int(ww.player.inventory["scroll_release"]) == 1, "a warrior cannot read it, and keeps it")
 	var low = new_char("mage")
 	raise_to(low.player, 5)
+	low.player.skills["magic"] = 44
 	low.player.inventory["scroll_release"] = 1
-	check(not low.use_item(low.player, "scroll_release") and not low.player.learned.has("release"), "a level 5 mage is refused")
+	check(not low.use_item(low.player, "scroll_release") and not low.player.learned.has("release"), "a mage with Magic 44 is refused (Release asks 45)")
 	# 6. Released while paralysed, then steadied; nothing else through a hold.
 	mage.cast_at = 0
 	mw.apply_effect(mage, "paralysed", 60)
@@ -521,7 +524,8 @@ func test_cures() -> void:
 	check(not friend.effects.has("paralysed") and not w.apply_effect(friend, "paralysed", 60), "released, a warrior cannot be paralysed again while steadied")
 	# 11. Adventurer clerics cure themselves and their friends.
 	var aw = open_world()
-	var cleric = adventurer_at(aw, Vector2i(5, 8), "cleric", 12, "concord", {"loyal": 1.0})
+	# Level 30: Magic enough for Purify (25) as adventurers train it (SPELLS S0).
+	var cleric = adventurer_at(aw, Vector2i(5, 8), "cleric", 30, "concord", {"loyal": 1.0})
 	aw.apply_effect(cleric, "poisoned", 200, 5)
 	# Between the heal's 60% and the cure's 70%: under 60% it heals first.
 	cleric.hp = int(cleric.max_hp * 0.65)

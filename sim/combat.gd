@@ -93,6 +93,64 @@ static func _mana_gain(c: Dictionary, wit: int) -> int:
 	return maxi(1, int(c["mana_gain"]) + (wit - Data.BASE_ATTRIBUTE) / 2)
 
 
+## A class's magic group (docs/SPELLS.md S0): "half_fighter", "half_caster",
+## "caster", or "" with no mana.
+static func magic_group(class_id: String) -> String:
+	return str(Data.MAGIC_GROUPS.get(class_id, ""))
+
+
+## The classes that may learn a spell, from its "who": "common" (every class
+## with a magic group), a group (casters also learn the half-casters'), or a
+## list of class ids. The scroll of the spell follows it (ITEMS I7).
+static func spell_classes(spell_id: String) -> Array:
+	return classes_for_who(Data.SPELLS[spell_id].get("who", []))
+
+
+static func classes_for_who(who) -> Array:
+	if typeof(who) == TYPE_ARRAY:
+		return who
+	var groups: Array = []
+	match str(who):
+		"common":
+			groups = ["half_fighter", "half_caster", "caster"]
+		"half_fighters":
+			groups = ["half_fighter"]
+		"half_casters":
+			groups = ["half_caster", "caster"]
+		"casters":
+			groups = ["caster"]
+	var out: Array = []
+	for c in Data.CLASSES:
+		if magic_group(c) in groups:
+			out.append(c)
+	return out
+
+
+## What a spell costs `e` in mana: a share of its maximum ("mana_pct"), or a
+## flat amount.
+static func spell_cost(e, spell: Dictionary) -> int:
+	if spell.has("mana_pct"):
+		return maxi(1, int(e.max_mana) * int(spell["mana_pct"]) / 100)
+	return int(spell.get("mana", 0))
+
+
+## Whether `e` meets a spell's gate: the Magic skill for mana spells, the
+## level for warrior spells. A spell known from before the Magic gates stays
+## castable ("grandfathered", set on load).
+static func meets_gate(e, spell_id: String) -> bool:
+	var spell: Dictionary = Data.SPELLS[spell_id]
+	if spell.has("magic"):
+		return e.grandfathered.has(spell_id) or int(e.skills.get("magic", 0)) >= int(spell["magic"])
+	return int(e.level) >= int(spell.get("level", 1))
+
+
+## The gate as words: "Magic 20" or "level 8".
+static func gate_text(spell: Dictionary) -> String:
+	if spell.has("magic"):
+		return "Magic %d" % int(spell["magic"])
+	return "level %d" % int(spell.get("level", 1))
+
+
 ## A player or an adventurer: a character with a class, skills and gear. The
 ## combat rules treat them alike (docs/PEOPLE.md 1.5).
 static func is_char(e) -> bool:

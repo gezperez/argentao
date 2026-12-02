@@ -110,7 +110,7 @@ static func attack_spell(w, e) -> String:
 	var best := ""
 	for id in w.spells_of(e):
 		var sp: Dictionary = Data.SPELLS[id]
-		if sp.has("range") and e.level >= int(sp.get("level", 1)):
+		if sp.has("range") and Combat.meets_gate(e, id):
 			if best == "" or int(sp["max"]) > int(Data.SPELLS[best]["max"]):
 				best = id
 	return best

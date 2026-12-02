@@ -486,6 +486,25 @@ AI.md H2 and H3.
   costs more for a larger pool; `test_spell_rules` passes with its
   checks unchanged.
 
+**Built (2026-12-02).** Every spell has `"kind"` (bolt, heal, cure, ward;
+`World.SPELL_KINDS`), `"who"`, and a gate: `"magic"` for mana spells (Spark
+0, Mend 0, Cure Poison 10, Firebolt 20, Purify 25, Greater Mend 35, Release
+45), `"level"` for Break Free (8) and Frenzy (12), which also have
+`"own_cooldown"`. `try_cast` does the shared checks, then one function per
+kind. `Combat.meets_gate`, `gate_text`, `spell_cost` (`"mana_pct"`) and
+`spell_classes` are used by the world, the AI, the view and the scrolls,
+whose class lists are now worked out from `"who"` (still today's limits:
+Firebolt the mage's, Greater Mend and Purify the cleric's, until S1). The
+magic groups are a separate table, `Data.MAGIC_GROUPS`, read through
+`Combat.magic_group`, for CLASSES C0 to fold into the class entries; the
+rogue, in no group of the plan, is a half-fighter. A character that knows a
+spell its Magic does not reach (an older save) keeps it castable
+(`Entity.grandfathered`, worked out on load).
+
+What changes in play: a new mage casts Firebolt at Magic 20, which its
+skill cap allows from about level 10 (it was level 3); a cleric's Greater
+Mend asks Magic 35, Release Magic 45.
+
 ### S1. The common ladder
 
 - Firebolt and Greater Mend lose their class limits (`"who": "common"`).
@@ -641,10 +660,8 @@ songs with C6, the druid's shapes with C7, the berserker's with C1.
 
 1. (Settled: the first set of 4.7 is built; the rest waits. Move a
    spell between the two columns whenever you like.)
-2. **The gate**: the Magic skill, as IAO does (planned), or character
-   level as our four spells use today? *Owner (2026-11-30): level for
-   now (the cures of AI.md H2 use levels); S0 moves every spell to Magic
-   gates later.*
+2. *(Settled, built in S0: the Magic skill for mana spells, character
+   level for warrior spells.)*
 3. **The wanderer** has no signature spells. Give it one?
 4. **Names**: every spell name here is a proposal. Rename freely.
 5. **Prices**: nearly free at the bottom, about 10,000 gold at Magic

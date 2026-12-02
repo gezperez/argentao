@@ -829,8 +829,8 @@ func test_magician() -> void:
 	check(not again.knows(again.player, "firebolt"), "but a new save gives nothing it did not buy")
 	# Adventurers know what their class may learn at their level.
 	var aw = open_world()
-	var cleric = adventurer_at(aw, Vector2i(10, 10), "cleric", 20)
-	check(aw.knows(cleric, "greater_mend") and aw.knows(cleric, "purify") and aw.knows(cleric, "mend"), "a level 20 adventurer cleric knows Greater Mend, Purify and Mend")
+	var cleric = adventurer_at(aw, Vector2i(10, 10), "cleric", 40)
+	check(aw.knows(cleric, "greater_mend") and aw.knows(cleric, "purify") and aw.knows(cleric, "mend"), "a level 40 adventurer cleric knows Greater Mend, Purify and Mend (Magic %d)" % int(cleric.skills.get("magic", 0)))
 	var young = adventurer_at(aw, Vector2i(12, 10), "mage", 2)
 	check(young.learned.has("mend") and not young.learned.has("firebolt"), "a level 2 adventurer mage knows Mend, not yet Firebolt")
 	# Every spell but the starting ones and the warriors' has exactly one scroll.

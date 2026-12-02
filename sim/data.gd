@@ -1066,14 +1066,14 @@ const ITEMS := {
 	"greater_blue_potion": {"name": "Greater blue potion", "mana": 75, "price": 90, "source": "craft"},
 	# Scrolls teach a spell (docs/AI.md H2): any class with mana may read
 	# them, from the spell's level. Every merchant sells them.
-	# Scrolls (docs/ITEMS.md I7): sold by the magician; "classes" may learn
-	# them. Written out until SPELLS S0 derives them.
-	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 100, "source": "shop"},
-	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 1500, "source": "shop"},
-	"scroll_mend": {"name": "Scroll of Mend", "teaches": "mend", "classes": ["wanderer", "mage", "rogue", "cleric", "paladin"], "price": 60, "source": "shop"},
-	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "classes": ["mage"], "price": 250, "source": "shop"},
-	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "classes": ["cleric"], "price": 400, "source": "shop"},
-	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "classes": ["cleric"], "price": 1200, "source": "shop"},
+	# Scrolls (docs/ITEMS.md I7): sold by the magician; who may learn one is
+	# its spell's "who" (Combat.spell_classes, SPELLS S0).
+	"scroll_cure_poison": {"name": "Scroll of Cure Poison", "teaches": "cure_poison", "price": 100, "source": "shop"},
+	"scroll_release": {"name": "Scroll of Release", "teaches": "release", "price": 1500, "source": "shop"},
+	"scroll_mend": {"name": "Scroll of Mend", "teaches": "mend", "price": 60, "source": "shop"},
+	"scroll_firebolt": {"name": "Scroll of Firebolt", "teaches": "firebolt", "price": 250, "source": "shop"},
+	"scroll_greater_mend": {"name": "Scroll of Greater Mend", "teaches": "greater_mend", "price": 400, "source": "shop"},
+	"scroll_purify": {"name": "Scroll of Purify", "teaches": "purify", "price": 1200, "source": "shop"},
 	"redleaf": {"name": "Redleaf", "price": 5, "source": "material"},
 	"bluebell": {"name": "Bluebell", "price": 6, "source": "material"},
 	"sunroot": {"name": "Sunroot", "price": 30, "source": "material"},
@@ -1626,6 +1626,13 @@ const SHOP: Array[String] = [
 	"flanged_mace", "paired_dirks", "yew_staff", "hunting_bow", "ring_mail", "hardened_leather", "wool_robe", "padded_cap", "copper_circlet", "iron_buckler",
 ]
 
+## Every spell has a "kind" (bolt, heal, cure, ward: docs/SPELLS.md S0), one
+## piece of World.try_cast each; "who" may learn it ("common": every class
+## with mana; a group, "half_fighters", "half_casters", "casters"; or a list
+## of class ids: Combat.spell_classes); and a gate: "magic": N, the Magic
+## skill, for mana spells, "level" for warrior spells. "mana_pct" costs that
+## share of the caster's maximum mana instead of "mana"; "own_cooldown"
+## keeps a cooldown of its own (Entity.spell_ready) instead of cast_at.
 ## A spell with "range" is an attack; one with "heal_min" heals; one with
 ## "cures" ends the effects it lists (docs/AI.md H2). "friendly": cast on a
 ## friend within "reach" or on oneself (H1). "learned": no class has it;
@@ -1635,31 +1642,30 @@ const SHOP: Array[String] = [
 ## ("hp_pct" of maximum) and stamina, no mana, its own cooldown
 ## (Entity.spell_ready), no Magic practice; "self_only" acts on the caster.
 const SPELLS := {
-	"spark": {"name": "Spark", "mana": 12, "min": 12, "max": 20, "range": 7, "cooldown": 20},
+	"spark": {"name": "Spark", "mana": 12, "min": 12, "max": 20, "range": 7, "cooldown": 20, "kind": "bolt", "who": "common", "magic": 0},
 	# "friendly": may be cast on a friend (World.friend) within "reach" tiles
 	# and in sight, else on the caster (docs/AI.md H1). Never call that key
 	# "range": attack spells are told apart by having "range".
-	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6, "learned": true},
-	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "level": 3, "learned": true},
-	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "level": 4, "friendly": true, "reach": 6, "learned": true},
+	"mend": {"name": "Mend", "mana": 15, "heal_min": 22, "heal_max": 34, "cooldown": 30, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": "common", "magic": 0},
+	"firebolt": {"name": "Firebolt", "mana": 22, "min": 22, "max": 36, "range": 7, "cooldown": 26, "learned": true, "kind": "bolt", "who": ["mage"], "magic": 20},
+	"greater_mend": {"name": "Greater Mend", "mana": 30, "heal_min": 50, "heal_max": 75, "cooldown": 40, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": ["cleric"], "magic": 35},
 	# Cures (docs/AI.md H2; owner approved names and numbers 2026-11-30).
 	# Cure Poison and Release are learned from scrolls by any class with
-	# mana; Purify is the cleric's alone. Gates by level for now (SPELLS.md
-	# S0 moves every spell to Magic gates).
-	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20, "level": 5,
-		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true},
-	"purify": {"name": "Purify", "mana": 35, "cooldown": 40, "level": 10,
+	# mana; Purify is the cleric's alone. Gated by the Magic skill (SPELLS.md S0).
+	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
+		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
+	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,
 		"friendly": true, "reach": 6, "heal_min": 30, "heal_max": 45,
-		"cures": ["bleeding", "burning", "poisoned", "slowed"], "learned": true},
-	"release": {"name": "Release", "mana": 20, "cooldown": 30, "level": 8,
+		"cures": ["bleeding", "burning", "poisoned", "slowed"], "learned": true, "kind": "cure", "who": ["cleric"], "magic": 25},
+	"release": {"name": "Release", "mana": 20, "cooldown": 30,
 		"friendly": true, "reach": 6, "cures": ["paralysed", "rooted", "slowed"],
-		"through_hold": true, "learned": true},
+		"through_hold": true, "learned": true, "kind": "cure", "who": "common", "magic": 45},
 	# Warrior techniques (H3; decided by the owner): warrior, gladiator, hunter.
 	"break_free": {"name": "Break Free", "level": 8, "hp_pct": 10, "sta": 25, "cooldown": 200,
 		"cures": ["paralysed", "rooted", "slowed", "poisoned", "bleeding", "burning"],
-		"through_hold": true, "self_only": true},
+		"through_hold": true, "self_only": true, "kind": "cure", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 8, "sta": 30, "cooldown": 600,
-		"effect": "frenzy", "ticks": 200, "self_only": true},
+		"effect": "frenzy", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 }
 
 ## Bestiary marks (IAO's bronze, silver and gold): the kills of one kind of
@@ -2095,8 +2101,18 @@ const RACES := {
 ## The spells each class started with before scrolls (docs/ITEMS.md I7),
 ## kept only so an older save's characters keep what they had: on load they
 ## learn each of these whose level they have reached.
+## And the levels those spells asked before the Magic gates (SPELLS S0), for
+## the same purpose.
+const SPELL_LEVELS_BEFORE_MAGIC := {"firebolt": 3, "greater_mend": 4, "purify": 10, "cure_poison": 5, "release": 8}
 const SPELLS_BEFORE_SCROLLS := {"wanderer": ["spark", "mend"], "mage": ["spark", "mend", "firebolt"], "rogue": ["mend"],
 	"cleric": ["spark", "mend", "greater_mend", "purify"], "paladin": ["mend"]}
+## Each class's magic group (docs/SPELLS.md 3.1, S0): "half_fighter",
+## "half_caster", "caster", or "" for a class with no mana. Kept apart from
+## CLASSES so CLASSES C0 can fold it in as "magic_group"; read it through
+## Combat.magic_group. The rogue, in no group of the plan, fights with a
+## little mana: a half-fighter.
+const MAGIC_GROUPS := {"wanderer": "half_fighter", "paladin": "half_fighter", "rogue": "half_fighter",
+	"cleric": "half_caster", "mage": "caster", "warrior": "", "gladiator": "", "hunter": "", "assassin": ""}
 const CLASSES := {
 	"wanderer": {
 		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85},
