@@ -13,7 +13,52 @@ const TESTS: Array[String] = [
 	"test_props_shipped_maps",
 	"test_props_tree_kinds",
 	"test_maps_index",
+	"test_props_dungeons",
 ]
+
+
+## Dungeons dressed by theme (sim/dungeon_gen.gd _dress), on freshly built
+## floors of every dungeon: every floor tile stays reachable from the stairs
+## up; at most MAX_LIGHTS lights; wall lights hang on a wall with floor
+## below; nothing blocking stands on stairs or a creature's spot; and each
+## theme shows its own things.
+func test_props_dungeons() -> void:
+	const DungeonGen = preload("res://sim/dungeon_gen.gd")
+	const WorldSpec = preload("res://sim/world_spec.gd")
+	var seen_by_theme := {}
+	var k := 0
+	for id in WorldSpec.DUNGEONS:
+		for n in range(1, WorldSpec.DUNGEONS[id]["floors"].size() + 1):
+			k += 1
+			var m = DungeonGen.generate(4000 + k, id, n)
+			var theme: String = DungeonGen.THEME_OF.get(id, "cellar")
+			var kinds: Dictionary = seen_by_theme.get(theme, {})
+			var floor_tiles := 0
+			var start: Vector2i = m.spawn
+			for y in range(m.height):
+				for x in range(m.width):
+					if not m.is_blocked(Vector2i(x, y)):
+						floor_tiles += 1
+			check(DungeonGen._reachable(m, start) == floor_tiles, "%s %d: every open tile can be reached" % [id, n])
+			var lights := 0
+			for at in m.props:
+				var kind: String = m.props[at]
+				kinds[kind] = true
+				if kind in DungeonGen.LIGHTS:
+					lights += 1
+				if kind == "torch_wall":
+					check(m.get_tile(at) == Tiles.WALL and m.get_tile(at + Vector2i(0, 1)) != Tiles.WALL, "%s %d: a wall torch hangs on a wall over the floor" % [id, n])
+			check(lights <= DungeonGen.MAX_LIGHTS, "%s %d: %d lights at most" % [id, n, DungeonGen.MAX_LIGHTS], str(lights))
+			for s in m.spawns:
+				check(not m.is_blocked(s["pos"]), "%s %d: nothing stands on the %s" % [id, n, s["template"]])
+			check(not m.is_blocked(m.spawn), "%s %d: the stairs up are clear" % [id, n])
+			if m.has_meta("down"):
+				check(not m.is_blocked(m.get_meta("down")), "%s %d: the stairs down are clear" % [id, n])
+			seen_by_theme[theme] = kinds
+	for theme in DungeonGen.THEMES:
+		var t: Dictionary = DungeonGen.THEMES[theme]
+		for kind in t["edge"] + t["flat"]:
+			check(seen_by_theme.get(theme, {}).has(kind), "the %s theme shows its %s" % [theme, kind], str(seen_by_theme.get(theme, {}).keys()))
 
 
 ## The world's index (maps/world.json "zones", docs/SPEED.md S7c): one entry

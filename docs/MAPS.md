@@ -331,11 +331,39 @@ crowns drawn at their real width, not the game's art).
   **bridge** prop lies on it; every 26 tiles a **ford** (walkable, a prop
   drawn over it), and more fords wherever a river would cut ground off.
   Every area keeps at least 99.5% of its ground reachable.
-- Checked: the full rule suite passes on the rebuilt world. The Speed
-  line's three fields get no river, but their trees are spaced like
-  everyone's (asked).
+- **Owner's yes (2026-12-02): every area rebuilt** (80250a68). Two of the
+  Speed line's slow tests fail on the new maps (the outline's calibration
+  on Southfields' spaced trees, and save-and-load staying alike) and are
+  with the Speed line; the rebuilt maps land after them.
 
 Next in step 5: lakes with reeds, cliffs with ramps in the hills, and
 landmarks (standing stones and ruins on the moors, a dead wood, a frozen
-wood, an oasis, an old watchtower per region). Art needed from line B: the
-bridge and ford pieces (flat, joining their neighbours).
+wood, an oasis, an old watchtower per region). Art from line B: the bridge
+and ford pieces (sample with the owner; the bridge's mask counts road
+tiles too).
+
+## 10. Step 6, dungeons dressed by theme (sample for the owner)
+
+Built in the dungeon generator (`DungeonGen._dress`), **not yet applied to
+`maps/`**, waiting for the owner's yes on `docs/maps/dungeons-sample.png`
+(one floor per theme; a plan view, not the game's art).
+
+| Theme | Dungeons | Light | Things |
+|---|---|---|---|
+| cellar | the four Cellars | wall torches in every room | barrels, crates, bones |
+| webs | Spider Hollow, Ashweb Hollow | dim: the entrance and the boss's room only | webs, bones |
+| roots | the Oakshade Burrows, the Rootdeep | dim | fungi, webs, bones |
+| sea | the Brine Hollow, the Drowned Hold | wall torches | crates, barrels, bones |
+| crypt | the Sunken Crypt, the Old Catacombs, the Sunken Tomb | wall torches, braziers in big rooms | coffins, urns, bones, pillars |
+| mine | the Highcrag Mines | torch stands | crates, mine carts, barrels; rails along the corridors |
+| ice | the Rime Caverns | glowing crystals | crystals, pillars |
+| fire | the Ember Deep, the Obsidian Vault | braziers | pillars, bones |
+
+- Lights stand only in rooms; corridors are dark. A floor has at most 20
+  lights (the view draws 24), shared out about two a room, four in the
+  boss's room.
+- Nothing blocking stands where a corridor enters a room, on stairs, or on
+  a creature's spot, and every floor tile stays reachable (tested on every
+  floor of every dungeon: `test_props_dungeons`).
+- The rooms, stairs and creatures are as before: the dressing has its own
+  dice.
