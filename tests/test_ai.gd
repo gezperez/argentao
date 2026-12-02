@@ -2175,6 +2175,12 @@ func test_outline_same_lives() -> void:
 			var home: String = w.map.name
 			var zone: String = "far_field"
 			w._use_zone(zone)
+			# Only the crew hunts here: the map's own adventurers would take
+			# kills the comparison counts as the crew's.
+			for id in w.entities.keys():
+				if w.entities[id].kind == "adventurer":
+					w.occupancy.erase(w.entities[id].pos)
+					w.entities.erase(id)
 			var crew: Array = []
 			for i in range(20):
 				var at: Vector2i = w._free_near(w.map.spawn + Vector2i(4 + i % 5, 4 + i / 5))
