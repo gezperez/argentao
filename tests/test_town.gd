@@ -214,8 +214,8 @@ func test_town_healer() -> void:
 func test_town_armies() -> void:
 	var w = facing("marshal")
 	var p = w.player
-	# The army's body armour for this class (Data.ARMY_ARMOUR): a wanderer's is mail.
-	var armour: String = "dawn_%s_1" % Data.ARMY_ARMOUR[p.class_id]
+	# The army's body armour for this class (its "army_body"): a wanderer's is mail.
+	var armour: String = "dawn_%s_1" % Data.CLASSES[p.class_id]["army_body"]
 	p.quests["crypt"] = {"state": "done", "progress": 1}
 	p.side = "concord"
 	raise_to(p, 45)

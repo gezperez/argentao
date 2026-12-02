@@ -18,12 +18,21 @@ const NAME_PARTS := {
 	"orc": [["Gor", "Mak", "Ruk", "Thra", "Ug", "Zog", "Brug", "Krag", "Narg", "Skar", "Urz", "Gash"],
 		["ash", "ok", "gul", "rak", "nash", "dug", "mok", "zar", "ug", "th"]],
 }
-## How often each class turns up among adventurers.
-const CLASS_WEIGHTS := {"warrior": 20, "paladin": 12, "gladiator": 12, "hunter": 14, "mage": 14, "cleric": 14, "rogue": 14, "assassin": 10}
+## The order the classes are drawn in, kept from before docs/CLASSES.md C0
+## so that a seed still gives the same adventurer; a class not named here
+## follows in the table's order. How common each is, is its "weight".
+const DRAW_ORDER := ["warrior", "paladin", "gladiator", "hunter", "mage", "cleric", "rogue", "assassin"]
 ## One in this many carries the best its level can buy (PEOPLE 7.4).
 const RICH_ONE_IN := 10
-## The combat skills an adventurer has practised, by class.
-const PRACTISED := ["melee", "evasion", "defense", "archery", "magic", "resistance", "brawling", "stabbing"]
+
+
+## Each class an adventurer may be, with its weight, in DRAW_ORDER.
+static func class_weights() -> Dictionary:
+	var out := {}
+	for id in DRAW_ORDER + Data.CLASSES.keys():
+		if Data.CLASSES.has(id) and not out.has(id) and int(Data.CLASSES[id]["weight"]) > 0:
+			out[id] = int(Data.CLASSES[id]["weight"])
+	return out
 
 
 static func _pick_weighted(rng: RandomNumberGenerator, weights: Dictionary) -> String:
@@ -47,7 +56,7 @@ static func make_name(rng: RandomNumberGenerator, race: String) -> String:
 ## race, name, level (low levels likelier, as on a real server), side,
 ## personality and wealth.
 static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: String) -> Dictionary:
-	var cls: String = _pick_weighted(rng, CLASS_WEIGHTS)
+	var cls: String = _pick_weighted(rng, class_weights())
 	var races: Array = Data.RACES.keys()
 	var race: String = races[rng.randi_range(0, races.size() - 1)]
 	var lo: int = maxi(1, band.x)
@@ -108,9 +117,8 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 		Combat.grant_xp(e, Combat.xp_for_level(e.level))
 	e.xp = rng.randi_range(0, maxi(0, Combat.xp_for_level(e.level) / 2))
 	# Skills as practised by someone of this level: most of the way to the cap.
-	for key in PRACTISED:
-		if _uses(e.class_id, key):
-			e.skills[key] = int(Combat.skill_cap(e, key) * rng.randf_range(0.55, 0.85))
+	for key in Data.CLASSES[e.class_id]["practises"]:
+		e.skills[key] = int(Combat.skill_cap(e, key) * rng.randf_range(0.55, 0.85))
 	# Spells from scrolls (docs/ITEMS.md I7): an adventurer knows every spell
 	# its class may learn whose gate it meets (SPELLS S0: its Magic, set
 	# above); it does not shop for them.
@@ -142,17 +150,6 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 		"arrows": int(e.inventory.get("arrow", 0))}
 
 
-static func _uses(class_id: String, skill: String) -> bool:
-	match skill:
-		"melee": return class_id in ["warrior", "paladin", "rogue", "cleric", "assassin"]
-		"stabbing": return class_id in ["rogue", "assassin"]
-		"brawling": return class_id == "gladiator"
-		"archery": return class_id == "hunter"
-		"magic": return int(Data.CLASSES[class_id]["mana"]) > 0
-		"defense": return class_id in ["warrior", "paladin", "cleric"]
-	return true
-
-
 ## The gear an adventurer wears in a slot: among what its class may use at its
 ## level, a middling piece for most and the best for the rich. A class with
 ## a "prefers" family carries that weapon; nobody gets faction gear.
@@ -171,7 +168,7 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 		# A class with a preferred weapon family carries only that; bows go
 		# only to a class that prefers them.
 		if slot == "weapon":
-			var prefers: String = str(Data.CLASSES[e.class_id].get("prefers", ""))
+			var prefers: String = str(Data.CLASSES[e.class_id]["prefers"])
 			var family: String = str(item.get("family", ""))
 			if family != prefers and (prefers != "" or family == "bow"):
 				continue

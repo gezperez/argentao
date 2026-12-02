@@ -79,8 +79,8 @@ func build(w, class_id: String, tier: Dictionary):
 				continue
 			# Archers keep bows, casters keep staffs, everyone else takes blades.
 			if slot == "weapon":
-				var wants_bow: bool = class_id == "hunter"
-				var wants_staff: bool = class_id == "mage"
+				var wants_bow: bool = Data.CLASSES[class_id]["prefers"] == "bow"
+				var wants_staff: bool = Data.CLASSES[class_id]["prefers"] == "staff"
 				var wants_fists: bool = Data.CLASSES[class_id].get("paralyse", false)
 				if item.get("ranged", false) != wants_bow or item.has("spell_bonus") != wants_staff:
 					continue

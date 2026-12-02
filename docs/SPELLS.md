@@ -495,9 +495,9 @@ kind. `Combat.meets_gate`, `gate_text`, `spell_cost` (`"mana_pct"`) and
 `spell_classes` are used by the world, the AI, the view and the scrolls,
 whose class lists are now worked out from `"who"` (still today's limits:
 Firebolt the mage's, Greater Mend and Purify the cleric's, until S1). The
-magic groups are a separate table, `Data.MAGIC_GROUPS`, read through
-`Combat.magic_group`, for CLASSES C0 to fold into the class entries; the
-rogue, in no group of the plan, is a half-fighter. A character that knows a
+magic group is the `"magic_group"` key of each class entry (folded in
+once CLASSES C0 landed), read through `Combat.magic_group`; the rogue, in
+no group of the plan, is a half-fighter. A character that knows a
 spell its Magic does not reach (an older save) keeps it castable
 (`Entity.grandfathered`, worked out on load).
 

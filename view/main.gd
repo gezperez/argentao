@@ -44,11 +44,13 @@ const WORLD_TILES := {
 	Tiles.TREE: ["grass", 4], Tiles.PINE: ["snow", 4],
 }
 const WORLD_MOVING := [Tiles.WATER, Tiles.LAVA]
-## Trees are whole pictures (48 by 64, clear round the tree) standing on
-## their tile, two of each, picked by the position hash; drawn with
-## everyone, row by row (_draw), so whoever is north of a tree is behind it.
+## Trees are whole pictures (clear round the tree, any size: TREE_KINDS and
+## Line B's trees.json) standing with their trunk's foot on their tile,
+## picked by the position hash; drawn with everyone, row by row (_draw), so
+## whoever is north of a tree is behind it. Every tree, the landmark too,
+## stands on and blocks only its trunk's tile; crowns stay solid when
+## someone is behind them (owner, docs/MAPS.md 2026-12-02).
 const TREE_PROPS := {Tiles.TREE: "tree", Tiles.PINE: "pine"}
-const TREE_SIZE := Vector2(48, 64)
 ## Their shadows' half widths (a tree's crown is wider than a pine's).
 const TREE_SHADOWS := {Tiles.TREE: 15.0, Tiles.PINE: 10.0}
 const EVENT_SOUNDS := {
@@ -413,7 +415,15 @@ func _show_creation() -> void:
 	columns.add_child(left)
 	left.add_child(_heading("Characteristics", 18))
 	left.add_child(_heading("Class", 15))
-	left.add_child(_choice_row(Data.CLASSES, "class", 4))
+	# Every class in the table: CLASS_ROWS rows show, more scroll; moving the
+	# focus with the keyboard scrolls to it (docs/CLASSES.md C0).
+	var class_grid := _choice_row(Data.CLASSES, "class", 4)
+	var class_scroll := ScrollContainer.new()
+	class_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	class_scroll.follow_focus = true
+	class_scroll.add_child(class_grid)
+	left.add_child(class_scroll)
+	_fit_rows.call_deferred(class_scroll, class_grid, CLASS_ROWS)
 	left.add_child(_heading("Gender", 15))
 	left.add_child(_choice_row(Data.GENDERS, "gender", 2))
 	left.add_child(_heading("Race", 15))
@@ -492,6 +502,23 @@ func _show_creation() -> void:
 	queue_redraw()
 
 
+## Rows of classes the creation screen shows before it scrolls.
+const CLASS_ROWS := 3
+
+
+## Makes a scroll as tall as `rows` rows of its grid, or the whole grid when
+## it has fewer; the rest is reached by scrolling.
+func _fit_rows(scroll: ScrollContainer, grid: GridContainer, rows: int) -> void:
+	if not is_instance_valid(scroll):
+		return
+	var count: int = ceili(grid.get_child_count() / float(grid.columns))
+	var row_height := 0.0
+	for child in grid.get_children():
+		row_height = maxf(row_height, child.get_combined_minimum_size().y)
+	var shown: int = mini(count, rows)
+	scroll.custom_minimum_size.y = shown * row_height + maxi(0, shown - 1) * grid.get_theme_constant("v_separation")
+
+
 func _centre_creation() -> void:
 	if _creation != null:
 		_creation.reset_size()
@@ -554,7 +581,7 @@ func _update_draft() -> void:
 	# Attributes: shown, not assigned (owner): the race's change and the value.
 	for child in _attr_box.get_children():
 		child.queue_free()
-	var leans: Array = Data.CLASS_ATTRIBUTES.get(_draft["class"], [])
+	var leans: Array = Data.CLASSES[_draft["class"]]["attributes"]
 	for key in Data.ATTRIBUTES:
 		var name_label := Label.new()
 		name_label.text = key.capitalize()
@@ -2305,7 +2332,8 @@ func _paint_ground(ci: CanvasItem) -> void:
 		for x in range(v[0], v[2] + 1):
 			var t: int = world.map.get_tile(Vector2i(x, y))
 			if _tree_is_prop(t) and world.map.in_bounds(Vector2i(x, y)):
-				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET), TREE_SHADOWS[t])
+				var shade: Array = _tree_shadow(t, Vector2i(x, y))
+				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + shade[0], shade[1])
 	for at in world.ground:
 		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
 			if not old_world_art:
@@ -2390,7 +2418,7 @@ func _draw() -> void:
 			_draw_tree_row(trees, row)
 			row += 1
 		_draw_actor(e)
-	while row <= y1 + 1:
+	while row <= y1 + _tree_reach().y:
 		_draw_tree_row(trees, row)
 		row += 1
 
@@ -3309,32 +3337,123 @@ func _world_tile_set(tile: int) -> Array:
 	return pics
 
 
-## A tree kind's pictures, loaded once; [] when any is missing (then the
-## older trunk and canopy are drawn instead).
-func _tree_set(tile: int) -> Array:
-	if not _tree_pics.has(tile):
+## Tree kinds (docs/MAPS.md 4). Each tile id may hold several kinds; which
+## one stands on a tile is picked by its position. Today one each, as drawn.
+## Line B's assets/world/trees.json, when it exists, says per kind (the
+## same keys as the props' index, docs/MAPS.md step 2; sizes in world units):
+##   {"<kind>": {"size": [w, h], "base": [x, y], "looks": n, "ppu": 2,
+##               "shadow": [dx, dy, half_width]}}
+## "base" is where the trunk meets the ground: it stands on the middle of
+## the tile's bottom edge. "ppu" is the picture's pixels per unit (the new
+## trees are drawn at 2). "shadow" moves and sizes its ground shadow from
+## the trunk (the study's: to the lower right). Without the file or a key:
+## the picture's size at 1 px a unit, base at its bottom middle, 2 looks,
+## a round TREE_SHADOWS blot under the trunk, as the trees drawn today.
+const TREE_KINDS := {Tiles.TREE: ["tree"], Tiles.PINE: ["pine"]}
+const TREE_INDEX := "res://assets/world/trees.json"
+var _tree_index = null
+var _tree_kind_pics := {}
+
+
+## The index entry of a tree kind, {} when there is none.
+func _tree_info(kind: String) -> Dictionary:
+	if _tree_index == null:
+		_tree_index = {}
+		if FileAccess.file_exists(TREE_INDEX):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(TREE_INDEX))
+			if parsed is Dictionary:
+				_tree_index = parsed
+	return _tree_index.get(kind, {})
+
+
+## A tree kind's pictures, loaded once; [] when any is missing.
+func _tree_kind_set(kind: String) -> Array:
+	if not _tree_kind_pics.has(kind):
 		var pics: Array = []
-		for v in range(2):
-			var tex = _art.texture("world/%s_%d" % [TREE_PROPS[tile], v])
+		for v in range(int(_tree_info(kind).get("looks", 2))):
+			var tex = _art.texture("world/%s_%d" % [kind, v])
 			if tex == null:
 				pics.clear()
 				break
 			pics.append(tex)
-		_tree_pics[tile] = pics
+		_tree_kind_pics[kind] = pics
+	return _tree_kind_pics[kind]
+
+
+## The kinds of a tile id that have pictures.
+func _tree_kinds_drawn(tile: int) -> Array:
+	if not _tree_pics.has(tile):
+		var kinds: Array = []
+		for kind in TREE_KINDS.get(tile, []):
+			if not _tree_kind_set(kind).is_empty():
+				kinds.append(kind)
+		_tree_pics[tile] = kinds
 	return _tree_pics[tile]
+
+
+## Kept for the callers that ask whether a tile id has tree pictures at all.
+func _tree_set(tile: int) -> Array:
+	return _tree_kinds_drawn(tile)
+
+
+## Which kind stands at `p` (a hash of the position, apart from the one that
+## picks the look, so kind and look do not go together).
+func _tree_kind(tile: int, p: Vector2i) -> String:
+	var kinds: Array = _tree_kinds_drawn(tile)
+	return kinds[absi((p.x * 19349663) ^ (p.y * 83492791)) % kinds.size()]
+
+
+## A kind's size and trunk base in world units, from the index or the picture.
+func _tree_frame(kind: String, tex) -> Array:
+	var info: Dictionary = _tree_info(kind)
+	var size: Vector2 = Vector2(tex.get_size()) / maxf(1.0, float(info.get("ppu", 1)))
+	if info.has("size"):
+		size = Vector2(float(info["size"][0]), float(info["size"][1]))
+	var foot := Vector2(size.x * 0.5, size.y)
+	if info.has("base"):
+		foot = Vector2(float(info["base"][0]), float(info["base"][1]))
+	return [size, foot]
+
+
+## Its ground shadow: [offset from the trunk's foot, half width].
+func _tree_shadow(tile: int, p: Vector2i) -> Array:
+	var s = _tree_info(_tree_kind(tile, p)).get("shadow", null)
+	if s is Array and s.size() == 3:
+		return [Vector2(float(s[0]), float(s[1])), float(s[2])]
+	return [Vector2.ZERO, float(TREE_SHADOWS.get(tile, 12.0))]
 
 
 ## Whether trees of this kind stand as props now (new art, pictures there).
 func _tree_is_prop(tile: int) -> bool:
-	return TREE_PROPS.has(tile) and not old_world_art and not _tree_set(tile).is_empty()
+	return TREE_PROPS.has(tile) and not old_world_art and not _tree_kinds_drawn(tile).is_empty()
+
+
+## How far a tree reaches past its tile, in tiles: [sideways, rows below the
+## view whose trees reach up into it], the
+## largest of all kinds drawn. Trees that far outside the view are still
+## drawn, since their crowns reach into it.
+func _tree_reach() -> Vector2i:
+	var reach := Vector2i(1, 1)
+	for tile in TREE_KINDS:
+		for kind in _tree_kinds_drawn(tile):
+			var pics: Array = _tree_kind_set(kind)
+			var f: Array = _tree_frame(kind, pics[0])
+			var size: Vector2 = f[0]
+			var foot: Vector2 = f[1]
+			reach.x = maxi(reach.x, ceili(maxf(foot.x, size.x - foot.x) / TILE))
+			# A tree k rows below the view reaches into it when its top
+			# (foot.y above its tile's bottom) clears those k rows.
+			reach.y = maxi(reach.y, ceili(foot.y / TILE) - 1)
+	return reach
 
 
 ## The trees in view by row, {row: [tile, ...]}, with a margin: a tree is
-## wider than its tile and reaches up into the row above.
+## wider than its tile and reaches up into the rows above.
 func _trees_in_view(x0: int, y0: int, x1: int, y1: int) -> Dictionary:
 	var rows := {}
-	for y in range(y0, y1 + 2):
-		for x in range(x0 - 1, x1 + 2):
+	var reach: Vector2i = _tree_reach()
+	for y in range(y0, y1 + reach.y + 1):
+		for x in range(x0 - reach.x, x1 + reach.x + 1):
 			var p := Vector2i(x, y)
 			if world.map.in_bounds(p) and _tree_is_prop(world.map.get_tile(p)):
 				if not rows.has(y):
@@ -3346,10 +3465,14 @@ func _trees_in_view(x0: int, y0: int, x1: int, y1: int) -> Dictionary:
 func _draw_tree_row(rows: Dictionary, row: int) -> void:
 	for p in rows.get(row, []):
 		var tile: int = world.map.get_tile(p)
-		var pics: Array = _tree_set(tile)
+		var kind: String = _tree_kind(tile, p)
+		var pics: Array = _tree_kind_set(kind)
 		var tex = pics[absi((p.x * 73856093) ^ (p.y * 19349663)) % pics.size()]
-		var at := Vector2(p) * TILE + Vector2(TILE * 0.5 - TREE_SIZE.x * 0.5, TILE - TREE_SIZE.y)
-		draw_texture_rect(tex, Rect2(at, TREE_SIZE), false)
+		var f: Array = _tree_frame(kind, tex)
+		var size: Vector2 = f[0]
+		var foot: Vector2 = f[1]
+		var at: Vector2 = Vector2(p) * TILE + Vector2(TILE * 0.5, TILE) - foot
+		draw_texture_rect(tex, Rect2(at, size), false)
 
 
 func _tile_texture(tile: int, p: Vector2i):
@@ -3828,7 +3951,20 @@ func _gear_textures(e) -> Dictionary:
 	var frame := 0
 	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
 		frame = 1 + (world.tick / 3) % 4
-	var tail: String = "%s_%s_%d" % [body, dir_name, frame]
+	# A strike or a cast shows over standing and walking (GEAR_ART 8.3, A4);
+	# if any part lacks that frame, the plain one, so nobody flickers to
+	# the older sprite.
+	var act: int = _action_frame(e)
+	if act > 0:
+		var acting: Dictionary = _gear_textures_at(looks.duplicate(), e, "%s_%s_%d" % [body, dir_name, act])
+		if not acting.is_empty():
+			return acting
+	return _gear_textures_at(looks, e, "%s_%s_%d" % [body, dir_name, frame])
+
+
+## The frames of `looks` (by slot) and the head ending in `tail`; {} when
+## any is missing.
+func _gear_textures_at(looks: Dictionary, e, tail: String) -> Dictionary:
 	# The head: its own race, gender and face when drawn, else the nearest.
 	var gender: String = "f" if e.gender == "female" else "m"
 	for head in ["%s_%s_%d" % [e.race_id, gender, e.head], "%s_m_0" % e.race_id, "human_m_0"]:
@@ -3844,6 +3980,32 @@ func _gear_textures(e) -> Dictionary:
 	if not textures.has("head"):
 		return {}
 	return textures
+
+
+## Strike and cast frames (GEAR_ART 8.3): a blow shows the wind-up (5) then
+## the blow (6) over the same few ticks as the swing's arc; a spell shows the
+## cast (7) for CAST_SHOW ticks. 0 when neither. A cast is seen as the
+## caster's cast_at moving forward (World.cooldown_left "cast"), so the rules
+## need no new field.
+const STRIKE_TICKS := 4
+const CAST_SHOW := 6
+var _cast_seen := {}
+
+
+func _action_frame(e) -> int:
+	if old_world_art:
+		return 0
+	var swing: int = world.cooldown_left(e, "attack")
+	var since: int = World.ATTACK_DELAY - swing
+	if swing > 0 and since >= 0 and since < STRIKE_TICKS:
+		return 5 if since < STRIKE_TICKS / 2 else 6
+	var seen: Array = _cast_seen.get(e.id, [e.cast_at, -1000])
+	if e.cast_at > int(seen[0]) and _cast_seen.has(e.id):
+		seen = [e.cast_at, world.tick]
+	elif e.cast_at != int(seen[0]):
+		seen = [e.cast_at, int(seen[1])]
+	_cast_seen[e.id] = seen
+	return 7 if world.tick - int(seen[1]) < CAST_SHOW else 0
 
 
 ## The meditation aura (owner, 2026-11-30): it changes every 10 levels,
@@ -3894,7 +4056,7 @@ func _draw_meditation(e, origin: Vector2) -> void:
 
 ## The character's states as small badges at the bottom left of the view:
 ## safe mode, meditating, hidden, well fed, carrying the Relic, renegade,
-## beginner.
+## beginner, warded by a Knot.
 func _paint_badges(ci: Control) -> void:
 	var p = world.player
 	var badges: Array = []
@@ -3915,6 +4077,10 @@ func _paint_badges(ci: Control) -> void:
 		badges.append(["RENEGADE", Color("b03030")])
 	if p.newcomer:
 		badges.append(["BEGINNER", Color("a0c8a0")])
+	# Carrying a Warding Knot (docs/ITEMS.md I8): a death will not cost the bag.
+	var knots: int = int(p.inventory.get("warding_knot", 0))
+	if knots > 0:
+		badges.append(["WARDED" if knots == 1 else "WARDED x%d" % knots, Color("b89cff")])
 	var at := Vector2(VIEW.position.x + 10.0, VIEW.end.y - 88.0)
 	for b in badges:
 		var text: String = b[0]

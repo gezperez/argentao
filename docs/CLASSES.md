@@ -343,6 +343,33 @@ classes do today.
   `prefers` is a family it may use; its `role` is one of the three; its
   weight is positive.
 
+**Built (2026-12-02), not yet seen by the owner.** Every entry has the
+keys of 2.1; `CLASS_ATTRIBUTES`, `ARMY_WEAPON`, `ARMY_ARMOUR` (which had
+replaced the `"robe" if` test), `THROW_APTITUDE`, `CLASS_WEIGHTS`,
+`PRACTISED` and `_uses` are gone. Proof: `tests/test_class_table.gd`
+(`test_class_table`, `test_adventurers_unchanged`, against
+`tests/fixtures/adventurers_c0.txt`, recorded before the change; SPELLS
+S0 retired the second, since its Magic gates change adventurers' spells).
+Choices to confirm:
+- `"prefers": ""` for a class with none (any weapon it may use but a
+  bow): six classes had no preference, and any family would change them.
+- The wanderer's `"weight"` is 0: no adventurer is a wanderer today.
+  The test allows 0 for it alone.
+- `Adventurers.DRAW_ORDER` keeps the old order classes are drawn in;
+  in the table's order the same seed would give another class.
+- `"practises"` lists `"magic"` where the class has mana today (the old
+  rule); C0b must add it to the assassin's.
+- `"mods"` `"heal"` and `"cast"` are 1.0 everywhere and read by nothing yet.
+
+Class ids left in quotes outside `Data.CLASSES` and the tests: the
+scrolls' `"classes"` (item data, I7); `STAB_APTITUDE` and `HIDE_APTITUDE`
+(class tables 2.1 does not name); `SPELLS_BEFORE_SCROLLS` (old saves);
+`DRAW_ORDER` (seeds); the wanderer as the default class of an entity,
+of `spawn_player` and of a save with an unknown class; the warrior as the
+creation screen's first choice; and in tools, characters made on purpose
+(`compare_classes`' three melee classes, the robot's flows, the
+benches, the previews, `make_art.py`'s looks).
+
 ### C0b. The assassin gains mana
 
 - In `Data.CLASSES["assassin"]`: `"mana": 50`, `"mana_gain": 4`,

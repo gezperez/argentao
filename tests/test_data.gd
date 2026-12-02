@@ -166,11 +166,11 @@ func test_data_spells_and_classes() -> void:
 				bad_class.append("%s starts with %s, which it may not use" % [id, item])
 		if not c.get("role", "front") in ["front", "back", "mender"]:
 			bad_class.append("%s role %s" % [id, c["role"]])
-		if not Data.CLASS_ATTRIBUTES.has(id):
+		if c.get("attributes", []).size() != 2:
 			bad_class.append("%s has no attributes" % id)
 	none(bad_class, "every class's spells, starting gear and role exist and fit")
 	var bad_table: Array = []
-	for table in [Data.ARMY_WEAPON, Data.ARMY_ARMOUR, Data.STAB_APTITUDE, Data.HIDE_APTITUDE, Data.THROW_APTITUDE, Data.CLASS_ATTRIBUTES]:
+	for table in [Data.STAB_APTITUDE, Data.HIDE_APTITUDE]:
 		for c in table:
 			if not Data.CLASSES.has(c):
 				bad_table.append(str(c))

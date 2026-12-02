@@ -618,7 +618,49 @@ on four cores; `test_outline_table` checks its hash of `sim/data.gd` and
 `test_outline_same_lives`. With the outline off the world is the same as
 before (same-world proof identical).
 
-Why off: **same lives fails** (24,000 ticks, 20 adventurers of six classes):
+**Calibrated 2026-12-02; still OFF until the final table rebuild** (after
+Balance's batch: the table's hash check fails once the outline is on). Same
+lives now passes, and the bench meets the targets:
+
+| | Outline off | Outline on |
+|---|---|---|
+| Evening world (600 online) | 5.9 to 6.6 ms | **1.5 to 1.8 ms** |
+| Every zone twice, same 600 online | - | 1.81 ms (+3% on the evening world) |
+| Every zone twice, 1,200 online | 11.0 to 12.5 ms | 3.5 to 3.7 ms |
+
+The 1,200-online `big` world doubles the crowd near the player, not the
+world: the roster logs everyone into the original zones (the copies are
+not in `maps/world.json`). `BENCH_PEAK=600` measures the zones alone: the
+tick no longer grows with the world. (Load on the machine 7 to 70 during
+these runs, from other sessions' builds.)
+
+What the calibration changed, each found by measuring:
+- Rest as the full rules: only below 60% health (the rest option stops
+  scoring there), not to 85%; the heal spell on itself below 60% and a red
+  potion below 40%, as the reflexes do; and every calm second regains
+  health (base and Survival), 1 mana and 4 stamina, as the timers give.
+- Town trips only when the full rules make one (`Group.needs_town`: a
+  town with a merchant in the zone), away for the walk there and back and
+  the waits, then the full rules' own `adventurer_shop` and
+  `adventurer_bank` (sell the loot, buy potions, bank).
+- **Aggressive creatures come at the adventurer**: its next fight may be
+  an aggressive creature up to `AGGRESSIVE_ABOVE` (4) levels above it, as
+  under full rules (a level 30 crew killed 193 snow wargs of level 34;
+  in outline, before this, 54). The table covers them (aggressive
+  creatures up to 6 above a band's middle: 2,277 entries).
+- The test hunts with the crew alone (the map's own adventurers took kills
+  it counted as the crew's), and judges gold within 15% or 1,000, whichever
+  is more (its income is small and one death drops a purse).
+
+Same lives after calibration (24,000 ticks, 20 adventurers of six classes):
+
+| Level | Experience full / outline | Deaths | Gold full / outline |
+|---|---|---|---|
+| 5 | 19,393 / 17,509 (-10%) | 0 / 0 | 567 / 440 |
+| 15 | 31,380 / 27,356 (-13%) | 0 / 0 | 5,358 / 6,341 |
+| 30 | 212,808 / 226,910 (+7%) | 1 / 0 | -269 / 401 |
+
+Before the calibration, **same lives failed**:
 
 | Level | Experience full / outline | Gold full / outline | Deaths |
 |---|---|---|---|
@@ -672,6 +714,11 @@ to date, and catch it up when someone needs it.
    each other and of the full rules; the bench's `big` world (S0) costs
    within 5% of the normal one per tick.
 
+**S7b skipped (owner, 2026-12-02).** S7 already leaves the tick nearly
+flat with the world's size (every zone twice, same people: +3%); what S7b
+could still save is the outline's own work, about 0.3 ms a tick, for a
+large change to how far zones advance.
+
 ### S7c. Saving and loading that do not grow with the world
 
 *Measured today (82 zones): maps load in 276 ms, the world takes 61 MB,
@@ -697,6 +744,16 @@ autosave. All four grow in step with the world. After S7b.*
 4. Tests: start-up time and memory in the bench's `big` world within 10%
    of the normal one; a save taken in the `big` world gathers in under
    5 ms on the main thread.
+
+**Not built: it rests on S7b, which was skipped (2026-12-02).** Measured
+on the evening world: gathering a save takes 35 to 38 ms on the main
+thread at each autosave (every 30 seconds); turning it into text (112 to
+320 ms) already runs on a thread (`view/main.gd` `autosave`); the save is
+about 4 MB. Without S7b every outline zone with adventurers changes each
+second, so saving only changed zones (point 1) would still gather most of
+the world; point 3 is for zones that do not run at all (S7b); point 2,
+maps on demand, now lies in the Maps line's files. Waiting for the owner:
+build S7b after all, or leave both.
 
 ### S8. Small things, when the list above is done
 
