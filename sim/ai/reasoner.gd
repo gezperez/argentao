@@ -109,7 +109,8 @@ static func _think_adventurer(w, e) -> void:
 	if e.session_end >= 0 and w.tick >= e.session_end and Logout.run(w, e):
 		return
 	var t0: int = Time.get_ticks_usec() if w.profile else 0
-	if (w.tick + e.id) % w.decision_ticks() == 0 or e.activity == "":
+	# Whose turn it is goes by the zone's own clock (docs/SPEED.md S5).
+	if (w.ztick + e.id) % w.decision_steps() == 0 or e.activity == "":
 		decide(w, e)
 		# The look lasts one decision: kept, it would tie adventurers to each
 		# other (RefCounted cycles) and none would ever be freed.
@@ -186,6 +187,7 @@ static func _creature_table(profile: String) -> Array:
 ## Grudges fade, then the options are scored, highest rank first, and the
 ## winner applied.
 static func decide(w, e: Entity, profile: String = "adventurer") -> void:
+	e.decisions += 1
 	if w.profile:
 		w.prof["n:decide"] = int(w.prof.get("n:decide", 0)) + 1
 	# Grudges fade: threat from other characters drops a tenth a decision.

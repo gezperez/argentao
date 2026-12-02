@@ -439,6 +439,42 @@ every fourth tick.
       goes on, nobody jumps tile, no timer is negative.
 12. Update `docs/AI.md` A7 to point here.
 
+**Built 2026-12-01.** About 6 ms saved: the tick about halves (6.52 / 8.28
+ms against 14.96 / 12.84, alternated twice, on a loaded machine); the file
+hoped for a third. Adventurers and creatures each take about half the
+time. Different from the file, or not foreseen:
+- **Acting late, three cases, not one.** The file's rule (count from when
+  the body became ready, at most one zone step back) gives every body
+  that was ready *before* the step a full step's head start, every time.
+  Roaming adventurers then moved a quarter more often than near ones.
+  `World._after`: a body ready within this step counts from that tick (a
+  late blow, the file's case); one ready before it counts from the
+  step's first tick for blows, spells and items (held back by the step),
+  and from its middle for steps taken after waiting by choice.
+- **Chances a tick.** Roaming (5% a tick) and a creature's wandering (3%)
+  are rolled once per call: `World.per_step(p)` makes them a chance over
+  the ticks one step covers. Without it far adventurers moved half as much
+  and gained a quarter less experience.
+- **Decisions:** the player's zone decides every 10 ticks, its neighbours
+  every 20 (as before), far zones every 5 of their steps (20 ticks).
+- **Saves keep the zone's clock** (`steps`, `last`) and timers *signed*
+  ("ready 2 ticks ago" is -2): the acting-late rule reads that history, so
+  without it a loaded world parted from the saved one. A grid filled
+  afresh after a load no longer wakes sleepers (only a real move or an
+  arrival does), for the same reason.
+- **The tests:** fairness clears both fields so only the duellists draw
+  on the dice (200 duels, 49 ticks either way); progress sums three seeds
+  (one seed alone differs by 10% with every zone running every tick).
+  Also `test_far_nobody_starves` and `test_far_arrival`; bodies count
+  their decisions (`decisions`, not saved).
+- **Point 7, movement:** creatures step every 6 ticks at the quickest,
+  so none is slowed. Rogues and assassins (3 ticks a step) and mounted
+  characters (2 to 3) take at most one step per far-zone step: a quarter
+  to a half slower in far zones. Accepted.
+- Tiers are worked out again at the next tick's start after the player
+  changes zone (`_work_tiers`, from `_zone_order`); a zone becoming near
+  runs from that tick.
+
 ### S6. Cheaper decisions
 
 *Expected: about 0.5 ms after S5 (it was about 1.5 before). Same world.

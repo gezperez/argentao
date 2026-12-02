@@ -973,13 +973,13 @@ const ITEMS := {
 		"family": "plate", "source": "army", "line": "army"},
 	"dawn_robe_2": {"name": "Radiant Vestment", "slot": "armor", "gear": "robe_dawn_2", "min_def": 3, "max_def": 4, "spell_bonus": 18, "magic_resist": 14, "level": 45, "army": "dawn_guard", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
 		"family": "robe", "source": "army", "line": "army"},
-	"dawn_mail_1": {"name": "Dawn Mail", "slot": "armor", "min_def": 6, "max_def": 9, "evasion": -4, "level": 45, "army": "dawn_guard", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
+	"dawn_mail_1": {"name": "Dawn Mail", "slot": "armor", "gear": "mail_dawn_1", "min_def": 6, "max_def": 9, "evasion": -4, "level": 45, "army": "dawn_guard", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
 		"family": "mail", "source": "army", "line": "army"},
-	"dawn_mail_2": {"name": "Radiant Mail", "slot": "armor", "min_def": 6, "max_def": 10, "evasion": -4, "level": 45, "army": "dawn_guard", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
+	"dawn_mail_2": {"name": "Radiant Mail", "slot": "armor", "gear": "mail_dawn_2", "min_def": 6, "max_def": 10, "evasion": -4, "level": 45, "army": "dawn_guard", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
 		"family": "mail", "source": "army", "line": "army"},
-	"dawn_leather_1": {"name": "Dawn Leathers", "slot": "armor", "min_def": 4, "max_def": 6, "evasion": 4, "level": 45, "army": "dawn_guard", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
+	"dawn_leather_1": {"name": "Dawn Leathers", "slot": "armor", "gear": "leather_dawn_1", "min_def": 4, "max_def": 6, "evasion": 4, "level": 45, "army": "dawn_guard", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
 		"family": "leather", "source": "army", "line": "army"},
-	"dawn_leather_2": {"name": "Radiant Leathers", "slot": "armor", "min_def": 4, "max_def": 7, "evasion": 4, "level": 45, "army": "dawn_guard", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
+	"dawn_leather_2": {"name": "Radiant Leathers", "slot": "armor", "gear": "leather_dawn_2", "min_def": 4, "max_def": 7, "evasion": 4, "level": 45, "army": "dawn_guard", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
 		"family": "leather", "source": "army", "line": "army"},
 	"ember_sword_1": {"name": "Emberblade I", "slot": "weapon", "gear": "sword_ember_1", "min_hit": 7, "max_hit": 11, "melee": 9, "level": 50, "army": "ember_host", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
 		"family": "sword", "source": "army", "line": "army"},
@@ -1039,13 +1039,13 @@ const ITEMS := {
 		"family": "plate", "source": "army", "line": "army"},
 	"ember_robe_2": {"name": "Ashen Robe", "slot": "armor", "gear": "robe_ember_2", "min_def": 3, "max_def": 4, "spell_bonus": 18, "magic_resist": 14, "level": 50, "army": "ember_host", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
 		"family": "robe", "source": "army", "line": "army"},
-	"ember_mail_1": {"name": "Ember Mail", "slot": "armor", "min_def": 6, "max_def": 9, "evasion": -4, "level": 50, "army": "ember_host", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
+	"ember_mail_1": {"name": "Ember Mail", "slot": "armor", "gear": "mail_ember_1", "min_def": 6, "max_def": 9, "evasion": -4, "level": 50, "army": "ember_host", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
 		"family": "mail", "source": "army", "line": "army"},
-	"ember_mail_2": {"name": "Ashen Mail", "slot": "armor", "min_def": 6, "max_def": 10, "evasion": -4, "level": 50, "army": "ember_host", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
+	"ember_mail_2": {"name": "Ashen Mail", "slot": "armor", "gear": "mail_ember_2", "min_def": 6, "max_def": 10, "evasion": -4, "level": 50, "army": "ember_host", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
 		"family": "mail", "source": "army", "line": "army"},
-	"ember_leather_1": {"name": "Ember Leathers", "slot": "armor", "min_def": 4, "max_def": 6, "evasion": 4, "level": 50, "army": "ember_host", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
+	"ember_leather_1": {"name": "Ember Leathers", "slot": "armor", "gear": "leather_ember_1", "min_def": 4, "max_def": 6, "evasion": 4, "level": 50, "army": "ember_host", "rank": 1, "permanent": true, "no_sell": true, "price": 0,
 		"family": "leather", "source": "army", "line": "army"},
-	"ember_leather_2": {"name": "Ashen Leathers", "slot": "armor", "min_def": 4, "max_def": 7, "evasion": 4, "level": 50, "army": "ember_host", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
+	"ember_leather_2": {"name": "Ashen Leathers", "slot": "armor", "gear": "leather_ember_2", "min_def": 4, "max_def": 7, "evasion": 4, "level": 50, "army": "ember_host", "rank": 15, "permanent": true, "no_sell": true, "price": 0,
 		"family": "leather", "source": "army", "line": "army"},
 	"red_potion": {"name": "Red potion", "heal": 35, "price": 20, "source": "shop"},
 	"blue_potion": {"name": "Blue potion", "mana": 30, "price": 25, "source": "shop"},
@@ -1770,6 +1770,10 @@ const AGGRO_LEVEL_GAP := 10
 ## (docs/AI.md H1; tunable).
 const THREAT_HEAL_PCT := 50
 const DECISION_TICKS := 10
+## Far zones (docs/SPEED.md S5): zones more than NEAR_EXITS exits from the
+## player's run every FAR_EVERY ticks.
+const FAR_EVERY := 4
+const NEAR_EXITS := 1
 ## Ticks between two things one adventurer or townsperson says.
 const SPEAK_EVERY := 20 * 20
 ## Teams (docs/AI.md T1): at most this many members; experience shared

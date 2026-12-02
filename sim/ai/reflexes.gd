@@ -37,7 +37,7 @@ static func spells(w, e) -> void:
 			return
 		# A friend in need is looked for every 4 ticks (FIXES P5); itself, at
 		# once.
-		if (w.tick + e.id) % FRIEND_EVERY == 0:
+		if (w.ztick + e.id) % FRIEND_EVERY == 0:
 			_mana_friend(w, e)
 	elif not Data.CLASSES[e.class_id]["spells"].is_empty():
 		_technique_reflex(w, e)

@@ -2199,6 +2199,10 @@ View only (`view/main.gd`); no rules here. Keyboard first, mouse too.
 
 ### A7. Tiers
 
+**Replaced by `docs/SPEED.md` S5** (built 2026-12-01): zones more than one
+exit from the player's run every fourth tick, on a clock of their own.
+What follows is the earlier idea, kept for the record.
+
 `World.decision_ticks()` already gives the player's zone 10 ticks and
 every other zone 20 (built 2026-11-30). This step makes it three tiers:
 
@@ -2283,6 +2287,7 @@ something: fix the engine, not the creature.
 | 2026-12-01 | SPEED S3 (seed 7, profiler off, alternated twice; the dice change) | 12.02 / 11.18 ms (before: 14.06 / 14.02) | 99th 15.8 / 14.7 (before 19.7 / 18.3) | **About 2.4 ms saved** (the file expected 2 to 3). `creatures` 4.97 / 4.52 to 3.46 / 3.00 ms. Up to 1,549 bodies asleep or waiting to respawn; `tools/check_awake.gd`: 120 checks over 2,400 ticks, none wrong |
 | 2026-12-01 | SPEED S4 (seed 7, profiler off, alternated three times; same world) | 13.83 / 12.48 / 12.70 ms (before: 17.87 / 12.69 / 12.65) | 99th 29.5 / 17.8 / 18.5 | **About 0.1 to 0.2 ms**, under a third of the file's 10 to 15% (1.2 to 1.8 ms). The first round ran while another program used a full core. Same world: identical. Types on the bodies in the ten named functions and their hottest locals |
 | 2026-12-01 | After SPEED S0 to S4, before S5 (seeds 7, 8, 9) | profiler off: 12.70 / 12.37 / 12.12 ms (median 12.37). Profiled: 13.33 / 13.67 / 12.94 | 99th 17.0 / 15.5 / 15.6 ms | Taken with the machine's load at 6 to 9 (other programs, one at a full core): the alternated comparisons of each step are the reliable gains (P7 1.1, S1 0.1, S2 0, S3 2.4, S4 0.1 to 0.2 ms). Per part (seed 7, profiled): adventurers 7.42 ms, creatures 3.25, townsfolk 0.59, teams 0.10, senses 0.09. The player's zone: 0.23 to 0.37 ms |
+| 2026-12-01 | SPEED S5 (seed 7, profiler off, alternated twice; the dice change) | 6.52 / 8.28 ms (before: 14.96 / 12.84) | 99th 9.8 / 18.1 (before 35.6 / 17.9) | **About 6 ms saved, the tick about halved** (the file hoped for a third). Adventurers 7.5 / 9.7 to 4.3 / 4.3 ms; creatures 3.1 / 4.1 to 1.5 / 1.5. A loaded machine (load about 7) during these runs: the per-part lines are the steadier measure |
 
 ---
 

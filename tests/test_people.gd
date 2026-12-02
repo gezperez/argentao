@@ -44,12 +44,14 @@ func test_everyone_fights() -> void:
 	wolf.threat = {a_char.id: 5000}
 	wolf.target_id = a_char.id
 	t._damage(wolf, 2, b_char)
-	t.tick = (t.tick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - wolf.id % Data.DECISION_TICKS
+	# Its turn by the zone's own clock (docs/SPEED.md S5).
+	t.ztick = (t.ztick / Data.DECISION_TICKS + 1) * Data.DECISION_TICKS - wolf.id % Data.DECISION_TICKS
 	check(t._choose_target(wolf) == a_char, "a light blow from someone else does not turn it (threats %s)" % str(wolf.threat))
 	wolf.max_hp = 100000
 	wolf.hp = wolf.max_hp
 	t._damage(wolf, 80, b_char)
 	t.tick += Data.DECISION_TICKS
+	t.ztick += Data.DECISION_TICKS
 	check(t._choose_target(wolf) == b_char, "a heavy one does")
 	# Creatures fight characters, not soldiers; soldiers of two sides fight each other.
 	var s1 = open_world()

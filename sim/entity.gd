@@ -258,6 +258,9 @@ var item_at := 0
 ## The last tick this body's turn came in its zone's loop (World._due and
 ## _extra_turn). Not saved.
 var last_turn := -1
+## How many decisions it has made (docs/SPEED.md S5's test that nobody
+## starves). Not saved.
+var decisions := 0
 
 var aggro_range := 0
 var xp_reward := 0
@@ -300,8 +303,11 @@ func to_npc_dict(now: int = 0) -> Dictionary:
 	return {
 		"id": id, "template": template, "pos": [pos.x, pos.y], "home": [home.x, home.y],
 		"heading": [heading.x, heading.y], "hp": hp, "alive": alive, "respawn_in": maxi(0, respawn_at - now),
-		"move_cd": maxi(0, move_at - now), "attack_cd": maxi(0, attack_at - now), "cast_cd": maxi(0, cast_at - now),
-		"item_cd": maxi(0, item_at - now), "mana": mana, "sta": sta,
+		# Signed: "ready 2 ticks ago" is -2. A far zone's acting-late rule
+		# reads that history (docs/SPEED.md S5); old saves, never below 0,
+		# load the same.
+		"move_cd": move_at - now, "attack_cd": attack_at - now, "cast_cd": cast_at - now,
+		"item_cd": item_at - now, "mana": mana, "sta": sta,
 		"effects": _effects_left(now), "effect_power": effect_power.duplicate(), "effect_source": effect_source.duplicate(),
 		"ability_ready": ability_ready.duplicate(), "flank_until": flank_until, "sure_blow": sure_blow,
 		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
@@ -658,9 +664,10 @@ func _regrid() -> void:
 		cells[cell].erase(self)
 	if i >= 0:
 		cells[i].append(self)
-		# A character or soldier in a new bucket wakes the creatures round it
-		# (docs/SPEED.md S3): two rings cover every creature's aggro range.
-		if (kind != "npc" or faction != "") and not g["asleep"].is_empty():
+		# A character or soldier moving into a new bucket wakes the creatures
+		# round it (docs/SPEED.md S3): two rings cover every creature's aggro
+		# range. Not when the grid is filled (cell -1): nothing moved then.
+		if cell >= 0 and (kind != "npc" or faction != "") and not g["asleep"].is_empty():
 			_wake_round(g, i)
 	cell = i
 

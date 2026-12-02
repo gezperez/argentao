@@ -48,6 +48,7 @@ Each key is a `Data.NPCS` id, all 127 of them:
 | `top` | the first drawn row of the standing frame facing down (`d_0`) |
 | `bbox` | `d_0`'s drawn box `[x0, y0, x1, y1]`; x1 and y1 are one past the last pixel |
 | `top_any` | the highest drawn row over all 12 frames (wings flapping, a raised step), for a label that never touches the figure |
+| `bbox_any` | the drawn box over all 12 frames, `[x0, y0, x1, y1]` like `bbox`; for the click box, since side views of long creatures are much wider than `d_0` |
 | `boss` | true for the bosses of `Data.NPCS` |
 
 ## The steps
