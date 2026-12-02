@@ -11,7 +11,53 @@ const TESTS: Array[String] = [
 	"test_props_blocking",
 	"test_props_round_trip",
 	"test_props_shipped_maps",
+	"test_props_tree_kinds",
+	"test_maps_index",
 ]
+
+
+## The world's index (maps/world.json "zones", docs/SPEED.md S7c): one entry
+## per map, each agreeing with its map file (levels, town, creatures,
+## links), so the far world can trust it without loading the map; and a
+## zone loads on demand by name.
+func test_maps_index() -> void:
+	var index: Dictionary = MapLoader.index()
+	var zones: Dictionary = index.get("zones", {})
+	check(zones.size() == index["maps"].size(), "every map has a zone entry", "%d of %d" % [zones.size(), index["maps"].size()])
+	for name in index["maps"]:
+		var m = MapLoader.load_zone(name)
+		check(m != null, "%s loads on demand" % name)
+		if m == null:
+			continue
+		var info: Dictionary = MapLoader.zone_info(name)
+		var now = JSON.parse_string(JSON.stringify(MapLoader.summary(m)))
+		check(JSON.stringify(info) == JSON.stringify(now), "%s: the index agrees with the map (rebuild with tools/build_maps.gd)" % name)
+		for to in info.get("links", []):
+			check(zones.has(to), "%s links to a known zone, %s" % [name, to])
+	check(MapLoader.zone_info("no_such_place").is_empty(), "an unknown zone has no entry")
+	check(MapLoader.load_zone("no_such_place") == null, "an unknown zone does not load")
+
+
+## Which tree grows where (Props.TREE_KINDS): every biome's weights add up
+## to 100, every kind has pictures, the pick is fixed by position, and over
+## a field each listed kind shows up.
+func test_props_tree_kinds() -> void:
+	for tile in Props.TREE_KINDS:
+		for biome in Props.TREE_KINDS[tile]:
+			var total := 0
+			for c in Props.TREE_KINDS[tile][biome]:
+				total += int(c[1])
+				check(FileAccess.file_exists("res://assets/world/%s_0.png" % c[0]), "the %s tree has a picture" % c[0])
+			check(total == 100, "%s weights add up to 100 for tile %d" % [biome, tile], str(total))
+	check(Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)) == Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)), "the pick is fixed")
+	check(Props.tree_kind(Tiles.GRASS, "forest", Vector2i(7, 9)) == "", "grass grows no tree")
+	check(Props.tree_kind(Tiles.TREE, "desert", Vector2i(3, 4)) == "dead", "the desert's edge trees are dead")
+	var seen := {}
+	for y in range(40):
+		for x in range(40):
+			seen[Props.tree_kind(Tiles.TREE, "forest", Vector2i(x, y))] = true
+	for c in Props.TREE_KINDS[Tiles.TREE]["forest"]:
+		check(seen.has(c[0]), "a forest shows its %s trees" % c[0], str(seen.keys()))
 
 
 ## Every kind is well formed: its anchor is the bottom middle of its base,
