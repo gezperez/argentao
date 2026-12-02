@@ -1620,6 +1620,8 @@ func _drain_events() -> void:
 				var end: Vector2 = Vector2(ev["pos"]) * TILE + Vector2(TILE, TILE) * 0.5
 				var tint: Color = Color("e8dcc0") if ev["type"] == "shot" else Color("9fd8ff")
 				_shots.append({"from": start, "to": end, "ttl": 0.16, "color": tint})
+				if SPELL_FX.has(str(ev.get("spell", ""))):
+					_fx.append({"spell": str(ev["spell"]), "at": end, "t0": _fx_now()})
 			"hit":
 				var col: Color = Color("ff5a4d") if ev["on_player"] else Color("ffe14d")
 				_float(at, str(ev["amount"]), col)
@@ -3300,6 +3302,7 @@ func _paint_overlay(ci: Control) -> void:
 				var from_angle: float = k * TAU / 6.0 + world.tick * 0.06
 				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, Color.BLACK, 5.0)
 				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, PARALYSED_COLOUR, 2.5)
+		_paint_hold_marks(ci, e, top)
 	_paint_quest_arrow(ci)
 	for f in _floaters:
 		var at: Vector2 = _to_screen(f["pos"])
@@ -3937,6 +3940,8 @@ func _draw_creature(e, origin: Vector2) -> bool:
 	if info.is_empty() or tex == null:
 		return false
 	var shade: Color = Color(e.tint) if e.tint != "" and key == e.template else Color.WHITE
+	if world.effect_left(e, "slowed") > 0:
+		shade = shade * SLOWED_TINT
 	if e.hidden:
 		shade.a = 0.35
 	draw_texture_rect(tex, _creature_rect(origin, info), false, shade)
@@ -3984,6 +3989,8 @@ func _draw_gear(e, origin: Vector2) -> bool:
 	var dir_name: String = DIR_NAMES.get(e.heading, "d")
 	var rect: Rect2 = _gear_rect(e, origin)
 	var shade := Color.WHITE
+	if world.effect_left(e, "slowed") > 0:
+		shade = SLOWED_TINT
 	if e.hidden:
 		shade.a = 0.35
 	# A "light" glow also brightens the figure a little (GEAR_ART 6.1): the
@@ -3993,7 +4000,7 @@ func _draw_gear(e, origin: Vector2) -> bool:
 			var c := Color(str(aura["colour"]))
 			var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
 			var k: float = LIGHT_ON_FIGURE * (0.72 + 0.28 * sin(t * 2.4))
-			shade = Color(1.0 + k * c.r, 1.0 + k * c.g, 1.0 + k * c.b, shade.a)
+			shade = Color(shade.r + k * c.r, shade.g + k * c.g, shade.b + k * c.b, shade.a)
 			break
 	for slot in GEAR_ORDER[dir_name]:
 		if textures.has(slot):
@@ -4001,6 +4008,8 @@ func _draw_gear(e, origin: Vector2) -> bool:
 	return true
 
 
+## A slowed body's cool tint (owner's sheet, 7).
+const SLOWED_TINT := Color(0.78, 0.86, 1.0)
 ## How much a "light" glow brightens the figure at its pulse's peak.
 const LIGHT_ON_FIGURE := 0.22
 
@@ -4081,8 +4090,119 @@ func _paint_glows(ci: CanvasItem) -> void:
 			var shape: String = aura["shape"]
 			var spot: Vector2 = at + Vector2(0, AURA_SHORT_DROP[shape] if short else 0.0)
 			_draw_aura(ci, shape, Color(str(aura["colour"])), spot, t, 0.35 if e.hidden else 1.0)
+	_paint_body_fx(ci, v)
+	_paint_spell_fx(ci)
 	_paint_prop_lights(ci, v)
 	_prof_add("_paint_glows", since)
+
+
+## Holds and the gate on a body, on the overlay (screen space): rooted, a
+## green ring with roots; steadied, a thin pale ring; blinded, a grey swirl
+## over the head; Homeward Gate's channel, a ring at the feet filling over
+## its wait (a blow ends the channel, and the ring with it).
+func _paint_hold_marks(ci: Control, e, top: Vector2) -> void:
+	if not e.alive:
+		return
+	var feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
+	if world.effect_left(e, "rooted") > 0:
+		_squashed_arc(ci, feet, 21.0, 0.0, TAU, Color("78a046"), 2.5)
+		for k in range(6):
+			var a: float = k * TAU / 6.0 + 0.3
+			var at: Vector2 = feet + Vector2(cos(a) * 19.0, sin(a) * 8.0)
+			ci.draw_line(at, at + Vector2(cos(a) * 4.0, -9.0), Color.BLACK, 4.0)
+			ci.draw_line(at, at + Vector2(cos(a) * 4.0, -9.0), Color("5a8232"), 2.0)
+	if world.effect_left(e, "steadied") > 0:
+		_squashed_arc(ci, feet, 20.0, 0.0, TAU, Color("c8c8d2"), 1.5)
+	if world.effect_left(e, "blinded") > 0:
+		var head: Vector2 = top + Vector2(0, 14)
+		for k in range(3):
+			var a0: float = k * 1.05 + world.tick * 0.08
+			ci.draw_arc(head, 9.0 + k * 3.0, a0, a0 + 3.8, 12, Color("3c3c46"), 2.0)
+	if e.gate_at > 0:
+		var wait: float = float(Data.SPELLS["homeward_gate"].get("wait", 100))
+		var done: float = clampf(1.0 - float(e.gate_at - world.tick) / wait, 0.0, 1.0)
+		_squashed_arc(ci, feet, 26.0, 0.0, TAU, Color(0.25, 0.25, 0.25, 0.9), 2.5)
+		_squashed_arc(ci, feet, 26.0, -PI * 0.5, -PI * 0.5 + TAU * done, Color("ffdc78"), 2.5)
+
+
+## An arc flattened to lie on the ground, with a dark edge.
+func _squashed_arc(ci: CanvasItem, centre: Vector2, r: float, a0: float, a1: float, colour: Color, width: float) -> void:
+	ci.draw_set_transform(centre, 0.0, Vector2(1.0, 0.42))
+	ci.draw_arc(Vector2.ZERO, r, a0, a1, 32, Color.BLACK, width + 2.5)
+	ci.draw_arc(Vector2.ZERO, r, a0, a1, 32, colour, width)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Spell visuals (owner, 2026-12-02, sheet "Proposed spell visuals"):
+## impacts are short, timed effects; lasting ones are read from each body's
+## effects every frame. All added on the glow layer, under the figures, or
+## drawn as rings on the overlay next to the paralysed ring.
+const SPELL_FX := {
+	"hailfall": {"dur": 0.5, "colour": Color("aadcff")},
+	"sunwrath": {"dur": 0.3, "colour": Color("ffc850")},
+	"glacial_maw": {"dur": 0.3, "colour": Color("78beff")},
+	"thunderclap": {"dur": 0.2, "colour": Color("e6ecff")},
+}
+var _fx: Array = []
+
+
+func _fx_now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _paint_spell_fx(ci: CanvasItem) -> void:
+	if _fx.is_empty():
+		return
+	var now: float = _fx_now()
+	var keep: Array = []
+	for fx in _fx:
+		var info: Dictionary = SPELL_FX[fx["spell"]]
+		var age: float = (now - float(fx["t0"])) / float(info["dur"])
+		if age >= 1.0:
+			continue
+		keep.append(fx)
+		var c: Color = info["colour"]
+		var fade: float = 1.0 - age
+		var at: Vector2 = fx["at"]
+		# A figure-sized glow picture's corner, centred on the struck body.
+		var corner: Vector2 = at + Vector2(-AURA_SIZE.x * 0.5, -AURA_SIZE.y + TILE * 0.5 + 6.0)
+		match fx["spell"]:
+			"hailfall":
+				var r: float = (float(Data.SPELLS["hailfall"].get("radius", 2)) + 0.5) * TILE
+				var feet: Vector2 = at + Vector2(0, TILE * 0.4)
+				for k in range(2):
+					var rr: float = r * (0.7 + 0.3 * age) - k * 12.0
+					ci.draw_set_transform(feet, 0.0, Vector2(1.0, 0.45))
+					ci.draw_arc(Vector2.ZERO, rr, 0.0, TAU, 40, Color(c.r * fade, c.g * fade, c.b * fade, 1.0), 2.0)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				for off in [Vector2(-r * 0.5, 0), Vector2(0, -8), Vector2(r * 0.5, 4)]:
+					_draw_aura(ci, "sparks", Color(c.r * fade, c.g * fade, c.b * fade), corner + off, now * 3.0, 1.0)
+			"sunwrath", "glacial_maw":
+				_draw_aura(ci, "burst", Color(c.r * fade, c.g * fade, c.b * fade), corner, now, 1.0)
+			"thunderclap":
+				_draw_aura(ci, "light", Color(c.r * fade * 1.4, c.g * fade * 1.4, c.b * fade * 1.4), corner, now, 1.0)
+				var top: Vector2 = at + Vector2(0, -TILE * 2.6)
+				var pts := PackedVector2Array([top + Vector2(6, 0), top + Vector2(-4, 18), top + Vector2(8, 26), at + Vector2(-2, -TILE * 0.6)])
+				ci.draw_polyline(pts, Color(fade, fade, fade, 1.0), 2.0)
+	_fx = keep
+
+
+## Lasting effects on bodies in view, on the glow layer: a ward's faint
+## bubble, slow blue motes on the slowed, a cool shimmer round your own
+## veiled figure (others veiled are not seen at all).
+func _paint_body_fx(ci: CanvasItem, v: Array[int]) -> void:
+	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+	for e in _view_actors(v[0], v[1], v[2], v[3]):
+		if not e.alive or e.effects.is_empty() or (e.hidden and e != world.player):
+			continue
+		var origin: Vector2 = _visual_pos(e)
+		var corner: Vector2 = _gear_rect(e, origin).position - AURA_FRAME_AT
+		if world.effect_left(e, "warded") > 0:
+			_draw_aura(ci, "bubble", Color("78c8ff"), corner, t + e.id, 0.6)
+		if world.effect_left(e, "slowed") > 0:
+			_draw_aura(ci, "embers", Color("5a8ac8"), corner, t + e.id, 1.0)
+		if e == world.player and world.effect_left(e, "veiled") > 0:
+			_draw_aura(ci, "light", Color("4a5a80"), corner, t, 1.0)
 
 
 ## Props that give light (index "light": {"radius", "colour"}, a colour per
