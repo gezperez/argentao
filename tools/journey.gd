@@ -16,7 +16,8 @@ extends SceneTree
 ## early quest).
 ## JOURNEY_SET changes a creature's number for this run only, on each body
 ## the tool spawns (creature.field=value, comma-separated), so a number can
-## be tried, or the tool proven able to fail, without touching sim/data.gd.
+## be tried, or the tool proven able to fail, without touching sim/data.gd
+## (broodmother.abilities=venom_2 sets her ability list).
 ## A quest abandoned after MAX_TRIES deaths shows "gave up": its deaths are
 ## then a floor, not a measure, and the next quests start without its reward.
 ##
@@ -278,9 +279,16 @@ func buy_potions(p, upto: int) -> void:
 		p.inventory["red_potion"] = int(p.inventory.get("red_potion", 0)) + 1
 
 
-## A creature three steps from the character, on a free tile of the floor.
+## A creature three steps from the character, on a free tile of the floor;
+## if none is free (a bow backed into a corner), the first free tile 3 to 6
+## steps away.
 func spawn_near(w, p, template: String):
-	for d in [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2), Vector2i(-2, -2)]:
+	var offsets: Array = [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2), Vector2i(-2, -2)]
+	for r in range(3, 7):
+		for x in range(-r, r + 1):
+			for y in [r - absi(x), absi(x) - r]:
+				offsets.append(Vector2i(x, y))
+	for d in offsets:
 		var at: Vector2i = p.pos + d
 		if at.x < 1 or at.y < 1 or at.x >= w.map.width - 1 or at.y >= w.map.height - 1:
 			continue
@@ -292,8 +300,11 @@ func spawn_near(w, p, template: String):
 			var who: PackedStringArray = kv[0].split(".")
 			if who[0] != template:
 				continue
-			# Attack and Evasion live in the creature's skills.
-			if npc.skills.has(who[1]):
+			# Attack and Evasion live in the creature's skills; abilities
+			# are a list joined by "+" (abilities=venom_2, or empty).
+			if who[1] == "abilities":
+				npc.abilities = Array(kv[1].split("+", false))
+			elif npc.skills.has(who[1]):
 				npc.skills[who[1]] = int(kv[1])
 			elif who[1] in npc:
 				npc.set(who[1], int(kv[1]))
@@ -305,7 +316,8 @@ func spawn_near(w, p, template: String):
 	return null
 
 
-## The fight, with balance.gd's duel() bot (copied, not improved). Returns
+## The fight, with balance.gd's duel() bot, copied; its one change (owner,
+## 2026-12-01) is that a bow keeps its distance. Returns
 ## {"won", "swings", "taken", "full", "potions"}.
 func fight(w, p, npc) -> Dictionary:
 	var spells: Array = Data.CLASSES[p.class_id]["spells"]
@@ -346,7 +358,16 @@ func fight(w, p, npc) -> Dictionary:
 			if not w.try_move(p, step):
 				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))
 		if Combat.is_ranged(p):
-			if w.try_shoot(p, npc.pos):
+			# With a bow it keeps its distance (owner, 2026-12-01: the one
+			# change to the copied bot): next to the creature, it steps away,
+			# or aside if the way back is shut, before it shoots again.
+			var stepped := false
+			if adjacent and w.tick >= p.move_at:
+				for step in [-d, Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:
+					if w.try_move(p, step):
+						stepped = true
+						break
+			if not stepped and w.try_shoot(p, npc.pos):
 				swings += 1
 		else:
 			var best := ""

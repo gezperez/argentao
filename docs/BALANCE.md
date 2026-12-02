@@ -401,6 +401,55 @@ Questions for the owner:
 3. **The Hunter:** may the tool's bot keep its distance with a bow? Then
    all the Hunter's rows are measured again (Greymane included).
 
+The owner's answers (2026-12-01):
+
+1. **Not a wall.** She is the last quest of the starting island; a wall
+   there stops most classes from leaving. But the smallest cut that meets
+   the target, nearer 472 health (with a top hit of 20 if needed) than
+   425, so that more of who she is survives.
+2. **Her abilities first:** remove root alone (one change, one run),
+   keep venom, measure every class. Then cut health in steps from there.
+3. **The bot may keep its distance with a bow** (the owner allowed it).
+   The smallest change to `tools/journey.gd` that lets a ranged class step
+   back and shoot from range; then every Hunter row is measured again,
+   Greymane's included.
+
+Done so far on these answers (`main` at `7ab3b7a0`-`3a6dd52d`, before
+ITEMS I3-I5; through the bandits I3-I5 changes nothing measurable):
+
+- **The bow keeps its distance** in `tools/journey.gd`: next to the
+  creature it steps away (or aside) instead of shooting. On the empty floor
+  no creature catches it: the Hunter now has 0 deaths on every quest,
+  Broodmother included, and takes almost no damage. That is the empty
+  floor's limit (no packs, no walls), not a measure of the Hunter. No
+  Greymane conclusion changes: the Hunter decided none of its four steps
+  (melee 13 was for an Assassin run at the wall, evasion 14 for a Rogue run
+  of 4 deaths).
+- **Her trials without root** (venom kept), deaths a run (worst run):
+
+  | Her numbers | Warrior | Paladin | Gladiator | Cleric | Mage | Rogue | Wanderer | Assassin |
+  |---|---|---|---|---|---|---|---|---|
+  | no root, 799 (40 runs) | 4.95 | 7.2 | 5.53 | 10 | 9.75 | 9.28 | 10 | 9.5 |
+  | no root, 647 | 0.4 (2) | 3.05 | 1.25 | 8.05 | 6.55 | 4.7 | 9.15 | 6.15 |
+  | no root, 582 | 0.2 (2) | 1.0 (6) | 0.2 (2) | 2.6 | 1.4 (7) | 2.65 (9) | 7.8 | 4.9 |
+  | no root, 524 | 0.1 (2) | 0.5 (5) | 0.2 (2) | 0.2 (1) | 0.15 (2) | 1.3 (5) | 3.8 | 2.0 (6) |
+  | no root, 472 | 0.1 (2) | 0.35 (5) | 0.05 (1) | 0.1 (1) | 0.05 (1) | 0.4 (2) | 1.85 | 1.45 (5) |
+  | no root, 472, top hit 22 | 0.1 (2) | 0.1 (1) | 0 | 0.05 (1) | 0 | 0.2 (2) | 0.9 (4) | 0.9 (6) |
+  | no root, 472, top hit 20 | 0.05 (1) | 0.1 (2) | 0 | 0.05 (1) | 0 | 0.1 (2) | 0.8 (3) | 0.7 (4) |
+  | no root, 472, hits 13-20 | 0.1 (2) | 0.1 (1) | 0 | 0.05 (1) | 0 | 0.2 (1) | 0.85 (5) | 0.75 (3) |
+  | no root, 472, hits 12-20 | 0 | 0 | 0 | 0 | 0 | 0 | 0.4 (3) | 0.65 (4) |
+
+  20 runs a class unless marked. Root alone is worth little; health is
+  what moves the rows. Closest so far: no root, 472 health, hits 12-20,
+  where only the Wanderer's and the Assassin's worst runs (3, 4) still
+  miss "worst run 2".
+
+**Next (not done):** on `main` after ITEMS I3-I5 (drops changed), re-run
+at 40 runs: no root, 472, hits 12-20; and no root, 425, top hit 20. Keep
+the smaller cut that meets the target; then apply in `sim/data.gd` one
+change at a time (root, health, top hit, bottom hit), each with the
+checks and its own commit.
+
 ---
 
 ## 2. Steps
