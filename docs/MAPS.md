@@ -468,3 +468,23 @@ Both places are in the maps: `undercroft_1`, `undercroft_2`,
 - Tests: `test_maps_new_places`. Known red, not from these maps: Speed's
   `test_far_progress`; and test_world's "no sealed-off rooms" counts tiles,
   not props, so it trips on these two dressed floors (fix asked of Speed).
+
+### 11.6 Their drops (ITEMS' proposal, 2026-12-02, waiting for the owner)
+
+By ITEMS' rules (I3, I5): bosses under level 40 drop only their family's
+signature, and only when it is within 10 levels below them; the Gutter
+King (23) and Old Nettle (29) are above theirs. So, within the rules:
+
+- **The Gutter King:** the Gutter Crown, an amulet or ring (agility +2,
+  magic resist 5, level 20) at 3%; iron ore always.
+- **Old Nettle:** the Hag's Charm, an amulet (intelligence +2, magic
+  resist 6, level 25) at 3%; herbs.
+- **Sewer rat:** Gnawbone Knuckles at 0.5% (the vermin signature), red
+  potion, hide. **Vault guard:** iron ore 30%, blue potion 30%. **Bog hag:**
+  bluebell 30%, red potion 20%.
+
+Owner's choices: (1) the two bosses' own pieces as **jewels** (within the
+rules) or as a **second gear signature** of their family (a crown-like
+helm, a shawl: a rule change); (2) **witch's herbs** as a new material with
+a new alchemy recipe, or Old Nettle drops existing herbs (bluebell,
+sunroot).
