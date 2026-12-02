@@ -59,6 +59,7 @@ MAT.setdefault("sirenscale", (ramp("06201e", "0c3834", "14524c", "207068", "348e
 MAT.setdefault("drakescale", (ramp("1e0604", "3c0e08", "62180e", "8a2616", "b03a20", "cc5a34", "e88452"), 0.5, 1.0, "scale"))
 MAT.setdefault("golemstone", (ramp("1c1a18", "302d2a", "46423e", "5e5954", "7a746e", "9a948c", "bcb6ac"), 0.1, 0.9, None))
 MAT.setdefault("shroud", (ramp("2a2c36", "464a58", "686e7e", "8e94a4", "b4bac8", "d6dae4", "f4f6fa"), 0.1, 0.7, "fold"))
+MAT.setdefault("mithrilmail", (ramp("1c2630", "36485a", "587088", "80a0b8", "a8c8dc", "d0e6f2", "f4fcff"), 0.3, 1.0, "mail"))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -1731,6 +1732,171 @@ def robe_wailing(s):
     return p
 
 
+# --- the fine line (GEAR_BUILD V onward): one recipe per family, by tier ------------------------
+# Tier 2 blackened, 3 brass-bound, 4 silver-chased, 5 masterwork. Each tier is the same shape made
+# richer: a darker or finer metal, trim on more edges, a dye, a gem at 4 and 5, one added feature at 5.
+
+FINE = {
+    2: dict(metal="dsteel", trim="iron", dye="shadow", gem=None, wood="darkwood", rings="ashmail"),
+    3: dict(metal="steel", trim="brass", dye="crimson", gem=None, wood="wood", rings="mail"),
+    4: dict(metal="steel", trim="silver", dye="blue", gem="crystal", wood="ashwood", rings="mail"),
+    5: dict(metal="mithril", trim="brass", dye="violet", gem="gem_red", wood="darkwood", rings="mithrilmail"),
+}
+
+
+def hood_soft(s, cloth="violet", trim=None, gem=None):
+    """A cloth hood over the head and shoulders that leaves the face bare; trim round the face, a gem
+    on the brow."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    if f == "up":
+        p.add("drape", cloth, ell(cx, cy + r + 0.8, r + 2.6, 3.4, 1.3))
+        p.add("hood", cloth, ell(cx, cy - 0.4, r + 1.6, r + 1.9, 1.7))
+        p.add("peak", cloth, ell(cx, cy - r - 1.2, 2.4, 2.0, 1.6))
+        return p
+    if f == "right":
+        face = (cx + r * 0.85, cy + 1.8, r * 0.72, r * 0.92)
+        edge = lambda x, y, h: trim if trim and math.hypot((x - face[0]) / (face[2] + 1.2), (y - face[1]) / (face[3] + 1.2)) < 1.0 else None
+        p.add("drape", cloth, ell(cx - 2.0, cy + r + 0.6, r + 0.8, 3.2, 1.3))
+        p.add("hood", cloth, cut(ell(cx - 0.6, cy - 0.4, r + 1.6, r + 1.9, 1.7), ell(*face)), edge)
+        p.add("peak", cloth, ell(cx - 2.6, cy - r - 0.8, 2.6, 2.0, 1.6))
+        if gem:
+            p.px(cx + r * 0.62, cy - r * 0.55, gem, 6)
+        return p
+    face = (cx, cy + 1.6, r * 0.8, r * 0.9)
+    edge = lambda x, y, h: trim if trim and math.hypot((x - face[0]) / (face[2] + 1.2), (y - face[1]) / (face[3] + 1.2)) < 1.0 else None
+    p.add("drape", cloth, ell(cx, cy + r + 1.0, r + 2.6, 3.2, 1.3), edge)
+    p.add("hood", cloth, cut(ell(cx, cy - 0.4, r + 1.6, r + 1.9, 1.7), ell(*face)), edge)
+    if gem:
+        p.add("gem", gem, ell(cx, cy - r * 0.62, 1.2, 1.2, 2.8))
+        p.px(cx - 0.4, cy - r * 0.62 - 0.4, gem, 6)
+    return p
+
+
+def tower_fine(s, field="steel", rim="silver", gem=None, band=None):
+    """A tall shield faced in metal (not planks): a rim, a cross of trim, a boss with a gem; `band`
+    a dyed stripe down the middle. Shaped like tower_soft."""
+    p = Part()
+    f = s["facing"]
+    y0, y1 = s["sh"] + 0.5, min(s["knee"] + 3.5, H - 3.0)
+    if f == "right":
+        near = s["near_shield"]
+        x, w = (s["cx"] + 2.0, 3.0) if near else (s["cx"] - 4.0, 2.2)
+        if near:
+            y0 += 2.0
+        p.add("shield", field, slab(x, y0, y1, w, w, 2.4, 0.3),
+              lambda px_, py_, h: rim if abs(px_ - x) > w - 1.1 or py_ - y0 < 1.1 or y1 - py_ < 1.1 else None)
+        return p
+    x = s["off"][0] + (-0.8 if f == "down" else 0.8)
+    w = 6.4
+    inside = f == "up"
+    mid = (y0 + y1) / 2
+
+    def trim(px_, py_, h):
+        if w - abs(px_ - x) < 1.1 or py_ - y0 < 1.1 or y1 - py_ < 1.1:
+            return rim
+        if inside:
+            return "leather" if abs(py_ - (mid - 3)) < 0.8 or abs(py_ - (mid + 3)) < 0.8 else None
+        if abs(py_ - mid) < 0.8 or abs(px_ - x) < 0.8:
+            return rim
+        if band and abs(px_ - x) < 2.6:
+            return band
+        return None
+    p.add("shield", field, slab(x, y0, y1, w, w, 2.4, 0.3), trim)
+    if not inside:
+        p.add("boss", rim, ell(x, mid, 2.0, 2.0, 2.6))
+        if gem:
+            p.px(x, mid, gem, 5)
+            p.px(x - 0.6, mid - 0.6, gem, 6)
+    return p
+
+
+def fine(s, family, tier):
+    """The fine line's piece of `family` at `tier` (2 to 5)."""
+    t = FINE[tier]
+    m, tr, dye, gem, wood = t["metal"], t["trim"], t["dye"], t["gem"], t["wood"]
+    cx, f, sh = s["cx"], s["facing"], s["sh"]
+    if family == "sword":
+        return sword_one(s, m, tr, dye if tier >= 3 else "dleather", 26.0 + tier, 2.5 + 0.1 * tier,
+                         guard_w=4.6 + 0.4 * tier, pommel=tr, gem=gem, fuller=tr if tier >= 4 else None)
+    if family == "axe":
+        return axe_soft(s, m, wood, "silver" if tier >= 4 else None, tr if tier >= 3 else None,
+                        spike=tier == 4, double=tier >= 5)
+    if family == "mace":
+        return mace_soft(s, m, tr if tier >= 3 else m, tr if tier >= 4 else None, gem, wood)
+    if family == "blades":
+        return dagger_soft(s, m, tr, dye if tier >= 3 else "dleather", 12.0 + 0.3 * tier, 2.4, 3.0 + 0.15 * tier,
+                           curve=1.6, twin=True, pommel=tr if tier >= 4 else None, gem=gem)
+    if family == "fists":
+        return fists_soft(s, "dleather", wrap=dye if tier >= 3 else "leather", bar_mat=m,
+                          spikes=tr if tier >= 4 else None, studs=tr if tier >= 3 else None, gem=gem)
+    if family == "staff":
+        return staff_soft(s, wood, knot=tier == 2, bands=tr if tier >= 3 else None, claw=m if tier >= 4 else None,
+                          gem=gem, bands2=dye if tier >= 5 else None, light=False)
+    if family == "bow":
+        return bow_soft(s, wood, 14.0 + tier, 3.4 + 0.1 * tier, grip=dye if tier >= 3 else "dleather",
+                        tips=tr if tier >= 3 else None, bands=tr if tier >= 4 else None, recurve=tier >= 4)
+    if family == "plate":
+        p = plate_soft(s, m, tr, dye if tier >= 4 else None, "mail", "dleather", full=tier >= 5)
+        if gem and f == "down":
+            mid = (sh + s["waist"]) / 2
+            p.add("gem", gem, ell(cx, mid - 1.0, 1.4, 1.4, 2.6))
+            p.px(cx - 0.4, mid - 1.4, gem, 6)
+        return p
+    if family == "mail":
+        p = mail_soft(s, t["rings"], dye if tier >= 3 else "leather", "dleather", "dleather", trim=tr if tier >= 3 else None)
+        if tier >= 5 and f != "right":
+            knee = s["hip"] + (s["knee"] - s["hip"]) * 0.55
+            _insert_before(p, "belt", ("tabard", dye, slab(cx, sh + 1.2, knee + 1.4, 2.8, 3.3, 0.6, 0.3),
+                                       lambda x, y, h: tr if y > knee + 0.2 else None))
+            if f == "down":
+                p.px(cx, sh + 5.0, gem, 5)
+                p.px(cx - 0.5, sh + 4.4, gem, 6)
+        return p
+    if family == "leather":
+        jerkin = {2: "shadow", 3: "dleather", 4: "leather", 5: "dleather"}[tier]
+        return leather_soft(s, jerkin, "dleather", "dleather", dye if tier >= 3 else "dleather", tr,
+                            studs=(tr if tier == 3 else m) if tier >= 3 else None, collar="fur" if tier == 4 else None,
+                            halfcape=dye if tier >= 5 else None)
+    if family == "robe":
+        if tier == 2:
+            return robe_soft(s, "shadow", "dleather")
+        if tier == 3:
+            return robe_soft(s, "crimson", tr, hem_trim=tr)
+        if tier == 4:
+            return robe_soft(s, "blue", tr, hem_trim=tr, panel="pale", clasp=gem)
+        return robe_soft(s, "silk", dye, hem_trim=tr, panel=dye, mantle=dye, mantle_trim=tr, clasp=gem)
+    if family == "helm":
+        p = helm_soft(s, m, tr if tier >= 3 else None, dye if tier >= 4 else None)
+        if gem and f != "up":
+            r = s["hr"]
+            p.px(cx + (r * 0.8 if f == "right" else 0.0), s["head"] - r * 0.85, gem, 5)
+        return p
+    if family == "hood":
+        return hood_soft(s, {2: "shadow", 3: "crimson", 4: "blue", 5: "violet"}[tier], tr if tier >= 3 else None, gem)
+    if family == "circlet":
+        return circlet(s, {2: "dsteel", 3: "brass", 4: "silver", 5: "mithril"}[tier], gem=gem,
+                       points=3 if tier >= 5 else 0)
+    if family == "buckler":
+        return buckler_corsair(s, {2: "dsteel", 3: "wood", 4: "steel", 5: "mithril"}[tier], dye if tier >= 3 else m, tr, m)
+    if family == "tower":
+        if tier <= 3:
+            return tower_soft(s, wood, tr)
+        return tower_fine(s, m, tr, gem, dye if tier >= 5 else None)
+    raise ValueError(family)
+
+
+# family -> (slot, look name stem)
+FINE_LOOKS = {
+    "sword": ("weapon", "sword"), "axe": ("weapon", "axe"), "mace": ("weapon", "mace"), "blades": ("weapon", "blades"),
+    "fists": ("weapon", "fists"), "staff": ("weapon", "staff"), "bow": ("weapon", "bow"), "plate": ("armor", "plate"),
+    "mail": ("armor", "mail"), "leather": ("armor", "leather"), "robe": ("armor", "robe"), "helm": ("helmet", "helm"),
+    "hood": ("helmet", "hood"), "circlet": ("helmet", "circlet"), "buckler": ("shield", "buckler"),
+    "tower": ("shield", "tower"),
+}
+FINE_TIER_NAMES = {2: "blackened", 3: "brass", 4: "silver", 5: "masterwork"}
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -2023,6 +2189,11 @@ LOOKS["armor"]["leather_sirenscale"] = leather_sirenscale
 LOOKS["armor"]["mail_drakescale"] = mail_drakescale
 LOOKS["armor"]["plate_golemheart"] = plate_golemheart
 LOOKS["armor"]["robe_wailing"] = robe_wailing
+
+# the fine line (GEAR_BUILD V onward): <stem>_<blackened|brass|silver|masterwork>
+for _fam, (_slot, _stem) in FINE_LOOKS.items():
+    for _tier in (5,):
+        LOOKS[_slot]["%s_%s" % (_stem, FINE_TIER_NAMES[_tier])] = (lambda fa, ti: lambda s: fine(s, fa, ti))(_fam, _tier)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
