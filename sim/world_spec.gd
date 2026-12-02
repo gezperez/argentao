@@ -114,7 +114,7 @@ const AREAS := {
 		"town": "Thornhold", "side": "concord", "harbour": true,
 		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner", "tailor", "cook", "carpenter", "alchemist", "magician"],
 		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
-		"dungeon": "",
+		"dungeon": "undercroft",
 	},
 	"saltmere": {
 		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "docks": {"the_strait": ["east", 60]}, "levels": [15, 20], "biome": "coast",
@@ -146,7 +146,7 @@ const AREAS := {
 		"town": "Duskwater", "side": "free",
 		"folk": ["merchant", "banker", "priest", "alchemist", "cook", "magician"],
 		"creatures": [["marsh_viper", 10], ["bog_slime", 8], ["marsh_wisp", 8], ["bull_toad", 6]],
-		"dungeon": "",
+		"dungeon": "bog_warrens",
 	},
 	"elderwood": {
 		"title": "Elderwood", "landmass": "mainland", "grid": [3, 1], "levels": [15, 21], "biome": "forest",
@@ -416,6 +416,22 @@ const DUNGEONS := {
 		"title": "the Old Catacombs", "floors": [
 			{"levels": [18, 22], "mines": "silver", "rooms": 8, "creatures": ["bone_rat", "skeleton"]},
 			{"levels": [22, 26], "rooms": 9, "creatures": ["skeleton", "cave_weaver", "ghoul"], "boss": "catacomb_warden"},
+		],
+	},
+	# MAPS step 7 (docs/MAPS.md 11). "in_town": the entrance stands inside
+	# the area's town; "entrances": 2, a second way in (floor 1's second
+	# stairs up); a floor's "theme" overrides the dungeon's; "guard" stands
+	# alone in the room before the last (a mini-boss).
+	"undercroft": {
+		"title": "the Undercroft", "in_town": true, "floors": [
+			{"levels": [15, 19], "rooms": 7, "theme": "sewer", "creatures": ["sewer_rat", "bone_rat", "bog_slime", "smuggler", "marsh_viper"]},
+			{"levels": [18, 24], "rooms": 6, "theme": "crypt", "creatures": ["skeleton", "bone_rat", "ghoul"], "guard": "vault_guard", "boss": "gutter_king"},
+		],
+	},
+	"bog_warrens": {
+		"title": "the Bog Warrens", "entrances": 2, "floors": [
+			{"levels": [18, 25], "rooms": 9, "theme": "marsh", "creatures": ["marsh_viper", "bog_slime", "marsh_wisp", "bull_toad", "ghoul"]},
+			{"levels": [22, 29], "rooms": 6, "theme": "hollow", "creatures": ["bull_toad", "ghoul", "bog_hag"], "boss": "old_nettle"},
 		],
 	},
 }

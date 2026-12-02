@@ -223,7 +223,7 @@
 		},
 		{
 			"biome": "moor",
-			"dungeon": "",
+			"dungeon": "undercroft",
 			"grid": [
 				1,
 				1
@@ -308,7 +308,7 @@
 		},
 		{
 			"biome": "marsh",
-			"dungeon": "",
+			"dungeon": "bog_warrens",
 			"grid": [
 				2,
 				1
@@ -855,6 +855,19 @@
 			"title": "the Ashweb Hollow"
 		},
 		{
+			"entrance": "thornhold",
+			"floors": [
+				"undercroft_1",
+				"undercroft_2"
+			],
+			"id": "undercroft",
+			"levels": [
+				15,
+				24
+			],
+			"title": "the Undercroft"
+		},
+		{
 			"entrance": "barrow_hills",
 			"floors": [
 				"sunken_crypt_1",
@@ -880,6 +893,19 @@
 				26
 			],
 			"title": "the Old Catacombs"
+		},
+		{
+			"entrance": "mirefen",
+			"floors": [
+				"bog_warrens_1",
+				"bog_warrens_2"
+			],
+			"id": "bog_warrens",
+			"levels": [
+				18,
+				29
+			],
+			"title": "the Bog Warrens"
 		},
 		{
 			"entrance": "glacier_reach",
@@ -1088,11 +1114,15 @@
 		"cinderfall_cellars_2",
 		"cinderfall_hollow_1",
 		"cinderfall_hollow_2",
+		"undercroft_1",
+		"undercroft_2",
 		"sunken_crypt_1",
 		"sunken_crypt_2",
 		"sunken_crypt_3",
 		"old_catacombs_1",
 		"old_catacombs_2",
+		"bog_warrens_1",
+		"bog_warrens_2",
 		"rime_caverns_1",
 		"rime_caverns_2",
 		"rime_caverns_3",
@@ -1218,6 +1248,48 @@
 			],
 			"side": "free",
 			"town": "Gallowsport"
+		},
+		"bog_warrens_1": {
+			"biome": "",
+			"creatures": {
+				"bog_slime": 3,
+				"bull_toad": 1,
+				"ghoul": 3,
+				"marsh_viper": 1,
+				"marsh_wisp": 2
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				25
+			],
+			"links": [
+				"bog_warrens_2",
+				"mirefen"
+			],
+			"side": "",
+			"town": ""
+		},
+		"bog_warrens_2": {
+			"biome": "",
+			"creatures": {
+				"bog_hag": 4,
+				"bull_toad": 1,
+				"ghoul": 3,
+				"old_nettle": 1
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				29
+			],
+			"links": [
+				"bog_warrens_1"
+			],
+			"side": "",
+			"town": ""
 		},
 		"burning_shore": {
 			"biome": "volcanic",
@@ -1939,15 +2011,15 @@
 				"banker": 1,
 				"bog_slime": 8,
 				"bull_toad": 6,
-				"child": 2,
-				"citizen": 1,
+				"child": 1,
+				"citizen": 2,
 				"cook": 1,
-				"fisher": 3,
+				"fisher": 2,
 				"magician": 1,
 				"marsh_viper": 10,
 				"marsh_wisp": 8,
 				"merchant": 1,
-				"porter": 3,
+				"porter": 4,
 				"priest": 1
 			},
 			"kind": "area",
@@ -1957,6 +2029,7 @@
 				24
 			],
 			"links": [
+				"bog_warrens_1",
 				"elderwood",
 				"frostmarch",
 				"sunken_fields",
@@ -2832,7 +2905,8 @@
 				"mirefen",
 				"saltmere",
 				"the_strait",
-				"thornhold_fields"
+				"thornhold_fields",
+				"undercroft_1"
 			],
 			"side": "concord",
 			"town": "Thornhold"
@@ -2964,6 +3038,49 @@
 			"links": [
 				"thornhold_fields",
 				"thornhold_hollow_1"
+			],
+			"side": "",
+			"town": ""
+		},
+		"undercroft_1": {
+			"biome": "",
+			"creatures": {
+				"bog_slime": 2,
+				"bone_rat": 1,
+				"marsh_viper": 4,
+				"sewer_rat": 2,
+				"smuggler": 2
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				19
+			],
+			"links": [
+				"thornhold",
+				"undercroft_2"
+			],
+			"side": "",
+			"town": ""
+		},
+		"undercroft_2": {
+			"biome": "",
+			"creatures": {
+				"bone_rat": 2,
+				"ghoul": 4,
+				"gutter_king": 1,
+				"skeleton": 1,
+				"vault_guard": 1
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				24
+			],
+			"links": [
+				"undercroft_1"
 			],
 			"side": "",
 			"town": ""

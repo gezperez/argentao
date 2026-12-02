@@ -441,3 +441,30 @@ Plans only; nothing built. Picture: `docs/maps/new-places-plan.png` (drawn by
    leave chests out?
 3. **Order:** the Undercroft needs Thornhold's districts first. If
    Thornhold waits, build the Bog Warrens first?
+
+### 11.5 Built (owner's yes, 2026-12-02)
+
+Both places are in the maps: `undercroft_1`, `undercroft_2`,
+`bog_warrens_1`, `bog_warrens_2`, with their five creatures in
+`Data.NPCS` (the sewer rat's evasion 36, as Balance asked).
+
+- **The Undercroft** is entered by stairs inside Thornhold's walls, by its
+  south-west corner, until Thornhold's districts are built; then its
+  stairs move to the Low Town's crypt. Floor 1 is the sewer theme (water
+  channels beside the tunnels), floor 2 the crypt theme, with the vault
+  guard alone in the room before the Gutter King's.
+- **The Bog Warrens** have two ways in from Mirefen (north and south halves),
+  each to its own stairs on floor 1. Floor 1 is the marsh theme (pools,
+  lily pads, boardwalks, reeds), floor 2 the hollow (fungi, webs, drying
+  racks, Old Nettle's hut with its door open).
+- Bands widened to hold their creatures: the Undercroft 15-19 and 18-24, the
+  Bog Warrens 18-25 and 22-29 (every creature inside its floor's band).
+- These two are dressed already; the other dungeons stay plain until the
+  owner's yes on the dungeon sample (`DungeonGen.DRESS_ALL`).
+- New dungeons take seeds of their own (`build_maps.gd` LATE_DUNGEONS), so
+  every dungeon built before keeps its floors exactly.
+- New props without art yet (the view skips them): grate, nest, boardwalk,
+  lily pad, reeds, drying rack, hut. The coffer waits for the owner.
+- Tests: `test_maps_new_places`. Known red, not from these maps: Speed's
+  `test_far_progress`; and test_world's "no sealed-off rooms" counts tiles,
+  not props, so it trips on these two dressed floors (fix asked of Speed).

@@ -12,6 +12,9 @@ const WorldSpec = preload("res://sim/world_spec.gd")
 const Tiles = preload("res://sim/tiles.gd")
 
 const SEED := 20261130
+## Dungeons added after the world was first built (docs/MAPS.md step 7), in
+## the order they came: each takes a seed of its own (see the dungeons loop).
+const LATE_DUNGEONS: Array[String] = ["undercroft", "bog_warrens"]
 const DIR := "res://maps/"
 
 
@@ -101,13 +104,26 @@ func _init() -> void:
 			continue
 		var area = maps[id]
 		var floors: Array = []
+		# Dungeons added later take seeds of their own, so the ones before
+		# them keep their floors exactly.
+		var late: int = LATE_DUNGEONS.find(dungeon_id)
+		var dk: int = k if late < 0 else 1000 + late
 		for n in range(1, WorldSpec.DUNGEONS[dungeon_id]["floors"].size() + 1):
-			floors.append(DungeonGen.generate(SEED + 5000 + k * 31 + n, dungeon_id, n))
+			floors.append(DungeonGen.generate(SEED + 5000 + dk * 31 + n, dungeon_id, n))
 			floors[-1].landmass = area.landmass
-		k += 1
+		if late < 0:
+			k += 1
 		var entrance: Vector2i = area.get_meta("entrance")
 		area.exits[entrance] = {"to": floors[0].name, "at": floors[0].spawn, "kind": "entrance"}
 		floors[0].exits[floors[0].spawn] = {"to": area.name, "at": entrance, "kind": "up"}
+		# A second way in (MAPS 11.2): to floor 1's second stairs up.
+		if area.has_meta("entrance2") and floors[0].has_meta("up2"):
+			var e2: Vector2i = area.get_meta("entrance2")
+			var up2: Vector2i = floors[0].get_meta("up2")
+			area.exits[e2] = {"to": floors[0].name, "at": up2, "kind": "entrance"}
+			floors[0].exits[up2] = {"to": area.name, "at": e2, "kind": "up"}
+		# Nobody stands on an entrance (one inside a town may meet a spot).
+		area.spawns = area.spawns.filter(func(s): return not area.exits.has(s["pos"]) or area.exits[s["pos"]]["kind"] != "entrance")
 		for n in range(floors.size() - 1):
 			var down: Vector2i = floors[n].get_meta("down")
 			floors[n].exits[down] = {"to": floors[n + 1].name, "at": floors[n + 1].spawn, "kind": "down"}

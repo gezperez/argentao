@@ -221,16 +221,30 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 	# The dungeon entrance: a reachable, open tile well away from the centre
 	# and off the roads, chosen the same way every time.
 	if spec["dungeon"] != "":
-		var best := Vector2i(-1, -1)
-		for y in range(4, h - 4):
-			for x in range(4, w - 4):
-				var p := Vector2i(x, y)
-				var d: int = maxi(absi(x - m.spawn.x), absi(y - m.spawn.y))
-				if reach.has(p) and not roads.has(p) and d >= 26 and d <= 34 and m.get_tile(p) != Tiles.STAIRS:
-					if best.x < 0 or (p.x + p.y * 7) % 13 == seed_value % 13:
-						best = p
-		m.set_tile(best, Tiles.STAIRS)
-		m.set_meta("entrance", best)
+		var dspec: Dictionary = WorldSpec.DUNGEONS[spec["dungeon"]]
+		if dspec.get("in_town", false) and m.town != "":
+			# Inside the town's walls, by its south-west corner (until a town
+			# has districts: docs/MAPS.md 11.1).
+			var at := Vector2i(town.position.x + 2, town.end.y - 3)
+			m.set_tile(at, Tiles.STAIRS)
+			m.set_meta("entrance", at)
+		else:
+			# One entrance anywhere in the ring; two, one in the north half and
+			# one in the south.
+			var halves: Array = [0] if int(dspec.get("entrances", 1)) < 2 else [-1, 1]
+			for half in halves:
+				var best := Vector2i(-1, -1)
+				for y in range(4, h - 4):
+					for x in range(4, w - 4):
+						var p := Vector2i(x, y)
+						var d: int = maxi(absi(x - m.spawn.x), absi(y - m.spawn.y))
+						if half != 0 and signi(y - m.spawn.y) != half:
+							continue
+						if reach.has(p) and not roads.has(p) and d >= 26 and d <= 34 and m.get_tile(p) != Tiles.STAIRS:
+							if best.x < 0 or (p.x + p.y * 7) % 13 == seed_value % 13:
+								best = p
+				m.set_tile(best, Tiles.STAIRS)
+				m.set_meta("entrance2" if half == 1 else "entrance", best)
 
 	# Deserts: sand for grass, no trees. Volcanoes: ash, and lava for water.
 	if m.biome in ["desert", "volcanic"]:

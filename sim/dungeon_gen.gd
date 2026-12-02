@@ -12,7 +12,7 @@ const Props = preload("res://sim/props.gd")
 ## Builds floor `n` (from 1) of dungeon `dungeon_id`. The returned map's
 ## `spawn` is the stairs up; when it is not the last floor, the meta value
 ## "down" holds the stairs down.
-static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h: int = 40):
+static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h: int = 40, force_dress: bool = false):
 	var spec: Dictionary = WorldSpec.DUNGEONS[dungeon_id]
 	var floors: Array = spec["floors"]
 	var here: Dictionary = floors[n - 1]
@@ -62,6 +62,22 @@ static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h
 	if not last:
 		m.set_tile(final_room.get_center(), Tiles.STAIRS)
 		m.set_meta("down", final_room.get_center())
+	# A second way in (MAPS 11.2): stairs up in the room farthest from the
+	# first, other than the last.
+	if n == 1 and int(spec.get("entrances", 1)) == 2 and rooms.size() > 3:
+		var far := 1
+		for i in range(1, rooms.size() - 1):
+			if (rooms[i].get_center() - m.spawn).length_squared() > (rooms[far].get_center() - m.spawn).length_squared():
+				far = i
+		var up2: Vector2i = rooms[far].get_center()
+		m.set_tile(up2, Tiles.STAIRS_UP)
+		m.set_meta("up2", up2)
+		taken[up2] = true
+	# A mini-boss alone in the room before the last.
+	if here.has("guard") and rooms.size() > 2:
+		var g: Vector2i = rooms[rooms.size() - 2].get_center()
+		taken[g] = true
+		m.spawns.append({"template": here["guard"], "pos": g})
 
 	var kinds: Array = here["creatures"]
 	for i in range(1, rooms.size() - 1):
@@ -98,8 +114,77 @@ static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h
 			open_floor -= 1
 			placed += 1
 		m.set_meta("mine", room)
-	_dress(m, seed_value * 17 + n, rooms, taken, THEME_OF.get(dungeon_id, "cellar"), last)
+	var theme: String = theme_of(dungeon_id, n)
+	_shape(m, seed_value * 19 + n, rooms, taken, theme)
+	if force_dress or DRESS_ALL or dungeon_id in DRESSED:
+		_dress(m, seed_value * 17 + n, rooms, taken, theme, last)
 	return m
+
+
+## Whether every dungeon is dressed (step 6, waiting for the owner's yes on
+## docs/maps/dungeons-sample.png); until then only the new places are.
+const DRESS_ALL := false
+const DRESSED: Array[String] = ["undercroft", "bog_warrens"]
+
+
+## A floor's theme: its own, or its dungeon's.
+static func theme_of(dungeon_id: String, n: int) -> String:
+	var here: Dictionary = WorldSpec.DUNGEONS[dungeon_id]["floors"][n - 1]
+	return str(here.get("theme", THEME_OF.get(dungeon_id, "cellar")))
+
+
+## The shape a theme gives a floor, dressed or not: a sewer's water channels
+## beside its tunnels (they take wall, never floor, so no path is cut); a
+## marsh's pools in its rooms (each tile kept only if every floor tile can
+## still be reached), with lily pads, and boardwalks where a tile runs
+## between two pools.
+static func _shape(m, seed_value: int, rooms: Array[Rect2i], taken: Dictionary, theme: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var near_room := {}
+	for room in rooms:
+		var g: Rect2i = room.grow(1)
+		for y in range(g.position.y, g.end.y):
+			for x in range(g.position.x, g.end.x):
+				near_room[Vector2i(x, y)] = true
+	if theme == "sewer":
+		for y in range(1, m.height - 2):
+			for x in range(1, m.width - 2):
+				var p := Vector2i(x, y)
+				if m.get_tile(p) != Tiles.FLOOR or near_room.has(p):
+					continue
+				var across: bool = m.get_tile(p + Vector2i(-1, 0)) == Tiles.FLOOR or m.get_tile(p + Vector2i(1, 0)) == Tiles.FLOOR
+				var side: Vector2i = p + (Vector2i(0, 1) if across else Vector2i(1, 0))
+				if m.get_tile(side) == Tiles.WALL and not near_room.has(side) and side.x < m.width - 1 and side.y < m.height - 1:
+					m.set_tile(side, Tiles.WATER)
+	if theme == "marsh":
+		var open: int = _reachable(m, m.spawn)
+		for i in range(1, rooms.size()):
+			var room: Rect2i = rooms[i]
+			if room.size.x < 6 or room.size.y < 5:
+				continue
+			var c: Vector2i = room.get_center() + Vector2i(rng.randi_range(-1, 1), rng.randi_range(-1, 1))
+			var r: int = rng.randi_range(2, 3)
+			for y in range(c.y - r, c.y + r + 1):
+				for x in range(c.x - r, c.x + r + 1):
+					var p := Vector2i(x, y)
+					if not room.has_point(p) or taken.has(p) or m.get_tile(p) != Tiles.FLOOR or (p - c).length_squared() > r * r:
+						continue
+					m.set_tile(p, Tiles.WATER)
+					if _reachable(m, m.spawn) != open - 1:
+						m.set_tile(p, Tiles.FLOOR)
+					else:
+						open -= 1
+						if rng.randf() < 0.3:
+							m.add_prop("lily_pad", p)
+		for y in range(1, m.height - 1):
+			for x in range(1, m.width - 1):
+				var p := Vector2i(x, y)
+				if m.get_tile(p) != Tiles.FLOOR or taken.has(p):
+					continue
+				var wet := func(d: Vector2i) -> bool: return m.get_tile(p + d) == Tiles.WATER
+				if (wet.call(Vector2i(-1, 0)) and wet.call(Vector2i(1, 0))) or (wet.call(Vector2i(0, -1)) and wet.call(Vector2i(0, 1))):
+					m.add_prop("boardwalk", p)
 
 
 ## Each dungeon's theme (docs/MAPS.md 3.4).
@@ -126,6 +211,10 @@ const THEMES := {
 	"mine": {"wall": "", "stand": "torch_stand", "edge": ["crate", "mine_cart", "barrel"], "flat": [], "rails": true},
 	"ice": {"wall": "", "stand": "crystal", "edge": ["crystal"], "flat": [], "pillars": true},
 	"fire": {"wall": "", "stand": "brazier", "edge": [], "flat": ["bones"], "pillars": true},
+	# MAPS 11: the Undercroft's sewers, the Bog Warrens' marsh and hollow.
+	"sewer": {"wall": "torch_wall", "stand": "", "edge": ["crate", "barrel"], "flat": ["grate", "nest", "bones"], "share": 1},
+	"marsh": {"wall": "", "stand": "torch_stand", "edge": ["reeds", "reeds"], "flat": ["fungi", "bones"], "dim": true},
+	"hollow": {"wall": "", "stand": "torch_stand", "edge": ["drying_rack", "reeds"], "flat": ["fungi", "web", "bones"], "dim": true, "hut": true},
 }
 ## The kinds that give light (the view draws 24 at most, nearest first).
 const LIGHTS: Array[String] = ["torch_wall", "torch_stand", "brazier", "crystal"]
@@ -142,7 +231,7 @@ static func _dress(m, seed_value: int, rooms: Array[Rect2i], taken: Dictionary, 
 	var t: Dictionary = THEMES[theme]
 	# Counts the lambdas below change (a lambda copies plain local numbers).
 	var state := {"open": _reachable(m, m.spawn), "lights": 0, "room_lights": 0, "room_cap": 0}
-	var share: int = clampi((MAX_LIGHTS - 4) / maxi(1, rooms.size() - 1), 1, 3)
+	var share: int = int(t.get("share", clampi((MAX_LIGHTS - 4) / maxi(1, rooms.size() - 1), 1, 3)))
 	var lit := func() -> bool:
 		return int(state["lights"]) < MAX_LIGHTS and int(state["room_lights"]) < int(state["room_cap"])
 	var count_light := func() -> void:
@@ -176,6 +265,17 @@ static func _dress(m, seed_value: int, rooms: Array[Rect2i], taken: Dictionary, 
 		var ends: bool = i == 0 or i == rooms.size() - 1
 		state["room_lights"] = 0
 		state["room_cap"] = 4 if boss else (0 if t.get("dim", false) and not ends else share)
+		# A hut in the boss's room (the bog witch's), first, along its top with
+		# its door open: tried along the row until a spot keeps every path.
+		if t.get("hut", false) and boss and room.size.y >= 4:
+			var xs: Array = range(room.position.x + 1, room.end.x - 1)
+			xs.sort_custom(func(a, b): return absi(a - room.get_center().x) < absi(b - room.get_center().x))
+			for x in xs:
+				var at := Vector2i(x, room.position.y + 1)
+				var door: Vector2i = Props.door("hut", at)
+				var clear: bool = Props.footprint("hut", at).all(func(q): return room.has_point(q) and m.get_tile(q) == Tiles.FLOOR and not taken.has(q))
+				if clear and m.get_tile(door) == Tiles.FLOOR and not taken.has(door) and block.call("hut", at):
+					break
 		# Wall lights on the wall just above the room's top row.
 		if t["wall"] != "":
 			for x in [room.position.x + 1, room.end.x - 2]:

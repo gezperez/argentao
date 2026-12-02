@@ -14,7 +14,43 @@ const TESTS: Array[String] = [
 	"test_props_tree_kinds",
 	"test_maps_index",
 	"test_props_dungeons",
+	"test_maps_new_places",
 ]
+
+
+## The first new places (docs/MAPS.md 11), in the shipped maps: the
+## Undercroft is entered inside Thornhold's walls; the Bog Warrens have two
+## ways in from Mirefen, each leading to its own stairs on floor 1 and back;
+## the vault guard waits on the Undercroft's last floor with the Gutter King;
+## Old Nettle's hut stands in her room with its door open.
+func test_maps_new_places() -> void:
+	var thornhold = MapLoader.load_zone("thornhold")
+	var ins: Array = []
+	for at in thornhold.exits:
+		if thornhold.exits[at]["kind"] == "entrance":
+			ins.append(at)
+	check(ins.size() == 1 and thornhold.exits[ins[0]]["to"] == "undercroft_1" and thornhold.is_safe(ins[0]), "the Undercroft is entered inside Thornhold's walls")
+	var mirefen = MapLoader.load_zone("mirefen")
+	var floor1 = MapLoader.load_zone("bog_warrens_1")
+	var ways := 0
+	for at in mirefen.exits:
+		var e: Dictionary = mirefen.exits[at]
+		if e["kind"] == "entrance" and e["to"] == "bog_warrens_1":
+			ways += 1
+			var back: Dictionary = floor1.exits.get(e["at"], {})
+			check(back.get("to", "") == "mirefen" and back.get("at", Vector2i(-1, -1)) == at, "the Bog Warrens' way in at %s leads back out where it came in" % at)
+	check(ways == 2, "the Bog Warrens have two ways in from Mirefen", str(ways))
+	var vaults = MapLoader.load_zone("undercroft_2")
+	var who: Array = []
+	for s in vaults.spawns:
+		who.append(s["template"])
+	check(who.has("vault_guard") and who.has("gutter_king"), "the Old Vaults hold the vault guard and the Gutter King", str(who))
+	var hollow = MapLoader.load_zone("bog_warrens_2")
+	var huts: Array = []
+	for at in hollow.props:
+		if hollow.props[at] == "hut":
+			huts.append(at)
+	check(huts.size() == 1 and not hollow.is_blocked(Props.door("hut", huts[0])), "Old Nettle's hut stands with its door open")
 
 
 ## Dungeons dressed by theme (sim/dungeon_gen.gd _dress), on freshly built
@@ -30,8 +66,8 @@ func test_props_dungeons() -> void:
 	for id in WorldSpec.DUNGEONS:
 		for n in range(1, WorldSpec.DUNGEONS[id]["floors"].size() + 1):
 			k += 1
-			var m = DungeonGen.generate(4000 + k, id, n)
-			var theme: String = DungeonGen.THEME_OF.get(id, "cellar")
+			var m = DungeonGen.generate(4000 + k, id, n, 48, 40, true)
+			var theme: String = DungeonGen.theme_of(id, n)
 			var kinds: Dictionary = seen_by_theme.get(theme, {})
 			var floor_tiles := 0
 			var start: Vector2i = m.spawn

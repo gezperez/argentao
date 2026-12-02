@@ -55,6 +55,14 @@ const KINDS := {
 	"mine_cart": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"rails": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"fungi": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": true},
+	# The Undercroft and the Bog Warrens (docs/MAPS.md 11).
+	"grate": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"nest": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"boardwalk": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"lily_pad": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"reeds": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"drying_rack": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"hut": {"base": [-1, -1, 3, 2], "blocks": "all", "shadow": true, "door": [0, 1]},
 	# Rivers (sim/map_gen.gd): a bridge lies on a road tile where it crosses
 	# water, a ford on a walkable tile across a river. Both drawn flat; their
 	# pictures join their neighbours.
