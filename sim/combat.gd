@@ -242,14 +242,14 @@ static func reach(e, r: int) -> int:
 
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
 ## added to the bow's before the usual weapon multiplier.
-static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String) -> int:
+static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String, pierce := false) -> int:
 	if rng.randf() > shot_chance(attacker, defender):
 		return -1
 	var w: Vector2i = weapon_range(attacker)
 	var ammo: Dictionary = Data.ITEMS[ammo_id]
 	var roll: int = rng.randi_range(w.x, w.y) + rng.randi_range(int(ammo.get("min_hit", 0)), int(ammo.get("max_hit", 0)))
 	var raw: int = _melee_damage(attacker, roll, w.y, rng.randi_range(attacker.min_hit, attacker.max_hit))
-	return maxi(1, int(raw * class_mod(attacker, "ranged")) - absorb(rng, defender))
+	return maxi(1, int(raw * class_mod(attacker, "ranged")) - (0 if pierce else absorb(rng, defender)))
 
 
 ## Magic that lands on a player: the Resistance skill removes up to half of
@@ -311,6 +311,9 @@ static func weapon_range(e) -> Vector2i:
 static func _melee_damage(e, weapon_roll: int, weapon_max: int, own_roll: int) -> int:
 	var might: float = (weapon_max / 5.0) * maxi(0, attr(e, "strength") - 15)
 	var mod: float = unarmed_mod(e) if is_unarmed(e) else class_mod(e, "damage")
+	# War Cry (SPELLS S4): a fifth harder while it lasts.
+	if e.effects.has("war_cry"):
+		mod *= Data.WAR_CRY_DAMAGE
 	return int((3 * weapon_roll + might + own_roll) * mod)
 
 

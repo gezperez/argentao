@@ -1710,6 +1710,15 @@ const SPELLS := {
 		"through_hold": true, "self_only": true, "kind": "cure", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 8, "sta": 30, "cooldown": 600,
 		"effect": "frenzy", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
+	# Beyond the two (docs/SPELLS.md 4.6, S4; owner's yes 2026-12-02). "heal_pct"
+	# heals that share of maximum health; "next_blow" readies the next blow
+	# or shot for "ticks" (Entity.next_blow); "creatures_only" holds never
+	# touch a character.
+	"second_wind": {"name": "Second Wind", "level": 16, "sta": 40, "cooldown": 1200, "heal_pct": 20, "self_only": true, "kind": "heal", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
+	"pin": {"name": "Pin", "level": 20, "hp_pct": 5, "sta": 20, "cooldown": 300, "range": 5, "effect": "rooted", "ticks": 80, "creatures_only": true, "kind": "hold", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
+	"war_cry": {"name": "War Cry", "level": 32, "hp_pct": 10, "sta": 30, "cooldown": 1200, "effect": "war_cry", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior"], "own_cooldown": true},
+	"eclipse_fist": {"name": "Eclipse Fist", "level": 32, "hp_pct": 10, "sta": 30, "cooldown": 600, "next_blow": "eclipse", "ticks": 200, "self_only": true, "kind": "blow", "who": ["gladiator"], "own_cooldown": true},
+	"piercing_shot": {"name": "Piercing Shot", "level": 32, "hp_pct": 10, "sta": 30, "cooldown": 600, "next_blow": "pierce", "ticks": 200, "self_only": true, "kind": "blow", "who": ["hunter"], "own_cooldown": true},
 }
 
 ## Bestiary marks (IAO's bronze, silver and gold): the kills of one kind of
@@ -1725,6 +1734,8 @@ const FEAT_SPREE_KILLS := 10
 const FEAT_SPREE_TICKS := 12000
 const FEATS := {"fast": "killed within fifteen seconds", "clean": "killed without being hurt", "spree": "ten killed in ten minutes"}
 const STAB_MULTIPLIER := 1.6
+## War Cry's damage while it lasts (SPELLS S4).
+const WAR_CRY_DAMAGE := 1.2
 const BANE_MULTIPLIER := 1.25
 
 ## Status effects. Each blocks some actions while it lasts.
@@ -1751,6 +1762,8 @@ const EFFECTS := {
 	# Veiled (SPELLS S3): hidden for its time, through walking and blows
 	# taken; the caster's own attack or harmful spell ends it.
 	"veiled": {"name": "Veiled", "blocks": [], "icon": "7a7aa8"},
+	# War Cry (SPELLS S4): blows and shots a fifth harder (Combat._melee_damage).
+	"war_cry": {"name": "War Cry", "blocks": [], "icon": "d06030"},
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
@@ -2173,7 +2186,7 @@ const CLASSES := {
 		"name": "Warrior", "role": "front", "about": "Tough and hard-hitting. No magic at all.",
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
 		"move_delay": 4,
-		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy", "second_wind", "pin", "war_cry"],
 		"magic_group": "",
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
@@ -2250,7 +2263,7 @@ const CLASSES := {
 		"name": "Hunter", "role": "back", "about": "Deadly with a bow from a distance. No magic.",
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 4,
-		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy", "second_wind", "pin", "piercing_shot"],
 		"magic_group": "",
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
@@ -2264,7 +2277,7 @@ const CLASSES := {
 		"name": "Gladiator", "role": "front", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
 		"move_delay": 4,
-		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy", "second_wind", "pin", "eclipse_fist"],
 		"magic_group": "",
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",

@@ -17,6 +17,7 @@ const TESTS: Array[String] = [
 	"test_common_ladder",
 	"test_spell_groups",
 	"test_revive_veil_gate",
+	"test_warrior_spells_beyond",
 	"test_creature_abilities",
 	"test_slip_past_creature",
 	"test_new_skills",
@@ -521,6 +522,113 @@ func test_revive_veil_gate() -> void:
 	gp.cast_at = 0
 	gp.mana = gp.max_mana
 	check(not gw.try_cast(gp, "homeward_gate", gp.pos) and gp.mana == gp.max_mana, "and in a fight it will not open, spending nothing")
+
+
+## SPELLS S4: warrior spells beyond Break Free and Frenzy.
+func test_warrior_spells_beyond() -> void:
+	for c in ["warrior", "gladiator", "hunter"]:
+		check(Data.CLASSES[c]["spells"].has("second_wind") and Data.CLASSES[c]["spells"].has("pin"), "the %s has Second Wind and Pin" % c)
+	check(Data.CLASSES["warrior"]["spells"].has("war_cry") and Data.CLASSES["gladiator"]["spells"].has("eclipse_fist") and Data.CLASSES["hunter"]["spells"].has("piercing_shot"), "and one of its own each")
+	# Second Wind: a fifth of health back, paid in stamina only.
+	var w = new_char("warrior")
+	var p = w.player
+	raise_to(p, 15)
+	p.hp = p.max_hp / 2
+	check(not w.try_cast(p, "second_wind", p.pos), "not before level 16")
+	raise_to(p, 16)
+	p.hp = p.max_hp / 2
+	p.sta = p.max_sta
+	var hp0: int = p.hp
+	check(w.try_cast(p, "second_wind", p.pos) and p.hp == mini(p.max_hp, hp0 + p.max_hp / 5) and p.sta == p.max_sta - 40, "Second Wind heals a fifth of health for 40 stamina, no health")
+	check(not w.try_cast(p, "second_wind", p.pos), "then waits its long cooldown")
+	# Pin: roots a creature, never a character.
+	raise_to(p, 20)
+	var wolf = w.spawn_npc("wolf", p.pos + Vector2i(3, 0))
+	p.sta = p.max_sta
+	check(w.try_cast(p, "pin", wolf.pos) and wolf.effects.has("rooted"), "Pin roots a wolf")
+	var rival = adventurer_at(w, p.pos + Vector2i(0, 3), "warrior", 20, "host")
+	p.spell_ready.erase("pin")
+	p.safe_mode = false
+	var sta0: int = p.sta
+	check(not w.try_cast(p, "pin", rival.pos) and not rival.effects.has("rooted") and p.sta == sta0, "but not a character, and spends nothing")
+	# War Cry: a fifth more damage while it lasts.
+	raise_to(p, 32)
+	p.hp = p.max_hp
+	p.sta = p.max_sta
+	var plain: Vector2i = Combat.damage_range(p)
+	check(w.try_cast(p, "war_cry", p.pos) and p.effects.has("war_cry"), "War Cry rings out")
+	var cried: Vector2i = Combat.damage_range(p)
+	check(cried.y >= int(plain.y * 1.2) - 1 and cried.y > plain.y, "blows hit a fifth harder (%d -> %d)" % [plain.y, cried.y])
+	# Eclipse Fist: the next fist blow that lands surely paralyses.
+	var gw = new_char("gladiator")
+	var g = gw.player
+	raise_to(g, 32)
+	g.skills["brawling"] = 100
+	var prey = gw.spawn_npc("wolf", g.pos + Vector2i(1, 0))
+	prey.hp = 100000
+	prey.max_hp = 100000
+	check(gw.try_cast(g, "eclipse_fist", g.pos) and gw.next_blow_is(g, "eclipse"), "Eclipse Fist readies the next blow")
+	var copy = new_char("gladiator").player
+	copy.from_dict(JSON.parse_string(JSON.stringify(g.to_dict(gw.tick))), gw.tick)
+	check(copy.next_blow.get("what", "") == "eclipse" and int(copy.next_blow["until"]) == int(g.next_blow["until"]), "a save keeps the readied blow")
+	g.heading = Vector2i(1, 0)
+	g.skills["brawling"] = 0
+	# Five rounds in a row: the blow that lands paralyses every time (the
+	# gladiator's own chance would not, five times running).
+	var stunned := 0
+	for round in range(5):
+		if round > 0:
+			g.spell_ready.erase("eclipse_fist")
+			g.hp = g.max_hp
+			g.sta = g.max_sta
+			gw.try_cast(g, "eclipse_fist", g.pos)
+		prey.effects.erase("paralysed")
+		prey.effects.erase("steadied")
+		for i in range(40):
+			g.attack_at = 0
+			var hp_before: int = prey.hp
+			gw.try_attack(g)
+			if prey.hp < hp_before:
+				break
+		if prey.effects.has("paralysed") and g.next_blow.is_empty():
+			stunned += 1
+	check(stunned == 5, "the blow that lands paralyses, every time, and is spent (%d of 5)" % stunned)
+	g.spell_ready.erase("eclipse_fist")
+	g.hp = g.max_hp
+	g.sta = g.max_sta
+	gw.try_cast(g, "eclipse_fist", g.pos)
+	for t in range(210):
+		gw.step()
+	check(not gw.next_blow_is(g, "eclipse"), "unused, it lapses after ten seconds")
+	# Piercing Shot: the next shot that lands ignores armour.
+	var hw = new_char("hunter")
+	var h = hw.player
+	raise_to(h, 32)
+	h.skills["archery"] = 100
+	var tank = hw.spawn_npc("wolf", h.pos + Vector2i(3, 0))
+	tank.armor = 10000
+	tank.hp = 100000
+	tank.max_hp = 100000
+	h.inventory["arrow"] = 50
+	var plain_hit := 100000
+	for i in range(30):
+		h.attack_at = 0
+		var before: int = tank.hp
+		hw.try_shoot(h, tank.pos)
+		if tank.hp < before:
+			plain_hit = before - tank.hp
+			break
+	check(plain_hit == 1, "against armour like a wall a plain shot does 1")
+	check(hw.try_cast(h, "piercing_shot", h.pos), "Piercing Shot readies the next shot")
+	var pierced := 0
+	for i in range(30):
+		h.attack_at = 0
+		var before: int = tank.hp
+		hw.try_shoot(h, tank.pos)
+		if tank.hp < before:
+			pierced = before - tank.hp
+			break
+	check(pierced > 1 and h.next_blow.is_empty(), "the piercing shot ignores it (%d), and is spent" % pierced)
 
 
 func test_classes() -> void:

@@ -660,6 +660,28 @@ Entries only (the price, hold and cooldown rules are AI.md H3's), plus:
 - Balance: these raise the melee classes' damage. Run the tools; report
   against PLAN 5.10.
 
+**Built (2026-12-02, owner's yes on durations and cooldowns).** For the
+warrior, gladiator and hunter, with the class at their level: Second Wind
+(16, 40 stamina, a fifth of health back, 60 s), Pin (20, 5% health and 20
+stamina, roots a creature 4 s at range 5, never a character, 15 s); War Cry
+(warrior, 32, damage a fifth higher for 10 s, 60 s), Eclipse Fist
+(gladiator, 32, the next fist blow that lands within 10 s surely
+paralyses, 30 s), Piercing Shot (hunter, 32, the next shot that lands
+within 10 s ignores armour, 30 s). Blood Price waits for the mercenary;
+Brace is not in pile A.
+
+`Entity.next_blow` ({what, left, until}, saved as ticks left) is read where
+a blow lands (`try_attack`) and where a shot is rolled (`try_shoot`,
+`Combat.roll_shot`'s `pierce`), spent when used, dropped when stale
+(`World.next_blow_is`). War Cry is read in `Combat._melee_damage`
+(`Data.WAR_CRY_DAMAGE`). Techniques may now take a target (Pin) and may cost
+stamina only. Adventurers: Second Wind under half health, Pin on a creature
+running away, their own spell when a fight starts.
+
+Balance: `tools/balance.gd` casts only Break Free and Frenzy and
+`compare_classes` none, so neither shows these against PLAN 5.10; that
+needs the tools to cast them (Balance's call).
+
 ### S5. Signatures of the classes we have
 
 Mage, cleric, paladin: entries of kinds built above, plus **`aura`**

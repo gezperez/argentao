@@ -2002,7 +2002,9 @@ func _refresh_panel() -> void:
 			var line: String = "%s   %d mana" % [spell["name"], Combat.spell_cost(p, spell)]
 			if spell.has("sta"):
 				# A warrior's technique: its price, and when it is ready (H3).
-				line = "%s   %d%% health, %d stamina" % [spell["name"], int(spell["hp_pct"]), int(spell["sta"])]
+				# Some cost stamina only (Second Wind, SPELLS S4).
+				var hp_pct: int = int(spell.get("hp_pct", 0))
+				line = ("%s   %d%% health, %d stamina" % [spell["name"], hp_pct, int(spell["sta"])]) if hp_pct > 0 else ("%s   %d stamina" % [spell["name"], int(spell["sta"])])
 				var wait: int = int(p.spell_ready.get(id, 0)) - world.tick
 				if wait > 0 and Combat.meets_gate(p, id):
 					line += "   (ready in %ds)" % ceili(wait / 20.0)
