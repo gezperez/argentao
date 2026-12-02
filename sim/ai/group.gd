@@ -73,6 +73,9 @@ static func mates(a, b) -> bool:
 
 ## A new team of two led by `leader`; its id.
 static func form(w, leader, member) -> int:
+	# Bodies of a team change: their zones are saved again (S7c).
+	w.touched(leader)
+	w.touched(member)
 	var gid: int = w._next_group
 	w._next_group += 1
 	w.groups[gid] = {
@@ -90,6 +93,7 @@ static func form(w, leader, member) -> int:
 ## Adds `e` to the team; false when it is full or `e` may not team with
 ## its leader.
 static func join(w, gid: int, e) -> bool:
+	w.touched(e)
 	var g = w.groups.get(gid)
 	if g == null or g["members"].size() >= Data.TEAM_MAX or e.group >= 0:
 		return false
@@ -117,6 +121,7 @@ static func _joined(e) -> void:
 ## ("team_leave_<why>"). A team left with one member is disbanded; a team
 ## that loses its leader is led by the next member (the player first).
 static func leave(w, e, why: String) -> void:
+	w.touched(e)
 	var g = w.groups.get(e.group)
 	e.group = -1
 	e.mind.erase("band_since")

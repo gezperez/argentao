@@ -714,10 +714,34 @@ to date, and catch it up when someone needs it.
    each other and of the full rules; the bench's `big` world (S0) costs
    within 5% of the normal one per tick.
 
-**S7b skipped (owner, 2026-12-02).** S7 already leaves the tick nearly
-flat with the world's size (every zone twice, same people: +3%); what S7b
-could still save is the outline's own work, about 0.3 ms a tick, for a
-large change to how far zones advance.
+**Built 2026-12-02** (first skipped, then asked for: the world is to grow).
+Far zones do not run at all; `Outline.catch_up(w, to_tick)` brings one up
+to date from its `as_of`, going from one moment something happens to the
+next (a fight ends, a creature is due back, an adventurer is ready:
+`ol_next`; calm regeneration counted since `ol_at`). Each far zone has its
+own dice (`Outline.zone_rng`, seeded from the world's seed and its name),
+saved with it. The outline's cost: 0.32 ms a tick to 0.04 (evening world,
+outline on); the tick 1.6 ms.
+
+When a far zone is caught up, different from the file:
+- When it comes near (before `leave`), when a login or a move puts a body
+  in it, and **when it is due**: its first session to end, at most
+  `MAX_STALE` (5 minutes) after its last catch-up. Who is online is counted
+  from the bodies, so a far adventurer whose session is over must log out
+  on time; Sessions lowers a zone's due time when it ends a session there.
+- Not at a save: a far zone is saved as of its last catch-up (`as_of`,
+  `due` and its dice are in the save) and goes on from there after a load.
+- Catch-ups at the player's travel are not spread over frames: one zone's
+  catch-up of five minutes is a few milliseconds.
+- Tests: `test_outline_catch_up` (a zone caught up once after 12,000
+  ticks and one caught up every 200 end identical: 13,596 experience,
+  3,248 gold, no deaths); `test_outline_no_seam` checks at the hand-back
+  itself. The `big` world with the same 600 online: 1.94 / 1.52 ms against
+  1.60 / 1.60 (machine load about 10; within noise of flat).
+- `test_outline_same_lives` fails again, from the table, not the catch-up:
+  CLASSES C0 and ITEMS I8 changed the full rules since the table was built
+  (level 30 full-rules experience 212,808 then, 167,773 now). The rebuild
+  after the change wave settles it.
 
 ### S7c. Saving and loading that do not grow with the world
 
@@ -745,7 +769,23 @@ autosave. All four grow in step with the world. After S7b.*
    of the normal one; a save taken in the `big` world gathers in under
    5 ms on the main thread.
 
-**Not built: it rests on S7b, which was skipped (2026-12-02).** Measured
+**Point 1 built 2026-12-02** (S7b and S7c asked for after all: the world
+is to grow). Zones carry `dirty` (set when a zone runs, is caught up, a
+body comes or goes, a team changes, a session there is ended); the
+autosave gathers `save_state(true)`, only the changed zones, and the view
+keeps the save as `save.json` (the head) and `save_zones/<zone>.json`.
+Each zone file has `saved_at` (its timers count from it) and the save's
+id (zone files of an earlier character are left out). Old single-file
+saves load and are written back in the new form. `test_save_changed_zones`:
+a changed-zones save over the last full one goes on exactly. Gathering at
+an autosave, outline on: evening world 55 ms full, **16 ms** changed only
+(10 zones); every zone twice, 191 ms full, **25 ms** (10 zones). Not the
+5 ms of point 4: the head alone is 6 ms (the roster: 3,000 characters,
+1.1 MB, written whole) and the ten zones near the player always run.
+Points 2 and 3 wait for the Maps line (map loading is in its files).
+
+Earlier, before S7b was asked for: **not built, it rests on S7b, which was
+skipped (2026-12-02).** Measured
 on the evening world: gathering a save takes 35 to 38 ms on the main
 thread at each autosave (every 30 seconds); turning it into text (112 to
 320 ms) already runs on a thread (`view/main.gd` `autosave`); the save is

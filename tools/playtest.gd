@@ -493,11 +493,14 @@ func part_save_and_reload() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	main._autosave_left = 0.05
 	await frames(10)
+	# The save is written on a thread: a new world's first one writes every
+	# zone's file before the head (S7c), so wait for it as closing does.
+	main._finish_save()
 	check("the game saved itself without a key", FileAccess.file_exists(SAVE))
 	main.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await frames(2)
 	check("and again on losing focus, with the whole world in it",
-		FileAccess.file_exists(SAVE) and JSON.parse_string(FileAccess.get_file_as_string(SAVE)).get("zones", {}).size() == main.world.zones.size())
+		FileAccess.file_exists(SAVE) and main._read_save(SAVE).get("zones", {}).size() == main.world.zones.size())
 	main.queue_free()
 	await frames(5)
 	_start_game()

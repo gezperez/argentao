@@ -8,6 +8,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
+const Props = preload("res://sim/props.gd")
 
 
 ## A layer of the world drawn by a function of the main scene.
@@ -44,7 +45,7 @@ const WORLD_TILES := {
 	Tiles.TREE: ["grass", 4], Tiles.PINE: ["snow", 4],
 }
 const WORLD_MOVING := [Tiles.WATER, Tiles.LAVA]
-## Trees are whole pictures (clear round the tree, any size: TREE_KINDS and
+## Trees are whole pictures (clear round the tree, any size: Props.TREE_KINDS and
 ## Line B's trees.json) standing with their trunk's foot on their tile,
 ## picked by the position hash; drawn with everyone, row by row (_draw), so
 ## whoever is north of a tree is behind it. Every tree, the landmark too,
@@ -60,6 +61,9 @@ const EVENT_SOUNDS := {
 const SAVE_PATH := "user://save.json"
 ## Where this run saves. The play-test robot points it at its own file.
 var save_path := SAVE_PATH
+## Names a save kept as a folder (S7c): its head and its zone files carry
+## it, so zone files of an earlier character are never read into this one.
+var _save_id := ""
 const WORLD_SEED := 20261130
 const MAX_LOG := 40
 ## Screen layout: a console and minimap across the top, the game view under
@@ -326,7 +330,7 @@ func _ready() -> void:
 	_build_interface()
 
 	if FileAccess.file_exists(save_path):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(save_path))
+		var data = _read_save(save_path)
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
 			_start_world(str(data["player"].get("class_id", "wanderer")), str(data["player"].get("race_id", "human")))
 			if world.load_state(data):
@@ -346,6 +350,9 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	var start: String = world_index["start"]
 	var first = MapLoader.load_file(MAP_DIR + start + ".json")
 	world = World.new(WORLD_SEED, first)
+	# A new world's save gets its own name (S7c); a loaded one keeps its.
+	if _save_id == "":
+		_save_id = "%d-%d" % [Time.get_unix_time_from_system(), randi()]
 	# Other players come and go by the hour of this computer's clock (P4).
 	world.sessions = not quiet_world
 	world.events_on = not quiet_world
@@ -1256,6 +1263,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_friend = clicked
 			_say("Friend: %s." % clicked.display_name)
 			return
+		# A friend's ghost, for Revive (SPELLS S3): ghosts hold no tile, so it
+		# is found by where it is drawn.
+		var ghost = _ghost_at(get_canvas_transform().affine_inverse() * event.position)
+		if p.safe_mode and ghost != null:
+			_friend = ghost
+			_say("Friend: %s (a ghost: Revive raises them)." % ghost.display_name)
+			return
 		_target = clicked if clicked != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
@@ -1345,6 +1359,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if FileAccess.file_exists(save_path):
 					_finish_save()
 					DirAccess.remove_absolute(save_path)
+					_remove_zone_files(save_path)
+				_save_id = ""
 				_show_creation()
 
 
@@ -1456,10 +1472,38 @@ func _friends_in_reach() -> Array:
 	return found
 
 
-## The picked friend is still there: alive, here, a friend, within 12 tiles.
+## The picked friend is still there: alive, here, a friend, within 12 tiles;
+## or a friend's ghost (for Revive) that is still a ghost.
 func _friend_valid() -> bool:
 	var p = world.player
-	return _friend != null and world.entities.has(_friend.id) and world.friend(p, _friend) and world.distance(_friend.pos, p.pos) <= 12
+	if _friend == null or not world.entities.has(_friend.id) or world.distance(_friend.pos, p.pos) > 12:
+		return false
+	return world.friend(p, _friend) or _ghost_friend(_friend)
+
+
+## A ghost Revive may raise for you: a character's, a teammate's or one
+## not of the other side (World._ghost_near's rule).
+func _ghost_friend(g) -> bool:
+	var p = world.player
+	return g != null and g != p and g.ghost and World.is_character(g) and (World.Group.mates(p, g) or not World.enemies(p, g))
+
+
+## The friend's ghost drawn under `world_pos`, or null.
+func _ghost_at(world_pos: Vector2):
+	var best = null
+	var best_d := INF
+	for id in world.entities:
+		var g = world.entities[id]
+		if not _ghost_friend(g):
+			continue
+		var origin: Vector2 = _visual_pos(g)
+		var body := Rect2(origin + Vector2(-3, -TILE * 1.6), Vector2(TILE + 6, TILE * 2.6))
+		if body.has_point(world_pos):
+			var d: float = world_pos.distance_squared_to(origin + Vector2(TILE * 0.5, 0))
+			if d < best_d:
+				best_d = d
+				best = g
+	return best
 
 
 ## Shift+T picks the nearest friend, then the next on each press.
@@ -1480,7 +1524,13 @@ func _cycle_friend() -> void:
 func _friendly_tile(id: String) -> Vector2i:
 	var p = world.player
 	var spell: Dictionary = Data.SPELLS[id]
-	if not spell.get("friendly", false) or not _friend_valid():
+	# Revive goes to the picked ghost when it is in reach; else, as the rules
+	# do, to the ghost nearest you.
+	if str(spell.get("kind", "")) == "revive":
+		if _friend_valid() and _friend.ghost and world.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
+			return _friend.pos
+		return p.pos
+	if not spell.get("friendly", false) or not _friend_valid() or _friend.ghost:
 		return p.pos
 	if world.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not world.has_los(p.pos, _friend.pos):
 		return p.pos
@@ -2255,7 +2305,10 @@ func autosave(wait: bool = false) -> void:
 	# into text and writing the file (the slow part, 100 ms and more for the
 	# whole world) runs on a thread, so play does not stutter. Closing the
 	# game or losing focus waits for it.
-	var state: Dictionary = world.save_state()
+	# Only the zones changed since the last save (docs/SPEED.md S7c): the
+	# rest are already on disk, one file each.
+	var state: Dictionary = world.save_state(true)
+	state["save_id"] = _save_id
 	_finish_save()
 	_autosave_left = AUTOSAVE_SECONDS
 	if wait:
@@ -2269,13 +2322,60 @@ func autosave(wait: bool = false) -> void:
 ## Writes a save through a temporary file put in place afterwards (a crash
 ## never spoils it). Runs on the save thread; touches nothing of the scene.
 func _write_save(state: Dictionary, path: String) -> bool:
+	# The zones first, each to its own file (docs/SPEED.md S7c), then the
+	# rest of the world: the head names the save they belong to.
+	var dir: String = _zones_dir(path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	for zone_name in state["zones"]:
+		var part: Dictionary = state["zones"][zone_name]
+		part["save_id"] = state.get("save_id", "")
+		if not _write_file(dir.path_join(str(zone_name) + ".json"), part):
+			return false
+	var head: Dictionary = state.duplicate()
+	head["zones"] = {}
+	head["zone_files"] = true
+	return _write_file(path, head)
+
+
+## Writes one file through a temporary one put in place afterwards.
+func _write_file(path: String, data: Dictionary) -> bool:
 	var tmp: String = path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(state))
+	f.store_string(JSON.stringify(data))
 	f.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path)) == OK
+
+
+## The folder of zone files beside a save (save.json: save_zones/).
+static func _zones_dir(path: String) -> String:
+	return path.get_basename() + "_zones"
+
+
+## A save read back whole: the head, and each zone from its own file when
+## the save is kept as a folder (S7c); an older single-file save as it is.
+## Zone files of another save (an earlier character) are left out.
+func _read_save(path: String):
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(data) != TYPE_DICTIONARY or not data.get("zone_files", false):
+		return data
+	_save_id = str(data.get("save_id", ""))
+	var dir: String = _zones_dir(path)
+	for file in DirAccess.get_files_at(dir):
+		if not file.ends_with(".json"):
+			continue
+		var part = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(file)))
+		if typeof(part) == TYPE_DICTIONARY and str(part.get("save_id", "")) == _save_id:
+			data["zones"][file.get_basename()] = part
+	return data
+
+
+## Removes a save's zone files (F9: a new character).
+func _remove_zone_files(path: String) -> void:
+	var dir: String = _zones_dir(path)
+	for file in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(file)))
 
 
 func _exit_tree() -> void:
@@ -2287,6 +2387,9 @@ func _finish_save() -> void:
 	if _save_thread != null and _save_thread.is_started():
 		if not _save_thread.wait_to_finish():
 			_say("Could not save.")
+			# Every zone goes in the next save: nothing is lost (S7c).
+			if world != null:
+				world.mark_all_changed()
 	_save_thread = null
 
 
@@ -2329,6 +2432,16 @@ func _paint_ground(ci: CanvasItem) -> void:
 	for y in range(v[1], v[3] + 1):
 		for x in range(v[0], v[2] + 1):
 			_draw_tile(ci, Vector2i(x, y))
+	# Props lying flat on the ground (crop beds): under every shadow and body.
+	var flat: Dictionary = _props_in_view(v[0], v[1], v[2], v[3], true)
+	for r in flat:
+		_draw_prop_row(ci, flat, r)
+	# Standing props' shadows, with the trees'.
+	for at in world.map.props_in(Rect2i(v[0] - _prop_reach().x, v[1], v[2] - v[0] + 1 + 2 * _prop_reach().x, v[3] - v[1] + 1 + _prop_reach().y)):
+		var kind: String = world.map.props[at]
+		var s = _prop_info(kind).get("shadow", null)
+		if bool(Props.KINDS[kind].get("shadow", false)) and s is Array and s.size() == 3:
+			_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + Vector2(float(s[0]), float(s[1])), float(s[2]))
 	# Trees' shadows, once all the ground is down (one spills into the next tile).
 	for y in range(v[1], v[3] + 1):
 		for x in range(v[0], v[2] + 1):
@@ -2412,16 +2525,21 @@ func _draw() -> void:
 	var x1: int = v[2]
 	var y1: int = v[3]
 
-	# Back to front, row by row: a row's trees, then whoever stands in it.
+	# Back to front, row by row: a row's trees and standing props, then
+	# whoever stands in it.
 	var trees: Dictionary = _trees_in_view(x0, y0, x1, y1)
+	var props: Dictionary = _props_in_view(x0, y0, x1, y1, false)
+	var last_row: int = y1 + maxi(_tree_reach().y, _prop_reach().y)
 	var row: int = y0
 	for e in _view_actors(x0, y0, x1, y1):
 		while row <= e.pos.y:
 			_draw_tree_row(trees, row)
+			_draw_prop_row(self, props, row)
 			row += 1
 		_draw_actor(e)
-	while row <= y1 + _tree_reach().y:
+	while row <= last_row:
 		_draw_tree_row(trees, row)
+		_draw_prop_row(self, props, row)
 		row += 1
 
 	# Projectiles: a short streak travelling from the shooter to the target.
@@ -3216,6 +3334,20 @@ func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 	# goes under it first, in that neighbour's own picture (owner, B1 v2).
 	var pic = _world_tile(tile, p)
 	if pic != null:
+		if _tree_is_prop(tile):
+			# A tree is drawn standing, as a prop: under it, its neighbour's ground.
+			# In a thick wood with no open neighbour, its own ground (WORLD_TILES:
+			# snow under pines, grass under trees).
+			# Its own ground (WORLD_TILES: grass under trees, snow under pines)
+			# when any neighbour has it, so a wood by a path keeps its grass;
+			# else the nearest open neighbour's (ash under a dead tree).
+			var below: Array = _ground_under(p)
+			var own: int = _tree_own_ground(tile)
+			var ground_pic = null
+			if below[1] != p and below[0] != own and not _ground_near(p, own):
+				ground_pic = _world_tile(below[0], below[1])
+			ci.draw_texture_rect(ground_pic if ground_pic != null else pic, rect, false)
+			return
 		if tile in GROUND_UNDER:
 			var under: Array = _ground_under(p)
 			var floor_pic = _world_tile(under[0], under[1])
@@ -3351,7 +3483,21 @@ func _world_tile_set(tile: int) -> Array:
 ## the trunk (the study's: to the lower right). Without the file or a key:
 ## the picture's size at 1 px a unit, base at its bottom middle, 2 looks,
 ## a round TREE_SHADOWS blot under the trunk, as the trees drawn today.
-const TREE_KINDS := {Tiles.TREE: ["tree"], Tiles.PINE: ["pine"]}
+## Which kind grows on which tile is the maps' (Props.tree_kind, by the
+## zone's biome; the owner chose its table, 2026-12-02). The view only loads
+## every kind that table can name, per tile id.
+var _tree_kinds_cache := {}
+
+
+func _tree_kinds_of(tile: int) -> Array:
+	if not _tree_kinds_cache.has(tile):
+		var kinds: Array = []
+		for biome in Props.TREE_KINDS.get(tile, {}):
+			for c in Props.TREE_KINDS[tile][biome]:
+				if not kinds.has(c[0]):
+					kinds.append(c[0])
+		_tree_kinds_cache[tile] = kinds
+	return _tree_kinds_cache[tile]
 const TREE_INDEX := "res://assets/world/trees.json"
 var _tree_index = null
 var _tree_kind_pics := {}
@@ -3386,7 +3532,7 @@ func _tree_kind_set(kind: String) -> Array:
 func _tree_kinds_drawn(tile: int) -> Array:
 	if not _tree_pics.has(tile):
 		var kinds: Array = []
-		for kind in TREE_KINDS.get(tile, []):
+		for kind in _tree_kinds_of(tile):
 			if not _tree_kind_set(kind).is_empty():
 				kinds.append(kind)
 		_tree_pics[tile] = kinds
@@ -3401,8 +3547,24 @@ func _tree_set(tile: int) -> Array:
 ## Which kind stands at `p` (a hash of the position, apart from the one that
 ## picks the look, so kind and look do not go together).
 func _tree_kind(tile: int, p: Vector2i) -> String:
-	var kinds: Array = _tree_kinds_drawn(tile)
-	return kinds[absi((p.x * 19349663) ^ (p.y * 83492791)) % kinds.size()]
+	var kind: String = Props.tree_kind(tile, world.map.biome, p)
+	if _tree_kind_set(kind).is_empty():
+		var kinds: Array = _tree_kinds_drawn(tile)
+		return kinds[0] if not kinds.is_empty() else kind
+	return kind
+
+
+## The ground a tree kind's tile is drawn with (WORLD_TILES).
+func _tree_own_ground(tile: int) -> int:
+	return Tiles.SNOW if tile == Tiles.PINE else Tiles.GRASS
+
+
+## Whether any of `p`'s eight neighbours is `ground`.
+func _ground_near(p: Vector2i, ground: int) -> bool:
+	for d in NEIGHBOURS:
+		if world.map.in_bounds(p + d) and world.map.get_tile(p + d) == ground:
+			return true
+	return false
 
 
 ## A kind's size and trunk base in world units, from the index or the picture.
@@ -3436,7 +3598,7 @@ func _tree_is_prop(tile: int) -> bool:
 ## drawn, since their crowns reach into it.
 func _tree_reach() -> Vector2i:
 	var reach := Vector2i(1, 1)
-	for tile in TREE_KINDS:
+	for tile in Props.TREE_KINDS:
 		for kind in _tree_kinds_drawn(tile):
 			var pics: Array = _tree_kind_set(kind)
 			var f: Array = _tree_frame(kind, pics[0])
@@ -3462,6 +3624,115 @@ func _trees_in_view(x0: int, y0: int, x1: int, y1: int) -> Dictionary:
 					rows[y] = []
 				rows[y].append(p)
 	return rows
+
+
+## Props on maps (docs/MAPS.md step 2): the map holds {anchor: kind}
+## (sim/props.gd); line B's assets/world/props/index.json holds per kind the
+## trees' keys ("size", "base", "box", "looks", "ppu", "shadow"), plus "flat"
+## (drawn with the ground, under everyone) and "joins" (a fence: its look is
+## the mask of fence neighbours, N 1, E 2, S 4, W 8). Pictures are
+## world/props/<kind>_<look>, a fence's world/props/fence_m<mask>. A prop
+## stands with its "base" point on its anchor tile's bottom middle and is
+## drawn in its anchor's row, with the trees and the figures. Solid always.
+const PROP_INDEX := "res://assets/world/props/index.json"
+var _prop_index = null
+var _prop_pics := {}
+
+
+func _prop_info(kind: String) -> Dictionary:
+	if _prop_index == null:
+		_prop_index = {}
+		if FileAccess.file_exists(PROP_INDEX):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(PROP_INDEX))
+			if parsed is Dictionary:
+				_prop_index = parsed
+	return _prop_index.get(kind, {})
+
+
+## A kind's pictures, loaded once; [] when any is missing (it is then not drawn).
+func _prop_set(kind: String) -> Array:
+	if not _prop_pics.has(kind):
+		var info: Dictionary = _prop_info(kind)
+		var pics: Array = []
+		# A joining kind's 16 pictures may be named <kind>_m<mask> (the fence)
+		# or <kind>_<mask> (the rails).
+		var masked: bool = info.get("joins", false) and _art.texture("world/props/%s_m0" % kind) != null
+		for v in range(int(info.get("frames", info.get("looks", 1)))):
+			var name: String = "world/props/%s_m%d" % [kind, v] if masked else "world/props/%s_%d" % [kind, v]
+			var tex = _art.texture(name)
+			if tex == null:
+				pics.clear()
+				break
+			pics.append(tex)
+		_prop_pics[kind] = pics
+	return _prop_pics[kind]
+
+
+## How far props reach past their anchor, in tiles: [sideways, rows below
+## the view whose props reach up into it], the largest of all kinds drawn.
+var _prop_reach_cache = null
+
+
+func _prop_reach() -> Vector2i:
+	if _prop_reach_cache == null:
+		var reach := Vector2i(0, 0)
+		for kind in Props.KINDS:
+			var info: Dictionary = _prop_info(kind)
+			if info.has("size") and info.has("base"):
+				var size := Vector2(float(info["size"][0]), float(info["size"][1]))
+				var base := Vector2(float(info["base"][0]), float(info["base"][1]))
+				reach.x = maxi(reach.x, ceili(maxf(base.x, size.x - base.x) / TILE))
+				reach.y = maxi(reach.y, ceili(base.y / TILE) - 1)
+		_prop_reach_cache = reach
+	return _prop_reach_cache
+
+
+## The props round the view, by their anchor's row: {row: [anchor, ...]};
+## only the flat ones, or only the standing ones.
+func _props_in_view(x0: int, y0: int, x1: int, y1: int, flat: bool) -> Dictionary:
+	var rows := {}
+	var r: Vector2i = _prop_reach()
+	for at in world.map.props_in(Rect2i(x0 - r.x, y0, x1 - x0 + 1 + 2 * r.x, y1 - y0 + 1 + r.y + 1)):
+		if bool(_prop_info(world.map.props[at]).get("flat", false)) != flat:
+			continue
+		if not rows.has(at.y):
+			rows[at.y] = []
+		rows[at.y].append(at)
+	return rows
+
+
+func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
+	for at in rows.get(row, []):
+		var kind: String = world.map.props[at]
+		var pics: Array = _prop_set(kind)
+		if pics.is_empty():
+			continue
+		var info: Dictionary = _prop_info(kind)
+		var tex = pics[_prop_look(kind, at, pics.size())]
+		var size: Vector2 = Vector2(tex.get_size()) / maxf(1.0, float(info.get("ppu", 1)))
+		if info.has("size"):
+			size = Vector2(float(info["size"][0]), float(info["size"][1]))
+		var base := Vector2(size.x * 0.5, size.y)
+		if info.has("base"):
+			base = Vector2(float(info["base"][0]), float(info["base"][1]))
+		ci.draw_texture_rect(tex, Rect2(Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base, size), false)
+
+
+## Which look of `kind` stands at `at`: an animated kind's frame by the
+## clock ("frames" at "fps", out of step with its neighbours), a joining
+## kind's by its neighbours of the same kind, anything else by the hash.
+func _prop_look(kind: String, at: Vector2i, count: int) -> int:
+	var info: Dictionary = _prop_info(kind)
+	if info.has("frames"):
+		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+		return (int(t * float(info.get("fps", 6))) + absi(at.x * 7 + at.y * 13)) % count
+	if bool(info.get("joins", false)):
+		var mask := 0
+		for d in [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]:
+			if str(world.map.props.get(at + d[0], "")) == kind:
+				mask += int(d[1])
+		return mini(mask, count - 1)
+	return absi((at.x * 73856093) ^ (at.y * 19349663)) % count
 
 
 func _draw_tree_row(rows: Dictionary, row: int) -> void:
@@ -3810,7 +4081,57 @@ func _paint_glows(ci: CanvasItem) -> void:
 			var shape: String = aura["shape"]
 			var spot: Vector2 = at + Vector2(0, AURA_SHORT_DROP[shape] if short else 0.0)
 			_draw_aura(ci, shape, Color(str(aura["colour"])), spot, t, 0.35 if e.hidden else 1.0)
+	_paint_prop_lights(ci, v)
 	_prof_add("_paint_glows", since)
+
+
+## Props that give light (index "light": {"radius", "colour"}, a colour per
+## look allowed): the light glow picture, grown to the radius, added round
+## the flame or the stone; fire (torches, braziers, or "flicker": true)
+## flickers, the rest holds steady. At most PROP_LIGHTS_MAX, nearest you
+## first, so a crowded dungeon stays cheap.
+const PROP_LIGHTS_MAX := 24
+## How far the light picture's glow reaches from its centre, in its pixels.
+const LIGHT_PIC_REACH := 19.0
+
+
+func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
+	var tex = _art.texture("gear/aura/light")
+	if tex == null:
+		return
+	var r: Vector2i = _prop_reach()
+	var found: Array = []
+	for at in world.map.props_in(Rect2i(v[0] - r.x - 2, v[1] - 2, v[2] - v[0] + 5 + 2 * r.x, v[3] - v[1] + 5 + r.y)):
+		if _prop_info(world.map.props[at]).has("light"):
+			found.append(at)
+	if found.is_empty():
+		return
+	var me: Vector2i = world.player.pos
+	found.sort_custom(func(a, b): return (a - me).length_squared() < (b - me).length_squared())
+	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+	for i in range(mini(found.size(), PROP_LIGHTS_MAX)):
+		var at: Vector2i = found[i]
+		var kind: String = world.map.props[at]
+		var info: Dictionary = _prop_info(kind)
+		var light: Dictionary = info["light"]
+		var pics: Array = _prop_set(kind)
+		var look: int = _prop_look(kind, at, maxi(1, pics.size())) if not info.has("frames") else 0
+		var c = light.get("colour", "ffffff")
+		var colour := Color(str(c[look % c.size()]) if c is Array else str(c))
+		var k := 0.62
+		if bool(info.get("flicker", kind.contains("torch") or kind.contains("brazier"))):
+			var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
+			k *= 0.82 + 0.12 * sin(t * 11.0 + h) + 0.06 * sin(t * 17.3 + h * 2.0)
+		# Its centre: the upper part of the drawn box (the flame, the stone).
+		var size := Vector2(float(info["size"][0]), float(info["size"][1]))
+		var base := Vector2(float(info["base"][0]), float(info["base"][1]))
+		var box: Array = info.get("box", [0, 0, size.x, size.y])
+		var spot := Vector2((float(box[0]) + float(box[2])) * 0.5, float(box[1]) + (float(box[3]) - float(box[1])) * 0.25)
+		var centre: Vector2 = Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base + spot
+		var grow: float = float(light.get("radius", 40)) / LIGHT_PIC_REACH
+		ci.draw_set_transform(centre, 0.0, Vector2(grow, grow))
+		ci.draw_texture_rect(tex, Rect2(-AURA_CENTRE["light"], AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Bosses (docs/world-art B3.4): the light glow behind each, in a bright

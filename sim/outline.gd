@@ -1,9 +1,10 @@
 extends RefCounted
-## The far world in outline (docs/SPEED.md S7): zones OUTLINE_EXITS or more
-## exits from the player do not run their tick. Once a second each runs
-## Outline.second: its adventurers hunt, rest, go to town and log out by
-## simpler rules that give the same kind of result; its creatures only live,
-## die and come back. Every body stays real: tiles, health, bags, levels.
+## The far world in outline (docs/SPEED.md S7, S7b): zones OUTLINE_EXITS or
+## more exits from the player do not run at all. When something needs one
+## (it comes near, a login or logout there, at most every MAX_STALE ticks)
+## Outline.catch_up brings it up to date: its adventurers hunt, rest, go to
+## town and log out by simpler rules that give the same kind of result; its
+## creatures only live, die and come back. Every body stays real: tiles, health, bags, levels.
 ## Static and node-free; `w` is the world, on the zone in use. Never preload
 ## sim/world.gd here.
 ##
@@ -12,6 +13,8 @@ extends RefCounted
 ##                red potions it drinks, whether it dies]
 ##   "ol_town"   the tick it is back from town
 ##   "ol_rest"   resting until REST_BELOW health (as the full rules' rest)
+##   "ol_next"   the tick it next needs looking at in a catch-up (S7b)
+##   "ol_at"     up to when its calm regeneration is counted
 ##
 ## Simplifications (noted, docs/SPEED.md S7): a team hunts as its leader:
 ## members start no fights of their own and keep beside the leader, so the
@@ -38,81 +41,179 @@ const AGGRESSIVE_ABOVE := 4
 const TOWN_WAIT_TICKS := 80
 
 
-## One second of the zone in use, in outline.
-static func second(w) -> void:
+## How often an adventurer with nothing to do looks again, in a catch-up.
+const IDLE_RECHECK := 200
+## A far zone is never left more than this far behind (S7b): rankings and
+## the roster read its adventurers.
+const MAX_STALE := 6000
+
+
+## Brings the zone in use, in outline, up to `to_tick` (docs/SPEED.md S7b).
+## It does not run second by second: it goes from one moment something
+## happens to the next (a fight ends, a creature comes back, an adventurer
+## is ready for its next step), so an hour away is a few hundred draws an
+## adventurer. Its own dice (zone_rng): the order zones are caught up in
+## does not change what happens in them.
+static func catch_up(w, to_tick: int) -> void:
+	var z: Dictionary = w.zones[w.map.name]
+	var from: int = int(z.get("as_of", to_tick))
+	if from >= to_tick:
+		z["as_of"] = maxi(from, to_tick)
+		set_due(w, z)
+		return
+	var real_tick: int = w.tick
+	var real_rng = w.rng
+	var open: bool = w._turns_open
+	w._turns_open = false
+	w.rng = zone_rng(w, z)
 	var busy := {}
-	var crew: Array = []
 	for e in w.entities.values():
-		if e.kind == "adventurer" and e.alive:
-			crew.append(e)
-			var f = e.mind.get("ol_fight")
-			if f != null:
-				busy[int(f[0])] = e.id
-	for e in crew:
-		if e.alive and w.entities.get(e.id) == e:
-			_turn(w, e, busy)
+		var f = e.mind.get("ol_fight") if e.kind == "adventurer" else null
+		if f != null:
+			busy[int(f[0])] = e.id
+	var t: int = from
+	while true:
+		var nt: int = to_tick
+		if not z.get("dead", {}).is_empty():
+			nt = mini(nt, maxi(t + 1, int(z.get("dead_next", nt))))
+		for e in w.entities.values():
+			if e.kind == "adventurer" and e.alive:
+				nt = mini(nt, maxi(t + 1, int(e.mind.get("ol_next", t + 1))))
+		if nt >= to_tick:
+			break
+		w.tick = nt
+		w._respawn_due(z)
+		for e in w.entities.values():
+			if e.kind == "adventurer" and e.alive and w.entities.get(e.id) == e and int(e.mind.get("ol_next", nt)) <= nt:
+				_advance(w, e, busy)
+		t = nt
+	w.tick = to_tick
+	w._respawn_due(z)
+	for e in w.entities.values():
+		if e.kind == "adventurer" and e.alive and not e.mind.has("ol_fight"):
+			_calm(w, e)
+	z["as_of"] = to_tick
+	z["dirty"] = true
+	w.rng = real_rng
+	w.tick = real_tick
+	w._turns_open = open
+	set_due(w, z)
 
 
-static func _turn(w, e, busy: Dictionary) -> void:
+## The zone's own dice, made from the world's seed and its name, kept on
+## the zone record (and its state saved with it).
+static func zone_rng(w, z: Dictionary) -> RandomNumberGenerator:
+	if not z.has("rng"):
+		var r := RandomNumberGenerator.new()
+		r.seed = hash("%d|%s" % [w.seed_value, w.map.name])
+		z["rng"] = r
+	return z["rng"]
+
+
+## When the zone must next be caught up: its first session to end, at most
+## MAX_STALE after it was last caught up.
+static func set_due(w, z: Dictionary) -> void:
+	var due: int = int(z.get("as_of", w.tick)) + MAX_STALE
+	for e in z["entities"].values():
+		if e.kind == "adventurer" and e.alive and e.session_end >= 0:
+			due = mini(due, e.session_end)
+	z["due"] = due
+
+
+## A session in a far zone ends sooner than its zone expected (Sessions
+## wraps some up): the zone is due then.
+static func session_ends(w, z: Dictionary, e) -> void:
+	z["dirty"] = true
+	if z.has("due") and e.session_end >= 0:
+		z["due"] = mini(int(z["due"]), e.session_end)
+
+
+## One moment of an adventurer in a catch-up (w.tick is that moment): what
+## the outline's second did, then when it next needs looking at.
+static func _advance(w, e, busy: Dictionary) -> void:
 	var m: Dictionary = e.mind
 	if m.has("ol_fight"):
-		if w.tick >= int(m["ol_fight"][1]):
-			_end_fight(w, e, busy)
-		return
+		var end: int = int(m["ol_fight"][1])
+		if w.tick < end:
+			m["ol_next"] = end
+			return
+		_end_fight(w, e, busy)
+		m["ol_at"] = w.tick
+		if not e.alive or w.entities.get(e.id) != e:
+			return
+	_calm(w, e)
+	var next: int = w.tick + IDLE_RECHECK
 	if e.session_end >= 0 and w.tick >= e.session_end:
 		if e.group >= 0:
 			Group.leave(w, e, "session")
 		w.log_out(e)
 		return
 	if m.has("ol_town"):
-		if w.tick >= int(m["ol_town"]):
-			# What the full rules' trip does there: sell the loot, buy potions
-			# back to its kit, bank what it does not carry; then home.
-			m.erase("ol_town")
-			w.adventurer_shop(e)
-			w.adventurer_bank(e)
-			_place(w, e, e.home)
-		return
-	# A calm second, as the full rules' timers give it: health (base and
-	# Survival), mana and stamina.
-	e.hp = mini(e.max_hp, e.hp + _mend_a_second(e))
-	e.mana = mini(e.max_mana, e.mana + 1)
-	e.sta = mini(e.max_sta, e.sta + 4)
+		if w.tick < int(m["ol_town"]):
+			m["ol_next"] = int(m["ol_town"])
+			return
+		# What the full rules' trip does there: sell the loot, buy potions
+		# back to its kit, bank what it does not carry; then home.
+		m.erase("ol_town")
+		w.adventurer_shop(e)
+		w.adventurer_bank(e)
+		_place(w, e, e.home)
 	# Below REST_BELOW its reflexes act as the full rules' do: its best heal
-	# on itself, else a red potion below DRINK_AT; it rests until REST_BELOW.
-	if e.hp < e.max_hp * Profiles.REST_BELOW:
+	# on itself, else red potions below DRINK_AT; then it rests to REST_BELOW
+	# at the calm rate.
+	while e.hp < e.max_hp * Profiles.REST_BELOW:
 		var heal: String = Reflexes._best_heal(w, e)
 		if heal != "":
 			var sp: Dictionary = Data.SPELLS[heal]
-			e.hp = mini(e.max_hp, e.hp + (int(sp["heal_min"]) + int(sp["heal_max"])) / 2)
+			e.hp = mini(e.max_hp, e.hp + maxi(1, (int(sp["heal_min"]) + int(sp["heal_max"])) / 2))
 			e.mana -= int(sp.get("mana", 0))
 		elif e.hp < e.max_hp * Profiles.DRINK_AT and int(e.inventory.get("red_potion", 0)) > 0:
 			e.hp = mini(e.max_hp, e.hp + int(Data.ITEMS["red_potion"]["heal"]))
 			e.inventory["red_potion"] = int(e.inventory["red_potion"]) - 1
 			if int(e.inventory["red_potion"]) <= 0:
 				e.inventory.erase("red_potion")
-		if e.hp < e.max_hp * Profiles.REST_BELOW:
-			m["ol_rest"] = true
-			return
-	m.erase("ol_rest")
-	# A member keeps beside its leader and leaves the hunting to it.
-	var g = w.groups.get(e.group) if e.group >= 0 else null
-	if g != null and int(g["leader"]) != e.id:
-		var leader = w.entities.get(int(g["leader"]))
-		if leader != null and leader.alive and w.distance(leader.pos, e.pos) > 2:
-			_place(w, e, w._free_near(leader.pos))
-		return
-	# A town trip when the full rules would make one (a town with a merchant
-	# here, short of potions or the bag nearly full): away for the walk to
-	# the merchant and back and the waits there.
-	if Group.needs_town(w, e):
-		var spot: Dictionary = w.town_spots().get("merchant", {})
-		var at: Vector2i = spot.get("tile", e.home)
-		m["ol_town"] = w.tick + 2 * w.distance(e.pos, at) * maxi(1, e.move_delay) + TOWN_WAIT_TICKS
-		return
-	var c = _prey(w, e, busy)
-	if c != null:
-		start_fight(w, e, c, busy, 1.0)
+		else:
+			break
+	if e.hp < e.max_hp * Profiles.REST_BELOW:
+		m["ol_rest"] = true
+		var short: float = e.max_hp * Profiles.REST_BELOW - e.hp
+		next = w.tick + int(ceil(short / _mend_a_second(e))) * w.TICKS_PER_SECOND
+	else:
+		m.erase("ol_rest")
+		var g = w.groups.get(e.group) if e.group >= 0 else null
+		if g != null and int(g["leader"]) != e.id:
+			# A member keeps beside its leader and leaves the hunting to it.
+			var leader = w.entities.get(int(g["leader"]))
+			if leader != null and leader.alive and w.distance(leader.pos, e.pos) > 2:
+				_place(w, e, w._free_near(leader.pos))
+		elif Group.needs_town(w, e):
+			# A town trip when the full rules would make one: away for the
+			# walk to the merchant and back and the waits there.
+			var spot: Dictionary = w.town_spots().get("merchant", {})
+			var at: Vector2i = spot.get("tile", e.home)
+			m["ol_town"] = w.tick + 2 * w.distance(e.pos, at) * maxi(1, e.move_delay) + TOWN_WAIT_TICKS
+			next = int(m["ol_town"])
+		else:
+			var c = _prey(w, e, busy)
+			if c != null:
+				start_fight(w, e, c, busy, 1.0)
+				next = int(m["ol_fight"][1])
+	if e.session_end >= 0 and e.session_end > w.tick:
+		next = mini(next, e.session_end)
+	m["ol_next"] = maxi(next, w.tick + 1)
+
+
+## The calm seconds since it was last brought up to date, as the full
+## rules' timers give them: health (base and Survival), mana and stamina.
+static func _calm(w, e) -> void:
+	var m: Dictionary = e.mind
+	var at: int = int(m.get("ol_at", w.tick))
+	var seconds: int = maxi(0, (w.tick - at) / w.TICKS_PER_SECOND)
+	if seconds > 0:
+		e.hp = mini(e.max_hp, e.hp + _mend_a_second(e) * seconds)
+		e.mana = mini(e.max_mana, e.mana + seconds)
+		e.sta = mini(e.max_sta, e.sta + 4 * seconds)
+	m["ol_at"] = at + seconds * w.TICKS_PER_SECOND
 
 
 ## What a second of calm mends under full rules: 1 health and the Survival
@@ -232,6 +333,14 @@ static func _place(w, e, at: Vector2i) -> void:
 ## The zone in use goes into outline: fights under way become outline
 ## fights, drawn now, the time left scaled by the creature's health left.
 static func enter(w) -> void:
+	var z: Dictionary = w.zones[w.map.name]
+	z["as_of"] = w.tick
+	var real_rng = w.rng
+	w.rng = zone_rng(w, z)
+	for e in w.entities.values():
+		if e.kind == "adventurer":
+			e.mind["ol_at"] = w.tick
+			e.mind["ol_next"] = w.tick
 	var busy := {}
 	for e in w.entities.values():
 		var f = e.mind.get("ol_fight") if e.kind == "adventurer" else null
@@ -244,6 +353,9 @@ static func enter(w) -> void:
 		if c == null or not c.alive or c.kind != "npc" or busy.has(c.id):
 			continue
 		start_fight(w, e, c, busy, clampf(float(c.hp) / float(maxi(1, c.max_hp)), 0.05, 1.0))
+		e.mind["ol_next"] = int(e.mind["ol_fight"][1])
+	w.rng = real_rng
+	set_due(w, z)
 
 
 ## The zone in use comes back to full rules: each adventurer mid-fight is
@@ -276,6 +388,8 @@ static func leave(w) -> void:
 		m.erase("ol_fight")
 		m.erase("ol_town")
 		m.erase("ol_rest")
+		m.erase("ol_next")
+		m.erase("ol_at")
 		m.erase("why")
 		e.activity = ""
 	var asleep = w.zones[w.map.name].get("asleep")

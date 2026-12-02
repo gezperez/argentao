@@ -132,9 +132,13 @@ func _init() -> void:
 			"id": id, "title": a["title"], "landmass": a["landmass"], "grid": a["grid"], "levels": a["levels"],
 			"biome": a["biome"], "town": a["town"], "dungeon": a["dungeon"], "harbour": a.get("harbour", false),
 		})
+	# Each zone's summary, so the far world can run without its map (S7c).
+	var zones := {}
+	for id in maps:
+		zones[id] = MapLoader.summary(maps[id])
 	var index := {
 		"start": WorldSpec.START, "landmasses": WorldSpec.LANDMASSES,
-		"areas": areas, "dungeons": dungeons, "maps": maps.keys(),
+		"areas": areas, "dungeons": dungeons, "maps": maps.keys(), "zones": zones,
 	}
 	var f := FileAccess.open(DIR + "world.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(index, "\t"))

@@ -3,6 +3,7 @@ extends RefCounted
 ## characters owned by players with habits; how many are online follows the
 ## hour of your computer's clock. Static and node-free; `w` is the world.
 
+const Outline = preload("res://sim/outline.gd")
 const Data = preload("res://sim/data.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
@@ -225,6 +226,10 @@ static func check(w, fill: bool = false) -> void:
 			if e != null and (e.session_end < 0 or e.session_end > w.tick):
 				e.session_end = w.tick
 				ends += 1
+				# In a far zone, the zone is due now (docs/SPEED.md S7b).
+				var ez: String = w.zone_of(e.id)
+				if w.zones.has(ez):
+					Outline.session_ends(w, w.zones[ez], e)
 	# New players start on the Isle; some old ones stop for good.
 	if rng.randf() < 0.02:
 		var p: int = _new_player(w, rng)
