@@ -32,10 +32,13 @@ timer (SPEED S2, about 190 places). Start them only after the commit
 
    | Files | Owner |
    |---|---|
-   | `sim/` (all of it), `tests/base.gd`, the existing `tests/test_*.gd`, `tools/ai_bench.gd`, `tools/same_world.*`, `tools/balance.gd`, `tools/playtest.gd` | Speed |
-   | `tools/gear_recipes.py`, `assets/gear/<slot>/`, `docs/gear/`, and one `"gear"` key per item line in `sim/data.gd` | Gear art |
-   | `view/main.gd`, `view/art.gd`, `tools/gear_art.py`, `tools/gear_preview.gd`, `assets/gear/aura/`, `assets/gear/icon/`, and one `"aura"` key per item line in `sim/data.gd` | A |
-   | `tools/world_art.py` (new), `assets/world/` (new), `docs/world-art/` (new) | B |
+   | `sim/` (all of it but the map builder below), `tests/base.gd`, the existing `tests/test_*.gd`, `tools/ai_bench.gd`, `tools/same_world.*`, `tools/balance.gd`, `tools/playtest.gd` | Speed |
+   | `tools/gear_recipes.py`, `assets/gear/<slot>/`, `docs/gear/`, one `"gear"` key per item line in `sim/data.gd`, and `tools/world_props.py` (the small, yard, dungeon and land props: it imports `world_art`, never the reverse, and exposes `PROPS_EXTRA`, which line B's index writer merges into `assets/world/props/`) | Gear art |
+   | `view/main.gd`, `view/art.gd`, `tools/gear_art.py`, `tools/gear_preview.gd`, `tools/frame_probe.gd`, `assets/gear/aura/`, `assets/gear/icon/`, and one `"aura"` key per item line in `sim/data.gd` | A |
+   | `tools/world_art.py`, `assets/world/` (tiles, walls, trees, buildings, the first props, and the indexes it writes), `docs/world-art/` | B |
+   | `maps/`, the map builder (`sim/world_spec.gd`, `sim/map_gen.gd`, `sim/dungeon_gen.gd`, `sim/map_loader.gd`, `sim/game_map.gd`, `sim/props.gd`), `docs/MAPS.md` (owner, 2026-12-02) | Maps |
+   | `tools/journey.gd` and `docs/BALANCE.md` | Balance |
+   | Rule steps of `docs/ITEMS.md`, `docs/SPELLS.md`, `docs/CLASSES.md` | built in their own worktrees, merged into main by fast-forward on the owner's yes |
    | `tests/test_town.gd` (new) and its one line in `tests/run_tests.gd` | C |
    | `docs/*.md` plans | Design; each line may edit its own plan's notes |
 

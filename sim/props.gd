@@ -1,0 +1,68 @@
+extends RefCounted
+## Props: things standing on a map's tiles (docs/MAPS.md 3.1): buildings,
+## wells, stalls, fences, graves. A map lists them as [kind, x, y], where
+## (x, y) is the anchor: the bottom middle tile of the prop's base (for an
+## even width, the right one of the two middle tiles).
+##
+## Per kind:
+##   "base"   [dx, dy, w, h]: the tiles it stands on, from the anchor.
+##   "blocks" "all" (walking and sight), "walk" (walking only) or "none".
+##   "shadow" whether the view draws its soft shadow.
+##   "door"   [dx, dy] (buildings): the tile in front where its service
+##            person stands, from the anchor. Always left walkable.
+## Pictures and their sizes are the art's (assets/world/props/index.json).
+
+const KINDS := {
+	# Buildings (meadow timber for now; other climates are looks of the same kinds).
+	"house_s": {"base": [-1, -1, 3, 2], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"house_m": {"base": [-2, -2, 4, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"temple": {"base": [-3, -3, 6, 4], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"bank": {"base": [-2, -2, 5, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"smithy": {"base": [-2, -2, 4, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"inn": {"base": [-2, -2, 5, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
+	# The square.
+	"landmark_tree": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
+	"well": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"stall": {"base": [-1, 0, 2, 1], "blocks": "walk", "shadow": true},
+	"lamp_post": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"notice_board": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	# Yards and gardens.
+	"fence": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"barrel": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"crate": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"anvil": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"flower_bush": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"crop_bed": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	# The graveyard.
+	"headstone": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+}
+
+
+static func known(kind: String) -> bool:
+	return KINDS.has(kind)
+
+
+## The tiles a prop of `kind` anchored at `at` stands on.
+static func footprint(kind: String, at: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var b: Array = KINDS[kind]["base"]
+	for dy in range(int(b[3])):
+		for dx in range(int(b[2])):
+			out.append(at + Vector2i(int(b[0]) + dx, int(b[1]) + dy))
+	return out
+
+
+static func blocks_walk(kind: String) -> bool:
+	return KINDS[kind]["blocks"] != "none"
+
+
+static func blocks_sight(kind: String) -> bool:
+	return KINDS[kind]["blocks"] == "all"
+
+
+## The door tile of a building anchored at `at`, or (-1, -1) for other props.
+static func door(kind: String, at: Vector2i) -> Vector2i:
+	if not KINDS[kind].has("door"):
+		return Vector2i(-1, -1)
+	var d: Array = KINDS[kind]["door"]
+	return at + Vector2i(int(d[0]), int(d[1]))

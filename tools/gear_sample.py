@@ -1041,12 +1041,13 @@ def pose(kind, facing="down", step=None):
 
 # The turn of each kind of weapon (degrees, clockwise on the screen), seen from the front with
 # the weapon in the hand on our left, and in profile facing right.
-SWING_FRONT = {"strike1": dict(blade=136.0, upright=-45.0, bow=0.0, none=0.0),
-               "strike2": dict(blade=-66.0, upright=122.0, bow=0.0, none=0.0),
-               "cast": dict(blade=20.0, upright=-10.0, bow=0.0, none=0.0)}
-SWING_SIDE = {"strike1": dict(blade=167.0, upright=-67.0, bow=-12.0, none=0.0),
-              "strike2": dict(blade=-45.0, upright=84.0, bow=-12.0, none=0.0),
-              "cast": dict(blade=-25.0, upright=-12.0, bow=0.0, none=0.0)}
+SWING_FRONT = {"strike1": dict(blade=136.0, upright=-45.0, staff=-25.0, bow=0.0, none=0.0),
+               "strike2": dict(blade=-66.0, upright=122.0, staff=45.0, bow=0.0, none=0.0),
+               "cast": dict(blade=20.0, upright=-10.0, staff=-10.0, bow=0.0, none=0.0)}
+# (a staff is as long as the figure: it thrusts rather than chops, or it would not fit the frame)
+SWING_SIDE = {"strike1": dict(blade=167.0, upright=-67.0, staff=-30.0, bow=-12.0, none=0.0),
+              "strike2": dict(blade=-45.0, upright=84.0, staff=35.0, bow=-12.0, none=0.0),
+              "cast": dict(blade=-25.0, upright=-12.0, staff=-12.0, bow=0.0, none=0.0)}
 
 
 def _action_pose(kind, facing, step):

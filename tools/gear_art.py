@@ -384,10 +384,25 @@ def icon(slot, look):
         hand = g.pose("tall", "down", None)["hand_y"]
         point_down = box[3] - hand > hand - box[1]
         turned = im.crop(box).rotate(135 if point_down else -45, Image.NEAREST, expand=True)
-        im = turned if max(turned.crop(turned.getbbox()).size) <= ICON or max(box[2] - box[0], box[3] - box[1]) > ICON else im
+        turned = turned.crop(turned.getbbox())
+        if max(turned.size) > ICON:
+            # Too long even on the diagonal (great axes, staffs): kept full
+            # size, the head in the top-right corner, the haft cut where it
+            # leaves the icon (owner, 2026-12-02: "bigger, handle cut").
+            w, h = turned.size
+            im = turned.crop((max(0, w - ICON), 0, w, min(h, ICON)))
+            im = im.crop(im.getbbox())
+            out = Image.new("RGBA", (ICON, ICON), (0, 0, 0, 0))
+            out.alpha_composite(im, (ICON - im.size[0] - 1 if im.size[0] < ICON else 0, 1 if im.size[1] < ICON else 0))
+            return _save_icon(out, slot, look)
+        im = turned
     piece = _fit(im)
     out = Image.new("RGBA", (ICON, ICON), (0, 0, 0, 0))
     out.alpha_composite(piece, ((ICON - piece.size[0]) // 2, (ICON - piece.size[1]) // 2))
+    return _save_icon(out, slot, look)
+
+
+def _save_icon(out, slot, look):
     folder = os.path.join(ROOT, "assets", "gear", "icon")
     os.makedirs(folder, exist_ok=True)
     out.save(os.path.join(folder, "%s_%s.png" % (slot, look)))

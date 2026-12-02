@@ -1078,6 +1078,13 @@ dropped), `World._adventurer_dies`.
   Knot; with two, one is left; in a safe town the Knot is not used;
   a Knot in the bank does nothing.
 
+**Built (2026-12-02).** Owner: the Knot costs **10,000 gold**; it keeps
+**everything, gold included**; and the mark is built with it (a "WARDED"
+badge with the others at the bottom left of the view, "WARDED x2" for two).
+Only the magician sells it, to every class. `_kill` takes one Knot and drops
+nothing where the player's things would have dropped; on the Isle and in a
+safe town the Knot is not used, and one in the vault does nothing.
+
 ### I9. Instruments
 
 **Read first:** `World.use_item`, `World.apply_effect`, `World._ai` (or

@@ -774,7 +774,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "warding_knot"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1086,6 +1086,9 @@ const ITEMS := {
 	"scroll_hailfall": {"name": "Scroll of Hailfall", "teaches": "hailfall", "price": 5000, "source": "shop"},
 	"scroll_sunwrath": {"name": "Scroll of Sunwrath", "teaches": "sunwrath", "price": 7500, "source": "shop"},
 	"scroll_glacial_maw": {"name": "Scroll of Glacial Maw", "teaches": "glacial_maw", "price": 8000, "source": "shop"},
+	# The Warding Knot (docs/ITEMS.md 3.8, I8): carried in the bag, it saves
+	# everything once on a death that would drop your things, and breaks.
+	"warding_knot": {"name": "Warding Knot", "saves_on_death": true, "price": 10000, "source": "shop"},
 	"redleaf": {"name": "Redleaf", "price": 5, "source": "material"},
 	"bluebell": {"name": "Bluebell", "price": 6, "source": "material"},
 	"sunroot": {"name": "Sunroot", "price": 30, "source": "material"},
@@ -1965,13 +1968,6 @@ const RANK_XP := 2000
 ## Weapon tiers come at these ranks; armour at ranks 1 and 15.
 const WEAPON_TIER_RANKS: Array[int] = [1, 4, 8, 11, 15]
 const ARMOUR_TIER_RANKS: Array[int] = [1, 15]
-## The weapon kind each class receives.
-## The body armour an army gives each class (owner, 2026-12-01): the
-## heaviest family the class may wear (docs/ITEMS.md 3.3); casters the robe.
-const ARMY_ARMOUR := {"warrior": "plate", "paladin": "plate", "mage": "robe", "cleric": "robe",
-	"wanderer": "mail", "hunter": "mail", "gladiator": "mail", "rogue": "leather", "assassin": "leather"}
-const ARMY_WEAPON := {"warrior": "sword", "paladin": "sword", "wanderer": "sword", "gladiator": "knuckles",
-	"rogue": "dagger", "assassin": "dagger", "mage": "staff", "cleric": "staff", "hunter": "bow"}
 const RANKS := {
 	"dawn_guard": ["Sworn Blade", "Shieldbearer", "Sergeant", "Lieutenant", "Captain", "Vanguard", "Warden of the Dawn",
 		"Knight", "Knight-Errant", "Crown Guard", "Herald of Light", "High Knight", "Lord Protector", "Paragon", "Dawnbringer"],
@@ -2010,12 +2006,6 @@ const ORIGIN_CITIES := {
 	"thornhold": {"name": "Thornhold", "faction": "concord", "about": "The Concord's capital, seat of the Dawn Guard."},
 	"saltmere": {"name": "Saltmere", "faction": "concord", "about": "The Concord's port of trade on the southern coast."},
 	"cinderfall": {"name": "Cinderfall", "faction": "host", "about": "The Ember Host's town among the ash and lava."},
-}
-## What each class leans on, for the creation screen's advice.
-const CLASS_ATTRIBUTES := {
-	"wanderer": ["strength", "intelligence"], "warrior": ["strength", "constitution"], "mage": ["intelligence", "charisma"],
-	"rogue": ["agility", "strength"], "assassin": ["agility", "strength"], "cleric": ["intelligence", "constitution"], "paladin": ["strength", "intelligence"],
-	"hunter": ["agility", "constitution"], "gladiator": ["agility", "strength"],
 }
 const GENDERS := {"male": {"name": "Male"}, "female": {"name": "Female"}}
 ## Heads to pick from per race and gender (art for them comes later).
@@ -2096,10 +2086,9 @@ const TRADES := {
 }
 ## Herbalism: what a herb patch gives (chance in a hundred, in order).
 const HERBS := [["redleaf", 60], ["bluebell", 35], ["sunroot", 5]]
-## Throwing: hit chance and the class's knack for it.
+## Throwing: hit chance (the class's knack for it is its "throw").
 const THROW_BASE := 0.5
 const THROW_PER_SKILL := 0.004
-const THROW_APTITUDE := {"assassin": 0.1, "rogue": 0.1, "hunter": 0.05}
 
 ## Each race shifts the base attributes. What the attributes do:
 ##   strength      extra melee damage          agility    attack and evasion power
@@ -2137,6 +2126,16 @@ const RACES := {
 ## level] for the bare-fist roll (default FIST_MIN..FIST_MAX).
 ## "role" is its place in a team (docs/AI.md T4): "front" engages first,
 ## "back" keeps behind a front teammate, "mender" heals teammates first.
+## One entry says everything about a class (docs/CLASSES.md 2.1):
+## "attributes" the two it leans on (the creation screen's advice);
+## "practises" the fighting skills an adventurer of it has trained;
+## "prefers" the weapon family an adventurer of it carries ("": any it may
+## use but a bow); "army_weapon" and "army_body" the families an army issues
+## it (the body: the heaviest it may wear, casters the robe; owner,
+## 2026-12-01); "weight" how common it is among adventurers (0: never one);
+## "throw" its knack for throwing, added to the hit chance; "gear" the
+## families it may use by slot (docs/ITEMS.md 3.3); "mods.heal" how much it
+## heals and "mods.cast" its time between spells (1.0 usual; not read yet).
 ## The spells each class started with before scrolls (docs/ITEMS.md I7),
 ## kept only so an older save's characters keep what they had: on load they
 ## learn each of these whose level they have reached.
@@ -2145,110 +2144,122 @@ const RACES := {
 const SPELL_LEVELS_BEFORE_MAGIC := {"firebolt": 3, "greater_mend": 4, "purify": 10, "cure_poison": 5, "release": 8}
 const SPELLS_BEFORE_SCROLLS := {"wanderer": ["spark", "mend"], "mage": ["spark", "mend", "firebolt"], "rogue": ["mend"],
 	"cleric": ["spark", "mend", "greater_mend", "purify"], "paladin": ["mend"]}
-## Each class's magic group (docs/SPELLS.md 3.1, S0): "half_fighter",
-## "half_caster", "caster", or "" for a class with no mana. Kept apart from
-## CLASSES so CLASSES C0 can fold it in as "magic_group"; read it through
-## Combat.magic_group. The rogue, in no group of the plan, fights with a
-## little mana: a half-fighter.
-const MAGIC_GROUPS := {"wanderer": "half_fighter", "paladin": "half_fighter", "rogue": "half_fighter",
-	"cleric": "half_caster", "mage": "caster", "warrior": "", "gladiator": "", "hunter": "", "assassin": ""}
 const CLASSES := {
 	"wanderer": {
-		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85},
+		"mods": {"attack": 0.85, "damage": 0.85, "evasion": 0.9, "shield": 0.7, "ranged": 0.85, "heal": 1.0, "cast": 1.0},
 		"name": "Wanderer", "role": "front", "about": "Balanced. Handy with a blade and knows a little magic.",
 		"hp": 100, "mana": 60, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 5, "spells": ["spark"],
+		# Its magic group (docs/SPELLS.md 3.1, S0): half_fighter, half_caster, caster, or "" with no mana.
+		"magic_group": "half_fighter",
 		"inventory": {"red_potion": 3, "blue_potion": 2},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3f7fd9",
 		"gear": {"weapon": ["sword", "mace", "staff", "bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["strength", "intelligence"], "practises": ["evasion", "magic", "resistance"], "prefers": "", "army_weapon": "sword", "army_body": "mail", "weight": 0, "throw": 0.0,
 	},
 	"warrior": {
-		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8},
+		"mods": {"attack": 1.0, "damage": 1.1, "evasion": 1.0, "shield": 1.0, "ranged": 0.8, "heal": 1.0, "cast": 1.0},
 		"name": "Warrior", "role": "front", "about": "Tough and hard-hitting. No magic at all.",
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
 		"move_delay": 4,
 		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"magic_group": "",
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
 		"gear": {"weapon": ["sword", "axe", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["strength", "constitution"], "practises": ["melee", "evasion", "defense", "resistance"], "prefers": "", "army_weapon": "sword", "army_body": "plate", "weight": 20, "throw": 0.0,
 	},
 	"mage": {
-		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5},
+		"mods": {"attack": 0.5, "damage": 0.6, "evasion": 0.5, "shield": 0.3, "ranged": 0.5, "heal": 1.0, "cast": 1.0},
 		"name": "Mage", "role": "back", "about": "Fragile, with strong ranged spells. Buys Firebolt from a magician at level 3.",
 		"hp": 70, "mana": 110, "min_hit": 1, "max_hit": 2, "armor": 0,
 		"move_delay": 4,
 		"hp_gain": 6, "mana_gain": 12, "spells": ["spark"],
+		"magic_group": "caster",
 		"inventory": {"red_potion": 2, "blue_potion": 5},
 		"equipment": {"weapon": "oak_staff"}, "color": "5b4fd0",
 		"gear": {"weapon": ["staff", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["robe"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["intelligence", "charisma"], "practises": ["evasion", "magic", "resistance"], "army_weapon": "staff", "army_body": "robe", "weight": 14, "throw": 0.0,
 		"prefers": "staff",
 	},
 	"rogue": {
-		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3},
+		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3, "heal": 1.0, "cast": 1.0},
 		"name": "Rogue", "role": "front", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
 		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 3,
 		"hp_gain": 9, "mana_gain": 4, "spells": ["spark"],
+		"magic_group": "half_fighter",
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
 		"gear": {"weapon": ["sword", "axe", "knife", "dagger", "bow"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "magic", "resistance", "stabbing"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 14, "throw": 0.1,
 	},
 	# The Assassin (owner, 2026-11-30): a dagger specialist. The best at
 	# stabbing, and its deep wounds cut deeper ("stab_damage"), but frail:
 	# little health, light armour only, no shield, no magic.
 	"assassin": {
-		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.15, "shield": 0.0, "ranged": 0.7, "stab_damage": 1.3},
+		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.15, "shield": 0.0, "ranged": 0.7, "stab_damage": 1.3, "heal": 1.0, "cast": 1.0},
 		"name": "Assassin", "role": "back", "about": "A dagger specialist: the deepest wounds, but frail, and only in light armour.",
 		"hp": 80, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 3,
 		"hp_gain": 8, "mana_gain": 0, "spells": [],
+		"magic_group": "",
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "dagger"}, "color": "4a3a5a",
 		"gear": {"weapon": ["dagger", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["leather"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "resistance", "stabbing"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 10, "throw": 0.1,
 		"art": "rogue",
 	},
 	"cleric": {
-		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6},
+		"mods": {"attack": 0.75, "damage": 0.75, "evasion": 0.8, "shield": 0.85, "ranged": 0.6, "heal": 1.0, "cast": 1.0},
 		"name": "Cleric", "role": "mender", "about": "A healer who can hold a line. Buys its mends from a magician.",
 		"hp": 90, "mana": 80, "min_hit": 1, "max_hit": 3, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 9, "spells": ["spark"],
+		"magic_group": "half_caster",
 		"inventory": {"red_potion": 2, "blue_potion": 3},
 		"equipment": {"weapon": "oak_staff", "shield": "wooden_shield"}, "color": "d8d2b0",
 		"gear": {"weapon": ["mace", "staff", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["intelligence", "constitution"], "practises": ["melee", "evasion", "defense", "magic", "resistance"], "prefers": "", "army_weapon": "staff", "army_body": "robe", "weight": 14, "throw": 0.0,
 	},
 	"paladin": {
-		"mods": {"attack": 0.9, "damage": 0.92, "evasion": 0.85, "shield": 1.0, "ranged": 0.6},
+		"mods": {"attack": 0.9, "damage": 0.92, "evasion": 0.85, "shield": 1.0, "ranged": 0.6, "heal": 1.0, "cast": 1.0},
 		"name": "Paladin", "role": "front", "about": "A sturdy fighter with a little healing magic.",
 		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
 		"move_delay": 4,
 		"hp_gain": 12, "mana_gain": 4, "spells": ["spark"],
+		"magic_group": "half_fighter",
 		"inventory": {"red_potion": 4, "blue_potion": 1},
 		"equipment": {"weapon": "rusty_sword", "shield": "wooden_shield"}, "color": "c9b458",
 		"gear": {"weapon": ["sword", "mace", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap"], "armor": ["plate", "mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["strength", "intelligence"], "practises": ["melee", "evasion", "defense", "magic", "resistance"], "prefers": "", "army_weapon": "sword", "army_body": "plate", "weight": 12, "throw": 0.0,
 	},
 	"hunter": {
-		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15},
+		"mods": {"attack": 0.8, "damage": 0.85, "evasion": 0.95, "shield": 0.6, "ranged": 1.15, "heal": 1.0, "cast": 1.0},
 		"name": "Hunter", "role": "back", "about": "Deadly with a bow from a distance. No magic.",
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 4,
 		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"magic_group": "",
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
 		"gear": {"weapon": ["bow", "knife"], "shield": ["shield"], "helmet": ["helm", "cap"], "armor": ["mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["agility", "constitution"], "practises": ["evasion", "archery", "resistance"], "army_weapon": "bow", "army_body": "mail", "weight": 14, "throw": 0.05,
 		"prefers": "bow",
 	},
 	"gladiator": {
-		"mods": {"attack": 0.9, "damage": 0.9, "evasion": 0.95, "shield": 0.4, "ranged": 0.7, "unarmed": 1.0},
+		"mods": {"attack": 0.9, "damage": 0.9, "evasion": 0.95, "shield": 0.4, "ranged": 0.7, "unarmed": 1.0, "heal": 1.0, "cast": 1.0},
 		"paralyse": true, "fist": [1, 2, 0.1, 0.2],
 		"name": "Gladiator", "role": "front", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
 		"move_delay": 4,
 		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"magic_group": "",
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",
 		"gear": {"weapon": ["knuckles", "knife"], "shield": [], "helmet": ["helm", "cap"], "armor": ["mail", "leather"], "ring": ["ring"], "amulet": ["amulet"]},
+		"attributes": ["agility", "strength"], "practises": ["evasion", "resistance", "brawling"], "army_weapon": "knuckles", "army_body": "mail", "weight": 12, "throw": 0.0,
 		"prefers": "knuckles",
 	},
 }

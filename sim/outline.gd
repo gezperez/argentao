@@ -11,7 +11,7 @@ extends RefCounted
 ##   "ol_fight"  [creature id, end tick, start tick, start hp, end hp,
 ##                red potions it drinks, whether it dies]
 ##   "ol_town"   the tick it is back from town
-##   "ol_rest"   resting until 85% health
+##   "ol_rest"   resting until REST_BELOW health (as the full rules' rest)
 ##
 ## Simplifications (noted, docs/SPEED.md S7): a team hunts as its leader:
 ## members start no fights of their own and keep beside the leader, so the
@@ -26,14 +26,16 @@ const Adventurers = preload("res://sim/adventurers.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Table = preload("res://sim/outline_table.gd")
+const Profiles = preload("res://sim/ai/profiles.gd")
+const Reflexes = preload("res://sim/ai/reflexes.gd")
 
 ## Kept equal to Senses.ROAM_RADIUS (test_outline checks).
 const ROAM_RADIUS := 22
-## Away for a town trip: the walk there and back and the shopping.
-const TOWN_TICKS := 90 * 20
-## Rest below this share of health, until that one.
-const REST_BELOW := 60
-const REST_UNTIL := 85
+## How far above its level an aggressive creature still picks a fight
+## with an adventurer in outline (and the table covers, BAND + 1 above).
+const AGGRESSIVE_ABOVE := 4
+## The waits at the merchant and the banker on a town trip (tasks.gd).
+const TOWN_WAIT_TICKS := 80
 
 
 ## One second of the zone in use, in outline.
@@ -64,17 +66,35 @@ static func _turn(w, e, busy: Dictionary) -> void:
 		return
 	if m.has("ol_town"):
 		if w.tick >= int(m["ol_town"]):
+			# What the full rules' trip does there: sell the loot, buy potions
+			# back to its kit, bank what it does not carry; then home.
 			m.erase("ol_town")
-			Adventurers.restock(e)
+			w.adventurer_shop(e)
+			w.adventurer_bank(e)
 			_place(w, e, e.home)
 		return
-	if m.has("ol_rest") or e.hp * 100 < e.max_hp * REST_BELOW:
-		if e.hp * 100 >= e.max_hp * REST_UNTIL:
-			m.erase("ol_rest")
-		else:
+	# A calm second, as the full rules' timers give it: health (base and
+	# Survival), mana and stamina.
+	e.hp = mini(e.max_hp, e.hp + _mend_a_second(e))
+	e.mana = mini(e.max_mana, e.mana + 1)
+	e.sta = mini(e.max_sta, e.sta + 4)
+	# Below REST_BELOW its reflexes act as the full rules' do: its best heal
+	# on itself, else a red potion below DRINK_AT; it rests until REST_BELOW.
+	if e.hp < e.max_hp * Profiles.REST_BELOW:
+		var heal: String = Reflexes._best_heal(w, e)
+		if heal != "":
+			var sp: Dictionary = Data.SPELLS[heal]
+			e.hp = mini(e.max_hp, e.hp + (int(sp["heal_min"]) + int(sp["heal_max"])) / 2)
+			e.mana -= int(sp.get("mana", 0))
+		elif e.hp < e.max_hp * Profiles.DRINK_AT and int(e.inventory.get("red_potion", 0)) > 0:
+			e.hp = mini(e.max_hp, e.hp + int(Data.ITEMS["red_potion"]["heal"]))
+			e.inventory["red_potion"] = int(e.inventory["red_potion"]) - 1
+			if int(e.inventory["red_potion"]) <= 0:
+				e.inventory.erase("red_potion")
+		if e.hp < e.max_hp * Profiles.REST_BELOW:
 			m["ol_rest"] = true
-			e.hp = mini(e.max_hp, e.hp + _mend_a_second(e))
 			return
+	m.erase("ol_rest")
 	# A member keeps beside its leader and leaves the hunting to it.
 	var g = w.groups.get(e.group) if e.group >= 0 else null
 	if g != null and int(g["leader"]) != e.id:
@@ -82,9 +102,13 @@ static func _turn(w, e, busy: Dictionary) -> void:
 		if leader != null and leader.alive and w.distance(leader.pos, e.pos) > 2:
 			_place(w, e, w._free_near(leader.pos))
 		return
-	var kit_red: int = int(e.kit.get("red", 0)) if typeof(e.kit) == TYPE_DICTIONARY else 0
-	if (kit_red > 0 and int(e.inventory.get("red_potion", 0)) == 0) or e.inventory.size() >= Data.MAX_STACKS:
-		m["ol_town"] = w.tick + TOWN_TICKS
+	# A town trip when the full rules would make one (a town with a merchant
+	# here, short of potions or the bag nearly full): away for the walk to
+	# the merchant and back and the waits there.
+	if Group.needs_town(w, e):
+		var spot: Dictionary = w.town_spots().get("merchant", {})
+		var at: Vector2i = spot.get("tile", e.home)
+		m["ol_town"] = w.tick + 2 * w.distance(e.pos, at) * maxi(1, e.move_delay) + TOWN_WAIT_TICKS
 		return
 	var c = _prey(w, e, busy)
 	if c != null:
@@ -97,18 +121,21 @@ static func _mend_a_second(e) -> int:
 	return maxi(1, (1 + Combat.survival_gain(e, e.max_hp)) / 2)
 
 
-## The creature it hunts next: as Senses.look picks prey (fitting level, not
-## stronger than what killed it here lately, within its roaming radius of
-## home, off safe ground), from the whole zone, nearest first; none another
-## outline fight holds.
+## The creature it fights next, nearest first, none another outline fight
+## holds, within its roaming radius of home and off safe ground: prey as
+## Senses.look picks it (fitting level, not stronger than what killed it
+## here lately), or an aggressive creature up to AGGRESSIVE_ABOVE levels
+## above it, which under full rules comes at it (creatures in outline do
+## nothing, so the fight they would start is drawn here).
 static func _prey(w, e, busy: Dictionary):
 	var top: int = mini(e.level + 2, Memory.level_cap(w, e))
+	var angry_top: int = e.level + AGGRESSIVE_ABOVE
 	var best = null
 	var best_d := 0
 	for c in w.entities.values():
 		if c.kind != "npc" or not c.alive or not c.hostile or c.faction != "" or busy.has(c.id):
 			continue
-		if c.level > top or c.level < e.level - 8:
+		if c.level < e.level - 8 or c.level > (angry_top if c.aggro_range > 0 else top):
 			continue
 		if w.distance(c.pos, e.home) > ROAM_RADIUS or w.map.is_safe(c.pos) or not w._can_harm(e, c):
 			continue
@@ -245,7 +272,7 @@ static func leave(w) -> void:
 				e.target_id = -1
 		elif m.has("ol_town"):
 			var spots: Dictionary = w.town_spots()
-			_place(w, e, spots["merchant"] if spots.has("merchant") else e.home)
+			_place(w, e, spots["merchant"]["tile"] if spots.has("merchant") else e.home)
 		m.erase("ol_fight")
 		m.erase("ol_town")
 		m.erase("ol_rest")
