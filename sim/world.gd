@@ -555,6 +555,7 @@ func _blocked(e, action: String) -> bool:
 func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, stacks: int = 1) -> bool:
 	if not e.alive or not Data.EFFECTS.has(effect):
 		return false
+	wake(e)
 	if effect == "paralysed" and has_effect(e, "steadied"):
 		return false
 	var info: Dictionary = Data.EFFECTS[effect]
@@ -661,7 +662,7 @@ func _cooldown_scale(e, attacking: bool) -> float:
 # --- actions ---------------------------------------------------------------
 
 ## Turns the entity and, if the tile is free, steps onto it.
-func try_move(e, dir: Vector2i) -> bool:
+func try_move(e: Entity, dir: Vector2i) -> bool:
 	if (not e.alive and not e.ghost) or tick < e.move_at or e.move_delay <= 0:
 		return false
 	if e.ghost:
@@ -2038,7 +2039,7 @@ static func gear_due(e) -> Array:
 			tier = i + 1
 	var weapon: String = "%s_%s_%d" % [prefix, Data.ARMY_WEAPON.get(e.class_id, "sword"), tier]
 	var atier := 2 if e.rank >= Data.ARMOUR_TIER_RANKS[1] else 1
-	var body: String = "%s_%s_%d" % [prefix, "robe" if e.class_id in ["mage", "cleric"] else "plate", atier]
+	var body: String = "%s_%s_%d" % [prefix, Data.ARMY_ARMOUR.get(e.class_id, "plate"), atier]
 	for item_id in [weapon, body]:
 		if tier > 0 and not _holds(e, item_id):
 			due.append(item_id)
@@ -2616,6 +2617,7 @@ func serves(e) -> bool:
 
 
 func _damage(target, dmg: int, source) -> void:
+	wake(target)
 	if source != target:
 		# The first blow from hiding hits harder (PLAN 7.9).
 		if source.ambush and dmg > 0:
@@ -2742,6 +2744,7 @@ func _kill(target, killer) -> void:
 		_emit("death", {"pos": target.pos, "text": "You died. %d things you carried lie in a bag where you fell, %s. You are a ghost: find a priest." % [dropped, gold_line]})
 		return
 	target.respawn_at = _due(target, int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)))
+	_rest_dead(target)
 	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
 	# Luck (PLAN 7.9): a little more gold and likelier drops for the killer.
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
@@ -2854,6 +2857,7 @@ func _adventurer_dies(e, killer = null) -> void:
 	var level: int = killer.level if killer != null and killer != e else e.level
 	e.mind["died_at"] = {"zone": map.name, "level": level, "tick": tick}
 	e.respawn_at = _due(e, ADVENTURER_RESPAWN_TICKS)
+	_rest_dead(e)
 	e.activity = ""
 	e.target_id = -1
 	if map.is_safe(e.pos) and not enemy_town(e):
@@ -3059,6 +3063,9 @@ var searches_left: int = 0
 var _zone_decision_ticks: int = Data.DECISION_TICKS
 ## The zone in use has no watcher (FIXES P3), worked out at the top of its tick.
 var _zone_quiet := false
+## Whether idle creatures fall asleep (docs/SPEED.md S3). Off only to
+## compare with a world where every body is awake (tests).
+var sleeping := true
 ## From step_begin until every zone of the tick has run: bodies may still
 ## have their turn to come (World._due). Not saved.
 var _turns_open := false
@@ -3089,13 +3096,33 @@ func _step_zone() -> void:
 			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
 				ground.erase(at)
 	var here: Dictionary = entities
+	# Sleeping bodies are skipped; the dead wait in their list until due (S3).
+	var asleep: Dictionary = _asleep_of(z)
+	var dead: Dictionary = z.get("dead", {})
+	if not dead.is_empty() and tick >= int(z.get("dead_next", 0)):
+		var next := 1 << 60
+		for id in dead.keys():
+			var b = here.get(id)
+			if b == null or b.alive:
+				dead.erase(id)
+				asleep.erase(id)
+				continue
+			_tick_respawn(b)
+			if b.alive:
+				dead.erase(id)
+				asleep.erase(id)
+			else:
+				next = mini(next, b.respawn_at)
+		z["dead_next"] = next
 	# The tick's timers, once (FIXES P2), not per body.
 	var sta_tick: bool = tick / (REGEN_INTERVAL / 4) != last / (REGEN_INTERVAL / 4)
 	var regen_tick: bool = tick / REGEN_INTERVAL != last / REGEN_INTERVAL
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
-	for e in here.values():
+	for e: Entity in here.values():
+		if asleep.has(e.id):
+			continue
 		# Timers are "ready at tick N" (docs/SPEED.md S2): nothing counts down
 		# here. A body stepped twice in one tick (it changed zone into one not
 		# yet stepped) once had every countdown run twice: _extra_turn keeps that.
@@ -3134,6 +3161,12 @@ func _step_zone() -> void:
 				what = "townsfolk"
 			elif e.npc_role == 2:
 				pass
+			elif sleeping and e.faction == "" and not e.guard_post and (tick + e.id) % _zone_decision_ticks == 0 \
+					and _may_sleep(e) and (_zone_quiet or not Senses.anyone_near(self, e)):
+				# Nothing to do and nobody near: asleep until something wakes it
+				# (S3). It stands where it is.
+				asleep[e.id] = true
+				what = "creatures"
 			elif _dormant(e):
 				_idle(e)
 				what = "creatures"
@@ -3213,6 +3246,86 @@ func _dormant(e) -> bool:
 	return not Senses.anyone_near(self, e)
 
 
+## Wakes `e` if it sleeps (docs/SPEED.md S3). `e` is of the zone in use.
+func wake(e) -> void:
+	var asleep = zones[map.name].get("asleep")
+	if asleep != null:
+		asleep.erase(e.id)
+
+
+## Whether a creature has nothing on it that needs its turn: no target,
+## grudge, effect, gaze or rain, rested, every timer ready (S3).
+func _may_sleep(e) -> bool:
+	return e.target_id < 0 and e.threat.is_empty() and e.effects.is_empty() and e.gaze.is_empty() and e.rain.is_empty() \
+		and e.hp >= e.max_hp and e.mana >= e.max_mana and e.sta >= e.max_sta \
+		and tick >= e.move_at and tick >= e.attack_at and tick >= e.cast_at and tick >= e.item_at
+
+
+## Ids in increasing order (a save's form of a set).
+static func _sorted_ids(ids: Array) -> Array:
+	var out: Array = ids.duplicate()
+	out.sort()
+	return out
+
+
+## A dead creature or adventurer waits in its zone's list, out of the loop,
+## until its respawn tick (S3).
+func _rest_dead(e) -> void:
+	var z: Dictionary = zones[map.name]
+	if not z.has("dead"):
+		z["dead"] = {}
+	z["dead"][e.id] = true
+	_asleep_of(z)[e.id] = true
+	z["dead_next"] = mini(int(z.get("dead_next", 1 << 60)), e.respawn_at)
+
+
+## The zone's set of sleeping ids, made on first use (Senses' grid keeps
+## the same dictionary, to wake creatures round a character that moves).
+func _asleep_of(z: Dictionary) -> Dictionary:
+	if not z.has("asleep"):
+		z["asleep"] = {}
+	return z["asleep"]
+
+
+## The S3 safety check (docs/SPEED.md S3): every sleeping body of every
+## zone is one that may sleep: a creature, alive, with no target, grudge,
+## effect, gaze or rain, at full health, mana and stamina, every timer
+## ready, and no character within its aggro range by true distance.
+## Returns what is wrong ("" lines), empty when all is well.
+func check_awake() -> Array:
+	var wrong: Array = []
+	for zn in zones:
+		var z: Dictionary = zones[zn]
+		var asleep: Dictionary = z.get("asleep", {})
+		for id in asleep:
+			var e = z["entities"].get(id)
+			if e == null:
+				continue
+			if not e.alive:
+				if not z.get("dead", {}).has(id):
+					wrong.append("%s: %d dead and asleep but not waiting to come back" % [zn, id])
+				continue
+			var why := ""
+			if e.kind != "npc" or e.faction != "" or e.guard_post:
+				why = "not a creature"
+			elif e.target_id >= 0 or not e.threat.is_empty():
+				why = "a target or a grudge"
+			elif not e.effects.is_empty() or not e.gaze.is_empty() or not e.rain.is_empty():
+				why = "an effect, gaze or rain"
+			elif e.hp < e.max_hp or e.mana < e.max_mana or e.sta < e.max_sta:
+				why = "not rested"
+			elif tick < e.move_at or tick < e.attack_at or tick < e.cast_at or tick < e.item_at:
+				why = "a timer running"
+			else:
+				for c in z["entities"].values():
+					if c.alive and is_character(c) and not c.ghost and maxi(absi(c.pos.x - e.pos.x), absi(c.pos.y - e.pos.y)) <= e.aggro_range:
+						why = "%s %d within reach" % [c.kind, c.id]
+						break
+			if why != "":
+				wrong.append("%s: %s %d asleep with %s" % [zn, e.template, id, why])
+	return wrong
+
+
 ## A dormant creature or soldier wanders: once a second, with chance 0.45,
 ## a step in a random direction within WANDER_RADIUS of home (what the 3% a
 ## tick of creature_wander.gd comes to over a second, with twenty times fewer
@@ -3264,8 +3377,8 @@ func _valid_target(e, t) -> bool:
 ## DECISION_TICKS it adds a little threat for whoever stands in its aggro
 ## range, lets old threat fade, and switches only when another clearly
 ## passes the current target.
-func _choose_target(e):
-	var current = entities.get(e.target_id) if e.target_id >= 0 else null
+func _choose_target(e: Entity):
+	var current: Entity = entities.get(e.target_id) if e.target_id >= 0 else null
 	if current != null and not _valid_target(e, current):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
@@ -3274,7 +3387,7 @@ func _choose_target(e):
 	if not deciding:
 		return current
 	for id in e.threat.keys():
-		var t = entities.get(id)
+		var t: Entity = entities.get(id)
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
 			e.threat.erase(id)
 		else:
@@ -3285,10 +3398,10 @@ func _choose_target(e):
 	# lower id.
 	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
 	_near.sort_custom(func(a, b): return a.id < b.id)
-	for t in _near:
+	for t: Entity in _near:
 		if t != e and _valid_target(e, t) and not ignores(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
-	var best = null
+	var best: Entity = null
 	var best_threat := 0
 	for id in e.threat:
 		if int(e.threat[id]) > best_threat:
@@ -3395,6 +3508,12 @@ func _load_world(state: Dictionary) -> void:
 			if typeof(d) == TYPE_DICTIONARY:
 				_next_id = maxi(_next_id, int(d.get("id", 0)) + 1)
 	tick = int(state.get("tick", tick))
+	# Sleep is saved with each zone (S3); a save without it wakes everyone,
+	# and the dead are found by the loop again.
+	for zn in zones:
+		_asleep_of(zones[zn]).clear()
+		zones[zn].erase("dead")
+		zones[zn].erase("dead_next")
 	var top_id: int = player.id
 	for zone_name in state["zones"]:
 		if not zones.has(zone_name):
@@ -3459,6 +3578,17 @@ func _load_world(state: Dictionary) -> void:
 			entities.clear()
 			for id in sorted:
 				entities[id] = sorted[id]
+		# The sleepers (S3), and the dead waiting in their list, in its order.
+		for raw in state["zones"][zone_name].get("asleep", []):
+			var sid: int = int(_renamed.get(int(raw), int(raw)))
+			var sb = entities.get(sid)
+			if sb != null and sb.kind != "player" and sb.alive:
+				_asleep_of(zones[zone_name])[sid] = true
+		for raw in state["zones"][zone_name].get("dead", []):
+			var did: int = int(_renamed.get(int(raw), int(raw)))
+			var db = entities.get(did)
+			if db != null and db.kind != "player" and not db.alive:
+				_rest_dead(db)
 		ground.clear()
 		for pile in state["zones"][zone_name].get("ground", []):
 			var items := {}
@@ -3604,7 +3734,7 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 ## ways out. The goal itself may be occupied (it is the target).
 ## Reuses two arrays the size of the map on the zone record (not saved):
 ## which search last reached a tile, and from which direction.
-func find_path(e, goal: Vector2i, radius: int) -> Array[Vector2i]:
+func find_path(e: Entity, goal: Vector2i, radius: int) -> Array[Vector2i]:
 	if profile:
 		prof["n:path"] = int(prof.get("n:path", 0)) + 1
 	var z: Dictionary = zones[map.name]
@@ -3698,7 +3828,12 @@ func save_state() -> Dictionary:
 		var faces: Array = []
 		for at in z.get("worked", {}):
 			faces.append([at.x, at.y, int(z["worked"][at])])
-		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces}
+		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
+			# Who sleeps (S3), so a loaded world goes on exactly as the saved one.
+			# (sorted: only membership counts), and the dead in the order they
+			# are tried for respawning.
+			"asleep": _sorted_ids(z.get("asleep", {}).keys().filter(func(id): return z["entities"].has(id) and z["entities"][id].alive)),
+			"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id))}
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,

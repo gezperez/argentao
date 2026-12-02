@@ -667,6 +667,14 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     The rules say renegades side with the Host here and there; which side
     a lone renegade should count for (the Host, or nobody) is the owner's
     call. Found by `test_watchers`, which now starts the Caravan instead.
+28. **Two robot flakes left (2026-12-01, during SPEED S3).**
+    - The cleric sometimes stays on the wreck beach at (48, 48), its walk
+      to Valemoor finding no route ("route 0 steps"); seen before S3 too.
+      The watchdog now ends that window as STUCK after 150 s and says
+      where. Not root-caused: print what stands on the tiles round it.
+    - Once, a gladiator after the cleric saw no paralysis in 17 wolves
+      (5% or more a blow, so very unlikely by luck); three gladiator runs
+      alone and the next full runs passed. Watch for it again.
 
 ## 7. Roadmap
 

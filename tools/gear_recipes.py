@@ -10,7 +10,7 @@ To add a look: write its function here, add it to LOOKS under its slot, then
 The skill in .claude/skills/gear-art/SKILL.md walks through the whole job.
 """
 import math
-from gear_sample import (Part, MAT, H, ramp, ell, tube, slab, bar, path, kite, cut, limbs2,
+from gear_sample import (Part, MAT, W, H, ramp, ell, tube, slab, bar, path, kite, cut, limbs2,
                          knight_body, head_soft, helm_soft, shield2, sword2)
 
 # Materials the build list (docs/GEAR_BUILD.md) needs that the library does not
@@ -18,6 +18,12 @@ from gear_sample import (Part, MAT, H, ramp, ell, tube, slab, bar, path, kite, c
 MAT.setdefault("shadow", (ramp("08060c", "120c1a", "1c1428", "281e38", "362a4a", "4a3a60", "64507c"), 0.2, 0.9, None))
 MAT.setdefault("ashwood", (ramp("2a2418", "463e2c", "665c44", "877c60", "a89c7e", "c6bc9e", "e0d8bc"), 0.1, 0.9, "grain"))
 MAT.setdefault("darkwood", (ramp("0a0604", "160e08", "22160c", "302014", "402c1c", "523a26", "684c32"), 0.15, 0.9, "grain"))
+MAT.setdefault("scalemail", (ramp("141210", "26221c", "3e3830", "5a5246", "7c7262", "a09682", "c8bea8"), 0.5, 1.0, "scale"))
+MAT.setdefault("silk", (ramp("3e3a48", "5e5a6a", "827e90", "a8a4b6", "c8c4d6", "e2def0", "f8f6ff"), 0.6, 0.6, "fold"))
+MAT.setdefault("dawn", (ramp("2e2414", "5a4a2c", "8e7a52", "bfae84", "e0d4b0", "f4ecd6", "fffcf0"), 0.9, 0.6, None))
+MAT.setdefault("hair_blond", (ramp("2a1e0a", "4e3a14", "7a5e24", "a8863a", "cca85a", "e4c880", "f6e4b0"), 0.2, 0.9, "fur"))
+MAT.setdefault("hair_black", (ramp("060608", "0e0e12", "18181e", "24242c", "32323c", "44444e", "5a5a66"), 0.3, 0.9, "fur"))
+MAT.setdefault("_white", ([(240, 240, 236)] * 7, 0, 0, None))     # the eyes' glint, as head_soft sets it
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -110,11 +116,13 @@ def sword_one(s, blade="steel", guard="brass", grip="leather", length=29.0, half
     for i in range(runes):
         x, y = along(0.22 + 0.22 * i)
         p.px(x, y, "rune", 5)
+    p.anchors["pommel"] = (hx - ux * 5.2, hy - uy * 5.2)
+    p.anchors["guard"] = (hx + ux * 2.0, hy + uy * 2.0)
     return p
 
 
 def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, guard_w,
-                 curve, rune, hole=None):
+                 curve, rune, hole=None, pommel=None, gem=None):
     """One short blade held point-down at (hx, hy); `curve` bends it outward, `hole` hides it behind the body."""
     length = min(length, H - 3.0 - hy)
     dx, dy = lean * length / 29.0, length
@@ -134,7 +142,11 @@ def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, gua
     p.add(name + "guard", guard, keep(bar(hx + ux * 1.6 + uy * guard_w, hy + uy * 1.6 - ux * guard_w,
                                           hx + ux * 1.6 - uy * guard_w, hy + uy * 1.6 + ux * guard_w, 1.1, 2.5)))
     p.add(name + "grip", grip, keep(bar(hx - ux * 3.2, hy - uy * 3.2, hx + ux * 1.6, hy + uy * 1.6, 0.95, 2.45)))
-    p.add(name + "pommel", guard, keep(ell(hx - ux * 3.6, hy - uy * 3.6, 1.2, 1.2, 2.6)))
+    p.add(name + "pommel", pommel or guard, keep(ell(hx - ux * 3.6, hy - uy * 3.6, 1.3, 1.3, 2.6)))
+    if gem and not hole:
+        p.px(hx - ux * 3.6, hy - uy * 3.6, gem, 5)
+    if not name:
+        p.anchors["guard"] = (hx + ux * 1.6, hy + uy * 1.6)
     if rune:
         x, y = pts[2]
         if not hole or hole(x + 0.5, y + 0.5) < 0:
@@ -142,7 +154,7 @@ def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, gua
 
 
 def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half=2.4, guard_w=3.2,
-                curve=0.0, twin=False, rune=False):
+                curve=0.0, twin=False, rune=False, pommel=None, gem=None):
     """A short blade in the main hand (GEAR_BUILD B); `twin` puts a second one in the off hand."""
     p = Part()
     f, cx = s["facing"], s["cx"]
@@ -157,7 +169,8 @@ def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half
             _short_blade(p, s, ox, oy, lean, "off", blade, guard, grip, length, half, guard_w, curve, rune)
     hx, hy = s["main"]
     lean = {"down": -6.5, "up": 6.5, "right": 7.5}[f]
-    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, half, guard_w, curve, rune)
+    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, half, guard_w, curve, rune,
+                 pommel=pommel, gem=gem)
     return p
 
 
@@ -245,7 +258,7 @@ def mace_soft(s, head="iron", flange="iron", collar=None, gem=None, haft="wood")
     return p
 
 
-def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0):
+def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0, light=True, bands2=None):
     """A tall staff from the ground to above the head, in the main hand (GEAR_BUILD E).
 
     From the front and back it stands beside the body; from the side it leans
@@ -259,7 +272,10 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
     by = min(s["foot"] + 1.5, H - 3.0)
     top = s["head"] - r - (3.5 if claw else 2.0)
     if f == "right":
-        k = 0.56
+        # lean enough to pass in front of the chin (and a dwarf's beard), not just the eyes
+        k = max(0.56, (s["cx"] + r + 1.5 - hx) / (hy - s["head"] - r * 0.9))
+        by = min(by, hy + (hx - 2.5) / k)          # the foot and the top stay inside the frame
+        top = max(top, hy - (W - (8.0 if knot else 5.0) - hx) / k)
         tx, bx = hx + k * (hy - top), hx - k * (by - hy)
     else:
         o = -1.0 if f == "down" else 1.0
@@ -278,6 +294,10 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
         for u in (0.62, 0.86):
             x, y = at(u)
             p.add("band", bands, bar(x - 1.7, y, x + 1.7, y, 0.8, 2.6))
+    if bands2:
+        for u in (0.74, 0.44):
+            x, y = at(u)
+            p.add("band2", bands2, bar(x - 1.7, y, x + 1.7, y, 0.8, 2.6))
     if claw:
         gx, gy = tx, top - 1.6
         for dx in (-2.6, 0.0, 2.6):
@@ -285,9 +305,10 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
         if gem:
             p.add("gem", gem, ell(gx, gy - 0.2, 2.1, 2.3, 2.6))
             p.px(gx - 0.6, gy - 1.0, gem, 6)
-        else:   # an open claw with a rune's light caught between the prongs
+        elif light:   # an open claw with a rune's light caught between the prongs
             p.px(gx, gy - 0.6, "rune", 6)
             p.px(gx, gy + 0.4, "rune", 4)
+        p.anchors["top"] = (gx, gy - 0.2)
     for i in range(runes):
         x, y = at(0.28 + 0.13 * i)
         p.px(x, y, "rune", 5)
@@ -335,10 +356,11 @@ def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands
             return bands
         return None
     p.add("limb", wood, path(pts, 1.35, 2.4), trim)
+    p.anchors["grip"] = at(0.0)
     return p
 
 
-def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None, studs=None, claws=None):
+def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None, studs=None, claws=None, gem=None):
     """Something worn on both hands (GEAR_BUILD G); the item takes no shield.
 
     wrap: bands round the hand (its second material is the stripe); bar_mat: a
@@ -387,6 +409,10 @@ def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None
                                                     (hx + dx * 1.1 + out * 1.3, hy + 5.2)], 1.8, 1.8, 0.7)))
                 if not hole:
                     p.px(hx + dx * 1.1 - 0.4, hy + 2.6, claws, 6)
+        if not hole:
+            p.anchors.setdefault("bars", []).append((hx, hy + 1.0))
+            if gem:
+                p.px(hx, hy + 1.0, gem, 5)
     return p
 
 
@@ -398,12 +424,12 @@ def round_soft(s, field="wood", rim="iron", boss="iron"):
     cy = (s["sh"] + s["hip"]) / 2 + 2.5
     if f == "right":
         near = s["near_shield"]
-        x = s["cx"] + (2.0 if near else -5.4)
-        rx, ry = (2.6, 6.4) if near else (2.0, 5.8)
+        x = s["cx"] + (4.4 if near else -5.4)      # held out in front, turned a little toward us
+        rx, ry = (4.0, 6.4) if near else (2.0, 5.8)
         p.add("shield", field, ell(x, cy + (1.0 if near else 0.0), rx, ry, 1.6),
               lambda px_, py_, h: rim if (px_ - x) * (1 if near else -1) > rx - 1.1 or abs(py_ - cy - 1.0) > ry - 1.0 else None)
         if near:
-            p.add("boss", boss, ell(x + 1.8, cy + 1.0, 1.2, 1.9, 2.4))
+            p.add("boss", boss, ell(x + 1.0, cy + 1.0, 1.7, 2.0, 2.4))
         return p
     x = s["off"][0] + (-1.2 if f == "down" else -1.4)     # from the back it hangs out past the arm
     r = 6.4
@@ -528,11 +554,510 @@ def circlet(s, metal="brass", gem=None, points=0, runes=False):
     return p
 
 
+def leather_side(s, jerkin, legs, boots, belt, buckle, studs, collar, hood, halfcape, skin):
+    """leather_soft in profile: legs that bend, a deeper chest, the near arm over the body."""
+    p = Part()
+    cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
+    if halfcape:
+        p.add("halfcape", halfcape, tube(cx - 4.4, cx - 6.0 - s["sway"], sh, hip + 4, 2.6, 4.2, 0.4))
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, legs, tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.3, 2.9))
+        p.add("shin" + name, legs, tube(kx, fx, ky, fy - 1, 2.9, 2.4))
+        p.add("boot" + name, boots, tube(fx, fx + 0.6, fy - 4.5, fy, 2.6, 2.7, 1.2))
+        p.add("foot" + name, boots, ell(fx + 1.6, fy + 0.5, 4.4, 2.4))
+    p.add("back", jerkin, tube(cx - 0.6, cx - 0.2, sh - 1, hip - 1.5, 5.0, 5.4, 1.0))
+    p.add("chest", jerkin, ell(cx + 1.2, sh + 5.6, 5.0, 6.6, 1.4))
+    p.add("belt", belt, tube(cx + 0.2, cx + 0.2, waist - 1.6, waist + 0.6, 5.4, 5.6, 1.35),
+          lambda x, y, h: buckle if x > cx + 4.0 else None)
+    if studs:
+        for dy in (2.5, 5.5, 8.5):
+            p.px(cx + 3.6, sh + dy, studs, 5)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", skin, tube(sx, ex, sh + 2, ey, 2.8, 2.5, 1.3))
+    p.add("fore", jerkin, tube(ex, hx, ey + 0.4, hy - 1.4, 2.8, 2.6, 1.3),
+          (lambda x, y, h: studs if int(y) % 3 == 0 else None) if studs else None)
+    p.add("hand", skin, ell(hx, hy, 2.6, 2.6, 1.4))
+    p.add("shoulder", jerkin, ell(cx + 0.2, sh + 1.2, 4.2, 3.4, 1.5))
+    if hood:
+        p.add("hood", jerkin, ell(cx - 2.6, sh - 1.6, 4.2, 3.6, 1.6))
+    elif collar:
+        p.add("collar", collar, ell(cx - 0.2, sh - 1.0, 5.6, 2.6, 1.7))
+    return p
+
+
+def leather_soft(s, jerkin="leather", legs="dleather", boots="dleather", belt="dleather", buckle="iron",
+                 studs=None, collar=None, hood=False, halfcape=None, skin="skin_soft"):
+    """A leather jerkin to the hips, bracers, trousers and boots, a belt (GEAR_BUILD J).
+
+    studs: a metal for rows of studs; collar: a material for a collar; hood: a
+    hood-collar of the jerkin's leather; halfcape: a short cape over one shoulder.
+    """
+    if s["facing"] == "right":
+        return leather_side(s, jerkin, legs, boots, belt, buckle, studs, collar, hood, halfcape, skin)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    side = 1.0 if f == "down" else -1.0          # the half-cape hangs from the left shoulder
+    if halfcape and f == "down":
+        p.add("halfcape", halfcape, slab(cx + side * 3.0, sh, hip + 4, 7.0, 8.6, 0.2, 0.3))
+    limbs2(p, s, skin, legs, boots, skin)
+    for name, x, foot in s["legs"]:              # boots come up the shin
+        out = 0.5 if x > cx else -0.5
+        p.add("bootleg" + name, boots, tube(x + out * 0.6, x + out, foot - 6.0, foot - 0.5, s["leg_r"] - 0.2, s["leg_r"]))
+    for name, sx, hx, hy in s["arms"]:          # bracers on the forearms
+        t0, t1 = 0.55, 0.92
+        x0, x1 = sx + (hx - sx) * t0, sx + (hx - sx) * t1
+        y0, y1 = sh + 2 + (hy - 1.5 - sh - 2) * t0, sh + 2 + (hy - 1.5 - sh - 2) * t1
+        p.add("bracer" + name, jerkin, tube(x0, x1, y0, y1, s["arm_r"] + 0.2, s["arm_r"] + 0.1, 1.3),
+              (lambda x, y, h: studs if int(y) % 3 == 0 else None) if studs else None)
+    p.add("skirt", jerkin, tube(cx, cx, waist - 1, hip - 1.0, s["waist_w"] + 0.3, s["hip_w"] - 0.2, 0.9),
+          lambda x, y, h: belt if f == "down" and abs(x - cx) < 0.5 and y > waist + 1 else None)
+    lace = (lambda x, y, h: belt if abs(x - cx) < 0.55 and y > sh + 2 else None) if f == "down" else None
+    p.add("torso", jerkin, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.3, s["waist_w"] + 0.1, 1.2), lace)
+    p.add("belt", belt, tube(cx, cx, waist - 1.6, waist + 0.7, s["waist_w"] + 0.5, s["waist_w"] + 0.7, 1.35),
+          (lambda x, y, h: buckle if abs(x - cx) < 1.3 else None) if f == "down" else None)
+    if studs and f == "down":
+        for dy in (2.5, 5.5, 8.5):
+            for dx in (-4.0, -2.0, 2.0, 4.0):
+                if abs(dx) < s["sh_w"] - 2.5 - dy * 0.12:
+                    p.px(cx + dx, sh + dy, studs, 5)
+    if halfcape and f == "up":
+        p.add("halfcape", halfcape, slab(cx + side * 3.0, sh - 0.5, hip + 3, 5.6, 7.4, 1.9, 0.25))
+    for sign in s["sides"]:                      # shoulder pads
+        p.add("pad", jerkin, ell(cx + sign * (s["sh_w"] - 0.2), sh + 0.9, 3.6, 3.0, 1.5))
+    if hood:
+        p.add("hood", jerkin, ell(cx, sh - 1.2, s["sh_w"] - 0.6, 3.0, 1.7) if f == "down"
+              else ell(cx, sh - 2.4, s["sh_w"] - 1.2, 4.2, 1.7))
+    elif collar:
+        p.add("collar", collar, ell(cx, sh - 1.0, s["sh_w"] - 0.4, 2.6, 1.7))
+    if buckle != "iron" and f == "down" and hood:
+        p.px(cx - 2, sh + 0.5, buckle, 6)
+        p.px(cx + 2, sh + 0.5, buckle, 6)
+    return p
+
+
+def mail_side(s, shirt, belt, boots, legs, trim, skin):
+    p = Part()
+    cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
+    knee = hip + (s["knee"] - hip) * 0.55          # the hem: on this short-legged figure, above the knee
+    hem = lambda x, y, h: trim if trim and y > knee - 0.4 else None
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, legs, tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.2, 2.8))
+        p.add("shin" + name, legs, tube(kx, fx, ky, fy - 1, 2.8, 2.4))
+        p.add("boot" + name, boots, tube(fx, fx + 0.6, fy - 4.5, fy, 2.6, 2.7, 1.2))
+        p.add("foot" + name, boots, ell(fx + 1.6, fy + 0.5, 4.4, 2.4))
+    sway = s["sway"] * 0.6
+    p.add("skirt", shirt, tube(cx, cx - sway, waist - 1, knee + 0.5, 5.4, 6.4, 0.9), hem)
+    p.add("back", shirt, tube(cx - 0.6, cx - 0.2, sh - 1, waist, 5.0, 5.2, 1.0))
+    p.add("chest", shirt, ell(cx + 1.2, sh + 5.4, 5.0, 6.4, 1.4))
+    p.add("belt", belt, tube(cx + 0.2, cx + 0.2, waist - 1.6, waist + 0.6, 5.4, 5.6, 1.35),
+          lambda x, y, h: "iron" if x > cx + 4.0 else None)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", shirt, tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
+    p.add("fore", skin, tube(ex, hx, ey, hy - 1.2, 2.5, 2.2, 1.3))
+    p.add("cuff", shirt, tube(ex, ex + (hx - ex) * 0.25, ey - 0.5, ey + 1.5, 2.9, 2.8, 1.3),
+          lambda x, y, h: trim if trim else None)
+    p.add("hand", skin, ell(hx, hy, 2.6, 2.6, 1.4))
+    p.add("collar", trim or shirt, ell(cx - 0.2, sh - 0.8, 5.0, 2.2, 1.6))
+    return p
+
+
+def mail_soft(s, shirt="mail", belt="leather", boots="leather", legs="dleather", trim=None, skin="skin_soft"):
+    """A mail shirt to the knee with short sleeves, a belt, trousers and boots (GEAR_BUILD K).
+    trim: a metal for the collar, the hem and the sleeve ends."""
+    if s["facing"] == "right":
+        return mail_side(s, shirt, belt, boots, legs, trim, skin)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    knee = hip + (s["knee"] - hip) * 0.55          # the hem: on this short-legged figure, above the knee
+    limbs2(p, s, skin, legs, boots, skin)
+    for name, x, foot in s["legs"]:
+        out = 0.5 if x > cx else -0.5
+        p.add("bootleg" + name, boots, tube(x + out * 0.6, x + out, foot - 5.5, foot - 0.5, s["leg_r"] - 0.2, s["leg_r"]))
+    for name, sx, hx, hy in s["arms"]:          # short mail sleeves to the elbow
+        t1 = 0.5
+        x1, y1 = sx + (hx - sx) * t1, sh + 2 + (hy - 1.5 - sh - 2) * t1
+        p.add("sleeve" + name, shirt, tube(sx, x1, sh + 1.5, y1, s["arm_r"] + 0.4, s["arm_r"] + 0.5, 1.3),
+              (lambda x, y, h, y1=y1: trim if y > y1 - 1.2 else None) if trim else None)
+    hem = lambda x, y, h: trim if trim and y > knee - 0.4 else None
+    p.add("skirt", shirt, slab(cx, waist - 1, knee + 0.8, s["waist_w"] + 0.6, s["hip_w"] + 1.0, 0.9, 0.4), hem)
+    p.add("torso", shirt, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.2, s["waist_w"] + 0.3, 1.2))
+    p.add("belt", belt, tube(cx, cx, waist - 1.6, waist + 0.7, s["waist_w"] + 0.6, s["waist_w"] + 0.8, 1.35),
+          (lambda x, y, h: "iron" if abs(x - cx) < 1.2 else None) if f == "down" else None)
+    p.add("collar", trim or shirt, ell(cx, sh - 0.8, s["sh_w"] - 1.6, 2.4, 1.6))
+    return p
+
+
+def robe_soft(s, cloth="undyed", belt="pale", hem_trim=None, panel=None, mantle=None, mantle_trim=None,
+              clasp=None, shoes="dleather", skin="skin_soft"):
+    """A long robe to the feet with wide sleeves and no separate legs (GEAR_BUILD L).
+
+    The walk shows as the hem swinging and the feet peeking out. hem_trim: a
+    band at the hem and the cuffs; panel: a front panel down the middle;
+    mantle: a short cape over the shoulders (mantle_trim on its edge); clasp:
+    a gem at the throat.
+    """
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip, foot = s["sh"], s["waist"], s["hip"], s["foot"]
+    hem = foot - 1.2
+    trim_hem = lambda x, y, h: hem_trim if hem_trim and y > hem - 1.6 else None
+    if f == "right":
+        sway = s["sway"]
+        for name, kx, ky, fx, fy in s["side_legs"]:
+            p.add("foot" + name, shoes, ell(fx + 1.6, fy + 0.4, 3.8, 2.2))
+        p.add("robe", cloth, tube(cx + 0.2, cx - sway * 0.8, sh - 1, hem, 5.0, 7.0, 1.0), trim_hem)
+        p.add("chest", cloth, ell(cx + 1.0, sh + 5.4, 4.8, 6.2, 1.3),
+              (lambda x, y, h: panel if x > cx + 4.0 else None) if panel else None)
+        p.add("sash", belt, tube(cx + 0.2, cx + 0.2, waist - 1.4, waist + 0.6, 5.2, 5.4, 1.35))
+        ex, ey = s["elbow"]
+        name, sx, hx, hy = s["arms"][0]
+        p.add("sleeve", cloth, tube(sx, hx - 0.4, sh + 1.5, hy - 0.5, 2.9, 4.0, 1.3),
+              (lambda x, y, h: hem_trim if y > hy - 2.2 else None) if hem_trim else None)
+        p.add("hand", skin, ell(hx + 0.6, hy + 0.4, 2.4, 2.4, 1.4))
+        if mantle:
+            p.add("mantle", mantle, ell(cx - 0.6, sh + 2.0, 5.8, 5.0, 1.6),
+                  (lambda x, y, h: mantle_trim if y > sh + 5.4 else None) if mantle_trim else None)
+        p.add("collar", mantle or cloth, ell(cx - 0.2, sh - 0.8, 4.8, 2.2, 1.6))
+        if clasp:
+            p.px(cx + 3.6, sh + 0.4, clasp, 5)
+        return p
+    # the hem swings toward the foot that is lifted, and the feet peek out under it
+    lift = sum((foot - fy) * (1 if x > cx else -1) for _, x, fy in s["legs"])
+    for name, x, fy in s["legs"]:
+        p.add("foot" + name, shoes, ell(x + (0.5 if x > cx else -0.5), fy + 0.5, 3.6, 2.3))
+    w0, w1 = s["sh_w"] - 0.6, s["hip_w"] + 2.6
+    def robe(x, y):
+        if y < sh - 1 or y > hem:
+            return -1
+        t_ = (y - sh + 1) / (hem - sh + 1)
+        c = cx + lift * 0.35 * t_ * t_
+        w = w0 + (w1 - w0) * t_
+        d = abs(x - c) / w
+        return 0.9 * (1 - 0.4 * d * d) if d < 1 else -1
+    def robe_trim(x, y, h):
+        if hem_trim and y > hem - 1.6:
+            return hem_trim
+        if panel and f == "down" and abs(x - cx) < 2.2 and y > sh + 1:
+            return panel
+        return None
+    p.add("robe", cloth, robe, robe_trim)
+    for name, sx, hx, hy in s["arms"]:          # wide sleeves, flaring to the wrist
+        p.add("sleeve" + name, cloth, tube(sx, hx, sh + 1.5, hy - 0.4, s["arm_r"] + 0.2, s["arm_r"] + 1.9, 1.3),
+              (lambda x, y, h, hy=hy: hem_trim if y > hy - 2.0 else None) if hem_trim else None)
+        p.add("hand" + name, skin, ell(hx, hy + 0.6, 2.5, 2.4, 1.4))
+    p.add("sash", belt, tube(cx, cx, waist - 1.4, waist + 0.7, s["waist_w"] + 0.6, s["waist_w"] + 0.8, 1.35),
+          (lambda x, y, h: belt if True else None))
+    if f == "down" and belt == "pale":          # the rope's knot and hanging ends
+        p.add("knot", belt, bar(cx + 2.0, waist, cx + 2.6, waist + 6.0, 0.8, 2.2))
+    if mantle:
+        p.add("mantle", mantle, ell(cx, sh + 1.6, s["sh_w"] + 1.4, 4.8, 1.6),
+              (lambda x, y, h: mantle_trim if y > sh + 5.0 else None) if mantle_trim else None)
+    p.add("collar", mantle or cloth, ell(cx, sh - 0.8, s["sh_w"] - 2.0, 2.2, 1.6))
+    if clasp and f == "down":
+        p.add("clasp", clasp, ell(cx, sh + 0.6, 1.3, 1.3, 2.6))
+        p.px(cx - 0.4, sh + 0.2, clasp, 6)
+    return p
+
+
+def plate_side(s, metal, trim, cape, under, boots, full=False, runes=False):
+    """plate_soft in profile."""
+    p = Part()
+    cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
+    if cape:
+        p.add("cape", cape, tube(cx - 4.6, cx - 7.0 - s["sway"], sh, s["foot"] - 4, 2.8, 5.2, 0.4),
+              lambda x, y, h: trim if y > s["foot"] - 5.4 else None)
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, metal, tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.4, 3.0))
+        p.add("shin" + name, metal, tube(kx, fx, ky, fy - 1, 3.0, 2.4))
+        p.add("boot" + name, boots, ell(fx + 1.7, fy + 0.5, 4.8, 2.6))
+        p.add("knee" + name, trim, ell(kx + 1.2, ky, 2.4, 2.2, 1.3))
+    p.add("skirt", under, tube(cx, cx + 0.3, waist - 1, hip, 5.6, 6.8, 0.9))
+    p.add("back", metal, tube(cx - 0.8, cx - 0.4, sh - 1, waist, 5.4, 4.8, 1.0))
+    p.add("chest", metal, ell(cx + 1.6, sh + 5.4, 5.4, 6.6, 1.5))
+    p.add("belt", "leather", tube(cx + 0.2, cx + 0.2, waist - 1.8, waist + 0.6, 5.6, 5.8, 1.35),
+          lambda x, y, h: trim if x > cx + 4.2 else None)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", metal if full else under, tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
+    p.add("fore", metal, tube(ex, hx, ey, hy - 1.2, 2.8, 2.4, 1.3))
+    if full:
+        p.add("couter", metal, ell(ex, ey, 2.4, 2.2, 1.8), lambda x, y, h: trim if h < 0.8 else None)
+    p.add("hand", metal, ell(hx, hy, 3.0, 2.9, 1.4))
+    p.add("paul", metal, ell(cx + 0.2, sh + 1.2, 4.4, 3.8, 1.8), lambda x, y, h: trim if h < 0.7 else None)
+    p.add("collar", "fur", ell(cx - 0.2, sh - 1.0, 5.8, 2.6, 1.7))
+    p.px(cx - 1, sh + 1, metal, 6)
+    p.px(cx + 3, sh + 4, metal, 6)
+    if runes:
+        p.px(cx + 4, sh + 6, "rune", 5)
+        p.px(cx + 1, sh + 0, "rune", 5)
+    return p
+
+
+def plate_soft(s, metal="steel", trim="brass", cape="blue", under="mail", boots="dleather", full=False, runes=False):
+    """Plate (GEAR_BUILD M): knight_body made simpler for the small figure. No tabard, one trim
+    line down the chest, smaller shoulder plates, a cape if named."""
+    if s["facing"] == "right":
+        return plate_side(s, metal, trim, cape, under, boots, full, runes)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    cape_hem = lambda x, y, h: trim if y > s["foot"] - 5.4 else None
+    if cape and f == "down":
+        p.add("cape", cape, slab(cx, sh, s["foot"] - 4, 10.0, 12.5, 0.2, 0.3), cape_hem)
+    limbs2(p, s, metal if full else under, metal, boots, metal)
+    for name, x, foot in s["legs"]:
+        if full:                                 # broader thigh plates
+            p.add("cuisse" + name, metal, ell(x, hip + 2.4, s["leg_r"] + 0.9, 3.0, 1.6))
+        p.add("knee" + name, trim, ell(x, s["knee"] + (foot - s["foot"]) * 0.5, 2.5, 2.1, 1.3))
+    if full:
+        for name, sx, hx, hy in s["arms"]:      # elbow guards
+            p.add("couter" + name, metal, ell(sx + (hx - sx) * 0.5, sh + 2 + (hy - sh - 3.5) * 0.5, s["arm_r"] + 0.6, 2.2, 1.8),
+                  lambda x, y, h: trim if h < 0.8 else None)
+    p.add("skirt", under, tube(cx, cx, waist - 1, hip, s["waist_w"] + 0.2, s["hip_w"], 0.9))
+    chest = (lambda x, y, h: trim if abs(x - cx) < 0.7 and y > sh + 0.5 else None) if f == "down" else None
+    p.add("torso", metal, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.4, s["waist_w"], 1.2), chest)
+    p.add("belt", "leather", tube(cx, cx, waist - 1.8, waist + 0.6, s["waist_w"] + 0.3, s["waist_w"] + 0.5, 1.35),
+          (lambda x, y, h: trim if abs(x - cx) < 1.4 else None) if f == "down" else None)
+    if cape and f == "up":
+        p.add("cape", cape, slab(cx, sh - 0.5, s["foot"] - 5, 7.0, 10.5, 1.9, 0.25), cape_hem)
+    for sign in s["sides"]:                      # smaller shoulder plates, off the chest
+        p.add("paul", metal, ell(cx + sign * (s["sh_w"] + 0.9), sh + 0.6, 3.9, 3.3, 1.6),
+              lambda x, y, h: trim if h < 0.62 else None)
+    p.add("collar", "fur", ell(cx, sh - 1.0, s["sh_w"] - 0.6, 2.7, 1.7))
+    if f == "down":
+        mid = (sh + waist) / 2 + 0.5
+        for dx, dy in ((-3, -3), (3, -3)):
+            p.px(cx + dx, mid + dy, metal, 6)
+        if runes:
+            for dx, dy in ((-2.5, 0), (2.5, 0), (-2.5, 3), (2.5, 3)):
+                p.px(cx + dx, mid + dy, "rune", 5)
+    if runes:
+        for sign in s["sides"]:
+            p.px(cx + sign * (s["sh_w"] + 0.9), sh + 0.4, "rune", 5)
+    return p
+
+
+# --- army gear (GEAR_BUILD N and O): one recipe per kind, with a side and a rank ---------------
+
+def _sun(p, x, y, mat="brass"):
+    """Rays round a point (the point itself is left for a gem or the metal)."""
+    for dx, dy, tone in ((-2, 0, 5), (2, 0, 5), (0, -2, 5), (0, 2, 5), (-1, -1, 4), (1, -1, 4), (-1, 1, 4), (1, 1, 4)):
+        p.px(x + dx, y + dy, mat, tone)
+
+
+def _flame(p, x, y, mat="ember"):
+    """A small flame standing on a point."""
+    for dx, dy, tone in ((0, -3, 6), (0, -2, 5), (-1, -1, 4), (0, -1, 6), (1, -1, 3), (-1, 0, 3), (1, 0, 2)):
+        p.px(x + dx, y + dy, mat, tone)
+
+
+SIDES = {
+    # metal, the rank-2 edge, the rank-3 band or wrap, the rank-4 gem, the rank-5 second detail,
+    # the cloth, the emblem
+    "dawn": dict(metal="dawn", edge="brass", band="blue", gem="crystal", detail="brass", cloth="blue",
+                 emblem=_sun),
+    "ember": dict(metal="ashplate", edge="ember", band="bone", gem="gem_red", detail="ember", cloth="crimson",
+                  emblem=_flame),
+}
+
+
+def army_weapon(s, kind, side, rank):
+    """A side's weapon of `kind` at `rank` 1 to 5: rank 1 is the plain metal; each rank adds, in
+    order, an edge, a band or wrap, a gem, a second detail and the emblem."""
+    c = SIDES[side]
+    m, r = c["metal"], rank
+    edge = c["edge"] if r >= 2 else m
+    band = c["band"] if r >= 3 else "leather"
+    gem = c["gem"] if r >= 4 else None
+    detail = c["detail"] if r >= 5 else None
+    if kind == "sword":
+        p = sword_one(s, m, edge, band, 30.0, 2.7, guard_w=6.0 if r >= 5 else 5.2, pommel=gem, gem=gem, fuller=detail)
+        at = p.anchors["guard"]
+    elif kind == "dagger":
+        p = dagger_soft(s, m, detail or edge, band, 12.5, 2.4, 3.6 if r >= 5 else 3.2, pommel=gem, gem=gem)
+        at = p.anchors["guard"]
+    elif kind == "staff":
+        p = staff_soft(s, m, knot=False, claw=edge, bands=c["band"] if r >= 3 else None, gem=gem,
+                       bands2=detail, light=False)
+        at = p.anchors["top"]
+    elif kind == "bow":
+        p = bow_soft(s, m, 16.0, 3.6, grip=c["band"] if r >= 3 else None, tips=c["edge"] if r >= 2 else None,
+                     bands=detail, recurve=r >= 4)
+        at = p.anchors["grip"]
+        if gem:
+            p.px(at[0], at[1], gem, 5)
+    elif kind == "fists":
+        p = fists_soft(s, "leather", wrap=c["band"] if r >= 3 else None, bar_mat=m,
+                       spikes=c["edge"] if r >= 2 else None, cuff=detail, gem=gem)
+        if r >= 5:
+            for x, y in p.anchors.get("bars", []):
+                c["emblem"](p, x, y)
+        return p
+    if r >= 5:
+        c["emblem"](p, at[0], at[1])
+    return p
+
+
+def army_plate(s, side, rank):
+    """Plate in the side's metal with its cape; rank 2 adds the trim and the emblem on the chest and cape."""
+    c = SIDES[side]
+    trim = (c["detail"] if side == "dawn" else "bone") if rank >= 2 else c["metal"]
+    p = plate_soft(s, c["metal"], trim, c["cloth"])
+    if rank >= 2:
+        f = s["facing"]
+        if f == "down":
+            c["emblem"](p, s["cx"], (s["sh"] + s["waist"]) / 2 - 0.5)
+        elif f == "up":
+            c["emblem"](p, s["cx"], s["sh"] + 8.0)
+    return p
+
+
+def army_robe(s, side, rank):
+    """A robe in the side's colours; rank 2 adds a mantle and the emblem."""
+    if side == "dawn":
+        p = robe_soft(s, "pale", "blue", hem_trim="brass", mantle="blue" if rank >= 2 else None,
+                      mantle_trim="brass" if rank >= 2 else None)
+    else:
+        p = robe_soft(s, "crimson", "bone", hem_trim="ember", mantle="ashplate" if rank >= 2 else None,
+                      mantle_trim="ember" if rank >= 2 else None)
+    if rank >= 2 and s["facing"] == "down":
+        SIDES[side]["emblem"](p, s["cx"], s["sh"] + 8.0)
+    return p
+
+
+def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
+    """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
+    head_soft's and never change: two dark eyes with a glint, nothing else.
+
+    style: short, long, braids, bald, curly, bun, topknot. beard: None, "short" or "full".
+    """
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    sh = s["sh"]
+    p.add("neck", skin, tube(cx, cx, cy + r * 0.6, sh + 0.5, 2.8, 3.2, 1.2))
+    dark = ("hair_brown", 0)
+
+    def bumps(xs, y, rr):
+        for x in xs:
+            p.add("curl", hair, ell(x, y, rr, rr, 1.8))
+
+    if f == "up":
+        p.add("head", skin, ell(cx, cy + 1.0, r - 0.6, r - 0.6, 1.3))
+        if style in ("long", "braids"):
+            p.add("hair_back", hair, slab(cx, cy, sh + (5.0 if style == "long" else 2.0), r * 0.85, r * 0.7, 1.4, 0.4))
+        if style == "braids":
+            p.add("braid", hair, tube(cx, cx, sh, sh + 8.0, 1.5, 1.1, 1.6), lambda x, y, h: hair if int(y) % 2 else None)
+        if style not in ("bald", "topknot"):
+            grow = 1.0 if style == "curly" else 0.5
+            p.add("hair", hair, ell(cx, cy - 0.6, r + grow, r + grow - 0.3, 1.6))
+            if style == "curly":
+                bumps((cx - r * 0.6, cx, cx + r * 0.6), cy - r * 0.55, 2.0)
+        if style == "bun":
+            p.add("bun", hair, ell(cx, cy - r * 0.55, 2.6, 2.4, 1.8))
+        if style == "topknot":
+            p.add("knot", hair, ell(cx, cy - r - 0.6, 1.8, 1.8, 1.8))
+            p.add("tail", hair, tube(cx, cx, cy - r, cy + 2, 1.2, 0.8, 1.5))
+        if ears:
+            for sign in (-1, 1):
+                p.add("ear", skin, bar(cx + sign * (r - 0.6), cy + 0.6, cx + sign * (r + 2.4), cy - 2.4, 1.2, 1.3, 0.85))
+        if beard == "full":
+            for sign in (-1, 1):
+                p.add("whisker", hair, ell(cx + sign * (r - 0.8), cy + r * 0.5, 1.8, 2.4, 1.6))
+        return p
+
+    if f == "right":
+        p.add("head", skin, ell(cx + 0.6, cy, r * 0.96, r, 1.4))
+        if style in ("long", "braids"):
+            p.add("hair_back", hair, slab(cx - r * 0.45, cy - 1, sh + (4.0 if style == "long" else 1.0), r * 0.6, r * 0.5, 1.4, 0.4))
+        if style == "braids":
+            p.add("braid", hair, tube(cx - r * 0.5, cx - r * 0.6, sh - 1, sh + 7.0, 1.5, 1.1, 1.6))
+        if style not in ("bald", "topknot"):
+            grow = 0.9 if style == "curly" else 0.4
+            p.add("hair", hair, cut(ell(cx - 0.8, cy - 0.8, r + grow, r + grow - 0.1, 1.7),
+                                    ell(cx + r * 0.82, cy + r * 0.5, r * 0.86, r * 0.92)))
+            if style == "curly":
+                bumps((cx - r * 0.7, cx - r * 0.1), cy - r * 0.55, 2.0)
+        if style == "bun":
+            p.add("bun", hair, ell(cx - r * 0.7, cy - r * 0.6, 2.4, 2.4, 1.8))
+        if style == "topknot":
+            p.add("knot", hair, ell(cx - 0.6, cy - r - 0.6, 1.8, 1.8, 1.8))
+            p.add("tail", hair, tube(cx - 1.4, cx - r * 0.7, cy - r, cy + 1, 1.2, 0.8, 1.5))
+        if ears:
+            p.add("ear", skin, bar(cx - r * 0.05, cy + 1.0, cx - r * 0.05 - 2.6, cy - 2.4, 1.3, 1.3, 0.85))
+        if beard:
+            big = beard == "full"
+            p.add("beard", hair, ell(cx + 2.6, cy + r * (0.7 if big else 0.62), r * (0.7 if big else 0.6),
+                                     r * (0.62 if big else 0.42), 1.8))
+        x, y = int(cx + r * 0.42), int(cy)
+        for dy in range(3):
+            p.px(x, y + dy, *dark)
+            p.px(x + 1, y + dy, *dark)
+        p.px(x, y, "_white", 0)
+        if tusks:
+            p.px(cx + r * 0.62, cy + r * 0.55, "bone", 5)
+        return p
+
+    p.add("head", skin, ell(cx, cy, r, r, 1.4))
+    if style in ("long", "braids") or (style == "curly" and beard is None and hair != "hair_brown"):
+        pass
+    if style == "long":                          # hair falling to the shoulders, framing the face
+        for sign in (-1, 1):
+            p.add("lock", hair, tube(cx + sign * (r - 0.4), cx + sign * (r + 0.2), cy - 1.0, sh + 3.0, 2.2, 1.8, 1.5))
+    if style == "braids":
+        for sign in (-1, 1):
+            p.add("braid", hair, tube(cx + sign * (r - 0.2), cx + sign * (r - 1.2), cy, sh + 7.0, 1.6, 1.1, 1.6),
+                  lambda x, y, h: dark[0] if int(y) % 3 == 0 else None)
+    if style not in ("bald", "topknot"):
+        grow = 1.0 if style == "curly" else 0.5
+        p.add("hair", hair, cut(ell(cx, cy - r * 0.3, r + grow, r * 0.9 + grow * 0.4, 1.7),
+                                ell(cx, cy + r * 0.62, r * 0.92, r * 0.8)))
+        if style == "curly":
+            bumps((cx - r * 0.6, cx, cx + r * 0.6), cy - r * 0.7, 2.0)
+    if style == "bun":
+        p.add("bun", hair, ell(cx, cy - r - 0.6, 2.6, 2.2, 1.8))
+    if style == "topknot":
+        p.add("knot", hair, ell(cx, cy - r - 0.4, 1.8, 1.8, 1.8))
+    if ears:
+        for sign in (-1, 1):
+            p.add("ear", skin, bar(cx + sign * (r - 0.6), cy + 0.6, cx + sign * (r + 2.4), cy - 2.4, 1.2, 1.3, 0.85))
+    if beard:
+        big = beard == "full"
+        p.add("beard", hair, cut(ell(cx, cy + r * (0.66 if big else 0.6), r * (0.92 if big else 0.8), r * (0.7 if big else 0.5), 1.8),
+                                 ell(cx, cy + r * 0.05, r * 0.62, r * 0.34)))
+    y = int(cy)
+    for x in (int(cx - r * 0.45), int(cx + r * 0.22)):
+        for dy in range(3):
+            p.px(x, y + dy, *dark)
+            p.px(x + 1, y + dy, *dark)
+        p.px(x, y, "_white", 0)
+    if tusks:
+        for x in (cx - r * 0.35, cx + r * 0.3):
+            p.px(x, cy + r * 0.58, "bone", 5)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
         "bare": bare,
-        "plate_fine": knight_body,
+        "plate_fine": lambda s: plate_soft(s),
+        "plate_full": lambda s: plate_soft(s, "steel", "iron", None, full=True),
+        "plate_runed": lambda s: plate_soft(s, "dsteel", "silver", "crimson", runes=True),
+        "leather_plain": lambda s: leather_soft(s),
+        "mail_plain": lambda s: mail_soft(s),
+        "robe_plain": lambda s: robe_soft(s, "undyed", "pale"),
+        "robe_silk": lambda s: robe_soft(s, "silk", "blue", hem_trim="blue"),
+        "robe_archmage": lambda s: robe_soft(s, "violet", "brass", hem_trim="brass", panel="pale", mantle="blue",
+                                             mantle_trim="brass", clasp="gem_red"),
+        "mail_scale": lambda s: mail_soft(s, "scalemail", "leather", "leather", "dleather", trim="brass"),
+        "leather_studded": lambda s: leather_soft(s, "dleather", "leather", "dleather", "leather", "brass",
+                                                  studs="brass", collar="fur"),
+        "leather_shadow": lambda s: leather_soft(s, "shadow", "shadow", "dleather", "dleather", "silver",
+                                                 hood=True, halfcape="shadow"),
     },
     # heads are named <race>_<m or f>_<face number>; the game falls back to
     # <race>_m_0, then human_m_0, when one is not drawn
@@ -541,6 +1066,32 @@ LOOKS = {
         "human_m_1": lambda s: head_soft(s, hair="hair_red"),
         "dwarf_m_0": lambda s: head_soft(s, hair="hair_red", beard=True),
         "orc_m_0": lambda s: head_soft(s, "skin_orc", "hair_grey"),
+        "human_m_2": lambda s: head_styled(s, hair="hair_grey", style="short", beard="full"),
+        "human_f_0": lambda s: head_styled(s, hair="hair_brown", style="long"),
+        "human_f_1": lambda s: head_styled(s, hair="hair_red", style="braids"),
+        "human_f_2": lambda s: head_styled(s, hair="hair_blond", style="bun"),
+        "elf_m_0": lambda s: head_styled(s, hair="hair_blond", style="short", ears=True),
+        "elf_m_1": lambda s: head_styled(s, hair="hair_grey", style="short", ears=True),
+        "elf_m_2": lambda s: head_styled(s, hair="hair_blond", style="long", ears=True),
+        "elf_f_0": lambda s: head_styled(s, hair="hair_grey", style="long", ears=True),
+        "elf_f_1": lambda s: head_styled(s, hair="hair_blond", style="braids", ears=True),
+        "elf_f_2": lambda s: head_styled(s, hair="hair_red", style="bun", ears=True),
+        "dwarf_m_1": lambda s: head_styled(s, hair="hair_brown", style="short", beard="full"),
+        "dwarf_m_2": lambda s: head_styled(s, hair="hair_blond", style="short", beard="full"),
+        "dwarf_f_0": lambda s: head_styled(s, hair="hair_red", style="braids"),
+        "dwarf_f_1": lambda s: head_styled(s, hair="hair_brown", style="braids"),
+        "dwarf_f_2": lambda s: head_styled(s, hair="hair_blond", style="bun"),
+        "halfling_m_0": lambda s: head_styled(s, hair="hair_brown", style="curly"),
+        "halfling_m_1": lambda s: head_styled(s, hair="hair_red", style="curly"),
+        "halfling_m_2": lambda s: head_styled(s, hair="hair_blond", style="curly"),
+        "halfling_f_0": lambda s: head_styled(s, hair="hair_brown", style="long"),
+        "halfling_f_1": lambda s: head_styled(s, hair="hair_red", style="bun"),
+        "halfling_f_2": lambda s: head_styled(s, hair="hair_blond", style="braids"),
+        "orc_m_1": lambda s: head_styled(s, "skin_orc", "hair_black", style="bald", tusks=True),
+        "orc_m_2": lambda s: head_styled(s, "skin_orc", "hair_black", style="topknot", tusks=True),
+        "orc_f_0": lambda s: head_styled(s, "skin_orc", "hair_black", style="long", tusks=True),
+        "orc_f_1": lambda s: head_styled(s, "skin_orc", "hair_grey", style="braids", tusks=True),
+        "orc_f_2": lambda s: head_styled(s, "skin_orc", "hair_black", style="bun", tusks=True),
     },
     "helmet": {
         "helm_crested": lambda s: helm_soft(s, "steel", "brass", "crimson"),
@@ -592,6 +1143,15 @@ LOOKS = {
                                            runes=3, rune_pommel=True),
     },
 }
+
+for _side, _sword, _dagger in (("dawn", "sword_dawn", "dagger_dawn"), ("ember", "sword_ember", "dagger_ember")):
+    for _r in range(1, 6):
+        for _kind, _name in (("sword", _sword), ("dagger", _dagger), ("staff", "staff_" + _side),
+                             ("bow", "bow_" + _side), ("fists", "fists_" + _side)):
+            LOOKS["weapon"]["%s_%d" % (_name, _r)] = (lambda k, sd, r: lambda s: army_weapon(s, k, sd, r))(_kind, _side, _r)
+    for _r in (1, 2):
+        LOOKS["armor"]["plate_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_plate(s, sd, r))(_side, _r)
+        LOOKS["armor"]["robe_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_robe(s, sd, r))(_side, _r)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}

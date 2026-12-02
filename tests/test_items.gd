@@ -474,6 +474,16 @@ func test_item_rules() -> void:
 		var hero = new_char(id).player
 		for slot in hero.equipment:
 			check(Combat.can_use(hero, hero.equipment[slot]), "%s can use its own starting %s" % [id, slot])
+		# What an army hands this class it may use (World.gear_due).
+		for army in Data.ARMIES:
+			var prefix: String = Data.ARMIES[army]["prefix"]
+			var given: Array = []
+			for t in range(1, Data.WEAPON_TIER_RANKS.size() + 1):
+				given.append("%s_%s_%d" % [prefix, Data.ARMY_WEAPON.get(id, "sword"), t])
+			for t in range(1, Data.ARMOUR_TIER_RANKS.size() + 1):
+				given.append("%s_%s_%d" % [prefix, Data.ARMY_ARMOUR.get(id, "plate"), t])
+			for item_id in given:
+				check(Data.ITEMS.has(item_id) and Combat.can_use(hero, item_id), "%s may use %s, which its army gives it" % [id, item_id])
 		for spell in Data.CLASSES[id]["spells"]:
 			check(Data.SPELLS.has(spell), "%s knows a real spell" % id)
 		# Owner (2026-11-30, docs/AI.md H3): warrior classes have spells too,

@@ -1,4 +1,7 @@
 extends RefCounted
+## Hot path (docs/SPEED.md S4): type bodies as Entity and locals by kind;
+## typed property access is about 15% faster. (Godot sets the "untyped
+## declaration" warning per project, not per file.)
 ## The reasoner (docs/AI.md 3.2, step A4): scores the options of an agent's
 ## profile (sim/ai/profiles.gd) and runs the winner's action
 ## (sim/ai/actions/). Static and node-free; never preload sim/world.gd here.
@@ -7,6 +10,8 @@ extends RefCounted
 ## file, so this one preloads them all and calls them directly.
 
 const Data = preload("res://sim/data.gd")
+## Bodies, typed in the hot paths (docs/SPEED.md S4).
+const Entity = preload("res://sim/entity.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Reflexes = preload("res://sim/ai/reflexes.gd")
@@ -131,7 +136,7 @@ static func think_creature(w, e) -> void:
 
 ## Walks a creature-style profile from the top: the first option whose
 ## considerations hold runs; SKIP goes on to the next.
-static func _walk_profile(w, e, profile: String, t) -> void:
+static func _walk_profile(w, e: Entity, profile: String, t) -> void:
 	var table: Array = _creature_table(profile)
 	for o in table:
 		var held := true
@@ -180,7 +185,7 @@ static func _creature_table(profile: String) -> Array:
 
 ## Grudges fade, then the options are scored, highest rank first, and the
 ## winner applied.
-static func decide(w, e, profile: String = "adventurer") -> void:
+static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 	if w.profile:
 		w.prof["n:decide"] = int(w.prof.get("n:decide", 0)) + 1
 	# Grudges fade: threat from other characters drops a tenth a decision.

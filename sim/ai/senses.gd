@@ -1,4 +1,7 @@
 extends RefCounted
+## Hot path (docs/SPEED.md S4): type bodies as Entity and locals by kind;
+## typed property access is about 15% faster. (Godot sets the "untyped
+## declaration" warning per project, not per file.)
 ## Senses (docs/AI.md 3.1, step A1): who and what is near, without walking
 ## the whole zone. Each zone keeps a grid of buckets, CELL tiles a side.
 ## Static and node-free; `w` is the world, always on the zone in use. Never
@@ -11,6 +14,8 @@ extends RefCounted
 ## arrives in the zone is passed to touch(); new piles to piles_changed().
 
 const Group = preload("res://sim/ai/group.gd")
+## Bodies, typed in the hot paths (docs/SPEED.md S4).
+const Entity = preload("res://sim/entity.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Data = preload("res://sim/data.gd")
 
@@ -73,7 +78,11 @@ static func grid(w, fill: bool = true) -> Dictionary:
 		var holder := Holder.new()
 		g = {"cols": cols, "rows": rows, "cells": cells, "piles": piles, "piles_used": [],
 			"tick": -1, "n": -1, "entities": null, "ground": null, "piles_n": -1, "piles_dirty": true,
-			"arrived": {}, "needy": [], "needy_tick": -1, "holder": null}
+			"arrived": {}, "needy": [], "needy_tick": -1, "holder": null,
+			"asleep": z.get("asleep", {})}
+		# The zone's set of sleepers (S3), shared: a character moving into a
+		# new bucket wakes the creatures round it (Entity._regrid).
+		z["asleep"] = g["asleep"]
 		holder.g = g
 		# The zone keeps the holder; the record does not (no cycle).
 		z["grid_holder"] = holder
@@ -204,7 +213,7 @@ static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals:
 			continue
 		for cy in range(y0, y1 + 1):
 			for cx in range(x0, x1 + 1):
-				for c in cells[slot * plane + cy * cols + cx]:
+				for c: Entity in cells[slot * plane + cy * cols + cx]:
 					if not arrivals and arrived.has(c.id):
 						continue
 					# In reach (w.distance written out). Alive and still of this
@@ -219,7 +228,7 @@ static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals:
 ## ring up to CELL, two up to 2 * CELL. Reads bucket sizes, not distances, so it may say yes
 ## when nobody is in range (then the creature simply thinks as before);
 ## it never says no when someone is.
-static func anyone_near(w, e) -> bool:
+static func anyone_near(w, e: Entity) -> bool:
 	var g: Dictionary = grid(w)
 	var cells: Array = g["cells"]
 	var cols: int = g["cols"]
@@ -337,12 +346,12 @@ static func pile_for(w, e) -> Vector2i:
 ##             not stronger than what killed it here lately, F5)
 ##   pile      the tile to loot, or (-1, -1)
 ##   hp_share  its health share
-static func look(w, e) -> Dictionary:
+static func look(w, e: Entity) -> Dictionary:
 	if w.profile:
 		w.prof["n:scans"] = int(w.prof.get("n:scans", 0)) + 1
 	var foes: Array = []
-	var ally_foe = null
-	var prey = null
+	var ally_foe: Entity = null
+	var prey: Entity = null
 	# The best ones' distances, kept beside them (FIXES P6).
 	var ally_foe_d := 0
 	var prey_d := 0
@@ -353,7 +362,7 @@ static func look(w, e) -> Dictionary:
 	# Where it died lately, nothing as strong as what killed it (F5).
 	var top: int = mini(e.level + 2, Memory.level_cap(w, e))
 	near(w, e.pos, HUNT_RADIUS, ALL, seen)
-	for c in seen:
+	for c: Entity in seen:
 		if c == e:
 			continue
 		var d: int = w.distance(c.pos, e.pos)
@@ -381,7 +390,7 @@ static func look(w, e) -> Dictionary:
 				insert_nearest(w, foes, c, e.pos, d)
 			continue
 		if c.target_id >= 0 and d <= 8 and (ally_foe == null or d < ally_foe_d or (d == ally_foe_d and c.id < ally_foe.id)):
-			var victim = w.entities.get(c.target_id)
+			var victim: Entity = w.entities.get(c.target_id)
 			if victim != null and victim != e and w.is_character(victim) and (not w.enemies(victim, e) or Group.mates(victim, e)) and w._can_harm(e, c):
 				ally_foe = c
 				ally_foe_d = d

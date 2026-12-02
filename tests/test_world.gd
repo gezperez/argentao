@@ -61,6 +61,8 @@ func test_travel() -> void:
 	# life without the player, and does not hunt a player who is elsewhere.
 	var wolf_pos: Vector2i = field_wolf.pos
 	field_wolf.hp = 1
+	# Set by hand, not by a blow: wake it as a blow would (docs/SPEED.md S3).
+	w.zones["overworld"].get("asleep", {}).erase(field_wolf.id)
 	# The cave's skeleton may come for the player meanwhile; this is about the field.
 	p.max_hp = 1000000
 	p.hp = p.max_hp

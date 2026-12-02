@@ -1,0 +1,542 @@
+# Balance: the early game first
+
+Status: 2026-12-01. B0 and B1 done; B2 done for Greymane only (section
+"Measured after B2: Greymane"). The Broodmother is next.
+
+`docs/PLAN.md` section 6 lists four balance problems that have no plan:
+
+- **The early game is hard** (problem 5). With every skill at 0 the
+  robot's Warrior falls to 8% health killing five wolves and dies three
+  times on the bandit quest.
+- **Mid and late creatures were tuned once**, before the bestiary's bonus
+  experience, and never again (problem 5).
+- **The Paladin is the weakest melee class at every stage** (5.10).
+- **Frenzy only pays for itself** (problem 12).
+
+This plan measures first, gets the owner's targets, then changes numbers
+one at a time. Read `docs/PLAN.md` sections 4.2 ("Measure before
+explaining"), 5.4 and 5.10 before starting.
+
+---
+
+## 0. Rules for every step
+
+1. **Numbers only, and only in `sim/data.gd`.** No new rule, no change to
+   `sim/combat.gd` or `sim/world.gd`. If a target cannot be reached with
+   numbers, stop and report: that is a design question for the owner.
+2. **One number, one run.** Change one thing, run the tool, write the
+   result down. Never change three numbers and then measure.
+3. **Never change a number the owner fixed:** the experience rule (a
+   creature always gives its full experience), the skill cap by level
+   (`Combat.skill_cap`), the melee targets of PLAN 5.10. After every
+   change, `godot --headless --path . --script res://tools/compare_classes.gd`
+   must still exit 0.
+4. **Other sessions edit `sim/data.gd`.** Change only the lines of the
+   creatures, quests and constants a step names, commit them by file name
+   as soon as a step is proven, and never reformat a line.
+5. **A test that pins a number you changed** is updated to the new number,
+   in the same commit. Any other failing test is not yours: report it.
+6. **What the tools cannot see.** They fight on an empty floor, one
+   creature at a time, rested between fights. The real game has packs,
+   walking and bad luck. The robot is the last word (step B3).
+
+---
+
+## 1. What is known today
+
+Read from the code on 2026-12-01; check each before relying on it.
+
+- **Skills are capped by level** (`Combat.skill_cap`): from a base of 0
+  the cap is `100 × level / 50`, so 6 at level 3 and 16 at level 8. A new
+  character cannot train its way past an early creature.
+- **Practice** (`Combat.try_raise`): a success earns 50, a failure 20; the
+  first point costs 200 and each next one 5% more
+  (`Data.PRACTICE_FIRST_POINT`, `PRACTICE_GROWTH`).
+- **The chance to hit** (`Combat.hit_chance`) is 50%, plus 0.4% for each
+  point of attack power over the defender's evasion power, plus the level
+  gap (`Data.LEVEL_GAP_PER_LEVEL`, capped), held between 10% and 90%.
+- **The Isle's quest line** (`Data.QUESTS`) and what it asks:
+
+  | Quest | Creature | Its level | Health | Hit | Reward |
+  |---|---|---|---|---|---|
+  | `shore` | 5 shore crabs | 1 | 22 | 1-3 | 400 xp |
+  | `wolves` | 5 wolves | 3 | 56 | 4-9 | 500 xp |
+  | `pack` | Greymane | 5 | 330 | 6-12 | 700 xp |
+  | `bandits` | 4 bandits | 8 | 104 | 7-15 | 2,500 xp |
+  | `brood` | the Broodmother | 15 | 799 | 14-24 | 5,000 xp |
+
+  The bandit has Attack 23 and Evasion 22 and the Rend ability. PLAN
+  section 6 calls bandits "level 5"; the data says 8. One of the two is
+  out of date: step B1 settles it by measuring.
+- **The Warrior starts** with 140 health, a rusty sword, leather armour, a
+  leather cap, a wooden shield and five red potions.
+- **`tools/balance.gd`** fights every class against every creature at
+  three fixed tiers (levels 1, 6 and 12). It never plays a character
+  *through* the levels, so it cannot show what a new player meets.
+
+---
+
+## Measured, 2026-12-01
+
+`tools/journey.gd` (step B0), 40 runs per class, at commit `124b60a` plus
+the uncommitted `sim/` work in the folder that day, with the hunting step
+the owner asked for (B1 answer 4). Whole table in about 4 minutes, most of
+it the Broodmother's lost fights; `JOURNEY_UNTIL=<quest>` stops each run
+after that quest. (The first table, without hunting, took 69 s and
+differed only in the bandit and Broodmother rows.)
+
+```bash
+godot --headless --path . --script res://tools/journey.gd
+```
+
+"Hunted" and "Hunt deaths" are the kills and deaths of the hunt before
+the quest: when the quest's creature is more than 2 levels above the
+character, it fights Isle creatures of its own level until it is 2 below.
+"Taken" is health lost per kill as a share of full health (over 100%
+means potions were drunk). "Hit by" is the creature's chance to land a
+blow before the shield's block. A quest is abandoned after 10 deaths
+("gave up"): its deaths are then a floor, not a measure, and that run goes
+on to the next quest without the reward.
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 5.9 | 8% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 45 | 55 | 46.6 | 184% | 4.7 | ≥ 2.80 | 10 (gave up 11 of 40) |
+| wanderer | bandits | 2.3 | 0.00 | 6.0 | 9/12 | 44 | 54 | 9.8 | 23% | 0.0 | 0.00 | 0 |
+| wanderer | brood | 87.0 | 0.00 | 13.0 | 24/26 | 47 | 50 | 0.0 | 0% | 4.8 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.4 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.5 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 47 | 52 | 47.1 | 96% | 2.1 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 14.9 | 31% | 0.2 | 0.00 | 0 |
+| warrior | brood | 85.9 | 0.00 | 13.0 | 24/26 | 48 | 49 | 60.0 | 156% | 6.5 | ≥ 9.00 | 10 (gave up 36 of 40) |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.3 | 2% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 4.9 | 13% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 4/10 | 45 | 55 | 31.7 | 185% | 3.5 | ≥ 3.70 | 10 (gave up 13 of 40) |
+| mage | bandits | 2.9 | 0.00 | 6.0 | 7/12 | 43 | 56 | 7.2 | 28% | 0.1 | 0.00 | 0 |
+| mage | brood | 86.4 | 0.00 | 13.0 | 24/26 | 44 | 56 | 0.0 | 0% | 3.8 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.8 | 6% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 10.5 | 30% | 0.2 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 8/10 | 48 | 51 | 60.6 | 320% | 5.6 | ≥ 0.85 | 10 (gave up 3 of 40) |
+| rogue | bandits | 0.7 | 0.00 | 6.0 | 10/12 | 45 | 52 | 18.1 | 89% | 4.2 | 0.00 | 0 |
+| rogue | brood | 86.6 | 0.00 | 13.0 | 24/26 | 48 | 46 | 69.0 | 258% | 4.0 | ≥ 9.90 | 10 (gave up 39 of 40) |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 8.3 | 26% | 0.0 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 51 | 51 | 42.7 | 250% | 6.0 | ≥ 2.25 | 10 (gave up 9 of 40) |
+| assassin | bandits | 2.1 | 0.00 | 6.0 | 10/12 | 48 | 52 | 13.4 | 73% | 3.4 | 0.07 | 1 |
+| assassin | brood | 86.9 | 0.00 | 13.0 | 24/26 | 52 | 47 | 0.0 | 0% | 5.0 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.1 | 7% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 3/10 | 45 | 55 | 46.6 | 168% | 3.5 | ≥ 0.62 | 10 (gave up 2 of 40) |
+| cleric | bandits | 0.4 | 0.00 | 6.0 | 8/12 | 44 | 55 | 10.3 | 22% | 0.0 | 0.00 | 0 |
+| cleric | brood | 85.7 | 0.00 | 13.0 | 24/26 | 46 | 52 | 0.0 | 0% | 3.2 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.0 | 2% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 9.8 | 17% | 0.0 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 8/10 | 47 | 52 | 56.4 | 192% | 5.2 | 0.07 | 3 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 17.7 | 60% | 2.5 | 0.00 | 0 |
+| paladin | brood | 86.1 | 0.00 | 13.0 | 24/26 | 47 | 51 | 77.2 | 223% | 4.2 | ≥ 9.22 | 10 (gave up 36 of 40) |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.3 | 3% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 7.3 | 20% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 7/10 | 47 | 53 | 37.6 | 195% | 4.5 | ≥ 3.00 | 10 (gave up 12 of 40) |
+| hunter | bandits | 2.8 | 0.00 | 6.0 | 10/12 | 45 | 53 | 12.6 | 59% | 2.0 | 0.10 | 2 |
+| hunter | brood | 87.3 | 0.00 | 13.0 | 24/26 | 48 | 50 | 0.0 | 0% | 3.0 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.5 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 47 | 53 | 38.5 | 115% | 2.4 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 12.1 | 32% | 0.3 | 0.00 | 0 |
+| gladiator | brood | 85.1 | 0.00 | 13.0 | 24/26 | 48 | 50 | 44.4 | 123% | 5.2 | ≥ 8.60 | 10 (gave up 33 of 40) |
+
+Deaths over the whole line, average of a run, and the level each class
+ends at (the Broodmother counts 10 in every run, see below):
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 12.80 | 13.0 |
+| warrior | 9.00 | 13.1 |
+| mage | 13.70 | 13.0 |
+| rogue | 10.75 | 13.0 |
+| assassin | 12.32 | 13.0 |
+| cleric | 10.62 | 13.0 |
+| paladin | 9.30 | 13.1 |
+| hunter | 13.10 | 13.0 |
+| gladiator | 8.60 | 13.2 |
+
+**The tool can fail.** With the wolf's top hit raised to 90 for the run
+only (`JOURNEY_SET=wolf.max_hit=90`, which sets the number on each wolf the
+tool spawns, so `sim/data.gd` was never edited), the Warrior's wolf quest
+goes from 0 deaths and 7% health a kill to 1.8 deaths (worst run 5) and
+69% a kill; the Mage's from 0 to 2.9 deaths. Two runs of the same command
+print the same table.
+
+What the table says:
+
+1. **The shore and the wolves are easy for everyone**: no deaths, no
+   potions. The Rogue and the Assassin lose 26 to 30% of their health a
+   wolf, the rest 7 to 20%.
+2. **Greymane is the hard step, not the bandits.** Met at level 5, it
+   costs every class 1 to 3 full health bars and most of the potions.
+   The Warrior and Gladiator never die, the Paladin almost never (0.07);
+   the Wanderer, Mage, Hunter and Assassin die 2 to 4 times on average and
+   a quarter to a third of their runs reach the 10-death wall.
+3. **The bandits (level 8) are met at level 6 and are fine**: 0 to 0.15
+   deaths, the Rogue and Assassin drink about 4 potions. The data's level
+   8 is the current one; PLAN section 6's "level 5" is from before the Isle
+   (`13cbc0c` raised bandits from level 5, 70 health, hits 5-11).
+4. **The Broodmother is out of reach even after hunting.** The quests
+   alone bring a character to level 8. Hunting to level 13 takes about 86
+   kills (bandits, spiders, web lurkers) and costs no deaths. At level 13
+   only the Warrior, Rogue, Paladin and Gladiator ever win, and only in a
+   few runs: 33 to 40 runs of 40 reach the 10-death wall for every class.
+5. **The tool does not agree with the robot note in PLAN section 6**
+   (Warrior at 8% health after five wolves, three deaths on bandits). That
+   note is older than the Isle: then the Warrior met wolves at level 1 (no
+   shore quest) and bandits were weaker but met at a lower level. It also
+   fought wolves back to back without resting, and in packs. The tool
+   rests between fights and meets one creature at a time, as this plan
+   asks. Step B3's robot run is the real check; until then, read the
+   tool's "taken" as the cost of one fight, not of a quest walked.
+
+### Questions for the owner (step B1)
+
+1. **The targets.** Do these hold? (PLAN section 8, question 5.)
+
+   | Quest kind | Deaths, average | Potions | Worst run |
+   |---|---|---|---|
+   | Ordinary creatures at or under the character's level | 0 | 1 or 2 | 0 deaths |
+   | Ordinary creatures above the character's level | under 0.3 | 3 or 4 | 1 death |
+   | A quest boss (Greymane, the Broodmother) | under 0.7 | most of the bag | 2 deaths |
+
+   Measured against them today: the shore and the wolves pass for every
+   class, with no potions at all. The bandits pass for every class (the
+   first table, without hunting, had the Hunter at a worst run of 3). Greymane passes for the
+   Warrior and the Gladiator only; the Paladin (worst run 3), the Cleric
+   (0.62, but 2 runs of 40 gave up) and the Rogue (0.85) are close, the
+   rest far. The Broodmother fails for everyone.
+2. **Casters in the first five levels.** May they be weaker than the melee
+   classes? Today at Greymane the Mage dies 3.7 times, the Wanderer 2.8,
+   the Hunter 3.0, against 0 for the Warrior.
+3. **The bandit quest: at level 4, or after some hunting?** By quests
+   alone it is met at level 6 and is easy. If it is meant for level 4, it
+   is not reached that early by the quest line as it is.
+4. **The Broodmother: how much hunting before her?** The quests bring a
+   character to level 8; she is level 15. Is she meant after hunting to
+   about level 13-15 (then the tool should be given a hunting step, and her
+   row today says nothing), or near level 8-10 from the quests (then she
+   or the quests' experience must move, step B2a)?
+
+### The owner's answers (2026-12-01)
+
+1. **The targets hold** as proposed (the table in question 1).
+2. **Casters** may drink more potions than the melee classes in the first
+   five levels, but must meet the same death targets.
+3. **The bandits stay as they are**: met at level 6, and fine.
+4. **The Broodmother is the Isle's last boss, meant after hunting to about
+   level 13.** The tool therefore hunts: before a quest whose creature is
+   more than 2 levels above the character, it fights Isle creatures of its
+   own level until it is 2 below.
+
+Next, by the owner's order: B2 for Greymane only, until every class meets
+the boss target (under 0.7 deaths, worst run 2) while the Warrior still
+needs at least one potion.
+
+## Measured after B2: Greymane, 2026-12-01
+
+Four numbers on Greymane's line, one at a time, each its own commit
+(`df7db7b`, `22d59e7`, `cbc212f`, `f414e46`):
+
+| Change | Why (B2's reading of the row) | Greymane row after it, 40 runs |
+|---|---|---|
+| health 330 → 297 | 31 to 60 swings a kill at a fine hit chance (B2c) | Wanderer, Rogue, Assassin, Hunter each one run at the wall |
+| melee 20 → 16 | B2b, a fifth | the Assassin keeps one run at the wall, Hunter worst 3 |
+| melee 16 → 13 | B2b, a second fifth | no wall; one Rogue run dies 4 times |
+| evasion 18 → 14 | B2b, a fifth | **every class meets the boss target**; Warrior 1.2 potions |
+
+Tried and not kept (through `JOURNEY_SET`, `sim/data.gd` untouched):
+health 267 and 240, and top hit 11. Each brought the Warrior under one
+potion before it fixed the worst runs.
+
+Before the numbers, two fixes to the tool (`38c8e5d`). Without them one
+death with an empty bag made every retry hopeless, and that alone put
+runs at the 10-death wall:
+
+- after a death it wakes in town and restocks;
+- when it buys potions it first sells its loot (hides, meat, spare gear),
+  as the robot does.
+
+These fixes alone moved the old Greymane rows (Mage 3.70 → 1.38 deaths,
+Hunter 3.00 → 1.70). `JOURNEY_SET` now also reaches a creature's Attack
+and Evasion, which live in its skills.
+
+Checks after every change: `TESTS=data,combat` pass (570 checks).
+`compare_classes.gd` exits 1, but on a miss that was there before the
+first change and is unchanged by all four (its output is byte-identical):
+at level 1 the Gladiator deals 1.46× the Warrior's damage, over its range.
+It does not fight Greymane. Not ours to fix; reported.
+
+The whole line now (Brood potions count every retry, each restocked with
+the gold of 86 hunting kills):
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 5.9 | 8% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 41.3 | 157% | 4.4 | 0.15 | 2 |
+| wanderer | bandits | 0.0 | 0.00 | 6.0 | 8/12 | 44 | 54 | 10.1 | 23% | 0.0 | 0.00 | 0 |
+| wanderer | brood | 85.6 | 0.00 | 13.0 | 24/26 | 47 | 50 | 0.0 | 0% | 30.9 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.4 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.5 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 49 | 39.4 | 79% | 1.2 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 15.1 | 31% | 0.1 | 0.00 | 0 |
+| warrior | brood | 86.0 | 0.00 | 13.0 | 24/26 | 48 | 49 | 59.9 | 145% | 39.9 | ≥ 7.20 | 10 (gave up 23 of 40) |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.3 | 2% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 4.9 | 13% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 4/10 | 47 | 53 | 23.4 | 130% | 2.1 | 0.00 | 0 |
+| mage | bandits | 0.0 | 0.00 | 6.0 | 5/12 | 42 | 57 | 7.2 | 27% | 0.0 | 0.00 | 0 |
+| mage | brood | 82.8 | 0.00 | 13.0 | 24/26 | 44 | 56 | 0.0 | 0% | 21.5 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.8 | 6% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 10.5 | 30% | 0.2 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 48 | 53.1 | 261% | 5.5 | 0.00 | 0 |
+| rogue | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 52 | 18.2 | 89% | 4.5 | 0.00 | 0 |
+| rogue | brood | 86.2 | 0.00 | 13.0 | 24/26 | 48 | 46 | 79.3 | 328% | 39.0 | ≥ 9.68 | 10 (gave up 37 of 40) |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 8.3 | 26% | 0.0 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 52 | 49 | 37.6 | 213% | 5.4 | 0.07 | 1 |
+| assassin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 48 | 52 | 13.7 | 74% | 3.8 | 0.05 | 1 |
+| assassin | brood | 86.0 | 0.00 | 13.0 | 24/26 | 52 | 47 | 46.0 | 174% | 47.9 | ≥ 9.55 | 10 (gave up 37 of 40) |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.1 | 7% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 39.6 | 137% | 2.9 | 0.00 | 0 |
+| cleric | bandits | 0.0 | 0.00 | 6.0 | 7/12 | 43 | 55 | 10.1 | 24% | 0.0 | 0.00 | 0 |
+| cleric | brood | 85.5 | 0.00 | 13.0 | 24/26 | 46 | 52 | 70.0 | 142% | 21.4 | ≥ 9.93 | 10 (gave up 39 of 40) |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.0 | 2% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 9.8 | 17% | 0.0 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 50 | 50.5 | 163% | 4.3 | 0.00 | 0 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 17.7 | 59% | 2.5 | 0.00 | 0 |
+| paladin | brood | 86.2 | 0.00 | 13.0 | 24/26 | 47 | 51 | 74.6 | 244% | 33.3 | ≥ 7.90 | 10 (gave up 26 of 40) |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.3 | 3% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 7.3 | 20% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 7/10 | 48 | 50 | 33.5 | 170% | 4.3 | 0.12 | 2 |
+| hunter | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 12.2 | 56% | 2.1 | 0.07 | 1 |
+| hunter | brood | 86.0 | 0.00 | 13.0 | 24/26 | 48 | 50 | 0.0 | 0% | 30.0 | ≥ 10.00 | 10 (gave up 40 of 40) |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.5 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 50 | 33.0 | 88% | 1.4 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 12.3 | 31% | 0.3 | 0.00 | 0 |
+| gladiator | brood | 84.8 | 0.00 | 13.0 | 24/26 | 48 | 50 | 47.1 | 151% | 32.4 | ≥ 7.38 | 10 (gave up 27 of 40) |
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 10.15 | 13.0 |
+| warrior | 7.20 | 13.4 |
+| mage | 10.00 | 13.0 |
+| rogue | 9.68 | 13.1 |
+| assassin | 9.68 | 13.1 |
+| cleric | 9.93 | 13.0 |
+| paladin | 7.90 | 13.3 |
+| hunter | 10.20 | 13.0 |
+| gladiator | 7.38 | 13.3 |
+
+What is left. Every quest up to the bandits meets its target for every
+class. **The Broodmother does not.** After hunting to level 13 (about 86
+kills, no deaths) the Warrior, Paladin and Gladiator win in a third to a
+half of the runs. The Rogue, Assassin and Cleric win in one to three, and
+the Wanderer, Mage and Hunter never. She is the next B2 step.
+
+---
+
+## 2. Steps
+
+### B0. A tool that plays the first hours
+
+New file `tools/journey.gd`, run headless:
+
+```bash
+godot --headless --path . --script res://tools/journey.gd
+JOURNEY_CLASSES=warrior,mage JOURNEY_RUNS=20 godot --headless --path . --script res://tools/journey.gd
+```
+
+What it does, for each class and each of `JOURNEY_RUNS` seeds (default 40):
+
+1. Makes one world on an empty floor and one new character, exactly as
+   `tools/balance.gd` does in `build()` with its first tier (level 1,
+   skills 0, the class's own starting gear and potions).
+2. Walks the Isle's kill quests in the order of the table above. For each
+   quest it spawns the creature, fights it with the same bot loop as
+   `balance.gd`'s `duel()` (copy that loop; do not write a cleverer bot),
+   and repeats until the quest's count is reached.
+3. **Keeps the character between fights.** Experience, levels, practice,
+   skills, gold, loot and potions carry over. This is the whole point.
+4. Between two fights, sets health, mana and stamina to full (a rest).
+5. On a death: counts it, restores the character to full, and fights that
+   creature again. Nothing is lost (Isle deaths cost nothing).
+6. When a quest's count is reached, grants the quest's `xp`, `gold` and
+   `item` from `Data.QUESTS`, as the world does when it is handed in.
+7. Before each quest, buys red potions with the gold it has, up to the
+   number the class started with. Read the price from `Data.ITEMS`.
+
+What it prints, one row per class and quest, averaged over the runs:
+
+| Column | Meaning |
+|---|---|
+| level in | the character's level when the quest starts |
+| skill | its main fighting skill then, and that skill's cap |
+| hit % | its chance to hit the creature, from `Combat.hit_chance` |
+| hit by % | the creature's chance to hit it |
+| swings | blows it needs for one kill |
+| taken | health lost in one kill, as a share of full health |
+| potions | potions drunk in the quest |
+| deaths | deaths in the quest |
+| worst | the largest number of deaths any single run had |
+
+It ends with one line per class: total deaths and the level reached.
+
+Three rules for the tool itself:
+
+- It is seeded: two runs print the same table.
+- It changes nothing in `sim/`. If it needs something the world does not
+  offer, do it in the tool (as `balance.gd` does).
+- **Check that it can fail** (PLAN 4.2): raise the wolf's `max_hit` to 90
+  in your working copy, run it, see deaths on the wolf quest, and put the
+  number back.
+
+**Done when:** the table prints for all classes in under two minutes, and
+the Warrior's rows roughly agree with what the robot saw (close to death
+on wolves, deaths on bandits). If they do not agree at all, the tool is
+missing something the real game has; say what, and stop.
+
+Commit: `BALANCE B0: a tool that plays the first quests (tools/journey.gd)`.
+
+### B1. Show the owner, and agree targets
+
+Put the table in this file under a new heading "Measured, <date>", and
+ask the owner the question below. **Stop here until answered.**
+
+The proposal to put to the owner (PLAN section 8, question 5, was never
+answered):
+
+| Quest kind | Deaths, average | Potions | Worst run |
+|---|---|---|---|
+| Ordinary creatures at or under the character's level | 0 | 1 or 2 | 0 deaths |
+| Ordinary creatures above the character's level | under 0.3 | 3 or 4 | 1 death |
+| A quest boss (Greymane, the Broodmother) | under 0.7 | most of the bag | 2 deaths |
+
+And two things only the owner can say: whether casters may be weaker
+than melee classes in the first five levels, and whether the bandit quest
+is meant to be done at level 4 or after some hunting.
+
+### B2. Find which number is to blame
+
+Measure before explaining. From the B0 table, for the first quest that
+misses its target, read the row:
+
+- **"level in" is far below the creature's level:** the quest line jumps.
+  The fix is in the quests or the creature's level (B2a).
+- **"hit %" is under 35:** the character cannot land blows. The fix is the
+  creature's `evasion` (B2b).
+- **"hit by %" is over 65:** it is hit too often. The fix is the
+  creature's `melee` (B2b).
+- **"swings" is high though "hit %" is fine:** the creature has too much
+  health for its level (B2c).
+- **"taken" is high though "hit by %" is fine:** it hits too hard (B2c).
+
+Then try, in this order, and keep the first that reaches the targets:
+
+**B2a. The gap between quests.** Compare each quest's creature level with
+"level in". Where the gap is more than 2, either lower the creature (the
+bandit from 8 toward 5, moving its health, hits, Attack, Evasion and
+experience along the curves in `docs/CREATURES.md` section 4: health
+`18.5 × L^0.84`, top hit `3.6 × L^0.59`, attack `4 × L^0.77`, evasion
+`2.9 × L^0.93`, experience `7.5 × L^1.21`), or raise the experience the
+quest before it pays. Lowering a creature changes every place it appears:
+grep its id in `sim/world_spec.gd` and `maps/` and check its area's level
+band still holds (`tests/test_data.gd` checks bands).
+
+**B2b. Attack and Evasion of the Isle's creatures.** A new character has
+skills near 0 and a cap of 2 a level, so a creature's Evasion of 22 is a
+wall. Lower the creature's `evasion` or `melee` by a fifth at a time.
+Only creatures of level 10 and under.
+
+**B2c. Health or hits of one creature.** Move by a tenth at a time.
+
+Do **not** touch, without the owner: `PRACTICE_*`, `LEVEL_GAP_*`,
+`BLOCK_*`, class health, starting gear, potion strength. Those change
+every class at every level.
+
+After each change: `tools/journey.gd`, then `compare_classes.gd`, then
+`TESTS=data,combat godot --headless --path . --script res://tests/run_tests.gd`.
+
+Commit each kept change on its own: `BALANCE B2: <creature>: <what> from <old> to <new>`,
+and add the new table under "Measured".
+
+### B3. The robot agrees
+
+Run the robot's Warrior and Gladiator flows three times
+(`PLAYTEST_ONLY=<the sections that fight wolves and bandits> tools/robot_all.sh 3`;
+find the section names in `tools/playtest.gd`). The Warrior should finish
+the wolves above half health and the bandits without dying in at least
+two runs of three. If the tool says fine and the robot says no, the tool
+is wrong: fix the tool (B0), not the numbers.
+
+Update PLAN section 6, problem 5, with what was changed.
+
+### B4. The Paladin
+
+PLAN 5.10 says it needs its own targets. Propose these to the owner, then
+tune `Data.CLASSES["paladin"]` (its `mods`, health, hits) one number at a
+time against `compare_classes.gd`:
+
+| Target | Range |
+|---|---|
+| Paladin damage per second / Warrior's | 0.85 to 0.95 |
+| How long the Paladin lasts / the Warrior, counting its own heal | 1.0 to 1.15 |
+| Wins against the level 12 boss in `balance.gd` | 93% or more |
+
+Add the three rows to `compare_classes.gd` so the exit code checks them,
+and to the table in PLAN 5.10. Commit: `BALANCE B4: the Paladin's targets, and its numbers`.
+
+### B5. Frenzy
+
+PLAN problem 12 says its numbers (8% health, 30 stamina, 10 seconds, a
+quarter faster) are the owner's call, so **ask first**, with this
+proposal: using it should win the same fight with 10 to 15% less health
+lost. Then measure with `balance.gd` at level 12 with and without Frenzy
+(problem 12 has the method) and move one number at a time: its cost and
+cooldown are on its line in `Data.SPELLS`, its speed on its line in
+`Data.EFFECTS`. Commit: `BALANCE B5: Frenzy is worth pressing`.
+
+### B6. The bands above the Isle
+
+Only after `docs/ITEMS.md` I1 to I3 are merged (gear by family changes
+what each class can wear).
+
+1. Add tiers to `tools/balance.gd` at levels 20, 30, 40 and 50, each with
+   the gear a class can buy or forge at that level (read the shops in
+   `sim/world_spec.gd`). Add `BALANCE_TIER=4` to run one tier alone: the
+   full table is slow.
+2. The rule (`docs/CREATURES.md` section 4, step 3): every class beats
+   each band's standard creature at the band's level, and loses to a
+   brute five levels up.
+3. Print the cells that break the rule. Fix them a creature at a time,
+   as in B2c. Commit per region: `BALANCE B6: <region>`.
+
+---
+
+## 3. Order
+
+| Step | Changes rules? | Needs the owner | Needs |
+|---|---|---|---|
+| B0 the journey tool | no: a new tool | no | - |
+| B1 targets | no | **yes: stop and ask** | B0 |
+| B2 the early numbers | numbers | no, inside the limits of B2 | B1 |
+| B3 the robot | no | no | B2 |
+| B4 Paladin | numbers | **yes: its targets** | - |
+| B5 Frenzy | numbers | **yes: its target** | - |
+| B6 higher bands | numbers | no | ITEMS I1 to I3 merged |
+
+B0 touches no file anyone else owns and can start today.
+
+## 4. Starting prompt
+
+```text
+Read docs/BALANCE.md sections 0 and 1, then build step B0 only: the tool tools/journey.gd. Other sessions are working in this folder: create only that file, change nothing under sim/, never use git stash. Show me the table it prints and the proof that it can fail, then do step B1: put the table in the plan and ask me the questions there. Do not commit or push.
+```

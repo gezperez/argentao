@@ -313,6 +313,30 @@ loop over it.
    from 30 tiles; the wolf has a target no later than it would have with
    every body awake (run both, compare the tick).
 
+**Built 2026-12-01.** About 2.4 ms saved (12.02 / 11.18 ms against 14.06 /
+14.02, alternated twice); creatures 4.7 to 3.2 ms. Different from the file:
+- A set of sleepers (`z["asleep"]`) in place of an awake list: the loop
+  skips the ids in it. Every body added to a zone in any way is awake
+  without a hook; waking is one erase.
+- `_dormant` and `_idle` stay, for an awake creature with nothing to do
+  between its decisions (it wanders cheaply instead of thinking every
+  tick); at its decision tick with nothing on it and nobody near, it
+  falls asleep instead.
+- Waking round a character is in `Entity._regrid` (P7 made the setter
+  the single place a body changes bucket): two rings, creatures and
+  beasts. A hit (`_damage`) and an effect (`apply_effect`) wake too;
+  threat and targets are only ever added to bodies already awake.
+- The dead wait in `z["dead"]`, out of the loop, checked when the next
+  is due (S2's point 7, done here).
+- **Sleep is saved** (sorted ids, and the dead in their order) against
+  point 7 of this step: without it a loaded world parts from the saved
+  one, which `test_sessions`, `test_persistent_world` and
+  `test_save_busy_world` require it not to.
+- Tests: `test_awake` (written first; `check_awake` every 20 ticks over
+  600), `test_sleeper_wakes`; both fail when the wake on moving is
+  removed. `tools/check_awake.gd` runs it over 2,400 ticks of the bench
+  world: 0 wrong. `test_dormant` now expects a sleeper to stand still.
+
 ### S4. Typed code in the hot paths
 
 *Expected: 10 to 15% of whatever GDScript time is left. Same world.*
@@ -334,6 +358,16 @@ function in `sim/ai/` takes untyped `w, e`.
    it can be set per file; otherwise leave a comment at the top of each.
 
 Do this after S3 so it is measured on the code that is left.
+
+**Built 2026-12-01. Same world.** About 0.1 to 0.2 ms (12.48 / 12.70 ms
+against 12.69 / 12.65 on the quieter rounds), under a third of what this
+file expected. `e: Entity` in the signatures of `Senses.look` and
+`anyone_near`, `Reasoner.decide` and `_walk_profile`, `Steer.toward`,
+`Fight.tick`, `World._choose_target`, `try_move`, `find_path`; typed loop
+variables in `Senses.near`, `look` and `_step_zone`; typed body locals in
+`Fight.tick`, `look` and `_choose_target`. The time left is mostly in
+calls (`Callable`s, dictionary reads), not property access. Godot sets the
+untyped-declaration warning per project, so each file says so at the top.
 
 ### S5. Far zones at a quarter of the rate
 

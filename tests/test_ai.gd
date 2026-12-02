@@ -24,6 +24,8 @@ const TESTS: Array[String] = [
 	"test_fight_sight_every_4",
 	"test_heal_friend_every_4",
 	"test_grid_exact",
+	"test_awake",
+	"test_sleeper_wakes",
 ]
 
 
@@ -260,7 +262,8 @@ func test_dormant() -> void:
 	ew.player.pos = Vector2i(31, 15)
 	watcher.pos = Vector2i(23, 15)
 	check(Senses.anyone_near(ew, watcher), "and finds someone who moved toward it since the rebuild")
-	# Thirty tiles from anyone: no thinking, but it wanders near home.
+	# Thirty tiles from anyone: no thinking; it falls asleep where it stands
+	# (docs/SPEED.md S3: nobody is near to see it wander).
 	var w = dormant_world()
 	var wolf = w.spawn_npc("wolf", Vector2i(40, 40))
 	var start: Vector2i = wolf.pos
@@ -275,7 +278,7 @@ func test_dormant() -> void:
 		if w.distance(wolf.pos, wolf.home) > World.WANDER_RADIUS:
 			kept_home = false
 	check(int(w.prof.get("n:ai", 0)) == 0, "a wolf thirty tiles from anyone does not think (%d)" % int(w.prof.get("n:ai", 0)))
-	check(moved and kept_home, "it still wanders, within its radius of home")
+	check(kept_home and w.zones[w.map.name]["asleep"].has(wolf.id), "it falls asleep near home (S3)")
 	# Someone walks up to six tiles: it wakes and attacks.
 	var p = w.player
 	w.occupancy.erase(p.pos)
@@ -1804,3 +1807,56 @@ func test_grid_exact() -> void:
 	w._use_zone(here_zone)
 	check(zones_checked > 5, "grids to check (%d zones)" % zones_checked)
 	check(wrong.is_empty(), "every living body in exactly its own bucket, no dead or departed one (%s)" % str(wrong.slice(0, 5)))
+
+
+## docs/SPEED.md S3, written before the change: no body that should be
+## awake is ever asleep. Checked every 20 ticks through 600 ticks of a
+## session world (World.check_awake measures reach by true distance).
+func test_awake() -> void:
+	var w = session_world(600, 20.0)
+	var wrong: Array = []
+	var slept := 0
+	for t in range(600):
+		w.step()
+		if t % 20 == 19:
+			wrong.append_array(w.check_awake())
+			for zn in w.zones:
+				slept = maxi(slept, w.zones[zn].get("asleep", {}).size())
+	check(wrong.is_empty(), "nobody that should be awake is asleep (%s)" % str(wrong.slice(0, 4)))
+	print("    most asleep in one zone at a check: %d" % slept)
+
+
+## docs/SPEED.md S3, point 9: a sleeping wolf; you walk at it from 30
+## tiles; it has you as its target no later after you come within its
+## reach than a wolf in a world where nobody sleeps.
+func test_sleeper_wakes() -> void:
+	var lag: Array[int] = []
+	for sleeping in [true, false]:
+		var m = GameMap.new(60, 20)
+		m.spawn = Vector2i(2, 10)
+		var w = World.new(5, m)
+		w.spawn_player(Vector2i(5, 10))
+		raise_to(w.player, 6)
+		w.player.max_hp = 100000
+		w.player.hp = w.player.max_hp
+		w.sleeping = sleeping
+		var wolf = w.spawn_npc("wolf", Vector2i(40, 10))
+		for t in range(120):
+			w.step()
+		if sleeping:
+			check(w.zones[w.map.name]["asleep"].has(wolf.id), "far from you, the wolf falls asleep")
+		var p = w.player
+		var in_reach := -1
+		var targeted := -1
+		for t in range(600):
+			if w.tick >= p.move_at and w.distance(p.pos, wolf.pos) > 1:
+				w.try_move(p, Vector2i(signi(wolf.pos.x - p.pos.x), 0) if wolf.pos.x != p.pos.x else Vector2i(0, signi(wolf.pos.y - p.pos.y)))
+			w.step()
+			if in_reach < 0 and w.distance(p.pos, wolf.pos) <= wolf.aggro_range:
+				in_reach = w.tick
+			if targeted < 0 and wolf.target_id == p.id:
+				targeted = w.tick
+				break
+		check(in_reach >= 0 and targeted >= 0, "the wolf finds you (%s world)" % ("sleeping" if sleeping else "awake"))
+		lag.append(targeted - in_reach)
+	check(lag[0] <= maxi(lag[1], Data.DECISION_TICKS), "asleep, it takes no longer to notice you (%d ticks against %d awake)" % [lag[0], lag[1]])

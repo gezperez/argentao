@@ -580,6 +580,24 @@ date.
   class lists only families that exist; its "forbids a real class" check
   goes.
 
+**Built (2026-12-01), army armour.** With the table of 3.3, army plate fits
+only the warrior and the paladin, so each army gained mail and leather
+(owner's yes, 2026-12-01), numbered on the army plate's pattern: one step
+past the shop's best piece of the family, tier 2 one more on max.
+`Data.ARMY_ARMOUR` says which family each class is given: warrior, paladin
+plate; mage, cleric robe; wanderer, hunter, gladiator mail; rogue,
+assassin leather.
+
+| Id | Name | Def | Evasion | Rank |
+|---|---|---|---|---|
+| dawn_mail_1 / ember_mail_1 | Dawn Mail / Ember Mail | 6-9 | -4 | 1 |
+| dawn_mail_2 / ember_mail_2 | Radiant Mail / Ashen Mail | 6-10 | -4 | 15 |
+| dawn_leather_1 / ember_leather_1 | Dawn Leathers / Ember Leathers | 4-6 | +4 | 1 |
+| dawn_leather_2 / ember_leather_2 | Radiant Leathers / Ashen Leathers | 4-7 | +4 | 15 |
+
+Level 45 (Dawn Guard) and 50 (Ember Host), permanent, unsold, like the
+army plate. No art yet: the Gear art line draws them.
+
 ### I2. Sources
 
 - Add `"source"` to every item: `"shop"`, `"craft"`, `"drop"`, `"army"`,
