@@ -3924,7 +3924,20 @@ func _gear_textures(e) -> Dictionary:
 	var frame := 0
 	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
 		frame = 1 + (world.tick / 3) % 4
-	var tail: String = "%s_%s_%d" % [body, dir_name, frame]
+	# A strike or a cast shows over standing and walking (GEAR_ART 8.3, A4);
+	# if any part lacks that frame, the plain one, so nobody flickers to
+	# the older sprite.
+	var act: int = _action_frame(e)
+	if act > 0:
+		var acting: Dictionary = _gear_textures_at(looks.duplicate(), e, "%s_%s_%d" % [body, dir_name, act])
+		if not acting.is_empty():
+			return acting
+	return _gear_textures_at(looks, e, "%s_%s_%d" % [body, dir_name, frame])
+
+
+## The frames of `looks` (by slot) and the head ending in `tail`; {} when
+## any is missing.
+func _gear_textures_at(looks: Dictionary, e, tail: String) -> Dictionary:
 	# The head: its own race, gender and face when drawn, else the nearest.
 	var gender: String = "f" if e.gender == "female" else "m"
 	for head in ["%s_%s_%d" % [e.race_id, gender, e.head], "%s_m_0" % e.race_id, "human_m_0"]:
@@ -3940,6 +3953,32 @@ func _gear_textures(e) -> Dictionary:
 	if not textures.has("head"):
 		return {}
 	return textures
+
+
+## Strike and cast frames (GEAR_ART 8.3): a blow shows the wind-up (5) then
+## the blow (6) over the same few ticks as the swing's arc; a spell shows the
+## cast (7) for CAST_SHOW ticks. 0 when neither. A cast is seen as the
+## caster's cast_at moving forward (World.cooldown_left "cast"), so the rules
+## need no new field.
+const STRIKE_TICKS := 4
+const CAST_SHOW := 6
+var _cast_seen := {}
+
+
+func _action_frame(e) -> int:
+	if old_world_art:
+		return 0
+	var swing: int = world.cooldown_left(e, "attack")
+	var since: int = World.ATTACK_DELAY - swing
+	if swing > 0 and since >= 0 and since < STRIKE_TICKS:
+		return 5 if since < STRIKE_TICKS / 2 else 6
+	var seen: Array = _cast_seen.get(e.id, [e.cast_at, -1000])
+	if e.cast_at > int(seen[0]) and _cast_seen.has(e.id):
+		seen = [e.cast_at, world.tick]
+	elif e.cast_at != int(seen[0]):
+		seen = [e.cast_at, int(seen[1])]
+	_cast_seen[e.id] = seen
+	return 7 if world.tick - int(seen[1]) < CAST_SHOW else 0
 
 
 ## The meditation aura (owner, 2026-11-30): it changes every 10 levels,
