@@ -3,6 +3,7 @@
     python3 tools/world_art.py sample      writes docs/world-art/sample.png (step B0)
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
+    python3 tools/world_art.py trees-props every tree (assets/world/<kind>_<v>.png, trees.json) and town prop (assets/world/props/)
     python3 tools/world_art.py skins       every region skin in its own colour into assets/world/creatures/<template>@<landmass>/
     python3 tools/world_art.py creatures-index    only assets/world/creatures/index.json, from the frames on disk
     python3 tools/world_art.py tiles       every tile, 64 by 64, into assets/world/, docs/world-art/tiles.png and TILES.md (B1 v2)
@@ -3181,11 +3182,936 @@ def skins_sample():
     print("wrote docs/world-art/skins-sample.png", sheet.size)
 
 
+# --- the big trees (docs/MAPS.md 4; owner, 2026-12-02) ------------------------------------------------
+#
+# Written in world units (a tile is 32, a character about 49 tall) around the trunk's foot, the
+# "base" point, and drawn at the ground's density: 2 pixels a unit. A crown is many clumps, each lit
+# from the upper left by the renderer, and the whole crown a step darker toward the lower right
+# (three leaf materials by a clump's place). The gaps between clumps take the material's darkest
+# tones, which gives the depth. `python3 tools/world_art.py trees-sample` draws the first round.
+
+TREE_RES = 2
+
+
+def _soft(src, name, dither):
+    tones, shine, _, _ = g.MAT[src]
+    g.MAT[name] = (tones, shine, dither, None)
+    return name
+
+
+def _shifted(src, name, by, dither):
+    """The same ramp moved `by` tones darker (negative) or lighter, its ends held."""
+    tones = g.MAT[src][0]
+    g.MAT[name] = ([tones[max(0, min(6, i + by))] for i in range(7)], g.MAT[src][1], dither, None)
+    return name
+
+
+_shifted("w_leaf", "t_leaf_hi", 1, 0.45)
+_soft("w_leaf", "t_leaf", 0.45)
+_shifted("w_leaf", "t_leaf_lo", -1, 0.45)
+_soft("w_pine", "t_pine", 0.45)
+_shifted("w_pine", "t_pine_lo", -1, 0.45)
+_soft("w_bark", "t_bark", 0.5)
+g.MAT["t_snow"] = (ramp("5a6a80", "7a8aa0", "98a8bc", "b2c0d0", "c8d4e0", "d8e2ea", "e6ecf2"), 0.15, 0.35, None)
+
+
+def leaf_for(x, y, cx, cy, rx, ry):
+    """The crown is one ball lit from the upper left: lighter clumps there, darker lower right."""
+    d = (x - cx) / rx * 0.55 + (y - cy) / ry * 0.65
+    return "t_leaf_hi" if d < -0.35 else ("t_leaf_lo" if d > 0.3 else "t_leaf")
+
+
+def crown(p, rnd, ccx, ccy, crx, cry, step, rmin, rmax, open_w=9.0, specks=14):
+    """A crown of clumps on a jittered grid over an ellipse: a dark core, rim clumps smaller,
+    the lower middle left open over the trunk, a few pale specks toward the light."""
+    p.add("core", "t_leaf_lo", ell(ccx, ccy + 2, crx * 0.78, cry * 0.74, 0.9))
+    clumps = []
+    yy = ccy - cry
+    while yy <= ccy + cry:
+        xx = ccx - crx
+        while xx <= ccx + crx:
+            x, y = xx + rnd.uniform(-step / 3, step / 3), yy + rnd.uniform(-step / 3, step / 3)
+            e = ((x - ccx) / crx) ** 2 + ((y - ccy) / cry) ** 2
+            if e < 1.0 and not (y > ccy + cry * 0.55 and abs(x - ccx) < open_w):
+                rr = rnd.uniform(rmin, rmax) * (0.8 if e > 0.65 else 1.0)
+                clumps.append((x, y, rr * rnd.uniform(1.0, 1.15), rr))
+            xx += step
+        yy += step * 0.85
+    for (x, y, rx, ry) in sorted(clumps, key=lambda c: c[1]):
+        p.add("clump", leaf_for(x, y, ccx, ccy, crx, cry), ell(x, y, rx, ry, 1.3))
+    for _ in range(specks):
+        x, y = ccx + rnd.uniform(-crx, crx * 0.3), ccy + rnd.uniform(-cry, cry * 0.2)
+        if ((x - ccx) / crx) ** 2 + ((y - ccy) / cry) ** 2 < 0.7:
+            p.px(x, y, "t_leaf_hi", 6)
+
+
+def broadleaf(seed=1, w=96, h=112):
+    """A round leafy tree about two figures tall: a slim trunk with two boughs, a lumpy crown."""
+    rnd = random.Random(seed)
+    p = Part()
+    bx, by = w / 2.0, h - 5.0
+    ccx, ccy, crx, cry = bx, 50.0, 40.0, 36.0
+    p.add("root", "t_bark", ell(bx, by - 1, 8.0, 3.0, 0.7))
+    p.add("trunk", "t_bark", path([(bx - 1, by), (bx + 1.5, by - 22), (bx - 0.5, by - 44)], 5.0, 1.3, 0.35))
+    p.add("bough", "t_bark", path([(bx, by - 28), (bx - 10, by - 40), (bx - 18, by - 50)], 2.6, 1.1, 0.6))
+    p.add("bough2", "t_bark", path([(bx + 1, by - 34), (bx + 12, by - 46), (bx + 19, by - 56)], 2.4, 1.1, 0.6))
+    p.add("core", "t_leaf_lo", ell(ccx, ccy + 2, crx * 0.78, cry * 0.74, 0.9))   # the dark inside of the crown
+    clumps = []
+    step = 12.0                                 # clumps on a jittered grid over the crown, the rim ones smaller
+    yy = ccy - cry
+    while yy <= ccy + cry:
+        xx = ccx - crx
+        while xx <= ccx + crx:
+            x, y = xx + rnd.uniform(-4, 4), yy + rnd.uniform(-4, 4)
+            e = ((x - ccx) / crx) ** 2 + ((y - ccy) / cry) ** 2
+            if e < 1.0 and not (y > ccy + cry * 0.55 and abs(x - ccx) < 9):   # the lower middle stays open over the trunk
+                rr = rnd.uniform(7.5, 10.5) * (0.8 if e > 0.65 else 1.0)
+                clumps.append((x, y, rr * rnd.uniform(1.0, 1.15), rr))
+            xx += step
+        yy += step * 0.85
+    for (x, y, rx, ry) in sorted(clumps, key=lambda c: c[1]):
+        p.add("clump", leaf_for(x, y, ccx, ccy, crx, cry), ell(x, y, rx, ry, 1.3))
+    for _ in range(14):                          # a few pale specks where light comes through, upper left
+        x, y = ccx + rnd.uniform(-crx, crx * 0.3), ccy + rnd.uniform(-cry, cry * 0.2)
+        if ((x - ccx) / crx) ** 2 + ((y - ccy) / cry) ** 2 < 0.7:
+            p.px(x, y, "t_leaf_hi", 6)
+    return p, (w, h), (bx, by)
+
+
+def tier(cx, y0, y1, w, droop=2.0, ragged=1.6):
+    """A pine's tier: narrow at the top, wide and ragged at the drooping lower edge."""
+    def f(x, y):
+        dx = x - cx
+        edge = y1 - droop * (dx / max(w, 0.1)) ** 2 + ragged * abs(math.sin(dx * 0.9))
+        if y < y0 or y > edge:
+            return -1
+        t = (y - y0) / (y1 - y0)
+        ww = w * min(1.0, t ** 0.8)
+        d = abs(dx) / max(ww, 0.01)
+        return (1 - 0.7 * d * d) * (0.8 + 0.4 * t) if d < 1 else -1
+    return f
+
+
+def pine_big(seed=1, snow=False, w=56, h=112):
+    """A narrow cone of six drooping tiers, nearly black green; with snow, a cap on each tier."""
+    rnd = random.Random(seed)
+    p = Part()
+    bx, by = w / 2.0, h - 5.0
+    p.add("trunk", "t_bark", tube(bx, bx, by - 20, by, 2.6, 3.4, 1.2))
+    if snow:
+        p.add("drift", "t_snow", ell(bx + 1, by - 0.5, 12.0, 3.2, 0.5))
+    tops = [(6, 30, 7), (18, 46, 11), (30, 62, 15), (44, 78, 19), (58, 94, 23), (72, by - 6, 26)]
+    for i, (y0, y1, ww) in enumerate(reversed(tops)):          # the lowest tier first: those above cover it
+        mat = "t_pine_lo" if i < 2 else "t_pine"
+        form = tier(bx + rnd.uniform(-0.6, 0.6), y0, y1, ww)
+        trim = None
+        if snow:
+            def trim(x, y, hh, y0=y0, y1=y1, ww=ww):
+                t = (y - y0) / (y1 - y0)
+                wave = 0.06 * math.sin(x * 0.8 + y0)
+                # snow on the tier's upper face (seen as its upper band), more of it toward the light
+                lim = 0.62 + wave - 0.10 * (x - bx) / ww
+                return "t_snow" if t < lim else None
+        p.add("tier", mat, form, trim)
+    p.add("spike", "t_snow" if snow else "t_pine", bar(bx, 10, bx + 0.5, 0.5, 1.6, 1.4, 0.9))
+    return p, (w, h), (bx, by)
+
+
+def landmark(seed=7, w=224, h=256):
+    """The town's great tree: a trunk of twisted strands (under 40 units wide), roots over the grass,
+    a broad crown of many clumps."""
+    rnd = random.Random(seed)
+    p = Part()
+    bx, by = w / 2.0, h - 8.0
+    for i in range(7):                                   # roots snaking out, thin at their tips
+        a = math.pi * (0.95 + 1.1 * i / 6.0) + rnd.uniform(-0.15, 0.15)
+        a = a % (2 * math.pi)
+        L = rnd.uniform(26, 44)
+        pts = [(bx + math.cos(a) * 8, by - 2)]
+        for k in range(1, 4):
+            r = 8 + L * k / 3.0
+            pts.append((bx + math.cos(a + rnd.uniform(-0.25, 0.25)) * r * 1.2, by - 2 + math.sin(a) * r * 0.35 + rnd.uniform(-2, 2)))
+        if pts[-1][1] < by - 10:
+            continue
+        p.add("root", "t_bark", path(pts, 4.2, 1.0, 0.85))
+    for k in range(4):                                   # twisted strands, together under 40 units
+        off = (k - 1.5) * 6.0
+        pts = [(bx + off * 1.3, by), (bx + off * 0.6 + 4 * math.sin(k), by - 40), (bx + off * 0.9 - 3, by - 80), (bx + off * 1.6, by - 112)]
+        p.add("strand", "t_bark", path(pts, 6.0, 1.3, 0.3))
+    for side in (-1, 1):
+        p.add("bough", "t_bark", path([(bx + side * 4, by - 96), (bx + side * 30, by - 130), (bx + side * 52, by - 150)], 5.0, 1.2, 0.6))
+    crown(p, rnd, bx, 104.0, 100.0, 80.0, 17.0, 11.0, 15.0, open_w=16.0, specks=40)
+    return p, (w, h), (bx, by)
+
+
+def draw_tree(recipe, ss=None):
+    """Render a tree at TREE_RES pixels a unit; returns the picture and its base point in pixels."""
+    part, (w, h), (bx, by) = recipe
+    old_ss = g.SS
+    if ss:
+        g.SS = ss
+    try:
+        im = render_at(scaled(part, TREE_RES, 0, 0, 0, 0), w * TREE_RES, h * TREE_RES, seed=5)
+    finally:
+        g.SS = old_ss
+    return soften(im), (bx * TREE_RES, by * TREE_RES)
+
+
+def trees_sample():
+    """One broadleaf, one pine, one snowy pine and the landmark, each beside a character, at the game's zoom."""
+    import time
+    z = 2       # screen pixels per unit: tiles and trees are drawn 1:1, figures 2x
+    t0 = time.time()
+    oak, oak_base = draw_tree(broadleaf(3))
+    fir, fir_base = draw_tree(pine_big(4))
+    sfir, sfir_base = draw_tree(pine_big(5, snow=True))
+    print("small trees in %.0f s" % (time.time() - t0), flush=True)
+    great, great_base = draw_tree(landmark(7), ss=2)
+    print("all trees in %.0f s" % (time.time() - t0), flush=True)
+    hero = character()
+    young = tree()
+    gr_ = [at_res(hd_grass, HD, v) for v in range(4)]
+    sn_ = [at_res(hd_snow, HD, v) for v in range(4)]
+    pv_ = [at_res(hd_floor, HD, v) for v in range(4)]
+    cols, rows = 26, 11
+    sc = Image.new("RGBA", (cols * 64, rows * 64))
+    for y in range(rows):
+        for x in range(cols):
+            tiles_ = sn_ if 9 <= x <= 13 else (pv_ if x >= 15 else gr_)
+            sc.paste(tiles_[vary(x, y) % 4], (x * 64, y * 64))
+    for y in range(5, 10):                       # the landmark's own grass island in the paving
+        for x in range(17, 24):
+            sc.paste(gr_[vary(x, y) % 4], (x * 64, y * 64))
+
+    def shadow_of(img, base, tx, ty, wide):
+        # the view's tree shadow (line A): soft, to the lower right, the crown squashed
+        cx = (tx * 32 + 16) * z + wide * 0.25
+        cy = ((ty + 1) * 32 - 4) * z
+        shadow(sc, cx, cy, wide * 0.42, wide * 0.12, 0.45)
+
+    def put_tree(img, base, tx, ty):
+        shadow_of(img, base, tx, ty, img.width)
+        x = (tx * 32 + 16) * z - base[0]
+        y = ((ty + 1) * 32 - 4) * z - base[1]
+        sc.alpha_composite(img, (int(x), int(y)))
+
+    def put_fig(img, tx, ty):
+        bb = img.getbbox()
+        w_, h_ = img.width * z, img.height * z
+        shadow(sc, (tx * 32 + 16) * z, ((ty + 1) * 32 - 4.5) * z, max(8, (bb[2] - bb[0]) * 0.42) * z, 3.0 * z, 0.5)
+        sc.alpha_composite(img.resize((w_, h_), Image.NEAREST), (int((tx * 32 + 16) * z - w_ / 2), int(((ty + 1) * 32 - 4) * z - bb[3] * z)))
+
+    items = [("t", oak, oak_base, 2, 6), ("f", hero, None, 4, 6), ("t", young, (young.width / 2, young.height - 5), 6, 6),
+             ("t", fir, fir_base, 7, 7), ("t", sfir, sfir_base, 10, 6), ("t", sfir, sfir_base, 12, 8), ("f", hero, None, 11, 9),
+             ("t", great, great_base, 20, 8), ("f", hero, None, 23, 9)]
+    for kind, img, base, tx, ty in sorted(items, key=lambda q: q[4]):
+        if kind == "t":
+            if img is young:     # today's tree, kept as the young tree: shown 2x like the figures
+                big = img.resize((img.width * z, img.height * z), Image.NEAREST)
+                put_tree(big, (base[0] * z, base[1] * z), tx, ty)
+            else:
+                put_tree(img, base, tx, ty)
+        else:
+            put_fig(img, tx, ty)
+    sheet = Image.new("RGB", (sc.width + 20, sc.height + 44), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Trees, first sample (MAPS.md 4): broadleaf 96x112, today's tree kept as the young tree, pine 56x112, "
+                    "snowy pine, and the landmark 224x256 (trunk under 40 units). At the game's zoom, beside a character.",
+           fill=(232, 220, 190))
+    d.text((10, 24), "Trees drawn at 2 px a unit like the ground; figures at 1 px shown 2x. Shadows to the lower right "
+                     "as the view would draw them (line A).", fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 40))
+    sheet.save(os.path.join(OUT, "trees-sample.png"))
+    print("wrote docs/world-art/trees-sample.png", sheet.size)
+
+
+# --- town props (docs/MAPS.md 5 and 6; the Maps line's format) ------------------------------------------
+#
+# Each recipe returns (Part, (w, h) in units, (bx, by) base point in units): the base point is the
+# anchor tile's bottom middle (the anchor is the bottom row's middle tile of the prop's base, the
+# right one of two for an even width). Props are drawn at 2 pixels a unit, as the trees.
+# `python3 tools/world_art.py props-sample <layout.json>` composes a still scene for the owner.
+
+PROP_RES = 2
+g.MAT["t_plaster"] = (ramp("4a4234", "6a6250", "8a8268", "a8a080", "c2ba98", "d6d0b0", "e8e2c8"), 0.05, 0.35, None)
+g.MAT["t_timber"] = (ramp("0c0806", "18100a", "261a10", "36261a", "483424", "5c4430", "72563e"), 0.1, 0.45, None)
+g.MAT["t_slate"] = (ramp("14181e", "20262e", "2e3640", "3e4856", "505c6c", "687484", "84909e"), 0.3, 0.45, None)
+g.MAT["t_shingle"] = (ramp("1a0e0a", "2c1810", "422418", "5a3222", "74442e", "8e583c", "a8704e"), 0.15, 0.45, None)
+g.MAT["t_glass"] = (ramp("08090e", "0e1218", "161c26", "222a38", "323e52", "4a5a74", "6c7e9a"), 0.8, 0.3, None)
+g.MAT["t_wstone"] = (ramp("2a2724", "3c3834", "514c45", "68625a", "817a70", "9a9286", "b4ac9e"), 0.3, 0.5, None)
+_shifted("t_slate", "t_slate_lo", -1, 0.45)
+_shifted("t_shingle", "t_shingle_lo", -1, 0.45)
+_shifted("t_plaster", "t_plaster_lo", -1, 0.35)
+for _name, _hexes in (("t_awn_red", ("2a0808", "4a0e0e", "6e1616", "922020", "b0302a", "c84a3a", "dc6a52")),
+                      ("t_awn_blue", ("0a1020", "121c36", "1c2c50", "283e6c", "38548a", "5070a6", "7090c0")),
+                      ("t_awn_green", ("0a160c", "122614", "1c3a1e", "284e28", "366434", "4a7c44", "64965a")),
+                      ("t_awn_white", ("4a4840", "6a675c", "8a877a", "a8a596", "c2bfae", "d8d5c4", "eceadc"))):
+    g.MAT[_name] = (ramp(*_hexes), 0.1, 0.4, "fold")
+
+
+# The owner, on the first square: "more mysterious, like ImperiumAO, and softer". So the props' materials
+# are muted and darkened (weathered wood and slate, grey plaster, dull awnings), dithered less, and
+# their outlines are a tone lighter (`soften`); roofs carry moss and walls grime at their foot.
+for _name, _hexes, _sh in (
+        ("t_plaster", ("3a3630", "56514a", "716b60", "8a8476", "a29c8c", "b6b0a0", "c8c2b2"), 0.05),
+        ("t_shingle", ("16100e", "241a16", "34271f", "45352a", "574536", "6b5644", "806a56"), 0.15),
+        ("t_slate", ("121418", "1c2026", "282e36", "363e48", "465060", "5a6474", "707a88"), 0.3),
+        ("t_wstone", ("222120", "33302d", "45413c", "58534c", "6c665d", "807970", "968e84"), 0.3),
+        ("t_awn_red", ("240a0a", "3a1210", "561c18", "702822", "883a30", "9c5040", "b06a54"), 0.1),
+        ("t_awn_blue", ("0c1018", "141c2a", "1e2a3e", "2a3a54", "3a4c6a", "506482", "6c7e98"), 0.1),
+        ("t_awn_green", ("0c140c", "142016", "1e3020", "2a4028", "385234", "4a6644", "607c58"), 0.1),
+        ("t_awn_white", ("3e3c36", "56534a", "6e6a5e", "868173", "9c9786", "b0aa98", "c2bcaa"), 0.1),
+        ("t_moss", ("0c120c", "141c12", "1c2818", "263420", "30402a", "3c4e34", "4a5e40"), 0.0),
+        ("t_glow", ("1a0e06", "2c1808", "42260c", "5a3610", "74481a", "8e5c26", "a87436"), 0.4)):
+    g.MAT[_name] = (ramp(*_hexes), _sh, 0.3, "fold" if _name.startswith("t_awn") else None)
+_shifted("t_slate", "t_slate_lo", -1, 0.3)
+_shifted("t_shingle", "t_shingle_lo", -1, 0.3)
+_shifted("t_plaster", "t_plaster_lo", -1, 0.3)
+_shifted("t_wstone", "t_wstone_lo", -1, 0.3)
+for _n in ("t_timber", "t_glass", "t_leaf", "t_leaf_hi", "t_leaf_lo", "t_pine", "t_pine_lo", "t_bark"):
+    _t, _s, _d, _x = g.MAT[_n]
+    g.MAT[_n] = (_t, _s, 0.3, _x)
+
+
+def soften(im):
+    """Outlines a tone lighter: every pixel in a material's darkest tone takes its second tone."""
+    table = {}
+    for name, (tones, _, _, _) in g.MAT.items():
+        table.setdefault(tuple(tones[0]), tuple(tones[1]))
+    out = im.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g_, b, a = px[x, y]
+            if a:
+                lighter = table.get((r, g_, b))
+                if lighter:
+                    px[x, y] = lighter + (a,)
+    return out
+
+
+def _patch(x, y, k=1.0):
+    """Soft blotches for moss and grime: a sum of slow waves."""
+    return math.sin(x * 0.21 * k) + math.sin(y * 0.37 * k + x * 0.11) + math.sin((x + y) * 0.15 * k + 1.3)
+
+
+def prop_canvas(base, extra_up, margin=6):
+    """Canvas size and base point for a prop of base [dx, dy, w, h] tiles rising `extra_up` units above it."""
+    dx, dy, w, h = base
+    W = w * 32 + 2 * margin
+    H = h * 32 + extra_up + 4
+    bx = margin + (-dx) * 32 + 16
+    by = H - 2
+    return W, H, bx, by
+
+
+def gable_roof(x0, x1, yt, yb, ridge, steep=0.3):
+    """A roof seen from the front and above: the back slope lit (it faces up), the front one in shade."""
+    def f(x, y):
+        if x < x0 or x > x1 or y < yt or y > yb:
+            return -1
+        e = min(x - x0, x1 - x, y - yt, yb - y)
+        edge = min(1.0, e / 1.5)
+        if y < ridge:
+            h = (y - yt) * steep
+        else:
+            h = (ridge - yt) * steep - (y - ridge) * steep * 1.2
+        return max(0.05, h) * (0.6 + 0.4 * edge) + 0.5
+    return f
+
+
+def shingles(mat, lo, y0, row=5.0, seam=9.0):
+    """Courses of shingles or slates: every other course a shade down, seams staggered."""
+    def t(x, y, h):
+        r = int((y - y0) / row)
+        if _patch(x, y, 1.7) > 2.1 or (_patch(x, y, 1.7) > 1.7 and (int(x) + int(y)) % 2 == 0):
+            return "t_moss"
+        if (y - y0) % row < 0.9:
+            return lo
+        if ((x + r * seam / 2.0) % seam) < 0.8:
+            return lo
+        return None
+    return t
+
+
+def window(p, x, y, w=8, h=10, frame="t_timber", shutters=None, lit=False):
+    p.add("wframe", frame, block(x - w / 2 - 1.2, y - h / 2 - 1.2, x + w / 2 + 1.2, y + h / 2 + 1.2, 0.9, 0.8))
+    p.add("glass", "t_glow" if lit else "t_glass", block(x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0.5, 0.6),
+          lambda xx, yy, hh: frame if abs(xx - x) < 0.6 or abs(yy - y) < 0.6 else None)
+    if shutters:
+        for sg in (-1, 1):
+            p.add("shutter", shutters, block(x + sg * (w / 2 + 1.5) - 2, y - h / 2 - 1, x + sg * (w / 2 + 1.5) + 2, y + h / 2 + 1, 0.8, 0.6),
+                  lambda xx, yy, hh: "t_timber" if int(yy) % 3 == 0 else None)
+
+
+def door(p, x, yb, w=12, h=20, arch=False, mat="t_timber"):
+    p.add("dframe", "t_timber", block(x - w / 2 - 1.5, yb - h - 1.5, x + w / 2 + 1.5, yb, 0.9, 0.8))
+    form = block(x - w / 2, yb - h, x + w / 2, yb, 0.6, 0.6)
+    if arch:
+        form = cut(form, lambda xx, yy: 1 if yy < yb - h + w / 2 and ((xx - x) / (w / 2)) ** 2 + ((yy - (yb - h + w / 2)) / (w / 2)) ** 2 > 1 else -1)
+    p.add("door", mat, form, lambda xx, yy, hh: "t_timber" if (xx - x + w) % 4 < 0.6 else None)
+    p.px(x + w / 2 - 3, yb - h / 2, "brass", 5)
+
+
+def building(kind, base, front_h, wall, roof, roof_lo, rise=14.0, depth_k=0.62, chimney=False, top_room=0):
+    """The shell every building shares: a front wall on the bottom row, a roof over the rest."""
+    W, H, bx, by = prop_canvas(base, front_h + rise + top_room)
+    p = Part()
+    L, R, B = 6.0, W - 6.0, by
+    depth = base[3] * 32 * depth_k
+    wall_top = B - front_h
+    rt = wall_top - depth - rise
+    rb = wall_top + 5
+    ridge = rt + (rb - rt) * 0.42
+    timber = wall == "t_plaster"
+
+    def wall_trim(x, y, h):
+        if y > B - 13 + 3 * math.sin(x * 0.4) and _patch(x, y, 1.6) > -0.8:
+            return wall + "_lo"
+        if timber and (abs(x - L - 1.5) < 1.3 or abs(x - R + 1.5) < 1.3 or abs(y - wall_top - 1.5) < 1.3
+                       or abs(y - (wall_top + front_h * 0.5)) < 1.0 or (x - L) % 28 < 1.2):
+            return "t_timber"
+        if not timber and int((y - wall_top) / 6) % 2 == 0 and (x + 3 * (int((y - wall_top) / 6) % 2)) % 12 < 0.7:
+            return "t_wstone"
+        if not timber and (y - wall_top) % 6 < 0.7:
+            return wall + "_lo" if (wall + "_lo") in g.MAT else None
+        return None
+    p.add("plinth", "t_wstone", block(L, B - 5, R, B, 0.6, 1.0))
+    p.add("wall", wall, block(L + 1, wall_top, R - 1, B - 4, 0.7, 1.0), wall_trim)
+    p.add("roof", roof, gable_roof(L - 3, R + 3, rt, rb, ridge), shingles(roof, roof_lo, rt))
+    if chimney:
+        cx = L + (R - L) * 0.72
+        p.add("chimney", "t_wstone", block(cx - 4, rt + 2, cx + 4, ridge + 6, 0.9, 0.8),
+              lambda x, y, h: "t_timber" if y < rt + 4 else None)
+    return p, (W, H), (bx, by), dict(L=L, R=R, B=B, wall_top=wall_top, rt=rt, ridge=ridge, front_h=front_h)
+
+
+def house(kind):
+    base = {"house_s": [-1, -1, 3, 2], "house_m": [-2, -2, 4, 3]}[kind]
+    fh = 34 if kind == "house_s" else 40
+    p, size, (bx, by), k = building(kind, base, fh, "t_plaster", "t_shingle", "t_shingle_lo", chimney=True)
+    door(p, bx, k["B"] - 4, 11, 19)
+    for wx in ([bx - 26, bx + 26] if kind == "house_s" else [bx - 34, bx - 16, bx + 22, bx + 40]):
+        if k["L"] + 8 < wx < k["R"] - 8:
+            window(p, wx, k["wall_top"] + fh * 0.42, 8, 9, shutters="t_awn_green" if kind == "house_m" else None,
+                   lit=int(wx) % 3 == 0)
+    return p, size, (bx, by)
+
+
+def temple():
+    base = [-3, -3, 6, 4]
+    p, size, (bx, by), k = building("temple", base, 58, "t_wstone", "t_slate", "t_slate_lo", rise=22, top_room=60)
+    door(p, bx, k["B"] - 4, 16, 30, arch=True)
+    for wx in (bx - 52, bx - 30, bx + 30, bx + 52):
+        p.add("wframe", "t_wstone", block(wx - 6, k["wall_top"] + 10, wx + 6, k["wall_top"] + 38, 0.9, 1.0))
+        p.add("glass", "t_glass", cut(block(wx - 4, k["wall_top"] + 12, wx + 4, k["wall_top"] + 36, 0.5, 0.6),
+                                      lambda x, y, wx=wx, t0=k["wall_top"] + 12: 1 if y < t0 + 4 and ((x - wx) / 4) ** 2 + ((y - t0 - 4) / 4) ** 2 > 1 else -1),
+              lambda x, y, h, wx=wx: "w_gold" if abs(y - (k["wall_top"] + 24)) < 0.6 else None)
+    # the bell tower on the ridge, and its spire
+    tx = bx
+    p.add("tower", "t_wstone", block(tx - 11, k["rt"] - 26, tx + 11, k["ridge"] + 10, 0.9, 1.0))
+    p.add("belfry", "t_glass", block(tx - 6, k["rt"] - 20, tx + 6, k["rt"] - 6, 0.4, 0.6))
+    p.add("bell", "brass", ell(tx, k["rt"] - 11, 3.4, 3.6, 1.4))
+    p.add("spire", "t_slate", bar(tx, k["rt"] - 26, tx, k["rt"] - 52, 13.0, 1.3, 1.0))
+    p.add("sun", "w_gold", ell(tx, k["rt"] - 55, 2.6, 2.6, 1.5))
+    return p, size, (bx, by)
+
+
+def bank():
+    base = [-2, -2, 5, 3]
+    p, size, (bx, by), k = building("bank", base, 46, "t_wstone", "t_slate", "t_slate_lo", rise=12)
+    door(p, bx, k["B"] - 4, 14, 24, arch=True)
+    for sg in (-1, 1):
+        cx = bx + sg * 14
+        p.add("column", "t_plaster", tube(cx, cx, k["wall_top"] + 4, k["B"] - 4, 3.0, 3.0, 1.3),
+              lambda x, y, h: "t_plaster_lo" if y < k["wall_top"] + 7 or y > k["B"] - 8 else None)
+    for wx in (bx - 40, bx + 40):
+        window(p, wx, k["wall_top"] + 20, 9, 13, frame="t_wstone")
+    # the sign: a gold coin over the door
+    p.add("coin", "w_gold", ell(bx, k["wall_top"] + 6, 5.0, 4.6, 1.6), lambda x, y, h: "brass" if h > 2.0 else None)
+    return p, size, (bx, by)
+
+
+def smithy():
+    base = [-2, -2, 4, 3]
+    p, size, (bx, by), k = building("smithy", base, 40, "t_plaster", "t_shingle", "t_shingle_lo", chimney=True)
+    # an open front: the forge glowing inside
+    p.add("open", "t_timber", block(bx - 22, k["wall_top"] + 8, bx + 10, k["B"] - 4, 0.3, 0.6))
+    p.add("forge", "t_wstone", block(bx - 18, k["B"] - 18, bx - 4, k["B"] - 4, 0.9, 1.0),
+          lambda x, y, h: "ember" if y < k["B"] - 14 else None)
+    for _ in range(5):
+        p.px(bx - 11 + random.Random(_).uniform(-4, 4), k["B"] - 16, "ember", 6)
+    window(p, bx + 22, k["wall_top"] + 16, 8, 9)
+    return p, size, (bx, by)
+
+
+def inn():
+    base = [-2, -2, 5, 3]
+    p, size, (bx, by), k = building("inn", base, 56, "t_plaster", "t_shingle", "t_shingle_lo", chimney=True)
+    door(p, bx, k["B"] - 4, 13, 21)
+    for row, wy in enumerate((k["wall_top"] + 12, k["wall_top"] + 34)):
+        for wx in (bx - 52, bx - 28, bx + 28, bx + 52):
+            window(p, wx, wy, 8, 9, shutters="t_awn_red", lit=(row == 0 and wx < bx) or (row == 1 and wx > bx + 30))
+    # the sign on its bracket
+    p.add("bracket", "t_timber", bar(bx + 10, k["wall_top"] + 22, bx + 22, k["wall_top"] + 22, 0.9, 1.2))
+    p.add("sign", "t_timber", block(bx + 15, k["wall_top"] + 24, bx + 25, k["wall_top"] + 32, 1.0, 1.0),
+          lambda x, y, h: "brass" if 0.9 < h < 1.0 else None)
+    p.px(bx + 20, k["wall_top"] + 28, "w_gold", 5)
+    return p, size, (bx, by)
+
+
+def one_tile(up=48):
+    W, H, bx, by = prop_canvas([0, 0, 1, 1], up, margin=4)
+    return Part(), (W, H), (bx, by)
+
+
+def barrel():
+    p, size, (bx, by) = one_tile(24)
+    p.add("barrel", "wood", tube(bx, bx, by - 22, by - 1, 7.5, 7.5, 1.3),
+          lambda x, y, h: "iron" if abs(y - (by - 5)) < 1.0 or abs(y - (by - 17)) < 1.0 else None)
+    p.add("lid", "wood", ell(bx, by - 22, 7.2, 2.6, 0.8), lambda x, y, h: "iron" if h < 0.35 else None)
+    return p, size, (bx, by)
+
+
+def crate():
+    p, size, (bx, by) = one_tile(24)
+    p.add("top", "wood", block(bx - 10, by - 26, bx + 10, by - 18, 0.9, 0.8))
+    p.add("crate", "wood", block(bx - 10, by - 18, bx + 10, by - 1, 0.7, 0.8),
+          lambda x, y, h: "t_timber" if abs(abs(x - bx) - abs(y - (by - 9.5)) * 1.0) < 0.9 or abs(x - bx) > 8.7 or y < by - 16.5 else None)
+    return p, size, (bx, by)
+
+
+def well():
+    p, size, (bx, by) = one_tile(52)
+    for sg in (-1, 1):
+        p.add("post", "t_timber", bar(bx + sg * 11, by - 6, bx + sg * 11, by - 40, 1.6, 1.2))
+    p.add("ring", "t_wstone", tube(bx, bx, by - 16, by - 1, 13.5, 13.5, 1.2),
+          lambda x, y, h: "t_wstone" if False else None)
+    p.add("rim", "t_wstone", cut(ell(bx, by - 16, 13.5, 5.5, 1.1), ell(bx, by - 16, 10.0, 3.6)))
+    p.add("water", "w_water", ell(bx, by - 16, 9.8, 3.4, 0.4))
+    p.add("beam", "t_timber", bar(bx - 13, by - 38, bx + 13, by - 38, 1.4, 1.2))
+    p.add("roof", "t_shingle", gable_roof(bx - 16, bx + 16, by - 52, by - 38, by - 46), shingles("t_shingle", "t_shingle_lo", by - 52, 4.0, 7.0))
+    p.add("rope", "undyed", bar(bx + 2, by - 38, bx + 2, by - 26, 0.5, 1.5))
+    p.add("bucket", "wood", tube(bx + 2, bx + 2, by - 27, by - 21, 3.0, 2.6, 1.3), lambda x, y, h: "iron" if y < by - 26 else None)
+    return p, size, (bx, by)
+
+
+def stall(look=0):
+    W, H, bx, by = prop_canvas([-1, 0, 2, 1], 50, margin=4)
+    p = Part()
+    awn = ("t_awn_red", "t_awn_blue", "t_awn_green")[look]
+    L, R = 6.0, W - 6.0
+    for x in (L + 2, R - 2):
+        p.add("post", "t_timber", bar(x, by - 2, x, by - 44, 1.6, 1.2))
+    p.add("counter", "wood", block(L, by - 18, R, by - 1, 0.7, 1.0), lambda x, y, h: "t_timber" if y < by - 16 or (x - L) % 14 < 0.9 else None)
+    rnd = random.Random(look + 3)
+    goods = (("gem_red", 2.6), ("w_gold", 2.4), ("forest", 2.6), ("undyed", 3.0))
+    for i in range(9):
+        mat, r = goods[i % len(goods)]
+        p.add("good", mat, ell(L + 6 + i * (R - L - 12) / 8.0 + rnd.uniform(-1, 1), by - 20 + rnd.uniform(-1, 1), r, r * 0.85, 1.5))
+    def stripes(x, y, h):
+        return "t_awn_white" if int((x - L) / 6) % 2 == 0 else None
+    p.add("awning", awn, gable_roof(L - 4, R + 4, by - 52, by - 36, by - 46, 0.25), stripes)
+    for i in range(int((R - L + 8) / 6)):
+        x = L - 4 + i * 6 + 3
+        p.add("flap", awn, ell(x, by - 36, 3.0, 2.2, 0.9), (lambda xx, yy, hh, i=i: "t_awn_white" if i % 2 == 0 else None))
+    return p, (W, H), (bx, by)
+
+
+def lamp_post():
+    p, size, (bx, by) = one_tile(60)
+    p.add("foot", "iron", ell(bx, by - 2, 4.0, 2.0, 1.0))
+    p.add("pole", "iron", bar(bx, by - 2, bx, by - 50, 1.3, 1.2))
+    p.add("lantern", "t_glass", block(bx - 4, by - 60, bx + 4, by - 50, 0.8, 1.0),
+          lambda x, y, h: "iron" if abs(x - bx) > 3.0 or y < by - 59 else "ember")
+    p.add("cap", "iron", bar(bx - 5, by - 61, bx + 5, by - 61, 1.2, 1.4))
+    return p, size, (bx, by)
+
+
+def notice_board():
+    p, size, (bx, by) = one_tile(44)
+    for sg in (-1, 1):
+        p.add("post", "t_timber", bar(bx + sg * 9, by - 1, bx + sg * 9, by - 40, 1.5, 1.2))
+    p.add("board", "wood", block(bx - 12, by - 38, bx + 12, by - 20, 0.8, 1.0))
+    p.add("roof", "t_shingle", gable_roof(bx - 14, bx + 14, by - 46, by - 37, by - 42), shingles("t_shingle", "t_shingle_lo", by - 46, 3.0, 6.0))
+    for (x, y, w_, h_) in ((-8, -35, 6, 8), (0, -34, 7, 6), (5, -36, 5, 9), (-3, -27, 6, 5)):
+        p.add("paper", "pale", block(bx + x, by + y, bx + x + w_, by + y + h_, 0.6, 0.4))
+    return p, size, (bx, by)
+
+
+def flower_bush():
+    p, size, (bx, by) = one_tile(30)
+    rnd = random.Random(11)
+    for (dx, dy, r) in ((-6, -10, 7), (6, -11, 7), (0, -16, 8), (-2, -7, 7), (4, -6, 6)):
+        p.add("leaf", "t_leaf", ell(bx + dx, by + dy, r, r * 0.85, 1.3))
+    for _ in range(14):
+        x, y = bx + rnd.uniform(-10, 10), by - rnd.uniform(5, 22)
+        p.px(x, y, rnd.choice(("gem_red", "w_flower", "w_bloom")), 5)
+    return p, size, (bx, by)
+
+
+def crop_bed():
+    p, size, (bx, by) = one_tile(4)
+    p.add("bed", "w_dirt", block(bx - 15, by - 30, bx + 15, by - 1, 0.5, 1.5),
+          lambda x, y, h: "w_dirt" if False else None)
+    rnd = random.Random(5)
+    for row in range(4):
+        y = by - 25 + row * 7
+        for i in range(5):
+            x = bx - 12 + i * 6 + rnd.uniform(-0.8, 0.8)
+            p.add("sprout", "w_herb", ell(x, y, 2.2, 1.6, 1.2))
+    return p, size, (bx, by)
+
+
+def headstone():
+    p, size, (bx, by) = one_tile(26)
+    form = cut(block(bx - 7, by - 24, bx + 7, by - 2, 0.9, 1.0),
+               lambda x, y: 1 if y < by - 17 and ((x - bx) / 7) ** 2 + ((y - (by - 17)) / 7) ** 2 > 1 else -1)
+    p.add("stone", "t_wstone", form, lambda x, y, h: "t_wstone" if False else None)
+    p.add("mound", "w_grass", ell(bx, by - 1, 9.0, 2.6, 0.5))
+    p.px(bx, by - 18, "t_wstone", 1)
+    for dx in (-2, -1, 1, 2):
+        p.px(bx + dx, by - 15, "t_wstone", 1)
+    p.px(bx, by - 14, "t_wstone", 1)
+    p.px(bx, by - 13, "t_wstone", 1)
+    return p, size, (bx, by)
+
+
+def anvil():
+    p, size, (bx, by) = one_tile(24)
+    p.add("stump", "wood", tube(bx, bx, by - 12, by - 1, 6.5, 7.0, 1.2), lambda x, y, h: "t_timber" if y < by - 11 else None)
+    p.add("anvil", "iron", block(bx - 6, by - 18, bx + 6, by - 12, 0.9, 1.0))
+    p.add("horn", "iron", bar(bx + 6, by - 17, bx + 12, by - 16, 1.8, 1.2, 0.8))
+    p.add("face", "iron", block(bx - 8, by - 21, bx + 7, by - 17, 1.2, 0.8))
+    return p, size, (bx, by)
+
+
+def fence(mask):
+    """A fence piece by its neighbours: N=1, E=2, S=4, W=8. A post, and rails toward each neighbour."""
+    p, size, (bx, by) = one_tile(28)
+    cy = by - 16
+    rails = []
+    if mask & 2:
+        rails.append((bx, bx + 16))
+    if mask & 8:
+        rails.append((bx - 16, bx))
+    for (x0, x1) in rails:
+        for ry in (cy - 6, cy + 2):
+            p.add("rail", "wood", bar(x0, ry, x1, ry, 1.3, 1.1))
+    if mask & 1:
+        p.add("railn", "wood", bar(bx, cy - 6, bx, cy - 22, 1.3, 1.1))
+    if mask & 4:
+        p.add("rails", "wood", bar(bx, cy + 2, bx, by + 2, 1.3, 1.1))
+    p.add("post", "t_timber", block(bx - 2.2, by - 26, bx + 2.2, by - 1, 0.9, 0.8))
+    return p, size, (bx, by)
+
+
+def landmark_tree():
+    return landmark(7)
+
+
+PROPS = {
+    "house_s": lambda look=0: house("house_s"), "house_m": lambda look=0: house("house_m"),
+    "temple": lambda look=0: temple(), "bank": lambda look=0: bank(), "smithy": lambda look=0: smithy(),
+    "inn": lambda look=0: inn(), "landmark_tree": lambda look=0: landmark_tree(), "well": lambda look=0: well(),
+    "stall": lambda look=0: stall(look), "lamp_post": lambda look=0: lamp_post(), "notice_board": lambda look=0: notice_board(),
+    "barrel": lambda look=0: barrel(), "crate": lambda look=0: crate(), "anvil": lambda look=0: anvil(),
+    "flower_bush": lambda look=0: flower_bush(), "crop_bed": lambda look=0: crop_bed(), "headstone": lambda look=0: headstone(),
+}
+PROP_FLAT = {"crop_bed"}
+PROP_NO_SHADOW = {"crop_bed"}
+
+
+def draw_prop(recipe, ss=None):
+    """Render a prop at PROP_RES pixels a unit; returns the picture and its base point in pixels."""
+    part, (w, h), (bx, by) = recipe
+    old = g.SS
+    if ss:
+        g.SS = ss
+    try:
+        im = render_at(scaled(part, PROP_RES, 0, 0, 0, 0), int(w * PROP_RES), int(h * PROP_RES), seed=5)
+    finally:
+        g.SS = old
+    return soften(im), (bx * PROP_RES, by * PROP_RES)
+
+
+def dim_light(sc, lights, level=0.72, edge=0.35):
+    """What a dimmer, cooler light over the scene would look like (a view effect, line A): darker at the
+    edges, a little blue in the shade, and a warm pool round each lamp."""
+    W_, H_ = sc.size
+    out = sc.copy()
+    px = out.load()
+    cx, cy = W_ / 2, H_ / 2
+    for y in range(H_):
+        for x in range(W_):
+            r, g_, b, a = px[x, y]
+            d = math.hypot((x - cx) / (W_ * 0.62), (y - cy) / (H_ * 0.62))
+            k = level * (1 - edge * min(1.0, d * d))
+            warm = 0.0
+            for (lx, ly) in lights:
+                dd = math.hypot(x - lx, (y - ly) * 1.25) / 150.0
+                if dd < 1:
+                    warm += (1 - dd) ** 2 * 0.55
+            r2 = r * (k + warm * 1.0) + 40 * warm
+            g2 = g_ * (k + warm * 0.8) + 24 * warm
+            b2 = b * (k * 1.05 + warm * 0.4)
+            px[x, y] = (min(255, int(r2)), min(255, int(g2)), min(255, int(b2)), a)
+    return out
+
+
+def props_sample(layout_path):
+    """A still scene from a map layout (the Maps line's format) for the owner's first look at town props."""
+    import json
+    import time
+    lay = json.load(open(layout_path))
+    rows = lay["rows"]
+    cols, nrows = len(rows[0]), len(rows)
+    z = 2
+    t0 = time.time()
+    gr_ = [at_res(hd_grass, HD, v) for v in range(4)]
+    pv_ = [at_res(hd_floor, HD, v) for v in range(4)]
+    rd_ = [at_res(hd_road, HD, v) for v in range(4)]
+    sc = Image.new("RGBA", (cols * 64, nrows * 64))
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            sets = {"_": pv_, "=": rd_}.get(ch, gr_)
+            sc.paste(sets[vary(x, y) % 4], (x * 64, y * 64))
+    cache = {}
+    props = [(k, x, y) for (k, x, y) in lay["props"]]
+    fence_at = {(x, y) for (k, x, y) in props if k == "fence"}
+    stall_n = 0
+    items = []
+    for (k, x, y) in props:
+        if k == "fence":
+            m = (1 if (x, y - 1) in fence_at else 0) | (2 if (x + 1, y) in fence_at else 0) | \
+                (4 if (x, y + 1) in fence_at else 0) | (8 if (x - 1, y) in fence_at else 0)
+            key = ("fence", m)
+            if key not in cache:
+                cache[key] = draw_prop(fence(m))
+        else:
+            look = 0
+            if k == "stall":
+                look = stall_n % 3
+                stall_n += 1
+            key = (k, look)
+            if key not in cache:
+                print("drawing", k, look, flush=True)
+                cache[key] = draw_prop(PROPS[k](look), ss=2 if k in ("temple", "bank", "inn", "smithy", "house_m", "house_s", "landmark_tree") else None)
+        items.append((key[0], cache[key], x, y))
+    print("props drawn in %.0f s" % (time.time() - t0), flush=True)
+    cre = os.path.join(ROOT, "assets", "world", "creatures")
+    people = [("priest", 13, 5), ("banker", 4, 6), ("cook", 22, 6), ("smith", 4, 16), ("merchant", 16, 7)]
+    figs = [(Image.open(os.path.join(cre, n, "d_0.png")), x, y) for (n, x, y) in people]
+    figs.append((character(), lay.get("spawn", [13, 11])[0], lay.get("spawn", [13, 11])[1]))
+    figs.append((Image.open(os.path.join(cre, "citizen", "r_0.png")), 11, 11))
+    figs.append((Image.open(os.path.join(cre, "child", "l_0.png")), 15, 12))
+
+    def drop_shadow(cx, cy, rx, ry):
+        shadow(sc, cx, cy, rx, ry, 0.45)
+
+    # flat props first, then shadows, then everything standing, back to front
+    for (k, (im, base), x, y) in items:
+        if k in PROP_FLAT:
+            sc.alpha_composite(im, (int((x * 32 + 16) * z - base[0]), int((y + 1) * 32 * z - 4 - base[1] + 4)))
+    for (k, (im, base), x, y) in items:
+        if k in PROP_FLAT or k in PROP_NO_SHADOW:
+            continue
+        bb = im.getbbox()
+        wpx = bb[2] - bb[0]
+        drop_shadow((x * 32 + 16) * z + wpx * 0.12, ((y + 1) * 32 - 3) * z, wpx * 0.5, max(6, wpx * 0.09))
+    for (im, x, y) in figs:
+        bb = im.getbbox()
+        drop_shadow((x * 32 + 16) * z, ((y + 1) * 32 - 4.5) * z, max(8, (bb[2] - bb[0]) * 0.42) * z, 3.0 * z)
+    standing = [(y, 0, ("p", k, im, base, x)) for (k, (im, base), x, y) in items if k not in PROP_FLAT]
+    standing += [(y, 1, ("f", im, x)) for (im, x, y) in figs]
+    for y, _, it in sorted(standing, key=lambda q: (q[0], q[1])):
+        if it[0] == "p":
+            _, k, im, base, x = it
+            sc.alpha_composite(im, (int((x * 32 + 16) * z - base[0]), int((y + 1) * 32 * z - base[1])))
+        else:
+            _, im, x = it
+            bb = im.getbbox()
+            w_, h_ = im.width * z, im.height * z
+            sc.alpha_composite(im.resize((w_, h_), Image.NEAREST), (int((x * 32 + 16) * z - w_ / 2), int(((y + 1) * 32 - 4) * z - bb[3] * z)))
+    lamps = [((x * 32 + 16) * z, ((y + 1) * 32 - 58) * z) for (k, _, x, y) in items if k == "lamp_post"]
+    dim = dim_light(sc, lamps)
+    sheet = Image.new("RGB", (sc.width + 20, 2 * sc.height + 84), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Town props, second sample: muted and weathered (moss on roofs, grime at the walls' foot), softer outlines, "
+                    "a few windows lit. The Maps line's layout, at the game's zoom.", fill=(232, 220, 190))
+    d.text((10, 24), "Above: the art alone. Below: the same with dimmer light over the scene and the lamps glowing, which "
+                     "would be the view's (line A), not the art.", fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 40))
+    d.text((10, sc.height + 50), "With dim light (a view effect, line A):", fill=(210, 198, 170))
+    sheet.paste(dim.convert("RGB"), (10, sc.height + 70))
+    sheet.save(os.path.join(OUT, "props-sample.png"))
+    print("wrote docs/world-art/props-sample.png", sheet.size, "in %.0f s" % (time.time() - t0))
+
+
+# --- the full tree and prop sets (owner, 2026-12-02: the muted, weathered look; no dim light) -----------
+
+def _branches(p, rnd, x, y, ang, length, half, depth, mat, snow, out):
+    """A bough that forks: each fork thinner and shorter, bending toward the sky."""
+    ex, ey = x + math.cos(ang) * length, y + math.sin(ang) * length
+    mx, my = (x + ex) / 2 + rnd.uniform(-2, 2), (y + ey) / 2 + rnd.uniform(-2, 2)
+    trim = None
+    if snow:
+        def trim(xx, yy, hh, ux=math.cos(ang), uy=math.sin(ang)):
+            return "t_snow" if hh > 0.55 and abs(uy) < 0.85 and yy < (my + (xx - mx) * uy / max(0.2, abs(ux))) else None
+    p.add("bough", mat, path([(x, y), (mx, my), (ex, ey)], half, 1.2, 0.5), trim)
+    out.append((ex, ey))
+    if depth > 0:
+        for d in (-1, 1):
+            _branches(p, rnd, ex, ey, ang + d * rnd.uniform(0.35, 0.7) - 0.08, length * rnd.uniform(0.55, 0.7),
+                      max(0.7, half * 0.62), depth - 1, mat, snow, out)
+
+
+def bare_tree(seed=1, snow=True, w=96, h=112):
+    """A broadleaf in winter: dark wet boughs, snow along the top of each."""
+    rnd = random.Random(seed)
+    p = Part()
+    bx, by = w / 2.0, h - 5.0
+    if snow:
+        p.add("drift", "t_snow", ell(bx + 2, by - 0.5, 16.0, 3.6, 0.5))
+    p.add("root", "t_bark", ell(bx, by - 1, 8.0, 3.0, 0.7))
+    p.add("trunk", "t_bark", path([(bx - 1, by), (bx + 1.5, by - 24), (bx, by - 46)], 5.0, 1.3, 0.4))
+    tips = []
+    for ang, L in ((-2.35, 22), (-1.95, 26), (-1.55, 28), (-1.2, 26), (-0.8, 22)):
+        _branches(p, rnd, bx + rnd.uniform(-1, 1), by - 40 - rnd.uniform(0, 6), ang + rnd.uniform(-0.1, 0.1), L, 2.8, 2, "t_bark", snow, tips)
+    return p, (w, h), (bx, by)
+
+
+def dead_tree(seed=1, w=72, h=104):
+    """A dead tree of the ash lands and the marsh: grey, split, a few broken limbs."""
+    rnd = random.Random(seed)
+    p = Part()
+    bx, by = w / 2.0, h - 5.0
+    _shifted("t_bark", "t_deadwood", 1, 0.3)
+    p.add("root", "t_deadwood", ell(bx, by - 1, 9.0, 3.0, 0.7))
+    p.add("trunk", "t_deadwood", path([(bx, by), (bx - 2, by - 30), (bx + 3, by - 58), (bx + 1, by - 72)], 5.2, 1.3, 0.5),
+          lambda x, y, hh: "t_bark" if abs(x - bx - 1 + (y - by) * 0.03) < 0.7 and y < by - 10 else None)
+    tips = []
+    for ang, L, y0 in ((-2.5, 24, 52), (-0.6, 22, 60), (-2.0, 16, 72), (-1.1, 18, 74)):
+        _branches(p, rnd, bx, by - y0, ang, L, 2.6, 1, "t_deadwood", False, tips)
+    return p, (w, h), (bx, by)
+
+
+# what each tree kind is: (recipe, looks, shadow [dx, dy, half_width] in units)
+TREES = {
+    "broadleaf": (lambda v: broadleaf(3 + v * 5), 3, [24, 4, 30]),
+    "pine_tall": (lambda v: pine_big(4 + v * 7), 2, [12, 3, 16]),
+    "pine_snow": (lambda v: pine_big(5 + v * 7, snow=True), 2, [12, 3, 16]),
+    "bare_snow": (lambda v: bare_tree(11 + v * 3), 2, [22, 4, 26]),
+    "dead": (lambda v: dead_tree(21 + v), 1, [16, 3, 18]),
+}
+
+
+def index_entry(im, base_px, ppu, looks, shadow):
+    """One kind's line in trees.json or props/index.json: everything in world units."""
+    bb = im.getbbox()
+    return {"size": [im.width / ppu, im.height / ppu], "base": [base_px[0] / ppu, base_px[1] / ppu],
+            "box": [bb[0] / ppu, bb[1] / ppu, bb[2] / ppu, bb[3] / ppu], "looks": looks, "ppu": ppu,
+            "shadow": shadow}
+
+
+def trees_full():
+    """Every tree kind into assets/world/<kind>_<v>.png and assets/world/trees.json (line A's tree reader)."""
+    import json
+    dest = os.path.join(ROOT, "assets", "world")
+    index = {}
+    pics = []
+    for kind, (fn, looks, sh) in TREES.items():
+        for v in range(looks):
+            im, base = draw_tree(fn(v))
+            im.save(os.path.join(dest, "%s_%d.png" % (kind, v)))
+            pics.append((kind, v, im, base))
+            print("tree", kind, v, flush=True)
+        index[kind] = index_entry(pics[-1][2], pics[-1][3], TREE_RES, looks, sh)
+    with open(os.path.join(dest, "trees.json"), "w") as f:
+        json.dump(index, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print("wrote assets/world/trees.json (%d kinds)" % len(index))
+    return pics
+
+
+def props_full():
+    """The first set of town props into assets/world/props/ and assets/world/props/index.json."""
+    import json
+    dest = os.path.join(ROOT, "assets", "world", "props")
+    os.makedirs(dest, exist_ok=True)
+    index = {}
+    pics = []
+    big = ("temple", "bank", "inn", "smithy", "house_m", "house_s", "landmark_tree")
+    for kind in PROPS:
+        looks = 3 if kind == "stall" else 1
+        for v in range(looks):
+            im, base = draw_prop(PROPS[kind](v), ss=2 if kind in big else None)
+            im.save(os.path.join(dest, "%s_%d.png" % (kind, v)))
+            pics.append((kind, v, im, base))
+            print("prop", kind, v, flush=True)
+        bb = im.getbbox()
+        wu = (bb[2] - bb[0]) / PROP_RES
+        sh = None if kind in PROP_NO_SHADOW else [round(wu * 0.12), 3, round(wu * 0.5)]
+        index[kind] = index_entry(im, base, PROP_RES, looks, sh)
+        if kind in PROP_FLAT:
+            index[kind]["flat"] = True
+    for m in range(16):
+        im, base = draw_prop(fence(m))
+        im.save(os.path.join(dest, "fence_m%d.png" % m))
+        pics.append(("fence", m, im, base))
+    index["fence"] = index_entry(im, base, PROP_RES, 16, [4, 3, 14])
+    index["fence"]["joins"] = True
+    print("prop fence 16 masks", flush=True)
+    with open(os.path.join(dest, "index.json"), "w") as f:
+        json.dump(index, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print("wrote assets/world/props/index.json (%d kinds)" % len(index))
+    return pics
+
+
+def full_sheet(trees_pics, props_pics):
+    """docs/world-art/trees-props.png: every tree and prop picture on grass, at the game's size."""
+    gr_ = [at_res(hd_grass, HD, v) for v in range(4)]
+    cells = []
+    for (kind, v, im, base) in trees_pics + props_pics:
+        cw, ch = max(im.width, 64), im.height + 8
+        bg = Image.new("RGBA", (cw, ch))
+        for ty in range(0, ch, 64):
+            for tx in range(0, cw, 64):
+                bg.paste(gr_[(tx // 64 + ty // 64) % 4], (tx, ty))
+        bg.alpha_composite(im, ((cw - im.width) // 2, ch - im.height - 4))
+        cells.append(("%s %s" % (kind, ("m%d" % v) if kind == "fence" else v), bg))
+    W_ = 1700
+    x = y = 10
+    rowh = 0
+    placed = []
+    for name, c in cells:
+        if x + c.width > W_ - 10:
+            x, y = 10, y + rowh + 22
+            rowh = 0
+        placed.append((name, c, x, y))
+        x += c.width + 10
+        rowh = max(rowh, c.height)
+    sheet = Image.new("RGB", (W_, y + rowh + 40), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    for name, c, x, y in placed:
+        d.text((x, y + 18), name, fill=(210, 198, 170))
+        sheet.paste(c.convert("RGB"), (x, y + 32))
+    sheet.save(os.path.join(OUT, "trees-props.png"))
+    print("wrote docs/world-art/trees-props.png", sheet.size)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles":
         tiles_hd()      # the second version (64 pixels a tile); `tiles-v1` draws the first
+    elif len(sys.argv) > 2 and sys.argv[1] == "props-sample":
+        props_sample(sys.argv[2])
+    elif len(sys.argv) > 1 and sys.argv[1] == "trees-props":
+        full_sheet(trees_full(), props_full())
+    elif len(sys.argv) > 1 and sys.argv[1] == "trees-sample":
+        trees_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "skins":
         skins()
     elif len(sys.argv) > 1 and sys.argv[1] == "skins-sample":

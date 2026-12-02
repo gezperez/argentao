@@ -54,3 +54,25 @@ art direction. `python3 tools/world_art.py tiles` now draws every tile at
 seven-tone ramps. Objects on tiles (ore, herb, stairs) stay at the figures'
 density with a soft shadow. Names and counts are unchanged. The shadows under
 figures are line A's (view code). `tiles-v1` still draws the first set.
+
+## Trees and town props (2026-12-02)
+
+`python3 tools/world_art.py trees-props` draws, in the muted, weathered look
+the owner chose (no dim light):
+
+- **Trees** in `assets/world/<kind>_<v>.png`, with `assets/world/trees.json`,
+  which line A's tree reader uses:
+  - broadleaf (3 looks), pine_tall (2), pine_snow (2), bare_snow (2) and dead (1);
+  - today's `tree_*` and `pine_*` stay as the young trees.
+- **The first set of town props** in `assets/world/props/<kind>_<look>.png`,
+  with `assets/world/props/index.json`:
+  - six buildings, the landmark tree, a well, a stall in three awnings, a lamp
+    post, a notice board, a barrel, a crate, an anvil, a flower bush, a crop
+    bed (flat) and a headstone;
+  - the fence as 16 pictures by neighbour mask, `fence_m<mask>.png`, with N=1,
+    E=2, S=4 and W=8.
+
+Both index files use the same keys, all in world units: size, base, box,
+looks, ppu (2) and shadow [dx, dy, half_width]. The fence also has `joins`,
+and the crop bed `flat`. The sheet of all of them is
+`docs/world-art/trees-props.png`.
