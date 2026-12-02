@@ -3428,6 +3428,10 @@ func wake(e) -> void:
 ## Whether a creature has nothing on it that needs its turn: no target,
 ## grudge, effect, gaze or rain, rested, every timer ready (S3).
 func _may_sleep(e) -> bool:
+	# Not on loot: a sleeper never moves, and would keep a pile from everyone
+	# (PLAN problem 28: a rat asleep on a kill's loot).
+	if ground.has(e.pos):
+		return false
 	return e.target_id < 0 and e.threat.is_empty() and e.effects.is_empty() and e.gaze.is_empty() and e.rain.is_empty() \
 		and e.hp >= e.max_hp and e.mana >= e.max_mana and e.sta >= e.max_sta \
 		and tick >= e.move_at and tick >= e.attack_at and tick >= e.cast_at and tick >= e.item_at
