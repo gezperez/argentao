@@ -682,9 +682,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       (5% or more a blow, so very unlikely by luck); three gladiator runs
       alone and the next full runs passed. Watch for it again.
     - Seen again in S5: the hunter at Valemoor's spawn (48, 48) gave up
-      walking to its kill's loot at (48, 67). The give-up note now names
-      what stands on the goal (a sleeping creature on it would never move
-      since S3). And `PLAYTEST_ONLY=hunting` alone fails "there is a wolf
+      walking to its kill's loot at (48, 67). Found (2026-12-02): a rat
+      asleep on the loot (since S3 a sleeper never moves). Fixed: a
+      creature does not fall asleep on a pile (`World._may_sleep`). And `PLAYTEST_ONLY=hunting` alone fails "there is a wolf
       to hunt": its setup (`creation`) leaves it on the wreck beach, where
       there are none; it passes inside the hunter flow.
 29. **Five rule bugs found by tests/test_town.gd (2026-12-01, Line C):
