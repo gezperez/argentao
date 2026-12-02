@@ -137,4 +137,34 @@ centred on its tile. Frames are at least 56 wide; larger creatures have larger f
 | child | biped (person) | 0.8 | 56x64 |
 | banker | biped (person) | 1 | 56x80 |
 
-127 creatures, 1524 frames.
+## Region skins
+
+A creature dressed for its region (`Data.REGION_SKINS`) has frames of its own, drawn from its
+skin's colour (the tint's hue at the creature's own brightness) instead of a darkening tint:
+`assets/world/creatures/<template>@<landmass>/`, the same 12 frames and the same size as the
+plain creature, with its own entry in `index.json`.
+
+| Folder | Skin | Colour |
+|---|---|---|
+| rat@grounds_saltmere | Dock Rat | 977944 |
+| giant_rat@grounds_saltmere | Wharf Rat | 786036 |
+| beetle@grounds_saltmere | Sand Beetle | 675319 |
+| wolf@grounds_saltmere | Marsh Wolf | 82aa7a |
+| greymane@grounds_saltmere | Brinefang | 9bc3ce |
+| adder@grounds_saltmere | Mud Adder | 736543 |
+| boar@grounds_saltmere | Bog Boar | 657148 |
+| bandit@grounds_saltmere | Wrecker | 4d749b |
+| bandit_archer@grounds_saltmere | Wrecker Archer | 446688 |
+| spider@grounds_saltmere | Marsh Spider | 354c31 |
+| rat@grounds_cinderfall | Ash Rat | 845454 |
+| giant_rat@grounds_cinderfall | Soot Rat | 3a2525 |
+| beetle@grounds_cinderfall | Coal Beetle | 221616 |
+| wolf@grounds_cinderfall | Ember Wolf | d37c51 |
+| greymane@grounds_cinderfall | Blackmane | 6f5046 |
+| adder@grounds_cinderfall | Ash Adder | 844c35 |
+| boar@grounds_cinderfall | Cinder Boar | 8c502f |
+| bandit@grounds_cinderfall | Scavenger | ae6539 |
+| bandit_archer@grounds_cinderfall | Scavenger Archer | 995932 |
+| spider@grounds_cinderfall | Ash Spider | 4e342e |
+
+127 creatures and 20 region skins, 1764 frames.

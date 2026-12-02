@@ -3,6 +3,7 @@
     python3 tools/world_art.py sample      writes docs/world-art/sample.png (step B0)
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
+    python3 tools/world_art.py skins       every region skin in its own colour into assets/world/creatures/<template>@<landmass>/
     python3 tools/world_art.py creatures-index    only assets/world/creatures/index.json, from the frames on disk
     python3 tools/world_art.py tiles       every tile, 64 by 64, into assets/world/, docs/world-art/tiles.png and TILES.md (B1 v2)
     python3 tools/world_art.py tiles-v1    the first, 32-pixel tile set (kept for comparison)
@@ -2287,7 +2288,8 @@ def creatures_index(data=None):
     data = data or npc_data()
     base = os.path.join(ROOT, "assets", "world", "creatures")
     out = {}
-    for cid in data:
+    ids = list(data) + [cid for (cid, tid, land, sk) in skin_ids() if os.path.isdir(os.path.join(base, cid))]
+    for cid in ids:
         im = Image.open(os.path.join(base, cid, "d_0.png"))
         x0, y0, x1, y1 = im.getbbox()
         boxes = [Image.open(os.path.join(base, cid, "%s_%d.png" % (d, n))).getbbox() for d in "dlru" for n in range(3)]
@@ -2295,11 +2297,11 @@ def creatures_index(data=None):
                     "top_any": min(b[1] for b in boxes),
                     "bbox_any": [min(b[0] for b in boxes), min(b[1] for b in boxes),
                                  max(b[2] for b in boxes), max(b[3] for b in boxes)],
-                    "boss": data[cid]["boss"]}
+                    "boss": data[cid.split("@")[0]]["boss"]}
     with open(os.path.join(base, "index.json"), "w") as f:
         json.dump(out, f, indent=1, sort_keys=True)
         f.write("\n")
-    print("wrote assets/world/creatures/index.json (%d creatures)" % len(out))
+    print("wrote assets/world/creatures/index.json (%d entries)" % len(out))
 
 
 def creatures_overview(data=None):
@@ -2340,7 +2342,17 @@ def creatures_overview(data=None):
         kind = P.get("kind", "")
         lines.append("| %s%s | %s%s | %.2g | %dx%d |" % (cid, " (boss)" if data[cid]["boss"] else "", shape,
                                                        " (%s)" % kind if kind else "", k, im.width, im.height))
-    lines += ["", "%d creatures, %d frames." % (len(data), 12 * len(data)), ""]
+    sk_rows = [(cid, tid, land, sk) for (cid, tid, land, sk) in skin_ids() if os.path.isdir(os.path.join(base, cid))]
+    if sk_rows:
+        lines += ["", "## Region skins", "",
+                  "A creature dressed for its region (`Data.REGION_SKINS`) has frames of its own, drawn from its",
+                  "skin's colour (the tint's hue at the creature's own brightness) instead of a darkening tint:",
+                  "`assets/world/creatures/<template>@<landmass>/`, the same 12 frames and the same size as the",
+                  "plain creature, with its own entry in `index.json`.", "",
+                  "| Folder | Skin | Colour |", "|---|---|---|"]
+        for (cid, tid, land, sk) in sk_rows:
+            lines.append("| %s | %s | %s |" % (cid, sk["name"], skin_colour(data[tid]["color"], sk["tint"])))
+    lines += ["", "%d creatures and %d region skins, %d frames." % (len(data), len(sk_rows), 12 * (len(data) + len(sk_rows))), ""]
     open(os.path.join(OUT, "CREATURES.md"), "w").write("\n".join(lines))
     print("wrote docs/world-art/CREATURES.md")
 
@@ -3043,11 +3055,141 @@ def tiles_hd_sheet(t):
     print("wrote docs/world-art/TILES.md")
 
 
+# --- region skins: a creature drawn in its region's colour, not darkened by a tint -------------------
+#
+# Data.REGION_SKINS gives some creatures a name and a "tint" in a region (the Ember Wolf in the
+# ash lands). Today the view multiplies the frame by the tint, which darkens everything, eyes and
+# skin included. Instead each skinned creature can be drawn from a colour of its own: the tint's
+# hue and saturation, at the brightness of the creature's own colour, so a skin reads as the same
+# creature in another coat. `python3 tools/world_art.py skins-sample` draws three for the owner.
+
+import colorsys   # noqa: E402
+
+
+def region_skins():
+    """{landmass: {template: {"name", "tint"}}} read from sim/data.gd."""
+    import re
+    src = open(os.path.join(ROOT, "sim", "data.gd")).read()
+    start = src.index("const REGION_SKINS := {")
+    end = src.index("\n}\n", start)
+    out, land = {}, None
+    for line in src[start:end].splitlines():
+        m = re.match(r'^\t"(\w+)": \{', line)
+        if m:
+            land = m.group(1)
+            out[land] = {}
+            continue
+        for t, name, tint in re.findall(r'"(\w+)": \{"name": "([^"]+)", "tint": "(\w{6})"\}', line):
+            out[land][t] = {"name": name, "tint": tint}
+    return out
+
+
+def skin_colour(base, tint):
+    """The tint's hue and saturation at the base colour's lightness (a little more colour than the tint);
+    a dark tint also darkens."""
+    def hls(h):
+        return colorsys.rgb_to_hls(*(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)))
+    bh, bl, bs = hls(base)
+    th, tl, ts = hls(tint)
+    # a light tint keeps the creature's brightness; a dark one (Blackmane, Soot Rat) darkens it, as its name says
+    light = bl * 0.95 + tl * 0.05 if tl >= 0.55 else bl * tl * 1.1
+    r, g_, b = colorsys.hls_to_rgb(th, light, min(0.6, max(ts * 1.25, 0.22)))
+    return "%02x%02x%02x" % (int(r * 255), int(g_ * 255), int(b * 255))
+
+
+def skin_ids():
+    """[(folder id, template, landmass, skin)] for every region skin of Data.REGION_SKINS."""
+    out = []
+    for land, by in region_skins().items():
+        for tid, sk in by.items():
+            out.append(("%s@%s" % (tid, land), tid, land, sk))
+    return out
+
+
+def skins():
+    """Every region skin drawn in its own colour: 12 frames each into assets/world/creatures/<template>@<landmass>/."""
+    data = npc_data()
+    base = os.path.join(ROOT, "assets", "world", "creatures")
+    todo = skin_ids()
+    for i, (cid, tid, land, sk) in enumerate(todo):
+        dest = os.path.join(base, cid)
+        os.makedirs(dest, exist_ok=True)
+        colour = skin_colour(data[tid]["color"], sk["tint"])
+        print("%2d/%d %s (%s, %s)" % (i + 1, len(todo), cid, sk["name"], colour), flush=True)
+        for d in "dlru":
+            for n, st in enumerate(STEPS3):
+                creature_frame(cid, colour, CREATURES[tid], d, st).save(os.path.join(dest, "%s_%d.png" % (d, n)))
+    creatures_index(data)
+    creatures_overview(data)
+
+
+def multiply(im, tint):
+    t = tuple(int(tint[i:i + 2], 16) for i in (0, 2, 4))
+    out = im.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g_, b, a = px[x, y]
+            if a:
+                px[x, y] = (r * t[0] // 255, g_ * t[1] // 255, b * t[2] // 255, a)
+    return out
+
+
+def skins_sample():
+    data = npc_data()
+    skins = region_skins()
+    picks = [("grounds_cinderfall", "wolf"), ("grounds_saltmere", "spider"), ("grounds_saltmere", "bandit")]
+    z, pad, lab = 3, 10, 30
+    gt = [at_res(hd_grass, HD, v) for v in range(4)]
+    cells = []
+    for land, tid in picks:
+        sk = skins[land][tid]
+        base = data[tid]["color"]
+        new_col = skin_colour(base, sk["tint"])
+        spec = CREATURES[tid]
+        cid = "%s@%s" % (tid, land)
+        row = []
+        for d in ("d", "r"):
+            plain = creature_frame(tid, base, spec, d, None)
+            row.append((plain, "%s (plain, %s)" % (data[tid]["name"], base)))
+            row.append((multiply(plain, sk["tint"]), "%s now: tint %s multiplied" % (sk["name"], sk["tint"])))
+            row.append((creature_frame(cid, new_col, spec, d, None), "%s proposed: drawn in %s" % (sk["name"], new_col)))
+        cells.append(row)
+    cw = max(f.width for r in cells for f, _ in r)
+    ch = max(f.height for r in cells for f, _ in r)
+    W_ = pad + 6 * (cw * z + pad)
+    H_ = 30 + len(cells) * (ch * z + lab + pad)
+    sheet = Image.new("RGB", (W_, H_), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((pad, 8), "Region skins: the plain creature, the skin as the view tints it today, and the skin drawn from its own colour "
+                     "(facing down, then right). Shown %dx." % z, fill=(232, 220, 190))
+    y = 30
+    for r in cells:
+        for i, (f, t) in enumerate(r):
+            x = pad + i * (cw * z + pad)
+            bg = Image.new("RGBA", (cw, ch))
+            for ty in range(0, ch, 32):
+                for tx in range(0, cw, 32):
+                    bg.paste(gt[vary(tx // 32, ty // 32) % 4].resize((32, 32), Image.NEAREST), (tx, ty))
+            bb = f.getbbox()
+            shadow(bg, cw / 2, ch - 7.5, max(8, (bb[2] - bb[0]) * 0.42), 3.0, 0.5)
+            bg.alpha_composite(f, ((cw - f.width) // 2, ch - f.height))
+            sheet.paste(bg.resize((cw * z, ch * z), Image.NEAREST).convert("RGB"), (x, y + lab))
+            d.text((x, y + 2), t.replace(": ", ":\n", 1), fill=(210, 198, 170))
+        y += ch * z + lab + pad
+    sheet.save(os.path.join(OUT, "skins-sample.png"))
+    print("wrote docs/world-art/skins-sample.png", sheet.size)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles":
         tiles_hd()      # the second version (64 pixels a tile); `tiles-v1` draws the first
+    elif len(sys.argv) > 1 and sys.argv[1] == "skins":
+        skins()
+    elif len(sys.argv) > 1 and sys.argv[1] == "skins-sample":
+        skins_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles-v1":
         tiles()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures-sample":

@@ -21,6 +21,50 @@
   "top": 26,
   "top_any": 24
  },
+ "adder@grounds_cinderfall": {
+  "bbox": [
+   19,
+   26,
+   37,
+   48
+  ],
+  "bbox_any": [
+   6,
+   24,
+   50,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 26,
+  "top_any": 24
+ },
+ "adder@grounds_saltmere": {
+  "bbox": [
+   19,
+   26,
+   37,
+   48
+  ],
+  "bbox_any": [
+   6,
+   24,
+   50,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 26,
+  "top_any": 24
+ },
  "alchemist": {
   "bbox": [
    13,
@@ -109,7 +153,95 @@
   "top": 22,
   "top_any": 22
  },
+ "bandit@grounds_cinderfall": {
+  "bbox": [
+   14,
+   22,
+   41,
+   73
+  ],
+  "bbox_any": [
+   14,
+   22,
+   42,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "bandit@grounds_saltmere": {
+  "bbox": [
+   14,
+   22,
+   41,
+   73
+  ],
+  "bbox_any": [
+   14,
+   22,
+   42,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
  "bandit_archer": {
+  "bbox": [
+   14,
+   21,
+   41,
+   73
+  ],
+  "bbox_any": [
+   13,
+   21,
+   43,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "bandit_archer@grounds_cinderfall": {
+  "bbox": [
+   14,
+   21,
+   41,
+   73
+  ],
+  "bbox_any": [
+   13,
+   21,
+   43,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
+ },
+ "bandit_archer@grounds_saltmere": {
   "bbox": [
    14,
    21,
@@ -241,7 +373,95 @@
   "top": 29,
   "top_any": 27
  },
+ "beetle@grounds_cinderfall": {
+  "bbox": [
+   16,
+   29,
+   40,
+   48
+  ],
+  "bbox_any": [
+   12,
+   27,
+   44,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 29,
+  "top_any": 27
+ },
+ "beetle@grounds_saltmere": {
+  "bbox": [
+   16,
+   29,
+   40,
+   48
+  ],
+  "bbox_any": [
+   12,
+   27,
+   44,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 29,
+  "top_any": 27
+ },
  "boar": {
+  "bbox": [
+   19,
+   23,
+   37,
+   49
+  ],
+  "bbox_any": [
+   9,
+   16,
+   47,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 23,
+  "top_any": 16
+ },
+ "boar@grounds_cinderfall": {
+  "bbox": [
+   19,
+   23,
+   37,
+   49
+  ],
+  "bbox_any": [
+   9,
+   16,
+   47,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 23,
+  "top_any": 16
+ },
+ "boar@grounds_saltmere": {
   "bbox": [
    19,
    23,
@@ -1297,6 +1517,50 @@
   "top": 33,
   "top_any": 29
  },
+ "giant_rat@grounds_cinderfall": {
+  "bbox": [
+   21,
+   33,
+   39,
+   49
+  ],
+  "bbox_any": [
+   6,
+   29,
+   50,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 33,
+  "top_any": 29
+ },
+ "giant_rat@grounds_saltmere": {
+  "bbox": [
+   21,
+   33,
+   39,
+   49
+  ],
+  "bbox_any": [
+   6,
+   29,
+   50,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 33,
+  "top_any": 29
+ },
  "giant_scorpion": {
   "bbox": [
    14,
@@ -1342,6 +1606,50 @@
   "top_any": 21
  },
  "greymane": {
+  "bbox": [
+   28,
+   35,
+   55,
+   73
+  ],
+  "bbox_any": [
+   12,
+   28,
+   68,
+   73
+  ],
+  "boss": true,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 35,
+  "top_any": 28
+ },
+ "greymane@grounds_cinderfall": {
+  "bbox": [
+   28,
+   35,
+   55,
+   73
+  ],
+  "bbox_any": [
+   12,
+   28,
+   68,
+   73
+  ],
+  "boss": true,
+  "feet": 73,
+  "frame": [
+   80,
+   80
+  ],
+  "top": 35,
+  "top_any": 28
+ },
+ "greymane@grounds_saltmere": {
   "bbox": [
    28,
    35,
@@ -1979,6 +2287,50 @@
   "top": 36,
   "top_any": 33
  },
+ "rat@grounds_cinderfall": {
+  "bbox": [
+   23,
+   36,
+   38,
+   49
+  ],
+  "bbox_any": [
+   10,
+   33,
+   46,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 36,
+  "top_any": 33
+ },
+ "rat@grounds_saltmere": {
+  "bbox": [
+   23,
+   36,
+   38,
+   49
+  ],
+  "bbox_any": [
+   10,
+   33,
+   46,
+   50
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 36,
+  "top_any": 33
+ },
  "rat_matron": {
   "bbox": [
    31,
@@ -2463,6 +2815,50 @@
   "top": 24,
   "top_any": 21
  },
+ "spider@grounds_cinderfall": {
+  "bbox": [
+   8,
+   24,
+   48,
+   48
+  ],
+  "bbox_any": [
+   3,
+   21,
+   53,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 24,
+  "top_any": 21
+ },
+ "spider@grounds_saltmere": {
+  "bbox": [
+   8,
+   24,
+   48,
+   48
+  ],
+  "bbox_any": [
+   3,
+   21,
+   53,
+   48
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 24,
+  "top_any": 21
+ },
  "stable_master": {
   "bbox": [
    15,
@@ -2750,6 +3146,50 @@
   "top_any": 18
  },
  "wolf": {
+  "bbox": [
+   19,
+   20,
+   39,
+   49
+  ],
+  "bbox_any": [
+   7,
+   15,
+   49,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 20,
+  "top_any": 15
+ },
+ "wolf@grounds_cinderfall": {
+  "bbox": [
+   19,
+   20,
+   39,
+   49
+  ],
+  "bbox_any": [
+   7,
+   15,
+   49,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 20,
+  "top_any": 15
+ },
+ "wolf@grounds_saltmere": {
   "bbox": [
    19,
    20,
