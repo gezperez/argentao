@@ -367,3 +367,74 @@ Built in the dungeon generator (`DungeonGen._dress`), **not yet applied to
   floor of every dungeon: `test_props_dungeons`).
 - The rooms, stairs and creatures are as before: the dressing has its own
   dice.
+
+## 11. Step 7 plans: the Undercroft and the Bog Warrens (for the owner)
+
+Plans only; nothing built. Picture: `docs/maps/new-places-plan.png` (drawn by
+`docs/maps/new_places_plan.py`; rooms and who lives there, not art).
+
+### 11.1 The Undercroft (under Thornhold, levels 15-22)
+
+- **Entrance:** the crypt in Thornhold's Low Town graveyard (section 8),
+  so it is built with Thornhold's districts.
+- **Floor 1, the Sewers (15-19), theme "sewer":** long tunnels with a water
+  channel down the middle and a walkway beside it; wall torches only at
+  the junctions. Rooms: a cistern, rat nests, a smugglers' den (with a
+  fence who buys and sells, a merchant), an outfall, a sluice room, an old
+  drain.
+- **Floor 2, the Old Vaults (18-22), theme "crypt":** the city's first
+  burials. An ossuary, the hall of names, a chapel of bones, a sealed vault
+  kept by a **vault guard** (mini-boss, level 22), and the boss's court.
+- **Creatures:** existing: bone rat (18), bog slime (18), smuggler (18),
+  marsh viper (18), skeleton (22), ghoul (24, a few on floor 2). New:
+  **sewer rat** (15-16, a pack beast; or a tint of the giant rat, no new
+  art), **vault guard** (22).
+- **Boss: the Gutter King** (level 23): a hulking rat-man who keeps a
+  swarm. Uses abilities that exist: rend, rally (calls his rats to him),
+  venom_1 (a plague bite).
+- **Loot hooks for ITEMS:** the Gutter King's own pieces at 5 to 7% (ITEMS
+  3.5: a dungeon boss's pieces), e.g. a crown-like helm of the rodent
+  family; common drops rat hide and tallow. In the sealed vault, **the
+  coffer**: a chest prop with a loot table of its own (gold, old Thornhold
+  jewellery). Chests are a new rule: question 2.
+
+### 11.2 The Bog Warrens (Mirefen, levels 20-28)
+
+- **Entrances:** two, in the north and the south of Mirefen; floor 1 joins
+  them, so it is also a way through the marsh.
+- **Floor 1, the Drowned Ways (20-25), theme "marsh":** pools of water that
+  block, boardwalks across them, reeds. Rooms: a reed bank, the black pool,
+  a sunk hamlet (the drowned dead), the mire, a toad hollow, the wisp light.
+- **Floor 2, Nettle's Hollow (24-28):** root-choked, with fungi and webs;
+  the drying racks, the toad pens, and the witch's hut on an island in the
+  still water, reached by one boardwalk.
+- **Creatures:** existing: marsh viper (18), bog slime (18), marsh wisp
+  (20), bull toad (22), ghoul (24, as the drowned). New: **bog hag** (26).
+- **Boss: Old Nettle, the bog witch** (level 29). Abilities that exist:
+  root (the bog's vines), venom_2 (her brews), dread_touch.
+- **Loot hooks for ITEMS:** her own pieces at 5 to 7% (a shawl, a crooked
+  staff); always a handful of witch's herbs (an alchemy material);
+  common drops toad skin and bog myrrh.
+
+### 11.3 What the two need
+
+- **Props (line B):** sewer grate, nest (flat), boardwalk (flat, joins),
+  reeds, lily pads (flat, on water), drying rack, the witch's hut (a
+  3 by 2 building), the coffer (a chest). Light in the marsh from glowing
+  fungi; marsh wisps could glow too (line A's view).
+- **Creatures (line B's art, the creature data):** sewer rat, vault guard,
+  the Gutter King, bog hag, Old Nettle.
+- **Rules (this line, sim/):** the two new themes in the dungeon generator
+  (sewer channels with walkways; marsh pools with boardwalks), a dungeon
+  with two entrances, an entrance inside a town district, and the dungeon
+  specs in `world_spec.gd`. The creatures' templates go in `sim/data.gd`
+  (whose line adds them: the coordinator's call).
+
+### 11.4 Questions for the owner
+
+1. The two plans as drawn: yes, or changes?
+2. **Chests:** a coffer in the sealed vault with a loot table of its own
+   (a new rule: opening it, what it holds, how often it refills). Yes, or
+   leave chests out?
+3. **Order:** the Undercroft needs Thornhold's districts first. If
+   Thornhold waits, build the Bog Warrens first?
