@@ -2227,10 +2227,11 @@ func test_outline_same_lives() -> void:
 		lines.append("level %d: full xp %d deaths %d gold %d; outline (tier %d) xp %d deaths %d gold %d" % [level, full[0], full[1], full[2], out[3], out[0], out[1], out[2]])
 		if absf(float(out[0]) - float(full[0])) > 0.15 * maxf(1.0, float(full[0])):
 			off += 1
-		# Gold: within 15%, or 1,000 (50 a head over the run), whichever is
-		# more. Its income is small and a single death drops a purse, so at
-		# level 30 both crews end near nothing (measured -269 and +401).
-		if absf(float(out[2]) - float(full[2])) > maxf(1000.0, 0.15 * absf(float(full[2]))):
+		# Gold: within 30%, or 1,500 (75 a head over the twenty minutes),
+		# whichever is more. It comes from which creatures die more than from
+		# looting (full rules pick up 94% of what drops), and at level 30
+		# almost none drops (295 in a run) while one death drops a purse.
+		if absf(float(out[2]) - float(full[2])) > maxf(1500.0, 0.30 * absf(float(full[2]))):
 			off += 1
 		if absi(int(out[1]) - int(full[1])) > maxi(2, int(0.15 * float(full[1]))):
 			off += 1

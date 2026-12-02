@@ -238,6 +238,10 @@ static func _prey(w, e, busy: Dictionary):
 			continue
 		if c.level < e.level - 8 or c.level > (angry_top if c.aggro_range > 0 else top):
 			continue
+		# One above its prey's levels comes at it only from within its own
+		# aggro range, as under full rules.
+		if c.level > top and w.distance(c.pos, e.pos) > c.aggro_range:
+			continue
 		if w.distance(c.pos, e.home) > ROAM_RADIUS or w.map.is_safe(c.pos) or not w._can_harm(e, c):
 			continue
 		var d: int = w.distance(c.pos, e.pos)
