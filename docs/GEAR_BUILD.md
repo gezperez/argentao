@@ -434,10 +434,13 @@ Stems by family: `sword`, `axe`, `mace`, `blades`, `fists`, `staff`,
 The sixteen `masterwork_*` items, done first as the top of the line. Line A
 gives their weapons and shields glows; none is drawn in the frames.
 
-#### W onward. Tiers 4, 3 and 2
+#### W, X, Y. Tiers 4, 3 and 2
 
-The same recipes at lower tiers, by family. Then the 37 plain shop pieces,
-most as cheap variants of looks that exist.
+The same recipes at lower tiers, one batch per tier: W the sixteen
+`silver_*` pieces (`<stem>_silver`), X the `brass_*` pieces
+(`<stem>_brass`), Y the `blackened_*`, `blackwood_*` and `dark_dyed_*`
+pieces (`<stem>_blackened`). Then the 37 plain shop pieces, most as cheap
+variants of looks that exist.
 
 ## What this list does not cover
 
