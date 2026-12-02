@@ -27,7 +27,9 @@ extends SceneTree
 ## skills, gold, loot and potions carry over; between two fights the
 ## character rests to full. A death costs nothing (the Isle): the character
 ## is put back on its feet and meets a fresh creature of the same kind. When
-## a quest's count is reached its experience, gold and item are granted. Before
+## a quest's count is reached its experience, gold and item are granted.
+## Within a kill quest it does not rest between kills (only WALK_TICKS of
+## regeneration), and a creature of GROUPS brings a second at half health. Before
 ## each quest and each hunting fight, and after each death (it wakes in
 ## town), it sells its loot and buys red potions up to POTIONS_WANTED (20),
 ## as far as its gold goes.
@@ -58,6 +60,12 @@ const NEVER := 1 << 60
 ## Red potions it buys up to, gold allowing (a player's sensible stock;
 ## the game has no limit on one stack).
 const POTIONS_WANTED := 20
+## Within a kill quest there is no rest between kills (BALANCE B3, agreed
+## 2026-12-02): only the regeneration of the walk to the next creature.
+const WALK_TICKS := 200
+## Creatures that come in groups: a second joins when the first is at half
+## health (BALANCE B3). Greywood's bandits stand a dozen together.
+const GROUPS := ["bandit"]
 ## Hunt before a quest whose creature is more than this many levels up.
 const HUNT_GAP := 2
 ## Never more hunting fights than this before one quest.
@@ -141,12 +149,19 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 		var died := 0
 		var tries := 0
 		var first := true
+		# Full only for the quest's first fight and after a death (it wakes
+		# in town); between kills, the walk's regeneration and no more.
+		var fresh := true
 		while kills < int(q["count"]):
 			if tries >= MAX_TRIES:
 				row["gave_up"] += 1
 				break
 			tries += 1
-			rest(p)
+			if fresh:
+				rest(p)
+			else:
+				walk(w, p)
+			fresh = false
 			var npc = spawn_near(w, p, q["target"])
 			if npc == null:
 				push_error("journey: no room to spawn %s" % q["target"])
@@ -155,20 +170,27 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 				row["hit"] += Combat.shot_chance(p, npc) if Combat.is_ranged(p) else Combat.hit_chance(p, npc)
 				row["hit_by"] += Combat.hit_chance(npc, p)
 				first = false
-			var f: Dictionary = fight(w, p, npc)
+			var join: String = q["target"] if GROUPS.has(q["target"]) and kills + 1 < int(q["count"]) else ""
+			var f: Dictionary = fight(w, p, npc, join)
 			row["potions"] += int(f["potions"])
+			var fell := 0
+			for foe in f["foes"]:
+				if foe.alive:
+					retire(w, foe)
+					continue
+				fell += 1
+				pick_up(w, p, foe.pos)
+				# Dead creatures stay dead: the next one is spawned fresh.
+				foe.respawn_at = NEVER
+			kills += fell
 			if f["won"]:
-				kills += 1
-				row["kills"] += 1
+				row["kills"] += fell
 				row["swings"] += int(f["swings"])
 				row["taken"] += float(f["taken"]) / float(f["full"])
-				pick_up(w, p, npc.pos)
-				# Dead creatures stay dead: the next one is spawned fresh.
-				npc.respawn_at = NEVER
 			else:
 				died += 1
+				fresh = true
 				revive(w, p)
-				retire(w, npc)
 				# It wakes in town, by the merchant: it restocks with the
 				# gold it has before trying again.
 				buy_potions(p, start_potions)
@@ -259,6 +281,14 @@ func main_skill(p) -> String:
 	return "melee"
 
 
+## The walk to the next creature of a quest: WALK_TICKS of the world's own
+## regeneration, poison and all, and no more.
+func walk(w, p) -> void:
+	for i in range(WALK_TICKS):
+		w.step()
+	p.inventory["arrow"] = maxi(int(p.inventory.get("arrow", 0)), 400)
+
+
 ## A rest between two fights: full health, mana and stamina, nothing lingering.
 func rest(p) -> void:
 	p.hp = p.max_hp
@@ -325,7 +355,10 @@ func spawn_near(w, p, template: String):
 ## The fight, with balance.gd's duel() bot, copied; its one change (owner,
 ## 2026-12-01) is that a bow keeps its distance. Returns
 ## {"won", "swings", "taken", "full", "potions"}.
-func fight(w, p, npc) -> Dictionary:
+func fight(w, p, npc, join: String = "") -> Dictionary:
+	# A creature that comes in a group brings a second at half health; the
+	# bot fights the first still standing.
+	var foes: Array = [npc]
 	var spells: Array = Data.CLASSES[p.class_id]["spells"]
 	var full: float = float(p.max_hp)
 	var taken := 0.0
@@ -337,9 +370,18 @@ func fight(w, p, npc) -> Dictionary:
 			taken += last_hp - p.hp
 		last_hp = p.hp
 		if not p.alive:
-			return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions}
-		if not npc.alive:
-			return {"won": true, "swings": swings, "taken": taken, "full": full, "potions": potions}
+			return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions, "foes": foes}
+		if join != "" and foes.size() == 1 and foes[0].hp * 2 <= foes[0].max_hp:
+			var second = spawn_near(w, p, join)
+			if second != null:
+				foes.append(second)
+		npc = null
+		for foe in foes:
+			if foe.alive:
+				npc = foe
+				break
+		if npc == null:
+			return {"won": true, "swings": swings, "taken": taken, "full": full, "potions": potions, "foes": foes}
 		var d: Vector2i = npc.pos - p.pos
 		var adjacent: bool = absi(d.x) + absi(d.y) == 1
 		if p.hp * 100 < p.max_hp * 40:
@@ -389,7 +431,7 @@ func fight(w, p, npc) -> Dictionary:
 				if w.try_attack(p):
 					swings += 1
 		w.step()
-	return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions}
+	return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions, "foes": foes}
 
 
 ## Takes the gold and items the creature left on its tile.

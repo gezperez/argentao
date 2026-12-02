@@ -1,9 +1,11 @@
 # Balance: the early game first
 
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
-owner's potion rule"). B3 run: the robot does not agree on the bandits;
-the tool must change (section "B3: the robot"). B4 and B5 proposed, not
-answered.
+owner's potion rule"). B3: the tool now fights without rest and meets
+bandits two at a time (section "B3: the tool fixed"); it still shows no
+death for the Warrior on the bandits where the robot shows two in three.
+B4 and B5 answered by the owner (below each step); measuring, numbers to
+be committed after SPEED S7.
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -671,6 +673,92 @@ regeneration of the walk to the next, about 10 s), and for creatures that
 come in groups (bandits), a second one joins when the first is at half
 health. Then B2 is measured again for the rows that move.
 
+## B3: the tool fixed, 2026-12-02
+
+Agreed by the coordinator (2026-12-02): within a kill quest the tool no
+longer rests between kills. It starts the quest full, and after a death it
+wakes full; between kills it only walks, 200 ticks (10 s) of the world's
+own regeneration, poison included (`WALK_TICKS`). Creatures in `GROUPS`
+(the bandit) bring a second when the first is at half health, and the bot
+fights the first still standing. Hunting between quests still rests before
+each fight. 40 runs, `main` at `f7f72b17`, with SPEED S7's uncommitted
+work in `sim/world.gd` and `sim/events.gd` present in the folder:
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 2.9 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 6.4 | 7% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 42.6 | 175% | 4.8 | 0.00 | 0 |
+| wanderer | bandits | 0.0 | 0.00 | 6.0 | 8/12 | 44 | 54 | 13.9 | 60% | 8.2 | 0.10 | 1 |
+| wanderer | brood | 85.7 | 0.00 | 13.0 | 24/26 | 47 | 50 | 44.3 | 140% | 5.5 | 0.00 | 0 |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.6 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 49 | 40.4 | 80% | 1.4 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 15.0 | 37% | 5.7 | 0.00 | 0 |
+| warrior | brood | 85.8 | 0.00 | 13.0 | 24/26 | 48 | 49 | 43.0 | 91% | 3.2 | 0.00 | 0 |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 2.7 | 1% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 4.0 | 7% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 4/10 | 46 | 53 | 23.1 | 131% | 2.2 | 0.00 | 0 |
+| mage | bandits | 0.0 | 0.00 | 6.0 | 5/12 | 42 | 58 | 7.0 | 30% | 2.8 | 0.15 | 1 |
+| mage | brood | 82.2 | 0.00 | 13.0 | 24/26 | 44 | 56 | 25.4 | 110% | 2.4 | 0.00 | 0 |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.8 | 6% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 9.8 | 27% | 0.8 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 48 | 54.1 | 272% | 7.3 | 0.00 | 0 |
+| rogue | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 52 | 17.6 | 99% | 9.9 | 0.65 | 4 |
+| rogue | brood | 86.0 | 0.00 | 13.0 | 24/26 | 48 | 46 | 55.3 | 264% | 11.9 | 0.00 | 0 |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 7.7 | 23% | 0.4 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 52 | 49 | 38.1 | 221% | 5.4 | ≥ 0.25 | 10 (gave up 1 of 40) |
+| assassin | bandits | 0.2 | 0.00 | 6.0 | 10/12 | 48 | 52 | 12.7 | 80% | 9.3 | 0.30 | 6 |
+| assassin | brood | 86.0 | 0.00 | 13.0 | 24/26 | 52 | 47 | 37.0 | 202% | 7.6 | 0.00 | 0 |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 2.6 | 0% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 0/6 | 46 | 54 | 5.8 | 5% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 2/10 | 47 | 53 | 43.0 | 146% | 3.2 | 0.00 | 0 |
+| cleric | bandits | 0.0 | 0.00 | 6.0 | 6/12 | 43 | 55 | 12.9 | 48% | 9.3 | 0.42 | 1 |
+| cleric | brood | 85.0 | 0.00 | 13.0 | 24/26 | 46 | 52 | 36.0 | 91% | 2.2 | 0.00 | 0 |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.0 | 2% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 10.1 | 16% | 0.1 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 50 | 46.6 | 152% | 4.3 | 0.00 | 0 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 18.2 | 77% | 11.0 | 0.10 | 1 |
+| paladin | brood | 86.1 | 0.00 | 13.0 | 24/26 | 47 | 51 | 54.0 | 177% | 8.8 | 0.00 | 0 |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.3 | 0% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 54 | 7.0 | 0% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 7/10 | 48 | 54 | 36.4 | 0% | 0.0 | 0.00 | 0 |
+| hunter | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 59 | 11.8 | 8% | 0.3 | 0.00 | 0 |
+| hunter | brood | 80.0 | 0.00 | 13.0 | 24/26 | 48 | 63 | 41.0 | 4% | 0.0 | 0.00 | 0 |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.7 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 7.9 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 51 | 33.9 | 95% | 1.7 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 12.4 | 40% | 4.9 | 0.05 | 1 |
+| gladiator | brood | 85.2 | 0.00 | 13.0 | 24/26 | 48 | 50 | 36.0 | 104% | 3.2 | 0.00 | 0 |
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 0.10 | 14.0 |
+| warrior | 0.00 | 14.0 |
+| mage | 0.15 | 15.0 |
+| rogue | 0.65 | 14.0 |
+| assassin | 0.55 | 14.0 |
+| cleric | 0.42 | 14.5 |
+| paladin | 0.10 | 14.0 |
+| hunter | 0.00 | 15.0 |
+| gladiator | 0.05 | 14.2 |
+
+What moved: the bandits. The Warrior now drinks 5.7 potions there (was
+0.2) and still never dies. The Rogue (0.65, worst 4), the Cleric (0.42)
+and the Assassin (0.30, worst 6) now miss "ordinary creatures above the
+character's level: under 0.3 deaths, worst run 1". The Mage, Wanderer,
+Paladin and Gladiator die rarely (0.05 to 0.15) but have a worst run of 1,
+so they pass. One Assassin run of 40 also reached the wall at Greymane.
+The Broodmother rows stay at 0 deaths.
+
+**The robot still disagrees for the Warrior:** 0 deaths in the tool, 2 runs
+of 3 with a death in the robot (8 to 11 potions; the tool's Warrior drinks
+5.7). What the robot meets that the tool still does not: Greywood's
+archers (shooting from range while it fights), more than two bandits at
+once, and the walk east past spiders and archers. No creature number was
+changed; the coordinator asked for a report first.
+
 ---
 
 ## 2. Steps
@@ -843,6 +931,14 @@ only if both are spent. Before any number moves, `compare_classes.gd`
 learns to count the heal (one Mend per cooldown, as `balance.gd`'s bot
 casts it); the owner's yes is needed for the targets and the order.
 
+**The owner's answer (2026-12-02):** the Paladin's damage about 0.80 of
+the Warrior's ("make it 80%"); its lasting is fine as it is: no lasting
+target, no change to its health or heal. One number, its `mods.damage`,
+measured with `compare_classes.gd`, which gains the row "paladin / warrior:
+deals 0.78 to 0.82". Today it deals 0.82 to 0.85 (`mods.damage` 0.95); the
+damage roll is multiplied by it before armour, so about 0.92 should land
+near 0.80. To be measured and committed after SPEED S7 is in `main`.
+
 Add the three rows to `compare_classes.gd` so the exit code checks them,
 and to the table in PLAN 5.10. Commit: `BALANCE B4: the Paladin's targets, and its numbers`.
 
@@ -866,6 +962,9 @@ Warrior and the Gladiator at level 12, and never fewer wins. Proposed order,
 one number at a time: its health cost (8% to 6, then 4), then its
 stamina (30 to 25), then its speed (a quarter to a third faster) only if
 the costs alone do not reach it. Its 10 s and its cooldown stay.
+
+**The owner's answer (2026-12-02): yes**, to the target and the order
+("buff this"). After B4, and after SPEED S7 is in `main`.
 
 ### B6. The bands above the Isle
 
