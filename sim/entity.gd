@@ -4,6 +4,9 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 ## Tiles per side of a senses bucket: equal to Senses.CELL (test_senses checks).
 const CELL_TILES := 8
+## Rings of buckets round a character whose sleepers it wakes (S3): two
+## cover every creature's aggro range (test_dormant checks the widest).
+const WAKE_RINGS := 2
 
 var id := 0
 var kind := "npc"
@@ -647,4 +650,26 @@ func _regrid() -> void:
 		cells[cell].erase(self)
 	if i >= 0:
 		cells[i].append(self)
+		# A character or soldier in a new bucket wakes the creatures round it
+		# (docs/SPEED.md S3): two rings cover every creature's aggro range.
+		if (kind != "npc" or faction != "") and not g["asleep"].is_empty():
+			_wake_round(g, i)
 	cell = i
+
+
+## Wakes the sleeping creatures and beasts in the buckets within two rings
+## of bucket `i` (S3).
+func _wake_round(g: Dictionary, i: int) -> void:
+	var cols: int = g["cols"]
+	var rows: int = g["rows"]
+	var plane: int = cols * rows
+	var local: int = i % plane
+	var cx: int = local % cols
+	var cy: int = local / cols
+	var asleep: Dictionary = g["asleep"]
+	var cells: Array = g["cells"]
+	for slot in [2, 3]:
+		for y in range(maxi(0, cy - WAKE_RINGS), mini(rows - 1, cy + WAKE_RINGS) + 1):
+			for x in range(maxi(0, cx - WAKE_RINGS), mini(cols - 1, cx + WAKE_RINGS) + 1):
+				for c in cells[slot * plane + y * cols + x]:
+					asleep.erase(c.id)

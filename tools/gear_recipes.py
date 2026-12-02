@@ -20,6 +20,7 @@ MAT.setdefault("ashwood", (ramp("2a2418", "463e2c", "665c44", "877c60", "a89c7e"
 MAT.setdefault("darkwood", (ramp("0a0604", "160e08", "22160c", "302014", "402c1c", "523a26", "684c32"), 0.15, 0.9, "grain"))
 MAT.setdefault("scalemail", (ramp("141210", "26221c", "3e3830", "5a5246", "7c7262", "a09682", "c8bea8"), 0.5, 1.0, "scale"))
 MAT.setdefault("silk", (ramp("3e3a48", "5e5a6a", "827e90", "a8a4b6", "c8c4d6", "e2def0", "f8f6ff"), 0.6, 0.6, "fold"))
+MAT.setdefault("dawn", (ramp("2e2414", "5a4a2c", "8e7a52", "bfae84", "e0d4b0", "f4ecd6", "fffcf0"), 0.9, 0.6, None))
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -112,11 +113,13 @@ def sword_one(s, blade="steel", guard="brass", grip="leather", length=29.0, half
     for i in range(runes):
         x, y = along(0.22 + 0.22 * i)
         p.px(x, y, "rune", 5)
+    p.anchors["pommel"] = (hx - ux * 5.2, hy - uy * 5.2)
+    p.anchors["guard"] = (hx + ux * 2.0, hy + uy * 2.0)
     return p
 
 
 def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, guard_w,
-                 curve, rune, hole=None):
+                 curve, rune, hole=None, pommel=None, gem=None):
     """One short blade held point-down at (hx, hy); `curve` bends it outward, `hole` hides it behind the body."""
     length = min(length, H - 3.0 - hy)
     dx, dy = lean * length / 29.0, length
@@ -136,7 +139,11 @@ def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, gua
     p.add(name + "guard", guard, keep(bar(hx + ux * 1.6 + uy * guard_w, hy + uy * 1.6 - ux * guard_w,
                                           hx + ux * 1.6 - uy * guard_w, hy + uy * 1.6 + ux * guard_w, 1.1, 2.5)))
     p.add(name + "grip", grip, keep(bar(hx - ux * 3.2, hy - uy * 3.2, hx + ux * 1.6, hy + uy * 1.6, 0.95, 2.45)))
-    p.add(name + "pommel", guard, keep(ell(hx - ux * 3.6, hy - uy * 3.6, 1.2, 1.2, 2.6)))
+    p.add(name + "pommel", pommel or guard, keep(ell(hx - ux * 3.6, hy - uy * 3.6, 1.3, 1.3, 2.6)))
+    if gem and not hole:
+        p.px(hx - ux * 3.6, hy - uy * 3.6, gem, 5)
+    if not name:
+        p.anchors["guard"] = (hx + ux * 1.6, hy + uy * 1.6)
     if rune:
         x, y = pts[2]
         if not hole or hole(x + 0.5, y + 0.5) < 0:
@@ -144,7 +151,7 @@ def _short_blade(p, s, hx, hy, lean, name, blade, guard, grip, length, half, gua
 
 
 def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half=2.4, guard_w=3.2,
-                curve=0.0, twin=False, rune=False):
+                curve=0.0, twin=False, rune=False, pommel=None, gem=None):
     """A short blade in the main hand (GEAR_BUILD B); `twin` puts a second one in the off hand."""
     p = Part()
     f, cx = s["facing"], s["cx"]
@@ -159,7 +166,8 @@ def dagger_soft(s, blade="iron", guard="iron", grip="leather", length=12.0, half
             _short_blade(p, s, ox, oy, lean, "off", blade, guard, grip, length, half, guard_w, curve, rune)
     hx, hy = s["main"]
     lean = {"down": -6.5, "up": 6.5, "right": 7.5}[f]
-    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, half, guard_w, curve, rune)
+    _short_blade(p, s, hx, hy, lean, "", blade, guard, grip, length, half, guard_w, curve, rune,
+                 pommel=pommel, gem=gem)
     return p
 
 
@@ -247,7 +255,7 @@ def mace_soft(s, head="iron", flange="iron", collar=None, gem=None, haft="wood")
     return p
 
 
-def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0):
+def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes=0, light=True, bands2=None):
     """A tall staff from the ground to above the head, in the main hand (GEAR_BUILD E).
 
     From the front and back it stands beside the body; from the side it leans
@@ -283,6 +291,10 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
         for u in (0.62, 0.86):
             x, y = at(u)
             p.add("band", bands, bar(x - 1.7, y, x + 1.7, y, 0.8, 2.6))
+    if bands2:
+        for u in (0.74, 0.44):
+            x, y = at(u)
+            p.add("band2", bands2, bar(x - 1.7, y, x + 1.7, y, 0.8, 2.6))
     if claw:
         gx, gy = tx, top - 1.6
         for dx in (-2.6, 0.0, 2.6):
@@ -290,9 +302,10 @@ def staff_soft(s, wood="wood", knot=True, bands=None, claw=None, gem=None, runes
         if gem:
             p.add("gem", gem, ell(gx, gy - 0.2, 2.1, 2.3, 2.6))
             p.px(gx - 0.6, gy - 1.0, gem, 6)
-        else:   # an open claw with a rune's light caught between the prongs
+        elif light:   # an open claw with a rune's light caught between the prongs
             p.px(gx, gy - 0.6, "rune", 6)
             p.px(gx, gy + 0.4, "rune", 4)
+        p.anchors["top"] = (gx, gy - 0.2)
     for i in range(runes):
         x, y = at(0.28 + 0.13 * i)
         p.px(x, y, "rune", 5)
@@ -340,10 +353,11 @@ def bow_soft(s, wood="wood", half_h=13.0, depth=3.6, grip=None, tips=None, bands
             return bands
         return None
     p.add("limb", wood, path(pts, 1.35, 2.4), trim)
+    p.anchors["grip"] = at(0.0)
     return p
 
 
-def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None, studs=None, claws=None):
+def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None, studs=None, claws=None, gem=None):
     """Something worn on both hands (GEAR_BUILD G); the item takes no shield.
 
     wrap: bands round the hand (its second material is the stripe); bar_mat: a
@@ -392,6 +406,10 @@ def fists_soft(s, mat="leather", wrap=None, bar_mat=None, spikes=None, cuff=None
                                                     (hx + dx * 1.1 + out * 1.3, hy + 5.2)], 1.8, 1.8, 0.7)))
                 if not hole:
                     p.px(hx + dx * 1.1 - 0.4, hy + 2.6, claws, 6)
+        if not hole:
+            p.anchors.setdefault("bars", []).append((hx, hy + 1.0))
+            if gem:
+                p.px(hx, hy + 1.0, gem, 5)
     return p
 
 
@@ -820,6 +838,94 @@ def plate_soft(s, metal="steel", trim="brass", cape="blue", under="mail", boots=
     return p
 
 
+# --- army gear (GEAR_BUILD N and O): one recipe per kind, with a side and a rank ---------------
+
+def _sun(p, x, y, mat="brass"):
+    """Rays round a point (the point itself is left for a gem or the metal)."""
+    for dx, dy, tone in ((-2, 0, 5), (2, 0, 5), (0, -2, 5), (0, 2, 5), (-1, -1, 4), (1, -1, 4), (-1, 1, 4), (1, 1, 4)):
+        p.px(x + dx, y + dy, mat, tone)
+
+
+def _flame(p, x, y, mat="ember"):
+    """A small flame standing on a point."""
+    for dx, dy, tone in ((0, -3, 6), (0, -2, 5), (-1, -1, 4), (0, -1, 6), (1, -1, 3), (-1, 0, 3), (1, 0, 2)):
+        p.px(x + dx, y + dy, mat, tone)
+
+
+SIDES = {
+    # metal, the rank-2 edge, the rank-3 band or wrap, the rank-4 gem, the rank-5 second detail,
+    # the cloth, the emblem
+    "dawn": dict(metal="dawn", edge="brass", band="blue", gem="crystal", detail="brass", cloth="blue",
+                 emblem=_sun),
+    "ember": dict(metal="ashplate", edge="ember", band="bone", gem="gem_red", detail="ember", cloth="crimson",
+                  emblem=_flame),
+}
+
+
+def army_weapon(s, kind, side, rank):
+    """A side's weapon of `kind` at `rank` 1 to 5: rank 1 is the plain metal; each rank adds, in
+    order, an edge, a band or wrap, a gem, a second detail and the emblem."""
+    c = SIDES[side]
+    m, r = c["metal"], rank
+    edge = c["edge"] if r >= 2 else m
+    band = c["band"] if r >= 3 else "leather"
+    gem = c["gem"] if r >= 4 else None
+    detail = c["detail"] if r >= 5 else None
+    if kind == "sword":
+        p = sword_one(s, m, edge, band, 30.0, 2.7, guard_w=6.0 if r >= 5 else 5.2, pommel=gem, gem=gem, fuller=detail)
+        at = p.anchors["guard"]
+    elif kind == "dagger":
+        p = dagger_soft(s, m, detail or edge, band, 12.5, 2.4, 3.6 if r >= 5 else 3.2, pommel=gem, gem=gem)
+        at = p.anchors["guard"]
+    elif kind == "staff":
+        p = staff_soft(s, m, knot=False, claw=edge, bands=c["band"] if r >= 3 else None, gem=gem,
+                       bands2=detail, light=False)
+        at = p.anchors["top"]
+    elif kind == "bow":
+        p = bow_soft(s, m, 16.0, 3.6, grip=c["band"] if r >= 3 else None, tips=c["edge"] if r >= 2 else None,
+                     bands=detail, recurve=r >= 4)
+        at = p.anchors["grip"]
+        if gem:
+            p.px(at[0], at[1], gem, 5)
+    elif kind == "fists":
+        p = fists_soft(s, "leather", wrap=c["band"] if r >= 3 else None, bar_mat=m,
+                       spikes=c["edge"] if r >= 2 else None, cuff=detail, gem=gem)
+        if r >= 5:
+            for x, y in p.anchors.get("bars", []):
+                c["emblem"](p, x, y)
+        return p
+    if r >= 5:
+        c["emblem"](p, at[0], at[1])
+    return p
+
+
+def army_plate(s, side, rank):
+    """Plate in the side's metal with its cape; rank 2 adds the trim and the emblem on the chest and cape."""
+    c = SIDES[side]
+    trim = (c["detail"] if side == "dawn" else "bone") if rank >= 2 else c["metal"]
+    p = plate_soft(s, c["metal"], trim, c["cloth"])
+    if rank >= 2:
+        f = s["facing"]
+        if f == "down":
+            c["emblem"](p, s["cx"], (s["sh"] + s["waist"]) / 2 - 0.5)
+        elif f == "up":
+            c["emblem"](p, s["cx"], s["sh"] + 8.0)
+    return p
+
+
+def army_robe(s, side, rank):
+    """A robe in the side's colours; rank 2 adds a mantle and the emblem."""
+    if side == "dawn":
+        p = robe_soft(s, "pale", "blue", hem_trim="brass", mantle="blue" if rank >= 2 else None,
+                      mantle_trim="brass" if rank >= 2 else None)
+    else:
+        p = robe_soft(s, "crimson", "bone", hem_trim="ember", mantle="ashplate" if rank >= 2 else None,
+                      mantle_trim="ember" if rank >= 2 else None)
+    if rank >= 2 and s["facing"] == "down":
+        SIDES[side]["emblem"](p, s["cx"], s["sh"] + 8.0)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -897,6 +1003,15 @@ LOOKS = {
                                            runes=3, rune_pommel=True),
     },
 }
+
+for _side, _sword, _dagger in (("dawn", "sword_dawn", "dagger_dawn"), ("ember", "sword_ember", "dagger_ember")):
+    for _r in range(1, 6):
+        for _kind, _name in (("sword", _sword), ("dagger", _dagger), ("staff", "staff_" + _side),
+                             ("bow", "bow_" + _side), ("fists", "fists_" + _side)):
+            LOOKS["weapon"]["%s_%d" % (_name, _r)] = (lambda k, sd, r: lambda s: army_weapon(s, k, sd, r))(_kind, _side, _r)
+    for _r in (1, 2):
+        LOOKS["armor"]["plate_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_plate(s, sd, r))(_side, _r)
+        LOOKS["armor"]["robe_%s_%d" % (_side, _r)] = (lambda sd, r: lambda s: army_robe(s, sd, r))(_side, _r)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
