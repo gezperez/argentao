@@ -1820,7 +1820,8 @@ func _refresh_book() -> void:
 			lines.append("    %s %s" % ["[x]" if entry[feat] else "[ ]", Data.FEATS[feat]])
 		var drops: Array[String] = ["gold %d-%d" % [int(n["gold"][0]), int(n["gold"][1])]]
 		for drop in n.get("drops", []):
-			drops.append("%s %d%%" % [Data.ITEMS[drop[0]]["name"].to_lower(), int(round(float(drop[1]) * 100.0))])
+			var chance: float = float(drop[1]) * 100.0
+			drops.append("%s %s%%" % [World.drop_label(p, id, drop[0]), str(snappedf(chance, 0.1)) if chance < 1.0 else str(int(round(chance)))])
 		lines.append("    drops: " + ", ".join(drops))
 		lines.append("")
 	lines.append("%d of %d kinds of creature known." % [p.bestiary.size(), kinds])

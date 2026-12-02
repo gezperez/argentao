@@ -578,6 +578,14 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 			"fast": bool(entry.get("fast", false)), "clean": bool(entry.get("clean", false)),
 			"spree": bool(entry.get("spree", false)), "recent": recent,
 		}
+		# Found gear named in the bestiary (docs/ITEMS.md I5); only items
+		# that still exist.
+		var found: Array = []
+		for item_id in entry.get("found", []):
+			if Data.ITEMS.has(str(item_id)):
+				found.append(str(item_id))
+		if not found.is_empty():
+			bestiary[str(key)]["found"] = found
 	learned = []
 	for id in d.get("learned", []):
 		if Data.SPELLS.has(str(id)):

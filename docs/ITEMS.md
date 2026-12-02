@@ -639,6 +639,29 @@ army plate. No art yet: the Gear art line draws them.
   for `drops`, `leather_armor`, `long_bow`...) must be rewritten around
   a material or, after I5, a signature; list each in your notes.
 
+**Built (2026-12-01, owner's yes).** Every `shop` and
+`kit` piece leaves every drop table (the kit's rusty sword too: plain gear
+never drops). Creatures that would keep only gold and potions get a
+material that fits them; spirits keep potions only.
+
+| Creatures | New drop |
+|---|---|
+| rat matron | hide 60% |
+| bandit, highwayman, deserter | iron ore 20% |
+| hedge mage, winter shaman | bluebell 30% |
+| smuggler, cutthroat | silk 20% |
+| skeleton, ghoul, bone guard, rime skeleton | iron ore 20% |
+| bone knight | silver ore 50% |
+| catacomb warden | bronze ore 100% |
+| tomb mummy | silk 30% (its wrappings) |
+| basilisk, elder drake | hide 50% |
+| frost giant, ash giant | iron ore 50% |
+| siren | raw fish 40% |
+| corsair captain | gold ore 50% |
+| patrols, raiders, soldiers | iron ore 15% |
+| captains | bronze ore 30% |
+| generals | silver ore 100% |
+
 ### I4. The fine line (crafted, levels 10 to 40)
 
 **Read first:** `Data.RECIPES`, `Data.TRADES`, `World.craft`, the forge
@@ -712,6 +735,78 @@ quest in `Data.QUESTS`, the robot's forging pass in `tools/playtest.gd`,
    the signature's count is within a fifth of its chance; the bestiary
    shows "???" before the first drop and the name after; a save round
    trip keeps `"found"`.
+
+**Built (2026-12-01, owner's yes).** The eight tier 6 bosses drop no
+signature (the corsair captain excepted, as listed).
+
+*Chances* (open question 2): a signature 0.5% from a common creature, 3%
+from a mini-boss (the bosses below level 40: Greymane, the Rat Matron,
+the Broodmother, the Catacomb Warden, the Rootwarden, the Bone Knight,
+the Stone Foreman; and the corsair captain, an elite); each tier 6 piece
+4%, rolled on its own. Luck raises them as it raises every drop.
+
+*Signatures.* One per creature family, 22 in all. A creature of the
+family drops it when its level is from the piece's level to ten above.
+Main number: the plain piece of the next tier of its gear family (where
+the family has no next tier, one more step of its ladder); plus one trait.
+
+| Family | Piece (id) | Slot, family | Level | Dropped by | Main number | Trait |
+|---|---|---|---|---|---|---|
+| beast | Greypelt Jerkin (`greypelt_jerkin`) | armour, leather | 1 | rat, wolf, giant rat, boar; Greymane, Rat Matron 3% | def 2-4 | evasion +3 |
+| arachnid | Broodfang (`broodfang`) | weapon, dagger | 8 | spider, web lurker; Broodmother 3% | 5-7, melee 8, stab | evasion +3 |
+| crustacean | Hermit's Shell Helm (`hermit_shell_helm`) | helmet, helm | 10 | hermit crab | def 3-6 | magic resist 6 |
+| humanoid | Highwayman's Sabre (`highwayman_sabre`) | weapon, sword | 10 | bandit archer, hedge mage, smuggler, highwayman, Concord patrol | 6-11, melee 9 | evasion +3 |
+| insect | Carapace Buckler (`carapace_buckler`) | shield, light | 12 | carapace beetle | def 2-4 | magic resist 5 |
+| vermin | Gnawbone Knuckles (`gnawbone_knuckles`) | weapon, knuckles | 12 | bone rat | 4-7, melee 7 | evasion +3 |
+| amphibian | Toadskin Cap (`toadskin_cap`) | helmet, cap | 14 | bull toad | def 2-4 | magic resist 6 |
+| slime | Gelshield (`gelshield`) | shield, light | 20 | frost slime | def 2-3 | magic resist 8 |
+| wisp | Wisplight Staff (`wisplight_staff`) | weapon, staff | 20 | marsh wisp, frost wisp | 2-3, spell +28 | magic resist 6 |
+| plant | Thornwood Bow (`thornwood_bow`) | weapon, bow | 20 | thornback; Rootwarden 3% | 5-9, range 9 | evasion +3 |
+| troll | Trollbone Club (`trollbone_club`) | weapon, mace | 22 | snow troll | 5-8, melee 5 | magic resist 6 |
+| undead | Gravewarden's Bulwark (`gravewarden_bulwark`) | shield, great | 24 | ghoul, bone guard, rime skeleton; Catacomb Warden, Bone Knight 3% | def 3-5, evasion -2 | magic resist 6 |
+| feline | Stalker's Claws (`stalker_claws`) | weapon, knuckles | 25 | snow leopard, dune stalker | 5-7, melee 8 | evasion +4 |
+| serpent | Basilisk Eye Circlet (`basilisk_eye_circlet`) | helmet, circlet | 28 | sand cobra, basilisk | def 1-2, magic resist 18 | evasion +3 |
+| reptile | Salamander Helm (`salamander_helm`) | helmet, helm | 30 | salamander | def 4-7 | magic resist 8 |
+| golem | Golemheart Plate (`golemheart_plate`) | armour, plate | 32 | ice golem, magma golem; Stone Foreman 3% | def 6-11, evasion -10 | magic resist 6 |
+| giant | Giantsplitter (`giantsplitter`) | weapon, axe | 34 | frost giant, ash giant | 6-11 | bane giant |
+| spirit | Shroud of the Wailing (`wailing_shroud`) | armour, robe | 36 | banshee, flame wraith | def 2-4, spell +24, magic resist 15 | evasion +3 |
+| demon | Infernal Brand (`infernal_brand`) | weapon, staff | 40 | fire imp, infernal | 2-4, spell +34 | magic resist 6 |
+| drake | Drakescale Mail (`drakescale_mail`) | armour, mail | 40 | drake, ice wyvern, elder drake | def 5-9, evasion -4 | magic resist 8 |
+| pirate | Corsair's Cutlass (`corsair_cutlass`) | weapon, sword | 40 | cutthroat, powder gunner; corsair captain 3% | 8-12, melee 10 | evasion +3 |
+| sea folk | Sirenscale Leathers (`sirenscale_leathers`) | armour, leather | 40 | siren | def 4-6, evasion +3 | magic resist 6 |
+
+*Tier 6* (level 45, "boss" line). One piece per gear family but the
+knife, sixteen in all, two on each of eight bosses at 4% each: the five
+bosses of level 40 and up, the two generals and the corsair captain.
+Main numbers: two steps past the shop's best piece of the family, and
+above the family's signatures; plus one trait.
+
+| Boss | Pieces |
+|---|---|
+| Sand King (40) | Crown of the Sand King (circlet: def 1-3, magic resist 22; evasion +4); Sceptre of Dunes (staff: 2-4, spell +38; magic resist 8) |
+| Obsidian Matriarch (50) | Obsidian Fang (dagger: 6-9, melee 10, stab; evasion +4); Obsidian Aegis (great shield: def 3-6, evasion -2; magic resist 8) |
+| Rime Wyrm (50) | Wyrmbone Bow (bow: 5-10, range 9; evasion +3); Wyrmscale Hauberk (mail: def 6-10, evasion -4; magic resist 10) |
+| Ashen Dragon (54) | Ashen Dragonplate (plate: def 7-12, evasion -8; magic resist 10); Cinderwing Axe (axe: 7-12; bane drake) |
+| Leviathan (55) | Leviathan Hide (leather: def 4-7, evasion +4; magic resist 8); Abyssal Cowl (cap: def 3-5; magic resist 10) |
+| Concord general (48) | Lightbringer Maul (mace: 6-9, melee 6, bane undead; magic resist 6); Marshal's Greathelm (helm: def 4-8; magic resist 6) |
+| Ember general (48) | Pyre Vestments (robe: def 3-4, spell +28, magic resist 18; evasion +3); Cinderfists (knuckles: 5-9, melee 8; evasion +3) |
+| Corsair captain (48) | Captain's Sabre (sword: 8-13, melee 10; evasion +3); Corsair's Buckler (light shield: def 3-5; evasion +4) |
+
+*Rare materials* (3.4: drop-only, crafting only, for I4's level 35-40
+recipes). Six, each boss always dropping one, and some creatures of level
+30 and up at 10-25%:
+
+| Material | Bosses (always) | Creatures |
+|---|---|---|
+| Grave salt (`grave_salt`) | Sand King | tomb mummy 15%, drowned one 15% |
+| Obsidian shard (`obsidian_shard`) | Obsidian Matriarch | magma golem 15% |
+| Rime heart (`rime_heart`) | Rime Wyrm | ice golem 15%, frost giant 10% |
+| Dragon scale (`dragon_scale`) | Ashen Dragon | drake, elder drake 15% |
+| Abyssal pearl (`abyssal_pearl`) | Leviathan | siren 15%, sea serpent 10% |
+| War-banner thread (`banner_thread`) | both generals, corsair captain | captains 10% |
+
+**Art** (5.0 point 0): every new piece needs its own design, and the
+owner's yes on each before drawing: that is the Gear art line's step.
 
 ### I6. Jewellery
 
@@ -849,13 +944,20 @@ the reasoner of `docs/AI.md` if built), how a skill rises
 5. **Class rules**: asked for ImperiumAO's own table: it is in 3.3, with
    ours drawn on its pattern, waiting for a yes.
 
+**Answered (2026-12-01):**
+
+14. **The class table in 3.3**: "yes, as drawn", lighter gladiator and
+    hunter included. Built in I1 (second change); the army gained mail
+    and leather for the classes that cannot wear its plate.
+15. **The drop chances**: kept at 0.5% for a common creature's
+    signature, 3% for a mini-boss's, 4% for each tier 6 piece. Built in
+    I3 and I5.
+16. **Where gear is sold** (was open question 5's "which towns"):
+    "every city needs to sell equipment for every range of levels";
+    the pieces may differ from town to town. Built in I2.
+
 **Still open:**
 
-1. **The class table in 3.3**: yes as drawn? In particular the places
-   we differ from IAO (gladiator and hunter in lighter armour, with few
-   or no shields).
-2. **The drop chances**: 0.5% for a common creature's signature, 3% for
-   a mini-boss's, 4% for each top piece on a boss. Lower still?
 3. **How much better**: a fine piece half a tier above the plain one, a
    signature a whole tier above (3.2). More, or less?
 8. **How much art first** is asked in `docs/ART.md` (its question 5):

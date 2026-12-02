@@ -128,6 +128,7 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 		var best: String = _choose_gear(e, slot, rng)
 		if best != "":
 			e.equipment[slot] = best
+	_carry_signature(e, str(spec.get("name", e.display_name)))
 	var reds: int = rng.randi_range(4, 9) + (10 if e.rich else 0)
 	e.inventory["red_potion"] = reds
 	if e.max_mana > 0:
@@ -181,6 +182,30 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 		return options[-1]
 	var at: int = clampi(int(options.size() * rng.randf_range(0.35, 0.8)), 0, options.size() - 1)
 	return options[at]
+
+
+## One in SIGNATURE_ONE_IN adventurers of level SIGNATURE_LEVEL or more
+## wears a creature family's signature piece of its band (docs/ITEMS.md I5):
+## one it may use, of its level down to ten below. Chosen from its name, not
+## the dice, so the draws after it do not shift.
+const SIGNATURE_ONE_IN := 20
+const SIGNATURE_LEVEL := 20
+
+
+static func _carry_signature(e, name: String) -> void:
+	if e.level < SIGNATURE_LEVEL or absi(hash("sig|%s" % name)) % SIGNATURE_ONE_IN != 0:
+		return
+	var options: Array = []
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		var lv: int = int(item.get("level", 1))
+		if item.get("line", "") == "signature" and lv <= e.level and lv >= e.level - 10 and Combat.can_use(e, id):
+			options.append(id)
+	if options.is_empty():
+		return
+	options.sort()
+	var pick: String = options[absi(hash("sigpick|%s" % name)) % options.size()]
+	e.equipment[str(Data.ITEMS[pick]["slot"])] = pick
 
 
 ## Back from the dead (P2: at its camp, restocked from its bank).

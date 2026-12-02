@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_crafting",
 	"test_item_rules",
 	"test_item_sources",
+	"test_drop_rules",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
 	"test_quick_slots",
@@ -505,7 +506,7 @@ func test_item_rules() -> void:
 ## clears the drops, I4 the recipes; then any offender fails.
 const SOURCES: Array[String] = ["shop", "craft", "drop", "army", "quest", "kit", "material"]
 const LINES := {"plain": ["shop", "kit"], "fine": ["craft"], "signature": ["drop"], "boss": ["drop"], "army": ["army"]}
-const OFFENDERS_MAX := 65
+const OFFENDERS_MAX := 37
 
 
 func test_item_sources() -> void:
@@ -580,6 +581,123 @@ func test_item_sources() -> void:
 						has = true
 				check(has, "%s sells a %s of level %d to %d" % [town, slot, band[0], band[1]])
 	check(offenders.size() <= OFFENDERS_MAX, "no more items break the source rules than before (%d, at most %d)" % [offenders.size(), OFFENDERS_MAX])
+
+
+## ITEMS I3 and I5 (docs/ITEMS.md 3.5): what creatures drop. No piece a
+## merchant sells, an artisan makes or a class starts with; a signature per
+## creature family, dropped by that family alone within ten levels above
+## it; each of the eight bosses two tier 6 pieces and a rare material; the
+## chances as written; the bestiary names found gear only once found.
+const TIER6_BOSSES: Array[String] = ["sand_king", "obsidian_matriarch", "rime_wyrm", "ashen_dragon", "leviathan",
+	"concord_general", "ember_general", "corsair_captain"]
+const RARE_MATERIALS: Array[String] = ["grave_salt", "obsidian_shard", "rime_heart", "dragon_scale", "abyssal_pearl", "banner_thread"]
+
+
+func test_drop_rules() -> void:
+	var dropped_by := {}
+	var families := {}
+	for n in Data.NPCS:
+		var npc: Dictionary = Data.NPCS[n]
+		if npc.get("drops", []).is_empty():
+			continue
+		families[str(npc.get("family", ""))] = true
+		for d in npc["drops"]:
+			var item: Dictionary = Data.ITEMS[d[0]]
+			if not dropped_by.has(d[0]):
+				dropped_by[d[0]] = []
+			dropped_by[d[0]].append(n)
+			if item.has("slot"):
+				check(str(item.get("source", "")) == "drop", "%s drops %s, which is %s gear, not found gear" % [n, d[0], item.get("source", "")])
+			var line: String = str(item.get("line", ""))
+			if line == "signature":
+				var lv: int = int(item.get("level", 1))
+				check(int(npc["level"]) >= lv and int(npc["level"]) <= lv + 10, "%s (level %d) drops %s (level %d): within ten levels above it" % [n, int(npc["level"]), d[0], lv])
+				var mini: bool = (npc.get("boss", false) and int(npc["level"]) < 40) or n == "corsair_captain"
+				check(is_equal_approx(float(d[1]), 0.03 if mini else 0.005), "%s drops %s at %s" % [n, d[0], str(d[1])])
+			elif line == "boss":
+				check(n in TIER6_BOSSES and is_equal_approx(float(d[1]), 0.04), "%s: tier 6 piece %s comes from a boss at 4%%" % [n, d[0]])
+	# One signature per creature family, from that family alone.
+	var sig_of := {}
+	var sig_levels: Array = []
+	for id in Data.ITEMS:
+		var item: Dictionary = Data.ITEMS[id]
+		var line: String = str(item.get("line", ""))
+		if line in ["signature", "boss"]:
+			check(dropped_by.has(id), "%s drops from some creature" % id)
+			check(not Data.RECIPES.has(id) and not Data.SHOP.has(id), "%s is neither made nor sold" % id)
+			for town in Data.SHOPS:
+				check(not Data.SHOPS[town].has(id), "%s is not sold in %s" % [id, town])
+		if line == "signature":
+			sig_levels.append(int(item.get("level", 1)))
+			var fams := {}
+			for n in dropped_by.get(id, []):
+				fams[str(Data.NPCS[n].get("family", ""))] = true
+			check(fams.size() == 1, "%s comes from one creature family (%s)" % [id, str(fams.keys())])
+			for f in fams:
+				check(not sig_of.has(f), "%s has one signature, not two (%s)" % [f, id])
+				sig_of[f] = id
+	for f in families:
+		check(sig_of.has(f), "the %s family has a signature" % f)
+	# Creatures of every level have one, the weakest included.
+	check(Data.NPCS["rat"]["drops"].any(func(d): return Data.ITEMS[d[0]].get("line", "") == "signature"), "even a rat has a signature to find")
+	for band in [[1, 10], [11, 20], [21, 30], [31, 40]]:
+		check(sig_levels.any(func(l): return l >= band[0] and l <= band[1]), "a signature of level %d to %d exists" % band)
+	# The eight bosses: two tier 6 pieces each, and always a rare material.
+	for b in TIER6_BOSSES:
+		var drops: Array = Data.NPCS[b]["drops"]
+		check(drops.filter(func(d): return Data.ITEMS[d[0]].get("line", "") == "boss").size() >= 2, "%s has two tier 6 pieces" % b)
+		check(drops.any(func(d): return d[0] in RARE_MATERIALS and float(d[1]) >= 1.0), "%s always drops a rare material" % b)
+	for m in RARE_MATERIALS:
+		check(Data.ITEMS[m].get("source", "") == "drop" and not Data.ITEMS[m].has("slot") and dropped_by.has(m), "%s is a rare material that only drops" % m)
+	# 10,000 seeded kills of the Broodmother: its signature (3%) within a fifth of 300.
+	var w = open_world(3)
+	var p = w.player
+	var got := 0
+	for i in range(10000):
+		var prey = w.spawn_npc("broodmother", Vector2i(10, 10))
+		w._kill(prey, p)
+		if w.ground.has(Vector2i(10, 10)):
+			got += int(w.ground[Vector2i(10, 10)]["items"].get("broodfang", 0))
+		w.ground.clear()
+		w.occupancy.erase(prey.pos)
+		w.entities.erase(prey.id)
+	check(got >= 240 and got <= 360, "the Broodmother's signature drops about 3 kills in 100 (%d in 10000)" % got)
+	# The bestiary: "???" until it first drops for you, then its name; kept in a save.
+	var b = open_world(5)
+	var q = b.player
+	check(World.drop_label(q, "broodmother", "broodfang") == "???", "the bestiary hides a signature not yet found")
+	check(World.drop_label(q, "broodmother", "silk") == str(Data.ITEMS["silk"]["name"]).to_lower(), "but names the rest")
+	var tries := 0
+	while not q.bestiary.get("broodmother", {}).get("found", []).has("broodfang") and tries < 2000:
+		tries += 1
+		var prey = b.spawn_npc("broodmother", Vector2i(10, 10))
+		b._kill(prey, q)
+		b.ground.clear()
+		b.occupancy.erase(prey.pos)
+		b.entities.erase(prey.id)
+	check(World.drop_label(q, "broodmother", "broodfang") == "broodfang", "once it has dropped, it is named (after %d kills)" % tries)
+	var copy = new_char("wanderer").player
+	copy.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	check(copy.bestiary.get("broodmother", {}).get("found", []).has("broodfang"), "a save keeps what was found")
+	# Adventurers of level 20 and up: about one in twenty wears a signature
+	# of its band that it may use, picked from its name.
+	var a = new_char("warrior").player
+	raise_to(a, 30)
+	var carriers := 0
+	var fit := true
+	for i in range(400):
+		a.equipment = {}
+		Adventurers._carry_signature(a, "Adv%d" % i)
+		for slot in a.equipment:
+			var it: Dictionary = Data.ITEMS[a.equipment[slot]]
+			carriers += 1
+			fit = fit and it.get("line", "") == "signature" and int(it.get("level", 1)) <= 30 and int(it.get("level", 1)) >= 20 and Combat.can_use(a, a.equipment[slot])
+	check(carriers >= 8 and carriers <= 40 and fit, "about one adventurer in twenty wears a signature it may use, of its band (%d of 400)" % carriers)
+	a.level = 19
+	a.equipment = {}
+	for i in range(400):
+		Adventurers._carry_signature(a, "Adv%d" % i)
+	check(a.equipment.is_empty(), "none below level 20")
 
 
 func test_bestiary() -> void:

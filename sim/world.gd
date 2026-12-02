@@ -1434,6 +1434,18 @@ static func marks_for(template: String) -> Array:
 	return Data.BESTIARY_TIERS.map(func(t): return int(t[0]))
 
 
+## How the bestiary names a creature's drop for `e`: found gear (a
+## signature or boss piece, docs/ITEMS.md I5) is "???" until it has first
+## dropped for `e` from that creature, then by name; the rest by name.
+static func drop_label(e, template: String, item_id: String) -> String:
+	var item: Dictionary = Data.ITEMS[item_id]
+	if str(item.get("line", "")) in ["signature", "boss"]:
+		var entry: Dictionary = e.bestiary.get(template, {})
+		if not entry.get("found", []).has(item_id):
+			return "???"
+	return str(item["name"]).to_lower()
+
+
 func _record_kill(killer, creature) -> int:
 	var id: String = creature.template
 	if not killer.bestiary.has(id):
@@ -2771,10 +2783,13 @@ func _kill(target, killer) -> void:
 		else "The %s falls to %s." % [target.display_name, killer.display_name if is_character(killer) else "the " + killer.display_name]
 	var dropped: bool = gold > 0
 	drop_on_ground(target.pos, "", 0, gold)
+	var found: Array = []
 	for drop in Data.NPCS[target.template].get("drops", []):
 		if rng.randf() < float(drop[1]) * (1.0 + luck * Data.LUCK_DROPS):
 			drop_on_ground(target.pos, drop[0], 1, 0)
 			dropped = true
+			if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"]:
+				found.append(drop[0])
 	if is_character(killer):
 		Combat.try_raise(rng, killer, "luck", dropped)
 	if dropped:
@@ -2786,6 +2801,13 @@ func _kill(target, killer) -> void:
 	if killer.kind == "player":
 		_count_kill(killer, target.template)
 		earned += _record_kill(killer, target)
+		# Found gear is named in the bestiary from its first drop (ITEMS I5).
+		var entry: Dictionary = killer.bestiary[target.template]
+		for item_id in found:
+			if not entry.has("found"):
+				entry["found"] = []
+			if not entry["found"].has(item_id):
+				entry["found"].append(item_id)
 		if target.faction != "":
 			_faction_points(killer, target)
 			if side_group(target.faction) == side_group(killer.side):
