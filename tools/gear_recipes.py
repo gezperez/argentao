@@ -47,6 +47,13 @@ MAT.setdefault("chitin", (ramp("08060a", "141018", "201a26", "302638", "44364c",
 MAT.setdefault("stalkerfur", (ramp("2a1606", "4c280c", "744014", "9a5c1e", "bc7a2c", "d89c48", "eec27a"), 0.0, 1.0, "fur"))
 MAT.setdefault("wisp", (ramp("0e2a1c", "1c4a32", "2e704c", "4c9a6c", "78c494", "aee6c0", "e6fff0"), 1.0, 0.4, None))
 MAT.setdefault("thornwood", (ramp("0c1006", "18200c", "263214", "38461c", "4e5e28", "687a38", "88984e"), 0.1, 0.9, "grain"))
+MAT.setdefault("carapace", (ramp("10120a", "222614", "383e20", "50582e", "6c7440", "8c9258", "b4b67c"), 0.8, 0.6, None))
+MAT.setdefault("gel", (ramp("1a3a50", "2c5a78", "4480a0", "64a6c4", "8ccae0", "b8e4f4", "eefcff"), 0.9, 0.5, None))
+MAT.setdefault("gravestone", (ramp("16181a", "282c2e", "3e4244", "565c5c", "727876", "929894", "b8bcb6"), 0.1, 0.9, None))
+MAT.setdefault("shell", (ramp("3a0e08", "661a10", "942c1a", "bc4428", "dc6640", "f08e64", "fcbc98"), 0.6, 0.6, None))
+MAT.setdefault("toadskin", (ramp("0e1608", "1c2a0e", "2e4216", "425c20", "5a782e", "789844", "9eb866"), 0.3, 0.9, None))
+MAT.setdefault("amber", (ramp("2a1802", "583206", "8c560c", "be8216", "e2ac2c", "f6d464", "fff4b8"), 1.0, 0.4, None))
+MAT.setdefault("salamander", (ramp("2a0a04", "521408", "84240c", "b23a12", "d8581e", "f07e34", "fcae62"), 0.5, 0.7, None))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -1471,6 +1478,176 @@ def club_trollbone(s, bone="bone", wrap="leather", nails="iron"):
     return p
 
 
+def buckler_carapace(s, field="carapace", seam="chitin", rim="dleather"):
+    """The Carapace Buckler: a beetle's wing-case, an upright oval domed and split down the middle,
+    spotted dark, held by a leather rim. Drawn like round_soft."""
+    p = Part()
+    f = s["facing"]
+    cy = (s["sh"] + s["hip"]) / 2 + 2.5
+    if f == "right":
+        near = s["near_shield"]
+        x = s["cx"] + (4.4 if near else -5.4)
+        rx, ry = (3.6, 6.8) if near else (1.8, 6.2)
+        p.add("shield", field, ell(x, cy + (1.0 if near else 0.0), rx, ry, 1.8),
+              lambda px_, py_, h: rim if (px_ - x) * (1 if near else -1) > rx - 1.0 else None)
+        return p
+    x = s["off"][0] + (-1.2 if f == "down" else -1.4)
+    rx, ry = 5.0, 6.8
+    inside = f == "up"
+
+    def trim(px_, py_, h):
+        d = math.hypot((px_ - x) / rx, (py_ - cy) / ry)
+        if d > 0.84:
+            return rim
+        if inside:
+            return "leather" if abs(py_ - cy) < 0.8 else None
+        if abs(px_ - x) < 0.5:
+            return seam
+        return None
+    p.add("shield", field, ell(x, cy, rx, ry, 2.0), trim)
+    if not inside:
+        for dx, dy in ((-2.2, -2.6), (2.4, -1.4), (-2.0, 2.4), (2.2, 3.0)):
+            p.px(x + dx, cy + dy, seam, 1)
+        p.px(x - 2.6, cy - 4.0, field, 6)
+    return p
+
+
+def gelshield(s, gel="gel"):
+    """The Gelshield: a lump of frozen slime with a wobbling outline, a darker core and bubbles
+    caught in it. Drawn like round_soft."""
+    p = Part()
+    f = s["facing"]
+    cy = (s["sh"] + s["hip"]) / 2 + 2.5
+    if f == "right":
+        near = s["near_shield"]
+        x = s["cx"] + (4.4 if near else -5.4)
+        rx, ry = (3.8, 6.2) if near else (2.0, 5.6)
+        p.add("shield", gel, ell(x, cy + (1.0 if near else 0.0), rx, ry, 2.0))
+        if near:
+            p.px(x + 1, cy - 1, gel, 6)
+        return p
+    x = s["off"][0] + (-1.2 if f == "down" else -1.4)
+    blobs = [ell(x, cy, 5.6, 5.8, 2.2), ell(x - 3.8, cy - 3.4, 2.6, 2.4, 1.6), ell(x + 3.6, cy + 3.8, 2.6, 2.4, 1.6),
+             ell(x + 4.2, cy - 2.6, 2.0, 2.0, 1.4)]
+    p.add("shield", gel, lambda x_, y_: max(b(x_, y_) for b in blobs),
+          lambda x_, y_, h: "rime" if f != "up" and math.hypot(x_ - x, y_ - cy) < 2.2 else None)
+    if f != "up":
+        for dx, dy, t in ((-2.6, -1.6, 6), (2.0, -3.4, 6), (3.0, 1.2, 5), (-1.4, 3.2, 5)):
+            p.px(x + dx, cy + dy, gel, t)
+    return p
+
+
+def bulwark_gravewarden(s, stone="gravestone", band="iron", skull="bone"):
+    """Gravewarden's Bulwark: a tall slab like a barrow's gravestone, arched at the top, bound in
+    iron, a skull of bone set in it. Shaped like tower_soft."""
+    p = Part()
+    f = s["facing"]
+    y0, y1 = s["sh"] - 0.5, min(s["knee"] + 3.5, H - 3.0)
+    if f == "right":
+        near = s["near_shield"]
+        x, w = (s["cx"] + 2.0, 3.0) if near else (s["cx"] - 4.0, 2.2)
+        if near:
+            y0 += 2.0
+        p.add("shield", stone, slab(x, y0, y1, w, w, 2.4, 0.3),
+              lambda px_, py_, h: band if abs(py_ - (y0 + 4)) < 0.8 or abs(py_ - (y1 - 4)) < 0.8 else None)
+        return p
+    x = s["off"][0] + (-0.8 if f == "down" else 0.8)
+    w = 6.4
+    arch = y0 + w * 0.7
+
+    def form(px_, py_):
+        if py_ > y1:
+            return -1
+        if py_ < arch:
+            d = math.hypot((px_ - x) / w, (py_ - arch) / (arch - y0))
+            return 2.4 * (1 - 0.3 * d * d) if d < 1 else -1
+        d = abs(px_ - x) / w
+        return 2.4 * (1 - 0.3 * d * d) if d < 1 else -1
+    inside = f == "up"
+    p.add("shield", stone, form,
+          lambda px_, py_, h: band if abs(py_ - (arch + 1.5)) < 0.8 or abs(py_ - (y1 - 3.0)) < 0.8
+          else ("leather" if inside and abs(px_ - x) < 0.8 else None))
+    if not inside:
+        sy = arch + 5.5
+        p.add("skull", skull, ell(x, sy, 2.4, 2.2, 2.4))
+        p.add("jaw", skull, ell(x, sy + 2.2, 1.5, 1.0, 2.2))
+        for dx in (-0.9, 0.9):
+            p.px(x + dx, sy + 0.2, stone, 0)
+        for dx, dy in ((-4.2, 2.0), (4.2, 2.0), (-4.2, 9.0), (4.2, 9.0)):
+            p.px(x + dx, arch + dy, band, 5)
+    return p
+
+
+def helm_hermit_shell(s, shell="shell", ridge="pale"):
+    """The Hermit's Shell Helm: a crab's coiled shell worn over the head, ridged, its spire turning
+    up behind; the face stays open."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    rib = lambda x, y, h: ridge if abs((math.hypot(x - cx, y - (cy - r)) * 1.0) % 3.2 - 1.6) < 0.4 else None
+    if f == "up":
+        p.add("shell", shell, ell(cx, cy - 0.6, r + 1.2, r + 1.0, 1.9), rib)
+        p.add("spire", shell, path([(cx + 1.0, cy - r), (cx + 3.6, cy - r - 3.4), (cx + 2.6, cy - r - 6.6)], 2.8, 2.2, 0.85), rib)
+        return p
+    if f == "right":
+        p.add("spire", shell, path([(cx - 2.0, cy - r + 1.0), (cx - 4.8, cy - r - 2.4), (cx - 4.0, cy - r - 6.2)], 2.8, 2.2, 0.85), rib)
+        p.add("shell", shell, cut(ell(cx - 0.4, cy - r * 0.3, r + 1.2, r + 0.4, 1.9), ell(cx + r * 0.9, cy + r * 0.7, r * 0.95, r * 0.9)),
+              rib)
+        return p
+    p.add("spire", shell, path([(cx + 2.0, cy - r + 0.5), (cx + 4.6, cy - r - 3.0), (cx + 3.6, cy - r - 6.4)], 2.8, 2.2, 0.85), rib)
+    p.add("shell", shell, cut(ell(cx, cy - r * 0.3, r + 1.2, r + 0.4, 1.9), ell(cx, cy + r * 0.66, r * 0.92, r * 0.84)), rib)
+    p.px(cx - r * 0.5, cy - r * 0.9, shell, 6)
+    return p
+
+
+def cap_toadskin(s):
+    """The Toadskin Cap: batch I's leather cap in a bull toad's warty green skin, its two bulging
+    eyes on top."""
+    p = cap_leather(s, "toadskin", "dleather", "toadskin")
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    _wrap_trim(p, ("crown",), lambda x, y, h: "dleather" if (int(x) * 5 + int(y) * 3) % 9 == 0 and h > 0.5 else None)
+    if f == "right":
+        eyes = [(cx + 1.6, cy - r - 0.8)]
+    else:
+        eyes = [(cx - 3.0, cy - r - 0.4), (cx + 3.0, cy - r - 0.4)]
+    for ex, ey in eyes:
+        p.add("eye", "toadskin", ell(ex, ey, 2.4, 2.2, 2.0))
+        if f != "up":
+            p.add("ball", "amber", ell(ex + (0.4 if f == "right" else 0), ey - 0.2, 1.4, 1.3, 2.4))
+            p.px(ex + (0.6 if f == "right" else 0), ey, "hair_black", 0)
+    return p
+
+
+def circlet_basilisk(s, band="drake", eye="amber"):
+    """The Basilisk Eye Circlet: a band of serpent scales round the brow holding one great amber eye
+    with a slit pupil."""
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    y = cy - r * 0.42
+    if f == "up":
+        p.add("band", band, path([(cx - r - 0.2, y + 0.6), (cx, y - 0.4), (cx + r + 0.2, y + 0.6)], 1.5, 2.4))
+        return p
+    if f == "right":
+        p.add("band", band, path([(cx - r - 0.2, y - 0.6), (cx + 0.2, y - 0.2), (cx + r * 0.92, y + 0.6)], 1.5, 2.4))
+        p.add("eye", eye, ell(cx + r * 0.82, y - 0.4, 1.2, 1.9, 2.6))
+        p.px(cx + r * 0.88, y - 0.4, "hair_black", 0)
+        return p
+    p.add("band", band, path([(cx - r - 0.3, y - 0.4), (cx, y + 0.7), (cx + r + 0.3, y - 0.4)], 1.5, 2.4))
+    p.add("setting", "brass", ell(cx, y - 0.8, 3.4, 2.8, 2.4))
+    p.add("eye", eye, ell(cx, y - 0.8, 2.7, 2.1, 2.7))
+    for dy in (-2, -1, 0):
+        p.px(cx, y - 0.6 + dy, "hair_black", 0)
+    p.px(cx - 1.0, y - 1.4, eye, 6)
+    return p
+
+
+def helm_salamander(s):
+    """The Salamander Helm: batch I's open helm in a salamander's orange-red hide, spotted black, a
+    spined frill of ember for a crest."""
+    p = helm_soft(s, "salamander", "char", "ember")
+    _wrap_trim(p, ("dome",), lambda x, y, h: "chitin" if (int(x) * 7 + int(y) * 3) % 11 == 0 and h > 0.6 else None)
+    return p
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -1747,6 +1924,15 @@ LOOKS["weapon"]["axe_giantsplitter"] = lambda s: axe_soft(s, "dsteel", "darkwood
                                                           chips=(-2.6, 1.6))
 LOOKS["weapon"]["staff_infernal"] = lambda s: staff_soft(s, "dsteel", knot=False, bands="crimson", bands2="ember", light=False,
                                                          head=_brand_head)
+
+# the creatures' signatures, shields and helmets (GEAR_BUILD T)
+LOOKS["shield"]["buckler_carapace"] = buckler_carapace
+LOOKS["shield"]["gelshield"] = gelshield
+LOOKS["shield"]["bulwark_gravewarden"] = bulwark_gravewarden
+LOOKS["helmet"]["helm_hermit_shell"] = helm_hermit_shell
+LOOKS["helmet"]["cap_toadskin"] = cap_toadskin
+LOOKS["helmet"]["circlet_basilisk"] = circlet_basilisk
+LOOKS["helmet"]["helm_salamander"] = helm_salamander
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}

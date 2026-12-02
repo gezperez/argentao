@@ -383,10 +383,19 @@ black-violet shell), `stalkerfur` (a tawny pelt, spotted with `dleather`),
 
 #### T. Shields and helmets
 
-`carapace_buckler` (beetles), `gelshield` (frost slimes),
-`gravewarden_bulwark` (the barrow dead), `hermit_shell_helm` (hermit
-crabs), `toadskin_cap` (bull toads), `basilisk_eye_circlet` (basilisks,
-sand cobras), `salamander_helm` (salamanders). Looks written when drawn.
+New materials: `carapace` (a beetle's glossy olive shell), `gel` (frozen
+slime), `gravestone`, `shell` (a hermit crab's coral), `toadskin`,
+`amber` (a gem), `salamander` (orange-red hide).
+
+| Item | From | Look | What it is |
+|---|---|---|---|
+| `carapace_buckler` | beetles | `buckler_carapace` | an upright oval wing-case of `carapace`, split down the middle by a `chitin` seam, spotted dark, in a `dleather` rim |
+| `gelshield` | frost slimes | `gelshield` | a lump of `gel` with a wobbling outline, a `rime` core and bubbles caught in it |
+| `gravewarden_bulwark` | the barrow dead | `bulwark_gravewarden` | a tall `gravestone` slab arched at the top, two `iron` bands, a `bone` skull set in it |
+| `hermit_shell_helm` | hermit crabs | `helm_hermit_shell` | a coiled `shell` over the head, ridged in `pale`, its spire turning up behind; the face open |
+| `toadskin_cap` | bull toads | `cap_toadskin` | batch I's leather cap in warty `toadskin`, two bulging `amber` toad eyes on top |
+| `basilisk_eye_circlet` | basilisks, sand cobras | `circlet_basilisk` | a band of `drake` scales holding a great `amber` eye with a slit pupil in a `brass` setting |
+| `salamander_helm` | salamanders | `helm_salamander` | batch I's open helm in spotted `salamander` hide, a `char` brow band, an `ember` frill for a crest |
 
 #### U. Body armour
 
