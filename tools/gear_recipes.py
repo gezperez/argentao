@@ -21,6 +21,9 @@ MAT.setdefault("darkwood", (ramp("0a0604", "160e08", "22160c", "302014", "402c1c
 MAT.setdefault("scalemail", (ramp("141210", "26221c", "3e3830", "5a5246", "7c7262", "a09682", "c8bea8"), 0.5, 1.0, "scale"))
 MAT.setdefault("silk", (ramp("3e3a48", "5e5a6a", "827e90", "a8a4b6", "c8c4d6", "e2def0", "f8f6ff"), 0.6, 0.6, "fold"))
 MAT.setdefault("dawn", (ramp("2e2414", "5a4a2c", "8e7a52", "bfae84", "e0d4b0", "f4ecd6", "fffcf0"), 0.9, 0.6, None))
+MAT.setdefault("hair_blond", (ramp("2a1e0a", "4e3a14", "7a5e24", "a8863a", "cca85a", "e4c880", "f6e4b0"), 0.2, 0.9, "fur"))
+MAT.setdefault("hair_black", (ramp("060608", "0e0e12", "18181e", "24242c", "32323c", "44444e", "5a5a66"), 0.3, 0.9, "fur"))
+MAT.setdefault("_white", ([(240, 240, 236)] * 7, 0, 0, None))     # the eyes' glint, as head_soft sets it
 MAT.setdefault("rune", (ramp("041a24", "0a3444", "125a70", "1e88a0", "3cbcd0", "86e8f0", "e0fcff"), 1.0, 0.5, None))
 
 
@@ -926,6 +929,117 @@ def army_robe(s, side, rank):
     return p
 
 
+def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
+    """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
+    head_soft's and never change: two dark eyes with a glint, nothing else.
+
+    style: short, long, braids, bald, curly, bun, topknot. beard: None, "short" or "full".
+    """
+    p = Part()
+    cx, cy, f, r = s["cx"], s["head"], s["facing"], s["hr"]
+    sh = s["sh"]
+    p.add("neck", skin, tube(cx, cx, cy + r * 0.6, sh + 0.5, 2.8, 3.2, 1.2))
+    dark = ("hair_brown", 0)
+
+    def bumps(xs, y, rr):
+        for x in xs:
+            p.add("curl", hair, ell(x, y, rr, rr, 1.8))
+
+    if f == "up":
+        p.add("head", skin, ell(cx, cy + 1.0, r - 0.6, r - 0.6, 1.3))
+        if style in ("long", "braids"):
+            p.add("hair_back", hair, slab(cx, cy, sh + (5.0 if style == "long" else 2.0), r * 0.85, r * 0.7, 1.4, 0.4))
+        if style == "braids":
+            p.add("braid", hair, tube(cx, cx, sh, sh + 8.0, 1.5, 1.1, 1.6), lambda x, y, h: hair if int(y) % 2 else None)
+        if style not in ("bald", "topknot"):
+            grow = 1.0 if style == "curly" else 0.5
+            p.add("hair", hair, ell(cx, cy - 0.6, r + grow, r + grow - 0.3, 1.6))
+            if style == "curly":
+                bumps((cx - r * 0.6, cx, cx + r * 0.6), cy - r * 0.55, 2.0)
+        if style == "bun":
+            p.add("bun", hair, ell(cx, cy - r * 0.55, 2.6, 2.4, 1.8))
+        if style == "topknot":
+            p.add("knot", hair, ell(cx, cy - r - 0.6, 1.8, 1.8, 1.8))
+            p.add("tail", hair, tube(cx, cx, cy - r, cy + 2, 1.2, 0.8, 1.5))
+        if ears:
+            for sign in (-1, 1):
+                p.add("ear", skin, bar(cx + sign * (r - 0.6), cy + 0.6, cx + sign * (r + 2.4), cy - 2.4, 1.2, 1.3, 0.85))
+        if beard == "full":
+            for sign in (-1, 1):
+                p.add("whisker", hair, ell(cx + sign * (r - 0.8), cy + r * 0.5, 1.8, 2.4, 1.6))
+        return p
+
+    if f == "right":
+        p.add("head", skin, ell(cx + 0.6, cy, r * 0.96, r, 1.4))
+        if style in ("long", "braids"):
+            p.add("hair_back", hair, slab(cx - r * 0.45, cy - 1, sh + (4.0 if style == "long" else 1.0), r * 0.6, r * 0.5, 1.4, 0.4))
+        if style == "braids":
+            p.add("braid", hair, tube(cx - r * 0.5, cx - r * 0.6, sh - 1, sh + 7.0, 1.5, 1.1, 1.6))
+        if style not in ("bald", "topknot"):
+            grow = 0.9 if style == "curly" else 0.4
+            p.add("hair", hair, cut(ell(cx - 0.8, cy - 0.8, r + grow, r + grow - 0.1, 1.7),
+                                    ell(cx + r * 0.82, cy + r * 0.5, r * 0.86, r * 0.92)))
+            if style == "curly":
+                bumps((cx - r * 0.7, cx - r * 0.1), cy - r * 0.55, 2.0)
+        if style == "bun":
+            p.add("bun", hair, ell(cx - r * 0.7, cy - r * 0.6, 2.4, 2.4, 1.8))
+        if style == "topknot":
+            p.add("knot", hair, ell(cx - 0.6, cy - r - 0.6, 1.8, 1.8, 1.8))
+            p.add("tail", hair, tube(cx - 1.4, cx - r * 0.7, cy - r, cy + 1, 1.2, 0.8, 1.5))
+        if ears:
+            p.add("ear", skin, bar(cx - r * 0.05, cy + 1.0, cx - r * 0.05 - 2.6, cy - 2.4, 1.3, 1.3, 0.85))
+        if beard:
+            big = beard == "full"
+            p.add("beard", hair, ell(cx + 2.6, cy + r * (0.7 if big else 0.62), r * (0.7 if big else 0.6),
+                                     r * (0.62 if big else 0.42), 1.8))
+        x, y = int(cx + r * 0.42), int(cy)
+        for dy in range(3):
+            p.px(x, y + dy, *dark)
+            p.px(x + 1, y + dy, *dark)
+        p.px(x, y, "_white", 0)
+        if tusks:
+            p.px(cx + r * 0.62, cy + r * 0.55, "bone", 5)
+        return p
+
+    p.add("head", skin, ell(cx, cy, r, r, 1.4))
+    if style in ("long", "braids") or (style == "curly" and beard is None and hair != "hair_brown"):
+        pass
+    if style == "long":                          # hair falling to the shoulders, framing the face
+        for sign in (-1, 1):
+            p.add("lock", hair, tube(cx + sign * (r - 0.4), cx + sign * (r + 0.2), cy - 1.0, sh + 3.0, 2.2, 1.8, 1.5))
+    if style == "braids":
+        for sign in (-1, 1):
+            p.add("braid", hair, tube(cx + sign * (r - 0.2), cx + sign * (r - 1.2), cy, sh + 7.0, 1.6, 1.1, 1.6),
+                  lambda x, y, h: dark[0] if int(y) % 3 == 0 else None)
+    if style not in ("bald", "topknot"):
+        grow = 1.0 if style == "curly" else 0.5
+        p.add("hair", hair, cut(ell(cx, cy - r * 0.3, r + grow, r * 0.9 + grow * 0.4, 1.7),
+                                ell(cx, cy + r * 0.62, r * 0.92, r * 0.8)))
+        if style == "curly":
+            bumps((cx - r * 0.6, cx, cx + r * 0.6), cy - r * 0.7, 2.0)
+    if style == "bun":
+        p.add("bun", hair, ell(cx, cy - r - 0.6, 2.6, 2.2, 1.8))
+    if style == "topknot":
+        p.add("knot", hair, ell(cx, cy - r - 0.4, 1.8, 1.8, 1.8))
+    if ears:
+        for sign in (-1, 1):
+            p.add("ear", skin, bar(cx + sign * (r - 0.6), cy + 0.6, cx + sign * (r + 2.4), cy - 2.4, 1.2, 1.3, 0.85))
+    if beard:
+        big = beard == "full"
+        p.add("beard", hair, cut(ell(cx, cy + r * (0.66 if big else 0.6), r * (0.92 if big else 0.8), r * (0.7 if big else 0.5), 1.8),
+                                 ell(cx, cy + r * 0.05, r * 0.62, r * 0.34)))
+    y = int(cy)
+    for x in (int(cx - r * 0.45), int(cx + r * 0.22)):
+        for dy in range(3):
+            p.px(x, y + dy, *dark)
+            p.px(x + 1, y + dy, *dark)
+        p.px(x, y, "_white", 0)
+    if tusks:
+        for x in (cx - r * 0.35, cx + r * 0.3):
+            p.px(x, cy + r * 0.58, "bone", 5)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
@@ -952,6 +1066,32 @@ LOOKS = {
         "human_m_1": lambda s: head_soft(s, hair="hair_red"),
         "dwarf_m_0": lambda s: head_soft(s, hair="hair_red", beard=True),
         "orc_m_0": lambda s: head_soft(s, "skin_orc", "hair_grey"),
+        "human_m_2": lambda s: head_styled(s, hair="hair_grey", style="short", beard="full"),
+        "human_f_0": lambda s: head_styled(s, hair="hair_brown", style="long"),
+        "human_f_1": lambda s: head_styled(s, hair="hair_red", style="braids"),
+        "human_f_2": lambda s: head_styled(s, hair="hair_blond", style="bun"),
+        "elf_m_0": lambda s: head_styled(s, hair="hair_blond", style="short", ears=True),
+        "elf_m_1": lambda s: head_styled(s, hair="hair_grey", style="short", ears=True),
+        "elf_m_2": lambda s: head_styled(s, hair="hair_blond", style="long", ears=True),
+        "elf_f_0": lambda s: head_styled(s, hair="hair_grey", style="long", ears=True),
+        "elf_f_1": lambda s: head_styled(s, hair="hair_blond", style="braids", ears=True),
+        "elf_f_2": lambda s: head_styled(s, hair="hair_red", style="bun", ears=True),
+        "dwarf_m_1": lambda s: head_styled(s, hair="hair_brown", style="short", beard="full"),
+        "dwarf_m_2": lambda s: head_styled(s, hair="hair_blond", style="short", beard="full"),
+        "dwarf_f_0": lambda s: head_styled(s, hair="hair_red", style="braids"),
+        "dwarf_f_1": lambda s: head_styled(s, hair="hair_brown", style="braids"),
+        "dwarf_f_2": lambda s: head_styled(s, hair="hair_blond", style="bun"),
+        "halfling_m_0": lambda s: head_styled(s, hair="hair_brown", style="curly"),
+        "halfling_m_1": lambda s: head_styled(s, hair="hair_red", style="curly"),
+        "halfling_m_2": lambda s: head_styled(s, hair="hair_blond", style="curly"),
+        "halfling_f_0": lambda s: head_styled(s, hair="hair_brown", style="long"),
+        "halfling_f_1": lambda s: head_styled(s, hair="hair_red", style="bun"),
+        "halfling_f_2": lambda s: head_styled(s, hair="hair_blond", style="braids"),
+        "orc_m_1": lambda s: head_styled(s, "skin_orc", "hair_black", style="bald", tusks=True),
+        "orc_m_2": lambda s: head_styled(s, "skin_orc", "hair_black", style="topknot", tusks=True),
+        "orc_f_0": lambda s: head_styled(s, "skin_orc", "hair_black", style="long", tusks=True),
+        "orc_f_1": lambda s: head_styled(s, "skin_orc", "hair_grey", style="braids", tusks=True),
+        "orc_f_2": lambda s: head_styled(s, "skin_orc", "hair_black", style="bun", tusks=True),
     },
     "helmet": {
         "helm_crested": lambda s: helm_soft(s, "steel", "brass", "crimson"),
