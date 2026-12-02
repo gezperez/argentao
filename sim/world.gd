@@ -3948,12 +3948,16 @@ func yields(other, e) -> bool:
 	if e.template in ["caravan", "host_caravan"] and other.guard_post and other.faction == e.faction:
 		return true
 	var willing: bool = is_townsfolk(other) or (other.kind == "adventurer" and is_character(e) and not enemies(other, e) and not (other.activity in ["fight", "flee"]))
+	# In the same queue the later one makes way for the earlier, whoever
+	# that is: a townsman first in line behind a waiting adventurer would
+	# otherwise wait for ever (and the adventurer with him).
+	if willing and e.kind == "player":
+		return true
+	var queued: bool = other.booked >= 0 and e.booked >= 0 and other.errand == e.errand
+	if queued and (willing or (other.kind == "adventurer" and is_townsfolk(e))):
+		return e.booked < other.booked or (e.booked == other.booked and e.id < other.id)
 	if not willing:
 		return false
-	if e.kind == "player":
-		return true
-	if other.booked >= 0 and e.booked >= 0 and other.errand == e.errand:
-		return e.booked < other.booked or (e.booked == other.booked and e.id < other.id)
 	var going: Vector2i = _walk_goal(other)
 	if going.x < 0:
 		return true
