@@ -40,8 +40,17 @@ const WORLD_TILES := {
 	Tiles.ORE: ["ore", 1], Tiles.BRONZE_ORE: ["bronze_ore", 1],
 	Tiles.SILVER_ORE: ["silver_ore", 1], Tiles.GOLD_ORE: ["gold_ore", 1],
 	Tiles.WATER: ["water", 2], Tiles.LAVA: ["lava", 2],
+	# Under a tree its ground; the tree itself is a prop (TREE_PROPS).
+	Tiles.TREE: ["grass", 4], Tiles.PINE: ["snow", 4],
 }
 const WORLD_MOVING := [Tiles.WATER, Tiles.LAVA]
+## Trees are whole pictures (48 by 64, clear round the tree) standing on
+## their tile, two of each, picked by the position hash; drawn with
+## everyone, row by row (_draw), so whoever is north of a tree is behind it.
+const TREE_PROPS := {Tiles.TREE: "tree", Tiles.PINE: "pine"}
+const TREE_SIZE := Vector2(48, 64)
+## Their shadows' half widths (a tree's crown is wider than a pine's).
+const TREE_SHADOWS := {Tiles.TREE: 15.0, Tiles.PINE: 10.0}
 const EVENT_SOUNDS := {
 	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel", "cure": "heal", "technique": "level",
@@ -149,6 +158,8 @@ var test_auras := {}
 var old_world_art := false
 ## Each tile kind's new pictures (WORLD_TILES), [] when one is missing.
 var _world_tiles := {}
+## Each tree kind's pictures (TREE_PROPS), [] when one is missing.
+var _tree_pics := {}
 ## The layers drawn before this node (show_behind_parent): the ground, then
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
@@ -2280,6 +2291,12 @@ func _paint_ground(ci: CanvasItem) -> void:
 	for y in range(v[1], v[3] + 1):
 		for x in range(v[0], v[2] + 1):
 			_draw_tile(ci, Vector2i(x, y))
+	# Trees' shadows, once all the ground is down (one spills into the next tile).
+	for y in range(v[1], v[3] + 1):
+		for x in range(v[0], v[2] + 1):
+			var t: int = world.map.get_tile(Vector2i(x, y))
+			if _tree_is_prop(t) and world.map.in_bounds(Vector2i(x, y)):
+				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET), TREE_SHADOWS[t])
 	for at in world.ground:
 		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
 			if not old_world_art:
@@ -2356,8 +2373,17 @@ func _draw() -> void:
 	var x1: int = v[2]
 	var y1: int = v[3]
 
+	# Back to front, row by row: a row's trees, then whoever stands in it.
+	var trees: Dictionary = _trees_in_view(x0, y0, x1, y1)
+	var row: int = y0
 	for e in _view_actors(x0, y0, x1, y1):
+		while row <= e.pos.y:
+			_draw_tree_row(trees, row)
+			row += 1
 		_draw_actor(e)
+	while row <= y1 + 1:
+		_draw_tree_row(trees, row)
+		row += 1
 
 	# Projectiles: a short streak travelling from the shooter to the target.
 	for s in _shots:
@@ -2391,11 +2417,12 @@ func _draw() -> void:
 		draw_line(mark + Vector2(6, 6), mark + Vector2(TILE - 6, TILE - 6), gold, 4.0)
 		draw_line(mark + Vector2(TILE - 6, 6), mark + Vector2(6, TILE - 6), gold, 4.0)
 
-	# Tree canopies are drawn last so actors walk behind them.
+	# The older art's tree canopies are drawn last so actors walk behind them
+	# (trees drawn as props above have none).
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			var top: int = world.map.get_tile(Vector2i(x, y))
-			if (top == Tiles.TREE or top == Tiles.PINE) and world.map.in_bounds(Vector2i(x, y)):
+			if (top == Tiles.TREE or top == Tiles.PINE) and world.map.in_bounds(Vector2i(x, y)) and not _tree_is_prop(top):
 				_draw_canopy(Vector2i(x, y), top == Tiles.PINE)
 	_prof_add("_draw", since)
 
@@ -3197,6 +3224,8 @@ func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
 func _world_tile(tile: int, p: Vector2i):
 	if old_world_art:
 		return null
+	if TREE_PROPS.has(tile) and _tree_set(tile).is_empty():
+		return null
 	var pics: Array = _world_tiles.get(tile, [])
 	if not _world_tiles.has(tile):
 		pics = _world_tile_set(tile)
@@ -3233,6 +3262,49 @@ func _world_tile_set(tile: int) -> Array:
 			pics.append(tex)
 	_world_tiles[tile] = pics
 	return pics
+
+
+## A tree kind's pictures, loaded once; [] when any is missing (then the
+## older trunk and canopy are drawn instead).
+func _tree_set(tile: int) -> Array:
+	if not _tree_pics.has(tile):
+		var pics: Array = []
+		for v in range(2):
+			var tex = _art.texture("world/%s_%d" % [TREE_PROPS[tile], v])
+			if tex == null:
+				pics.clear()
+				break
+			pics.append(tex)
+		_tree_pics[tile] = pics
+	return _tree_pics[tile]
+
+
+## Whether trees of this kind stand as props now (new art, pictures there).
+func _tree_is_prop(tile: int) -> bool:
+	return TREE_PROPS.has(tile) and not old_world_art and not _tree_set(tile).is_empty()
+
+
+## The trees in view by row, {row: [tile, ...]}, with a margin: a tree is
+## wider than its tile and reaches up into the row above.
+func _trees_in_view(x0: int, y0: int, x1: int, y1: int) -> Dictionary:
+	var rows := {}
+	for y in range(y0, y1 + 2):
+		for x in range(x0 - 1, x1 + 2):
+			var p := Vector2i(x, y)
+			if world.map.in_bounds(p) and _tree_is_prop(world.map.get_tile(p)):
+				if not rows.has(y):
+					rows[y] = []
+				rows[y].append(p)
+	return rows
+
+
+func _draw_tree_row(rows: Dictionary, row: int) -> void:
+	for p in rows.get(row, []):
+		var tile: int = world.map.get_tile(p)
+		var pics: Array = _tree_set(tile)
+		var tex = pics[absi((p.x * 73856093) ^ (p.y * 19349663)) % pics.size()]
+		var at := Vector2(p) * TILE + Vector2(TILE * 0.5 - TREE_SIZE.x * 0.5, TILE - TREE_SIZE.y)
+		draw_texture_rect(tex, Rect2(at, TREE_SIZE), false)
 
 
 func _tile_texture(tile: int, p: Vector2i):
