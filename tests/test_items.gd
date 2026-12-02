@@ -698,6 +698,19 @@ func test_drop_rules() -> void:
 	for i in range(400):
 		Adventurers._carry_signature(a, "Adv%d" % i)
 	check(a.equipment.is_empty(), "none below level 20")
+	# What adventurers pick for themselves is shop gear, never found gear.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var picked_found := []
+	for cls in Data.CLASSES:
+		var hero = new_char(cls).player
+		raise_to(hero, 45)
+		for slot in Data.SLOTS:
+			for i in range(30):
+				var id: String = Adventurers._choose_gear(hero, slot, rng)
+				if id != "" and Data.ITEMS[id].get("line", "") != "plain":
+					picked_found.append(id)
+	check(picked_found.is_empty(), "adventurers choose only shop gear for themselves (%s)" % str(picked_found.slice(0, 5)))
 
 
 func test_bestiary() -> void:

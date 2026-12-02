@@ -163,7 +163,9 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 	var options: Array = []
 	for id in Data.ITEMS:
 		var item: Dictionary = Data.ITEMS[id]
-		if item.get("slot", "") != slot or item.has("army") or int(item.get("price", 0)) <= 0:
+		# Only what a merchant sells: no army gear, no found gear (a few
+		# carry a signature, by name: _carry_signature).
+		if item.get("slot", "") != slot or item.get("line", "") != "plain" or int(item.get("price", 0)) <= 0:
 			continue
 		if int(item.get("level", 1)) > e.level or not Combat.can_use(e, id):
 			continue
