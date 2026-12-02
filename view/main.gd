@@ -3588,10 +3588,23 @@ func _draw_gear(e, origin: Vector2) -> bool:
 	var shade := Color.WHITE
 	if e.hidden:
 		shade.a = 0.35
+	# A "light" glow also brightens the figure a little (GEAR_ART 6.1): the
+	# parts drawn overbright in the glow's colour, pulsing with it.
+	for aura in _auras_of(e):
+		if aura["shape"] == "light" and not old_world_art:
+			var c := Color(str(aura["colour"]))
+			var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
+			var k: float = LIGHT_ON_FIGURE * (0.72 + 0.28 * sin(t * 2.4))
+			shade = Color(1.0 + k * c.r, 1.0 + k * c.g, 1.0 + k * c.b, shade.a)
+			break
 	for slot in GEAR_ORDER[dir_name]:
 		if textures.has(slot):
 			draw_texture_rect(textures[slot], rect, false, shade)
 	return true
+
+
+## How much a "light" glow brightens the figure at its pulse's peak.
+const LIGHT_ON_FIGURE := 0.22
 
 
 ## Where `e`'s gear frames go, `origin` being where its tile is drawn.
