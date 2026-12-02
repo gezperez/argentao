@@ -69,7 +69,7 @@ const NPCS := {
 		"melee": 41, "evasion": 35, "move_delay": 7, "aggro": 7,
 		"xp": 891, "gold": [90, 181], "hostile": true, "color": "2e2234",
 		"drops": [["silk", 1.0], ["broodfang", 0.03]],
-		"abilities": ["venom_2", "root"], "control": 0.5,
+		"abilities": ["venom_2"], "control": 0.5,
 	},
 	"beetle": {
 		"level": 2, "family": "insect", "name": "Ground Beetle", "hp": 43, "min_hit": 3, "max_hit": 6, "armor": 1,

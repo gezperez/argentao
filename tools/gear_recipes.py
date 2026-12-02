@@ -54,6 +54,11 @@ MAT.setdefault("shell", (ramp("3a0e08", "661a10", "942c1a", "bc4428", "dc6640", 
 MAT.setdefault("toadskin", (ramp("0e1608", "1c2a0e", "2e4216", "425c20", "5a782e", "789844", "9eb866"), 0.3, 0.9, None))
 MAT.setdefault("amber", (ramp("2a1802", "583206", "8c560c", "be8216", "e2ac2c", "f6d464", "fff4b8"), 1.0, 0.4, None))
 MAT.setdefault("salamander", (ramp("2a0a04", "521408", "84240c", "b23a12", "d8581e", "f07e34", "fcae62"), 0.5, 0.7, None))
+MAT.setdefault("greypelt", (ramp("1a1a1c", "2e2e32", "46464a", "606064", "7e7e80", "a0a0a0", "c6c6c4"), 0.0, 1.0, "fur"))
+MAT.setdefault("sirenscale", (ramp("06201e", "0c3834", "14524c", "207068", "348e84", "56b0a4", "8ad4c8"), 0.6, 1.0, "scale"))
+MAT.setdefault("drakescale", (ramp("1e0604", "3c0e08", "62180e", "8a2616", "b03a20", "cc5a34", "e88452"), 0.5, 1.0, "scale"))
+MAT.setdefault("golemstone", (ramp("1c1a18", "302d2a", "46423e", "5e5954", "7a746e", "9a948c", "bcb6ac"), 0.1, 0.9, None))
+MAT.setdefault("shroud", (ramp("2a2c36", "464a58", "686e7e", "8e94a4", "b4bac8", "d6dae4", "f4f6fa"), 0.1, 0.7, "fold"))
 MAT.setdefault("ashhide", (ramp("0a0605", "150d09", "22150e", "301e15", "40291c", "543726", "6c4832"), 0.15, 0.9, None))
 
 
@@ -1648,6 +1653,84 @@ def helm_salamander(s):
     return p
 
 
+def _reshape(p, names, change):
+    """Change the form of chosen forms of a finished Part: change(form) -> new form."""
+    p.shapes = [(n, m, change(f) if n in names else f, t) for (n, m, f, t) in p.shapes]
+
+
+def leather_greypelt(s):
+    """The Greypelt Jerkin: batch J's leathers in a grey wolf's shaggy pelt, the hem left ragged, a
+    fur collar and a string of teeth across the chest."""
+    p = leather_soft(s, "greypelt", "dleather", "dleather", "leather", "bone", collar="fur")
+    cx, hip = s["cx"], s["hip"]
+    xs = [cx + k * 2.2 for k in range(-4, 5)]
+    _reshape(p, ("skirt",), lambda f: _scallops(f, xs, hip - 0.4, 1.0))
+    if s["facing"] == "down":
+        for dx in (-3, -1.5, 0, 1.5, 3):
+            p.px(cx + dx, s["sh"] + 1.6 + abs(dx) * -0.3 + 0.9, "bone", 6)
+    return p
+
+
+def leather_sirenscale(s):
+    """Sirenscale Leathers: batch J's leathers in a siren's sea-green scales, a coral belt with a
+    pearl buckle, a sea-foam scarf over one shoulder."""
+    return leather_soft(s, "sirenscale", "dleather", "dleather", "shell", "pearl", halfcape="seafoam")
+
+
+def mail_drakescale(s):
+    """Drakescale Mail: batch K's mail in a drake's red scales with bone trim, a pale ribbed belly in
+    front, spines down the back and on the shoulders."""
+    p = mail_soft(s, "drakescale", "dleather", "dleather", "dleather", trim="bone")
+    cx, f, sh, waist = s["cx"], s["facing"], s["sh"], s["waist"]
+    if f == "right":
+        for i in range(4):
+            y = sh + 1.0 + i * 3.0
+            p.add("spine", "bone", bar(cx - 4.6, y, cx - 7.0, y - 1.4, 0.9, 2.4, 0.9))
+        return p
+    if f == "down":
+        _insert_before(p, "belt", ("belly", "bone", slab(cx, sh + 1.2, waist, 2.6, 2.2, 0.6, 0.3),
+                                   lambda x, y, h: "dleather" if int(y) % 2 == 0 else None))
+    else:
+        for i in range(5):
+            y = sh + 0.8 + i * 3.0
+            p.add("spine", "bone", bar(cx, y + 1.0, cx, y - 1.6, 1.1, 2.4, 0.9))
+    for sign in s["sides"]:
+        bx = cx + sign * (s["sh_w"] + 0.6)
+        p.add("spike", "bone", bar(bx, sh + 0.4, bx + sign * 1.6, sh - 3.0, 1.0, 2.4, 0.9))
+    return p
+
+
+def plate_golemheart(s):
+    """Golemheart Plate: batch M's plate in rough golem stone, boulders for shoulders, a burning
+    heart-stone in the chest with cracks of ember running from it."""
+    p = plate_soft(s, "golemstone", "iron", None, under="golemstone", boots="golemstone")
+    cx, f, sh, waist = s["cx"], s["facing"], s["sh"], s["waist"]
+    mid = (sh + waist) / 2
+    cracks = lambda x, y, h: "ember" if f == "down" and (abs((x - cx) - (y - mid) * 0.8) < 0.45
+                                                          or abs((x - cx) + (y - mid) * 0.9) < 0.45) and abs(y - mid) < 4.5 else None
+    _wrap_trim(p, ("torso",), cracks)
+    if f == "right":
+        p.add("boulder", "golemstone", ell(cx - 0.4, sh + 0.4, 4.6, 4.0, 1.9))
+        return p
+    for sign in s["sides"]:
+        p.add("boulder", "golemstone", ell(cx + sign * (s["sh_w"] + 1.2), sh + 0.2, 4.4, 3.8, 1.9))
+    if f == "down":
+        p.add("heart", "ember", ell(cx, mid, 2.0, 2.2, 2.6), lambda x, y, h: "gem_red" if h < 1.0 else None)
+        p.px(cx - 0.5, mid - 0.8, "ember", 6)
+    return p
+
+
+def robe_wailing(s):
+    """The Shroud of the Wailing: batch L's robe in a banshee's pale grave-cloth, torn into points at
+    the hem and sleeves, a dark void of a panel down the front."""
+    p = robe_soft(s, "shroud", "shroud", panel="shadow", mantle="shroud")
+    cx, foot = s["cx"], s["foot"]
+    hem = foot - 1.2
+    xs = [cx + k * 3.0 for k in range(-5, 6)]
+    _reshape(p, ("robe",), lambda f: _scallops(f, xs, hem + 0.2, 1.7))
+    return p
+
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -1933,6 +2016,13 @@ LOOKS["helmet"]["helm_hermit_shell"] = helm_hermit_shell
 LOOKS["helmet"]["cap_toadskin"] = cap_toadskin
 LOOKS["helmet"]["circlet_basilisk"] = circlet_basilisk
 LOOKS["helmet"]["helm_salamander"] = helm_salamander
+
+# the creatures' signatures, body armour (GEAR_BUILD U)
+LOOKS["armor"]["leather_greypelt"] = leather_greypelt
+LOOKS["armor"]["leather_sirenscale"] = leather_sirenscale
+LOOKS["armor"]["mail_drakescale"] = mail_drakescale
+LOOKS["armor"]["plate_golemheart"] = plate_golemheart
+LOOKS["armor"]["robe_wailing"] = robe_wailing
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
 REFERENCE = {"armor": "bare", "head": "human_m_0"}

@@ -399,9 +399,17 @@ slime), `gravestone`, `shell` (a hermit crab's coral), `toadskin`,
 
 #### U. Body armour
 
-`greypelt_jerkin` (wolves and rats), `sirenscale_leathers` (sirens),
-`drakescale_mail` (drakes), `golemheart_plate` (golems),
-`wailing_shroud` (banshees, flame wraiths). Looks written when drawn.
+New materials: `greypelt` (a grey wolf's shaggy fur), `sirenscale` (sea-green
+scales), `drakescale` (a drake's red scales), `golemstone` (rough grey
+stone), `shroud` (pale grave-cloth).
+
+| Item | From | Look | What it is |
+|---|---|---|---|
+| `greypelt_jerkin` | wolves, rats | `leather_greypelt` | batch J's leathers in shaggy `greypelt`, the hem left ragged, a `fur` collar, a string of `bone` teeth across the chest |
+| `sirenscale_leathers` | sirens | `leather_sirenscale` | batch J's leathers in `sirenscale`, a coral `shell` belt with a `pearl` buckle, a `seafoam` scarf over one shoulder |
+| `drakescale_mail` | drakes | `mail_drakescale` | batch K's mail in `drakescale` with `bone` trim, a pale ribbed belly in front, `bone` spines down the back and on the shoulders |
+| `golemheart_plate` | golems | `plate_golemheart` | batch M's plate in `golemstone`, boulders for shoulders, a burning `ember` heart-stone with cracks running from it |
+| `wailing_shroud` | banshees, flame wraiths | `robe_wailing` | batch L's robe in pale `shroud`, torn into points at the hem, a `shadow` void of a panel down the front |
 
 ## What this list does not cover
 
