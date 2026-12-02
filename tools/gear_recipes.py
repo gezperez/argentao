@@ -1878,6 +1878,8 @@ def fine(s, family, tier):
         return circlet(s, {2: "dsteel", 3: "brass", 4: "silver", 5: "mithril"}[tier], gem=gem,
                        points=3 if tier >= 5 else 0)
     if family == "buckler":
+        if tier <= 3:       # planks, not the metal face and compass star of tiers 4 and 5
+            return round_soft(s, wood, tr if tier == 3 else m, tr if tier == 3 else m)
         return buckler_corsair(s, {2: "dsteel", 3: "wood", 4: "steel", 5: "mithril"}[tier], dye if tier >= 3 else m, tr, m)
     if family == "tower":
         if tier <= 3:
@@ -2192,7 +2194,7 @@ LOOKS["armor"]["robe_wailing"] = robe_wailing
 
 # the fine line (GEAR_BUILD V onward): <stem>_<blackened|brass|silver|masterwork>
 for _fam, (_slot, _stem) in FINE_LOOKS.items():
-    for _tier in (4, 5):
+    for _tier in (3, 4, 5):
         LOOKS[_slot]["%s_%s" % (_stem, FINE_TIER_NAMES[_tier])] = (lambda fa, ti: lambda s: fine(s, fa, ti))(_fam, _tier)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
