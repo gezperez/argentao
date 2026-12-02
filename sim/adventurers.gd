@@ -170,7 +170,7 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 		# only to a class that prefers them.
 		if slot == "weapon":
 			var prefers: String = str(Data.CLASSES[e.class_id].get("prefers", ""))
-			var family: String = str(item.get("family", "")).get_slice("/", 0)
+			var family: String = str(item.get("family", ""))
 			if family != prefers and (prefers != "" or family == "bow"):
 				continue
 		options.append(id)

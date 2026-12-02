@@ -443,6 +443,15 @@ func test_item_rules() -> void:
 	k.add_item(k.player, "chain_mail")
 	k.player.level = 20
 	check(not k.equip(k.player, "oak_staff") and k.equip(k.player, "chain_mail"), "a warrior is the other way round")
+	# ITEMS I1 (3.3): gear its class may no longer use stays on until taken
+	# off, and then cannot be put back on.
+	var g = new_char("gladiator")
+	var gp = g.player
+	gp.equipment["shield"] = "wooden_shield"
+	for t in range(20):
+		g.step()
+	check(gp.equipment.get("shield", "") == "wooden_shield", "a gladiator keeps on a shield it may no longer use")
+	check(g.unequip(gp, "shield") and not gp.equipment.has("shield") and not g.equip(gp, "wooden_shield"), "but once it is off, it cannot put it back on")
 	for id in Data.ITEMS:
 		var item: Dictionary = Data.ITEMS[id]
 		check(not item.has("armor"), "%s uses a defense range, not a flat number" % id)
@@ -452,13 +461,13 @@ func test_item_rules() -> void:
 				check(int(item["min_hit"]) <= int(item["max_hit"]), "%s has a sane damage range" % id)
 			else:
 				check(int(item["min_def"]) <= int(item["max_def"]), "%s has a sane defense range" % id)
-			check(str(item.get("family", "")).get_slice("/", 0) in Data.FAMILIES[item["slot"]], "%s has a family that exists for its slot" % id)
+			check(str(item.get("family", "")) in Data.FAMILIES[item["slot"]], "%s has a family that exists for its slot" % id)
 	for id in Data.CLASSES:
 		var lists: Dictionary = Data.CLASSES[id].get("gear", {})
 		for slot in Data.SLOTS:
 			check(lists.has(slot), "%s lists the families it may use as %s" % [id, slot])
 			for f in lists.get(slot, []):
-				check(str(f).get_slice("/", 0) in Data.FAMILIES[slot], "%s lists %s, a %s family that exists" % [id, f, slot])
+				check(str(f) in Data.FAMILIES[slot], "%s lists %s, a %s family that exists" % [id, f, slot])
 		var prefers: String = str(Data.CLASSES[id].get("prefers", ""))
 		check(prefers == "" or prefers in Data.FAMILIES["weapon"], "%s prefers a weapon family that exists" % id)
 		var hero = new_char(id).player

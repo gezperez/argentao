@@ -94,7 +94,7 @@ func test_data_items() -> void:
 			bad_name.append(id)
 		if it.has("slot") and not it["slot"] in SLOTS:
 			bad_slot.append("%s: %s" % [id, it["slot"]])
-		if it.has("slot") and it["slot"] in SLOTS and not str(it.get("family", "")).get_slice("/", 0) in Data.FAMILIES[it["slot"]]:
+		if it.has("slot") and it["slot"] in SLOTS and not str(it.get("family", "")) in Data.FAMILIES[it["slot"]]:
 			bad_class.append("%s: %s" % [id, it.get("family", "")])
 		for e in it.get("cures", []):
 			if not Data.EFFECTS.has(e):
