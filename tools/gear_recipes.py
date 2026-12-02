@@ -2194,7 +2194,7 @@ LOOKS["armor"]["robe_wailing"] = robe_wailing
 
 # the fine line (GEAR_BUILD V onward): <stem>_<blackened|brass|silver|masterwork>
 for _fam, (_slot, _stem) in FINE_LOOKS.items():
-    for _tier in (3, 4, 5):
+    for _tier in (2, 3, 4, 5):
         LOOKS[_slot]["%s_%s" % (_stem, FINE_TIER_NAMES[_tier])] = (lambda fa, ti: lambda s: fine(s, fa, ti))(_fam, _tier)
 
 # What a look is shown with on its sheet, so it is judged as it will be worn.
