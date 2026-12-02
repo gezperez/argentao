@@ -338,25 +338,16 @@ static func sell_price(e, item_id: String) -> int:
 	return maxi(1, int(int(Data.ITEMS[item_id]["price"]) * clampf(factor, 0.2, 0.8) * (1.0 + 0.2 * reputation_share(e))))
 
 
+## A character may use a piece of gear when its class lists the piece's
+## family for that slot (Data.CLASSES[...]["gear"], docs/ITEMS.md 3.3).
 static func can_use(e, item_id: String) -> bool:
 	if not is_char(e):
 		return true
 	var item: Dictionary = Data.ITEMS[item_id]
-	if item.get("forbidden", []).has(e.class_id):
-		return false
-	# A class's own gear rule (the Assassin's: daggers, no shield, light armour).
-	var rule: Dictionary = Data.CLASSES.get(e.class_id, {}).get("gear", {})
-	if rule.is_empty() or not item.has("slot"):
+	if not item.has("slot"):
 		return true
-	match str(item["slot"]):
-		"weapon":
-			return not rule.get("weapon_stab", false) or item.get("stab", false)
-		"shield":
-			return not rule.get("no_shield", false)
-		"armor", "helmet":
-			var allowed: Array = rule.get(str(item["slot"]), [])
-			return allowed.is_empty() or allowed.has(item_id)
-	return true
+	var allowed: Array = Data.CLASSES.get(e.class_id, {}).get("gear", {}).get(str(item["slot"]), [])
+	return allowed.has(item.get("family", ""))
 
 
 ## Faction gear is worn only in its army, at the rank it asks.

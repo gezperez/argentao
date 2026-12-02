@@ -156,8 +156,8 @@ static func _uses(class_id: String, skill: String) -> bool:
 
 
 ## The gear an adventurer wears in a slot: among what its class may use at its
-## level, a middling piece for most and the best for the rich. Hunters carry
-## bows, mages staves; nobody gets faction gear.
+## level, a middling piece for most and the best for the rich. A class with
+## a "prefers" family carries that weapon; nobody gets faction gear.
 static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 	var options: Array = []
 	for id in Data.ITEMS:
@@ -166,13 +166,12 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 			continue
 		if int(item.get("level", 1)) > e.level or not Combat.can_use(e, id):
 			continue
+		# A class with a preferred weapon family carries only that; bows go
+		# only to a class that prefers them.
 		if slot == "weapon":
-			var ranged: bool = item.get("ranged", false)
-			if (e.class_id == "hunter") != ranged:
-				continue
-			if e.class_id == "mage" and int(item.get("spell_bonus", 0)) <= 0:
-				continue
-			if e.class_id == "gladiator" and not item.get("knuckles", false):
+			var prefers: String = str(Data.CLASSES[e.class_id].get("prefers", ""))
+			var family: String = str(item.get("family", "")).get_slice("/", 0)
+			if family != prefers and (prefers != "" or family == "bow"):
 				continue
 		options.append(id)
 	if options.is_empty():
