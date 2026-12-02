@@ -4074,7 +4074,8 @@ def props_extra(kinds=None):
     """The Gear art line's props (tools/world_props.py, PROPS_EXTRA): drawn at PROP_RES into
     assets/world/props/<kind>_<look>.png and merged into assets/world/props/index.json, leaving the
     entries already there alone. PROPS_EXTRA_META gives looks, frames and fps (an animation's frames
-    are its looks), joins, flat, and shadow (None for no shadow)."""
+    are its looks), shadow (None for no shadow), and any other key (joins, flat, light...), which is
+    copied into the entry as it is."""
     import json
     try:
         import world_props as wp
@@ -4102,9 +4103,9 @@ def props_extra(kinds=None):
         wu = (bb[2] - bb[0]) / PROP_RES
         sh = meta["shadow"] if "shadow" in meta else [round(wu * 0.12), 3, round(wu * 0.5)]
         entry = index_entry(im, base, PROP_RES, looks, sh)
-        for key in ("frames", "fps", "joins", "flat"):
-            if key in meta:
-                entry[key] = meta[key]
+        for key, val in meta.items():      # every other key passes through: frames, fps, joins, flat, light...
+            if key not in ("looks", "shadow"):
+                entry[key] = val
         index[kind] = entry
     with open(path_, "w") as f:
         json.dump(index, f, indent=1, sort_keys=True)
