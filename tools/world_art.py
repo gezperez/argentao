@@ -2289,7 +2289,10 @@ def creatures_index(data=None):
         x0, y0, x1, y1 = im.getbbox()
         boxes = [Image.open(os.path.join(base, cid, "%s_%d.png" % (d, n))).getbbox() for d in "dlru" for n in range(3)]
         out[cid] = {"frame": [im.width, im.height], "feet": im.height - 7, "top": y0, "bbox": [x0, y0, x1, y1],
-                    "top_any": min(b[1] for b in boxes), "boss": data[cid]["boss"]}
+                    "top_any": min(b[1] for b in boxes),
+                    "bbox_any": [min(b[0] for b in boxes), min(b[1] for b in boxes),
+                                 max(b[2] for b in boxes), max(b[3] for b in boxes)],
+                    "boss": data[cid]["boss"]}
     with open(os.path.join(base, "index.json"), "w") as f:
         json.dump(out, f, indent=1, sort_keys=True)
         f.write("\n")
