@@ -411,6 +411,37 @@ stone), `shroud` (pale grave-cloth).
 | `golemheart_plate` | golems | `plate_golemheart` | batch M's plate in `golemstone`, boulders for shoulders, a burning `ember` heart-stone with cracks running from it |
 | `wailing_shroud` | banshees, flame wraiths | `robe_wailing` | batch L's robe in pale `shroud`, torn into points at the hem, a `shadow` void of a panel down the front |
 
+### V onward. The fine line (crafted, added by ITEMS I4)
+
+Sixty-four crafted pieces: sixteen families at four tiers. The owner left
+the art to this line. **One recipe per family with a `tier`** (`fine()`
+in `tools/gear_recipes.py`); each tier is the same shape made richer:
+
+| Tier | Items | Looks | Metal | Trim | Dye | Gem | Added |
+|---|---|---|---|---|---|---|---|
+| 2 | `blackened_*`, `blackwood_*`, `dark_dyed_*` | `<stem>_blackened` | `dsteel` | `iron` | `shadow` | none | |
+| 3 | `brass_bound_*`, `brass_stitched_*` | `<stem>_brass` | `steel` | `brass` | `crimson` | none | studs, bands |
+| 4 | `silver_chased_*`, `silver_inlaid_*`, `silver_threaded_*` | `<stem>_silver` | `steel` | `silver` | `blue` | `crystal` | a fuller, a crest or a cape |
+| 5 | `masterwork_*` | `<stem>_masterwork` | `mithril` | `brass` | `violet` | `gem_red` | the richest: a tabard, a half-cape, a mantle, points |
+
+Stems by family: `sword`, `axe`, `mace`, `blades`, `fists`, `staff`,
+`bow`, `plate`, `mail`, `leather`, `robe`, `helm`, `hood`, `circlet`,
+`buckler`, `tower`. New: `mithrilmail` (mithril as rings), `hood_soft`
+(a cloth hood), `tower_fine` (a tower faced in metal).
+
+#### V. The masterwork pieces (tier 5)
+
+The sixteen `masterwork_*` items, done first as the top of the line. Line A
+gives their weapons and shields glows; none is drawn in the frames.
+
+#### W, X, Y. Tiers 4, 3 and 2
+
+The same recipes at lower tiers, one batch per tier: W the sixteen
+`silver_*` pieces (`<stem>_silver`), X the `brass_*` pieces
+(`<stem>_brass`), Y the `blackened_*`, `blackwood_*` and `dark_dyed_*`
+pieces (`<stem>_blackened`). Then the 37 plain shop pieces, most as cheap
+variants of looks that exist.
+
 ## What this list does not cover
 
 - **Clothes for townsfolk and for adventurers with no armour** (the

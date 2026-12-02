@@ -520,11 +520,16 @@ lines is broken). Different from the file:
 - Pure inputs asked once: `foes_on_me`, `hp_share`, `fighting`,
   `follower`, `holding`, `in_team`. Neither this nor the gate shows in
   the bench.
-- **Point 4 not built, waiting for the owner.** The look is still 60% of
-  a decision (1.09 of 1.83 ms a tick), so the file says split it; but
-  doing the full scan only every second decision changes what bodies
-  choose, and this step is "same world". Decide whether the split is
-  wanted with the dice changing.
+- **Point 4 tried and not kept (2026-12-02, the owner said build it if
+  fine).** The look is 60% of a decision (1.09 of 1.83 ms a tick). Built
+  as asked: the full scan every second decision; between, only who fights
+  it (`foes_now`, checked equal to the full look's foes), the rest reused
+  from the last scan by id. It was slower: `a:decide` 1.69 / 1.70 ms
+  before, 1.79 / 1.78 after (alternated twice). Only 18% of decisions
+  could use the cheap look (a target or a foe needs the full one, which
+  then also paid for the cheap scan), and every full look wrote its
+  reuse record. Reverted; a cheaper split would need the full scan itself
+  made cheaper first.
 
 ### S7. The far world in outline
 

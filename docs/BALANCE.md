@@ -1,7 +1,8 @@
 # Balance: the early game first
 
-Status: 2026-12-01. B0 and B1 done; B2 done for Greymane. B2 for the
-Broodmother stopped for the owner (section "B2: the Broodmother, stopped").
+Status: 2026-12-02. B0 and B1 done; B2 done for Greymane and the
+Broodmother (section "Measured after B2: the Broodmother"). One question
+open: the tool's potion cap.
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -444,11 +445,119 @@ ITEMS I3-I5; through the bandits I3-I5 changes nothing measurable):
   where only the Wanderer's and the Assassin's worst runs (3, 4) still
   miss "worst run 2".
 
-**Next (not done):** on `main` after ITEMS I3-I5 (drops changed), re-run
-at 40 runs: no root, 472, hits 12-20; and no root, 425, top hit 20. Keep
-the smaller cut that meets the target; then apply in `sim/data.gd` one
-change at a time (root, health, top hit, bottom hit), each with the
-checks and its own commit.
+Final trials, 40 runs a class, on `main` at `2096ab00` (after ITEMS
+I3-I5: creatures drop materials, not shop gear; through the bandits this
+changes nothing measurable), no root:
+
+| Her numbers | Wanderer | Assassin | every other class |
+|---|---|---|---|
+| 472 health, hits 12-20 | 0.40 (3) | 0.65 (4) | 0.03 or under, worst 1 |
+| 425 health, hits 14-20 | 0.12 (1) | 0.70 (4) | 0.05 or under, worst 1 |
+
+The Assassin does not move with her health. Every fight it loses ends
+with all 5 of its potions drunk, about 1,000 gold unspent, and her at 20 to
+180 health. Allowed 8 potions (`JOURNEY_POTIONS=8`) it passes at 472 and
+hits 12-20 (0.12, worst 1); at 524 it still does not (0.42, worst 3). The
+Wanderer, allowed 5 potions instead of its 3, passes too (0.07, worst 1).
+So the last misses are the tool's rule "buy up to the number the class
+started with", not her numbers. The smallest cut that meets the target
+for every other class is the one chosen.
+
+## Measured after B2: the Broodmother, 2026-12-02
+
+Her line is now: abilities venom only (root removed), health 472 (was
+799), hits 12-20 (were 14-24). One commit per number:
+
+| Commit | Change | 20 runs after it (deaths, worst run) |
+|---|---|---|
+| `991fe0c3` | root removed | Warrior 6.4, Gladiator 5.45; the rest worse |
+| `8b85b0a7` | health 799 → 472 | Wanderer 1.9 (7), Assassin 1.55 (7); Warrior, Cleric, Gladiator 0 |
+| `9ae08380` | top hit 24 → 20 | Wanderer 0.65 (3), Assassin 0.65 (4); the rest 0.15 or under |
+| `15397c5a` | bottom hit 14 → 12 | see the table below (40 runs) |
+
+Root went in by accident inside `991fe0c3` ("GEAR U"): Gear art committed
+`sim/data.gd` from the working copy while the root change sat there
+under test. The empty commit `519279e4` is the one made for it here,
+which found nothing left to commit. After each change: `TESTS=data,combat`
+pass (578 checks); `compare_classes.gd` exits 1 on the same pre-existing
+Gladiator/Warrior miss, byte-identical to before the first change.
+
+The Hunter's rows are measured with the bow keeping its distance (owner,
+2026-12-01). On the empty floor it is never caught: 0 deaths everywhere.
+That is the floor's limit, not a measure of the Hunter.
+
+The whole line now, 40 runs, `main` at `9ae08380` plus the bottom hit
+(committed as `15397c5a`):
+
+| Class | Quest | Hunted | Hunt deaths | Level in | Skill / cap | Hit % | Hit by % | Swings | Taken | Potions | Deaths | Worst |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| wanderer | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| wanderer | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 5.9 | 8% | 0.0 | 0.00 | 0 |
+| wanderer | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 41.3 | 157% | 4.4 | 0.15 | 2 |
+| wanderer | bandits | 0.0 | 0.00 | 6.0 | 8/12 | 44 | 54 | 10.0 | 23% | 0.0 | 0.00 | 0 |
+| wanderer | brood | 85.7 | 0.00 | 13.0 | 24/26 | 47 | 50 | 42.8 | 134% | 5.2 | 0.40 | 3 |
+| warrior | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 5.4 | 1% | 0.0 | 0.00 | 0 |
+| warrior | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.5 | 7% | 0.0 | 0.00 | 0 |
+| warrior | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 49 | 39.4 | 79% | 1.2 | 0.00 | 0 |
+| warrior | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 53 | 15.0 | 32% | 0.2 | 0.00 | 0 |
+| warrior | brood | 86.0 | 0.00 | 13.0 | 24/26 | 48 | 49 | 44.5 | 98% | 3.9 | 0.00 | 0 |
+| mage | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.3 | 2% | 0.0 | 0.00 | 0 |
+| mage | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 46 | 54 | 4.9 | 13% | 0.0 | 0.00 | 0 |
+| mage | pack | 0.0 | 0.00 | 5.0 | 4/10 | 47 | 53 | 23.4 | 130% | 2.1 | 0.00 | 0 |
+| mage | bandits | 0.0 | 0.00 | 6.0 | 5/12 | 42 | 57 | 7.2 | 29% | 0.0 | 0.00 | 0 |
+| mage | brood | 82.8 | 0.00 | 13.0 | 24/26 | 44 | 56 | 26.7 | 123% | 2.4 | 0.00 | 0 |
+| rogue | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.8 | 6% | 0.0 | 0.00 | 0 |
+| rogue | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 10.5 | 30% | 0.2 | 0.00 | 0 |
+| rogue | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 48 | 53.1 | 261% | 5.5 | 0.00 | 0 |
+| rogue | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 52 | 18.1 | 89% | 4.5 | 0.03 | 1 |
+| rogue | brood | 86.2 | 0.00 | 13.0 | 24/26 | 48 | 46 | 52.6 | 234% | 4.1 | 0.03 | 1 |
+| assassin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 52 | 51 | 5.0 | 4% | 0.0 | 0.00 | 0 |
+| assassin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 50 | 53 | 8.3 | 26% | 0.0 | 0.00 | 0 |
+| assassin | pack | 0.0 | 0.00 | 5.0 | 7/10 | 52 | 49 | 37.6 | 213% | 5.4 | 0.07 | 1 |
+| assassin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 48 | 52 | 13.3 | 70% | 3.5 | 0.00 | 0 |
+| assassin | brood | 85.9 | 0.00 | 13.0 | 24/26 | 52 | 47 | 33.4 | 151% | 7.6 | 0.65 | 4 |
+| cleric | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 3.1 | 1% | 0.0 | 0.00 | 0 |
+| cleric | wolves | 0.0 | 0.00 | 3.0 | 1/6 | 46 | 54 | 5.9 | 7% | 0.0 | 0.00 | 0 |
+| cleric | pack | 0.0 | 0.00 | 5.0 | 3/10 | 47 | 52 | 40.1 | 132% | 2.6 | 0.00 | 0 |
+| cleric | bandits | 0.0 | 0.00 | 6.0 | 7/12 | 43 | 55 | 9.7 | 22% | 0.0 | 0.00 | 0 |
+| cleric | brood | 85.4 | 0.00 | 13.0 | 24/26 | 46 | 52 | 36.4 | 82% | 1.6 | 0.00 | 0 |
+| paladin | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 6.0 | 2% | 0.0 | 0.00 | 0 |
+| paladin | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 9.8 | 17% | 0.0 | 0.00 | 0 |
+| paladin | pack | 0.0 | 0.00 | 5.0 | 8/10 | 49 | 50 | 50.5 | 163% | 4.3 | 0.00 | 0 |
+| paladin | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 18.1 | 59% | 2.4 | 0.00 | 0 |
+| paladin | brood | 86.2 | 0.00 | 13.0 | 24/26 | 47 | 51 | 52.3 | 173% | 4.2 | 0.00 | 0 |
+| hunter | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.2 | 0% | 0.0 | 0.00 | 0 |
+| hunter | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 54 | 6.9 | 0% | 0.0 | 0.00 | 0 |
+| hunter | pack | 0.0 | 0.00 | 5.0 | 6/10 | 48 | 54 | 36.7 | 0% | 0.0 | 0.00 | 0 |
+| hunter | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 59 | 11.9 | 0% | 0.0 | 0.00 | 0 |
+| hunter | brood | 80.0 | 0.00 | 13.0 | 24/26 | 48 | 64 | 40.6 | 5% | 0.0 | 0.00 | 0 |
+| gladiator | shore | 0.0 | 0.00 | 1.0 | 0/2 | 49 | 51 | 4.5 | 1% | 0.0 | 0.00 | 0 |
+| gladiator | wolves | 0.0 | 0.00 | 3.0 | 2/6 | 47 | 53 | 8.2 | 10% | 0.0 | 0.00 | 0 |
+| gladiator | pack | 0.0 | 0.00 | 5.0 | 7/10 | 49 | 50 | 33.0 | 88% | 1.4 | 0.00 | 0 |
+| gladiator | bandits | 0.0 | 0.00 | 6.0 | 10/12 | 45 | 54 | 12.2 | 30% | 0.4 | 0.00 | 0 |
+| gladiator | brood | 84.9 | 0.00 | 13.0 | 24/26 | 48 | 50 | 35.7 | 99% | 2.9 | 0.00 | 0 |
+
+| Class | Deaths a run | Ends at level |
+|---|---|---|
+| wanderer | 0.55 | 14.0 |
+| warrior | 0.00 | 14.0 |
+| mage | 0.00 | 14.9 |
+| rogue | 0.05 | 14.1 |
+| assassin | 0.72 | 14.0 |
+| cleric | 0.00 | 14.3 |
+| paladin | 0.00 | 14.0 |
+| hunter | 0.00 | 15.0 |
+| gladiator | 0.00 | 14.2 |
+
+Every quest meets its target for every class except one run each of the
+Wanderer (3 deaths) and the Assassin (4) at the Broodmother. Both pass
+with more potions (above).
+
+**Question for the owner:** the tool buys red potions up to the number
+the class started with (Wanderer 3, Mage 2, Assassin 5). With 1,000 gold
+in hand at level 13, may the tool carry more before a boss (for example
+up to 8, for every class)? Or should the Broodmother's numbers come down
+further for the Assassin? Cutting her health to 425 did not help it.
 
 ---
 
