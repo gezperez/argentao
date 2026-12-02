@@ -742,7 +742,7 @@ def robe_soft(s, cloth="undyed", belt="pale", hem_trim=None, panel=None, mantle=
     return p
 
 
-def plate_side(s, metal, trim, cape, under, boots):
+def plate_side(s, metal, trim, cape, under, boots, full=False, runes=False):
     """plate_soft in profile."""
     p = Part()
     cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
@@ -761,30 +761,41 @@ def plate_side(s, metal, trim, cape, under, boots):
           lambda x, y, h: trim if x > cx + 4.2 else None)
     ex, ey = s["elbow"]
     name, sx, hx, hy = s["arms"][0]
-    p.add("upper", under, tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
+    p.add("upper", metal if full else under, tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
     p.add("fore", metal, tube(ex, hx, ey, hy - 1.2, 2.8, 2.4, 1.3))
+    if full:
+        p.add("couter", metal, ell(ex, ey, 2.4, 2.2, 1.8), lambda x, y, h: trim if h < 0.8 else None)
     p.add("hand", metal, ell(hx, hy, 3.0, 2.9, 1.4))
     p.add("paul", metal, ell(cx + 0.2, sh + 1.2, 4.4, 3.8, 1.8), lambda x, y, h: trim if h < 0.7 else None)
     p.add("collar", "fur", ell(cx - 0.2, sh - 1.0, 5.8, 2.6, 1.7))
     p.px(cx - 1, sh + 1, metal, 6)
     p.px(cx + 3, sh + 4, metal, 6)
+    if runes:
+        p.px(cx + 4, sh + 6, "rune", 5)
+        p.px(cx + 1, sh + 0, "rune", 5)
     return p
 
 
-def plate_soft(s, metal="steel", trim="brass", cape="blue", under="mail", boots="dleather"):
+def plate_soft(s, metal="steel", trim="brass", cape="blue", under="mail", boots="dleather", full=False, runes=False):
     """Plate (GEAR_BUILD M): knight_body made simpler for the small figure. No tabard, one trim
     line down the chest, smaller shoulder plates, a cape if named."""
     if s["facing"] == "right":
-        return plate_side(s, metal, trim, cape, under, boots)
+        return plate_side(s, metal, trim, cape, under, boots, full, runes)
     p = Part()
     cx, f = s["cx"], s["facing"]
     sh, waist, hip = s["sh"], s["waist"], s["hip"]
     cape_hem = lambda x, y, h: trim if y > s["foot"] - 5.4 else None
     if cape and f == "down":
         p.add("cape", cape, slab(cx, sh, s["foot"] - 4, 10.0, 12.5, 0.2, 0.3), cape_hem)
-    limbs2(p, s, under, metal, boots, metal)
+    limbs2(p, s, metal if full else under, metal, boots, metal)
     for name, x, foot in s["legs"]:
+        if full:                                 # broader thigh plates
+            p.add("cuisse" + name, metal, ell(x, hip + 2.4, s["leg_r"] + 0.9, 3.0, 1.6))
         p.add("knee" + name, trim, ell(x, s["knee"] + (foot - s["foot"]) * 0.5, 2.5, 2.1, 1.3))
+    if full:
+        for name, sx, hx, hy in s["arms"]:      # elbow guards
+            p.add("couter" + name, metal, ell(sx + (hx - sx) * 0.5, sh + 2 + (hy - sh - 3.5) * 0.5, s["arm_r"] + 0.6, 2.2, 1.8),
+                  lambda x, y, h: trim if h < 0.8 else None)
     p.add("skirt", under, tube(cx, cx, waist - 1, hip, s["waist_w"] + 0.2, s["hip_w"], 0.9))
     chest = (lambda x, y, h: trim if abs(x - cx) < 0.7 and y > sh + 0.5 else None) if f == "down" else None
     p.add("torso", metal, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.4, s["waist_w"], 1.2), chest)
@@ -800,6 +811,12 @@ def plate_soft(s, metal="steel", trim="brass", cape="blue", under="mail", boots=
         mid = (sh + waist) / 2 + 0.5
         for dx, dy in ((-3, -3), (3, -3)):
             p.px(cx + dx, mid + dy, metal, 6)
+        if runes:
+            for dx, dy in ((-2.5, 0), (2.5, 0), (-2.5, 3), (2.5, 3)):
+                p.px(cx + dx, mid + dy, "rune", 5)
+    if runes:
+        for sign in s["sides"]:
+            p.px(cx + sign * (s["sh_w"] + 0.9), sh + 0.4, "rune", 5)
     return p
 
 
@@ -808,6 +825,8 @@ LOOKS = {
     "armor": {
         "bare": bare,
         "plate_fine": lambda s: plate_soft(s),
+        "plate_full": lambda s: plate_soft(s, "steel", "iron", None, full=True),
+        "plate_runed": lambda s: plate_soft(s, "dsteel", "silver", "crimson", runes=True),
         "leather_plain": lambda s: leather_soft(s),
         "mail_plain": lambda s: mail_soft(s),
         "robe_plain": lambda s: robe_soft(s, "undyed", "pale"),
