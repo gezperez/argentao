@@ -742,11 +742,72 @@ def robe_soft(s, cloth="undyed", belt="pale", hem_trim=None, panel=None, mantle=
     return p
 
 
+def plate_side(s, metal, trim, cape, under, boots):
+    """plate_soft in profile."""
+    p = Part()
+    cx, sh, waist, hip = s["cx"], s["sh"], s["waist"], s["hip"]
+    if cape:
+        p.add("cape", cape, tube(cx - 4.6, cx - 7.0 - s["sway"], sh, s["foot"] - 4, 2.8, 5.2, 0.4),
+              lambda x, y, h: trim if y > s["foot"] - 5.4 else None)
+    for name, kx, ky, fx, fy in s["side_legs"]:
+        p.add("thigh" + name, metal, tube(cx + (0.4 if name == "near" else -0.4), kx, hip - 6, ky, 3.4, 3.0))
+        p.add("shin" + name, metal, tube(kx, fx, ky, fy - 1, 3.0, 2.4))
+        p.add("boot" + name, boots, ell(fx + 1.7, fy + 0.5, 4.8, 2.6))
+        p.add("knee" + name, trim, ell(kx + 1.2, ky, 2.4, 2.2, 1.3))
+    p.add("skirt", under, tube(cx, cx + 0.3, waist - 1, hip, 5.6, 6.8, 0.9))
+    p.add("back", metal, tube(cx - 0.8, cx - 0.4, sh - 1, waist, 5.4, 4.8, 1.0))
+    p.add("chest", metal, ell(cx + 1.6, sh + 5.4, 5.4, 6.6, 1.5))
+    p.add("belt", "leather", tube(cx + 0.2, cx + 0.2, waist - 1.8, waist + 0.6, 5.6, 5.8, 1.35),
+          lambda x, y, h: trim if x > cx + 4.2 else None)
+    ex, ey = s["elbow"]
+    name, sx, hx, hy = s["arms"][0]
+    p.add("upper", under, tube(sx, ex, sh + 2, ey, 3.0, 2.7, 1.3))
+    p.add("fore", metal, tube(ex, hx, ey, hy - 1.2, 2.8, 2.4, 1.3))
+    p.add("hand", metal, ell(hx, hy, 3.0, 2.9, 1.4))
+    p.add("paul", metal, ell(cx + 0.2, sh + 1.2, 4.4, 3.8, 1.8), lambda x, y, h: trim if h < 0.7 else None)
+    p.add("collar", "fur", ell(cx - 0.2, sh - 1.0, 5.8, 2.6, 1.7))
+    p.px(cx - 1, sh + 1, metal, 6)
+    p.px(cx + 3, sh + 4, metal, 6)
+    return p
+
+
+def plate_soft(s, metal="steel", trim="brass", cape="blue", under="mail", boots="dleather"):
+    """Plate (GEAR_BUILD M): knight_body made simpler for the small figure. No tabard, one trim
+    line down the chest, smaller shoulder plates, a cape if named."""
+    if s["facing"] == "right":
+        return plate_side(s, metal, trim, cape, under, boots)
+    p = Part()
+    cx, f = s["cx"], s["facing"]
+    sh, waist, hip = s["sh"], s["waist"], s["hip"]
+    cape_hem = lambda x, y, h: trim if y > s["foot"] - 5.4 else None
+    if cape and f == "down":
+        p.add("cape", cape, slab(cx, sh, s["foot"] - 4, 10.0, 12.5, 0.2, 0.3), cape_hem)
+    limbs2(p, s, under, metal, boots, metal)
+    for name, x, foot in s["legs"]:
+        p.add("knee" + name, trim, ell(x, s["knee"] + (foot - s["foot"]) * 0.5, 2.5, 2.1, 1.3))
+    p.add("skirt", under, tube(cx, cx, waist - 1, hip, s["waist_w"] + 0.2, s["hip_w"], 0.9))
+    chest = (lambda x, y, h: trim if abs(x - cx) < 0.7 and y > sh + 0.5 else None) if f == "down" else None
+    p.add("torso", metal, tube(cx, cx, sh - 1, waist, s["sh_w"] - 0.4, s["waist_w"], 1.2), chest)
+    p.add("belt", "leather", tube(cx, cx, waist - 1.8, waist + 0.6, s["waist_w"] + 0.3, s["waist_w"] + 0.5, 1.35),
+          (lambda x, y, h: trim if abs(x - cx) < 1.4 else None) if f == "down" else None)
+    if cape and f == "up":
+        p.add("cape", cape, slab(cx, sh - 0.5, s["foot"] - 5, 7.0, 10.5, 1.9, 0.25), cape_hem)
+    for sign in s["sides"]:                      # smaller shoulder plates, off the chest
+        p.add("paul", metal, ell(cx + sign * (s["sh_w"] + 0.9), sh + 0.6, 3.9, 3.3, 1.6),
+              lambda x, y, h: trim if h < 0.62 else None)
+    p.add("collar", "fur", ell(cx, sh - 1.0, s["sh_w"] - 0.6, 2.7, 1.7))
+    if f == "down":
+        mid = (sh + waist) / 2 + 0.5
+        for dx, dy in ((-3, -3), (3, -3)):
+            p.px(cx + dx, mid + dy, metal, 6)
+    return p
+
+
 # slot -> look -> recipe
 LOOKS = {
     "armor": {
         "bare": bare,
-        "plate_fine": knight_body,
+        "plate_fine": lambda s: plate_soft(s),
         "leather_plain": lambda s: leather_soft(s),
         "mail_plain": lambda s: mail_soft(s),
         "robe_plain": lambda s: robe_soft(s, "undyed", "pale"),
