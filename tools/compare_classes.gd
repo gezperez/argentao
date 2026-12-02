@@ -108,6 +108,9 @@ const DEALT_RANGE := Vector2(1.2, 1.45)
 const LASTS_AT_LEAST := 1.5
 ## And the Warrior must have at least this many times the Gladiator's health.
 const HEALTH_AT_LEAST := 1.2
+## The Paladin deals about 0.80 of the Warrior's damage (owner, 2026-12-02,
+## BALANCE B4). Its lasting has no target: the owner finds it fine.
+const PALADIN_DEALT_RANGE := Vector2(0.77, 0.83)
 
 
 func _init() -> void:
@@ -150,7 +153,10 @@ func _init() -> void:
 		print("  gladiator / warrior: deals %.2fx %s   takes %.2fx   warrior health %.2fx %s   warrior lasts %.2fx %s" % [
 			dealt_ratio, "ok" if ok_dealt else "MISS", taken_ratio,
 			health_ratio, "ok" if ok_health else "MISS", lasts_ratio, "ok" if ok_lasts else "MISS"])
-		for ok in [ok_dealt, ok_lasts, ok_health]:
+		var paladin_ratio: float = sums["paladin"].x / sums["warrior"].x
+		var ok_paladin: bool = paladin_ratio >= PALADIN_DEALT_RANGE.x and paladin_ratio <= PALADIN_DEALT_RANGE.y
+		print("  paladin / warrior: deals %.2fx %s" % [paladin_ratio, "ok" if ok_paladin else "MISS"])
+		for ok in [ok_dealt, ok_lasts, ok_health, ok_paladin]:
 			if not ok:
 				misses += 1
 	print("\n%d target(s) missed" % misses)

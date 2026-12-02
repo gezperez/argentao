@@ -2164,7 +2164,7 @@ const CLASSES := {
 		"gear": {"weapon": ["mace", "staff", "knife"], "shield": ["shield", "great_shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["mail", "leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
 	},
 	"paladin": {
-		"mods": {"attack": 0.9, "damage": 0.95, "evasion": 0.85, "shield": 1.0, "ranged": 0.6},
+		"mods": {"attack": 0.9, "damage": 0.92, "evasion": 0.85, "shield": 1.0, "ranged": 0.6},
 		"name": "Paladin", "role": "front", "about": "A sturdy fighter with a little healing magic.",
 		"hp": 115, "mana": 30, "min_hit": 2, "max_hit": 4, "armor": 1,
 		"move_delay": 4,
