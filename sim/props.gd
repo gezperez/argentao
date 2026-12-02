@@ -64,6 +64,48 @@ const KINDS := {
 }
 
 
+## Which tree grows on a tree tile, by the map's biome (docs/MAPS.md 4):
+## {tile: {biome: [[kind, weight], ...]}}, "*" for any other biome. Kinds are
+## the art's (assets/world/trees.json; "tree" is the young tree, today's
+## smaller picture). The rules do not care: every tree blocks its one tile.
+const TREE_KINDS := {
+	3: {  # Tiles.TREE
+		"meadow": [["broadleaf", 70], ["tree", 30]],
+		"plain": [["broadleaf", 70], ["tree", 30]],
+		"isle": [["broadleaf", 70], ["tree", 30]],
+		"coast": [["broadleaf", 60], ["tree", 40]],
+		"forest": [["broadleaf", 60], ["pine_tall", 25], ["tree", 15]],
+		"moor": [["broadleaf", 50], ["pine_tall", 30], ["dead", 20]],
+		"rock": [["pine_tall", 70], ["dead", 30]],
+		"marsh": [["dead", 50], ["broadleaf", 30], ["tree", 20]],
+		"desert": [["dead", 100]],
+		"volcanic": [["dead", 100]],
+		"*": [["broadleaf", 70], ["tree", 30]],
+	},
+	11: {  # Tiles.PINE, the snow biomes
+		"ice": [["pine_snow", 60], ["bare_snow", 40]],
+		"frozen_coast": [["pine_snow", 60], ["bare_snow", 40]],
+		"*": [["pine_snow", 75], ["bare_snow", 25]],
+	},
+}
+
+
+## The tree kind standing on tree tile `tile` at `p` in a map of `biome`,
+## picked the same way every time by the tile's position. "" for a tile
+## that is not a tree.
+static func tree_kind(tile: int, biome: String, p: Vector2i) -> String:
+	if not TREE_KINDS.has(tile):
+		return ""
+	var table: Dictionary = TREE_KINDS[tile]
+	var choices: Array = table.get(biome, table["*"])
+	var roll: int = (absi(p.x * 73856093 ^ p.y * 19349663) >> 3) % 100
+	for c in choices:
+		roll -= int(c[1])
+		if roll < 0:
+			return c[0]
+	return choices[-1][0]
+
+
 static func known(kind: String) -> bool:
 	return KINDS.has(kind)
 
