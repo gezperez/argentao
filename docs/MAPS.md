@@ -248,3 +248,59 @@ layouts, capitals, new places, the arena and the names. No jail is planned.
   is hidden by it, as in the reference. No see-through crown.
 
 No questions are open.
+
+## 8. Step 3 proposal: Thornhold in four districts
+
+A plan for the owner's yes; no map is built yet. Picture:
+`docs/maps/thornhold-plan.png` (drawn by `docs/maps/thornhold_plan.py`;
+blocks and labels only, not art).
+
+**The city.** Four district maps of 60 by 44 tiles in a 2 by 2 block, joined
+edge to edge by open streets. Each has one gate out to the moor on its own
+side. On the Thornhold moor, the town's box becomes the walled city seen
+from outside: a ring of wall about 30 by 22 tiles, rooftops inside, and
+four gates, each leading into the district on that side. The whole city is
+safe ground.
+
+| District | Gate | What stands there (person at the door) |
+|---|---|---|
+| **the Keep** (north-west) | north | the Keep (marshal), the Dawn Guard barracks (the two guards), a training yard with dummies and racks, an armoury, houses |
+| **the Harbour** (north-east) | east | a basin with two piers and moored ships, the dock to the Strait, the harbour office (harbour master), two warehouses, a yard of crates and barrels, a lighthouse, houses |
+| **the Low Town** (south-west) | west, and a south postern to Kingsmeadow (the training grounds) | the inn (cook), the tailor, the carpenter with a timber yard, the alchemist, the graveyard with a chapel and a crypt (the way down to the Undercroft, place 1 of 3.5), houses and gardens |
+| **the High Square** (south-east) | south, the road to Saltmere | the paved square with the landmark tree, stalls, a well and the notice board; the temple (healer), the bank (banker), the shop (merchant), the Dawn Shrine (pardoner); houses and a garden |
+
+**Props it needs from line B,** beyond the first set (section 3.1). Base in
+tiles; the picture rises above it:
+
+| Kind | Base | Blocks | Notes |
+|---|---|---|---|
+| keep | 10 x 7 | all | the marshal's hall, towers at the corners |
+| barracks | 10 x 5 | all | |
+| great_temple | 12 x 7 | all | the capital's temple |
+| shrine | 6 x 5 | all | the Dawn Shrine |
+| bank_large, inn_large | 7 x 5 | all | the capital's bank and inn |
+| shop | 6 x 4 | all | sign over the door |
+| workshop | 5 x 4 | all | three looks: tailor, carpenter, alchemist (by its sign) |
+| harbour_office | 6 x 4 | all | |
+| warehouse | 10 x 6 | all | |
+| armoury | 6 x 4 | all | |
+| chapel | 4 x 4 | all | with a bell |
+| crypt | 3 x 2 | all | its door is the way down |
+| lighthouse | 3 x 3 | all | |
+| ship | 6 x 2 | all | moored, on water |
+| fountain | 2 x 2 | walk | |
+| training_dummy, weapon_rack | 1 x 1 | walk | |
+| timber_stack | 2 x 1 | walk | |
+| town_wall | 1 x 1 | all | joins its neighbours (16 masks), with gate and tower pieces |
+| rooftops | 4 x 3 | all | the city seen from the moor, several looks |
+
+Tiles: **paving** (the square, streets) and **planks** (piers, the quay).
+
+**Rule work in sim/ (this line's files):** the city's districts as a small
+landmass of their own (as the training grounds are), the gates between the
+moor and each district, the dock moved to the Harbour, the path to
+Kingsmeadow moved to the Low Town's postern, each person's spot at their
+door (in `world_spec.gd`), and the safe zone over all four districts. Tests:
+every gate and door reachable, every person on their door tile, the dock
+and the postern lead where they did. The Speed line's three fields are not
+touched.
