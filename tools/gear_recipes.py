@@ -401,12 +401,12 @@ def round_soft(s, field="wood", rim="iron", boss="iron"):
     cy = (s["sh"] + s["hip"]) / 2 + 2.5
     if f == "right":
         near = s["near_shield"]
-        x = s["cx"] + (2.0 if near else -5.4)
-        rx, ry = (2.6, 6.4) if near else (2.0, 5.8)
+        x = s["cx"] + (4.4 if near else -5.4)      # held out in front, turned a little toward us
+        rx, ry = (4.0, 6.4) if near else (2.0, 5.8)
         p.add("shield", field, ell(x, cy + (1.0 if near else 0.0), rx, ry, 1.6),
               lambda px_, py_, h: rim if (px_ - x) * (1 if near else -1) > rx - 1.1 or abs(py_ - cy - 1.0) > ry - 1.0 else None)
         if near:
-            p.add("boss", boss, ell(x + 1.8, cy + 1.0, 1.2, 1.9, 2.4))
+            p.add("boss", boss, ell(x + 1.0, cy + 1.0, 1.7, 2.0, 2.4))
         return p
     x = s["off"][0] + (-1.2 if f == "down" else -1.4)     # from the back it hangs out past the arm
     r = 6.4
