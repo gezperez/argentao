@@ -192,7 +192,10 @@ func test_adventurers() -> void:
 	k._kill(r2, r2)
 	check(r2.gold == 12000, "a purse of 10,000 or more is kept")
 	# The shipped world has adventurers hunting; none stuck after two minutes.
+	# Full rules everywhere: far zones in outline (SPEED S7) only move when
+	# caught up.
 	var sw = shipped_world()
+	sw.outline_on = false
 	sw.player.max_hp = 100000000
 	sw.player.hp = sw.player.max_hp
 	var advs: Array = []

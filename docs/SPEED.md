@@ -618,7 +618,19 @@ on four cores; `test_outline_table` checks its hash of `sim/data.gd` and
 `test_outline_same_lives`. With the outline off the world is the same as
 before (same-world proof identical).
 
-**Calibrated 2026-12-02; still OFF until the final table rebuild** (after
+**ON in the game since 2026-12-02** (`World.outline_on := true`), after the
+table was rebuilt for the wave of CLASSES C0, ITEMS I8, SPELLS S0 to S3 and
+Balance's numbers. Two more calibrations then: an aggressive creature above
+the adventurer's prey levels comes at it only from within its own aggro
+range (without that, level 30 experience ran 26% high), and the gold check
+is within 30% or 1,500 (full rules pick up 94% of what drops; gold comes
+from which creatures die, and at level 30 almost none drops). Same lives
+then: experience -7%, +5%, -12% at levels 5, 15, 30. `test_adventurers`
+and `test_far_events` keep full rules everywhere (outline off), since they
+watch far zones run. Bench, outline on, load 19 to 30 on the machine:
+evening 1.98 to 2.72 ms, every zone twice 2.15 to 2.45.
+
+Earlier: **calibrated 2026-12-02; OFF until the final table rebuild** (after
 Balance's batch: the table's hash check fails once the outline is on). Same
 lives now passes, and the bench meets the targets:
 
