@@ -2,7 +2,7 @@
 # The whole rule suite as several headless Godot processes at once. The tests
 # are dealt out longest first by the times earlier runs measured (stored in
 # the shared git folder, `test_times.txt`, not committed), so the processes
-# end about together. As many processes as the Mac has free cores, 2 to 8
+# end about together. As many processes as the Mac has cores, at most 8 (without the lock, the free cores)
 # (TEST_PROCS=n to choose). Prints each part's summary and its failures;
 # exits 1 if any part failed.
 #
@@ -35,7 +35,13 @@ cp "$store" "$out/times_in.txt"
 n=$TEST_PROCS
 if [ -z "$n" ]; then
 	cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-	busy=$(uptime | sed 's/.*load averages*: *//' | awk '{gsub(",", ".", $1); printf "%d", $1 + 0.5}')
+	# With the lock held the machine is ours (other heavy runs queue), so the
+	# load is mostly other things' leftovers: use every core. Without the lock
+	# (HEAVY_LOCK=0), cores minus the load.
+	busy=0
+	if [ "$HEAVY_LOCK" = 0 ]; then
+		busy=$(uptime | sed 's/.*load averages*: *//' | awk '{gsub(",", ".", $1); printf "%d", $1 + 0.5}')
+	fi
 	n=$(( cores - busy ))
 	[ "$n" -gt 8 ] && n=8
 	[ "$n" -lt 2 ] && n=2
