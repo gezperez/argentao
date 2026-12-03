@@ -4,6 +4,7 @@ extends "res://tests/base.gd"
 const TESTS: Array[String] = [
 	"test_save_round_trip",
 	"test_persistent_world",
+	"test_save_walled_in",
 	"test_determinism",
 	"test_save_busy_world",
 	"test_save_old_and_odd",
@@ -265,6 +266,35 @@ func test_save_busy_world() -> void:
 	save_diff(w.save_state(), w2.save_state(), "save", lines)
 	changed = lines.filter(func(line): return not str(line).contains(": type int became float"))
 	check(changed.is_empty(), "400 ticks later the loaded world is where the saved one is", "; ".join(kinds_of(changed).slice(0, 8)))
+
+
+## A save from before a map changed (docs/MAPS.md 8: zone "thornhold" was
+## the moor round the town, and is now the walled High Square): the player
+## and a townsman saved on tiles that are walls now stand on free tiles
+## near the zone's spawn, and the townsman's home is moved with him.
+func test_save_walled_in() -> void:
+	var w = shipped_world()
+	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	var m = w.map
+	var wall := Vector2i(-1, -1)
+	for y in range(m.height):
+		for x in range(m.width):
+			if wall.x < 0 and m.is_blocked(Vector2i(x, y)):
+				wall = Vector2i(x, y)
+	var man = w.spawn_npc("citizen", w._free_near(m.spawn + Vector2i(3, 0)))
+	var state: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	state["player"]["pos"] = [wall.x, wall.y]
+	for d in state["zones"]["thornhold"]["entities"]:
+		if int(d["id"]) == man.id:
+			d["pos"] = [wall.x, wall.y]
+			d["home"] = [wall.x, wall.y]
+	var w2 = shipped_world()
+	check(wall.x >= 0 and w2.load_state(state), "an old Thornhold save loads (a wall at %s)" % wall)
+	var p = w2.player
+	check(p.zone == "thornhold" and not w2.map.is_blocked(p.pos) and w2.occupancy.get(p.pos, -1) == p.id, "the player stands on a free tile (%s)" % p.pos)
+	var man2 = w2.zones["thornhold"]["entities"].get(man.id)
+	check(man2 != null and not w2.zones["thornhold"]["map"].is_blocked(man2.pos) and w2.zones["thornhold"]["occupancy"].get(man2.pos, -1) == man2.id
+		and not w2.zones["thornhold"]["map"].is_blocked(man2.home), "and so does the townsman, at home there (%s)" % (man2.pos if man2 != null else "gone"))
 
 
 ## Saves that are not today's: a character alone (before the world was
