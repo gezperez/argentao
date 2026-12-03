@@ -20,6 +20,7 @@ const World = preload("res://sim/world.gd")
 const Limits = preload("res://server/limits.gd")
 const NameFilter = preload("res://server/name_filter.gd")
 const Mailer = preload("res://server/mailer.gd")
+const Versions = preload("res://sim/link/versions.gd")
 
 ## After a dropped link the body stays this many ticks (5 seconds) before the
 ## character is saved and taken out, and the same character may come back.
@@ -67,6 +68,12 @@ var conns: Array = []
 var ticks := 0
 var lingering := {}
 var limits := Limits.new()
+## This server's own `app` and `pack`, and the oldest it accepts (0: any): a
+## client below either gets UPDATE_NEEDED (docs/SERVER.md 15).
+var server_app := 0
+var server_pack := 0
+var min_app := 0
+var min_pack := 0
 var names := NameFilter.new()
 ## What sends mail (docs/SERVER.md 13.8); the base class sends nothing.
 var mailer = Mailer.new()
@@ -259,6 +266,25 @@ func _result(c: Conn, op: String, ok: bool, error: String = "", extra: Dictionar
 	_send(c, Wire.RESULT, d)
 
 
+## "app" or "pack" when the client's numbers (a missing or odd one counts as
+## 0) are below what this server accepts, else "".
+func _behind(hello: Dictionary) -> String:
+	var app = hello.get("app", 0)
+	var pack = hello.get("pack", 0)
+	if typeof(app) != TYPE_INT or app < min_app:
+		return "app"
+	if typeof(pack) != TYPE_INT or pack < min_pack:
+		return "pack"
+	return ""
+
+
+## The refusal with the versions, not a silent close.
+func _update_needed(c: Conn, reason: String) -> void:
+	_send(c, Wire.UPDATE_NEEDED, {"reason": reason, "app": server_app, "pack": server_pack, "min_app": min_app, "min_pack": min_pack, "wire": Wire.VERSION})
+	c.kicking = 8
+	_log("info", "client refused: update needed (%s)" % reason)
+
+
 func _kick(c: Conn, reason: String) -> void:
 	_send(c, Wire.KICK, {"reason": reason})
 	c.kicking = 8
@@ -273,13 +299,24 @@ func _close(c: Conn, _reason: String) -> void:
 func _handle(c: Conn, bytes: PackedByteArray) -> void:
 	var p: Dictionary = Wire.unpack(bytes, Wire.MAX_UP)
 	if not p["ok"]:
-		_kick(c, "bad packet")
+		# Another wire version: it is told ours, in a packet any version reads.
+		if p.get("error") == "version" and c.state == "hello":
+			_update_needed(c, "wire")
+		else:
+			_kick(c, "bad packet")
 		return
 	var type: int = p["type"]
 	var d = p["payload"]
 	if c.state == "hello":
-		if type != Wire.HELLO or typeof(d) != TYPE_DICTIONARY or int(d.get("v", 0)) != Wire.VERSION:
-			_kick(c, "version")
+		if type != Wire.HELLO or typeof(d) != TYPE_DICTIONARY:
+			_kick(c, "bad packet")
+			return
+		if typeof(d.get("v")) != TYPE_INT or int(d["v"]) != Wire.VERSION:
+			_update_needed(c, "wire")
+			return
+		var behind: String = _behind(d)
+		if behind != "":
+			_update_needed(c, behind)
 			return
 		c.state = "auth"
 		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS})

@@ -447,7 +447,7 @@ func test_net_full_and_version() -> void:
 		OS.delay_msec(1)
 	c._send(Wire.HELLO, {"v": 99})
 	check(_until(s, [c], func(): return c.kicked != "" or c.phase == "closed"), "a client of another version is refused")
-	check(c.kicked == "version", "and told it is the version (%s)" % c.kicked)
+	check(c.kicked == "update" and c.update.get("reason") == "wire" and c.update.get("wire") == Wire.VERSION, "and told, with the server's wire version (%s)" % str(c.update))
 	s.shutdown()
 	_cleanup()
 

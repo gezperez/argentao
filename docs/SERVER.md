@@ -1040,3 +1040,58 @@ running zones on several cores needs. Outside a tick (intents applied before
   intents, not from inside another zone's step; nothing in a step touches
   another zone's records except the two cases above. No further entries
   were needed; the queue takes a new kind when one appears.
+
+### 15. CL2: "update needed" (written 2026-12-03, Server line)
+
+The first packet says which game the client is; a server that needs a newer
+one answers instead of closing in silence. The Client line builds its update
+screen (CL6) against this.
+
+**Versions.** `res://version.json` (the Client line's CL1) holds
+`{"app": N, "pack": N, "wire": N}`; `sim/link/versions.gd` `read()` returns
+it, with 0 for what is missing. A server may add `min_app` and `min_pack`
+(the oldest it accepts). The wire number is always the code's own
+(`Wire.VERSION`, now 1), never read from the file.
+
+**Up: HELLO (type 1)** payload `{"v": wire, "app": int, "pack": int}`. The
+`NetLink` fills `app` and `pack` from `version.json` at `connect_to`; tests
+replace `link.app_version` / `link.pack_version` before connecting.
+
+**Down: UPDATE_NEEDED (type 39)** payload
+`{"reason": "app" | "pack" | "wire", "app": S, "pack": S, "min_app": M, "min_pack": M, "wire": W}`:
+the server's own app and pack, the oldest it accepts, and its wire version.
+It is sent as the answer to HELLO, then the connection closes (after a short
+delay so the packet flushes). Nothing is logged by the client as an error.
+
+| Client says | Server answers |
+|---|---|
+| `v` is not the server's wire version | UPDATE_NEEDED reason `wire` (also when the first packet's version byte differs) |
+| `app` below `min_app` (or not a number) | UPDATE_NEEDED reason `app` |
+| `pack` below `min_pack` | UPDATE_NEEDED reason `pack` |
+| otherwise | HELLO_OK, as before |
+
+**Which minimum.** The server's own numbers come from its `version.json`
+(`min_app` / `min_pack` there are the default floor). A file
+`<data>/min_version.json` `{"app": N, "pack": N}` overrides the floor, and
+config keys `app`, `pack`, `min_app`, `min_pack` override both (tests).
+With nothing set, the floor is 0 and everybody is accepted. The server
+logs one `versions:` line at start.
+
+**Across wire versions.** Only the 2-byte header (`[version][type]`) and the
+tagged value are assumed stable. `Wire.peek(bytes)` decodes a packet of any
+version byte. A client that gets a packet of another version reads KICK and
+UPDATE_NEEDED through it; a server that is older than the client answers with
+its own version byte, so the client sees `update.reason == "wire"` and
+`update.wire == the server's version`. Any other packet of another version
+also ends the link the same way. A newer server's
+refusal of an older client therefore reads as "a new version is needed".
+
+**The client.** `NetLink.update` is the answer ({} when there was none);
+`kicked == "update"`, `phase == "closed"`. `view/online.gd` says "A new
+version is needed" (or, when the server's wire number is lower than the
+client's, that the server is older than the game and to try later), then
+calls `main._on_update_needed(info)` once with that dictionary, unless the
+server is the older one. `view/main.gd` has the empty hook; the Client line's
+update screen fills it in.
+
+Tests: `tests/test_update.gd` (group `update`).

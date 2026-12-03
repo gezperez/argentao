@@ -16,6 +16,8 @@ const NetServer = preload("res://server/net_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
 const WorldStore = preload("res://server/world_store.gd")
 const Admin = preload("res://server/admin.gd")
+const Versions = preload("res://sim/link/versions.gd")
+const Wire = preload("res://sim/link/wire.gd")
 
 const WORLD_SEED := 20261130
 const MAP_DIR := "res://maps/"
@@ -92,6 +94,7 @@ func start(cfg: Dictionary) -> bool:
 		else:
 			log.info(text)
 	log.info("mail: %s" % net.mailer.describe())
+	_set_versions(cfg)
 	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
 	log.info("name filter: %d entries" % listed)
 	var port: int = net.listen(int(cfg.get("port", 0)), str(cfg.get("address", "127.0.0.1")))
@@ -118,6 +121,26 @@ func start(cfg: Dictionary) -> bool:
 	DirAccess.remove_absolute(data_dir + "/STOP")
 	started = true
 	return true
+
+
+## The server's own numbers (res://version.json), and the oldest client it
+## accepts: `<data>/min_version.json` ({"app": n, "pack": n}) first, else
+## `min_app` and `min_pack` in its own version.json, else any; the config's
+## `min_app`, `min_pack`, `app` and `pack` override (tests).
+func _set_versions(cfg: Dictionary) -> void:
+	var own: Dictionary = Versions.read()
+	net.server_app = int(cfg.get("app", own["app"]))
+	net.server_pack = int(cfg.get("pack", own["pack"]))
+	var floor_app: int = int(own.get("min_app", 0))
+	var floor_pack: int = int(own.get("min_pack", 0))
+	var local: String = data_dir + "/min_version.json"
+	if FileAccess.file_exists(local):
+		var m: Dictionary = Versions.read(local)
+		floor_app = int(m["app"])
+		floor_pack = int(m["pack"])
+	net.min_app = int(cfg.get("min_app", floor_app))
+	net.min_pack = int(cfg.get("min_pack", floor_pack))
+	log.info("versions: app %d, pack %d, wire %d; accepts app >= %d, pack >= %d" % [net.server_app, net.server_pack, Wire.VERSION, net.min_app, net.min_pack])
 
 
 ## The admin secret: read from `path`, made with a random one when missing.

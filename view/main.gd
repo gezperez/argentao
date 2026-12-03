@@ -362,6 +362,15 @@ func _ready() -> void:
 		_start_offline()
 
 
+## Called when a server says this game is too old to play on it (docs/SERVER.md
+## 15). `info`: {"reason": "app" | "pack" | "wire", "app", "pack", "min_app",
+## "min_pack", "wire"} (the server's numbers). The login screen already shows
+## "A new version is needed"; the Client line's update screen (docs/CLIENT.md
+## CL6) fills this in. For now it does nothing more.
+func _on_update_needed(_info: Dictionary) -> void:
+	pass
+
+
 ## The game as it was: the saved character, or the creation screen.
 func _start_offline() -> void:
 	if FileAccess.file_exists(save_path):
