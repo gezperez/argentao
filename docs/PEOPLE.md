@@ -234,10 +234,10 @@ They are generated with the town (`map_gen`) and saved with the map.
 - A walker books a spot (or a place in its queue) before walking there,
   so they do not pile up at the counter.
 - **Getting past each other** (the owner's earlier report of being blocked
-  by creatures applies here too): two friendly walkers facing each other
-  swap tiles; a walker blocked for a second by a friendly one steps aside;
-  any townsperson or same-side adventurer yields to you (moves aside when
-  you push against it). Nobody friendly can block a doorway.
+  by creatures applies here too): nobody swaps tiles
+  (TWEAKS R6): everyone blocks everyone, as creatures do, you included; a walker
+  blocked for a second by another steps round it (the `blocked_ticks` detour),
+  and a queue waits in line. Ghosts alone pass through.
 - Townsfolk have a **routine**: a loop of 3-6 errands (counter, fountain,
   gate, bench...), each with a wait, with some randomness so two towns
   never look alike.
@@ -529,15 +529,15 @@ merchant, banker and healer (with queues: one at the counter, the rest a
 couple of tiles off, in the order they came), the fountain, benches and
 gates, staying a while at each. Spots come from where the folk stand
 (`World.town_spots`). Walkers share one distance field per goal
-(`World.flow`). Fixed folk count as walls. Friendly walkers swap places
-when it costs the other no ground. Later arrivals in a line make way for
-earlier ones. You are always let past: walking into a townsperson or a
-friendly adventurer swaps places. Adventurers short of potions or with a
+(`World.flow`). Fixed folk count as walls. Nobody swaps places (TWEAKS R6):
+walkers block one another and step round, and you cannot walk onto a
+townsperson or a friendly adventurer either. Later arrivals in a line wait for
+earlier ones. Adventurers short of potions or with a
 full bag walk to town, queue, sell their loot, buy back their potions and
 arrows, bank gold above what they carry (800, or 9,000 for the rich),
 and walk back to their hunting ground. F3 shows each walker's errand and
 place in line. Planned as: Town spots and queues, townsfolk routines, Resupply
-and Idle, swapping and yielding (including yielding to you). Tests: a town
+and Idle, and detours round whoever is in the way. Tests: a town
 runs ten minutes headless with nobody stuck and every errand finished; the
 merchant serves one at a time; you are never blocked by a friendly walker
 for more than a second. The robot photographs a busy Valemoor.

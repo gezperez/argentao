@@ -272,6 +272,8 @@ the new reference is that commit.
 - **R3** `54ea9d86`: `World._shield_stops` after the hit roll in `try_shoot`
   and `Crafts.try_throw`; spells pass. Numbers above
   (`tools/compare_missiles.gd`). Outline table rebuilt (2,360 entries, 27 min).
+- **R7** (this commit): hide is the effect `hidden` (`Data.HIDE_*`, `Crafts.end_hide`); walking no longer ends it, at `HIDE_SPEED` 0.7; ends on attack/shot/cast (ambush kept), a hit, or time out; `HIDE_REST_TICKS` rest. No creature or adventurer AI hides today (the `hide` in npcs.json is the item), so there is no AI change. `tools/compare_classes.gd` covers only warrior/gladiator/paladin, and nothing in it hides: unchanged. Test `test_hiding_moves`.
+- **R6** `7f55d20c`: every swap removed (`World.try_move`, `World.yields/_swap`, `Towns.yields/_walk_goal/_swap`, the swap branch of `walk_to`). Jams (`tools/jam_count.gd`: walkers stuck over 10 s, 600-adventurer world, all maps, 6,000 ticks): 0 before, 0 after. A caravan whose escort stood in its way now gets the escort to step ahead (`Events._escort_makes_way`). Test `test_nobody_swaps`. New same-world reference: this commit.
 - **R5** `f1725179`: kits in `content/classes.json`, `cloth_robe` (no `level`
   key: level 1 is the default; price 40; sold in the default shop list
   `content/shop.json`, used where a map has no shop of its own, the Isle),

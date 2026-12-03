@@ -55,5 +55,27 @@ for seed in 1 7 -5 9223372036854775807 -9223372036854775807; do
 	fi
 done
 [ -n "$dice_bad" ] || echo "native: the C++ dice draw like GDScript's (5 seeds, 1,000 rounds of 5 draws each)"
+# E4a: the interned numbers of skills, effects and slots (the order of their
+# content files) are the same in both engines.
+engine/build/intern_dump . > "$tmp/cpp_intern.txt"
+godot --headless --path . --script res://tools/intern_dump.gd 2>&1 | grep -E "^(skill_labels|effects|slots) " > "$tmp/gd_intern.txt"
+if [ -s "$tmp/cpp_intern.txt" ] && cmp -s "$tmp/cpp_intern.txt" "$tmp/gd_intern.txt"; then
+	echo "native: skills, effects and slots are numbered alike in both engines ($(wc -l < "$tmp/gd_intern.txt" | tr -d ' ') names)"
+else
+	echo "native: the two engines number skills, effects or slots differently:"
+	diff "$tmp/cpp_intern.txt" "$tmp/gd_intern.txt" | head -5
+	status=1
+fi
+# E4a: the combat formulas of sim/combat.gd in C++ replay the small recording
+# (tests/data/e4_small.rec: melee, shots and shield tries of every class and
+# race): same chances, same results, same dice. tools/record_e4.sh replays the
+# big one.
+if [ -x engine/build/replay ] && engine/build/replay . tests/data/e4_small.rec > "$tmp/replay.txt"; then
+	echo "native: $(tail -1 "$tmp/replay.txt")"
+else
+	echo "native: the combat replay differs:"
+	head -6 "$tmp/replay.txt"
+	status=1
+fi
 rm -rf "$tmp"
 exit $status

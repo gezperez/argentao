@@ -1,4 +1,5 @@
 extends "res://tests/base.gd"
+const Armies = preload("res://sim/armies.gd")
 ## The town's services and the rules around them: the bank, the merchant,
 ## the healer, the armies, the law, the harbour and quests (docs/PARALLEL.md
 ## 3.C). Each check says what it proves.
@@ -233,7 +234,7 @@ func test_town_armies() -> void:
 	check(not w.join_army(p, "dawn_guard") and p.army == "", "level 44 cannot join")
 	p.level = 45
 	# Points beyond the entry start you higher, with that rank's gear only.
-	p.points = {"concord": World.points_for_rank("dawn_guard", 4)}
+	p.points = {"concord": Armies.points_for_rank("dawn_guard", 4)}
 	w.talk(p)
 	check(w.question().get("text", "").contains(World.rank_title("dawn_guard", 4)), "the Marshal offers rank 4 for rank 4's points")
 	check(w.answer("yes") and p.army == "dawn_guard" and p.rank == 4, "and joining starts at rank 4")
@@ -262,16 +263,16 @@ func test_town_armies() -> void:
 	h.alive = false
 	p.heading = Vector2i(1, 0)
 	# Leaving with a full bag: the worn gear goes to the vault, never lost.
-	p.points["concord"] = World.points_for_rank("dawn_guard", 4)
+	p.points["concord"] = Armies.points_for_rank("dawn_guard", 4)
 	p.bank.erase("dawn_sword_2")
 	fill_bag(p)
 	var xp_before: int = total_xp(p)
 	check(w.leave_army(p) and p.army == "" and p.rank == 0 and p.side == "concord", "leaving is allowed; still a citizen")
 	check(not p.equipment.values().has(armour) and int(p.bank.get(armour, 0)) == 1, "the worn armour, with no room in the bag, goes to the vault")
-	check(int(p.points["concord"]) == World.points_for_rank("dawn_guard", 4), "leaving costs no points")
+	check(int(p.points["concord"]) == Armies.points_for_rank("dawn_guard", 4), "leaving costs no points")
 	# Rejoining: the rank comes from the points again; no joining experience twice.
 	p.inventory.clear()
-	p.points["concord"] = World.points_for_rank("dawn_guard", 2)
+	p.points["concord"] = Armies.points_for_rank("dawn_guard", 2)
 	check(w.join_army(p, "dawn_guard") and p.rank == 2, "rejoining starts at the rank the points give now (%d)" % p.rank)
 	check(total_xp(p) == xp_before, "and grants no joining experience again (%d)" % (total_xp(p) - xp_before))
 	check(not p.inventory.has(armour), "the armour in the vault counts as held: no second one")

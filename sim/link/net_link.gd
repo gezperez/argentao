@@ -13,6 +13,7 @@ extends "res://sim/link/game_link.gd"
 ## it is, and `pump()` reads the socket when no game is running.
 
 const Wire = preload("res://sim/link/wire.gd")
+const Versions = preload("res://sim/link/versions.gd")
 const ZoneInfo = preload("res://sim/link/zone_info.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 
@@ -26,6 +27,13 @@ var characters: Array = []
 var error := ""
 ## Why the server ended the connection, when it said.
 var kicked := ""
+## The server's refusal on grounds of version, when it said so (docs/SERVER.md
+## 15): {"reason": "app" | "pack" | "wire", "app", "pack", "min_app",
+## "min_pack", "wire"}; empty otherwise. `kicked` is "update" then.
+var update := {}
+## What this client says it is; read from version.json at connect, replaceable.
+var app_version := -1
+var pack_version := -1
 ## The body id of the player, and the server's tick when the game began.
 var my_id := -1
 
@@ -56,6 +64,11 @@ func connect_to(url: String) -> bool:
 	phase = "connecting"
 	_hello_sent = false
 	error = ""
+	update = {}
+	if app_version < 0 or pack_version < 0:
+		var v: Dictionary = Versions.read()
+		app_version = int(v["app"]) if app_version < 0 else app_version
+		pack_version = int(v["pack"]) if pack_version < 0 else pack_version
 	if _ws.connect_to_url(url) != OK:
 		phase = "closed"
 		error = "cannot connect"
@@ -133,7 +146,7 @@ func pump() -> void:
 			if not _hello_sent:
 				_hello_sent = true
 				phase = "hello"
-				_send(Wire.HELLO, {"v": Wire.VERSION})
+				_send(Wire.HELLO, {"v": Wire.VERSION, "app": app_version, "pack": pack_version})
 			while _ws.get_available_packet_count() > 0:
 				_receive(_ws.get_packet())
 		WebSocketPeer.STATE_CLOSED:
@@ -155,6 +168,18 @@ func _receive(bytes: PackedByteArray) -> void:
 	recv_bytes += bytes.size()
 	var p: Dictionary = Wire.unpack(bytes)
 	if not p["ok"]:
+		# A server of another wire version: its refusal can still be read.
+		if p.get("error") == "version":
+			var q: Dictionary = Wire.peek(bytes)
+			if q["ok"] and (int(q["type"]) == Wire.UPDATE_NEEDED or int(q["type"]) == Wire.KICK):
+				update = {"reason": "wire", "app": 0, "pack": 0, "min_app": 0, "min_pack": 0, "wire": int(q["version"])}
+				kicked = "update"
+				phase = "closed"
+				return
+			update = {"reason": "wire", "app": 0, "pack": 0, "min_app": 0, "min_pack": 0, "wire": int(bytes[0]) if bytes.size() > 0 else 0}
+			kicked = "update"
+			close()
+			return
 		error = "bad packet from the server"
 		close()
 		return
@@ -187,6 +212,11 @@ func _receive(bytes: PackedByteArray) -> void:
 				_zones[d["name"]] = Wire.zone_from_dict(d)
 		Wire.SNAPSHOT:
 			_snapshot_in(d)
+		Wire.UPDATE_NEEDED:
+			if typeof(d) == TYPE_DICTIONARY:
+				update = d
+				kicked = "update"
+				phase = "closed"
 		Wire.KICK:
 			kicked = str(d.get("reason", "")) if typeof(d) == TYPE_DICTIONARY else ""
 			phase = "closed"

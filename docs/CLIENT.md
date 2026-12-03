@@ -119,6 +119,13 @@ approved by the owner **in the session that downloads it**.
   update (CL6).
 - **Tests:** an old client gets the answer, a current one logs in, and a
   newer client facing an older server gets a clear message.
+- **Done (Server line, 2026-12-03):** the server side and the message.
+  The packet layout is in `docs/SERVER.md` section 15: HELLO carries
+  `{v, app, pack}`; UPDATE_NEEDED (39) carries
+  `{reason, app, pack, min_app, min_pack, wire}`; `NetLink.update` holds it;
+  `view/online.gd` shows "A new version is needed" and calls
+  `main._on_update_needed(info)` (empty now). What is left for CL1 is
+  `version.json` (`app`, `pack`, `wire`) and for CL6 the screen behind the hook.
 
 **CL3. The update list and where it lives.**
 - `manifest.json` lists the latest `app` and `pack`. For each file it gives

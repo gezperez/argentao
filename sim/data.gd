@@ -312,6 +312,12 @@ static var HIDE_APTITUDE: Dictionary = Content.table("hide_aptitude")
 const HIDE_CAP := 0.9
 const HIDE_TRY_TICKS := 15
 const HIDE_STAMINA := 2
+## TWEAKS R7: a hide is a short invisibility you can walk in (at HIDE_SPEED of
+## the usual pace): 5 s at Hiding 0 up to 15 s at the cap, then 10 s of rest.
+const HIDE_MIN_TICKS := 100
+const HIDE_MAX_TICKS := 300
+const HIDE_REST_TICKS := 200
+const HIDE_SPEED := 0.7
 const AMBUSH_MULTIPLIER := 1.5
 ## Ship tickets (PLAN 7.10): the price of a passage between landmasses;
 ## a newcomer's first passage off the Isle is free. Your faction's

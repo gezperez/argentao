@@ -1,4 +1,5 @@
 extends "res://tests/base.gd"
+const Armies = preload("res://sim/armies.gd")
 ## The sides' law, changing sides, armies, war between characters, faction events.
 
 const TESTS: Array[String] = [
@@ -188,12 +189,12 @@ func test_armies() -> void:
 	check(w.question().get("text", "").contains("Sworn Blade"), "at 45 with 2000 points he offers a place, as Sworn Blade")
 	var xp_before: int = total_xp(p)
 	check(w.answer("yes") and p.army == "dawn_guard" and p.rank == 1, "joined the Dawn Guard at rank 1")
-	check(World.army_title(p) == "Sworn Blade of the Dawn Guard", "titled %s" % World.army_title(p))
+	check(Armies.army_title(p) == "Sworn Blade of the Dawn Guard", "titled %s" % Armies.army_title(p))
 	check(int(p.inventory.get("dawn_sword_1", 0)) == 1 and int(p.inventory.get("dawn_plate_1", 0)) == 1, "with the sword and plate of the first tier")
 	check(total_xp(p) >= xp_before + Data.JOIN_XP, "and the joining experience")
 	check(w.equip(p, "dawn_sword_1") and w.equip(p, "dawn_plate_1"), "a member can wear them")
 	# Promotion: one rank per talk, with gear at rank 4.
-	p.points["concord"] = World.points_for_rank("dawn_guard", 5)
+	p.points["concord"] = Armies.points_for_rank("dawn_guard", 5)
 	face_npc(w, "marshal")
 	w.talk(p)
 	w.answer("promote")
@@ -537,6 +538,7 @@ func test_events_h2() -> void:
 			hc.zones["cinderfall"]["entities"].erase(a2.id)
 	var reached := false
 	for t in range(1200):
+		hc.tick += 1
 		Events.tick(hc)
 		if hc.event.is_empty():
 			reached = true

@@ -1,4 +1,6 @@
 extends "res://tests/base.gd"
+const Quests = preload("res://sim/quests.gd")
+const Rules = preload("res://sim/link/rules.gd")
 ## Shops, gear, loot, the bank, trades and crafting, quests, the bestiary, quick slots.
 
 const TESTS: Array[String] = [
@@ -674,8 +676,8 @@ func test_drop_rules() -> void:
 	# The bestiary: "???" until it first drops for you, then its name; kept in a save.
 	var b = open_world(5)
 	var q = b.player
-	check(World.drop_label(q, "broodmother", "broodfang") == "???", "the bestiary hides a signature not yet found")
-	check(World.drop_label(q, "broodmother", "silk") == str(Data.ITEMS["silk"]["name"]).to_lower(), "but names the rest")
+	check(Rules.drop_label(q, "broodmother", "broodfang") == "???", "the bestiary hides a signature not yet found")
+	check(Rules.drop_label(q, "broodmother", "silk") == str(Data.ITEMS["silk"]["name"]).to_lower(), "but names the rest")
 	var tries := 0
 	while not q.bestiary.get("broodmother", {}).get("found", []).has("broodfang") and tries < 2000:
 		tries += 1
@@ -684,7 +686,7 @@ func test_drop_rules() -> void:
 		b.ground.clear()
 		b.occupancy.erase(prey.pos)
 		b.entities.erase(prey.id)
-	check(World.drop_label(q, "broodmother", "broodfang") == "broodfang", "once it has dropped, it is named (after %d kills)" % tries)
+	check(Rules.drop_label(q, "broodmother", "broodfang") == "broodfang", "once it has dropped, it is named (after %d kills)" % tries)
 	var copy = new_char("wanderer").player
 	copy.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
 	check(copy.bestiary.get("broodmother", {}).get("found", []).has("broodfang"), "a save keeps what was found")
@@ -1021,7 +1023,7 @@ func test_bestiary() -> void:
 	check(p.bestiary["wolf"]["rank"] == 1, "ten kills reach the bronze mark (IAO's)")
 	check(p.gold == gold + 5 * int(Data.NPCS["wolf"]["level"]), "which pays gold by the creature's level (%d)" % (p.gold - gold))
 	check(p.bestiary["wolf"]["spree"], "ten kills within ten minutes are a spree")
-	check(World.marks_for("wolf") == [10, 50, 250] and World.marks_for("greymane") == Data.BOSS_MARKS, "bosses have their own, lower marks")
+	check(Quests.marks_for("wolf") == [10, 50, 250] and Quests.marks_for("greymane") == Data.BOSS_MARKS, "bosses have their own, lower marks")
 	var bw = open_world()
 	kill_in_front(bw, "greymane")
 	check(bw.player.bestiary["greymane"]["rank"] == 1, "one kill of a boss is its bronze mark")

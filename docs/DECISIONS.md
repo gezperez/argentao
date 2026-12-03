@@ -187,6 +187,18 @@ time.
 PBKDF2-SHA256 now; **argon2id later in `native/`**: the owner said yes to
 downloading the reference argon2 sources for it (before SV8).
 
+### Testing (2026-12-03): `docs/TESTING.md`
+
+- **Per step, test by what changed:** rules or data mean the full suite.
+  Other areas run their own groups. The robot runs only through
+  `robot_changed.sh`. Docs need nothing.
+- **At merge:** a fast-forward needs nothing. A real merge runs the changed
+  areas. The full suite runs once per batch (every 3 merges or hourly) and
+  before main.
+- **Faster runs** (TS1 to TS5, by the Server line after PO20): pick tests by
+  changed files, shorten the four long tests, shard by measured time, one
+  heavy run at a time on the Mac, and never test the same tree twice.
+
 ### The game's name (2026-12-03)
 
 - **The game is called IridiumAO** (owner). The name players see is

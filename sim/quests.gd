@@ -8,6 +8,7 @@ const Data = preload("res://sim/data.gd")
 const Events = preload("res://sim/events.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const Armies = preload("res://sim/armies.gd")
 
 
 ## True when the character the entity faces still has a quest to give or collect.
@@ -34,8 +35,8 @@ static func quest_progress(w, e, qid: String) -> int:
 static func talk(w, e) -> bool:
 	var npc = w.entity_at(e.pos + e.heading)
 	# Nobody in front: the adventurer beside you, if any (teammate first,
-	# then the lower id). A friendly adventurer makes way when you press
-	# toward it, so you could never face it to talk (docs/FIXES.md F2).
+	# then the lower id). Nobody swaps places (TWEAKS R6), so you
+	# face it by turning (docs/FIXES.md F2).
 	if (npc == null or not npc.alive) and e.kind == "player":
 		var beside = w._adventurer_beside(e)
 		if beside != null:
@@ -183,7 +184,7 @@ static func question(w, e = null) -> Dictionary:
 			options_a.append(["leave", "Leave %s%s" % [Data.ARMIES[pl.army]["name"], cost]])
 			options_a.append(["later", "Nothing"])
 			return {"speaker": w.npc_name_for(pl.army), "text": "%s, %d points. Next rank at %d." % [
-				w.army_title(pl), int(pl.points.get(w.side_group(pl.side), 0)), w.points_for_rank(pl.army, pl.rank + 1)],
+				Armies.army_title(pl), int(pl.points.get(w.side_group(pl.side), 0)), Armies.points_for_rank(pl.army, pl.rank + 1)],
 				"options": options_a}
 		"sail":
 			var options: Array = []

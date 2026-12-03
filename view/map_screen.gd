@@ -4,6 +4,7 @@ extends RefCounted
 ## the main scene.
 
 const World = preload("res://sim/world.gd")
+const Rules = preload("res://sim/link/rules.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 
 
@@ -324,10 +325,10 @@ static func _paint_minimap(main, ci: Control, box: Rect2) -> void:
 			ci.draw_colored_polygon(PackedVector2Array([spot + Vector2(-4, -tip * 0.5), spot + Vector2(4, -tip * 0.5), spot + Vector2(0, tip)]), main.BRASS)
 	for id in main.snap.bodies:
 		var e = main.snap.bodies[id]
-		if e.alive and e != p and World.distance(e.pos, p.pos) <= 14:
+		if e.alive and e != p and Rules.distance(e.pos, p.pos) <= 14:
 			var dot: Color = Color("e0463c") if e.hostile else Color("7fc4ff")
 			if e.kind == "adventurer":
-				dot = Color("ff6a5a") if World.enemies(e, p) else Color("7fe0a0")
+				dot = Color("ff6a5a") if Rules.enemies(e, p) else Color("7fe0a0")
 			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), dot)
 	ci.draw_rect(Rect2(drawn.position + Vector2(p.pos) * scale - Vector2(2, 2), Vector2(4.5, 4.5)), Color.WHITE)
 	if main._is_district(m):

@@ -8,6 +8,7 @@ const TESTS: Array[String] = [
 	"test_determinism",
 	"test_save_busy_world",
 	"test_save_old_and_odd",
+	"test_save_old_and_odd_rest",
 	"test_save_timers",
 	"test_save_changed_zones",
 	"test_dormant_same",
@@ -320,10 +321,29 @@ func test_save_old_and_odd() -> void:
 	check(creatures > 0, "and the world around it is still there (%d in its zone)" % creatures)
 	run(w1, 200)
 	check(w1.player.alive or w1.player.ghost or w1.player.respawn_at > w1.tick, "and it runs on")
-	# 2. Each top-level part missing in turn: it still loads and runs.
+	# 2. Each top-level part missing in turn: it still loads and runs (half
+	# of the parts here, the other half in test_save_old_and_odd_rest).
+	_parts_missing(whole, 0)
+	# 3. A character with fields missing (an older version of the game).
+	var thin: Dictionary = whole.duplicate(true)
+	for key in ["skills", "quests", "hotbar", "equipment", "points", "reputation", "learned", "bestiary"]:
+		thin["player"].erase(key)
+	var wt = shipped_world()
+	check(wt.load_state(thin), "a character saved before some features existed loads")
+	run(wt, 40)
+	check(wt.player.hotbar.size() == Data.HOTBAR_SLOTS, "and has its quick slots")
+
+
+## Each top-level part of `whole` missing in turn (every second one, from
+## `from`): the save still loads and runs.
+func _parts_missing(whole: Dictionary, from: int) -> void:
 	var broke: Array = []
+	var n := 0
 	for key in whole.keys():
 		if key == "player":
+			continue
+		n += 1
+		if n % 2 != from:
 			continue
 		var partial: Dictionary = whole.duplicate(true)
 		partial.erase(key)
@@ -335,14 +355,17 @@ func test_save_old_and_odd() -> void:
 		if wp.player == null or wp.tick <= 0:
 			broke.append("%s: no world after" % key)
 	check(broke.is_empty(), "a save with any one part missing still loads and runs", ", ".join(broke))
-	# 3. A character with fields missing (an older version of the game).
-	var thin: Dictionary = whole.duplicate(true)
-	for key in ["skills", "quests", "hotbar", "equipment", "points", "reputation", "learned", "bestiary"]:
-		thin["player"].erase(key)
-	var wt = shipped_world()
-	check(wt.load_state(thin), "a character saved before some features existed loads")
-	run(wt, 40)
-	check(wt.player.hotbar.size() == Data.HOTBAR_SLOTS, "and has its quick slots")
+
+
+## The other half of test_save_old_and_odd's missing parts.
+func test_save_old_and_odd_rest() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.gold = 321
+	p.level = 7
+	p.inventory["red_potion"] = 4
+	run(w, 100)
+	_parts_missing(JSON.parse_string(JSON.stringify(w.save_state())), 1)
 
 
 ## docs/SPEED.md S2 (written before the change): saved mid-cooldown, a

@@ -6,6 +6,7 @@ const Entity = preload("res://sim/entity.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const Recorder = preload("res://sim/recorder.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
@@ -24,8 +25,9 @@ const Group = preload("res://sim/ai/group.gd")
 const Reasoner = preload("res://sim/ai/reasoner.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const Dice = preload("res://sim/dice.gd")
+const Rules = preload("res://sim/link/rules.gd")
 
-const TICKS_PER_SECOND := 20
+const TICKS_PER_SECOND := Rules.TICKS_PER_SECOND
 const ATTACK_DELAY := 16
 const REGEN_INTERVAL := 40
 const NPC_RESPAWN_TICKS := 20 * TICKS_PER_SECOND
@@ -52,7 +54,7 @@ const ATTACK_STAMINA := 5
 ## IAO-style dungeon level requirement (WORLD.md 4.5): a dungeon floor can
 ## be entered from this many levels below its lowest creature level. Below
 ## that, the way down refuses with a message. Open edges never refuse.
-const ENTRY_GAP := 5
+const ENTRY_GAP := Rules.ENTRY_GAP
 ## Ticks between two "you need level N" messages while pushing at a door.
 const REFUSE_MESSAGE_TICKS := TICKS_PER_SECOND * 2
 ## Creatures walk at least this slowly (ticks per tile). Characters take 3
@@ -118,7 +120,13 @@ var invite: Dictionary:
 			player.invite = v
 ## Ids a load renumbered (saved id -> new id), for the teams' records.
 var _renamed := {}
+## The dice in use: the zone in use's own (SERVER SV3), the world's own for
+## what is not in a zone (the finish phase: sessions, events). A zone's dice
+## is made from the world's seed and the zone's name, kept on its record and
+## saved with it, so what happens in a zone does not depend on the order the
+## zones ran in.
 var rng := RandomNumberGenerator.new()
+var world_dice := RandomNumberGenerator.new()
 ## The C++ Space (docs/ENGINE.md E3): find_path, has_los and the towns' flow
 ## fields run there when the extension is built (tools/build_native.sh) and
 ## ARGENTAO_NATIVE is not "0"; otherwise null, and GDScript does them, to the
@@ -185,10 +193,16 @@ var prof := {}
 
 func _init(seed_in: int, game_map) -> void:
 	seed_value = seed_in
-	rng.seed = seed_in
+	world_dice.seed = hash("world|%d" % seed_in)
 	map = game_map
 	start_zone = game_map.name
-	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground}
+	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground, "events": [], "outbox": []}
+	# The first zone keeps the plain seed: a world of one zone rolls as it
+	# always did (tests seed `rng` after construction).
+	var first := RandomNumberGenerator.new()
+	first.seed = seed_in
+	zones[game_map.name]["rng"] = first
+	rng = first
 
 
 # --- zones -----------------------------------------------------------------
@@ -196,7 +210,7 @@ func _init(seed_in: int, game_map) -> void:
 ## Registers another map and fills it with its creatures.
 func add_zone(game_map) -> void:
 	var current: String = map.name
-	zones[game_map.name] = {"map": game_map, "entities": {}, "occupancy": {}, "ground": {}}
+	zones[game_map.name] = {"map": game_map, "entities": {}, "occupancy": {}, "ground": {}, "events": [], "outbox": []}
 	_use_zone(game_map.name)
 	populate()
 	_use_zone(current)
@@ -208,6 +222,10 @@ func _use_zone(zone_name: String) -> void:
 	entities = z["entities"]
 	occupancy = z["occupancy"]
 	ground = z["ground"]
+	rng = Outline.zone_rng(self, z)
+	if not z.has("outbox"):
+		z["events"] = []
+		z["outbox"] = []
 	# The zone's own clock and step (docs/SPEED.md S5): "whose turn is it"
 	# goes by ztick; durations stay on tick.
 	ztick = int(z.get("steps", tick))
@@ -246,6 +264,16 @@ func travel(zone_name: String, at: Vector2i, who = null) -> bool:
 	var p = who if who != null else player
 	if p == null or not zones.has(zone_name):
 		return false
+	# In the middle of a tick the body stays where it is until every zone has
+	# run, then it arrives (in the zone order): it never acts twice in a tick
+	# (ENGINE 7.4 T2), and no zone changes another's bodies.
+	if _ticking:
+		zones[p.zone]["outbox"].append({"k": "travel", "body": p, "zone": zone_name, "at": at})
+		return true
+	return _travel_now(zone_name, at, p)
+
+
+func _travel_now(zone_name: String, at: Vector2i, p) -> bool:
 	if p.mounted != "" and zones[zone_name]["map"].kind == "floor":
 		dismount(p, "You leave your horse at the entrance.")
 	_switch_zone(zone_name, p)
@@ -272,7 +300,7 @@ func travel(zone_name: String, at: Vector2i, who = null) -> bool:
 ## The level a dungeon floor asks for: its lowest creature level less
 ## ENTRY_GAP, never below 1.
 static func entry_level(m) -> int:
-	return maxi(1, m.levels.x - ENTRY_GAP)
+	return Rules.entry_level(m)
 
 
 ## Refuses a way down into a dungeon floor the character is too low for,
@@ -775,7 +803,7 @@ func is_walkable(p: Vector2i) -> bool:
 
 
 static func distance(a: Vector2i, b: Vector2i) -> int:
-	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+	return Rules.distance(a, b)
 
 
 ## An adventurer says something fitting (docs/PEOPLE.md 4.3), at most once
@@ -809,16 +837,30 @@ func _emit(type: String, data: Dictionary = {}) -> void:
 		return
 	data["type"] = type
 	data["zone"] = zone
-	events.append(data)
+	# During a tick the zone in use keeps its own list; the world's `events`
+	# is made from them, in zone order, once every zone has run (SERVER SV3).
+	if _ticking:
+		zones[map.name]["events"].append(data)
+	else:
+		events.append(data)
 	if data.has("to_player"):
 		var target = players.get(int(data["to_player"]))
 		if target != null:
-			_hear(target, data)
+			_hear_from(target, data)
 		return
 	for id in players:
 		var pl = players[id]
 		if global or pl.zone == zone:
-			_hear(pl, data)
+			_hear_from(pl, data)
+
+
+## Delivers an event to a player; during a tick, one for a player of another
+## zone waits in the zone's outbox (a zone writes to its own things only).
+func _hear_from(pl, data: Dictionary) -> void:
+	if _ticking and pl.zone != map.name:
+		zones[map.name]["outbox"].append({"k": "hear", "player": pl.id, "data": data})
+	else:
+		_hear(pl, data)
 
 
 func _hear(pl, data: Dictionary) -> void:
@@ -869,6 +911,16 @@ func _blocked(e, action: String) -> bool:
 ## power (damage per second) that adds up to `stacks` times. Returns whether
 ## it took hold.
 func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, stacks: int = 1) -> bool:
+	if not Recorder.on:
+		return _apply_effect(e, effect, ticks, power, source, stacks)
+	var before: String = Recorder.effect_state(self, e)
+	var dice: int = rng.state
+	var ok: bool = _apply_effect(e, effect, ticks, power, source, stacks)
+	Recorder.effect_line("effect", dice, self, e, before, "%s,%d,%d,%d,%d" % [effect, ticks, power, source.id if source != null else -1, stacks], "1" if ok else "0")
+	return ok
+
+
+func _apply_effect(e, effect: String, ticks: int, power: int, source, stacks: int) -> bool:
 	if not e.alive or not Data.EFFECTS.has(effect):
 		return false
 	wake(e)
@@ -905,6 +957,16 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 
 
 func _tick_effects(e, seconds: int) -> void:
+	if not Recorder.on:
+		_tick_effects_rules(e, seconds)
+		return
+	var before: String = Recorder.effect_state(self, e)
+	var dice: int = rng.state
+	_tick_effects_rules(e, seconds)
+	Recorder.effect_line("expire", dice, self, e, before, "%d" % seconds, "")
+
+
+func _tick_effects_rules(e, seconds: int) -> void:
 	for effect in e.effects.keys():
 		if not e.alive:
 			return
@@ -932,6 +994,11 @@ func _tick_effects(e, seconds: int) -> void:
 		# A Veil's time out: seen again (SPELLS S3).
 		if effect == "veiled" and e.hidden:
 			e.hidden = false
+			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+		# A hide's time out (TWEAKS R7): seen again, then the rest.
+		if effect == "hidden" and e.hidden:
+			e.hidden = false
+			e.hide_ready = maxi(e.hide_ready, tick + Data.HIDE_REST_TICKS)
 			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
 
 
@@ -969,20 +1036,6 @@ func _after(e, old_at: int, n: int, step: bool = false) -> int:
 	if step:
 		return tick - (_zone_step - 1) / 2 + n
 	return tick - _zone_step + 1 + n
-
-
-## A body stepped a second time in one tick (it changed zone into one not
-## yet stepped): its countdowns once ran twice, so every timer comes a tick
-## sooner.
-func _extra_turn(e) -> void:
-	e.move_at -= 1
-	e.attack_at -= 1
-	e.cast_at -= 1
-	e.item_at -= 1
-	if not e.alive and e.kind != "player":
-		e.respawn_at -= 1
-	for effect in e.effects:
-		e.effects[effect] = int(e.effects[effect]) - 1
 
 
 ## Ticks left before `e` may "move", "attack", "cast" or "item" again (for
@@ -1057,12 +1110,9 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 				var by_sea: Dictionary = map.exits[target]
 				travel(by_sea["to"], by_sea["at"], e)
 		return true
+	# Everyone blocks everyone (TWEAKS R6): nobody swaps places, towns and
+	# teammates included; ghosts alone pass through.
 	if not is_walkable(target):
-		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
-		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and Towns.yields(self, entities.get(occupancy[target]), e):
-			Towns._swap(self, e, entities[occupancy[target]])
-			reveal(e)
-			return true
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
@@ -1090,13 +1140,16 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
 	if e.mounted != "":
 		step_ticks = maxi(1, int(round(step_ticks * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+	# Walking hidden is slower (TWEAKS R7).
+	if e.hidden and e.effects.has("hidden"):
+		step_ticks = maxi(1, int(round(step_ticks / Data.HIDE_SPEED)))
 	e.move_at = _after(e, e.move_at, step_ticks, true)
 	if e.mounted != "":
 		Combat.try_raise(rng, e, "riding", true)
 		# Nobody rides into a town (PLAN 7.10).
 		if map.is_safe(target):
 			dismount(e, "You dismount at the edge of town.")
-	if e.meditating or (e.hidden and not e.effects.has("veiled")) or e.gate_at > 0:
+	if e.meditating or e.gate_at > 0:
 		_still_broken(e, "move")
 	e.moved_tick = tick
 	_push_ghost(e)
@@ -1374,7 +1427,10 @@ func _shield_stops(target) -> bool:
 	var guard: float = Combat.block_chance(target)
 	if guard <= 0.0:
 		return false
+	var before: int = rng.state
 	var stopped: bool = Dice.unit(rng) < guard
+	if Recorder.on:
+		Recorder.shield(before, rng, target, guard, stopped)
 	Combat.try_raise(rng, target, "defense", stopped)
 	if stopped:
 		_emit("block", {"pos": target.pos})
@@ -2048,25 +2104,6 @@ func crafter_trade(e) -> String:
 
 # --- bestiary --------------------------------------------------------------
 
-## Notes a kill in the player's bestiary, pays out ranks and feats reached,
-## and returns any bonus experience earned.
-## The kills needed for each bestiary mark of a kind of creature.
-static func marks_for(template: String) -> Array:
-	return Quests.marks_for(template)
-
-
-## How the bestiary names a creature's drop for `e`: found gear (a
-## signature or boss piece, docs/ITEMS.md I5) is "???" until it has first
-## dropped for `e` from that creature, then by name; the rest by name.
-static func drop_label(e, template: String, item_id: String) -> String:
-	var item: Dictionary = Data.ITEMS[item_id]
-	if str(item.get("line", "")) in ["signature", "boss"]:
-		var entry: Dictionary = e.bestiary.get(template, {})
-		if not entry.get("found", []).has(item_id):
-			return "???"
-	return str(item["name"]).to_lower()
-
-
 func _record_kill(killer, creature) -> int:
 	return Quests._record_kill(self, killer, creature)
 
@@ -2163,8 +2200,7 @@ func answer(option: String, e = null) -> bool:
 
 
 static func _play_time(ticks: int) -> String:
-	var minutes: int = ceili(float(ticks) / (60.0 * TICKS_PER_SECOND))
-	return "%dh %02dm" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d minutes" % minutes
+	return Rules.play_time(ticks)
 
 
 ## Where a renegade who left `side` asks its pardon (the keeper that
@@ -2225,15 +2261,6 @@ static func npc_name_for(army_id: String) -> String:
 
 static func rank_title(army_id: String, r: int) -> String:
 	return Armies.rank_title(army_id, r)
-
-
-## "Knight of the Dawn Guard", or "" outside an army.
-static func army_title(e) -> String:
-	return Armies.army_title(e)
-
-
-static func points_for_rank(army_id: String, r: int) -> int:
-	return Armies.points_for_rank(army_id, r)
 
 
 ## The rank a character's points would give in an army (0: not enough).
@@ -2525,24 +2552,16 @@ func _can_harm(a, b) -> bool:
 
 ## "concord" or "host" (the Unsworn count with the Host), or "".
 static func side_group(side_id: String) -> String:
-	if side_id == "concord":
-		return "concord"
-	if side_id == "host":
-		return "host"
-	if side_id == "unsworn":
-		return "renegade"
-	return ""
+	return Rules.side_group(side_id)
 
 
 static func _group_of(e) -> String:
-	return side_group(e.side) if is_character(e) else side_group(e.faction)
+	return Rules.group_of(e)
 
 
 ## Whether two entities are on opposite sides.
 static func enemies(a, b) -> bool:
-	var ga: String = _group_of(a)
-	var gb: String = _group_of(b)
-	return ga != "" and gb != "" and ga != gb
+	return Rules.enemies(a, b)
 
 
 ## Whether a creature means to attack `target`: beasts always, soldiers
@@ -2928,6 +2947,36 @@ func _step() -> void:
 ## the next, so no frame carries the whole world). Tests use step(), which
 ## runs the same parts in the same order at once.
 var _pending: Array = []
+## A tick is running between step_begin and the end of its zones: what a zone
+## does to the world beyond itself waits in its `outbox` (SERVER SV3).
+var _ticking := false
+## The zones that ran in this tick, in order.
+var _ran: Array = []
+
+
+## What the zones that ran this tick left for the world, applied in the order
+## they ran: their events join `events`, events for players of other zones are
+## delivered, bodies that crossed an exit arrive (SERVER SV3).
+func _apply_outboxes() -> void:
+	for zone_name in _ran:
+		var z = zones.get(zone_name)
+		if z == null:
+			continue
+		events.append_array(z["events"])
+		z["events"] = []
+		var box: Array = z["outbox"]
+		z["outbox"] = []
+		for it in box:
+			match str(it["k"]):
+				"hear":
+					var pl = players.get(int(it["player"]))
+					if pl != null:
+						_hear(pl, it["data"])
+				"travel":
+					var body = it["body"]
+					if body.alive or body.ghost:
+						_travel_now(str(it["zone"]), it["at"], body)
+	_ran = []
 
 
 func mid_tick() -> bool:
@@ -2961,7 +3010,9 @@ func step_begin() -> void:
 				_use_zone(pl.zone)
 			_gate_home(pl)
 	_settle_zone()
+	_ran = []
 	_pending = _zone_order()
+	_ticking = true
 
 
 ## The zones the players are in, in order of player id, each once.
@@ -3077,6 +3128,7 @@ func step_some(budget_us: int) -> bool:
 		if zones.has(zone_name):
 			var tz: int = Time.get_ticks_usec() if profile else 0
 			_use_zone(zone_name)
+			_ran.append(zone_name)
 			_step_zone()
 			if profile:
 				var dz: int = Time.get_ticks_usec() - tz
@@ -3092,8 +3144,11 @@ func step_some(budget_us: int) -> bool:
 	if _pending.is_empty():
 		# Every body has had its turn: what follows runs "after" them all.
 		_turns_open = false
+		_ticking = false
+		_apply_outboxes()
 		# Zones in outline do not run (S7b): each is caught up when due (a
 		# session there ends, or it has waited MAX_STALE).
+		rng = world_dice
 		var t_outline: int = Time.get_ticks_usec() if profile else 0
 		for oz in _far_order:
 			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and tick >= int(zones[oz].get("due", 0)):
@@ -3226,10 +3281,8 @@ func _step_zone() -> void:
 		if asleep.has(e.id):
 			continue
 		# Timers are "ready at tick N" (docs/SPEED.md S2): nothing counts down
-		# here. A body stepped twice in one tick (it changed zone into one not
-		# yet stepped) once had every countdown run twice: _extra_turn keeps that.
-		if e.last_turn == tick:
-			_extra_turn(e)
+		# here. A body acts once a tick: a change of zone waits for the end of
+		# the tick (the outbox), so none is stepped twice (ENGINE 7.4 T2).
 		e.last_turn = tick
 		if not e.alive:
 			if e.kind != "player":
@@ -3649,7 +3702,7 @@ func _claimed_by_other(creature, pc) -> bool:
 
 ## A player, or (later) an adventurer: someone with a side, skills and gear.
 static func is_character(e) -> bool:
-	return e.kind == "player" or e.kind == "adventurer"
+	return Rules.is_character(e)
 
 
 ## Whether `t` may be fought by `e` here: alive, in this zone, an enemy of it,
@@ -3833,7 +3886,7 @@ func _load_world(state: Dictionary) -> void:
 			p["online"] = int(p["online"])
 		roster["online"] = int(roster.get("online", 0))
 	if state.has("rng"):
-		rng.state = str(state["rng"]).to_int()
+		world_dice.state = str(state["rng"]).to_int()
 	_use_zone(current)
 
 
@@ -4147,7 +4200,7 @@ func save_state(changed_only: bool = false) -> Dictionary:
 	# A server's world has no first player at times (SV6): its players are in
 	# their character files, and the world file keeps none of them.
 	return {"version": 2, "player": player.to_dict(tick) if player != null else {}, "explored": seen, "visited": visited.keys(),
-		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
+		"tick": tick, "rng": str(world_dice.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
 
@@ -4454,21 +4507,8 @@ func steps_to(p: Vector2i, goal: Vector2i) -> int:
 	return Towns.steps_to(self, p, goal)
 
 
-## Whether `other` steps aside for `e`: townsfolk, and adventurers of a
-## friendly side not fighting or fleeing. You are always let past. Otherwise
-## someone walking only gives way when it costs it no ground, and in a queue
-## the later ones make way for the earlier.
-func yields(other, e) -> bool:
-	return Towns.yields(self, other, e)
-
-
-## Swaps two neighbours' places: the one walking and the one in the way.
-func _swap(e, other) -> void:
-	Towns._swap(self, e, other)
-
-
-## One step along the flow toward `goal`. Friendly walkers in the way swap
-## places; blocked for a second, it steps around. True when it moved.
+## One step along the flow toward `goal`. Blocked for a second, it steps
+## around (nobody swaps places, TWEAKS R6). True when it moved.
 func walk_to(e, goal: Vector2i) -> bool:
 	return Towns.walk_to(self, e, goal)
 

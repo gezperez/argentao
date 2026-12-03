@@ -1,4 +1,5 @@
 extends "res://tests/base.gd"
+const Rules = preload("res://sim/link/rules.gd")
 ## Maps, travel, dungeons, the isles and the mainland, ghosts, mines, horses, boats and the sea.
 
 const TESTS: Array[String] = [
@@ -404,7 +405,7 @@ func test_dungeon_level() -> void:
 		if thorn.exits[at]["kind"] == "entrance":
 			door = at
 	var crypt = w.zones[thorn.exits[door]["to"]]["map"]
-	var need: int = World.entry_level(crypt)
+	var need: int = Rules.entry_level(crypt)
 	check(need == crypt.levels.x - World.ENTRY_GAP and need > 1, "the crypt (levels %d-%d) asks for level %d" % [crypt.levels.x, crypt.levels.y, need])
 	var step := Vector2i.ZERO
 	var stand := Vector2i(-1, -1)
@@ -603,8 +604,11 @@ func test_tutorial() -> void:
 		var q: Dictionary = Data.QUESTS[qid]
 		if q["kind"] == "kill":
 			step_outside(w)
-			for k in range(int(q["count"])):
+			# A guard may take a kill now and then, so keep going until it counts.
+			var tries := 0
+			while int(p.quests[qid]["progress"]) < int(q["count"]) and tries < 20:
 				kill_in_front(w, q["target"])
+				tries += 1
 		elif q["kind"] == "visit":
 			check(face_npc(w, q["target"]) and w.talk(p) and p.quests[qid]["state"] == "done", "%s is handed in to the %s" % [qid, q["target"]])
 			if q["target"] == "smith":

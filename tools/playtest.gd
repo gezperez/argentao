@@ -1,4 +1,5 @@
 extends SceneTree
+const Rules = preload("res://sim/link/rules.gd")
 ## Play-test robot. Opens the real game, then plays it through the same input
 ## a person uses: key presses, held keys and mouse clicks on real buttons.
 ##
@@ -687,8 +688,8 @@ func part_danger() -> void:
 		if w.map.exits[at]["kind"] == "entrance":
 			door = at
 	var crypt = w.zones[w.map.exits[door]["to"]]["map"] if door.x >= 0 else null
-	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
-	if crypt == null or p.level >= World.entry_level(crypt):
+	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < Rules.entry_level(crypt), "level %d" % p.level)
+	if crypt == null or p.level >= Rules.entry_level(crypt):
 		return
 	# Stand square in front of the door (not at a diagonal) to push at it.
 	var front := Vector2i(-1, -1)
@@ -698,12 +699,12 @@ func part_danger() -> void:
 			front = t
 	await walk_to(front if front.x >= 0 else door, false)
 	await frames(3)
-	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % World.entry_level(crypt)), main._hud.text)
+	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % Rules.entry_level(crypt)), main._hud.text)
 	var d: Vector2i = door - p.pos
 	if absi(d.x) + absi(d.y) == 1:
 		await hold(KEYS[d], 12)
 	check("pushing at the door does not go in", p.zone == "barrow_hills")
-	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt)), str(main._log.slice(-5)))
+	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % Rules.entry_level(crypt)), str(main._log.slice(-5)))
 	await shot("refused")
 	# A creature's poison or roots are not the door's doing: the check is
 	# that the refusal itself never holds the character.
@@ -1977,9 +1978,8 @@ func _route(goal: Vector2i, onto: bool, wide: bool) -> Array:
 			var n: Vector2i = at + d
 			if prev.has(n) or w.map.is_blocked(n):
 				continue
-			# Townsfolk and friendly adventurers step aside (swap), so they
-			# are no wall.
-			if w.occupancy.has(n) and not w.yields(w.entities.get(w.occupancy[n]), w.player):
+			# Nobody swaps places (TWEAKS R6): whoever stands there is a wall.
+			if w.occupancy.has(n):
 				continue
 			if w.map.exits.has(n) and n != goal:
 				continue
@@ -2263,8 +2263,7 @@ func _catch(e) -> bool:
 		if await walk_next_to(e):
 			return true
 		# Beside it is enough: E talks to the adventurer beside you when
-		# nobody is in front (a friendly one makes way, so you may not be
-		# able to face it, docs/FIXES.md F2).
+		# nobody is in front (you may not be able to face it, docs/FIXES.md F2).
 		var d: Vector2i = e.pos - p.pos
 		if absi(d.x) + absi(d.y) == 1:
 			return true
@@ -2556,7 +2555,7 @@ func part_meditate_and_hide() -> void:
 			break
 	if free != Vector2i.ZERO:
 		await step(free)
-		check("moving gives it away", not p.hidden)
+		check("moving does not give it away (TWEAKS R7)", p.hidden or not p.effects.has("hidden"))
 
 
 func world_trade() -> String:

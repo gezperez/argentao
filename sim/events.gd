@@ -5,6 +5,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const Towns = preload("res://sim/towns.gd")
+const Steer = preload("res://sim/ai/steer.gd")
 const Dice = preload("res://sim/dice.gd")
 
 const EVERY_MIN := 20 * 60 * 20
@@ -552,6 +553,7 @@ static func _caravan_second(w) -> void:
 				ev["gate"] = [g.x, g.y]
 				w._use_zone(current)
 				return
+			_escort_makes_way(w, cv, exit_at, ev)
 			Towns.walk_to(w, cv, exit_at)
 		else:
 			# To a walled city's gate: there, it has arrived.
@@ -561,6 +563,7 @@ static func _caravan_second(w) -> void:
 					w._use_zone(current)
 					_end_caravan(w, side)
 					return
+				_escort_makes_way(w, cv, city_gate, ev)
 				Towns.walk_to(w, cv, city_gate)
 				for id in ev["escort"]:
 					var s = w.entities.get(int(id))
@@ -582,10 +585,9 @@ static func _caravan_second(w) -> void:
 				_end_caravan(w, side)
 				return
 			# Make for the spot outside the gate while further than it, then in.
-			if w.distance(cv.pos, gate) > w.distance(outside, gate):
-				Towns.walk_to(w, cv, outside)
-			else:
-				Towns.walk_to(w, cv, gate)
+			var way_to: Vector2i = outside if w.distance(cv.pos, gate) > w.distance(outside, gate) else gate
+			_escort_makes_way(w, cv, way_to, ev)
+			Towns.walk_to(w, cv, way_to)
 	for id in ev["escort"]:
 		var s = w.entities.get(int(id))
 		if s != null:
@@ -593,6 +595,25 @@ static func _caravan_second(w) -> void:
 	w._use_zone(current)
 	if w.tick >= int(ev["ends"]):
 		_end_caravan(w, "")
+
+
+## The escort goes ahead of a blocked wagon (TWEAKS R6: nobody swaps places):
+## an escort beside the wagon and nearer the goal takes a step toward the goal
+## itself, clearing the tile; the wagon follows on its next try.
+static func _manhattan(a: Vector2i, b: Vector2i) -> int:
+	return absi(a.x - b.x) + absi(a.y - b.y)
+
+
+static func _escort_makes_way(w, cv, goal: Vector2i, ev: Dictionary) -> void:
+	if cv.blocked_ticks < 2:
+		return
+	for id in ev["escort"]:
+		var s = w.entities.get(int(id))
+		if s == null or not s.alive or w.distance(s.pos, cv.pos) > 1 or _manhattan(s.pos, goal) >= _manhattan(cv.pos, goal):
+			continue
+		s.move_at = 0
+		if Steer.toward(w, s, goal, w.distance(s.pos, goal) + 6, true):
+			return
 
 
 static func _end_caravan(w, winner: String) -> void:
