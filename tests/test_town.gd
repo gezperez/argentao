@@ -391,7 +391,8 @@ func test_town_harbour() -> void:
 	p.newcomer = false
 	p.side = "concord"
 	p.reputation = {}
-	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	w.travel("thornhold_harbour", w.zones["thornhold_harbour"]["map"].spawn)
+	# Thornhold's ships leave from its Harbour district (docs/MAPS.md 8).
 	check(face_npc(w, "harbour_master"), "Thornhold has a harbour master")
 	# The fares the harbour master names are the route prices.
 	p.gold = 5000
@@ -403,13 +404,13 @@ func test_town_harbour() -> void:
 	check(str(labels.get("black_isles", "")).ends_with("(%d gold)" % Data.TICKET_PRICES["black_isles|mainland"]), "to the Black Isles: %d" % Data.TICKET_PRICES["black_isles|mainland"])
 	# No ticket without the gold.
 	p.gold = Data.TICKET_PRICES["black_isles|mainland"] - 1
-	check(not w.answer("black_isles") and p.zone == "thornhold" and p.gold == Data.TICKET_PRICES["black_isles|mainland"] - 1, "one gold short of the fare: no passage, no gold taken")
+	check(not w.answer("black_isles") and p.zone == "thornhold_harbour" and p.gold == Data.TICKET_PRICES["black_isles|mainland"] - 1, "one gold short of the fare: no passage, no gold taken")
 	# Someone stands where ships land; arriving puts you beside them.
 	var landing: Vector2i = w.zones["black_isles"]["map"].spawn
 	w.travel("black_isles", landing)
 	var other = w.spawn_npc("citizen", w._free_near(landing) if w.occupancy.has(landing) else landing)
 	var blocked: Vector2i = other.pos
-	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	w.travel("thornhold_harbour", w.zones["thornhold_harbour"]["map"].spawn)
 	face_npc(w, "harbour_master")
 	p.gold = 1000
 	w.talk(p)
@@ -516,9 +517,9 @@ func test_town_fixes() -> void:
 	var p = w.player
 	p.newcomer = false
 	p.side = "concord"
-	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	w.travel("thornhold_harbour", w.zones["thornhold_harbour"]["map"].spawn)
 	p.gold = 1000
-	check(not w.sail("saltmere") and p.gold == 1000 and p.zone == "thornhold", "a trip that cannot be made takes no fare (%d gold)" % p.gold)
+	check(not w.sail("saltmere") and p.gold == 1000 and p.zone == "thornhold_harbour", "a trip that cannot be made takes no fare (%d gold)" % p.gold)
 	# 2. The harbour master refuses a renegade in an enemy town (owner); a
 	# citizen there still sails.
 	check(face_npc(w, "harbour_master"), "Thornhold has a harbour master")
@@ -526,7 +527,7 @@ func test_town_fixes() -> void:
 	p.former_side = "concord"
 	w.ask = {}
 	w.talk(p)
-	check(w.question().is_empty() and p.zone == "thornhold" and p.gold == 1000, "it turns a renegade away in an enemy town")
+	check(w.question().is_empty() and p.zone == "thornhold_harbour" and p.gold == 1000, "it turns a renegade away in an enemy town")
 	p.side = "concord"
 	p.former_side = ""
 	w.talk(p)

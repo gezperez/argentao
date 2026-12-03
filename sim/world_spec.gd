@@ -19,6 +19,8 @@ const LANDMASSES := {
 	"grounds_thornhold": {"title": "Thornhold's training grounds", "grid": [2, 1]},
 	"grounds_saltmere": {"title": "Saltmere's training grounds", "grid": [2, 1]},
 	"grounds_cinderfall": {"title": "Cinderfall's training grounds", "grid": [2, 1]},
+	# A capital's districts (docs/MAPS.md 8), entered by its gates.
+	"city_thornhold": {"title": "Thornhold", "grid": [2, 2]},
 }
 ## The Isle's level cap: a newcomer cannot pass this level before sailing.
 const ISLE_CAP := 15
@@ -109,12 +111,15 @@ const AREAS := {
 	},
 	# The Mainland, docs/WORLD.md 2.2. "side" is the side a town belongs to:
 	# "concord", "host" or "free" (docs/FACTIONS.md 3).
-	"thornhold": {
-		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "grounds": "thornhold_fields", "docks": {"the_strait": ["east", 36]}, "levels": [15, 20], "biome": "moor",
-		"town": "Thornhold", "side": "concord", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner", "tailor", "cook", "carpenter", "alchemist", "magician"],
+	# The moor round Thornhold (MAPS 8): the walled city stands in its middle,
+	# a gate on each side into the district there (the districts are at the
+	# end of this table). It keeps the old "thornhold" map's place and edges.
+	"thornhold_moor": {
+		"title": "the Thornhold Moor", "landmass": "mainland", "grid": [1, 1], "levels": [15, 20], "biome": "moor",
+		"town": "", "folk": [],
+		"city": {"north": "thornhold_keep", "east": "thornhold_harbour", "west": "thornhold_lowtown", "south": "thornhold"},
 		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
-		"dungeon": "undercroft",
+		"dungeon": "",
 	},
 	"saltmere": {
 		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "docks": {"the_strait": ["east", 60]}, "levels": [15, 20], "biome": "coast",
@@ -305,6 +310,32 @@ const AREAS := {
 		"folk": ["merchant", "banker", "harbour_master", "priest", "cook", "shipwright", "magician"],
 		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],
 		"dungeon": "drowned_hold",
+	},
+	# Thornhold's districts (MAPS 8), laid out by hand in sim/city_gen.gd. The
+	# High Square keeps the id "thornhold": the town's heart, where you wake.
+	"thornhold": {
+		"title": "Thornhold: the High Square", "landmass": "city_thornhold", "grid": [1, 1], "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "district": true,
+		"folk": ["merchant", "banker", "healer", "pardoner", "magician", "concord_guard"],
+		"creatures": [], "dungeon": "",
+	},
+	"thornhold_keep": {
+		"title": "Thornhold: the Keep", "landmass": "city_thornhold", "grid": [0, 0], "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "district": true,
+		"folk": ["marshal", "concord_guard"],
+		"creatures": [], "dungeon": "",
+	},
+	"thornhold_harbour": {
+		"title": "Thornhold: the Harbour", "landmass": "city_thornhold", "grid": [1, 0], "docks": {"the_strait": ["east", 36]}, "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "harbour": true, "district": true,
+		"folk": ["harbour_master"],
+		"creatures": [], "dungeon": "",
+	},
+	"thornhold_lowtown": {
+		"title": "Thornhold: the Low Town", "landmass": "city_thornhold", "grid": [0, 1], "grounds": "thornhold_fields", "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "district": true,
+		"folk": ["cook", "tailor", "carpenter", "alchemist"],
+		"creatures": [], "dungeon": "undercroft",
 	},
 }
 

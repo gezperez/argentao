@@ -24,12 +24,13 @@ const TESTS: Array[String] = [
 ## the vault guard waits on the Undercroft's last floor with the Gutter King;
 ## Old Nettle's hut stands in her room with its door open.
 func test_maps_new_places() -> void:
-	var thornhold = MapLoader.load_zone("thornhold")
+	var lowtown = MapLoader.load_zone("thornhold_lowtown")
 	var ins: Array = []
-	for at in thornhold.exits:
-		if thornhold.exits[at]["kind"] == "entrance":
+	for at in lowtown.exits:
+		if lowtown.exits[at]["kind"] == "entrance":
 			ins.append(at)
-	check(ins.size() == 1 and thornhold.exits[ins[0]]["to"] == "undercroft_1" and thornhold.is_safe(ins[0]), "the Undercroft is entered inside Thornhold's walls")
+	check(ins.size() == 1 and lowtown.exits[ins[0]]["to"] == "undercroft_1" and lowtown.is_safe(ins[0]) and Props.door("crypt", lowtown.prop_on(ins[0] - Vector2i(0, 1))) == ins[0],
+		"the Undercroft is entered by the crypt's door in Thornhold's Low Town")
 	var mirefen = MapLoader.load_zone("mirefen")
 	var floor1 = MapLoader.load_zone("bog_warrens_1")
 	var ways := 0

@@ -15,6 +15,12 @@ const Props = preload("res://sim/props.gd")
 
 const TOWN_W := 22
 const TOWN_H := 14
+## A capital's walled city as seen from its moor (MAPS 8).
+const CITY_W := 30
+const CITY_H := 22
+## Areas renamed after the world was first built, by their old id, so their
+## shared edges and rivers come out as before.
+const EDGE_ALIAS := {"thornhold_moor": "thornhold"}
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 ## Tiles at each end of a shared edge that stay closed, so corners never
 ## lead anywhere.
@@ -188,7 +194,13 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 
 	var centre := Vector2i(w / 2, h / 2)
 	var town := Rect2i((w - TOWN_W) / 2, (h - TOWN_H) / 2, TOWN_W, TOWN_H)
-	if m.town != "":
+	# A capital (MAPS 8) shows as its walled city, its districts maps of
+	# their own entered by its gates.
+	var city: bool = spec.has("city")
+	if city:
+		town = Rect2i((w - CITY_W) / 2, (h - CITY_H) / 2, CITY_W, CITY_H)
+		_build_city(m, town)
+	elif m.town != "":
 		_build_town(m, town)
 		m.safe_rect = town
 	else:
@@ -197,6 +209,10 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 			for x in range(centre.x - 3, centre.x + 3):
 				m.set_tile(Vector2i(x, y), Tiles.DIRT)
 	m.spawn = town.position + town.size / 2 if m.town != "" else centre
+	if city:
+		# Outside the south gate.
+		m.spawn = Vector2i(town.position.x + town.size.x / 2, town.end.y + 1)
+	var walled: bool = city or m.town != ""
 
 	# Open edges and roads. Each side that touches a neighbour is opened
 	# along most of its length, in a pattern both areas share (so a crossing
@@ -205,11 +221,26 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 	var edge_open := {}
 	var neighbours: Dictionary = WorldSpec.neighbours(area_id)
 	for side in neighbours:
-		_road(m, side, town if m.town != "" else Rect2i(centre - Vector2i(3, 3), Vector2i(6, 6)))
+		_road(m, side, town if walled else Rect2i(centre - Vector2i(3, 3), Vector2i(6, 6)))
 		edge_open[side] = _open_edge(m, side, edge_pattern(area_id, neighbours[side], w if side in ["north", "south"] else h))
 	m.set_meta("edge_open", edge_open)
+	if city:
+		# The gates, in the middle of each side, opened after the roads.
+		var gates := {}
+		var mid := Vector2i(town.position.x + town.size.x / 2, town.position.y + town.size.y / 2)
+		gates["north"] = Vector2i(mid.x, town.position.y)
+		gates["south"] = Vector2i(mid.x, town.end.y - 1)
+		gates["west"] = Vector2i(town.position.x, mid.y)
+		gates["east"] = Vector2i(town.end.x - 1, mid.y)
+		for side in gates:
+			m.set_tile(gates[side], Tiles.ROAD)
+			# The ground in front of each gate stays open, roads or not.
+			var out: Vector2i = gates[side] + WorldSpec.SIDES[side]
+			if m.is_blocked(out):
+				m.set_tile(out, Tiles.DIRT)
+		m.set_meta("city_gates", gates)
 	if m.biome in RIVER_BIOMES:
-		_rivers(m, seed_value, area_id, neighbours, town.grow(5) if m.town != "" else Rect2i(centre - Vector2i(5, 5), Vector2i(10, 10)))
+		_rivers(m, seed_value, area_id, neighbours, town.grow(5) if walled else Rect2i(centre - Vector2i(5, 5), Vector2i(10, 10)))
 		_ford_gaps(m, m.spawn)
 
 	var reach: Dictionary = reachable(m, m.spawn)
@@ -267,7 +298,7 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 					m.set_tile(t, Tiles.PINE)
 
 	var open: Array[Vector2i] = []
-	var apron: Rect2i = town.grow(2) if m.town != "" else Rect2i(centre - Vector2i(4, 4), Vector2i(8, 8))
+	var apron: Rect2i = town.grow(2) if walled else Rect2i(centre - Vector2i(4, 4), Vector2i(8, 8))
 	# Creatures keep off the two outer rings, where travellers arrive.
 	for y in range(2, h - 2):
 		for x in range(2, w - 2):
@@ -448,7 +479,7 @@ const FORD_EVERY := 26
 ## Where a river crosses the edge two areas share, the same for both: the
 ## tile along the edge, or -1 for none. Seeded by the pair of area ids.
 static func river_crossing(a: String, b: String, length: int) -> int:
-	var pair: Array = [a, b]
+	var pair: Array = [EDGE_ALIAS.get(a, a), EDGE_ALIAS.get(b, b)]
 	pair.sort()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("river|%s|%s" % pair)
@@ -618,7 +649,7 @@ static func _wander(m, rng: RandomNumberGenerator, a: Vector2i, b: Vector2i) -> 
 ## Which tiles along the edge two areas share are open, the same for both
 ## (true = open). Seeded by the pair of area ids, so either area computes it.
 static func edge_pattern(a: String, b: String, length: int) -> Array:
-	var pair: Array = [a, b]
+	var pair: Array = [EDGE_ALIAS.get(a, a), EDGE_ALIAS.get(b, b)]
 	pair.sort()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s|%s" % pair)
@@ -790,6 +821,22 @@ static func _blobs(m, rng: RandomNumberGenerator, tile: int, count: int, rmin: i
 				var dy: int = y - c.y
 				if dx * dx + dy * dy <= r * r - rng.randi_range(0, r):
 					m.set_tile(Vector2i(x, y), tile)
+
+
+## A capital's walled city on its moor: a dirt apron, the city wall all round
+## with rooftops showing inside; the gates are opened later.
+static func _build_city(m, city: Rect2i) -> void:
+	var apron: Rect2i = city.grow(3)
+	for y in range(apron.position.y, apron.end.y):
+		for x in range(apron.position.x, apron.end.x):
+			m.set_tile(Vector2i(x, y), Tiles.DIRT)
+	for y in range(city.position.y, city.end.y):
+		for x in range(city.position.x, city.end.x):
+			m.set_tile(Vector2i(x, y), Tiles.WALL)
+	var inner: Rect2i = city.grow(-1)
+	for y in range(inner.position.y + 2, inner.end.y, 3):
+		for x in range(inner.position.x + 2, inner.end.x - 1, 4):
+			m.add_prop("rooftops", Vector2i(x, y))
 
 
 static func _build_town(m, town: Rect2i) -> void:

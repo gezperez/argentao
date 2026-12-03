@@ -223,20 +223,20 @@
 		},
 		{
 			"biome": "moor",
-			"dungeon": "undercroft",
+			"dungeon": "",
 			"grid": [
 				1,
 				1
 			],
-			"harbour": true,
-			"id": "thornhold",
+			"harbour": false,
+			"id": "thornhold_moor",
 			"landmass": "mainland",
 			"levels": [
 				15,
 				20
 			],
-			"title": "Thornhold",
-			"town": "Thornhold"
+			"title": "the Thornhold Moor",
+			"town": ""
 		},
 		{
 			"biome": "coast",
@@ -747,6 +747,74 @@
 			],
 			"title": "the Black Isles",
 			"town": "Gallowsport"
+		},
+		{
+			"biome": "city",
+			"dungeon": "",
+			"grid": [
+				1,
+				1
+			],
+			"harbour": false,
+			"id": "thornhold",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"title": "Thornhold: the High Square",
+			"town": "Thornhold"
+		},
+		{
+			"biome": "city",
+			"dungeon": "",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": false,
+			"id": "thornhold_keep",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"title": "Thornhold: the Keep",
+			"town": "Thornhold"
+		},
+		{
+			"biome": "city",
+			"dungeon": "",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": true,
+			"id": "thornhold_harbour",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"title": "Thornhold: the Harbour",
+			"town": "Thornhold"
+		},
+		{
+			"biome": "city",
+			"dungeon": "undercroft",
+			"grid": [
+				0,
+				1
+			],
+			"harbour": false,
+			"id": "thornhold_lowtown",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"title": "Thornhold: the Low Town",
+			"town": "Thornhold"
 		}
 	],
 	"dungeons": [
@@ -853,19 +921,6 @@
 				15
 			],
 			"title": "the Ashweb Hollow"
-		},
-		{
-			"entrance": "thornhold",
-			"floors": [
-				"undercroft_1",
-				"undercroft_2"
-			],
-			"id": "undercroft",
-			"levels": [
-				15,
-				24
-			],
-			"title": "the Undercroft"
 		},
 		{
 			"entrance": "barrow_hills",
@@ -1000,6 +1055,19 @@
 				55
 			],
 			"title": "the Drowned Hold"
+		},
+		{
+			"entrance": "thornhold_lowtown",
+			"floors": [
+				"undercroft_1",
+				"undercroft_2"
+			],
+			"id": "undercroft",
+			"levels": [
+				15,
+				24
+			],
+			"title": "the Undercroft"
 		}
 	],
 	"landmasses": {
@@ -1009,6 +1077,13 @@
 				1
 			],
 			"title": "the Black Isles"
+		},
+		"city_thornhold": {
+			"grid": [
+				2,
+				2
+			],
+			"title": "Thornhold"
 		},
 		"grounds_cinderfall": {
 			"grid": [
@@ -1067,7 +1142,7 @@
 		"the_strait",
 		"the_open_sea",
 		"the_black_waters",
-		"thornhold",
+		"thornhold_moor",
 		"saltmere",
 		"gull_coast",
 		"barrow_hills",
@@ -1098,6 +1173,10 @@
 		"cinder_coast",
 		"burning_shore",
 		"black_isles",
+		"thornhold",
+		"thornhold_keep",
+		"thornhold_harbour",
+		"thornhold_lowtown",
 		"old_cellars_1",
 		"old_cellars_2",
 		"spider_hollow_1",
@@ -1114,8 +1193,6 @@
 		"cinderfall_cellars_2",
 		"cinderfall_hollow_1",
 		"cinderfall_hollow_2",
-		"undercroft_1",
-		"undercroft_2",
 		"sunken_crypt_1",
 		"sunken_crypt_2",
 		"sunken_crypt_3",
@@ -1139,7 +1216,9 @@
 		"rootdeep_1",
 		"rootdeep_2",
 		"drowned_hold_1",
-		"drowned_hold_2"
+		"drowned_hold_2",
+		"undercroft_1",
+		"undercroft_2"
 	],
 	"start": "wreck_beach",
 	"zones": {
@@ -1211,7 +1290,7 @@
 				"gull_coast",
 				"hoarfell",
 				"sunken_crypt_1",
-				"thornhold"
+				"thornhold_moor"
 			],
 			"side": "",
 			"town": ""
@@ -1799,7 +1878,7 @@
 				"frostmarch",
 				"hoarfell",
 				"rime_caverns_1",
-				"thornhold"
+				"thornhold_moor"
 			],
 			"side": "",
 			"town": ""
@@ -2033,7 +2112,7 @@
 				"elderwood",
 				"frostmarch",
 				"sunken_fields",
-				"thornhold"
+				"thornhold_moor"
 			],
 			"side": "free",
 			"town": "Duskwater"
@@ -2353,7 +2432,7 @@
 				"sunken_fields",
 				"the_fenlands",
 				"the_strait",
-				"thornhold"
+				"thornhold_moor"
 			],
 			"side": "concord",
 			"town": "Saltmere"
@@ -2862,51 +2941,34 @@
 			"links": [
 				"saltmere",
 				"the_open_sea",
-				"thornhold",
+				"thornhold_harbour",
 				"valemoor"
 			],
 			"side": "",
 			"town": ""
 		},
 		"thornhold": {
-			"biome": "moor",
+			"biome": "city",
 			"creatures": {
-				"adventurer": 4,
-				"alchemist": 1,
 				"banker": 1,
-				"carpenter": 1,
-				"child": 2,
-				"citizen": 3,
-				"concord_guard": 2,
-				"concord_patrol": 3,
-				"cook": 1,
-				"fisher": 2,
-				"grey_wolf": 12,
-				"harbour_master": 1,
+				"child": 1,
+				"citizen": 2,
+				"concord_guard": 1,
 				"healer": 1,
-				"hedge_mage": 8,
-				"highwayman": 8,
 				"magician": 1,
-				"marshal": 1,
 				"merchant": 1,
-				"pardoner": 1,
-				"porter": 3,
-				"tailor": 1
+				"pardoner": 1
 			},
 			"kind": "area",
-			"landmass": "mainland",
+			"landmass": "city_thornhold",
 			"levels": [
 				15,
 				20
 			],
 			"links": [
-				"barrow_hills",
-				"glacier_reach",
-				"mirefen",
-				"saltmere",
-				"the_strait",
-				"thornhold_fields",
-				"undercroft_1"
+				"thornhold_harbour",
+				"thornhold_lowtown",
+				"thornhold_moor"
 			],
 			"side": "concord",
 			"town": "Thornhold"
@@ -2976,12 +3038,34 @@
 				8
 			],
 			"links": [
-				"thornhold",
 				"thornhold_cellars_1",
+				"thornhold_lowtown",
 				"thornhold_wilds"
 			],
 			"side": "",
 			"town": "Kingsmeadow Camp"
+		},
+		"thornhold_harbour": {
+			"biome": "city",
+			"creatures": {
+				"fisher": 2,
+				"harbour_master": 1,
+				"porter": 2
+			},
+			"kind": "area",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"links": [
+				"the_strait",
+				"thornhold",
+				"thornhold_keep",
+				"thornhold_moor"
+			],
+			"side": "concord",
+			"town": "Thornhold"
 		},
 		"thornhold_hollow_1": {
 			"biome": "",
@@ -3020,6 +3104,81 @@
 			"side": "",
 			"town": ""
 		},
+		"thornhold_keep": {
+			"biome": "city",
+			"creatures": {
+				"citizen": 1,
+				"concord_guard": 1,
+				"marshal": 1
+			},
+			"kind": "area",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"links": [
+				"thornhold_harbour",
+				"thornhold_lowtown",
+				"thornhold_moor"
+			],
+			"side": "concord",
+			"town": "Thornhold"
+		},
+		"thornhold_lowtown": {
+			"biome": "city",
+			"creatures": {
+				"alchemist": 1,
+				"carpenter": 1,
+				"child": 1,
+				"citizen": 1,
+				"cook": 1,
+				"tailor": 1
+			},
+			"kind": "area",
+			"landmass": "city_thornhold",
+			"levels": [
+				15,
+				20
+			],
+			"links": [
+				"thornhold",
+				"thornhold_fields",
+				"thornhold_keep",
+				"thornhold_moor",
+				"undercroft_1"
+			],
+			"side": "concord",
+			"town": "Thornhold"
+		},
+		"thornhold_moor": {
+			"biome": "moor",
+			"creatures": {
+				"adventurer": 4,
+				"concord_patrol": 3,
+				"grey_wolf": 12,
+				"hedge_mage": 8,
+				"highwayman": 8
+			},
+			"kind": "area",
+			"landmass": "mainland",
+			"levels": [
+				15,
+				20
+			],
+			"links": [
+				"barrow_hills",
+				"glacier_reach",
+				"mirefen",
+				"saltmere",
+				"thornhold",
+				"thornhold_harbour",
+				"thornhold_keep",
+				"thornhold_lowtown"
+			],
+			"side": "",
+			"town": ""
+		},
 		"thornhold_wilds": {
 			"biome": "forest",
 			"creatures": {
@@ -3052,13 +3211,13 @@
 				"smuggler": 2
 			},
 			"kind": "floor",
-			"landmass": "mainland",
+			"landmass": "city_thornhold",
 			"levels": [
 				15,
 				19
 			],
 			"links": [
-				"thornhold",
+				"thornhold_lowtown",
 				"undercroft_2"
 			],
 			"side": "",
@@ -3074,7 +3233,7 @@
 				"vault_guard": 1
 			},
 			"kind": "floor",
-			"landmass": "mainland",
+			"landmass": "city_thornhold",
 			"levels": [
 				18,
 				24
