@@ -11,6 +11,7 @@ const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
+const Bank = preload("res://sim/bank.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
@@ -2834,63 +2835,28 @@ func try_pickup(e) -> bool:
 
 
 # --- bank ------------------------------------------------------------------
+## The rules are in sim/bank.gd; these forward to it (docs/SPLIT.md W1).
 
 func facing_banker(e) -> bool:
-	var target = entity_at(e.pos + e.heading)
-	return target != null and target.alive and target.banker
+	return Bank.facing_banker(self, e)
 
 
 ## Moves one item from the bag into the vault.
 func deposit(e, item_id: String) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or int(e.inventory.get(item_id, 0)) <= 0:
-		return false
-	if not e.bank.has(item_id) and e.bank.size() >= Data.BANK_STACKS:
-		_emit("info", {"text": "Your vault is full."})
-		return false
-	_take(e, item_id)
-	e.bank[item_id] = int(e.bank.get(item_id, 0)) + 1
-	return true
+	return Bank.deposit(self, e, item_id)
 
 
 ## Moves one item from the vault into the bag.
 func withdraw(e, item_id: String) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or int(e.bank.get(item_id, 0)) <= 0:
-		return false
-	if not add_item(e, item_id):
-		_emit("info", {"text": "Your bag is full."})
-		return false
-	var left: int = int(e.bank[item_id]) - 1
-	if left > 0:
-		e.bank[item_id] = left
-	else:
-		e.bank.erase(item_id)
-	return true
+	return Bank.withdraw(self, e, item_id)
 
 
 func deposit_gold(e, amount: int) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or amount <= 0 or amount > e.gold:
-		return false
-	e.gold -= amount
-	e.bank_gold += amount
-	_emit("info", {"text": "You deposit %d gold." % amount})
-	return true
+	return Bank.deposit_gold(self, e, amount)
 
 
 func withdraw_gold(e, amount: int) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or amount <= 0 or amount > e.bank_gold:
-		return false
-	e.bank_gold -= amount
-	e.gold += amount
-	_emit("info", {"text": "You withdraw %d gold." % amount})
-	return true
+	return Bank.withdraw_gold(self, e, amount)
 
 
 ## Uses a consumable or equips a piece of gear, whichever the item is.
