@@ -6,6 +6,7 @@ extends RefCounted
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
 const Events = preload("res://sim/events.gd")
+const Dice = preload("res://sim/dice.gd")
 
 
 ## Works the tile the entity faces: chops a tree, mines a rock or fishes.

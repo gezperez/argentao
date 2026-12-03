@@ -1,4 +1,3 @@
-class_name Dice
 extends RefCounted
 ## Every die the rules roll goes through here (docs/ENGINE.md G2): one
 ## function per kind of draw, each consuming the generator exactly as the

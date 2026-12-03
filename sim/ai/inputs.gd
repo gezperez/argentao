@@ -12,6 +12,7 @@ const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 
 static func foes_on_me(w, e, p: Dictionary) -> float:

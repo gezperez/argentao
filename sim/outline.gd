@@ -32,6 +32,7 @@ const Table = preload("res://sim/outline_table.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Reflexes = preload("res://sim/ai/reflexes.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 ## Kept equal to Senses.ROAM_RADIUS (test_outline checks).
 const ROAM_RADIUS := 22

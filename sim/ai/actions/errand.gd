@@ -11,6 +11,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const R = preload("res://sim/ai/act.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const ACTIVITY := "walk"
 ## Blocked this long on the way, it gives the errand up.

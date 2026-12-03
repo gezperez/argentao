@@ -5,6 +5,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const EVERY_MIN := 20 * 60 * 20
 const EVERY_MAX := 30 * 60 * 20

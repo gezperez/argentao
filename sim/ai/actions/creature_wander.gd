@@ -4,6 +4,7 @@ extends RefCounted
 ## for dormant ones).
 
 const R = preload("res://sim/ai/act.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const ACTIVITY := "wander"
 
