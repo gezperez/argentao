@@ -492,6 +492,13 @@ zones on several cores.
 - **T5. One player's needs in the tick's start** (SV2). Pardon wait,
   respawn and the Homeward Gate are settled for `player` alone in
   `step_begin`; they become per player, in that player's zone step.
+  *SV2 (2026-12-03):* they are now per player but still in `step_begin`,
+  in order of player id (a zone step cannot move a body to a zone the tick's
+  order was worked out without). They move into the zone step when SV3's
+  "things for the world" queue exists; the port settles them the same way.
+  The event key for one player is `to_player`; events carry `target_id`,
+  `source_id` and `mine_id` and the link makes `on_player`/`by_player`/`mine`
+  for its own player.
 - **T6. Three clocks** (`tick`, the zone's `ztick`, `_zone_step`, and
   `per_step` stretching chances) come from the quarter rate (S5). If the
   owner's answer to decision 3 retires it (E11), every zone runs every
