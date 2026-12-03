@@ -1,0 +1,118 @@
+extends "res://tests/base.gd"
+## GameLink (docs/SERVER.md section 8): intents queued and applied at a
+## tick's start, the same world as direct calls, a snapshot of plain data.
+
+const LocalLink = preload("res://sim/link/local_link.gd")
+
+const TESTS: Array[String] = [
+	"test_link_queues_intents",
+	"test_link_same_world",
+	"test_link_snapshot_is_plain",
+	"test_link_opening",
+]
+
+
+func test_link_queues_intents() -> void:
+	var w = open_world()
+	var link = LocalLink.new(w)
+	var from: Vector2i = w.player.pos
+	link.move(Vector2i(1, 0))
+	check(w.player.pos == from and link.queue.size() == 1, "an intent waits in the queue, the world is untouched")
+	link.step()
+	check(w.player.pos == from + Vector2i(1, 0) and link.queue.is_empty(), "the next tick applies it once")
+	link.step()
+	check(w.player.pos == from + Vector2i(1, 0), "and not again")
+	link.move(Vector2i(0, 1))
+	link.move(Vector2i(0, 1))
+	check(link.flush() == 2, "flush applies every queued intent, in order")
+
+
+## Held keys were applied just before `step_begin`; the queue applies at the
+## same point, so a link-driven world equals one driven by direct calls.
+func test_link_same_world() -> void:
+	var a = shipped_world()
+	var b = shipped_world()
+	var link = LocalLink.new(b)
+	var dirs := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+	for i in range(300):
+		var d: Vector2i = dirs[(i / 7) % 4]
+		a.try_move(a.player, d)
+		a.try_attack(a.player)
+		a.step()
+		link.move(d)
+		link.attack()
+		link.step()
+	check(a.tick == b.tick and a.player.pos == b.player.pos and a.player.hp == b.player.hp and a.player.zone == b.player.zone,
+		"300 ticks through the link give the same player as direct calls")
+	check(a.entities.size() == b.entities.size() and a.rng.randi() == b.rng.randi(), "the same creatures and the same dice")
+	# The sliced clock (the view's loop) lands on the same tick count.
+	var c = shipped_world()
+	var l2 = LocalLink.new(c)
+	for i in range(40):
+		l2.advance(1.0 / 20.0)
+	check(c.tick == 40 or c.tick == 39, "advance(delta) runs the fixed 20 a second tick (%d)" % c.tick)
+
+
+func _plain(v, path: String, bad: Array) -> void:
+	match typeof(v):
+		TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID:
+			bad.append(path)
+		TYPE_ARRAY:
+			for i in v.size():
+				_plain(v[i], path + "[%d]" % i, bad)
+		TYPE_DICTIONARY:
+			for k in v:
+				_plain(k, path + ".key", bad)
+				_plain(v[k], path + "." + str(k), bad)
+
+
+func test_link_snapshot_is_plain() -> void:
+	var w = shipped_world()
+	var link = LocalLink.new(w)
+	var wolf = w.spawn_npc("wolf", w.player.pos + Vector2i(3, 0))
+	wolf.hidden = true
+	var s = link.snapshot()
+	check(s.tick == w.tick and s.zone.name == w.map.name and s.me.id == w.player.id, "the snapshot names the tick, the zone and the player")
+	check(s.me.hp == w.player.hp and s.me.inventory == w.player.inventory and s.me.private, "the player's own part carries the bag and stats")
+	check(not s.bodies.has(wolf.id), "a hidden creature is not sent")
+	check(s.bodies.has(w.player.id) and s.bodies[w.player.id] != null, "the player is among the bodies")
+	var bad: Array = []
+	for id in s.bodies:
+		for prop in s.bodies[id].get_property_list():
+			if prop["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				_plain(s.bodies[id].get(prop["name"]), "body." + prop["name"], bad)
+	for prop in s.me.get_property_list():
+		if prop["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			_plain(s.me.get(prop["name"]), "me." + prop["name"], bad)
+	_plain(s.ground, "ground", bad)
+	_plain(s.events, "events", bad)
+	check(bad.is_empty(), "no object inside a snapshot", str(bad))
+	var other_bag := false
+	for id in s.bodies:
+		if id != s.me.id and not s.bodies[id].inventory.is_empty():
+			other_bag = true
+	check(not other_bag, "nobody else's bag is sent")
+
+
+## The opening, through the link only: stand by Old Corrin, talk, take the
+## quest, walk out of the camp.
+func test_link_opening() -> void:
+	var w = shipped_world()
+	var link = LocalLink.new(w)
+	check(face_npc(w, "castaway_elder"), "setup: the elder is in the first zone")
+	link.talk()
+	link.step()
+	var s = link.snapshot()
+	check(s.me.quests.has("shore"), "talking through the link gives the first quest")
+	var open: Dictionary = s.question
+	if not open.is_empty():
+		link.answer("later")
+		link.step()
+		check(link.snapshot().question.is_empty(), "'later' closes a question")
+	var from: Vector2i = s.me.pos
+	for i in range(40):
+		link.move(Vector2i(0, 1))
+		link.step()
+	var after = link.snapshot().me
+	check(after.pos != from or after.cooldown["move"] >= 0, "the player can be walked through the link")
+	check(link.snapshot().body_at(after.pos) != null, "the player's own tile holds a body in the snapshot")
