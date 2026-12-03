@@ -129,3 +129,108 @@ static func damage_line(w, before_t: String, before_s: String, dice_before: int,
 	lines.append("damage|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, dmg, 1 if owner_alive else 0,
 		before_t, before_s if not same else "-", w.rng.state, effect_state(w, target), effect_state(w, source) if not same else "-", ";".join(_reactions)])
 	_reactions = PackedStringArray()
+
+
+## A reaction that ran its own dice (speak): written whole, with the dice before and after it.
+static func react_full(kind: String, args: Array, before: int, after: int) -> void:
+	_close(before)
+	_reactions.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## Set while a creature's _kill is being recorded: what the kill reads of a
+## character (level, xp, gains, luck, practice, speech and pardon).
+static var collecting := false
+static var deposits := PackedStringArray()
+
+
+static func kill_state(e) -> String:
+	return JSON.stringify({
+		"id": e.id, "kind": e.kind, "side": e.side, "former_side": e.former_side, "group": e.group,
+		"level": e.level, "xp": e.xp, "hp": e.hp, "max_hp": e.max_hp, "hp_gain": e.hp_gain, "mana": e.mana,
+		"max_mana": e.max_mana, "mana_gain": e.mana_gain, "sta": e.sta, "max_sta": e.max_sta,
+		"min_hit": e.min_hit, "max_hit": e.max_hit, "newcomer": e.newcomer,
+		"luck": int(e.skills.get("luck", 0)), "luck_base": int(e.skill_base.get("luck", 0)),
+		"luck_practice": int(e.practice.get("luck", 0)), "speak_ready": e.speak_ready,
+		"concord_kills": e.concord_kills, "pardon_left": e.pardon_left,
+	})
+
+
+## A reaction that draws no dice, written whole.
+static func note(kind: String, args: Array, dice: int) -> void:
+	react_full(kind, args, dice, dice)
+
+
+static var found := PackedStringArray()
+static var pile_owner := -1
+static var owned_until := 0
+
+
+## The line of a creature's death: `kill|dice before|tick|turns open|creature|target before|killer before or -|team before|dice after|
+## result (respawn, owner, owned until, found items)|target after|killer after or -|team after|deposits|reactions`.
+static func kill_line(w, dice_before: int, creature: String, before_t: String, before_k: String, before_team: String, target, after_k: String, after_team: String, pile_before: String, dead_before: String) -> void:
+	_close(w.rng.state)
+	var z: Dictionary = w.zones[w.map.name]
+	lines.append("kill|%d|%d|%d|%s|%s|%s|%s|%d|%d,%d,%d,%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, creature, before_t, before_k,
+		before_team, w.rng.state, target.respawn_at, pile_owner, owned_until, "+".join(found), effect_state(w, target), after_k, after_team,
+		";".join(deposits), ";".join(_reactions), pile_before, pile_state(w, target.pos), dead_before,
+		"%d,%d" % [z["dead"].size(), int(z.get("dead_next", -1))]])
+	_reactions = PackedStringArray()
+
+
+## A pile as the ground keeps it, or "-".
+static func pile_state(w, at: Vector2i) -> String:
+	if not w.ground.has(at):
+		return "-"
+	var p: Dictionary = w.ground[at]
+	return JSON.stringify({"items": p["items"], "gold": p["gold"], "expires": p["expires"], "bag": p.get("bag", false),
+		"owner": p.get("owner", -1), "owned_until": p.get("owned_until", 0)})
+
+
+## Every pile in the order the ground keeps them.
+static func ground_state(w) -> String:
+	var out: Array = []
+	for at in w.ground:
+		var p: Dictionary = w.ground[at]
+		out.append({"x": at.x, "y": at.y, "items": p["items"], "gold": p["gold"], "expires": p["expires"], "bag": p.get("bag", false),
+			"owner": p.get("owner", -1), "owned_until": p.get("owned_until", 0)})
+	return JSON.stringify(out)
+
+
+static func sweep_line(w, before: String) -> void:
+	lines.append("sweep|%d|%s|%s" % [w.tick, before, ground_state(w)])
+
+
+static func owned_line(w, e, at: Vector2i, result: bool) -> void:
+	lines.append("owned|%d|%d|%s|%d" % [w.tick, e.id, pile_state(w, at), 1 if result else 0])
+
+
+## The respawn of a body: what it reads and writes of it.
+static var respawning := false
+static var rreact := PackedStringArray()
+static var spots := PackedStringArray()
+static var spot_tiles := 0
+
+
+static func respawn_state(e) -> String:
+	return JSON.stringify({
+		"id": e.id, "kind": e.kind, "alive": e.alive, "ghost": e.ghost, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana,
+		"max_mana": e.max_mana, "sta": e.sta, "max_sta": e.max_sta, "x": e.pos.x, "y": e.pos.y, "px": e.prev_pos.x, "py": e.prev_pos.y,
+		"hx": e.home.x, "hy": e.home.y, "move_at": e.move_at, "attack_at": e.attack_at, "cast_at": e.cast_at,
+		"first_blow_tick": e.first_blow_tick, "hurt_player": e.hurt_player, "respawn_at": e.respawn_at,
+		"effects": e.effects, "ability_ready": e.ability_ready,
+	})
+
+
+## The walkable tiles round `origin` (radius 5, rows from the top) as text.
+static func window(w, origin: Vector2i) -> String:
+	var out := ""
+	for y in range(origin.y - 5, origin.y + 6):
+		for x in range(origin.x - 5, origin.x + 6):
+			out += "1" if w.is_walkable(Vector2i(x, y)) else "0"
+	return out
+
+
+## `respawn|dice before|tick|anywhere|origin x|origin y|window|state before|dice after|state after|spots|reactions`
+static func respawn_line(w, dice_before: int, mode: int, origin: Vector2i, win: String, before: String, e, reactions: String) -> void:
+	lines.append("respawn|%d|%d|%d|%d|%d|%s|%s|%d|%s|%d:%s|%s" % [dice_before, w.tick, mode, origin.x, origin.y, win, before,
+		w.rng.state, respawn_state(e), spot_tiles, ";".join(spots), reactions])

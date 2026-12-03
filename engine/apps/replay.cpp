@@ -5,6 +5,7 @@
 //   replay <repo root> <recording>
 #include <cmath>
 #include <map>
+#include <set>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -13,6 +14,8 @@
 
 #include "engine/combat.h"
 #include "engine/effects.h"
+#include "engine/ground.h"
+#include "engine/kill.h"
 
 using namespace engine;
 
@@ -34,6 +37,7 @@ int main(int argc, char** argv) {
     if (argc < 3) return 2;
     combat::Tables tables(argv[1]);
     effects::Table fx_table(argv[1]);
+    kill::Speech speech(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -41,7 +45,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, due_lines = 0, swept = 0, owned_checks = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -148,11 +152,171 @@ int main(int argc, char** argv) {
             if (!(t == t_want)) fail("damage target", line);
             else if (!self && !(s_body == s_want)) fail("damage source", line);
             else if (got != want) fail("damage reactions " + got + " vs " + want, line);
+        } else if (f[0] == "kill") {
+            // kill|dice before|tick|turns open|creature|target before|killer before or -|team before|dice after|
+            //   respawn,owner,owned until,found+found|target after|killer after or -|team after|deposits|reactions
+            ++killed;
+            int64_t tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            json::Value cj = json::parse(f[4]);
+            kill::Creature creature = kill::creature_from_json(cj);
+            std::string faction = cj.find("faction") != nullptr ? cj.find("faction")->s : "";
+            effects::FxBody t = effects::fxbody_from_json(json::parse(f[5]));
+            effects::FxBody t_want = effects::fxbody_from_json(json::parse(f[10]));
+            bool self = f[6] == "-";
+            kill::Char k, k_want;
+            if (self) {
+                k.id = t.id;
+                k.kind = t.kind;
+            } else {
+                k = kill::char_from_json(json::parse(f[6]));
+                k_want = kill::char_from_json(json::parse(f[11]));
+            }
+            std::vector<kill::Char> team, team_want;
+            for (const auto& m : json::parse(f[7]).a) team.push_back(kill::char_from_json(m));
+            for (const auto& m : json::parse(f[12]).a) team_want.push_back(kill::char_from_json(m));
+            kill::Result r = kill::kill_creature(speech, dice, tick, f[3] == "1", t, creature, k, team, faction);
+            if (!self && k.kind == "player") {
+                // a player's own experience waits for the quest bonus (the grant_xp reaction)
+                k.level = k_want.level; k.xp = k_want.xp; k.hp = k_want.hp; k.max_hp = k_want.max_hp; k.mana = k_want.mana;
+                k.max_mana = k_want.max_mana; k.sta = k_want.sta; k.max_sta = k_want.max_sta; k.min_hit = k_want.min_hit;
+                k.max_hit = k_want.max_hit;
+            }
+            std::string result = std::to_string(r.respawn_at) + "," + std::to_string(r.owner) + "," + std::to_string(r.owned_until) + ",";
+            for (size_t i = 0; i < r.found.size(); ++i) result += (i ? "+" : "") + r.found[i];
+            std::string deposits;
+            for (const auto& d : r.deposits) {
+                if (!deposits.empty()) deposits += ";";
+                deposits += d.item + "," + std::to_string(d.count) + "," + std::to_string(d.gold);
+            }
+            std::string got;
+            for (const auto& re : r.reactions) {
+                if (!got.empty()) got += ";";
+                got += re.kind + ":";
+                for (size_t i = 0; i < re.args.size(); ++i) got += (i ? "," : "") + std::to_string(re.args[i]);
+            }
+            std::string want;
+            bool moved_wrong = false;
+            for (const auto& part : split(f[14], ';')) {
+                if (part.empty()) continue;
+                if (!want.empty()) want += ";";
+                auto d = split(part, '@');
+                want += d[0];
+                std::string kind = d[0].substr(0, d[0].find(':'));
+                if (d.size() == 3 && d[1] != d[2]) ++drawing[kind];
+                if (d.size() == 3 && kind != "speak" && d[1] != d[2]) moved_wrong = true;
+            }
+            bool team_same = team.size() == team_want.size();
+            for (size_t i = 0; team_same && i < team.size(); ++i) team_same = team[i] == team_want[i];
+            if (!(t == t_want)) fail("kill target", line);
+            else if (!self && !(k == k_want)) fail("kill killer", line);
+            else if (!team_same) fail("kill team", line);
+            else if (result != f[9]) fail("kill result " + result, line);
+            else if (deposits != f[13]) fail("kill deposits " + deposits, line);
+            else if (got != want) fail("kill reactions " + got + " vs " + want, line);
+            else if (moved_wrong) fail("kill reaction moved the dice", line);
+            else if (int64_t(dice.state()) != std::strtoll(f[8].c_str(), nullptr, 10)) fail("kill dice after", line);
+            else {
+                // The ground: the pile at the creature's tile before and after, and the dead list.
+                Zone z;
+                if (f[15] != "-") z.ground.push_back(ground::pile_from_json(json::parse(f[15])));
+                ground::apply_kill(z, tick, 0, 0, r);
+                bool pile_ok = f[16] == "-" ? z.ground.empty() : (z.ground.size() == 1 && ground::same_pile(z.ground[0], ground::pile_from_json(json::parse(f[16]))));
+                auto before = split(f[17], ','), after = split(f[18], ',');
+                std::vector<int64_t> dead;
+                for (int64_t i = 0; i < std::strtoll(before[0].c_str(), nullptr, 10); ++i) dead.push_back(-1 - i);
+                std::set<int64_t> asleep;
+                int64_t dead_next = std::strtoll(before[1].c_str(), nullptr, 10);
+                ground::rest_dead(dead, asleep, dead_next, t.id, r.respawn_at);
+                if (!pile_ok) fail("kill pile", line);
+                else if (int64_t(dead.size()) != std::strtoll(after[0].c_str(), nullptr, 10) || dead_next != std::strtoll(after[1].c_str(), nullptr, 10))
+                    fail("kill dead list", line);
+            }
+        } else if (f[0] == "sweep") {
+            // sweep|tick|piles before|piles after
+            ++swept;
+            Zone z;
+            for (const auto& p : json::parse(f[2]).a) z.ground.push_back(ground::pile_from_json(p));
+            ground::sweep(z, std::strtoll(f[1].c_str(), nullptr, 10));
+            auto want = json::parse(f[3]).a;
+            bool ok = z.ground.size() == want.size();
+            for (size_t i = 0; ok && i < want.size(); ++i) ok = ground::same_pile(z.ground[i], ground::pile_from_json(want[i]));
+            if (!ok) fail("sweep", line);
+        } else if (f[0] == "owned") {
+            // owned|tick|id|pile|result
+            ++owned_checks;
+            Pile p = ground::pile_from_json(json::parse(f[3]));
+            if (ground::owned_by_other(p, std::strtoll(f[1].c_str(), nullptr, 10), std::strtoll(f[2].c_str(), nullptr, 10)) != (f[4] == "1"))
+                fail("owned by other", line);
+        } else if (f[0] == "respawn") {
+            // respawn|dice before|tick|mode|origin x|origin y|window|state before|dice after|state after|tiles:spots|reactions
+            ++respawned;
+            respawn::Body e = respawn::body_from_json(json::parse(f[7]));
+            respawn::Body want = respawn::body_from_json(json::parse(f[9]));
+            respawn::Context c;
+            c.mode = std::strtoll(f[3].c_str(), nullptr, 10);
+            c.origin_x = int32_t(std::atoi(f[4].c_str()));
+            c.origin_y = int32_t(std::atoi(f[5].c_str()));
+            c.window = f[6];
+            auto ts = split(f[10], ':', 2);
+            c.tiles = std::strtoll(ts[0].c_str(), nullptr, 10);
+            for (const auto& sp : split(ts[1], ';')) {
+                if (sp.empty()) continue;
+                auto q = split(sp, ',');
+                respawn::Spot spot;
+                spot.x = int32_t(std::atoi(q[0].c_str()));
+                spot.y = int32_t(std::atoi(q[1].c_str()));
+                spot.occupied = q[2] == "1";
+                spot.near_player = q[3] == "1";
+                c.spots.push_back(spot);
+            }
+            std::vector<std::string> reactions;
+            respawn::tick_respawn(dice, std::strtoll(f[2].c_str(), nullptr, 10), e, c, reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (!(e == want)) fail("respawn state", line);
+            else if (got != f[11]) fail("respawn reactions " + got, line);
+            else if (int64_t(dice.state()) != std::strtoll(f[8].c_str(), nullptr, 10)) fail("respawn dice after", line);
+        } else if (f[0] == "due") {
+            // due|tick|id,state,asleep;...|dead_next before|id,in dead,asleep,respawn_at,alive;...|dead_next after
+            ++due_lines;
+            std::vector<int64_t> dead;
+            std::set<int64_t> asleep;
+            std::map<int64_t, ground::DueBody> bodies;
+            auto after = split(f[4], ';');
+            size_t k = 0;
+            for (const auto& en : split(f[2], ';')) {
+                if (en.empty()) continue;
+                auto q = split(en, ',');
+                auto a = split(after[k++], ',');
+                int64_t id = std::strtoll(q[0].c_str(), nullptr, 10);
+                dead.push_back(id);
+                if (q[2] == "1") asleep.insert(id);
+                ground::DueBody b;
+                b.exists = q[1] != "0";
+                b.alive_before = q[1] == "2";
+                b.alive_after = a[4] == "1";
+                b.respawn_at_after = std::strtoll(a[3].c_str(), nullptr, 10);
+                bodies[id] = b;
+            }
+            int64_t dead_next = std::strtoll(f[3].c_str(), nullptr, 10);
+            ground::respawn_due(dead, asleep, dead_next, bodies);
+            std::vector<int64_t> want_dead;
+            std::set<int64_t> want_asleep;
+            for (const auto& en : after) {
+                if (en.empty()) continue;
+                auto a = split(en, ',');
+                int64_t id = std::strtoll(a[0].c_str(), nullptr, 10);
+                if (a[1] == "1") want_dead.push_back(id);
+                if (a[2] == "1") want_asleep.insert(id);
+            }
+            if (dead != want_dead) fail("due dead list", line);
+            else if (asleep != want_asleep) fail("due asleep", line);
+            else if (dead_next != std::strtoll(f[5].c_str(), nullptr, 10)) fail("due next", line);
         } else {
             fail("unknown line", line);
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

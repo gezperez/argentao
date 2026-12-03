@@ -649,15 +649,21 @@ func _random_spot() -> Vector2i:
 	var tiles: Array = _spawn_tiles_of(map)
 	if tiles.is_empty():
 		return Vector2i(-1, -1)
+	if Recorder.respawning:
+		Recorder.spot_tiles = tiles.size()
 	for i in range(RANDOM_SPAWN_TRIES):
 		var at: Vector2i = tiles[Dice.between(rng, 0, tiles.size() - 1)]
 		if occupancy.has(at):
+			if Recorder.respawning:
+				Recorder.spots.append("%d,%d,1,0" % [at.x, at.y])
 			continue
 		var near := false
 		for e in entities.values():
 			if e.kind == "player" and distance(e.pos, at) <= RANDOM_SPAWN_CLEARANCE:
 				near = true
 				break
+		if Recorder.respawning:
+			Recorder.spots.append("%d,%d,0,%d" % [at.x, at.y, 1 if near else 0])
 		if not near:
 			return at
 	return Vector2i(-1, -1)
@@ -812,7 +818,11 @@ func speak(e, situation: String) -> void:
 	if (e.kind != "adventurer" and not Towns.is_townsfolk(self, e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
 		return
 	var lines: Array = Data.SPEECH[situation]
-	var line: String = str(lines[Dice.between(rng, 0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
+	var dice_before: int = rng.state
+	var pick: int = Dice.between(rng, 0, lines.size() - 1)
+	if Recorder.collecting:
+		Recorder.react_full("speak", [e.id, 0 if situation == "level" else 1, pick], dice_before, rng.state)
+	var line: String = str(lines[pick]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
 	e.speak_ready = tick + Data.SPEAK_EVERY
 	_emit("speech", {"pos": e.pos, "id": e.id, "name": e.display_name, "text": line})
 
@@ -2383,6 +2393,8 @@ func _count_kill(e, template: String) -> void:
 func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> void:
 	if (item_id == "" or count <= 0) and gold <= 0:
 		return
+	if Recorder.collecting:
+		Recorder.deposits.append("%s,%d,%d" % [item_id if count > 0 else "", count if item_id != "" else 0, maxi(gold, 0)])
 	if not ground.has(at):
 		Senses.piles_changed(self)
 	var pile: Dictionary = ground.get(at, {"items": {}, "gold": 0})
@@ -2394,10 +2406,25 @@ func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> voi
 	ground[at] = pile
 
 
+## The piles whose time is up are gone.
+func _sweep_ground() -> void:
+	var before: String = Recorder.ground_state(self) if Recorder.on else ""
+	var changed := false
+	for at in ground.keys():
+		if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
+			ground.erase(at)
+			changed = true
+	if changed and Recorder.on:
+		Recorder.sweep_line(self, before)
+
+
 ## True when the pile at `at` is still someone else's kill.
 func loot_owned_by_other(e, at: Vector2i) -> bool:
 	var pile: Dictionary = ground.get(at, {})
-	return int(pile.get("owner", -1)) >= 0 and int(pile["owner"]) != e.id and tick < int(pile.get("owned_until", 0))
+	var other: bool = int(pile.get("owner", -1)) >= 0 and int(pile["owner"]) != e.id and tick < int(pile.get("owned_until", 0))
+	if Recorder.on and pile.has("owner"):
+		Recorder.owned_line(self, e, at, other)
+	return other
 
 
 ## Picks up everything on the entity's own tile. Items that do not fit stay.
@@ -2688,6 +2715,48 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 
 
 func _kill(target, killer) -> void:
+	if not Recorder.on or target.kind != "npc" or Recorder.collecting:
+		_kill_rules(target, killer)
+		return
+	# A creature's death is recorded whole (docs/ENGINE.md E4b): the bodies
+	# before and after, the ground it left and the reactions in order.
+	Recorder.collecting = true
+	Recorder.deposits = PackedStringArray()
+	Recorder.found = PackedStringArray()
+	Recorder.pile_owner = -1
+	Recorder.owned_until = 0
+	var dice_before: int = rng.state
+	var pile_before: String = Recorder.pile_state(self, target.pos)
+	var dz: Dictionary = zones[map.name]
+	var dead_before := "%d,%d" % [dz.get("dead", {}).size(), int(dz.get("dead_next", 1 << 60))]
+	var before_t: String = Recorder.effect_state(self, target)
+	var same: bool = killer == target
+	var before_k: String = "-" if same else Recorder.kill_state(killer)
+	var team: Array = []
+	if is_character(killer) and killer.group >= 0 and groups.has(killer.group):
+		for mid in groups[killer.group]["members"]:
+			var m = entities.get(int(mid))
+			if m != null and m != killer and m.alive and distance(m.pos, target.pos) <= Data.TEAM_XP_RANGE:
+				team.append(m)
+	var before_team: Array = []
+	for m in team:
+		before_team.append(Recorder.kill_state(m))
+	var drops: Array = []
+	for drop in Data.NPCS[target.template].get("drops", []):
+		drops.append([drop[0], drop[1], 1 if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"] else 0])
+	var creature := JSON.stringify({"respawn": int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)),
+		"gold_min": target.gold_min, "gold_max": target.gold_max, "xp": int(target.xp_reward), "drops": drops,
+		"bag": ground.has(target.pos) and ground[target.pos].get("bag", false), "faction": target.faction})
+	_kill_rules(target, killer)
+	Recorder.collecting = false
+	var after_team: Array = []
+	for m in team:
+		after_team.append(Recorder.kill_state(m))
+	Recorder.kill_line(self, dice_before, creature, before_t, before_k, "[" + ",".join(PackedStringArray(before_team)) + "]",
+		target, "-" if same else Recorder.kill_state(killer), "[" + ",".join(PackedStringArray(after_team)) + "]", pile_before, dead_before)
+
+
+func _kill_rules(target, killer) -> void:
 	target.effects.clear()
 	target.effect_power.clear()
 	target.effect_source.clear()
@@ -2769,6 +2838,8 @@ func _kill(target, killer) -> void:
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
 	gold = int(round(gold * (1.0 + luck * Data.LUCK_GOLD)))
 	# Read before the lines below clear them.
+	if Recorder.collecting:
+		Recorder.note("remember_kill", [target.id, killer.id], rng.state)
 	_remember_kill(target, killer)
 	target.threat.clear()
 	target.target_id = -1
@@ -2786,6 +2857,7 @@ func _kill(target, killer) -> void:
 				sharers.append(m)
 	var share: int = earned / sharers.size()
 	earned = share + earned % sharers.size()
+	var rec_earned: int = earned
 	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned] if killer.kind == "player" \
 		else "The %s falls to %s." % [target.display_name, killer.display_name if is_character(killer) else "the " + killer.display_name]
 	var dropped: bool = gold > 0
@@ -2797,15 +2869,23 @@ func _kill(target, killer) -> void:
 			dropped = true
 			if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"]:
 				found.append(drop[0])
+				if Recorder.collecting:
+					Recorder.found.append(drop[0])
 	if is_character(killer):
 		Combat.try_raise(rng, killer, "luck", dropped)
 	if dropped:
 		text += " It left something on the ground."
 		if ground.has(target.pos) and not ground[target.pos].get("bag", false):
+			if Recorder.collecting:
+				Recorder.pile_owner = killer.id
+				Recorder.owned_until = tick + LOOT_OWNED_TICKS
 			ground[target.pos]["owner"] = killer.id
 			ground[target.pos]["owned_until"] = tick + LOOT_OWNED_TICKS
 	_emit("death", {"pos": target.pos, "text": text})
 	if killer.kind == "player":
+		if Recorder.collecting:
+			Recorder.note("count_kill", [killer.id, target.id], rng.state)
+			Recorder.note("record_kill", [killer.id, target.id], rng.state)
 		_count_kill(killer, target.template)
 		earned += _record_kill(killer, target)
 		# Found gear is named in the bestiary from its first drop (ITEMS I5).
@@ -2816,8 +2896,12 @@ func _kill(target, killer) -> void:
 			if not entry["found"].has(item_id):
 				entry["found"].append(item_id)
 		if target.faction != "":
+			if Recorder.collecting:
+				Recorder.note("faction_points", [killer.id, target.id], rng.state)
 			_faction_points(killer, target)
 			if side_group(target.faction) == side_group(killer.side):
+				if Recorder.collecting:
+					Recorder.note("reputation", [killer.id, -25], rng.state)
 				Events.change_reputation(self, killer, -25)
 			if killer.side == "unsworn" and killer.former_side != "" and side_group(target.faction) == side_group(killer.former_side):
 				killer.concord_kills += 1
@@ -2825,6 +2909,8 @@ func _kill(target, killer) -> void:
 					killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
 	if not is_character(killer):
 		return
+	if Recorder.collecting and killer.kind == "player":
+		Recorder.note("grant_xp", [killer.id, rec_earned], rng.state)
 	var levels: int = Combat.grant_xp(killer, earned)
 	# The teammates' shares: the level line for whoever levels, and for the
 	# player a word of the kill and its quest (no extra dice: no kill line).
@@ -2833,6 +2919,8 @@ func _kill(target, killer) -> void:
 		var up: int = Combat.grant_xp(m, share)
 		if m.kind == "player":
 			_emit("info", {"text": "%s killed the %s (+%d xp)." % [killer.display_name, target.display_name, share]})
+			if Recorder.collecting:
+				Recorder.note("count_kill", [m.id, target.id], rng.state)
 			_count_kill(m, target.template)
 			if up > 0:
 				_emit("level", {"pos": m.pos, "text": "You reached level %d!" % m.level})
@@ -3288,9 +3376,7 @@ func _step_zone() -> void:
 	var seconds: int = tick / TICKS_PER_SECOND - last / TICKS_PER_SECOND
 	var second_tick: bool = seconds > 0
 	if second_tick:
-		for at in ground.keys():
-			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
-				ground.erase(at)
+		_sweep_ground()
 	var here: Dictionary = entities
 	# Sleeping bodies are skipped; the dead wait in their list until due (S3).
 	var asleep: Dictionary = _asleep_of(z)
@@ -3364,10 +3450,31 @@ func _step_zone() -> void:
 
 
 func _tick_respawn(e) -> void:
+	if not Recorder.on or tick < e.respawn_at:
+		_tick_respawn_rules(e)
+		return
+	var origin: Vector2i = map.spawn if e.kind == "player" else e.home
+	var mode: int = (1 if e.kind == "npc" and random_spawns and spawns_anywhere(e.template) else 0) \
+		| (2 if e.kind == "player" and map.name != (e.home_zone if zones.has(e.home_zone) else start_zone) else 0)
+	var dice_before: int = rng.state
+	var before: String = Recorder.respawn_state(e)
+	var win: String = Recorder.window(self, origin)
+	Recorder.respawning = true
+	Recorder.spots = PackedStringArray()
+	Recorder.spot_tiles = 0
+	Recorder.rreact = PackedStringArray()
+	_tick_respawn_rules(e)
+	Recorder.respawning = false
+	Recorder.respawn_line(self, dice_before, mode, origin, win, before, e, ";".join(Recorder.rreact))
+
+
+func _tick_respawn_rules(e) -> void:
 	if tick < e.respawn_at:
 		return
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
 	if e.kind == "player" and map.name != home:
+		if Recorder.respawning:
+			Recorder.rreact.append("switch_zone:%d" % e.id)
 		_switch_zone(home, e)
 	var at: Vector2i
 	if e.kind == "npc" and random_spawns and spawns_anywhere(e.template):
@@ -3396,8 +3503,12 @@ func _tick_respawn(e) -> void:
 	e.attack_at = 0
 	e.cast_at = 0
 	occupancy[at] = e.id
+	if Recorder.respawning:
+		Recorder.rreact.append("senses_touch:%d" % e.id)
 	Senses.touch(self, e, true)
 	if e.kind == "adventurer":
+		if Recorder.respawning:
+			Recorder.rreact.append("restock:%d" % e.id)
 		Adventurers.restock(e)
 	if e.kind == "player":
 		var where: String = map.town if map.town != "" else map.title
@@ -3466,6 +3577,27 @@ func _respawn_due(z: Dictionary) -> void:
 	var dead: Dictionary = z.get("dead", {})
 	if dead.is_empty() or tick < int(z.get("dead_next", 0)):
 		return
+	if not Recorder.on:
+		_respawn_due_rules(z)
+		return
+	# Recorded whole: the list and each body's outcome (its respawn is a line of its own).
+	var ids: Array = dead.keys()
+	var asleep_b: Dictionary = _asleep_of(z)
+	var before: Array = []
+	for id in ids:
+		var b = entities.get(id)
+		before.append("%d,%d,%d" % [id, 0 if b == null else (2 if b.alive else 1), 1 if asleep_b.has(id) else 0])
+	var next_before: int = int(z.get("dead_next", 0))
+	_respawn_due_rules(z)
+	var after: Array = []
+	for id in ids:
+		var b = entities.get(id)
+		after.append("%d,%d,%d,%d,%d" % [id, 1 if dead.has(id) else 0, 1 if asleep_b.has(id) else 0, 0 if b == null else b.respawn_at, 1 if b != null and b.alive else 0])
+	Recorder.lines.append("due|%d|%s|%d|%s|%d" % [tick, ";".join(PackedStringArray(before)), next_before, ";".join(PackedStringArray(after)), int(z.get("dead_next", 0))])
+
+
+func _respawn_due_rules(z: Dictionary) -> void:
+	var dead: Dictionary = z.get("dead", {})
 	var asleep: Dictionary = _asleep_of(z)
 	var next := 1 << 60
 	for id in dead.keys():
