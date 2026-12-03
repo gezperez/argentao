@@ -21,7 +21,7 @@ const World = preload("res://sim/world.gd")
 ## After a dropped link the body stays this many ticks (5 seconds) before the
 ## character is saved and taken out, and the same character may come back.
 const GRACE_TICKS := 100
-const MAX_CONNECTIONS := 64
+var max_connections := 64
 const MAX_INTENTS_PER_PACKET := 32
 const MAX_QUEUE := 64
 const HISTORY := 64
@@ -43,6 +43,11 @@ class Conn:
 	var waiting := {}
 	var quiet := 0.0
 	var dead := false
+	## Polls left before a kicked connection is closed: its last packet needs
+	## a few to leave.
+	var kicking := 0
+	var full := false
+	var told_full := false
 
 var world
 var accounts
@@ -86,19 +91,26 @@ func stop() -> void:
 func poll() -> void:
 	while tcp.is_connection_available():
 		var stream: StreamPeerTCP = tcp.take_connection()
-		if conns.size() >= MAX_CONNECTIONS:
-			stream.disconnect_from_host()
-			continue
 		var c := Conn.new()
 		c.ws = WebSocketPeer.new()
 		c.ws.inbound_buffer_size = Wire.MAX_UP * 2
 		c.ws.max_queued_packets = 128
 		c.ws.accept_stream(stream)
+		# Full: told so, in words the client shows, then closed.
+		c.full = conns.size() >= max_connections
 		conns.append(c)
 	for c in conns.duplicate():
 		c.ws.poll()
 		match c.ws.get_ready_state():
 			WebSocketPeer.STATE_OPEN:
+				if c.full and not c.told_full:
+					c.told_full = true
+					_kick(c, "full")
+				if c.kicking > 0:
+					c.kicking -= 1
+					if c.kicking == 0:
+						_close(c, "kicked")
+					continue
 				var n := 0
 				while c.ws.get_available_packet_count() > 0 and not c.dead and n < 64:
 					c.quiet = 0.0
@@ -202,7 +214,7 @@ func kick(who: String) -> bool:
 				c.link = null
 				c.char_id = ""
 				c.state = "lobby"
-				_close(c, "kicked")
+				c.kicking = 8
 		lingering.erase(char_id)
 		play.logout(char_id)
 		return true
@@ -227,7 +239,7 @@ func _result(c: Conn, op: String, ok: bool, error: String = "", extra: Dictionar
 
 func _kick(c: Conn, reason: String) -> void:
 	_send(c, Wire.KICK, {"reason": reason})
-	_close(c, reason)
+	c.kicking = 8
 
 
 func _close(c: Conn, _reason: String) -> void:

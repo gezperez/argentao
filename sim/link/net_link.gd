@@ -13,6 +13,10 @@ extends "res://sim/link/game_link.gd"
 ## it is, and `pump()` reads the socket when no game is running.
 
 const Wire = preload("res://sim/link/wire.gd")
+const ZoneInfo = preload("res://sim/link/zone_info.gd")
+const MapLoader = preload("res://sim/map_loader.gd")
+
+const MAP_DIR := "res://maps/"
 
 ## idle, connecting, hello, auth, lobby, entering, playing, closed.
 var phase := "idle"
@@ -31,7 +35,8 @@ var _states := {}
 var _state: Dictionary = {}
 var _last_tick := -1
 var _zones := {}
-var _asked := {}
+var _local := {}
+var _names := {}
 var _bodies := {}
 var _snap = null
 var _events: Array = []
@@ -269,16 +274,55 @@ func take_events() -> Array:
 	return out
 
 
+## Every zone of the game is known: the client ships the same map files.
 func has_zone(name: String) -> bool:
-	return _zones.has(name)
+	return _zones.has(name) or _local_names().has(name)
 
 
-## A zone's static information if the server has sent it; otherwise null and
-## it is asked for (it arrives with a later `pump`).
+## A zone's static information: what the server sent, else the map file the
+## client has (the screens ask for zones the player is not in: the map).
 func zone_info(name: String):
 	if _zones.has(name):
 		return _zones[name]
-	if not _asked.has(name):
-		_asked[name] = true
-		_send(Wire.ZONE_REQ, {"name": name})
-	return null
+	if _local.has(name):
+		return _local[name]
+	if not _local_names().has(name):
+		return null
+	var m = MapLoader.load_file(MAP_DIR + name + ".json")
+	if m == null:
+		return null
+	_local[name] = ZoneInfo.from_map(m)
+	return _local[name]
+
+
+func _local_names() -> Dictionary:
+	if _names.is_empty():
+		var index = JSON.parse_string(FileAccess.get_file_as_string(MAP_DIR + "world.json"))
+		if typeof(index) == TYPE_DICTIONARY:
+			for n in index.get("maps", []):
+				_names[str(n)] = true
+	return _names
+
+
+# --- what a LocalLink has that a network one does not need -------------------
+
+## The screen's frame budget and debug switch: nothing to do over a socket.
+var slice_us := 0
+var debug := false
+
+
+func invalidate() -> void:
+	_snap = null
+
+
+## The world is the server's: nothing is saved or clocked from here.
+func save_state(_full: bool) -> Dictionary:
+	return {}
+
+
+func mark_all_changed() -> void:
+	pass
+
+
+func set_clock(_hour: float, _weekend: bool) -> void:
+	pass
