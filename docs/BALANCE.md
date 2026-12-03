@@ -1,10 +1,12 @@
 # Balance: the early game first
 
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
-owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
-owner's choice (section "B3: bandits join less"). B4 done (Paladin
-damage 0.92). B5 measured, one question open (section "B5: Frenzy"). B6
-stopped for the owner (section "B6: the bands above the Isle").
+owner's potion rule"). B3 done: bandit aggro 7 → 6, the owner's choice,
+and no lower (section "B3: bandits join less"). B4 done (Paladin
+damage 0.92). B5 done: Frenzy at 4% health, 25 stamina, a third faster
+(section "B5: Frenzy"). B6
+done: the owner dropped the brute half of the band rule, and every class
+beats every mainland standard (section "B6: the bands above the Isle").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -913,6 +915,10 @@ Assassin (0.42, worst run 3) and Cleric (0.53, worst 3) are still above
 gives aggro 5 as Wanderer 0.30, Rogue 0.28, Assassin 0.40, Cleric 0.30.
 One Assassin run of 40 still reaches the wall at Greymane.
 
+**The owner's answer (2026-12-03): do not lower the aggro further.** The
+bandits stay at aggro 6; the Wanderer, Rogue, Assassin and Cleric keep
+their small excess on the bandits in the tool. **B3 is closed.**
+
 ## B5: Frenzy, measured (2026-12-02)
 
 `balance.gd` at level 12 (an uncommitted copy that can switch Frenzy off
@@ -934,6 +940,43 @@ hair under (5,097 against 5,146); the Warrior saves 5.5%. Nothing is
 committed for B5. **Question for the owner:** go a little faster still
 (blows at 0.6 of their time), drop the health cost to 0, or accept the
 Warrior's 5.5%?
+
+**Why the Gladiator gains more (the owner asked, 2026-12-03).** The
+numbers are health lost in a fight the character wins, as a share of its
+full health, with Frenzy pressed against without it, Frenzy's own health
+cost included; averaged over the creatures each class beats 90% of the
+time or more either way, at level 12. With the agreed numbers (4% health,
+25 stamina, blows a third faster): the Warrior loses 36.1% instead of
+38.2% (5.5% less), the Gladiator 40.2% instead of 46.8% (14.1% less).
+
+- **More extra blows.** For 10 seconds every blow comes a third sooner.
+  The Warrior swings every 0.80 s, about 12 blows in 10 s, so Frenzy adds
+  about 6; the Gladiator swings every 0.60 s, about 17, so it adds about 8.
+- **Its blows stop the creature.** At level 12 each Gladiator blow has a
+  12% chance to paralyse; the Warrior's none. More blows, more often the
+  creature cannot hit back.
+- **It is frailer.** 215 health and armour 4-8 against the Warrior's 316
+  and 7-13: the Gladiator loses more each second, so every second Frenzy
+  takes off a fight saves a larger share of its health.
+- **The cost weighs more on the Warrior's gain.** Frenzy costs 4% of full
+  health for both. The Warrior's fights already cost only 38%: before the
+  cost it saves about 6 points and keeps 2; the Gladiator saves about 11
+  and keeps 7 (the bot presses Frenzy about once a fight).
+
+The three ways, restated (estimates to measure before committing):
+
+1. **Faster still** (blows 0.6 of their time, 40% faster): more for both,
+   the Gladiator more again; it may pass 15% for the Gladiator.
+2. **No health cost:** gives back the 4 points to both: about 16% for the
+   Warrior, about 22% for the Gladiator (over the 15% top).
+3. **Accept** the Warrior's 5.5% and the Gladiator's 14.1%.
+
+**The owner's answer (2026-12-03): commit the tried Frenzy, and accept the
+Warrior's 5.5%.** Committed one number at a time: health cost 8% → 4%
+(`b96784fb`), stamina 30 → 25 (`cecd3184`), blows a third faster, haste
+0.75 → 0.67 (`54b84640`). The two tests that pinned three quarters now read
+the haste from the data (`bc97ca08`). `tools/test_all.sh` passes. **B5 is
+closed.**
 
 ## Spells in the tools (after SPELLS S0 to S3, 2026-12-02)
 
@@ -1058,6 +1101,15 @@ inside B2c's limits, so nothing was changed.** Questions for the owner:
 3. **Or is the rule too strict?** "Loses to a brute five levels up" may be
    meant for a lone brute without potions; with 8 potions every class
    survives.
+
+**The owner's answer (2026-12-03): "Drop that rule."** A prepared
+character may beat a brute five levels up; only "every class beats the
+band's standard creature" stays. `balance.gd`'s band check now tests
+standards alone. Result on `main` at `c6a55f23`: all 44 standards from
+level 15 up, nine classes, 40 duels a cell: **every class wins 100%**, the
+most health lost 35% (the ghoul). No cell breaks the rule, so no creature
+changes. **B6 is done** for the creatures in `main`; the Maps line's five
+draft creatures get the same check when they land.
 
 ---
 
