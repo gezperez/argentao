@@ -23,5 +23,16 @@ else
 	diff "$tmp/cpp.txt" "$tmp/gd.txt" | head -5
 	status=1
 fi
+# E2: the C++ loader reads a save of the bench world (300 ticks) and writes the
+# dump of docs/ENGINE.md 4.3; it must equal the dump GDScript wrote of the
+# world at the moment of the save.
+SAVE_OUT="$tmp/save.json" DUMP_OUT="$tmp/gd_dump.txt" godot --headless --path . --script res://tools/save_dump.gd > /dev/null 2>&1
+if engine/build/load_dump . "$tmp/save.json" > "$tmp/cpp_dump.txt" && [ -s "$tmp/gd_dump.txt" ] && cmp -s "$tmp/cpp_dump.txt" "$tmp/gd_dump.txt"; then
+	echo "native: the C++ loader's dump of a save equals GDScript's ($(wc -l < "$tmp/gd_dump.txt" | tr -d ' ') lines)"
+else
+	echo "native: the C++ loader's dump of a save differs from GDScript's:"
+	diff "$tmp/cpp_dump.txt" "$tmp/gd_dump.txt" | head -5
+	status=1
+fi
 rm -rf "$tmp"
 exit $status

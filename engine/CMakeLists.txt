@@ -30,3 +30,7 @@ target_compile_options(content_hash PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()
 add_test(NAME engine_tests COMMAND engine_tests)
+
+add_executable(load_dump apps/load_dump.cpp)
+target_link_libraries(load_dump PRIVATE argentao_engine)
+target_compile_options(load_dump PRIVATE -Wall -Wextra -Werror)
