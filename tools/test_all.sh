@@ -10,8 +10,21 @@
 #
 # For one group or test while working, run tests/run_tests.gd with TESTS
 # (see its header): TESTS=ai godot --headless --path . --script res://tests/run_tests.gd
-# Or let tools/test_changed.sh pick the groups a change needs.
+# Or let tools/test_changed.sh pick the groups a change needs. FORCE=1 runs
+# the suite even on a tree that already passed.
 cd "$(dirname "$0")/.." || exit 1
+# A tree that already passed in full is not tested again (docs/TESTING.md
+# TS5): fast-forwards, and merges that changed nothing. Only for a clean
+# tree (nothing uncommitted, no new files); FORCE=1 runs anyway.
+green="$(git rev-parse --git-common-dir)/test_green_trees"
+tree=""
+if [ -z "$(git status --porcelain)" ]; then
+	tree=$(git rev-parse 'HEAD^{tree}')
+	if [ "$FORCE" != 1 ] && grep -q "^$tree " "$green" 2>/dev/null; then
+		echo "This tree ($tree) already passed the full suite: $(grep "^$tree " "$green" | tail -1 | cut -d' ' -f2-). Skipped (FORCE=1 runs it again)."
+		exit 0
+	fi
+fi
 . tools/heavy_lock.sh
 heavy_lock "the test suite"
 out=$(mktemp -d)
@@ -44,6 +57,9 @@ cat "$out/times_in.txt" "$out"/times_[0-9]*.txt 2>/dev/null | awk 'NF == 2 { t[$
 [ -s "$out/times_new.txt" ] && cp "$out/times_new.txt" "$store"
 native=$(tools/native_test.sh 2>&1) || status=1
 echo "native: $(echo "$native" | tr '\n' ' ' | sed 's/native: //g')"
+if [ $status -eq 0 ] && [ -n "$tree" ] && [ -z "$(git status --porcelain)" ] && [ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ]; then
+	echo "$tree green $(date '+%Y-%m-%d %H:%M') in $(basename "$PWD") at $(git rev-parse --short HEAD)" >> "$green"
+fi
 echo "all parts done in $(( $(date +%s) - start )) s ($n processes)"
 rm -rf "$out"
 exit $status
