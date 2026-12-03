@@ -8,6 +8,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const Dice = preload("res://sim/dice.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 const SKILL_CAP := 100
 ## Rolled when a character fights with bare hands.
@@ -247,6 +248,15 @@ static func reach(e, r: int) -> int:
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
 ## added to the bow's before the usual weapon multiplier.
 static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String, pierce := false) -> int:
+	if Recorder.on:
+		var before: int = rng.state
+		var result: int = _roll_shot(rng, attacker, defender, ammo_id, pierce)
+		Recorder.blow("shot", before, rng, attacker, defender, shot_chance(attacker, defender), result)
+		return result
+	return _roll_shot(rng, attacker, defender, ammo_id, pierce)
+
+
+static func _roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String, pierce: bool) -> int:
 	if Dice.unit(rng) > shot_chance(attacker, defender):
 		return -1
 	var w: Vector2i = weapon_range(attacker)
@@ -437,6 +447,15 @@ static func paralyse_chance(e) -> float:
 
 ## Returns the damage dealt, or -1 on a miss.
 static func roll_melee(rng: RandomNumberGenerator, attacker, defender) -> int:
+	if Recorder.on:
+		var before: int = rng.state
+		var result: int = _roll_melee(rng, attacker, defender)
+		Recorder.blow("melee", before, rng, attacker, defender, hit_chance(attacker, defender), result)
+		return result
+	return _roll_melee(rng, attacker, defender)
+
+
+static func _roll_melee(rng: RandomNumberGenerator, attacker, defender) -> int:
 	if Dice.unit(rng) > hit_chance(attacker, defender):
 		return -1
 	var raw: int = roll_damage(rng, attacker)
