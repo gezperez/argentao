@@ -194,7 +194,9 @@ Answered by the owner, one at a time:
   be seen; characters keep the glow of the gear they wear.
 - **Spawns:** creatures appear on a random free tile of their map each time
   they (re)spawn, never in a safe area or near a player or exit; **bosses
-  keep their lair**.
+  keep their lair**. Spread out, they were met about ten times less;
+  **owner: keep them anywhere on the map and add creatures** until the
+  encounter rate is back near today's (TWEAKS R4).
 - **Shields:** race scales the block chance: dwarf 1.10, orc 1.05, human
   1.00, elf 0.95, halfling 0.90. Shields also block **arrows and thrown
   weapons**; spells still pass.
