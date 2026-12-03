@@ -187,6 +187,17 @@ time.
 PBKDF2-SHA256 now; **argon2id later in `native/`**: the owner said yes to
 downloading the reference argon2 sources for it (before SV8).
 
+### Argon2id now (2026-12-03)
+
+- **The Server line builds Argon2id passwords now**, in `native/` (owner,
+  after SV1 to SV8 were done).
+- Old PBKDF2 hashes keep working and are rehashed with Argon2id at the next
+  login.
+- Where the library is not built, the server keeps PBKDF2 and says so in its
+  log.
+- The argon2 reference sources are a download, named and approved by the
+  owner in the Server line's session.
+
 ### Testing (2026-12-03): `docs/TESTING.md`
 
 - **Per step, test by what changed:** rules or data mean the full suite.
