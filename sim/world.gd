@@ -1782,6 +1782,8 @@ static func sea_land(landmass: String) -> String:
 	return str(_sea_lands[landmass])
 
 
+# --- harbours and ships (sim/travel.gd) -------------------------------------
+
 ## Harbours on the other landmass, in the order of the world spec.
 func harbours_abroad() -> Array:
 	return Travel.harbours_abroad(self)
@@ -1813,6 +1815,8 @@ func answer_harbour(option: String) -> bool:
 	return Travel.answer_harbour(self, option)
 
 
+# --- talk, questions and answers (sim/quests.gd) -----------------------------
+
 ## Whatever question is open, from the harbour master or anyone else:
 ## {"speaker", "text", "options": [[id, label]]}, or empty.
 func question() -> Dictionary:
@@ -1840,108 +1844,43 @@ static func pardon_keeper(side: String) -> String:
 	return "Ember Confessor" if side == "host" else "Keeper"
 
 
-# --- the player's team (docs/AI.md T5) -----------------------------------------
+# --- the player's team (docs/AI.md T5; the rules are in sim/ai/group.gd) ---
 
 ## Wait here (true) or Follow me (false) for the whole team. False when the
 ## player is in no team.
 func set_team_hold(on: bool) -> bool:
-	var g = groups.get(player.group)
-	if g == null:
-		return false
-	g["hold"] = on
-	_mark_hold(g, on)
-	for id in g["members"]:
-		var m = body_by_id(int(id))
-		if m != null and m != player:
-			Group.say(self, m, "team_hold" if on else "team_follow")
-			break
-	return true
+	return Group.set_team_hold(self, on)
 
 
 ## Where each member in the player's zone was told to wait (FIXES F3), or
 ## forgotten on Follow me: e.mind["hold_at"].
 func _mark_hold(g: Dictionary, on: bool) -> void:
-	for id in g["members"]:
-		var m = entities.get(int(id))
-		if m == null or m == player:
-			continue
-		if on:
-			m.mind["hold_at"] = [m.pos.x, m.pos.y]
-		else:
-			m.mind.erase("hold_at")
+	Group._mark_hold(self, g, on)
 
 
 ## Leave the team. The rest stay together if two or more are left.
 func leave_team() -> bool:
-	if player.group < 0:
-		return false
-	Group.leave(self, player, "dismissed")
-	_emit("talk", {"text": "You leave the team."})
-	return true
+	return Group.leave_team(self)
 
 
 ## The player's team for the team window, leader first: one Dictionary per
 ## member (name, level, class, health, mana, zone when elsewhere, leader,
 ## is the player). Empty when the player is in no team.
 func team_rows() -> Array:
-	var rows: Array = []
-	var g = groups.get(player.group)
-	if g == null:
-		return rows
-	var ids: Array = [int(g["leader"])]
-	for id in g["members"]:
-		if int(id) != int(g["leader"]):
-			ids.append(int(id))
-	for id in ids:
-		var m = body_by_id(id)
-		if m == null:
-			continue
-		var there: String = zone_of(id)
-		rows.append({
-			"id": id, "name": m.display_name, "level": m.level, "class": Data.CLASSES[m.class_id]["name"],
-			"hp": m.hp, "max_hp": m.max_hp, "mana": m.mana, "max_mana": m.max_mana, "alive": m.alive,
-			"zone": place_name(zones[there]["map"]) if there != map.name and zones.has(there) else "",
-			"leader": id == int(g["leader"]), "you": m == player,
-		})
-	return rows
+	return Group.team_rows(self)
 
 
 ## The living adventurer on a tile next to `e` (not at a diagonal), a
 ## teammate first, then the lower id; null if none.
 func _adventurer_beside(e):
-	var best = null
-	for d in DIRS:
-		var o = entity_at(e.pos + d)
-		if o == null or not o.alive or o.kind != "adventurer":
-			continue
-		var better: bool = best == null or (Group.mates(o, e) and not Group.mates(best, e)) \
-				or (Group.mates(o, e) == Group.mates(best, e) and o.id < best.id)
-		if better:
-			best = o
-	return best
+	return Group._adventurer_beside(self, e)
 
 
 ## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads
 ## a new team, or the adventurer joins the player's. False when there is
 ## none, it lapsed, or the one who asked is gone or taken.
 func accept_invite() -> bool:
-	if invite.is_empty() or tick >= int(invite["until"]):
-		invite = {}
-		return false
-	var them = entities.get(int(invite["from"]))
-	invite = {}
-	if them == null or not them.alive or them.group >= 0 or not Group.can_team(self, player, them):
-		_emit("info", {"text": "Too late: they have gone their own way."})
-		return false
-	var ok := false
-	if player.group >= 0:
-		ok = Group.join(self, player.group, them)
-	else:
-		Group.form(self, player, them)
-		ok = true
-	if ok:
-		Group.say(self, them, "team_yes")
-	return ok
+	return Group.accept_invite(self)
 
 
 # --- armies (docs/FACTIONS.md 5) ---------------------------------------------
@@ -2044,6 +1983,8 @@ func pardon(e) -> bool:
 func _turn_renegade(e) -> void:
 	Armies._turn_renegade(self, e)
 
+
+# --- the quest tracker and the bestiary (sim/quests.gd) ---------------------
 
 ## The nearest priest or healer: in this zone if there is one, otherwise
 ## the first zone on this landmass that has one. {"zone", "pos"} or empty.
@@ -2153,6 +2094,8 @@ func withdraw_gold(e, amount: int) -> bool:
 	return Bank.withdraw_gold(self, e, amount)
 
 
+# --- items worn and used ---------------------------------------------------
+
 ## Uses a consumable or equips a piece of gear, whichever the item is.
 func activate_item(e, item_id: String) -> bool:
 	if not Data.ITEMS.has(item_id):
@@ -2203,6 +2146,8 @@ func unequip(e, slot: String) -> bool:
 	_tell(e, "You remove the %s." % Data.ITEMS[item_id]["name"])
 	return true
 
+
+# --- who may harm whom (the law, below) ------------------------------------
 
 func _can_harm(a, b) -> bool:
 	if a.id == b.id:

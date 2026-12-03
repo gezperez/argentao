@@ -142,6 +142,7 @@ problem 11.
 | Path | What it holds |
 |---|---|
 | `sim/world.gd` | The whole game simulation (1,100 lines). No nodes, no rendering. |
+| `sim/bank.gd`, `armies.gd`, `quests.gd`, `travel.gd`, `crafts.gd`, `towns.gd` | Parts of the world's rules moved out of `sim/world.gd` by `docs/SPLIT.md` W1 to W6: the bank; armies and faction points; quests, talk and the bestiary's records; harbours, horses and tickets; gathering, crafting, meditation and hiding; living towns. Static functions taking the world as `w`; the world keeps a one-line forward for each one the view, tests or tools call. The player's team (W7) is at the end of `sim/ai/group.gd`. |
 | `sim/combat.gd` | Pure formulas: hit, evasion, damage, armor, stab, bane, resist, prices, experience. |
 | `sim/data.gd` | All content tables: `NPCS`, `ITEMS`, `SPELLS`, `CLASSES`, `RACES`, `QUESTS`, `RECIPES`, `SHOP`, constants. |
 | `sim/entity.gd` | One actor (player or creature) and its save/load. |
