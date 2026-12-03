@@ -6,6 +6,7 @@ extends "res://sim/link/game_link.gd"
 ## `view/main.gd`'s `_process`.
 
 const World = preload("res://sim/world.gd")
+const Data = preload("res://sim/data.gd")
 const Snapshot = preload("res://sim/link/snapshot.gd")
 const Body = preload("res://sim/link/body.gd")
 
@@ -38,8 +39,12 @@ func _apply(p, name: String, a: Array) -> void:
 		"cast": world.try_cast(p, a[0], a[1])
 		"use_item": world.activate_item(p, a[0])
 		"gather": world.try_gather(p)
-		"pickup": world.try_pickup(p)
-		"talk": world.talk(p)
+		"pickup":
+			if not world.try_pickup(p):
+				_note("There is nothing here to pick up.")
+		"talk":
+			if not world.talk(p):
+				_note("There is nobody to talk to here.")
 		"hide": world.try_hide(p)
 		"meditate": world.try_meditate(p)
 		"ride": world.try_ride(p)
@@ -52,7 +57,10 @@ func _apply(p, name: String, a: Array) -> void:
 		"withdraw_gold": world.withdraw_gold(p, a[0])
 		"equip": world.equip(p, a[0])
 		"unequip": world.unequip(p, a[0])
-		"set_hot": world.set_hot(p, a[0], a[1], a[2])
+		"set_hot":
+			if world.set_hot(p, a[0], a[1], a[2]):
+				var label: String = Data.ITEMS[a[2]]["name"] if a[1] == "item" else Data.SPELLS[a[2]]["name"]
+				_note("%s is on quick slot %d." % [label, (int(a[0]) + 1) % 10])
 		"clear_hot": world.clear_hot(p, a[0])
 		"answer": world.answer(a[0])
 		"toggle_safe_mode": world.toggle_safe_mode(p)
@@ -64,6 +72,12 @@ func _apply(p, name: String, a: Array) -> void:
 		_: push_error("LocalLink: unknown intent " + name)
 
 
+## A message the world has no event for (an intent that found nothing to
+## do): handed to the screen like any `info` event.
+func _note(text: String) -> void:
+	world.events.append({"type": "info", "text": text, "zone": world.map.name})
+
+
 ## One whole tick: queued intents, then the world's tick. For tests and
 ## anything that wants no frame slicing.
 func step() -> void:
@@ -71,7 +85,7 @@ func step() -> void:
 	world.step()
 
 
-func advance(delta: float) -> void:
+func advance(delta: float) -> float:
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var steps := 0
@@ -80,6 +94,8 @@ func advance(delta: float) -> void:
 	while _acc >= dt and steps < 5:
 		if world.mid_tick():
 			world.step_some(-1)
+		if before_tick.is_valid():
+			before_tick.call()
 		flush()
 		world.step_begin()
 		world.step_some(slice_us)
@@ -87,6 +103,7 @@ func advance(delta: float) -> void:
 		steps += 1
 	if steps == 5:
 		_acc = 0.0
+	return _acc
 
 
 func snapshot():

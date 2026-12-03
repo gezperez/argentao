@@ -882,6 +882,8 @@ func part_spells_and_melee() -> void:
 	p.hp = p.max_hp - 40
 	var had: int = int(p.inventory["red_potion"])
 	await click_control(main._hot_buttons[0])
+	# A click is an intent: applied at the next tick's start (docs/SERVER.md 8.1).
+	await wait_until(func(): return main.link.queue.is_empty())
 	check("clicking a quick slot uses what is on it", p.hp > p.max_hp - 40 and int(p.inventory["red_potion"]) == had - 1, "hp %d" % p.hp)
 	await wait_until(func(): return main.world.tick >= p.item_at)
 	p.hp = p.max_hp - 30

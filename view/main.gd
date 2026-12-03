@@ -4,6 +4,7 @@ extends Node2D
 
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
+const LocalLink = preload("res://sim/link/local_link.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -126,6 +127,8 @@ const BAND_NEAR := Color("e0c050")
 const BAND_ABOVE := Color("e05a4a")
 
 var world
+## The seam to the game (sim/link): every action goes up through it.
+var link
 var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
@@ -375,6 +378,9 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_sync_clock()
 	world.spawn_player(first.spawn, class_id, race_id, char_name, faction)
 	world.populate()
+	link = LocalLink.new(world)
+	link.slice_us = FRAME_SLICE_US
+	link.before_tick = _held_input
 	for zone_name in world_index["maps"]:
 		if zone_name != start:
 			world.add_zone(MapLoader.load_file(MAP_DIR + str(zone_name) + ".json"))
@@ -576,11 +582,11 @@ func _use_hot(index: int) -> void:
 		if int(p.inventory.get(entry["id"], 0)) <= 0:
 			_say("You have no %s left." % Data.ITEMS[entry["id"]]["name"].to_lower())
 		else:
-			world.activate_item(p, entry["id"])
+			link.use_item(entry["id"])
 		return
 	var spell: Dictionary = Data.SPELLS[entry["id"]]
 	if not spell.has("range"):
-		world.try_cast(p, entry["id"], _friendly_tile(entry["id"]))
+		link.cast(entry["id"], _friendly_tile(entry["id"]))
 		return
 	if not _target_valid():
 		var near: Array = _hostiles_in_reach()
@@ -588,16 +594,14 @@ func _use_hot(index: int) -> void:
 	if _target == null:
 		_say("Nothing to target nearby.")
 	else:
-		world.try_cast(p, entry["id"], _target.pos)
+		link.cast(entry["id"], _target.pos)
 
 
 ## Puts what a bag square or spell row stands for on a quick slot.
 func _assign_hot(index: int, what: Dictionary) -> void:
 	if what.is_empty():
 		return
-	if world.set_hot(world.player, index, what["kind"], what["id"]):
-		var label: String = Data.ITEMS[what["id"]]["name"] if what["kind"] == "item" else Data.SPELLS[what["id"]]["name"]
-		_say("%s is on quick slot %d." % [label, (index + 1) % 10])
+	link.set_hot(index, what["kind"], what["id"])
 	_panel_sig = ""
 
 
@@ -614,8 +618,8 @@ func _on_source_input(event: InputEvent, what: Dictionary) -> void:
 ## Right-click on a quick slot empties it.
 func _on_hot_input(event: InputEvent, index: int) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		if world.clear_hot(world.player, index):
-			_panel_sig = ""
+		link.clear_hot(index)
+		_panel_sig = ""
 
 
 func _show_tab(id: String) -> void:
@@ -820,24 +824,11 @@ func _process(delta: float) -> void:
 		return
 	if world.tick % World.TICKS_PER_SECOND == 0:
 		_sync_clock()
-	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
-	var steps := 0
 	var since: int = _prof_start()
-	# A tick's zones are spread over the frames until the next tick (a slice
-	# of time each frame), so no single frame carries the whole world.
-	if world.mid_tick():
-		world.step_some(FRAME_SLICE_US)
-	while _acc >= dt and steps < 5:
-		if world.mid_tick():
-			world.step_some(-1)
-		_held_input()
-		world.step_begin()
-		world.step_some(FRAME_SLICE_US)
-		_acc -= dt
-		steps += 1
-	if steps == 5:
-		_acc = 0.0
+	# The link owns the clock: held keys, then the queued intents, then the
+	# tick, its zones spread over the frames (docs/SERVER.md 8.1).
+	_acc = link.advance(delta)
 	_prof_add("simulation", since)
 	_drain_events()
 	for bid in _bubbles.keys():
@@ -897,11 +888,11 @@ func _held_input() -> void:
 	elif Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		dir = Vector2i(1, 0)
 	if dir != Vector2i.ZERO:
-		world.try_move(p, dir)
+		link.move(dir)
 	if Input.is_physical_key_pressed(KEY_SPACE):
-		world.try_attack(p)
+		link.attack()
 	elif Input.is_physical_key_pressed(KEY_F):
-		world.try_gather(p)
+		link.gather()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -914,9 +905,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var options: Array = world.question()["options"]
 		var pick: int = HOT_KEYS.find(event.physical_keycode)
 		if event.physical_keycode == KEY_ESCAPE:
-			world.answer("later")
+			link.answer("later")
 		elif pick >= 0 and pick < options.size():
-			world.answer(str(options[pick][0]))
+			link.answer(str(options[pick][0]))
 		get_viewport().set_input_as_handled()
 		return
 	# The team window takes 1, 2 and Esc while open (its orders and closing).
@@ -954,34 +945,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		_target = clicked if clicked != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
-			world.try_shoot(p, aimed)
+			link.shoot(aimed)
 		elif _throwable(p) != "" and spell == "":
 			# No bow and no attack spell: a click throws, one knife or axe a
 			# throw, like an arrow from a bow.
-			world.try_throw(p, _throwable(p), aimed)
+			link.throw_item(_throwable(p), aimed)
 		elif spell == "":
 			_say("You know no attack spell.")
 		else:
-			world.try_cast(p, spell, aimed)
+			link.cast(spell, aimed)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and p.ghost:
 		# A ghost right-clicks a priest beside it to live again (IAO).
-		world.touch_priest(p, _target_tile(get_canvas_transform().affine_inverse() * event.position))
+		link.touch_priest(_target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		# Right click always casts, so a bow user who knows spells can still use them.
 		var chosen: String = _attack_spell(p)
 		if chosen != "":
-			world.try_cast(p, chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
+			link.cast(chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
 				_use_hot(HOT_KEYS.find(event.physical_keycode))
 			KEY_N: open_map("area")
-			KEY_H: world.try_cast(p, "mend", _friendly_tile("mend"))
+			KEY_H: link.cast("mend", _friendly_tile("mend"))
 			KEY_I: _show_tab("inventory")
 			KEY_U: _show_tab("spells")
-			KEY_O: world.try_hide(p)
-			KEY_F6: world.try_meditate(p)
-			KEY_J: world.try_ride(p)
+			KEY_O: link.hide()
+			KEY_F6: link.meditate()
+			KEY_J: link.ride()
 			KEY_TAB:
 				_open_menu(1)
 			KEY_B:
@@ -1011,28 +1002,27 @@ func _unhandled_input(event: InputEvent) -> void:
 				var was: String = _trade
 				# Nobody hears a ghost (a priest is right-clicked instead).
 				if p.ghost:
-					world.talk(p)
+					link.talk()
 				elif world.facing_vendor(p):
 					_trade = "" if _trade == "shop" else "shop"
 				elif world.facing_banker(p):
 					_trade = "" if _trade == "bank" else "bank"
 				elif world.facing_crafter(p) and not world.has_quest_for(p):
 					_trade = "" if _trade == "forge" else "forge"
-				elif not world.talk(p):
-					_say("There is nobody to talk to here.")
+				else:
+					link.talk()
 				# Opening a shop, vault or forge hands the keys to its list.
 				if _trade != "" and was == "":
 					_open_menu(0)
 			KEY_G:
-				if not world.try_pickup(p):
-					_say("There is nothing here to pick up.")
+				link.pickup()
 			KEY_F5: autosave()
 			KEY_F3: _debug_ai = not _debug_ai
 			KEY_F7:
 				old_world_art = not old_world_art
 				_say("The older world art." if old_world_art else "The new world art.")
-			KEY_P: world.toggle_safe_mode(p)
-			KEY_Y: world.accept_invite()
+			KEY_P: link.toggle_safe_mode()
+			KEY_Y: link.accept_invite()
 			KEY_M:
 				set_sound(not sound_on)
 				_say("Sound on." if sound_on else "Sound off.")
@@ -1241,14 +1231,14 @@ func _fire_at_target() -> void:
 		_say("Nothing to target nearby.")
 		return
 	if Combat.is_ranged(p):
-		world.try_shoot(p, _target.pos)
+		link.shoot(_target.pos)
 	elif _throwable(p) != "":
 		# No bow: throw a knife or an axe from the bag (Throwing, PLAN 7.9).
-		world.try_throw(p, _throwable(p), _target.pos)
+		link.throw_item(_throwable(p), _target.pos)
 	elif _attack_spell(p) == "":
 		_say("You know no attack spell.")
 	else:
-		world.try_cast(p, _attack_spell(p), _target.pos)
+		link.cast(_attack_spell(p), _target.pos)
 
 
 # --- events, HUD, persistence ----------------------------------------------
@@ -1504,12 +1494,12 @@ func _team_button(text: String, action: Callable) -> Button:
 func _team_toggle_hold() -> void:
 	var g = world.groups.get(world.player.group)
 	if g != null:
-		world.set_team_hold(not bool(g["hold"]))
+		link.set_team_hold(not bool(g["hold"]))
 		_team_sig = ""
 
 
 func _team_leave() -> void:
-	world.leave_team()
+	link.leave_team()
 	_team_sig = ""
 
 
@@ -1726,7 +1716,7 @@ func _refresh_panel() -> void:
 	for id in _tab_buttons:
 		_tab_buttons[id].button_pressed = id == _tab
 
-	var bag_action: Callable = world.activate_item
+	var bag_action: Callable = link.use_item
 	_panel_target = _offer_box
 	if _trade == "shop":
 		_panel_title("Merchant")
@@ -1734,16 +1724,16 @@ func _refresh_panel() -> void:
 			var item: Dictionary = Data.ITEMS[id]
 			var bundle: int = int(item.get("bundle", 1))
 			var label_text: String = item["name"] if bundle == 1 else "%s x%d" % [item["name"], bundle]
-			_panel_button("%s   %dg" % [label_text, Combat.buy_price(p, id) * bundle], world.try_buy.bind(p, id), "item_" + id)
-		bag_action = world.try_sell
+			_panel_button("%s   %dg" % [label_text, Combat.buy_price(p, id) * bundle], link.buy.bind(id), "item_" + id)
+		bag_action = link.sell
 	elif _trade == "bank":
 		_panel_title("Vault - %d gold stored" % p.bank_gold)
-		_panel_button("Deposit all gold (%d)" % p.gold, world.deposit_gold.bind(p, p.gold))
-		_panel_button("Withdraw all gold", world.withdraw_gold.bind(p, p.bank_gold))
+		_panel_button("Deposit all gold (%d)" % p.gold, link.deposit_gold.bind(p.gold))
+		_panel_button("Withdraw all gold", link.withdraw_gold.bind(p.bank_gold))
 		_panel_title("Stored %d/%d" % [p.bank.size(), Data.BANK_STACKS])
 		for id in p.bank:
-			_panel_button("%s x%d" % [Data.ITEMS[id]["name"], int(p.bank[id])], world.withdraw.bind(p, id), "item_" + id)
-		bag_action = world.deposit
+			_panel_button("%s x%d" % [Data.ITEMS[id]["name"], int(p.bank[id])], link.withdraw.bind(id), "item_" + id)
+		bag_action = link.deposit
 	elif _trade == "forge":
 		# Each artisan's own trade (PLAN 7.3): the smith's forge, the
 		# carpenter's workbench, the tailor's loom, the alchemist's still, the
@@ -1769,7 +1759,7 @@ func _refresh_panel() -> void:
 			var line: String = "%s: %s" % [product, ", ".join(parts)]
 			if int(recipe["skill"]) > 0:
 				line += "  (skill %d)" % int(recipe["skill"])
-			_panel_button(line, world.craft.bind(p, id), "item_" + id)
+			_panel_button(line, link.craft.bind(id), "item_" + id)
 	if _trade != "":
 		var wanted: Vector2 = _offer_box.get_combined_minimum_size()
 		var width: float = maxf(PANEL_WIDTH, wanted.x) + 14.0
@@ -1821,14 +1811,14 @@ func _refresh_panel() -> void:
 		for slot in Data.SLOTS:
 			var worn: String = p.equipment.get(slot, "")
 			var name_text: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
-			_add_slot(_gear_row, "%s: %s" % [slot.capitalize(), name_text], worn, 0, world.unequip.bind(p, slot), true, slot)
+			_add_slot(_gear_row, "%s: %s" % [slot.capitalize(), name_text], worn, 0, link.unequip.bind(slot), true, slot)
 		var shown := 0
 		for id in p.inventory:
 			var item: Dictionary = Data.ITEMS[id]
 			var text: String = "%s x%d" % [item["name"], int(p.inventory[id])]
 			if _trade == "shop":
 				text += "   +%dg" % Combat.sell_price(p, id) if not item.get("no_sell", false) else "   (not bought)"
-			_add_slot(_bag_grid, text, id, int(p.inventory[id]), bag_action.bind(p, id), true, "")
+			_add_slot(_bag_grid, text, id, int(p.inventory[id]), bag_action.bind(id), true, "")
 			shown += 1
 		for i in range(shown, Data.MAX_STACKS):
 			_add_slot(_bag_grid, "", "", 0, Callable(), false, "")
@@ -2003,7 +1993,7 @@ func _use_spell(id: String) -> void:
 		_chosen_spell = id
 		_say("%s readied." % spell["name"])
 	else:
-		world.try_cast(p, id, _friendly_tile(id))
+		link.cast(id, _friendly_tile(id))
 
 
 func _panel_title(text: String) -> void:

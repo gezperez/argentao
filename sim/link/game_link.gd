@@ -7,6 +7,10 @@ extends RefCounted
 ## Intents are applied at the start of the player's zone step (ENGINE T1):
 ## `flush()` applies what is queued, `advance(delta)` runs the clock.
 
+## Called before each tick's intents are applied: where a screen puts its
+## held keys (they become intents for that tick).
+var before_tick: Callable = Callable()
+
 ## Intents waiting for the next tick: {"name": String, "args": Array}.
 var queue: Array = []
 
@@ -60,8 +64,11 @@ func flush() -> int:
 
 ## Runs the game for `delta` seconds of the player's time (offline: the
 ## fixed 20-a-second tick, with intents applied at each tick's start).
-func advance(_delta: float) -> void:
+## Returns the part of a tick not yet run, in seconds (the screen's
+## animation fraction).
+func advance(_delta: float) -> float:
 	push_error("GameLink.advance: not implemented")
+	return 0.0
 
 
 ## What this player may see now. See sim/link/snapshot.gd.

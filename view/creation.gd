@@ -11,6 +11,7 @@ const World = preload("res://sim/world.gd")
 
 static func _show_creation(main) -> void:
 	main.world = null
+	main.link = null
 	main._hud.text = ""
 	main._set_interface_visible(false)
 	main._draft = {"name": "", "race": "human", "class": "warrior", "faction": "", "city": "", "gender": "male", "head": 0}
