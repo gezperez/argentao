@@ -603,8 +603,11 @@ func test_tutorial() -> void:
 		var q: Dictionary = Data.QUESTS[qid]
 		if q["kind"] == "kill":
 			step_outside(w)
-			for k in range(int(q["count"])):
+			# A guard may take a kill now and then, so keep going until it counts.
+			var tries := 0
+			while int(p.quests[qid]["progress"]) < int(q["count"]) and tries < 20:
 				kill_in_front(w, q["target"])
+				tries += 1
 		elif q["kind"] == "visit":
 			check(face_npc(w, q["target"]) and w.talk(p) and p.quests[qid]["state"] == "done", "%s is handed in to the %s" % [qid, q["target"]])
 			if q["target"] == "smith":

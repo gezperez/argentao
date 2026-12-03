@@ -272,6 +272,7 @@ the new reference is that commit.
 - **R3** `54ea9d86`: `World._shield_stops` after the hit roll in `try_shoot`
   and `Crafts.try_throw`; spells pass. Numbers above
   (`tools/compare_missiles.gd`). Outline table rebuilt (2,360 entries, 27 min).
+- **R6** (this commit): every swap removed (`World.try_move`, `World.yields/_swap`, `Towns.yields/_walk_goal/_swap`, the swap branch of `walk_to`). Jams (`tools/jam_count.gd`: walkers stuck over 10 s, 600-adventurer world, all maps, 6,000 ticks): 0 before, 0 after. A caravan whose escort stood in its way now gets the escort to step ahead (`Events._escort_makes_way`). Test `test_nobody_swaps`. New same-world reference: this commit.
 - **R5** `f1725179`: kits in `content/classes.json`, `cloth_robe` (no `level`
   key: level 1 is the default; price 40; sold in the default shop list
   `content/shop.json`, used where a map has no shop of its own, the Isle),

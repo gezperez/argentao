@@ -1977,9 +1977,8 @@ func _route(goal: Vector2i, onto: bool, wide: bool) -> Array:
 			var n: Vector2i = at + d
 			if prev.has(n) or w.map.is_blocked(n):
 				continue
-			# Townsfolk and friendly adventurers step aside (swap), so they
-			# are no wall.
-			if w.occupancy.has(n) and not w.yields(w.entities.get(w.occupancy[n]), w.player):
+			# Nobody swaps places (TWEAKS R6): whoever stands there is a wall.
+			if w.occupancy.has(n):
 				continue
 			if w.map.exits.has(n) and n != goal:
 				continue
@@ -2263,8 +2262,7 @@ func _catch(e) -> bool:
 		if await walk_next_to(e):
 			return true
 		# Beside it is enough: E talks to the adventurer beside you when
-		# nobody is in front (a friendly one makes way, so you may not be
-		# able to face it, docs/FIXES.md F2).
+		# nobody is in front (you may not be able to face it, docs/FIXES.md F2).
 		var d: Vector2i = e.pos - p.pos
 		if absi(d.x) + absi(d.y) == 1:
 			return true

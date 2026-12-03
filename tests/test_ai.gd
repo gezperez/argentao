@@ -1653,8 +1653,7 @@ func test_followers_do_not_circle() -> void:
 
 
 
-## docs/FIXES.md F2: a friendly adventurer makes way when you press toward
-## it, so E with nobody in front talks to the adventurer beside you (a
+## docs/FIXES.md F2: E with nobody in front talks to the adventurer beside you (a
 ## teammate first) and turns you to it. Someone in front still comes first.
 func test_talk_beside() -> void:
 	var w = team_world(30)

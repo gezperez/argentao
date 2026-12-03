@@ -537,6 +537,7 @@ func test_events_h2() -> void:
 			hc.zones["cinderfall"]["entities"].erase(a2.id)
 	var reached := false
 	for t in range(1200):
+		hc.tick += 1
 		Events.tick(hc)
 		if hc.event.is_empty():
 			reached = true
