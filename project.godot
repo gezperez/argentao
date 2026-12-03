@@ -6,7 +6,7 @@ config_version=5
 
 config/name="IridiumAO"
 config/icon="res://assets/icon/icon.png"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/boot.tscn"
 
 [display]
 

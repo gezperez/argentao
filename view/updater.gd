@@ -38,7 +38,7 @@ static func signature_ok(bytes: PackedByteArray, sig: PackedByteArray, pem: Stri
 	if pem.strip_edges() == "" or sig.is_empty():
 		return false
 	var key := CryptoKey.new()
-	if key.load_from_string(pem, true) != OK:
+	if key.load_from_string(pem.strip_edges() + "\n", true) != OK:
 		return false
 	return Crypto.new().verify(HashingContext.HASH_SHA256, sha256_raw(bytes), sig, key)
 

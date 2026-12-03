@@ -4,6 +4,7 @@ extends "res://tests/base.gd"
 
 const Wire = preload("res://sim/link/wire.gd")
 const Updater = preload("res://view/updater.gd")
+const UpdateClient = preload("res://view/update_client.gd")
 
 const TESTS: Array[String] = [
 	"test_icon_files",
@@ -12,6 +13,10 @@ const TESTS: Array[String] = [
 	"test_file_checks",
 	"test_what_is_needed",
 	"test_openssl_signature",
+	"test_pack_update",
+	"test_pack_refusals",
+	"test_no_server",
+	"test_stored_pack",
 ]
 
 
@@ -104,9 +109,142 @@ func test_openssl_signature() -> void:
 	rc = OS.execute("/usr/bin/openssl", ["dgst", "-sha256", "-sign", dir + "/keys/update_key.pem", "-out", dir + "/manifest.sig", dir + "/manifest.json"])
 	check(rc == 0, "openssl signs")
 	var gd := FileAccess.get_file_as_string(dir + "/keys/update_public_key.gd")
-	var pem := gd.split('"""')[1].strip_edges() + "\n"
+	var pem: String = gd.split('"""')[1]  # as the app holds it: with its line breaks around
 	var sig := FileAccess.get_file_as_bytes(dir + "/manifest.sig")
 	check(Updater.read_manifest(m, sig, pem)["ok"], "Godot verifies an openssl signature")
 	var private := FileAccess.get_file_as_string(dir + "/keys/update_key.pem")
 	check(not "PRIVATE" in gd, "the generated GDScript holds no private key", private.substr(0, 10))
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+## A tiny content pack: res://client_test/hello.txt holding `text`.
+func _make_pack(path: String, text: String) -> PackedByteArray:
+	var src := path + ".src"
+	var f := FileAccess.open(src, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	var packer := PCKPacker.new()
+	packer.pck_start(path)
+	packer.add_file("res://client_test/hello.txt", src)
+	packer.flush()
+	DirAccess.remove_absolute(src)
+	return FileAccess.get_file_as_bytes(path)
+
+
+## A signed update folder in memory: name -> bytes.
+func _folder(key: CryptoKey, app: int, pack: int, pack_bytes: PackedByteArray, min_app: int = 1) -> Dictionary:
+	var m := _manifest(app, pack, pack_bytes, min_app)
+	var mb := JSON.stringify(m).to_utf8_buffer()
+	return {"manifest.json": mb, "manifest.sig": Crypto.new().sign(HashingContext.HASH_SHA256, Updater.sha256_raw(mb), key),
+		m["files"]["pack"]["url"]: pack_bytes}
+
+
+func _client(folder: Dictionary, key: CryptoKey, dir: String) -> Node:
+	var c = UpdateClient.new()
+	c.dir = dir
+	c.pem = key.save_to_string(true)
+	c.address = "http://test"
+	c.base = {"app": 1, "pack": 1, "wire": 1}
+	c.have = c.base.duplicate()
+	c.fetcher = func(url: String, _max: int) -> Dictionary:
+		var name: String = url.get_file()
+		return {"ok": folder.has(name), "body": folder.get(name, PackedByteArray())}
+	return c
+
+
+func _tmp(name: String) -> String:
+	var dir := "%s/test_client_%s_%d" % [OS.get_user_data_dir(), name, OS.get_process_id()]
+	OS.execute("/bin/rm", ["-rf", dir])
+	DirAccess.make_dir_recursive_absolute(dir)
+	return dir
+
+
+func test_pack_update() -> void:
+	var dir := _tmp("pack")
+	var key := Crypto.new().generate_rsa(2048)
+	var pack := _make_pack(dir + "/p.pck", "version two")
+	var c := _client(_folder(key, 1, 2, pack), key, dir + "/updates")
+	var r: Dictionary = await c.update()
+	check(r["state"] == "pack" and r["pack"] == 2, "a newer pack is downloaded and loaded", str(r))
+	check(FileAccess.get_file_as_string("res://client_test/hello.txt") == "version two", "its content is what the game now reads")
+	check(c.have["pack"] == 2, "the client now counts pack 2")
+	check(FileAccess.file_exists(dir + "/updates/pack-1.2.pck"), "the pack is kept in user://updates")
+	r = await c.update()
+	check(r["state"] == "none", "asking again: nothing newer", str(r))
+	c.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_pack_refusals() -> void:
+	var dir := _tmp("refuse")
+	var key := Crypto.new().generate_rsa(2048)
+	var pack := _make_pack(dir + "/p.pck", "version three")
+	# a changed byte in the pack
+	var folder := _folder(key, 1, 3, pack)
+	var bad := pack.duplicate()
+	bad[bad.size() - 1] ^= 1
+	folder["pack-1.3.pck"] = bad
+	var c := _client(folder, key, dir + "/u1")
+	var r: Dictionary = await c.update()
+	check(r["state"] == "refused", "a changed byte in the pack is refused", str(r))
+	check(not FileAccess.file_exists(dir + "/u1/pack-1.3.pck"), "and nothing is kept")
+	check(c.have["pack"] == 1, "the installed number stays")
+	c.free()
+	# a bad signature
+	var other := Crypto.new().generate_rsa(2048)
+	c = _client(_folder(other, 1, 3, pack), key, dir + "/u2")
+	r = await c.update()
+	check(r["state"] == "refused", "a manifest signed by another key is refused", str(r))
+	c.free()
+	# an app needed
+	c = _client(_folder(key, 2, 3, pack, 2), key, dir + "/u3")
+	r = await c.update()
+	check(r["state"] == "app", "a newer app is reported, the pack is not loaded", str(r))
+	c.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_no_server() -> void:
+	var dir := _tmp("none")
+	var key := Crypto.new().generate_rsa(2048)
+	var c := _client({}, key, dir + "/updates")
+	var r: Dictionary = await c.update()
+	check(r["state"] == "offline", "no answer from the address: offline, the game starts as installed", str(r))
+	c.free()
+	var c2 = UpdateClient.new()
+	c2.address = "http://127.0.0.1:1"
+	check((await c2.update())["state"] == "offline", "without a scene tree it still ends in offline")
+	c2.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_stored_pack() -> void:
+	var dir := _tmp("stored")
+	var key := Crypto.new().generate_rsa(2048)
+	var pack := _make_pack(dir + "/p.pck", "version four")
+	var c := _client(_folder(key, 1, 4, pack), key, dir + "/updates")
+	await c.update()
+	c.free()
+	# a later start: the kept pack loads before any network
+	var c2 := _client({}, key, dir + "/updates")
+	check(c2.load_stored(), "the kept pack is loaded at the next start")
+	check(c2.have["pack"] == 4, "and counted")
+	c2.free()
+	# the kept file is damaged: forgotten, never loaded
+	var f := FileAccess.open(dir + "/updates/pack-1.4.pck", FileAccess.READ_WRITE)
+	f.seek_end(-1)
+	f.store_8(0x55)
+	f.close()
+	var c3 := _client({}, key, dir + "/updates")
+	check(not c3.load_stored(), "a damaged kept pack is not loaded")
+	check(not FileAccess.file_exists(dir + "/updates/state.json"), "and forgotten")
+	c3.free()
+	# the app was replaced by a newer one: the old pack is dropped
+	var c4 := _client(_folder(key, 1, 5, pack), key, dir + "/u4")
+	await c4.update()
+	c4.free()
+	var c5 := _client({}, key, dir + "/u4")
+	c5.base = {"app": 2, "pack": 1, "wire": 1}
+	check(not c5.load_stored(), "a pack made for an older app is dropped")
+	c5.free()
 	OS.execute("/bin/rm", ["-rf", dir])
