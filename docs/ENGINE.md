@@ -369,6 +369,10 @@ zones on several cores.
   Fix: start each tick's walk at a place in the list that turns with the
   tick (cheap, same for everyone over time), or shuffle with the zone's
   dice. Recommended: the turning start.
+  **Answered 2026-12-03: yes, rotate.** Each tick the zone's walk starts
+  `tick mod n` places into its list of bodies. Built in E4, in C++, after
+  the port's tick-by-tick proof of the old order is done; it records a new
+  reference world in its own commit.
 - **T4. The clock belongs to the view** (SV6, E9). `view/main.gd` decides
   when a tick starts and slices it over frames. The server has no view:
   the engine gets its own fixed-step loop (20 a second from the server's

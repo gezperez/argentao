@@ -166,6 +166,10 @@ time:
    statistics?
 7. The map generators stay GDScript build tools?
 
+Also answered: **T3 (ENGINE 7.4), turn order: rotate** the start of each
+tick's walk through a zone's bodies, so the oldest body does not always act
+first.
+
 ### New questions from the plans (2026-12-03)
 
 Each plan's "Where it stands (2026-12-03)" section has its own list with
