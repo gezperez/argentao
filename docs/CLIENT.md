@@ -88,7 +88,8 @@ approved by the owner **in the session that downloads it**.
 
 - **Owner's pick (2026-12-03): sample A, richer facets.** Upright crystal,
   cool steel rim, strong glow; the crystal has ten facets in violet-to-silver
-  steps, a hot white-violet core low in it and sharp highlights on the crown.
+  steps, a soft white-violet glow along it, brightest low (owner: no round
+  dot), and sharp highlights on the crown.
   At 16 and 32 px the simple two-face crystal is used (the facets turn to
   mush there). `tools/make_icon.py samples DIR a` makes the sheet.
 
@@ -194,9 +195,8 @@ approved by the owner **in the session that downloads it**.
   password rules on the register screen, and that file preloads
   `server/password.gd` and `server/store.gd`. To drop `server/` from the
   client, those rules move to a shared file (Server line, after CL2).
-- **CL6's hook:** `main._on_update_needed(info)` in `view/main.gd` is still a
-  stub; the plan is one line there that returns to `scenes/boot.tscn`, which
-  then checks and applies the update.
+- **CL6's hook:** `main._on_update_needed(info)` in `view/main.gd` returns to
+  `scenes/boot.tscn`, which then checks and applies the update.
 
 ## Later
 
