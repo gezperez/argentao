@@ -1288,6 +1288,22 @@ func test_combat_rules() -> void:
 	glad.level = 21
 	check(Combat.block_chance(glad) < 0.19 * 0.5, "a class with little shield aptitude blocks far less with the same skill")
 	check(Combat.block_chance(w.spawn_npc("wolf", Vector2i(13, 13))) == 0.0, "creatures never block")
+	# Race joins the chance (TWEAKS R2): dwarf > orc > human > elf > halfling.
+	p.equipment["shield"] = "wooden_shield"
+	p.skills["defense"] = 50
+	p.level = 21
+	var by_race := {}
+	for race in ["dwarf", "orc", "human", "elf", "halfling"]:
+		p.race_id = race
+		by_race[race] = Combat.block_chance(p)
+	check(by_race["dwarf"] > by_race["orc"] and by_race["orc"] > by_race["human"] and by_race["human"] > by_race["elf"] and by_race["elf"] > by_race["halfling"], "a dwarf blocks more than an orc, an orc than a human, a human than an elf, an elf than a halfling")
+	check(is_equal_approx(by_race["human"], 0.19) and is_equal_approx(by_race["dwarf"], 0.19 * 1.1) and is_equal_approx(by_race["halfling"], 0.19 * 0.9), "the factors are 1.10, 1.00 and 0.90 of the human's chance")
+	p.race_id = "dwarf"
+	p.skills["defense"] = 100
+	p.level = 200
+	check(is_equal_approx(Combat.block_chance(p), Data.BLOCK_CAP), "the cap holds for a dwarf too")
+	p.race_id = "human"
+	p.equipment.erase("shield")
 	# Measured in the world: blocks stop blows that would have landed.
 	var bw = new_char("warrior")
 	var guard = bw.player
