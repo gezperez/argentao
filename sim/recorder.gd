@@ -8,8 +8,9 @@ extends RefCounted
 ##   melee|dice before|a|d|chance|result|dice after
 ##   shot|dice before|a|d|chance|result|dice after|ammo|pierce
 ##   shield|dice before|d|chance|result(0/1)|dice after
-##   effect|dice before|tick|turns open|dice after|args|result|state before|state after
-##   expire|dice before|tick|turns open|dice after|seconds|-|state before|state after
+##   effect|dice before|tick|turns open|dice after|args|result|state before|state after|{}|{}
+##   expire|dice before|tick|turns open|dice after|seconds|-|state before|state after|sources before|sources after
+##   damage|dice before|tick|turns open|dmg|owner alive|target before|source before or -|dice after|target after|source after or -|reactions
 ##
 ## `state` is effect_state(): the fields apply_effect and _tick_effects read
 ## and write (JSON). `args` is effect,ticks,power,source id,stacks. Lines of
@@ -62,16 +63,69 @@ static func shield(before: int, rng: RandomNumberGenerator, defender, chance: fl
 	lines.append("shield|%d|%d|%.6f|%d|%d" % [before, snap(defender), chance, 1 if stopped else 0, rng.state])
 
 
-## What the effect rules read and write of a body, as JSON (E4b).
+## What the effect and damage rules read and write of a body, as JSON (E4b).
 static func effect_state(w, e) -> String:
 	var asleep = w.zones[w.map.name].get("asleep")
-	return JSON.stringify({
+	return JSON.stringify(_state(e, asleep != null and asleep.has(e.id)))
+
+
+static func _state(e, asleep: bool) -> Dictionary:
+	return {
 		"id": e.id, "kind": e.kind, "alive": e.alive, "hp": e.hp, "max_hp": e.max_hp, "hidden": e.hidden,
 		"hide_ready": e.hide_ready, "shrug": e.shrug, "control": e.control, "last_turn": e.last_turn,
-		"effects": e.effects, "power": e.effect_power, "source": e.effect_source,
-		"asleep": asleep != null and asleep.has(e.id),
-	})
+		"effects": e.effects, "power": e.effect_power, "source": e.effect_source, "asleep": asleep,
+		"faction": e.faction, "side": e.side, "group": e.group, "ambush": e.ambush, "last_fight": e.last_fight,
+		"meditating": e.meditating, "gate_at": e.gate_at, "first_blow_tick": e.first_blow_tick,
+		"hurt_player": e.hurt_player, "last_hit": e.last_hit, "last_hit_tick": e.last_hit_tick,
+		"threat": e.threat, "claimed_by": e.claimed_by,
+	}
 
 
-static func effect_line(kind: String, dice_before: int, w, e, before: String, args: String, result: String) -> void:
-	lines.append("%s|%d|%d|%d|%d|%s|%s|%s|%s" % [kind, dice_before, w.tick, 1 if w._turns_open else 0, w.rng.state, args, result, before, effect_state(w, e)])
+## The sources of a body's damage-over-time effects (other than itself) that
+## are in the zone, and whoever claimed it: their state too, since a bite changes the biter.
+static func sources_state(w, e) -> String:
+	var out := {}
+	var ids: Array = []
+	for effect in e.effect_source:
+		ids.append(int(e.effect_source[effect]))
+	ids.append(e.claimed_by)
+	for id in ids:
+		var s = w.entities.get(id)
+		if s != null and s != e:
+			out[str(id)] = _state(s, false)
+	return JSON.stringify(out)
+
+
+static func effect_line(kind: String, dice_before: int, w, e, before: String, args: String, result: String, srcs_before := "{}") -> void:
+	lines.append("%s|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s" % [kind, dice_before, w.tick, 1 if w._turns_open else 0, w.rng.state, args, result, before, effect_state(w, e), srcs_before, sources_state(w, e) if kind == "expire" else "{}"])
+
+
+## The reactions of a hit that are not combat's (reputation, renegade, a team
+## broken by betrayal, memory): the world-level rules E7 ports. Written in the
+## order they run, each with the dice before and after it (a reaction that
+## draws dice moves the state): reaction text is `kind:args@before@after`.
+static var _reactions := PackedStringArray()
+static var _open := ""
+static var _open_dice := 0
+
+
+static func react(kind: String, args: Array, dice: int) -> void:
+	_close(dice)
+	_open = "%s:%s" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a))))]
+	_open_dice = dice
+
+
+static func _close(dice: int) -> void:
+	if _open != "":
+		_reactions.append("%s@%d@%d" % [_open, _open_dice, dice])
+		_open = ""
+
+
+## Written at the point _damage has taken the health and is about to call
+## _kill: the states, the reactions and, last, the dice.
+static func damage_line(w, before_t: String, before_s: String, dice_before: int, dmg: int, no_hit: bool, owner_alive: bool, target, source) -> void:
+	_close(w.rng.state)
+	var same: bool = target == source
+	lines.append("damage|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, dmg, 1 if owner_alive else 0,
+		before_t, before_s if not same else "-", w.rng.state, effect_state(w, target), effect_state(w, source) if not same else "-", ";".join(_reactions)])
+	_reactions = PackedStringArray()
