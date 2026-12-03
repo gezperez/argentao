@@ -45,13 +45,13 @@ class learns which spell, this file now decides.**
 
 **Open questions for the owner:**
 
-1. Firebolt's gate: Magic 20 (built in S0; a new mage casts it from
-   about level 10, where it was level 3), or lower?
-2. Should the wanderer get a signature spell of its own?
-3. Names: every spell name is a proposal. Any to rename?
-4. Prices: nearly free at the bottom, about 10,000 gold at Magic 100.
+1. Names: every spell name is a proposal. Any to rename?
+2. Prices: nearly free at the bottom, about 10,000 gold at Magic 100.
    Dearer?
-5. Any spell to move between pile A and pile B (4.7)?
+3. Any spell to move between pile A and pile B (4.7)?
+
+(Settled: Firebolt keeps its Magic 20 gate, DECISIONS 47; the wanderer is
+removed, so it needs no signature spell, CLASSES C0d.)
 
 ---
 
@@ -807,7 +807,8 @@ songs with C6, the druid's shapes with C7, the berserker's with C1.
    spell between the two columns whenever you like.)
 2. *(Settled, built in S0: the Magic skill for mana spells, character
    level for warrior spells.)*
-3. **The wanderer** has no signature spells. Give it one?
+3. *(Settled: the wanderer is removed, CLASSES C0d; Firebolt keeps its
+   Magic 20 gate, DECISIONS 47.)*
 4. **Names**: every spell name here is a proposal. Rename freely.
 5. **Prices**: nearly free at the bottom, about 10,000 gold at Magic
    100. Dearer?

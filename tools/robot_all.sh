@@ -13,6 +13,12 @@
 cd "$(dirname "$0")/.." || exit 1
 . tools/heavy_lock.sh
 heavy_lock "the robot"
+# A fresh worktree has not imported the art yet (the robot would see no
+# textures): import once.
+if [ ! -d .godot/imported ]; then
+	echo "First run in this folder: importing the project (once)."
+	godot --headless --path . --import > /dev/null 2>&1
+fi
 jobs=()
 if [ -z "$1" ] && [ -z "$PLAYTEST_ONLY" ]; then
 	# One full run: every section is in one of these flows.

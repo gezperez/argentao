@@ -409,6 +409,22 @@ func test_events() -> void:
 	check(int(w.event["progress"]["concord"]) == 0 and int(w.event["progress"]["host"]) == 0, "with both sides inside, nobody gains")
 	w.occupancy.erase(foe.pos)
 	w.entities.erase(foe.id)
+	# An Unsworn cannot take part (DECISIONS 48, FIXES problem 27): alone at
+	# the crossing it counts for nobody, and beside one side it changes nothing.
+	p.side = "unsworn"
+	place(w, p, r.position + Vector2i(1, 1))
+	for i in range(10):
+		Events.tick(w)
+	check(not w.event.is_empty() and int(w.event["progress"]["concord"]) == 0 and int(w.event["progress"]["host"]) == 0 and not w.event["progress"].has("renegade"),
+		"a lone Unsworn at the crossing counts for nobody")
+	var friend = adventurer_at(w, r.position + Vector2i(4, 4), "warrior", 10, "concord", {"sociable": 0.0})
+	for i in range(10):
+		Events.tick(w)
+	check(int(w.event["progress"]["concord"]) == 10 and int(w.event["progress"]["host"]) == 0, "and beside a Concord soldier it neither helps nor blocks (%d)" % int(w.event["progress"]["concord"]))
+	w.occupancy.erase(friend.pos)
+	w.entities.erase(friend.id)
+	p.side = "concord"
+	w.event["progress"]["concord"] = 0
 	# Run out of time: nothing paid.
 	pts = int(p.points.get("concord", 0))
 	place(w, p, r.position - Vector2i(3, 3))

@@ -73,7 +73,7 @@ const FLOWS := {
 ## the town visit bought and stored). Sections not listed need nothing.
 const SETUP := {
 	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": ["creation", "panels"],
-	"save_and_reload": ["creation", "panels", "town"], "hunting": "creation", "travel": "creation",
+	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
 	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
