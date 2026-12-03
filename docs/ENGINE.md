@@ -219,7 +219,8 @@ fall-back when the library is missing. Each: 1,000 random cases against
 GDScript, same world on 2,400 ticks, the bench twice. The first speed the
 owner can measure.
 
-**E4. Bodies and blows** (two weeks). Combat (`combat.gd`), effects and
+**E4. Bodies and blows** (two weeks). Starts after `docs/TWEAKS.md` R2 to
+R5 have landed. Combat (`combat.gd`), effects and
 timers, spells, items and the bag, death, the ground, respawns. Proven by
 the recorded blows and casts of section 4.4.
 
@@ -427,6 +428,9 @@ side is no longer the reference for that system. The simplest rule:
 
 - **Phase A (the split): done.** SPLIT D1 and D2 are still open in
   `docs/SPLIT.md` and are small.
+- **TWEAKS R1 to R5** (`docs/TWEAKS.md`, owner 2026-12-03): small rule
+  changes built in GDScript **before E4**, so the port copies them. G3's
+  recordings are made again after they land.
 - **S8: dropped.** Every item in it is GDScript code the port replaces.
 - **S9 is E3.** Same functions, same proofs, now the first step of the
   port instead of the last word.

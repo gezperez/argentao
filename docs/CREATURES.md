@@ -9,6 +9,11 @@ names, numbers, art and abilities are ours. Read with `docs/WORLD.md`
 
 ## Where it stands (2026-12-03)
 
+**Planned (owner, 2026-12-03, `docs/TWEAKS.md`):** R4, creatures appear on a
+random free tile of their map at every (re)spawn, never on a safe tile or
+near a player or exit; **bosses keep their lair**; counts and kinds per map
+unchanged. R1, no creature glows, bosses included.
+
 **Done:**
 - Step 1, model and abilities (World Phase C, 13cbc0c8): creature spells
   apart from character spells, the effects, the status badges, attack

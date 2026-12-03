@@ -42,7 +42,8 @@ brass accent, serif headings, framed panels, darker and richer art),
   props and buildings (4151754b, 8308eccb); animated props and their
   light (01295243); the loot pile (ef59a92b).
 - R5, creatures and bosses: all creatures redrawn (8ebcb209), in the game
-  (48828066); a glow behind every boss and its health bar (f7f72b17);
+  (48828066); a glow behind every boss and its health bar (f7f72b17; the glow is to be
+removed, TWEAKS R1);
   the newer creatures as they came (a8d16727, df4114e3).
 - R6, the interface, in part: the creation portrait, the minimap and the
   bestiary on the new art (226a3697).
@@ -148,8 +149,10 @@ of 2015 and 2016 and its wiki of 2013 (through the Internet Archive).
   colours (red, blue, gold, white, green, black) as different pieces,
   and each piece exists for tall and short bodies and for men and
   women.
-- **Bosses are big**: several times a character's size, with a glow
-  around them and a framed health bar.
+- **Bosses are big**: several times a character's size, with a framed
+  health bar. **No glow on any creature, bosses included** (owner,
+  2026-12-03, TWEAKS R1: a glow must not hint at a drop); characters keep
+  their worn gear's glow.
 - **Names float over heads**, coloured by side (blue, red).
 
 **Its item icons** (old wiki): a small square on black; the piece seen
@@ -359,8 +362,8 @@ With `docs/ITEMS.md` I4 (fine) and I5 (signature, boss):
 
 - Creatures redrawn in the palette, leaner and darker, each family
   with a silhouette of its own (PLAN 7.5).
-- Bosses two to three times a character's size, a soft glow in the
-  family's colour, a framed health bar at the top of the view while one
+- Bosses two to three times a character's size (no glow: TWEAKS R1), a
+  framed health bar at the top of the view while one
   is fighting you.
 - A boss's size is art only: it still stands on one tile unless the
   owner asks for big bodies in the rules (question 4).

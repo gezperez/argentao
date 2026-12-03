@@ -11,6 +11,11 @@ in section 3.
 
 ### Where it stands (2026-12-03, end of round)
 
+**Added 2026-12-03:** `docs/TWEAKS.md` (R1 to R5), small rule changes built in
+GDScript before ENGINE E4. No session started yet (owner: wait). R3 and R4
+touch `sim/world.gd`, which the Server line rewrites in SV2: agree the
+functions first, or build after SV2.
+
 The owner closed the round on 2026-12-03: each line finishes its step,
 lands everything on main, and waits. No new steps start until the owner
 plans the next round. Every finished branch is in main (`more-tests`,
