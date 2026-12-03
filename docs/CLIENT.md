@@ -13,8 +13,20 @@ installing and updating are tested from today on.
 - **Updates:** our own updater, inside the game, not a store or the itch app.
 - **Online needs the latest version:** an out-of-date client updates before
   it logs in. Offline play still works on the installed version.
-- **Who builds:** the Engine line, after TWEAKS R7, while SERVER SV3 runs.
-  The round stays at two sessions.
+- **Who builds:** a third session, the **Client line** (owner, 2026-12-03:
+  a third session if it can run safely without upsetting the plan). It starts
+  now, in its own worktree from `server-round`. (Before: the Engine line after
+  TWEAKS R7.)
+- **The Client line's files:** `export_presets.cfg`, `tools/build_client.sh`,
+  `tools/make_icon.py`, `tools/publish_update.sh`, `tools/update_key.sh`,
+  `assets/icon/`, a new boot scene (`view/boot.*`), the update screen,
+  `project.godot`'s icon and main-scene lines, and the README's Install
+  section.
+- **Changes to other lines' files go through the coordinator first:**
+  `sim/link/` and `server/` (CL2), and `view/online.gd` (the crest and the
+  update step in the start menu) belong to the Server line. The Client line
+  never edits `sim/` rules or `engine/`/`native/` sources; it only calls
+  `tools/build_native.sh`.
 
 ## Where it stands
 

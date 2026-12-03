@@ -212,7 +212,8 @@ downloading the reference argon2 sources for it (before SV8).
 - **Icon:** an iridium crystal on a shield, smooth and painted-looking,
   drawn as an SVG by a tool; three samples for the owner's pick first
   (CLIENT CL0).
-- **Built by the Engine line** after TWEAKS R7, while SERVER SV3 runs.
+- **Built by a third session, the Client line**, from 2026-12-03, beside
+  Engine and Server.
 
 ### Small rule changes (2026-12-03): `docs/TWEAKS.md`
 
