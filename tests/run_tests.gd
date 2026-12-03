@@ -40,6 +40,7 @@ const GROUPS := {
 	"zones": "res://tests/test_zones.gd",
 	"client": "res://tests/test_client.gd",
 	"update": "res://tests/test_update.gd",
+	"changed": "res://tests/test_changed.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.
