@@ -1198,7 +1198,16 @@ func part_keyboard_warrior() -> void:
 	await tap(KEY_4)
 	check("key 4 drinks a potion", int(p.inventory["red_potion"]) == before_potions - 1 and p.hp > p.max_hp - 50)
 	p.hp = p.max_hp
-	await step(Vector2i(0, 1))
+	# Any free neighbour: the land round the arrival point has trees and
+	# props since the Maps line, and the tile below may be one.
+	var free_dir := Vector2i(0, 1)
+	var m = main.world.map
+	for d in [Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]:
+		var to: Vector2i = p.pos + d
+		if to.x > 0 and to.y > 0 and to.x < m.width - 1 and to.y < m.height - 1 and main.world.is_walkable(to):
+			free_dir = d
+			break
+	await step(free_dir)
 	check("and the keys move the character again", p.pos != stood)
 
 	check("walked to the merchant", await walk_next_to(npc("merchant")))
