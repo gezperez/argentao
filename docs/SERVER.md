@@ -442,3 +442,39 @@ An honest note on cost: steps 4, 5 and 7 touch about 65 `Entity` fields in
 every draw function. The cheap path is the `Body` class with **the same
 field names as `Entity`**, so draw code reads `e.hp` as before and only
 the `e == p` and method calls change.
+
+### Where it stands (SV1, 2026-12-03, Server line)
+
+Commits (ids read from git):
+
+- `65c6c57d` design: section 8 (intents, snapshot, the table of reads).
+- `0b0787da` `sim/link/`: `GameLink` (intents queued), `LocalLink`
+  (wraps `World`; `flush`, `step`, `advance`, `snapshot`), `Snapshot`,
+  `Body`; `tests/test_link.gd` (4 tests: queueing, same world as direct
+  calls over 300 ticks, a snapshot with no objects and no one else's bag,
+  the opening through the link only).
+- `9a527255` **the up half is done**: every key, click and panel button in
+  `view/` is an intent (`link.move`, `cast`, `buy`...); the clock loop moved
+  from `_process` into `link.advance` (held keys are sampled in
+  `link.before_tick`, then the queue is applied, then `step_begin`: the same
+  moment as before, so the world is unchanged). "Nothing to talk to" and
+  "nothing to pick up" and the quick-slot message now come back as `info`
+  events from the link. The robot now waits for a click's intent to apply.
+- `07d5f310` events: `link.take_events()` replaces reading and clearing
+  `world.events`.
+
+Tests: `tools/test_all.sh` 0 failures after each. Robot: 4 windows, 0
+failures at the last commit. (A fresh worktree needs `godot --headless
+--import` once, or the art checks of windows 3 and 4 fail on missing
+textures: that was the "flake" seen here.)
+
+**Not done: the down half.** `view/` still has 276 `world.` reads (main
+217, map_screen 28, actors 17, ground 9, creation 1, overlay 1) and reads
+`Entity` fields directly. The snapshot exists and is tested but the view
+does not read it yet. Order of what is left is 8.6, steps 4 to 9. Things to
+settle on the way, each small: `Combat.*(e)` helpers need plain-field twins
+(8.5); `e == p` becomes `id == me.id`; `snapshot()` builds every body each
+call, so the view must call it once a frame and the link should cache by
+tick; `ZoneInfo` hands out the map's live `cells` and `props` for now (the
+network link will send changes instead); `_turns_open`/`_due` are kept.
+No rule in `sim/` was changed.
