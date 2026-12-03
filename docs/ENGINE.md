@@ -424,6 +424,13 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
    a `"_note"` field or `content/README.md`.
 3. **Drop the outline and the quarter rate once the engine is fast**
    (7.3)? Recommended: yes if E11 confirms it; one rule set everywhere.
+   **Answered 2026-12-03: if running a map costs about the same as not
+   running it, every map runs normally.** E11 measures the whole world on
+   full rules at full rate, sleeping zones included; if it stays inside
+   the target (50 players under 5 ms a tick on one core), the outline, the
+   quarter rate and sleeping zones are all retired and every map runs
+   normally. Whatever does not fit keeps the cheaper way, and E11 says
+   which.
 4. **The server: headless Godot with the extension** (recommended, it is
    SERVER SV6), **or a standalone program** (smaller and faster to start,
    but the network, TLS and logs must be written again)?

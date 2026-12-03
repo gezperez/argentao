@@ -154,6 +154,9 @@ time:
    **Answered: the faster and simpler choice, so JSON in `content/` is the
    one source** (same speed: loaded once; no copies to keep in step).
 3. Drop the outline and the quarter rate once the engine is fast?
+   **Answered: if running a map costs about the same as not, every map runs
+   normally** (full rules, full rate, no sleeping zones), measured at
+   ENGINE E11 against 50 players under 5 ms a tick.
 4. The server as headless Godot with the extension, or a standalone
    program?
 5. Rule changes (FACTIONS 12, CLASSES C0d and the four classes, the
