@@ -584,6 +584,10 @@ G, E0 to E3. From E4 on, the GDScript rules are frozen except for SV fixes
 the two lines agree on; a change there is a change to the port's
 reference and must be re-recorded.
 
+**Added 2026-12-03 (owner):** while SV3 runs, the Engine line builds the
+client install and updater after TWEAKS R7 (`docs/CLIENT.md` CL1 to CL7);
+E4 follows SV3.
+
 **Started 2026-12-03:** two Sonnet sessions, each in its own worktree from
 `server-round`: Engine (`engine-line`: G1 to G3, E0, E1, E3, then a
 written E2 design for review) and Server (`server-line`: SV1). One commit

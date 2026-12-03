@@ -187,6 +187,17 @@ time.
 PBKDF2-SHA256 now; **argon2id later in `native/`**: the owner said yes to
 downloading the reference argon2 sources for it (before SV8).
 
+### Client install and updates (2026-12-03): `docs/CLIENT.md`
+
+- **Testers:** only the owner for now. **Platforms:** macOS on Apple
+  Silicon only.
+- **Updates:** our own updater, in the game, with a signed manifest. Content
+  and scripts come as a pack with no reinstall; a new engine or library
+  replaces the whole app.
+- **Online needs the latest version;** offline still plays the installed
+  one.
+- **Built by the Engine line** after TWEAKS R7, while SERVER SV3 runs.
+
 ### Small rule changes (2026-12-03): `docs/TWEAKS.md`
 
 Answered by the owner, one at a time:
