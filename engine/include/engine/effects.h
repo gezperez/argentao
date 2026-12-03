@@ -48,6 +48,9 @@ struct FxBody {
 
 FxBody fxbody_from_json(const json::Value& v);
 
+// Rules.side_group: the wallet a side counts for ("" for none).
+std::string side_group(const std::string& side);
+
 // The tick a timer of `n` ticks set now comes due (World._due).
 int64_t due(int64_t tick, bool turns_open, const FxBody& e, int64_t n);
 

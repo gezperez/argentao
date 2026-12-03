@@ -129,3 +129,47 @@ static func damage_line(w, before_t: String, before_s: String, dice_before: int,
 	lines.append("damage|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, dmg, 1 if owner_alive else 0,
 		before_t, before_s if not same else "-", w.rng.state, effect_state(w, target), effect_state(w, source) if not same else "-", ";".join(_reactions)])
 	_reactions = PackedStringArray()
+
+
+## A reaction that ran its own dice (speak): written whole, with the dice before and after it.
+static func react_full(kind: String, args: Array, before: int, after: int) -> void:
+	_close(before)
+	_reactions.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## Set while a creature's _kill is being recorded: what the kill reads of a
+## character (level, xp, gains, luck, practice, speech and pardon).
+static var collecting := false
+static var deposits := PackedStringArray()
+
+
+static func kill_state(e) -> String:
+	return JSON.stringify({
+		"id": e.id, "kind": e.kind, "side": e.side, "former_side": e.former_side, "group": e.group,
+		"level": e.level, "xp": e.xp, "hp": e.hp, "max_hp": e.max_hp, "hp_gain": e.hp_gain, "mana": e.mana,
+		"max_mana": e.max_mana, "mana_gain": e.mana_gain, "sta": e.sta, "max_sta": e.max_sta,
+		"min_hit": e.min_hit, "max_hit": e.max_hit, "newcomer": e.newcomer,
+		"luck": int(e.skills.get("luck", 0)), "luck_base": int(e.skill_base.get("luck", 0)),
+		"luck_practice": int(e.practice.get("luck", 0)), "speak_ready": e.speak_ready,
+		"concord_kills": e.concord_kills, "pardon_left": e.pardon_left,
+	})
+
+
+## A reaction that draws no dice, written whole.
+static func note(kind: String, args: Array, dice: int) -> void:
+	react_full(kind, args, dice, dice)
+
+
+static var found := PackedStringArray()
+static var pile_owner := -1
+static var owned_until := 0
+
+
+## The line of a creature's death: `kill|dice before|tick|turns open|creature|target before|killer before or -|team before|dice after|
+## result (respawn, owner, owned until, found items)|target after|killer after or -|team after|deposits|reactions`.
+static func kill_line(w, dice_before: int, creature: String, before_t: String, before_k: String, before_team: String, target, after_k: String, after_team: String) -> void:
+	_close(w.rng.state)
+	lines.append("kill|%d|%d|%d|%s|%s|%s|%s|%d|%d,%d,%d,%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, creature, before_t, before_k,
+		before_team, w.rng.state, target.respawn_at, pile_owner, owned_until, "+".join(found), effect_state(w, target), after_k, after_team,
+		";".join(deposits), ";".join(_reactions)])
+	_reactions = PackedStringArray()
