@@ -123,9 +123,12 @@ maps) and comes back on it (`e.home`) 20 seconds after it dies.
   tenth).
 - **Owner, 2026-12-03: keep spawns anywhere on the map and add creatures.**
   Raise each non-boss map's creature count (same kinds, in the same
-  shares) until encounters are back near today's rate. Measure it with
-  `test_far_progress` XP, which should land within 10% of 35,066, and put
-  that test's tolerance back to 10%. Report the factor used and the tick
+  shares) by one factor. **Owner, same day: not too many more; lower XP is
+  fine.** The factor is at most **1.5** (rounded up per kind, so a kind with
+  one creature may get two); encounters need not come back to today's rate.
+  `test_far_progress` takes the XP measured at the chosen factor as its new
+  reference (recorded in the test with the date and this section), and its
+  tolerance goes back to 10%. Report the factor used and the tick
   cost (ms per tick in the 600-adventurer world, before and after) to the
   owner. Bosses stay one, on their lair. The "counts per map unchanged"
   test becomes "counts per map are the file's count times the factor".
