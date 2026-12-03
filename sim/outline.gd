@@ -262,12 +262,12 @@ static func _prey(w, e, busy: Dictionary):
 ## the time it lasts and the health it costs.
 static func start_fight(w, e, c, busy: Dictionary, share: float) -> void:
 	var t: Array = entry(e, c)
-	var ticks: int = maxi(10, int(round(w.rng.randfn(float(t[0]), float(t[1])) * share)))
-	var dies: bool = w.rng.randf() < float(t[5]) * share
-	var lost: float = clampf(w.rng.randfn(float(t[2]), float(t[3])) * share, 0.0, 0.95)
+	var ticks: int = maxi(10, int(round(Dice.normal(w.rng, float(t[0]), float(t[1])) * share)))
+	var dies: bool = Dice.unit(w.rng) < float(t[5]) * share
+	var lost: float = clampf(Dice.normal(w.rng, float(t[2]), float(t[3])) * share, 0.0, 0.95)
 	var end_hp: int = 0 if dies else maxi(1, e.hp - int(round(lost * e.max_hp)))
 	var drink: int = int(float(t[4]) * share)
-	if w.rng.randf() < float(t[4]) * share - drink:
+	if Dice.unit(w.rng) < float(t[4]) * share - drink:
 		drink += 1
 	_place(w, e, w._free_near(c.pos) if w.distance(e.pos, c.pos) > 1 else e.pos)
 	e.target_id = c.id

@@ -145,7 +145,7 @@ static func _mana_friend(w, e) -> void:
 		if want != "" and w.has_los(e.pos, f.pos):
 			best = f
 			spell = want
-	if best != null and w.rng.randf() < 0.3 + 0.7 * e.loyal:
+	if best != null and Dice.unit(w.rng) < 0.3 + 0.7 * e.loyal:
 		w.try_cast(e, spell, best.pos)
 
 
