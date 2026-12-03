@@ -12,9 +12,8 @@ heavy_lock() {
 	[ -n "$HEAVY_LOCK_HELD" ] && return 0
 	local dir
 	dir="$(git rev-parse --git-common-dir)/heavy.lock"
-	local label="$1" waited=0 said=""
+	local label="$1" waited=0 said="" pid="" who=""
 	while ! mkdir "$dir" 2>/dev/null; do
-		local pid
 		pid=$(sed -n 1p "$dir/owner" 2>/dev/null)
 		if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
 			echo "heavy lock: its owner ($pid) is gone, taking it over."
@@ -26,7 +25,6 @@ heavy_lock() {
 			rm -rf "$dir"
 			continue
 		fi
-		local who
 		who=$(sed -n 2p "$dir/owner" 2>/dev/null)
 		if [ "$who" != "$said" ] || [ $((waited % 30)) -eq 0 ]; then
 			echo "heavy lock: waiting for ${who:-another run} (pid ${pid:-?}) since ${waited}s ..."
