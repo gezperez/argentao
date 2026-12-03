@@ -23,6 +23,8 @@ for i in "${!parts[@]}"; do
 	echo "${parts[$i]}: $(tail -1 "$out/$i.log")"
 	grep -E "^FAIL|assertion failed|SCRIPT ERROR|Parse Error" "$out/$i.log" | sed 's/^/    /'
 done
+native=$(tools/native_test.sh 2>&1) || status=1
+echo "native: $(echo "$native" | tr '\n' ' ' | sed 's/native: //g')"
 echo "all parts done in $(( $(date +%s) - start )) s"
 rm -rf "$out"
 exit $status

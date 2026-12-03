@@ -1,0 +1,18 @@
+#!/usr/bin/env python
+# The GDExtension (docs/ENGINE.md E0): a thin binding around engine/, whose
+# sources are compiled in directly. godot-cpp is fetched into native/godot-cpp
+# and its bindings are generated from the Godot in use (native/api/), both
+# by tools/build_native.sh. Not committed: native/godot-cpp, native/api, native/bin.
+#
+#   scons platform=macos arch=arm64 custom_api_file=<abs path of extension_api.json>
+env = SConscript("godot-cpp/SConstruct")
+
+env.Append(CPPPATH=["src", "../engine/include"])
+env.Append(CXXFLAGS=["-std=c++20"])
+sources = Glob("src/*.cpp") + Glob("../engine/src/*.cpp")
+
+library = env.SharedLibrary(
+    "bin/libargentao{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),
+    source=sources,
+)
+Default(library)
