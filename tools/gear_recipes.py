@@ -2425,6 +2425,8 @@ LOOKS = {
         "leather_plain": lambda s: leather_soft(s),
         "mail_plain": lambda s: mail_soft(s),
         "robe_plain": lambda s: robe_soft(s, "undyed", "pale"),
+        # The Cloth robe (TWEAKS R5): the plainest robe, pale cloth, a thin undyed sash, no knot.
+        "robe_cloth": lambda s: robe_soft(s, "pale", "undyed"),
         "robe_silk": lambda s: robe_soft(s, "silk", "blue", hem_trim="blue"),
         "robe_archmage": lambda s: robe_soft(s, "violet", "brass", hem_trim="brass", panel="pale", mantle="blue",
                                              mantle_trim="brass", clasp="gem_red"),

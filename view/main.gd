@@ -3710,30 +3710,6 @@ func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Bosses (docs/world-art B3.4): the light glow behind each, in a bright
-## version of the boss's own colour, grown to its frame and centred on its
-## body. Only with the creature frames (the older sprites have none).
-func _draw_boss_glow(ci: CanvasItem, e) -> void:
-	if old_world_art or not bool(Data.NPCS.get(e.template, {}).get("boss", false)):
-		return
-	var info: Dictionary = _creature_info(e.template)
-	var tex = _art.texture("gear/aura/light")
-	if info.is_empty() or tex == null:
-		return
-	var rect: Rect2 = _creature_rect(_visual_pos(e), info)
-	var bb: Array = info["bbox"]
-	var body: Vector2 = rect.position + Vector2(float(bb[0]) + float(bb[2]), float(bb[1]) + float(bb[3])) * 0.5
-	var grow: float = maxf(rect.size.x / GEAR_FRAME.x, rect.size.y / GEAR_FRAME.y) * 1.15
-	var own := Color(str(Data.NPCS[e.template]["color"]))
-	var colour: Color = Color.from_hsv(own.h, clampf(own.s, 0.35, 0.85), 1.0)
-	var t: float = snap.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
-	var k: float = 0.72 + 0.28 * sin(t * 2.4)
-	var centre: Vector2 = AURA_CENTRE["light"]
-	ci.draw_set_transform(body, 0.0, Vector2(grow, grow))
-	ci.draw_texture_rect(tex, Rect2(-centre, AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
 ## The boss fighting you, or null: a living boss in view whose target you
 ## are, who holds a grudge against you, or whom you have targeted.
 func _boss_fighting_you():

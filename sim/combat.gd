@@ -300,13 +300,15 @@ static func hit_chance(attacker, defender) -> float:
 
 
 ## Chance that a blow which would land is stopped on the shield. It grows with
-## the Shields skill and, a little, with level; the class's aptitude scales it.
+## the Shields skill and, a little, with level; the class's aptitude and the
+## race's factor (Data.RACES "block", TWEAKS R2) scale it; the cap comes last.
 static func block_chance(defender) -> float:
 	if not is_char(defender) or not defender.equipment.has("shield"):
 		return 0.0
 	var skill: int = mini(int(defender.skills.get("defense", 0)), SKILL_CAP)
 	var chance: float = Data.BLOCK_BASE + skill * Data.BLOCK_PER_SKILL + maxi(0, int(defender.level) - 1) * Data.BLOCK_PER_LEVEL
-	return minf(chance * class_mod(defender, "shield"), Data.BLOCK_CAP)
+	var race: float = float(Data.RACES.get(defender.race_id, {}).get("block", 1.0))
+	return minf(chance * class_mod(defender, "shield") * race, Data.BLOCK_CAP)
 
 
 ## The weapon in hand as (min, max). Unarmed, it is the fist roll plus any

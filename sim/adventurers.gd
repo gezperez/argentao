@@ -176,8 +176,10 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 			if family != prefers and (prefers != "" or family == "bow"):
 				continue
 		options.append(id)
+	# Nothing fits its level: the piece of its class's kit (TWEAKS R5), so
+	# nobody goes without a body piece.
 	if options.is_empty():
-		return ""
+		return str(Data.CLASSES[e.class_id].get("equipment", {}).get(slot, ""))
 	# Price, then id: a full order, so ties cannot fall either way (the
 	# engine port, docs/ENGINE.md G1; Godot's sort is not stable).
 	options.sort_custom(func(a, b):

@@ -24,6 +24,7 @@ const TESTS: Array[String] = [
 	"test_warding_knot",
 	"test_bestiary",
 	"test_item_tiers_and_traits",
+	"test_everyone_starts_dressed",
 	"test_quick_slots",
 	"test_gathering",
 ]
@@ -55,6 +56,8 @@ func test_equipment() -> void:
 	var w = open_world()
 	var p = w.player
 	check(p.equipment["weapon"] == "rusty_sword", "player starts with a sword in hand")
+	# The starting kit (TWEAKS R5) is taken off: these checks start bare.
+	p.equipment = {"weapon": "rusty_sword"}
 	p.level = 20
 	var base_max: int = Combat.attack_max(p)
 	w.add_item(p, "iron_sword")
@@ -442,7 +445,7 @@ func test_item_rules() -> void:
 	w.add_item(p, "chain_mail")
 	w.add_item(p, "wooden_shield")
 	w.add_item(p, "leather_cap")
-	check(not w.equip(p, "chain_mail") and not p.equipment.has("armor"), "a mage cannot wear chain mail")
+	check(not w.equip(p, "chain_mail") and p.equipment["armor"] == "cloth_robe", "a mage cannot wear chain mail")
 	check(p.inventory.get("chain_mail", 0) == 1, "refused gear stays in the bag")
 	check(not w.equip(p, "wooden_shield"), "or carry a shield")
 	check(w.equip(p, "leather_cap"), "but light gear is fine")
@@ -1132,10 +1135,34 @@ func test_item_tiers_and_traits() -> void:
 	check(totals["undead"] > totals["humanoid"] * 1.15, "it hits the undead harder than the living (%d vs %d)" % [totals["undead"], totals["humanoid"]])
 	# Warded gear removes a percentage of magic.
 	var mage = new_char("mage").player
+	mage.equipment.erase("armor")
 	check(Combat.resist(rng, mage, 100) == 100, "no ward, no reduction")
 	mage.equipment["armor"] = "mage_robe"
 	mage.equipment["helmet"] = "warded_circlet"
 	check(Combat.resist(rng, mage, 100) == 82, "robe and circlet together take eighteen percent")
+
+
+## TWEAKS R5: every class starts with a kit, and no adventurer of any level
+## goes without a weapon, a body piece and a head piece.
+func test_everyone_starts_dressed() -> void:
+	for cls in Data.CLASSES:
+		var p = new_char(cls).player
+		for slot in ["weapon", "armor", "helmet"]:
+			check(p.equipment.has(slot) and Combat.can_use(p, p.equipment[slot]), "a new %s wears a %s it may use" % [cls, slot])
+		if Data.CLASSES[cls]["gear"]["shield"].size() > 0 and not Combat.is_ranged(p):
+			check(p.equipment.get("shield", "") == "wooden_shield", "a new %s that may use a shield has one" % cls)
+	check(not Data.ITEMS["cloth_robe"].has("level") and Data.SHOP.has("cloth_robe") and Data.ITEMS["cloth_robe"]["price"] < Data.ITEMS["wool_robe"]["price"], "the Cloth robe is level 1 and sold on the Isle")
+	var w = new_char("warrior")
+	var bare := 0
+	var made := 0
+	for cls in Data.CLASSES:
+		for level in range(1, 61):
+			var e = adventurer_at(w, Vector2i(3 + level % 8, 3 + level / 8), cls, level, "concord", {"race": "human"})
+			made += 1
+			if not (e.equipment.has("armor") and e.equipment.has("helmet") and e.equipment.has("weapon")):
+				bare += 1
+			w.remove_entity(e) if w.has_method("remove_entity") else null
+	check(made > 400 and bare == 0, "no adventurer of any class at levels 1 to 60 lacks a weapon, body or head piece (%d of %d)" % [bare, made])
 
 
 func test_quick_slots() -> void:

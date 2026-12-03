@@ -808,6 +808,7 @@ now (and in the two free towns).
 | `lamellar_mail` | Lamellar mail | 38 | def 4-9, evasion -5 |
 | `hardened_leather` | Hardened leather | 12 | def 2-4 |
 | `boiled_leather` | Boiled leather | 30 | def 3-5 |
+| `cloth_robe` | Cloth robe | 1 | def 0-1, spell 5, resist 3 (TWEAKS R5) |
 | `wool_robe` | Wool robe | 12 | def 1-3, spell 13, resist 8 |
 | `scholars_robe` | Scholar's robe | 30 | def 2-3, spell 18, resist 11 |
 | `nasal_helm` | Nasal helm | 12 | def 3-6 |

@@ -392,6 +392,9 @@ func part_town() -> void:
 	section("Town: merchant, banker, warden, smith")
 	var w = main.world
 	var p = w.player
+	# The starting kit (TWEAKS R5) already has a Leather cap: the flow buys,
+	# wears and takes off its own.
+	p.equipment.erase("helmet")
 	await walk_to_valemoor()
 	check("walked to the merchant", await walk_next_to(npc("merchant")))
 	await tap(KEY_E)
