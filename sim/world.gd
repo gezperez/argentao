@@ -3645,7 +3645,7 @@ func _load_world(state: Dictionary) -> void:
 		_asleep_of(zones[zn]).clear()
 		zones[zn].erase("dead")
 		zones[zn].erase("dead_next")
-	var top_id: int = player.id
+	var top_id: int = player.id if player != null else -1
 	for zone_name in state["zones"]:
 		if not zones.has(zone_name):
 			continue
@@ -3704,7 +3704,7 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 			continue
 		e.from_npc_dict(d, base)
 		e.id = int(d.get("id", e.id))
-		if e.id == player.id:
+		if player != null and e.id == player.id:
 			_renamed[e.id] = _next_id
 			e.id = _next_id
 			_next_id += 1
@@ -3728,7 +3728,7 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 		var sorted := {}
 		for raw in order:
 			var id: int = int(raw)
-			if id == player_id and entities.has(player.id):
+			if player != null and id == player_id and entities.has(player.id):
 				sorted[player.id] = player
 			elif entities.has(id):
 				sorted[id] = entities[id]
@@ -3979,8 +3979,10 @@ func save_state(changed_only: bool = false) -> Dictionary:
 		z["dirty"] = false
 		world_zones[zone_name] = zone_part(zone_name)
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
-	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
-		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
+	# A server's world has no first player at times (SV6): its players are in
+	# their character files, and the world file keeps none of them.
+	return {"version": 2, "player": player.to_dict(tick) if player != null else {}, "explored": seen, "visited": visited.keys(),
+		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
 
@@ -4067,6 +4069,36 @@ func player_restore(data: Dictionary):
 	_pz_dirty = true
 	_use_zone(home)
 	return e
+
+
+## A server's world file back in (SV6): the same as `load_state` for the
+## world and its teams, with no player in it.
+func load_world_state(state: Dictionary) -> bool:
+	if typeof(state.get("zones")) != TYPE_DICTIONARY:
+		return false
+	tick = int(state.get("tick", tick))
+	_load_world(state)
+	_off_walls()
+	_load_teams(state)
+	# A team that had a player in it lost them (they come back by their
+	# character files, alone): what is left of it stands only if two remain.
+	for gid in groups.keys():
+		var g: Dictionary = groups[gid]
+		var members: Array = []
+		for id in g["members"]:
+			if body_by_id(int(id)) != null:
+				members.append(int(id))
+		if members.size() < 2:
+			for id in members:
+				body_by_id(id).group = -1
+			groups.erase(gid)
+		else:
+			g["members"] = members
+			if not members.has(int(g["leader"])):
+				g["leader"] = members[0]
+	_pz_dirty = true
+	_settle_zone()
+	return true
 
 
 func load_state(state: Dictionary) -> bool:
@@ -4175,7 +4207,7 @@ func _load_teams(state: Dictionary) -> void:
 	var old_pid: int = int(state.get("player_id", -1))
 	var now_id := func(raw) -> int:
 		var id: int = int(raw)
-		if id == old_pid:
+		if id == old_pid and player != null:
 			return player.id
 		return int(_renamed.get(id, id))
 	groups = {}
@@ -4200,13 +4232,13 @@ func _load_teams(state: Dictionary) -> void:
 			var e = zones[zone_name]["entities"][id]
 			if e.group >= 0 and not groups.has(e.group):
 				e.group = -1
-			if e.kind == "adventurer" and old_pid >= 0 and old_pid != player.id:
+			if e.kind == "adventurer" and old_pid >= 0 and player != null and old_pid != player.id:
 				for key in ["people", "asked"]:
 					var known: Dictionary = e.mind.get(key, {})
 					if known.has(str(old_pid)):
 						known[str(player.id)] = known[str(old_pid)]
 						known.erase(str(old_pid))
-	if player.group >= 0 and not groups.has(player.group):
+	if player != null and player.group >= 0 and not groups.has(player.group):
 		player.group = -1
 	invite = {}
 	var inv = state.get("invite", {})
