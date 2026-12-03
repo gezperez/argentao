@@ -4,7 +4,8 @@ Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
 owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
 owner's choice (section "B3: bandits join less"). B4 done (Paladin
 damage 0.92). B5 measured, one question open (section "B5: Frenzy"). B6
-stopped for the owner (section "B6: the bands above the Isle").
+done: the owner dropped the brute half of the band rule, and every class
+beats every mainland standard (section "B6: the bands above the Isle").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -1058,6 +1059,15 @@ inside B2c's limits, so nothing was changed.** Questions for the owner:
 3. **Or is the rule too strict?** "Loses to a brute five levels up" may be
    meant for a lone brute without potions; with 8 potions every class
    survives.
+
+**The owner's answer (2026-12-03): "Drop that rule."** A prepared
+character may beat a brute five levels up; only "every class beats the
+band's standard creature" stays. `balance.gd`'s band check now tests
+standards alone. Result on `main` at `c6a55f23`: all 44 standards from
+level 15 up, nine classes, 40 duels a cell: **every class wins 100%**, the
+most health lost 35% (the ghoul). No cell breaks the rule, so no creature
+changes. **B6 is done** for the creatures in `main`; the Maps line's five
+draft creatures get the same check when they land.
 
 ---
 

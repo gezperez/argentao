@@ -46,12 +46,12 @@ const TIERS := [
 	{"level": 50, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true},
 ]
 ## The band rule (docs/CREATURES.md 4, step 3), BALANCE_BANDS=1: every class
-## beats each region's standard creature at its level (wins at least
-## BEATS) and loses to a brute five levels up (wins at most LOSES). Roles are
-## read from health against the level curve (18.5 L^0.84): standard 0.8 to
-## 1.6 of it, brute 1.8 to 4 and not a boss. Creatures from MIN_BAND up.
+## beats each region's standard creature at its level (wins at least BEATS).
+## The rule's other half, "loses to a brute five levels up", was dropped by
+## the owner (2026-12-03): a prepared character may beat it. Roles are read
+## from health against the level curve (18.5 L^0.84): standard 0.8 to 1.6 of
+## it, not a boss. Creatures from MIN_BAND up.
 const BEATS := 0.8
-const LOSES := 0.5
 const BAND_FIGHTS := 40
 const MIN_BAND := 15
 
@@ -187,13 +187,9 @@ func bands() -> void:
 		if not n["hostile"] or n.get("boss", false) or int(n["level"]) < MIN_BAND:
 			continue
 		var r: float = float(n["hp"]) / curve.call(int(n["level"]))
-		var role := ""
-		if r >= 0.8 and r < 1.6:
-			role = "standard"
-		elif r >= 1.8 and r <= 4.0:
-			role = "brute"
-		if role == "":
+		if r < 0.8 or r >= 1.6:
 			continue
+		var role := "standard"
 		var where: Array = regions.get(id, ["(no region)"])
 		rows.append([str(where[0]), int(n["level"]), id, role, r])
 	rows.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
@@ -207,7 +203,7 @@ func bands() -> void:
 				if only.is_empty() or only.has(class_id):
 					head += " %9s" % class_id.substr(0, 9)
 			print(head)
-		var level: int = row[1] if row[3] == "standard" else maxi(1, row[1] - 5)
+		var level: int = row[1]
 		var tier := {"level": level, "skill": 100, "potions": 8, "gold": -1, "auto_gear": true}
 		var line := "%-16s %3d %-8s %5.2f" % [row[2].substr(0, 16), row[1], row[3], row[4]]
 		var bad: Array = []
@@ -223,14 +219,14 @@ func bands() -> void:
 				if hp >= 0.0:
 					wins += 1
 			var share: float = float(wins) / fights
-			var ok: bool = share >= BEATS if row[3] == "standard" else share <= LOSES
+			var ok: bool = share >= BEATS
 			line += " %4d/%-3d%s" % [int(round(share * 100.0)), int(round(lost / fights * 100.0)), " " if ok else "!"]
 			if not ok:
 				bad.append(class_id)
 		print(line)
 		if not bad.is_empty():
 			breaks += bad.size()
-	print("\n%d cells break the band rule (standard: wins under %d%%; brute five levels up: wins over %d%%). Marked !." % [breaks, int(BEATS * 100), int(LOSES * 100)])
+	print("\n%d cells break the band rule (a standard won under %d%% at its own level). Marked !." % [breaks, int(BEATS * 100)])
 
 
 ## Spell kinds worth a scroll in a fight.
