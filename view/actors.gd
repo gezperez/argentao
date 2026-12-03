@@ -19,7 +19,7 @@ static func _draw_actor(main, e) -> void:
 	if e.sailing:
 		_draw_boat(main, origin)
 	# Hidden: you see yourself faintly; others do not see you at all.
-	if e.hidden and e != main.world.player:
+	if e.hidden and e != main.snap.me:
 		return
 	# Gear art (docs/GEAR_ART.md): when everything it wears has frames of its
 	# own, the character is built from them; otherwise the older sprite.
@@ -38,8 +38,8 @@ static func _draw_actor(main, e) -> void:
 	var look: String = e.template
 	var dir_name: String = main.DIR_NAMES.get(e.heading, "d")
 	var frame := 0
-	if e.move_delay > 0 and main.world.tick - e.moved_tick < e.move_delay:
-		frame = main.WALK_CYCLE[(main.world.tick / 3) % main.WALK_CYCLE.size()]
+	if e.move_delay > 0 and main.snap.tick - e.moved_tick < e.move_delay:
+		frame = main.WALK_CYCLE[(main.snap.tick / 3) % main.WALK_CYCLE.size()]
 	var rect := Rect2(origin + Vector2(0, -main.TILE * 0.5), Vector2(main.TILE, main.TILE * 1.5))
 	var tex = null
 	# What the player holds is drawn as separate layers over a bare body, so
@@ -61,7 +61,7 @@ static func _draw_actor(main, e) -> void:
 		layers.clear()
 	# A ghost is drawn pale and see-through, bobbing a little, without its gear.
 	if e.ghost and tex != null:
-		var bob: float = sin(main.world.tick * 0.15) * 2.0
+		var bob: float = sin(main.snap.tick * 0.15) * 2.0
 		main.draw_texture_rect(tex, Rect2(rect.position + Vector2(0, -3 + bob), rect.size), false, Color(0.75, 0.88, 1.0, 0.45))
 		return
 	if tex != null:
@@ -93,7 +93,7 @@ static func _draw_actor(main, e) -> void:
 
 ## A short arc in front of anyone who has just swung.
 static func _draw_swing(main, e, origin: Vector2) -> void:
-	var swing: int = main.world.cooldown_left(e, "attack")
+	var swing: int = int(e.cooldown["attack"])
 	if swing > World.ATTACK_DELAY - 4 and swing <= World.ATTACK_DELAY:
 		var centre: Vector2 = origin + Vector2(16, 12) + Vector2(e.heading) * 14.0
 		var angle: float = Vector2(e.heading).angle()
@@ -115,7 +115,7 @@ static func _draw_gear(main, e, origin: Vector2) -> bool:
 	var dir_name: String = main.DIR_NAMES.get(e.heading, "d")
 	var rect: Rect2 = main._gear_rect(e, origin)
 	var shade := Color.WHITE
-	if main.world.effect_left(e, "slowed") > 0:
+	if int(e.effects.get("slowed", 0)) > 0:
 		shade = main.SLOWED_TINT
 	if e.hidden:
 		shade.a = 0.35
@@ -124,11 +124,11 @@ static func _draw_gear(main, e, origin: Vector2) -> bool:
 	for aura in main._auras_of(e):
 		if aura["shape"] == "light" and not main.old_world_art:
 			var c := Color(str(aura["colour"]))
-			var t: float = main.world.tick / float(World.TICKS_PER_SECOND) + main._acc + e.id * 1.618
+			var t: float = main.snap.tick / float(World.TICKS_PER_SECOND) + main._acc + e.id * 1.618
 			var k: float = main.LIGHT_ON_FIGURE * (0.72 + 0.28 * sin(t * 2.4))
 			shade = Color(shade.r + k * c.r, shade.g + k * c.g, shade.b + k * c.b, shade.a)
 			break
-	var disarmed: bool = main.world.effect_left(e, "disarmed") > 0
+	var disarmed: bool = int(e.effects.get("disarmed", 0)) > 0
 	for slot in main.GEAR_ORDER[dir_name]:
 		if textures.has(slot):
 			var tone: Color = shade * main.DISARMED_SHADE if disarmed and slot == "weapon" else shade
@@ -153,8 +153,8 @@ static func _gear_textures(main, e) -> Dictionary:
 	var body: String = "short" if e.race_id in main.GEAR_SHORT else "tall"
 	var dir_name: String = main.DIR_NAMES.get(e.heading, "d")
 	var frame := 0
-	if e.move_delay > 0 and main.world.tick - e.moved_tick < e.move_delay:
-		frame = 1 + (main.world.tick / 3) % 4
+	if e.move_delay > 0 and main.snap.tick - e.moved_tick < e.move_delay:
+		frame = 1 + (main.snap.tick / 3) % 4
 	# A strike or a cast shows over standing and walking (GEAR_ART 8.3, A4);
 	# if any part lacks that frame, the plain one, so nobody flickers to
 	# the older sprite.
@@ -170,14 +170,14 @@ static func _gear_textures(main, e) -> Dictionary:
 ## everyone: each glowing character's glows, behind where it stands. Only
 ## characters drawn from gear frames glow.
 static func _paint_glows(main, ci: CanvasItem) -> void:
-	if main.world == null:
+	if main.snap == null:
 		return
 	var since: int = main._prof_start()
 	var v: Array[int] = main._view_tiles()
 	for e in main._view_actors(v[0], v[1], v[2], v[3]):
 		if not World.is_character(e) and not e.ghost and not e.hidden:
 			main._draw_boss_glow(ci, e)
-		if not World.is_character(e) or e.ghost or (e.hidden and e != main.world.player):
+		if not World.is_character(e) or e.ghost or (e.hidden and e != main.snap.me):
 			continue
 		var auras: Array = main._auras_of(e)
 		if auras.is_empty() or not _draw_gear_check(main, e):
@@ -188,7 +188,7 @@ static func _paint_glows(main, ci: CanvasItem) -> void:
 		var at: Vector2 = main._gear_rect(e, origin).position - main.AURA_FRAME_AT
 		var short: bool = e.race_id in main.GEAR_SHORT
 		# Smooth between ticks, and out of step with everyone else's.
-		var t: float = main.world.tick / float(World.TICKS_PER_SECOND) + main._acc + e.id * 1.618
+		var t: float = main.snap.tick / float(World.TICKS_PER_SECOND) + main._acc + e.id * 1.618
 		for aura in auras:
 			var shape: String = aura["shape"]
 			var spot: Vector2 = at + Vector2(0, main.AURA_SHORT_DROP[shape] if short else 0.0)
@@ -253,7 +253,7 @@ static func _draw_aura(main, ci: CanvasItem, shape: String, colour: Color, at: V
 static func _draw_meditation(main, e, origin: Vector2) -> void:
 	var tier: int = clampi(int(e.level) / 10, 0, 5)
 	var feet: Vector2 = origin + Vector2(main.TILE * 0.5, main.TILE * 0.85)
-	var t: float = main.world.tick / 20.0 + main._acc
+	var t: float = main.snap.tick / 20.0 + main._acc
 	var pulse: float = 0.5 + 0.5 * sin(t * 3.0)
 	match tier:
 		0:
@@ -298,7 +298,7 @@ static func _draw_meditation(main, e, origin: Vector2) -> void:
 ## safe mode, meditating, hidden, well fed, carrying the Relic, renegade,
 ## beginner, warded by a Knot.
 static func _paint_badges(main, ci: Control) -> void:
-	var p = main.world.player
+	var p = main.snap.me
 	var badges: Array = []
 	badges.append(["SAFE", Color("5fae5f")] if p.safe_mode else ["UNSAFE", Color("d0503a")])
 	if p.mounted != "":
@@ -358,13 +358,13 @@ static func _draw_boat(main, origin: Vector2) -> void:
 ## (IAO shows them over the health bar): a coloured square with the effect's
 ## first letter and the seconds left.
 static func _paint_status_badges(main, ci: Control, right: Vector2) -> void:
-	var p = main.world.player
+	var p = main.snap.me
 	var x: float = right.x
 	for effect in p.effects:
 		var info: Dictionary = Data.EFFECTS[effect]
 		if not info.has("icon"):
 			continue
-		var secs: int = ceili(float(main.world.effect_left(p, effect)) / World.TICKS_PER_SECOND)
+		var secs: int = ceili(float(int(p.effects.get(effect, 0))) / World.TICKS_PER_SECOND)
 		var box := Rect2(Vector2(x - 34.0, right.y), Vector2(32.0, 16.0))
 		var tint := Color(str(info["icon"]))
 		ci.draw_rect(box, tint.darkened(0.55))

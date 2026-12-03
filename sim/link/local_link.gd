@@ -25,6 +25,73 @@ func _init(w: World) -> void:
 	world = w
 
 
+## A new game: the world, its first map and every other map, one character.
+## `quiet` leaves out the other players and adventurers (tests, the robot).
+static func create(world_seed: int, first, others: Array, class_id: String, race_id: String, char_name: String, faction: String, quiet: bool, hour: float, weekend: bool):
+	var w := World.new(world_seed, first)
+	# Other players come and go by the hour of this computer's clock (P4).
+	w.sessions = not quiet
+	w.events_on = not quiet
+	# Only the player's zone is shown: the rest need not build events (S1).
+	w.far_events = false
+	w.no_adventurers = quiet
+	w.hour = hour
+	w.weekend = weekend
+	w.spawn_player(first.spawn, class_id, race_id, char_name, faction)
+	w.populate()
+	for m in others:
+		w.add_zone(m)
+	return new(w)
+
+
+## The drafted character as a body, from a scratch world: the real numbers
+## the rules produce, for the creation screen.
+static func preview_body(class_id: String, race_id: String, gender: String, head: int):
+	var scratch := World.new(0, preload("res://sim/game_map.gd").new(3, 3))
+	var p = scratch.spawn_player(Vector2i(1, 1), class_id, race_id, "")
+	p.gender = gender
+	p.head = head
+	return new(scratch)._body(p, true)
+
+
+## The creation screen's choices: look, birthplace, and the walk to its
+## city. False when the city is not in this world.
+func set_origin(gender: String, head: int, city: String) -> bool:
+	var p = world.player
+	p.gender = gender
+	p.head = head
+	p.origin = city
+	_snap = null
+	if not world.zones.has(city):
+		return false
+	world.travel(city, world.zones[city]["map"].spawn)
+	p.home_zone = city
+	return true
+
+
+func start_sessions() -> void:
+	world.start_sessions()
+
+
+## The computer's clock, for the hour of the day and the weekend.
+func set_clock(hour: float, weekend: bool) -> void:
+	world.hour = hour
+	world.weekend = weekend
+
+
+func save_state(full: bool) -> Dictionary:
+	return world.save_state(full)
+
+
+func load_state(data: Dictionary) -> bool:
+	_snap = null
+	return world.load_state(data)
+
+
+func mark_all_changed() -> void:
+	world.mark_all_changed()
+
+
 func flush() -> int:
 	var n := queue.size()
 	var p = world.player
@@ -159,7 +226,7 @@ func _build():
 	s.question = world.question()
 	s.facing = {
 		"vendor": world.facing_vendor(p), "banker": world.facing_banker(p),
-		"crafter": world.crafter_trade(p),
+		"crafter": world.crafter_trade(p), "crafter_here": world.facing_crafter(p),
 		"crafter_free": world.facing_crafter(p) and not world.has_quest_for(p),
 	}
 	s.spells = world.spells_of(p)

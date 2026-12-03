@@ -6,11 +6,11 @@ extends RefCounted
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
-const World = preload("res://sim/world.gd")
+const LocalLink = preload("res://sim/link/local_link.gd")
 
 
 static func _show_creation(main) -> void:
-	main.world = null
+	main.snap = null
 	main.link = null
 	main._hud.text = ""
 	main._set_interface_visible(false)
@@ -191,13 +191,11 @@ static func _update_draft(main) -> void:
 		return
 	if main._draft.get("city", "") != "":
 		main._draft["faction"] = Data.ORIGIN_CITIES[main._draft["city"]]["faction"]
-	var scratch = World.new(0, MapLoader.GameMap.new(3, 3))
-	var p = scratch.spawn_player(Vector2i(1, 1), main._draft["class"], main._draft["race"], "")
+	# The link builds the drafted body in a scratch world of its own.
+	var p = LocalLink.preview_body(main._draft["class"], main._draft["race"], main._draft["gender"], int(main._draft["head"]))
 	# The figure as it will walk out: its race, gender and face, and the
 	# class's starting kit, from the gear frames; the older sprite only
 	# when a piece has none.
-	p.gender = main._draft["gender"]
-	p.head = int(main._draft["head"])
 	var figure = main._figure_texture(p)
 	main._portrait.texture = figure if figure != null else main._art.texture("actor_%s_%s_d_0" % [str(Data.CLASSES[main._draft["class"]].get("art", main._draft["class"])), main._draft["race"]])
 	var race: Dictionary = Data.RACES[main._draft["race"]]

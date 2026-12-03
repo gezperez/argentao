@@ -9,7 +9,7 @@ const Tiles = preload("res://sim/tiles.gd")
 
 ## The ground layer: tiles and loot, under the glows and everyone.
 static func _paint_ground(main, ci: CanvasItem) -> void:
-	if main.world == null:
+	if main.snap == null:
 		return
 	var since: int = main._prof_start()
 	var v: Array[int] = main._view_tiles()
@@ -21,26 +21,26 @@ static func _paint_ground(main, ci: CanvasItem) -> void:
 	for r in flat:
 		main._draw_prop_row(ci, flat, r)
 	# Standing props' shadows, with the trees'.
-	for at in main.world.map.props_in(Rect2i(v[0] - main._prop_reach().x, v[1], v[2] - v[0] + 1 + 2 * main._prop_reach().x, v[3] - v[1] + 1 + main._prop_reach().y)):
-		var kind: String = main.world.map.props[at]
+	for at in main.snap.zone.props_in(Rect2i(v[0] - main._prop_reach().x, v[1], v[2] - v[0] + 1 + 2 * main._prop_reach().x, v[3] - v[1] + 1 + main._prop_reach().y)):
+		var kind: String = main.snap.zone.props[at]
 		var s = main._prop_info(kind).get("shadow", null)
 		if bool(Props.KINDS[kind].get("shadow", false)) and s is Array and s.size() == 3:
 			main._draw_shadow(ci, Vector2(at) * main.TILE + Vector2(main.TILE * 0.5, main.TILE - main.SHADOW_FEET) + Vector2(float(s[0]), float(s[1])), float(s[2]))
 	# Trees' shadows, once all the ground is down (one spills into the next tile).
 	for y in range(v[1], v[3] + 1):
 		for x in range(v[0], v[2] + 1):
-			var t: int = main.world.map.get_tile(Vector2i(x, y))
-			if main._tree_is_prop(t) and main.world.map.in_bounds(Vector2i(x, y)):
+			var t: int = main.snap.zone.get_tile(Vector2i(x, y))
+			if main._tree_is_prop(t) and main.snap.zone.in_bounds(Vector2i(x, y)):
 				var shade: Array = main._tree_shadow(t, Vector2i(x, y))
 				main._draw_shadow(ci, Vector2(x, y) * main.TILE + Vector2(main.TILE * 0.5, main.TILE - main.SHADOW_FEET) + shade[0], shade[1])
-	for at in main.world.ground:
+	for at in main.snap.ground:
 		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
 			if not main.old_world_art:
 				main._draw_shadow(ci, Vector2(at) * main.TILE + Vector2(main.TILE * 0.5, main.TILE - main.SHADOW_FEET - 2.0), 9.0)
-			_draw_loot(main, ci, at, main.world.ground[at])
+			_draw_loot(main, ci, at, main.snap.ground[at])
 	if not main.old_world_art:
 		for e in main._view_actors(v[0], v[1], v[2], v[3]):
-			if e.ghost or e.sailing or (e.hidden and e != main.world.player):
+			if e.ghost or e.sailing or (e.hidden and e != main.snap.me):
 				continue
 			main._draw_shadow(ci, main._visual_pos(e) + Vector2(main.TILE * 0.5, main.TILE - main.SHADOW_FEET), main._shadow_half_width(e))
 	main._prof_add("_paint_ground", since)
@@ -49,10 +49,10 @@ static func _paint_ground(main, ci: CanvasItem) -> void:
 static func _draw_tile(main, ci: CanvasItem, p: Vector2i) -> void:
 	var origin: Vector2 = Vector2(p) * main.TILE
 	var rect := Rect2(origin, Vector2(main.TILE, main.TILE))
-	if not main.world.map.in_bounds(p):
+	if not main.snap.zone.in_bounds(p):
 		ci.draw_rect(rect, Color("16241a"))
 		return
-	var tile: int = main.world.map.get_tile(p)
+	var tile: int = main.snap.zone.get_tile(p)
 	# The new world art holds the ore's rock and the herb's plant in the
 	# picture, clear round it: the ground of the nearest walkable neighbour
 	# goes under it first, in that neighbour's own picture (owner, B1 v2).
