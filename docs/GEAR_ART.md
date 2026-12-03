@@ -47,14 +47,11 @@ are copied or sampled (`docs/ART.md` 4.0).
 
 **Open questions:**
 1. Mounts and the Shoal props: yes, or what to change?
-2. The cast pose (frame 7: the main hand raised for a spell): keep it as
-   it is, or change it? Gear art has an open question on it; its text is
-   not yet written in a plan.
-3. Gnomes: keep the dwarf's body, or slimmer or smaller? (2a.)
-4. Masks for the helmet slot: wanted later? (Question 7.)
-5. Clothes for townsfolk and for adventurers with no armour (5.9): wanted?
+2. Gnomes: keep the dwarf's body, or slimmer or smaller? (2a.)
+3. Masks for the helmet slot: wanted later? (Question 7.)
+4. Clothes for townsfolk and for adventurers with no armour (5.9): wanted?
    There are no such items yet.
-6. G8 now, or after the next round's art?
+5. G8 now, or after the next round's art?
 
 ---
 

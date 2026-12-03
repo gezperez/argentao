@@ -62,8 +62,8 @@ from 36 so answers can name them.
     plan: real mounts, or art only? (MOUNTS, GEAR_ART)
 40. **The Shoal Isles' props** (same branch): yes? (GEAR_ART)
 41. **Bridges and fords** (branch `world-river`): yes? (WORLD, ART)
-42. **The cast pose** (frame 7, the main hand raised): keep or change?
-    (GEAR_ART)
+42. *Withdrawn:* the cast pose was never an open question. The cast
+    frame (main hand raised) is drawn for every piece and in the game.
 43. **Dress the seventeen older dungeons** (`DungeonGen.DRESS_ALL`,
     sample `docs/maps/dungeons-sample.png`)? (MAPS 14)
 

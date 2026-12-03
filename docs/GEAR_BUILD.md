@@ -39,9 +39,7 @@ items of `docs/ITEMS.md` (batches Q to Z) and is now done.
 
 **Open questions:**
 1. The mount and Shoal samples: yes, or what to change?
-2. The cast pose: keep the raised hand as drawn, or change it? (Raised by
-   Gear art; see `docs/GEAR_ART.md` "Where it stands".)
-3. Clothes for townsfolk and armourless adventurers, and masks: wanted
+2. Clothes for townsfolk and armourless adventurers, and masks: wanted
    as items, so they get a batch here?
 
 ## How to work through it
