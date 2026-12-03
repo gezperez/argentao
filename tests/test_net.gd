@@ -166,6 +166,23 @@ func _until(s, clients: Array, done: Callable, max_ms: int = 5000) -> bool:
 	return false
 
 
+## `n` ticks in lockstep, no clock: the server steps, then every client reads
+## until it has that tick's snapshot (its acknowledgement goes up at once and
+## the server reads it before the next step). Returns false if one never comes.
+func _lockstep(s, clients: Array, n: int) -> bool:
+	for i in range(n):
+		s.poll()
+		s.step()
+		for c in clients:
+			var t0: int = Time.get_ticks_msec()
+			while c._last_tick < s.world.tick:
+				c.advance(0.0)
+				if Time.get_ticks_msec() - t0 > 2000:
+					return false
+				OS.delay_usec(200)
+	return true
+
+
 func _lobby(s, c, name: String) -> bool:
 	if not _until(s, [c], func(): return c.phase == "auth"):
 		return false
@@ -380,22 +397,22 @@ func test_net_acks_and_resync() -> void:
 	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "concord"), "two are in")
 	var n0: int = b.recv_packets
 	var by0: int = b.recv_bytes
-	_until(s, [a, b], func(): return false, 400)
+	_lockstep(s, [a, b], 120)
 	var calm: int = (b.recv_bytes - by0) / maxi(1, b.recv_packets - n0)
 	b.hold_acks = true
-	_until(s, [a, b], func(): return false, 100)
+	_lockstep(s, [a, b], 30)
 	n0 = b.recv_packets
 	by0 = b.recv_bytes
-	_until(s, [a, b], func(): return false, 400)
+	_lockstep(s, [a, b], 120)
 	var whole: int = (b.recv_bytes - by0) / maxi(1, b.recv_packets - n0)
 	print("    note: acknowledged %d bytes a snapshot, never acknowledged %d" % [calm, whole])
 	check(whole > calm * 20, "without acknowledgements every snapshot is whole")
 	check(b.snapshot().me.display_name == "Bob", "and the picture is right")
 	b.hold_acks = false
-	_until(s, [a, b], func(): return false, 200)
+	_lockstep(s, [a, b], 60)
 	n0 = b.recv_packets
 	by0 = b.recv_bytes
-	_until(s, [a, b], func(): return false, 400)
+	_lockstep(s, [a, b], 120)
 	check((b.recv_bytes - by0) / maxi(1, b.recv_packets - n0) < whole / 10, "with them, deltas again")
 	# Losing the base: the next delta is refused and a whole state is asked for.
 	b._states.clear()
