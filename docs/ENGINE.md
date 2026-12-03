@@ -333,7 +333,68 @@ its rules, and the tests prove them today.
 10. **The world can grow.** With the tick at a few ms, more adventurers and
     more zones cost little. How many is a game question for after E11.
 
-### 7.4 Rule changes already decided: after the port, in C++ only
+### 7.4 The tick itself: what is sound and what changes
+
+Read on 2026-12-03 (`World.step_begin`, `step_some`, `_step_zone`,
+`view/main.gd` 830 to 1000).
+
+**Sound, and kept:** one tick is a fixed order (the player's zone, the
+zones beside it, the rest, then a "finish" phase for sessions, events and
+teams); every body's timers are "ready at tick N" (S2); idle bodies sleep
+(S3); once-a-second work runs per zone when a second boundary was crossed;
+the cross-zone work (sessions, events, teams) already sits in the finish
+phase, after every zone has run. That last point is the right shape for
+zones on several cores.
+
+**To change**, in the step named:
+
+- **T1. Player actions arrive at any moment** (SV1, SV2). The view calls
+  `world.try_move`, `try_attack`, `try_cast`... straight from key presses,
+  and the tick is spread over frames (`step_some` with a time budget), so
+  an action can land between two slices of a tick, while other zones are
+  still to run. `_turns_open` and `_due` exist to patch the timers for
+  that. With intents queued and applied at the start of the player's zone
+  step, the patch goes, and the result no longer depends on frame timing.
+  A server requires this.
+- **T2. A body that changes zone mid-tick can act twice** (SV3). Bodies
+  move to their new zone at once; if that zone has not run yet the body
+  is stepped again, and `_extra_turn` takes one tick off every timer to
+  make up for it. With zone changes in the "things for the world" queue
+  (applied after all zones), a body acts once per tick by construction,
+  and `_extra_turn` goes.
+- **T3. Whoever is older acts first** (E4, with the owner's yes: it
+  changes the dice). Bodies act in the order they were added to their
+  zone, every tick. Two blows in one tick: the older body's lands first,
+  always. Harmless between creatures; unfair between two real players.
+  Fix: start each tick's walk at a place in the list that turns with the
+  tick (cheap, same for everyone over time), or shuffle with the zone's
+  dice. Recommended: the turning start.
+- **T4. The clock belongs to the view** (SV6, E9). `view/main.gd` decides
+  when a tick starts and slices it over frames. The server has no view:
+  the engine gets its own fixed-step loop (20 a second from the server's
+  clock, at most a few ticks of catch-up, the length of each logged). The
+  offline game calls the same loop; slicing over frames is no longer
+  needed once a whole tick costs about 1 ms.
+- **T5. One player's needs in the tick's start** (SV2). Pardon wait,
+  respawn and the Homeward Gate are settled for `player` alone in
+  `step_begin`; they become per player, in that player's zone step.
+- **T6. Three clocks** (`tick`, the zone's `ztick`, `_zone_step`, and
+  `per_step` stretching chances) come from the quarter rate (S5). If the
+  owner's answer to decision 3 retires it (E11), every zone runs every
+  tick and one clock is left.
+- **T7. Small things the port does anyway** (E2 to E6): the body's kind
+  (`npc_role`) worked out at spawn, not in the loop; ground items expire
+  from a queue sorted by time, not a scan of all ground each second; the
+  grid kept up to date as bodies move, not rebuilt per zone per tick; the
+  profile timers compiled out of a normal build; no copy of the body list
+  each tick.
+
+Not changed: a body decides and acts in the same turn, so later bodies see
+earlier ones' moves this tick. Deciding on the tick's start for everyone
+and acting after would be fairer still and would let one zone use several
+cores, but it changes how every fight plays; not worth it at 50 players.
+
+### 7.5 Rule changes already decided: after the port, in C++ only
 
 Decided by the owner on 2026-12-03 (`docs/DECISIONS.md`) and **not built
 in GDScript**, so they are written once:
@@ -358,7 +419,7 @@ side is no longer the reference for that system. The simplest rule:
       └─ Server:  SV1 seam ─ SV2 many players ─ SV3 ──┘   SV4 accounts ─ SV5 network ─ SV6 ─ SV7 ─ SV8
                   (GDScript engine)                         (unchanged by the engine swap)
                                                                                     │
-                                                         rules round (7.4) in C++ ──┘ after E9
+                                                         rules round (7.5) in C++ ──┘ after E9
 ```
 
 - **Phase A (the split): done.** SPLIT D1 and D2 are still open in
@@ -441,7 +502,7 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
    zone. Godot runs the loop and the sockets; no per-player work in
    GDScript. A standalone server stays possible because the core has no
    Godot in it.
-5. **Rule changes (7.4) wait for the flip** and are written only in C++?
+5. **Rule changes (7.5) wait for the flip** and are written only in C++?
    Recommended: yes; doing them in GDScript first means doing them twice.
 6. **A bit-for-bit port proven tick by tick** (recommended, section 4.1),
    or a port with new dice proven only by statistics (cheaper, much
