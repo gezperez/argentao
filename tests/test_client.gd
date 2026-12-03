@@ -6,6 +6,7 @@ const Wire = preload("res://sim/link/wire.gd")
 const Updater = preload("res://view/updater.gd")
 const UpdateClient = preload("res://view/update_client.gd")
 const AppUpdate = preload("res://view/app_update.gd")
+const UpdateInfo = preload("res://view/update_info.gd")
 
 const TESTS: Array[String] = [
 	"test_icon_files",
@@ -21,6 +22,7 @@ const TESTS: Array[String] = [
 	"test_app_swap",
 	"test_app_rollback",
 	"test_app_install_guard",
+	"test_update_texts",
 ]
 
 
@@ -337,3 +339,10 @@ func test_app_install_guard() -> void:
 	check(_version_of(installed) == "old", "the installed app is untouched")
 	AppUpdate.verify_signature = true
 	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_update_texts() -> void:
+	check(UpdateInfo.downloading(3355443, 8388608) == "Downloading 3.2 of 8.0 MB", "the progress line", UpdateInfo.downloading(3355443, 8388608))
+	var lines := UpdateInfo.lines()
+	check(lines.size() == 2 and "app" in lines[0] and "content" in lines[0] and "network" in lines[0], "settings: installed versions", str(lines))
+	check("http" in lines[1], "settings: the update address", str(lines))
