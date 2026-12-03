@@ -3,10 +3,20 @@ extends "res://tests/base.gd"
 ## version numbers packed with the game.
 
 const Wire = preload("res://sim/link/wire.gd")
+const Updater = preload("res://view/updater.gd")
+const UpdateClient = preload("res://view/update_client.gd")
 
 const TESTS: Array[String] = [
 	"test_icon_files",
 	"test_version_json",
+	"test_manifest_signature",
+	"test_file_checks",
+	"test_what_is_needed",
+	"test_openssl_signature",
+	"test_pack_update",
+	"test_pack_refusals",
+	"test_no_server",
+	"test_stored_pack",
 ]
 
 
@@ -27,3 +37,214 @@ func test_version_json() -> void:
 	for k in ["app", "pack", "wire"]:
 		check(d.has(k) and int(d[k]) >= 1, "version.json has %s" % k)
 	check(int(d.get("wire", 0)) == Wire.VERSION, "version.json wire matches sim/link/wire.gd", "%s vs %d" % [str(d.get("wire")), Wire.VERSION])
+
+
+func _manifest(app: int, pack: int, pack_bytes: PackedByteArray, min_app: int = 1) -> Dictionary:
+	return {"format": 1, "app": app, "pack": pack, "wire": 1, "files": {
+		"pack": {"url": "pack-%d.%d.pck" % [app, pack], "size": pack_bytes.size(), "sha256": Updater.sha256_hex(pack_bytes), "min_app": min_app},
+		"app": {"url": "app-%d.zip" % app, "size": 3, "sha256": Updater.sha256_hex(PackedByteArray([1, 2, 3]))}}}
+
+
+func test_manifest_signature() -> void:
+	var crypto := Crypto.new()
+	var key := crypto.generate_rsa(2048)
+	var other := crypto.generate_rsa(2048)
+	var pem := key.save_to_string(true)
+	var m := JSON.stringify(_manifest(2, 5, PackedByteArray([9, 9]))).to_utf8_buffer()
+	var sig := crypto.sign(HashingContext.HASH_SHA256, Updater.sha256_raw(m), key)
+	var ok: Dictionary = Updater.read_manifest(m, sig, pem)
+	check(ok["ok"] and int(ok["manifest"]["pack"]) == 5, "a signed manifest is read")
+	var changed := m.duplicate()
+	changed[changed.size() - 3] ^= 1
+	check(not Updater.read_manifest(changed, sig, pem)["ok"], "a manifest with one changed byte is refused")
+	var bad_sig := crypto.sign(HashingContext.HASH_SHA256, Updater.sha256_raw(m), other)
+	check(not Updater.read_manifest(m, bad_sig, pem)["ok"], "a signature by another key is refused")
+	check(not Updater.read_manifest(m, PackedByteArray(), pem)["ok"], "no signature is refused")
+	check(not Updater.read_manifest(m, sig, "")["ok"], "no public key in the app refuses everything")
+	var evil := _manifest(2, 5, PackedByteArray([9, 9]))
+	evil["files"]["pack"]["url"] = "../../etc/passwd"
+	var eb := JSON.stringify(evil).to_utf8_buffer()
+	var es := crypto.sign(HashingContext.HASH_SHA256, Updater.sha256_raw(eb), key)
+	check(not Updater.read_manifest(eb, es, pem)["ok"], "a signed manifest pointing outside its folder is refused")
+	check(Updater.safe_name("pack-2.5.pck") and not Updater.safe_name("a/b") and not Updater.safe_name(".hidden") and not Updater.safe_name(""), "file names")
+
+
+func test_file_checks() -> void:
+	var data := PackedByteArray([1, 2, 3, 4])
+	var entry: Dictionary = _manifest(1, 2, data)["files"]["pack"]
+	check(Updater.file_ok(data, entry), "the right bytes pass")
+	var bad := data.duplicate()
+	bad[2] = 9
+	check(not Updater.file_ok(bad, entry), "one changed byte is refused")
+	check(not Updater.file_ok(PackedByteArray([1, 2, 3]), entry), "a short file is refused")
+
+
+func test_what_is_needed() -> void:
+	var d := PackedByteArray([1])
+	var have := {"app": 1, "pack": 3, "wire": 1}
+	check(Updater.needed(_manifest(1, 3, d), have) == "none", "same version: nothing")
+	check(Updater.needed(_manifest(1, 2, d), have) == "none", "an older manifest: nothing")
+	check(Updater.needed(_manifest(1, 4, d), have) == "pack", "a newer pack that fits: pack")
+	check(Updater.needed(_manifest(2, 4, d, 2), have) == "app", "a newer app: app")
+	var m := _manifest(1, 4, d, 2)
+	check(Updater.needed(m, have) == "stuck", "a pack that needs a newer app than ours and the manifest has the same app: stuck")
+
+
+func test_openssl_signature() -> void:
+	## The scripts sign with openssl, the game verifies with Crypto: they must agree.
+	if not FileAccess.file_exists("/usr/bin/openssl"):
+		return
+	var dir := "%s/test_client_%d" % [OS.get_user_data_dir(), OS.get_process_id()]
+	DirAccess.make_dir_recursive_absolute(dir)
+	var root := ProjectSettings.globalize_path("res://")
+	var out := []
+	var rc := OS.execute("/bin/bash", ["-c", "cd '%s' && UPDATE_KEY_DIR='%s/keys' tools/update_key.sh" % [root, dir]], out)
+	check(rc == 0, "update_key.sh makes a key", str(out))
+	var again := []
+	check(OS.execute("/bin/bash", ["-c", "cd '%s' && UPDATE_KEY_DIR='%s/keys' tools/update_key.sh" % [root, dir]], again) != 0, "update_key.sh never overwrites a key")
+	var m := JSON.stringify(_manifest(1, 2, PackedByteArray([5]))).to_utf8_buffer()
+	var f := FileAccess.open(dir + "/manifest.json", FileAccess.WRITE)
+	f.store_buffer(m)
+	f.close()
+	rc = OS.execute("/usr/bin/openssl", ["dgst", "-sha256", "-sign", dir + "/keys/update_key.pem", "-out", dir + "/manifest.sig", dir + "/manifest.json"])
+	check(rc == 0, "openssl signs")
+	var gd := FileAccess.get_file_as_string(dir + "/keys/update_public_key.gd")
+	var pem: String = gd.split('"""')[1]  # as the app holds it: with its line breaks around
+	var sig := FileAccess.get_file_as_bytes(dir + "/manifest.sig")
+	check(Updater.read_manifest(m, sig, pem)["ok"], "Godot verifies an openssl signature")
+	var private := FileAccess.get_file_as_string(dir + "/keys/update_key.pem")
+	check(not "PRIVATE" in gd, "the generated GDScript holds no private key", private.substr(0, 10))
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+## A tiny content pack: res://client_test/hello.txt holding `text`.
+func _make_pack(path: String, text: String) -> PackedByteArray:
+	var src := path + ".src"
+	var f := FileAccess.open(src, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	var packer := PCKPacker.new()
+	packer.pck_start(path)
+	packer.add_file("res://client_test/hello.txt", src)
+	packer.flush()
+	DirAccess.remove_absolute(src)
+	return FileAccess.get_file_as_bytes(path)
+
+
+## A signed update folder in memory: name -> bytes.
+func _folder(key: CryptoKey, app: int, pack: int, pack_bytes: PackedByteArray, min_app: int = 1) -> Dictionary:
+	var m := _manifest(app, pack, pack_bytes, min_app)
+	var mb := JSON.stringify(m).to_utf8_buffer()
+	return {"manifest.json": mb, "manifest.sig": Crypto.new().sign(HashingContext.HASH_SHA256, Updater.sha256_raw(mb), key),
+		m["files"]["pack"]["url"]: pack_bytes}
+
+
+func _client(folder: Dictionary, key: CryptoKey, dir: String) -> Node:
+	var c = UpdateClient.new()
+	c.dir = dir
+	c.pem = key.save_to_string(true)
+	c.address = "http://test"
+	c.base = {"app": 1, "pack": 1, "wire": 1}
+	c.have = c.base.duplicate()
+	c.fetcher = func(url: String, _max: int) -> Dictionary:
+		var name: String = url.get_file()
+		return {"ok": folder.has(name), "body": folder.get(name, PackedByteArray())}
+	return c
+
+
+func _tmp(name: String) -> String:
+	var dir := "%s/test_client_%s_%d" % [OS.get_user_data_dir(), name, OS.get_process_id()]
+	OS.execute("/bin/rm", ["-rf", dir])
+	DirAccess.make_dir_recursive_absolute(dir)
+	return dir
+
+
+func test_pack_update() -> void:
+	var dir := _tmp("pack")
+	var key := Crypto.new().generate_rsa(2048)
+	var pack := _make_pack(dir + "/p.pck", "version two")
+	var c := _client(_folder(key, 1, 2, pack), key, dir + "/updates")
+	var r: Dictionary = await c.update()
+	check(r["state"] == "pack" and r["pack"] == 2, "a newer pack is downloaded and loaded", str(r))
+	check(FileAccess.get_file_as_string("res://client_test/hello.txt") == "version two", "its content is what the game now reads")
+	check(c.have["pack"] == 2, "the client now counts pack 2")
+	check(FileAccess.file_exists(dir + "/updates/pack-1.2.pck"), "the pack is kept in user://updates")
+	r = await c.update()
+	check(r["state"] == "none", "asking again: nothing newer", str(r))
+	c.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_pack_refusals() -> void:
+	var dir := _tmp("refuse")
+	var key := Crypto.new().generate_rsa(2048)
+	var pack := _make_pack(dir + "/p.pck", "version three")
+	# a changed byte in the pack
+	var folder := _folder(key, 1, 3, pack)
+	var bad := pack.duplicate()
+	bad[bad.size() - 1] ^= 1
+	folder["pack-1.3.pck"] = bad
+	var c := _client(folder, key, dir + "/u1")
+	var r: Dictionary = await c.update()
+	check(r["state"] == "refused", "a changed byte in the pack is refused", str(r))
+	check(not FileAccess.file_exists(dir + "/u1/pack-1.3.pck"), "and nothing is kept")
+	check(c.have["pack"] == 1, "the installed number stays")
+	c.free()
+	# a bad signature
+	var other := Crypto.new().generate_rsa(2048)
+	c = _client(_folder(other, 1, 3, pack), key, dir + "/u2")
+	r = await c.update()
+	check(r["state"] == "refused", "a manifest signed by another key is refused", str(r))
+	c.free()
+	# an app needed
+	c = _client(_folder(key, 2, 3, pack, 2), key, dir + "/u3")
+	r = await c.update()
+	check(r["state"] == "app", "a newer app is reported, the pack is not loaded", str(r))
+	c.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_no_server() -> void:
+	var dir := _tmp("none")
+	var key := Crypto.new().generate_rsa(2048)
+	var c := _client({}, key, dir + "/updates")
+	var r: Dictionary = await c.update()
+	check(r["state"] == "offline", "no answer from the address: offline, the game starts as installed", str(r))
+	c.free()
+	var c2 = UpdateClient.new()
+	c2.address = "http://127.0.0.1:1"
+	check((await c2.update())["state"] == "offline", "without a scene tree it still ends in offline")
+	c2.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_stored_pack() -> void:
+	var dir := _tmp("stored")
+	var key := Crypto.new().generate_rsa(2048)
+	var pack := _make_pack(dir + "/p.pck", "version four")
+	var c := _client(_folder(key, 1, 4, pack), key, dir + "/updates")
+	await c.update()
+	c.free()
+	# a later start: the kept pack loads before any network
+	var c2 := _client({}, key, dir + "/updates")
+	check(c2.load_stored(), "the kept pack is loaded at the next start")
+	check(c2.have["pack"] == 4, "and counted")
+	c2.free()
+	# the kept file is damaged: forgotten, never loaded
+	var f := FileAccess.open(dir + "/updates/pack-1.4.pck", FileAccess.READ_WRITE)
+	f.seek_end(-1)
+	f.store_8(0x55)
+	f.close()
+	var c3 := _client({}, key, dir + "/updates")
+	check(not c3.load_stored(), "a damaged kept pack is not loaded")
+	check(not FileAccess.file_exists(dir + "/updates/state.json"), "and forgotten")
+	c3.free()
+	# the app was replaced by a newer one: the old pack is dropped
+	var c4 := _client(_folder(key, 1, 5, pack), key, dir + "/u4")
+	await c4.update()
+	c4.free()
+	var c5 := _client({}, key, dir + "/u4")
+	c5.base = {"app": 2, "pack": 1, "wire": 1}
+	check(not c5.load_stored(), "a pack made for an older app is dropped")
+	c5.free()
+	OS.execute("/bin/rm", ["-rf", dir])
