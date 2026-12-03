@@ -167,9 +167,70 @@ static var owned_until := 0
 
 ## The line of a creature's death: `kill|dice before|tick|turns open|creature|target before|killer before or -|team before|dice after|
 ## result (respawn, owner, owned until, found items)|target after|killer after or -|team after|deposits|reactions`.
-static func kill_line(w, dice_before: int, creature: String, before_t: String, before_k: String, before_team: String, target, after_k: String, after_team: String) -> void:
+static func kill_line(w, dice_before: int, creature: String, before_t: String, before_k: String, before_team: String, target, after_k: String, after_team: String, pile_before: String, dead_before: String) -> void:
 	_close(w.rng.state)
-	lines.append("kill|%d|%d|%d|%s|%s|%s|%s|%d|%d,%d,%d,%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, creature, before_t, before_k,
+	var z: Dictionary = w.zones[w.map.name]
+	lines.append("kill|%d|%d|%d|%s|%s|%s|%s|%d|%d,%d,%d,%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, creature, before_t, before_k,
 		before_team, w.rng.state, target.respawn_at, pile_owner, owned_until, "+".join(found), effect_state(w, target), after_k, after_team,
-		";".join(deposits), ";".join(_reactions)])
+		";".join(deposits), ";".join(_reactions), pile_before, pile_state(w, target.pos), dead_before,
+		"%d,%d" % [z["dead"].size(), int(z.get("dead_next", -1))]])
 	_reactions = PackedStringArray()
+
+
+## A pile as the ground keeps it, or "-".
+static func pile_state(w, at: Vector2i) -> String:
+	if not w.ground.has(at):
+		return "-"
+	var p: Dictionary = w.ground[at]
+	return JSON.stringify({"items": p["items"], "gold": p["gold"], "expires": p["expires"], "bag": p.get("bag", false),
+		"owner": p.get("owner", -1), "owned_until": p.get("owned_until", 0)})
+
+
+## Every pile in the order the ground keeps them.
+static func ground_state(w) -> String:
+	var out: Array = []
+	for at in w.ground:
+		var p: Dictionary = w.ground[at]
+		out.append({"x": at.x, "y": at.y, "items": p["items"], "gold": p["gold"], "expires": p["expires"], "bag": p.get("bag", false),
+			"owner": p.get("owner", -1), "owned_until": p.get("owned_until", 0)})
+	return JSON.stringify(out)
+
+
+static func sweep_line(w, before: String) -> void:
+	lines.append("sweep|%d|%s|%s" % [w.tick, before, ground_state(w)])
+
+
+static func owned_line(w, e, at: Vector2i, result: bool) -> void:
+	lines.append("owned|%d|%d|%s|%d" % [w.tick, e.id, pile_state(w, at), 1 if result else 0])
+
+
+## The respawn of a body: what it reads and writes of it.
+static var respawning := false
+static var rreact := PackedStringArray()
+static var spots := PackedStringArray()
+static var spot_tiles := 0
+
+
+static func respawn_state(e) -> String:
+	return JSON.stringify({
+		"id": e.id, "kind": e.kind, "alive": e.alive, "ghost": e.ghost, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana,
+		"max_mana": e.max_mana, "sta": e.sta, "max_sta": e.max_sta, "x": e.pos.x, "y": e.pos.y, "px": e.prev_pos.x, "py": e.prev_pos.y,
+		"hx": e.home.x, "hy": e.home.y, "move_at": e.move_at, "attack_at": e.attack_at, "cast_at": e.cast_at,
+		"first_blow_tick": e.first_blow_tick, "hurt_player": e.hurt_player, "respawn_at": e.respawn_at,
+		"effects": e.effects, "ability_ready": e.ability_ready,
+	})
+
+
+## The walkable tiles round `origin` (radius 5, rows from the top) as text.
+static func window(w, origin: Vector2i) -> String:
+	var out := ""
+	for y in range(origin.y - 5, origin.y + 6):
+		for x in range(origin.x - 5, origin.x + 6):
+			out += "1" if w.is_walkable(Vector2i(x, y)) else "0"
+	return out
+
+
+## `respawn|dice before|tick|anywhere|origin x|origin y|window|state before|dice after|state after|spots|reactions`
+static func respawn_line(w, dice_before: int, mode: int, origin: Vector2i, win: String, before: String, e, reactions: String) -> void:
+	lines.append("respawn|%d|%d|%d|%d|%d|%s|%s|%d|%s|%d:%s|%s" % [dice_before, w.tick, mode, origin.x, origin.y, win, before,
+		w.rng.state, respawn_state(e), spot_tiles, ";".join(spots), reactions])
