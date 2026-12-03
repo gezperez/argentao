@@ -64,6 +64,8 @@ const KINDS := {
 	"torch_stand": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"brazier": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"pillar": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
+	# The Coiled Temple's pillars, carved with serpents (a theme's "pillar").
+	"serpent_pillar": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
 	"bones": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"web": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"crystal": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},

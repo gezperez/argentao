@@ -511,10 +511,10 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       press waits for the next try.
     A section that runs past 150 s is now reported as STUCK, with where
     the character is, and ends its window.
-11. **`compare_classes.gd` misses a target at level 1**: the gladiator
-    deals 1.46 times the warrior's damage (target 1.2 to 1.45). This was
-    already so before the H and G steps; section 3.1 claimed all were
-    met. It also does not model Frenzy (it measures one blow).
+11. **`compare_classes.gd` meets every target (docs/BALANCE.md P3,
+    2026-12-03).** The Gladiator's level-1 damage was 1.46 times the
+    Warrior's; its Leather Wraps now roll 0-2, and it is 1.26. The tool
+    still does not model Frenzy (it measures one blow).
 12. **Frenzy: retuned (docs/BALANCE.md B5, 2026-12-03).** The owner took
     4% health, 25 stamina, blows a third faster: a won fight costs the
     Gladiator 14.1% less health, the Warrior 5.5% less. The late techniques

@@ -574,3 +574,23 @@ Plans only; nothing built. Picture: `docs/maps/places-2-plan.png` (drawn by
 
 1. The three plans as drawn: yes, or changes?
 2. The names (the Lamplighter, the Coiled Queen, Gullhaven, coilkin): keep?
+
+## 14. Where things stand (2026-12-03, end of round)
+
+Built (owner's yes), on branch maps-thornhold, which holds everything:
+props on maps; trees; the land (spaced trees, rivers, bridges, fords,
+shores and landmarks); Thornhold in four districts; the Undercroft and the
+Bog Warrens; the Wreckers' Cave, the Shoal Isles with Gullhaven, and the
+Coiled Temple, with their fourteen creatures.
+
+Built but switched off, waiting for the owner: dungeon dressing for the
+seventeen older dungeons (`DungeonGen.DRESS_ALL`; sample
+`docs/maps/dungeons-sample.png`).
+
+Open questions for the owner: dress all dungeons; boss pieces as jewels or
+second signatures; witch's herbs or existing herbs; the coffer chest.
+
+Next in the plan: step 4 (the other towns from climate templates), the
+rest of step 5 (cliffs, ruins, watchtowers, dead and frozen woods), step 7's
+last places (the Sealed Gaol, Sunwell, the border forts Dawnwatch and
+Cinderkeep), and Cinderfall's districts.
