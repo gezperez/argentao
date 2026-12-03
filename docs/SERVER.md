@@ -1104,3 +1104,53 @@ constants and checks from there, so there is one body of each.
 `view/online.gd` loads nothing from `server/`; `test_no_server_files_in_the_client`
 (group `client`) fails if any file of `view/`, `sim/` or `scenes/` does. The
 macOS client preset can therefore add `server/*` to its `exclude_filter`.
+
+### 16. Argon2id passwords (written 2026-12-03, Server line)
+
+`server/password.gd` keeps two schemes, each written in the stored text:
+
+- `argon2id$v=19$m=<KiB>,t=<passes>,p=<lanes>$<salt>$<hash>` (salt and hash in
+  base64 without padding, as the reference writes it), made by the Argon2
+  reference code in `native/third_party/argon2/` (CC0, licence in
+  `engine/THIRD_PARTY.md`) through the class `ArgentaoPassword`
+  (`native/src/argentao_password.*`: the raw tag only; the text is built and
+  read in GDScript).
+- `pbkdf2-sha256$<rounds>$<salt>$<hash>`, from Godot's `Crypto`, as before.
+
+**The numbers: m = 65,536 KiB (64 MiB), t = 4 passes, p = 1 lane, a 16-byte
+salt, a 32-byte hash.** Measured on the dev Mac (2026-12-03, load average
+about 16): 174 ms a hash (3 runs: m=64 MiB t=3 119 ms, t=4 174 ms, t=5
+215 ms; m=128 MiB t=3 290 ms). OWASP's minimum (19 MiB, t=2) took only 17 ms
+with the reference code, so it would be far too cheap for the 100 to 250 ms
+aimed at. Each hash holds 64 MiB while it runs; the server hashes on threads
+(`NetServer`), and the login lockouts (section 13) bound how many run at
+once. The reference implementation was checked against its own vectors
+(`tests/test_native.gd`, `tests/test_password.gd`).
+
+**Behaviour.**
+- `hash_password(password, rounds)`: with `rounds` the real cost (`ROUNDS`,
+  the server's default) and the library loaded, Argon2id; otherwise PBKDF2
+  at `rounds` (the tests ask for a few rounds to stay fast).
+- `verify` reads the scheme from the text. Both compare in constant time
+  (every byte is looked at). An Argon2id hash that asks for more than
+  1 GiB, 20 passes or 16 lanes, or is malformed, is refused, not run. With no
+  library, an Argon2id hash never verifies (the server says so in its log).
+- At a login, `check_password` already makes a new hash when `needs_rehash`:
+  a PBKDF2 hash, or an Argon2id one with lighter parameters, becomes Argon2id
+  with today's parameters, saved at once. An Argon2id hash is never replaced by
+  a PBKDF2 one.
+- **No library** (a checkout or the Docker image without `tools/build_native.sh`):
+  new hashes stay PBKDF2 at 200,000 rounds, and the server logs one line at
+  start: `passwords: PBKDF2 only (the native library is not loaded ...)`;
+  with the library: `passwords: Argon2id (m=65536 KiB, t=4, p=1) ...`. Do not
+  start such a server on a data folder that already holds Argon2id hashes:
+  those accounts could not log in (the Docker image needs `build_native.sh`
+  run for the Linux build first).
+- Password reset (section 13) and account creation use `hash_password`, so
+  they make Argon2id when the library is there.
+
+Tests: group `password` (`tests/test_password.gd`): the reference hash, hash
+and verify, PBKDF2 to Argon2id at a login with a wrong password refused, the
+timing range, the fallback with the library switched off (`Password.native_off`),
+damaged hashes. They skip with a note, and pass, where the library is not
+built; `test_without_the_library` runs everywhere.

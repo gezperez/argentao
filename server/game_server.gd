@@ -16,6 +16,7 @@ const NetServer = preload("res://server/net_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
 const WorldStore = preload("res://server/world_store.gd")
 const Admin = preload("res://server/admin.gd")
+const Password = preload("res://server/password.gd")
 const Versions = preload("res://sim/link/versions.gd")
 const Wire = preload("res://sim/link/wire.gd")
 
@@ -140,6 +141,7 @@ func _set_versions(cfg: Dictionary) -> void:
 		floor_pack = int(m["pack"])
 	net.min_app = int(cfg.get("min_app", floor_app))
 	net.min_pack = int(cfg.get("min_pack", floor_pack))
+	log.info(Password.describe())
 	log.info("versions: app %d, pack %d, wire %d; accepts app >= %d, pack >= %d" % [net.server_app, net.server_pack, Wire.VERSION, net.min_app, net.min_pack])
 
 

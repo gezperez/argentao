@@ -10,7 +10,7 @@
 #
 # sim/, content/, maps/, the test base and project.godot: the full suite.
 # server/ and sim/link/: the groups link net server players accounts
-# hardening forged update zones, then the online robot.
+# hardening forged update zones password, then the online robot.
 # view/: the groups link client update (then tools/robot_changed.sh for the
 # screen). engine/ and native/: tools/native_test.sh and the native group.
 # A test file: its own group. Docs, tools and art that no test reads: nothing.
@@ -33,7 +33,7 @@ group_of() {
 for f in $files; do
 	case "$f" in
 		server/*|sim/link/*)
-			for g in link net server players accounts hardening forged update zones; do add $g; done
+			for g in link net server players accounts hardening forged update zones password; do add $g; done
 			online=1; note "$f: the server or the link" ;;
 		tests/base.gd|tests/run_tests.gd|project.godot|sim/*|content/*|maps/*)
 			full=1; note "$f: the rules or the test base" ;;
