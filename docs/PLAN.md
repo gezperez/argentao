@@ -15,7 +15,10 @@ in GDScript before ENGINE E4: R1 no glow on any creature, R2 race in the
 shield block, R3 shields block arrows and thrown weapons, R4 creatures
 appear at random spots (bosses keep their lair), R5 every class starts
 with a kit (a new Cloth robe). Then the engine port (`docs/ENGINE.md`) and
-the server (`docs/SERVER.md`).
+the server (`docs/SERVER.md`). **After the port: `docs/POLISH.md`** (sound,
+title screen and settings, key rebinding, a signed app, chat, friends,
+reports and bans, trading, night, plain clothes, the accepted art still on
+branches); its section 6 (bugs, flakes, stale docs) any time.
 
 The project is in a wrap-up round: sessions finish their step and land it
 on `main`; the owner then plans the next round. The Speed and Balance

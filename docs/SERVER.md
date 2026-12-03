@@ -252,6 +252,10 @@ and glows wait).
 
 ## 5. After this round (the rest, in the owner's answers)
 
+Chat, friends, reports and bans and trading are now planned in
+`docs/POLISH.md` (PO8 to PO11), after the C++ port.
+
+
 In this order, each in its own plan: FACTIONS 12 (kills, ranks, no fighting
 in cities: for real people it needs SV2 first); CLASSES C0d (the wanderer
 goes: do it right after SV4, while saves get their migration) and the

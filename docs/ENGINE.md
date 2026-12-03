@@ -592,6 +592,9 @@ green branches and reviews the risky steps (E2, E6, E9, SV3, SV8); at E2
 the Engine line runs on Opus or comes back for a design review first. G2
 is merged before SV2 starts.
 
+**After E11:** `docs/POLISH.md` (owner, 2026-12-03); its section 6 fixes
+may be taken by an idle line before that.
+
 ## 10. Sizes, honestly
 
 | Step | Size | Risk |

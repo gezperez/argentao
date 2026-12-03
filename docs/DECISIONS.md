@@ -172,6 +172,16 @@ Also answered: **T3 (ENGINE 7.4), turn order: rotate** the start of each
 tick's walk through a zone's bodies, so the oldest body does not always act
 first.
 
+### Polish (2026-12-03): `docs/POLISH.md`
+
+Answered by the owner, one at a time: **sound** (effects and music);
+**shipping**: title screen, settings, key rebinding, a signed macOS app;
+**with others**: chat, friends, reports and bans, trading (duels later);
+**night**: moody but readable (about 40% darker, blue tint, lights stand
+out); **a plain clothes set** for townsfolk and the cheapest shop items.
+**When: after the C++ port**; small bug, flake and doc fixes (POLISH 6) any
+time.
+
 ### Passwords (2026-12-03, SERVER SV4)
 
 PBKDF2-SHA256 now; **argon2id later in `native/`**: the owner said yes to

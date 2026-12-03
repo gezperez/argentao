@@ -26,6 +26,11 @@ brass accent, serif headings, framed panels, darker and richer art),
 
 ## Where it stands (2026-12-03)
 
+**Polish (`docs/POLISH.md`, after the port):** night is settled as moody
+but readable (PO12, ART R4: about 40% darker with a blue tint); a plain
+clothes set (PO13); the accepted art still on branches lands (PO14); the
+interface trim from a sample sheet (PO15).
+
 **Done** (the steps of 4.1, built by the plans that replaced them):
 - R0, the sample: the gear sample sheet, `docs/GEAR_ART.md` G0
   (f1e486d0), and line B's world sample, B0 (124b60ac).
