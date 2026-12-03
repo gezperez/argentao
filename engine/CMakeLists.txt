@@ -21,7 +21,12 @@ target_compile_options(argentao_engine PRIVATE -Wall -Wextra -Werror)
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(engine_tests ${TEST_SOURCES})
 target_link_libraries(engine_tests PRIVATE argentao_engine)
+target_compile_definitions(engine_tests PRIVATE ARGENTAO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_options(engine_tests PRIVATE -Wall -Wextra -Werror)
+
+add_executable(content_hash apps/content_hash.cpp)
+target_link_libraries(content_hash PRIVATE argentao_engine)
+target_compile_options(content_hash PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()
 add_test(NAME engine_tests COMMAND engine_tests)
