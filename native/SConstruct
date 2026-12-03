@@ -4,11 +4,12 @@
 # and its bindings are generated from the Godot in use (native/api/), both
 # by tools/build_native.sh. Not committed: native/godot-cpp, native/api, native/bin.
 #
-#   scons platform=macos arch=arm64 custom_api_file=<abs path of extension_api.json>
+#   scons platform=macos arch=arm64 disable_exceptions=no custom_api_file=<abs path of extension_api.json>
+# (disable_exceptions=no: the engine's file readers throw, as plain C++ may.)
 env = SConscript("godot-cpp/SConstruct")
 
 env.Append(CPPPATH=["src", "../engine/include"])
-env.Append(CXXFLAGS=["-std=c++20"])
+env.Append(CXXFLAGS=["-std=c++20", "-ffp-contract=off"])  # no fused multiply-add: the engine is bit-for-bit
 sources = Glob("src/*.cpp") + Glob("../engine/src/*.cpp")
 
 library = env.SharedLibrary(

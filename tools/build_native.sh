@@ -36,7 +36,7 @@ if [ ! -f native/api/extension_api.json ] || [ "$(cat native/api/godot_version 2
 	godot --version > native/api/godot_version
 fi
 echo "== extension (scons)"
-(cd native && "$root/.venv/bin/scons" platform=$platform arch=$arch target=$target custom_api_file="$root/native/api/extension_api.json" -j8 2>&1 | tail -3)
+(cd native && "$root/.venv/bin/scons" platform=$platform arch=$arch target=$target custom_api_file="$root/native/api/extension_api.json" disable_exceptions=no -j8 2>&1 | tail -3)
 lib=$(ls native/bin/libargentao.$platform.$target.$arch.* | head -1)
 ext=${lib##*.}
 cat > native/bin/argentao.gdextension << EOF

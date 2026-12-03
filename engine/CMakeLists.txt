@@ -16,7 +16,7 @@ endif()
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(argentao_engine STATIC ${ENGINE_SOURCES})
 target_include_directories(argentao_engine PUBLIC include)
-target_compile_options(argentao_engine PRIVATE -Wall -Wextra -Werror)
+target_compile_options(argentao_engine PRIVATE -Wall -Wextra -Werror -ffp-contract=off)
 
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(engine_tests ${TEST_SOURCES})

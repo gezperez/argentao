@@ -83,6 +83,11 @@ static func grid(w, fill: bool = true) -> Dictionary:
 		# The zone's set of sleepers (S3), shared: a character moving into a
 		# new bucket wakes the creatures round it (Entity._regrid).
 		z["asleep"] = g["asleep"]
+		# The native grid mirrors this one (docs/ENGINE.md E3), when there is one.
+		if w._space != null and w.native_grid:
+			g["ns"] = w._space
+			g["gid"] = w.next_grid_id()
+			w._space.grid_reset(g["gid"], w.map.width, w.map.height)
 		holder.g = g
 		# The zone keeps the holder; the record does not (no cycle).
 		z["grid_holder"] = holder
@@ -109,6 +114,8 @@ static func _fill(w, g: Dictionary) -> void:
 	var cells: Array = g["cells"]
 	for bucket in cells:
 		bucket.clear()
+	if g.has("ns"):
+		g["ns"].grid_reset(g["gid"], w.map.width, w.map.height)
 	var holder = w.zones[w.map.name]["grid_holder"]
 	var ref: WeakRef = weakref(holder)
 	g["entities"] = w.entities
@@ -180,6 +187,8 @@ static func touch(w, e, arrived: bool) -> void:
 			var was = e._grid_ref.get_ref()
 			if was != null and e.cell >= 0 and e.cell < was.g["cells"].size():
 				was.g["cells"][e.cell].erase(e)
+				if was.g.has("ns"):
+					was.g["ns"].grid_file(was.g["gid"], e.id, -1, 0, 0)
 		e.cell = -1
 		e._grid_ref = weakref(holder)
 		if is_same(g["entities"], w.entities) and w.entities.get(e.id) == e and int(g["n"]) == w.entities.size() - 1:
@@ -226,6 +235,13 @@ static func piles_changed(w) -> void:
 static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals: bool = true) -> void:
 	out.clear()
 	var g: Dictionary = grid(w)
+	if g.has("ns"):
+		var arrived_ids: Dictionary = g["arrived"]
+		for id in g["ns"].grid_near(g["gid"], at.x, at.y, radius, kinds):
+			var c = w.entities.get(id)
+			if c != null and c.alive and (arrivals or not arrived_ids.has(id)):
+				out.append(c)
+		return
 	var cells: Array = g["cells"]
 	var cols: int = g["cols"]
 	var rows: int = g["rows"]
@@ -258,6 +274,14 @@ static func near(w, at: Vector2i, radius: int, kinds: int, out: Array, arrivals:
 ## it never says no when someone is.
 static func anyone_near(w, e: Entity) -> bool:
 	var g: Dictionary = grid(w)
+	if g.has("ns"):
+		var ids: PackedInt32Array = g["ns"].grid_candidates(g["gid"], e.pos.x, e.pos.y, e.aggro_range + PAD, e.faction != "", e.id, 8)
+		for id in ids:
+			var c = w.entities.get(id)
+			if c != null and c.alive:
+				return true
+		if ids.size() < 8:
+			return false
 	var cells: Array = g["cells"]
 	var cols: int = g["cols"]
 	var rows: int = g["rows"]

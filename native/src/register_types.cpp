@@ -2,6 +2,7 @@
 #include <godot_cpp/godot.hpp>
 
 #include "argentao_engine.h"
+#include "argentao_space.h"
 
 using namespace godot;
 
@@ -10,6 +11,7 @@ static void initialize_argentao(ModuleInitializationLevel level) {
         return;
     }
     GDREGISTER_CLASS(ArgentaoEngine);
+    GDREGISTER_CLASS(ArgentaoSpace);
 }
 
 static void uninitialize_argentao(ModuleInitializationLevel level) {

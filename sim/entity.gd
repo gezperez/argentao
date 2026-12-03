@@ -728,6 +728,7 @@ func _regrid() -> void:
 	var g: Dictionary = holder.g
 	var cells: Array = g["cells"]
 	var i := -1
+	var plane := -1
 	if g["entities"].get(id) != self:
 		_grid_ref = null
 	elif alive:
@@ -736,8 +737,11 @@ func _regrid() -> void:
 		var slot := 0
 		if kind == "npc":
 			slot = 1 if faction != "" else (2 if hostile else 3)
+		plane = slot
 		i = slot * cols * rows + clampi(pos.y / CELL_TILES if pos.y >= 0 else 0, 0, rows - 1) * cols \
 			+ clampi(pos.x / CELL_TILES if pos.x >= 0 else 0, 0, cols - 1)
+	if (i >= 0 or cell >= 0) and g.has("ns"):
+		g["ns"].grid_file(g["gid"], id, plane, pos.x, pos.y)
 	if i == cell:
 		return
 	if cell >= 0 and cell < cells.size():

@@ -46,6 +46,10 @@ var props := {}
 ## remove_prop.
 var _prop_solid := {}
 var _prop_tiles := {}
+## Counts changes to what the native Space knows of this map (tiles, props):
+## World compares it before each search (docs/ENGINE.md E3). Code that writes
+## `cells` or the props directly bumps it.
+var rev := 0
 
 
 func _init(w: int, h: int) -> void:
@@ -68,6 +72,7 @@ func get_tile(p: Vector2i) -> int:
 func set_tile(p: Vector2i, tile: int) -> void:
 	if in_bounds(p):
 		cells[p.y * width + p.x] = tile
+		rev += 1
 
 
 func is_blocked(p: Vector2i) -> bool:
@@ -90,6 +95,7 @@ func add_prop(kind: String, at: Vector2i) -> bool:
 		if not in_bounds(t) or prop_on(t) != Vector2i(-1, -1):
 			return false
 	props[at] = kind
+	rev += 1
 	for t in feet:
 		_prop_tiles[t] = at
 		if Props.blocks_walk(kind):
@@ -102,6 +108,7 @@ func remove_prop(at: Vector2i) -> void:
 		return
 	var kind: String = props[at]
 	props.erase(at)
+	rev += 1
 	for t in Props.footprint(kind, at):
 		_prop_solid.erase(t)
 		_prop_tiles.erase(t)
@@ -131,3 +138,26 @@ func beginner() -> bool:
 
 func is_safe(p: Vector2i) -> bool:
 	return safe_rect.has_point(p)
+
+
+## One byte per tile for the native Space (docs/ENGINE.md E3, engine::TileFlag):
+## 1 blocked (is_blocked), 2 blocks sight, 4 safe ground, 8 a way out.
+func native_flags() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(width * height)
+	var i := 0
+	for y in range(height):
+		for x in range(width):
+			var p := Vector2i(x, y)
+			var f := 0
+			if is_blocked(p):
+				f |= 1
+			if blocks_sight(p):
+				f |= 2
+			if safe_rect.has_point(p):
+				f |= 4
+			if exits.has(p):
+				f |= 8
+			out[i] = f
+			i += 1
+	return out

@@ -75,6 +75,9 @@ static func flow(w, goal: Vector2i) -> PackedInt32Array:
 		z["flows"] = {}
 	if z["flows"].has(goal):
 		return z["flows"][goal]
+	if w._space != null:
+		z["flows"][goal] = _native_flow(w, goal)
+		return z["flows"][goal]
 	var field := PackedInt32Array()
 	field.resize(w.map.width * w.map.height)
 	field.fill(-1)
@@ -104,6 +107,20 @@ static func flow(w, goal: Vector2i) -> PackedInt32Array:
 				queue.append(n)
 	z["flows"][goal] = field
 	return field
+
+
+## flow() on the C++ Space (docs/ENGINE.md E3): the same bounds and the same
+## walls-to-walk-round, the breadth-first search itself native.
+static func _native_flow(w, goal: Vector2i) -> PackedInt32Array:
+	var bounds := Rect2i(0, 0, w.map.width, w.map.height)
+	if w.map.town != "" and w.map.is_safe(goal):
+		bounds = w.map.safe_rect.grow(6).intersection(bounds)
+	var still := PackedInt32Array()
+	for id in w.entities:
+		var c = w.entities[id]
+		if c.alive and c.move_delay <= 0 and c.kind == "npc" and w.map.in_bounds(c.pos):
+			still.append(c.pos.y * w.map.width + c.pos.x)
+	return w._space.flow(w._space_zone(), goal, bounds, still)
 
 
 ## How many steps from `p` to `goal` (-1: no way).
