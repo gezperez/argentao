@@ -28,6 +28,15 @@ var grandfathered: Array = []
 var spill: Array = []
 ## The tick a Homeward Gate opens (SPELLS S3), 0 when none is opening.
 var gate_at := 0
+## What a player has seen and is asked (SERVER SV2): the maps stood on (name
+## -> true), the tiles seen (map name -> flags), an open question from a
+## townsperson or the harbour master, and a team invitation ({"from",
+## "until"}). Empty on creatures.
+var visited := {}
+var explored := {}
+var ask := {}
+var harbour_ask := {}
+var invite := {}
 ## The next blow or shot readied by a warrior spell (SPELLS S4): "what"
 ## (eclipse, pierce), "left" blows, "until" the tick it lapses; {} when none.
 var next_blow := {}

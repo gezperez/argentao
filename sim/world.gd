@@ -80,15 +80,29 @@ var map
 ## `map`, `entities`, `occupancy` and `ground` always point at that zone.
 var zones := {}
 var start_zone := ""
-## The maps the character has set foot on (map name -> true). The world map
-## shows these in full.
-var visited := {}
+## The first player's records, kept as world fields for the offline game and
+## the tests; each player holds their own on their body (Entity.visited,
+## explored, ask, harbour_ask, invite: SERVER SV2).
+var visited: Dictionary:
+	get: return player.visited if player != null else _no_record
+	set(v):
+		if player != null:
+			player.visited = v
+var _no_record := {}
 var _refused_tick := -1000
 ## The Isle harbour master's open question: {"step": "side"} or
 ## {"step": "town", "side": ...}, or empty.
-var harbour_ask := {}
+var harbour_ask: Dictionary:
+	get: return player.harbour_ask if player != null else _no_record
+	set(v):
+		if player != null:
+			player.harbour_ask = v
 ## Another open question from a townsperson: {"kind": "renounce" | "pardon"}.
-var ask := {}
+var ask: Dictionary:
+	get: return player.ask if player != null else _no_record
+	set(v):
+		if player != null:
+			player.ask = v
 ## Teams (docs/AI.md T1): records by id (sim/ai/group.gd), the next id, and
 ## which zone each entity is in (entity id -> zone name), to find a member
 ## anywhere: w.entities only holds the zone in use.
@@ -97,7 +111,11 @@ var _next_group := 1
 var where := {}
 ## An adventurer's invitation to the player (docs/AI.md T3): {"from": id,
 ## "until": tick}, or empty. Y accepts (accept_invite); it lapses by itself.
-var invite := {}
+var invite: Dictionary:
+	get: return player.invite if player != null else _no_record
+	set(v):
+		if player != null:
+			player.invite = v
 ## Ids a load renumbered (saved id -> new id), for the teams' records.
 var _renamed := {}
 var rng := RandomNumberGenerator.new()
@@ -108,8 +126,14 @@ var occupancy := {}
 var ground := {}
 ## Which tiles of each map the character has seen: map name -> PackedByteArray
 ## of width * height flags. Drives the minimap and the map screen.
-var explored := {}
+var explored: Dictionary:
+	get: return player.explored if player != null else _no_record
+	set(v):
+		if player != null:
+			player.explored = v
+## The first player (the offline game's one), and every player by id.
 var player = null
+var players := {}
 ## Drained by the view each frame. Each event is a Dictionary with a "type".
 var events: Array = []
 ## Whether events of zones other than the player's are built at all
@@ -178,44 +202,51 @@ func _use_zone(zone_name: String) -> void:
 		ztick = int(z.get("steps", tick))
 
 
-## Moves the player's registration to another zone without placing them.
-func _switch_zone(zone_name: String) -> void:
-	if occupancy.get(player.pos, -1) == player.id:
-		occupancy.erase(player.pos)
-	if entities.get(player.id) == player:
-		_watch(zones[map.name], player, -1)
-	entities.erase(player.id)
+## Moves a player's registration (the first by default) to another zone
+## without placing them. Leaves that zone in use.
+func _switch_zone(zone_name: String, who = null) -> void:
+	var p = who if who != null else player
+	# The zone the player is in is the one in use when they move.
+	if p.zone != map.name and zones.has(p.zone):
+		_use_zone(p.zone)
+	if occupancy.get(p.pos, -1) == p.id:
+		occupancy.erase(p.pos)
+	if entities.get(p.id) == p:
+		_watch(zones[map.name], p, -1)
+	entities.erase(p.id)
 	_use_zone(zone_name)
-	if entities.get(player.id) != player:
-		_watch(zones[map.name], player, 1)
-	entities[player.id] = player
-	player.zone = zone_name
-	where[player.id] = zone_name
+	if entities.get(p.id) != p:
+		_watch(zones[map.name], p, 1)
+	entities[p.id] = p
+	p.zone = zone_name
+	where[p.id] = zone_name
 
 
-## Sends the player to a tile on another map (or the nearest free one).
-func travel(zone_name: String, at: Vector2i) -> bool:
-	if player == null or not zones.has(zone_name):
+## Sends a player (the first by default) to a tile on another map (or the
+## nearest free one). Leaves the zone they arrive in in use.
+func travel(zone_name: String, at: Vector2i, who = null) -> bool:
+	var p = who if who != null else player
+	if p == null or not zones.has(zone_name):
 		return false
-	if player.mounted != "" and zones[zone_name]["map"].kind == "floor":
-		dismount(player, "You leave your horse at the entrance.")
-	_switch_zone(zone_name)
+	if p.mounted != "" and zones[zone_name]["map"].kind == "floor":
+		dismount(p, "You leave your horse at the entrance.")
+	_switch_zone(zone_name, p)
 	var dest: Vector2i = at
 	# Arriving on water (out to sea, or along the sea): aboard your ship.
-	var afloat: bool = map.get_tile(at) == Tiles.WATER and not occupancy.has(at) and _boat_of(player, map.biome == "sea") != ""
-	player.sailing = afloat
+	var afloat: bool = map.get_tile(at) == Tiles.WATER and not occupancy.has(at) and _boat_of(p, map.biome == "sea") != ""
+	p.sailing = afloat
 	if not is_walkable(dest) and not afloat:
 		dest = _free_near(at)
 		if dest.x < 0:
 			dest = at
-	player.pos = dest
-	player.prev_pos = dest
-	if not player.ghost:
-		occupancy[dest] = player.id
-	Senses.touch(self, player, true)
-	reveal()
-	var first: bool = not visited.has(map.name)
-	visited[map.name] = true
+	p.pos = dest
+	p.prev_pos = dest
+	if not p.ghost:
+		occupancy[dest] = p.id
+	Senses.touch(self, p, true)
+	reveal(p)
+	var first: bool = not p.visited.has(map.name)
+	p.visited[map.name] = true
 	_emit("travel", {"text": "You enter %s." % place_name(map), "zone": map.name, "first": first})
 	return true
 
@@ -311,9 +342,68 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 		next_slot += 1
 	_place(e, at)
 	player = e
-	visited[map.name] = true
-	reveal()
+	players[e.id] = e
+	e.visited[map.name] = true
+	reveal(e)
 	return e
+
+
+## Adds another player on a tile of any zone: the same character the first
+## one is (SERVER SV2). The zone in use is left as it was.
+func add_player(zone_name: String, at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = "", faction: String = "concord"):
+	var home: String = map.name
+	_use_zone(zone_name)
+	var e = _new_character("player", class_id, race_id, char_name)
+	e.side = faction if Data.SIDE_HOMES.has(faction) else "concord"
+	e.newcomer = true
+	e.home = at
+	var next_slot := 0
+	for item_id in ["red_potion", "blue_potion"]:
+		if e.inventory.has(item_id):
+			e.hotbar[next_slot] = {"kind": "item", "id": item_id}
+		next_slot += 1
+	_place(e, at)
+	players[e.id] = e
+	if player == null:
+		player = e
+	e.visited[map.name] = true
+	reveal(e)
+	_use_zone(home)
+	return e
+
+
+## A player leaves (logs out): the body goes from its zone, the world carries
+## on. Returns the character as saved data. `player` becomes the next one by
+## id, or null when nobody is left.
+func remove_player(id: int) -> Dictionary:
+	var e = players.get(id)
+	if e == null:
+		return {}
+	if e.group >= 0 and groups.has(e.group):
+		Group.leave(self, e, "left")
+	var saved: Dictionary = e.to_dict(tick)
+	_use_zone(e.zone)
+	if occupancy.get(e.pos, -1) == e.id:
+		occupancy.erase(e.pos)
+	if entities.get(e.id) == e:
+		_watch(zones[map.name], e, -1)
+	entities.erase(e.id)
+	where.erase(e.id)
+	players.erase(id)
+	if player == e:
+		player = null
+		var ids: Array = players.keys()
+		ids.sort()
+		if not ids.is_empty():
+			player = players[ids[0]]
+	_settle_zone()
+	return saved
+
+
+## The zone in use goes back to the first player's (or the start's): where a
+## step leaves it.
+func _settle_zone() -> void:
+	_use_zone(player.zone if player != null and zones.has(player.zone) else map.name)
 
 
 ## Creates an adventurer from a description made by Adventurers.describe
@@ -440,38 +530,40 @@ func body_by_id(id: int):
 
 # --- exploration -----------------------------------------------------------
 
-func _seen() -> PackedByteArray:
-	if not explored.has(map.name) or explored[map.name].size() != map.width * map.height:
+func _seen(who = null) -> PackedByteArray:
+	var p = who if who != null else player
+	if not p.explored.has(map.name) or p.explored[map.name].size() != map.width * map.height:
 		var blank := PackedByteArray()
 		blank.resize(map.width * map.height)
-		explored[map.name] = blank
-	return explored[map.name]
+		p.explored[map.name] = blank
+	return p.explored[map.name]
 
 
-## Marks everything within sight of the player as seen. Returns how many
-## tiles were new.
-func reveal() -> int:
-	if player == null:
+## Marks everything within sight of a player (the first by default, in the
+## zone in use) as seen. Returns how many tiles were new.
+func reveal(who = null) -> int:
+	var p = who if who != null else player
+	if p == null:
 		return 0
-	var seen: PackedByteArray = _seen()
+	var seen: PackedByteArray = _seen(p)
 	var fresh := 0
-	for y in range(maxi(0, player.pos.y - Data.SIGHT), mini(map.height, player.pos.y + Data.SIGHT + 1)):
-		for x in range(maxi(0, player.pos.x - Data.SIGHT), mini(map.width, player.pos.x + Data.SIGHT + 1)):
+	for y in range(maxi(0, p.pos.y - Data.SIGHT), mini(map.height, p.pos.y + Data.SIGHT + 1)):
+		for x in range(maxi(0, p.pos.x - Data.SIGHT), mini(map.width, p.pos.x + Data.SIGHT + 1)):
 			var i: int = y * map.width + x
 			if seen[i] == 0:
 				seen[i] = 1
 				fresh += 1
-	explored[map.name] = seen
+	p.explored[map.name] = seen
 	return fresh
 
 
-func is_explored(p: Vector2i) -> bool:
-	return map.in_bounds(p) and _seen()[p.y * map.width + p.x] == 1
+func is_explored(p: Vector2i, who = null) -> bool:
+	return map.in_bounds(p) and _seen(who)[p.y * map.width + p.x] == 1
 
 
 ## How much of the current map has been seen, from 0 to 1.
-func explored_share() -> float:
-	return float(_seen().count(1)) / float(maxi(1, map.width * map.height))
+func explored_share(who = null) -> float:
+	return float(_seen(who).count(1)) / float(maxi(1, map.width * map.height))
 
 
 # --- quick slots -----------------------------------------------------------
@@ -762,17 +854,17 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 		e.moved_tick = tick
 		Combat.try_raise(rng, e, "navigation", true)
 		if e.kind == "player":
-			reveal()
+			reveal(e)
 			# Sailing over an edge or onto a dock (PLAN 7.10 M3).
 			if map.exits.has(target):
 				var by_sea: Dictionary = map.exits[target]
-				travel(by_sea["to"], by_sea["at"])
+				travel(by_sea["to"], by_sea["at"], e)
 		return true
 	if not is_walkable(target):
 		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
 		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and Towns.yields(self, entities.get(occupancy[target]), e):
 			Towns._swap(self, e, entities[occupancy[target]])
-			reveal()
+			reveal(e)
 			return true
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
@@ -812,7 +904,7 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 	e.moved_tick = tick
 	_push_ghost(e)
 	if e.kind == "player":
-		reveal()
+		reveal(e)
 		# A newcomer walking out of town into the world beyond the training
 		# grounds leaves its beginner days behind (PLAN 7.3a).
 		if e.newcomer and not map.beginner() and not map.is_safe(target) and map.kind == "area":
@@ -824,7 +916,7 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 			e.home_zone = map.name
 		if map.exits.has(target):
 			var exit: Dictionary = map.exits[target]
-			travel(exit["to"], exit["at"])
+			travel(exit["to"], exit["at"], e)
 	return true
 
 
@@ -841,10 +933,10 @@ func _ghost_move(e, dir: Vector2i) -> bool:
 	e.pos = target
 	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	e.moved_tick = tick
-	reveal()
+	reveal(e)
 	if map.exits.has(target):
 		var exit: Dictionary = map.exits[target]
-		travel(exit["to"], exit["at"])
+		travel(exit["to"], exit["at"], e)
 	return true
 
 

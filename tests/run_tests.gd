@@ -30,6 +30,7 @@ const GROUPS := {
 	"classes": "res://tests/test_class_table.gd",
 	"props": "res://tests/test_props.gd",
 	"link": "res://tests/test_link.gd",
+	"players": "res://tests/test_players.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.
