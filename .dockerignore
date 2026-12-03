@@ -1,0 +1,13 @@
+.git
+.godot
+.venv
+export
+assets
+view
+scenes
+tests
+docs
+native
+engine
+server_data
+*.md

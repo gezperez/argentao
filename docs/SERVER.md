@@ -698,3 +698,84 @@ and character screens and reconnect (SV7), the view over `NetLink` (SV7:
 `NetLink` has the `GameLink` surface, not the creation-screen extras of
 `LocalLink`), a headless server loop with a real clock, signals and logs
 (SV6: `NetServer.advance` is the loop), a thread for the world itself.
+
+### 11. SV6 design: the headless server (written 2026-12-03, Server line)
+
+Files: `server/main.gd` (entry), `server/game_server.gd` (the clock, saves,
+admin commands), `server/admin.gd`, `server/server_log.gd`,
+`server/world_store.gd`, `tools/server_run.sh`, `tools/server_admin.sh`,
+`Dockerfile`, `export_presets.cfg`. The rules in `sim/world.gd` are untouched;
+what changed there is persistence only (below).
+
+**Run it.** `tools/server_run.sh [--data <folder>] [--port 7777] [--address
+127.0.0.1] [--admin-port 7778] [--autosave <ticks>]`, which runs
+`godot --headless --path . --script res://server/main.gd`. Everything lives
+in the data folder: `accounts_data/` (SV4), `world/` (zone files and
+`meta.json`), `logs/server.log`.
+
+**The clock.** `GameServer.process(delta)` runs the ticks that `delta` seconds
+make, 20 a second, at most `MAX_CATCHUP` (5) in one call. When more are owed
+(a pause, a stalled machine) the rest is dropped and logged (`behind by 2.95 s:
+ran 5 ticks and dropped 55`), never run in a burst. Each tick is timed; a line
+with the average and maximum comes every 400 ticks (20 s), and a tick over
+40 ms (budget 50) gets its own warning line. The world's hour and weekday
+follow the machine's clock every minute. The clock is in the server, not the
+world: tests drive `process(0.05)` by hand.
+
+**Saves.** Characters: `Play.after_tick` every `autosave_ticks` (1,200, a
+minute), on logout, and at shutdown (SV4). The world: every 6,000 ticks
+(5 min), a folder with one file per zone (only zones changed since the last
+save, `World.save_state(true)`) and `meta.json` (clock, dice, teams, roster,
+events) written last, each file by temporary name and move (`WorldStore`).
+The state is made on the tick's thread (tens of milliseconds, logged); the
+files are written by another thread. A failed write marks every zone changed.
+Players are not in the world files, and a team that had players in it keeps
+only what is left (two or more members, else it is dissolved) when the world
+is loaded (`World.load_world_state`; `save_state` and the load paths became
+safe with no first player, the only change in `sim/world.gd`).
+
+**Stopping.** GDScript cannot trap a signal (measured: SIGTERM kills the
+process outright). So `tools/server_run.sh` runs godot as a child, traps
+SIGTERM and SIGINT, and makes the file `<data>/STOP`; the server looks for it
+four times a second, then logs everyone out (saving each), waits for a world
+write in progress, writes the world and exits 0; the script exits with its
+status. The same file can be made by hand, or the admin command `stop` does it.
+The container's entry point is the script, so `docker stop` is a clean stop.
+A kill -9 loses at most one autosave interval of characters and one world
+interval of the world.
+
+**The admin channel.** Lines of text over TCP on `127.0.0.1` only (the choice:
+no new protocol, no extra dependency, nothing to expose by accident; remote
+admin is an SSH session or `docker exec` to the machine). One command a line,
+the answer, then a line `ok`. `tools/server_admin.sh "<command>"` sends one.
+Commands: `who` (name, account, level, zone, link up or lingering), `status`,
+`save` (characters now, world write started), `say <text>` (an `info` line to
+everyone playing), `kick <name>` (by character or account: saved, out of the
+world at once, link closed), `stop`, `help`. Up to 4 connections, lines up to
+512 bytes. `--admin-port 0` turns it off.
+
+**The log.** `logs/server.log`, one line each with the time, a level and the
+text, also printed so a container's log sees it; at 1 MiB it becomes
+`server.log.1`, the older ones shift up, and the sixth is deleted.
+
+**Container and export.** `Dockerfile`: a Debian slim image with the Godot
+Linux binary (the build downloads it and stops unless a `GODOT_SHA512` build
+argument matches), the project's `sim/`, `server/`, `content/`, `maps/`,
+running as a normal user, data in the volume `/data`, entry point the launcher.
+`export_presets.cfg`: a "Linux Server" preset (dedicated server, the same
+four folders). **Neither has been built or run here**: building needs the
+download and the export templates, which are for the owner to say yes to.
+
+**Tests** (`tests/test_server.gd`): log rotation; the world's files and a
+reload that goes on identically; the clock (one tick for a tick's time, four
+for 0.2 s, at most five after a 3 s pause, no burst after); the admin
+commands over a real socket; a restart of the server object on the same folder
+(the character where it was, the world at its tick); and a **real server
+process** started through `tools/server_run.sh`, played on over a socket,
+stopped with SIGTERM, started again, and the character found where it was
+(`test_signal_stop_and_restart`, about 6 s, in the slow group).
+
+**Left.** TLS and rate limits (SV8); the first ticks of a freshly started
+full world can take over 100 ms (a warning line each) while the zones wake:
+worth a look in SV8's long-tick alert; the world's own file layout keeps
+the first-player fields empty for the offline game's reader (`player: {}`).
