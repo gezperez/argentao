@@ -93,7 +93,10 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
 
 Not features; small; each with a test:
 
-- **PO17. Bugs.**
+- **PO17. Bugs.** *(Server line, 2026-12-03: done except the cleric's
+  0-step route, not seen again; the other three are fixed with tests, and
+  `place()` in `tests/base.gd` now fails a test that drops a body onto an
+  occupied tile.)*
   - PLAN problem 27, the Border event when only renegades hold the
     crossing: "counts for nobody" (DECISIONS 48), with its test.
   - The cleric who stays on the wreck beach with a 0-step route (PLAN 28):
@@ -101,14 +104,19 @@ Not features; small; each with a test:
   - `PLAYTEST_ONLY=hunting` fails alone.
   - Test helpers that drop a character into a live zone should check that
     the tile is free.
-- **PO18. Flakes.**
+- **PO18. Flakes.** *(Done 2026-12-03: `robot_all.sh` imports a fresh
+  worktree; the online robot's reconnect check waits in seconds; "walked up
+  to the teammate" did not fail in four runs.)*
   - The robot's window 3: "walked up to the teammate" fails about half the
     time.
   - `test_net_acks_and_resync` under the full parallel suite: the Server
     line is fixing it, 2026-12-03.
   - A fresh worktree needs `godot --headless --import` once: make
     `tools/robot_all.sh` do it.
-- **PO19. Stale docs.**
+- **PO19. Stale docs.** *(Done 2026-12-03 except SPLIT D1, the full
+  rewrite of PLAN.md: PLAN section 8 and 7.1, SPELLS, PEOPLE, WORLD, FIXES,
+  ART, MOUNTS and CLASSES no longer hold questions or numbers that
+  DECISIONS has overtaken.)*
   - SPLIT D1 (PLAN.md up to date).
   - Remove the text that DECISIONS has overtaken:
     - PLAN's open questions and section 8, and 7.1's "combos open";

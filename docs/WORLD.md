@@ -70,12 +70,9 @@ file keeps the world's shape, the map screens and the phases.
 **Next steps:**
 1. The Catacombs' shortcut tunnel between Thornhold and Saltmere
    (Phase D, 2.3). Not built. Waits on the owner planning the round.
-2. The roster grown to 1,000 online (Phase W). Its condition, far zones
-   stepped less often, is built (`docs/SPEED.md` S5, 7ab3b7a0). Waits on
-   the owner's word and a measure.
-3. The rest of the map work in `docs/MAPS.md` 14: the other towns, cliffs
+2. The rest of the map work in `docs/MAPS.md` 14: the other towns, cliffs
    and ruins, the last new places, Cinderfall's districts.
-4. Bridges and fords drawn in the new style: line B's branch
+3. Bridges and fords drawn in the new style: line B's branch
    `world-river` (aaf3cdc1) waits for the owner's yes.
 
 **Open questions** (section 6 holds the long form):
@@ -87,7 +84,8 @@ file keeps the world's shape, the map screens and the phases.
 4. The names in section 2: keep, or rename?
 5. Build the Catacombs tunnel, or drop it now that the Mainland has 30
    areas and harbours?
-6. Grow the roster to 1,000 online now?
+
+(The roster stays at 600 online: DECISIONS 51.)
 
 ---
 
