@@ -4,6 +4,7 @@ extends Node2D
 
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
+const Rules = preload("res://sim/link/rules.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Online = preload("res://view/online.gd")
 const Tiles = preload("res://sim/tiles.gd")
@@ -15,6 +16,9 @@ const Creation = preload("res://view/creation.gd")
 const Interface = preload("res://view/interface.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
+const Quests = preload("res://sim/quests.gd")
+const Armies = preload("res://sim/armies.gd")
+const Group = preload("res://sim/ai/group.gd")
 const Props = preload("res://sim/props.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 
@@ -701,7 +705,7 @@ func zone_title() -> String:
 		return ""
 	var m = snap.zone
 	if m.town != "" and m.is_safe(snap.me.pos):
-		return "%s (%s)" % [m.town, "enemy town" if m.side in ["concord", "host"] and World.side_group(snap.me.side) != m.side else "safe"]
+		return "%s (%s)" % [m.town, "enemy town" if m.side in ["concord", "host"] and Rules.side_group(snap.me.side) != m.side else "safe"]
 	return "%s, levels %d-%d" % [_place(m), m.levels.x, m.levels.y]
 
 
@@ -743,7 +747,7 @@ func _bare(name: String) -> String:
 
 ## Whether the player's side is safe in district `m`'s city.
 func _city_safe_for_you(m) -> bool:
-	return m.side in ["", "free"] or World.side_group(snap.me.side) == m.side
+	return m.side in ["", "free"] or Rules.side_group(snap.me.side) == m.side
 
 
 ## How a place reads on a label: a district by its short name and "safe" (or
@@ -816,7 +820,7 @@ func signposts() -> Array[String]:
 	var p = snap.me
 	var lines: Array[String] = []
 	for at in snap.zone.exits:
-		if World.distance(at, p.pos) > 2:
+		if Rules.distance(at, p.pos) > 2:
 			continue
 		var e: Dictionary = snap.zone.exits[at]
 		var there = link.zone_info(e["to"]) if link.has_zone(e["to"]) else null
@@ -840,8 +844,8 @@ func signposts() -> Array[String]:
 				line = "Up: %s" % _place(there)
 			_:
 				line = "Down: %s, levels %d-%d" % [_place(there), there.levels.x, there.levels.y]
-				if p.level < World.entry_level(there):
-					line += " (needs level %d)" % World.entry_level(there)
+				if p.level < Rules.entry_level(there):
+					line += " (needs level %d)" % Rules.entry_level(there)
 		if not lines.has(line):
 			lines.append(line)
 	return lines
@@ -877,9 +881,9 @@ func _process(delta: float) -> void:
 		Online.process(self, delta)
 	if link == null:
 		return
-	if snap.tick % World.TICKS_PER_SECOND == 0:
+	if snap.tick % Rules.TICKS_PER_SECOND == 0:
 		_sync_clock()
-	var dt: float = 1.0 / World.TICKS_PER_SECOND
+	var dt: float = 1.0 / Rules.TICKS_PER_SECOND
 	var since: int = _prof_start()
 	# The link owns the clock: held keys, then the queued intents, then the
 	# tick, its zones spread over the frames (docs/SERVER.md 8.1).
@@ -1172,14 +1176,14 @@ func _hostiles_in_reach() -> Array:
 	var found: Array = []
 	for id in snap.bodies:
 		var e = snap.bodies[id]
-		if e.alive and e.kind == "npc" and e.hostile and World.distance(e.pos, p.pos) <= 9:
+		if e.alive and e.kind == "npc" and e.hostile and Rules.distance(e.pos, p.pos) <= 9:
 			found.append(e)
-	found.sort_custom(func(a, b): return World.distance(a.pos, p.pos) < World.distance(b.pos, p.pos))
+	found.sort_custom(func(a, b): return Rules.distance(a.pos, p.pos) < Rules.distance(b.pos, p.pos))
 	return found
 
 
 func _target_valid() -> bool:
-	return _target != null and _target.alive and snap.bodies.has(_target.id) and World.distance(_target.pos, snap.me.pos) <= 9
+	return _target != null and _target.alive and snap.bodies.has(_target.id) and Rules.distance(_target.pos, snap.me.pos) <= 9
 
 
 ## T picks the nearest creature, then the next nearest on each press.
@@ -1200,9 +1204,9 @@ func _friends_in_reach() -> Array:
 	var found: Array = []
 	for id in snap.bodies:
 		var e = snap.bodies[id]
-		if e != p and e.friend and World.distance(e.pos, p.pos) <= 8:
+		if e != p and e.friend and Rules.distance(e.pos, p.pos) <= 8:
 			found.append(e)
-	found.sort_custom(func(a, b): return World.distance(a.pos, p.pos) < World.distance(b.pos, p.pos) or (World.distance(a.pos, p.pos) == World.distance(b.pos, p.pos) and a.id < b.id))
+	found.sort_custom(func(a, b): return Rules.distance(a.pos, p.pos) < Rules.distance(b.pos, p.pos) or (Rules.distance(a.pos, p.pos) == Rules.distance(b.pos, p.pos) and a.id < b.id))
 	return found
 
 
@@ -1210,7 +1214,7 @@ func _friends_in_reach() -> Array:
 ## or a friend's ghost (for Revive) that is still a ghost.
 func _friend_valid() -> bool:
 	var p = snap.me
-	if _friend == null or not snap.bodies.has(_friend.id) or World.distance(_friend.pos, p.pos) > 12:
+	if _friend == null or not snap.bodies.has(_friend.id) or Rules.distance(_friend.pos, p.pos) > 12:
 		return false
 	return _friend.friend or _ghost_friend(_friend)
 
@@ -1219,7 +1223,7 @@ func _friend_valid() -> bool:
 ## not of the other side (World._ghost_near's rule).
 func _ghost_friend(g) -> bool:
 	var p = snap.me
-	return g != null and g != p and g.ghost and World.is_character(g) and (World.Group.mates(p, g) or not World.enemies(p, g))
+	return g != null and g != p and g.ghost and Rules.is_character(g) and (Group.mates(p, g) or not Rules.enemies(p, g))
 
 
 ## The friend's ghost drawn under `world_pos`, or null.
@@ -1261,12 +1265,12 @@ func _friendly_tile(id: String) -> Vector2i:
 	# Revive goes to the picked ghost when it is in reach; else, as the rules
 	# do, to the ghost nearest you.
 	if str(spell.get("kind", "")) == "revive":
-		if _friend_valid() and _friend.ghost and World.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
+		if _friend_valid() and _friend.ghost and Rules.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
 			return _friend.pos
 		return p.pos
 	if not spell.get("friendly", false) or not _friend_valid() or _friend.ghost:
 		return p.pos
-	if World.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not snap.zone.has_los(p.pos, _friend.pos):
+	if Rules.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not snap.zone.has_los(p.pos, _friend.pos):
 		return p.pos
 	var needs: bool = spell.has("heal_min") and _friend.hp < _friend.max_hp
 	for effect in spell.get("cures", []):
@@ -1402,7 +1406,7 @@ func _drain_events() -> void:
 				_float(at, ev["text"], Color("9be07a"))
 			"death":
 				var dtext: String = str(ev["text"])
-				var near_me: bool = typeof(ev.get("pos")) != TYPE_VECTOR2I or World.distance(ev["pos"], snap.me.pos) <= 8
+				var near_me: bool = typeof(ev.get("pos")) != TYPE_VECTOR2I or Rules.distance(ev["pos"], snap.me.pos) <= 8
 				if dtext.begins_with("You") or near_me:
 					_say(dtext, Color("ff8a7a") if dtext.begins_with("You died") else BRASS, "combat")
 			"talk":
@@ -1412,7 +1416,7 @@ func _drain_events() -> void:
 				var there = link.zone_info(ev["zone"]) if link.has_zone(str(ev.get("zone", ""))) else snap.zone
 				var sub_line: String = "levels %d-%d" % [there.levels.x, there.levels.y]
 				if there.town != "":
-					sub_line = "the town of %s is safe" % there.town if there.side in ["", "free"] or World.side_group(snap.me.side) == there.side \
+					sub_line = "the town of %s is safe" % there.town if there.side in ["", "free"] or Rules.side_group(snap.me.side) == there.side \
 						else "the town of %s is your enemy's" % there.town
 				var came_from = link.zone_info(_last_zone) if link.has_zone(_last_zone) else null
 				if _is_district(there) and _is_district(came_from) and came_from.landmass == there.landmass:
@@ -1441,7 +1445,7 @@ func _drain_events() -> void:
 				_say(ev["text"], BAND_ABOVE)
 			"speech":
 				# Bubbles for everyone in sight; the console only for those near you.
-				if typeof(ev.get("pos")) != TYPE_VECTOR2I or World.distance(ev["pos"], snap.me.pos) <= 6:
+				if typeof(ev.get("pos")) != TYPE_VECTOR2I or Rules.distance(ev["pos"], snap.me.pos) <= 6:
 					_say("%s: %s" % [ev["name"], ev["text"]], Color("d8d8e8"), "talk")
 				# At most a few bubbles at once, the nearest first.
 				if _bubbles.size() >= MAX_BUBBLES:
@@ -1449,7 +1453,7 @@ func _drain_events() -> void:
 					var far_d := -1
 					for bid in _bubbles:
 						var be = snap.bodies.get(bid)
-						var bd: int = World.distance(be.pos, snap.me.pos) if be != null else 999
+						var bd: int = Rules.distance(be.pos, snap.me.pos) if be != null else 999
 						if bd > far_d:
 							far_d = bd
 							far_id = bid
@@ -1505,18 +1509,18 @@ func _update_hud() -> void:
 	for effect in p.effects:
 		var info: Dictionary = Data.EFFECTS[effect]
 		if info.get("harmful", false):
-			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(int(p.effects.get(effect, 0))) / World.TICKS_PER_SECOND)])
+			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(int(p.effects.get(effect, 0))) / Rules.TICKS_PER_SECOND)])
 	if not p.alive:
 		lines.append("You are a ghost. Stand beside a priest and right-click them." if p.ghost else "You are dead...")
 	elif snap.ground.has(p.pos):
 		lines.append("There is loot here - press G to pick it up.")
 	var ev: Dictionary = snap.world_event
 	if not ev.is_empty() and str(ev["kind"]) == "border":
-		var left: int = maxi(0, (int(ev["ends"]) - snap.tick) / World.TICKS_PER_SECOND)
+		var left: int = maxi(0, (int(ev["ends"]) - snap.tick) / Rules.TICKS_PER_SECOND)
 		lines.append("The Border (the Marches): Concord %ds, Host %ds of %ds - %d:%02d left" % [
 			int(ev["progress"]["concord"]), int(ev["progress"]["host"]), World.Events.BORDER_HOLD, left / 60, left % 60])
 	if not ev.is_empty() and str(ev["kind"]) in ["relic", "caravan"]:
-		var left2: int = maxi(0, (int(ev["ends"]) - snap.tick) / World.TICKS_PER_SECOND)
+		var left2: int = maxi(0, (int(ev["ends"]) - snap.tick) / Rules.TICKS_PER_SECOND)
 		var where: String = str(ev["where"])
 		if str(ev["kind"]) == "relic":
 			var state: String = ("carried by %s" % ev["holder"]) if str(ev["holder"]) != "" else "buried, dig it up with F"
@@ -1666,16 +1670,16 @@ func _refresh_book() -> void:
 			follows = "A renegade of %s" % Data.SIDE_NAMES[p.former_side]
 		follows += "   Safe mode %s (P)" % ("on" if p.safe_mode else "off")
 		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
-		var rep_side: String = World.side_group(p.side)
+		var rep_side: String = Rules.side_group(p.side)
 		if rep_side != "":
 			var rep: int = int(p.reputation.get(rep_side, 0))
 			var legend: String = ("   Legend of the %s" % ("Concord" if rep_side == "concord" else "Host")) if rep >= Data.LEGEND_REPUTATION else ""
 			sheet.append("Reputation %d (better prices from %d, best at %d)%s" % [rep, Data.REPUTATION_FROM, Data.REPUTATION_FULL, legend])
 		if p.pardon_left > 0:
-			sheet.append("Pardon in %s of play" % World._play_time(p.pardon_left))
+			sheet.append("Pardon in %s of play" % Rules.play_time(p.pardon_left))
 		if p.army != "":
-			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d points" % World.points_for_rank(p.army, p.rank + 1)
-			sheet.append("%s (rank %d of %d, %s)" % [World.army_title(p), p.rank, Data.MAX_RANK, next_rank])
+			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d points" % Armies.points_for_rank(p.army, p.rank + 1)
+			sheet.append("%s (rank %d of %d, %s)" % [Armies.army_title(p), p.rank, Data.MAX_RANK, next_rank])
 		sheet.append("")
 		for key in Data.ATTRIBUTES:
 			# With what worn rings and amulets add (ITEMS I6).
@@ -1719,7 +1723,7 @@ func _refresh_book() -> void:
 		var rank: String = "unranked" if int(entry["rank"]) == 0 else str(Data.BESTIARY_TIERS[int(entry["rank"]) - 1][1])
 		var next: String = ""
 		if int(entry["rank"]) < Data.BESTIARY_TIERS.size():
-			next = ", next rank at %d" % int(World.marks_for(id)[int(entry["rank"])])
+			next = ", next rank at %d" % int(Quests.marks_for(id)[int(entry["rank"])])
 		lines.append("%s  -  level %d %s%s" % [n["name"], int(n["level"]), n["family"], "  (boss)" if n.get("boss", false) else ""])
 		lines.append("    %d killed, %s%s" % [int(entry["kills"]), rank, next])
 		for feat in Data.FEATS:
@@ -1727,7 +1731,7 @@ func _refresh_book() -> void:
 		var drops: Array[String] = ["gold %d-%d" % [int(n["gold"][0]), int(n["gold"][1])]]
 		for drop in n.get("drops", []):
 			var chance: float = float(drop[1]) * 100.0
-			drops.append("%s %s%%" % [World.drop_label(p, id, drop[0]), str(snappedf(chance, 0.1)) if chance < 1.0 else str(int(round(chance)))])
+			drops.append("%s %s%%" % [Rules.drop_label(p, id, drop[0]), str(snappedf(chance, 0.1)) if chance < 1.0 else str(int(round(chance)))])
 		lines.append("    drops: " + ", ".join(drops))
 		lines.append("")
 		_book_rows.add_child(_bestiary_row(id, lines.slice(lines.size() - 3 - Data.FEATS.size() - 1)))
@@ -2187,7 +2191,7 @@ func _finish_save() -> void:
 func _visual_pos(e) -> Vector2:
 	var t := 1.0
 	if e.move_delay > 0:
-		var elapsed: float = float(snap.tick - e.moved_tick) + _acc * World.TICKS_PER_SECOND
+		var elapsed: float = float(snap.tick - e.moved_tick) + _acc * Rules.TICKS_PER_SECOND
 		t = clampf(elapsed / float(e.move_delay), 0.0, 1.0)
 	return Vector2(e.prev_pos).lerp(Vector2(e.pos), t) * TILE
 
@@ -2236,7 +2240,7 @@ func _shadow_half_width(e) -> float:
 	var width := 20.0
 	if e.mounted != "":
 		width = 30.0
-	elif not World.is_character(e):
+	elif not Rules.is_character(e):
 		var info: Dictionary = _creature_info(e.template)
 		if not info.is_empty():
 			var bb: Array = info["bbox"]
@@ -2891,11 +2895,11 @@ func _paint_overlay(ci: Control) -> void:
 			name_col = Color("9a9a9a")
 		if e.kind == "adventurer":
 			# Adventurers' names in their side's colour (FACTIONS 2); red for an enemy of yours.
-			name_col = Color("ff6a5a") if World.enemies(e, snap.me) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))
+			name_col = Color("ff6a5a") if Rules.enemies(e, snap.me) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))
 			if e.rich:
 				name_col = name_col.lerp(Color("ffd24d"), 0.35)
 		# Your teammates (docs/AI.md T5): names in brass, a brass ring.
-		if e != snap.me and World.Group.mates(e, snap.me):
+		if e != snap.me and Group.mates(e, snap.me):
 			name_col = BRASS
 			var mate_feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
 			ci.draw_arc(mate_feet, 21.0, 0.0, TAU, 28, Color(0, 0, 0, 0.5), 4.0)
@@ -2921,13 +2925,13 @@ func _paint_overlay(ci: Control) -> void:
 		# An army's title over the name, in its colour (FACTIONS 5.3).
 		if (e.kind == "player" or e.kind == "adventurer") and e.army != "":
 			var title_col: Color = Color("9fc4ff") if e.army == "dawn_guard" else Color("ff8a6a")
-			ci.draw_string_outline(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 4, Color.BLACK)
-			ci.draw_string(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, title_col)
+			ci.draw_string_outline(_font, top + Vector2(-110, -21), Armies.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 4, Color.BLACK)
+			ci.draw_string(_font, top + Vector2(-110, -21), Armies.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, title_col)
 		if e.hp < e.max_hp:
 			ci.draw_rect(Rect2(top + Vector2(-23, -2), Vector2(46, 6)), Color.BLACK)
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))
 		# A Legend of its side shines gold (FACTIONS 8).
-		if World.is_character(e) and int(e.reputation.get(World.side_group(e.side), 0)) >= Data.LEGEND_REPUTATION and e.alive:
+		if Rules.is_character(e) and int(e.reputation.get(Rules.side_group(e.side), 0)) >= Data.LEGEND_REPUTATION and e.alive:
 			var aura: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.95))
 			ci.draw_arc(aura, 22.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.3, 0.8), 3.0)
 		# IAO's claim ring: the creature you are fighting is yours.
@@ -3278,7 +3282,7 @@ func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
 func _prop_look(kind: String, at: Vector2i, count: int) -> int:
 	var info: Dictionary = _prop_info(kind)
 	if info.has("frames"):
-		var t: float = snap.tick / float(World.TICKS_PER_SECOND) + _acc
+		var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
 		return (int(t * float(info.get("fps", 6))) + absi(at.x * 7 + at.y * 13)) % count
 	if bool(info.get("joins", false)):
 		# Neighbours of the same kind join; so do tiles the index names in
@@ -3630,7 +3634,7 @@ func _paint_spell_fx(ci: CanvasItem) -> void:
 ## bubble, slow blue motes on the slowed, a cool shimmer round your own
 ## veiled figure (others veiled are not seen at all).
 func _paint_body_fx(ci: CanvasItem, v: Array[int]) -> void:
-	var t: float = snap.tick / float(World.TICKS_PER_SECOND) + _acc
+	var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
 	for e in _view_actors(v[0], v[1], v[2], v[3]):
 		if not e.alive or e.effects.is_empty() or (e.hidden and e != snap.me):
 			continue
@@ -3693,7 +3697,7 @@ func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
 		return
 	var me: Vector2i = snap.me.pos
 	found.sort_custom(func(a, b): return (a - me).length_squared() < (b - me).length_squared())
-	var t: float = snap.tick / float(World.TICKS_PER_SECOND) + _acc
+	var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
 	for i in range(mini(found.size(), PROP_LIGHTS_MAX)):
 		var at: Vector2i = found[i]
 		var kind: String = snap.zone.props[at]
@@ -3725,7 +3729,7 @@ func _boss_fighting_you():
 	var p = snap.me
 	var v: Array[int] = _view_tiles()
 	for e in _view_actors(v[0], v[1], v[2], v[3]):
-		if e.alive and not World.is_character(e) and bool(Data.NPCS.get(e.template, {}).get("boss", false)):
+		if e.alive and not Rules.is_character(e) and bool(Data.NPCS.get(e.template, {}).get("boss", false)):
 			if e.target_id == p.id or e.threat.has(p.id) or _target == e:
 				return e
 	return null

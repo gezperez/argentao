@@ -1,4 +1,5 @@
 extends "res://tests/base.gd"
+const Rules = preload("res://sim/link/rules.gd")
 ## Maps, travel, dungeons, the isles and the mainland, ghosts, mines, horses, boats and the sea.
 
 const TESTS: Array[String] = [
@@ -404,7 +405,7 @@ func test_dungeon_level() -> void:
 		if thorn.exits[at]["kind"] == "entrance":
 			door = at
 	var crypt = w.zones[thorn.exits[door]["to"]]["map"]
-	var need: int = World.entry_level(crypt)
+	var need: int = Rules.entry_level(crypt)
 	check(need == crypt.levels.x - World.ENTRY_GAP and need > 1, "the crypt (levels %d-%d) asks for level %d" % [crypt.levels.x, crypt.levels.y, need])
 	var step := Vector2i.ZERO
 	var stand := Vector2i(-1, -1)

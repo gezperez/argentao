@@ -25,8 +25,9 @@ const Group = preload("res://sim/ai/group.gd")
 const Reasoner = preload("res://sim/ai/reasoner.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const Dice = preload("res://sim/dice.gd")
+const Rules = preload("res://sim/link/rules.gd")
 
-const TICKS_PER_SECOND := 20
+const TICKS_PER_SECOND := Rules.TICKS_PER_SECOND
 const ATTACK_DELAY := 16
 const REGEN_INTERVAL := 40
 const NPC_RESPAWN_TICKS := 20 * TICKS_PER_SECOND
@@ -53,7 +54,7 @@ const ATTACK_STAMINA := 5
 ## IAO-style dungeon level requirement (WORLD.md 4.5): a dungeon floor can
 ## be entered from this many levels below its lowest creature level. Below
 ## that, the way down refuses with a message. Open edges never refuse.
-const ENTRY_GAP := 5
+const ENTRY_GAP := Rules.ENTRY_GAP
 ## Ticks between two "you need level N" messages while pushing at a door.
 const REFUSE_MESSAGE_TICKS := TICKS_PER_SECOND * 2
 ## Creatures walk at least this slowly (ticks per tile). Characters take 3
@@ -299,7 +300,7 @@ func _travel_now(zone_name: String, at: Vector2i, p) -> bool:
 ## The level a dungeon floor asks for: its lowest creature level less
 ## ENTRY_GAP, never below 1.
 static func entry_level(m) -> int:
-	return maxi(1, m.levels.x - ENTRY_GAP)
+	return Rules.entry_level(m)
 
 
 ## Refuses a way down into a dungeon floor the character is too low for,
@@ -802,7 +803,7 @@ func is_walkable(p: Vector2i) -> bool:
 
 
 static func distance(a: Vector2i, b: Vector2i) -> int:
-	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+	return Rules.distance(a, b)
 
 
 ## An adventurer says something fitting (docs/PEOPLE.md 4.3), at most once
@@ -2083,25 +2084,6 @@ func crafter_trade(e) -> String:
 
 # --- bestiary --------------------------------------------------------------
 
-## Notes a kill in the player's bestiary, pays out ranks and feats reached,
-## and returns any bonus experience earned.
-## The kills needed for each bestiary mark of a kind of creature.
-static func marks_for(template: String) -> Array:
-	return Quests.marks_for(template)
-
-
-## How the bestiary names a creature's drop for `e`: found gear (a
-## signature or boss piece, docs/ITEMS.md I5) is "???" until it has first
-## dropped for `e` from that creature, then by name; the rest by name.
-static func drop_label(e, template: String, item_id: String) -> String:
-	var item: Dictionary = Data.ITEMS[item_id]
-	if str(item.get("line", "")) in ["signature", "boss"]:
-		var entry: Dictionary = e.bestiary.get(template, {})
-		if not entry.get("found", []).has(item_id):
-			return "???"
-	return str(item["name"]).to_lower()
-
-
 func _record_kill(killer, creature) -> int:
 	return Quests._record_kill(self, killer, creature)
 
@@ -2198,8 +2180,7 @@ func answer(option: String, e = null) -> bool:
 
 
 static func _play_time(ticks: int) -> String:
-	var minutes: int = ceili(float(ticks) / (60.0 * TICKS_PER_SECOND))
-	return "%dh %02dm" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d minutes" % minutes
+	return Rules.play_time(ticks)
 
 
 ## Where a renegade who left `side` asks its pardon (the keeper that
@@ -2260,15 +2241,6 @@ static func npc_name_for(army_id: String) -> String:
 
 static func rank_title(army_id: String, r: int) -> String:
 	return Armies.rank_title(army_id, r)
-
-
-## "Knight of the Dawn Guard", or "" outside an army.
-static func army_title(e) -> String:
-	return Armies.army_title(e)
-
-
-static func points_for_rank(army_id: String, r: int) -> int:
-	return Armies.points_for_rank(army_id, r)
 
 
 ## The rank a character's points would give in an army (0: not enough).
@@ -2560,24 +2532,16 @@ func _can_harm(a, b) -> bool:
 
 ## "concord" or "host" (the Unsworn count with the Host), or "".
 static func side_group(side_id: String) -> String:
-	if side_id == "concord":
-		return "concord"
-	if side_id == "host":
-		return "host"
-	if side_id == "unsworn":
-		return "renegade"
-	return ""
+	return Rules.side_group(side_id)
 
 
 static func _group_of(e) -> String:
-	return side_group(e.side) if is_character(e) else side_group(e.faction)
+	return Rules.group_of(e)
 
 
 ## Whether two entities are on opposite sides.
 static func enemies(a, b) -> bool:
-	var ga: String = _group_of(a)
-	var gb: String = _group_of(b)
-	return ga != "" and gb != "" and ga != gb
+	return Rules.enemies(a, b)
 
 
 ## Whether a creature means to attack `target`: beasts always, soldiers
@@ -3718,7 +3682,7 @@ func _claimed_by_other(creature, pc) -> bool:
 
 ## A player, or (later) an adventurer: someone with a side, skills and gear.
 static func is_character(e) -> bool:
-	return e.kind == "player" or e.kind == "adventurer"
+	return Rules.is_character(e)
 
 
 ## Whether `t` may be fought by `e` here: alive, in this zone, an enemy of it,

@@ -1,4 +1,5 @@
 extends SceneTree
+const Rules = preload("res://sim/link/rules.gd")
 ## Play-test robot. Opens the real game, then plays it through the same input
 ## a person uses: key presses, held keys and mouse clicks on real buttons.
 ##
@@ -687,8 +688,8 @@ func part_danger() -> void:
 		if w.map.exits[at]["kind"] == "entrance":
 			door = at
 	var crypt = w.zones[w.map.exits[door]["to"]]["map"] if door.x >= 0 else null
-	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
-	if crypt == null or p.level >= World.entry_level(crypt):
+	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < Rules.entry_level(crypt), "level %d" % p.level)
+	if crypt == null or p.level >= Rules.entry_level(crypt):
 		return
 	# Stand square in front of the door (not at a diagonal) to push at it.
 	var front := Vector2i(-1, -1)
@@ -698,12 +699,12 @@ func part_danger() -> void:
 			front = t
 	await walk_to(front if front.x >= 0 else door, false)
 	await frames(3)
-	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % World.entry_level(crypt)), main._hud.text)
+	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % Rules.entry_level(crypt)), main._hud.text)
 	var d: Vector2i = door - p.pos
 	if absi(d.x) + absi(d.y) == 1:
 		await hold(KEYS[d], 12)
 	check("pushing at the door does not go in", p.zone == "barrow_hills")
-	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt)), str(main._log.slice(-5)))
+	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % Rules.entry_level(crypt)), str(main._log.slice(-5)))
 	await shot("refused")
 	# A creature's poison or roots are not the door's doing: the check is
 	# that the refusal itself never holds the character.

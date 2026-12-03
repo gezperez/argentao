@@ -121,6 +121,18 @@ Not features; small; each with a test:
 - **PO20. Code tidying.** The view's about 58 `World.*` helper calls move to
   a pure `sim/link/rules.gd` (needed before the port's flip anyway); the
   about 80 one-line forwards left by the split are removed.
+  *Done in part (Server line, 2026-12-03):* `sim/link/rules.gd` holds
+  `distance`, `side_group`, `group_of`, `enemies`, `is_character`,
+  `entry_level`, `play_time`, `drop_label` and `TICKS_PER_SECOND` /
+  `ENTRY_GAP`; the view calls it (and `Quests.marks_for`,
+  `Armies.army_title`, `Armies.points_for_rank`, `Group.mates`) and no
+  longer calls a `World` helper. `World` keeps one-line forwards for the
+  eight rules only because about 250 simulation calls use them
+  (`w.distance`, `w.enemies`...); the three that nothing in the simulation
+  used (`marks_for`, `army_title`, `points_for_rank`, `drop_label`) are
+  gone. The view still reads constants from `World` (`ATTACK_DELAY`, `DIRS`,
+  `Events.BORDER_HOLD`). The rest of the forwards are for the Engine line's
+  next pass over `world.gd`.
 
 ## 7. Already planned elsewhere (not repeated here)
 
