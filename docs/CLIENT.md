@@ -29,6 +29,47 @@ installing and updating are tested from today on.
 
 ## Steps
 
+**CL0. The icon** (owner, 2026-12-03). It comes before CL1, so the first
+build you install already wears it.
+- **What it shows:** an iridium crystal on a shield.
+  - A heater shield in dark steel with a bright rim.
+  - On it, one large crystal: silver-white facets shading to violet and
+    blue, with a soft violet glow behind it.
+  - The background is plain: the shield is the shape.
+  - It must still read at 16 px: shield outline, crystal, and nothing
+    smaller than that.
+- **Style:** smooth and painted-looking, not pixel art. It is the one piece
+  of the game drawn this way.
+- **How:** `tools/make_icon.py` writes the art as an SVG from code:
+  - shapes with gradients, facet highlights, the glow, a light rim and a
+    soft shadow;
+  - rendered to PNG at every size.
+  It is ours, can be edited, and builds the same every time. The renderer
+  is a tool already on this Mac, or one named and approved as a download.
+- **Samples first:**
+  1. Three versions on one sheet, each at 1024, 128, 32 and 16 px, on light
+     and dark backgrounds. For example: a crystal standing upright or
+     leaning; a cool steel shield or a warm one; a strong glow or a faint
+     one.
+  2. The owner picks one and asks for changes.
+  3. Only then is it wired in.
+- **Where it is used:**
+  - **The Mac app:** an `.icns` with 16, 32, 128, 256 and 512 px, each also
+    at @2x, set in the CL1 preset (`application/icon`). This is what
+    Finder, the Dock and Cmd-Tab show.
+  - **The window and Dock while running from Godot:** `config/icon` in
+    `project.godot`.
+  - **The start menu** (SV7's screen; POLISH PO4 builds the title screen):
+    the crest above "IridiumAO", 128 px.
+  - **The update screen** (CL6): the crest beside the progress bar.
+  - **The README:** a 128-px image at the top.
+  - **Later:** the favicon of a download page and the store art.
+  The 16 and 32 px versions are tuned by hand: a thicker outline, and the
+  glow and fine facets left out.
+- **Files:** `assets/icon/icon.svg` (the master), the PNGs it makes, and
+  `IridiumAO.icns`, all made by the tool and committed. A test checks
+  that the sizes exist and match the master's date.
+
 Each step: one commit; `tools/test_all.sh` at 0 failures; the robot when the
 screen changes; every download named (file, source, size, licence) and
 approved by the owner **in the session that downloads it**.
