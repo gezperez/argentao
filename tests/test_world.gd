@@ -55,7 +55,7 @@ func test_travel() -> void:
 	walk_to(w, Vector2i(10, 10))
 	check(p.zone == "cave" and w.map.name == "cave", "stepping on an exit changes map")
 	check(p.pos == Vector2i(3, 3) and w.entity_at(p.pos) == p, "the player arrives at the exit's target")
-	check(w.entities.size() == 1 + int(w.creature_factor) and not w.entities.has(field_wolf.id), "the cave has its own creatures (its one spot, times the creature factor)")
+	check(w.entities.size() == 1 + int(ceil(w.creature_factor)) and not w.entities.has(field_wolf.id), "the cave has its own creatures (its one spot, times the creature factor, rounded up)")
 	check(not w.zones["overworld"]["entities"].has(p.id), "the player left the field")
 	check(not w.zones["overworld"]["occupancy"].has(Vector2i(10, 10)), "the tile left behind is free")
 	# The rest of the world runs on (Phase M): the field's wolf lives its
@@ -156,8 +156,15 @@ func test_random_creature_spots() -> void:
 		for id in w.entities:
 			if w.entities[id].kind == "npc" and World.spawns_anywhere(w.entities[id].template):
 				made += 1
-		var expected: float = float(at_spots) * w.creature_factor
-		check(absf(float(made) - expected) <= 0.03 * expected + 3.0, "%s: the file's count times the factor (%d of %.0f)" % [map_name, made, expected])
+		# The file's count times the factor, rounded up per kind.
+		var kinds := {}
+		for s in m.spawns:
+			if World.spawns_anywhere(s["template"]) and not m.is_blocked(s["pos"]):
+				kinds[s["template"]] = int(kinds.get(s["template"], 0)) + 1
+		var expected := 0
+		for k in kinds:
+			expected += int(ceil(float(kinds[k]) * w.creature_factor - 0.000001))
+		check(made >= expected - 2 and made <= expected, "%s: the file's count times the factor, rounded up per kind (%d of %d)" % [map_name, made, expected])
 		# Many respawns of one creature land on many tiles, all of them allowed.
 		var one = null
 		for id in w.entities:

@@ -253,28 +253,32 @@ the new reference is that commit.
   soldiers and townsfolk are not hostile creatures. `World.random_spawns`
   turns it off (tests that need a creature at a known spot).
 
-**Creature factor (owner's decision, 2026-12-03): `World.creature_factor = 6.0`.**
-Each hostile non-boss spot of a map file is made six times (the i-th spot
-`floor((i+1)*f) - floor(i*f)` times, so the kinds keep their shares and the
-total is the file's count times f); bosses and lair creatures stay one. Tuned
-with `test_far_progress` (20 level-4 adventurers in a field, three seeds,
-12,000 ticks; the rate before R4 was 35,066 experience):
+**Creature factor: `World.creature_factor = 1.5`, chosen by the owner on
+2026-12-03 (the cap; lower experience is accepted).** Each kind with n spots
+in a map file is made `ceil(n * 1.5)` times, spread over its spots, so the
+kinds keep their shares; bosses and lair creatures stay one. The first
+rework tried 6.0 to bring experience back to today's rate; the owner then
+capped it at 1.5. `test_far_progress` (20 level-4 adventurers in a field,
+three seeds, 12,000 ticks; the rate before R4 was 35,066 experience):
 
 | Factor | Near-field XP | Far-field XP | Deaths near / far |
 |---|---|---|---|
 | 1 (R4 without the factor) | 3,533 | 3,116 | 0 / 0 |
+| **1.5 (chosen)** | **6,778** | 5,622 | 0 / 0 |
 | 3 | 15,664 | 15,024 | 0 / 2 |
 | 5 | 27,028 | 29,739 | 1 / 10 |
-| **6** | **36,377 (+3.7%)** | 36,445 | 7 / 9 |
+| 6 | 36,377 | 36,445 | 7 / 9 |
 | 7 | 42,978 | 47,038 | 11 / 12 |
 
-The test's tolerance is back to 10% and it now also checks the near-field
-experience stays within 10% of 35,066. `test_random_creature_spots` checks a
-map holds the file's count times the factor (within 3% and 3).
+At 1.5 adventurers gain about a fifth of the experience they did before R4.
+The test's new reference is 6,778 (measured 2026-12-03 at factor 1.5, this
+section), tolerance 10%; far against near is held to 20% because the totals
+are small (5,622 against 6,778). `test_random_creature_spots` checks a map
+holds the file's count times the factor, rounded up per kind.
 
-**Tick cost** (`tools/bench_compare.sh`, bench world seed 7, 600 adventurers,
-every shipped map, debug-built extension off): creatures 1,984 to 11,144;
-average tick 1,550 to 3,280 microseconds (2.1 times); the 99th percentile tick
-3.0 to 5.9 ms; the creatures' part 175 to 1,057 microseconds a tick, the
-adventurers' (they see more creatures) 910 to 1,500. Well inside the 50 ms a
-tick has; the creature loop is what ENGINE E5 ports.
+**Tick cost** (`ai_bench.gd`, bench world seed 7, 600 adventurers, every
+shipped map): creatures 1,984 to 2,928; average tick about 1.5 ms before and after
+(1,602 and 1,473 microseconds at factor 1, 1,462 and 1,474 at 1.5: no measurable change; most of
+the extra creatures sleep until someone comes near); the 99th percentile
+tick 2.9 to 2.8 ms. For comparison factor 6 doubled the average tick
+(1.55 to 3.28 ms, creatures 11,144).

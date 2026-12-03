@@ -498,19 +498,24 @@ func populate() -> void:
 			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
 		else:
 			spawn_npc(s["template"], s["pos"])
-	# The same kinds in the same shares, CREATURE_FACTOR times as many: the
-	# i-th spot of the file is made floor((i + 1) * f) - floor(i * f) times.
-	var made_before := 0
-	for i in range(random_ones.size()):
-		var s: Dictionary = random_ones[i]
-		var upto: int = int(floor(float(i + 1) * creature_factor))
-		var times: int = upto - made_before
-		made_before = upto
-		# The file's spot only has to be a real one (the count per map stays
-		# its own); another creature may well stand on it by now.
+	# The same kinds in the same shares, creature_factor times as many, rounded
+	# up per kind: a kind with n spots in the file is made ceil(n * f) times,
+	# spread over its spots (the j-th is made (j+1)*total/n - j*total/n times).
+	var spots_of := {}
+	for s in random_ones:
+		if not map.is_blocked(s["pos"]):
+			spots_of[s["template"]] = int(spots_of.get(s["template"], 0)) + 1
+	var seen_of := {}
+	for s in random_ones:
+		# The file's spot only has to be a real one; another creature may well
+		# stand on it by now.
 		if map.is_blocked(s["pos"]):
 			continue
-		for k in range(times):
+		var n: int = spots_of[s["template"]]
+		var total: int = int(ceil(float(n) * creature_factor - 0.000001))
+		var j: int = int(seen_of.get(s["template"], 0))
+		seen_of[s["template"]] = j + 1
+		for k in range(((j + 1) * total) / n - (j * total) / n):
 			var drawn: Vector2i = _random_spot()
 			if drawn.x < 0:
 				drawn = _free_near(s["pos"])
@@ -524,9 +529,10 @@ func populate() -> void:
 ## one comes back); off, they keep the spots of the map file.
 var random_spawns := true
 ## How many creatures a map gets for each one its file lists (owner,
-## 2026-12-03: spread over the whole map, so more of them; TWEAKS R4).
-## Bosses stay one, on their lair. Only with random_spawns.
-var creature_factor := 6.0
+## 2026-12-03: spread over the whole map, so more of them, at most 1.5;
+## TWEAKS R4), rounded up per kind. Bosses stay one, on their lair. Only
+## with random_spawns.
+var creature_factor := 1.5
 ## No random spot this close (Chebyshev) to a player or to a way out.
 const RANDOM_SPAWN_CLEARANCE := 6
 ## Draws tried for a free spot before giving up (a respawn tries again in a second).
