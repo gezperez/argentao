@@ -1191,6 +1191,12 @@ casters' late spells (Thunderclap, Sunwrath, Glacial Maw: their damage).
 Warrior's damage (target 1.20 to 1.45). One number: its fist growth's
 first step or its starting knuckles, measured with `compare_classes.gd`.
 No owner answer needed: the target is PLAN 5.10's.
+**Done 2026-12-03 (`ff22afb7`):** the Leather Wraps (the Gladiator's
+starting weapon only) roll 0-2 instead of 1-2. Level 1: 1.26 (was 1.46);
+levels 6 to 38 unchanged (1.21 to 1.44). `compare_classes.gd` now meets
+every target and exits 0. Cutting their top (1-1) overshot to 1.14; the
+class's own hit, fists or unarmed modifier would have pushed level 6 (1.21)
+under 1.20. The test that pinned the wraps' roll reads it from the data.
 
 **P4. The mainland's difficulty and pace (PLAN problem 5, "mid and late
 creatures tuned once").** B6 showed a prepared character beats every
