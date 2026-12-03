@@ -107,10 +107,24 @@ static func join(w, gid: int, e) -> bool:
 	return true
 
 
-## "<Name> joins you." for the player's team (T5, the Talk filter).
+## The players in a team, in order of id (SERVER SV2).
+static func players_in(w, g) -> Array:
+	var out: Array = []
+	if g == null:
+		return out
+	var ids: Array = w.players.keys()
+	ids.sort()
+	for id in ids:
+		if g["members"].has(id):
+			out.append(w.players[id])
+	return out
+
+
+## "<Name> joins you." for each player of the team (T5, the Talk filter).
 static func _told_join(w, g: Dictionary, e) -> void:
-	if w.player != null and e != w.player and g["members"].has(w.player.id):
-		w._emit("talk", {"text": "%s joins you." % e.display_name})
+	for pl in players_in(w, g):
+		if pl != e:
+			w._emit("talk", {"text": "%s joins you." % e.display_name, "to_player": pl.id})
 
 
 static func _joined(e) -> void:
@@ -129,14 +143,15 @@ static func leave(w, e, why: String) -> void:
 	e.mind.erase("gone_since")
 	if g == null:
 		return
-	var with_player: bool = w.player != null and g["members"].has(w.player.id)
+	var team_players: Array = players_in(w, g)
 	g["members"].erase(e.id)
-	if with_player and e.kind == "adventurer":
+	if not team_players.is_empty() and e.kind == "adventurer":
 		# "<Name> leaves: <why, in its words>." (T5)
 		var lines: Array = Data.SPEECH.get("team_leave_" + why, [])
 		if not lines.is_empty():
 			var line: String = str(lines[absi(hash("%s|%s" % [e.display_name, why])) % lines.size()])
-			w._emit("talk", {"text": "%s leaves: %s" % [e.display_name, line], "pos": e.pos, "id": e.id})
+			for pl in team_players:
+				w._emit("talk", {"text": "%s leaves: %s" % [e.display_name, line], "pos": e.pos, "id": e.id, "to_player": pl.id})
 	# Left in another zone than where it logged in: it goes home to log out
 	# there, so it does not live on where the team took it (T1).
 	if e.kind == "adventurer" and e.mind.has("from") and why != "session":
@@ -152,8 +167,9 @@ static func leave(w, e, why: String) -> void:
 		return
 	if int(g["leader"]) == e.id:
 		var next: int = int(g["members"][0])
-		if w.player != null and g["members"].has(w.player.id):
-			next = w.player.id
+		var team_pl: Array = players_in(w, g)
+		if not team_pl.is_empty():
+			next = team_pl[0].id
 		g["leader"] = next
 
 
@@ -173,7 +189,13 @@ static func say(w, e, situation: String) -> void:
 	if lines.is_empty():
 		return
 	var line: String = str(lines[absi(hash("%s|%s" % [e.display_name, situation])) % lines.size()])
-	w._emit("talk", {"text": "%s: %s" % [e.display_name, line], "pos": e.pos, "id": e.id})
+	var g = w.groups.get(e.group)
+	var mine: Array = players_in(w, g)
+	if mine.is_empty():
+		w._emit("talk", {"text": "%s: %s" % [e.display_name, line], "pos": e.pos, "id": e.id})
+	else:
+		for pl in mine:
+			w._emit("talk", {"text": "%s: %s" % [e.display_name, line], "pos": e.pos, "id": e.id, "to_player": pl.id})
 
 
 # --- asking -----------------------------------------------------------------------
@@ -245,7 +267,7 @@ static func short_of_potions(e) -> bool:
 ## bubble (World.speak) so others' teams do not fill your console.
 static func tell(w, e, situation: String) -> void:
 	var g = w.groups.get(e.group)
-	if g != null and w.player != null and g["members"].has(w.player.id):
+	if g != null and not players_in(w, g).is_empty():
 		say(w, e, situation)
 	else:
 		w.speak(e, situation)
@@ -324,7 +346,7 @@ static func role(e) -> String:
 ## teammate here, or another zone: there the old rule holds, docs/AI.md A7).
 static func front_distance(w, e, t) -> int:
 	var g = w.groups.get(e.group)
-	if g == null or role(e) != "back" or w.player == null or w.map.name != w.player.zone:
+	if g == null or role(e) != "back" or not w._zone_has_player(w.map.name):
 		return -1
 	var best := -1
 	for id in g["members"]:

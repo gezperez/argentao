@@ -1432,7 +1432,7 @@ func _ghost_near(e, at: Vector2i, reach: int):
 ## A living teammate within RAISER_REACH of a dying adventurer who knows
 ## Revive and could cast it, when the adventurer is the player's teammate.
 func _raiser_near(e):
-	if e.group < 0 or not groups.has(e.group) or player == null or not groups[e.group]["members"].has(player.id):
+	if e.group < 0 or not groups.has(e.group) or Group.players_in(self, groups[e.group]).is_empty():
 		return null
 	for mid in groups[e.group]["members"]:
 		var m = body_by_id(int(mid))
@@ -2762,21 +2762,38 @@ func step_begin() -> void:
 	_pending = _zone_order()
 
 
-## The tick's zones, the player's first, then the zones its exits lead
+## The zones the players are in, in order of player id, each once.
+func player_zones() -> Array:
+	var out: Array = []
+	var ids: Array = players.keys()
+	ids.sort()
+	for id in ids:
+		var z: String = players[id].zone
+		if zones.has(z) and not out.has(z):
+			out.append(z)
+	return out
+
+
+## The tick's zones, the players' first, then the zones their exits lead
 ## to, then the rest in their usual order (docs/SPEED.md S1): a key press
-## waits for no other zone.
+## waits for no other zone. With nobody connected there are no first zones:
+## every zone is far (and in outline, when that is on).
 func _zone_order() -> Array:
 	var order: Array = []
-	if player == null or not zones.has(player.zone):
+	if players.is_empty() and not zones.has(map.name):
 		return zones.keys()
 	_work_tiers()
-	order.append(player.zone)
-	var seen := {player.zone: true}
-	for at in zones[player.zone]["map"].exits:
-		var to: String = str(zones[player.zone]["map"].exits[at]["to"])
-		if zones.has(to) and not seen.has(to):
-			seen[to] = true
-			order.append(to)
+	var seen := {}
+	var homes: Array = player_zones()
+	for z in homes:
+		seen[z] = true
+		order.append(z)
+	for z in homes:
+		for at in zones[z]["map"].exits:
+			var to: String = str(zones[z]["map"].exits[at]["to"])
+			if zones.has(to) and not seen.has(to):
+				seen[to] = true
+				order.append(to)
 	# The rest: near ones every tick, far ones (tier 1) every FAR_EVERY ticks,
 	# a quarter of them each tick, by their place in a fixed list (S5).
 	for i in _far_order.size():
@@ -2790,22 +2807,24 @@ func _zone_order() -> Array:
 	return order
 
 
-## Each zone's tier (docs/SPEED.md S5): 0 within NEAR_EXITS exits of the
-## player's zone, 1 for the rest. Worked out again when the player changes
+## Each zone's tier (docs/SPEED.md S5): 0 within NEAR_EXITS exits of any
+## player's zone, 1 for the rest. Worked out again when a player changes
 ## zone or zones are added. With `far` off, every zone is tier 0.
 func _work_tiers() -> void:
-	if player == null:
-		return
+	var homes: Array = player_zones()
 	var held: Array = Events.zones_of(self) if events_on else []
-	var key: String = "%s|%d|%s|%s|%s" % [player.zone, zones.size(), ",".join(held), far_zones, outline_on]
+	var key: String = "%s|%d|%s|%s|%s" % [",".join(homes), zones.size(), ",".join(held), far_zones, outline_on]
 	if key == _tier_key:
 		return
 	_tier_key = key
-	_tier_zone = player.zone
+	_tier_zone = homes[0] if not homes.is_empty() else ""
 	_tier_n = zones.size()
 	_far_order = zones.keys()
-	var dist := {player.zone: 0}
-	var frontier: Array = [player.zone]
+	var dist := {}
+	var frontier: Array = []
+	for hz in homes:
+		dist[hz] = 0
+		frontier.append(hz)
 	while not frontier.is_empty():
 		var z: String = frontier.pop_front()
 		if int(dist[z]) >= Data.OUTLINE_EXITS:
@@ -2861,7 +2880,7 @@ func step_some(budget_us: int) -> bool:
 				var dz: int = Time.get_ticks_usec() - tz
 				# The player's zone on its own line (docs/SPEED.md S0): it must
 				# stay under 2 ms a tick.
-				if player != null and zone_name == player.zone:
+				if _zone_has_player(zone_name):
 					prof["zone_player"] = int(prof.get("zone_player", 0)) + dz
 				if dz > int(prof.get("zone_max", 0)):
 					prof["zone_max"] = dz
@@ -3248,7 +3267,7 @@ func _may_sleep_zone(zn: String) -> bool:
 	var z: Dictionary = zones[zn]
 	if z.has("dormant") or int(z.get("tier", 0)) != 2 or zn == map.name:
 		return false
-	if player != null and player.zone == zn:
+	if _zone_has_player(zn):
 		return false
 	if tick - int(z.get("far_since", tick)) < sleep_after or tick - int(z.get("used_at", -SLEEP_IDLE)) < SLEEP_IDLE:
 		return false
@@ -3497,7 +3516,7 @@ func ignores(creature, character) -> bool:
 ## (docs/SPEED.md S5): 10 in the player's zone, 20 in the others; a far
 ## zone's step covers FAR_EVERY ticks, so 5 of them make the same 20 ticks.
 func decision_steps() -> int:
-	if player != null and map.name == player.zone:
+	if _zone_has_player(map.name):
 		return Data.DECISION_TICKS
 	return maxi(1, Data.DECISION_TICKS * 2 / _zone_step)
 
