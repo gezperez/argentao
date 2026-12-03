@@ -134,7 +134,7 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 		if best != "":
 			e.equipment[slot] = best
 	_carry_signature(e, str(spec.get("name", e.display_name)))
-	# A signature jewel's attributes count from the start (ITEMS I6).
+	# Worn attributes (a signature ring or amulet's) count from the start.
 	Combat.refresh_worn(e)
 	var reds: int = rng.randi_range(4, 9) + (10 if e.rich else 0)
 	e.inventory["red_potion"] = reds
