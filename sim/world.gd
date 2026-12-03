@@ -480,7 +480,13 @@ func spawn_npc(template: String, at: Vector2i):
 
 
 func populate() -> void:
+	# What keeps its spot first (bosses, people, soldiers), then the creatures
+	# that take random spots (TWEAKS R4), so none stands on a lair or a post.
+	var random_ones: Array = []
 	for s in map.spawns:
+		if s["template"] != "adventurer" and random_spawns and spawns_anywhere(s["template"]):
+			random_ones.append(s)
+			continue
 		if not is_walkable(s["pos"]):
 			continue
 		if s["template"] == "adventurer":
@@ -492,6 +498,141 @@ func populate() -> void:
 			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
 		else:
 			spawn_npc(s["template"], s["pos"])
+	# The same kinds in the same shares, creature_factor times as many, rounded
+	# up per kind: a kind with n spots in the file is made ceil(n * f) times,
+	# spread over its spots (the j-th is made (j+1)*total/n - j*total/n times).
+	var spots_of := {}
+	for s in random_ones:
+		if not map.is_blocked(s["pos"]):
+			spots_of[s["template"]] = int(spots_of.get(s["template"], 0)) + 1
+	var seen_of := {}
+	for s in random_ones:
+		# The file's spot only has to be a real one; another creature may well
+		# stand on it by now.
+		if map.is_blocked(s["pos"]):
+			continue
+		var n: int = spots_of[s["template"]]
+		var total: int = int(ceil(float(n) * creature_factor - 0.000001))
+		var j: int = int(seen_of.get(s["template"], 0))
+		seen_of[s["template"]] = j + 1
+		for k in range(((j + 1) * total) / n - (j * total) / n):
+			var drawn: Vector2i = _random_spot()
+			if drawn.x < 0:
+				drawn = _free_near(s["pos"])
+			if drawn.x >= 0:
+				spawn_npc(s["template"], drawn)
+
+
+# --- random creature spots (docs/TWEAKS.md R4) -------------------------------
+
+## Whether creatures appear at random spots (when a map is filled and when
+## one comes back); off, they keep the spots of the map file.
+var random_spawns := true
+## How many creatures a map gets for each one its file lists (owner,
+## 2026-12-03: spread over the whole map, so more of them, at most 1.5;
+## TWEAKS R4), rounded up per kind. Bosses stay one, on their lair. Only
+## with random_spawns.
+var creature_factor := 1.5
+## No random spot this close (Chebyshev) to a player or to a way out.
+const RANDOM_SPAWN_CLEARANCE := 6
+## Draws tried for a free spot before giving up (a respawn tries again in a second).
+const RANDOM_SPAWN_TRIES := 12
+## Per map name: [map, rev, exits, safe_rect, tiles] (see _spawn_tiles_of).
+var _spawn_tiles := {}
+
+
+## A creature that takes a random spot: a hostile one that is neither a
+## boss (bosses keep their lair) nor a mini-boss ("lair"), nor a soldier.
+## Townsfolk, vendors, guards and caravans are not hostile creatures.
+static func spawns_anywhere(template: String) -> bool:
+	var t: Dictionary = Data.NPCS.get(template, {})
+	return bool(t.get("hostile", false)) and not bool(t.get("boss", false)) and not bool(t.get("lair", false)) \
+		and str(t.get("side", "")) == "" and not bool(t.get("townsfolk", false))
+
+
+## The tiles of a map where a creature may appear, in reading order: not
+## blocked (water, trees, rock, props), not safe ground, not within
+## RANDOM_SPAWN_CLEARANCE of an exit, and in the largest walkable area (4-way
+## connected, safe ground closed to creatures), so nothing appears inside a
+## closed pocket.
+func _spawn_tiles_of(m) -> Array:
+	var entry: Array = _spawn_tiles.get(m.name, [])
+	if not entry.is_empty() and entry[0] == m and entry[1] == m.rev and entry[2] == m.exits.size() and entry[3] == m.safe_rect:
+		return entry[4]
+	var w: int = m.width
+	var h: int = m.height
+	var open := PackedByteArray()
+	open.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var p := Vector2i(x, y)
+			open[y * w + x] = 0 if m.is_blocked(p) or m.is_safe(p) else 1
+	var label := PackedInt32Array()
+	label.resize(w * h)
+	var best := 0
+	var best_size := 0
+	var next_label := 0
+	for start in range(w * h):
+		if open[start] == 0 or label[start] != 0:
+			continue
+		next_label += 1
+		var size := 0
+		var stack: Array[int] = [start]
+		label[start] = next_label
+		while not stack.is_empty():
+			var i: int = stack.pop_back()
+			size += 1
+			var x: int = i % w
+			var y: int = i / w
+			if x > 0 and open[i - 1] == 1 and label[i - 1] == 0:
+				label[i - 1] = next_label
+				stack.append(i - 1)
+			if x < w - 1 and open[i + 1] == 1 and label[i + 1] == 0:
+				label[i + 1] = next_label
+				stack.append(i + 1)
+			if y > 0 and open[i - w] == 1 and label[i - w] == 0:
+				label[i - w] = next_label
+				stack.append(i - w)
+			if y < h - 1 and open[i + w] == 1 and label[i + w] == 0:
+				label[i + w] = next_label
+				stack.append(i + w)
+		if size > best_size:
+			best_size = size
+			best = next_label
+	var tiles: Array = []
+	if best > 0:
+		var near_exit := PackedByteArray()
+		near_exit.resize(w * h)
+		for at in m.exits:
+			for y in range(maxi(0, at.y - RANDOM_SPAWN_CLEARANCE), mini(h, at.y + RANDOM_SPAWN_CLEARANCE + 1)):
+				for x in range(maxi(0, at.x - RANDOM_SPAWN_CLEARANCE), mini(w, at.x + RANDOM_SPAWN_CLEARANCE + 1)):
+					near_exit[y * w + x] = 1
+		for i in range(w * h):
+			if label[i] == best and near_exit[i] == 0:
+				tiles.append(Vector2i(i % w, i / w))
+	_spawn_tiles[m.name] = [m, m.rev, m.exits.size(), m.safe_rect, tiles]
+	return tiles
+
+
+## A free random spot for a creature of the zone in use, or (-1, -1) when
+## RANDOM_SPAWN_TRIES draws all land on someone or near a player. One draw
+## of the world's dice (the zone's own, in outline) per try.
+func _random_spot() -> Vector2i:
+	var tiles: Array = _spawn_tiles_of(map)
+	if tiles.is_empty():
+		return Vector2i(-1, -1)
+	for i in range(RANDOM_SPAWN_TRIES):
+		var at: Vector2i = tiles[Dice.between(rng, 0, tiles.size() - 1)]
+		if occupancy.has(at):
+			continue
+		var near := false
+		for e in entities.values():
+			if e.kind == "player" and distance(e.pos, at) <= RANDOM_SPAWN_CLEARANCE:
+				near = true
+				break
+		if not near:
+			return at
+	return Vector2i(-1, -1)
 
 
 func _place(e, at: Vector2i) -> void:
@@ -3151,7 +3292,14 @@ func _tick_respawn(e) -> void:
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
 	if e.kind == "player" and map.name != home:
 		_switch_zone(home, e)
-	var at: Vector2i = _free_near(map.spawn if e.kind == "player" else e.home)
+	var at: Vector2i
+	if e.kind == "npc" and random_spawns and spawns_anywhere(e.template):
+		# TWEAKS R4: back at a random spot, which becomes its home.
+		at = _random_spot()
+		if at.x >= 0:
+			e.home = at
+	else:
+		at = _free_near(map.spawn if e.kind == "player" else e.home)
 	if at.x < 0:
 		e.respawn_at = tick + TICKS_PER_SECOND
 		return

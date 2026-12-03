@@ -1457,6 +1457,7 @@ func test_archery() -> void:
 	var w = new_char("hunter")
 	var p = w.player
 	var arrows: int = p.inventory["arrow"]
+	w.random_spawns = false  # the boar comes back at its own spot here (TWEAKS R4)
 	check(Combat.is_ranged(p), "a hunter starts with a bow in hand")
 	var boar = w.spawn_npc("boar", Vector2i(9, 5))
 	boar.aggro_range = 0

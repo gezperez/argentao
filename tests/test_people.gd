@@ -365,7 +365,8 @@ func test_sessions() -> void:
 	# And no creature nearby to keep it fighting.
 	for id in w.entities.keys():
 		var near = w.entities.get(id)
-		if near != null and near.kind == "npc" and w.distance(near.pos, a.pos) <= 16:
+		# (Creatures stand anywhere now, TWEAKS R4: every hostile one goes.)
+		if near != null and near.kind == "npc" and (w.distance(near.pos, a.pos) <= 16 or World.spawns_anywhere(near.template)):
 			w.occupancy.erase(near.pos)
 			w.entities.erase(id)
 	a.target_id = -1

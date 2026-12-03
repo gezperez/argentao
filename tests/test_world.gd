@@ -5,6 +5,7 @@ const TESTS: Array[String] = [
 	"test_map_files",
 	"test_travel",
 	"test_death_in_dungeon",
+	"test_random_creature_spots",
 	"test_dungeon_generation",
 	"test_world",
 	"test_home_town",
@@ -54,7 +55,7 @@ func test_travel() -> void:
 	walk_to(w, Vector2i(10, 10))
 	check(p.zone == "cave" and w.map.name == "cave", "stepping on an exit changes map")
 	check(p.pos == Vector2i(3, 3) and w.entity_at(p.pos) == p, "the player arrives at the exit's target")
-	check(w.entities.size() == 2 and not w.entities.has(field_wolf.id), "the cave has its own creatures")
+	check(w.entities.size() == 1 + int(ceil(w.creature_factor)) and not w.entities.has(field_wolf.id), "the cave has its own creatures (its one spot, times the creature factor, rounded up)")
 	check(not w.zones["overworld"]["entities"].has(p.id), "the player left the field")
 	check(not w.zones["overworld"]["occupancy"].has(Vector2i(10, 10)), "the tile left behind is free")
 	# The rest of the world runs on (Phase M): the field's wolf lives its
@@ -102,6 +103,8 @@ func test_death_in_dungeon() -> void:
 	p.hp = 1
 	p.gold = 50
 	p.skills["evasion"] = 0
+	# Creatures stand at random spots now (TWEAKS R4): one is put beside it.
+	w.spawn_npc("skeleton", Vector2i(9, 9))
 	for id in w.entities:
 		w.entities[id].skills["melee"] = 100
 	for i in range(400):
@@ -112,6 +115,94 @@ func test_death_in_dungeon() -> void:
 	run(w, World.PLAYER_RESPAWN_TICKS + 2)
 	check(p.ghost and p.zone == "cave" and not w.occupancy.has(p.pos) or w.occupancy.get(p.pos, -1) != p.id, "a ghost stays where it fell, taking up no tile")
 	check(w.zones["cave"]["ground"].has(Vector2i(8, 9)), "the dropped bag stays in the cave")
+
+
+## TWEAKS R4: creatures stand and return at random spots; bosses keep their lair.
+func test_random_creature_spots() -> void:
+	var names := ["southfields", "greywood", "undercroft_2"]
+	for map_name in names:
+		var m = MapLoader.load_file("res://maps/%s.json" % map_name)
+		var w = World.new(5, m)
+		w.spawn_player(m.spawn, "warrior")
+		w.populate()
+		var tiles: Dictionary = {}
+		for t in w._spawn_tiles_of(m):
+			tiles[t] = true
+		check(tiles.size() > 200, "%s: a large walkable area to draw from (%d tiles)" % [map_name, tiles.size()])
+		var creatures := 0
+		var bosses_home := true
+		var bad := 0
+		for id in w.entities:
+			var e = w.entities[id]
+			if e.kind != "npc":
+				continue
+			if World.spawns_anywhere(e.template):
+				creatures += 1
+				if not tiles.has(e.pos) or w.distance(e.pos, w.player.pos) <= World.RANDOM_SPAWN_CLEARANCE or m.is_safe(e.pos):
+					bad += 1
+			elif e.boss:
+				var lair := false
+				for s in m.spawns:
+					if s["template"] == e.template and s["pos"] == e.pos:
+						lair = true
+				bosses_home = bosses_home and lair
+		check(bad == 0, "%s: no creature on safe ground, in a closed pocket, near an exit or near the player (%d bad of %d)" % [map_name, bad, creatures])
+		check(bosses_home, "%s: bosses stand on their lair" % map_name)
+		var at_spots := 0
+		for s in m.spawns:
+			if World.spawns_anywhere(s["template"]) and not m.is_blocked(s["pos"]):
+				at_spots += 1
+		var made := 0
+		for id in w.entities:
+			if w.entities[id].kind == "npc" and World.spawns_anywhere(w.entities[id].template):
+				made += 1
+		# The file's count times the factor, rounded up per kind.
+		var kinds := {}
+		for s in m.spawns:
+			if World.spawns_anywhere(s["template"]) and not m.is_blocked(s["pos"]):
+				kinds[s["template"]] = int(kinds.get(s["template"], 0)) + 1
+		var expected := 0
+		for k in kinds:
+			expected += int(ceil(float(kinds[k]) * w.creature_factor - 0.000001))
+		check(made >= expected - 2 and made <= expected, "%s: the file's count times the factor, rounded up per kind (%d of %d)" % [map_name, made, expected])
+		# Many respawns of one creature land on many tiles, all of them allowed.
+		var one = null
+		for id in w.entities:
+			if w.entities[id].kind == "npc" and World.spawns_anywhere(w.entities[id].template):
+				one = w.entities[id]
+				break
+		if one == null:
+			continue
+		var seen := {}
+		var stray := 0
+		for i in range(300):
+			w.occupancy.erase(one.pos)
+			one.alive = false
+			one.respawn_at = w.tick
+			w._tick_respawn(one)
+			if not one.alive:
+				continue
+			seen[one.pos] = true
+			if not tiles.has(one.pos) or w.distance(one.pos, w.player.pos) <= World.RANDOM_SPAWN_CLEARANCE or one.home != one.pos:
+				stray += 1
+		check(seen.size() > 100 and stray == 0, "%s: 300 respawns land on %d different tiles, all allowed and each its home (%d stray)" % [map_name, seen.size(), stray])
+	# A boss that dies comes back on its lair.
+	var m2 = MapLoader.load_file("res://maps/undercroft_2.json")
+	var w2 = World.new(6, m2)
+	w2.spawn_player(m2.spawn, "warrior")
+	w2.populate()
+	var boss = null
+	for id in w2.entities:
+		if w2.entities[id].boss:
+			boss = w2.entities[id]
+	if boss != null:
+		var lair: Vector2i = boss.pos
+		for i in range(5):
+			w2.occupancy.erase(boss.pos)
+			boss.alive = false
+			boss.respawn_at = w2.tick
+			w2._tick_respawn(boss)
+		check(boss.alive and boss.pos == lair, "a boss returns to its lair")
 
 
 func test_dungeon_generation() -> void:

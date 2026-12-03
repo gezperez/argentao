@@ -221,3 +221,64 @@ The Server line is on SV2, which rewrites parts of `sim/world.gd`; R3 and R4
 touch `world.gd` too (`try_shoot`, `try_throw`, respawn and `populate`).
 Whoever builds this agrees the functions with the Server line first
 (`docs/PARALLEL.md` rule 1), or builds after SV2 lands.
+
+
+## Built (Engine line, 2026-12-03)
+
+Each step is one commit on `claude/engine-line-f5e886`; R2 to R5 change the
+dice, so `tools/same_world.sh` differs from the commit before each of them and
+the new reference is that commit.
+
+- **R1** `9b9494af`: `_draw_boss_glow` and its call deleted; ART.md updated.
+  Robot 4 windows, 0 failed.
+- **R2** `fe0c14bd`: `"block"` per race in `content/races.json`; the factor
+  applies before the 40% cap; dwarf and orc texts say they block well.
+- **R3** `54ea9d86`: `World._shield_stops` after the hit roll in `try_shoot`
+  and `Crafts.try_throw`; spells pass. Numbers above
+  (`tools/compare_missiles.gd`). Outline table rebuilt (2,360 entries, 27 min).
+- **R5** `f1725179`: kits in `content/classes.json`, `cloth_robe` (no `level`
+  key: level 1 is the default; price 40; sold in the default shop list
+  `content/shop.json`, used where a map has no shop of its own, the Isle),
+  look `robe_cloth`, `Adventurers._choose_gear` falls back to the kit. The
+  gear-art checks (`tools/gear_art.py items`) read `sim/data.gd` and no longer
+  work since E1 moved the tables to `content/`: not mine to fix here.
+- **R4** (this commit): `World.populate` places what keeps its spot first, then
+  each hostile non-boss creature on a random tile (`_spawn_tiles_of(map)`: not
+  blocked, not safe, not within 6 of an exit, in the largest 4-way connected
+  walkable area with safe ground closed; `_random_spot`: up to 12 draws of the
+  world's dice, never on someone or within 6 of a player). `_tick_respawn` does
+  the same for a dead creature and makes the spot its `home`; a zone in outline
+  or asleep respawns through the same function with its own dice. Bosses and
+  `"lair": true` creatures (only the Undercroft's vault guard) keep their spot;
+  soldiers and townsfolk are not hostile creatures. `World.random_spawns`
+  turns it off (tests that need a creature at a known spot).
+
+**Creature factor: `World.creature_factor = 1.5`, chosen by the owner on
+2026-12-03 (the cap; lower experience is accepted).** Each kind with n spots
+in a map file is made `ceil(n * 1.5)` times, spread over its spots, so the
+kinds keep their shares; bosses and lair creatures stay one. The first
+rework tried 6.0 to bring experience back to today's rate; the owner then
+capped it at 1.5. `test_far_progress` (20 level-4 adventurers in a field,
+three seeds, 12,000 ticks; the rate before R4 was 35,066 experience):
+
+| Factor | Near-field XP | Far-field XP | Deaths near / far |
+|---|---|---|---|
+| 1 (R4 without the factor) | 3,533 | 3,116 | 0 / 0 |
+| **1.5 (chosen)** | **6,778** | 5,622 | 0 / 0 |
+| 3 | 15,664 | 15,024 | 0 / 2 |
+| 5 | 27,028 | 29,739 | 1 / 10 |
+| 6 | 36,377 | 36,445 | 7 / 9 |
+| 7 | 42,978 | 47,038 | 11 / 12 |
+
+At 1.5 adventurers gain about a fifth of the experience they did before R4.
+The test's new reference is 6,778 (measured 2026-12-03 at factor 1.5, this
+section), tolerance 10%; far against near is held to 20% because the totals
+are small (5,622 against 6,778). `test_random_creature_spots` checks a map
+holds the file's count times the factor, rounded up per kind.
+
+**Tick cost** (`ai_bench.gd`, bench world seed 7, 600 adventurers, every
+shipped map): creatures 1,984 to 2,928; average tick about 1.5 ms before and after
+(1,602 and 1,473 microseconds at factor 1, 1,462 and 1,474 at 1.5: no measurable change; most of
+the extra creatures sleep until someone comes near); the 99th percentile
+tick 2.9 to 2.8 ms. For comparison factor 6 doubled the average tick
+(1.55 to 3.28 ms, creatures 11,144).

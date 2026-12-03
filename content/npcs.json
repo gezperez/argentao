@@ -880,7 +880,8 @@
 			"crush"
 		],
 		"attack_delay": 21,
-		"control": 0.6
+		"control": 0.6,
+		"lair": true
 	},
 	"gutter_king": {
 		"level": 23,
