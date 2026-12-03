@@ -71,7 +71,7 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 			R.step_toward(w, e, t.pos)
 		return R.RUNNING
 	var spell: String = _remembered_spell(w, e)
-	if spell != "" and e.mana >= int(Data.SPELLS[spell]["mana"]):
+	if spell != "" and e.mana >= Combat.spell_cost(e, Data.SPELLS[spell]):
 		if front_d >= 0 and far <= front_d and w.tick >= e.move_at and Steer.keep_range(w, e, t.pos, front_d + 1, int(Data.SPELLS[spell]["range"])):
 			return R.RUNNING
 		if far < Profiles.KEEP_AWAY - 1 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
@@ -101,7 +101,19 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 static func _opener(w, e, t, far: int) -> String:
 	for id in w.spells_of(e):
 		var sp: Dictionary = Data.SPELLS[id]
-		if sp.get("kind", "") == "ward" and sp.has("mana") and not e.effects.has(str(sp["effect"])) and _can_cast(w, e, id, far):
+		var kind: String = str(sp.get("kind", ""))
+		if not (kind in ["ward", "aura"]) or sp.has("sta") or not _can_cast(w, e, id, far):
+			continue
+		# Not again while what it gives still runs.
+		var gives: String = str(sp.get("effect", sp["effects"][0][0] if sp.has("effects") else ""))
+		if gives != "" and e.effects.has(gives):
+			continue
+		if sp.has("next_blow") and not e.next_blow.is_empty():
+			continue
+		return id
+	for id in w.spells_of(e):
+		var sp: Dictionary = Data.SPELLS[id]
+		if sp.get("kind", "") == "bolt" and sp.get("own_cooldown", false) and _can_cast(w, e, id, far):
 			return id
 	for id in w.spells_of(e):
 		var sp: Dictionary = Data.SPELLS[id]
@@ -119,8 +131,9 @@ static func _opener(w, e, t, far: int) -> String:
 ## a range) and is off the shared cooldown.
 static func _can_cast(w, e, id: String, far: int) -> bool:
 	var sp: Dictionary = Data.SPELLS[id]
+	var ready: bool = w.tick >= int(e.spell_ready.get(id, 0)) if sp.get("own_cooldown", false) else w.tick >= e.cast_at
 	return w.knows(e, id) and Combat.meets_gate(e, id) and e.mana >= Combat.spell_cost(e, sp) \
-		and (not sp.has("range") or far <= Combat.reach(e, int(sp["range"]))) and w.tick >= e.cast_at
+		and (not sp.has("range") or far <= Combat.reach(e, int(sp["range"]))) and ready
 
 
 ## How many it would turn on stand within `radius` of `at`.
@@ -152,7 +165,9 @@ static func attack_spell(w, e) -> String:
 	var best := ""
 	for id in w.spells_of(e):
 		var sp: Dictionary = Data.SPELLS[id]
-		if sp.get("kind", "") == "bolt" and Combat.meets_gate(e, id):
+		# Bolts on a cooldown of their own (Cataclysm) are openers, not the
+		# spell it keeps casting (SPELLS S5).
+		if sp.get("kind", "") == "bolt" and not sp.get("own_cooldown", false) and Combat.meets_gate(e, id):
 			if best == "" or int(sp["max"]) > int(Data.SPELLS[best]["max"]):
 				best = id
 	return best

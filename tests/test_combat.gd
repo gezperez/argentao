@@ -17,6 +17,8 @@ const TESTS: Array[String] = [
 	"test_common_ladder",
 	"test_spell_groups",
 	"test_revive_veil_gate",
+	"test_warrior_spells_beyond",
+	"test_signatures",
 	"test_creature_abilities",
 	"test_slip_past_creature",
 	"test_new_skills",
@@ -419,7 +421,8 @@ func test_spell_groups() -> void:
 	pal.skills["magic"] = 100
 	pal.learned.append("second_skin")
 	pal.mana = pal.max_mana
-	check(Fight._opener(aw, pal, lone, 4) == "second_skin", "a paladin wards itself when the fight starts")
+	var opening: String = Fight._opener(aw, pal, lone, 4)
+	check(opening != "" and Data.SPELLS[opening]["kind"] == "ward", "a paladin wards itself when the fight starts (%s)" % opening)
 	pal.effects["warded"] = aw.tick + 600
 	check(Fight._opener(aw, pal, lone, 4) != "second_skin", "and not again while warded")
 
@@ -523,6 +526,207 @@ func test_revive_veil_gate() -> void:
 	gp.cast_at = 0
 	gp.mana = gp.max_mana
 	check(not gw.try_cast(gp, "homeward_gate", gp.pos) and gp.mana == gp.max_mana, "and in a fight it will not open, spending nothing")
+
+
+## SPELLS S4: warrior spells beyond Break Free and Frenzy.
+func test_warrior_spells_beyond() -> void:
+	for c in ["warrior", "gladiator", "hunter"]:
+		check(Data.CLASSES[c]["spells"].has("second_wind") and Data.CLASSES[c]["spells"].has("pin"), "the %s has Second Wind and Pin" % c)
+	check(Data.CLASSES["warrior"]["spells"].has("war_cry") and Data.CLASSES["gladiator"]["spells"].has("eclipse_fist") and Data.CLASSES["hunter"]["spells"].has("piercing_shot"), "and one of its own each")
+	# Second Wind: a fifth of health back, paid in stamina only.
+	var w = new_char("warrior")
+	var p = w.player
+	raise_to(p, 15)
+	p.hp = p.max_hp / 2
+	check(not w.try_cast(p, "second_wind", p.pos), "not before level 16")
+	raise_to(p, 16)
+	p.hp = p.max_hp / 2
+	p.sta = p.max_sta
+	var hp0: int = p.hp
+	check(w.try_cast(p, "second_wind", p.pos) and p.hp == mini(p.max_hp, hp0 + p.max_hp / 5) and p.sta == p.max_sta - 40, "Second Wind heals a fifth of health for 40 stamina, no health")
+	check(not w.try_cast(p, "second_wind", p.pos), "then waits its long cooldown")
+	# Pin: roots a creature, never a character.
+	raise_to(p, 20)
+	var wolf = w.spawn_npc("wolf", p.pos + Vector2i(3, 0))
+	p.sta = p.max_sta
+	check(w.try_cast(p, "pin", wolf.pos) and wolf.effects.has("rooted"), "Pin roots a wolf")
+	var rival = adventurer_at(w, p.pos + Vector2i(0, 3), "warrior", 20, "host")
+	p.spell_ready.erase("pin")
+	p.safe_mode = false
+	var sta0: int = p.sta
+	check(not w.try_cast(p, "pin", rival.pos) and not rival.effects.has("rooted") and p.sta == sta0, "but not a character, and spends nothing")
+	# War Cry: a fifth more damage while it lasts.
+	raise_to(p, 32)
+	p.hp = p.max_hp
+	p.sta = p.max_sta
+	var plain: Vector2i = Combat.damage_range(p)
+	check(w.try_cast(p, "war_cry", p.pos) and p.effects.has("war_cry"), "War Cry rings out")
+	var cried: Vector2i = Combat.damage_range(p)
+	check(cried.y >= int(plain.y * 1.2) - 1 and cried.y > plain.y, "blows hit a fifth harder (%d -> %d)" % [plain.y, cried.y])
+	# Eclipse Fist: the next fist blow that lands surely paralyses.
+	var gw = new_char("gladiator")
+	var g = gw.player
+	raise_to(g, 32)
+	g.skills["brawling"] = 100
+	var prey = gw.spawn_npc("wolf", g.pos + Vector2i(1, 0))
+	prey.hp = 100000
+	prey.max_hp = 100000
+	check(gw.try_cast(g, "eclipse_fist", g.pos) and gw.next_blow_is(g, "eclipse"), "Eclipse Fist readies the next blow")
+	var copy = new_char("gladiator").player
+	copy.from_dict(JSON.parse_string(JSON.stringify(g.to_dict(gw.tick))), gw.tick)
+	check(copy.next_blow.get("what", "") == "eclipse" and int(copy.next_blow["until"]) == int(g.next_blow["until"]), "a save keeps the readied blow")
+	g.heading = Vector2i(1, 0)
+	g.skills["brawling"] = 0
+	# Five rounds in a row: the blow that lands paralyses every time (the
+	# gladiator's own chance would not, five times running).
+	var stunned := 0
+	for round in range(5):
+		if round > 0:
+			g.spell_ready.erase("eclipse_fist")
+			g.hp = g.max_hp
+			g.sta = g.max_sta
+			gw.try_cast(g, "eclipse_fist", g.pos)
+		prey.effects.erase("paralysed")
+		prey.effects.erase("steadied")
+		for i in range(40):
+			g.attack_at = 0
+			var hp_before: int = prey.hp
+			gw.try_attack(g)
+			if prey.hp < hp_before:
+				break
+		if prey.effects.has("paralysed") and g.next_blow.is_empty():
+			stunned += 1
+	check(stunned == 5, "the blow that lands paralyses, every time, and is spent (%d of 5)" % stunned)
+	g.spell_ready.erase("eclipse_fist")
+	g.hp = g.max_hp
+	g.sta = g.max_sta
+	gw.try_cast(g, "eclipse_fist", g.pos)
+	for t in range(210):
+		gw.step()
+	check(not gw.next_blow_is(g, "eclipse"), "unused, it lapses after ten seconds")
+	# Piercing Shot: the next shot that lands ignores armour.
+	var hw = new_char("hunter")
+	var h = hw.player
+	raise_to(h, 32)
+	h.skills["archery"] = 100
+	var tank = hw.spawn_npc("wolf", h.pos + Vector2i(3, 0))
+	tank.armor = 10000
+	tank.hp = 100000
+	tank.max_hp = 100000
+	h.inventory["arrow"] = 50
+	var plain_hit := 100000
+	for i in range(30):
+		h.attack_at = 0
+		var before: int = tank.hp
+		hw.try_shoot(h, tank.pos)
+		if tank.hp < before:
+			plain_hit = before - tank.hp
+			break
+	check(plain_hit == 1, "against armour like a wall a plain shot does 1")
+	check(hw.try_cast(h, "piercing_shot", h.pos), "Piercing Shot readies the next shot")
+	var pierced := 0
+	for i in range(30):
+		h.attack_at = 0
+		var before: int = tank.hp
+		hw.try_shoot(h, tank.pos)
+		if tank.hp < before:
+			pierced = before - tank.hp
+			break
+	check(pierced > 1 and h.next_blow.is_empty(), "the piercing shot ignores it (%d), and is spent" % pierced)
+
+
+## SPELLS S5: the signatures of pile A for the mage, cleric and paladin.
+func test_signatures() -> void:
+	var own := {"immolate": "mage", "cataclysm": "mage", "restore": "cleric", "hallowed_ground": "cleric",
+		"blessed_edge": "paladin", "font_of_life": "paladin", "oathguard": "paladin"}
+	for id in own:
+		check(Combat.spell_classes(id) == [own[id]], "%s is the %s's alone" % [id, own[id]])
+	var mw = new_char("mage")
+	mw.spawn_npc("magician", mw.player.pos + Vector2i(1, 0))
+	mw.player.heading = Vector2i(1, 0)
+	var offer: Array = mw.shop_list(mw.player)
+	check(offer.has("scroll_immolate") and not offer.has("scroll_oathguard") and not offer.has("scroll_restore"), "the magician offers each class its own signatures only")
+	# Mage: Immolate costs a share of mana and burns; Cataclysm keeps its own cooldown.
+	var m = mw.player
+	raise_to(m, 50)
+	m.skills["magic"] = 100
+	m.learned.append_array(["immolate", "cataclysm"])
+	var dummy = mw.spawn_npc("wolf", m.pos + Vector2i(3, 0))
+	dummy.hp = 100000
+	dummy.max_hp = 100000
+	m.mana = m.max_mana
+	check(mw.try_cast(m, "immolate", dummy.pos) and m.mana == m.max_mana - maxi(1, m.max_mana * 35 / 100), "Immolate costs 35% of the mana")
+	check(dummy.effects.has("burning") and int(dummy.effect_power["burning"]) == 12, "and burns hard (12 a second)")
+	m.mana = m.max_mana
+	m.cast_at = 0
+	check(mw.try_cast(m, "cataclysm", dummy.pos) and m.cast_at == 0, "Cataclysm strikes, on a cooldown of its own")
+	m.mana = m.max_mana
+	check(not mw.try_cast(m, "cataclysm", dummy.pos), "and not again within the minute")
+	check(Fight.attack_spell(mw, m) != "cataclysm", "an adventurer never keeps it as its usual bolt")
+	# Cleric: Restore heals a friend; Hallowed Ground blesses the team near.
+	var cw = new_char("cleric")
+	var c = cw.player
+	raise_to(c, 50)
+	c.skills["magic"] = 100
+	c.learned.append_array(["restore", "hallowed_ground"])
+	var near = adventurer_at(cw, c.pos + Vector2i(2, 0), "warrior", 20)
+	var far = adventurer_at(cw, c.pos + Vector2i(8, 0), "warrior", 20)
+	Group.form(cw, c, near)
+	check(Group.join(cw, c.group, far), "a team of three")
+	near.hp = near.max_hp / 3
+	var hp0: int = near.hp
+	var span: Vector2i = Combat.spell_range(c, Data.SPELLS["restore"], "heal_min", "heal_max")
+	check(cw.try_cast(c, "restore", near.pos) and near.hp - hp0 >= mini(span.x, near.max_hp - hp0) and near.hp - hp0 <= span.y, "Restore heals a friend %d-%d (%d)" % [span.x, span.y, near.hp - hp0])
+	c.mana = c.max_mana
+	check(cw.try_cast(c, "hallowed_ground", c.pos) and c.effects.has("blessed") and near.effects.has("blessed") and not far.effects.has("blessed"),
+		"Hallowed Ground blesses the caster and the teammate within 5 tiles, not the one at 8")
+	var r1 := RandomNumberGenerator.new()
+	var r2 := RandomNumberGenerator.new()
+	r1.seed = 5
+	r2.seed = 5
+	var blessed_hit: int = Combat.resist(r1, near, 200)
+	near.effects.erase("blessed")
+	check(blessed_hit < Combat.resist(r2, near, 200), "blessed, magic hurts less")
+	var solo = new_char("cleric")
+	var sc = solo.player
+	raise_to(sc, 50)
+	sc.skills["magic"] = 100
+	sc.learned.append("hallowed_ground")
+	check(solo.try_cast(sc, "hallowed_ground", sc.pos) and sc.effects.has("blessed"), "alone, the aura blesses the caster")
+	# Paladin: Blessed Edge from level 10 disarms on the blow that lands;
+	# Font of Life heals a third; Oathguard wards and blesses.
+	var pw = new_char("paladin")
+	var pp = pw.player
+	pp.learned.append_array(["blessed_edge", "font_of_life", "oathguard"])
+	raise_to(pp, 9)
+	check(not pw.try_cast(pp, "blessed_edge", pp.pos), "Blessed Edge waits for level 10")
+	raise_to(pp, 10)
+	pp.mana = pp.max_mana
+	check(pw.try_cast(pp, "blessed_edge", pp.pos) and pw.next_blow_is(pp, "disarm"), "at level 10 it readies the next blow")
+	var foe = pw.spawn_npc("wolf", pp.pos + Vector2i(1, 0))
+	foe.hp = 100000
+	foe.max_hp = 100000
+	pp.heading = Vector2i(1, 0)
+	pp.skills["melee"] = 100
+	for k in range(40):
+		pp.attack_at = 0
+		var before: int = foe.hp
+		pw.try_attack(pp)
+		if foe.hp < before:
+			break
+	check(foe.effects.has("disarmed") and pp.next_blow.is_empty(), "the blow that lands disarms the wolf")
+	foe.attack_at = 0
+	foe.heading = Vector2i(-1, 0)
+	check(not pw.try_attack(foe), "and a disarmed wolf cannot strike")
+	raise_to(pp, 50)
+	pp.skills["magic"] = 100
+	pp.hp = pp.max_hp / 2
+	pp.mana = pp.max_mana
+	var hp1: int = pp.hp
+	check(pw.try_cast(pp, "font_of_life", pp.pos) and pp.hp == mini(pp.max_hp, hp1 + pp.max_hp * 33 / 100), "Font of Life heals a third of health")
+	pp.mana = pp.max_mana
+	pp.cast_at = 0
+	check(pw.try_cast(pp, "oathguard", pp.pos) and int(pp.effect_power.get("warded", 0)) == 4 and int(pp.effect_power.get("blessed", 0)) == 20, "Oathguard wards (+4) and blesses (+20) the paladin")
 
 
 func test_classes() -> void:

@@ -15,6 +15,7 @@ const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Reasoner = preload("res://sim/ai/reasoner.gd")
+const MapLoader = preload("res://sim/map_loader.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16
@@ -162,6 +163,11 @@ func _use_zone(zone_name: String) -> void:
 	# goes by ztick; durations stay on tick.
 	ztick = int(z.get("steps", tick))
 	_zone_step = Data.FAR_EVERY if int(z.get("tier", 0)) == 1 else 1
+	# A sleeping far zone wakes when anything needs it (S7c).
+	z["used_at"] = tick
+	if z.has("dormant"):
+		_wake_zone(zone_name)
+		ztick = int(z.get("steps", tick))
 
 
 ## Moves the player's registration to another zone without placing them.
@@ -418,7 +424,7 @@ func zone_of(id: int) -> String:
 ## a roster index.
 func body_by_id(id: int):
 	if where.has(id) and zones.has(where[id]):
-		var e = zones[where[id]]["entities"].get(id)
+		var e = bodies_of(where[id]).get(id)
 		if e != null:
 			return e
 	return entities.get(id)
@@ -954,6 +960,15 @@ func try_attack(e) -> bool:
 			_emit("stab", {"pos": target.pos})
 	_damage(target, dmg, e)
 	var stun: float = Combat.paralyse_chance(e)
+	# Blessed Edge (SPELLS S5): the next blow that lands disarms its target.
+	if is_character(e) and next_blow_is(e, "disarm") and target.alive:
+		var disarm_ticks: int = int(e.next_blow.get("ticks", 60))
+		_spend_next_blow(e)
+		apply_effect(target, "disarmed", disarm_ticks, 0, e)
+	# Eclipse Fist (SPELLS S4): the next fist blow that lands surely paralyses.
+	if is_character(e) and Combat.is_unarmed(e) and next_blow_is(e, "eclipse"):
+		_spend_next_blow(e)
+		stun = 1.0
 	if stun > 0.0 and target.alive and rng.randf() < stun:
 		apply_effect(target, "paralysed", Data.PARALYSE_TICKS, 0, e)
 	# A creature's on-hit abilities: venom, rending, rooting.
@@ -1011,7 +1026,11 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 	if _heard():
 		_emit("shot", {"from": e.pos, "pos": target.pos})
-	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id)
+	# Piercing Shot (SPELLS S4): the next shot that lands ignores armour.
+	var pierce: bool = is_character(e) and next_blow_is(e, "pierce")
+	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id, pierce)
+	if pierce and dmg >= 0:
+		_spend_next_blow(e)
 	Combat.try_raise(rng, e, "archery", dmg >= 0)
 	if dmg < 0:
 		if _heard():
@@ -1025,7 +1044,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## neither can use the other's (docs/CREATURES.md 3.2).
 ## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
 ## each in try_cast.
-const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate"]
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate", "blow", "aura"]
 
 
 ## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
@@ -1058,7 +1077,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return false
 	# Health and stamina (warrior spells), or mana.
 	if spell.has("sta"):
-		return _cast_technique(e, spell_id, spell)
+		return _cast_technique(e, spell_id, spell, target_pos)
 	if e.mana < Combat.spell_cost(e, spell):
 		_tell(e, "Not enough mana.")
 		return false
@@ -1081,6 +1100,8 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			return _cast_veil(e, spell_id, spell)
 		"gate":
 			return _cast_gate(e, spell_id, spell)
+		"aura":
+			return _cast_aura(e, spell_id, spell)
 	return false
 
 
@@ -1101,8 +1122,13 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var mended = _friendly_target(e, spell, target_pos)
 	if mended == null:
 		return false
-	var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-	var amount: int = rng.randi_range(heal.x, heal.y)
+	var amount: int
+	if spell.has("heal_pct"):
+		# A share of the one healed's health (Font of Life, SPELLS S5).
+		amount = maxi(1, int(mended.max_hp) * int(spell["heal_pct"]) / 100)
+	else:
+		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+		amount = rng.randi_range(heal.x, heal.y)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	_mend(e, mended, amount)
@@ -1162,7 +1188,33 @@ func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
-	apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	if spell.has("effect"):
+		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	# Several at once (Oathguard, SPELLS S5): [effect, ticks, power] each.
+	for each in spell.get("effects", []):
+		apply_effect(t, str(each[0]), int(each[1]), int(each[2]), e)
+	# The next blow readied (Blessed Edge, SPELLS S5).
+	if spell.has("next_blow"):
+		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"]), "ticks": int(spell.get("blow_ticks", 0))}
+	return true
+
+
+## "aura" (SPELLS S5): the spell's effect on every teammate within reach,
+## the caster included; alone, on the caster only.
+func _cast_aura(e, spell_id: String, spell: Dictionary) -> bool:
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": e.pos, "spell": spell_id})
+	var touched: Array = [e]
+	if e.group >= 0 and groups.has(e.group):
+		for mid in groups[e.group]["members"]:
+			var m = body_by_id(int(mid))
+			if m != null and m != e and m.alive and m.zone == e.zone and distance(m.pos, e.pos) <= int(spell.get("reach", 5)):
+				touched.append(m)
+	for t in touched:
+		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
 	return true
 
 
@@ -1397,7 +1449,19 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 
 ## A warrior's technique (H3): on itself, paid in health and stamina; it
 ## never kills its user. No Magic practice, so no dice.
-func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
+func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2i = Vector2i(-1, -1)) -> bool:
+	# A hold (Pin, SPELLS S4): its target first, a creature only.
+	var target = null
+	if spell.get("kind", "") == "hold":
+		target = _foe_target(e, spell, target_pos)
+		if target == null:
+			return false
+		if spell.get("creatures_only", false) and target.kind != "npc":
+			_tell(e, "%s works only on creatures." % spell["name"])
+			return false
+	if spell.has("heal_pct") and e.hp >= e.max_hp:
+		_tell(e, "You are not hurt.")
+		return false
 	if spell.has("cures"):
 		var ails := false
 		for effect in spell["cures"]:
@@ -1406,11 +1470,12 @@ func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
 		if not ails:
 			_tell(e, "Nothing to shake off.")
 			return false
-	if spell.has("effect") and has_effect(e, str(spell["effect"])):
+	if target == null and spell.has("effect") and has_effect(e, str(spell["effect"])):
 		_tell(e, "%s is already running." % spell["name"])
 		return false
-	var hp_cost: int = maxi(1, e.max_hp * int(spell["hp_pct"]) / 100)
-	if e.hp <= hp_cost:
+	# Some cost stamina only (a spell that heals must not cost health).
+	var hp_cost: int = maxi(1, e.max_hp * int(spell["hp_pct"]) / 100) if int(spell.get("hp_pct", 0)) > 0 else 0
+	if hp_cost > 0 and e.hp <= hp_cost:
 		_tell(e, "You are too hurt.")
 		return false
 	if e.sta < int(spell["sta"]):
@@ -1422,10 +1487,35 @@ func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
 	_act_breaks_stillness(e)
 	if spell.has("cures"):
 		cure(e, spell["cures"])
-	if spell.has("effect"):
+	if target != null:
+		apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+		_damage(target, 0, e, true)
+	elif spell.has("effect"):
 		apply_effect(e, str(spell["effect"]), int(spell["ticks"]))
+	if spell.has("heal_pct"):
+		_mend(e, e, maxi(1, e.max_hp * int(spell["heal_pct"]) / 100))
+	if spell.has("next_blow"):
+		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"])}
 	_emit("technique", {"pos": e.pos, "spell": spell_id, "hp": hp_cost})
 	return true
+
+
+## Whether `e`'s next blow or shot is readied as `what` (SPELLS S4) and
+## still in time; a stale one is dropped.
+func next_blow_is(e, what: String) -> bool:
+	if e.next_blow.is_empty():
+		return false
+	if tick > int(e.next_blow.get("until", 0)) or int(e.next_blow.get("left", 0)) <= 0:
+		e.next_blow = {}
+		return false
+	return str(e.next_blow.get("what", "")) == what
+
+
+## A readied blow spent.
+func _spend_next_blow(e) -> void:
+	e.next_blow["left"] = int(e.next_blow.get("left", 1)) - 1
+	if int(e.next_blow["left"]) <= 0:
+		e.next_blow = {}
 
 
 ## Someone `a` may help with a spell (docs/AI.md H1): itself, or a living
@@ -3393,6 +3483,9 @@ func _work_tiers() -> void:
 		if tier == 2 and not zones[z].has("as_of"):
 			zones[z]["as_of"] = tick
 			zones[z]["due"] = tick + Outline.MAX_STALE
+		# Far since when (S7c: a zone far for sleep_after ticks may sleep).
+		if tier == 2 and (was == null or int(was) != 2):
+			zones[z]["far_since"] = tick
 		# Into outline and out of it (S7); a zone's first tiers are no change.
 		if was != null and (int(was) == 2) != (tier == 2):
 			_use_zone(z)
@@ -3439,6 +3532,11 @@ func step_some(budget_us: int) -> bool:
 			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and tick >= int(zones[oz].get("due", 0)):
 				_use_zone(oz)
 				Outline.catch_up(self, tick)
+		# Far zones left alone a while sleep as their records (S7c).
+		if dormant_zones and tick % SLEEP_CHECK == 0:
+			for oz in _far_order:
+				if zones.has(oz) and _may_sleep_zone(oz):
+					_sleep_zone(oz)
 		if profile:
 			prof["outline"] = int(prof.get("outline", 0)) + Time.get_ticks_usec() - t_outline
 		var tc: int = Time.get_ticks_usec() if profile else 0
@@ -3495,6 +3593,15 @@ var _tier_zone := ""
 var _tier_n := -1
 var _tier_key := ""
 var _far_order: Array = []
+## Whether far zones left alone sleep as their records (S7c). Off only to
+## compare with a world that keeps every zone whole (tests).
+var dormant_zones := true
+## A zone sleeps once in outline this many ticks (five minutes, the plan's
+## figure; tests make it shorter) and untouched SLEEP_IDLE ticks; checked
+## every SLEEP_CHECK ticks.
+var sleep_after := 5 * 60 * TICKS_PER_SECOND
+const SLEEP_IDLE := 20 * TICKS_PER_SECOND
+const SLEEP_CHECK := 5 * TICKS_PER_SECOND
 ## Whether idle creatures fall asleep (docs/SPEED.md S3). Off only to
 ## compare with a world where every body is awake (tests).
 var sleeping := true
@@ -3741,6 +3848,145 @@ func _asleep_of(z: Dictionary) -> Dictionary:
 	if not z.has("asleep"):
 		z["asleep"] = {}
 	return z["asleep"]
+
+
+## One zone as the save keeps it (docs/SPEED.md S7c): its bodies, ground,
+## order, sleepers, clocks and dice. A dormant zone's part is the record it
+## is kept as while far.
+func zone_part(zone_name: String) -> Dictionary:
+	var z: Dictionary = zones[zone_name]
+	if z.has("dormant"):
+		return JSON.parse_string(z["dormant"])
+	var dump: Array = []
+	for id in z["entities"]:
+		var e = z["entities"][id]
+		if e.kind == "adventurer":
+			dump.append(e.to_adventurer_dict(tick))
+		elif e.kind != "player":
+			dump.append(e.to_npc_dict(tick))
+	var piles: Array = []
+	for at in z["ground"]:
+		var pile: Dictionary = z["ground"][at]
+		piles.append({"pos": [at.x, at.y], "items": pile["items"].duplicate(), "gold": int(pile["gold"]),
+			"expires": int(pile["expires"]), "bag": pile.get("bag", false),
+			"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))})
+	# The order things act in each tick, the player included, so a loaded
+	# world goes on exactly as the saved one would have.
+	var faces: Array = []
+	for at in z.get("worked", {}):
+		faces.append([at.x, at.y, int(z["worked"][at])])
+	return {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
+		# Who sleeps (S3), so a loaded world goes on exactly as the saved one.
+		# (sorted: only membership counts), and the dead in the order they
+		# are tried for respawning.
+		"asleep": _sorted_ids(z.get("asleep", {}).keys().filter(func(id): return z["entities"].has(id) and z["entities"][id].alive)),
+		"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id)),
+		# The zone's own clock (S5): its steps and the tick it last ran
+		# (none for a zone that never ran: in outline from the start).
+		"steps": int(z.get("steps", -1)), "last": int(z.get("last", -1)),
+		# In outline (S7b): the tick it is caught up to, when it is due,
+		# its own dice. A far zone is saved as of its last catch-up.
+		"as_of": int(z.get("as_of", -1)), "due": int(z.get("due", -1)),
+		"rng": str(z["rng"].state) if z.has("rng") else "",
+		# The tick its timers (kept as ticks left) were written at: a zone
+		# file may be older than the rest of a folder save (S7c).
+		"saved_at": tick}
+
+
+## Whether a far zone may sleep (S7c): in outline for sleep_after ticks,
+## not the one in use, untouched for SLEEP_IDLE ticks (woken for a catch-up
+## or a look at its bodies), and its map exactly its file's (tests build
+## and change maps of their own), so waking can load it again.
+func _may_sleep_zone(zn: String) -> bool:
+	var z: Dictionary = zones[zn]
+	if z.has("dormant") or int(z.get("tier", 0)) != 2 or zn == map.name:
+		return false
+	if player != null and player.zone == zn:
+		return false
+	if tick - int(z.get("far_since", tick)) < sleep_after or tick - int(z.get("used_at", -SLEEP_IDLE)) < SLEEP_IDLE:
+		return false
+	return _same_as_file(z["map"])
+
+
+## The fingerprint of a map's tiles and props.
+static func _map_print(m) -> int:
+	return hash([m.cells, m.width, m.height, var_to_str(m.props)])
+
+
+## True when `m` is its file in res://maps/ unchanged (cached per name).
+static var _file_prints := {}
+func _same_as_file(m) -> bool:
+	if not _file_prints.has(m.name):
+		var f = MapLoader.load_zone(m.name)
+		_file_prints[m.name] = _map_print(f) if f != null else 0
+	return int(_file_prints[m.name]) != 0 and _map_print(m) == int(_file_prints[m.name])
+
+
+## Puts a far zone to sleep (S7c): its bodies, ground and clocks become the
+## record a save keeps (zone_part), its map's tiles are let go, and `where`
+## still says where each body is. _use_zone wakes it.
+func _sleep_zone(zn: String) -> void:
+	var z: Dictionary = zones[zn]
+	z["dormant"] = JSON.stringify(zone_part(zn))
+	z["entities"] = {}
+	z["occupancy"] = {}
+	z["ground"] = {}
+	for key in ["asleep", "dead", "dead_next", "grid", "queues", "spots", "worked", "rng"]:
+		z.erase(key)
+	var m = z["map"]
+	m.cells = PackedInt32Array()
+	m.props = {}
+	m._prop_solid = {}
+	m._prop_tiles = {}
+
+
+## A zone's bodies, waking it first if it sleeps (S7c); the zone in use
+## stays in use.
+func bodies_of(zn: String) -> Dictionary:
+	var z: Dictionary = zones[zn]
+	if z.has("dormant"):
+		var keep: Array = [map, entities, occupancy, ground, ztick, _zone_step]
+		map = z["map"]
+		entities = z["entities"]
+		occupancy = z["occupancy"]
+		ground = z["ground"]
+		z["used_at"] = tick
+		_wake_zone(zn)
+		map = keep[0]
+		entities = keep[1]
+		occupancy = keep[2]
+		ground = keep[3]
+		ztick = keep[4]
+		_zone_step = keep[5]
+	return z["entities"]
+
+
+## Wakes a sleeping zone (S7c), with it in use: its map's tiles from its
+## file, then its bodies from its record, as a load does. Takes no id, no
+## dice and no change mark from the world.
+func _wake_zone(zn: String) -> void:
+	var z: Dictionary = zones[zn]
+	var part: Dictionary = JSON.parse_string(z["dormant"])
+	z.erase("dormant")
+	var f = MapLoader.load_zone(zn)
+	map.cells = f.cells
+	map.props = f.props
+	map._prop_solid = f._prop_solid
+	map._prop_tiles = f._prop_tiles
+	var dirty: bool = z.get("dirty", true)
+	var first_free: int = _next_id
+	var renamed: Dictionary = _renamed
+	_renamed = {}
+	_load_zone_part(zn, part, -1)
+	_renamed = renamed
+	# Placing made each body with a fresh id first: those ids go back.
+	for id in range(first_free, _next_id):
+		where.erase(id)
+	_next_id = first_free
+	for id in entities:
+		where[id] = zn
+	_count_watchers(z)
+	z["dirty"] = dirty
 
 
 ## Every zone goes in the next save (S7c: after a save that failed).
@@ -3992,98 +4238,7 @@ func _load_world(state: Dictionary) -> void:
 		if not zones.has(zone_name):
 			continue
 		_use_zone(zone_name)
-		# Its timers count from when this zone was written (S7c).
-		var base: int = int(state["zones"][zone_name].get("saved_at", tick))
-		for id in entities.keys():
-			if entities[id] != player:
-				occupancy.erase(entities[id].pos)
-				entities.erase(id)
-		for d in state["zones"][zone_name].get("entities", []):
-			if typeof(d) != TYPE_DICTIONARY:
-				continue
-			var e = null
-			if typeof(d.get("character")) == TYPE_DICTIONARY:
-				var ch: Dictionary = d["character"]
-				if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
-					continue
-				e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
-				e.from_dict(ch, base)
-				e.load_mind(d.get("mind", {}))
-			elif Data.NPCS.has(str(d.get("template", ""))):
-				e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
-				if e == null:
-					continue
-				occupancy.erase(e.pos)
-				entities.erase(e.id)
-			else:
-				continue
-			e.from_npc_dict(d, base)
-			e.id = int(d.get("id", e.id))
-			if e.id == player.id:
-				_renamed[e.id] = _next_id
-				e.id = _next_id
-				_next_id += 1
-			entities[e.id] = e
-			top_id = maxi(top_id, e.id)
-		var faces := {}
-		for f in state["zones"][zone_name].get("worked", []):
-			faces[Vector2i(int(f[0]), int(f[1]))] = int(f[2])
-		zones[zone_name]["worked"] = faces
-		zones[zone_name].erase("queues")
-		zones[zone_name].erase("spots")
-		# Rebuilt once all are in: a dead creature may lie where a live one
-		# stands, and placing it must not take the live one's tile.
-		occupancy.clear()
-		for id in entities:
-			if entities[id].alive and not entities[id].ghost:
-				occupancy[entities[id].pos] = id
-		# Act in the saved order (the player's place in it included).
-		var order = state["zones"][zone_name].get("order", [])
-		if typeof(order) == TYPE_ARRAY and not order.is_empty():
-			var sorted := {}
-			for raw in order:
-				var id: int = int(raw)
-				if id == int(state.get("player_id", -1)) and entities.has(player.id):
-					sorted[player.id] = player
-				elif entities.has(id):
-					sorted[id] = entities[id]
-			for id in entities:
-				if not sorted.has(id):
-					sorted[id] = entities[id]
-			entities.clear()
-			for id in sorted:
-				entities[id] = sorted[id]
-		# In outline (S7b): its catch-up tick, due time and dice.
-		var zs: Dictionary = state["zones"][zone_name]
-		if int(zs.get("as_of", -1)) >= 0:
-			zones[zone_name]["as_of"] = int(zs["as_of"])
-			zones[zone_name]["due"] = int(zs.get("due", tick))
-		if str(zs.get("rng", "")) != "":
-			Outline.zone_rng(self, zones[zone_name]).state = int(str(zs["rng"]))
-		# The zone's own clock (S5).
-		if int(state["zones"][zone_name].get("steps", -1)) >= 0:
-			zones[zone_name]["steps"] = int(state["zones"][zone_name]["steps"])
-			zones[zone_name]["last"] = int(state["zones"][zone_name].get("last", tick))
-		# The sleepers (S3), and the dead waiting in their list, in its order.
-		for raw in state["zones"][zone_name].get("asleep", []):
-			var sid: int = int(_renamed.get(int(raw), int(raw)))
-			var sb = entities.get(sid)
-			if sb != null and sb.kind != "player" and sb.alive:
-				_asleep_of(zones[zone_name])[sid] = true
-		for raw in state["zones"][zone_name].get("dead", []):
-			var did: int = int(_renamed.get(int(raw), int(raw)))
-			var db = entities.get(did)
-			if db != null and db.kind != "player" and not db.alive:
-				_rest_dead(db)
-		ground.clear()
-		for pile in state["zones"][zone_name].get("ground", []):
-			var items := {}
-			for item_id in pile.get("items", {}):
-				if Data.ITEMS.has(str(item_id)):
-					items[str(item_id)] = int(pile["items"][item_id])
-			ground[Vector2i(int(pile["pos"][0]), int(pile["pos"][1]))] = {"items": items, "gold": int(pile.get("gold", 0)),
-				"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false)),
-				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))}
+		top_id = maxi(top_id, _load_zone_part(zone_name, state["zones"][zone_name], int(state.get("player_id", -1))))
 	_next_id = maxi(int(state.get("next_id", 0)), top_id + 1)
 	var saved_event = state.get("event", {})
 	event = saved_event if typeof(saved_event) == TYPE_DICTIONARY else {}
@@ -4103,6 +4258,105 @@ func _load_world(state: Dictionary) -> void:
 	if state.has("rng"):
 		rng.state = str(state["rng"]).to_int()
 	_use_zone(current)
+
+
+## Puts one zone's saved part (zone_part) back into the current zone: its
+## bodies, order, sleepers, dead, clocks, dice and ground. Returns the
+## highest id it placed.
+func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int:
+	var top_id := -1
+	# Its timers count from when this zone was written (S7c).
+	var base: int = int(part.get("saved_at", tick))
+	for id in entities.keys():
+		if entities[id] != player:
+			occupancy.erase(entities[id].pos)
+			entities.erase(id)
+	for d in part.get("entities", []):
+		if typeof(d) != TYPE_DICTIONARY:
+			continue
+		var e = null
+		if typeof(d.get("character")) == TYPE_DICTIONARY:
+			var ch: Dictionary = d["character"]
+			if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
+				continue
+			e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
+			e.from_dict(ch, base)
+			e.load_mind(d.get("mind", {}))
+		elif Data.NPCS.has(str(d.get("template", ""))):
+			e = spawn_npc(str(d["template"]), Vector2i(int(d["pos"][0]), int(d["pos"][1])))
+			if e == null:
+				continue
+			occupancy.erase(e.pos)
+			entities.erase(e.id)
+		else:
+			continue
+		e.from_npc_dict(d, base)
+		e.id = int(d.get("id", e.id))
+		if e.id == player.id:
+			_renamed[e.id] = _next_id
+			e.id = _next_id
+			_next_id += 1
+		entities[e.id] = e
+		top_id = maxi(top_id, e.id)
+	var faces := {}
+	for f in part.get("worked", []):
+		faces[Vector2i(int(f[0]), int(f[1]))] = int(f[2])
+	zones[zone_name]["worked"] = faces
+	zones[zone_name].erase("queues")
+	zones[zone_name].erase("spots")
+	# Rebuilt once all are in: a dead creature may lie where a live one
+	# stands, and placing it must not take the live one's tile.
+	occupancy.clear()
+	for id in entities:
+		if entities[id].alive and not entities[id].ghost:
+			occupancy[entities[id].pos] = id
+	# Act in the saved order (the player's place in it included).
+	var order = part.get("order", [])
+	if typeof(order) == TYPE_ARRAY and not order.is_empty():
+		var sorted := {}
+		for raw in order:
+			var id: int = int(raw)
+			if id == player_id and entities.has(player.id):
+				sorted[player.id] = player
+			elif entities.has(id):
+				sorted[id] = entities[id]
+		for id in entities:
+			if not sorted.has(id):
+				sorted[id] = entities[id]
+		entities.clear()
+		for id in sorted:
+			entities[id] = sorted[id]
+	# In outline (S7b): its catch-up tick, due time and dice.
+	if int(part.get("as_of", -1)) >= 0:
+		zones[zone_name]["as_of"] = int(part["as_of"])
+		zones[zone_name]["due"] = int(part.get("due", tick))
+	if str(part.get("rng", "")) != "":
+		Outline.zone_rng(self, zones[zone_name]).state = int(str(part["rng"]))
+	# The zone's own clock (S5).
+	if int(part.get("steps", -1)) >= 0:
+		zones[zone_name]["steps"] = int(part["steps"])
+		zones[zone_name]["last"] = int(part.get("last", tick))
+	# The sleepers (S3), and the dead waiting in their list, in its order.
+	for raw in part.get("asleep", []):
+		var sid: int = int(_renamed.get(int(raw), int(raw)))
+		var sb = entities.get(sid)
+		if sb != null and sb.kind != "player" and sb.alive:
+			_asleep_of(zones[zone_name])[sid] = true
+	for raw in part.get("dead", []):
+		var did: int = int(_renamed.get(int(raw), int(raw)))
+		var db = entities.get(did)
+		if db != null and db.kind != "player" and not db.alive:
+			_rest_dead(db)
+	ground.clear()
+	for pile in part.get("ground", []):
+		var items := {}
+		for item_id in pile.get("items", {}):
+			if Data.ITEMS.has(str(item_id)):
+				items[str(item_id)] = int(pile["items"][item_id])
+		ground[Vector2i(int(pile["pos"][0]), int(pile["pos"][1]))] = {"items": items, "gold": int(pile.get("gold", 0)),
+			"expires": int(pile.get("expires", -1)), "bag": bool(pile.get("bag", false)),
+			"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))}
+	return top_id
 
 
 ## The patches of ground about to be struck: [{"centre", "radius", "left"}],
@@ -4305,40 +4559,7 @@ func save_state(changed_only: bool = false) -> Dictionary:
 		if changed_only and not z.get("dirty", true):
 			continue
 		z["dirty"] = false
-		var dump: Array = []
-		for id in z["entities"]:
-			var e = z["entities"][id]
-			if e.kind == "adventurer":
-				dump.append(e.to_adventurer_dict(tick))
-			elif e.kind != "player":
-				dump.append(e.to_npc_dict(tick))
-		var piles: Array = []
-		for at in z["ground"]:
-			var pile: Dictionary = z["ground"][at]
-			piles.append({"pos": [at.x, at.y], "items": pile["items"].duplicate(), "gold": int(pile["gold"]),
-				"expires": int(pile["expires"]), "bag": pile.get("bag", false),
-				"owner": int(pile.get("owner", -1)), "owned_until": int(pile.get("owned_until", 0))})
-		# The order things act in each tick, the player included, so a loaded
-		# world goes on exactly as the saved one would have.
-		var faces: Array = []
-		for at in z.get("worked", {}):
-			faces.append([at.x, at.y, int(z["worked"][at])])
-		world_zones[zone_name] = {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
-			# Who sleeps (S3), so a loaded world goes on exactly as the saved one.
-			# (sorted: only membership counts), and the dead in the order they
-			# are tried for respawning.
-			"asleep": _sorted_ids(z.get("asleep", {}).keys().filter(func(id): return z["entities"].has(id) and z["entities"][id].alive)),
-			"dead": z.get("dead", {}).keys().filter(func(id): return z["entities"].has(id)),
-			# The zone's own clock (S5): its steps and the tick it last ran
-			# (none for a zone that never ran: in outline from the start).
-			"steps": int(z.get("steps", -1)), "last": int(z.get("last", -1)),
-			# In outline (S7b): the tick it is caught up to, when it is due,
-			# its own dice. A far zone is saved as of its last catch-up.
-			"as_of": int(z.get("as_of", -1)), "due": int(z.get("due", -1)),
-			"rng": str(z["rng"].state) if z.has("rng") else "",
-			# The tick its timers (kept as ticks left) were written at: a zone
-			# file may be older than the rest of a folder save (S7c).
-			"saved_at": tick}
+		world_zones[zone_name] = zone_part(zone_name)
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
 		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
@@ -4808,7 +5029,7 @@ func body_of(idx: int):
 	var c: Dictionary = roster["chars"][idx]
 	if not c["online"] or not zones.has(str(c["zone"])):
 		return null
-	return zones[str(c["zone"])]["entities"].get(int(c["id"]))
+	return bodies_of(str(c["zone"])).get(int(c["id"]))
 
 
 func _adventurers_in_zone() -> int:

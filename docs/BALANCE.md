@@ -1,9 +1,12 @@
 # Balance: the early game first
 
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
-owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
-owner's choice (section "B3: bandits join less"). B4 done (Paladin
-damage 0.92). B5 measured, one question open (section "B5: Frenzy").
+owner's potion rule"). B3 done: bandit aggro 7 → 6, the owner's choice,
+and no lower (section "B3: bandits join less"). B4 done (Paladin
+damage 0.92). B5 done: Frenzy at 4% health, 25 stamina, a third faster
+(section "B5: Frenzy"). B6
+done: the owner dropped the brute half of the band rule, and every class
+beats every mainland standard (section "B6: the bands above the Isle").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -912,6 +915,10 @@ Assassin (0.42, worst run 3) and Cleric (0.53, worst 3) are still above
 gives aggro 5 as Wanderer 0.30, Rogue 0.28, Assassin 0.40, Cleric 0.30.
 One Assassin run of 40 still reaches the wall at Greymane.
 
+**The owner's answer (2026-12-03): do not lower the aggro further.** The
+bandits stay at aggro 6; the Wanderer, Rogue, Assassin and Cleric keep
+their small excess on the bandits in the tool. **B3 is closed.**
+
 ## B5: Frenzy, measured (2026-12-02)
 
 `balance.gd` at level 12 (an uncommitted copy that can switch Frenzy off
@@ -933,6 +940,176 @@ hair under (5,097 against 5,146); the Warrior saves 5.5%. Nothing is
 committed for B5. **Question for the owner:** go a little faster still
 (blows at 0.6 of their time), drop the health cost to 0, or accept the
 Warrior's 5.5%?
+
+**Why the Gladiator gains more (the owner asked, 2026-12-03).** The
+numbers are health lost in a fight the character wins, as a share of its
+full health, with Frenzy pressed against without it, Frenzy's own health
+cost included; averaged over the creatures each class beats 90% of the
+time or more either way, at level 12. With the agreed numbers (4% health,
+25 stamina, blows a third faster): the Warrior loses 36.1% instead of
+38.2% (5.5% less), the Gladiator 40.2% instead of 46.8% (14.1% less).
+
+- **More extra blows.** For 10 seconds every blow comes a third sooner.
+  The Warrior swings every 0.80 s, about 12 blows in 10 s, so Frenzy adds
+  about 6; the Gladiator swings every 0.60 s, about 17, so it adds about 8.
+- **Its blows stop the creature.** At level 12 each Gladiator blow has a
+  12% chance to paralyse; the Warrior's none. More blows, more often the
+  creature cannot hit back.
+- **It is frailer.** 215 health and armour 4-8 against the Warrior's 316
+  and 7-13: the Gladiator loses more each second, so every second Frenzy
+  takes off a fight saves a larger share of its health.
+- **The cost weighs more on the Warrior's gain.** Frenzy costs 4% of full
+  health for both. The Warrior's fights already cost only 38%: before the
+  cost it saves about 6 points and keeps 2; the Gladiator saves about 11
+  and keeps 7 (the bot presses Frenzy about once a fight).
+
+The three ways, restated (estimates to measure before committing):
+
+1. **Faster still** (blows 0.6 of their time, 40% faster): more for both,
+   the Gladiator more again; it may pass 15% for the Gladiator.
+2. **No health cost:** gives back the 4 points to both: about 16% for the
+   Warrior, about 22% for the Gladiator (over the 15% top).
+3. **Accept** the Warrior's 5.5% and the Gladiator's 14.1%.
+
+**The owner's answer (2026-12-03): commit the tried Frenzy, and accept the
+Warrior's 5.5%.** Committed one number at a time: health cost 8% → 4%
+(`b96784fb`), stamina 30 → 25 (`cecd3184`), blows a third faster, haste
+0.75 → 0.67 (`54b84640`). The two tests that pinned three quarters now read
+the haste from the data (`bc97ca08`). `tools/test_all.sh` passes. **B5 is
+closed.**
+
+## Spells in the tools (after SPELLS S0 to S3, 2026-12-02)
+
+Asked by the coordinator: `tools/balance.gd` and `tools/journey.gd` now buy
+the scrolls a character could afford and cast what they know.
+
+- **Buying:** the scrolls of fighting spells (bolts, area, heals, holds,
+  wards) that the class may learn and whose gate it meets, cheapest first,
+  while the gold lasts; cures, Revive, Veil and the Gate are not bought.
+  `balance.gd`'s tiers carry the gold a character of that level has spare
+  in the journey after its potions: 30 at level 1, 110 at level 6, 800 at
+  level 12. The journey buys with what is left after its 20 potions.
+  `BALANCE_SCROLLS=0` / `JOURNEY_SCROLLS=0` buy none.
+- **Casting** (`spell_to_cast`, `heal_to_cast` in `balance.gd`, used by
+  both): a ward at the start of a fight if it is not on; a hold on a foe
+  that moved away since the last tick and is not held; else the strongest
+  bolt or area spell in range; the strongest heal when health is low and
+  no potion is left. Warrior techniques (S4) are not in `main` yet.
+- `BALANCE_TIER=3` runs one tier alone (B6 asked for it).
+- Both tools fight in a one-zone world with the character in it, so SPEED
+  S7's outline (far zones on simpler rules) never applies to them.
+
+What a character learns at the tiers (Magic grows 2 a level, so Magic 24
+at level 12): Mend at level 6, Mend and Firebolt at level 12, for the
+Wanderer, Mage, Rogue, Cleric and Paladin. The Warrior, Gladiator, Hunter
+and Assassin have no mana and learn none. **No S1 to S3 spell is reached
+at these tiers:** Frost Shard needs Magic 30 (level 15), Arc Bolt 40
+(level 20), Snare and Bind 60 (level 30), and most cost 600 gold or more.
+
+Measured, `main` at `86d16b5c` to `6fbf4c71`:
+
+| Level 12, `balance.gd`, scrolls off → on | Average wins | Health lost (creatures won 90%+ both ways) |
+|---|---|---|
+| Mage | 59.0% → 66.1% | 100% → 66% |
+| Cleric | 60.6% → 61.2% | 53% → 46% |
+| Wanderer | 63.0% → 63.4% | 50% → 48% |
+| Rogue | 61.9% → 62.8% | 56% → 54% |
+| Paladin | 65.4% → 65.6% | 38% → 37% |
+
+The journey with and without scrolls: identical through the bandits (the
+potions take the gold first); at the Broodmother the Mage drinks 2.9
+potions instead of 5.0 and the Cleric 1.6 instead of 2.2; deaths are
+unchanged. PLAN 5.10's melee targets do not move (the Warrior and Gladiator
+learn nothing, the Paladin's damage is its own).
+
+**To measure S1 to S3 at all, `balance.gd` needs B6's tiers** (levels 20,
+30, 40, 50), with each tier's gear and a gold budget for the mainland,
+which the journey cannot give (it ends on the Isle). Proposed for the
+coordinator's yes: build B6's tiers now, with the gold rule "every scroll
+the class may learn and whose gate it meets" (no gold limit) at 20 and
+above, as the upper bound of what a player there could have.
+
+## B6: the bands above the Isle, stopped for the owner (2026-12-02)
+
+Started on the coordinator's yes. `tools/balance.gd` now has:
+
+- **Tiers 20, 30, 40 and 50** with `auto_gear`: for each slot the
+  highest-level shop or forge item of a family the class may use (bows only
+  for the Hunter, staffs only for the Mage, knuckles only for the Gladiator),
+  the dearer on a tie (`BALANCE_PLAIN_GEAR=1`: the cheaper); every scroll the
+  class may learn and whose gate it meets; skills trained to the level's
+  cap; 8 red potions. A character above level 15 is no longer a newcomer
+  (the Isle's cap would stop it levelling).
+- **The band rule, `BALANCE_BANDS=1`**, region by region (the areas of
+  `WorldSpec` and their dungeon floors): every creature from level 15 up
+  that is not a boss, its role read from its health against the curve
+  (18.5 L^0.84): standard 0.8 to 1.6 of it, brute 1.8 to 4. A class must
+  win at least 80% against a standard at the standard's level, and at most
+  50% against a brute from five levels below it. 40 duels a cell; each cell
+  is wins % / health lost %. About 70 s for all classes.
+- For sizing only, never data: `BALANCE_CREATURE_SCALE=k` multiplies the
+  creature's health and hits; `BALANCE_NO_JEWELS=1` leaves rings and amulets
+  off.
+
+**Result on `main` at `99e9423c`: every class wins 100% of its fights
+against every standard and every brute of the mainland.** 81 cells break
+the rule, all of them brutes (9 brutes, 9 classes); no standard breaks it.
+Health lost: about 10% against a standard of the character's own level,
+16 to 42% for the Warrior against a brute five levels up. Excerpt (Warrior,
+Mage, Assassin; wins / health lost):
+
+| Creature | Level | Role | Warrior | Mage | Assassin |
+|---|---|---|---|---|---|
+| grey wolf | 15 | standard | 100/11 | 100/7 | 100/22 |
+| lynx | 20 | standard | 100/12 | 100/11 | 100/17 |
+| brown bear | 22 | brute | 100/28 | 100/37 | 100/83 |
+| bull toad | 22 | brute | 100/25 | 100/34 | 100/74 |
+| snow troll | 30 | brute | 100/17 | 100/25 | 100/50 |
+| dune rhino | 36 | brute | 100/16 | 100/31 | 100/33 |
+| ash giant | 44 | brute | 100/22 | 100/63 | 100/33 |
+| elder drake | 48 | brute | 100/42 | 100/103 | 100/63 |
+| drowned one | 50 | standard | 100/8 | 100/0 | 100/5 |
+
+What it is not: the rings and amulets (identical without them), the gear
+line (the plain line gives nearly the same), the scrolls (only the Mage
+leans on them; without them it still wins every fight, losing more health).
+What it is: a character with its skills at the level's cap and the shop gear
+of its level is far above the mainland's creatures. On the Isle the
+journey's characters never buy gear (they fight in their starting kit),
+which is why the Isle's numbers had to come *down*.
+
+How far the creatures would have to move (health and hits multiplied,
+this run only):
+
+| Scale | Warrior against brutes five levels up | Mage | Assassin | Cells breaking |
+|---|---|---|---|---|
+| 1 (as now) | wins 100% | 100% | 100% | 81 |
+| 1.5 | wins 100%, loses 19-63% health | 100% | 80-100% | 27 of 27 (3 classes) |
+| 2 | wins 95-100%, loses 37-111% health | 0-100% | 10-100% | 21 of 27 |
+
+The rule "loses to a brute five levels up" would take roughly tripling the
+mainland's creatures, every region. **That is not "a creature at a time"
+inside B2c's limits, so nothing was changed.** Questions for the owner:
+
+1. **Is the character the rule should measure right?** Skills at the
+   level's cap and the best shop gear of the level is what a careful player
+   can have. A looser reading (skills a third below cap, gear ten levels
+   behind) would close part of the gap without touching creatures.
+2. **Or should the mainland's creatures rise** (health and hits, and the
+   experience with them), all regions together, by a factor to be measured
+   (around 2 to 3)?
+3. **Or is the rule too strict?** "Loses to a brute five levels up" may be
+   meant for a lone brute without potions; with 8 potions every class
+   survives.
+
+**The owner's answer (2026-12-03): "Drop that rule."** A prepared
+character may beat a brute five levels up; only "every class beats the
+band's standard creature" stays. `balance.gd`'s band check now tests
+standards alone. Result on `main` at `c6a55f23`: all 44 standards from
+level 15 up, nine classes, 40 duels a cell: **every class wins 100%**, the
+most health lost 35% (the ghoul). No cell breaks the rule, so no creature
+changes. **B6 is done** for the creatures in `main`; the Maps line's five
+draft creatures get the same check when they land.
 
 ---
 

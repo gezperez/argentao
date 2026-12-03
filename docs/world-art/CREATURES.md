@@ -39,6 +39,11 @@ centred on its tile. Frames are at least 56 wide; larger creatures have larger f
 | marsh_viper | serpent | 1 | 56x56 |
 | bog_slime | blob (slime) | 1 | 56x56 |
 | bone_rat | beast | 0.8 | 56x56 |
+| sewer_rat | beast | 0.85 | 56x56 |
+| vault_guard | biped (skeleton) | 1.1 | 72x96 |
+| gutter_king (boss) | biped (ratman) | 1.4 | 88x120 |
+| bog_hag | biped (person) | 0.95 | 56x80 |
+| old_nettle (boss) | biped (person) | 1.4 | 80x112 |
 | highwayman | biped (person) | 1 | 56x80 |
 | lynx | beast | 0.95 | 56x56 |
 | carapace_beetle | crawler (beetle) | 1.1 | 64x64 |
@@ -118,6 +123,7 @@ centred on its tile. Frames are at least 56 wide; larger creatures have larger f
 | concord_quartermaster | biped (person) | 1 | 56x80 |
 | host_quartermaster | biped (person) | 1 | 56x80 |
 | stable_master | biped (person) | 1 | 56x80 |
+| magician | biped (person) | 1 | 56x80 |
 | shipwright | biped (person) | 1 | 56x80 |
 | trainer | biped (person) | 1 | 56x80 |
 | castaway_elder | biped (person) | 1 | 56x80 |
@@ -167,4 +173,4 @@ plain creature, with its own entry in `index.json`.
 | bandit_archer@grounds_cinderfall | Scavenger Archer | 995932 |
 | spider@grounds_cinderfall | Ash Spider | 4e342e |
 
-127 creatures and 20 region skins, 1764 frames.
+133 creatures and 20 region skins, 1836 frames.

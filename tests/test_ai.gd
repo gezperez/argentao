@@ -614,7 +614,7 @@ func test_warrior_spells() -> void:
 	check(not w.try_cast(p, "frenzy", p.pos), "a second Frenzy while it runs is refused")
 	p.attack_at = 0
 	w.try_attack(p)
-	check(w.cooldown_left(p, "attack") == int(round(usual * 0.75)), "the next blow comes three quarters as soon (%d against %d)" % [w.cooldown_left(p, "attack"), usual])
+	check(w.cooldown_left(p, "attack") == int(round(usual * float(Data.EFFECTS["frenzy"]["haste"]))), "the next blow comes as much sooner as Frenzy's haste says (%d against %d)" % [w.cooldown_left(p, "attack"), usual])
 	var text: String = JSON.stringify(w.save_state())
 	var w2 = new_char("warrior")
 	w2.load_state(JSON.parse_string(text))
@@ -639,7 +639,7 @@ func test_warrior_spells() -> void:
 	hw.try_cast(h, "frenzy", h.pos)
 	h.attack_at = 0
 	hw.try_shoot(h, mark.pos)
-	check(hw.cooldown_left(h, "attack") == int(round(shot_cd * 0.75)), "Frenzy quickens a hunter's shots too (%d against %d)" % [hw.cooldown_left(h, "attack"), shot_cd])
+	check(hw.cooldown_left(h, "attack") == int(round(shot_cd * float(Data.EFFECTS["frenzy"]["haste"]))), "Frenzy quickens a hunter's shots too (%d against %d)" % [hw.cooldown_left(h, "attack"), shot_cd])
 	# Who has them.
 	for c in ["warrior", "hunter", "gladiator"]:
 		check(Data.CLASSES[c]["spells"].has("break_free") and Data.CLASSES[c]["spells"].has("frenzy"), "%s has Break Free and Frenzy" % c)

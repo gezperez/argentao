@@ -140,12 +140,15 @@ static func spell_cost(e, spell: Dictionary) -> int:
 static func meets_gate(e, spell_id: String) -> bool:
 	var spell: Dictionary = Data.SPELLS[spell_id]
 	if spell.has("magic"):
-		return e.grandfathered.has(spell_id) or int(e.skills.get("magic", 0)) >= int(spell["magic"])
+		# Some ask a level as well (Blessed Edge, SPELLS S5).
+		return e.grandfathered.has(spell_id) or (int(e.skills.get("magic", 0)) >= int(spell["magic"]) and int(e.level) >= int(spell.get("level", 1)))
 	return int(e.level) >= int(spell.get("level", 1))
 
 
 ## The gate as words: "Magic 20" or "level 8".
 static func gate_text(spell: Dictionary) -> String:
+	if spell.has("magic") and spell.has("level"):
+		return "Magic %d and level %d" % [int(spell["magic"]), int(spell["level"])]
 	if spell.has("magic"):
 		return "Magic %d" % int(spell["magic"])
 	return "level %d" % int(spell.get("level", 1))
@@ -242,21 +245,23 @@ static func reach(e, r: int) -> int:
 
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
 ## added to the bow's before the usual weapon multiplier.
-static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String) -> int:
+static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String, pierce := false) -> int:
 	if rng.randf() > shot_chance(attacker, defender):
 		return -1
 	var w: Vector2i = weapon_range(attacker)
 	var ammo: Dictionary = Data.ITEMS[ammo_id]
 	var roll: int = rng.randi_range(w.x, w.y) + rng.randi_range(int(ammo.get("min_hit", 0)), int(ammo.get("max_hit", 0)))
 	var raw: int = _melee_damage(attacker, roll, w.y, rng.randi_range(attacker.min_hit, attacker.max_hit))
-	return maxi(1, int(raw * class_mod(attacker, "ranged")) - absorb(rng, defender))
+	return maxi(1, int(raw * class_mod(attacker, "ranged")) - (0 if pierce else absorb(rng, defender)))
 
 
 ## Magic that lands on a player: the Resistance skill removes up to half of
 ## it, then warded gear removes its percentage. Being hit trains the skill.
 static func resist(rng: RandomNumberGenerator, defender, raw: int) -> int:
 	try_raise(rng, defender, "resistance")
-	var kept: float = (1.0 - resist_share(defender)) * (1.0 - minf(bonus(defender, "magic_resist"), 75.0) / 100.0)
+	# Blessed (SPELLS S5): its power more magic resistance while it lasts.
+	var blessed: int = int(defender.effect_power.get("blessed", 0)) if defender.effects.has("blessed") else 0
+	var kept: float = (1.0 - resist_share(defender)) * (1.0 - minf(bonus(defender, "magic_resist") + blessed, 75.0) / 100.0)
 	return maxi(1, int(raw * kept))
 
 
@@ -311,6 +316,9 @@ static func weapon_range(e) -> Vector2i:
 static func _melee_damage(e, weapon_roll: int, weapon_max: int, own_roll: int) -> int:
 	var might: float = (weapon_max / 5.0) * maxi(0, attr(e, "strength") - 15)
 	var mod: float = unarmed_mod(e) if is_unarmed(e) else class_mod(e, "damage")
+	# War Cry (SPELLS S4): a fifth harder while it lasts.
+	if e.effects.has("war_cry"):
+		mod *= Data.WAR_CRY_DAMAGE
 	return int((3 * weapon_roll + might + own_roll) * mod)
 
 

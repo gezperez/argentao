@@ -12,6 +12,9 @@ const WorldSpec = preload("res://sim/world_spec.gd")
 const Tiles = preload("res://sim/tiles.gd")
 
 const SEED := 20261130
+## Dungeons added after the world was first built (docs/MAPS.md step 7), in
+## the order they came: each takes a seed of its own (see the dungeons loop).
+const LATE_DUNGEONS: Array[String] = ["undercroft", "bog_warrens"]
 const DIR := "res://maps/"
 
 
@@ -46,8 +49,11 @@ func _init() -> void:
 					here.exits[t] = {"to": other, "at": _arrival(t, side, there), "kind": "gate"}
 					crossings += 1
 				elif here.biome != "sea":
-					here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
-					there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
+					# Closed with trees, but a river's mouth stays water.
+					if here.get_tile(t) != Tiles.WATER:
+						here.set_tile(t, Tiles.PINE if here.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
+					if there.get_tile(mirror) != Tiles.WATER:
+						there.set_tile(mirror, Tiles.PINE if there.biome in MapGen.SNOW_BIOMES else Tiles.TREE)
 
 	# Training grounds (PLAN 7.3a): a road inside each starting city's walls
 	# leads out to its grounds' camp, and back.
@@ -98,13 +104,26 @@ func _init() -> void:
 			continue
 		var area = maps[id]
 		var floors: Array = []
+		# Dungeons added later take seeds of their own, so the ones before
+		# them keep their floors exactly.
+		var late: int = LATE_DUNGEONS.find(dungeon_id)
+		var dk: int = k if late < 0 else 1000 + late
 		for n in range(1, WorldSpec.DUNGEONS[dungeon_id]["floors"].size() + 1):
-			floors.append(DungeonGen.generate(SEED + 5000 + k * 31 + n, dungeon_id, n))
+			floors.append(DungeonGen.generate(SEED + 5000 + dk * 31 + n, dungeon_id, n))
 			floors[-1].landmass = area.landmass
-		k += 1
+		if late < 0:
+			k += 1
 		var entrance: Vector2i = area.get_meta("entrance")
 		area.exits[entrance] = {"to": floors[0].name, "at": floors[0].spawn, "kind": "entrance"}
 		floors[0].exits[floors[0].spawn] = {"to": area.name, "at": entrance, "kind": "up"}
+		# A second way in (MAPS 11.2): to floor 1's second stairs up.
+		if area.has_meta("entrance2") and floors[0].has_meta("up2"):
+			var e2: Vector2i = area.get_meta("entrance2")
+			var up2: Vector2i = floors[0].get_meta("up2")
+			area.exits[e2] = {"to": floors[0].name, "at": up2, "kind": "entrance"}
+			floors[0].exits[up2] = {"to": area.name, "at": e2, "kind": "up"}
+		# Nobody stands on an entrance (one inside a town may meet a spot).
+		area.spawns = area.spawns.filter(func(s): return not area.exits.has(s["pos"]) or area.exits[s["pos"]]["kind"] != "entrance")
 		for n in range(floors.size() - 1):
 			var down: Vector2i = floors[n].get_meta("down")
 			floors[n].exits[down] = {"to": floors[n + 1].name, "at": floors[n + 1].spawn, "kind": "down"}
@@ -121,10 +140,13 @@ func _init() -> void:
 		})
 
 	# Write every map, then the index; remove map files no longer in the world.
-	DirAccess.make_dir_recursive_absolute(DIR)
+	# MAPS_OUT=/a/folder/ writes them there instead, to compare a change
+	# before it replaces maps/.
+	var out: String = OS.get_environment("MAPS_OUT") if OS.get_environment("MAPS_OUT") != "" else DIR
+	DirAccess.make_dir_recursive_absolute(out)
 	var ok := true
 	for id in maps:
-		ok = MapLoader.save_file(maps[id], DIR + id + ".json") and ok
+		ok = MapLoader.save_file(maps[id], out + id + ".json") and ok
 	var areas: Array = []
 	for id in WorldSpec.AREAS:
 		var a: Dictionary = WorldSpec.AREAS[id]
@@ -140,13 +162,13 @@ func _init() -> void:
 		"start": WorldSpec.START, "landmasses": WorldSpec.LANDMASSES,
 		"areas": areas, "dungeons": dungeons, "maps": maps.keys(), "zones": zones,
 	}
-	var f := FileAccess.open(DIR + "world.json", FileAccess.WRITE)
+	var f := FileAccess.open(out + "world.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(index, "\t"))
 	f.close()
 	var stale := 0
-	for file in DirAccess.get_files_at(DIR):
+	for file in DirAccess.get_files_at(out):
 		if file.ends_with(".json") and file != "world.json" and not maps.has(file.get_basename()):
-			DirAccess.remove_absolute(DIR + file)
+			DirAccess.remove_absolute(out + file)
 			stale += 1
 	print("%d maps written (%d areas, %d dungeon floors), %d edge crossings, %d stale files removed" % [
 		maps.size(), WorldSpec.AREAS.size(), maps.size() - WorldSpec.AREAS.size(), crossings, stale])

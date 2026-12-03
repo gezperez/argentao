@@ -28,6 +28,9 @@ var grandfathered: Array = []
 var spill: Array = []
 ## The tick a Homeward Gate opens (SPELLS S3), 0 when none is opening.
 var gate_at := 0
+## The next blow or shot readied by a warrior spell (SPELLS S4): "what"
+## (eclipse, pierce), "left" blows, "until" the tick it lapses; {} when none.
+var next_blow := {}
 ## Name of the map the entity is on.
 var zone := ""
 ## The map whose town the character last walked into; it wakes there after
@@ -311,6 +314,8 @@ func to_dict(now: int = 0) -> Dictionary:
 		"scrolls": true,
 		# A gate opening (SPELLS S3): the ticks left.
 		"gate_in": maxi(0, gate_at - now) if gate_at > 0 else 0,
+		# A readied blow (SPELLS S4): its kind, the blows left, the ticks left.
+		"next_blow": {"what": next_blow["what"], "left": next_blow["left"], "in": int(next_blow["until"]) - now, "ticks": int(next_blow.get("ticks", 0))} if not next_blow.is_empty() else {},
 	}
 
 
@@ -627,6 +632,8 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 		if not found.is_empty():
 			bestiary[str(key)]["found"] = found
 	gate_at = now + int(d["gate_in"]) if int(d.get("gate_in", 0)) > 0 else 0
+	var nb: Dictionary = d.get("next_blow", {})
+	next_blow = {"what": str(nb["what"]), "left": int(nb.get("left", 1)), "until": now + int(nb.get("in", 0)), "ticks": int(nb.get("ticks", 0))} if nb.has("what") else {}
 	learned = []
 	for id in d.get("learned", []):
 		if Data.SPELLS.has(str(id)):
