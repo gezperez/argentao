@@ -17,7 +17,7 @@ func _init() -> void:
 	w.spawn_player(Vector2i(2, 2), "warrior")
 	Recorder.on = true
 	Recorder.clear()
-	var races: Array = Data.RACES.keys()
+	var races: Array = ["human", "dwarf", "halfling"]
 	var classes: Array = Data.CLASSES.keys()
 	var creatures: Array = ["wolf", "bandit", "bandit_archer"]
 	var n := 0
@@ -46,9 +46,42 @@ func _init() -> void:
 						Combat.roll_shot(w.rng, a, d, "arrow", true)
 						w._shield_stops(d)
 						w._shield_stops(a)
+	_effects(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
 	f.close()
 	print("recorded %d lines" % Recorder.lines.size())
 	quit()
+
+
+## Every effect applied to bodies with and without a shrug, a control factor,
+## an effect already on, a turn open or not; then their time running out.
+func _effects(w) -> void:
+	var names: Array = Data.EFFECTS.keys()
+	var k := 0
+	for name in names:
+		for variant in range(5):
+			var e = w.spawn_npc("wolf", w._free_near(Vector2i(30, 30))) if variant % 2 == 0 else w.spawn_adventurer({"class": "warrior", "race": "human", "name": "E%d" % k, "level": 5, "side": "concord", "bold": 0.5, "greedy": 0.5, "loyal": 1.0, "rich": false, "newcomer": false}, w._free_near(Vector2i(30, 30)))
+			k += 1
+			w.tick = 100 + k
+			w._turns_open = variant % 3 == 0
+			e.last_turn = w.tick - (1 if variant % 4 == 0 else 0)
+			e.shrug = 0.5 if variant >= 4 else 0.0
+			e.control = 0.5 if variant % 3 == 1 else 1.0
+			if name == "paralysed" and variant == 3:
+				w.apply_effect(e, "steadied", 40)
+			if variant == 2:
+				w.apply_effect(e, name, 30, 2, null)
+			w.apply_effect(e, name, 60 + variant * 10, 3 if variant % 2 == 0 else 0, e, 2 if variant % 5 == 0 else 1)
+			if name in ["poisoned", "bleeding", "burning"]:
+				continue
+			for t in [30, 300]:
+				w.tick = 100 + k + t
+				w._tick_effects(e, 1)
+			if name == "hidden" or name == "veiled":
+				e.hidden = true
+				w.apply_effect(e, name, 10, 0, null)
+				w.tick += 20
+				w._tick_effects(e, 0)
+	w._turns_open = false

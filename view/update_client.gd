@@ -13,6 +13,7 @@ extends Node
 ##   "none"     nothing newer
 ##   "pack"     a newer pack was loaded ("pack" is its number)
 ##   "app"      a new app is needed ("manifest" is the signed manifest)
+##   "stuck"    the pack needs a newer app and the manifest offers none
 ##   "offline"  the address did not answer
 ##   "refused"  signature, size, hash or file name did not pass ("error")
 ##   "failed"   the pack would not load; the last good one is still used
@@ -86,7 +87,9 @@ func update() -> Dictionary:
 		return {"state": "refused", "error": read["error"]}
 	var manifest: Dictionary = read["manifest"]
 	var need: String = Updater.needed(manifest, have)
-	if need == "app" or need == "stuck":
+	if need == "stuck":
+		return {"state": "stuck", "manifest": manifest}
+	if need == "app":
 		return {"state": "app", "manifest": manifest}
 	if need == "none":
 		return {"state": "none"}
@@ -113,6 +116,25 @@ func update() -> Dictionary:
 		DirAccess.remove_absolute("%s/%s" % [dir, old["file"]])
 	have["pack"] = int(manifest["pack"])
 	return {"state": "pack", "pack": int(manifest["pack"])}
+
+
+## Downloads the app zip the manifest offers and checks it. Returns
+## {"ok": true, "zip": path} or {"ok": false, "error": ...}.
+func fetch_app(manifest: Dictionary) -> Dictionary:
+	var entry: Dictionary = manifest["files"]["app"]
+	var got = await _fetch("%s/%s" % [address.rstrip("/"), entry["url"]], int(entry["size"]), "app")
+	if not got["ok"]:
+		return {"ok": false, "error": "offline"}
+	if not Updater.file_ok(got["body"], entry):
+		return {"ok": false, "error": "the app does not match the manifest"}
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := "%s/%s" % [dir, entry["url"]]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "error": "cannot write the app"}
+	f.store_buffer(got["body"])
+	f.close()
+	return {"ok": true, "zip": path}
 
 
 func _read_state() -> Dictionary:

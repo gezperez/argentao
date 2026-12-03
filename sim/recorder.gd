@@ -8,6 +8,13 @@ extends RefCounted
 ##   melee|dice before|a|d|chance|result|dice after
 ##   shot|dice before|a|d|chance|result|dice after|ammo|pierce
 ##   shield|dice before|d|chance|result(0/1)|dice after
+##   effect|dice before|tick|turns open|dice after|args|result|state before|state after
+##   expire|dice before|tick|turns open|dice after|seconds|-|state before|state after
+##
+## `state` is effect_state(): the fields apply_effect and _tick_effects read
+## and write (JSON). `args` is effect,ticks,power,source id,stacks. Lines of
+## `expire` on a body with a poison or burn call _damage, which is E4b's next
+## slice: the replay counts them and skips them.
 ##
 ## `a` and `d` are snapshot numbers; a snapshot line comes before the first
 ## line that uses it, and a body that changed gets a new one. The lines of
@@ -53,3 +60,18 @@ static func blow(kind: String, before: int, rng: RandomNumberGenerator, attacker
 ## One try at the shield (TWEAKS R3 for missiles, R2's race factor in the chance).
 static func shield(before: int, rng: RandomNumberGenerator, defender, chance: float, stopped: bool) -> void:
 	lines.append("shield|%d|%d|%.6f|%d|%d" % [before, snap(defender), chance, 1 if stopped else 0, rng.state])
+
+
+## What the effect rules read and write of a body, as JSON (E4b).
+static func effect_state(w, e) -> String:
+	var asleep = w.zones[w.map.name].get("asleep")
+	return JSON.stringify({
+		"id": e.id, "kind": e.kind, "alive": e.alive, "hp": e.hp, "max_hp": e.max_hp, "hidden": e.hidden,
+		"hide_ready": e.hide_ready, "shrug": e.shrug, "control": e.control, "last_turn": e.last_turn,
+		"effects": e.effects, "power": e.effect_power, "source": e.effect_source,
+		"asleep": asleep != null and asleep.has(e.id),
+	})
+
+
+static func effect_line(kind: String, dice_before: int, w, e, before: String, args: String, result: String) -> void:
+	lines.append("%s|%d|%d|%d|%d|%s|%s|%s|%s" % [kind, dice_before, w.tick, 1 if w._turns_open else 0, w.rng.state, args, result, before, effect_state(w, e)])
