@@ -117,6 +117,13 @@ Small; one commit each; built by the **Server line** after POLISH PO20.
     overlap.
   - `test_changed.sh` runs of one or two groups don't take the lock.
 - **TS5. Don't test the same tree twice.**
+  - *Done (Server line, 2026-12-03):* a green `test_all.sh` on a clean tree
+    (nothing uncommitted, no new files) appends the tree id (`HEAD^{tree}`)
+    to `test_green_trees` in the shared git folder; `test_all.sh` on a clean
+    tree already listed prints who and when and exits 0. A dirty tree always
+    runs. `FORCE=1` runs anyway. The tree id is the files' content alone, so
+    a fast-forward, or a merge whose result equals a tree that passed,
+    skips.
   - A green full run records its tree (`git write-tree`, with nothing
     uncommitted) in the shared git folder.
   - `test_all.sh` on a tree already recorded says so and skips, unless
