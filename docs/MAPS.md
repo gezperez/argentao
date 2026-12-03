@@ -506,3 +506,71 @@ the maps as they are until then.
   neighbours). Reachable ground is unchanged in every area.
 - Still to come in step 5: cliffs with ramps, ruins and watchtowers, a dead
   wood and a frozen wood (they need new props and art).
+
+## 13. Step 7 plans: the Wreckers' Cave and the Shoal Isles (for the owner)
+
+Plans only; nothing built. Picture: `docs/maps/places-2-plan.png` (drawn by
+`docs/maps/places_2_plan.py`).
+
+### 13.1 The Wreckers' Cave (Wreckers' Strand, levels 18-31)
+
+- **Entrance:** in the cliffs of the Wreckers' Strand.
+- **Floor 1, the Sea Caves (18-25), theme "sea":** tide pools that block,
+  a wrecked hulk, wall torches where the wreckers live. Rooms: the tide
+  mouth, the tide pool, the hulk, the salt store, the lantern room, the
+  drowned gallery.
+- **Floor 2, the Wreckers' Hall (22-31):** their hall and hoard. The
+  landing, the plunder hold, the sea door, the rope walk, and the boss's
+  hall where the false lights burn.
+- **Creatures:** existing: smuggler (18), ghoul (24, the drowned). New:
+  **tide crab** (24, crustacean), **wreck looter** (22, humanoid),
+  **drowned sailor** (26, undead).
+- **Boss: the Lamplighter** (level 30, humanoid): she lures ships onto the
+  rocks with false lights. Abilities that exist: rally (her looters),
+  rend, and powder shot as her bolt.
+- **Loot hooks for ITEMS:** her own piece (ITEMS' rule makes it a jewel,
+  e.g. a lantern charm) at 3%; plunder: gold, cloth, iron ore. As a boss
+  of 30 she may also drop a rare material (abyssal pearl fits the sea).
+
+### 13.2 The Shoal Isles (a new landmass, levels 24-32)
+
+- **By ship** from Saltmere and Thornhold (their harbour masters list it);
+  Gullhaven's dock leads to the Strait.
+- **Two areas** joined edge to edge across a sand bar: **Gullhaven Isle**
+  (west, 24-28: flats, gull cliffs) and **the Outer Shoals** (east, 28-32:
+  the reef wall, the temple steps).
+- **Gullhaven:** a free fishing port: harbour master, merchant (fishing
+  gear), banker, healer, cook. Built as a plain town now, and from the coast
+  template when the towns get theirs (step 4).
+- **Creatures:** new: **shoal crab** (26, crustacean), **gull harpy** (28),
+  **coilkin** (28, serpent-folk, raiders on the reef).
+
+### 13.3 The Coiled Temple (the Outer Shoals, levels 28-37)
+
+- **Floor 1, the Sunken Nave (28-33), theme "sunken":** pillars standing in
+  shallow pools, braziers, urns, serpent carvings. The drowned porch, the
+  font, the shed skins, the choir, the nave, the vestry.
+- **Floor 2, the Coil (32-37):** the inner temple winds inward to the
+  Queen's pool; her dais is an island reached by two walkways.
+- **Creatures:** existing: sand cobra (30), basilisk (36). New: **coilkin**
+  (28), **coil priestess** (32, a caster).
+- **Boss: the Coiled Queen** (level 36, serpent): abilities that exist:
+  stone gaze (as the basilisk), venom_3 and rend.
+- **Loot hooks for ITEMS:** her own jewel at 3%, a rare material always
+  (abyssal pearl), shed scales as a common material.
+
+### 13.4 What they need
+
+- **Creatures (line B's art, the data here):** tide crab, wreck looter,
+  drowned sailor, the Lamplighter; shoal crab, gull harpy, coilkin, coil
+  priestess, the Coiled Queen.
+- **Props:** wreckage (a hulk's ribs, blocks), a false-light lantern (a
+  light), serpent carvings (pillar looks), nets.
+- **Rules (this line):** a new landmass with two areas and a harbour town,
+  its dock on the Strait, the harbour masters' lists; two dungeon themes
+  ("sea" exists; "sunken" new: pillars in pools).
+
+### 13.5 Questions for the owner
+
+1. The three plans as drawn: yes, or changes?
+2. The names (the Lamplighter, the Coiled Queen, Gullhaven, coilkin): keep?
