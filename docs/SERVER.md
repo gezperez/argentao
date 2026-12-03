@@ -7,6 +7,15 @@ Answers behind this plan: `docs/DECISIONS.md` ("Answered by the owner",
 world runs whether anyone is connected or not, and **several people online
 at the same time, each in their own zone**.
 
+**Re-planned 2026-12-03: `docs/ENGINE.md`.** The owner asked to plan as if
+the whole simulation is rewritten in C++. That plan replaces S8 (dropped),
+S9 (now ENGINE E3) and the S10 decision (now yes: ENGINE E0 to E11), and
+re-orders this one: SV1 to SV3 stay in GDScript and come first, because
+they change the shape the port copies; SV4 to SV8 go ahead on the GDScript
+engine through GameLink and do not notice the swap; the rule changes of
+section 5 wait for ENGINE E9 and are written in C++ only. Where this file
+and ENGINE.md differ, ENGINE.md is newer.
+
 Read with `docs/PLAN.md` 7.8 (server mode: the stages this plan turns into
 steps), `docs/SPEED.md` (S8 to S10, section 3), `docs/SPLIT.md` (the file
 split, first) and `docs/PARALLEL.md` (who owns which files).

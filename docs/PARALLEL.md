@@ -31,7 +31,10 @@ plans the next round. Every finished branch is in main (`more-tests`,
 **The next round (owner, 2026-12-03): performance and server mode first,
 then the rest.** Its plan is `docs/SERVER.md`: the file split, S8 and S9,
 then the seam, many players, accounts, the network and a cloud server
-(steps SV1 to SV8). The rule plans wait behind it.
+(steps SV1 to SV8). The rule plans wait behind it. **Re-planned the same
+day in `docs/ENGINE.md`:** the whole simulation goes to C++ (line Engine:
+G1 to G3, E0 to E11) beside line Server (SV1 to SV8); S8 is dropped and
+S9 is ENGINE E3; rule changes wait for the flip (ENGINE E9).
 
 Each plan starts with a "Where it stands (2026-12-03)" section: what is
 done, the next steps and the open questions. `docs/DECISIONS.md` gathers

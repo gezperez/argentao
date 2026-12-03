@@ -1215,7 +1215,9 @@ out, log in, switch characters.
 
 **The plan is `docs/SERVER.md`** (steps SV1 to SV8, with the speed steps
 S8 to S10 and the split first). Several people online at once, each in
-their own zone, was the owner's answer.
+their own zone, was the owner's answer. **The engine itself goes to C++:
+`docs/ENGINE.md`** (2026-12-03), which replaces SPEED S8 to S10 and sets
+the order of the two lines, Engine and Server.
 
 **Owner's answer, 2026-12-03:** plan it so that being connected or not
 changes nothing, and host it on a **cloud server with account creation and

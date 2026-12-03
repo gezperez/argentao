@@ -142,6 +142,22 @@ not a question but work: the next round's steps (the split, the faction
 rules of FACTIONS 12, CLASSES C0d, server mode, the mainland journey,
 S8 and S9, chests, the art waiting on the owner's yeses, now given).
 
+### The engine in C++ (2026-12-03): `docs/ENGINE.md` section 11
+
+The owner asked to plan the whole simulation in C++. Open, asked one at a
+time:
+
+1. A core with no Godot in it (`engine/`) and a thin binding (`native/`)?
+2. Content to JSON, `data.gd` retired as the source?
+3. Drop the outline and the quarter rate once the engine is fast?
+4. The server as headless Godot with the extension, or a standalone
+   program?
+5. Rule changes (FACTIONS 12, CLASSES C0d and the four classes, the
+   Gladiator, chests, level-10 protection) wait for the flip, C++ only?
+6. A bit-for-bit port proven tick by tick, or new dice proven by
+   statistics?
+7. The map generators stay GDScript build tools?
+
 ### New questions from the plans (2026-12-03)
 
 Each plan's "Where it stands (2026-12-03)" section has its own list with

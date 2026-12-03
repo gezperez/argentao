@@ -1,0 +1,429 @@
+# The engine in C++: the whole simulation compiled
+
+Written 2026-12-03 on branch `server-round`, after SPLIT W1 to W7 and M1
+to M5 (`6ec237d4`). The owner's brief: **plan as if every engine of the
+game may be rewritten in C++ (or whatever language it needs), then plan the
+logic changes that go with it.**
+
+This plan replaces `docs/SPEED.md` S8, S9 and S10 (section 9 says what
+happens to each) and re-orders `docs/SERVER.md` (section 8). The rest of
+SERVER.md (accounts, network, the headless server, hardening) stands.
+
+## 0. Why the whole simulation, not the inner loops
+
+Measured with `ai_bench` and `BENCH_PROFILE=1` on the evening world
+(2026-12-03, one player, outline on):
+
+| Part of a tick | µs |
+|---|---|
+| The whole tick | about 1,700 |
+| The player's zone (full detail) | about 400 |
+| Adventurers' decisions and fights, creatures, townsfolk (all zones) | about 1,400 |
+| `walk_to` | 103 |
+| `near` (the grid) | 83 |
+| `find_path` (0.2 calls a tick) | 60 |
+| `anyone_near` | 17 |
+| `senses` | 8.6 |
+| `has_los` | 8 |
+
+S9's list (paths, line of sight, the grid, flow fields) is about 16% of the
+tick. Compiling only those gains about a sixth. The cost is spread through
+the GDScript decision code and the loops over bodies: there is no single
+hot spot left after S1 to S7c.
+
+The server is meant for **about 50 people online at once, each possibly in
+a different zone** (SERVER 6.2). Each of them needs their zone in full
+detail. At about 400 µs per full zone, 50 full zones are about 20 ms
+before the rest of the world, the network and saving: inside the 50 ms tick
+on paper, with no room for busy zones, for a small cloud machine slower
+than this Mac, or for growth. Compiled code over packed data runs this kind
+of code 10 to 50 times faster (SPEED 1.5 measured threads on GDScript
+objects at 0.39 times one thread, and plain arrays at 5.9). So the target
+of this plan is:
+
+- **50 players in 50 zones, the 3,000-character roster with 600 online,
+  under 5 ms a tick on one core** of the server, and
+- **zones on several cores** for anything beyond that (step E10).
+
+## 1. The language
+
+**C++20 through Godot's extension (GDExtension).** The owner chose C++
+(SERVER 6.1). Rust (through `godot-rust`) would also work and is safer
+with memory, but the binding is younger and the owner's answer stands. C#
+is out (owner).
+
+Rules for the C++ code:
+
+- **No Godot types in the core.** The core library (`engine/`) builds
+  and tests without Godot: plain C++ and the standard library. Only a thin
+  binding (`native/`) knows Godot. This keeps the server free to become a
+  standalone program later and makes the core testable by itself.
+- **Data-oriented.** A zone holds its bodies as arrays of plain fields
+  (position, health, timers, target, kind), not one heap object per body.
+  Rare or rich state (bags, quests, memory, talk lines) stays in records
+  keyed by id.
+- **No exceptions, no RTTI in the tick, no allocation in the tick** where
+  it can be helped (scratch buffers reused per zone).
+- **Doubles for every non-integer, no fast-math**, 64-bit integers where
+  GDScript has `int`. GDScript's `float` is a double and its `int` is 64
+  bits; matching them is what lets the port be proven equal (section 4).
+- `clang-format` with one style file; warnings as errors.
+
+## 2. The shape
+
+```
+            ┌──────────────── Godot ─────────────────┐
+ view/      │ the screen: map, bodies, bag, shops... │   reads a snapshot,
+ (GDScript) │ talks only to GameLink (SERVER SV1)    │   sends intents
+            └───────────────┬────────────────────────┘
+                            │ GameLink: in process, or over the network
+            ┌───────────────┴────────────────────────┐
+ native/    │ the binding: World, Zone, Snapshot,    │   GDExtension classes,
+ (C++)      │ Dump, Intent  as Godot classes         │   no rules in here
+            └───────────────┬────────────────────────┘
+ engine/    ┌───────────────┴────────────────────────┐
+ (C++,      │ the rules: zones, bodies, combat, AI,  │   no Godot headers;
+  no Godot) │ towns, quests, events, saves, dice     │   builds and tests alone
+            └───────────────┬────────────────────────┘
+ content/   ┌───────────────┴────────────────────────┐
+ (JSON)     │ items, creatures, classes, spells,     │   one source of truth,
+            │ maps (maps/ already), the outline table│   read by both engines
+            └────────────────────────────────────────┘
+```
+
+- **The server** is headless Godot with the extension (SERVER SV6): Godot
+  already gives the WebSocket and TLS, the export and the logs. A
+  standalone server program (the core plus a small network layer, no
+  Godot at all) becomes possible because the core has no Godot in it; it
+  is not planned (decision 4 below).
+- **The offline game** is the same: the client loads the extension and
+  runs the world in process through the in-process GameLink.
+- **The tests, the robot and the tools** keep working through a
+  GDScript stand-in (section 6) until each is moved.
+- **Builds:** macOS Apple Silicon (the owner's Mac and the client), Linux
+  x86_64 and arm64 (the server). The browser client (SERVER 6.4) is a thin
+  client and does not run the engine, so no WebAssembly build is needed;
+  if the offline game is ever wanted in a browser, the core builds with
+  Emscripten because it has no Godot and no threads it cannot do without.
+
+## 3. What gets ported, and what does not
+
+The sim is 19,529 lines today. Of them:
+
+| Part | Lines | What happens |
+|---|---|---|
+| Rules: `world.gd` and the files split from it, `entity.gd`, `combat.gd`, `events.gd`, `sessions.gd`, `adventurers.gd`, `outline.gd`, `ai/` | about 12,000 | ported to `engine/` |
+| Map generators: `map_gen.gd`, `city_gen.gd`, `dungeon_gen.gd` | about 1,500 | **stay in GDScript** as build tools: the world loads its 97 maps from `maps/` and does not call them during play (checked 2026-12-03) |
+| `world_spec.gd` | 529 | its `AREAS` table is read during play (sessions, sides): exported to `content/` like `data.gd` |
+| `data.gd` (2,403 lines, 30 tables) | data | exported to `content/*.json` by a tool; both engines read the JSON (E1) |
+| `outline_table.gd` (2,371 lines) | data | exported to JSON the same way; or dropped with the outline (decision 3) |
+| `game_map.gd`, `map_loader.gd`, `tiles.gd`, `props.gd` | about 500 | ported (the engine loads maps itself) |
+
+Expect about 20,000 to 25,000 lines of C++ for the 12,000 of rules, plus
+the binding and the tests.
+
+## 4. How the port is proven
+
+The project's strength is its proofs: about 60,000 rule checks in
+`tools/test_all.sh` and `tools/same_world.sh` (33,204 body checkpoints).
+The port keeps both and adds one that only a port can have: **the two
+engines side by side, tick by tick.**
+
+1. **Bit-for-bit, then free.** The C++ engine reproduces the GDScript
+   engine exactly: the same dice, the same order, the same numbers. Then
+   `same_world` can run the GDScript world and the C++ world from one seed
+   and compare every body at every checkpoint. A difference is found at
+   the tick and body where it starts, not as a vague change in balance.
+   After the flip (E9) the GDScript rules are retired and the C++ engine is
+   free to change rules like any other step. (Decision 6: the alternative,
+   "new dice, proven by statistics", is cheaper and much weaker.)
+2. **What "the same" needs**, found by reading `sim/` on 2026-12-03:
+   - **The dice.** Godot's `RandomNumberGenerator` is PCG32; `randi_range`
+     (96 uses), `randf` (45) and `randf_range` (3) have exact formulas in
+     Godot's source (`core/math/random_pcg.*`). The engine copies them.
+     The Godot source files are a download (named before it is done).
+   - **`hash()`** (11 uses: seeds for the roster, the outline, map rivers,
+     an adventurer's sociability and signature, talk lines, event rolls,
+     the map check). Godot's string hash is a fixed formula; the engine
+     copies it. The array hash in `world.gd` (the map check) is replaced
+     by a hash of the map file at E1.
+   - **Order.** A Godot `Dictionary` keeps insertion order; where the
+     rules walk a dictionary the engine uses an insertion-ordered map.
+     Sorts: 15 places; all but one give a full order (ties broken by id).
+     The exception, `adventurers.gd:180` (shop items by price), sorts with
+     Godot's unstable sort: step G1 adds a tie-break first.
+   - **Float functions.** `sin`, `cos`, `pow` (11 uses) give the same
+     answer from the same C library on one platform. The server runs on
+     Linux only, so equality is checked on Linux and on the Mac each, not
+     across them.
+   - **Strings used as keys** (583 `.get("...")` and `.set("...")` reads,
+     13 meta fields, 39 `.call(` and 19 `Callable`): the engine turns them
+     into fields, enum values and function tables. Each one is a place to
+     check by hand; the dump (below) is what catches a mistake.
+3. **The dump.** One text format both engines write: every body (id,
+   zone, tile, health, mana, timers, target, intent, bag hash), every
+   zone's dice state, the events of the tick. `same_world` grows a mode
+   that runs both engines and compares dumps (`tools/same_engine.sh`).
+4. **Recorded cases per system.** Before a system is ported, a recording
+   mode in GDScript writes the inputs and outputs of its functions
+   (for example every blow of 2,400 ticks: attacker, defender, dice state,
+   result). The C++ system replays them all and must give the same answers.
+   This proves a system long before the whole engine runs.
+5. **The rule suite moves last.** The 10,193 lines of tests call `w.` in
+   1,712 places (124 distinct names). They keep running through the
+   GDScript stand-in of section 6 against the C++ engine. A test is
+   rewritten in C++ only when it is cheaper than keeping its stand-in.
+
+## 5. The port, step by step (line "Engine")
+
+Every step: the game plays as before, `tools/test_all.sh` at 0 failures,
+the robot passing, one commit per step. Steps E0 to E3 can start now; E4
+on wait for SERVER SV3 (section 8), because SV3 changes the shape the port
+copies.
+
+**G. Preparation in GDScript** (small, before E2):
+- **G1.** Full orders everywhere: the tie-break in `adventurers.gd:180`.
+  Changes the dice once if any tie happens; records a new reference.
+- **G2.** All dice through one place (`sim/dice.gd`: `range`, `chance`,
+  `unit`, `pick`), so every one of the 144 dice calls has one C++
+  counterpart and the recording of section 4.4 can log them.
+  Same world.
+- **G3.** The dump format of section 4.3 written from GDScript, and the
+  recording mode of 4.4. Same world.
+
+**E0. The toolchain** (days). `scons` and the `godot-cpp` sources, and the
+Godot source files for the dice (downloads: each named with its source
+and size first; the owner's yes is in SERVER 6.5). `engine/` builds with
+CMake or scons into a static library and a test program; `native/` builds
+the extension for macOS arm64 and Linux x86_64 and arm64. A test loads the
+library in Godot and calls one function. The build is a script in `tools/`
+that the test script runs.
+
+**E1. Content as data** (a week). A tool exports `data.gd`'s 30 tables and
+`outline_table.gd` to `content/*.json`; `data.gd` then loads the JSON
+(one source of truth, same world). The engine loads the same files and the
+97 map files and `world_spec.gd`'s `AREAS`. A test: both engines hash
+every table and every map to the same number.
+
+**E2. The core state** (a week). Ids, the zone (bodies as arrays, rich
+state in records), the 148 fields of `entity.gd` sorted into hot (arrays)
+and cold (record), the dice of section 4.2, the clock and timers as ticks,
+saves read into the engine (the save format stays JSON, same files).
+Test: load a save in both engines, dump, compare.
+
+**E3. Space** (a week; this was S9). The grid (`near`, `anyone_near`),
+`find_path`, `has_los`, `walk_to`'s steering and the towns' flow fields.
+Pure functions over packed arrays, so **they are wired into the GDScript
+engine at once** behind the same names, with the GDScript version as a
+fall-back when the library is missing. Each: 1,000 random cases against
+GDScript, same world on 2,400 ticks, the bench twice. The first speed the
+owner can measure.
+
+**E4. Bodies and blows** (two weeks). Combat (`combat.gd`), effects and
+timers, spells, items and the bag, death, the ground, respawns. Proven by
+the recorded blows and casts of section 4.4.
+
+**E5. Creatures** (one to two weeks). Creature inputs, wander, chase,
+flee, packs, casting. Recorded decisions replayed.
+
+**E6. Adventurers** (three to four weeks: the largest). Senses, inputs,
+reflexes, the reasoner, tasks, profiles, memory, steer, groups and the
+player's team, every action in `ai/actions/`. Recorded decisions replayed;
+then the first shadow run: zones of the bench world ticked by both engines
+side by side for 2,400 ticks, compared by dump.
+
+**E7. The world around them** (three to four weeks). Towns, travel and
+harbours, quests, the bank, crafts, armies and war points, events (the
+Border, the War Muster), sessions and the roster, adventurers' arrival and
+growth, the tiers and the outline (unless decision 3 drops them).
+
+**E8. Saving** (a week). The engine writes the save itself, the same JSON,
+version number and migration step (needed anyway by SERVER SV4).
+
+**E9. The flip** (two weeks). The C++ engine runs the tick. `World` and
+`Entity` in GDScript become the stand-in of section 6. `same_engine` runs
+clean on 2,400 ticks of the bench world and the whole rule suite passes
+through the stand-in. The GDScript rules are deleted in their own commit
+(tagged, so they can be read in history). From here every rule change is
+C++.
+
+**E10. Zones on several cores** (one to two weeks). Needs SERVER SV3
+(each zone its own dice, events and queue of "things for the world").
+A pool of threads runs the zones of a tick side by side; the queues are
+applied in a fixed zone order after. Test: the same world on 1, 2 and 8
+threads, dump for dump.
+
+**E11. Measured against the target.** A bench mode with N robot players
+in N zones (`tools/bench_players.sh`, new), on this Mac and on a cloud
+machine of the size SERVER section 2 names: 50 players under 5 ms a tick
+on one core. Then decide how far to grow the world (more adventurers, more
+zones, the outline off).
+
+## 6. The GDScript stand-in during the port
+
+From E9, `sim/world.gd` and `sim/entity.gd` become thin classes over the
+engine: `w.entities`, `w.player`, `e.hp`, `e.tile`... read and write the
+engine's fields through the binding. Only the 124 names the tests use and
+the 88 names the view reads need a stand-in; the rest is deleted. The view
+stops needing it when SERVER SV1 (GameLink) is done; the tests keep it as
+long as they are in GDScript. The robot drives the game through the view,
+so it never notices the engine changed.
+
+## 7. The logic changes
+
+The port itself changes no rule. These are the changes the new engine
+needs or makes possible, in three groups.
+
+### 7.1 Shape changes: done in GDScript first, so the port copies them
+
+These are SERVER SV2 and SV3. They change how the world is organised, not
+its rules, and the tests prove them today.
+
+1. **Many players** (SV2). `World.player` becomes a set of players. Every
+   rule that says "the player" says "a player": tiers and zone order from
+   all players' zones (nobody online: outline, or full if decision 3 drops
+   the outline), one event queue per player, asks, invites, pardon waits,
+   respawns, `visited`, `explored` and the harbour question on the
+   player's own body. Real players are targets of other players on
+   unsecure maps (level-10 protection, SERVER 6.7).
+2. **No "zone in use"** (part of SV3). `_use_zone` swaps `map`,
+   `entities`, `occupancy` and `ground`; every function instead gets the
+   zone it works on. In C++ this is natural; doing it in GDScript first
+   makes the port a translation.
+3. **Zones that stand alone** (SV3). Each zone its own dice (seeded from
+   the world's seed and the zone's name), its own event list, its own
+   range of new ids, and a queue of "things for the world" (a body leaving
+   for another zone, a team or side change, a war point, a bank or market
+   change), applied in a fixed zone order when all zones have run. Changes
+   the dice once: a new reference world, in its own commit.
+4. **Intents** (SV1, SV2). A player's actions arrive as intents queued by
+   GameLink and applied at the start of their zone's step, so the order is
+   the same every run, and so the server can check each one (distance,
+   cooldown, cost, line of sight, whose bag) before it happens.
+
+### 7.2 Engine changes: done in C++ during the port
+
+5. **Typed bodies.** The 148 fields of `Entity` become typed fields; the
+   583 string-keyed reads and the meta fields become fields or enums;
+   templates, classes, spells and items are numbered at load
+   (names stay in the content files and the saves).
+6. **Snapshots** (SERVER SV1, SV5). The engine writes, for each player,
+   what they may see: their zone's bodies, ground and map changes, their
+   own stats and bag, their events. Only what changed since the last one.
+   The in-process GameLink and the network one send the same thing.
+7. **A real-time loop** (SV6). 20 ticks a second from the server's clock,
+   catching up at most a few ticks after a pause, never more; the length
+   of every tick logged; an alert when one runs long.
+8. **Saving while running.** A save is a copy of the changed zones and
+   characters taken between ticks and written by another thread, so an
+   autosave never stalls the world (S7c's changed-zones-only, kept).
+
+### 7.3 Simplifications the speed allows (each the owner's call)
+
+9. **The outline and the quarter rate** (SPEED S5, S7, S7b). They exist
+   because GDScript could not run the whole world in full. In GDScript the
+   full world at full rate cost about 19.9 ms a tick before the speed
+   steps (SPEED, top); compiled at 10 to 20 times, about 1 to 2 ms, less
+   with S2 to S6's savings ported. If E11 confirms it, **the whole world runs full rules at full
+   rate**: one rule set instead of two, no outline table to rebuild after
+   every rule change, no "same lives" calibration, and adventurers of
+   opposite sides fight each other everywhere again (the one loss S7 had).
+   Sleeping zones (S7c, far zones kept as records) stay: they cost nothing.
+   Decision 3.
+10. **The world can grow.** With the tick at a few ms, more adventurers and
+    more zones cost little. How many is a game question for after E11.
+
+### 7.4 Rule changes already decided: after the port, in C++ only
+
+Decided by the owner on 2026-12-03 (`docs/DECISIONS.md`) and **not built
+in GDScript**, so they are written once:
+
+- FACTIONS 12 (kills decide the sides, ranks, no fighting in cities, the
+  Unsworn, pardons);
+- CLASSES C0d (the wanderer goes; old saves become warriors: with E8's
+  migration) and the mercenary, monk, necromancer and bard;
+- the Gladiator's paralysis, disarm and weapon drop;
+- chests; level-10 protection against players (SERVER 6.7).
+
+Each comes after the system it touches is ported (FACTIONS 12 after E7,
+the classes after E4 and E6), and before the flip only if the GDScript
+side is no longer the reference for that system. The simplest rule:
+**rule changes wait for E9.** Decision 5.
+
+## 8. What happens to SERVER.md's order
+
+```
+ now ─┬─ Engine:  G1-G3 ─ E0 ─ E1 ─ E2 ─ E3 ──────────┬─ E4 ─ E5 ─ E6 ─ E7 ─ E8 ─ E9 flip ─ E10 ─ E11
+      │                                               │                             │
+      └─ Server:  SV1 seam ─ SV2 many players ─ SV3 ──┘   SV4 accounts ─ SV5 network ─ SV6 ─ SV7 ─ SV8
+                  (GDScript engine)                         (unchanged by the engine swap)
+                                                                                    │
+                                                         rules round (7.4) in C++ ──┘ after E9
+```
+
+- **Phase A (the split): done.** SPLIT D1 and D2 are still open in
+  `docs/SPLIT.md` and are small.
+- **S8: dropped.** Every item in it is GDScript code the port replaces.
+- **S9 is E3.** Same functions, same proofs, now the first step of the
+  port instead of the last word.
+- **S10 is decided: yes.** It is E0 to E10 of this plan.
+- **SV1 to SV3 stay in GDScript and come first.** They change the shape
+  the port copies; doing them after would mean porting a one-player,
+  one-zone-at-a-time engine and then changing it in C++. SV3 also gives
+  the new reference world the port is proven against.
+- **SV4 to SV8 go ahead on the GDScript engine** through GameLink and do
+  not notice the swap. A server with a handful of players can run on the
+  GDScript engine before E9; 50 need the C++ one.
+
+## 9. Lines of work (sessions)
+
+| Line | Owns | Steps |
+|---|---|---|
+| **Engine** | `engine/`, `native/`, `content/`, `tools/same_engine.*`, `tools/bench_players.*`, the G steps' files | G1 to G3, E0 to E11 |
+| **Server** | `sim/link/` (new), the view's reads, accounts, network, `server/`, `tools/server_*` | SV1 to SV8 |
+
+`sim/world.gd` is shared: SV2 and SV3 rewrite parts of it, and E4 on reads
+it as the reference. While SV2 and SV3 run, the Engine line works only on
+G, E0 to E3. From E4 on, the GDScript rules are frozen except for SV fixes
+the two lines agree on; a change there is a change to the port's
+reference and must be re-recorded.
+
+## 10. Sizes, honestly
+
+| Step | Size | Risk |
+|---|---|---|
+| G1 to G3 | days | low |
+| E0 toolchain | days | low; the downloads need naming first |
+| E1 content as data | a week | low |
+| E2 core state | a week | medium: 148 fields to sort |
+| E3 space (was S9) | a week | low: pure functions |
+| E4 bodies and blows | two weeks | medium |
+| E5 creatures | one to two weeks | medium |
+| E6 adventurers | three to four weeks | high: the most code and the most strings |
+| E7 the world around them | three to four weeks | medium |
+| E8 saving | a week | medium: saves live for months |
+| E9 the flip | two weeks | high: everything at once |
+| E10 several cores | one to two weeks | medium: needs SV3 |
+| **Total for the Engine line** | **about four to five months** of one line's steady work | |
+
+SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
+
+## 11. Open decisions for the owner
+
+1. **A core with no Godot in it** (`engine/` builds alone, a thin binding
+   in `native/`)? Recommended: yes. It costs a binding layer and buys
+   tests without Godot and a possible standalone server.
+2. **Content to JSON, `data.gd` retired as the source** (E1)? Recommended:
+   yes; both engines must read one source.
+3. **Drop the outline and the quarter rate once the engine is fast**
+   (7.3)? Recommended: yes if E11 confirms it; one rule set everywhere.
+4. **The server: headless Godot with the extension** (recommended, it is
+   SERVER SV6), **or a standalone program** (smaller and faster to start,
+   but the network, TLS and logs must be written again)?
+5. **Rule changes (7.4) wait for the flip** and are written only in C++?
+   Recommended: yes; doing them in GDScript first means doing them twice.
+6. **A bit-for-bit port proven tick by tick** (recommended, section 4.1),
+   or a port with new dice proven only by statistics (cheaper, much
+   weaker)?
+7. **The map generators** stay GDScript build tools (the maps ship as
+   files and play never calls them), or are ported too? Recommended: stay.
