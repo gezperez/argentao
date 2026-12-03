@@ -705,6 +705,192 @@ def hut():
 
 # --- the index's view of these kinds ------------------------------------------------------------------------
 
+# --- set 5: the Wreckers' Cave and the Coiled Temple (docs/MAPS.md 13) ---------------------------------------
+
+def _barnacles(p, pts, rnd):
+    for (x, y) in pts:
+        p.px(x + rnd.uniform(-0.6, 0.6), y, "w_shell", rnd.choice((3, 4, 5)))
+
+
+def _curve(pts, n=12):
+    """A smooth bent line through a quadratic Bezier's control points (three or four of them)."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        if len(pts) == 3:
+            (x0, y0), (x1, y1), (x2, y2) = pts
+            out.append(((1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t * t * x2, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t * t * y2))
+        else:
+            (x0, y0), (x1, y1), (x2, y2), (x3, y3) = pts
+            a, b, c, d = (1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3
+            out.append((a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3))
+    return out
+
+
+def wreckage(look=0):
+    """What the sea left of a ship, two tiles wide. Look 0: a hulk's ribs rising from the keel, a few
+    planks still nailed on, weed and barnacles at the foot. Look 1: a stove-in bow on its side, a
+    snapped mast, a block and tackle and a cask in the spill."""
+    W, H, bx, by = prop_canvas([-1, 0, 2, 1], 50, margin=4)          # base as in sim/props.gd
+    p = Part()
+    rnd = random.Random(31 + look)
+    weed = lambda x, y, h: "t_moss" if wa._patch(x, y, 1.6) > 1.3 and y > by - 14 else None
+    cx = bx - 16.0                                                      # the middle of the two tiles
+    if look == 0:
+        p.add("sand", "w_sand", ell(cx, by - 4, 30.0, 5.0, 0.6))
+        # the hulk lies along the two tiles: its ribs curve up and in like a cage, the far side's
+        # ribs showing between the near ones; the stem and sternpost stand at the ends
+        for i, x in enumerate((cx - 18, cx - 6, cx + 6, cx + 18)):
+            hgt = 34 - abs(i - 1.5) * 4
+            p.add("rib_far", "t_hull", path(_curve([(x + 4, by - 8), (x + 11, by - 8 - hgt * 0.6), (x + 5, by - 8 - hgt)]), 1.6, 1.1, 0.4), weed)
+        p.add("keel", "t_hull", bar(cx - 30, by - 6, cx + 30, by - 8, 2.6, 1.2), weed)
+        p.add("stem", "t_timber", path(_curve([(cx - 29, by - 6), (cx - 36, by - 24), (cx - 30, by - 40)]), 2.4, 1.3, 0.35), weed)
+        p.add("sternpost", "t_timber", bar(cx + 30, by - 8, cx + 31, by - 30, 2.2, 1.3, 0.3), weed)
+        for i, x in enumerate((cx - 20, cx - 8, cx + 4, cx + 16)):
+            hgt = 40 - abs(i - 1.5) * 5
+            p.add("rib", "t_timber", path(_curve([(x, by - 6), (x - 10, by - 6 - hgt * 0.4), (x - 5, by - 6 - hgt * 0.9), (x + 2, by - 6 - hgt)]),
+                                          2.3, 1.3, 0.5),
+                  lambda xx, yy, h: "t_hull" if h < 0.5 else weed(xx, yy, h))
+        for (x0, x1, y) in ((cx - 29, cx - 6, by - 13), (cx - 28, cx - 14, by - 20), (cx + 2, cx + 24, by - 12)):
+            p.add("plank", "t_hull", bar(x0, y, x1, y - 2, 2.0, 1.0), lambda x, y_, h: "t_timber" if h > 0.9 else None)
+            p.px(x0 + 2, y - 0.2, "iron", 2)
+            p.px(x1 - 2, y - 1.8, "iron", 2)
+        _barnacles(p, [(cx + rnd.uniform(-28, 28), by - 7 - rnd.uniform(0, 3)) for _ in range(14)], rnd)
+        for x in (cx - 20, cx + 6, cx + 16):                          # weed hanging from the ribs
+            p.add("weed", "t_moss", bar(x - 3, by - 20, x - 4, by - 10, 0.8, 1.0, 0.5))
+    else:
+        p.add("sand", "w_sand", ell(cx, by - 4, 30.0, 5.0, 0.6))
+        # the bow on its side: a curved shell of planks, its stem post up
+        def bow(x, y):
+            if y > by - 4 or y < by - 34:
+                return -1
+            t = (by - 4 - y) / 30.0
+            left, right = cx - 26 + 10 * t * t, cx + 12 - 2 * t
+            if x < left or x > right:
+                return -1
+            e = min(x - left, right - x, (y - (by - 34)) * 0.8)
+            return 0.6 + 0.6 * min(1.0, e / 5.0)
+        p.add("hull", "t_hull", bow, lambda x, y, h: "t_timber" if int(y) % 4 == 0 else
+              ("t_moss" if wa._patch(x, y, 1.4) > 1.2 and y > by - 16 else None))
+        p.add("hole", "t_ashrock", lambda x, y: 0.1 if ((x - (cx - 7)) / 6.0) ** 2 + ((y - (by - 16)) / 5.0) ** 2 + 0.25 * math.sin(x * 1.7 + y) < 1 else -1)
+        for a in range(0, 360, 45):                                     # splintered planks round the hole
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            p.add("splinter", "t_timber", bar(cx - 7 + ca * 7.5, by - 16 + sa * 6.2, cx - 7 + ca * 4.0, by - 16 + sa * 3.4, 0.8, 1.2, 0.9))
+        p.add("stem", "t_timber", path(_curve([(cx - 26, by - 6), (cx - 33, by - 22), (cx - 26, by - 38)]), 2.2, 1.3, 0.3))
+        p.add("mast", "t_timber", bar(cx + 4, by - 8, cx + 28, by - 30, 2.2, 1.2),
+              lambda x, y, h: "t_hull" if x > cx + 25 else None)
+        for k in range(3):                                              # the snapped top
+            p.add("snap", "t_timber", bar(cx + 27, by - 29, cx + 30 + k, by - 33 + k * 2, 0.7, 1.2, 0.8))
+        p.add("shroud", "t_rope", path([(cx + 16, by - 19), (cx + 22, by - 10), (cx + 30, by - 6)], 0.5, 1.0))
+        p.add("block", "wood", ell(cx + 22, by - 8, 2.4, 3.2, 1.3), lambda x, y, h: "iron" if abs(y - (by - 8)) < 0.6 else None)
+        p.add("cask", "wood", tube(cx + 30, cx + 30, by - 11, by - 2, 4.0, 4.0, 1.3),
+              lambda x, y, h: "iron" if abs(y - (by - 3.5)) < 0.8 or abs(y - (by - 9.5)) < 0.8 else None)
+        _barnacles(p, [(cx + rnd.uniform(-24, 10), by - 5 - rnd.uniform(0, 8)) for _ in range(12)], rnd)
+    return p, (W, H), (bx, by)
+
+
+def lantern(frame=0):
+    """The wreckers' false light: a ship's lantern hung from a crossarm on a post driven into a cairn,
+    swaying a little; a red rag tied below to look like a harbour light."""
+    p, size, (bx, by) = one_tile(66)
+    sway = (0.0, 1.0, 0.0, -1.0)[frame % 4]
+    for (dx, dy, r) in ((-6, -3, 4.2), (5, -3, 4.0), (0, -6, 4.4), (-3, -9, 3.4), (3, -10, 3.2)):
+        p.add("stone", "t_wstone", ell(bx + dx, by + dy, r, r * 0.8, 1.2), lambda x, y, h: "t_moss" if h < 0.4 and y > by - 6 else None)
+    p.add("post", "t_timber", bar(bx - 1, by - 8, bx - 1, by - 58, 1.7, 1.2), lambda x, y, h: "t_hull" if int(y) % 7 == 0 else None)
+    p.add("arm", "t_timber", bar(bx - 2, by - 54, bx + 12, by - 54, 1.2, 1.2))
+    p.add("brace", "t_timber", bar(bx - 1, by - 46, bx + 7, by - 54, 0.8, 1.2))
+    hx = bx + 10 + sway
+    p.add("chain", "iron", bar(bx + 10, by - 54, hx, by - 48, 0.5, 1.2))
+    p.add("cap", "iron", tube(hx, hx, by - 49, by - 46, 1.6, 3.6, 1.3))
+    p.add("glass", "t_glow", block(hx - 3.2, by - 46, hx + 3.2, by - 37, 0.9, 1.0),
+          lambda x, y, h: "w_gold" if h > 0.85 and abs(x - hx) < 1.2 else None)
+    for dx in (-3.2, 0, 3.2):
+        p.add("bar", "iron", bar(hx + dx, by - 46, hx + dx, by - 37, 0.45, 1.3))
+    p.add("foot", "iron", tube(hx, hx, by - 37, by - 35, 3.6, 2.6, 1.3))
+    p.add("rag", "t_awn_red", path([(bx - 1, by - 30), (bx + 3 + sway * 0.6, by - 27), (bx + 4 + sway, by - 22)], 1.4, 1.2, 0.5))
+    p.px(hx, by - 42, "w_gold", 6)
+    return p, size, (bx, by)
+
+
+def serpent_pillar(look=0):
+    """The Coiled Temple's pillars, stone gone green with the sea. Look 0: a great serpent coiled up
+    the shaft, its head rearing over the capital. Look 1: scales carved down the shaft and two
+    serpent heads holding up the capital, gems for eyes."""
+    p, size, (bx, by) = one_tile(96)
+    stone, low = "t_wstone", "t_wstone_lo"
+    weath = lambda x, y, h: ("t_seaglass" if wa._patch(x, y, 1.8) > 1.6 else
+                             ("t_moss" if y > by - 22 and wa._patch(x + 7, y, 2.2) > 1.3 else None))
+    p.add("base", stone, block(bx - 12, by - 9, bx + 12, by - 1, 0.9, 1.0), weath)
+    p.add("plinth", stone, block(bx - 10, by - 13, bx + 10, by - 8, 0.9, 1.0), weath)
+    if look == 0:
+        p.add("shaft", stone, tube(bx, bx, by - 80, by - 12, 7.4, 8.0, 1.2),
+              lambda x, y, h: low if (x - bx + 9) % 4.5 < 0.8 else weath(x, y, h))
+        p.add("capital", stone, block(bx - 12, by - 88, bx + 12, by - 79, 0.9, 1.0), weath)
+        # the coil: a fat band winding round the shaft, the near turns over it, scales on its back
+        turns = 3.2
+        n = 60
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            a = t * turns * 2 * math.pi
+            pts.append((bx + 9.5 * math.sin(a), by - 16 - 60 * t, math.cos(a)))
+        for i in range(n):
+            (x0, y0, z0), (x1, y1, z1) = pts[i], pts[i + 1]
+            if z0 > -0.15:                                          # only the turns in front show
+                p.add("coil", "t_verdigris", bar(x0, y0, x1, y1, 3.8 - 1.4 * (i / n), 1.6),
+                      lambda x, y, h: "t_seaglass" if h < 0.6 else (low if (int(x * 1.3) + int(y)) % 3 == 0 else None))
+        # the head rears over the capital, jaws open, a forked tongue
+        hx, hy = bx + 4, by - 92
+        p.add("neck", "t_verdigris", path([(pts[-1][0], pts[-1][1]), (bx + 10, by - 84), (hx, hy + 2)], 3.0, 1.6, 0.1))
+        p.add("head", "t_verdigris", ell(hx, hy, 6.4, 4.0, 1.6), lambda x, y, h: "t_seaglass" if h < 0.6 else None)
+        p.add("jaw", "t_verdigris", bar(hx - 2, hy + 3, hx - 9, hy + 5, 1.5, 1.4, 0.4))
+        p.add("snout", "t_verdigris", bar(hx - 2, hy - 1, hx - 10, hy, 2.4, 1.6, 0.4))
+        p.add("tongue", "t_awn_red", bar(hx - 10, hy + 2.5, hx - 15, hy + 3.5, 0.5, 1.2))
+        p.px(hx - 15, hy + 2.6, "t_awn_red", 4)
+        p.px(hx - 15, hy + 4.4, "t_awn_red", 4)
+        p.add("eye", "gem_red", ell(hx - 3, hy - 1.6, 1.1, 0.9, 2.0))
+        p.add("fang", "bone", bar(hx - 8, hy + 1.2, hx - 8, hy + 3.4, 0.5, 1.2, 0.8))
+    else:
+        scale = lambda x, y, h: (low if ((int((x - bx) / 3.0) + (int(y / 2.5) % 2) * 0.5) % 1.0 == 0 and
+                                         abs(((x - bx) + (int(y / 2.5) % 2) * 1.5) % 3.0 - 1.5) > 1.0) else weath(x, y, h))
+        p.add("shaft", stone, tube(bx, bx, by - 80, by - 12, 7.6, 8.2, 1.2), scale)
+        p.add("band", "t_verdigris", tube(bx, bx, by - 50, by - 46, 8.6, 8.6, 1.3))
+        p.add("capital", stone, block(bx - 14, by - 90, bx + 14, by - 81, 0.9, 1.0), weath)
+        for sg in (-1, 1):                                          # two heads hold up the capital
+            x0 = bx + sg * 6
+            p.add("neck", "t_verdigris", path([(bx + sg * 4, by - 70), (x0 + sg * 6, by - 76), (x0 + sg * 8, by - 80)], 3.2, 1.6, 0.2))
+            p.add("head", "t_verdigris", ell(x0 + sg * 9, by - 79, 4.6, 3.4, 1.6), lambda x, y, h: "t_seaglass" if h < 0.6 else None)
+            p.add("snout", "t_verdigris", bar(x0 + sg * 11, by - 79, x0 + sg * 16, by - 77, 2.0, 1.6, 0.4))
+            p.add("eye", "gem_red", ell(x0 + sg * 10, by - 80.5, 1.0, 0.8, 2.0))
+            p.add("fang", "bone", bar(x0 + sg * 14, by - 76, x0 + sg * 14, by - 74, 0.5, 1.2, 0.8))
+        p.add("abacus", stone, block(bx - 15, by - 95, bx + 15, by - 89, 0.9, 1.0), weath)
+    return p, size, (bx, by)
+
+
+def nets(look=0):
+    """A fishing net left on the floor, with its cork floats and rope. Look 0: heaped; look 1:
+    spread out to dry, a float and a lead weight at its edge."""
+    p, size, (bx, by) = one_tile(4)
+    cy = by - 15
+    rnd = random.Random(17 + look)
+    holes = lambda x, y: -1 if (abs((x + y) % 4.0 - 2.0) < 0.7 or abs((x - y) % 4.0 - 2.0) < 0.7) else 1
+    if look == 0:
+        for (dx, dy, rx, ry) in ((-5, 2, 10.0, 6.0), (6, 0, 9.0, 6.0), (0, -4, 8.0, 5.0)):
+            p.add("heap", "t_rope", cut(ell(bx + dx, cy + dy, rx, ry, 1.0), holes))
+        p.add("rope", "t_rope", path([(bx - 12, cy + 6), (bx - 4, cy + 9), (bx + 6, cy + 8), (bx + 13, cy + 3)], 0.8, 1.2))
+        for (dx, dy) in ((-9, -1), (-2, -5), (7, -3), (11, 3), (-6, 5)):
+            p.add("float", "t_clay", ell(bx + dx, cy + dy, 2.0, 1.4, 1.4), lambda x, y, h: "t_straw" if h > 1.0 else None)
+    else:
+        p.add("spread", "t_rope", cut(ell(bx, cy, 14.0, 9.0, 0.5), holes))
+        p.add("edge", "t_rope", cut(ell(bx, cy, 14.5, 9.4, 0.8), ell(bx, cy, 13.2, 8.2)))
+        for a in range(0, 360, 60):
+            x, y = bx + 14 * math.cos(math.radians(a)), cy + 9 * math.sin(math.radians(a))
+            p.add("float", "t_clay" if a % 120 else "iron", ell(x, y, 1.8, 1.3, 1.4))
+        p.add("weed", "t_moss", bar(bx - 4, cy - 2, bx + 3, cy + 3, 0.9, 1.0, 0.5))
+        p.add("fish", "w_ice", ell(bx + 5, cy - 3, 2.6, 1.0, 1.2))
+    return p, size, (bx, by)
+
+
 PROPS_EXTRA = {
     "training_dummy": lambda look=0: training_dummy(),
     "weapon_rack": lambda look=0: weapon_rack(),
@@ -735,6 +921,10 @@ PROPS_EXTRA = {
     "reeds": lambda look=0: reeds(),
     "drying_rack": lambda look=0: drying_rack(),
     "hut": lambda look=0: hut(),
+    "wreckage": lambda look=0: wreckage(look),
+    "lantern": lambda look=0: lantern(look),
+    "serpent_pillar": lambda look=0: serpent_pillar(look),
+    "nets": lambda look=0: nets(look),
 }
 
 # What else a kind's index entry needs (line B's writer reads it): "looks" pictures (default 1); for
@@ -760,6 +950,10 @@ PROPS_EXTRA_META = {
     "nest": {"flat": True, "shadow": None},
     "boardwalk": {"looks": 16, "joins": True, "flat": True, "shadow": None},
     "lily_pad": {"looks": 2, "flat": True, "shadow": None},
+    "wreckage": {"looks": 2},
+    "lantern": {"looks": 4, "frames": 4, "fps": 3, "light": {"radius": 80, "colour": "ffc060"}},
+    "serpent_pillar": {"looks": 2},
+    "nets": {"looks": 2, "flat": True, "shadow": None},
 }
 
 SETS = {
@@ -768,6 +962,7 @@ SETS = {
                 "mine_cart", "rails", "fungi"),
     "land": ("boulder", "bush", "palm", "cactus", "standing_stone"),
     "warrens": ("grate", "nest", "boardwalk", "lily_pad", "reeds", "drying_rack", "hut"),
+    "shoals": ("wreckage", "lantern", "serpent_pillar", "nets"),
 }
 
 
@@ -793,7 +988,7 @@ def sheet(name):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (24, 52, 64, 255)))
             elif name == "warrens" and kind in ("lily_pad", "reeds", "boardwalk"):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (24, 46, 44, 255)))
-            elif name in ("dungeon", "warrens"):
+            elif name in ("dungeon", "warrens", "shoals"):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (36, 34, 33, 255)))
             else:
                 for ty in range(0, ch, 64):
