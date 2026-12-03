@@ -3,6 +3,15 @@
 A single-player, top-down, tile-based RPG for macOS (Apple Silicon), built with Godot 4.
 Original game: its own name, world, creatures and art.
 
+## Install (Mac, Apple Silicon)
+
+1. Build it: `tools/build_client.sh` makes `export/IridiumAO.app` and
+   `export/IridiumAO-<app>.<pack>.zip` (needs the Godot 4.7.2 export
+   templates installed).
+2. Unzip, drag `IridiumAO.app` to Applications.
+3. The app is signed ad hoc, not notarised: for a zip that came through a
+   browser, open it the first time with right-click, Open.
+
 ## Run
 
 ```bash
