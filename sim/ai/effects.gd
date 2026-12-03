@@ -50,5 +50,5 @@ static func meditate(w, e, p: Dictionary) -> void:
 ## three tiles and not an enemy.
 static func greet(w, e, p: Dictionary) -> void:
 	var pl = w.player
-	if pl != null and pl.alive and w.entities.has(pl.id) and w.distance(pl.pos, e.pos) <= 3 and not w.enemies(pl, e) and w.rng.randf() < 0.25:
+	if pl != null and pl.alive and w.entities.has(pl.id) and w.distance(pl.pos, e.pos) <= 3 and not w.enemies(pl, e) and Dice.unit(w.rng) < 0.25:
 		w.speak(e, "greet")

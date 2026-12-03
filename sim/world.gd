@@ -529,7 +529,7 @@ func speak(e, situation: String) -> void:
 	if (e.kind != "adventurer" and not Towns.is_townsfolk(self, e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
 		return
 	var lines: Array = Data.SPEECH[situation]
-	var line: String = str(lines[rng.randi_range(0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
+	var line: String = str(lines[Dice.between(rng, 0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
 	e.speak_ready = tick + Data.SPEAK_EVERY
 	_emit("speech", {"pos": e.pos, "id": e.id, "name": e.display_name, "text": line})
 
@@ -587,7 +587,7 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	var info: Dictionary = Data.EFFECTS[effect]
 	var lasts: int = ticks
 	if info.get("harmful", false):
-		if e.shrug > 0.0 and rng.randf() < e.shrug:
+		if e.shrug > 0.0 and Dice.unit(rng) < e.shrug:
 			_emit("shrug", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
 			return false
 		lasts = maxi(1, int(ticks * e.control))
@@ -952,14 +952,14 @@ func try_attack(e) -> bool:
 	var guard: float = 0.0 if e.sure_blow else Combat.block_chance(target)
 	e.sure_blow = false
 	if guard > 0.0:
-		var stopped: bool = rng.randf() < guard
+		var stopped: bool = Dice.unit(rng) < guard
 		Combat.try_raise(rng, target, "defense", stopped)
 		if stopped:
 			_emit("block", {"pos": target.pos})
 			return true
 	var deep: float = Combat.stab_chance(e)
 	if deep > 0.0:
-		var stabbed: bool = rng.randf() < deep
+		var stabbed: bool = Dice.unit(rng) < deep
 		# Every blow with a stabbing weapon trains Stabbing (PLAN 7.9).
 		Combat.try_raise(rng, e, "stabbing", stabbed)
 		if stabbed:
@@ -976,13 +976,13 @@ func try_attack(e) -> bool:
 	if is_character(e) and Combat.is_unarmed(e) and next_blow_is(e, "eclipse"):
 		_spend_next_blow(e)
 		stun = 1.0
-	if stun > 0.0 and target.alive and rng.randf() < stun:
+	if stun > 0.0 and target.alive and Dice.unit(rng) < stun:
 		apply_effect(target, "paralysed", Data.PARALYSE_TICKS, 0, e)
 	# A creature's on-hit abilities: venom, rending, rooting.
 	if e.kind == "npc" and target.alive:
 		for ability in e.abilities:
 			var sp: Dictionary = Data.CREATURE_SPELLS[ability]
-			if sp["kind"] == "on_hit" and rng.randf() < float(sp["chance"]):
+			if sp["kind"] == "on_hit" and Dice.unit(rng) < float(sp["chance"]):
 				apply_effect(target, sp["effect"], int(sp["ticks"]), int(sp.get("power", 0)), e, int(sp.get("stacks", 1)))
 	return true
 
@@ -1135,7 +1135,7 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		amount = maxi(1, int(mended.max_hp) * int(spell["heal_pct"]) / 100)
 	else:
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-		amount = rng.randi_range(heal.x, heal.y)
+		amount = Dice.between(rng, heal.x, heal.y)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	_mend(e, mended, amount)
@@ -1252,10 +1252,10 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		_emit("spell", {"from": e.pos, "pos": target_pos, "spell": spell_id})
 	for t in struck:
 		var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
-		var raw: int = rng.randi_range(power.x, power.y)
+		var raw: int = Dice.between(rng, power.x, power.y)
 		var dmg: int = Combat.resist(rng, t, raw) if is_character(t) else maxi(1, raw - Combat.absorb(rng, t) / 2 - t.ward)
 		_damage(t, dmg, e)
-		if spell.has("effect") and t.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+		if spell.has("effect") and t.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
 			apply_effect(t, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
 	return true
 
@@ -1367,7 +1367,7 @@ func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
-	var raw: int = rng.randi_range(power.x, power.y)
+	var raw: int = Dice.between(rng, power.x, power.y)
 	var dmg: int
 	if spell.get("physical", false):
 		dmg = maxi(1, raw - Combat.absorb(rng, target))
@@ -1380,7 +1380,7 @@ func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
 	_damage(target, dmg, e)
 	# Some creature bolts also chill or stun.
-	if spell.has("effect") and target.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+	if spell.has("effect") and target.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
 		apply_effect(target, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
 	return true
 
@@ -1448,7 +1448,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	cure(t, cures)
 	if spell.has("heal_min"):
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-		_mend(e, t, rng.randi_range(heal.x, heal.y))
+		_mend(e, t, Dice.between(rng, heal.x, heal.y))
 	Combat.try_raise(rng, e, "magic")
 	_emit("cure", {"pos": t.pos, "from": e.pos, "spell": spell_id})
 	return true
@@ -2387,7 +2387,7 @@ func _kill(target, killer) -> void:
 		return
 	target.respawn_at = _due(target, int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)))
 	_rest_dead(target)
-	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
+	var gold: int = Dice.between(rng, target.gold_min, target.gold_max)
 	# Luck (PLAN 7.9): a little more gold and likelier drops for the killer.
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
 	gold = int(round(gold * (1.0 + luck * Data.LUCK_GOLD)))
@@ -2415,7 +2415,7 @@ func _kill(target, killer) -> void:
 	drop_on_ground(target.pos, "", 0, gold)
 	var found: Array = []
 	for drop in Data.NPCS[target.template].get("drops", []):
-		if rng.randf() < float(drop[1]) * (1.0 + luck * Data.LUCK_DROPS):
+		if Dice.unit(rng) < float(drop[1]) * (1.0 + luck * Data.LUCK_DROPS):
 			drop_on_ground(target.pos, drop[0], 1, 0)
 			dropped = true
 			if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"]:
@@ -2464,7 +2464,7 @@ func _kill(target, killer) -> void:
 	if killer.kind == "adventurer":
 		if levels > 0:
 			speak(killer, "level")
-		elif rng.randf() < 0.15:
+		elif Dice.unit(rng) < 0.15:
 			speak(killer, "kill")
 		return
 	if levels > 0:
@@ -3252,8 +3252,8 @@ func check_awake() -> Array:
 func _idle(e) -> void:
 	if (ztick + e.id) % maxi(1, TICKS_PER_SECOND / _zone_step) != 0 or tick < e.move_at or not (e.hostile or e.faction != ""):
 		return
-	if rng.randf() < 0.45:
-		var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
+	if Dice.unit(rng) < 0.45:
+		var wander: Vector2i = DIRS[Dice.between(rng, 0, 3)]
 		if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
 			try_move(e, wander)
 
@@ -3589,7 +3589,7 @@ func _rain_falls(e) -> void:
 		var far: int = distance(p.pos, centre)
 		if far > int(sp["radius"]):
 			continue
-		var raw: int = int(rng.randi_range(int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
+		var raw: int = int(Dice.between(rng, int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
 		var dmg: int = Combat.resist(rng, p, maxi(1, raw)) if is_character(p) else maxi(1, raw)
 		_damage(p, dmg, e)
 		if p.alive:
@@ -4039,7 +4039,7 @@ func _adventurers_in_zone() -> int:
 ## from the town, its gates and its ways out.
 func _field_tile(r: RandomNumberGenerator) -> Vector2i:
 	for t in range(60):
-		var at := Vector2i(r.randi_range(3, map.width - 4), r.randi_range(3, map.height - 4))
+		var at := Vector2i(Dice.between(r, 3, map.width - 4), Dice.between(r, 3, map.height - 4))
 		if is_walkable(at) and not map.is_safe(at) and not map.exits.has(at) and distance(at, map.spawn) >= 14:
 			return at
 	return _free_near(map.spawn)

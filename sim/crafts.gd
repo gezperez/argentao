@@ -44,7 +44,7 @@ static func try_gather(w, e) -> bool:
 	e.sta -= cost
 	e.skills[g["skill"]] = skill
 	var base: float = float(g.get("chance", 0.35))
-	var found: bool = w.rng.randf() < clampf(base + skill * 0.006, 0.0, 0.95)
+	var found: bool = Dice.unit(w.rng) < clampf(base + skill * 0.006, 0.0, 0.95)
 	if found and g.has("rest"):
 		worked[face] = w.tick + int(g["rest"])
 		w.zones[w.map.name]["worked"] = worked
@@ -59,7 +59,7 @@ static func try_gather(w, e) -> bool:
 		w._tell(e, "Your bag is full.")
 		return true
 	var extra := 0
-	if w.rng.randf() < mini(int(e.skills.get("luck", 0)), Combat.SKILL_CAP) * 0.002:
+	if Dice.unit(w.rng) < mini(int(e.skills.get("luck", 0)), Combat.SKILL_CAP) * 0.002:
 		if w.add_item(e, got_item):
 			extra = 1
 	Combat.try_raise(w.rng, e, "luck", extra > 0)
@@ -118,7 +118,7 @@ static func crafter_trade(w, e) -> String:
 ## (a little likelier with Herbalism).
 static func _pick_herb(w, e) -> String:
 	var skill: int = mini(int(e.skills.get("herbalism", 0)), Combat.SKILL_CAP)
-	var roll: float = w.rng.randf() * 100.0
+	var roll: float = Dice.unit(w.rng) * 100.0
 	var rare: float = 5.0 + skill * 0.05
 	if roll < rare:
 		return "sunroot"
@@ -163,13 +163,13 @@ static func try_throw(w, e, item_id: String, target_pos: Vector2i) -> bool:
 		w._emit("shot", {"from": e.pos, "to": target.pos})
 	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
 	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.CLASSES.get(e.class_id, {}).get("throw", 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
-	var hit: bool = w.rng.randf() < chance
+	var hit: bool = Dice.unit(w.rng) < chance
 	Combat.try_raise(w.rng, e, "throwing", hit)
 	if not hit:
 		if w._heard():
 			w._emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
-	var dmg: int = w.rng.randi_range(int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
+	var dmg: int = Dice.between(w.rng, int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
 	w._damage(target, maxi(1, dmg), e)
 	return true
 
@@ -227,7 +227,7 @@ static func try_hide(w, e) -> bool:
 		w._tell(e, "You are too tired to hide.")
 		return false
 	e.sta -= Data.HIDE_STAMINA
-	var ok: bool = w.rng.randf() < Combat.hide_chance(e)
+	var ok: bool = Dice.unit(w.rng) < Combat.hide_chance(e)
 	Combat.try_raise(w.rng, e, "hiding", ok)
 	if not ok:
 		w._tell(e, "You fail to hide.")
