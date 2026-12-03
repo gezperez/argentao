@@ -15,6 +15,7 @@ const Bank = preload("res://sim/bank.gd")
 const Armies = preload("res://sim/armies.gd")
 const Quests = preload("res://sim/quests.gd")
 const Travel = preload("res://sim/travel.gd")
+const Crafts = preload("res://sim/crafts.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
@@ -1693,108 +1694,21 @@ func _take(e, item_id: String) -> void:
 
 ## Works the tile the entity faces: chops a tree, mines a rock or fishes.
 func try_gather(e) -> bool:
-	if not e.alive or tick < e.attack_at:
-		return false
-	if _blocked(e, "gather"):
-		return false
-	# Digging up an event's Relic (FACTIONS 7) is gathering too.
-	if Events.try_dig(self, e):
-		return true
-	var tile: int = map.get_tile(e.pos + e.heading)
-	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
-		return false
-	var g: Dictionary = GATHER[tile]
-	e.attack_at = _after(e, e.attack_at, GATHER_DELAY)
-	if e.sta < GATHER_STAMINA:
-		_tell(e, "You are too tired to work.")
-		return false
-	if int(e.inventory.get(g["tool"], 0)) <= 0:
-		_tell(e, "You need a %s for that." % Data.ITEMS[g["tool"]]["name"].to_lower())
-		return false
-	var skill: int = int(e.skills.get(g["skill"], 0))
-	var face: Vector2i = e.pos + e.heading
-	if skill < int(g.get("min", 0)):
-		_tell(e, "This rock is too hard for you: it needs Mining %d." % int(g["min"]))
-		return false
-	var worked: Dictionary = zones[map.name].get("worked", {})
-	if tick < int(worked.get(face, 0)):
-		_tell(e, "This face is worked out for now. Try another, or come back later.")
-		return false
-	var cost: int = int(g.get("stamina", GATHER_STAMINA))
-	if e.sta < cost:
-		_tell(e, "You are too tired to work.")
-		return false
-	e.sta -= cost
-	e.skills[g["skill"]] = skill
-	var base: float = float(g.get("chance", 0.35))
-	var found: bool = rng.randf() < clampf(base + skill * 0.006, 0.0, 0.95)
-	if found and g.has("rest"):
-		worked[face] = tick + int(g["rest"])
-		zones[map.name]["worked"] = worked
-	Combat.try_raise(rng, e, g["skill"], found)
-	if not found:
-		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
-		return true
-	var got_item: String = g["item"]
-	if got_item == "herb":
-		got_item = _pick_herb(e)
-	if not add_item(e, got_item):
-		_tell(e, "Your bag is full.")
-		return true
-	var extra := 0
-	if rng.randf() < mini(int(e.skills.get("luck", 0)), Combat.SKILL_CAP) * 0.002:
-		if add_item(e, got_item):
-			extra = 1
-	Combat.try_raise(rng, e, "luck", extra > 0)
-	_emit("gather", {"pos": e.pos + e.heading, "text": "+%d %s" % [1 + extra, Data.ITEMS[got_item]["name"]]})
-	return true
+	return Crafts.try_gather(self, e)
 
 
 func facing_crafter(e) -> bool:
-	var target = entity_at(e.pos + e.heading)
-	return target != null and target.alive and target.crafter
+	return Crafts.facing_crafter(self, e)
 
 
 ## Forges an item at the smith the entity is facing.
 func craft(e, item_id: String) -> bool:
-	if not serves(e):
-		return false
-	if not facing_crafter(e) or not Data.RECIPES.has(item_id):
-		return false
-	var recipe: Dictionary = Data.RECIPES[item_id]
-	# Each artisan works one trade (PLAN 7.3), trained by its own skill.
-	var trade: String = crafter_trade(e)
-	if str(recipe.get("trade", "smithing")) != trade:
-		return false
-	var verb: String = str(Data.TRADES[trade]["verb"])
-	var label: String = Data.ITEMS[item_id]["name"]
-	if int(e.skills.get(trade, 0)) < int(recipe["skill"]):
-		_emit("info", {"text": "You need %s %d to %s a %s." % [Data.SKILL_LABELS[trade], int(recipe["skill"]), verb, label]})
-		return false
-	for need in recipe["needs"]:
-		if int(e.inventory.get(need, 0)) < int(recipe["needs"][need]):
-			_emit("info", {"text": "You lack the materials for a %s." % label})
-			return false
-	for need in recipe["needs"]:
-		for i in range(int(recipe["needs"][need])):
-			_take(e, need)
-	var made: int = int(recipe.get("makes", 1))
-	if not add_item(e, item_id, made):
-		drop_on_ground(e.pos, item_id, made, 0)
-	Combat.try_raise(rng, e, trade, true)
-	if made > 1:
-		_emit("info", {"text": "You %s %d %ss." % [verb, made, label.to_lower()]})
-	else:
-		_emit("info", {"text": "You %s a %s." % [verb, label.to_lower()]})
-	return true
+	return Crafts.craft(self, e, item_id)
 
 
 ## The trade of the artisan the character faces ("" when none).
 func crafter_trade(e) -> String:
-	var target = entity_at(e.pos + e.heading)
-	if target == null or not target.alive or not target.crafter:
-		return ""
-	return str(Data.NPCS.get(target.template, {}).get("trade", "smithing"))
+	return Crafts.crafter_trade(self, e)
 
 
 # --- bestiary --------------------------------------------------------------
@@ -4608,161 +4522,36 @@ func toggle_safe_mode(e) -> void:
 ## F6: sit and meditate, or stand up. Only with mana to recover and no fight
 ## in the last few seconds.
 func try_meditate(e) -> bool:
-	if not e.alive or e.ghost:
-		return false
-	if e.mounted != "":
-		_tell(e, "Not on horseback.")
-		return false
-	if e.meditating:
-		e.meditating = false
-		_tell(e, "You stop meditating.")
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-		return true
-	if e.max_mana <= 0:
-		_tell(e, "You have no mana to gather.")
-		return false
-	if e.mana >= e.max_mana:
-		_tell(e, "Your mana is already full.")
-		return false
-	if tick - e.last_fight < Data.CALM_TICKS / 2:
-		_tell(e, "Not in the middle of a fight.")
-		return false
-	e.meditating = true
-	e.hidden = false
-	_tell(e, "You sit down and meditate (+%d mana a second)." % Combat.meditation_gain(e))
-	_emit("meditate", {"pos": e.pos, "id": e.id, "on": true})
-	return true
+	return Crafts.try_meditate(self, e)
 
 
 func _meditate_second(e) -> void:
-	e.mana = mini(e.max_mana, e.mana + Combat.meditation_gain(e))
-	Combat.try_raise(rng, e, "meditation", true)
-	if e.mana >= e.max_mana:
-		e.meditating = false
-		_tell(e, "Your mana is full. You stand up.")
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
+	Crafts._meditate_second(self, e)
 
 
 ## O: one try at hiding. It may fail; every try trains the skill. Not in a
 ## fight's thick, not while carrying the Relic, and not too fast.
 func try_hide(e) -> bool:
-	if not e.alive or e.ghost or e.hidden or e.mounted != "":
-		return false
-	if tick < e.hide_ready:
-		return false
-	e.hide_ready = tick + Data.HIDE_TRY_TICKS
-	if e.carrying != "":
-		_tell(e, "Not with the Relic.")
-		return false
-	if e.sta < Data.HIDE_STAMINA:
-		_tell(e, "You are too tired to hide.")
-		return false
-	e.sta -= Data.HIDE_STAMINA
-	var ok: bool = rng.randf() < Combat.hide_chance(e)
-	Combat.try_raise(rng, e, "hiding", ok)
-	if not ok:
-		_tell(e, "You fail to hide.")
-		return false
-	e.hidden = true
-	e.meditating = false
-	# Whatever was after it loses track.
-	for id in entities:
-		var c = entities[id]
-		if c.target_id == e.id:
-			c.target_id = -1
-			c.threat.erase(e.id)
-	_tell(e, "You are hidden. Moving, acting or being hit gives you away.")
-	_emit("hide", {"pos": e.pos, "id": e.id, "on": true})
-	return true
+	return Crafts.try_hide(self, e)
 
 
 ## Attacking, shooting or casting: meditation ends; from hiding, the blow is
 ## an ambush (it hits harder) and gives you away.
 func _act_breaks_stillness(e) -> void:
-	if e.meditating:
-		e.meditating = false
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-	if e.hidden:
-		e.hidden = false
-		e.ambush = true
-		# The caster's own act ends a Veil (SPELLS S3).
-		e.effects.erase("veiled")
-		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
-	_gate_closes(e)
+	Crafts._act_breaks_stillness(self, e)
 
 
 func _still_broken(e, why: String) -> void:
-	_gate_closes(e)
-	if e.meditating:
-		e.meditating = false
-		_tell(e, "Your meditation is broken." if why == "hit" else "You stop meditating.")
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-	if e.hidden and not e.effects.has("veiled"):
-		e.hidden = false
-		_tell(e, "You are seen!" if why == "hit" else "You leave your hiding place.")
-		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+	Crafts._still_broken(self, e, why)
 
 
 # --- herbs and thrown weapons (PLAN 7.3, 7.9) ----------------------------------
-
-## Which herb a patch gives: mostly redleaf, often bluebell, rarely sunroot
-## (a little likelier with Herbalism).
-func _pick_herb(e) -> String:
-	var skill: int = mini(int(e.skills.get("herbalism", 0)), Combat.SKILL_CAP)
-	var roll: float = rng.randf() * 100.0
-	var rare: float = 5.0 + skill * 0.05
-	if roll < rare:
-		return "sunroot"
-	if roll < rare + 35.0:
-		return "bluebell"
-	return "redleaf"
 
 
 ## Throws a knife or an axe from the bag at whoever stands on `target_pos`:
 ## no bow needed, short range, its own skill (Throwing).
 func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
-	if not e.alive or tick < e.attack_at or _blocked(e, "shoot"):
-		return false
-	var item: Dictionary = Data.ITEMS.get(item_id, {})
-	if not item.get("throw", false) or int(e.inventory.get(item_id, 0)) <= 0:
-		return false
-	if e.level < int(item.get("level", 1)):
-		_tell(e, "You need level %d to throw that well." % int(item["level"]))
-		return false
-	var target = entity_at(target_pos)
-	if target == null or not target.alive or not _can_harm(e, target):
-		return false
-	if distance(e.pos, target.pos) > int(item.get("range", 4)):
-		_tell(e, "Too far to throw.")
-		return false
-	if not has_los(e.pos, target.pos):
-		_tell(e, "You cannot see the target.")
-		return false
-	if peaceful(e, target):
-		_tell(e, "You cannot fight inside the town.")
-		return false
-	if e.sta < ATTACK_STAMINA:
-		_tell(e, "You are too tired to fight.")
-		return false
-	e.sta -= ATTACK_STAMINA
-	e.attack_at = _after(e, e.attack_at, ATTACK_DELAY)
-	_act_breaks_stillness(e)
-	_take(e, item_id)
-	var d: Vector2i = target.pos - e.pos
-	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	if _heard():
-		_emit("shot", {"from": e.pos, "to": target.pos})
-	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
-	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.CLASSES.get(e.class_id, {}).get("throw", 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
-	var hit: bool = rng.randf() < chance
-	Combat.try_raise(rng, e, "throwing", hit)
-	if not hit:
-		if _heard():
-			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
-		return true
-	var dmg: int = rng.randi_range(int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
-	_damage(target, maxi(1, dmg), e)
-	return true
+	return Crafts.try_throw(self, e, item_id, target_pos)
 
 
 # --- horses and tickets (PLAN 7.10) -------------------------------------------
