@@ -961,9 +961,10 @@ func _tick_effects(e, seconds: int) -> void:
 		_tick_effects_rules(e, seconds)
 		return
 	var before: String = Recorder.effect_state(self, e)
+	var srcs: String = Recorder.sources_state(self, e)
 	var dice: int = rng.state
 	_tick_effects_rules(e, seconds)
-	Recorder.effect_line("expire", dice, self, e, before, "%d" % seconds, "")
+	Recorder.effect_line("expire", dice, self, e, before, "%d" % seconds, "", srcs)
 
 
 func _tick_effects_rules(e, seconds: int) -> void:
@@ -2604,6 +2605,17 @@ func serves(e) -> bool:
 ## `no_hit`: a hostile act with no blow (a hold, SPELLS S1): every rule of
 ## being struck applies, but no hit is shown.
 func _damage(target, dmg: int, source, no_hit := false) -> void:
+	var rec_t := ""
+	var rec_s := ""
+	var rec_dice := 0
+	var rec_dmg := dmg
+	var rec_owner := false
+	if Recorder.on:
+		rec_t = Recorder.effect_state(self, target)
+		rec_s = Recorder.effect_state(self, source) if source != target else ""
+		rec_dice = rng.state
+		var claimant = entities.get(target.claimed_by)
+		rec_owner = claimant != null and claimant.alive
 	wake(target)
 	if source != target:
 		# The first blow from hiding hits harder (PLAN 7.9).
@@ -2625,13 +2637,21 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 		# Striking a soldier of your own side costs reputation (FACTIONS 8)
 		# and, for one of a faction, makes a renegade (FACTIONS 11).
 		if is_character(source) and target.faction != "" and side_group(target.faction) == side_group(source.side):
+			if Recorder.on:
+				Recorder.react("reputation", [source.id, -5], rng.state)
 			Events.change_reputation(self, source, -5)
+			if Recorder.on:
+				Recorder.react("renegade", [source.id], rng.state)
 			_turn_renegade(source)
 		elif is_character(source) and is_character(target) and source.side in ["concord", "host"] and target.side == source.side:
+			if Recorder.on:
+				Recorder.react("renegade", [source.id], rng.state)
 			_turn_renegade(source)
 		# Striking a teammate (the player, safe mode off): put out of the
 		# team, and every member remembers it (docs/AI.md T1).
 		if is_character(source) and Group.mates(source, target):
+			if Recorder.on:
+				Recorder.react("betrayal", [source.id, target.id], rng.state)
 			var g = groups.get(source.group)
 			Group.leave(self, source, "betrayal")
 			if g != null:
@@ -2647,6 +2667,8 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		# A character striking an adventurer is remembered (AI A4b).
 		if target.kind == "adventurer" and is_character(source):
+			if Recorder.on:
+				Recorder.react("memory_note", [target.id, source.id, -60], rng.state)
 			Memory.note(target, source.id, -60)
 		if is_character(source) and target.kind == "npc" and target.faction == "":
 			var owner = entities.get(target.claimed_by)
@@ -2659,6 +2681,8 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 			"attacker": source.display_name, "target": target.display_name,
 			"on_player": target.kind == "player", "target_id": target.id,
 		})
+	if Recorder.on:
+		Recorder.damage_line(self, rec_t, rec_s, rec_dice, rec_dmg, no_hit, rec_owner, target, source)
 	if target.hp <= 0:
 		_kill(target, source)
 
