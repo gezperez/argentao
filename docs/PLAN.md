@@ -148,7 +148,8 @@ problem 11.
 | `sim/entity.gd` | One actor (player or creature) and its save/load. |
 | `sim/world_spec.gd` | The world layout: areas, towns, creatures, dungeons and floors. The one place to edit the world. |
 | `sim/game_map.gd`, `map_loader.gd`, `map_gen.gd` (areas), `dungeon_gen.gd` (floors), `tiles.gd` | Maps: grid, JSON files, generators, tile ids. |
-| `view/main.gd` | Renderer, input, interface (1,700 lines). Holds no game rules. |
+| `view/main.gd` | Renderer, input, interface (3,850 lines). Holds no game rules. |
+| `view/map_screen.gd`, `actors.gd`, `ground.gd`, `creation.gd`, `interface.gd` | Parts of the view moved out of `view/main.gd` by `docs/SPLIT.md` M1 to M5: the map screen and minimap; characters, creatures' gear, glows and auras; tiles and ground; character creation; building the interface. Static functions taking the main scene as `main`. |
 | `view/art.gd`, `view/overlay.gd` | Asset lookup by logical name; a paint-callback Control. |
 | `tests/run_tests.gd` | Headless rule tests: the runner (TESTS, TEST_SHARD). |
 | `tests/test_*.gd` | The rule tests, one file per group (combat, items, world, factions, people, ai, save), each listing its tests in `TESTS`. Helpers in `tests/base.gd`. |

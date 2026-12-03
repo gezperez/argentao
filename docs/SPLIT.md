@@ -32,7 +32,30 @@ four things the steps found:
 - The sections "sides and the law", "who fights whom", "tick" and
   "persistence" are the world's own and stay.
 
-Not done: M1 to M5 (the view), D1, D2. The mover used for W2 to W7 is
+**M1 to M5 (the view) are done too**, one commit each (`84c05a44`,
+`519eda5c`, `66648824`, `cf0bd50f`, and M5 after them): `view/map_screen.gd`,
+`actors.gd`, `ground.gd`, `creation.gd`, `interface.gd`. `view/main.gd` went
+from 5,074 to 3,850 lines. What the view steps found:
+
+- The proof of rule 5, a byte-for-byte equal preview picture, **cannot hold**:
+  `tools/gear_preview.gd` writes a different picture each run, even on the
+  same code (the ground under the figure differs, and the colour of fully
+  transparent pixels). The proof used instead is `tools/robot_all.sh` and a
+  look at the robot's screenshots.
+- The receiver is called `main`, not `m`: `_paint_area_tab` has a parameter
+  named `m`. Constants other functions read (`GEAR_ORDER`, `GEAR_FRAME`,
+  `GEAR_SHORT`) stayed in `view/main.gd`; the new files read them as
+  `main.GEAR_*`. Functions used as Callables (`_pick`, `_fit_rows`,
+  `_centre_creation`) kept their forwards.
+- `var x := main.something` does not compile (untyped); those became
+  `var x: Type =` or `var x =`.
+- A **robot flake that is not from the split**: window 3 of
+  `tools/robot_all.sh` (cleric, gladiator) fails "walked up to the teammate"
+  and its neighbours about half the time, on `main` before the split too
+  (checked at `ce280f7c`: 2 of 4 runs). The cleric and the gladiator pass
+  alone. Not investigated.
+
+Not done: D1, D2. The mover used for W2 to W7 is
 `tools/split_move.py` (usage in its header): it rewrites the bodies by the
 rules of 1.1, writes the new file and leaves the forwards. It stops when a
 static function reads a world member. Review each result and run the three
@@ -54,8 +77,7 @@ D2.
 **Next steps, in order:**
 1. (Done: the owner said now, first in the round.)
 2. (Done: W1 to W7, one commit each.)
-3. M1 the map screen, then M2 to M5. M2 needs the gear batches done; M3
-   needs `docs/VIEW.md` V1 decided.
+3. (Done: M1 to M5.)
 4. D1 (any time): PLAN problems 2 and 3 still say sprites are simple and
    armour is not shown; check them against `docs/GEAR_ART.md` and point
    at it. D2 waits on the gear art list being empty and the owner's yes.
