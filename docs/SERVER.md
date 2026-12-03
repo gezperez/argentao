@@ -294,3 +294,151 @@ none is planned yet.
 | S9a to S9d | a week or two | medium: a build per platform |
 | S10 | months | only if measured to be needed |
 | SV4 to SV8 | weeks | security is the risk: do not hurry SV8 |
+
+## 8. SV1 design: `GameLink` (written 2026-12-03, Server line)
+
+Built from what `view/*.gd` really reads: `grep world\.` finds 321 reads
+(`main.gd` 266, `map_screen.gd` 28, `actors.gd` 17, `ground.gd` 9,
+`creation.gd` 1, `overlay.gd` 1) of 88 distinct names, plus about 65 fields
+of `Entity` read through `var p = world.player` and the bodies in
+`world.entities`. The seam must cut both: `world.x` and `entity.x`.
+
+### 8.1 Rules of the seam
+
+1. **The view holds a `GameLink` and nothing else of the game.** No
+   `World`, no `Entity`, no `GameMap`. (Static helpers on `Data`,
+   `Combat.buy_price`, `World.TICKS_PER_SECOND` and friends are constants
+   and pure functions of plain data: they stay allowed; the ones that take
+   an `Entity` get a plain-data twin, 8.5.)
+2. **Up: intents.** One function each, `void`, queued. Validation and the
+   result are the world's. The answer to an intent is never a return value
+   but an event (`info`, `hit`, `deny`...) or a change in the next
+   snapshot. (Today's `bool` returns used by the view are listed in 8.3:
+   most only decide whether to print a message the world already knows.)
+3. **Down: a snapshot** per player, plain data only: ints, floats, bools,
+   strings, `Vector2i`, `PackedInt32Array`, `Array`/`Dictionary` of these.
+   No object references: a body is an `id`, never `e == world.player` (use
+   `id == snap.me.id`). The C++ engine writes the same shape (ENGINE 7.2
+   point 6), so every field here is a promise.
+4. **Intents are applied at the start of the player's zone step (ENGINE
+   T1).** In process, `LocalLink.advance()` owns the clock (T4, for now):
+   it applies the queued intents, then `step_begin` and the slices. Today
+   the held keys are applied just before `step_begin`; the queue applies at
+   the same point, so the world does not change. Intents that arrive
+   between ticks keep their order; each is applied once. `_turns_open` and
+   `_due` stay until SV2 (removing them changes timers).
+5. **Static knowledge is not in the snapshot.** Map tiles, props, exits
+   and the world index are sent once per zone (`zone_info`) and as
+   changes after that; the view caches them by zone name.
+
+### 8.2 Intents (one function each)
+
+| Intent | Today | Notes |
+|---|---|---|
+| `move(dir)` | `try_move(p, dir)` | held keys, once a tick |
+| `attack()` | `try_attack(p)` | melee, facing |
+| `shoot(at)` | `try_shoot(p, at)` | bow |
+| `throw_item(id, at)` | `try_throw(p, id, at)` | |
+| `cast(spell, at)` | `try_cast(p, spell, at)` | incl. `mend` on F/H |
+| `use_item(id)` | `activate_item(p, id)` | potions, scrolls, food |
+| `gather()` | `try_gather(p)` | F |
+| `pickup()` | `try_pickup(p)` | |
+| `talk()` | `talk(p)` | opens a question or a shop |
+| `hide()` / `meditate()` / `ride()` | `try_hide`, `try_meditate`, `try_ride` | |
+| `buy(id)` / `sell(id)` | `try_buy`, `try_sell` | |
+| `craft(id)` | `craft(p, id)` | |
+| `deposit(id)` / `withdraw(id)` / `deposit_gold(n)` / `withdraw_gold(n)` | same | bank |
+| `equip(id)` / `unequip(slot)` | same | |
+| `set_hot(i, kind, id)` / `clear_hot(i)` | same | quick slots |
+| `answer(option)` | `answer(option)` | the open question |
+| `toggle_safe_mode()` | same | |
+| `accept_invite()` / `leave_team()` / `set_team_hold(on)` | same | |
+| `touch_priest(at)` | `touch_priest(p, at)` | ghost, right click |
+| `say(text)` | none today | chat, for SV5; no-op offline |
+| `travel(zone, at)` | `travel(...)` | creation only (the starting city), not an intent in a running game |
+
+Session intents, outside the tick (the link's own lifecycle, not queued):
+`new_game(draft)`, `load(save)`, `save() -> Dictionary`, `quit()`. Offline
+only for now; SV4 turns them into login and logout.
+
+### 8.3 What replaces each read of `world.`
+
+(Counts are from the grep of 2026-12-03.)
+
+| Read | n | Replaced by |
+|---|---|---|
+| `world.player` and its fields | 41+ | `snap.me` (own body, 8.4) |
+| `world.tick` | 32 | `snap.tick` (animation clocks, cooldown maths) |
+| `world.zones[...]`, `.zones.has` | 29 | `link.zone_info(name)` (map, kind, title, exits, landmass), `link.has_zone(name)` for the world map; a client only knows what it was told |
+| `world.map` (name, kind, floor, dungeon, biome, landmass, exits, props, `props_in`, `get_tile`, `in_bounds`) | 52 | `snap.zone` (static info of the zone in view) and `zone_info`; `get_tile`/`props_in`/`in_bounds` become methods of the `ZoneInfo` plain-data class the link hands out |
+| `world.entities`, `.entities.get/has`, `entity_at(at)` | 24 | `snap.bodies` (id to body), `snap.body_at(at)` |
+| `world.distance(a, b)` | 14 | pure function: `Geo.distance` (static, no state) |
+| `world.effect_left(e, name)`, `cooldown_left(e, which)` | 14 | on the body: `body.effects` (name to ticks left, already made relative to the snapshot) and `body.cooldown.{move,attack,cast,item}` |
+| `world.event`, `world.events`, `events.clear()`, `far_events`, `events_on`, `events_on(...)` | 20 | `snap.events` (this player's, since the last snapshot, the link clears them); `snap.world_event` (the standing event: relic, caravan, border; 8.4) |
+| `world.visited`, `explored`, `is_explored(at)` | 13 | `snap.me.visited`, `snap.explored` (per zone, a bit grid sent as changes) |
+| `world.try_*`, `buy`, `sell`, `craft`, bank, `equip`, `unequip`, `set_hot`... | 40 | intents (8.2) |
+| `world.question()`, `answer()` | 9 | `snap.question` (dict or empty) and `answer` |
+| `world.tracked_quest(p)`, `quest_progress`, `quest_goal`, `has_quest_for` | 9 | `snap.quests` (the player's list with progress and goal already worked out) |
+| `world.friend(a, b)`, `ignores`, `enemy_town`, `is_townsfolk`, `groups.get`, `team_rows`, `invite` | 16 | flags on bodies (`body.friend`, `body.enemy`, `body.townsfolk`) and `snap.team` / `snap.invite` |
+| `world.shop_list(p)`, `crafter_trade(p)`, `facing_vendor/crafter/banker(p)`, `spells_of(p)` | 12 | `snap.facing` = {"vendor": bool, "crafter": trade or "", "banker": bool} and `snap.shop` (the stock with prices), `snap.spells` |
+| `world.has_los`, `way_toward` | 3 | computed in the view's own clear/clutter code is not allowed: becomes `snap.me.target_info` or stays a pure function over `ZoneInfo` (`Geo.has_los(zone_info, a, b)`) |
+| `world.ground`, `marked_ground()` | 4 | `snap.ground` (pos to list of item ids, only the tiles in view) |
+| `world.start_zone`, `hour`, `weekend`, `json`, `no_adventurers`, `sessions`, `spot_queue`, `mid_tick`, `step_*`, `save_state`, `load_state`, `mark_all_changed`, `populate`, `spawn_player`, `start_sessions`, `add_zone`, `travel`, `touch_priest` | 22 | the link's own lifecycle and clock (8.2 last paragraph); `hour` and `weekend` are set by the link from the system clock |
+
+### 8.4 The snapshot
+
+`Snapshot` (a plain-data `RefCounted`; sent as one packed buffer later):
+
+- `tick: int`, `zone: ZoneInfo` (name, title, kind, width, height, biome,
+  landmass, floor, dungeon, exits, safe rect, in town; tiles and props
+  fetched through the `ZoneInfo` methods, cached by the link per zone and
+  changed in place by the link when tiles change).
+- `bodies: Dictionary` id to `Body` for everything in the player's zone the
+  player may see (not hidden others, not outside sight-in-view range):
+  `id kind(player/npc) template class_id race_id display_name gender head
+  side group army rank pos prev_pos heading hp max_hp alive ghost hidden
+  hostile sailing mounted meditating tint size carrying activity
+  moved_tick move_delay cooldown{} effects{} equipment{} (names only)
+  level target_id threat friend enemy townsfolk` and, for **other
+  players**, nothing of their bag. Fields the view does not read are not
+  sent.
+- `ground: Dictionary` pos to Array of item ids (only tiles that were
+  seen).
+- `me: Body` plus the private part: `mana max_mana sta max_sta xp gold
+  attrs skills inventory bank bank_gold hotbar bestiary points reputation
+  quests visited home_zone origin pardon_left former_side gate_at
+  safe_mode errand claimed_by newcomer spell_ready`.
+- `question`, `facing`, `shop`, `spells`, `quests`, `team`, `invite`,
+  `world_event`, `explored`, `events`.
+- **Changes only** is a later optimisation of the same type: a snapshot
+  carries `full: bool`; the local link always sends full ones.
+
+### 8.5 What stays hard (decided in the open, not hidden)
+
+- **Pure helpers that read an `Entity`**: `Combat.is_ranged(p)`,
+  `Combat.buy_price(p, id)`, `World.is_character(e)`,
+  `Combat.attack_of(e)` and a few more. The view may only call them on a
+  `Body`; each gets a twin that reads plain fields (same maths, one
+  source: the Entity version calls the plain one with its fields).
+- **`e == p` comparisons** become `e.id == snap.me.id`.
+- **Where a read cannot be answered from plain data** (for example the
+  pathing hint `way_toward`), it becomes a snapshot field computed by the
+  link, not a call into the world.
+
+### 8.6 Order of the screens (one commit each, robot after each)
+
+1. The link itself, `LocalLink`, intents queued, tests through it.
+2. Input: every key and click becomes an intent.
+3. Events and the clock (`_process`, `_drain_events`).
+4. The map and bodies (`actors.gd`, `ground.gd`, camera, minimap).
+5. The bag, equipment and quick slots.
+6. Shops, bank, crafting, the open question.
+7. The character sheet, bestiary, team and quest panels.
+8. The map screen (`map_screen.gd`) and the world map.
+9. The creation screen and start/load/save.
+10. Check: `grep -n "world\." view/` is empty.
+
+An honest note on cost: steps 4, 5 and 7 touch about 65 `Entity` fields in
+every draw function. The cheap path is the `Body` class with **the same
+field names as `Entity`**, so draw code reads `e.hp` as before and only
+the `e == p` and method calls change.
