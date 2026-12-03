@@ -362,17 +362,16 @@ zones on several cores.
   make up for it. With zone changes in the "things for the world" queue
   (applied after all zones), a body acts once per tick by construction,
   and `_extra_turn` goes.
-- **T3. Whoever is older acts first** (E4, with the owner's yes: it
-  changes the dice). Bodies act in the order they were added to their
+- **T3. Whoever is older acts first** (after E9: it changes the dice). Bodies act in the order they were added to their
   zone, every tick. Two blows in one tick: the older body's lands first,
   always. Harmless between creatures; unfair between two real players.
   Fix: start each tick's walk at a place in the list that turns with the
   tick (cheap, same for everyone over time), or shuffle with the zone's
   dice. Recommended: the turning start.
   **Answered 2026-12-03: yes, rotate.** Each tick the zone's walk starts
-  `tick mod n` places into its list of bodies. Built in E4, in C++, after
-  the port's tick-by-tick proof of the old order is done; it records a new
-  reference world in its own commit.
+  `tick mod n` places into its list of bodies. Built in C++ right after
+  the flip (E9), once the tick-by-tick proof against GDScript is done; it
+  records a new reference world in its own commit.
 - **T4. The clock belongs to the view** (SV6, E9). `view/main.gd` decides
   when a tick starts and slices it over frames. The server has no view:
   the engine gets its own fixed-step loop (20 a second from the server's
