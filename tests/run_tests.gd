@@ -33,6 +33,7 @@ const GROUPS := {
 	"players": "res://tests/test_players.gd",
 	"native": "res://tests/test_native.gd",
 	"accounts": "res://tests/test_accounts.gd",
+	"net": "res://tests/test_net.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.

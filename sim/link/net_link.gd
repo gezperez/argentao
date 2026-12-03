@@ -1,0 +1,284 @@
+extends "res://sim/link/game_link.gd"
+## The network GameLink (docs/SERVER.md section 10, SV5): the same intents up
+## and the same snapshot down as `LocalLink`, over a WebSocket to a server.
+##
+## Intents are queued as always; `flush()` sends them as one packet.
+## `advance(delta)` reads the socket, applies what came (a snapshot is a
+## difference against the last tick this link acknowledged), and runs the
+## client's own 20-a-second beat for `before_tick` and the send. The link
+## never decides a result: what the screen sees is what the server sent.
+##
+## Before a game the same object logs in: `connect_to`, then `register` or
+## `login`, then `create_character` / `enter`; `phase` and `result` say where
+## it is, and `pump()` reads the socket when no game is running.
+
+const Wire = preload("res://sim/link/wire.gd")
+
+## idle, connecting, hello, auth, lobby, entering, playing, closed.
+var phase := "idle"
+## The last answer of the server to a request: {"op", "ok", "error", ...}.
+var result := {}
+var characters: Array = []
+var error := ""
+## Why the server ended the connection, when it said.
+var kicked := ""
+## The body id of the player, and the server's tick when the game began.
+var my_id := -1
+
+var _ws: WebSocketPeer = null
+var _acc := 0.0
+var _states := {}
+var _state: Dictionary = {}
+var _last_tick := -1
+var _zones := {}
+var _asked := {}
+var _bodies := {}
+var _snap = null
+var _events: Array = []
+var _hello_sent := false
+## Bytes and packets received, for the tests and a debug line.
+var recv_packets := 0
+var recv_bytes := 0
+var resyncs := 0
+## Held back from acknowledging (tests: to see a delta against an older tick).
+var hold_acks := false
+
+
+func connect_to(url: String) -> bool:
+	_ws = WebSocketPeer.new()
+	_ws.inbound_buffer_size = Wire.MAX_DOWN
+	_ws.max_queued_packets = 4096
+	phase = "connecting"
+	_hello_sent = false
+	error = ""
+	if _ws.connect_to_url(url) != OK:
+		phase = "closed"
+		error = "cannot connect"
+		return false
+	return true
+
+
+func close() -> void:
+	if _ws != null:
+		_ws.close(1000)
+	phase = "closed"
+
+
+func is_open() -> bool:
+	return _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
+
+
+# --- before a game ----------------------------------------------------------
+
+func register(name: String, password: String, email: String) -> void:
+	result = {}
+	_send(Wire.REGISTER, {"name": name, "password": password, "email": email})
+
+
+func login(name: String, password: String) -> void:
+	result = {}
+	_send(Wire.LOGIN, {"name": name, "password": password})
+
+
+func list_characters() -> void:
+	result = {}
+	_send(Wire.LIST, {})
+
+
+func create_character(opts: Dictionary) -> void:
+	result = {}
+	_send(Wire.CREATE, opts)
+
+
+func delete_character(id: String) -> void:
+	result = {}
+	_send(Wire.DELETE, {"id": id})
+
+
+func enter(id: String) -> void:
+	result = {}
+	phase = "entering"
+	_send(Wire.ENTER, {"id": id})
+
+
+func logout() -> void:
+	result = {}
+	_send(Wire.LOGOUT, {})
+
+
+## Reads the socket (also what `advance` does first).
+func pump() -> void:
+	if _ws == null:
+		return
+	_ws.poll()
+	match _ws.get_ready_state():
+		WebSocketPeer.STATE_OPEN:
+			if not _hello_sent:
+				_hello_sent = true
+				phase = "hello"
+				_send(Wire.HELLO, {"v": Wire.VERSION})
+			while _ws.get_available_packet_count() > 0:
+				_receive(_ws.get_packet())
+		WebSocketPeer.STATE_CLOSED:
+			if phase != "closed":
+				phase = "closed"
+				if error == "":
+					error = "the connection closed"
+
+
+func _send(type: int, payload) -> bool:
+	if not is_open():
+		return false
+	_ws.send(Wire.pack(type, payload), WebSocketPeer.WRITE_MODE_BINARY)
+	return true
+
+
+func _receive(bytes: PackedByteArray) -> void:
+	recv_packets += 1
+	recv_bytes += bytes.size()
+	var p: Dictionary = Wire.unpack(bytes)
+	if not p["ok"]:
+		error = "bad packet from the server"
+		close()
+		return
+	var d = p["payload"]
+	match p["type"]:
+		Wire.HELLO_OK:
+			phase = "auth"
+		Wire.RESULT:
+			if typeof(d) != TYPE_DICTIONARY:
+				return
+			result = d
+			if d.has("characters"):
+				characters = d["characters"]
+			match str(d.get("op", "")):
+				"login":
+					if d.get("ok", false):
+						phase = "lobby"
+				"enter":
+					if d.get("ok", false):
+						my_id = int(d.get("id", -1))
+						_reset_game()
+						phase = "playing"
+					else:
+						phase = "lobby"
+				"logout":
+					phase = "lobby"
+					_reset_game()
+		Wire.ZONE:
+			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("name")) == TYPE_STRING:
+				_zones[d["name"]] = Wire.zone_from_dict(d)
+		Wire.SNAPSHOT:
+			_snapshot_in(d)
+		Wire.KICK:
+			kicked = str(d.get("reason", "")) if typeof(d) == TYPE_DICTIONARY else ""
+			phase = "closed"
+
+
+func _reset_game() -> void:
+	_states = {}
+	_state = {}
+	_last_tick = -1
+	_bodies = {}
+	_snap = null
+	_events = []
+	queue.clear()
+
+
+func _snapshot_in(d) -> void:
+	if typeof(d) != TYPE_DICTIONARY or typeof(d.get("t")) != TYPE_INT or typeof(d.get("d")) != TYPE_DICTIONARY:
+		return
+	var base_tick: int = int(d.get("base", -1))
+	var next: Dictionary = {}
+	if base_tick >= 0:
+		if not _states.has(base_tick):
+			# A delta against a tick this link no longer has: ask for a full one.
+			resyncs += 1
+			_send(Wire.ACK, {"tick": -1})
+			return
+		next = _states[base_tick].duplicate(true)
+	if not Wire.apply_diff(next, d["d"]):
+		resyncs += 1
+		_send(Wire.ACK, {"tick": -1})
+		return
+	var tick: int = int(d["t"])
+	_state = next
+	_states[tick] = next
+	for t in _states.keys():
+		if t < tick - 2 * 64:
+			_states.erase(t)
+	_last_tick = tick
+	_snap = null
+	if typeof(d.get("e")) == TYPE_ARRAY:
+		_events.append_array(d["e"])
+	if not hold_acks:
+		_send(Wire.ACK, {"tick": tick})
+
+
+# --- GameLink ---------------------------------------------------------------
+
+## Sends the queued intents as one packet. Returns how many.
+func flush() -> int:
+	var n: int = queue.size()
+	if n == 0:
+		return 0
+	var list: Array = []
+	for it in queue:
+		list.append([it["name"], it["args"]])
+	queue.clear()
+	_send(Wire.INTENTS, {"list": list})
+	return n
+
+
+## Reads the socket and runs the client's beat: at each 1/20 s `before_tick`
+## (held keys become intents) and the send. Returns the part of a beat left.
+func advance(delta: float) -> float:
+	pump()
+	if phase != "playing":
+		return 0.0
+	_acc += delta
+	var dt: float = 1.0 / 20.0
+	var n := 0
+	while _acc >= dt and n < 5:
+		if before_tick.is_valid():
+			before_tick.call()
+		flush()
+		_acc -= dt
+		n += 1
+	if n == 5:
+		_acc = 0.0
+	return _acc
+
+
+## The server's last snapshot as the screen reads it; null before the first.
+func snapshot():
+	if _snap != null:
+		return _snap
+	if _state.is_empty():
+		return null
+	var name: String = str(_state["zone"])
+	if not _zones.has(name):
+		return null
+	_snap = Wire.state_to_snapshot(_state, _zones[name], _bodies)
+	return _snap
+
+
+func take_events() -> Array:
+	var out: Array = _events
+	_events = []
+	return out
+
+
+func has_zone(name: String) -> bool:
+	return _zones.has(name)
+
+
+## A zone's static information if the server has sent it; otherwise null and
+## it is asked for (it arrives with a later `pump`).
+func zone_info(name: String):
+	if _zones.has(name):
+		return _zones[name]
+	if not _asked.has(name):
+		_asked[name] = true
+		_send(Wire.ZONE_REQ, {"name": name})
+	return null
