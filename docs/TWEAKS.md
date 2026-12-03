@@ -123,9 +123,12 @@ maps) and comes back on it (`e.home`) 20 seconds after it dies.
   tenth).
 - **Owner, 2026-12-03: keep spawns anywhere on the map and add creatures.**
   Raise each non-boss map's creature count (same kinds, in the same
-  shares) until encounters are back near today's rate. Measure it with
-  `test_far_progress` XP, which should land within 10% of 35,066, and put
-  that test's tolerance back to 10%. Report the factor used and the tick
+  shares) by one factor. **Owner, same day: not too many more; lower XP is
+  fine.** The factor is at most **1.5** (rounded up per kind, so a kind with
+  one creature may get two); encounters need not come back to today's rate.
+  `test_far_progress` takes the XP measured at the chosen factor as its new
+  reference (recorded in the test with the date and this section), and its
+  tolerance goes back to 10%. Report the factor used and the tick
   cost (ms per tick in the 600-adventurer world, before and after) to the
   owner. Bosses stay one, on their lair. The "counts per map unchanged"
   test becomes "counts per map are the file's count times the factor".
@@ -168,6 +171,38 @@ warrior.
 - **Tests:** every class's new character wears a weapon, body and head
   piece; no adventurer in a 600-adventurer world is without a body piece.
 
+## R6. Everyone blocks everyone (added 2026-12-03)
+
+The owner saw characters passing through one another. Today a body can stand
+on another's tile in three ways (PEOPLE 5, AI T1):
+- the player walking into a townsperson, a teammate or a friendly adventurer
+  that is not fighting or fleeing swaps tiles with it (`world.gd` `try_move`,
+  `Towns.yields`, `Towns._swap`);
+- walkers in towns and adventurers swap with friendly walkers in their way
+  (`Towns.walk_to`);
+- a caravan's escort makes way for its wagon.
+
+- **Rule (owner):** nobody swaps, anywhere, towns and teammates included.
+  Characters, adventurers, townsfolk, guards, soldiers and caravans block one
+  another exactly as creatures do. That is how you get close to someone and
+  corner them to attack.
+- **Kept:** a walker blocked for a moment steps around (the existing
+  `blocked_ticks` detour in `walk_to`); queues at shops and counters wait in
+  line instead of swapping; ghosts still pass through everything.
+- **Remove:** `Towns._swap`, `World._swap` and the swap branches in
+  `try_move` and `walk_to`. `yields` goes if nothing else uses it. Update
+  PEOPLE section 5 and AI T1.
+- **Watch at the step:** jams. Run the 600-adventurer world and the town robot
+  windows; count walkers stuck more than 10 seconds at doors, shop counters,
+  bridges and town gates, before and after. If some spots jam for good, fix
+  them with a better detour (a wider way round, or waiting for the other to
+  move first), never by bringing swapping back. Report the counts to the
+  owner.
+- **Tests:** the player cannot walk onto a townsperson, a teammate or a
+  friendly adventurer; two adventurers walking at each other in a corridor
+  both get past within some seconds by detour or one backing off; a crowded
+  shop queue still gets served; no two bodies ever share a tile.
+
 ## Order and who
 
 **Owner, 2026-12-03: after SV2 (landed, `17901a60`), R1 to R5 are built
@@ -177,7 +212,8 @@ R1 to R5) (from a `server-round` that has ENGINE E1, so the data edits go
 into `content/*.json`).
 
 R1 (view, small) → R2 and R3 (combat, one commit each) → R5 (data and the
-new robe's art) → R4 (spawns, the largest). All before ENGINE E4 starts
+new robe's art) → R4 (spawns, the largest). Then R6 (blocking), added later the
+same day, by the Engine line after the R4 rework. All before ENGINE E4 starts
 porting combat; the Engine line is told when each lands so its recordings
 (G3) are made after them.
 
