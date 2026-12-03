@@ -101,6 +101,23 @@ var invite := {}
 ## Ids a load renumbered (saved id -> new id), for the teams' records.
 var _renamed := {}
 var rng := RandomNumberGenerator.new()
+## The C++ Space (docs/ENGINE.md E3): find_path, has_los and the towns' flow
+## fields run there when the extension is built (tools/build_native.sh) and
+## ARGENTAO_NATIVE is not "0"; otherwise null, and GDScript does them, to the
+## same answers (tests, tools/native_test.sh).
+static var native_on: bool = ClassDB.class_exists("ArgentaoSpace") and OS.get_environment("ARGENTAO_NATIVE") != "0"
+## The senses grid in C++ too (docs/ENGINE.md E3), when ARGENTAO_NATIVE_GRID=1.
+## Off by default: while bodies live in GDScript every move is mirrored across
+## the boundary, and the bench shows no gain; it pays once bodies live in C++ (E2).
+static var native_grid: bool = native_on and OS.get_environment("ARGENTAO_NATIVE_GRID") == "1"
+var _space = ClassDB.instantiate("ArgentaoSpace") if native_on else null
+var _grid_ids := 0
+## Per map name: [the map, its rev, exits, safe_rect, native id] as last handed to _space.
+var _space_maps := {}
+var _space_last_map = null
+var _space_last_rev := -1
+var _space_last_exits := -1
+var _space_last_id := 0
 var tick := 0
 var entities := {}
 var occupancy := {}
@@ -988,8 +1005,35 @@ func try_attack(e) -> bool:
 	return true
 
 
+## A fresh id for a zone's native grid.
+func next_grid_id() -> int:
+	_grid_ids += 1
+	return _grid_ids
+
+
+## The native id of the zone in use, its map handed to the C++ Space first
+## when it is new or changed (rev, exits, safe ground).
+func _space_zone() -> int:
+	var m = map
+	if m == _space_last_map and m.rev == _space_last_rev and m.exits.size() == _space_last_exits:
+		return _space_last_id
+	var entry: Array = _space_maps.get(m.name, [])
+	if entry.is_empty() or entry[0] != m or entry[1] != m.rev or entry[2] != m.exits.size() or entry[3] != m.safe_rect:
+		var id: int = entry[4] if not entry.is_empty() else _space_maps.size() + 1
+		_space.set_map(id, m.width, m.height, m.native_flags())
+		entry = [m, m.rev, m.exits.size(), m.safe_rect, id]
+		_space_maps[m.name] = entry
+	_space_last_map = m
+	_space_last_rev = m.rev
+	_space_last_exits = m.exits.size()
+	_space_last_id = entry[4]
+	return _space_last_id
+
+
 ## True when nothing solid stands on the straight line between two tiles.
 func has_los(a: Vector2i, b: Vector2i) -> bool:
+	if _space != null:
+		return _space.has_los(_space_zone(), a, b)
 	var steps: int = maxi(absi(b.x - a.x), absi(b.y - a.y))
 	for i in range(1, steps):
 		var t: float = float(i) / float(steps)
@@ -3143,6 +3187,7 @@ func _sleep_zone(zn: String) -> void:
 	m.props = {}
 	m._prop_solid = {}
 	m._prop_tiles = {}
+	m.rev += 1
 
 
 ## A zone's bodies, waking it first if it sleeps (S7c); the zone in use
@@ -3178,6 +3223,7 @@ func _wake_zone(zn: String) -> void:
 	map.props = f.props
 	map._prop_solid = f._prop_solid
 	map._prop_tiles = f._prop_tiles
+	map.rev += 1
 	var dirty: bool = z.get("dirty", true)
 	var first_free: int = _next_id
 	var renamed: Dictionary = _renamed
@@ -3685,6 +3731,12 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 func find_path(e: Entity, goal: Vector2i, radius: int) -> Array[Vector2i]:
 	if profile:
 		prof["n:path"] = int(prof.get("n:path", 0)) + 1
+	if _space != null:
+		var npc_walker: bool = e.kind == "npc"
+		var found: Array[Vector2i] = _space.find_path(_space_zone(), e.pos, goal, radius, npc_walker and (e.hostile or (e.faction != "" and map.side != e.faction)), npc_walker, occupancy)
+		if profile and found.is_empty() and map.in_bounds(e.pos):
+			prof["n:path_failed"] = int(prof.get("n:path_failed", 0)) + 1
+		return found
 	var z: Dictionary = zones[map.name]
 	var width: int = map.width
 	var size: int = width * map.height

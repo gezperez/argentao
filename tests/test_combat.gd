@@ -38,7 +38,11 @@ const TESTS: Array[String] = [
 	"test_effects",
 	"test_skill_caps",
 	"test_practice",
+	"test_dump_and_recording",
 ]
+
+const Dump = preload("res://sim/dump.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 
 func test_move_and_cooldown() -> void:
@@ -1824,3 +1828,30 @@ func test_practice() -> void:
 		sw.step()
 	check(holder.skills["defense"] > 0, "holding a shield while hit trains Shields (%d, practice %d)" % [holder.skills["defense"], int(holder.practice.get("defense", 0))])
 	check(fighter.skills["archery"] == 0 and fighter.skills["magic"] == 0, "and nothing that was not used")
+
+
+## The dump of docs/ENGINE.md 4.3 and the recording of 4.4: recording changes
+## nothing in the world, the dump is the same run to run, and each recorded
+## blow has the format's seven fields.
+func test_dump_and_recording() -> void:
+	var runs: Array = []
+	for record in [true, false]:
+		Recorder.on = record
+		Recorder.clear()
+		var w = session_world(60, 20.0)
+		var text := PackedStringArray()
+		for i in range(240):
+			w.events.clear()
+			w.step()
+		text = Dump.tick_lines(w)
+		runs.append([text, Recorder.lines.duplicate()])
+	Recorder.on = false
+	Recorder.clear()
+	check(runs[0][0] == runs[1][0], "recording changes nothing in the world's dump")
+	check(runs[0][0].size() > 100 and runs[0][0][0].begins_with("tick 240 rng "), "the dump starts with its tick and dice state")
+	check(runs[1][1].is_empty(), "nothing is recorded while recording is off")
+	var whole := true
+	for line in runs[0][1]:
+		var f: PackedStringArray = line.split("|")
+		whole = whole and f.size() == 7 and f[0] in ["melee", "shot"]
+	check(whole, "every recorded blow has its seven fields", "%d blows" % runs[0][1].size())

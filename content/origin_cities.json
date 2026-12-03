@@ -1,0 +1,17 @@
+{
+	"thornhold": {
+		"name": "Thornhold",
+		"faction": "concord",
+		"about": "The Concord's capital, seat of the Dawn Guard."
+	},
+	"saltmere": {
+		"name": "Saltmere",
+		"faction": "concord",
+		"about": "The Concord's port of trade on the southern coast."
+	},
+	"cinderfall": {
+		"name": "Cinderfall",
+		"faction": "host",
+		"about": "The Ember Host's town among the ash and lava."
+	}
+}

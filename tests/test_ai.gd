@@ -2151,14 +2151,14 @@ func test_outline_no_seam() -> void:
 ## now (rebuild: tools/build_outline.sh), and its roaming radius is the
 ## senses'.
 func test_outline_table() -> void:
-	var now: String = (FileAccess.get_file_as_string("res://sim/data.gd") + FileAccess.get_file_as_string("res://sim/combat.gd")).md5_text()
+	var now: String = OutlineTable.rules_hash()
 	# A note, never a failure (owner's coordinator, 2026-12-02): balance
 	# commits change sim/data.gd one number at a time, and a table a little
 	# out of date only shifts outline lives a little. The guard against
 	# drift is test_outline_same_lives (optional); rebuild after a wave of
 	# combat changes.
 	if OutlineTable.HASH != now:
-		print("    note: the outline table is older than sim/data.gd or sim/combat.gd; rebuild it after this wave of changes: tools/build_outline.sh (20 to 40 minutes)")
+		print("    note: the outline table is older than content/*.json or sim/combat.gd; rebuild it after this wave of changes: tools/build_outline.sh (20 to 40 minutes)")
 	check(OutlineTable.T.size() > 1000, "and covers every class, band and creature (%d entries)" % OutlineTable.T.size())
 	check(Outline.ROAM_RADIUS == Senses.ROAM_RADIUS, "the outline roams as far as the senses look")
 

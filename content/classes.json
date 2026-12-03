@@ -1,0 +1,485 @@
+{
+	"wanderer": {
+		"mods": {
+			"attack": 0.85,
+			"damage": 0.85,
+			"evasion": 0.9,
+			"shield": 0.7,
+			"ranged": 0.85,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Wanderer",
+		"role": "front",
+		"about": "Balanced. Handy with a blade and knows a little magic.",
+		"hp": 100,
+		"mana": 60,
+		"min_hit": 1,
+		"max_hit": 3,
+		"armor": 1,
+		"move_delay": 4,
+		"hp_gain": 10,
+		"mana_gain": 5,
+		"spells": [
+			"spark"
+		],
+		"magic_group": "half_fighter",
+		"inventory": {
+			"red_potion": 3,
+			"blue_potion": 2
+		},
+		"equipment": {
+			"weapon": "rusty_sword"
+		},
+		"color": "3f7fd9",
+		"gear": {
+			"weapon": ["sword", "mace", "staff", "bow", "knife"],
+			"shield": ["shield"],
+			"helmet": ["helm", "cap", "circlet"],
+			"armor": ["mail", "leather", "robe"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"strength",
+			"intelligence"
+		],
+		"practises": [
+			"evasion",
+			"magic",
+			"resistance"
+		],
+		"prefers": "",
+		"army_weapon": "sword",
+		"army_body": "mail",
+		"weight": 0,
+		"throw": {"$f": 0}
+	},
+	"warrior": {
+		"mods": {
+			"attack": {"$f": 1},
+			"damage": 1.1,
+			"evasion": {"$f": 1},
+			"shield": {"$f": 1},
+			"ranged": 0.8,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Warrior",
+		"role": "front",
+		"about": "Tough and hard-hitting. No magic at all.",
+		"hp": 140,
+		"mana": 0,
+		"min_hit": 2,
+		"max_hit": 4,
+		"armor": 2,
+		"move_delay": 4,
+		"hp_gain": 16,
+		"mana_gain": 0,
+		"spells": [
+			"break_free",
+			"frenzy",
+			"second_wind",
+			"pin",
+			"war_cry"
+		],
+		"magic_group": "",
+		"inventory": {
+			"red_potion": 5
+		},
+		"equipment": {
+			"weapon": "rusty_sword",
+			"helmet": "leather_cap",
+			"armor": "leather_armor",
+			"shield": "wooden_shield"
+		},
+		"color": "b5402f",
+		"gear": {
+			"weapon": ["sword", "axe", "knife"],
+			"shield": ["shield", "great_shield"],
+			"helmet": ["helm", "cap"],
+			"armor": ["plate", "mail", "leather"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"strength",
+			"constitution"
+		],
+		"practises": [
+			"melee",
+			"evasion",
+			"defense",
+			"resistance"
+		],
+		"prefers": "",
+		"army_weapon": "sword",
+		"army_body": "plate",
+		"weight": 20,
+		"throw": {"$f": 0}
+	},
+	"mage": {
+		"mods": {
+			"attack": 0.5,
+			"damage": 0.6,
+			"evasion": 0.5,
+			"shield": 0.3,
+			"ranged": 0.5,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Mage",
+		"role": "back",
+		"about": "Fragile, with strong ranged spells. Buys Firebolt from a magician at level 3.",
+		"hp": 70,
+		"mana": 110,
+		"min_hit": 1,
+		"max_hit": 2,
+		"armor": 0,
+		"move_delay": 4,
+		"hp_gain": 6,
+		"mana_gain": 12,
+		"spells": [
+			"spark"
+		],
+		"magic_group": "caster",
+		"inventory": {
+			"red_potion": 2,
+			"blue_potion": 5
+		},
+		"equipment": {
+			"weapon": "oak_staff"
+		},
+		"color": "5b4fd0",
+		"gear": {
+			"weapon": ["staff", "knife"],
+			"shield": [],
+			"helmet": ["cap", "circlet"],
+			"armor": ["robe"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"intelligence",
+			"charisma"
+		],
+		"practises": [
+			"evasion",
+			"magic",
+			"resistance"
+		],
+		"army_weapon": "staff",
+		"army_body": "robe",
+		"weight": 14,
+		"throw": {"$f": 0},
+		"prefers": "staff"
+	},
+	"assassin": {
+		"mods": {
+			"attack": {"$f": 1},
+			"damage": 0.95,
+			"evasion": 1.15,
+			"shield": {"$f": 0},
+			"ranged": 0.7,
+			"stab_damage": 1.3,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Assassin",
+		"role": "back",
+		"about": "A dagger specialist with a little magic: the deepest wounds, but frail, and only in light armour.",
+		"hp": 80,
+		"mana": 50,
+		"min_hit": 1,
+		"max_hit": 3,
+		"armor": 0,
+		"move_delay": 3,
+		"hp_gain": 8,
+		"mana_gain": 4,
+		"spells": [
+			"spark"
+		],
+		"magic_group": "half_fighter",
+		"inventory": {
+			"red_potion": 5,
+			"blue_potion": 2
+		},
+		"equipment": {
+			"weapon": "dagger"
+		},
+		"color": "4a3a5a",
+		"gear": {
+			"weapon": ["dagger", "knife"],
+			"shield": [],
+			"helmet": ["cap", "circlet"],
+			"armor": ["leather"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"agility",
+			"strength"
+		],
+		"practises": [
+			"melee",
+			"evasion",
+			"resistance",
+			"stabbing",
+			"magic"
+		],
+		"prefers": "",
+		"army_weapon": "dagger",
+		"army_body": "leather",
+		"weight": 24,
+		"throw": 0.1,
+		"art": "rogue"
+	},
+	"cleric": {
+		"mods": {
+			"attack": 0.75,
+			"damage": 0.75,
+			"evasion": 0.8,
+			"shield": 0.85,
+			"ranged": 0.6,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Cleric",
+		"role": "mender",
+		"about": "A healer who can hold a line. Buys its mends from a magician.",
+		"hp": 90,
+		"mana": 80,
+		"min_hit": 1,
+		"max_hit": 3,
+		"armor": 1,
+		"move_delay": 4,
+		"hp_gain": 9,
+		"mana_gain": 9,
+		"spells": [
+			"spark"
+		],
+		"magic_group": "half_caster",
+		"inventory": {
+			"red_potion": 2,
+			"blue_potion": 3
+		},
+		"equipment": {
+			"weapon": "oak_staff",
+			"shield": "wooden_shield"
+		},
+		"color": "d8d2b0",
+		"gear": {
+			"weapon": ["mace", "staff", "knife"],
+			"shield": ["shield", "great_shield"],
+			"helmet": ["helm", "cap", "circlet"],
+			"armor": ["mail", "leather", "robe"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"intelligence",
+			"constitution"
+		],
+		"practises": [
+			"melee",
+			"evasion",
+			"defense",
+			"magic",
+			"resistance"
+		],
+		"prefers": "",
+		"army_weapon": "staff",
+		"army_body": "robe",
+		"weight": 14,
+		"throw": {"$f": 0}
+	},
+	"paladin": {
+		"mods": {
+			"attack": 0.9,
+			"damage": 0.92,
+			"evasion": 0.85,
+			"shield": {"$f": 1},
+			"ranged": 0.6,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Paladin",
+		"role": "front",
+		"about": "A sturdy fighter with a little healing magic.",
+		"hp": 115,
+		"mana": 30,
+		"min_hit": 2,
+		"max_hit": 4,
+		"armor": 1,
+		"move_delay": 4,
+		"hp_gain": 12,
+		"mana_gain": 4,
+		"spells": [
+			"spark"
+		],
+		"magic_group": "half_fighter",
+		"inventory": {
+			"red_potion": 4,
+			"blue_potion": 1
+		},
+		"equipment": {
+			"weapon": "rusty_sword",
+			"shield": "wooden_shield"
+		},
+		"color": "c9b458",
+		"gear": {
+			"weapon": ["sword", "mace", "knife"],
+			"shield": ["shield", "great_shield"],
+			"helmet": ["helm", "cap"],
+			"armor": ["plate", "mail", "leather"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"strength",
+			"intelligence"
+		],
+		"practises": [
+			"melee",
+			"evasion",
+			"defense",
+			"magic",
+			"resistance"
+		],
+		"prefers": "",
+		"army_weapon": "sword",
+		"army_body": "plate",
+		"weight": 12,
+		"throw": {"$f": 0}
+	},
+	"hunter": {
+		"mods": {
+			"attack": 0.8,
+			"damage": 0.85,
+			"evasion": 0.95,
+			"shield": 0.6,
+			"ranged": 1.15,
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"name": "Hunter",
+		"role": "back",
+		"about": "Deadly with a bow from a distance. No magic.",
+		"hp": 95,
+		"mana": 0,
+		"min_hit": 1,
+		"max_hit": 3,
+		"armor": 0,
+		"move_delay": 4,
+		"hp_gain": 9,
+		"mana_gain": 0,
+		"spells": [
+			"break_free",
+			"frenzy",
+			"second_wind",
+			"pin",
+			"piercing_shot"
+		],
+		"magic_group": "",
+		"inventory": {
+			"red_potion": 3,
+			"arrow": 80,
+			"dagger": 1
+		},
+		"equipment": {
+			"weapon": "short_bow"
+		},
+		"color": "6b8f3a",
+		"gear": {
+			"weapon": ["bow", "knife"],
+			"shield": ["shield"],
+			"helmet": ["helm", "cap"],
+			"armor": ["mail", "leather"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"agility",
+			"constitution"
+		],
+		"practises": [
+			"evasion",
+			"archery",
+			"resistance"
+		],
+		"army_weapon": "bow",
+		"army_body": "mail",
+		"weight": 14,
+		"throw": 0.05,
+		"prefers": "bow"
+	},
+	"gladiator": {
+		"mods": {
+			"attack": 0.9,
+			"damage": 0.9,
+			"evasion": 0.95,
+			"shield": 0.4,
+			"ranged": 0.7,
+			"unarmed": {"$f": 1},
+			"heal": {"$f": 1},
+			"cast": {"$f": 1}
+		},
+		"paralyse": true,
+		"fist": [
+			1,
+			2,
+			0.1,
+			0.2
+		],
+		"name": "Gladiator",
+		"role": "front",
+		"about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
+		"hp": 105,
+		"mana": 0,
+		"min_hit": 2,
+		"max_hit": 4,
+		"armor": 0,
+		"attack_delay": 12,
+		"move_delay": 4,
+		"hp_gain": 10,
+		"mana_gain": 0,
+		"spells": [
+			"break_free",
+			"frenzy",
+			"second_wind",
+			"pin",
+			"eclipse_fist"
+		],
+		"magic_group": "",
+		"inventory": {
+			"red_potion": 4
+		},
+		"equipment": {
+			"weapon": "leather_wraps",
+			"armor": "leather_armor"
+		},
+		"color": "b87a3a",
+		"gear": {
+			"weapon": ["knuckles", "knife"],
+			"shield": [],
+			"helmet": ["helm", "cap"],
+			"armor": ["mail", "leather"],
+			"ring": ["ring"],
+			"amulet": ["amulet"]
+		},
+		"attributes": [
+			"agility",
+			"strength"
+		],
+		"practises": [
+			"evasion",
+			"resistance",
+			"brawling"
+		],
+		"army_weapon": "knuckles",
+		"army_body": "mail",
+		"weight": 12,
+		"throw": {"$f": 0},
+		"prefers": "knuckles"
+	}
+}

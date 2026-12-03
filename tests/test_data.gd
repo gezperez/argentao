@@ -12,6 +12,7 @@ const TESTS: Array[String] = [
 	"test_data_recipes_and_shops",
 	"test_data_maps",
 	"test_data_reachable",
+	"test_content_files",
 ]
 
 const SLOTS := ["weapon", "shield", "helmet", "armor", "ring", "amulet"]
@@ -365,3 +366,29 @@ func test_data_reachable() -> void:
 	unseen.sort()
 	print("    note: %d creatures and people that no map holds: %s" % [unseen.size(), ", ".join(unseen)])
 	check(true, "the lists above are for reading")
+
+
+const Content = preload("res://sim/content.gd")
+
+
+## docs/ENGINE.md E1: every file of content/ is in the canonical form (what
+## the C++ engine hashes), loads to what Data holds, and no table is lost.
+func test_content_files() -> void:
+	var tables := {}
+	for f in DirAccess.get_files_at("res://content"):
+		if f.ends_with(".json"):
+			tables[f.get_basename()] = true
+	check(tables.size() >= 42, "content/ holds the tables, the outline and the areas (%d files)" % tables.size())
+	var held := 0
+	for name in tables:
+		var all_float: bool = name == "outline"
+		var text := FileAccess.get_file_as_string("res://content/%s.json" % name)
+		var v = Content.table(name, all_float)
+		var depth := 3 if name in ["npcs", "items", "classes", "spells", "recipes", "quests"] else (1 if name.begins_with("outline") else 2)
+		check(Content.encode(v, depth, all_float) == text, "content/%s.json is in canonical form (tools/export_content.gd's)" % name)
+		held += 1
+	var loaded: Array = [Data.NPCS, Data.ITEMS, Data.CLASSES, Data.SPELLS]
+	var names: Array = ["npcs", "items", "classes", "spells"]
+	for i in range(loaded.size()):
+		check(Content.same(loaded[i], Content.table(names[i])), "Data.%s is its file" % names[i].to_upper())
+	check(Content.same(Data.NPCS["rat"]["gold"], [0, 2]) and typeof(Data.NPCS["rat"]["level"]) == TYPE_INT, "whole numbers load as integers, not floats")
