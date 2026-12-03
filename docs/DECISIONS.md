@@ -148,6 +148,8 @@ The owner asked to plan the whole simulation in C++. Open, asked one at a
 time:
 
 1. A core with no Godot in it (`engine/`) and a thin binding (`native/`)?
+   **Answered: yes, no Godot in the core** (data crosses the binding once a
+   tick as a snapshot).
 2. Content to JSON, `data.gd` retired as the source?
 3. Drop the outline and the quarter rate once the engine is fast?
 4. The server as headless Godot with the extension, or a standalone

@@ -413,6 +413,8 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
 1. **A core with no Godot in it** (`engine/` builds alone, a thin binding
    in `native/`)? Recommended: yes. It costs a binding layer and buys
    tests without Godot and a possible standalone server.
+   **Answered 2026-12-03: yes, no Godot in `engine/`.** Data crosses the
+   binding once a tick as a snapshot, not field by field.
 2. **Content to JSON, `data.gd` retired as the source** (E1)? Recommended:
    yes; both engines must read one source.
 3. **Drop the outline and the quarter rate once the engine is fast**
