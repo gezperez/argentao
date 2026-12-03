@@ -5,7 +5,7 @@ extends RefCounted
 ## engine writes the same lines.
 ##
 ## A tick is:
-##   tick <n> rng <world dice state>
+##   tick <n> rng <the world's own dice state (SV3: w.rng is the dice of the zone in use)>
 ##   zone <name> steps <n> rng <the zone's own dice state, or ->
 ##   body <id> <kind> <zone> <x>,<y> hp <h> mana <m> alive <0|1> tgt <id>
 ##        t <move_at>,<attack_at>,<cast_at>,<item_at>,<wait_until>
@@ -47,7 +47,7 @@ static func event_line(ev: Dictionary) -> String:
 ## since `events` was last cleared (the caller clears them after the dump).
 static func tick_lines(w) -> PackedStringArray:
 	var out := PackedStringArray()
-	out.append("tick %d rng %d" % [w.tick, w.rng.state])
+	out.append("tick %d rng %d" % [w.tick, w.world_dice.state])
 	var names: Array = w.zones.keys()
 	names.sort()
 	var bodies: Array = []

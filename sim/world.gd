@@ -6,6 +6,7 @@ const Entity = preload("res://sim/entity.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const Recorder = preload("res://sim/recorder.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
@@ -1405,7 +1406,10 @@ func _shield_stops(target) -> bool:
 	var guard: float = Combat.block_chance(target)
 	if guard <= 0.0:
 		return false
+	var before: int = rng.state
 	var stopped: bool = Dice.unit(rng) < guard
+	if Recorder.on:
+		Recorder.shield(before, rng, target, guard, stopped)
 	Combat.try_raise(rng, target, "defense", stopped)
 	if stopped:
 		_emit("block", {"pos": target.pos})
