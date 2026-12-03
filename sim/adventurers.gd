@@ -177,7 +177,12 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 		options.append(id)
 	if options.is_empty():
 		return ""
-	options.sort_custom(func(a, b): return int(Data.ITEMS[a]["price"]) < int(Data.ITEMS[b]["price"]))
+	# Price, then id: a full order, so ties cannot fall either way (the
+	# engine port, docs/ENGINE.md G1; Godot's sort is not stable).
+	options.sort_custom(func(a, b):
+		var pa: int = int(Data.ITEMS[a]["price"])
+		var pb: int = int(Data.ITEMS[b]["price"])
+		return pa < pb or (pa == pb and str(a) < str(b)))
 	if e.rich:
 		return options[-1]
 	var at: int = clampi(int(options.size() * rng.randf_range(0.35, 0.8)), 0, options.size() - 1)
