@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_accounts_per_address",
 	"test_intent_flood",
 	"test_name_filter",
+	"test_forged_over_the_wire",
 ]
 
 var _dirs: Array = []
@@ -220,5 +221,31 @@ func test_name_filter() -> void:
 	r = _ask(s, c, func(): c.create_character({"name": "Hitler", "class_id": "warrior", "race_id": "human", "gender": "male", "head": 0, "side": "concord"}))
 	check(not r["ok"] and r["error"].contains("not allowed"), "a character with a blocked name is refused: %s" % r["error"])
 	c.close()
+	s.shutdown()
+	_cleanup()
+
+
+func test_forged_over_the_wire() -> void:
+	var s = _server()
+	var c = _client(s)
+	check(_enter(s, c, "Forger"), "a player is in")
+	var body = s.world.players[c.my_id]
+	var gold: int = body.gold
+	var inv: Dictionary = body.inventory.duplicate()
+	var pos: Vector2i = body.pos
+	var list: Array = [["move", Vector2i(1, 1)], ["teleport", Vector2i(3, 3)], ["equip", "iron_sword"], ["buy", "no_such_item"],
+		["deposit_gold", 999999], ["move", [Vector2i(1, 1)]], ["cast", ["no_such_spell", Vector2i(1, 1)]], ["use_item", ["no_such_item"]],
+		["withdraw_gold", [1000000]], ["set_hot", [99, "item", "x"]], "garbage", [1, 2, 3], ["say", ["x".repeat(500)]], ["attack", [5]]]
+	c._send(Wire.INTENTS, {"list": list})
+	_until(s, [c], func(): return false, 100)
+	check(c.phase == "playing" and body.gold == gold and body.inventory == inv, "forged intents on the wire change nothing and the link stays up")
+	check(s.world.players.has(c.my_id) and body.pos == pos, "and the body has not moved")
+	var d = _client(s)
+	check(_enter(s, d, "Other"), "another player enters")
+	c._send(Wire.INTENTS, {"list": [["move", [Vector2i(0, 1)]]]})
+	_until(s, [c, d], func(): return body.pos != pos, 1500)
+	check(body.pos == pos + Vector2i(0, 1), "and a right intent still works")
+	c.close()
+	d.close()
 	s.shutdown()
 	_cleanup()

@@ -830,3 +830,65 @@ the fall back to the login form (29 checks). The offline robot is unchanged
 reverse proxy is SV8), a password-reset screen (SV8), remembering the
 password (never), the chat box talking to other players beyond what the game
 already shows (SV3's events).
+
+### 13. SV8 design: hardening (written 2026-12-03, Server line)
+
+The server does not trust the client. What it has is `sim/link/wire.gd`
+(shape of every intent) and the rules (whether the move is allowed); a client
+that is not the game can send anything the first accepts. Each piece below has
+its tests in `tests/test_hardening.gd` and `tests/test_forged.gd`.
+
+**13.1 Rate limits** (`server/limits.gd`; time is the server's own, from its
+tick count, so tests drive it by hand):
+
+| What | Limit | Then |
+|---|---|---|
+| intents, per connection | token bucket: 40 a second, burst 80 (the game sends at most one per held key per tick) | the excess is dropped; more than 300 dropped in a row without a clean packet ends the link ("too fast") |
+| chat (`say`), per connection | burst 5, then one every 2 s | dropped |
+| login, per account (any case) | 3 failures are free; then a lockout of 5 s that doubles with each further failure, up to 15 min; a good login clears it | "Too many tries. Wait n seconds" (the right password too, while it lasts) |
+| login, per address | 12 failures free, then the same doubling, for every account from that address | same |
+| account creation, per address | 5 an hour | "Too many accounts have been made from your address" |
+
+Behind the reverse proxy (13.5) every connection arrives from 127.0.0.1, so the
+per-address limits become one shared count until the proxy's real address of
+the client is read (an `X-Forwarded-For` header is not exposed by Godot's
+`WebSocketPeer`; the alternative is the proxy limiting by address itself, in
+the Caddyfile). Left open, written in 13.9.
+
+**13.2 Names and chat** (`server/name_filter.gd`, list in
+`server/blocked_names.txt`, a file of the same name in the data folder adds to
+it): `=word` reserves a name (refused when the name is exactly that), plain
+`word` is refused anywhere inside a name and masked in chat. Compared after
+folding (lower case, 0 1 3 4 5 7 @ $ read as letters, spaces and punctuation
+dropped). Applied to account names, character names and chat. The starting
+list is short and the owner's to extend; the server reads it at start.
+
+**13.3 Every intent, and what refuses it.** The wire checks shape and range
+for all (`INTENTS_ARGS`); `move` is one step along one axis. The rules below
+are the same ones an adventurer or a creature obeys, so a forged intent meets
+the check the game itself meets. Each is tried forged in `test_forged.gd`.
+
+| Intent | Checked on the server |
+|---|---|
+| `move` | alive, `move_at` cooldown (six in one tick make one step), blocked tile, occupied tile, water without a boat, Relic bearers in towns |
+| `attack` | alive, `attack_at` cooldown, stamina, only the faced tile, not with a bow, `_can_harm` (safe mode, side, towns) |
+| `shoot` | ranged weapon, ammo in the bag, distance (`Combat.reach`), line of sight, `_can_harm`, not in town, stamina, cooldown |
+| `throw_item` | the item is thrown kind, in the bag, level, target alive and harmable, range, line of sight, stamina, cooldown |
+| `cast` | spell exists in the class's book, known, gate (skill/level), held rule, own or shared cooldown, mana or stamina, then the kind's own range and target checks |
+| `use_item`, `equip`, `unequip` | item exists, is in the bag (or the slot worn), class/army/level allow it, item cooldown, bag space |
+| `gather`, `craft` | alive, cooldown, the faced tile or artisan, recipe exists for that trade, skill, materials |
+| `buy`, `sell` | not a ghost, not in an enemy town, facing a vendor, item in the shop list or in the bag, gold, bag space, `no_sell` |
+| `deposit`, `withdraw`, `deposit_gold`, `withdraw_gold` | facing a banker, the item or amount is in the bag or vault (amounts are not negative: the wire), vault and bag space |
+| `pickup` | alive, a pile on the tile, not another's kill while it is theirs (`loot_owned_by_other`), bag space |
+| `talk`, `answer`, `accept_invite`, `leave_team`, `set_team_hold` | a person within reach, an offered option, an open invite, a team |
+| `touch_priest` | ghost, a healer on the tile, adjacent |
+| `hide`, `meditate`, `ride`, `toggle_safe_mode` | own state only: alive, not mid-fight or in town where the rule says so |
+| `set_hot`, `clear_hot` | slot in range (wire: 0 to 20, then the hotbar's own size), item or known spell |
+| `say` | length (wire: 200), control characters stripped, the chat rate and the name filter |
+
+What was added by SV8: the diagonal move (the wire accepted a step of (1, 1)),
+the per-connection rates, and the filter. The rules needed nothing: every
+forged intent in the tests (too far, no line of sight, on cooldown, no mana,
+an item or gold that is not the sender's, another's loot, a spell the class
+does not know, an item that does not exist, a vendor or banker that is not
+there, a dead sender) leaves the sender and everyone else unchanged.
