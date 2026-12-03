@@ -1831,6 +1831,12 @@ def biped_parts(P, s, mats):
         out["body"] = gr.bare(s, m["skin"])
         out["head"] = horned_head(s, m["skin"], P.get("horn"), P.get("ears", False), P.get("hair") is None,
                                   m.get("hair"))
+    elif kind == "naga":
+        out["body"] = naga_body(s, m["main"], m["pale"], P.get("robe"))
+        out["head"] = naga_head(s, m["main"], P.get("hood"), P.get("crown", False))
+    elif kind == "harpy":
+        out["body"] = harpy_body(s, m["main"], "c_gulltips")
+        out["head"] = gr.head_soft(s, "skin_soft", m.get("hair", "hair_grey"))
     elif kind == "ratman":
         out["body"] = ratman_body(s, m["main"], m["pale"], "c_rag")
         out["head"] = ratman_head(s, m["main"], m["pale"])
@@ -2410,6 +2416,131 @@ def new_creatures_sample():
         sys.exit("WORLD_DATA must name a sim/data.gd that has them (the maps branch): missing %s"
                  % [c for c in NEW_CREATURES if c not in data])
     creature_sheet(table, "creatures-new.png", data)
+
+
+# --- round 2's creatures: the Wreckers' Cave, the Shoal Isles, the Coiled Temple (docs/MAPS.md 13) ------
+
+LEGS = ("leg", "boot", "foot", "shin", "thigh", "shorts", "knee")
+
+
+def naga_body(s, scales, belly, robe=None):
+    """A serpent-folk body: a man's torso and arms on a long snake's tail that coils on the ground."""
+    body = gr.bare(s, scales)
+    body.shapes = [sh for sh in body.shapes if not any(k in sh[0] for k in LEGS)]
+    cx, hip, ft = s["cx"], s["hip"], s["foot"]
+    f = s["facing"]
+    band = lambda x, y, h: belly if h > 1.1 else None
+    tail = Part()
+    if f == "right":
+        pts = [(cx, hip - 2), (cx + 1, ft - 6), (cx - 6, ft - 2), (cx - 16, ft - 3), (cx - 22, ft - 8), (cx - 20, ft - 12)]
+    elif f == "up":
+        pts = [(cx, hip - 2), (cx - 1, ft - 6), (cx - 8, ft - 1), (cx - 16, ft - 2), (cx - 18, ft - 7)]
+    else:
+        pts = [(cx, hip - 2), (cx + 1, ft - 7), (cx + 9, ft - 2), (cx + 17, ft - 3), (cx + 19, ft - 9), (cx + 15, ft - 13)]
+    tail.add("coil", scales, ell(cx, ft - 2.5, 10.0, 4.0, 1.0), band)
+    tail.add("tail", scales, path(pts, 5.4, 1.4, 0.8), band)
+    if robe:
+        tail.add("skirt", robe, tube(cx, cx, hip - 4, hip + 5, 6.0, 7.5, 1.3), lambda x, y, h: "w_gold" if y > hip + 3.8 else None)
+    if f == "up":
+        body.shapes = body.shapes + tail.shapes
+    else:
+        body.shapes = tail.shapes + body.shapes
+    return body
+
+
+def naga_head(s, scales, hood=None, crown=False):
+    """A smooth, hairless head with a snake's dark eyes; a cobra's hood behind it for the queen."""
+    p = Part()
+    cx, cy, r, f = s["cx"], s["head"], s["hr"], s["facing"]
+    if hood and f != "right":
+        p.add("hood", hood, ell(cx, cy + 2, r + 5.5, r + 4.0, 1.1), lambda x, y, h: "w_gold" if h < 0.4 else None)
+    elif hood:
+        p.add("hood", hood, ell(cx - 2, cy + 2, r * 0.7, r + 4.0, 1.1))
+    p.add("neck", scales, tube(cx, cx, cy + r * 0.5, s["sh"] + 0.5, 2.8, 3.2, 1.2))
+    if f == "right":
+        p.add("head", scales, ell(cx + 1.0, cy, r * 0.95, r * 0.9, 1.4))
+        p.add("snout", scales, ell(cx + r * 0.7, cy + r * 0.3, r * 0.45, r * 0.4, 1.4))
+        eye(p, int(cx + r * 0.35), int(cy - r * 0.25))
+    else:
+        p.add("head", scales, ell(cx, cy, r * 0.95, r, 1.4), lambda x, y, h: scales if True else None)
+        if f == "down":
+            eye(p, int(cx - r * 0.5), int(cy - 0.5))
+            eye(p, int(cx + r * 0.25), int(cy - 0.5))
+            p.px(cx - 1, cy + r * 0.45, "hair_brown", 0)
+            p.px(cx + 1, cy + r * 0.45, "hair_brown", 0)
+    if crown:
+        for k in range(5):
+            x = cx - 4 + k * 2
+            p.add("point", "w_gold", bar(x, cy - r + 1, x, cy - r - 3 - (k % 2) * 2, 0.8, 1.6, 0.7))
+        p.add("band", "w_gold", bar(cx - 5, cy - r + 1.5, cx + 5, cy - r + 1.5, 1.0, 1.6))
+    return p
+
+
+def harpy_body(s, feathers, tips):
+    """A gull-woman: a feathered body, grey-white wings with dark tips spread behind, bird's feet."""
+    body = gr.bare(s, feathers)
+    for i, (name, mat, form, trim) in enumerate(body.shapes):
+        if name == "shorts":
+            body.shapes[i] = (name, tips, form, trim)
+    cx, sh = s["cx"], s["sh"]
+    wings = Part()
+    if s["facing"] == "right":
+        wings.add("wing", feathers, wing((cx - 1, sh + 2), (cx - 10, sh - 18), (cx - 22, sh + 8)),
+                  lambda x, y, h: tips if x < cx - 15 else None)
+    else:
+        for sg in (-1, 1):
+            wings.add("wing", feathers, wing((cx + sg * 4, sh + 2), (cx + sg * 22, sh - 14), (cx + sg * 20, sh + 12)),
+                      lambda x, y, h, sg=sg: tips if sg * (x - cx) > 16 else None)
+    if s["facing"] == "up":
+        body.shapes = body.shapes + wings.shapes
+    else:
+        body.shapes = wings.shapes + body.shapes
+    return body
+
+
+def lantern_pole(s):
+    """The Lamplighter's false light: a long pole with a lit lantern hung from its crook."""
+    p = Part()
+    hx, hy = s["main"]
+    top = s["head"] - 16
+    p.add("pole", "darkwood", bar(hx, hy + 10, hx, top, 1.3, 1.2))
+    p.add("crook", "darkwood", path([(hx, top), (hx + 3, top - 4), (hx + 7, top - 2)], 1.1, 1.2))
+    p.add("chain", "iron", bar(hx + 7, top - 2, hx + 7, top + 3, 0.5, 1.4))
+    p.add("lantern", "t_glow", block(hx + 4, top + 3, hx + 10, top + 12, 0.9, 1.0),
+          lambda x, y, h: "iron" if abs(x - hx - 7) > 2.2 or y < top + 4.2 else None)
+    return p
+
+
+cmat("c_seaweed", "2a4a3a", 0.1, 0.6, "fur")
+cmat("c_gulltips", "34343a")
+
+ROUND2 = {
+    "tide_crab": ("crawler", 1.0, dict(kind="crab", leg=0.85)),
+    "shoal_crab": ("crawler", 1.15, dict(kind="crab", leg=0.9)),
+    "wreck_looter": ("biped", 1.0, person(lambda s, m: gr.leather_soft(s, m["main"], "dleather", "dleather", "dleather", "iron"),
+                                          helmet=lambda s, m: gr.cap_leather(s, "crimson", "iron", "crimson"),
+                                          weapon=lambda s, m: gr.dagger_soft(s, "iron", "iron", "leather", 13.0, 2.4, curve=2.2),
+                                          beard=True, hair="hair_red")),
+    "drowned_sailor": ("biped", 1.0, dict(kind="flesh", hair="w", hair_col="2a4a3a",
+                                          weapon=lambda s, m: gr.sword_one(s, "iron", "iron", "leather", 20.0, 2.5, guard_w=4.0))),
+    "lamplighter": ("biped", 1.3, person(lambda s, m: gr.robe_soft(s, m["main"], "dleather", hem_trim="crimson", mantle="dleather"),
+                                         weapon=lambda s, m: lantern_pole(s), hair="hair_red")),
+    "gull_harpy": ("biped", 1.0, dict(kind="harpy", hair="w", hair_col="5a5a60")),
+    "coilkin": ("biped", 1.05, dict(kind="naga", weapon=lambda s, m: gr.sword_one(s, "bone", "bone", "dleather", 24.0, 2.4, guard_w=4.0))),
+    "coil_priestess": ("biped", 1.05, dict(kind="naga", robe="c_coil_priestess", hood="c_coil_priestess_acc",
+                                           weapon=lambda s, m: gr.staff_soft(s, "darkwood", knot=True, gem="w_herb"))),
+    "coiled_queen": ("biped", 1.55, dict(kind="naga", hood="c_coiled_queen_acc", crown=True,
+                                         weapon=lambda s, m: gr.staff_soft(s, "w_gold", knot=False, claw="w_gold", gem="gem_red"))),
+}
+CREATURES.update(ROUND2)
+
+
+def round2_sample():
+    data = npc_data()
+    missing = [c for c in ROUND2 if c not in data]
+    if missing:
+        sys.exit("WORLD_DATA must name a sim/data.gd with round 2's creatures (branch maps): missing %s" % missing)
+    creature_sheet(dict(ROUND2), "creatures-round2.png", data)
 
 
 def creatures():
@@ -3696,27 +3827,75 @@ def shingles(mat, lo, y0, row=5.0, seam=9.0):
     return t
 
 
-def window(p, x, y, w=8, h=10, frame="t_timber", shutters=None, lit=False):
+def window(p, x, y, w=8, h=10, frame="t_timber", shutters=None, lit=False, flowers=False, sill="t_wstone"):
+    """A window: frame, panes with a cross, a stone sill under it and a lintel over it; shutters and a
+    flower box if asked."""
+    p.add("lintel", sill, block(x - w / 2 - 2.4, y - h / 2 - 3.4, x + w / 2 + 2.4, y - h / 2 - 1.0, 0.9, 0.6))
     p.add("wframe", frame, block(x - w / 2 - 1.2, y - h / 2 - 1.2, x + w / 2 + 1.2, y + h / 2 + 1.2, 0.9, 0.8))
     p.add("glass", "t_glow" if lit else "t_glass", block(x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0.5, 0.6),
           lambda xx, yy, hh: frame if abs(xx - x) < 0.6 or abs(yy - y) < 0.6 else None)
+    p.add("sill", sill, block(x - w / 2 - 2.2, y + h / 2 + 0.8, x + w / 2 + 2.2, y + h / 2 + 3.0, 1.0, 0.6))
     if shutters:
         for sg in (-1, 1):
             p.add("shutter", shutters, block(x + sg * (w / 2 + 1.5) - 2, y - h / 2 - 1, x + sg * (w / 2 + 1.5) + 2, y + h / 2 + 1, 0.8, 0.6),
                   lambda xx, yy, hh: "t_timber" if int(yy) % 3 == 0 else None)
+    if flowers:
+        p.add("box", "wood", block(x - w / 2 - 1.5, y + h / 2 + 2.6, x + w / 2 + 1.5, y + h / 2 + 5.6, 0.9, 0.6))
+        for k in range(int(w / 2) + 1):
+            fx = x - w / 2 + k * 2
+            p.add("leaf", "t_leaf", ell(fx, y + h / 2 + 2.2, 1.6, 1.3, 1.2))
+            if k % 2 == 0:
+                p.px(fx, y + h / 2 + 1.6, ("gem_red", "w_bloom", "w_flower")[k % 3], 5)
 
 
-def door(p, x, yb, w=12, h=20, arch=False, mat="t_timber"):
-    p.add("dframe", "t_timber", block(x - w / 2 - 1.5, yb - h - 1.5, x + w / 2 + 1.5, yb, 0.9, 0.8))
+def lantern(p, x, y):
+    """A wall lantern on a bracket, lit."""
+    p.add("lbracket", "iron", bar(x - 4, y - 2, x, y - 2, 0.6, 1.2))
+    p.add("lantern", "t_glow", block(x - 2.2, y - 1, x + 2.2, y + 5, 0.8, 0.8), lambda xx, yy, h: "iron" if yy < y or abs(xx - x) > 1.6 else None)
+
+
+def door(p, x, yb, w=12, h=20, arch=False, mat="t_timber", lamp=False):
+    p.add("step", "t_wstone", block(x - w / 2 - 3, yb - 1, x + w / 2 + 3, yb + 3, 0.7, 0.6))
+    p.add("dframe", "t_wstone" if arch else "t_timber", block(x - w / 2 - 1.8, yb - h - 1.8, x + w / 2 + 1.8, yb, 0.9, 0.8))
     form = block(x - w / 2, yb - h, x + w / 2, yb, 0.6, 0.6)
     if arch:
         form = cut(form, lambda xx, yy: 1 if yy < yb - h + w / 2 and ((xx - x) / (w / 2)) ** 2 + ((yy - (yb - h + w / 2)) / (w / 2)) ** 2 > 1 else -1)
-    p.add("door", mat, form, lambda xx, yy, hh: "t_timber" if (xx - x + w) % 4 < 0.6 else None)
+    p.add("door", mat, form, lambda xx, yy, hh: "t_timber" if (xx - x + w) % 4 < 0.6 else ("iron" if abs(yy - (yb - h * 0.3)) < 0.7 or abs(yy - (yb - h * 0.75)) < 0.7 else None))
     p.px(x + w / 2 - 3, yb - h / 2, "brass", 5)
+    if lamp:
+        lantern(p, x + w / 2 + 7, yb - h - 2)
 
 
-def building(kind, base, front_h, wall, roof, roof_lo, rise=14.0, depth_k=0.62, chimney=False, top_room=0):
-    """The shell every building shares: a front wall on the bottom row, a roof over the rest."""
+def gable_front_roof(x0, x1, yt, yb, cx, steep=0.12):
+    """A roof whose ridge runs away from us: a lit left slope and a shaded right one."""
+    half = (x1 - x0) / 2.0
+
+    def f(x, y):
+        if x < x0 or x > x1 or y < yt or y > yb:
+            return -1
+        return 0.5 + (half - abs(x - cx)) * steep
+    return f
+
+
+def gable_wall(x0, x1, ybase, apex_y, cx):
+    """The triangle of wall under a front gable."""
+    def f(x, y):
+        if y > ybase or y < apex_y:
+            return -1
+        t = (ybase - y) / (ybase - apex_y)
+        if abs(x - cx) > (1 - t) * (x1 - x0) / 2:
+            return -1
+        return 0.7
+    return f
+
+
+def building(kind, base, front_h, wall, roof, roof_lo, rise=14.0, depth_k=0.62, chimney=False, top_room=0,
+             gable="side", dormers=0, ivy=None):
+    """The shell every building shares: a front wall on the bottom row, a roof over the rest.
+
+    gable "side": the ridge runs left to right, the front slope seen; "front": the ridge runs away
+    from us, a triangle of wall over the front. Stone walls get corner stones and (if ivy) ivy;
+    timber-framed ones posts, rails and braces. Every roof has an eaves board and a ridge cap."""
     W, H, bx, by = prop_canvas(base, front_h + rise + top_room)
     p = Part()
     L, R, B = 6.0, W - 6.0, by
@@ -3726,25 +3905,60 @@ def building(kind, base, front_h, wall, roof, roof_lo, rise=14.0, depth_k=0.62, 
     rb = wall_top + 5
     ridge = rt + (rb - rt) * 0.42
     timber = wall == "t_plaster"
+    ivy = (not timber) if ivy is None else ivy
+    cx_ = (L + R) / 2.0
 
     def wall_trim(x, y, h):
         if y > B - 13 + 3 * math.sin(x * 0.4) and _patch(x, y, 1.6) > -0.8:
             return wall + "_lo"
-        if timber and (abs(x - L - 1.5) < 1.3 or abs(x - R + 1.5) < 1.3 or abs(y - wall_top - 1.5) < 1.3
-                       or abs(y - (wall_top + front_h * 0.5)) < 1.0 or (x - L) % 28 < 1.2):
-            return "t_timber"
-        if not timber and int((y - wall_top) / 6) % 2 == 0 and (x + 3 * (int((y - wall_top) / 6) % 2)) % 12 < 0.7:
+        if timber:
+            if (abs(x - L - 1.5) < 1.3 or abs(x - R + 1.5) < 1.3 or abs(y - wall_top - 1.5) < 1.3
+                    or abs(y - (wall_top + front_h * 0.5)) < 1.0 or (x - L) % 28 < 1.2):
+                return "t_timber"
+            u = (x - L) % 28
+            v = y - wall_top
+            if v < front_h * 0.5 and (abs(u - v * 0.9) < 0.9 or abs((28 - u) - v * 0.9) < 0.9) and v > 3:
+                return "t_timber"          # braces in the upper panels
+            return None
+        if ivy and _patch(x * 0.7, y, 1.3) > 1.75 and y > wall_top + 6:
+            return "t_leaf"
+        if (x - L < 7 or R - x < 7) and int((y - wall_top) / 5) % 2 == int((x - L) < 7):
+            return wall + "_lo" if (wall + "_lo") in g.MAT else None     # corner stones
+        if int((y - wall_top) / 6) % 2 == 0 and (x + 3 * (int((y - wall_top) / 6) % 2)) % 12 < 0.7:
             return "t_wstone"
-        if not timber and (y - wall_top) % 6 < 0.7:
+        if (y - wall_top) % 6 < 0.7:
             return wall + "_lo" if (wall + "_lo") in g.MAT else None
         return None
-    p.add("plinth", "t_wstone", block(L, B - 5, R, B, 0.6, 1.0))
+    p.add("plinth", "t_wstone", block(L, B - 5, R, B, 0.6, 1.0), lambda x, y, h: "t_wstone_lo" if (x - L) % 10 < 0.7 else None)
     p.add("wall", wall, block(L + 1, wall_top, R - 1, B - 4, 0.7, 1.0), wall_trim)
-    p.add("roof", roof, gable_roof(L - 3, R + 3, rt, rb, ridge), shingles(roof, roof_lo, rt))
+    if gable == "front":
+        apex = wall_top - min(36.0, (R - L) * 0.32)
+        p.add("roof", roof, gable_front_roof(L - 3, R + 3, rt, wall_top + 4, cx_), shingles(roof, roof_lo, rt))
+        p.add("gable", wall, gable_wall(L + 1, R - 1, wall_top + 1, apex + 2, cx_),
+              (lambda x, y, h: "t_timber" if abs(x - cx_) < 0.9 or abs(y - (wall_top - (wall_top - apex) * 0.45)) < 0.9 else None) if timber else None)
+        for sg in (-1, 1):                 # the barge boards along the gable's edges
+            p.add("barge", "t_timber", bar(cx_, apex, cx_ + sg * ((R - L) / 2 + 3), wall_top + 3, 1.5, 1.2))
+        window(p, cx_, wall_top - (wall_top - apex) * 0.38, 7, 7, sill="t_timber" if timber else "t_wstone")
+        ridge_line = None
+    else:
+        p.add("roof", roof, gable_roof(L - 3, R + 3, rt, rb, ridge), shingles(roof, roof_lo, rt))
+        p.add("ridgecap", roof + "_lo", bar(L - 3, ridge, R + 3, ridge, 1.6, 1.4))
+        p.add("eaves", "t_timber", bar(L - 3, rb - 1, R + 3, rb - 1, 1.4, 1.2))
+        ridge_line = ridge
+        for i in range(dormers):
+            dx = L + (R - L) * (i + 1) / (dormers + 1)
+            if abs(dx - bx) < 10:
+                continue
+            dy = ridge + (rb - ridge) * 0.45
+            p.add("dormer", wall, block(dx - 7, dy - 6, dx + 7, dy + 6, 0.9, 0.8))
+            p.add("dglass", "t_glass", block(dx - 3.5, dy - 3, dx + 3.5, dy + 4, 0.5, 0.6), lambda x, y, h, dx=dx: "t_timber" if abs(x - dx) < 0.5 else None)
+            p.add("droof", roof, gable_front_roof(dx - 9, dx + 9, dy - 12, dy - 5, dx, 0.5))
     if chimney:
         cx = L + (R - L) * 0.72
-        p.add("chimney", "t_wstone", block(cx - 4, rt + 2, cx + 4, ridge + 6, 0.9, 0.8),
-              lambda x, y, h: "t_timber" if y < rt + 4 else None)
+        top = (ridge_line if ridge_line is not None else rt + 10)
+        p.add("chimney", "t_wstone", block(cx - 4, rt + 2, cx + 4, top + 6, 0.9, 0.8),
+              lambda x, y, h: "t_wstone_lo" if (y - rt) % 4 < 0.7 else None)
+        p.add("ccap", "t_wstone_lo", block(cx - 5.5, rt, cx + 5.5, rt + 3, 1.0, 0.6))
     return p, (W, H), (bx, by), dict(L=L, R=R, B=B, wall_top=wall_top, rt=rt, ridge=ridge, front_h=front_h)
 
 
@@ -4474,6 +4688,435 @@ def river_sample(pieces=None):
 
 
 
+# --- a loot pile on the ground (the view's "loot"; line A's interface audit) --------------------------
+
+def loot_pile():
+    """A dropped sack, tied, a little open, with coins spilled beside it and a glint on one: one tile,
+    drawn at 2 px a unit (64 by 64), a soft see-through shadow under it."""
+    p = Part()
+    p.add("sack", "undyed", ell(15, 21, 8.0, 6.8, 1.3), lambda x, y, h: "leather" if int(x * 0.8 + y * 0.3) % 5 == 0 and h < 1.0 else None)
+    p.add("neck", "undyed", ell(13.5, 14.5, 3.6, 2.6, 1.4))
+    p.add("mouth", "dleather", ell(13.0, 12.6, 3.0, 1.4, 0.6))
+    p.add("tie", "brass", bar(10.5, 15.6, 16.5, 15.0, 0.7, 1.6))
+    for (x, y, r) in ((23.5, 24.5, 2.6), (26.5, 23.0, 2.4), (24.5, 21.5, 2.3), (20.5, 26.5, 2.4), (27.5, 26.0, 2.2), (9.0, 25.5, 2.2)):
+        p.add("coin", "w_gold", ell(x, y, r, r * 0.65, 1.6), lambda xx, yy, h: "brass" if h < 0.9 else None)
+    im = soften(render_at(scaled(p, 2, 0, 0, 0, 0), 64, 64, seed=7))
+    out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    for y in range(64):
+        for x in range(64):
+            d = math.hypot((x + 0.5 - 36) / 26.0, (y + 0.5 - 54) / 7.0)
+            if d < 1:
+                out.putpixel((x, y), (0, 0, 0, int(255 * 0.45 * min(1.0, (1 - d) * 2.0))))
+    out.alpha_composite(im)
+    for (x, y) in ((52, 43), (53, 42), (53, 44), (54, 43)):      # a glint on the top coin
+        out.putpixel((x, y), g.MAT["w_gold"][0][6] + (255,))
+    return out
+
+
+def loot_sample():
+    """The new loot pile beside the old one, on grass, cobbles and dirt, with a character for scale."""
+    new = loot_pile()
+    new.save(os.path.join(ROOT, "assets", "world", "loot.png"))
+    old = Image.open(os.path.join(ROOT, "assets", "loot.png")).convert("RGBA")
+    grounds = [at_res(hd_grass, HD, 0), at_res(hd_floor, HD, 0), at_res(hd_dirt, HD, 0)]
+    z = 2
+    sc = Image.new("RGBA", (8 * 64, 3 * 64))
+    for row, gtile in enumerate(grounds):
+        for x in range(8):
+            sc.paste(gtile, (x * 64, row * 64))
+        sc.alpha_composite(old, (1 * 64, row * 64))
+        sc.alpha_composite(new, (3 * 64, row * 64))
+    hero = character()
+    bb = hero.getbbox()
+    sc.alpha_composite(hero.resize((hero.width * z, hero.height * z), Image.NEAREST), (int(5.5 * 64 - hero.width), int(2 * 64 - 4 * z - bb[3] * z + 64)))
+    sheet = Image.new("RGB", (sc.width * 2 + 20, sc.height * 2 + 44), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Loot on the ground: the old picture (left) and the new one (right), on grass, cobbles and dirt; "
+                    "a character for scale. Shown 2x the game's size.", fill=(232, 220, 190))
+    sheet.paste(sc.resize((sc.width * 2, sc.height * 2), Image.NEAREST).convert("RGB"), (10, 40))
+    sheet.save(os.path.join(OUT, "loot-sample.png"))
+    print("wrote assets/world/loot.png and docs/world-art/loot-sample.png")
+
+
+# --- Thornhold's buildings (docs/MAPS.md 8; the plan approved, the city built on branch maps-thornhold) --
+
+def tower(p, x, yb, yt, r, wall="t_wstone", roof="t_slate", cone=22.0, window_y=None, banner=True):
+    """A round tower from yb up to yt, its conical roof above, a flag on its tip."""
+    p.add("tower", wall, tube(x, x, yt, yb, r, r, 1.2),
+          lambda xx, yy, h: "t_wstone_lo" if int((yy - yt) / 7) % 2 == 0 and (xx * 1.3) % 9 < 0.8 else None)
+    p.add("corbel", wall, ell(x, yt, r + 1.6, 3.0, 1.0))
+    p.add("cone", roof, bar(x, yt, x, yt - cone, r + 2.5, 1.4, 1.0), shingles(roof, roof + "_lo", yt - cone, 4.0, 6.0))
+    if window_y:
+        for wy in (window_y, window_y + 22, window_y - 22):
+            if yt + 6 < wy < yb - 10:
+                p.add("slit", "t_glass", block(x - 1.2, wy - 4, x + 1.2, wy + 4, 0.3, 0.5))
+    if banner:
+        flag(p, x, yt - cone + 2)
+
+
+def battlements(p, x0, x1, y, mat="t_wstone", step=11.0):
+    p.add("walk", mat, block(x0, y, x1, y + 6, 0.8, 0.8), lambda xx, yy, h: "t_wstone_lo" if yy > y + 4 else None)
+    x = x0
+    while x + 6 <= x1:
+        p.add("merlon", mat, block(x, y - 8, x + 6.5, y + 1, 1.0, 0.8), lambda xx, yy, h: "t_wstone_lo" if (yy - y) % 4 < 0.6 else None)
+        x += step
+
+
+def flag(p, x, y, cloth="t_awn_blue"):
+    p.add("pole", "t_timber", bar(x, y, x, y - 18, 0.7, 1.3))
+    p.add("flag", cloth, block(x + 0.6, y - 18, x + 11, y - 11, 0.5, 0.6),
+          lambda xx, yy, h: "w_gold" if abs(xx - x - 5.5) < 1.2 and abs(yy - y + 14.5) < 1.2 else None)
+
+
+def sign_board(p, x, y, emblem):
+    """A board hung from a bracket over a door, with its trade's mark."""
+    p.add("bracket", "iron", bar(x - 8, y - 4, x + 2, y - 4, 0.8, 1.2))
+    p.add("board", "t_timber", block(x - 7, y - 2, x + 1, y + 7, 0.9, 1.0), lambda xx, yy, h: "brass" if 0.85 < h < 0.95 else None)
+    cx, cy = x - 3, y + 2.5
+    marks = {
+        "coin": [("w_gold", 0, 0), ("w_gold", 1, 0), ("w_gold", 0, 1), ("w_gold", 1, 1)],
+        "spool": [("t_awn_red", -1, 0), ("t_awn_red", 0, 0), ("t_awn_red", 1, 0), ("pale", -1, -1), ("pale", 1, -1), ("pale", -1, 1), ("pale", 1, 1)],
+        "saw": [("iron", -2, 0), ("iron", -1, 0), ("iron", 0, 0), ("iron", 1, 0), ("wood", 2, 0), ("iron", -1, 1), ("iron", 1, 1)],
+        "flask": [("w_herb", 0, -1), ("w_herb", -1, 0), ("w_herb", 0, 0), ("w_herb", 1, 0), ("pale", 0, -2)],
+        "anchor": [("iron", 0, -2), ("iron", 0, -1), ("iron", 0, 0), ("iron", -1, 1), ("iron", 0, 1), ("iron", 1, 1), ("iron", -1, -1), ("iron", 1, -1)],
+        "shield": [("t_awn_blue", -1, -1), ("t_awn_blue", 0, -1), ("t_awn_blue", 1, -1), ("t_awn_blue", -1, 0), ("w_gold", 0, 0), ("t_awn_blue", 1, 0), ("t_awn_blue", 0, 1)],
+        "goods": [("gem_red", -1, 0), ("w_gold", 0, 0), ("forest", 1, 0), ("undyed", 0, 1)],
+        "mug": [("brass", -1, 0), ("brass", 0, 0), ("brass", -1, 1), ("brass", 0, 1), ("pale", -1, -1), ("pale", 0, -1), ("brass", 1, 0)],
+    }[emblem]
+    for (mat, dx, dy) in marks:
+        p.px(cx + dx, cy + dy, mat, 5)
+
+
+def windows_row(p, k, y, xs, **kw):
+    for wx in xs:
+        if k["L"] + 8 < wx < k["R"] - 8:
+            window(p, wx, y, **kw)
+
+
+def keep():
+    """The marshal's hall: a high stone front with battlements, a slate hall roof behind, four round towers."""
+    base = [-5, -6, 10, 7]
+    p, size, (bx, by), k = building("keep", base, 74, "t_wstone", "t_slate", "t_slate_lo", rise=20, depth_k=0.42, top_room=60, dormers=4)
+    L, R, B, wt = k["L"], k["R"], k["B"], k["wall_top"]
+    for x in (L + 4, R - 4):                      # the back towers, higher up the picture
+        tower(p, x, wt - 10, k["rt"] + 6, 13.0, cone=28.0)
+    battlements(p, L + 10, R - 10, wt - 2)
+    for x in (L + 10, R - 10):                    # the front towers
+        tower(p, x, B - 2, wt - 16, 15.0, cone=30.0, window_y=wt + 20)
+    door(p, bx, B - 4, 22, 34, arch=True, lamp=True)
+    windows_row(p, k, wt + 22, [bx - 70, bx - 46, bx + 46, bx + 70], w=7, h=12, frame="t_wstone")
+    for x in (bx - 110, bx - 90, bx + 90, bx + 110):
+        p.add("slit", "t_glass", block(x - 1.2, wt + 40, x + 1.2, wt + 52, 0.3, 0.5))
+    for sg in (-1, 1):                            # the Concord's banners by the gate
+        x = bx + sg * 24
+        p.add("banner", "t_awn_blue", block(x - 5, wt + 6, x + 5, wt + 38, 0.5, 0.8),
+              lambda xx, yy, h: "w_gold" if abs(yy - (wt + 20)) < 3 and abs(xx - x) < 2 else None)
+    return p, size, (bx, by)
+
+
+def barracks():
+    base = [-5, -4, 10, 5]
+    p, size, (bx, by), k = building("barracks", base, 46, "t_wstone", "t_slate", "t_slate_lo", rise=14, depth_k=0.5, chimney=True, dormers=4)
+    door(p, bx, k["B"] - 4, 16, 24, lamp=True)
+    windows_row(p, k, k["wall_top"] + 18, [bx - 120 + i * 30 for i in range(9)], w=8, h=10, frame="t_wstone")
+    p.add("banner", "t_awn_blue", block(bx - 5, k["wall_top"] + 2, bx + 5, k["wall_top"] + 14, 0.5, 0.8),
+          lambda xx, yy, h: "w_gold" if abs(yy - (k["wall_top"] + 7)) < 2 and abs(xx - bx) < 1.5 else None)
+    return p, size, (bx, by)
+
+
+def great_temple():
+    """The capital's temple: a high stone front, a great round window, two bell towers."""
+    base = [-6, -6, 12, 7]
+    p, size, (bx, by), k = building("great_temple", base, 86, "t_wstone", "t_slate", "t_slate_lo", rise=36, depth_k=0.5, top_room=70, ivy=False)
+    L, R, B, wt = k["L"], k["R"], k["B"], k["wall_top"]
+    for x in (L + 26, R - 26):
+        p.add("tower", "t_wstone", block(x - 18, wt - 46, x + 18, B - 4, 0.8, 1.0),
+              lambda xx, yy, h: "t_wstone_lo" if (yy - wt) % 8 < 0.7 else None)
+        p.add("belfry", "t_glass", block(x - 8, wt - 36, x + 8, wt - 16, 0.4, 0.6))
+        p.add("bell", "brass", ell(x, wt - 24, 4.0, 4.4, 1.4))
+        p.add("spire", "t_slate", bar(x, wt - 46, x, wt - 100, 20.0, 1.3, 1.0), shingles("t_slate", "t_slate_lo", wt - 100, 4.0, 6.0))
+        p.add("sun", "w_gold", ell(x, wt - 103, 3.0, 3.0, 1.5))
+    p.add("rose", "t_wstone", ell(bx, wt + 22, 17.0, 17.0, 1.1))
+    p.add("roseglass", "t_glass", ell(bx, wt + 22, 13.0, 13.0, 0.6),
+          lambda x, y, h: "w_gold" if abs(math.hypot(x - bx, y - wt - 22) - 7) < 1.0 or abs(x - bx) < 0.7 or abs(y - wt - 22) < 0.7 else None)
+    door(p, bx, B - 4, 26, 40, arch=True)
+    for wx in (bx - 60, bx + 60, bx - 132, bx + 132):
+        p.add("lancet", "t_glass", cut(block(wx - 5, wt + 18, wx + 5, wt + 56, 0.5, 0.6),
+                                       lambda x, y, wx=wx: 1 if y < wt + 23 and ((x - wx) / 5) ** 2 + ((y - wt - 23) / 5) ** 2 > 1 else -1),
+              lambda x, y, h, wx=wx: "w_gold" if abs(x - wx) < 0.6 else None)
+    return p, size, (bx, by)
+
+
+g.MAT.setdefault("t_verdigris", (ramp("0e1c18", "18302a", "24443a", "34584c", "467060", "5e8a78", "7ea494"), 0.4, 0.35, None))
+
+
+def shrine():
+    """The Dawn Shrine: pale stone under a copper dome gone green, a golden sun over the door."""
+    base = [-3, -4, 6, 5]
+    p, size, (bx, by), k = building("shrine", base, 52, "t_plaster", "t_slate", "t_slate_lo", rise=24, depth_k=0.5, top_room=50, ivy=False)
+    keep_ = []
+    for (name, mat, form, trim) in p.shapes:
+        if name in ("roof", "ridgecap", "eaves"):
+            continue
+        if name == "wall":
+            keep_.append((name, "t_wstone", form, lambda x, y, h: "t_wstone_lo" if y > k["B"] - 12 and _patch(x, y, 1.6) > -0.6 else None))
+        else:
+            keep_.append((name, mat, form, trim))
+    p.shapes = keep_
+    L, R, wt = k["L"], k["R"], k["wall_top"]
+    p.add("roofline", "t_wstone", block(L + 2, wt - 6, R - 2, wt + 2, 0.8, 0.8), lambda x, y, h: "t_wstone_lo" if y > wt else None)
+    p.add("drum", "t_wstone", tube(bx, bx, wt - 34, wt - 4, 34, 36, 1.2),
+          lambda x, y, h: "t_glass" if (abs((x - bx) % 14 - 7) < 2.0 and wt - 28 < y < wt - 12) else ("t_wstone_lo" if (y - wt) % 6 < 0.7 else None))
+    dome_r = 34.0
+    p.add("dome", "t_verdigris", cut(ell(bx, wt - 34, dome_r, 40, 1.8), lambda x, y: 1 if y > wt - 34 else -1),
+          lambda x, y, h: "t_verdigris" if False else ("w_gold" if abs(x - bx) < 0.8 else None))
+    for d in (-0.66, -0.33, 0.33, 0.66):
+        p.add("rib", "t_verdigris", path([(bx + d * 8, wt - 72), (bx + d * 26, wt - 60), (bx + d * dome_r, wt - 36)], 0.9, 2.2))
+    p.add("lantern", "t_wstone", tube(bx, bx, wt - 82, wt - 72, 5, 6, 1.3))
+    p.add("finial", "w_gold", ell(bx, wt - 86, 3.0, 3.4, 1.6))
+    for sg in (-1, 1):
+        for d in (14, 30):
+            cx = bx + sg * d
+            p.add("column", "t_plaster", tube(cx, cx, k["wall_top"] + 4, k["B"] - 4, 3.0, 3.0, 1.3))
+    door(p, bx, k["B"] - 4, 16, 28, arch=True)
+    p.add("sunrays", "w_gold", ell(bx, k["wall_top"] - 2, 11.0, 7.0, 0.8), lambda x, y, h: "brass" if int(math.atan2(y - k["wall_top"] + 2, x - bx) * 5) % 2 == 0 else None)
+    p.add("sun", "w_gold", ell(bx, k["wall_top"] - 2, 5.5, 5.5, 1.6))
+    return p, size, (bx, by)
+
+
+def bank_large():
+    base = [-3, -4, 7, 5]
+    p, size, (bx, by), k = building("bank_large", base, 56, "t_wstone", "t_slate", "t_slate_lo", rise=18, depth_k=0.5, dormers=2, ivy=False)
+    door(p, bx, k["B"] - 4, 16, 28, arch=True, lamp=True)
+    for d in (-36, -18, 18, 36):
+        cx = bx + d
+        p.add("column", "t_plaster", tube(cx, cx, k["wall_top"] + 6, k["B"] - 4, 3.2, 3.2, 1.3),
+              lambda x, y, h: "t_plaster_lo" if y < k["wall_top"] + 9 or y > k["B"] - 8 else None)
+    p.add("pediment", "t_wstone", gable_roof(bx - 44, bx + 44, k["wall_top"] - 8, k["wall_top"] + 6, k["wall_top"] - 2, 0.6))
+    p.add("coin", "w_gold", ell(bx, k["wall_top"] - 1, 6.0, 5.4, 1.6), lambda x, y, h: "brass" if h > 2.2 else None)
+    windows_row(p, k, k["wall_top"] + 22, [bx - 70, bx - 54, bx + 54, bx + 70], w=8, h=14, frame="t_wstone")
+    return p, size, (bx, by)
+
+
+def inn_large():
+    base = [-3, -4, 7, 5]
+    p, size, (bx, by), k = building("inn_large", base, 64, "t_plaster", "t_shingle", "t_shingle_lo", rise=20, depth_k=0.5, chimney=True, dormers=3)
+    door(p, bx, k["B"] - 4, 14, 22, lamp=True)
+    for row, wy in enumerate((k["wall_top"] + 14, k["wall_top"] + 38)):
+        windows_row(p, k, wy, [bx - 84, bx - 60, bx - 36, bx + 36, bx + 60, bx + 84], w=8, h=9, shutters="t_awn_red",
+                    lit=row == 1, flowers=row == 1)
+    sign_board(p, bx + 26, k["wall_top"] + 24, "mug")
+    return p, size, (bx, by)
+
+
+def shop():
+    base = [-3, -3, 6, 4]
+    p, size, (bx, by), k = building("shop", base, 46, "t_plaster", "t_shingle", "t_shingle_lo", rise=16, depth_k=0.55, gable="front")
+    door(p, bx, k["B"] - 4, 12, 21, lamp=True)
+    for sg in (-1, 1):                     # the shop windows under a striped awning
+        x = bx + sg * 36
+        p.add("display", "t_glass", block(x - 16, k["wall_top"] + 18, x + 16, k["B"] - 10, 0.5, 0.8), lambda xx, yy, h: "t_timber" if abs(xx - x) < 0.6 else None)
+        p.add("awning", "t_awn_red", gable_roof(x - 19, x + 19, k["wall_top"] + 8, k["wall_top"] + 18, k["wall_top"] + 12, 0.25),
+              lambda xx, yy, h: "t_awn_white" if int((xx - x) / 5) % 2 == 0 else None)
+    sign_board(p, bx + 20, k["wall_top"] + 4, "goods")
+    return p, size, (bx, by)
+
+
+def workshop(look=0):
+    """A craftsman's house and shop: tailor (0), carpenter (1) or alchemist (2), told by its sign."""
+    base = [-2, -3, 5, 4]
+    roof = ("t_shingle", "t_shingle", "t_slate")[look]
+    p, size, (bx, by), k = building("workshop", base, 44, "t_plaster", roof, roof + "_lo", rise=16, depth_k=0.55, chimney=look == 2,
+                                    gable="front")
+    door(p, bx, k["B"] - 4, 12, 21)
+    windows_row(p, k, k["wall_top"] + 16, [bx - 40, bx - 22, bx + 24, bx + 42], w=8, h=9,
+                shutters=("t_awn_red", "t_awn_green", "t_awn_blue")[look], lit=look == 2, flowers=look != 1)
+    sign_board(p, bx + 20, k["wall_top"] + 4, ("spool", "saw", "flask")[look])
+    if look == 1:                          # the carpenter's planks leaning on the wall
+        for d in (0, 4, 8):
+            p.add("plank", "wood", bar(bx - 30 + d, k["B"] - 4, bx - 26 + d, k["wall_top"] + 14, 1.6, 1.1))
+    return p, size, (bx, by)
+
+
+def harbour_office():
+    base = [-3, -3, 6, 4]
+    p, size, (bx, by), k = building("harbour_office", base, 46, "t_wstone", "t_slate", "t_slate_lo", rise=14, depth_k=0.55, chimney=True, dormers=2)
+    door(p, bx, k["B"] - 4, 12, 22, lamp=True)
+    windows_row(p, k, k["wall_top"] + 18, [bx - 56, bx - 34, bx + 34, bx + 56], w=8, h=10, frame="t_timber", shutters="t_awn_blue")
+    sign_board(p, bx + 20, k["wall_top"] + 4, "anchor")
+    return p, size, (bx, by)
+
+
+def warehouse():
+    base = [-5, -5, 10, 6]
+    p, size, (bx, by), k = building("warehouse", base, 48, "t_plaster", "t_shingle", "t_shingle_lo", rise=16, depth_k=0.45)
+    for i, (name, mat, form, trim) in enumerate(p.shapes):
+        if name == "wall":                 # tarred planks, not plaster
+            p.shapes[i] = (name, "t_timber", form, lambda x, y, h: "t_shingle_lo" if int(x) % 6 == 0 else None)
+    for sg in (-1, 1):                     # two wide loading doors
+        x = bx + sg * 50
+        p.add("bigdoor", "wood", block(x - 18, k["wall_top"] + 10, x + 18, k["B"] - 4, 0.6, 0.8),
+              lambda xx, yy, h, x=x: "t_timber" if abs(xx - x) < 0.8 or abs(abs(xx - x) - 9) < 0.6 or abs((yy - k["wall_top"]) - (xx - x + 18) * 0.9) < 1.0 else None)
+    door(p, bx, k["B"] - 4, 11, 20)
+    p.add("hoist", "t_timber", bar(bx, k["wall_top"] - 2, bx, k["wall_top"] - 18, 1.6, 1.2))
+    p.add("beam", "t_timber", bar(bx, k["wall_top"] - 16, bx + 14, k["wall_top"] - 16, 1.4, 1.2))
+    p.add("rope", "undyed", bar(bx + 13, k["wall_top"] - 16, bx + 13, k["wall_top"] + 4, 0.5, 1.4))
+    return p, size, (bx, by)
+
+
+def armoury():
+    base = [-3, -3, 6, 4]
+    p, size, (bx, by), k = building("armoury", base, 48, "t_wstone", "t_slate", "t_slate_lo", rise=14, depth_k=0.55, chimney=True, dormers=1)
+    door(p, bx, k["B"] - 4, 16, 24, arch=True, mat="t_timber")
+    for x in (bx - 7, bx + 7):
+        p.add("band", "iron", bar(x - 1, k["B"] - 20, x + 1, k["B"] - 6, 0.8, 1.6))
+    windows_row(p, k, k["wall_top"] + 18, [bx - 56, bx - 34, bx + 34, bx + 56], w=5, h=12, frame="t_wstone")
+    sign_board(p, bx + 22, k["wall_top"] + 4, "shield")
+    return p, size, (bx, by)
+
+
+def chapel():
+    base = [-2, -3, 4, 4]
+    p, size, (bx, by), k = building("chapel", base, 46, "t_wstone", "t_slate", "t_slate_lo", rise=24, depth_k=0.5, top_room=50)
+    door(p, bx, k["B"] - 4, 13, 24, arch=True)
+    for wx in (bx - 30, bx + 30):
+        p.add("lancet", "t_glass", block(wx - 3, k["wall_top"] + 12, wx + 3, k["wall_top"] + 32, 0.5, 0.6))
+    p.add("tower", "t_wstone", block(bx - 9, k["rt"] - 20, bx + 9, k["ridge"] + 8, 0.9, 1.0))
+    p.add("belfry", "t_glass", block(bx - 5, k["rt"] - 15, bx + 5, k["rt"] - 3, 0.4, 0.6))
+    p.add("bell", "brass", ell(bx, k["rt"] - 8, 3.0, 3.2, 1.4))
+    p.add("spire", "t_slate", bar(bx, k["rt"] - 20, bx, k["rt"] - 44, 11.0, 1.3, 1.0))
+    p.add("sun", "w_gold", ell(bx, k["rt"] - 46, 2.2, 2.2, 1.5))
+    return p, size, (bx, by)
+
+
+def crypt():
+    """A low stone house of the dead, half sunk: steps down to a dark door, a sun carved over it."""
+    base = [-1, -1, 3, 2]
+    W, H, bx, by = prop_canvas(base, 40)
+    p = Part()
+    L, R, B = 6.0, W - 6.0, by
+    p.add("mound", "w_grass", ell(bx, B - 22, (R - L) / 2 + 2, 18, 0.7))
+    p.add("roof", "t_wstone", gable_roof(L + 4, R - 4, B - 52, B - 26, B - 40, 0.5), shingles("t_wstone", "t_wstone_lo", B - 52, 6.0, 12.0))
+    p.add("front", "t_wstone", block(L + 8, B - 30, R - 8, B - 4, 0.8, 1.0),
+          lambda x, y, h: "t_moss" if _patch(x, y, 2.0) > 1.7 else ("t_wstone_lo" if (y - B) % 7 < 0.7 else None))
+    p.add("doorway", "t_glass", cut(block(bx - 9, B - 26, bx + 9, B - 4, 0.2, 0.6),
+                                    lambda x, y: 1 if y < B - 17 and ((x - bx) / 9) ** 2 + ((y - B + 17) / 9) ** 2 > 1 else -1))
+    for i in range(3):
+        y = B - 6 - i * 3
+        p.add("step", "t_wstone", block(bx - 8 + i, y - 2, bx + 8 - i, y + 1, 0.7, 0.6))
+    p.add("sun", "t_wstone_lo", ell(bx, B - 34, 4.0, 4.0, 1.4))
+    return p, (W, H), (bx, by)
+
+
+def lighthouse():
+    """A tall round tower of pale stone on a rock, a lantern room lit at the top."""
+    base = [-1, -2, 3, 3]
+    W, H, bx, by = prop_canvas(base, 150)
+    p = Part()
+    B = by
+    cx = bx
+    p.add("rock", "t_wstone", ell(cx, B - 18, 40, 20, 0.9), lambda x, y, h: "t_moss" if _patch(x, y, 2.0) > 1.6 else None)
+    p.add("tower", "t_plaster", tube(cx + 1, cx, B - 160, B - 20, 13, 19, 1.3),
+          lambda x, y, h: "t_awn_red" if int((y - B) / 24) % 2 == 0 else None)
+    p.add("door", "t_timber", block(cx - 5, B - 38, cx + 5, B - 22, 0.6, 0.8))
+    for y in (B - 70, B - 110):
+        p.add("window", "t_glass", block(cx - 2, y - 4, cx + 2, y + 4, 0.4, 0.5))
+    p.add("gallery", "iron", ell(cx, B - 160, 18, 4.5, 1.0))
+    p.add("lantern", "t_glow", block(cx - 9, B - 182, cx + 9, B - 162, 0.6, 1.0),
+          lambda x, y, h: "iron" if abs(x - cx) % 6 < 0.8 else None)
+    p.add("cap", "t_slate", bar(cx, B - 182, cx, B - 198, 12.0, 1.4, 1.0))
+    return p, (W, H), (bx, by)
+
+
+def rooftops(look=0):
+    """The city seen from outside its wall: a cluster of roofs and chimneys, three looks."""
+    rnd = random.Random(40 + look)
+    base = [-2, -2, 4, 3]
+    W, H, bx, by = prop_canvas(base, 30)
+    p = Part()
+    roofs = []
+    for i in range(5):
+        x0 = rnd.uniform(4, W - 60)
+        w = rnd.uniform(36, 60)
+        y1 = by - rnd.uniform(4, 40)
+        h = rnd.uniform(26, 40)
+        roofs.append((y1, x0, w, h))
+    for (y1, x0, w, h) in sorted(roofs):
+        mat = rnd.choice(("t_shingle", "t_slate", "t_shingle"))
+        p.add("roof", mat, gable_roof(x0, x0 + w, y1 - h, y1, y1 - h * 0.58), shingles(mat, mat + "_lo", y1 - h, 4.0, 8.0))
+        if rnd.random() < 0.6:
+            cx = x0 + w * rnd.uniform(0.25, 0.75)
+            p.add("chimney", "t_wstone", block(cx - 3, y1 - h - 6, cx + 3, y1 - h * 0.6, 0.9, 0.8))
+    return p, (W, H), (bx, by)
+
+
+CAPITAL = {
+    "keep": lambda look=0: keep(), "barracks": lambda look=0: barracks(), "great_temple": lambda look=0: great_temple(),
+    "shrine": lambda look=0: shrine(), "bank_large": lambda look=0: bank_large(), "inn_large": lambda look=0: inn_large(),
+    "shop": lambda look=0: shop(), "workshop": lambda look=0: workshop(look), "harbour_office": lambda look=0: harbour_office(),
+    "warehouse": lambda look=0: warehouse(), "armoury": lambda look=0: armoury(), "chapel": lambda look=0: chapel(),
+    "crypt": lambda look=0: crypt(), "lighthouse": lambda look=0: lighthouse(), "rooftops": lambda look=0: rooftops(look),
+}
+CAPITAL_LOOKS = {"workshop": 3, "rooftops": 3}
+
+
+def capital_sheet(write=False):
+    """Every Thornhold building on one sheet for the owner; with write, also into assets/world/props/ and
+    their index entries (the rest of the index left alone)."""
+    import json
+    gr_ = at_res(hd_grass, HD, 0)
+    cells = []
+    index_path = os.path.join(ROOT, "assets", "world", "props", "index.json")
+    index = json.load(open(index_path)) if write else None
+    for kind, fn in CAPITAL.items():
+        looks = CAPITAL_LOOKS.get(kind, 1)
+        for v in range(looks):
+            im, base = draw_prop(fn(v), ss=2)
+            print("drew", kind, v, flush=True)
+            if write:
+                im.save(os.path.join(ROOT, "assets", "world", "props", "%s_%d.png" % (kind, v)))
+            cells.append(("%s %d" % (kind, v) if looks > 1 else kind, im, base))
+        if write:
+            bb = im.getbbox()
+            wu = (bb[2] - bb[0]) / PROP_RES
+            index[kind] = index_entry(im, base, PROP_RES, looks, None if kind == "rooftops" else [round(wu * 0.12), 3, round(wu * 0.5)])
+    if write:
+        with open(index_path, "w") as fh:
+            json.dump(index, fh, indent=1, sort_keys=True)
+            fh.write("\n")
+        print("wrote the capital's pictures and index entries")
+    hero = character()
+    W_ = 2000
+    x = y = 10
+    rowh = 0
+    placed = []
+    for name, im, base in cells:
+        cw, ch = im.width + 20, im.height + 10
+        if x + cw > W_ - 10:
+            x, y, rowh = 10, y + rowh + 24, 0
+        placed.append((name, im, base, x, y))
+        x += cw + 10
+        rowh = max(rowh, ch)
+    sheet = Image.new("RGB", (W_, y + rowh + 60), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    for name, im, base, x, y in placed:
+        bg = Image.new("RGBA", (im.width + 20, im.height + 10))
+        for ty in range(0, bg.height, 64):
+            for tx in range(0, bg.width, 64):
+                bg.paste(gr_, (tx, ty))
+        bg.alpha_composite(im, (10, 5))
+        if name == "keep":                    # a character beside the keep, for scale
+            hb = hero.getbbox()
+            bg.alpha_composite(hero.resize((hero.width * 2, hero.height * 2), Image.NEAREST),
+                               (int(10 + base[0] + 70), int(5 + base[1] - hb[3] * 2 + 64)))
+        d.text((x, y + 16), name, fill=(210, 198, 170))
+        sheet.paste(bg.convert("RGB"), (x, y + 30))
+    d.text((10, sheet.height - 20), "Thornhold's buildings (MAPS.md 8), in the muted, weathered look, at the game's size; a character beside the keep.",
+           fill=(232, 220, 190))
+    sheet.save(os.path.join(OUT, "capital-sample.png"))
+    print("wrote docs/world-art/capital-sample.png", sheet.size)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
@@ -4481,6 +5124,12 @@ if __name__ == "__main__":
         tiles_hd()      # the second version (64 pixels a tile); `tiles-v1` draws the first
     elif len(sys.argv) > 2 and sys.argv[1] == "props-sample":
         props_sample(sys.argv[2])
+    elif len(sys.argv) > 1 and sys.argv[1] == "capital-sample":
+        capital_sheet()
+    elif len(sys.argv) > 1 and sys.argv[1] == "capital":
+        capital_sheet(write=True)
+    elif len(sys.argv) > 1 and sys.argv[1] == "loot":
+        loot_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-sample":
         river_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-pieces":
@@ -4497,6 +5146,8 @@ if __name__ == "__main__":
         skins_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles-v1":
         tiles()
+    elif len(sys.argv) > 1 and sys.argv[1] == "creatures-round2":
+        round2_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures-new":
         new_creatures_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures-sample":
