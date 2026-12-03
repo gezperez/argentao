@@ -247,8 +247,8 @@ const NPCS := {
 	# The Wreckers' Cave, the Shoal Isles and the Coiled Temple (docs/MAPS.md
 	# 13): numbers by same-level neighbours; Balance checks them.
 	"tide_crab": {
-		"level": 24, "family": "crustacean", "name": "Tide Crab", "hp": 380, "min_hit": 15, "max_hit": 27, "armor": 9,
-		"melee": 50, "evasion": 32, "move_delay": 9, "aggro": 4,
+		"level": 24, "family": "crustacean", "name": "Tide Crab", "hp": 380, "min_hit": 15, "max_hit": 21, "armor": 9,
+		"melee": 42, "evasion": 32, "move_delay": 9, "aggro": 4,
 		"xp": 430, "gold": [0, 10], "hostile": true, "color": "8a5a3a",
 		"drops": [["raw_meat", 0.3], ["red_potion", 0.1]],
 		"abilities": ["crush"],
@@ -261,7 +261,7 @@ const NPCS := {
 		"abilities": ["rend"],
 	},
 	"drowned_sailor": {
-		"level": 26, "family": "undead", "name": "Drowned Sailor", "hp": 400, "min_hit": 18, "max_hit": 32, "armor": 6,
+		"level": 26, "family": "undead", "name": "Drowned Sailor", "hp": 400, "min_hit": 18, "max_hit": 27, "armor": 6,
 		"melee": 56, "evasion": 48, "move_delay": 9, "aggro": 6,
 		"xp": 480, "gold": [10, 40], "hostile": true, "color": "5a7a7a",
 		"drops": [["blue_potion", 0.2]],
@@ -275,8 +275,8 @@ const NPCS := {
 		"abilities": ["rally", "rend"], "control": 0.5,
 	},
 	"shoal_crab": {
-		"level": 26, "family": "crustacean", "name": "Shoal Crab", "hp": 430, "min_hit": 16, "max_hit": 28, "armor": 10,
-		"melee": 52, "evasion": 34, "move_delay": 9, "aggro": 4,
+		"level": 26, "family": "crustacean", "name": "Shoal Crab", "hp": 400, "min_hit": 16, "max_hit": 22, "armor": 10,
+		"melee": 44, "evasion": 34, "move_delay": 9, "aggro": 4,
 		"xp": 470, "gold": [0, 12], "hostile": true, "color": "b07850",
 		"drops": [["raw_meat", 0.3]],
 		"abilities": ["crush"],
