@@ -936,6 +936,36 @@ committed for B5. **Question for the owner:** go a little faster still
 (blows at 0.6 of their time), drop the health cost to 0, or accept the
 Warrior's 5.5%?
 
+**Why the Gladiator gains more (the owner asked, 2026-12-03).** The
+numbers are health lost in a fight the character wins, as a share of its
+full health, with Frenzy pressed against without it, Frenzy's own health
+cost included; averaged over the creatures each class beats 90% of the
+time or more either way, at level 12. With the agreed numbers (4% health,
+25 stamina, blows a third faster): the Warrior loses 36.1% instead of
+38.2% (5.5% less), the Gladiator 40.2% instead of 46.8% (14.1% less).
+
+- **More extra blows.** For 10 seconds every blow comes a third sooner.
+  The Warrior swings every 0.80 s, about 12 blows in 10 s, so Frenzy adds
+  about 6; the Gladiator swings every 0.60 s, about 17, so it adds about 8.
+- **Its blows stop the creature.** At level 12 each Gladiator blow has a
+  12% chance to paralyse; the Warrior's none. More blows, more often the
+  creature cannot hit back.
+- **It is frailer.** 215 health and armour 4-8 against the Warrior's 316
+  and 7-13: the Gladiator loses more each second, so every second Frenzy
+  takes off a fight saves a larger share of its health.
+- **The cost weighs more on the Warrior's gain.** Frenzy costs 4% of full
+  health for both. The Warrior's fights already cost only 38%: before the
+  cost it saves about 6 points and keeps 2; the Gladiator saves about 11
+  and keeps 7 (the bot presses Frenzy about once a fight).
+
+The three ways, restated (estimates to measure before committing):
+
+1. **Faster still** (blows 0.6 of their time, 40% faster): more for both,
+   the Gladiator more again; it may pass 15% for the Gladiator.
+2. **No health cost:** gives back the 4 points to both: about 16% for the
+   Warrior, about 22% for the Gladiator (over the 15% top).
+3. **Accept** the Warrior's 5.5% and the Gladiator's 14.1%.
+
 ## Spells in the tools (after SPELLS S0 to S3, 2026-12-02)
 
 Asked by the coordinator: `tools/balance.gd` and `tools/journey.gd` now buy
