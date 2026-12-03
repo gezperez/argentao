@@ -12,7 +12,8 @@ in section 3.
 ### Where it stands (2026-12-03, end of round)
 
 **Added 2026-12-03:** `docs/TWEAKS.md` (R1 to R5), small rule changes built in
-GDScript before ENGINE E4. No session started yet (owner: wait). R3 and R4
+GDScript before ENGINE E4. Built by the Engine line after SV2 (owner: two
+sessions only, Engine and Server; the Server line does SV4 meanwhile). R3 and R4
 touch `sim/world.gd`, which the Server line rewrites in SV2: agree the
 functions first, or build after SV2.
 

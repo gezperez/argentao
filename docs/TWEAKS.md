@@ -134,8 +134,10 @@ warrior.
 
 ## Order and who
 
-**Owner, 2026-12-03: wait for SV2 to land, then start one Rules session for
-R1 to R5** (from a `server-round` that has ENGINE E1, so the data edits go
+**Owner, 2026-12-03: after SV2 (landed, `17901a60`), R1 to R5 are built
+by the Engine line itself, so the round keeps two sessions (Engine and
+Server); E4 follows them.** (Before: wait for SV2, then one Rules session for
+R1 to R5) (from a `server-round` that has ENGINE E1, so the data edits go
 into `content/*.json`).
 
 R1 (view, small) → R2 and R3 (combat, one commit each) → R5 (data and the
