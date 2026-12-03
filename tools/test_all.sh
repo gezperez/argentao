@@ -12,6 +12,8 @@
 # (see its header): TESTS=ai godot --headless --path . --script res://tests/run_tests.gd
 # Or let tools/test_changed.sh pick the groups a change needs.
 cd "$(dirname "$0")/.." || exit 1
+. tools/heavy_lock.sh
+heavy_lock "the test suite"
 out=$(mktemp -d)
 start=$(date +%s)
 store="$(git rev-parse --git-common-dir)/test_times.txt"

@@ -11,6 +11,8 @@
 #                                  windows (each window makes its own character)
 #   PLAYTEST_ONLY=teams tools/robot_all.sh 4     four copies of one section
 cd "$(dirname "$0")/.." || exit 1
+. tools/heavy_lock.sh
+heavy_lock "the robot"
 jobs=()
 if [ -z "$1" ] && [ -z "$PLAYTEST_ONLY" ]; then
 	# One full run: every section is in one of these flows.

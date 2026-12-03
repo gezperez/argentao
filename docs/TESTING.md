@@ -102,6 +102,13 @@ Small; one commit each; built by the **Server line** after POLISH PO20.
   - It uses as many processes as the Mac has free cores (at most 8). With
     TS2 done, a quiet run should take about 40 s.
 - **TS4. One heavy run at a time on this Mac.**
+  - *Done (Server line, 2026-12-03):* `tools/heavy_lock.sh` (sourced by
+    `test_all.sh`, `robot_all.sh` and the online robot step of
+    `test_changed.sh`): the lock is the folder `heavy.lock` in the shared git
+    folder, holding the owner's pid and a line saying what and where. A waiter
+    says "waiting for <run>, <worktree>, started <time>" and takes over a
+    lock whose pid is gone. A run started by one that holds the lock skips it;
+    `HEAVY_LOCK=0` skips it by hand. The lock is let go on exit and on Ctrl-C.
   - `test_all.sh` and `robot_all.sh` take a shared lock, in the repository's
     shared git folder so every worktree sees it. A second run waits and
     says whose run it is waiting for.
