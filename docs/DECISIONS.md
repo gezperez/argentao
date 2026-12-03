@@ -94,6 +94,14 @@ do if you say nothing; the last line names what waits on it.
   (warrior, paladin, gladiator, hunter, mage, cleric, assassin), four are
   to build (mercenary, monk, necromancer, bard). **18** (a signature spell
   for the wanderer) is void.
+- **19:** scroll prices stay until a caster is played to Magic 50.
+  **21:** the Catacomb Warden heals itself (AI A9). **22:** the gladiator's
+  blows keep their chance to paralyse, which works on everything (bosses
+  resist, half as long); they gain a smaller chance to disarm (temporary,
+  the `disarmed` effect) and a still smaller chance that the weapon falls
+  to the floor as a pickup, anyone may take it; both only on adventurers.
+  No two-hand combos. (A new rule: `docs/CLASSES.md` and the gladiator's
+  numbers in `docs/BALANCE.md` P1 to be written when built.)
 - **Factions, small:** a kill's rank follows the counter by itself;
   adventurers all start Concord (FACTIONS 12).
 
