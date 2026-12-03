@@ -7,6 +7,7 @@ extends RefCounted
 
 const Group = preload("res://sim/ai/group.gd")
 const Steer = preload("res://sim/ai/steer.gd")
+const Quests = preload("res://sim/quests.gd")
 const R = preload("res://sim/ai/act.gd")
 
 const ACTIVITY := "cross"
@@ -26,7 +27,7 @@ static func tick(w, e, m: Dictionary) -> int:
 		if str(w.map.exits[at]["to"]) == there and (exit.x < 0 or _closer(w, e, at, exit)):
 			exit = at
 	if exit.x < 0:
-		exit = w.way_toward(there, e.pos)
+		exit = Quests.way_toward(w, there, e.pos)
 		if exit.x < 0 or not w.map.exits.has(exit) or str(w.map.exits[exit].get("kind", "gate")) == "dock":
 			return R.FAILED
 	# Beside the exit, across; exit tiles themselves are never stepped on.
