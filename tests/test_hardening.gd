@@ -8,12 +8,14 @@ const NetLink = preload("res://sim/link/net_link.gd")
 const NetServer = preload("res://server/net_server.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Limits = preload("res://server/limits.gd")
+const NameFilter = preload("res://server/name_filter.gd")
 
 const TESTS: Array[String] = [
 	"test_limits_units",
 	"test_login_lockout",
 	"test_accounts_per_address",
 	"test_intent_flood",
+	"test_name_filter",
 ]
 
 var _dirs: Array = []
@@ -188,5 +190,35 @@ func test_intent_flood() -> void:
 		_until(s, [d], func(): return false, 5)
 	check(d.phase == "playing", "an ordinary stream of moves is never limited")
 	d.close()
+	s.shutdown()
+	_cleanup()
+
+
+func test_name_filter() -> void:
+	var f = NameFilter.new()
+	check(f.load_file("res://server/blocked_names.txt") > 20, "the shipped list loads")
+	check(f.check_name("Admin") != "" and f.check_name("a d m i n") != "" and f.check_name("4dm1n") != "", "a reserved name is refused, however it is dressed")
+	check(f.check_name("Administrator Bob") == "", "a reserved name inside a longer one is fine")
+	check(f.check_name("xxFuckxx") != "" and f.check_name("sh1t") != "", "an insult inside a name is refused")
+	check(f.check_name("Thorin") == "" and f.check_name("Anna María") == "", "ordinary names pass")
+	check(f.mask("you are a Sh1t ok") == "you are a **** ok", "chat masks the word: " + f.mask("you are a Sh1t ok"))
+	check(f.mask("hello there") == "hello there", "and leaves clean text alone")
+	var path: String = _root()
+	DirAccess.make_dir_recursive_absolute(path)
+	var file := FileAccess.open(path + "/extra.txt", FileAccess.WRITE)
+	file.store_string("# mine\n=Zorro\nbadword\n")
+	file.close()
+	check(f.load_file(path + "/extra.txt") == 2 and f.check_name("Zorro") != "" and f.check_name("my badword") != "", "a list in the data folder adds to it")
+	var s = _server()
+	s.names.load_file("res://server/blocked_names.txt")
+	var c = _client(s)
+	check(_auth(s, c), "connected")
+	var r: Dictionary = _ask(s, c, func(): c.register("Admin", "correct horse", "a@example.com"))
+	check(not r["ok"] and r["error"].contains("reserved"), "an account called Admin is refused: %s" % r["error"])
+	check(_ask(s, c, func(): c.register("Roberto", "correct horse", "r@example.com"))["ok"], "Roberto is made")
+	check(_ask(s, c, func(): c.login("Roberto", "correct horse"))["ok"], "and logs in")
+	r = _ask(s, c, func(): c.create_character({"name": "Hitler", "class_id": "warrior", "race_id": "human", "gender": "male", "head": 0, "side": "concord"}))
+	check(not r["ok"] and r["error"].contains("not allowed"), "a character with a blocked name is refused: %s" % r["error"])
+	c.close()
 	s.shutdown()
 	_cleanup()

@@ -75,6 +75,8 @@ func start(cfg: Dictionary) -> bool:
 		else:
 			log.error("the saved world could not be read; starting a new one")
 	net = NetServer.new(world, accounts, int(cfg.get("autosave_ticks", 1200)))
+	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
+	log.info("name filter: %d entries" % listed)
 	var port: int = net.listen(int(cfg.get("port", 0)), str(cfg.get("address", "127.0.0.1")))
 	if port < 0:
 		log.error("cannot listen on port %s" % str(cfg.get("port", 0)))

@@ -18,6 +18,7 @@ const Accounts = preload("res://server/accounts.gd")
 const Play = preload("res://server/play.gd")
 const World = preload("res://sim/world.gd")
 const Limits = preload("res://server/limits.gd")
+const NameFilter = preload("res://server/name_filter.gd")
 
 ## After a dropped link the body stays this many ticks (5 seconds) before the
 ## character is saved and taken out, and the same character may come back.
@@ -65,6 +66,7 @@ var conns: Array = []
 var ticks := 0
 var lingering := {}
 var limits := Limits.new()
+var names := NameFilter.new()
 var _conn_count := 0
 var _acc := 0.0
 ## Counted for the tests and the log: packets and bytes sent down.
@@ -328,6 +330,10 @@ func _register(c: Conn, d: Dictionary) -> void:
 	if bad != "":
 		_result(c, "register", false, bad)
 		return
+	var blocked: String = names.check_name(name)
+	if blocked != "":
+		_result(c, "register", false, blocked)
+		return
 	if not limits.create_allowed(c.addr):
 		_result(c, "register", false, "Too many accounts have been made from your address. Try again in an hour.")
 		return
@@ -414,6 +420,10 @@ func _create(c: Conn, d: Dictionary) -> void:
 		return
 	if not gender in ["male", "female"] or head < 0 or head > 50:
 		_result(c, "create", false, "That is not a character.")
+		return
+	var blocked: String = names.check_name(name)
+	if blocked != "":
+		_result(c, "create", false, blocked)
 		return
 	var content: Dictionary = world.character_new(world.start_zone, class_id, race_id, name.strip_edges(), side, gender, head, city)
 	if content.is_empty():
@@ -518,7 +528,7 @@ func _say(c: Conn, text: String) -> void:
 	for ch in text:
 		if ch.unicode_at(0) >= 32 and ch.unicode_at(0) != 127:
 			clean += ch
-	clean = clean.strip_edges()
+	clean = names.mask(clean.strip_edges())
 	if clean == "":
 		return
 	world._use_zone(p.zone)
