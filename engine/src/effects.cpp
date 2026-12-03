@@ -137,8 +137,6 @@ bool apply_effect(const Table& table, Dice& dice, int64_t tick, bool turns_open,
     return true;
 }
 
-namespace {
-
 // Rules.side_group (sim/link/rules.gd).
 std::string side_group(const std::string& side) {
     if (side == "concord") return "concord";
@@ -146,6 +144,8 @@ std::string side_group(const std::string& side) {
     if (side == "unsworn") return "renegade";
     return "";
 }
+
+namespace {
 
 // Crafts.end_hide, for a body that was hit.
 void end_hide(FxBody& e, int64_t tick) {

@@ -812,7 +812,11 @@ func speak(e, situation: String) -> void:
 	if (e.kind != "adventurer" and not Towns.is_townsfolk(self, e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
 		return
 	var lines: Array = Data.SPEECH[situation]
-	var line: String = str(lines[Dice.between(rng, 0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
+	var dice_before: int = rng.state
+	var pick: int = Dice.between(rng, 0, lines.size() - 1)
+	if Recorder.collecting:
+		Recorder.react_full("speak", [e.id, 0 if situation == "level" else 1, pick], dice_before, rng.state)
+	var line: String = str(lines[pick]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
 	e.speak_ready = tick + Data.SPEAK_EVERY
 	_emit("speech", {"pos": e.pos, "id": e.id, "name": e.display_name, "text": line})
 
@@ -2383,6 +2387,8 @@ func _count_kill(e, template: String) -> void:
 func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> void:
 	if (item_id == "" or count <= 0) and gold <= 0:
 		return
+	if Recorder.collecting:
+		Recorder.deposits.append("%s,%d,%d" % [item_id if count > 0 else "", count if item_id != "" else 0, maxi(gold, 0)])
 	if not ground.has(at):
 		Senses.piles_changed(self)
 	var pile: Dictionary = ground.get(at, {"items": {}, "gold": 0})
@@ -2688,6 +2694,45 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 
 
 func _kill(target, killer) -> void:
+	if not Recorder.on or target.kind != "npc" or Recorder.collecting:
+		_kill_rules(target, killer)
+		return
+	# A creature's death is recorded whole (docs/ENGINE.md E4b): the bodies
+	# before and after, the ground it left and the reactions in order.
+	Recorder.collecting = true
+	Recorder.deposits = PackedStringArray()
+	Recorder.found = PackedStringArray()
+	Recorder.pile_owner = -1
+	Recorder.owned_until = 0
+	var dice_before: int = rng.state
+	var before_t: String = Recorder.effect_state(self, target)
+	var same: bool = killer == target
+	var before_k: String = "-" if same else Recorder.kill_state(killer)
+	var team: Array = []
+	if is_character(killer) and killer.group >= 0 and groups.has(killer.group):
+		for mid in groups[killer.group]["members"]:
+			var m = entities.get(int(mid))
+			if m != null and m != killer and m.alive and distance(m.pos, target.pos) <= Data.TEAM_XP_RANGE:
+				team.append(m)
+	var before_team: Array = []
+	for m in team:
+		before_team.append(Recorder.kill_state(m))
+	var drops: Array = []
+	for drop in Data.NPCS[target.template].get("drops", []):
+		drops.append([drop[0], drop[1], 1 if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"] else 0])
+	var creature := JSON.stringify({"respawn": int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)),
+		"gold_min": target.gold_min, "gold_max": target.gold_max, "xp": int(target.xp_reward), "drops": drops,
+		"bag": ground.has(target.pos) and ground[target.pos].get("bag", false), "faction": target.faction})
+	_kill_rules(target, killer)
+	Recorder.collecting = false
+	var after_team: Array = []
+	for m in team:
+		after_team.append(Recorder.kill_state(m))
+	Recorder.kill_line(self, dice_before, creature, before_t, before_k, "[" + ",".join(PackedStringArray(before_team)) + "]",
+		target, "-" if same else Recorder.kill_state(killer), "[" + ",".join(PackedStringArray(after_team)) + "]")
+
+
+func _kill_rules(target, killer) -> void:
 	target.effects.clear()
 	target.effect_power.clear()
 	target.effect_source.clear()
@@ -2769,6 +2814,8 @@ func _kill(target, killer) -> void:
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
 	gold = int(round(gold * (1.0 + luck * Data.LUCK_GOLD)))
 	# Read before the lines below clear them.
+	if Recorder.collecting:
+		Recorder.note("remember_kill", [target.id, killer.id], rng.state)
 	_remember_kill(target, killer)
 	target.threat.clear()
 	target.target_id = -1
@@ -2786,6 +2833,7 @@ func _kill(target, killer) -> void:
 				sharers.append(m)
 	var share: int = earned / sharers.size()
 	earned = share + earned % sharers.size()
+	var rec_earned: int = earned
 	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned] if killer.kind == "player" \
 		else "The %s falls to %s." % [target.display_name, killer.display_name if is_character(killer) else "the " + killer.display_name]
 	var dropped: bool = gold > 0
@@ -2797,15 +2845,23 @@ func _kill(target, killer) -> void:
 			dropped = true
 			if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"]:
 				found.append(drop[0])
+				if Recorder.collecting:
+					Recorder.found.append(drop[0])
 	if is_character(killer):
 		Combat.try_raise(rng, killer, "luck", dropped)
 	if dropped:
 		text += " It left something on the ground."
 		if ground.has(target.pos) and not ground[target.pos].get("bag", false):
+			if Recorder.collecting:
+				Recorder.pile_owner = killer.id
+				Recorder.owned_until = tick + LOOT_OWNED_TICKS
 			ground[target.pos]["owner"] = killer.id
 			ground[target.pos]["owned_until"] = tick + LOOT_OWNED_TICKS
 	_emit("death", {"pos": target.pos, "text": text})
 	if killer.kind == "player":
+		if Recorder.collecting:
+			Recorder.note("count_kill", [killer.id, target.id], rng.state)
+			Recorder.note("record_kill", [killer.id, target.id], rng.state)
 		_count_kill(killer, target.template)
 		earned += _record_kill(killer, target)
 		# Found gear is named in the bestiary from its first drop (ITEMS I5).
@@ -2816,8 +2872,12 @@ func _kill(target, killer) -> void:
 			if not entry["found"].has(item_id):
 				entry["found"].append(item_id)
 		if target.faction != "":
+			if Recorder.collecting:
+				Recorder.note("faction_points", [killer.id, target.id], rng.state)
 			_faction_points(killer, target)
 			if side_group(target.faction) == side_group(killer.side):
+				if Recorder.collecting:
+					Recorder.note("reputation", [killer.id, -25], rng.state)
 				Events.change_reputation(self, killer, -25)
 			if killer.side == "unsworn" and killer.former_side != "" and side_group(target.faction) == side_group(killer.former_side):
 				killer.concord_kills += 1
@@ -2825,6 +2885,8 @@ func _kill(target, killer) -> void:
 					killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
 	if not is_character(killer):
 		return
+	if Recorder.collecting and killer.kind == "player":
+		Recorder.note("grant_xp", [killer.id, rec_earned], rng.state)
 	var levels: int = Combat.grant_xp(killer, earned)
 	# The teammates' shares: the level line for whoever levels, and for the
 	# player a word of the kill and its quest (no extra dice: no kill line).
@@ -2833,6 +2895,8 @@ func _kill(target, killer) -> void:
 		var up: int = Combat.grant_xp(m, share)
 		if m.kind == "player":
 			_emit("info", {"text": "%s killed the %s (+%d xp)." % [killer.display_name, target.display_name, share]})
+			if Recorder.collecting:
+				Recorder.note("count_kill", [m.id, target.id], rng.state)
 			_count_kill(m, target.template)
 			if up > 0:
 				_emit("level", {"pos": m.pos, "text": "You reached level %d!" % m.level})
