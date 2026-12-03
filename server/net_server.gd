@@ -162,6 +162,53 @@ func shutdown() -> void:
 	stop()
 
 
+# --- for the admin -----------------------------------------------------------
+
+## Who is in the world: [{"character", "name", "account", "zone", "level", "link"}].
+## `link` is "up", or "lingering" for a body held after a dropped link.
+func online() -> Array:
+	var out: Array = []
+	for char_id in play.online:
+		var info: Dictionary = play.online[char_id]
+		var p = world.players.get(int(info["player"]))
+		if p == null:
+			continue
+		out.append({"character": char_id, "name": p.display_name, "account": info["account"], "zone": p.zone,
+			"level": p.level, "link": "lingering" if lingering.has(char_id) else "up"})
+	return out
+
+
+## Everyone playing is told `text` (an `info` event in their console).
+func broadcast(text: String) -> int:
+	var n := 0
+	for id in world.players:
+		world._hear(world.players[id], {"type": "info", "text": text, "zone": world.players[id].zone})
+		n += 1
+	return n
+
+
+## Takes a player out now (by character name or account name): saved, out of
+## the world, the link told and closed. Returns whether anyone was found.
+func kick(who: String) -> bool:
+	var want: String = who.to_lower()
+	for char_id in play.online.keys():
+		var info: Dictionary = play.online[char_id]
+		var p = world.players.get(int(info["player"]))
+		if p == null or (p.display_name.to_lower() != want and str(info["account"]).to_lower() != want):
+			continue
+		for c in conns:
+			if c.char_id == char_id:
+				_send(c, Wire.KICK, {"reason": "You were removed by the server."})
+				c.link = null
+				c.char_id = ""
+				c.state = "lobby"
+				_close(c, "kicked")
+		lingering.erase(char_id)
+		play.logout(char_id)
+		return true
+	return false
+
+
 # --- packets ----------------------------------------------------------------
 
 func _send(c: Conn, type: int, payload = null) -> void:
