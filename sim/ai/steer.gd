@@ -12,7 +12,7 @@ const Entity = preload("res://sim/entity.gd")
 ## SEARCHES_PER_TICK a zone a tick. A failed search waits 1, then 2, then 4 seconds before the next.
 ## Static and node-free; `w` is the world, `e` the walker, both in the zone
 ## in use. Never preload sim/world.gd here. Town walking (World.walk_to,
-## flow fields and swapping places) stays in World.
+## flow fields) stays in World.
 
 const SEARCHES_PER_TICK := 8
 const KEEP_STEPS := 8

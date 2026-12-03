@@ -130,74 +130,8 @@ static func steps_to(w, p: Vector2i, goal: Vector2i) -> int:
 	return flow(w, goal)[p.y * w.map.width + p.x]
 
 
-## Whether `other` steps aside for `e`: townsfolk, and adventurers of a
-## friendly side not fighting or fleeing. You are always let past. Otherwise
-## someone walking only gives way when it costs it no ground, and in a queue
-## the later ones make way for the earlier.
-static func yields(w, other, e) -> bool:
-	if other == null or not other.alive or other == e or other.move_delay <= 0:
-		return false
-	# Teammates let each other past (docs/AI.md T1).
-	if Group.mates(other, e):
-		return true
-	# A caravan's escort makes way for its wagon (FACTIONS 7).
-	if e.template in ["caravan", "host_caravan"] and other.guard_post and other.faction == e.faction:
-		return true
-	var willing: bool = is_townsfolk(w, other) or (other.kind == "adventurer" and w.is_character(e) and not w.enemies(other, e) and not (other.activity in ["fight", "flee"]))
-	# In the same queue the later one makes way for the earlier, whoever
-	# that is: a townsman first in line behind a waiting adventurer would
-	# otherwise wait for ever (and the adventurer with him).
-	if willing and e.kind == "player":
-		return true
-	var queued: bool = other.booked >= 0 and e.booked >= 0 and other.errand == e.errand
-	if queued and (willing or (other.kind == "adventurer" and is_townsfolk(w, e))):
-		return e.booked < other.booked or (e.booked == other.booked and e.id < other.id)
-	if not willing:
-		return false
-	var going: Vector2i = _walk_goal(w, other)
-	if going.x < 0:
-		return true
-	return steps_to(w, e.pos, going) <= steps_to(w, other.pos, going)
-
-
-## Where a walker is headed, or (-1, -1) when it is staying put.
-static func _walk_goal(w, e) -> Vector2i:
-	if e.wait_until > w.tick:
-		return Vector2i(-1, -1)
-	if e.booked >= 0 and town_spots(w).has(e.errand):
-		var tile: Vector2i = town_spots(w)[e.errand]["tile"]
-		# Waiting its turn a couple of tiles off: it is staying put.
-		var q: Array = spot_queue(w, e.errand)
-		if (q.is_empty() or q[0] != e.id) and w.distance(e.pos, tile) <= 2:
-			return Vector2i(-1, -1)
-		return tile
-	if is_townsfolk(w, e) and e.errand != "":
-		return e.goal
-	return Vector2i(-1, -1)
-
-
-## Swaps two neighbours' places: the one walking and the one in the way.
-static func _swap(w, e, other) -> void:
-	var a: Vector2i = e.pos
-	var b: Vector2i = other.pos
-	e.heading = b - a
-	e.prev_pos = a
-	other.prev_pos = b
-	e.pos = b
-	other.pos = a
-	w.occupancy[b] = e.id
-	w.occupancy[a] = other.id
-	var step_ticks: int = int(round(e.move_delay * w._cooldown_scale(e, false)))
-	e.move_at = w._after(e, e.move_at, step_ticks, true)
-	# The one swapped with waits as long (set before its own turn, it would
-	# have counted one tick less: _due keeps that).
-	other.move_at = maxi(other.move_at, w._due(other, step_ticks))
-	e.moved_tick = w.tick
-	other.moved_tick = w.tick
-
-
-## One step along the flow toward `goal`. Friendly walkers in the way swap
-## places; blocked for a second, it steps around. True when it moved.
+## One step along the flow toward `goal`. Blocked for a second, it steps
+## around; nobody swaps places (TWEAKS R6). True when it moved.
 static func walk_to(w, e, goal: Vector2i) -> bool:
 	if w.tick < e.move_at or e.pos == goal:
 		return false
@@ -219,11 +153,6 @@ static func walk_to(w, e, goal: Vector2i) -> bool:
 				e.blocked_ticks = 0
 				return true
 			continue
-		var other = w.entities.get(w.occupancy[n])
-		if yields(w, other, e) and not w._blocked(e, "move"):
-			_swap(w, e, other)
-			e.blocked_ticks = 0
-			return true
 	e.blocked_ticks += 1
 	# Stuck behind someone who will not move: a short way round them (the
 	# search sees who stands where), else a free tile no further away.
