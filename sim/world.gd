@@ -219,6 +219,7 @@ func _switch_zone(zone_name: String, who = null) -> void:
 		_watch(zones[map.name], p, 1)
 	entities[p.id] = p
 	p.zone = zone_name
+	_pz_dirty = true
 	where[p.id] = zone_name
 
 
@@ -343,6 +344,7 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 	_place(e, at)
 	player = e
 	players[e.id] = e
+	_pz_dirty = true
 	e.visited[map.name] = true
 	reveal(e)
 	return e
@@ -364,6 +366,7 @@ func add_player(zone_name: String, at: Vector2i, class_id: String = "wanderer", 
 		next_slot += 1
 	_place(e, at)
 	players[e.id] = e
+	_pz_dirty = true
 	if player == null:
 		player = e
 	e.visited[map.name] = true
@@ -390,6 +393,7 @@ func remove_player(id: int) -> Dictionary:
 	entities.erase(e.id)
 	where.erase(e.id)
 	players.erase(id)
+	_pz_dirty = true
 	if player == e:
 		player = null
 		var ids: Array = players.keys()
@@ -631,24 +635,59 @@ func speak(e, situation: String) -> void:
 ## not fill the console with "You..." lines.
 func _tell(e, text: String) -> void:
 	if e.kind == "player":
-		_emit("info", {"text": text})
+		_emit("info", {"text": text, "to_player": e.id})
 
 
 ## Every event carries the zone it happened in; the view shows only those
 ## from the player's zone (the rest of the world runs on regardless).
+## Events (SERVER SV2): an event goes to the players who can hear it, each
+## into their own `inbox` (what a link hands to its screen): the players in
+## the zone it happened in, everyone for a global one, or only the player
+## named in "to_player". `events` keeps what the first player hears, as before.
 func _emit(type: String, data: Dictionary = {}) -> void:
-	if not far_events and player != null and str(data.get("zone", map.name)) != player.zone and not data.get("global", false):
+	var zone: String = str(data.get("zone", map.name))
+	var global: bool = data.get("global", false)
+	if not far_events and not players.is_empty() and not global and not _zone_has_player(zone):
 		return
 	data["type"] = type
-	data["zone"] = data.get("zone", map.name)
+	data["zone"] = zone
 	events.append(data)
+	if data.has("to_player"):
+		var target = players.get(int(data["to_player"]))
+		if target != null:
+			_hear(target, data)
+		return
+	for id in players:
+		var pl = players[id]
+		if global or pl.zone == zone:
+			_hear(pl, data)
+
+
+func _hear(pl, data: Dictionary) -> void:
+	pl.inbox.append(data)
+	if pl.inbox.size() > 400:
+		pl.inbox.pop_front()
+
+
+## Players per zone, worked out again when one moves (SERVER SV2).
+var _pz := {}
+var _pz_dirty := true
+
+
+func _zone_has_player(zone_name: String) -> bool:
+	if _pz_dirty:
+		_pz = {}
+		for id in players:
+			_pz[players[id].zone] = true
+		_pz_dirty = false
+	return _pz.has(zone_name)
 
 
 ## Whether an event of the zone in use would be kept (docs/SPEED.md S1):
 ## lets the busiest emits (hits, misses, heals, shots, spells, effects)
 ## skip building their dictionary and text when nobody will read them.
 func _heard() -> bool:
-	return far_events or player == null or map.name == player.zone
+	return far_events or players.is_empty() or _zone_has_player(map.name)
 
 
 # --- status effects --------------------------------------------------------
@@ -681,7 +720,7 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	var lasts: int = ticks
 	if info.get("harmful", false):
 		if e.shrug > 0.0 and Dice.unit(rng) < e.shrug:
-			_emit("shrug", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+			_emit("shrug", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player", "target_id": e.id})
 			return false
 		lasts = maxi(1, int(ticks * e.control))
 	if info.get("dot", false):
@@ -701,8 +740,8 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	if _heard():
 		_emit("effect", {
 			"pos": e.pos, "effect": effect, "ticks": lasts,
-			"target": e.display_name, "on_player": e.kind == "player",
-			"by_player": source != null and source.kind == "player",
+			"target": e.display_name, "on_player": e.kind == "player", "target_id": e.id,
+			"by_player": source != null and source.kind == "player", "source_id": source.id if source != null else -1,
 		})
 	return true
 
@@ -729,7 +768,7 @@ func _tick_effects(e, seconds: int) -> void:
 		e.effect_power.erase(effect)
 		e.effect_source.erase(effect)
 		if _heard():
-			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player", "target_id": e.id})
 		if effect == "paralysed":
 			e.effects["steadied"] = _due(e, Data.STEADIED_TICKS)
 		# A Veil's time out: seen again (SPELLS S3).
@@ -1448,7 +1487,7 @@ func _gate_closes(e) -> void:
 func _gate_home(e) -> void:
 	e.gate_at = 0
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
-	travel(home, zones[home]["map"].spawn)
+	travel(home, zones[home]["map"].spawn, e)
 
 
 ## "bolt": damage to one target the caster may harm, in range and sight;
@@ -1514,7 +1553,7 @@ func cure(target, effects: Array) -> int:
 		target.effect_power.erase(effect)
 		target.effect_source.erase(effect)
 		if _heard():
-			_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player"})
+			_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player", "target_id": target.id})
 		if effect == "paralysed":
 			target.effects["steadied"] = _due(target, Data.STEADIED_TICKS)
 		ended += 1
@@ -2397,7 +2436,7 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 		_emit("hit", {
 			"pos": target.pos, "amount": dmg,
 			"attacker": source.display_name, "target": target.display_name,
-			"on_player": target.kind == "player",
+			"on_player": target.kind == "player", "target_id": target.id,
 		})
 	if target.hp <= 0:
 		_kill(target, source)
@@ -2698,18 +2737,28 @@ func step_begin() -> void:
 		step_some(-1)
 	tick += 1
 	_turns_open = true
-	# The pardon's wait counts play time.
-	if player != null and player.pardon_left > 0:
-		player.pardon_left -= 1
-		if player.pardon_left == 0:
-			_emit("info", {"text": "Your pardon is ready %s." % pardon_place(player.former_side)})
-	# The player's respawn can change zone, so it is settled before the loop.
-	# A ghost has no timer: it waits for a priest.
-	if player != null and not player.alive and not player.ghost:
-		_tick_respawn(player)
-	# Homeward Gate (SPELLS S3): home when the count is out.
-	if player != null and player.gate_at > 0 and tick >= player.gate_at:
-		_gate_home(player)
+	# Each player's own settling, in order of id (SERVER SV2): the pardon's
+	# wait counts play time, a respawn can change zone so it is settled before
+	# the loop (a zone step cannot move a body to a zone the order was worked
+	# out without: that waits for SV3's queue), a ghost waits for a priest,
+	# and the Homeward Gate takes its caster home when the count is out.
+	var ids: Array = players.keys()
+	ids.sort()
+	for id in ids:
+		var pl = players[id]
+		if pl.pardon_left > 0:
+			pl.pardon_left -= 1
+			if pl.pardon_left == 0:
+				_emit("info", {"text": "Your pardon is ready %s." % pardon_place(pl.former_side), "to": pl.id})
+		if not pl.alive and not pl.ghost:
+			if map.name != pl.zone:
+				_use_zone(pl.zone)
+			_tick_respawn(pl)
+		if pl.gate_at > 0 and tick >= pl.gate_at:
+			if map.name != pl.zone:
+				_use_zone(pl.zone)
+			_gate_home(pl)
+	_settle_zone()
 	_pending = _zone_order()
 
 
@@ -3021,7 +3070,7 @@ func _tick_respawn(e) -> void:
 		return
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
 	if e.kind == "player" and map.name != home:
-		_switch_zone(home)
+		_switch_zone(home, e)
 	var at: Vector2i = _free_near(map.spawn if e.kind == "player" else e.home)
 	if at.x < 0:
 		e.respawn_at = tick + TICKS_PER_SECOND
@@ -3047,7 +3096,7 @@ func _tick_respawn(e) -> void:
 		Adventurers.restock(e)
 	if e.kind == "player":
 		var where: String = map.town if map.town != "" else map.title
-		_emit("info", {"text": "You wake up in %s." % where})
+		_emit("info", {"text": "You wake up in %s." % where, "to": e.id})
 
 
 ## Nearest walkable tile to `origin`, or (-1, -1) if none within 5 tiles.
@@ -3712,7 +3761,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	e.moved_tick = tick
 	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	e.sure_blow = true
-	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
+	_emit("ability", {"mine": player != null and e.target_id == player.id, "mine_id": e.target_id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
 	return true
 
 
@@ -3752,7 +3801,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	e.heading = step
 	e.moved_tick = tick
 	e.move_at = _after(e, e.move_at, e.move_delay, true)
-	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
+	_emit("ability", {"mine": player != null and e.target_id == player.id, "mine_id": e.target_id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
 	apply_effect(target, sp["effect"], int(sp["ticks"]), 0, e)
 	return true
 
@@ -3875,6 +3924,7 @@ func load_state(state: Dictionary) -> bool:
 	if zones.has(player.zone) and player.zone != map.name:
 		_switch_zone(player.zone)
 	player.zone = map.name
+	_pz_dirty = true
 	if not is_walkable(player.pos):
 		var at: Vector2i = _free_near(map.spawn)
 		player.pos = at

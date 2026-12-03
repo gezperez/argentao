@@ -37,6 +37,8 @@ var explored := {}
 var ask := {}
 var harbour_ask := {}
 var invite := {}
+## Events this player has heard and not yet been given (their link takes them).
+var inbox: Array = []
 ## The next blow or shot readied by a warrior spell (SPELLS S4): "what"
 ## (eclipse, pierce), "left" blows, "until" the tick it lapses; {} when none.
 var next_blow := {}

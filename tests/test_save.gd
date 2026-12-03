@@ -24,6 +24,7 @@ const NOT_SAVED := {
 	# Whose turn already came this tick (docs/SPEED.md S2): a save is made
 	# between ticks, when every body has had its turn.
 	"npc.last_turn": "only within a tick",
+	"player.inbox": "what a link has not yet taken (SERVER SV2): events, not state",
 	"adventurer.last_turn": "only within a tick",
 	"player.last_turn": "only within a tick",
 	"npc.decisions": "a count for a test (S5)",

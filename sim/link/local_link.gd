@@ -4,6 +4,12 @@ extends "res://sim/link/game_link.gd"
 ## (where the view's held keys were applied), so the world does not change.
 ## Owns the clock for now (ENGINE T4): `advance` is the loop that lived in
 ## `view/main.gd`'s `_process`.
+##
+## Bound to one player (SERVER SV2): `new(world)` is the first player's;
+## `new(world, id)` is another's, on the same world. Only one link runs the
+## clock (`step`, `advance`); the others `flush()` their intents before it
+## does. Every call that reads or acts for the player first puts the zone in
+## use where they are, and leaves it where the first player is.
 
 const World = preload("res://sim/world.gd")
 const Data = preload("res://sim/data.gd")
@@ -14,6 +20,8 @@ const ZoneInfo = preload("res://sim/link/zone_info.gd")
 ## Microseconds of one frame a tick's zones may use (was FRAME_SLICE_US).
 var slice_us := 2500
 var world: World
+## The player this link is for.
+var pid := -1
 var _acc := 0.0
 var _zones := {}
 var _snap = null
@@ -21,8 +29,26 @@ var _snap = null
 var debug := false
 
 
-func _init(w: World) -> void:
+func _init(w: World, player_id: int = -1) -> void:
 	world = w
+	pid = player_id if player_id >= 0 else (w.player.id if w.player != null else -1)
+
+
+## The player's body.
+func _p():
+	return world.players.get(pid)
+
+
+## Puts the zone in use where the player is.
+func _enter() -> void:
+	var p = _p()
+	if p != null and world.map.name != p.zone and world.zones.has(p.zone):
+		world._use_zone(p.zone)
+
+
+## Back to the first player's zone, where a step leaves it.
+func _leave() -> void:
+	world._settle_zone()
 
 
 ## A new game: the world, its first map and every other map, one character.
@@ -41,7 +67,7 @@ static func create(world_seed: int, first, others: Array, class_id: String, race
 	w.populate()
 	for m in others:
 		w.add_zone(m)
-	return new(w)
+	return new(w, w.player.id)
 
 
 ## The drafted character as a body, from a scratch world: the real numbers
@@ -51,21 +77,22 @@ static func preview_body(class_id: String, race_id: String, gender: String, head
 	var p = scratch.spawn_player(Vector2i(1, 1), class_id, race_id, "")
 	p.gender = gender
 	p.head = head
-	return new(scratch)._body(p, true)
+	return new(scratch, p.id)._body(p, true)
 
 
 ## The creation screen's choices: look, birthplace, and the walk to its
 ## city. False when the city is not in this world.
 func set_origin(gender: String, head: int, city: String) -> bool:
-	var p = world.player
+	var p = _p()
 	p.gender = gender
 	p.head = head
 	p.origin = city
 	_snap = null
 	if not world.zones.has(city):
 		return false
-	world.travel(city, world.zones[city]["map"].spawn)
+	world.travel(city, world.zones[city]["map"].spawn, p)
 	p.home_zone = city
+	_leave()
 	return true
 
 
@@ -94,9 +121,12 @@ func mark_all_changed() -> void:
 
 func flush() -> int:
 	var n := queue.size()
-	var p = world.player
-	for it in queue:
-		_apply(p, it["name"], it["args"])
+	var p = _p()
+	if p != null:
+		for it in queue:
+			_enter()
+			_apply(p, it["name"], it["args"])
+			_leave()
 	queue.clear()
 	if n > 0:
 		_snap = null
@@ -135,11 +165,11 @@ func _apply(p, name: String, a: Array) -> void:
 				var label: String = Data.ITEMS[a[2]]["name"] if a[1] == "item" else Data.SPELLS[a[2]]["name"]
 				_note("%s is on quick slot %d." % [label, (int(a[0]) + 1) % 10])
 		"clear_hot": world.clear_hot(p, a[0])
-		"answer": world.answer(a[0])
+		"answer": world.answer(a[0], p)
 		"toggle_safe_mode": world.toggle_safe_mode(p)
-		"accept_invite": world.accept_invite()
-		"leave_team": world.leave_team()
-		"set_team_hold": world.set_team_hold(a[0])
+		"accept_invite": world.accept_invite(p)
+		"leave_team": world.leave_team(p)
+		"set_team_hold": world.set_team_hold(a[0], p)
 		"touch_priest": world.touch_priest(p, a[0])
 		"say": pass
 		_: push_error("LocalLink: unknown intent " + name)
@@ -148,7 +178,9 @@ func _apply(p, name: String, a: Array) -> void:
 ## A message the world has no event for (an intent that found nothing to
 ## do): handed to the screen like any `info` event.
 func _note(text: String) -> void:
-	world.events.append({"type": "info", "text": text, "zone": world.map.name})
+	var p = _p()
+	if p != null:
+		world._hear(p, {"type": "info", "text": text, "zone": p.zone})
 
 
 ## One whole tick: queued intents, then the world's tick. For tests and
@@ -208,8 +240,15 @@ func zone_info(name: String):
 
 
 func _build():
+	_enter()
+	var s = _build_here()
+	_leave()
+	return s
+
+
+func _build_here():
 	var s := Snapshot.new()
-	var p = world.player
+	var p = _p()
 	s.tick = world.tick
 	s.zone = _zone_info(world.map)
 	s.me = _body(p, true)
@@ -223,7 +262,7 @@ func _build():
 		if b != s.me:
 			_relate(b, world.entities.get(b.id), p)
 	s.ground = world.ground
-	s.question = world.question()
+	s.question = world.question(p)
 	s.facing = {
 		"vendor": world.facing_vendor(p), "banker": world.facing_banker(p),
 		"crafter": world.crafter_trade(p), "crafter_here": world.facing_crafter(p),
@@ -238,27 +277,49 @@ func _build():
 	if qid != "":
 		s.tracked = {"id": qid, "progress": world.quest_progress(p, qid), "goal": world.quest_goal(p, qid)}
 	s.guide_tile = _guide_tile(p, qid)
-	if not world.invite.is_empty():
-		var asker = world.entities.get(int(world.invite.get("from", -1)))
+	if not p.invite.is_empty():
+		var asker = world.entities.get(int(p.invite.get("from", -1)))
 		if asker != null:
 			s.invite = {"from": asker.id, "name": asker.display_name}
 	var g = world.groups.get(p.group)
-	s.team = {"rows": world.team_rows(), "hold": g != null and bool(g["hold"])}
+	s.team = {"rows": world.team_rows(p), "hold": g != null and bool(g["hold"])}
 	s.world_event = _event()
 	s.marked_ground = world.marked_ground()
-	s.visited = world.visited
-	s.explored = world.explored
+	s.visited = p.visited
+	s.explored = p.explored
 	s.start_zone = world.start_zone
 	s.events = []
 	return s
 
 
 func take_events() -> Array:
+	var p = _p()
+	if p == null:
+		return []
 	var out: Array = []
-	for ev in world.events:
-		if str(ev.get("zone", world.map.name)) == world.map.name or ev.get("global", false):
-			out.append(ev)
-	world.events.clear()
+	for ev in p.inbox:
+		out.append(_for_me(ev, p))
+	p.inbox.clear()
+	# The shared list only keeps what the first player's link has not taken.
+	if world.player != null and p.id == world.player.id:
+		world.events.clear()
+	return out
+
+
+## An event as this player reads it: the ids that name them become flags.
+func _for_me(ev: Dictionary, p) -> Dictionary:
+	var has_target: bool = ev.has("target_id")
+	var has_source: bool = ev.has("source_id")
+	var has_mine: bool = ev.has("mine_id")
+	if not (has_target or has_source or has_mine):
+		return ev
+	var out: Dictionary = ev.duplicate()
+	if has_target:
+		out["on_player"] = int(ev["target_id"]) == p.id
+	if has_source:
+		out["by_player"] = int(ev["source_id"]) == p.id
+	if has_mine:
+		out["mine"] = int(ev["mine_id"]) == p.id
 	return out
 
 
@@ -266,7 +327,7 @@ func take_events() -> Array:
 ## else the way out toward it; a ghost is shown the nearest priest.
 func _guide_tile(p, qid: String) -> Vector2i:
 	if p.ghost:
-		var holy: Dictionary = world.nearest_priest()
+		var holy: Dictionary = world.nearest_priest(p)
 		if holy.is_empty():
 			return Vector2i(-1, -1)
 		return holy["pos"] if holy["zone"] == world.map.name else world.way_toward(holy["zone"])
@@ -296,7 +357,7 @@ func _event() -> Dictionary:
 			out["at"] = Vector2i(int(ev["at"][0]), int(ev["at"][1]))
 			var holder = World.Events.carrier(world)
 			out["holder"] = holder.display_name if holder != null else ""
-			var drop: Dictionary = World.Events.relic_drop(world, World.side_group(world.player.side))
+			var drop: Dictionary = World.Events.relic_drop(world, World.side_group(_p().side))
 			out["drop_town"] = str(world.zones[drop["zone"]]["map"].town) if not drop.is_empty() else ""
 		"caravan":
 			var cv = World.Events.caravan(world)
