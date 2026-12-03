@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 
-config/name="Argentao"
+config/name="IridiumAO"
 run/main_scene="res://scenes/main.tscn"
 
 [display]

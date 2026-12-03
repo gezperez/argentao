@@ -43,7 +43,7 @@ approved by the owner **in the session that downloads it**.
   - the game in a separate `.pck` beside the app, not embedded, so CL4 can
     replace it;
   - the `native/` library for arm64 packed in.
-- `tools/build_client.sh`: builds the library, exports `Argentao.app`, and
+- `tools/build_client.sh`: builds the library, exports `IridiumAO.app`, and
   zips it into `export/`.
 - Every build gets a version, in a `version.json` packed with the game:
   - `app`: the app's number; it changes when the engine or the library
@@ -99,7 +99,7 @@ approved by the owner **in the session that downloads it**.
 - When `app` changes (new engine or library), the game downloads the new
   zip and checks it. It unzips it to a temporary folder and starts a small
   helper (a shell script run with `OS.create_process`), then quits.
-- The helper waits for the game to close, moves the old `Argentao.app`
+- The helper waits for the game to close, moves the old `IridiumAO.app`
   aside as a backup, puts the new one in its place (with `ditto`) and
   starts it.
 - If the new app fails to start twice, the next start puts the backup back.

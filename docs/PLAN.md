@@ -1,4 +1,4 @@
-# Argentao: plan and handoff
+# IridiumAO: plan and handoff
 
 This file is written for an agent picking the project up cold. It says what
 exists, how to work in it without breaking it, what the owner wants, and what

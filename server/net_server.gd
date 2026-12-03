@@ -390,8 +390,8 @@ func _reset_request(c: Conn, d: Dictionary) -> void:
 		return
 	var made: Dictionary = accounts.begin_reset(name, _unix())
 	if made["ok"]:
-		var body := "Someone asked to reset the password of your Argentao account %s.\n\nYour code: %s\n\nIt works once and for 30 minutes. If it was not you, ignore this mail: your password has not changed." % [name, made["code"]]
-		if mailer.send(made["email"], "Your Argentao password reset code", body):
+		var body := "Someone asked to reset the password of your IridiumAO account %s.\n\nYour code: %s\n\nIt works once and for 30 minutes. If it was not you, ignore this mail: your password has not changed." % [name, made["code"]]
+		if mailer.send(made["email"], "Your IridiumAO password reset code", body):
 			_log("info", "reset code mailed for account %s" % name)
 		else:
 			_log("warn", "reset code for account %s could not be mailed (%s)" % [name, mailer.describe()])

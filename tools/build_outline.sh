@@ -4,7 +4,7 @@
 # numbers change (test_outline_table says when).
 cd "$(dirname "$0")/.." || exit 1
 shards=${1:-4}
-rm -f "$HOME/Library/Application Support/Godot/app_userdata/Argentao"/outline_part_*.json
+rm -f "$HOME/Library/Application Support/Godot/app_userdata/IridiumAO"/outline_part_*.json
 pids=()
 for i in $(seq 0 $((shards - 1))); do
 	OUTLINE_SHARD=$i OUTLINE_SHARDS=$shards godot --headless --path . --script res://tools/build_outline.gd 2>&1 | grep -E 'shard|ERROR' &
