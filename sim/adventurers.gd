@@ -21,7 +21,7 @@ const NAME_PARTS := {
 ## The order the classes are drawn in, kept from before docs/CLASSES.md C0
 ## so that a seed still gives the same adventurer; a class not named here
 ## follows in the table's order. How common each is, is its "weight".
-const DRAW_ORDER := ["warrior", "paladin", "gladiator", "hunter", "mage", "cleric", "rogue", "assassin"]
+const DRAW_ORDER := ["warrior", "paladin", "gladiator", "hunter", "mage", "cleric", "assassin"]
 ## One in this many carries the best its level can buy (PEOPLE 7.4).
 const RICH_ONE_IN := 10
 

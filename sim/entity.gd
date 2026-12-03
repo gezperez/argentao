@@ -2,6 +2,7 @@ extends RefCounted
 ## One actor in the world: the player or a creature.
 
 const Data = preload("res://sim/data.gd")
+const Combat = preload("res://sim/combat.gd")
 ## Tiles per side of a senses bucket: equal to Senses.CELL (test_senses checks).
 const CELL_TILES := 8
 ## Rings of buckets round a character whose sleepers it wakes (S3): two
@@ -22,6 +23,9 @@ var worn_applied := {}
 ## Spells known from before the Magic gates (docs/SPELLS.md S0) that the
 ## character's Magic does not reach: still castable. Worked out on load.
 var grandfathered: Array = []
+## Items a migrated rogue had to take off with a full bag (CLASSES C0c),
+## for the world to set down on load. Not saved.
+var spill: Array = []
 ## The tick a Homeward Gate opens (SPELLS S3), 0 when none is opening.
 var gate_at := 0
 ## The next blow or shot readied by a warrior spell (SPELLS S4): "what"
@@ -498,6 +502,10 @@ static func _dict_vec(src) -> Dictionary:
 func from_dict(d: Dictionary, now: int = 0) -> void:
 	display_name = str(d.get("display_name", display_name))
 	class_id = str(d.get("class_id", class_id))
+	# The rogue is gone (CLASSES C0c): a saved one comes back an assassin.
+	var was_rogue: bool = class_id == "rogue"
+	if was_rogue:
+		class_id = "assassin"
 	zone = str(d.get("zone", zone))
 	home_zone = str(d.get("home_zone", ""))
 	newcomer = bool(d.get("newcomer", false))
@@ -594,6 +602,14 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	for key in saved_attrs:
 		attrs[str(key)] = int(saved_attrs[key])
 	max_sta = int(d.get("max_sta", max_sta))
+	# A class that gained mana after the save was made (the assassin, CLASSES
+	# C0b): its mana worked out as at creation and on every level since.
+	var c: Dictionary = Data.CLASSES.get(class_id, {})
+	if not c.is_empty() and int(c["mana"]) > 0 and max_mana <= 0:
+		var wit: int = int(attrs.get("intelligence", Data.BASE_ATTRIBUTE)) + int(worn_applied.get("intelligence", 0))
+		mana_gain = Combat._mana_gain(c, wit)
+		max_mana = Combat._mana_base(c, wit) + mana_gain * maxi(0, level - 1)
+		mana = max_mana
 	sta = int(d.get("sta", max_sta))
 	bestiary = {}
 	var book = d.get("bestiary", {})
@@ -672,6 +688,32 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	var earned = d.get("practice", {})
 	for key in earned:
 		practice[str(key)] = int(earned[key])
+	if was_rogue:
+		_settle_as_assassin()
+
+
+## What a rogue from an old save, now an assassin (CLASSES C0c), may not
+## use comes off into the bag; what the bag cannot hold waits in `spill`
+## for the world to set down where it stands (World.load_state). Its mana
+## is worked out again as the assassin's.
+func _settle_as_assassin() -> void:
+	var lists: Dictionary = Data.CLASSES["assassin"]["gear"]
+	for slot in equipment.keys():
+		var item: Dictionary = Data.ITEMS.get(equipment[slot], {})
+		if lists.get(slot, []).has(item.get("family", "")):
+			continue
+		var id: String = equipment[slot]
+		equipment.erase(slot)
+		if inventory.has(id) or inventory.size() < Data.MAX_STACKS or kind != "player":
+			inventory[id] = int(inventory.get(id, 0)) + 1
+		else:
+			spill.append(id)
+	worn_applied = Combat.worn_attrs(self)
+	var c: Dictionary = Data.CLASSES["assassin"]
+	var wit: int = int(attrs.get("intelligence", Data.BASE_ATTRIBUTE)) + int(worn_applied.get("intelligence", 0))
+	mana_gain = Combat._mana_gain(c, wit)
+	max_mana = Combat._mana_base(c, wit) + mana_gain * maxi(0, level - 1)
+	mana = mini(mana, max_mana) if mana > 0 else max_mana
 
 
 ## Files this body in the bucket its tile and kind belong to, or in none

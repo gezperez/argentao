@@ -2213,14 +2213,14 @@ const STAB_BASE := 0.04
 const STAB_PER_SKILL := 0.0025
 const STAB_PER_LEVEL := 0.001
 const STAB_CAP := 0.45
-const STAB_APTITUDE := {"assassin": 2.0, "rogue": 1.6, "hunter": 1.0}
+const STAB_APTITUDE := {"assassin": 2.0, "hunter": 1.0}
 ## Luck: drop chances and gold grow by this much per point.
 const LUCK_DROPS := 0.003
 const LUCK_GOLD := 0.002
 ## Hiding: each try (key O) is a chance; first blow from hiding hits harder.
 const HIDE_BASE := 0.15
 const HIDE_PER_SKILL := 0.006
-const HIDE_APTITUDE := {"assassin": 0.2, "rogue": 0.15, "hunter": 0.1}
+const HIDE_APTITUDE := {"assassin": 0.2, "hunter": 0.1}
 const HIDE_CAP := 0.9
 const HIDE_TRY_TICKS := 15
 const HIDE_STAMINA := 2
@@ -2295,7 +2295,7 @@ const RACES := {
 ## And the levels those spells asked before the Magic gates (SPELLS S0), for
 ## the same purpose.
 const SPELL_LEVELS_BEFORE_MAGIC := {"firebolt": 3, "greater_mend": 4, "purify": 10, "cure_poison": 5, "release": 8}
-const SPELLS_BEFORE_SCROLLS := {"wanderer": ["spark", "mend"], "mage": ["spark", "mend", "firebolt"], "rogue": ["mend"],
+const SPELLS_BEFORE_SCROLLS := {"wanderer": ["spark", "mend"], "mage": ["spark", "mend", "firebolt"],
 	"cleric": ["spark", "mend", "greater_mend", "purify"], "paladin": ["mend"]}
 const CLASSES := {
 	"wanderer": {
@@ -2336,32 +2336,17 @@ const CLASSES := {
 		"attributes": ["intelligence", "charisma"], "practises": ["evasion", "magic", "resistance"], "army_weapon": "staff", "army_body": "robe", "weight": 14, "throw": 0.0,
 		"prefers": "staff",
 	},
-	"rogue": {
-		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.2, "shield": 0.5, "ranged": 0.9, "stab": 0.3, "heal": 1.0, "cast": 1.0},
-		"name": "Rogue", "role": "front", "about": "Fast and hard to hit. Can mend wounds but not attack with magic.",
-		"hp": 90, "mana": 40, "min_hit": 1, "max_hit": 3, "armor": 1,
-		"move_delay": 3,
-		"hp_gain": 9, "mana_gain": 4, "spells": ["spark"],
-		"magic_group": "half_fighter",
-		"inventory": {"red_potion": 4, "blue_potion": 1},
-		"equipment": {"weapon": "rusty_sword"}, "color": "3c8f5a",
-		"gear": {"weapon": ["sword", "axe", "knife", "dagger", "bow"], "shield": ["shield"], "helmet": ["helm", "cap", "circlet"], "armor": ["leather", "robe"], "ring": ["ring"], "amulet": ["amulet"]},
-		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "magic", "resistance", "stabbing"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 14, "throw": 0.1,
-	},
-	# The Assassin (owner, 2026-11-30): a dagger specialist. The best at
-	# stabbing, and its deep wounds cut deeper ("stab_damage"), but frail:
-	# little health, light armour only, no shield, no magic.
 	"assassin": {
 		"mods": {"attack": 1.0, "damage": 0.95, "evasion": 1.15, "shield": 0.0, "ranged": 0.7, "stab_damage": 1.3, "heal": 1.0, "cast": 1.0},
-		"name": "Assassin", "role": "back", "about": "A dagger specialist: the deepest wounds, but frail, and only in light armour.",
-		"hp": 80, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
+		"name": "Assassin", "role": "back", "about": "A dagger specialist with a little magic: the deepest wounds, but frail, and only in light armour.",
+		"hp": 80, "mana": 50, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 3,
-		"hp_gain": 8, "mana_gain": 0, "spells": [],
-		"magic_group": "",
-		"inventory": {"red_potion": 5},
+		"hp_gain": 8, "mana_gain": 4, "spells": ["spark"],
+		"magic_group": "half_fighter",
+		"inventory": {"red_potion": 5, "blue_potion": 2},
 		"equipment": {"weapon": "dagger"}, "color": "4a3a5a",
 		"gear": {"weapon": ["dagger", "knife"], "shield": [], "helmet": ["cap", "circlet"], "armor": ["leather"], "ring": ["ring"], "amulet": ["amulet"]},
-		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "resistance", "stabbing"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 10, "throw": 0.1,
+		"attributes": ["agility", "strength"], "practises": ["melee", "evasion", "resistance", "stabbing", "magic"], "prefers": "", "army_weapon": "dagger", "army_body": "leather", "weight": 24, "throw": 0.1,
 		"art": "rogue",
 	},
 	"cleric": {
