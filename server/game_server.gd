@@ -84,6 +84,13 @@ func start(cfg: Dictionary) -> bool:
 	log.info("listening on %s:%d" % [str(cfg.get("address", "127.0.0.1")), port])
 	if int(cfg.get("admin_port", 0)) != 0:
 		admin = Admin.new(self)
+		admin.token = str(cfg.get("admin_token", ""))
+		if admin.token == "":
+			admin.token = _admin_token(data_dir + "/admin_token")
+		if admin.token == "":
+			log.error("the admin token file could not be made or is readable by others: no admin channel")
+			admin = null
+	if admin != null:
 		var ap: int = admin.listen(maxi(0, int(cfg["admin_port"])))
 		if ap < 0:
 			log.error("cannot listen for the admin on port %s" % str(cfg["admin_port"]))
@@ -94,6 +101,32 @@ func start(cfg: Dictionary) -> bool:
 	DirAccess.remove_absolute(data_dir + "/STOP")
 	started = true
 	return true
+
+
+## The admin secret: read from `path`, made with a random one when missing.
+## The file must be readable by its owner only (mode 0600); when it is not,
+## the mode is set, and if that fails there is no admin channel ("" back).
+func _admin_token(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			return ""
+		f.close()
+		FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+		var g := FileAccess.open(path, FileAccess.WRITE)
+		if g == null:
+			return ""
+		g.store_string(Crypto.new().generate_random_bytes(24).hex_encode() + "\n")
+		g.close()
+		log.info("admin token made in %s" % path)
+	var mode: int = FileAccess.get_unix_permissions(path)
+	if mode & 63 != 0:
+		FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+		if FileAccess.get_unix_permissions(path) & 63 != 0:
+			return ""
+		log.warn("admin token file had mode %o: set to 0600" % mode)
+	return FileAccess.get_file_as_string(path).strip_edges()
 
 
 ## The world as a new game starts it, with no player (they come by their

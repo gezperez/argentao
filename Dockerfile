@@ -45,4 +45,5 @@ RUN godot --headless --path /app --import || true
 
 VOLUME /data
 EXPOSE 7777
+ENV ARGENTAO_DATA=/data
 ENTRYPOINT ["/app/tools/server_run.sh", "--data", "/data", "--address", "0.0.0.0", "--port", "7777", "--admin-port", "7778"]

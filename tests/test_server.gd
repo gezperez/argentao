@@ -13,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_world_store",
 	"test_clock_and_catch_up",
 	"test_admin_commands",
+	"test_admin_token",
 	"test_restart_keeps_world_and_character",
 	"test_signal_stop_and_restart",
 ]
@@ -161,7 +162,7 @@ func test_clock_and_catch_up() -> void:
 	_cleanup()
 
 
-func _admin(g, line: String) -> String:
+func _admin(g, line: String, token: String = "") -> String:
 	var peer := StreamPeerTCP.new()
 	peer.connect_to_host("127.0.0.1", g.admin.port)
 	var got := ""
@@ -172,7 +173,7 @@ func _admin(g, line: String) -> String:
 		peer.poll()
 		if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
 			if not sent:
-				peer.put_data((line + "\n").to_utf8_buffer())
+				peer.put_data(("auth %s\n%s\n" % [token if token != "" else g.admin.token, line]).to_utf8_buffer() if token != "-" else (line + "\n").to_utf8_buffer())
 				sent = true
 			var n: int = peer.get_available_bytes()
 			if n > 0:
@@ -182,6 +183,26 @@ func _admin(g, line: String) -> String:
 		OS.delay_msec(1)
 	peer.disconnect_from_host()
 	return got.trim_suffix("ok\n").strip_edges()
+
+
+func test_admin_token() -> void:
+	var dir: String = _root()
+	var g = _game(dir)
+	var path: String = dir + "/admin_token"
+	check(FileAccess.file_exists(path), "the server makes a token file on its first start")
+	check(FileAccess.get_unix_permissions(path) & 63 == 0, "readable by its owner only (mode %o)" % FileAccess.get_unix_permissions(path))
+	var token: String = FileAccess.get_file_as_string(path).strip_edges()
+	check(token.length() >= 32 and g.admin.token == token, "a long random secret, the one the channel wants")
+	check(_admin(g, "status").begins_with("tick "), "the right token is let in")
+	check(_admin(g, "status", "wrong") == "denied", "a wrong token is denied")
+	check(_admin(g, "stop", "-") == "denied" and not g.stopping, "a command with no token is denied and not run")
+	g.shutdown()
+	# A file others can read is tightened; the same secret is kept.
+	FileAccess.set_unix_permissions(path, 420)
+	var g2 = _game(dir)
+	check(FileAccess.get_unix_permissions(path) & 63 == 0 and g2.admin != null and g2.admin.token == token, "a token file readable by others is set back to 0600 and kept")
+	g2.shutdown()
+	_cleanup()
 
 
 func test_admin_commands() -> void:

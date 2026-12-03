@@ -208,10 +208,7 @@ four new classes, chests) come after SV4, in the order of section 5.
     already exists in `sim/sessions.gd`.
   - Every intent re-checked on the server: distance, cooldown, cost,
     line of sight, whose bag.
-  - The admin port (`server/admin.gd`, 127.0.0.1 only) has no authentication:
-    any local process can stop the server or kick a player. Add a shared-secret
-    token read from a file with 0600 permissions (the first line of every
-    command carries it; `tools/server_admin.sh` reads the same file).
+  - The admin port's shared-secret token (done: 13.4).
   - TLS certificates (a reverse proxy such as Caddy renews them), backups
     tested by a restore, logs kept, an alert when a tick runs long.
   - A password reset path, which needs an email address on the account:
@@ -892,3 +889,14 @@ forged intent in the tests (too far, no line of sight, on cooldown, no mana,
 an item or gold that is not the sender's, another's loot, a spell the class
 does not know, an item that does not exist, a vendor or banker that is not
 there, a dead sender) leaves the sender and everyone else unchanged.
+
+**13.4 The admin token.** The admin port (127.0.0.1 only) wants `auth <token>`
+as the first line of a connection. The token is a random secret in
+`<data>/admin_token`, made on the first start, mode 0600 (a file found with
+wider rights is set back to 0600, and without that the admin channel does not
+start). A wrong token or a command first gets `denied` and the connection is
+closed; the attempt is logged. `tools/server_admin.sh` reads the file
+(`ARGENTAO_DATA`, default `./server_data`, `/data` in the container) or takes
+`ARGENTAO_ADMIN_TOKEN`. Comparison does not stop at the first different byte.
+A process running as the same user can read the file: the token keeps out
+other users and other containers, not the server's own account.
