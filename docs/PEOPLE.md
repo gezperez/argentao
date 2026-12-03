@@ -28,23 +28,20 @@ seeded, tested headless).
 **Next steps** (nothing is planned yet for the next round; these are
 what this file still leaves open):
 
-1. Grow the online peak from 600 to 1,000 (7.3, 7.6; `PEAK` in
-   `sim/sessions.gd`). Waits on the owner and on the frame time
-   (`docs/SPEED.md` work).
-2. Trading with adventurers and duels (8, "Later"). Not planned in any
+1. Trading with adventurers and duels (8, "Later"). Not planned in any
    file yet (`docs/AI.md`, its open question 5).
-3. Army gear for adventurers who serve in an army (P5: "army gear
+2. Army gear for adventurers who serve in an army (P5: "army gear
    later").
-4. A friends list (7.6: "later").
+3. A friends list (7.6: "later").
+
+(The online peak stays at 600: DECISIONS 51.)
 
 **Open questions for the owner:**
 
-1. Raise the online peak to 1,000 now, or keep 600 until the world grows
-   again?
-2. Trading and duels with adventurers: wanted in the next round? Which
+1. Trading and duels with adventurers: wanted in the next round? Which
    first?
-3. Should adventurers in an army wear their army's gear, as you do?
-4. A friends list: wanted?
+2. Should adventurers in an army wear their army's gear, as you do?
+3. A friends list: wanted?
 
 ---
 

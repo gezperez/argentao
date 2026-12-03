@@ -69,9 +69,9 @@ time goes on shop items.
 3. C0d: what class does an old saved wanderer become: the warrior
    (proposed)?
 
-**We have nine classes** (`Data.CLASSES`): wanderer, warrior, mage,
-rogue, assassin, cleric, paladin, hunter, gladiator. The rogue is to be
-removed (2.4), leaving eight: done in C0c.
+**We have eight classes** (`Data.CLASSES`): wanderer, warrior, mage,
+assassin, cleric, paladin, hunter, gladiator. The rogue is removed (C0c);
+the wanderer goes in C0d (DECISIONS: the wanderer is removed).
 
 **ImperiumAO has fifteen.** Eight match ours; its thief (not playable
 there yet) is our rogue; our wanderer is our own. **Seven are missing
@@ -377,7 +377,7 @@ classes do today.
 `World` (search `"robe" if e.class_id in`), the creation screen in
 `view/main.gd`, both balance tools.
 
-- Add the keys of 2.1 to each of the nine entries with **today's
+- Add the keys of 2.1 to each entry of the table with **today's
   values**, read from the tables and `if` lines they replace.
 - Change each reader to use the entry. Then delete the old tables.
 - Search `sim/`, `view/` and `tools/` for every class id in quotes

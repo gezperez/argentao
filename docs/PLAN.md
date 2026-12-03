@@ -63,18 +63,9 @@ chests, art). All 56 questions of `docs/DECISIONS.md` are answered.
      `world-river` (bridge and ford pieces) waits for the owner.
 3. Open problems of section 6 with no step yet: 5 (the
    mainland's balance: BALANCE P4), 6 (README keys), 7 (`assets/` size),
-   27 (Border event, the owner's ruling), 28 (a robot flake).
+   28 (a robot flake).
 
-**Open questions for the owner** (section 8 has the older ones, still
-open except 5):
-1. Which line comes first in the next round: balance (P1, P2, P4), speed
-   (S8 to S10), the split, more content (spells S6, maps), or art?
-2. Gladiator: bosses resist paralysis (half as long) or are immune? Build
-   the two-hand combos, or keep it to paralysis? (section 8, 1 and 2)
-3. Problem 27: a lone renegade holding the Border crossing counts for the
-   Host, or for nobody?
-4. Server mode, hunger and thirst, which new skills first, experience per
-   skill point, skill caps at 50: section 8, questions 3, 4 and 6 to 9.
+**Open questions for the owner:** only in `docs/DECISIONS.md`.
 
 ---
 
@@ -756,20 +747,27 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     The rules say renegades side with the Host here and there; which side
     a lone renegade should count for (the Host, or nobody) is the owner's
     call. Found by `test_watchers`, which now starts the Caravan instead.
+    **Fixed (2026-12-03):** the owner ruled "for nobody" (DECISIONS 48);
+    `Events._border_second` ignores anyone who is not of the Concord or the
+    Host; `test_events` checks it.
 28. **Two robot flakes left (2026-12-01, during SPEED S3).**
     - The cleric sometimes stays on the wreck beach at (48, 48), its walk
       to Valemoor finding no route ("route 0 steps"); seen before S3 too.
       The watchdog now ends that window as STUCK after 150 s and says
       where. Not root-caused: print what stands on the tiles round it.
+      (2026-12-03: four copies of the `teams` section side by side, 34 of
+      34 each, so "walked up to the teammate" did not fail; watch for it
+      after R6/R7.)
     - Once, a gladiator after the cleric saw no paralysis in 17 wolves
       (5% or more a blow, so very unlikely by luck); three gladiator runs
       alone and the next full runs passed. Watch for it again.
     - Seen again in S5: the hunter at Valemoor's spawn (48, 48) gave up
       walking to its kill's loot at (48, 67). Found (2026-12-02): a rat
       asleep on the loot (since S3 a sleeper never moves). Fixed: a
-      creature does not fall asleep on a pile (`World._may_sleep`). And `PLAYTEST_ONLY=hunting` alone fails "there is a wolf
-      to hunt": its setup (`creation`) leaves it on the wreck beach, where
-      there are none; it passes inside the hunter flow.
+      creature does not fall asleep on a pile (`World._may_sleep`). And `PLAYTEST_ONLY=hunting` alone failed "there is a wolf
+      to hunt": its setup (`creation`) left it on the wreck beach, where
+      there are none. Fixed 2026-12-03: its setup is now creation, panels
+      and town (84 of 84 alone).
     - 2026-12-03, after the Maps line's land and Thornhold's districts:
       two robot sections failed on `main`, both the robot's own
       assumptions, not the game. The keyboard warrior stepped down into a
@@ -811,7 +809,7 @@ dungeon-floor map so the player always knows where they are and where to
 go. That document has the world layout, the data model, the screens and
 five build phases with their tests. Start with its Phase A.
 
-### 7.1 Gladiator redesign: DONE (paralysis); combos open
+### 7.1 Gladiator redesign: DONE (paralysis; no combos, DECISIONS 22)
 
 Built: status effects, Brawling, four knuckles (leather wraps, iron
 knuckles, spiked knuckles, steel cestus; the last three can be forged),
@@ -822,12 +820,7 @@ on the hands, rule tests (`test_gladiator`, `test_brawling`,
 Gladiator in the robot that must see a paralysis in the real game. Twin
 blades are now a Rogue and Wanderer weapon. See 5.3 and 5.10.
 
-Not built, waiting for the owner (section 8): the two-hand combos. Design,
-if wanted: Space is the right hand (damage), a second key the left
-(faster, weaker); left-left-right gives a charge per following hit (up to
-five, each +2% damage and a slightly faster swing, lost on a miss or after
-three seconds without a hit); right-right-left gives extra armor for a few
-seconds. Build it on the status-effect system.
+Not built, and not planned: the two-hand combos (DECISIONS 22).
 
 ### 7.2 Close the known problems
 6.1 first (measure, then fix), then update `tools/balance.gd` gear lists and
@@ -1386,24 +1379,11 @@ included, share the same cap.
 
 ## 8. Questions only the owner can answer
 
-1. Gladiator: bosses currently *resist* paralysis (half as long). Keep that,
-   or make them immune? (One constant: `BOSS_EFFECT_SHARE`.)
-2. Gladiator: build the two-hand combos, or keep it to paralysis?
-3. Server mode: what should change in the world while you are away?
-   (respawns only, or also prices, weather, events, creatures growing
-   stronger?)
-4. Server mode: your Mac only, or a hosted server?
-5. Difficulty: the Warrior finishes the bandit quest at level 3 to 4 using
-   up to eight potions and sometimes dying once. Harder, easier, or right?
-   (Answered through BALANCE B1 to B3, 2026-12-01 to 12-03.)
-6. Should hunger and thirst exist? The interface left room; the rules have
-   none.
-7. Skills (7.9): which of the new skills first? Keep Leadership and
-   Stealing out?
-8. Should each skill point also give character experience (the genre's
-   open-source server gives 50 per point)? Today it gives none.
-9. Skill caps reach 100 at level 50 (your formula). The genre's server
-   reaches 100 at level 40 with levels going to 50. Keep 50?
+None open here: every question this section held is answered in
+`docs/DECISIONS.md` (the Gladiator's bosses and combos 10 and 22, server mode
+30 and 31, hunger and thirst 32, new skills 33, experience per skill point
+12, skill caps 11, difficulty through BALANCE). Open questions are kept in
+DECISIONS only.
 
 ## 9. How to add things (recipes for common changes)
 
