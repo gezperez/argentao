@@ -1,8 +1,8 @@
 # Balance: the early game first
 
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
-owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
-owner's choice (section "B3: bandits join less"). B4 done (Paladin
+owner's potion rule"). B3 done: bandit aggro 7 → 6, the owner's choice,
+and no lower (section "B3: bandits join less"). B4 done (Paladin
 damage 0.92). B5 done: Frenzy at 4% health, 25 stamina, a third faster
 (section "B5: Frenzy"). B6
 done: the owner dropped the brute half of the band rule, and every class
@@ -914,6 +914,10 @@ Assassin (0.42, worst run 3) and Cleric (0.53, worst 3) are still above
 "under 0.3 deaths, worst run 1"; the other five classes meet it. The tool
 gives aggro 5 as Wanderer 0.30, Rogue 0.28, Assassin 0.40, Cleric 0.30.
 One Assassin run of 40 still reaches the wall at Greymane.
+
+**The owner's answer (2026-12-03): do not lower the aggro further.** The
+bandits stay at aggro 6; the Wanderer, Rogue, Assassin and Cleric keep
+their small excess on the bandits in the tool. **B3 is closed.**
 
 ## B5: Frenzy, measured (2026-12-02)
 
