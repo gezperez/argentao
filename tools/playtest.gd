@@ -673,7 +673,9 @@ func part_danger() -> void:
 	check("the character waits while the question is open", p.pos == before)
 	await tap(KEY_1)
 	await wait_until(func(): return p.zone == "thornhold", 60)
-	check("1: Thornhold. He sails the character there, on the Mainland", p.zone == "thornhold" and w.map.landmass == "mainland" and p.side == "concord", p.zone)
+	# Thornhold is a city of four districts on its own landmass grid,
+	# "city_thornhold", which stands on the Mainland (MAPS 8).
+	check("1: Thornhold. He sails the character there, on the Mainland", p.zone == "thornhold" and w.map.landmass in ["mainland", "city_thornhold"] and p.side == "concord", "%s %s" % [p.zone, w.map.landmass])
 	check("which ends the newcomer's level cap", not p.newcomer)
 	check("walked west from Thornhold into Barrow Hills, where the crypt is", await travel_to("barrow_hills"), p.zone)
 	var door := Vector2i(-1, -1)
@@ -708,7 +710,8 @@ func part_danger() -> void:
 	check("and the character can simply walk away", p.pos != at)
 	await part_ghost()
 	check("walked back to Thornhold", await travel_to("thornhold"), p.zone)
-	check("walked to Thornhold's harbour master", await walk_next_to(npc("harbour_master")))
+	# The harbour master stands in the Harbour district, not the High Square.
+	check("walked to Thornhold's harbour master", await travel_to("thornhold_harbour") and await walk_next_to(npc("harbour_master")), p.zone)
 	await tap(KEY_E)
 	check("with more than one harbour abroad, he asks where to", w.question().get("text", "") == "Where to?")
 	check("each passage has a ticket price", str(w.question().get("options", [])).contains("gold"))

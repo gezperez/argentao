@@ -750,6 +750,14 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       creature does not fall asleep on a pile (`World._may_sleep`). And `PLAYTEST_ONLY=hunting` alone fails "there is a wolf
       to hunt": its setup (`creation`) leaves it on the wreck beach, where
       there are none; it passes inside the hunter flow.
+    - 2026-12-03, after the Maps line's land and Thornhold's districts:
+      two robot sections failed on `main`, both the robot's own
+      assumptions, not the game. The keyboard warrior stepped down into a
+      blocked tile at Valemoor's arrival point (now any free neighbour,
+      a3b7bb10); the hunter flow looked for Thornhold on the "mainland"
+      landmass and for its harbour master in the High Square (now
+      `city_thornhold`, and the Harbour district). Warrior flow 74 of 74,
+      hunter flow 172 of 172 on `main`.
 29. **Five rule bugs found by tests/test_town.gd (2026-12-01, Line C):
     fixed the same day ("Town bugs" in docs/FIXES.md, `test_town_fixes`).**
     1. `World.sail` takes the fare, then refuses the trip: from Thornhold,
