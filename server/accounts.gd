@@ -17,8 +17,9 @@ const Store = preload("res://server/store.gd")
 ## older version is brought up one step at a time (`migrate`), a newer one is
 ## refused rather than guessed at.
 const CHARACTER_VERSION := 1
-const MAX_CHARACTERS := 10
-const MIN_PASSWORD := 8
+const AccountRules = preload("res://sim/link/account_rules.gd")
+const MAX_CHARACTERS := AccountRules.MAX_CHARACTERS
+const MIN_PASSWORD := AccountRules.MIN_PASSWORD
 
 var root: String
 var rounds: int
@@ -36,17 +37,11 @@ func _init(dir: String, hash_rounds: int = Password.ROUNDS) -> void:
 ## Letters, digits and underscore, 3 to 20 long (so a name is always a safe
 ## file name).
 static func valid_name(name: String) -> bool:
-	if name.length() < 3 or name.length() > 20:
-		return false
-	for c in name:
-		if not (c == "_" or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9")):
-			return false
-	return true
+	return AccountRules.valid_name(name)
 
 
 static func valid_email(email: String) -> bool:
-	var at: int = email.find("@")
-	return at > 0 and at == email.rfind("@") and email.find(".", at) > at + 1 and not email.ends_with(".") and not email.contains(" ") and email.length() <= 254
+	return AccountRules.valid_email(email)
 
 
 func _account_path(name: String) -> String:
