@@ -1116,6 +1116,8 @@ func signposts() -> Array[String]:
 		match e.get("kind", "gate"):
 			"gate":
 				line = "%s: %s, levels %d-%d" % [edge_side(world.map, at).capitalize(), _place(there), there.levels.x, there.levels.y]
+			"path", "dock":
+				line = ("Dock: %s, levels %d-%d" if e["kind"] == "dock" else "Way: %s, levels %d-%d") % [_place(there), there.levels.x, there.levels.y]
 			"up":
 				line = "Up: %s" % _place(there)
 			_:
