@@ -11,6 +11,7 @@ const GameMap = preload("res://sim/game_map.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Data = preload("res://sim/data.gd")
+const Props = preload("res://sim/props.gd")
 
 const TOWN_W := 22
 const TOWN_H := 14
@@ -313,8 +314,128 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 			m.set_tile(p, Tiles.HERB)
 			taken[p] = true
 			placed += 1
+	if LANDMARKS:
+		_landmarks(m, seed_value, apron, taken)
 	return m
 
+
+## Landmarks are switched on once the owner says yes to their sample
+## (docs/maps/land-sample-2.png); until then a rebuild leaves them out.
+const LANDMARKS := false
+
+
+## Landmarks by climate (docs/MAPS.md 3.3), from props that exist: reeds on
+## the shores and lily pads on the water in green country; a ring of
+## standing stones on a moor; boulders in rock; bushes in meadows and woods;
+## an oasis with palms, and cacti, in the desert. Its own dice; never on a
+## road, stairs, a herb, anyone's spot, the edge rows or the town; and a
+## blocking one only where it cuts nothing off (Props: one tile each).
+static func _landmarks(m, seed_value: int, keep_out: Rect2i, taken: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 23 + 9
+	var spots := {}
+	for s in m.spawns:
+		spots[s["pos"]] = true
+	spots[m.spawn] = true
+	var free := func(p: Vector2i) -> bool:
+		return p.x >= 4 and p.y >= 4 and p.x < m.width - 4 and p.y < m.height - 4 and not keep_out.grow(2).has_point(p) \
+			and not spots.has(p) and not taken.has(p) and m.prop_on(p) == Vector2i(-1, -1) \
+			and m.get_tile(p) in [Tiles.GRASS, Tiles.DIRT, Tiles.SNOW, Tiles.SAND, Tiles.ASH]
+	var put := func(kind: String, p: Vector2i) -> bool:
+		if not free.call(p) or (Props.blocks_walk(kind) and not _cuts_nothing(m, p)):
+			return false
+		return m.add_prop(kind, p)
+	var green: bool = m.biome in ["meadow", "forest", "moor", "marsh", "plain", "coast", "isle"]
+	# Shores: reeds on land beside water, lily pads on still water by land.
+	if green:
+		for y in range(4, m.height - 4):
+			for x in range(4, m.width - 4):
+				var p := Vector2i(x, y)
+				var wet := 0
+				var dry := 0
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if m.get_tile(p + d) == Tiles.WATER:
+						wet += 1
+					elif not m.is_blocked(p + d):
+						dry += 1
+				if m.get_tile(p) == Tiles.WATER and dry > 0 and m.prop_on(p) == Vector2i(-1, -1) and rng.randf() < 0.12:
+					m.add_prop("lily_pad", p)
+				elif wet >= 1 and rng.randf() < (0.35 if m.biome == "marsh" else 0.18):
+					put.call("reeds", p)
+	var scatter := func(kind: String, count: int) -> void:
+		for i in range(count * 8):
+			if count <= 0:
+				return
+			if put.call(kind, Vector2i(rng.randi_range(4, m.width - 5), rng.randi_range(4, m.height - 5))):
+				count -= 1
+	match m.biome:
+		"meadow", "plain":
+			scatter.call("bush", 18)
+		"forest", "isle":
+			scatter.call("bush", 24)
+		"moor":
+			scatter.call("bush", 10)
+			scatter.call("boulder", 8)
+			# A ring of standing stones, somewhere open.
+			for i in range(30):
+				var c := Vector2i(rng.randi_range(12, m.width - 13), rng.randi_range(12, m.height - 13))
+				if keep_out.grow(8).has_point(c):
+					continue
+				var ring: Array = []
+				for k in range(8):
+					var a: float = TAU * k / 8.0
+					ring.append(c + Vector2i(roundi(cos(a) * 3.0), roundi(sin(a) * 3.0)))
+				if ring.all(func(p): return free.call(p)):
+					for p in ring:
+						put.call("standing_stone", p)
+					break
+		"rock":
+			for i in range(6):
+				var c := Vector2i(rng.randi_range(8, m.width - 9), rng.randi_range(8, m.height - 9))
+				for k in range(rng.randi_range(3, 6)):
+					put.call("boulder", c + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2)))
+		"desert":
+			scatter.call("cactus", 16)
+			# An oasis: a pool, palms round it.
+			for i in range(30):
+				var c := Vector2i(rng.randi_range(14, m.width - 15), rng.randi_range(14, m.height - 15))
+				if keep_out.grow(10).has_point(c) or not free.call(c):
+					continue
+				for y in range(c.y - 2, c.y + 3):
+					for x in range(c.x - 2, c.x + 3):
+						var p := Vector2i(x, y)
+						if (p - c).length_squared() <= 4 and free.call(p) and _cuts_nothing(m, p):
+							m.set_tile(p, Tiles.WATER)
+				for k in range(10):
+					var a: float = TAU * k / 10.0
+					put.call("palm", c + Vector2i(roundi(cos(a) * 4.0), roundi(sin(a) * 4.0)))
+				break
+
+
+## Whether blocking tile `p` keeps everything around it joined: the open
+## tiles among its eight neighbours must form one chain (walking goes four
+## ways, so the chain links neighbours next to each other in the ring).
+static func _cuts_nothing(m, p: Vector2i) -> bool:
+	var ring: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1)]
+	var open: Array[bool] = []
+	for d in ring:
+		open.append(m.in_bounds(p + d) and not m.is_blocked(p + d))
+	# The ring's open runs, counting only runs that hold a side (not just a
+	# corner: a corner alone is not a step away).
+	var runs := 0
+	for i in range(8):
+		if open[i] and not open[(i + 7) % 8]:
+			var j := i
+			var side := false
+			while open[j % 8] and j < i + 8:
+				if (j % 8) % 2 == 0:
+					side = true
+				j += 1
+			if side:
+				runs += 1
+	if open.all(func(o): return o):
+		return true
+	return runs <= 1
 
 ## Green country where rivers run (docs/MAPS.md 3.3).
 const RIVER_BIOMES: Array[String] = ["meadow", "forest", "moor", "marsh", "plain"]
