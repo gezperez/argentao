@@ -9,6 +9,7 @@ const AppUpdate = preload("res://view/app_update.gd")
 const UpdateInfo = preload("res://view/update_info.gd")
 
 const TESTS: Array[String] = [
+	"test_no_server_files_in_the_client",
 	"test_icon_files",
 	"test_version_json",
 	"test_manifest_signature",
@@ -208,6 +209,25 @@ func test_pack_refusals() -> void:
 	check(r["state"] == "app", "a newer app is reported, the pack is not loaded", str(r))
 	c.free()
 	OS.execute("/bin/rm", ["-rf", dir])
+
+
+## The client does not ship server/ (the export leaves it out): nothing the
+## screen or the shared simulation loads may come from there.
+func test_no_server_files_in_the_client() -> void:
+	var found: Array = []
+	for dir in ["res://view", "res://sim", "res://scenes"]:
+		_scan_for_server(dir, found)
+	check(found.is_empty(), "no file of view/, sim/ or scenes/ loads from server/", ", ".join(found))
+	check(FileAccess.file_exists("res://sim/link/account_rules.gd"), "the account rules the screen checks live in sim/link/")
+
+
+func _scan_for_server(dir: String, found: Array) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd") or f.ends_with(".tscn"):
+			if FileAccess.get_file_as_string(dir + "/" + f).contains("res://server/"):
+				found.append(dir + "/" + f)
+	for d in DirAccess.get_directories_at(dir):
+		_scan_for_server(dir + "/" + d, found)
 
 
 func test_no_server() -> void:

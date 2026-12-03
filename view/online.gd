@@ -11,7 +11,7 @@ extends RefCounted
 ## for the robot), message, playing, tries, wait.
 
 const NetLink = preload("res://sim/link/net_link.gd")
-const Accounts = preload("res://server/accounts.gd")
+const AccountRules = preload("res://sim/link/account_rules.gd")
 const Data = preload("res://sim/data.gd")
 const Wire = preload("res://sim/link/wire.gd")
 
@@ -98,7 +98,7 @@ static func show_login(main, message: String, mode: String = "login") -> void:
 		var rules := Label.new()
 		rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rules.custom_minimum_size = Vector2(480, 0)
-		rules.text = "A name is 3 to 20 letters, digits or underscores. A password is at least %d characters. The email address is kept with the account." % Accounts.MIN_PASSWORD
+		rules.text = "A name is 3 to 20 letters, digits or underscores. A password is at least %d characters. The email address is kept with the account." % AccountRules.MIN_PASSWORD
 		box.add_child(rules)
 	var status := Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -157,14 +157,14 @@ static func _submit(main) -> void:
 		_say(main, "Type your account name and password.")
 		return
 	if creating:
-		if not Accounts.valid_name(name):
+		if not AccountRules.valid_name(name):
 			_say(main, "A name is 3 to 20 letters, digits or underscores.")
 			return
-		if not Accounts.valid_email(ui["email"].text.strip_edges()):
+		if not AccountRules.valid_email(ui["email"].text.strip_edges()):
 			_say(main, "That does not look like an email address.")
 			return
-		if password.length() < Accounts.MIN_PASSWORD:
-			_say(main, "A password is at least %d characters." % Accounts.MIN_PASSWORD)
+		if password.length() < AccountRules.MIN_PASSWORD:
+			_say(main, "A password is at least %d characters." % AccountRules.MIN_PASSWORD)
 			return
 		if password != ui["again"].text:
 			_say(main, "The two passwords are different.")
@@ -409,8 +409,8 @@ static func _submit_reset(main, which: String) -> void:
 		if ui["code"].text.strip_edges() == "":
 			_say(main, "Type the code from the mail.")
 			return
-		if ui["password"].text.length() < Accounts.MIN_PASSWORD:
-			_say(main, "A password is at least %d characters." % Accounts.MIN_PASSWORD)
+		if ui["password"].text.length() < AccountRules.MIN_PASSWORD:
+			_say(main, "A password is at least %d characters." % AccountRules.MIN_PASSWORD)
 			return
 		if ui["password"].text != ui["again"].text:
 			_say(main, "The two passwords are different.")
@@ -437,7 +437,7 @@ static func show_characters(main, message: String) -> void:
 	var ui: Dictionary = o["ui"]
 	var box: VBoxContainer = _frame(main, "Your characters", 560)
 	var count := Label.new()
-	count.text = "%d of %d places used" % [chars.size(), Accounts.MAX_CHARACTERS]
+	count.text = "%d of %d places used" % [chars.size(), AccountRules.MAX_CHARACTERS]
 	box.add_child(count)
 	ui["rows"] = []
 	if chars.is_empty():
@@ -465,9 +465,9 @@ static func show_characters(main, message: String) -> void:
 	ui["status"] = status
 	var bottom := HBoxContainer.new()
 	var make: Button = _button(main, "New character", func(): new_character(main))
-	if chars.size() >= Accounts.MAX_CHARACTERS:
+	if chars.size() >= AccountRules.MAX_CHARACTERS:
 		make.disabled = true
-		status.text = "An account has at most %d characters. Delete one to make another." % Accounts.MAX_CHARACTERS
+		status.text = "An account has at most %d characters. Delete one to make another." % AccountRules.MAX_CHARACTERS
 	var out: Button = _button(main, "Log out", func(): show_login(main, ""))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL

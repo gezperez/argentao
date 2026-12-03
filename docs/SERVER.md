@@ -1095,3 +1095,12 @@ server is the older one. `view/main.gd` has the empty hook; the Client line's
 update screen fills it in.
 
 Tests: `tests/test_update.gd` (group `update`).
+
+**The client ships no `server/`** (2026-12-03). What the screen checks before
+it sends (a name of 3 to 20 letters, digits or underscores; an address; a
+password of at least 8; at most 10 characters an account) is
+`sim/link/account_rules.gd`, shared and pure. `server/accounts.gd` takes its
+constants and checks from there, so there is one body of each.
+`view/online.gd` loads nothing from `server/`; `test_no_server_files_in_the_client`
+(group `client`) fails if any file of `view/`, `sim/` or `scenes/` does. The
+macOS client preset can therefore add `server/*` to its `exclude_filter`.
