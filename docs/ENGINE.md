@@ -484,6 +484,10 @@ zones on several cores.
   make up for it. With zone changes in the "things for the world" queue
   (applied after all zones), a body acts once per tick by construction,
   and `_extra_turn` goes.
+  **Done in SV3 (`9a5154f8`, 2026-12-03):** the outbox, and `_extra_turn` is
+  gone (docs/SERVER.md 14). Per-zone dice are `c4ae965c`. Not done: removing
+  `_use_zone` itself and a range of ids per zone (14, "what is not here"): E4
+  starts from a world whose zone state is reached through the zone record.
 - **T3. Whoever is older acts first** (after E9: it changes the dice). Bodies act in the order they were added to their
   zone, every tick. Two blows in one tick: the older body's lands first,
   always. Harmless between creatures; unfair between two real players.
