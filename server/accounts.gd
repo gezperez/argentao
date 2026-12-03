@@ -63,15 +63,31 @@ func has_account(name: String) -> bool:
 
 ## {"ok": bool, "error": text}.
 func create_account(name: String, password: String, email: String) -> Dictionary:
+	var bad: String = check_new(name, password, email)
+	if bad != "":
+		return _no(bad)
+	return add_account(name, Password.hash_password(password, rounds), email)
+
+
+## Why a new account cannot be made, or "" (cheap: no hashing).
+func check_new(name: String, password: String, email: String) -> String:
 	if not valid_name(name):
-		return _no("A name is 3 to 20 letters, digits or underscores.")
+		return "A name is 3 to 20 letters, digits or underscores."
 	if password.length() < MIN_PASSWORD:
-		return _no("A password is at least %d characters." % MIN_PASSWORD)
+		return "A password is at least %d characters." % MIN_PASSWORD
 	if not valid_email(email):
-		return _no("That is not an email address.")
+		return "That is not an email address."
+	if has_account(name):
+		return "That name is taken."
+	return ""
+
+
+## Stores an account whose password is already hashed (the server hashes on
+## another thread, then stores here on the tick's).
+func add_account(name: String, hashed: String, email: String) -> Dictionary:
 	if has_account(name):
 		return _no("That name is taken.")
-	var data := {"version": 1, "name": name, "email": email, "hash": Password.hash_password(password, rounds),
+	var data := {"version": 1, "name": name, "email": email, "hash": hashed,
 		"characters": [], "created": Time.get_unix_time_from_system(), "legacy_imported": false}
 	if not Store.write_json(_account_path(name), data):
 		return _no("The account could not be saved.")
@@ -81,13 +97,42 @@ func create_account(name: String, password: String, email: String) -> Dictionary
 ## Checks a password. The same answer for an unknown name and a wrong
 ## password. A hash of an older scheme or fewer rounds is made again.
 func login(name: String, password: String) -> Dictionary:
-	var data: Dictionary = _read_account(name)
-	if data.is_empty() or not Password.verify(password, str(data.get("hash", ""))):
+	var stored: String = stored_hash(name)
+	var job: Dictionary = check_password(password, stored, rounds)
+	if not job["ok"]:
 		return _no("Wrong name or password.")
-	if Password.needs_rehash(str(data["hash"]), rounds):
-		data["hash"] = Password.hash_password(password, rounds)
-		Store.write_json(_account_path(name), data)
+	finish_login(name, job)
 	return {"ok": true, "error": ""}
+
+
+## A new hash, for a thread to make (touches no file).
+static func hash_new(password: String, hash_rounds: int) -> String:
+	return Password.hash_password(password, hash_rounds)
+
+
+## The stored hash (read on the tick's thread), "" for an unknown name.
+func stored_hash(name: String) -> String:
+	return str(_read_account(name).get("hash", ""))
+
+
+## The slow part of a login, on its own so it can run on another thread:
+## touches no file. {"ok", "rehash": a new hash when the stored one is old}.
+static func check_password(password: String, stored: String, hash_rounds: int) -> Dictionary:
+	if stored == "" or not Password.verify(password, stored):
+		return {"ok": false, "rehash": ""}
+	var again := ""
+	if Password.needs_rehash(stored, hash_rounds):
+		again = Password.hash_password(password, hash_rounds)
+	return {"ok": true, "rehash": again}
+
+
+## After a good `check_password`: writes the new hash, if there is one.
+func finish_login(name: String, job: Dictionary) -> void:
+	if str(job.get("rehash", "")) != "":
+		var data: Dictionary = _read_account(name)
+		if not data.is_empty():
+			data["hash"] = job["rehash"]
+			Store.write_json(_account_path(name), data)
 
 
 func change_password(name: String, old: String, new_password: String) -> Dictionary:
