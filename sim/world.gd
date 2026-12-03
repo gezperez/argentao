@@ -6,6 +6,7 @@ const Entity = preload("res://sim/entity.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const Recorder = preload("res://sim/recorder.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
@@ -974,6 +975,11 @@ func _tick_effects(e, seconds: int) -> void:
 		if effect == "veiled" and e.hidden:
 			e.hidden = false
 			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+		# A hide's time out (TWEAKS R7): seen again, then the rest.
+		if effect == "hidden" and e.hidden:
+			e.hidden = false
+			e.hide_ready = maxi(e.hide_ready, tick + Data.HIDE_REST_TICKS)
+			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
 
 
 ## The tick a timer of `n` ticks set now on `e` comes due (docs/SPEED.md
@@ -1114,13 +1120,16 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
 	if e.mounted != "":
 		step_ticks = maxi(1, int(round(step_ticks * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+	# Walking hidden is slower (TWEAKS R7).
+	if e.hidden and e.effects.has("hidden"):
+		step_ticks = maxi(1, int(round(step_ticks / Data.HIDE_SPEED)))
 	e.move_at = _after(e, e.move_at, step_ticks, true)
 	if e.mounted != "":
 		Combat.try_raise(rng, e, "riding", true)
 		# Nobody rides into a town (PLAN 7.10).
 		if map.is_safe(target):
 			dismount(e, "You dismount at the edge of town.")
-	if e.meditating or (e.hidden and not e.effects.has("veiled")) or e.gate_at > 0:
+	if e.meditating or e.gate_at > 0:
 		_still_broken(e, "move")
 	e.moved_tick = tick
 	_push_ghost(e)
@@ -1398,7 +1407,10 @@ func _shield_stops(target) -> bool:
 	var guard: float = Combat.block_chance(target)
 	if guard <= 0.0:
 		return false
+	var before: int = rng.state
 	var stopped: bool = Dice.unit(rng) < guard
+	if Recorder.on:
+		Recorder.shield(before, rng, target, guard, stopped)
 	Combat.try_raise(rng, target, "defense", stopped)
 	if stopped:
 		_emit("block", {"pos": target.pos})

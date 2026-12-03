@@ -251,7 +251,7 @@ static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: S
 	if Recorder.on:
 		var before: int = rng.state
 		var result: int = _roll_shot(rng, attacker, defender, ammo_id, pierce)
-		Recorder.blow("shot", before, rng, attacker, defender, shot_chance(attacker, defender), result)
+		Recorder.blow("shot", before, rng, attacker, defender, shot_chance(attacker, defender), result, "|%s|%d" % [ammo_id, 1 if pierce else 0])
 		return result
 	return _roll_shot(rng, attacker, defender, ammo_id, pierce)
 

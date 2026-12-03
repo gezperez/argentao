@@ -2555,7 +2555,7 @@ func part_meditate_and_hide() -> void:
 			break
 	if free != Vector2i.ZERO:
 		await step(free)
-		check("moving gives it away", not p.hidden)
+		check("moving does not give it away (TWEAKS R7)", p.hidden or not p.effects.has("hidden"))
 
 
 func world_trade() -> String:

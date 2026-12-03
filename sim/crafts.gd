@@ -200,7 +200,7 @@ static func try_meditate(w, e) -> bool:
 		w._tell(e, "Not in the middle of a fight.")
 		return false
 	e.meditating = true
-	e.hidden = false
+	end_hide(w, e)
 	w._tell(e, "You sit down and meditate (+%d mana a second)." % Combat.meditation_gain(e))
 	w._emit("meditate", {"pos": e.pos, "id": e.id, "on": true})
 	return true
@@ -220,7 +220,12 @@ static func _meditate_second(w, e) -> void:
 static func try_hide(w, e) -> bool:
 	if not e.alive or e.ghost or e.hidden or e.mounted != "":
 		return false
+	if e.effects.has("veiled"):
+		return false
 	if w.tick < e.hide_ready:
+		# After a hide ends there is a rest (TWEAKS R7): say how long is left.
+		if e.hide_ready - w.tick > Data.HIDE_TRY_TICKS:
+			w._tell(e, "You cannot hide again for %d seconds." % int(ceil(float(e.hide_ready - w.tick) / w.TICKS_PER_SECOND)))
 		return false
 	e.hide_ready = w.tick + Data.HIDE_TRY_TICKS
 	if e.carrying != "":
@@ -237,13 +242,16 @@ static func try_hide(w, e) -> bool:
 		return false
 	e.hidden = true
 	e.meditating = false
+	var skill: int = mini(int(e.skills.get("hiding", 0)), Combat.SKILL_CAP)
+	var lasts: int = Data.HIDE_MIN_TICKS + (Data.HIDE_MAX_TICKS - Data.HIDE_MIN_TICKS) * skill / Combat.SKILL_CAP
+	e.effects["hidden"] = w._due(e, lasts)
 	# Whatever was after it loses track.
 	for id in w.entities:
 		var c = w.entities[id]
 		if c.target_id == e.id:
 			c.target_id = -1
 			c.threat.erase(e.id)
-	w._tell(e, "You are hidden. Moving, acting or being hit gives you away.")
+	w._tell(e, "You are hidden for %d seconds. Acting or being hit gives you away; you may walk, slowly." % (lasts / w.TICKS_PER_SECOND))
 	w._emit("hide", {"pos": e.pos, "id": e.id, "on": true})
 	return true
 
@@ -255,12 +263,23 @@ static func _act_breaks_stillness(w, e) -> void:
 		e.meditating = false
 		w._emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
 	if e.hidden:
-		e.hidden = false
 		e.ambush = true
 		# The caster's own act ends a Veil (SPELLS S3).
 		e.effects.erase("veiled")
-		w._emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+		end_hide(w, e)
 	w._gate_closes(e)
+
+
+## A hide ends, for any reason (TWEAKS R7): seen again, and no hiding for a
+## while after one that was a hide (a Veil's end carries no rest).
+static func end_hide(w, e) -> void:
+	if not e.hidden:
+		return
+	e.hidden = false
+	if e.effects.has("hidden"):
+		e.effects.erase("hidden")
+		e.hide_ready = maxi(e.hide_ready, w.tick + Data.HIDE_REST_TICKS)
+	w._emit("hide", {"pos": e.pos, "id": e.id, "on": false})
 
 
 static func _still_broken(w, e, why: String) -> void:
@@ -270,6 +289,5 @@ static func _still_broken(w, e, why: String) -> void:
 		w._tell(e, "Your meditation is broken." if why == "hit" else "You stop meditating.")
 		w._emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
 	if e.hidden and not e.effects.has("veiled"):
-		e.hidden = false
-		w._tell(e, "You are seen!" if why == "hit" else "You leave your hiding place.")
-		w._emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+		w._tell(e, "You are seen!")
+		end_hide(w, e)

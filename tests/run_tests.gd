@@ -38,6 +38,7 @@ const GROUPS := {
 	"hardening": "res://tests/test_hardening.gd",
 	"forged": "res://tests/test_forged.gd",
 	"zones": "res://tests/test_zones.gd",
+	"client": "res://tests/test_client.gd",
 	"update": "res://tests/test_update.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:

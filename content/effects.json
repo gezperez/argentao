@@ -59,6 +59,11 @@
 		"blocks": [],
 		"icon": "c8b060"
 	},
+	"hidden": {
+		"name": "Hidden",
+		"blocks": [],
+		"icon": "5a7a5a"
+	},
 	"veiled": {
 		"name": "Veiled",
 		"blocks": [],

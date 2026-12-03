@@ -2,6 +2,7 @@ extends "res://tests/base.gd"
 ## Moving, fighting, spells, classes, creatures' abilities, skills and effects.
 
 const TESTS: Array[String] = [
+	"test_hiding_moves",
 	"test_move_and_cooldown",
 	"test_wall_blocks_but_turns",
 	"test_occupancy_blocks",
@@ -1039,9 +1040,10 @@ func test_new_skills() -> void:
 	h._damage(prey2, 10, hider)
 	check(prey2.hp == 1000 - 15 and not hider.ambush, "the first blow from hiding hits harder (%d)" % (1000 - prey2.hp))
 	hider.hidden = true
+	hider.effects["hidden"] = h._due(hider, 100)
 	hider.move_at = 0
 	h.try_move(hider, Vector2i(-1, 0))
-	check(not hider.hidden, "moving gives you away")
+	check(hider.hidden, "moving no longer gives you away (TWEAKS R7)")
 
 
 ## CLASSES C0c: the rogue is removed; a saved rogue comes back an assassin
@@ -1938,7 +1940,87 @@ func test_dump_and_recording() -> void:
 	check(runs[0][0].size() > 100 and runs[0][0][0].begins_with("tick 240 rng "), "the dump starts with its tick and dice state")
 	check(runs[1][1].is_empty(), "nothing is recorded while recording is off")
 	var whole := true
+	var blows := 0
+	var seen := {}
 	for line in runs[0][1]:
-		var f: PackedStringArray = line.split("|")
-		whole = whole and f.size() == 7 and f[0] in ["melee", "shot"]
-	check(whole, "every recorded blow has its seven fields", "%d blows" % runs[0][1].size())
+		var f: PackedStringArray = line.split("|", true, 2)
+		if f[0] == "S":
+			whole = whole and f.size() == 3 and JSON.parse_string(f[2]) is Dictionary
+			seen[int(f[1])] = true
+			continue
+		f = line.split("|")
+		blows += 1
+		var bodies: Array = [int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])]
+		for n in bodies:
+			whole = whole and seen.has(n)
+		whole = whole and f[0] in ["melee", "shot", "shield"] and f.size() == (7 if f[0] == "melee" else (9 if f[0] == "shot" else 6))
+	check(whole and blows > 0, "every recorded line has its fields and its snapshots come first", "%d blow lines" % blows)
+
+
+## docs/TWEAKS.md R7: hiding lets you move. It lasts 5 s at Hiding 0 up to 15 s
+## at the cap, walking is slower, an attack or a hit ends it, a potion does not,
+## and there is a rest of 10 s before hiding again.
+func _hide_now(w, p) -> bool:
+	p.hide_ready = 0
+	p.sta = p.max_sta
+	for i in range(200):
+		p.hide_ready = 0
+		if w.try_hide(p):
+			return true
+	return false
+
+
+func test_hiding_moves() -> void:
+	var w = open_world()
+	var p = w.player
+	p.skills["hiding"] = 0
+	check(_hide_now(w, p) and p.hidden and p.effects.has("hidden"), "a hide is an effect with its own time")
+	var left: int = int(p.effects["hidden"]) - w.tick
+	check(left == Data.HIDE_MIN_TICKS, "5 seconds at Hiding 0 (%d ticks)" % left)
+	# Walking: still hidden, and slower than a plain step.
+	var plain: int = int(round(p.move_delay * w._cooldown_scale(p, false)))
+	p.move_at = 0
+	check(w.try_move(p, Vector2i(1, 0)) and p.hidden, "walking does not end it")
+	var slow: int = p.move_at - w.tick
+	check(slow >= int(round(plain / Data.HIDE_SPEED)) - 1 and slow > plain, "walking hidden is slower (%d against %d)" % [slow, plain])
+	# A potion does not end it.
+	p.inventory["red_potion"] = 1
+	w.use_item(p, "red_potion")
+	check(p.hidden, "a potion does not end it")
+	# The time running out ends it and starts the rest.
+	run(w, Data.HIDE_MIN_TICKS + 2)
+	check(not p.hidden and not p.effects.has("hidden"), "after 5 seconds it ends")
+	p.sta = p.max_sta
+	check(not w.try_hide(p), "no hiding during the rest")
+	run(w, Data.HIDE_REST_TICKS + 1)
+	check(_hide_now(w, p), "and hiding again after the rest")
+	# At the cap: 15 seconds.
+	p.hidden = false
+	p.effects.erase("hidden")
+	p.skills["hiding"] = Combat.SKILL_CAP
+	check(_hide_now(w, p), "hidden at the cap")
+	left = int(p.effects["hidden"]) - w.tick
+	check(left == Data.HIDE_MAX_TICKS, "15 seconds at the cap (%d ticks)" % left)
+	# An attack ends it, as an ambush; the rest starts.
+	var prey = w.spawn_npc("wolf", p.pos + Vector2i(1, 0))
+	prey.max_hp = 1000
+	prey.hp = 1000
+	p.heading = Vector2i(1, 0)
+	p.attack_at = 0
+	w.try_attack(p)
+	check(not p.hidden and not p.effects.has("hidden"), "an attack ends it")
+	p.sta = p.max_sta
+	check(not w.try_hide(p) and p.hide_ready - w.tick > Data.HIDE_TRY_TICKS, "and starts the rest")
+	# Being hit ends it.
+	p.hide_ready = 0
+	p.hidden = false
+	check(_hide_now(w, p), "hidden again")
+	w._damage(p, 1, prey)
+	check(not p.hidden and not p.effects.has("hidden"), "being hit ends it")
+	# Veil is unchanged: a hit does not end it.
+	p.hide_ready = 0
+	p.mana = p.max_mana
+	w.apply_effect(p, "veiled", 100, 0, p)
+	p.hidden = true
+	w._damage(p, 1, prey)
+	check(p.hidden, "Veil survives a hit")
