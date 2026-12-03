@@ -198,4 +198,23 @@ func _kills(w) -> void:
 				w._damage(c, 5, c)
 			else:
 				w._damage(c, 5, killer)
+			w.loot_owned_by_other(hero, c.pos)
+			w.loot_owned_by_other(w.player, c.pos)
+			w.tick += 3
 		w.player.group = -1
+	# The dead come back (a random spot, or home when the zone has no spawn tiles), then the piles fade.
+	w.tick += 2000
+	w._respawn_due(w.zones[w.map.name])
+	w.tick += 7000
+	w._sweep_ground()
+	# Back at home when random spawns are off; and the home tile taken (the next free tile).
+	w.random_spawns = false
+	for t in templates:
+		var c = w.spawn_npc(t, w._free_near(Vector2i(12, 12)))
+		c.hp = 1
+		w._damage(c, 5, w.player)
+		if t == "wolf":
+			w.occupancy[c.home] = -5
+	w.tick += 2000
+	w._respawn_due(w.zones[w.map.name])
+	w.random_spawns = true
