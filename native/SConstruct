@@ -8,9 +8,9 @@
 # (disable_exceptions=no: the engine's file readers throw, as plain C++ may.)
 env = SConscript("godot-cpp/SConstruct")
 
-env.Append(CPPPATH=["src", "../engine/include"])
+env.Append(CPPPATH=["src", "../engine/include", "third_party/argon2/include", "third_party/argon2/src"])
 env.Append(CXXFLAGS=["-std=c++20", "-ffp-contract=off"])  # no fused multiply-add: the engine is bit-for-bit
-sources = Glob("src/*.cpp") + Glob("../engine/src/*.cpp")
+sources = Glob("src/*.cpp") + Glob("../engine/src/*.cpp") + Glob("third_party/argon2/src/*.c") + Glob("third_party/argon2/src/blake2/*.c")
 
 library = env.SharedLibrary(
     "bin/libargentao{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),

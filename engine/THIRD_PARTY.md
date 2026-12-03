@@ -41,3 +41,19 @@ Copyright 2014 Melissa O'Neill. The seeding, `pcg32_random_r` and
 `native/` is built against godot-cpp (MIT, https://github.com/godotengine/godot-cpp,
 commit 327ba4aadfd28837d46d7524e8e69283b9af0c62). It is fetched by
 `tools/build_native.sh` and is git-ignored: none of its code is committed here.
+
+## native/third_party/argon2/ (Argon2)
+
+The Argon2 reference implementation (C), tag 20190702 of
+https://github.com/P-H-C/phc-winner-argon2 (zip from codeload.github.com,
+1.5 MB; SHA-256 of the zip
+`506a80b90ac3ca8407636f3b26b7fed87a55f2f1275cde850cd6698903c4f008`), by
+Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson and Samuel Neves.
+Licence: **CC0 1.0 or Apache License 2.0, at our option** (the full text is
+in `native/third_party/argon2/LICENSE`; we use it under CC0). Only what the
+build needs is kept, unchanged: `include/argon2.h`; `src/argon2.c`,
+`core.c`, `encoding.c`, `ref.c`, `thread.c` and their headers; `src/blake2/`
+(`blake2b.c`, `blake2.h`, `blake2-impl.h`, `blamka-round-ref.h`). Built into
+the extension by `native/SConstruct`; used only through
+`native/src/argentao_password.cpp` (the server's password hashing,
+`docs/SERVER.md` section 15).

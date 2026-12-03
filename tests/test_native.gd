@@ -6,6 +6,7 @@ extends "res://tests/base.gd"
 const TESTS: Array[String] = [
 	"test_native_space",
 	"test_native_grid",
+	"test_native_argon2id",
 ]
 
 const Entity = preload("res://sim/entity.gd")
@@ -162,3 +163,22 @@ func test_native_grid() -> void:
 	check(diffs["anyone"] == 0, "Senses.anyone_near: %d random questions, same answers" % asked, str(diffs["anyone"]) + " differ")
 	World.native_grid = was
 	check(yes > asked / 10 and yes < asked, "and both answers occur (%d of %d yes)" % [yes, asked])
+
+
+## The Argon2id of native/ against the reference implementation's own test
+## vectors (phc-winner-argon2 src/test.c, tag 20190702: "password",
+## "somesalt", 32 bytes). Skipped when the extension is not built.
+func test_native_argon2id() -> void:
+	if not ClassDB.class_exists("ArgentaoPassword"):
+		print("    note: the native extension is not built (tools/build_native.sh): Argon2id is not tested here")
+		check(true, "skipped without the extension")
+		return
+	var n = ClassDB.instantiate("ArgentaoPassword")
+	var pw := "password".to_utf8_buffer()
+	var salt := "somesalt".to_utf8_buffer()
+	check(n.argon2id(pw, salt, 256, 2, 1, 32).hex_encode() == "9dfeb910e80bad0311fee20f9c0e2b12c17987b4cac90c2ef54d5b3021c68bfe", "the reference vector m=256 t=2 p=1")
+	check(n.argon2id(pw, salt, 256, 2, 2, 32).hex_encode() == "6d093c501fd5999645e0ea3bf620d7b8be7fd2db59c20d9fff9539da2bf57037", "the reference vector m=256 t=2 p=2")
+	check(n.argon2id(pw, salt, 65536, 2, 1, 32).hex_encode() == "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7", "the reference vector m=65536 t=2 p=1")
+	check(n.argon2id("differentpassword".to_utf8_buffer(), salt, 65536, 2, 1, 32).hex_encode() == "0b84d652cf6b0c4beaef0dfe278ba6a80df6696281d7e0d2891b817d8c458fde", "another password")
+	check(n.argon2id(pw, "diffsalt".to_utf8_buffer(), 65536, 2, 1, 32).hex_encode() == "bdf32b05ccc42eb15d58fd19b1f856b113da1e9a5874fdcc544308565aa8141c", "another salt")
+	check(n.argon2id(pw, "short".to_utf8_buffer(), 256, 2, 1, 32).is_empty() and n.argon2id(PackedByteArray(), salt, 256, 2, 1, 32).is_empty() and n.argon2id(pw, salt, 4, 2, 1, 32).is_empty(), "refused parameters give nothing")
