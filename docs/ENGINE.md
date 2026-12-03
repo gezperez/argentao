@@ -62,8 +62,10 @@ Rules for the C++ code:
   (position, health, timers, target, kind), not one heap object per body.
   Rare or rich state (bags, quests, memory, talk lines) stays in records
   keyed by id.
-- **No exceptions, no RTTI in the tick, no allocation in the tick** where
-  it can be helped (scratch buffers reused per zone).
+- **Nothing thrown inside the tick; loaders may throw at start** (parse
+  errors of files and saves), so `native/` builds with exceptions on. No
+  RTTI and no allocation in the tick where it can be helped (scratch
+  buffers reused per zone).
 - **Doubles for every non-integer, no fast-math**, 64-bit integers where
   GDScript has `int`. GDScript's `float` is a double and its `int` is 64
   bits; matching them is what lets the port be proven equal (section 4).
@@ -242,46 +244,58 @@ files `id`s and reads positions from the rows. The occupancy map becomes a
 `width * height` array of `int32` ids per zone (-1: empty); `engine::Space`
 then reads it directly instead of receiving the Dictionary.
 
-**3. The 148 fields, sorted** (by how often the tick reads them):
+**3. The 148 fields, sorted** (by how often the tick reads them; counted by
+script against `sim/entity.gd`, 2026-12-03: **62 hot, 17 warm, 67 cold, 2 left
+to the engine**):
 
-- **Hot row** (plain fields, one row per body, about 160 bytes, in the
-  zone's arrays; all read or written in the tick's decisions, fights and
-  moves): `id kind template(enum) faction side family(enums)`, flag bits
-  (`alive hostile vendor banker crafter boss hidden ghost meditating mounted
-  sailing safe_mode rich fight_seen`), `pos prev_pos heading goal home
-  loot_at` (int32 x, y), `hp max_hp mana max_mana sta max_sta level`,
-  `min_hit max_hit armor attack_delay move_delay aggro_range`, the timers as
-  ticks (`move_at attack_at cast_at item_at wait_until flank_until
-  last_turn moved_tick last_hit_tick respawn_at blocked_ticks decisions`),
-  `target_id claimed_by group fight_seen_id`, `activity(enum)`, `cell`,
-  `hp_gain mana_gain regen`, `tokens`, and the **equipment** as six item
-  ids (combat reads it every blow). About 70 fields.
-- **Warm block** (per body but fixed size, in a second array, read in
-  fights, not every tick): the 24 `skills`, the 5 `attrs`, `worn_applied`
-  (the sums gear adds), the active `effects` (up to 8: kind, ticks left,
-  power, source id) and `ability_ready` (a few timers), `threat` (a small
-  id -> value list kept sorted by id), `percept`. About 45 fields.
-- **Cold record** (one heap record per body, keyed by id, touched on rare
-  events: shopping, banking, quests, saving): `display_name color tint
-  gender head origin class_id race_id xp gold`, `inventory bank bank_gold
-  hotbar kit learned grandfathered spill`, `quests bestiary record
-  reputation points army rank armies_joined war_kills concord_kills
-  side_changes pardon_left former_side`, `skill_base practice`, `mind`
-  (memory), `errand errands_done booked path path_goal path_wait path_fails
-  speak_ready sociable npc_role fight_spell fight_spell_key session_end
-  logout_at home_zone newcomer carrying last_fight hide_ready ambush
-  sure_blow ward shrug gaze rain control abilities effect_power spell_ready
-  first_blow_tick hurt_player gate_at next_blow _legacy_party`. About 65
-  fields. Strings (names, template ids, item ids) are interned to integers
-  once at load from `content/`; the cold record holds the text a save needs.
+- **Hot row** (62 plain fields, one row per body in the zone's arrays; all
+  read or written in the tick's decisions, fights and moves): `id kind
+  template faction side family` (enums, below), the flags `alive hostile
+  vendor banker crafter boss hidden ghost meditating mounted sailing
+  safe_mode rich fight_seen guard_post`, `pos prev_pos heading goal home
+  loot_at` (x, y), `hp max_hp mana max_mana sta max_sta level hp_gain
+  mana_gain regen`, `min_hit max_hit armor attack_delay move_delay
+  aggro_range`, the timers as int64 ticks (`move_at attack_at cast_at item_at
+  wait_until flank_until last_turn moved_tick last_hit_tick respawn_at
+  blocked_ticks decisions`), `target_id claimed_by group fight_seen_id
+  activity cell tokens`.
+- **Warm block** (17 fields, per body, read in fights, not every tick):
+  `skills attrs worn_applied equipment effects effect_power effect_source
+  ability_ready threat percept bold greedy loyal last_hit xp_reward gold_min
+  gold_max`. The map-like ones (`skills attrs equipment effects
+  effect_power effect_source ability_ready threat`) are **insertion-ordered
+  small maps**: GDScript walks a Dictionary in insertion order, and
+  erase-then-set puts the key last, so the container keeps exactly that
+  (an inline small-vector of key/value pairs, 8 inline and a heap fallback
+  past that, no cap and no failure). Never "sorted by id".
+- **Cold record** (67 fields, one heap record per body, keyed by id,
+  touched on rare events: shopping, banking, quests, saving): `class_id
+  race_id grandfathered spill gate_at next_blow home_zone newcomer points
+  side_changes army rank armies_joined pardon_left concord_kills
+  display_name color first_blow_tick hurt_player xp gold inventory bank
+  bank_gold quests bestiary hotbar learned spell_ready abilities control
+  shrug ward gaze sure_blow rain kit mind speak_ready errand booked path
+  path_goal path_wait path_fails errands_done record war_kills reputation
+  carrying tint ambush last_fight hide_ready former_side gender head origin
+  sociable _legacy_party npc_role fight_spell fight_spell_key session_end
+  logout_at skill_base practice`. Every map-like field here (`inventory
+  bank quests bestiary reputation record war_kills points practice
+  skill_base`) is also an insertion-ordered map. Fields the fights read per
+  blow (`shrug ward gaze sure_blow rain`) and the route `path` move to the
+  warm block if the first profile of E4 asks.
+- **Left to the engine** (2): `zone` (which zone's arrays hold the row) and
+  `_grid_ref` (the grid is the engine's own).
 
-A body's route (`path`) is the one cold field the tick does touch (steering
-follows it every step); it moves into the warm block as a fixed-capacity
-route (the longest the radius allows, 2 * 22 + 1 steps) if the first
-profile of E4 asks for it. The exact placement of each field is settled at
-E2's first commit by reading what the C++ ports need (E4 to E7); what is
-fixed now is the three tiers and the rule: **a field is hot if the
-decision code of any tick reads it for a body that is not the one acting**.
+Strings (names, template ids, item ids) are interned to integers once at
+load from `content/`, numbered in the JSON key order of their table, and
+every `for id in Data.X` walk in the rules runs over that same order. The
+cold record keeps the text a save needs. The row sizes are not estimated
+here: the timers are int64 and the first commit measures `sizeof` of the
+three structs.
+
+What is fixed now is the rule: **a field is hot if the decision code of any
+tick reads it for a body that is not the one acting.** The exact placement
+of the warm and cold fields is settled when E4 to E7 need them.
 
 **4. The dice and the clock.** `engine::Dice` holds the world's PCG32 state
 (and each far zone's own, `z["rng"]`) with the formulas of Godot's
@@ -296,30 +310,20 @@ the saved order, and `save_state` writes the same text. The test the plan
 already names: load a save in both engines, dump (G3's format), compare;
 then save from both and compare the files.
 
-**6. What the GDScript stand-in sees.** Until E9, `Entity` stays a GDScript
-object that the tests and the view use, and a body is kept in the engine
-only while the engine runs it: `w.entities[id]` hands out a proxy whose
-fields read and write the engine's row (section 6 of this plan). Reading
-through the proxy costs a boundary call, so view code that loops over bodies
-asks for a snapshot (SERVER SV1's `GameLink`) instead.
+**6. No proxies before E9.** Until the flip, GDScript owns the live state
+and the C++ engine runs **its own copy**, loaded from a save or from a G3
+dump, for recorded-case replay and shadow runs (sections 4 and 5). The
+stand-in proxies (section 6) exist only from E9 on: a hybrid where the live
+tick reads C++ rows through proxies would pay the boundary cost E3 measured
+on every field.
 
-**Open questions for the coordinator (they change the layout, not the
-principle):**
-1. *Hot row by enum or by string.* Interning `template`, `family`,
-   `activity`, `faction` to enums means the content tables get ids at load.
-   The order of the ids must be the order of the JSON keys (insertion
-   order again) so both engines number alike. Agreed?
-2. *Warm block with fixed `effects` capacity 8.* The bench world's most is
-   not measured; E2 would first measure the maximum over 2,400 ticks and
-   over the 600-adventurer world, and make the block that size plus margin,
-   with a loud failure instead of a silent drop if it is ever exceeded.
-3. *Does the player stay a normal body* (the same arrays, flagged
-   `kind = player`)? The Engine line proposes yes: it is one body among
-   the 600, and SERVER makes every connected player one anyway.
-4. *Exceptions.* ENGINE section 1 says no exceptions in the tick. E1's file
-   readers throw (parse errors), so `native/` builds with exceptions on; the
-   tick itself (E3's Space and Grid) throws nothing. Is that reading right,
-   or must the loaders also return errors by value?
+**Answered by the coordinator (2026-12-03), E2 approved to build:** (1) enums
+from interned strings, numbered in JSON key order; (2) effects, `threat` and
+every other map-like field are insertion-ordered small maps with no fixed
+cap (above); (3) the player is a normal body; (4) exceptions: nothing is
+thrown inside the tick, loaders may throw at start (section 1 says so).
+The first E2 commit (the zone layout and the save loader with its
+two-engine dump test) goes to the coordinator for review before E2 goes on.
 
 **E3. Space** (a week; this was S9). The grid (`near`, `anyone_near`),
 `find_path`, `has_los`, `walk_to`'s steering and the towns' flow fields.
