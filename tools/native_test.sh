@@ -23,5 +23,37 @@ else
 	diff "$tmp/cpp.txt" "$tmp/gd.txt" | head -5
 	status=1
 fi
+# E2: the C++ loader reads a save of the bench world (300 ticks) and writes the
+# dump of docs/ENGINE.md 4.3; it must equal the dump GDScript wrote of the
+# world at the moment of the save.
+SAVE_OUT="$tmp/save.json" DUMP_OUT="$tmp/gd_dump.txt" EXTRA_OUT="$tmp/gd_extra.txt" godot --headless --path . --script res://tools/save_dump.gd > /dev/null 2>&1
+if engine/build/load_dump . "$tmp/save.json" > "$tmp/cpp_dump.txt" && [ -s "$tmp/gd_dump.txt" ] && cmp -s "$tmp/cpp_dump.txt" "$tmp/gd_dump.txt"; then
+	echo "native: the C++ loader's dump of a save equals GDScript's ($(wc -l < "$tmp/gd_dump.txt" | tr -d ' ') lines)"
+else
+	echo "native: the C++ loader's dump of a save differs from GDScript's:"
+	diff "$tmp/cpp_dump.txt" "$tmp/gd_dump.txt" | head -5
+	status=1
+fi
+# The rest of the save (delays, piles on the ground, worked tiles) the same way.
+if engine/build/load_dump . "$tmp/save.json" extra > "$tmp/cpp_extra.txt" && [ -s "$tmp/gd_extra.txt" ] && cmp -s "$tmp/cpp_extra.txt" "$tmp/gd_extra.txt"; then
+	echo "native: delays, piles and worked tiles of a save equal GDScript's ($(wc -l < "$tmp/gd_extra.txt" | tr -d ' ') lines)"
+else
+	echo "native: delays, piles or worked tiles of a save differ from GDScript's:"
+	diff "$tmp/cpp_extra.txt" "$tmp/gd_extra.txt" | head -5
+	status=1
+fi
+# The dice (E2): sim/dice.gd's four draws against the C++ ones, 1,000 rounds
+# of each from five seeds, results bit for bit and the state after each.
+for seed in 1 7 -5 9223372036854775807 -9223372036854775807; do
+	engine/build/dice_dump "$seed" 1000 > "$tmp/cpp_dice.txt"
+	SEED=$seed DRAWS=1000 godot --headless --path . --script res://tools/dice_dump.gd 2>&1 | grep -E "^(seed|between|unit|normal)" > "$tmp/gd_dice.txt"
+	if ! { [ -s "$tmp/gd_dice.txt" ] && cmp -s "$tmp/cpp_dice.txt" "$tmp/gd_dice.txt"; }; then
+		echo "native: the C++ dice differ from GDScript's (seed $seed):"
+		diff "$tmp/cpp_dice.txt" "$tmp/gd_dice.txt" | head -3
+		status=1
+		dice_bad=1
+	fi
+done
+[ -n "$dice_bad" ] || echo "native: the C++ dice draw like GDScript's (5 seeds, 1,000 rounds of 5 draws each)"
 rm -rf "$tmp"
 exit $status
