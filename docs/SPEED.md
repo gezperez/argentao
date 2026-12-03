@@ -1,7 +1,7 @@
 # Speed: making the world cheap to run
 
 Written 2026-12-01, against commit `cec7279` (FIXES F3). A plan for the
-implementing session: nothing here is built yet.
+implementing session. S0 to S7c are built since (see "Where it stands").
 
 **The goal.** The whole world runs 20 times a second in GDScript on one
 core. Today a tick costs about 19.9 ms of the 50 ms there are, and it grows
@@ -14,6 +14,61 @@ over.
 - `docs/FIXES.md` steps P1 to P7 come first. This plan starts where they
   end and assumes P7 (the grid kept up to date) is built.
 - Step S5 here replaces step A7 (tiers) of `docs/AI.md`.
+
+## Where it stands (2026-12-03)
+
+The Speed session is finished and archived. The project is in a wrap-up
+round; the owner plans the next one.
+
+**Done:**
+- S0 measure honestly (`fff1ccfd`), S1 the player's zone first
+  (`198d5f33`), S2 timers as ticks (`ff5b423d`), S3 awake lists
+  (`5b8c9e64`), S4 typed hot paths (`ec855f38`), S5 far zones at a quarter
+  rate (`7ab3b7a0`).
+- S6 cheaper decisions, points 1 to 3 (`bc67ee61`); point 4 tried and not
+  kept (`e4abd0d8`).
+- S7 the outline: built off (`0b4794cb`), calibrated (`62ba91a6`),
+  switched on (`e04b2c79`). `World.outline_on` is true on `main`.
+- S7b far zones only when asked (`50bc0f2a`).
+- S7c point 1, changed zones only at an autosave (`32ca021b`); points 2
+  and 3, far zones sleep as their records (`99e9423c`, with the Maps
+  line's `41a9d3cf`).
+- A fix after: outline sessions that end mid-fight log out on time
+  (`e197637c`).
+- The tick on the evening world: about 1.5 to 2.7 ms with the outline on
+  (target was under 2 ms; the range is machine load).
+
+**Next steps, in order:**
+1. Rebuild the outline table (`tools/build_outline.sh`, 20 to 40
+   minutes) once the change wave is in `main`. Waits on the ITEMS /
+   CLASSES line: its table rebuild runs on branch `claude/classes-c0bc`,
+   not in `main` yet. Today the table is older than `sim/data.gd` (the
+   hash check prints a note, it does not fail).
+2. Then calibrate "same lives" again (`test_outline_same_lives`, optional,
+   about a quarter of an hour). It failed after CLASSES C0 and ITEMS I8
+   changed the full rules (see S7b). Waits on step 1.
+3. S8 small things. The owner's call: profiling puts them under a third
+   of their target.
+4. S9 compiled inner loops, then S10. Both need the owner's yes
+   (downloads and a build step).
+5. Left from S7c point 4: start-up still builds the whole world; far zones
+   start as records only if the outline learns to work on records and
+   `maps/world.json` carries a map header (Maps line's files). Not
+   planned yet.
+
+**Open questions for the owner:**
+1. S8: build it now, or leave it until the world needs the time?
+2. S9: may the session download `scons` and the `godot-cpp` sources and
+   add a build step per platform? Or not until the world holds several
+   thousand characters?
+3. S10: is it wanted at all? If so, C++ or C# (section 3, S10 point 1)?
+   And should its point 3 (each zone its own dice and event list, in
+   GDScript) be built first, alone?
+4. If "same lives" misses its limits after the rebuild: calibrate the
+   outline again, or accept wider limits (gold is already within 30% or
+   1,500)?
+5. S7c point 4 (start-up that does not grow with the world): worth a step
+   of its own, shared with the Maps line?
 
 ## 0. Rules for the implementer
 
@@ -963,7 +1018,7 @@ needed.
 
 | # | Step | Expected tick after | Behaviour | Size | Owner's OK |
 |---|---|---|---|---|---|
-| - | FIXES P1 to P7 | about 15 ms | timing only | in progress | given |
+| - | FIXES P1 to P7 | about 15 ms | timing only | done | given |
 | 0 | S0 measure honestly | - | none | small | - |
 | 1 | S1 player's zone first, far events | about 14.7 | dice | small | - |
 | 2 | S2 timers as ticks | about 14 | same world | large (190 uses) | - |

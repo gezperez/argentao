@@ -1,6 +1,7 @@
 # The AI engine: analysis and plan
 
-Written 2026-11-30. Plan only: nothing here is built yet. This file is
+Written 2026-11-30 as a plan; most of it is built since (see "Where it
+stands"). This file is
 the whole AI plan and stands alone: sections 1 to 5 are the design,
 section 6 is step-by-step orders for whoever builds it, section 7 the
 owner's decisions. It replaces the
@@ -11,6 +12,45 @@ as they are and move into the engine unchanged. Section 4 designs teams
 
 Read with `docs/PLAN.md` 3.3 (the invariants: node-free, ticked, seeded,
 no `class_name`, saves are JSON).
+
+## Where it stands (2026-12-03)
+
+The project is in a wrap-up round; the owner plans the next one.
+
+**Done:**
+- A0 to A3, bench, senses, steering, dormant creatures (`28d6adbe`).
+- H1 to H3 and G1, spells on friends, cures, warrior techniques, the
+  level gap (`512893c9`).
+- A4 the reasoner (`6a5aa281`), A4b task lists and memory (`9bd0d167`).
+- T1 teams (`142313af`), T2 sharing (`6adc1f17`), T3 they ask
+  (`ed178ae6`), T5 the team window (`17c3171b`), T4 roles (`e5fe1321`).
+- A5 creatures and soldiers (`3bae0ec7`), A6 townsfolk; `sim/brain.gd`
+  deleted (`2077c1fd`).
+- A7 tiers: replaced by `docs/SPEED.md` S5 (`7ab3b7a0`), and far zones now
+  run in outline (SPEED S7).
+- Since: prey is a creature no friendly character is already going for
+  (`bdb47f0f`).
+
+**Next steps, in order:**
+1. A8 overlay and curves: the F3 overlay first (no rule change), then each
+   switch made a curve, one at a time, each with the owner's yes and its
+   own scenario test. Waits for the owner to put it in a round.
+2. A9 a creature that heals itself: only when the owner names one.
+3. Small things in `docs/PLAN.md` section 6: the "100 teams" bench case
+   (problem 21) is not built; the reasoner's `Callable` cost (problem 19)
+   only if speed needs it again.
+
+**Open questions for the owner:**
+1. A8: build the overlay now? Which switch becomes a curve first: `flee`,
+   `rest`, `pick_fight` or `invite`?
+2. A9: which boss or special creature heals itself, if any?
+3. Team roles (back members keep range, front first) run only in your
+   zone: should far teams follow them too, now that far zones run in
+   outline?
+4. More spells for friends (blessings), and trading and duels with
+   adventurers (section 7, "Still open" 4 and 5): wanted, and when?
+5. The choices "chosen by the plan" in section 7 stand unless overruled:
+   any to change?
 
 ---
 
@@ -685,7 +725,7 @@ already taken (check `_unhandled_input` and `_held_input` in
 | 12 | A6 Townsfolk on the engine (done 2026-12-01. Profile `townsfolk`: `errand` (while the place has a town) and `idle`, walked every tick like the creatures'. The errand's list (pick, walk, stay) is not kept in `e.mind`: townsfolk are saved without a mind, so the step is read from the errand fields World already saves (no errand: pick; waiting: stay; else walk), and a loaded town goes on the same. `_next_errand`'s pick, dice and all, is `errand.gd`'s `_pick`. `sim/brain.gd` is deleted; `SPEAK_EVERY` is in `sim/data.gd`. `Reasoner.think` is the one way in for adventurers and townsfolk; creatures go straight to `Reasoner.think_creature`, because World's branch already knows the kind (asking again cost 0.15 ms a tick). Same world: 2,400 ticks, all 2,623 bodies and 1,054 errands as with the old routine. `test_living_towns` passes untouched) | no | A4 |
 | 13 | T4 Roles (done 2026-12-01. Rogue, not in the plan's list, is `front` ("fast and hard to hit"). The back rule is read by weapon: archers and casters keep further from the target than the nearest front teammate (`Steer.keep_range`, lo = its distance + 1); a back blade (the assassin) waits until a front teammate is beside the target, then strikes; read literally it could never strike. Only in the player's zone (`Group.front_distance`). The mender rule is in `Reflexes._mana_friend`. `team_rest` (52) sits a hurt member while its leader has not moved for 40 ticks (`moved_tick`), or when its AI leader's intent is `rest`; it says `team_ready` back above `REST_UNTIL` (`Group.member_notes`). Town: the town option's `in_team` switch became `town_allowed` (alone; leader in a town here; two minutes short of potions in the field; or leading a `resupply`); the trip ends at the member's place (`follow_slot`), not home. Lines from teammates go to your console only when you are in that team, else a bubble (`Group.tell`). The guard after your death is `g["guard"]`: to the bag for 60 s, then the nearest safe ground (`safe_rect`, else the bag), ended when you are up again here; leaving after 5 minutes is T1's `gone`. `_needs_town` moved to `Group.needs_town` for the intent. `test_team_roles`; T1's and A4's team-fight checks now expect `team_fight_front` for a warrior and test `team_fight` with a mage. Robot: the team sections wait for a calm moment and read the console's last lines (it keeps 40)) | yes | T3, A5, H1 |
 | 14 | T5 Team interface (done 2026-12-01, owner's choice: a window opened by a Team button in the side panel and by L (L, C, Q, V, X and Z were free), not a panel always shown: the fixed layout has no room for one. It lists you or "not in a team" with how to join; one row per member, leader first and marked "*", level, class, a health bar, a mana bar for casters, the zone when elsewhere, "dead". While open, 1 is Wait here / Follow me, 2 Leave the team, Esc or L closes (the quick slots' 1 and 2 wait). Teammates have brass names and a brass ring; F3 adds the team's id, intent, focus and "waiting". Console: "<Name> joins you.", "<Name> leaves: <its line>", "You leave the team." under Talk. Leaving is `World.leave_team`, the orders `World.set_team_hold`, the rows `World.team_rows`. Robot: section `team_panel` (Team button, L, both rows with bars, Wait here by click and Follow me by 1, a shared kill at +50 of 100, Leave the team by click, Esc); it does not cross a zone, which the rule tests do) | view only | T1 (may come any time after) |
-| 15 | A7 Tiers | far zones only | A5 |
+| 15 | A7 Tiers (replaced by `docs/SPEED.md` S5, built 2026-12-01) | far zones only | A5 |
 | 16 | A8 Overlay and curves | yes, one curve at a time | A6 |
 | 17 | A9 A special creature heals itself (optional) | yes | A5 |
 
@@ -2362,6 +2402,8 @@ something: fix the engine, not the creature.
 
 1. **Frenzy's numbers** (a third more blows for 10 seconds of every 30,
    for 8% health and 30 stamina) against the melee balance targets.
+   (Answered 2026-12-03, `docs/BALANCE.md` B5: 4% health, 25 stamina, a
+   third faster.)
 2. **A9:** which boss or special creature heals itself, if any.
 3. **Dice order:** A3 and G1 change the order of dice rolls, so a save
    made before them plays out differently afterwards. It still loads.

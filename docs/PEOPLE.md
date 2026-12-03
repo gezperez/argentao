@@ -10,6 +10,42 @@ Read with `docs/FACTIONS.md` (sides, law, points), `docs/CREATURES.md`
 (abilities) and `docs/PLAN.md` (the simulation's rules: node-free, ticked,
 seeded, tested headless).
 
+## Where it stands (2026-12-03)
+
+**Done** (all in `main`):
+
+- The design and the 10,000 gold rule: `4f6b9dde`.
+- P1 Everyone can fight everyone: `a506942b`.
+- P2 Adventurers: `c4215173`.
+- P3 Living towns: `ae3b8841`.
+- P4 The roster and sessions: `2d5e7d2c`.
+- P5 The sides at war: `a5fe0e68`.
+- Built on top since, in `docs/AI.md`: the reasoner (A4 `6a5aa281`),
+  creatures and townsfolk on the same engine (A5 `3bae0ec7`, A6
+  `2077c1fd`, which deleted `sim/brain.gd` named in P2), and teams with
+  you (T1 `142313af` to T5 `17c3171b`).
+
+**Next steps** (nothing is planned yet for the next round; these are
+what this file still leaves open):
+
+1. Grow the online peak from 600 to 1,000 (7.3, 7.6; `PEAK` in
+   `sim/sessions.gd`). Waits on the owner and on the frame time
+   (`docs/SPEED.md` work).
+2. Trading with adventurers and duels (8, "Later"). Not planned in any
+   file yet (`docs/AI.md`, its open question 5).
+3. Army gear for adventurers who serve in an army (P5: "army gear
+   later").
+4. A friends list (7.6: "later").
+
+**Open questions for the owner:**
+
+1. Raise the online peak to 1,000 now, or keep 600 until the world grows
+   again?
+2. Trading and duels with adventurers: wanted in the next round? Which
+   first?
+3. Should adventurers in an army wear their army's gear, as you do?
+4. A friends list: wanted?
+
 ---
 
 ## 1. What we want
@@ -546,7 +582,8 @@ players are in groups of 2-4 with the same hours. When one logs in,
 friends often follow next to them, with their character nearest the
 leader's level. Members follow the leader, take on the leader's target and
 always help each other. **Armies:** 40% of Concord adventurers at 45+
-serve in the Dawn Guard, and 40% of Unsworn at 50 in the Ember Host, each
+serve in the Dawn Guard, and 40% of Unsworn at 50 in the Ember Host (since
+Phase W step 1 the Host's army is inside the Host faction, level 45), each
 at a rank with matching points (titles over their names; army gear later).
 In the Marches the sides fight to the death on their own.
 *Performance:* with about 600 online the game keeps 20 ticks a second at
@@ -561,14 +598,17 @@ faction points for kills between sides, parties of 2-4, armies' members
 among them. Tests: kill rules and points; a party travels and fights
 together; the Marches see skirmishes on their own.
 
-Then **Phase H**'s events, with adventurers taking part by side, and
-**Phase W**, growing the world toward IAO's size and the roster to 1,000. Phase W also gives each
+Then **Phase H**'s events, with adventurers taking part by side (*built
+2026-11-30*, `dd48ebac`, `695c73be`), and
+**Phase W** (*steps 1 to 6 built*, `05b07002` to `93db9af5`; the roster
+still peaks at 600 online), growing the world toward IAO's size and the roster to 1,000. Phase W also gives each
 city of origin its own training grounds for levels 1-15, with matching
 creatures, in place of the shared Isle (owner, 2026-11-30; docs/PLAN.md
 7.3a). Adventurers are then born in their city's grounds.
 
 **Later (owner, 2026-11-30: keep it in the plan):** talking to
-adventurers. Trading with them (they sell spare loot and potions, buy what
+adventurers. (Teaming up with them is built: `docs/AI.md` T1 to T5,
+from `142313af`. Trading and duels are not.) Trading with them (they sell spare loot and potions, buy what
 they need), forming a party with them (they follow, fight beside you and
 share experience as IAO's groups do), and duels (a challenge both accept,
 outside towns, no loss on death, no faction points).

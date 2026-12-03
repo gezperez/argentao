@@ -11,6 +11,38 @@ pixel**.
 
 Read `docs/PLAN.md` sections 3.3 and 4 first.
 
+## Where it stands (2026-12-03)
+
+**Done:** nothing yet. The plan was written in `b4c991d8`; no step has a
+commit.
+
+Since the plan, both files grew: `sim/world.gd` is 5,501 lines with 229
+functions (was 4,707 and 198), `view/main.gd` 5,074 with 206 (was 3,498
+and 138). The function lists in sections 1.3 and 2.3 still hold, but
+grep each again before moving it: new functions may belong with a group.
+Two "Needs" of section 4 are met now: the speed plan is past S6 (W6), and
+`tools/same_world.sh` no longer uses `git stash` (rule 4).
+
+**Next steps, in order:**
+1. The owner says when. Both files are edited by most lines of work, and
+   the project is in a wrap-up round: the start of the next round, before
+   other sessions begin, is the quiet moment this plan needs.
+2. W1 the bank, then W2 to W7, one commit each, merged at once.
+3. M1 the map screen, then M2 to M5. M2 needs the gear batches done; M3
+   needs `docs/VIEW.md` V1 decided.
+4. D1 (any time): PLAN problems 2 and 3 still say sprites are simple and
+   armour is not shown; check them against `docs/GEAR_ART.md` and point
+   at it. D2 waits on the gear art list being empty and the owner's yes.
+
+**Open questions for the owner:**
+1. Build the split at the start of the next round, with the other lines
+   paused on `sim/world.gd` and `view/main.gd` for each step? Or later?
+2. World steps and view steps: one session doing both in turn, or two
+   sessions side by side (they do not depend on each other)?
+3. M3: build `docs/VIEW.md` V1 (tiles drawn once) first, or move the
+   ground code as it is?
+4. D2: may `tools/make_art.py` go once nothing loads its outputs?
+
 ---
 
 ## 0. Rules for every step
@@ -35,8 +67,9 @@ Read `docs/PLAN.md` sections 3.3 and 4 first.
    unmerged for a day will conflict with everything.
 4. **Proof for a `sim/` step**, all three, in the worktree:
    - `tools/test_all.sh` passes.
-   - `tools/same_world.sh` says every body matches. (It uses `git stash`,
-     which is why this work has its own worktree.)
+   - `tools/same_world.sh` says every body matches. (It no longer uses
+     `git stash`, since `e4abd0d8`; the worktree is still wanted, so the
+     cut file is not edited by others mid-step.)
    - `tools/bench_compare.sh` shows no part slower by more than 0.1 ms.
 5. **Proof for a `view/` step:**
    - `tools/robot_all.sh` passes (one full run).

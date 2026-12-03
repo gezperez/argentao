@@ -1,6 +1,8 @@
 # Art direction: the look to aim for
 
-Written 2026-11-30. **Plan only: nothing here is built.** This file
+Written 2026-11-30 as a plan. Most of it has since been built through
+`docs/GEAR_ART.md` (characters and gear) and line B of
+`docs/PARALLEL.md` (world and creatures): see "Where it stands". This file
 stands alone: section 1 is what we have, 2 what ImperiumAO looks like,
 3 our direction, 4 the build orders, 5 the questions only the owner can
 answer.
@@ -22,9 +24,80 @@ brass accent, serif headings, framed panels, darker and richer art),
 5.9 (the interface) and 7.5 (the art pass), and `docs/ITEMS.md` 3.2
 (plain, fine, signature and boss gear must look different).
 
+## Where it stands (2026-12-03)
+
+**Done** (the steps of 4.1, built by the plans that replaced them):
+- R0, the sample: the gear sample sheet, `docs/GEAR_ART.md` G0
+  (f1e486d0), and line B's world sample, B0 (124b60ac).
+- R1, the pixel pipeline: done by new tools, not by `tools/make_art.py`.
+  Characters and gear come from `tools/gear_art.py` (3f78ee93), the
+  ground and creatures from `tools/world_art.py`; textures are shown with
+  nearest-neighbour filtering.
+- R2 and R3, worn gear by line: every worn item drawn, build list A to Z
+  (ff1b901e to ce282efc); bag icons (GEAR A2, 4a8f63f8 to f4a3ed1e);
+  the line as a frame round its slot (3e24dc9a); glows (a6a860d1,
+  2096ab00).
+- R4, the world, in part: every tile in the new style (124b60ac, then
+  cc412db4), in the game (ac7ffd14); trees (7588c08c, d2d885b9); town
+  props and buildings (4151754b, 8308eccb); animated props and their
+  light (01295243); the loot pile (ef59a92b).
+- R5, creatures and bosses: all creatures redrawn (8ebcb209), in the game
+  (48828066); a glow behind every boss and its health bar (f7f72b17);
+  the newer creatures as they came (a8d16727, df4114e3).
+- R6, the interface, in part: the creation portrait, the minimap and the
+  bestiary on the new art (226a3697).
+
+**Next steps:**
+1. The owner's yes on the waiting samples: mounts and the Shoal props
+   (branch `gear-art-samples`, e2a74b98) and line B's bridge and ford
+   pieces (branch `world-river`, aaf3cdc1). Then the mounts in the view
+   (line A).
+2. R4's night: the world darkened by the clock, light from torches,
+   fires and spells. Not started. Waits on the owner planning it.
+3. R6's rest: brass frames on bars and panels, gold headings, names over
+   heads coloured by side. Not started as a step. Waits on a sample
+   sheet and the owner's yes.
+4. Packed sheets in place of loose files (`docs/GEAR_ART.md` G8). Not
+   started.
+5. Line B's clean-up (B3.5): remove the old `tile_*`, `canopy*` and
+   creature `actor_*` pictures and their parts of `tools/make_art.py`.
+   After the owner is happy with the new art in play.
+
+**Open questions:**
+1. Night: wanted now, and how dark? (R4.)
+2. Big bosses: only drawn big, or standing on several tiles too?
+   (Question 4 below; `docs/DECISIONS.md` 25 recommends drawn big only.)
+3. Old or new look for the world: the 2015 look (stone, iron,
+   parchment) or today's? (Question 3; DECISIONS 24 recommends today's
+   for the interface, the earthier one for the world.)
+4. The interface trim (R6): a sample sheet first, or is the interface
+   good enough as it is?
+5. Who draws: questions 2 and 6 are settled in practice (the tools
+   draw everything; one body per gender, short bodies for dwarves and
+   gnomes). Any single piece to be redrawn by hand?
+6. **Soft edges between kinds of ground** (grass to road, sand, water;
+   `docs/world-art/GROUND-STUDY.md` option F): (a) edge and corner pieces,
+   about 13 per pair of kinds (line B), with a neighbour lookup in the
+   view (line A); (b) cheaper, a soft blended border drawn by the view
+   alone; (c) keep hard square edges.
+7. **Paving and planks** (`docs/MAPS.md` 8: town squares and streets;
+   piers and quays) are not drawn: (a) line B draws them as 64-pixel
+   tiles in today's ground style, once the rules have the tile ids; (b)
+   reuse the cobbled floor and the boardwalk for now.
+8. **Town walls** for Thornhold's ring (MAPS 8: `town_wall`, 16 joins,
+   gate and tower pieces) are neither a prop nor drawn: (a) a prop with
+   its 16 joins and gate and tower looks (line B draws, the Maps line
+   adds the kind); (b) walls as a tile kind; (c) leave the city unwalled.
+9. **The first town buildings** (small and middle houses, temple, bank,
+   inn, smithy) lack the detail Thornhold's have (eaves, sills, dormers,
+   steps, lanterns, ivy, front gables): (a) redraw them with the same
+   recipe so all towns match (a sample sheet first); (b) keep them.
+
 ---
 
 ## 1. What we have
+
+*As it was on 2026-11-30, before this plan.*
 
 All art is drawn by a script (`tools/make_art.py`, about 1,500 lines):
 about 2,600 character and creature frames, 290 weapon overlays, 126 item

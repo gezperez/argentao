@@ -1,6 +1,7 @@
 # Maps: what we lack and what to build
 
-Written 2026-12-02, a study and plan only: nothing is built. Read with
+Written 2026-12-02 as a study and plan; much of it is built since. **Where
+it stands, the next steps and the open questions: section 14.** Read with
 `docs/WORLD.md` (the world's layout) and `docs/world-art/` (the art).
 The ImperiumAO notes below are taken from its manual
 (manual.imperiumao.com.ar), its site's pictures (viewed, never copied) and
@@ -251,11 +252,10 @@ B).
 
 Answered on 2026-12-02 (see the top of this file): the tree sizes, doors,
 layouts, capitals, new places, the arena and the names. No jail is planned.
+The questions opened by later samples are listed in section 14.
 
 - **Tree crowns stay solid** (owner, 2026-12-02): a figure behind a crown
   is hidden by it, as in the reference. No see-through crown.
-
-No questions are open.
 
 ## 8. Step 3 proposal: Thornhold in four districts
 
@@ -577,7 +577,7 @@ Plans only; nothing built. Picture: `docs/maps/places-2-plan.png` (drawn by
 
 ## 14. Where things stand (2026-12-03, end of round)
 
-Built (owner's yes), on branch maps-thornhold, which holds everything:
+Built (owner's yes), in main since 8c7c1e53 (landed 2026-12-03):
 props on maps; trees; the land (spaced trees, rivers, bridges, fords,
 shores and landmarks); Thornhold in four districts; the Undercroft and the
 Bog Warrens; the Wreckers' Cave, the Shoal Isles with Gullhaven, and the
@@ -587,8 +587,21 @@ Built but switched off, waiting for the owner: dungeon dressing for the
 seventeen older dungeons (`DungeonGen.DRESS_ALL`; sample
 `docs/maps/dungeons-sample.png`).
 
-Open questions for the owner: dress all dungeons; boss pieces as jewels or
-second signatures; witch's herbs or existing herbs; the coffer chest.
+Open questions for the owner:
+
+1. Dress the seventeen older dungeons (`DungeonGen.DRESS_ALL`, sample
+   `docs/maps/dungeons-sample.png`): yes, or keep them plain?
+2. The new bosses' pieces, as jewels or a second gear signature, and Old
+   Nettle's herbs: `docs/ITEMS.md` questions 1 and 2.
+3. **Chests** (11.1, 11.4 question 2): a coffer in the Undercroft's
+   sealed vault with a loot table of its own (gold, old Thornhold
+   jewellery). A new rule: how it opens, what it holds, how often it
+   refills. Yes, or leave chests out? The coffer has no art and is not
+   placed until then.
+4. The second set's plans and names (13.5): answered by building them;
+   rename any you dislike.
+5. Paving, planks and Thornhold's town walls (8) are not built or
+   drawn: `docs/ART.md` open questions 7 and 8.
 
 Next in the plan: step 4 (the other towns from climate templates), the
 rest of step 5 (cliffs, ruins, watchtowers, dead and frozen woods), step 7's

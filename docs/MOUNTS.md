@@ -13,6 +13,74 @@ structure, never names or numbers) and 7.10 (mounts and boats as built),
 `docs/CLASSES.md` (the necromancer and the mercenary are classes still
 to be added) and `docs/ART.md` (how things are drawn).
 
+## Where it stands (2026-12-03)
+
+**Done:**
+
+- Before this plan (section 1): horses, boats, Riding and Navigation.
+  Rowboats and Navigation `eb2b8abc`; horses and tickets `7106b073`;
+  mounts and boats as leveled items `3645be86`. This plan written in
+  `d106b786`.
+- None of M4 to M10 is built.
+- Art samples: the Gear art line drew the mounts under their riders
+  (`e2a74b98`, branch `gear-art-samples`, not in `main`): a mule, the
+  three horses, a griffin and the three wargs of 3.1. Sheets:
+  `docs/gear/mount_ladder_sample.png` and
+  `docs/gear/mount_warg_sample.png`. Waiting for the owner's yes;
+  nothing is rendered into `assets/` yet.
+
+**Next steps**, in order:
+
+1. The owner's yes on the mount samples (wargs included). Then Gear art
+   renders the frames into `assets/gear/mount/` with an `index.json`
+   (sizes, seats), and a 64 by 64 bag icon (`assets/item_<id>.png`) for
+   the riding horse, war horse, destrier and the three wargs. The mule
+   and griffin get one only if they become items (question 2).
+2. Line A draws mounts in the game view, reading
+   `assets/gear/mount/index.json`: the horse under its rider in place of
+   today's look.
+3. M4 Who may ride: wargs (needs nothing else; its art is in the
+   samples).
+4. M5 Ships that fight.
+5. M6 Casters' mounts and the bosses' mounts (needs M4; `docs/ITEMS.md`
+   I5 is built). Needs art for five more mounts and the three boss
+   mounts.
+6. M7 The Bone Steed (needs `docs/CLASSES.md` C4), M8 The mercenary at
+   sea (needs C5), M9 Adventurers ride (needs M4; `docs/AI.md` A4 is
+   built), M10 Adventurers sail (needs M5, M9).
+
+**Open questions for the owner:**
+
+1. The mount samples: yes as drawn, or changes? Do the wargs look right?
+2. The samples hold a **mule** and a **griffin** that are not in this
+   plan or in the game (we sell three horses). Add them as mounts, or
+   keep them as art only? ITEMS proposes a ladder for every rider but
+   orcs (2026-12-03):
+
+   | Mount | Level | How | Step | Hit / def | Magic resist |
+   |---|---|---|---|---|---|
+   | Mule | 3 | shop, 800 gold | 85% | none | none |
+   | Riding horse, war horse, destrier | 10, 25, 40 | as today | as today | as today | none |
+   | Dawn Charger (Concord), Ember Nightmare (Host) | 45 | army, rank 8 | 52% | +5 / +5 | 3 |
+   | Griffin | 45 | 1% from the Ashen Dragon | 48% | +7 / +7 | 6 |
+
+   If the ladder is wanted:
+   - a. Does the griffin take the Cinder Charger's place as the Ashen
+     Dragon's mount (3.4, keeping three boss mounts), or come as a
+     fourth boss mount from another boss?
+   - b. A mount above the destrier that is not dropped: an army charger
+     by rank (proposed), a crafted one, or none?
+   - c. Does the griffin fly (crossing rivers and cliffs: world work of
+     its own), or only have the best numbers (proposed)?
+   - d. Is magic resistance what a top mount adds (as M6 plans for
+     casters' mounts)?
+3. A swimming mount like IAO's sea turtle: wanted later?
+4. Flying: anything like IAO's paid dragon flights, or ship tickets
+   are enough? (The griffin could be either a mount or a flight.)
+5. The proposed names (Warg, War Warg, Dire Warg, Grey Palfrey, Moon
+   Courser, Ash Warg, Pale Warg, Bone Steed, Rimefang, Glasshorn, Cinder
+   Charger): keep or rename?
+
 ---
 
 ## 1. What we have (built, PLAN 7.10)

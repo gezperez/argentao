@@ -1,6 +1,7 @@
 # Items: who can use what, and where it comes from
 
-Written 2026-11-30. **Plan only: nothing here is built.** This file is the
+Written 2026-11-30 as a plan; steps I1 to I8 are built since (see "Where
+it stands" below). This file is the
 whole itemization plan and stands alone. Sections 1 to 4 are the analysis
 and the design, section 5 is step-by-step orders for whoever builds it,
 section 6 the questions only the owner can answer.
@@ -12,6 +13,58 @@ creatures, items that can only be forged. Check ImperiumAO."
 Read with `docs/PLAN.md` 2 (everything in the game is original: take
 structure from the genre, never names, lists or numbers), 3.3 (content is
 data) and 7.3 (trades), and `docs/CREATURES.md` 3.4 (drops).
+
+## Where it stands (2026-12-03)
+
+**Done** (all in `main`):
+
+- I1 Families: `5477cd78` (I1a), `a80ac1e4` (I1b), `0f40b0e4` (I1c, the
+  class table of 3.3).
+- I2 Sources: `ca988613`.
+- I3 Drops put right and I5 Found gear, together: `ee162de1`.
+- I4 The fine line: `04302aa8`.
+- I6 Jewellery: `fac339fa`; its icons `2fc739fa`.
+- I7 The magician and scrolls: `57967cdb`.
+- I8 The Warding Knot: `fba5ee57`; its icon `31b8fa08`.
+- I0 (the item report tool) was never built: the steps went ahead
+  without it.
+
+**Next steps**, in order:
+
+1. Land CLASSES C0b and C0c (the assassin's mana, the rogue removed).
+   They are on branch `claude/classes-c0bc`, not yet in `main`; they
+   land after that branch's outline-table rebuild. They touch the
+   items only through the class lists (the rogue leaves the scrolls'
+   `"classes"` and the starting kits).
+2. Drops for the new places of `docs/MAPS.md` 11.6 (the Gutter King,
+   Old Nettle, sewer rat, vault guard, bog hag) and of the second set,
+   MAPS 13 (the Wreckers' Cave, the Shoal Isles, the Coiled Temple: nine
+   creatures with placeholder drops, in main since c0a9747d). Waits on
+   the owner's two choices below.
+3. I9 Instruments. Waits on `docs/CLASSES.md` C6 (the bard) for its
+   bard part; the rest (the pipe, sleep, the Music skill) could go
+   first if the owner wants.
+4. Each new class (CLASSES C1 to C7) brings its starting kit and its
+   scrolls into the items: checked by `test_classes`, no step here.
+5. I0, only if a later step needs the report.
+
+**Open questions for the owner:**
+
+1. The new bosses' own pieces: **jewels** (within today's rules: the
+   Gutter Crown, the Hag's Charm) or a **second gear signature** of
+   their family (a crown-like helm, a shawl: a rule change)?
+   (`docs/MAPS.md` 11.6.) The same choice decides the Lamplighter's
+   (level 30: a lantern charm) and the Coiled Queen's (level 36: her
+   jewel) (MAPS 13). Both also drop the abyssal pearl, an existing
+   material (the Leviathan's; masterwork bow and leathers), and the Queen
+   sheds scales as a common material.
+2. Old Nettle's herbs: **witch's herbs**, a new material with a new
+   alchemy recipe, or the **existing herbs** (bluebell, sunroot)?
+3. Instruments: build I9 in two parts (sleep now, the bard's part with
+   C6), or wait and build it whole with the bard?
+4. Art for the gear still to come (I9's instruments, the new classes'
+   kits): drawn by the Gear art line as before, one item per run, with
+   the owner's yes on each sample?
 
 ---
 
@@ -1174,7 +1227,9 @@ the reasoner of `docs/AI.md` if built), how a skill rises
 
 8. **How much art first** is asked in `docs/ART.md` (its question 5):
    with gear drawn from its family, line and colours, sixty crafted
-   pieces cost far less than sixty drawings.
+   pieces cost far less than sixty drawings. (Overtaken, 2026-12-03:
+   the Gear art line draws the gear one item per run, into
+   `assets/gear/`.)
 
 ---
 

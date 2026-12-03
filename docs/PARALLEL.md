@@ -9,6 +9,33 @@ in section 3.
 
 ## 1. The lines of work
 
+### Where it stands (2026-12-03, end of round)
+
+The owner closed the round on 2026-12-03: each line finishes its step,
+lands everything on main, and waits. No new steps start until the owner
+plans the next round. Every finished branch is in main (`more-tests`,
+`maps-thornhold`, `maps-thornhold-tests`, `line-a-city`); three still wait:
+
+| Line | What it does | Its plan | State |
+|---|---|---|---|
+| **Speed** | the fixes and speed steps | `docs/FIXES.md`, `docs/SPEED.md` | done to S7c; session closed. S8 next; S9, S10 need the owner |
+| **Balance** | the journey and the class numbers | `docs/BALANCE.md`, `docs/PLAN.md` 5 | P3 done; session closed. P1, P2, P4 waiting, P5 not started |
+| **Gear art** | the art of every worn item | `docs/GEAR_BUILD.md`, the `gear-art` skill | the build list A to Z done. Branch `gear-art-samples`: mounts (and wargs) and the Shoal props, waiting for the owner |
+| **A. Gear in the game** (the view) | `view/main.gd`: glows, icons, spell pictures, screens | section 3.A here | done: spells S4, S5 pictures, the Thornhold district rows, the loot pile. Next: mounts in the view, after the owner's yes on the mount art |
+| **B. World and creature art** | tiles, walls, water, props | section 3.B here | branch `world-river`: bridge and ford pieces, waiting for the owner |
+| **C. More rule tests** | tests for thinly covered rules | section 3.C here | done, in main |
+| **Maps** | towns, land, dungeons | `docs/MAPS.md` | done to step 7's sea places, in main. Next and open questions: MAPS 14 |
+| **Rules** (items, classes, spells) | rule steps in their own worktrees | `docs/ITEMS.md`, `docs/CLASSES.md`, `docs/SPELLS.md` | running: the outline-table rebuild on `claude/classes-c0bc`. Then the class steps; SPELLS S6 waits for CLASSES C4 |
+| **Design** (the coordinator) | sessions, merges, open decisions | `docs/DECISIONS.md` | lands green tips on main |
+
+Each plan starts with a "Where it stands (2026-12-03)" section: what is
+done, the next steps and the open questions. `docs/DECISIONS.md` gathers
+every open question in one place.
+
+### How it was set up (2026-12-01)
+
+The first table, kept for the history:
+
 | Line | What it does | Its plan | State |
 |---|---|---|---|
 | **Speed** | the fixes and speed steps | `docs/FIXES.md`, `docs/SPEED.md` | running: on SPEED S2 |

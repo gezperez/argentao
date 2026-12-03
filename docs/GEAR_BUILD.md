@@ -9,8 +9,38 @@ each one gets. The procedure for a single item is the skill
 (section 2a first: the character design the owner chose). This file only
 says *what* to draw, *in what order*, and *when to stop*.
 
-Where things stand: 6 of 105 worn items have art. The 99 left need about
-30 new shapes; most items are colour or rank variants of a shape.
+When written, 6 of 105 worn items had art. The list grew with the new
+items of `docs/ITEMS.md` (batches Q to Z) and is now done.
+
+## Where it stands (2026-12-03)
+
+**Done:** every batch, A to Z. `python3 tools/gear_art.py items` prints
+"252 worn items, 0 still to do".
+- Weapons and shields: A (ff1b901e), B (b3aab1fd), C (9d53bb5f),
+  D (31abe339), E (85911bc2), F (0fd2df7b), G (95e357b8), H (90aaed24).
+- Helmets and armour: I (0fc66bce), J (be1c4070), K (759c3a3e),
+  L (53977645), M (dc6dd3b6).
+- The armies and heads: N (9053a404), O (86d3833b), P (ef965f1e),
+  Q (d7e9cb17).
+- Dropped and crafted: R (c492b0fe), S (5ceddd5e), T (df189bf7),
+  U (991fe0c3, its lost keys 61bcdb86), V (efc646d8), W (fd426998),
+  X (69350dc5), Y (706cf1a0), Z (ce282efc).
+- Beyond the list: bag icons for every look (GEAR A2, last f4a3ed1e),
+  glows (a6a860d1, 2096ab00), striking and casting frames (63a0bf2f to
+  e0b404a1).
+
+**Next steps:**
+1. Mounts (with the orcs' wargs) and the Shoal props: drawn on branch
+   `gear-art-samples` (e2a74b98), samples only, no frames in `assets/`.
+   Waits for the owner's yes; then render, land, and line A shows mounts.
+2. New worn items join this list as their batch when a rule step adds
+   them. None waits today.
+3. Packed sheets (`docs/GEAR_ART.md` G8). Not started.
+
+**Open questions:**
+1. The mount and Shoal samples: yes, or what to change?
+2. Clothes for townsfolk and armourless adventurers, and masks: wanted
+   as items, so they get a batch here?
 
 ## How to work through it
 
@@ -468,12 +498,14 @@ With Z, every worn item in `sim/data.gd` has a look.
 - **Clothes for townsfolk and for adventurers with no armour** (the
   `clothes` family of `docs/GEAR_ART.md` 5.9): there are no such items in
   the game yet.
-- **Glows** (`docs/GEAR_ART.md` 6): planned, not built in the game.
-- **Attack and casting poses:** the frames are standing and walking only.
-- **Icons** for the bag: still the old ones.
+- **Glows** (`docs/GEAR_ART.md` 6): *built since, outside this list
+  (a6a860d1, 2096ab00).*
+- **Attack and casting poses:** *built since (63a0bf2f to e0b404a1, in the
+  game abf84da8).*
+- **Icons** for the bag: *built since (GEAR A2, 4a8f63f8 to f4a3ed1e).*
 - **New items** of `docs/ITEMS.md` (the crafted and dropped lines, boss
-  sets): they do not exist in `sim/data.gd` yet. When they are added, they
-  join this list.
+  sets): *added, and drawn as batches Q to Z.* Later new items join this
+  list.
 
 ## Progress
 

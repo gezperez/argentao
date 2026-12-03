@@ -7,6 +7,44 @@ manual.imperiumao.com.ar, 2026-11-30). As always: we take the **shape**;
 names, numbers, art and abilities are ours. Read with `docs/WORLD.md`
 (where creatures live) and `docs/PLAN.md` 5.4 (the stat scale).
 
+## Where it stands (2026-12-03)
+
+**Done:**
+- Step 1, model and abilities (World Phase C, 13cbc0c8): creature spells
+  apart from character spells, the effects, the status badges, attack
+  speed, control share and shrug.
+- Step 2, bestiary marks and challenges (13cbc0c8): bronze, silver and
+  gold marks at 10, 50 and 250 kills (`BESTIARY_TIERS`, `BOSS_MARKS`) and
+  three challenges (`FEATS`). "Alone" was left out: a single-player game
+  always meets it.
+- Step 3, each region's creatures: Phase D (c8a5cce9), E (e75fb3f0),
+  F (4ebf83c5), the regional skins and new dungeons (59c0f6c1), bosses of
+  their own for those dungeons (7106b073), and the Maps line's places
+  (a8d16727, c0a9747d, Balance's changes 22c23759). `Data.NPCS` now holds
+  142 creatures.
+- Step 4, materials, in part: rare materials dropped for the finest
+  recipes (ITEMS I3 and I5, ee162de1).
+- Art: every creature in the new style (8ebcb209, in the game 48828066),
+  boss glow and health bar (f7f72b17), the newest ones (a8d16727,
+  df4114e3).
+
+**Next steps:**
+1. New creatures arrive with the Maps line's next places (`docs/MAPS.md`
+   14: the Sealed Gaol, Sunwell, the border forts). Each one goes through
+   Balance's check and line B's art, as this round's did.
+2. The rest of step 4: materials for crafts not yet built (PLAN 7.3).
+   Waits on those craft steps.
+3. Check that section 3.3's ladders still match `Data.NPCS` (the table
+   was written before most creatures existed). Anyone can do it.
+
+**Open questions:**
+1. Do bosses resist paralysis or ignore it? (`docs/DECISIONS.md` 10.)
+2. Which boss heals itself? (DECISIONS 21, waits on `docs/AI.md` A9.)
+3. Big bosses: drawn big only, or on several tiles? (DECISIONS 25.)
+4. Should the Isle's creatures give less experience, as IAO's give a
+   quarter, now that the tutorial quests exist? (`docs/WORLD.md` 6,
+   question 2.)
+
 ---
 
 ## 1. What IAO's bestiary teaches
@@ -79,7 +117,7 @@ grows much more slowly. Our own numbers follow this **shape** on our scale
 
 ## 2. Where we are today
 
-Seventeen creatures, levels 1 to 20. Each has one blow; three cast one
+*As it was on 2026-11-30; see "Where it stands" for now.* Seventeen creatures, levels 1 to 20. Each has one blow; three cast one
 spell (`casts`). There are no special attacks, no control resistance other
 than bosses taking half of paralysis (`BOSS_EFFECT_SHARE`), and one attack
 speed for all of them (`ATTACK_DELAY`). The status-effect system
@@ -233,10 +271,11 @@ experience 7.5 L^1.21).
    creature attack speed; control share and shrug (bosses move from
    `BOSS_EFFECT_SHARE` to `control`). Re-level the Isle creatures for the
    1-15 bands; add shore crab, adder and Greymane.
-2. **Bestiary marks and challenges.**
+2. **Bestiary marks and challenges.** *Built (13cbc0c8).*
 3. **Each region's creatures arrive with its WORLD phase** (D, E, F),
    tuned with `tools/balance.gd`: every class must beat each band's
    standard creature at the band's level, and lose to a brute 5 levels up.
+   *Built for D, E and F (c8a5cce9, e75fb3f0, 4ebf83c5) and since.*
 4. **Materials** arrive with the crafts that use them (PLAN 7.3).
 
 ### 4.1 Tests
