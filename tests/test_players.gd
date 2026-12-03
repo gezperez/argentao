@@ -11,6 +11,11 @@ const TESTS: Array[String] = [
 	"test_players_own_records",
 	"test_questions_per_player",
 	"test_teams_two_players",
+	"test_two_links",
+	"test_events_per_player",
+	"test_tiers_all_players",
+	"test_nobody_connected",
+	"test_safe_mode_and_factions",
 ]
 
 
@@ -96,3 +101,120 @@ func test_teams_two_players() -> void:
 	a.safe_mode = false
 	check(b.safe_mode, "and each their own")
 	check(a.side == "concord" and b.side == "host", "sides are their own")
+
+
+## A second LocalLink on the same world drives the second player; each
+## snapshot is its player's (zone, body, records).
+func test_two_links() -> void:
+	var w = linked_world()
+	var a = w.player
+	var b = w.add_player("cave", Vector2i(5, 5), "mage", "elf", "Bea")
+	var la = LocalLink.new(w)
+	var lb = LocalLink.new(w, b.id)
+	check(la.pid == a.id and lb.pid == b.id, "each link is for its player")
+	check(la.snapshot().zone.name == "overworld" and lb.snapshot().zone.name == "cave", "each snapshot is of its player's zone")
+	check(la.snapshot().me.id == a.id and lb.snapshot().me.id == b.id, "and its player's body")
+	check(w.map.name == "overworld", "reading a snapshot leaves the first player's zone in use")
+	var from_a: Vector2i = a.pos
+	var from_b: Vector2i = b.pos
+	lb.move(Vector2i(1, 0))
+	lb.flush()
+	la.move(Vector2i(0, 1))
+	la.step()
+	check(a.pos == from_a + Vector2i(0, 1) and b.pos == from_b + Vector2i(1, 0), "each link moves its own player, once")
+	check(w.map.name == "overworld", "and the zone in use is back")
+
+
+func test_events_per_player() -> void:
+	var w = linked_world()
+	var a = w.player
+	var b = w.add_player("cave", Vector2i(5, 5), "mage", "elf", "Bea")
+	var la = LocalLink.new(w)
+	var lb = LocalLink.new(w, b.id)
+	la.take_events()
+	lb.take_events()
+	w._tell(b, "for Bea")
+	w._emit("info", {"text": "in the cave", "zone": "cave"})
+	w._emit("info", {"text": "in the field", "zone": "overworld"})
+	var ea: Array = la.take_events().map(func(ev): return ev.get("text", ""))
+	var eb: Array = lb.take_events().map(func(ev): return ev.get("text", ""))
+	check(ea == ["in the field"], "the first hears the field only: %s" % str(ea))
+	check(eb == ["for Bea", "in the cave"], "the second hears the cave and her own: %s" % str(eb))
+	check(la.take_events().is_empty(), "an event is handed over once")
+	# A hit on one player is `on_player` for that player's link only.
+	w._emit("hit", {"target_id": a.id, "pos": a.pos, "zone": "overworld", "global": true})
+	var ha: Array = la.take_events()
+	var hb: Array = lb.take_events()
+	check(ha.size() == 1 and ha[0]["on_player"] == true and hb.size() == 1 and hb[0]["on_player"] == false, "viewer-relative flags")
+
+
+func test_tiers_all_players() -> void:
+	var w = shipped_world()
+	w.step()
+	var far_name := ""
+	for z in w.zones:
+		if int(w.zones[z].get("tier", 0)) == 2 and z != w.map.name:
+			far_name = z
+			break
+	check(far_name != "", "the shipped world has a zone in outline from the start")
+	if far_name == "":
+		return
+	var b = w.add_player(far_name, w.zones[far_name]["map"].spawn, "mage", "elf", "Bea")
+	w.step()
+	check(int(w.zones[far_name]["tier"]) == 0, "a second player's zone is near, not outline")
+	check(w.zones[w.map.name]["tier"] == 0, "and the first's still is")
+	check(w.player_zones().has(far_name) and w.player_zones().has(w.player.zone), "player_zones lists both")
+	w.remove_player(b.id)
+	w.step()
+	check(int(w.zones[far_name]["tier"]) == 2, "when she leaves it is far again")
+
+
+func test_nobody_connected() -> void:
+	var w = shipped_world()
+	var a = w.player
+	w.step()
+	w.remove_player(a.id)
+	check(w.players.is_empty() and w.player == null, "nobody connected")
+	for i in range(2400):
+		w.step()
+	var outline := 0
+	var near := 0
+	for z in w.zones:
+		if int(w.zones[z].get("tier", 0)) == 2:
+			outline += 1
+		elif int(w.zones[z].get("tier", 0)) == 0:
+			near += 1
+	check(outline == w.zones.size() and near == 0, "every zone is in outline (%d of %d)" % [outline, w.zones.size()])
+	check(w.tick >= 2400, "the world ran 2,400 ticks")
+	# A player may come back.
+	var back = w.add_player(w.start_zone, w.zones[w.start_zone]["map"].spawn, "warrior", "human", "Back")
+	for i in range(100):
+		w.step()
+	check(back.alive and int(w.zones[w.start_zone]["tier"]) == 0, "and the world takes one in again")
+
+
+func test_safe_mode_and_factions() -> void:
+	var w = open_world()
+	var a = w.player
+	var b = w.add_player("overworld", Vector2i(6, 5), "warrior", "human", "Bo", "host")
+	var c = w.add_player("overworld", Vector2i(5, 8), "warrior", "human", "Cy")
+	check(World.side_group(a.side) == "concord" and World.side_group(b.side) == "host", "two sides")
+	check(World.enemies(a, b) and not World.enemies(a, c), "enemies are of another side")
+	check(a.safe_mode and c.safe_mode, "safe mode starts on for each")
+	check(w._can_harm(a, b) and w._can_harm(b, a), "players of two sides may fight")
+	check(not w._can_harm(a, c) and not w._can_harm(c, a), "players of one side do not, safe mode on")
+	a.safe_mode = false
+	check(w._can_harm(a, c) and not w._can_harm(c, a), "a's own switch is a's alone: c is still safe")
+	a.safe_mode = true
+	Group.form(w, a, c)
+	check(not w._can_harm(a, c), "teammates never")
+	# A blow refused by safe mode tells that player only.
+	w.leave_team(c)
+	a.heading = Vector2i(0, 1)
+	a.pos = Vector2i(5, 7)
+	w.occupancy.erase(Vector2i(5, 5))
+	w.occupancy[a.pos] = a.id
+	for pl in [a, b, c]:
+		pl.inbox.clear()
+	w.try_attack(a)
+	check(a.inbox.any(func(ev): return str(ev.get("text", "")).begins_with("Safe mode")) and b.inbox.is_empty() and c.inbox.is_empty(), "the refusal is said to a alone")
