@@ -27,6 +27,7 @@ const TESTS: Array[String] = [
 	"test_rogue_removed",
 	"test_races_and_attributes",
 	"test_combat_rules",
+	"test_shield_blocks_missiles",
 	"test_stamina",
 	"test_creation",
 	"test_archery",
@@ -1335,6 +1336,75 @@ func test_combat_rules() -> void:
 	caster.level = 10
 	check(plain.y > bare.y, "a staff strengthens spells")
 	check(Combat.spell_range(caster, Data.SPELLS["spark"], "min", "max").y > bare.y, "and so does level")
+
+
+## TWEAKS R3: a shield stops arrows and thrown weapons like blows; spells pass.
+func test_shield_blocks_missiles() -> void:
+	var w = new_char("hunter")
+	var p = w.player
+	p.safe_mode = false
+	p.skills["archery"] = 1000
+	p.skills["throwing"] = 1000
+	var guard = adventurer_at(w, Vector2i(8, 5), "warrior", 20)
+	guard.max_hp = 1000000
+	guard.hp = guard.max_hp
+	guard.equipment["shield"] = "wooden_shield"
+	guard.skills["defense"] = 100
+	guard.skills["evasion"] = 0
+	guard.level = 20
+	var want: float = Combat.block_chance(guard)
+	check(want > 0.2, "the guard has a real chance to block (%.2f)" % want)
+	var blocked := 0
+	var landed := 0
+	for i in range(1500):
+		p.attack_at = 0
+		p.sta = p.max_sta
+		p.inventory["arrow"] = 10
+		w.events.clear()
+		w.try_shoot(p, guard.pos)
+		for ev in w.events:
+			if ev["type"] == "block":
+				blocked += 1
+			elif ev["type"] == "hit":
+				landed += 1
+	var rate: float = float(blocked) / float(maxi(1, blocked + landed))
+	check(blocked > 0 and absf(rate - want) < 0.05, "arrows: %.3f of the hits were blocked, expected %.3f" % [rate, want])
+	blocked = 0
+	landed = 0
+	for i in range(1500):
+		p.attack_at = 0
+		p.sta = p.max_sta
+		p.inventory["throwing_knife"] = 5
+		p.level = maxi(p.level, 10)
+		w.events.clear()
+		w.try_throw(p, "throwing_knife", guard.pos)
+		for ev in w.events:
+			if ev["type"] == "block":
+				blocked += 1
+			elif ev["type"] == "hit":
+				landed += 1
+	rate = float(blocked) / float(maxi(1, blocked + landed))
+	check(blocked > 0 and absf(rate - want) < 0.05, "thrown knives: %.3f of the hits were blocked, expected %.3f" % [rate, want])
+	# Spells pass a shield.
+	var mage = new_char("mage")
+	mage.player.safe_mode = false
+	var shielded = adventurer_at(mage, Vector2i(7, 5), "warrior", 20)
+	shielded.max_hp = 1000000
+	shielded.hp = shielded.max_hp
+	shielded.equipment["shield"] = "wooden_shield"
+	shielded.skills["defense"] = 100
+	shielded.level = 20
+	var seen_block := false
+	var seen_hit := false
+	for i in range(200):
+		mage.player.cast_at = 0
+		mage.player.mana = mage.player.max_mana
+		mage.events.clear()
+		mage.try_cast(mage.player, "spark", shielded.pos)
+		for ev in mage.events:
+			seen_block = seen_block or ev["type"] == "block"
+			seen_hit = seen_hit or ev["type"] == "hit"
+	check(seen_hit and not seen_block, "a spell lands on a shield and is never blocked")
 
 
 func test_stamina() -> void:

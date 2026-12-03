@@ -1219,8 +1219,25 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		if _heard():
 			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
+	if _shield_stops(target):
+		return true
 	_damage(target, dmg, e)
 	return true
+
+
+## A shot or a throw that would land can be stopped on a shield too (TWEAKS
+## R3): the same chance, the same training of Shields and the same "block"
+## event as a melee blow. Spells pass a shield. Rolls the dice only when the
+## target has a shield up.
+func _shield_stops(target) -> bool:
+	var guard: float = Combat.block_chance(target)
+	if guard <= 0.0:
+		return false
+	var stopped: bool = Dice.unit(rng) < guard
+	Combat.try_raise(rng, target, "defense", stopped)
+	if stopped:
+		_emit("block", {"pos": target.pos})
+	return stopped
 
 
 ## Characters cast from Data.SPELLS, creatures from Data.CREATURE_SPELLS;

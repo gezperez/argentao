@@ -67,6 +67,30 @@ Today only melee blows can be blocked (`try_attack`, `world.gd` around line
   the owner; no numbers changed without them.
 - **Tests:** an arrow and a thrown dagger can be blocked; a spell cannot.
 
+**Measured at the step** (`tools/compare_missiles.gd`: a hunter, bow or
+thrown weapon, at the cap of Archery and Throwing, against a human warrior of
+the same level in the stage's gear, Shields and Tactics at the cap; damage per
+second before the change, after it, and how long the target lasts). Hunters
+and throwers meet shields only in fights with characters: creatures never
+block, so `tools/balance.gd` and `tools/compare_classes.gd` (all against
+creatures) do not move.
+
+| Level | Missile | Damage/s before | after | Target blocks | Target lasts (s) |
+|---|---|---|---|---|---|
+| 6 | long bow | 12.2 | 11.2 (-8%) | 8.4% | 18.0 to 19.7 |
+| 6 | throwing knife | 3.8 | 3.5 (-8%) | 8.4% | 57.8 to 63.1 |
+| 12 | hunting bow | 12.9 | 11.4 (-12%) | 12.0% | 24.5 to 27.8 |
+| 12 | throwing axe | 7.7 | 6.8 (-12%) | 12.0% | 40.9 to 46.5 |
+| 20 | thornwood bow | 14.3 | 11.9 (-17%) | 16.8% | 31.0 to 37.2 |
+| 20 | throwing axe | 10.5 | 8.8 (-17%) | 16.8% | 42.2 to 50.7 |
+| 25 | composite bow | 11.7 | 9.4 (-20%) | 19.8% | 44.7 to 55.7 |
+| 25 | throwing axe | 12.3 | 9.9 (-20%) | 19.8% | 42.6 to 53.1 |
+
+A shield user's blocks now cost a missile user between 8% (level 6) and 20%
+(level 25) of its damage, the same share a melee user has always lost. A dwarf
+with a shield blocks 10% more again (R2). No value was changed; the owner
+decides whether the hunter's or the thrower's numbers move.
+
 ## R4. Creatures appear at random spots
 
 Today each creature has a fixed spot in its map file (2,339 spots over 97

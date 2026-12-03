@@ -170,6 +170,8 @@ static func try_throw(w, e, item_id: String, target_pos: Vector2i) -> bool:
 		if w._heard():
 			w._emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
 		return true
+	if w._shield_stops(target):
+		return true
 	var dmg: int = Dice.between(w.rng, int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
 	w._damage(target, maxi(1, dmg), e)
 	return true
