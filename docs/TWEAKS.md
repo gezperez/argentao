@@ -217,11 +217,28 @@ the new reference is that commit.
   soldiers and townsfolk are not hostile creatures. `World.random_spawns`
   turns it off (tests that need a creature at a known spot).
 
-**Finding for the owner (R4):** the same number of creatures spread over a whole
-map instead of clusters meets far fewer adventurers' paths. In
-`test_far_progress` (20 level-4 adventurers in a field, 12,000 ticks, three
-seeds) the experience gained fell from 35,066 to 3,533, about a tenth. Players
-walking through a field will also meet fewer creatures per minute. Nothing
-was tuned; if that is too thin, the options are more creatures per map, a
-smaller area (creatures only where the map's file had spots within some radius)
-or drawing from a share of the tiles near the file's spots.
+**Creature factor (owner's decision, 2026-12-03): `World.creature_factor = 6.0`.**
+Each hostile non-boss spot of a map file is made six times (the i-th spot
+`floor((i+1)*f) - floor(i*f)` times, so the kinds keep their shares and the
+total is the file's count times f); bosses and lair creatures stay one. Tuned
+with `test_far_progress` (20 level-4 adventurers in a field, three seeds,
+12,000 ticks; the rate before R4 was 35,066 experience):
+
+| Factor | Near-field XP | Far-field XP | Deaths near / far |
+|---|---|---|---|
+| 1 (R4 without the factor) | 3,533 | 3,116 | 0 / 0 |
+| 3 | 15,664 | 15,024 | 0 / 2 |
+| 5 | 27,028 | 29,739 | 1 / 10 |
+| **6** | **36,377 (+3.7%)** | 36,445 | 7 / 9 |
+| 7 | 42,978 | 47,038 | 11 / 12 |
+
+The test's tolerance is back to 10% and it now also checks the near-field
+experience stays within 10% of 35,066. `test_random_creature_spots` checks a
+map holds the file's count times the factor (within 3% and 3).
+
+**Tick cost** (`tools/bench_compare.sh`, bench world seed 7, 600 adventurers,
+every shipped map, debug-built extension off): creatures 1,984 to 11,144;
+average tick 1,550 to 3,280 microseconds (2.1 times); the 99th percentile tick
+3.0 to 5.9 ms; the creatures' part 175 to 1,057 microseconds a tick, the
+adventurers' (they see more creatures) 910 to 1,500. Well inside the 50 ms a
+tick has; the creature loop is what ENGINE E5 ports.

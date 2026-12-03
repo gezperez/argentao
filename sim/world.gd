@@ -498,13 +498,24 @@ func populate() -> void:
 			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
 		else:
 			spawn_npc(s["template"], s["pos"])
-	for s in random_ones:
-		# The file's spot only has to be a real one (the count per map stays);
-		# another creature may well stand on it by now.
+	# The same kinds in the same shares, CREATURE_FACTOR times as many: the
+	# i-th spot of the file is made floor((i + 1) * f) - floor(i * f) times.
+	var made_before := 0
+	for i in range(random_ones.size()):
+		var s: Dictionary = random_ones[i]
+		var upto: int = int(floor(float(i + 1) * creature_factor))
+		var times: int = upto - made_before
+		made_before = upto
+		# The file's spot only has to be a real one (the count per map stays
+		# its own); another creature may well stand on it by now.
 		if map.is_blocked(s["pos"]):
 			continue
-		var drawn: Vector2i = _random_spot()
-		spawn_npc(s["template"], drawn if drawn.x >= 0 else s["pos"])
+		for k in range(times):
+			var drawn: Vector2i = _random_spot()
+			if drawn.x < 0:
+				drawn = _free_near(s["pos"])
+			if drawn.x >= 0:
+				spawn_npc(s["template"], drawn)
 
 
 # --- random creature spots (docs/TWEAKS.md R4) -------------------------------
@@ -512,6 +523,10 @@ func populate() -> void:
 ## Whether creatures appear at random spots (when a map is filled and when
 ## one comes back); off, they keep the spots of the map file.
 var random_spawns := true
+## How many creatures a map gets for each one its file lists (owner,
+## 2026-12-03: spread over the whole map, so more of them; TWEAKS R4).
+## Bosses stay one, on their lair. Only with random_spawns.
+var creature_factor := 6.0
 ## No random spot this close (Chebyshev) to a player or to a way out.
 const RANDOM_SPAWN_CLEARANCE := 6
 ## Draws tried for a free spot before giving up (a respawn tries again in a second).
