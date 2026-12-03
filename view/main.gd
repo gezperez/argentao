@@ -1272,10 +1272,9 @@ func _play(sound_name: String) -> void:
 
 func _drain_events() -> void:
 	var saving := false
-	for ev in world.events:
-		# The rest of the world runs on; only the player's zone is shown.
-		if str(ev.get("zone", world.map.name)) != world.map.name and not ev.get("global", false):
-			continue
+	# The link hands over the events of the player's zone (and the global
+	# ones): the rest of the world runs on unseen.
+	for ev in link.take_events():
 		if ev["type"] == "travel":
 			saving = true
 		if ev["type"] == "hit":
@@ -1399,7 +1398,6 @@ func _drain_events() -> void:
 				_say(ev["text"], Color("9fd8ff"), "talk")
 			"info":
 				_say(ev["text"])
-	world.events.clear()
 	if saving:
 		autosave()
 

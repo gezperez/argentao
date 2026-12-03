@@ -123,11 +123,17 @@ func snapshot():
 		s.ground[at] = world.ground[at]
 	s.question = world.question()
 	s.facing = {"vendor": world.facing_vendor(p), "crafter": world.crafter_trade(p), "banker": world.facing_banker(p)}
+	s.events = take_events()
+	return s
+
+
+func take_events() -> Array:
+	var out: Array = []
 	for ev in world.events:
 		if str(ev.get("zone", world.map.name)) == world.map.name or ev.get("global", false):
-			s.events.append(ev)
+			out.append(ev)
 	world.events.clear()
-	return s
+	return out
 
 
 func _zone_info(m):

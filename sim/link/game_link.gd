@@ -75,3 +75,10 @@ func advance(_delta: float) -> float:
 func snapshot():
 	push_error("GameLink.snapshot: not implemented")
 	return null
+
+
+## The events since the last call that this player may see (their zone's
+## and the global ones), oldest first; the link forgets them.
+func take_events() -> Array:
+	push_error("GameLink.take_events: not implemented")
+	return []
