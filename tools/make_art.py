@@ -1417,6 +1417,10 @@ def sounds():
     n4 = noise_gen(4, 0.5)
     out["gather"] = synth(0.09, lambda t, p: (n4() + math.sin(2 * math.pi * 310 * t)) * (1 - p) ** 3 * 0.6)
     out["travel"] = synth(0.5, lambda t, p: math.sin(2 * math.pi * (90 + 140 * p) * t) * math.sin(math.pi * p) * 0.5)
+    # A city gate (line A, MAPS 8): a heavy wooden thud, then the latch.
+    n5 = noise_gen(5, 0.12)
+    out["gate"] = synth(0.55, lambda t, p: (n5() * 1.2 + math.sin(2 * math.pi * 68 * t)) * math.exp(-p * 7.0) * 0.8
+        + (math.sin(2 * math.pi * 1500 * t) * math.exp(-(p - 0.62) * 60.0) * 0.25 if p > 0.62 else 0.0))
     return out
 
 
