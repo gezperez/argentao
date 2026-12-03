@@ -134,6 +134,10 @@ warrior.
 
 ## Order and who
 
+**Owner, 2026-12-03: wait for SV2 to land, then start one Rules session for
+R1 to R5** (from a `server-round` that has ENGINE E1, so the data edits go
+into `content/*.json`).
+
 R1 (view, small) → R2 and R3 (combat, one commit each) → R5 (data and the
 new robe's art) → R4 (spawns, the largest). All before ENGINE E4 starts
 porting combat; the Engine line is told when each lands so its recordings
