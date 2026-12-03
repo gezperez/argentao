@@ -5,6 +5,7 @@ extends "res://tests/base.gd"
 const Wire = preload("res://sim/link/wire.gd")
 const Updater = preload("res://view/updater.gd")
 const UpdateClient = preload("res://view/update_client.gd")
+const AppUpdate = preload("res://view/app_update.gd")
 
 const TESTS: Array[String] = [
 	"test_icon_files",
@@ -17,6 +18,9 @@ const TESTS: Array[String] = [
 	"test_pack_refusals",
 	"test_no_server",
 	"test_stored_pack",
+	"test_app_swap",
+	"test_app_rollback",
+	"test_app_install_guard",
 ]
 
 
@@ -247,4 +251,89 @@ func test_stored_pack() -> void:
 	c5.base = {"app": 2, "pack": 1, "wire": 1}
 	check(not c5.load_stored(), "a pack made for an older app is dropped")
 	c5.free()
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+## A fake app folder with a marker saying which version it is.
+func _fake_app(path: String, version: String) -> void:
+	DirAccess.make_dir_recursive_absolute(path + "/Contents/MacOS")
+	var f := FileAccess.open(path + "/Contents/MacOS/IridiumAO", FileAccess.WRITE)
+	f.store_string(version)
+	f.close()
+
+
+func _version_of(app: String) -> String:
+	return FileAccess.get_file_as_string(app + "/Contents/MacOS/IridiumAO")
+
+
+## A launcher that records which app it was asked to start.
+func _launcher(dir: String) -> String:
+	var path := dir + "/launch.sh"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("#!/bin/bash\necho \"$1\" >> '%s/started.txt'\n" % dir)
+	f.close()
+	OS.execute("/bin/chmod", ["+x", path])
+	return path
+
+
+func _wait_for(path: String) -> void:
+	for i in 100:
+		if FileAccess.file_exists(path):
+			return
+		OS.delay_msec(100)
+
+
+func test_app_swap() -> void:
+	var dir := _tmp("swap")
+	AppUpdate.verify_signature = false
+	var shipped := dir + "/shipped"
+	_fake_app(shipped + "/IridiumAO.app", "new app 2")
+	OS.execute("/usr/bin/ditto", ["-c", "-k", "--keepParent", shipped + "/IridiumAO.app", dir + "/app-2.zip"])
+	var installed := dir + "/Applications/IridiumAO.app"
+	_fake_app(installed, "old app 1")
+	var launcher := _launcher(dir)
+	var why := AppUpdate.install(dir + "/u", dir + "/app-2.zip", 2, installed, launcher, 999999)
+	check(why == "", "the new app is unzipped and the helper starts", why)
+	_wait_for(dir + "/started.txt")
+	check(_version_of(installed) == "new app 2", "the new app is in place")
+	check(_version_of(dir + "/Applications/IridiumAO.previous.app") == "old app 1", "the old app is kept as a backup")
+	check(FileAccess.get_file_as_string(dir + "/started.txt").strip_edges() == installed, "and the new app is started")
+	check(AppUpdate.read_state(dir + "/u")["pending"], "the swap is pending until the new app has run")
+	AppUpdate.verify_signature = true
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_app_rollback() -> void:
+	var dir := _tmp("rollback")
+	var installed := dir + "/Applications/IridiumAO.app"
+	var backup := dir + "/Applications/IridiumAO.previous.app"
+	_fake_app(installed, "broken new app")
+	_fake_app(backup, "good old app")
+	var launcher := _launcher(dir)
+	var u := dir + "/u"
+	AppUpdate.write_state(u, {"pending": true, "tries": 0, "backup": backup, "app": installed, "target": 2, "attempts": 1})
+	check(AppUpdate.check_start(u, launcher, 999999) == "pending", "first start of the new app: counted")
+	check(AppUpdate.check_start(u, launcher, 999999) == "pending", "second start: counted")
+	check(AppUpdate.check_start(u, launcher, 999999) == "rollback", "it never got to the main scene twice: roll back")
+	_wait_for(dir + "/started.txt")
+	check(_version_of(installed) == "good old app", "the backup is back in place")
+	check(AppUpdate.check_start(u, launcher, 999999) == "none", "and nothing is pending any more")
+	# a good app confirms itself
+	AppUpdate.write_state(u, {"pending": true, "tries": 1, "backup": backup, "app": installed, "target": 3, "attempts": 1})
+	AppUpdate.confirm(u)
+	check(AppUpdate.check_start(u, launcher, 999999) == "none", "a confirmed app is never rolled back")
+	OS.execute("/bin/rm", ["-rf", dir])
+
+
+func test_app_install_guard() -> void:
+	var dir := _tmp("guard")
+	AppUpdate.verify_signature = false
+	check(AppUpdate.install(dir + "/u", dir + "/none.zip", 2, "") != "", "not running from an app: nothing is installed")
+	var installed := dir + "/Applications/IridiumAO.app"
+	_fake_app(installed, "old")
+	check(AppUpdate.install(dir + "/u", dir + "/none.zip", 2, installed, "/usr/bin/true", 999999) != "", "a zip that is not there is not usable")
+	AppUpdate.write_state(dir + "/u", {"pending": false, "target": 2, "attempts": 2})
+	check("twice" in AppUpdate.install(dir + "/u", dir + "/none.zip", 2, installed, "/usr/bin/true", 999999), "an update that failed twice is not tried again")
+	check(_version_of(installed) == "old", "the installed app is untouched")
+	AppUpdate.verify_signature = true
 	OS.execute("/bin/rm", ["-rf", dir])

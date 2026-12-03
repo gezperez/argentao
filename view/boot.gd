@@ -5,6 +5,7 @@ extends Control
 ## IRIDIUM_NO_UPDATE=1 skips the check (robots, scripts).
 
 const UpdateClient = preload("res://view/update_client.gd")
+const AppUpdate = preload("res://view/app_update.gd")
 
 var _label: Label
 var _bar: ProgressBar
@@ -42,6 +43,10 @@ func _ready() -> void:
 
 func _run() -> void:
 	if OS.get_environment("IRIDIUM_NO_UPDATE") == "":
+		if AppUpdate.check_start("user://updates") == "rollback":
+			_label.text = "Restoring the previous version"
+			get_tree().quit()
+			return
 		client = UpdateClient.new()
 		client.address = UpdateClient.configured_address()
 		add_child(client)
@@ -52,11 +57,41 @@ func _run() -> void:
 			"pack":
 				_label.text = "Updated"
 			"app":
-				_label.text = "A new version of the app is available"
+				await _update_app(r["manifest"])
+				return
 			"refused":
 				push_warning("update refused: %s" % r.get("error", ""))
 			"failed":
 				push_warning("update failed: %s" % r.get("error", ""))
+	await get_tree().process_frame
+	var tree := get_tree()
+	tree.change_scene_to_file("res://scenes/main.tscn")
+	# The app counts as started once the game has stayed up a few seconds.
+	var t := Timer.new()
+	t.wait_time = 4.0
+	t.one_shot = true
+	t.timeout.connect(func() -> void:
+		AppUpdate.confirm("user://updates")
+		t.queue_free())
+	tree.root.add_child(t)
+	t.start()
+
+
+## A new app: download it, unzip it, quit; the helper swaps and restarts.
+func _update_app(manifest: Dictionary) -> void:
+	_label.text = "Downloading the new version"
+	var got: Dictionary = await client.fetch_app(manifest)
+	if got["ok"]:
+		_label.text = "Restarting"
+		var why: String = AppUpdate.install(client.dir, got["zip"], int(manifest["app"]), "", _launcher())
+		if why == "":
+			await get_tree().create_timer(0.3).timeout
+			get_tree().quit()
+			return
+		push_warning("app update not installed: %s" % why)
+	else:
+		push_warning("app update failed: %s" % got["error"])
+	# Whatever went wrong, the installed version starts.
 	await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
@@ -66,3 +101,9 @@ func _on_progress(_what: String, got: int, total: int) -> void:
 	_bar.max_value = maxf(total, 1)
 	_bar.value = got
 	_label.text = "Downloading %.1f of %.1f MB" % [got / 1048576.0, total / 1048576.0]
+
+
+## `open`, unless a script asks for another (IRIDIUM_LAUNCHER: tests).
+func _launcher() -> String:
+	var l := OS.get_environment("IRIDIUM_LAUNCHER")
+	return l if l != "" else "open"
