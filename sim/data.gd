@@ -1708,7 +1708,7 @@ const SPELLS := {
 	"break_free": {"name": "Break Free", "level": 8, "hp_pct": 10, "sta": 25, "cooldown": 200,
 		"cures": ["paralysed", "rooted", "slowed", "poisoned", "bleeding", "burning"],
 		"through_hold": true, "self_only": true, "kind": "cure", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
-	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 4, "sta": 30, "cooldown": 600,
+	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 4, "sta": 25, "cooldown": 600,
 		"effect": "frenzy", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 }
 
