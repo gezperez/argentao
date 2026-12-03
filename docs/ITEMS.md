@@ -31,22 +31,21 @@ data) and 7.3 (trades), and `docs/CREATURES.md` 3.4 (drops).
 
 **Next steps**, in order:
 
-1. Land CLASSES C0b and C0c (the assassin's mana, the rogue removed).
-   They are on branch `claude/classes-c0bc`, not yet in `main`; they
-   land after that branch's outline-table rebuild. They touch the
-   items only through the class lists (the rogue leaves the scrolls'
-   `"classes"` and the starting kits).
-2. Drops for the new places of `docs/MAPS.md` 11.6 (the Gutter King,
+(CLASSES C0b and C0c, the assassin's mana and the rogue removed, are in
+`main` since 92802928; the rogue left the scrolls' `"classes"` and the starting
+kits.)
+
+1. Drops for the new places of `docs/MAPS.md` 11.6 (the Gutter King,
    Old Nettle, sewer rat, vault guard, bog hag) and of the second set,
    MAPS 13 (the Wreckers' Cave, the Shoal Isles, the Coiled Temple: nine
    creatures with placeholder drops, in main since c0a9747d). Waits on
    the owner's two choices below.
-3. I9 Instruments. Waits on `docs/CLASSES.md` C6 (the bard) for its
+2. I9 Instruments. Waits on `docs/CLASSES.md` C6 (the bard) for its
    bard part; the rest (the pipe, sleep, the Music skill) could go
    first if the owner wants.
-4. Each new class (CLASSES C1 to C7) brings its starting kit and its
+3. Each new class (CLASSES C1 to C7) brings its starting kit and its
    scrolls into the items: checked by `test_classes`, no step here.
-5. I0, only if a later step needs the report.
+4. I0, only if a later step needs the report.
 
 **Open questions for the owner:**
 

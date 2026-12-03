@@ -25,8 +25,8 @@ plans the next round. Every finished branch is in main (`more-tests`,
 | **B. World and creature art** | tiles, walls, water, props | section 3.B here | branch `world-river`: bridge and ford pieces, waiting for the owner |
 | **C. More rule tests** | tests for thinly covered rules | section 3.C here | done, in main |
 | **Maps** | towns, land, dungeons | `docs/MAPS.md` | done to step 7's sea places, in main. Next and open questions: MAPS 14 |
-| **Rules** (items, classes, spells) | rule steps in their own worktrees | `docs/ITEMS.md`, `docs/CLASSES.md`, `docs/SPELLS.md` | running: the outline-table rebuild on `claude/classes-c0bc`. Then the class steps; SPELLS S6 waits for CLASSES C4 |
-| **Design** (the coordinator) | sessions, merges, open decisions | `docs/DECISIONS.md` | lands green tips on main |
+| **Rules** (items, classes, spells) | rule steps in their own worktrees | `docs/ITEMS.md`, `docs/CLASSES.md`, `docs/SPELLS.md` | C0b, C0c and the outline table in main (92802928); session closed. Next: the class steps C1 on, after the owner's order; SPELLS S6 waits for CLASSES C4 |
+| **Design** (the coordinator) | sessions, merges, open decisions | `docs/DECISIONS.md` | session closed 2026-12-03; every line's work is in main or on a waiting branch. The owner plans the next round from DECISIONS 37 to 56 |
 
 Each plan starts with a "Where it stands (2026-12-03)" section: what is
 done, the next steps and the open questions. `docs/DECISIONS.md` gathers

@@ -1,7 +1,7 @@
 # Classes: the seven still missing
 
-Written 2026-11-30 as a plan; step C0 is built since, C0b and C0c are
-built on a branch (1, "Where it stands"). This file
+Written 2026-11-30 as a plan; steps C0, C0b and C0c are built
+since (1, "Where it stands"). This file
 stands alone: sections 1 to 3 are the analysis and the design, section 4
 is step-by-step orders for whoever builds it, section 5 the questions
 only the owner can answer.
@@ -25,24 +25,21 @@ each class may wear) and 3.9 (spells are bought from a magician), and
 - C0 One entry per class: `7c432b41`, in `main`. Its "choices to
   confirm" (under C0) are not yet seen by the owner.
 - C0b The assassin gains mana: `155a3820`, and C0c The rogue is removed:
-  `0f5f170f`. Both are on branch `claude/classes-c0bc`, **not yet in
-  `main`**.
+  `0f5f170f`. Both in `main` since 92802928 (2026-12-03), with the outline
+  table rebuilt (`b81aea9b`).
 - Steps this file needs from others, built: `docs/ITEMS.md` I1, I6, I7;
   `docs/AI.md` H1, H2 (`512893c9`) and T1 (`142313af`).
 
 **Next steps**, in order:
 
-1. Finish `claude/classes-c0bc`: its outline-table rebuild, then the
-   full suite, then land it in `main`. Until then `main` still has nine
-   classes and an assassin without mana.
-2. The owner decides the order of the seven and the army gear for them
+1. The owner decides the order of the seven and the army gear for them
    (questions below). Nothing from C1 on starts before that.
-3. C1 Berserker (needs only C0), then by the order chosen: C2 Priest,
+2. C1 Berserker (needs only C0), then by the order chosen: C2 Priest,
    C3 Monk, C4 Necromancer (with `docs/SPELLS.md` S6 summons), C5
    Mercenary, C6 Bard (with `docs/ITEMS.md` I9 instruments), C7 Druid.
    Each class: its spell list in this file and the owner's yes before
    building; then tests, balance run, robot; then the next.
-4. Later: each class's own art (`tools/make_art.py`); until then it
+3. Later: each class's own art (`tools/make_art.py`); until then it
    borrows a look (4.0).
 
 **Open questions for the owner:**
@@ -59,7 +56,7 @@ each class may wear) and 3.9 (spells are bought from a magician), and
 
 **We have nine classes** (`Data.CLASSES`): wanderer, warrior, mage,
 rogue, assassin, cleric, paladin, hunter, gladiator. The rogue is to be
-removed (2.4), leaving eight: done in C0c, on its branch.
+removed (2.4), leaving eight: done in C0c.
 
 **ImperiumAO has fifteen.** Eight match ours; its thief (not playable
 there yet) is our rogue; our wanderer is our own. **Seven are missing

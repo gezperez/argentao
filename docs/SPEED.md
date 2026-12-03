@@ -39,11 +39,9 @@ round; the owner plans the next one.
   (target was under 2 ms; the range is machine load).
 
 **Next steps, in order:**
-1. Rebuild the outline table (`tools/build_outline.sh`, 20 to 40
-   minutes) once the change wave is in `main`. Waits on the ITEMS /
-   CLASSES line: its table rebuild runs on branch `claude/classes-c0bc`,
-   not in `main` yet. Today the table is older than `sim/data.gd` (the
-   hash check prints a note, it does not fail).
+1. Rebuild the outline table: done (`b81aea9b`, 2,360 entries, its hash
+   matches `sim/data.gd` and `sim/combat.gd`), in `main` since 92802928.
+   Rebuild again whenever the rules change.
 2. Then calibrate "same lives" again (`test_outline_same_lives`, optional,
    about a quarter of an hour). It failed after CLASSES C0 and ITEMS I8
    changed the full rules (see S7b). Waits on step 1.

@@ -55,9 +55,8 @@ round; the owner plans the next one.
    owner's yes, then the owner's targets for the mainland.
 4. P5 early skill growth: print points gained per quest and hunt. Not
    started; any change to `PRACTICE_*` only on the owner's word.
-5. CLASSES C0b and C0c (on branch `claude/classes-c0bc`) change the
-   assassin and remove the rogue: rerun `compare_classes.gd` and the
-   tiers once they are in `main`.
+5. CLASSES C0b and C0c (in `main` since 92802928) changed the assassin and
+   removed the rogue: rerun `compare_classes.gd` and the tiers.
 
 **Open questions for the owner:**
 1. P1: retune the late techniques the way Frenzy was (health cost 10% to 6

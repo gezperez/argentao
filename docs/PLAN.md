@@ -32,9 +32,9 @@ failures. Each plan has its own "Where it stands"; this is the overview.
   four districts, five new places (landed with `8c7c1e53`).
 
 **Next steps, in order:**
-1. Land branch `claude/classes-c0bc` (CLASSES C0b, the assassin gains
-   mana; C0c, the rogue removed) with the outline table rebuilt. Running
-   now; then SPEED's "same lives" calibration.
+1. SPEED's "same lives" calibration (optional). Branch
+   `claude/classes-c0bc` (CLASSES C0b, C0c, the outline table rebuilt) is
+   in `main` since 92802928.
 2. The owner plans the next round. What each plan has waiting:
    - Balance P1, P2, P4: wait for the owner. P5: not started.
    - Speed S8, S9, S10: the owner's call.
