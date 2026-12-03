@@ -9,6 +9,7 @@ const World = preload("res://sim/world.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Recorder = preload("res://sim/recorder.gd")
+const Group = preload("res://sim/ai/group.gd")
 const GMap = preload("res://sim/game_map.gd")
 
 
@@ -47,6 +48,7 @@ func _init() -> void:
 						w._shield_stops(d)
 						w._shield_stops(a)
 	_effects(w)
+	_hits(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -85,3 +87,58 @@ func _effects(w) -> void:
 				w.tick += 20
 				w._tick_effects(e, 0)
 	w._turns_open = false
+
+
+func _adv(w, cls: String, side: String, level: int, k: int):
+	return w.spawn_adventurer({"class": cls, "race": "human", "name": "H%d" % k, "level": level, "side": side, "bold": 0.5, "greedy": 0.5,
+		"loyal": 1.0, "rich": false, "newcomer": false}, w._free_near(Vector2i(8 + k % 5, 8 + k / 5)))
+
+
+## Blows between every kind of body: a character hitting a creature (claim,
+## first blow, ambush), a creature hitting the player, soldiers of a side,
+## friends of one side, a team betrayed, an adventurer remembering, a hidden or
+## meditating or gating target found out, and the poison, bleed and burn bites.
+func _hits(w) -> void:
+	var k := 0
+	var player = w.player
+	for variant in range(6):
+		var hero = _adv(w, "warrior", "concord", 10, k)
+		k += 1
+		var wolf = w.spawn_npc("wolf", w._free_near(Vector2i(30, 8)))
+		var guard = w.spawn_npc("concord_soldier", w._free_near(Vector2i(30, 10)))
+		var other = _adv(w, "cleric", "concord" if variant % 2 == 0 else "host", 10, k)
+		k += 1
+		w.tick = 500 + variant
+		hero.ambush = variant % 3 == 0
+		w._damage(wolf, 7, hero)
+		w._damage(wolf, 4, hero)
+		w._damage(guard, 5, hero)
+		w._damage(other, 6, hero)
+		w._damage(hero, 3, wolf)
+		w._damage(hero, 2, hero)
+		w._damage(player, 3, wolf)
+		if variant == 1:
+			Group.form(w, hero, other)
+			w._damage(other, 2, hero)
+		if variant >= 2:
+			other.hidden = true
+			other.effects["hidden"] = w.tick + 100
+			w._damage(other, 1, wolf)
+			other.meditating = true
+			other.gate_at = w.tick + 50
+			w._damage(other, 1, wolf)
+		if variant >= 4:
+			wolf.claimed_by = other.id
+			w._damage(wolf, 1, hero)
+			other.alive = false
+			w._damage(wolf, 1, hero)
+			other.alive = true
+		for effect in ["poisoned", "bleeding", "burning"]:
+			var victim = w.spawn_npc("bandit", w._free_near(Vector2i(31, 12)))
+			victim.hp = victim.max_hp
+			victim.claimed_by = hero.id if variant % 2 == 0 else -1
+			w.apply_effect(victim, effect, 90, 3 + variant, hero if variant % 3 != 2 else victim, 2)
+			w.tick += 30
+			w._tick_effects(victim, 1 + variant % 2)
+			w.tick += 70
+			w._tick_effects(victim, 1)

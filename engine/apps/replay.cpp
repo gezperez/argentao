@@ -4,6 +4,7 @@
 // (the small recording) and tools/record_e4.sh (the big one).
 //   replay <repo root> <recording>
 #include <cmath>
+#include <map>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -40,7 +41,8 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0;
+    std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
     };
@@ -84,7 +86,7 @@ int main(int argc, char** argv) {
             else if (stopped != (f[4] == "1")) fail("stopped", line);
             else if (int64_t(dice.state()) != std::strtoll(f[5].c_str(), nullptr, 10)) fail("dice after", line);
         } else if (f[0] == "effect" || f[0] == "expire") {
-            // effect|dice before|tick|turns open|dice after|args|result|before|after
+            // effect|dice before|tick|turns open|dice after|args|result|before|after|sources before|sources after
             int64_t tick = std::strtoll(f[2].c_str(), nullptr, 10);
             bool turns_open = f[3] == "1";
             effects::FxBody e = effects::fxbody_from_json(json::parse(f[7]));
@@ -100,18 +102,57 @@ int main(int argc, char** argv) {
                 else if (!(e == want)) fail("effect state", line);
                 else if (int64_t(dice.state()) != after_rec) fail("effect dice after", line);
             } else {
-                if (!effects::expire_effects(fx_table, tick, turns_open, e, std::strtoll(f[5].c_str(), nullptr, 10))) {
-                    ++skipped;  // a poison or burn bites: _damage is the next slice
+                std::map<int64_t, effects::FxBody> srcs, srcs_want;
+                for (const auto& kv : json::parse(f[9]).o) srcs[std::stoll(kv.first)] = effects::fxbody_from_json(kv.second);
+                for (const auto& kv : json::parse(f[10]).o) srcs_want[std::stoll(kv.first)] = effects::fxbody_from_json(kv.second);
+                if (!effects::tick_effects(fx_table, tick, turns_open, e, std::strtoll(f[5].c_str(), nullptr, 10), srcs)) {
+                    ++skipped;  // a bite kills: _kill is the next slice
                     continue;
                 }
                 ++expired;
+                // "sources after" lists only the bodies still named by the target (its effect sources and claimant).
+                bool same = true;
+                for (const auto& kv : srcs_want) same = same && srcs.count(kv.first) && srcs[kv.first] == kv.second;
                 if (!(e == want)) fail("expire state", line);
+                else if (!same) fail("expire sources", line);
                 else if (int64_t(dice.state()) != after_rec) fail("expire dice after", line);
             }
+        } else if (f[0] == "damage") {
+            // damage|dice before|tick|turns open|dmg|owner alive|target before|source before or -|dice after|target after|source after or -|reactions
+            ++damaged;
+            int64_t tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            effects::FxBody t = effects::fxbody_from_json(json::parse(f[6]));
+            effects::FxBody t_want = effects::fxbody_from_json(json::parse(f[9]));
+            bool self = f[7] == "-";
+            effects::FxBody s_body = self ? effects::FxBody() : effects::fxbody_from_json(json::parse(f[7]));
+            effects::FxBody s_want = self ? effects::FxBody() : effects::fxbody_from_json(json::parse(f[10]));
+            std::vector<effects::Reaction> reactions;
+            effects::FxBody& from = self ? t : s_body;
+            effects::damage(tick, t, from, std::strtoll(f[4].c_str(), nullptr, 10), f[5] == "1", reactions);
+            std::string got;
+            for (const auto& r : reactions) {
+                if (!got.empty()) got += ";";
+                got += r.kind + ":";
+                for (size_t i = 0; i < r.args.size(); ++i) got += (i ? "," : "") + std::to_string(r.args[i]);
+            }
+            // The recorded reactions carry their dice before and after (@b@a): compare without them.
+            std::string want;
+            for (const auto& part : split(f[11], ';')) {
+                if (part.empty()) continue;
+                if (!want.empty()) want += ";";
+                want += split(part, '@')[0];
+                auto d = split(part, '@');
+                if (d.size() == 3 && d[1] != d[2]) ++drawing[d[0].substr(0, d[0].find(':'))];
+            }
+            t.group = t_want.group;  // a team dissolving around the target is the betrayal reaction's port
+            if (!(t == t_want)) fail("damage target", line);
+            else if (!self && !(s_body == s_want)) fail("damage source", line);
+            else if (got != want) fail("damage reactions " + got + " vs " + want, line);
         } else {
             fail("unknown line", line);
         }
     }
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, skipped, bad);
+    for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, skipped, bad);
     return bad == 0 ? 0 : 1;
 }
