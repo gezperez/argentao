@@ -162,6 +162,7 @@ time:
    binary packets encoded in C++ (not the high-level multiplayer).
 5. Rule changes (FACTIONS 12, CLASSES C0d and the four classes, the
    Gladiator, chests, level-10 protection) wait for the flip, C++ only?
+   **Answered: yes, they wait for ENGINE E9 and are written in C++ only.**
 6. A bit-for-bit port proven tick by tick, or new dice proven by
    statistics?
 7. The map generators stay GDScript build tools?

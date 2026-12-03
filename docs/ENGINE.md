@@ -507,6 +507,8 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
    Godot in it.
 5. **Rule changes (7.5) wait for the flip** and are written only in C++?
    Recommended: yes; doing them in GDScript first means doing them twice.
+   **Answered 2026-12-03: yes, they wait for E9 and are written in C++
+   only.** The game's rules stay as they are during the port.
 6. **A bit-for-bit port proven tick by tick** (recommended, section 4.1),
    or a port with new dice proven only by statistics (cheaper, much
    weaker)?
