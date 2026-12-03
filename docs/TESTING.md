@@ -87,6 +87,15 @@ Small; one commit each; built by the **Server line** after POLISH PO20.
   - Each part should take 30 s or less, with the same checks and the same
     tolerances.
 - **TS3. Shards by measured time.**
+  - *Done (Server line, 2026-12-03):* `run_tests.gd` takes `TEST_TIMES`
+    (a file of `test seconds` lines) and deals its share by them, longest first;
+    `TEST_TIMES_OUT` is where it writes its own times. `test_all.sh` keeps the
+    store in the shared git folder (`test_times.txt`, so every worktree learns
+    from every run, not under `user://`), gives every process the same
+    snapshot and merges the new times afterwards. Processes: cores minus the
+    load average, 2 to 8 (`TEST_PROCS=n` to choose). Never-timed tests count 20 s
+    if in `SLOW`, else 1 s. Measured on a Mac at load 40: 8 processes ended
+    within 45 to 53 s of each other (the first run, with no times, 37 to 70 s).
   - `run_tests.gd` writes each test's time to a file under `user://`, not
     committed.
   - `test_all.sh` deals the tests out longest first over its processes.
