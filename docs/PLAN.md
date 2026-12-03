@@ -31,6 +31,12 @@ failures. Each plan has its own "Where it stands"; this is the overview.
 - Maps (`docs/MAPS.md` section 14): props, trees, the land, Thornhold in
   four districts, five new places (landed with `8c7c1e53`).
 
+**The next round (owner, 2026-12-03): `docs/SERVER.md`.** Performance and
+server mode first: the file split (`docs/SPLIT.md`), SPEED S8 and S9 (C++),
+then the seam, many players, accounts, the network and a cloud server
+(SV1 to SV8); then the rest (FACTIONS 12, CLASSES C0d and the new classes,
+chests, art). All 56 questions of `docs/DECISIONS.md` are answered.
+
 **Next steps, in order:**
 1. SPEED's "same lives" calibration (optional). Branch
    `claude/classes-c0bc` (CLASSES C0b, C0c, the outline table rebuilt) is

@@ -23,8 +23,13 @@ grep each again before moving it: new functions may belong with a group.
 Two "Needs" of section 4 are met now: the speed plan is past S6 (W6), and
 `tools/same_world.sh` no longer uses `git stash` (rule 4).
 
+**Owner's answers, 2026-12-03:** start it first in the next round
+(`docs/SERVER.md`), two sessions side by side (world W1 to W7, view M1 to
+M5), M3 moves the ground code as it is, and `tools/make_art.py` may go at
+D2.
+
 **Next steps, in order:**
-1. The owner says when. Both files are edited by most lines of work, and
+1. The owner says when (answered: now, first in the round). Both files are edited by most lines of work, and
    the project is in a wrap-up round: the start of the next round, before
    other sessions begin, is the quiet moment this plan needs.
 2. W1 the bank, then W2 to W7, one commit each, merged at once.
