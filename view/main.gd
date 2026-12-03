@@ -8,6 +8,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
 const Actors = preload("res://view/actors.gd")
+const Ground = preload("res://view/ground.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
 const Props = preload("res://sim/props.gd")
@@ -2587,41 +2588,7 @@ func _view_actors(x0: int, y0: int, x1: int, y1: int) -> Array:
 
 ## The ground layer: tiles and loot, under the glows and everyone.
 func _paint_ground(ci: CanvasItem) -> void:
-	if world == null:
-		return
-	var since: int = _prof_start()
-	var v: Array[int] = _view_tiles()
-	for y in range(v[1], v[3] + 1):
-		for x in range(v[0], v[2] + 1):
-			_draw_tile(ci, Vector2i(x, y))
-	# Props lying flat on the ground (crop beds): under every shadow and body.
-	var flat: Dictionary = _props_in_view(v[0], v[1], v[2], v[3], true)
-	for r in flat:
-		_draw_prop_row(ci, flat, r)
-	# Standing props' shadows, with the trees'.
-	for at in world.map.props_in(Rect2i(v[0] - _prop_reach().x, v[1], v[2] - v[0] + 1 + 2 * _prop_reach().x, v[3] - v[1] + 1 + _prop_reach().y)):
-		var kind: String = world.map.props[at]
-		var s = _prop_info(kind).get("shadow", null)
-		if bool(Props.KINDS[kind].get("shadow", false)) and s is Array and s.size() == 3:
-			_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + Vector2(float(s[0]), float(s[1])), float(s[2]))
-	# Trees' shadows, once all the ground is down (one spills into the next tile).
-	for y in range(v[1], v[3] + 1):
-		for x in range(v[0], v[2] + 1):
-			var t: int = world.map.get_tile(Vector2i(x, y))
-			if _tree_is_prop(t) and world.map.in_bounds(Vector2i(x, y)):
-				var shade: Array = _tree_shadow(t, Vector2i(x, y))
-				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + shade[0], shade[1])
-	for at in world.ground:
-		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
-			if not old_world_art:
-				_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET - 2.0), 9.0)
-			_draw_loot(ci, at, world.ground[at])
-	if not old_world_art:
-		for e in _view_actors(v[0], v[1], v[2], v[3]):
-			if e.ghost or e.sailing or (e.hidden and e != world.player):
-				continue
-			_draw_shadow(ci, _visual_pos(e) + Vector2(TILE * 0.5, TILE - SHADOW_FEET), _shadow_half_width(e))
-	_prof_add("_paint_ground", since)
+	Ground._paint_ground(self, ci)
 
 
 ## Shadows on the ground (docs/world-art, the owner's "B with shadows"): a
@@ -3377,95 +3344,6 @@ func _paint_overlay(ci: Control) -> void:
 		ci.draw_string(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, f["color"])
 
 
-## A herb patch: a tuft of leaves with a red and a blue flower.
-func _draw_herb(ci: CanvasItem, origin: Vector2) -> void:
-	for leaf in [Vector2(10, 22), Vector2(16, 18), Vector2(22, 22), Vector2(13, 26), Vector2(19, 26)]:
-		ci.draw_circle(origin + leaf, 3.5, Color("2f6a2a"))
-	ci.draw_circle(origin + Vector2(12, 17), 2.5, Color("d0463a"))
-	ci.draw_circle(origin + Vector2(21, 16), 2.5, Color("5a7ad8"))
-
-
-func _draw_flecks(ci: CanvasItem, origin: Vector2, colour: Color) -> void:
-	for f in [Vector2(19, 21), Vector2(11, 20), Vector2(17, 13), Vector2(22, 16), Vector2(14, 25)]:
-		ci.draw_circle(origin + f, 2.4, colour)
-
-
-func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
-	var origin := Vector2(p) * TILE
-	var rect := Rect2(origin, Vector2(TILE, TILE))
-	if not world.map.in_bounds(p):
-		ci.draw_rect(rect, Color("16241a"))
-		return
-	var tile: int = world.map.get_tile(p)
-	# The new world art holds the ore's rock and the herb's plant in the
-	# picture, clear round it: the ground of the nearest walkable neighbour
-	# goes under it first, in that neighbour's own picture (owner, B1 v2).
-	var pic = _world_tile(tile, p)
-	if pic != null:
-		if _tree_is_prop(tile):
-			# A tree is drawn standing, as a prop: under it, its neighbour's ground.
-			# In a thick wood with no open neighbour, its own ground (WORLD_TILES:
-			# snow under pines, grass under trees).
-			# Its own ground (WORLD_TILES: grass under trees, snow under pines)
-			# when any neighbour has it, so a wood by a path keeps its grass;
-			# else the nearest open neighbour's (ash under a dead tree).
-			var below: Array = _ground_under(p)
-			var own: int = _tree_own_ground(tile)
-			var ground_pic = null
-			if below[1] != p and below[0] != own and not _ground_near(p, own):
-				ground_pic = _world_tile(below[0], below[1])
-			ci.draw_texture_rect(ground_pic if ground_pic != null else pic, rect, false)
-			return
-		if tile in GROUND_UNDER:
-			var under: Array = _ground_under(p)
-			var floor_pic = _world_tile(under[0], under[1])
-			if floor_pic != null:
-				ci.draw_texture_rect(floor_pic, rect, false)
-		ci.draw_texture_rect(pic, rect, false)
-		return
-	var tex = _tile_texture(tile, p)
-	if tex != null:
-		ci.draw_texture_rect(tex, rect, false)
-		if ORE_FLECKS.has(tile):
-			_draw_flecks(ci, origin, ORE_FLECKS[tile])
-		if tile == Tiles.HERB:
-			_draw_herb(ci, origin)
-		return
-	var shade: float = 1.0 - float(((p.x * 73856093) ^ (p.y * 19349663)) & 7) * 0.012
-	var base: Color = TILE_COLORS[tile]
-	ci.draw_rect(rect, Color(base.r * shade, base.g * shade, base.b * shade))
-	match tile:
-		Tiles.WATER:
-			ci.draw_line(origin + Vector2(6, 11), origin + Vector2(16, 11), Color("6fa8dc"), 2.0)
-			ci.draw_line(origin + Vector2(15, 22), origin + Vector2(26, 22), Color("6fa8dc"), 2.0)
-		Tiles.WALL:
-			ci.draw_rect(Rect2(origin, Vector2(TILE, 6)), Color("8d8f99"))
-			ci.draw_rect(Rect2(origin + Vector2(0, TILE - 4), Vector2(TILE, 4)), Color("4a4c54"))
-			ci.draw_line(origin + Vector2(16, 6), origin + Vector2(16, TILE - 4), Color("55575f"), 1.0)
-		Tiles.FLOOR:
-			ci.draw_rect(rect, Color("9c8862"), false, 1.0)
-		Tiles.TREE:
-			ci.draw_rect(Rect2(origin + Vector2(13, 14), Vector2(6, 16)), Color("5b3d24"))
-		Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE:
-			ci.draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
-			ci.draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
-			_draw_flecks(ci, origin, ORE_FLECKS[tile])
-		Tiles.ORE:
-			ci.draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
-			ci.draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
-			ci.draw_circle(origin + Vector2(19, 21), 2.5, Color("c9772e"))
-			ci.draw_circle(origin + Vector2(11, 20), 2.0, Color("c9772e"))
-			ci.draw_circle(origin + Vector2(17, 13), 2.0, Color("c9772e"))
-		Tiles.STAIRS_UP:
-			for i in range(4):
-				var step: float = 3.0 + i * 3.5
-				ci.draw_rect(Rect2(origin + Vector2(step, step), Vector2(TILE - step * 2.0, TILE - step * 2.0)), Color("8a8074").lightened(i * 0.12))
-		Tiles.STAIRS:
-			for i in range(4):
-				var inset: float = 3.0 + i * 3.5
-				ci.draw_rect(Rect2(origin + Vector2(inset, inset), Vector2(TILE - inset * 2.0, TILE - inset * 2.0)), Color("6b6258").darkened(i * 0.22))
-
-
 ## The new world art for this tile (WORLD_TILES), or null for the older art.
 func _world_tile(tile: int, p: Vector2i):
 	if old_world_art:
@@ -3833,35 +3711,8 @@ func _tile_texture(tile: int, p: Vector2i):
 	return _art.texture("%s_%d" % [base, absi((p.x * 73856093) ^ (p.y * 19349663)) % count])
 
 
-func _draw_loot(ci: CanvasItem, at: Vector2i, pile: Dictionary) -> void:
-	var origin := Vector2(at) * TILE
-	# Line B's pile in the world-art style (ef59a92b): 64 by 64 at two pixels
-	# a unit, one tile, its shadow in the picture. The older one otherwise.
-	var tex = null if old_world_art else _art.texture("world/loot")
-	if tex == null:
-		tex = _art.texture("loot")
-	if tex != null:
-		ci.draw_texture_rect(tex, Rect2(origin, Vector2(TILE, TILE)), false)
-		return
-	if not pile["items"].is_empty():
-		ci.draw_circle(origin + Vector2(16, 20), 7.0, Color("7a5230"))
-		ci.draw_rect(Rect2(origin + Vector2(13, 10), Vector2(6, 5)), Color("5e3d22"))
-	if int(pile["gold"]) > 0:
-		ci.draw_circle(origin + Vector2(10, 24), 3.5, Color("f2c230"))
-		ci.draw_circle(origin + Vector2(16, 26), 3.5, Color("ffd84d"))
-		ci.draw_circle(origin + Vector2(22, 24), 3.5, Color("f2c230"))
-
-
 func _draw_canopy(p: Vector2i, pine: bool = false) -> void:
-	var leaves = _art.texture("canopy_pine" if pine else "canopy")
-	if leaves != null:
-		draw_texture_rect(leaves, Rect2(Vector2(p) * TILE + Vector2(-8, -34), Vector2(48, 48)), false)
-		return
-	if _art.texture("tile_tree") != null:
-		return
-	var centre := Vector2(p) * TILE + Vector2(16, 8)
-	draw_circle(centre, 15.0, Color("2c5e2a"))
-	draw_circle(centre + Vector2(-4, -4), 9.0, Color("3d7a38"))
+	Ground._draw_canopy(self, p, pine)
 
 
 func _draw_actor(e) -> void:
