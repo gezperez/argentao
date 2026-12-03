@@ -59,6 +59,9 @@ brass accent, serif headings, framed panels, darker and richer art),
    sheet and the owner's yes.
 4. Packed sheets in place of loose files (`docs/GEAR_ART.md` G8). Not
    started.
+5. Line B's clean-up (B3.5): remove the old `tile_*`, `canopy*` and
+   creature `actor_*` pictures and their parts of `tools/make_art.py`.
+   After the owner is happy with the new art in play.
 
 **Open questions:**
 1. Night: wanted now, and how dark? (R4.)
@@ -72,6 +75,23 @@ brass accent, serif headings, framed panels, darker and richer art),
 5. Who draws: questions 2 and 6 are settled in practice (the tools
    draw everything; one body per gender, short bodies for dwarves and
    gnomes). Any single piece to be redrawn by hand?
+6. **Soft edges between kinds of ground** (grass to road, sand, water;
+   `docs/world-art/GROUND-STUDY.md` option F): (a) edge and corner pieces,
+   about 13 per pair of kinds (line B), with a neighbour lookup in the
+   view (line A); (b) cheaper, a soft blended border drawn by the view
+   alone; (c) keep hard square edges.
+7. **Paving and planks** (`docs/MAPS.md` 8: town squares and streets;
+   piers and quays) are not drawn: (a) line B draws them as 64-pixel
+   tiles in today's ground style, once the rules have the tile ids; (b)
+   reuse the cobbled floor and the boardwalk for now.
+8. **Town walls** for Thornhold's ring (MAPS 8: `town_wall`, 16 joins,
+   gate and tower pieces) are neither a prop nor drawn: (a) a prop with
+   its 16 joins and gate and tower looks (line B draws, the Maps line
+   adds the kind); (b) walls as a tile kind; (c) leave the city unwalled.
+9. **The first town buildings** (small and middle houses, temple, bank,
+   inn, smithy) lack the detail Thornhold's have (eaves, sills, dormers,
+   steps, lanterns, ivy, front gables): (a) redraw them with the same
+   recipe so all towns match (a sample sheet first); (b) keep them.
 
 ---
 

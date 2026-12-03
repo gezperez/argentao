@@ -600,6 +600,8 @@ Open questions for the owner:
    placed until then.
 4. The second set's plans and names (13.5): answered by building them;
    rename any you dislike.
+5. Paving, planks and Thornhold's town walls (8) are not built or
+   drawn: `docs/ART.md` open questions 7 and 8.
 
 Next in the plan: step 4 (the other towns from climate templates), the
 rest of step 5 (cliffs, ruins, watchtowers, dead and frozen woods), step 7's

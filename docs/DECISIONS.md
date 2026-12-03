@@ -100,6 +100,15 @@ from 36 so answers can name them.
     loot (gold, old Thornhold jewellery), a new rule; or no chests?
     (MAPS 14)
 
+53. **Soft edges between kinds of ground:** edge pieces (line B and the
+    view), a blended border in the view alone, or hard edges? (ART 6)
+54. **Paving and planks** for squares, streets and quays: draw them as
+    tiles, or reuse cobbles and boardwalk for now? (ART 7, MAPS 8)
+55. **Town walls** round Thornhold: a joining prop with gate and tower
+    pieces, a tile kind, or no walls? (ART 8, MAPS 8)
+56. **Redraw the first town buildings** with Thornhold's detail so all
+    towns match, or keep them? (ART 9)
+
 Smaller ones, answered when their step comes: AI A8 (the overlay and
 the first curve), the Isle's experience (WORLD 6), one vault or one per
 town (WORLD 6), the instruments in one step or two (ITEMS I9), clothes
