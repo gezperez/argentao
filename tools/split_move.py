@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Move functions out of sim/world.gd into a static module (docs/SPLIT.md 1.1).
-usage: mv.py MODULE_FILE ClassName "description" func1,func2,... [--src sim/world.gd] [--keep-all-forwards]
+usage: split_move.py MODULE_FILE ClassName "description" func1,func2,...
+Environment: SRC (default sim/world.gd), RECV (the receiver's name in the new
+file: w for the world, m for the main scene), EXTRA (comma list of the source
+class's inherited members, such as get_viewport or size, to prefix too).
 """
 import re, sys, subprocess, os
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 os.chdir(root)
 mod_file, cls, desc, names = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(',')
-src = 'sim/world.gd'
+src = os.environ.get('SRC', 'sim/world.gd')
+RECV = os.environ.get('RECV', 'w')
+EXTRA = [x for x in os.environ.get('EXTRA', '').split(',') if x]
 text = open(src).read()
 lines = text.split('\n')
 
 # top-level members of the world
-members_var = set(); members_func = set(); preloads = {}; used_preloads = set()
+members_var = set(EXTRA); members_func = set(); preloads = {}; used_preloads = set()
 for l in lines:
     m = re.match(r'^(?:@onready\s+)?var\s+([A-Za-z_]\w*)', l)
     if m: members_var.add(m.group(1))
@@ -113,7 +118,7 @@ def rewrite_line(line, loc, fname):
             out += txt[pos:s]; pos = e
             preceded_by_dot = prev.endswith('.') and not prev.endswith('..')
             if name == 'self':
-                out += 'w'; continue
+                out += RECV; continue
             if preceded_by_dot or name in KEYW:
                 out += name; continue
             # dictionary key like {name: ...}? identifiers followed by ':' inside braces are rare; skip detection
@@ -134,19 +139,19 @@ def rewrite_line(line, loc, fname):
             if cur_static[0] and (name in members_func or name in members_var) and name not in moved_static:
                 static_refs.setdefault(cur_static[0], set()).add(name)
             if name in members_func and nxt == '(':
-                out += 'w.' + name; continue
+                out += RECV + '.' + name; continue
             if name in members_func and name not in loc:
                 # bare reference to a function (Callable)
-                out += 'w.' + name; warnings.append((fname, 'bare callable ' + name)); continue
+                out += RECV + '.' + name; warnings.append((fname, 'bare callable ' + name)); continue
             if name in members_var:
                 # constants used by the moved group only are handled by caller; default: w.NAME
-                out += 'w.' + name; continue
+                out += RECV + '.' + name; continue
             out += name
         out += txt[pos:]
         # insert w after marked paren
         def ins(mm):
-            return mm.group(1) + '(w, ' if mm.group(2) != ')' else mm.group(1) + '(w'
-        out = re.sub(r'(\w+)\x00\s*\((\s*\)?)', lambda mm: mm.group(1) + '(w' + (')' if ')' in mm.group(2) else ', ' + mm.group(2).strip()), out)
+            return mm.group(1) + '(' + RECV + ', ' if mm.group(2) != ')' else mm.group(1) + '(w'
+        out = re.sub(r'(\w+)\x00\s*\((\s*\)?)', lambda mm: mm.group(1) + '(' + RECV + '' + (')' if ')' in mm.group(2) else ', ' + mm.group(2).strip()), out)
         res += out
     return res
 
@@ -165,7 +170,7 @@ for n in names:
     if is_static[n]:
         newsig = 'static func %s(%s)%s:' % (n, params, (' ' + ret.strip()) if ret else '')
     else:
-        newsig = 'static func %s(w%s)%s:' % (n, (', ' + params) if params else '', (' ' + ret.strip()) if ret else '')
+        newsig = 'static func %s(%s%s)%s:' % (n, RECV, (', ' + params) if params else '', (' ' + ret.strip()) if ret else '')
     out = [l for l in lines[start:i]]
     out.append(newsig)
     for l in body:
@@ -186,7 +191,7 @@ for n in names:
     # careful: default values with commas not handled
     callargs = ', '.join(([] if is_static[n] else ['self']) + plist)
     doc = '\n'.join(lines[start:i])
-    fw = (doc + '\n' if doc else '') + ('static ' if is_static[n] else '') + 'func %s(%s)%s:\n\t%s%s.%s(%s)' % (n, params, (' ' + ret.strip()) if ret else '', 'return ' if ((ret and 'void' not in ret) or (not ret and any(re.match(r'\\s+return \\S', b) for b in body))) else '', cls, n, callargs)
+    fw = (doc + '\n' if doc else '') + ('static ' if is_static[n] else '') + 'func %s(%s)%s:\n\t%s%s.%s(%s)' % (n, params, (' ' + ret.strip()) if ret else '', 'return ' if ((ret and 'void' not in ret) or (not ret and any(re.match(r'\s+return \S', b) for b in body))) else '', cls, n, callargs)
     forward_text[n] = fw
 
 bad = {k: v for k, v in static_refs.items() if v}
@@ -222,7 +227,7 @@ for n in names:
 
 # build module
 pl = '\n'.join(preloads[n] for n in sorted(used_preloads)) + '\n' if used_preloads else ''
-header = 'extends RefCounted\n## %s\n## Moved out of sim/world.gd (docs/SPLIT.md); no rule changed. Static and\n## node-free; `w` is the world.\n\n%s' % (desc, pl)
+header = 'extends RefCounted\n## %s\n## Moved out of %s (docs/SPLIT.md); no rule changed. Static functions: `%s` is\n## %s.\n\n%s' % (desc, src, RECV, 'the world' if RECV == 'w' else 'the main scene', pl)
 mod = header + '\n\n' + '\n\n\n'.join(new_funcs) + '\n'
 open(mod_file, 'w').write(mod)
 
