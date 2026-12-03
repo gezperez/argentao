@@ -29,6 +29,35 @@ var props := {}
 var prop_solid := {}
 
 
+## The static part of a `GameMap`. `into` is a ZoneInfo to fill again (the
+## live containers of a map in play are handed on each time).
+static func from_map(m, into = null):
+	var zi = into
+	if zi == null:
+		zi = new()
+		zi.name = m.name
+		zi.title = m.title
+		zi.kind = m.kind
+		zi.biome = m.biome
+		zi.landmass = m.landmass
+		zi.dungeon = m.dungeon
+		zi.town = m.town
+		zi.side = m.side
+		zi.floor = m.floor
+		zi.levels = m.levels
+		zi.grid = m.grid
+		zi.harbour = m.harbour
+		zi.width = m.width
+		zi.height = m.height
+		zi.exits = m.exits
+		zi.safe_rect = m.safe_rect
+		zi.spawn = m.spawn
+		zi.prop_solid = m._prop_solid
+	zi.cells = m.cells
+	zi.props = m.props
+	return zi
+
+
 func in_bounds(p: Vector2i) -> bool:
 	return p.x >= 0 and p.y >= 0 and p.x < width and p.y < height
 

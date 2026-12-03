@@ -3789,7 +3789,7 @@ func _load_world(state: Dictionary) -> void:
 		_asleep_of(zones[zn]).clear()
 		zones[zn].erase("dead")
 		zones[zn].erase("dead_next")
-	var top_id: int = player.id
+	var top_id: int = player.id if player != null else -1
 	for zone_name in state["zones"]:
 		if not zones.has(zone_name):
 			continue
@@ -3848,7 +3848,7 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 			continue
 		e.from_npc_dict(d, base)
 		e.id = int(d.get("id", e.id))
-		if e.id == player.id:
+		if player != null and e.id == player.id:
 			_renamed[e.id] = _next_id
 			e.id = _next_id
 			_next_id += 1
@@ -3872,7 +3872,7 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 		var sorted := {}
 		for raw in order:
 			var id: int = int(raw)
-			if id == player_id and entities.has(player.id):
+			if player != null and id == player_id and entities.has(player.id):
 				sorted[player.id] = player
 			elif entities.has(id):
 				sorted[id] = entities[id]
@@ -4123,10 +4123,126 @@ func save_state(changed_only: bool = false) -> Dictionary:
 		z["dirty"] = false
 		world_zones[zone_name] = zone_part(zone_name)
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
-	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
-		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
+	# A server's world has no first player at times (SV6): its players are in
+	# their character files, and the world file keeps none of them.
+	return {"version": 2, "player": player.to_dict(tick) if player != null else {}, "explored": seen, "visited": visited.keys(),
+		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
+
+
+## One player as a character file keeps them (SERVER SV4): the body, the
+## tiles they have seen and the zones they have visited. Timers are ticks
+## left, so the file reads the same on a world whose clock is elsewhere.
+func player_save(p) -> Dictionary:
+	var seen := {}
+	for zone_name in p.explored:
+		seen[zone_name] = Marshalls.raw_to_base64(p.explored[zone_name])
+	return {"player": p.to_dict(tick), "explored": seen, "visited": p.visited.keys()}
+
+
+## A new character as a file keeps them (SERVER SV5, the creation screen over
+## the network): made in a zone, saved, and taken out again, so no body is
+## left behind. Empty when the class, race or zone is unknown.
+func character_new(zone_name: String, class_id: String, race_id: String, char_name: String, faction: String, gender: String, head: int, city: String = "") -> Dictionary:
+	if not zones.has(zone_name) or not Data.CLASSES.has(class_id) or not Data.RACES.has(race_id):
+		return {}
+	var home: String = map.name
+	_use_zone(zone_name)
+	var at: Vector2i = _free_near(map.spawn)
+	_use_zone(home)
+	var e = add_player(zone_name, at, class_id, race_id, char_name, faction)
+	e.gender = gender
+	e.head = head
+	if city != "" and zones.has(city):
+		e.origin = city
+		travel(city, zones[city]["map"].spawn, e)
+		e.home_zone = city
+	var saved: Dictionary = player_save(e)
+	remove_player(e.id)
+	return saved
+
+
+## A saved character comes into the world (a login): put back where they
+## were, or at their zone's spawn when that tile is now blocked, or in the
+## start zone when their zone is gone. A team they were in is gone. Returns
+## the body, or null when the data is not a character.
+func player_restore(data: Dictionary):
+	var d = data.get("player")
+	if typeof(d) != TYPE_DICTIONARY or not d.has("class_id"):
+		return null
+	var zone_name: String = str(d.get("zone", start_zone))
+	if not zones.has(zone_name):
+		zone_name = start_zone
+	var at := Vector2i(2, 2)
+	if d.has("pos"):
+		at = Vector2i(int(d["pos"][0]), int(d["pos"][1]))
+	var home: String = map.name
+	_use_zone(zone_name)
+	if not is_walkable(at) or occupancy.has(at):
+		at = _free_near(at if is_walkable(at) else map.spawn)
+	_use_zone(home)
+	var e = add_player(zone_name, at, str(d["class_id"]), str(d.get("race_id", "human")), str(d.get("display_name", "")), str(d.get("side", "concord")))
+	_use_zone(zone_name)
+	e.from_dict(d, tick)
+	e.group = -1
+	e.zone = zone_name
+	e.pos = at
+	e.prev_pos = at
+	occupancy[at] = e.id
+	e.alive = e.hp > 0 and not e.ghost
+	if not e.alive and not e.ghost:
+		e.hp = e.max_hp
+		e.alive = true
+	while e.hotbar.size() < Data.HOTBAR_SLOTS:
+		e.hotbar.append({})
+	e.visited = {}
+	for zn in data.get("visited", []):
+		if zones.has(str(zn)):
+			e.visited[str(zn)] = true
+	e.visited[zone_name] = true
+	var seen = data.get("explored", {})
+	if typeof(seen) == TYPE_DICTIONARY:
+		for zn in seen:
+			if zones.has(str(zn)):
+				var flags: PackedByteArray = Marshalls.base64_to_raw(str(seen[zn]))
+				var m = zones[str(zn)]["map"]
+				if flags.size() == m.width * m.height:
+					e.explored[str(zn)] = flags
+	reveal(e)
+	_pz_dirty = true
+	_use_zone(home)
+	return e
+
+
+## A server's world file back in (SV6): the same as `load_state` for the
+## world and its teams, with no player in it.
+func load_world_state(state: Dictionary) -> bool:
+	if typeof(state.get("zones")) != TYPE_DICTIONARY:
+		return false
+	tick = int(state.get("tick", tick))
+	_load_world(state)
+	_off_walls()
+	_load_teams(state)
+	# A team that had a player in it lost them (they come back by their
+	# character files, alone): what is left of it stands only if two remain.
+	for gid in groups.keys():
+		var g: Dictionary = groups[gid]
+		var members: Array = []
+		for id in g["members"]:
+			if body_by_id(int(id)) != null:
+				members.append(int(id))
+		if members.size() < 2:
+			for id in members:
+				body_by_id(id).group = -1
+			groups.erase(gid)
+		else:
+			g["members"] = members
+			if not members.has(int(g["leader"])):
+				g["leader"] = members[0]
+	_pz_dirty = true
+	_settle_zone()
+	return true
 
 
 func load_state(state: Dictionary) -> bool:
@@ -4235,7 +4351,7 @@ func _load_teams(state: Dictionary) -> void:
 	var old_pid: int = int(state.get("player_id", -1))
 	var now_id := func(raw) -> int:
 		var id: int = int(raw)
-		if id == old_pid:
+		if id == old_pid and player != null:
 			return player.id
 		return int(_renamed.get(id, id))
 	groups = {}
@@ -4260,13 +4376,13 @@ func _load_teams(state: Dictionary) -> void:
 			var e = zones[zone_name]["entities"][id]
 			if e.group >= 0 and not groups.has(e.group):
 				e.group = -1
-			if e.kind == "adventurer" and old_pid >= 0 and old_pid != player.id:
+			if e.kind == "adventurer" and old_pid >= 0 and player != null and old_pid != player.id:
 				for key in ["people", "asked"]:
 					var known: Dictionary = e.mind.get(key, {})
 					if known.has(str(old_pid)):
 						known[str(player.id)] = known[str(old_pid)]
 						known.erase(str(old_pid))
-	if player.group >= 0 and not groups.has(player.group):
+	if player != null and player.group >= 0 and not groups.has(player.group):
 		player.group = -1
 	invite = {}
 	var inv = state.get("invite", {})

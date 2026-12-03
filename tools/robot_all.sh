@@ -45,6 +45,16 @@ for i in "${!jobs[@]}"; do
 	# A failed or stuck check fails the run too (a stuck window quits cleanly).
 	echo "$summary" | grep -qE ' [1-9][0-9]* failed' && status=1
 done
+# The online play-test (a server in the process, the real screens), after the
+# others so it has the machine to itself; only in a full run.
+if [ -z "$1" ] && [ -z "$PLAYTEST_ONLY" ]; then
+	godot --path . --script res://tools/online_robot.gd > "$out/online.log" 2>&1
+	summary=$(grep -E "checks passed" "$out/online.log" | tail -1)
+	echo "online play-test: ${summary:-no summary (crashed?)}"
+	grep -E "^   FAIL|SCRIPT ERROR|Parse Error" "$out/online.log" | sed 's/^/    /'
+	[ -z "$summary" ] && status=1
+	echo "$summary" | grep -qE ' [1-9][0-9]* failed' && status=1
+fi
 echo "${#jobs[@]} windows done in $(( $(date +%s) - start )) s"
 if [ $status -eq 0 ]; then rm -rf "$out"; else echo "full logs kept in $out"; fi
 exit $status

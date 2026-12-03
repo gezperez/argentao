@@ -5,6 +5,7 @@ extends Node2D
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
+const Online = preload("res://view/online.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -134,6 +135,11 @@ var world:
 ## The seam to the game (sim/link): every action goes up through `link`,
 ## everything seen comes down in `snap`, this frame's snapshot of it.
 var link
+## The start menu comes first; the robot and the tools turn it off.
+var show_start := true
+## The online part's state (view/online.gd); empty when playing offline.
+var _online := {}
+var _new_button: Button
 var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
@@ -350,6 +356,14 @@ func _ready() -> void:
 	_build_theme()
 	_build_interface()
 
+	if show_start:
+		Online.show_start(self)
+	else:
+		_start_offline()
+
+
+## The game as it was: the saved character, or the creation screen.
+func _start_offline() -> void:
 	if FileAccess.file_exists(save_path):
 		var data = _read_save(save_path)
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
@@ -382,6 +396,11 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	link = LocalLink.create(WORLD_SEED, first, others, class_id, race_id, char_name, faction, quiet_world,
 		float(now["hour"]) + float(now["minute"]) / 60.0, int(now["weekday"]) == 0 or int(now["weekday"]) == 6)
 	link.slice_us = FRAME_SLICE_US
+	_reset_view()
+
+
+## A new link is the picture's: the screen starts afresh on its snapshot.
+func _reset_view() -> void:
 	link.before_tick = _held_input
 	snap = link.snapshot()
 	_banner = {}
@@ -406,6 +425,16 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 
 func _show_creation() -> void:
 	Creation._show_creation(self)
+
+
+## The creation screen's Back: online the character list, offline a fresh draft.
+func _creation_back() -> void:
+	_creation.queue_free()
+	_creation = null
+	if _online.is_empty():
+		_show_creation()
+	else:
+		Online.creation_back(self)
 
 
 ## Rows of classes the creation screen shows before it scrolls.
@@ -456,6 +485,9 @@ func _lean_score(race_id: String, leans: Array) -> int:
 
 func _begin() -> void:
 	if _draft["name"] == "" or _draft["city"] == "":
+		return
+	if not _online.is_empty():
+		Online.create_character(self)
 		return
 	_creation.queue_free()
 	_creation = null
@@ -832,6 +864,8 @@ func _sync_clock() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _online.is_empty():
+		Online.process(self, delta)
 	if link == null:
 		return
 	if snap.tick % World.TICKS_PER_SECOND == 0:
@@ -1044,6 +1078,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_sound(not sound_on)
 				_say("Sound on." if sound_on else "Sound off.")
 			KEY_F9:
+				if not _online.is_empty():
+					Online.logout(self)
+					return
 				if FileAccess.file_exists(save_path):
 					_finish_save()
 					DirAccess.remove_absolute(save_path)
@@ -2037,6 +2074,9 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 ## closes. The whole world is written to a temporary file first and then put
 ## in place, so a crash mid-write never spoils the save.
 func autosave(wait: bool = false) -> void:
+	# Online the server keeps the character.
+	if not _online.is_empty():
+		return
 	# Never while dead: a save is always of a living character.
 	if snap == null or (not snap.me.alive and not snap.me.ghost):
 		return

@@ -1,0 +1,130 @@
+# Polish: what the game needs to feel finished
+
+Written 2026-12-03 on `server-round`, from a sweep of every plan for
+unfinished, rough or deferred items, then settled with the owner one
+question at a time. Things already planned as numbered steps elsewhere are
+not repeated; section 7 points at them.
+
+**When (owner, 2026-12-03): after the C++ port** (ENGINE E9 and the
+measurement E11). Rules then live only in C++, so anything below that
+touches a rule is written in C++. The one exception is section 6 (bugs,
+flakes, stale docs): those are fixes, not features, and a line with nothing
+else to do may take them at any time.
+
+**Every step:** one commit; `tools/test_all.sh` at 0 failures; the robot
+when the screen changes; downloads named (file, source, size, licence)
+and approved by the owner before fetching; art one item per run with the
+`gear-art` skill where it is gear.
+
+## 1. Sound (owner: effects and music)
+
+The game has no sound today.
+
+- **PO1. The sound layer.** A small audio system in the view: buses for
+  music, effects, ambience and interface; a volume and mute per bus in
+  settings (PO5); sounds triggered from the events the link already sends
+  (hit, miss, block, cast, death, level up, loot, gold, door, gate), never
+  from the rules. Positional in the zone (quieter and panned with distance
+  from the player). A limit on how many of one sound play at once.
+- **PO2. Effects.** Hits by weapon family, blocks (shield), arrows and
+  throws, each spell school, creature voices by family, footsteps by ground,
+  interface clicks, coins. Source: free-licensed packs (CC0 first), each
+  download named with its licence and approved; credits in
+  `assets/audio/CREDITS.md`.
+- **PO3. Music and ambience.** A few tracks: town, wilds, dungeon, boss
+  fight, the Isle; ambience per area kind (wind, sea, cave drip, crowd).
+  Cross-fade on zone change; the boss track while a boss is fighting you.
+
+## 2. Shipping (owner: all four)
+
+- **PO4. Title screen.** The game's name and art, joined with SV7's
+  "Play online / Play offline" menu, plus Settings and Quit.
+- **PO5. Settings.** Volume per bus (PO1), window or fullscreen,
+  interface scale, saved in `settings.cfg`.
+- **PO6. Key rebinding.** Every action's key changeable in settings,
+  conflicts refused; the README key table is generated from the bindings
+  so it never drifts again (DECISIONS 36).
+- **PO7. A signed macOS app.** Export templates (a download), an exported
+  `.app`, signed and notarised. Needs the owner's Apple developer account;
+  the owner runs the signing step.
+
+## 3. Playing with others (owner: all four)
+
+All four need the server (SERVER SV5 to SV8) and the C++ engine.
+
+- **PO8. Chat.** Say (nearby), zone, team and whisper; SV8's name and
+  word filter; mute a player; rate-limited like intents.
+- **PO9. Friends.** Add and remove; see who is online and in which zone.
+- **PO10. Reports and bans.** A player reports another (with the last
+  chat lines attached); the owner's admin commands: warn, mute for a time,
+  kick, ban an account (and its new accounts from the same address for a
+  time). Logged.
+- **PO11. Trading.** A two-sided trade window between players: both put
+  items and gold in, both confirm, any change clears both confirmations,
+  the server checks bags at the moment of the swap. Duels stay later.
+
+## 4. The look (owner: night and clothes)
+
+- **PO12. Night (ART R4).** **Moody but readable:** about 40% darker with
+  a blue tint at full night, everything still visible; torches, fires,
+  lamps and spells give light around them. Dawn and dusk fade. A view-only
+  change: the rules' day and night stay as they are.
+- **PO13. Plain clothes.** About six items: shirt and trousers, dress,
+  tunic, hood, apron, plus the Cloth robe from TWEAKS R5. The cheapest shop
+  items and what townsfolk wear by role (smith's apron, merchant's tunic).
+  Drawn with the `gear-art` skill, one per run.
+- **PO14. Land the accepted art that waits on branches** (all said yes in
+  DECISIONS): mounts in the view (frames, bag icons; branch
+  `gear-art-samples`), the shoal props, bridges and fords (branch
+  `world-river`), dressing the 17 older dungeons (`DRESS_ALL`), paving and
+  plank tiles, town walls with gates and towers, soft edges between kinds
+  of ground, the first town buildings redrawn.
+- **PO15. Interface trim (ART R6):** brass frames, gold headings, names
+  coloured by side, from a sample sheet the owner approves first; icons for
+  Release and Break Free.
+
+## 5. After all of it
+
+- **PO16. Measure the view** (VIEW V0 then V1 to V3 only if over 3 ms a
+  frame) once the new art, night and sound are in.
+
+## 6. Fixes any idle line may take now
+
+Not features; small; each with a test:
+
+- **PO17. Bugs.**
+  - PLAN problem 27, the Border event when only renegades hold the
+    crossing: "counts for nobody" (DECISIONS 48), with its test.
+  - The cleric who stays on the wreck beach with a 0-step route (PLAN 28):
+    find the cause.
+  - `PLAYTEST_ONLY=hunting` fails alone.
+  - Test helpers that drop a character into a live zone should check that
+    the tile is free.
+- **PO18. Flakes.**
+  - The robot's window 3: "walked up to the teammate" fails about half the
+    time.
+  - `test_net_acks_and_resync` under the full parallel suite: the Server
+    line is fixing it, 2026-12-03.
+  - A fresh worktree needs `godot --headless --import` once: make
+    `tools/robot_all.sh` do it.
+- **PO19. Stale docs.**
+  - SPLIT D1 (PLAN.md up to date).
+  - Remove the text that DECISIONS has overtaken:
+    - PLAN's open questions and section 8, and 7.1's "combos open";
+    - SPELLS' Firebolt and wanderer questions;
+    - the roster of 1,000 in PEOPLE and WORLD;
+    - FIXES problem 27's question;
+    - ART questions 1 to 9;
+    - the MOUNTS and GEAR_ART sample questions;
+    - CLASSES' "nine classes".
+- **PO20. Code tidying.** The view's about 58 `World.*` helper calls move to
+  a pure `sim/link/rules.gd` (needed before the port's flip anyway); the
+  about 80 one-line forwards left by the split are removed.
+
+## 7. Already planned elsewhere (not repeated here)
+
+TWEAKS R1 to R5; ENGINE E4 to E11; SERVER SV3, SV8, the browser spike and
+hosting; FACTIONS 12; CLASSES C0d and C3 to C6; SPELLS S6, S7; ITEMS I9 and
+the placeholder drops; MOUNTS M4 to M10; MAPS steps 4, 5, 7 and Cinderfall's
+districts; BALANCE P1, P2, P4, P5; AI A8, A9; GEAR_ART G8 and SPLIT D2;
+chests; the Gladiator's disarm and drop; argon2id.

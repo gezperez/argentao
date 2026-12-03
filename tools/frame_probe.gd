@@ -41,6 +41,7 @@ func _initialize() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if fps == 0 else DisplayServer.VSYNC_ENABLED)
 	main = MainScene.instantiate()
 	main.save_path = SAVE
+	main.show_start = false
 	root.add_child(main)
 	_run()
 

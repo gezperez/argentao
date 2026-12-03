@@ -34,6 +34,7 @@ func _initialize() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	main = MainScene.instantiate()
 	main.save_path = SAVE
+	main.show_start = false
 	main.quiet_world = true
 	root.add_child(main)
 	_run()

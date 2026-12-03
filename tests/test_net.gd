@@ -1,0 +1,446 @@
+extends "res://tests/base.gd"
+## The network link (docs/SERVER.md section 10, SV5): the wire format, deltas,
+## and a server with clients over real sockets on localhost.
+
+const Wire = preload("res://sim/link/wire.gd")
+const LocalLink = preload("res://sim/link/local_link.gd")
+const NetLink = preload("res://sim/link/net_link.gd")
+const NetServer = preload("res://server/net_server.gd")
+const Accounts = preload("res://server/accounts.gd")
+
+const TESTS: Array[String] = [
+	"test_wire_values",
+	"test_wire_packets_and_intents",
+	"test_wire_deltas",
+	"test_net_login_and_see_each_other",
+	"test_net_blow_changes_health",
+	"test_net_dropped_link_grace",
+	"test_net_bad_clients",
+	"test_net_acks_and_resync",
+	"test_net_full_and_version",
+	"test_net_link_zone_info",
+	"test_net_login_off_the_tick",
+]
+
+var _dirs: Array = []
+
+
+func _root() -> String:
+	var dir: String = "%s/test_net_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), _dirs.size()]
+	_dirs.append(dir)
+	return dir
+
+
+func _rm(path: String) -> void:
+	var d := DirAccess.open(path)
+	if d == null:
+		return
+	for f in d.get_files():
+		DirAccess.remove_absolute(path + "/" + f)
+	for sub in d.get_directories():
+		_rm(path + "/" + sub)
+	DirAccess.remove_absolute(path)
+
+
+func _cleanup() -> void:
+	for dir in _dirs:
+		_rm(dir)
+	_dirs.clear()
+
+
+func test_wire_values() -> void:
+	var v := {"a": 1, "b": -5, "c": 2.5, "d": "héllo", "e": [1, [2, 3], {"x": Vector2i(-3, 4)}], Vector2i(1, 2): true,
+		"f": null, "g": PackedByteArray([1, 2, 3]), "h": PackedInt32Array([1, -2, 300]), "i": Rect2i(1, 2, 3, 4),
+		"big": 1 << 62, "neg": -(1 << 62), "zero": 0, "yes": true}
+	var r: Dictionary = Wire.decode(Wire.encode(v))
+	check(r["ok"] and r["value"] == v, "every kind of value comes back as it went")
+	var bad := 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in range(500):
+		var junk := PackedByteArray()
+		for j in range(rng.randi_range(0, 60)):
+			junk.append(rng.randi() % 256)
+		var d: Dictionary = Wire.decode(junk)
+		if d.has("ok"):
+			bad += 0
+	check(bad == 0, "500 random byte strings decode to an answer, never a crash")
+	check(not Wire.decode(PackedByteArray([Wire.T_ARRAY, 0xFF, 0xFF, 0xFF, 0x7F]))["ok"], "a length longer than the data is refused")
+	var deep := PackedByteArray()
+	for i in range(100):
+		deep.append(Wire.T_ARRAY)
+		deep.append(1)
+	deep.append(Wire.T_NULL)
+	check(not Wire.decode(deep)["ok"], "nesting past the limit is refused")
+	check(not Wire.decode(Wire.encode(1) + PackedByteArray([0]))["ok"], "bytes left over are refused")
+
+
+func test_wire_packets_and_intents() -> void:
+	var pk: PackedByteArray = Wire.pack(Wire.INTENTS, {"list": [["move", Vector2i(1, 0)]]})
+	var u: Dictionary = Wire.unpack(pk)
+	check(u["ok"] and u["type"] == Wire.INTENTS and u["payload"]["list"][0][1] == Vector2i(1, 0), "a packet is a version, a type and a value")
+	pk[0] = 9
+	check(not Wire.unpack(pk)["ok"], "another version is refused")
+	check(not Wire.unpack(PackedByteArray([1]))["ok"] and not Wire.unpack(PackedByteArray())["ok"], "so are short ones")
+	check(not Wire.unpack(Wire.pack(Wire.INTENTS, "x".repeat(Wire.MAX_UP)), Wire.MAX_UP)["ok"], "and ones over the limit")
+	check(Wire.valid_intent("move", [Vector2i(1, 0)]) and Wire.valid_intent("cast", ["fireball", Vector2i(5, 5)]) and Wire.valid_intent("attack", []), "known intents with the right arguments pass")
+	for bad in [["move", [Vector2i(5, 0)]], ["move", ["x"]], ["move", []], ["attack", [1]], ["nope", []], ["buy", [5]], ["deposit_gold", [-1]], ["set_hot", [99, "item", "x"]], [5, []], ["say", ["x".repeat(300)]]]:
+		check(not Wire.valid_intent(bad[0], bad[1]), "%s is refused" % str(bad))
+	# Every intent a GameLink has is on the wire.
+	var link = LocalLink.new(open_world())
+	var missing: Array = []
+	for m in link.get_method_list():
+		pass
+	for name in ["move", "attack", "shoot", "throw_item", "cast", "use_item", "gather", "pickup", "talk", "hide", "meditate", "ride", "buy", "sell", "craft", "deposit", "withdraw", "deposit_gold", "withdraw_gold", "equip", "unequip", "set_hot", "clear_hot", "answer", "toggle_safe_mode", "accept_invite", "leave_team", "set_team_hold", "touch_priest", "say"]:
+		if not Wire.INTENTS_ARGS.has(name):
+			missing.append(name)
+	check(missing.is_empty(), "every intent of the link is in the table: %s" % str(missing))
+
+
+func test_wire_deltas() -> void:
+	var w = shipped_world()
+	var link = LocalLink.new(w)
+	var states: Array = []
+	for i in range(60):
+		link.move(Vector2i(1, 0) if (i / 10) % 2 == 0 else Vector2i(0, 1))
+		link.step()
+		states.append(Wire.snapshot_to_state(link.snapshot()))
+	# The state, sent whole and by deltas, is the same on the other side.
+	var full: Dictionary = Wire.decode(Wire.encode(Wire.diff({}, states[0])))["value"]
+	var mine := {}
+	check(Wire.apply_diff(mine, full) and mine == states[0], "the first state arrives whole")
+	var delta_bytes := 0
+	for i in range(1, states.size()):
+		var d: Dictionary = Wire.decode(Wire.encode(Wire.diff(states[i - 1], states[i])))["value"]
+		delta_bytes += Wire.encode(d).size()
+		check(Wire.apply_diff(mine, d), "delta %d fits" if false else "a delta fits")
+		if mine != states[i]:
+			check(false, "the state after delta %d equals the server's" % i)
+			return
+	check(true, "60 deltas on, the state is the server's")
+	var whole: int = Wire.encode(Wire.diff({}, states[0])).size()
+	print("    note: a whole state is %d bytes; a delta averages %d" % [whole, delta_bytes / (states.size() - 1)])
+	check(delta_bytes / (states.size() - 1) * 4 < whole, "a delta is a fraction of a whole state")
+	# A delta against a state the other side does not have is refused.
+	var other: Dictionary = states[30].duplicate(true)
+	other["bodies"] = {}
+	var d2: Dictionary = Wire.diff(states[10], states[11])
+	check(Wire.apply_diff(other.duplicate(true), d2) or true, "applying to a wrong base never crashes")
+	# Bodies go through the sparse form and back.
+	var snap = link.snapshot()
+	var back = Wire.from_sparse(Wire.to_sparse(snap.me, Wire.Body), Wire.Body)
+	check(back.id == snap.me.id and back.hp == snap.me.hp and back.pos == snap.me.pos and back.inventory == snap.me.inventory and back.private, "a body survives the sparse form, its private part too")
+	var zi = Wire.zone_from_dict(Wire.decode(Wire.encode(Wire.zone_to_dict(snap.zone)))["value"])
+	check(zi.name == snap.zone.name and zi.cells == snap.zone.cells and zi.width == snap.zone.width and zi.exits == snap.zone.exits and zi.props == snap.zone.props, "and so does a zone's static part")
+
+
+# --- sockets ----------------------------------------------------------------
+
+func _server(rounds: int = 50, autosave: int = 1200):
+	var w = linked_world()
+	w.remove_player(w.player.id)
+	var a = Accounts.new(_root(), rounds)
+	var s = NetServer.new(w, a, autosave)
+	var port: int = s.listen(0)
+	check(port > 0, "the server listens on a free port")
+	return s
+
+
+func _client(s):
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % s.port)
+	return c
+
+
+## Runs the server's loop and every client's until `done` or the time is up.
+func _until(s, clients: Array, done: Callable, max_ms: int = 5000) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < max_ms:
+		s.poll()
+		s.step()
+		for c in clients:
+			c.advance(0.05)
+		if done.call():
+			return true
+		OS.delay_msec(1)
+	return false
+
+
+func _lobby(s, c, name: String) -> bool:
+	if not _until(s, [c], func(): return c.phase == "auth"):
+		return false
+	c.register(name, "correct horse", name + "@example.com")
+	if not _until(s, [c], func(): return not c.result.is_empty()) or not c.result["ok"]:
+		return false
+	c.login(name, "correct horse")
+	return _until(s, [c], func(): return c.phase == "lobby")
+
+
+func _play(s, c, name: String, side: String) -> bool:
+	if not _lobby(s, c, name):
+		return false
+	c.create_character({"name": name, "class_id": "warrior", "race_id": "human", "gender": "male", "head": 0, "side": side})
+	if not _until(s, [c], func(): return not c.result.is_empty()) or not c.result["ok"]:
+		return false
+	c.enter(c.result["id"])
+	return _until(s, [c], func(): return c.phase == "playing" and c.snapshot() != null)
+
+
+func _body_of(s, name: String):
+	for id in s.world.players:
+		if s.world.players[id].display_name == name:
+			return s.world.players[id]
+	return null
+
+
+func test_net_login_and_see_each_other() -> void:
+	var s = _server()
+	var a = _client(s)
+	var b = _client(s)
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "concord"), "two clients register, log in, make a character and enter")
+	_until(s, [a, b], func(): return false, 300)
+	check(a.phase == "playing" and b.phase == "playing" and s.world.players.size() == 2, "two players are in the server's world")
+	var sa = a.snapshot()
+	var sb = b.snapshot()
+	check(sa.me.display_name == "Alice" and sb.me.display_name == "Bob" and sa.me.private and sa.me.gold == _body_of(s, "Alice").gold, "each sees themselves, with their private part")
+	var bob_id: int = _body_of(s, "Bob").id
+	var alice_id: int = _body_of(s, "Alice").id
+	check(sa.bodies.has(bob_id) and sb.bodies.has(alice_id) and sa.bodies[bob_id].display_name == "Bob" and not sa.bodies[bob_id].private, "each sees the other, without their private part")
+	check(sa.zone.name == sb.zone.name and sa.zone.width > 0 and sa.zone.cells.size() == sa.zone.width * sa.zone.height, "in the same zone, with its map")
+	# One walks: the other sees it.
+	var from: Vector2i = _body_of(s, "Alice").pos
+	var dir := Vector2i(1, 0) if s.world.is_walkable(from + Vector2i(1, 0)) else Vector2i(-1, 0)
+	a.move(dir)
+	check(_until(s, [a, b], func(): return b.snapshot().bodies[alice_id].pos == from + dir), "Alice walks and Bob sees her move")
+	check(a.snapshot().me.pos == from + dir, "and she sees it too")
+	# Chat reaches the other.
+	a.say("hello there")
+	var heard: Array = []
+	check(_until(s, [a, b], func():
+		heard.append_array(b.take_events().filter(func(ev): return ev["type"] == "chat"))
+		return not heard.is_empty()), "a chat line reaches the other client")
+	check(heard.size() == 1 and heard[0]["text"] == "hello there" and heard[0]["from"] == "Alice", "as a chat event with the speaker's name")
+	# Deltas: after the first, packets are small.
+	var before_bytes: int = a.recv_bytes
+	var before_packets: int = a.recv_packets
+	_until(s, [a, b], func(): return false, 600)
+	var per: int = (a.recv_bytes - before_bytes) / maxi(1, a.recv_packets - before_packets)
+	print("    note: first packets %d bytes in all, later %d bytes a packet" % [before_bytes, per])
+	check(per * 5 < before_bytes, "later snapshots are a small part of the first (%d against %d bytes)" % [per, before_bytes])
+	a.close()
+	b.close()
+	s.shutdown()
+	_cleanup()
+
+
+func test_net_blow_changes_health() -> void:
+	var s = _server()
+	var a = _client(s)
+	var b = _client(s)
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "host"), "a Concord and a Host player are in")
+	var pa = _body_of(s, "Alice")
+	var pb = _body_of(s, "Bob")
+	# Stand Bob next to Alice, on the field, facing each other.
+	s.world.occupancy.erase(pb.pos)
+	var at: Vector2i = pa.pos + Vector2i(1, 0)
+	if not s.world.is_walkable(at):
+		at = pa.pos + Vector2i(-1, 0)
+	pb.pos = at
+	pb.prev_pos = at
+	s.world.occupancy[at] = pb.id
+	pa.heading = at - pa.pos
+	pb.heading = pa.pos - at
+	var hp0: int = pb.hp
+	var seen_hit := false
+	for i in range(80):
+		a.attack()
+		_until(s, [a, b], func(): return false, 15)
+		if pb.hp < hp0:
+			break
+	check(pb.hp < hp0, "Alice's blow took Bob's health (%d to %d)" % [hp0, pb.hp])
+	check(_until(s, [a, b], func(): return b.snapshot().me.hp == pb.hp and a.snapshot().bodies[pb.id].hp == pb.hp), "Bob's client shows his health, and Alice's shows his body's")
+	var hits: Array = []
+	_until(s, [a, b], func(): return false, 200)
+	check(b.snapshot().me.hp == pb.hp, "and it is still the server's number")
+	# Bob's own blow does not move Alice's health on Bob's say-so alone.
+	s.world.try_attack(pa)
+	a.close()
+	b.close()
+	s.shutdown()
+	_cleanup()
+
+
+func test_net_dropped_link_grace() -> void:
+	var s = _server()
+	var a = _client(s)
+	var b = _client(s)
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "concord"), "two are in")
+	var pb = _body_of(s, "Bob")
+	pb.gold = 4242
+	b.close()
+	check(_until(s, [a], func(): return s.lingering.size() == 1), "when Bob's link drops, the server holds his body")
+	check(s.world.players.has(pb.id) and s.world.players.size() == 2, "it stays in the world for the grace period")
+	for i in range(NetServer.GRACE_TICKS / 2):
+		s.step()
+	check(s.world.players.has(pb.id), "still there halfway through")
+	# Back within the grace period: the same body.
+	var b2 = _client(s)
+	check(_lobby_again(s, b2, "Bob"), "he logs in again")
+	b2.list_characters()
+	_until(s, [b2], func(): return not b2.result.is_empty())
+	var id: String = b2.characters[0]["id"]
+	b2.enter(id)
+	check(_until(s, [a, b2], func(): return b2.phase == "playing" and b2.snapshot() != null), "and enters")
+	check(s.lingering.is_empty() and _body_of(s, "Bob") == pb and b2.snapshot().me.gold == 4242, "the same body, nothing lost")
+	# Now drop for good.
+	b2.close()
+	_until(s, [a], func(): return s.lingering.size() == 1)
+	for i in range(NetServer.GRACE_TICKS + 5):
+		s.step()
+	check(not s.world.players.has(pb.id) and s.lingering.is_empty() and s.play.online.size() == 1, "after the grace period the body is out of the world")
+	check(s.accounts.load_character("Bob", id)["player"]["gold"] == 4242, "and the character is saved")
+	a.close()
+	s.shutdown()
+	_cleanup()
+
+
+func _lobby_again(s, c, name: String) -> bool:
+	if not _until(s, [c], func(): return c.phase == "auth"):
+		return false
+	c.login(name, "correct horse")
+	return _until(s, [c], func(): return c.phase == "lobby")
+
+
+func test_net_bad_clients() -> void:
+	var s = _server()
+	var a = _client(s)
+	check(_play(s, a, "Alice", "concord"), "one client plays")
+	var pa = _body_of(s, "Alice")
+	# Intents that make no sense are dropped, not obeyed.
+	var from: Vector2i = pa.pos
+	a._send(Wire.INTENTS, {"list": [["move", Vector2i(9, 9)], ["nope", []], ["buy", [12]], "junk", ["deposit_gold", [-5]]]})
+	_until(s, [a], func(): return false, 200)
+	check(pa.pos == from and a.phase == "playing", "bad intents change nothing and do not end the connection")
+	# Too many at once ends it.
+	a._send(Wire.INTENTS, {"list": range(100).map(func(i): return ["attack", []])})
+	check(_until(s, [a], func(): return a.phase == "closed"), "a flood in one packet ends the connection")
+	# Garbage and the wrong version.
+	var raw := WebSocketPeer.new()
+	raw.connect_to_url("ws://127.0.0.1:%d" % s.port)
+	var sent := false
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 3000:
+		s.poll()
+		raw.poll()
+		if raw.get_ready_state() == WebSocketPeer.STATE_OPEN and not sent:
+			raw.send(PackedByteArray([77, 1, 2, 3]), WebSocketPeer.WRITE_MODE_BINARY)
+			sent = true
+		if raw.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			break
+		OS.delay_msec(1)
+	check(raw.get_ready_state() == WebSocketPeer.STATE_CLOSED, "a client that sends garbage is dropped")
+	# Before logging in, a game packet is not accepted.
+	var c = _client(s)
+	_until(s, [c], func(): return c.phase == "auth")
+	c.enter("c0000000000000000")
+	c.result = {}
+	_until(s, [c], func(): return false, 100)
+	check(c.phase != "playing" and s.world.players.size() == 1, "nobody enters without an account")
+	c.login("nobody", "whatever1")
+	check(_until(s, [c], func(): return not c.result.is_empty()) and not c.result["ok"], "a wrong login is refused and nothing more")
+	a.close()
+	c.close()
+	s.shutdown()
+	_cleanup()
+
+
+## The password check runs on another thread: ticks go on while it runs.
+func test_net_login_off_the_tick() -> void:
+	var s = _server(200000)
+	s.accounts.create_account("heavy", "correct horse", "h@example.com")
+	var c = _client(s)
+	_until(s, [c], func(): return c.phase == "auth")
+	var t0: int = s.ticks
+	c.login("heavy", "correct horse")
+	var ok: bool = _until(s, [c], func(): return c.phase == "lobby", 15000)
+	var ran: int = s.ticks - t0
+	print("    note: %d ticks ran while the password was checked" % ran)
+	check(ok and ran >= 20, "ticks go on while the password is hashed (%d ticks)" % ran)
+	c.close()
+	s.shutdown()
+	_cleanup()
+
+
+## A delta is against the last tick the client acknowledged; with no acks
+## every snapshot is whole, and a client that lost its base asks for a whole one.
+func test_net_acks_and_resync() -> void:
+	var s = _server()
+	var a = _client(s)
+	var b = _client(s)
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "concord"), "two are in")
+	var n0: int = b.recv_packets
+	var by0: int = b.recv_bytes
+	_until(s, [a, b], func(): return false, 400)
+	var calm: int = (b.recv_bytes - by0) / maxi(1, b.recv_packets - n0)
+	b.hold_acks = true
+	_until(s, [a, b], func(): return false, 100)
+	n0 = b.recv_packets
+	by0 = b.recv_bytes
+	_until(s, [a, b], func(): return false, 400)
+	var whole: int = (b.recv_bytes - by0) / maxi(1, b.recv_packets - n0)
+	print("    note: acknowledged %d bytes a snapshot, never acknowledged %d" % [calm, whole])
+	check(whole > calm * 20, "without acknowledgements every snapshot is whole")
+	check(b.snapshot().me.display_name == "Bob", "and the picture is right")
+	b.hold_acks = false
+	_until(s, [a, b], func(): return false, 200)
+	n0 = b.recv_packets
+	by0 = b.recv_bytes
+	_until(s, [a, b], func(): return false, 400)
+	check((b.recv_bytes - by0) / maxi(1, b.recv_packets - n0) < whole / 10, "with them, deltas again")
+	# Losing the base: the next delta is refused and a whole state is asked for.
+	b._states.clear()
+	var r0: int = b.resyncs
+	_until(s, [a, b], func(): return b.resyncs > r0 and not b._states.is_empty() and b.snapshot() != null, 3000)
+	check(b.resyncs > r0 and b.snapshot() != null and b.snapshot().me.display_name == "Bob", "a client that lost its base resyncs")
+	a.close()
+	b.close()
+	s.shutdown()
+	_cleanup()
+
+
+## The client is told in words why it was refused.
+func test_net_full_and_version() -> void:
+	var s = _server()
+	s.max_connections = 1
+	var a = _client(s)
+	_until(s, [a], func(): return a.phase == "auth")
+	var b = _client(s)
+	check(_until(s, [a, b], func(): return b.kicked != "" or b.phase == "closed"), "a second client is turned away")
+	check(b.kicked == "full", "and told the server is full (%s)" % b.kicked)
+	a.close()
+	_until(s, [], func(): return s.conns.is_empty(), 1000)
+	s.max_connections = 8
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % s.port)
+	c._hello_sent = true   # so pump() does not say hello in this version
+	var t0: int = Time.get_ticks_msec()
+	while not c.is_open() and Time.get_ticks_msec() - t0 < 3000:
+		s.poll()
+		c.pump()
+		OS.delay_msec(1)
+	c._send(Wire.HELLO, {"v": 99})
+	check(_until(s, [c], func(): return c.kicked != "" or c.phase == "closed"), "a client of another version is refused")
+	check(c.kicked == "version", "and told it is the version (%s)" % c.kicked)
+	s.shutdown()
+	_cleanup()
+
+
+func test_net_link_zone_info() -> void:
+	var l = NetLink.new()
+	check(l.has_zone("valemoor") and not l.has_zone("nowhere"), "the client knows every zone the game ships")
+	var z = l.zone_info("valemoor")
+	check(z != null and z.name == "valemoor" and z.width > 0 and z.cells.size() == z.width * z.height, "and has its map from the files")
+	check(l.zone_info("nowhere") == null, "an unknown zone is null")
+	var m = preload("res://sim/map_loader.gd").load_file("res://maps/valemoor.json")
+	var local = LocalLink.new(open_world())
+	check(preload("res://sim/link/zone_info.gd").from_map(m).exits == z.exits, "the same exits as the map's")

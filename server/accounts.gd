@@ -1,0 +1,310 @@
+extends RefCounted
+## Accounts and their characters on the server's disk (docs/SERVER.md SV4).
+##
+##   <root>/accounts/<name, lower case>.json   name, email, password hash,
+##                                             the ids of its characters
+##   <root>/characters/<id>.json               one character, as a file
+##
+## A character file is `World.player_save` plus a version, its id and its
+## account. Files are written to a temporary name and moved into place
+## (`Store`), so a crash leaves the old file or the new one. The world is
+## saved elsewhere (`World.save_state`).
+
+const Password = preload("res://server/password.gd")
+const Store = preload("res://server/store.gd")
+
+## The version of a character file. Saves live for months: a file of an
+## older version is brought up one step at a time (`migrate`), a newer one is
+## refused rather than guessed at.
+const CHARACTER_VERSION := 1
+const MAX_CHARACTERS := 10
+const MIN_PASSWORD := 8
+
+var root: String
+var rounds: int
+
+
+func _init(dir: String, hash_rounds: int = Password.ROUNDS) -> void:
+	root = dir.trim_suffix("/")
+	rounds = hash_rounds
+	Store.ensure_dir(root + "/accounts")
+	Store.ensure_dir(root + "/characters")
+
+
+# --- accounts ---------------------------------------------------------------
+
+## Letters, digits and underscore, 3 to 20 long (so a name is always a safe
+## file name).
+static func valid_name(name: String) -> bool:
+	if name.length() < 3 or name.length() > 20:
+		return false
+	for c in name:
+		if not (c == "_" or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9")):
+			return false
+	return true
+
+
+static func valid_email(email: String) -> bool:
+	var at: int = email.find("@")
+	return at > 0 and at == email.rfind("@") and email.find(".", at) > at + 1 and not email.ends_with(".") and not email.contains(" ") and email.length() <= 254
+
+
+func _account_path(name: String) -> String:
+	return "%s/accounts/%s.json" % [root, name.to_lower()]
+
+
+func _character_path(id: String) -> String:
+	return "%s/characters/%s.json" % [root, id]
+
+
+func has_account(name: String) -> bool:
+	return valid_name(name) and FileAccess.file_exists(_account_path(name))
+
+
+## {"ok": bool, "error": text}.
+func create_account(name: String, password: String, email: String) -> Dictionary:
+	var bad: String = check_new(name, password, email)
+	if bad != "":
+		return _no(bad)
+	return add_account(name, Password.hash_password(password, rounds), email)
+
+
+## Why a new account cannot be made, or "" (cheap: no hashing).
+func check_new(name: String, password: String, email: String) -> String:
+	if not valid_name(name):
+		return "A name is 3 to 20 letters, digits or underscores."
+	if password.length() < MIN_PASSWORD:
+		return "A password is at least %d characters." % MIN_PASSWORD
+	if not valid_email(email):
+		return "That is not an email address."
+	if has_account(name):
+		return "That name is taken."
+	return ""
+
+
+## Stores an account whose password is already hashed (the server hashes on
+## another thread, then stores here on the tick's).
+func add_account(name: String, hashed: String, email: String) -> Dictionary:
+	if has_account(name):
+		return _no("That name is taken.")
+	var data := {"version": 1, "name": name, "email": email, "hash": hashed,
+		"characters": [], "created": Time.get_unix_time_from_system(), "legacy_imported": false}
+	if not Store.write_json(_account_path(name), data):
+		return _no("The account could not be saved.")
+	return {"ok": true, "error": ""}
+
+
+## Checks a password. The same answer for an unknown name and a wrong
+## password. A hash of an older scheme or fewer rounds is made again.
+func login(name: String, password: String) -> Dictionary:
+	var stored: String = stored_hash(name)
+	var job: Dictionary = check_password(password, stored, rounds)
+	if not job["ok"]:
+		return _no("Wrong name or password.")
+	finish_login(name, job)
+	return {"ok": true, "error": ""}
+
+
+## A new hash, for a thread to make (touches no file).
+static func hash_new(password: String, hash_rounds: int) -> String:
+	return Password.hash_password(password, hash_rounds)
+
+
+## The stored hash (read on the tick's thread), "" for an unknown name.
+func stored_hash(name: String) -> String:
+	return str(_read_account(name).get("hash", ""))
+
+
+## The slow part of a login, on its own so it can run on another thread:
+## touches no file. {"ok", "rehash": a new hash when the stored one is old}.
+static func check_password(password: String, stored: String, hash_rounds: int) -> Dictionary:
+	if stored == "" or not Password.verify(password, stored):
+		return {"ok": false, "rehash": ""}
+	var again := ""
+	if Password.needs_rehash(stored, hash_rounds):
+		again = Password.hash_password(password, hash_rounds)
+	return {"ok": true, "rehash": again}
+
+
+## After a good `check_password`: writes the new hash, if there is one.
+func finish_login(name: String, job: Dictionary) -> void:
+	if str(job.get("rehash", "")) != "":
+		var data: Dictionary = _read_account(name)
+		if not data.is_empty():
+			data["hash"] = job["rehash"]
+			Store.write_json(_account_path(name), data)
+
+
+func change_password(name: String, old: String, new_password: String) -> Dictionary:
+	if new_password.length() < MIN_PASSWORD:
+		return _no("A password is at least %d characters." % MIN_PASSWORD)
+	if not login(name, old)["ok"]:
+		return _no("Wrong name or password.")
+	var data: Dictionary = _read_account(name)
+	data["hash"] = Password.hash_password(new_password, rounds)
+	return {"ok": Store.write_json(_account_path(name), data), "error": ""}
+
+
+func set_email(name: String, email: String) -> Dictionary:
+	var data: Dictionary = _read_account(name)
+	if data.is_empty() or not valid_email(email):
+		return _no("That is not an email address.")
+	data["email"] = email
+	return {"ok": Store.write_json(_account_path(name), data), "error": ""}
+
+
+## The account without its hash.
+func account(name: String) -> Dictionary:
+	var data: Dictionary = _read_account(name)
+	data.erase("hash")
+	return data
+
+
+func _read_account(name: String) -> Dictionary:
+	if not valid_name(name):
+		return {}
+	return Store.read_json(_account_path(name))
+
+
+static func _no(text: String) -> Dictionary:
+	return {"ok": false, "error": text}
+
+
+# --- characters -------------------------------------------------------------
+
+## The account's characters, for the list a player picks from.
+func characters(name: String) -> Array:
+	var out: Array = []
+	for id in _read_account(name).get("characters", []):
+		var c: Dictionary = Store.read_json(_character_path(str(id)))
+		if c.is_empty():
+			continue
+		var d: Dictionary = c.get("player", {})
+		out.append({"id": str(id), "name": str(d.get("display_name", "")), "class_id": str(d.get("class_id", "")),
+			"level": int(d.get("level", 1)), "zone": str(d.get("zone", "")), "saved_at": c.get("saved_at", 0)})
+	return out
+
+
+## Adds a new character from `World.player_save` data. {"ok", "error", "id"}.
+func create_character(name: String, content: Dictionary) -> Dictionary:
+	var data: Dictionary = _read_account(name)
+	if data.is_empty():
+		return _no("No such account.")
+	if typeof(content.get("player")) != TYPE_DICTIONARY or not content["player"].has("class_id"):
+		return _no("That is not a character.")
+	var ids: Array = data["characters"]
+	if ids.size() >= MAX_CHARACTERS:
+		return _no("An account has at most %d characters." % MAX_CHARACTERS)
+	var id: String = "c" + Crypto.new().generate_random_bytes(8).hex_encode()
+	var file: Dictionary = content.duplicate()
+	file["id"] = id
+	file["account"] = str(data["name"])
+	file["version"] = CHARACTER_VERSION
+	file["saved_at"] = Time.get_unix_time_from_system()
+	# The character first: a crash between the two leaves a file nobody lists.
+	if not Store.write_json(_character_path(id), file):
+		return _no("The character could not be saved.")
+	ids.append(id)
+	if not Store.write_json(_account_path(name), data):
+		return _no("The account could not be saved.")
+	var out := {"ok": true, "error": "", "id": id}
+	return out
+
+
+## Writes a character's file again (logout, the timer, shutdown). False when
+## the character is not this account's.
+func save_character(name: String, id: String, content: Dictionary) -> bool:
+	if not _owns(name, id):
+		return false
+	var file: Dictionary = content.duplicate()
+	file["id"] = id
+	file["account"] = str(_read_account(name)["name"])
+	file["version"] = CHARACTER_VERSION
+	file["saved_at"] = Time.get_unix_time_from_system()
+	return Store.write_json(_character_path(id), file)
+
+
+## A character as `World.player_restore` takes it, brought to the current
+## version; empty when it is not this account's, is missing or is newer than
+## this server knows.
+func load_character(name: String, id: String) -> Dictionary:
+	if not _owns(name, id):
+		return {}
+	return migrate(Store.read_json(_character_path(id)))
+
+
+func delete_character(name: String, id: String) -> bool:
+	if not _owns(name, id):
+		return false
+	var data: Dictionary = _read_account(name)
+	data["characters"].erase(id)
+	if not Store.write_json(_account_path(name), data):
+		return false
+	Store.remove(_character_path(id))
+	return true
+
+
+func _owns(name: String, id: String) -> bool:
+	if id.is_empty() or not id.is_valid_identifier():
+		return false
+	return _read_account(name).get("characters", []).has(id)
+
+
+# --- versions ---------------------------------------------------------------
+
+## One step per version. A file without a version is 0: the body alone, as
+## `Entity.to_dict` writes it, kept under "player" with nothing else.
+## Add a step here when the file changes, and raise CHARACTER_VERSION.
+func migrate(file: Dictionary) -> Dictionary:
+	if file.is_empty():
+		return {}
+	var v: int = int(file.get("version", 0))
+	if v > CHARACTER_VERSION:
+		return {}
+	var out: Dictionary = file.duplicate(true)
+	while v < CHARACTER_VERSION:
+		match v:
+			0:
+				# 0 to 1: the file gains its tiles seen and zones visited.
+				if not out.has("explored"):
+					out["explored"] = {}
+				if not out.has("visited"):
+					out["visited"] = []
+				if not out.has("saved_at"):
+					out["saved_at"] = 0
+			_:
+				return {}
+		v += 1
+		out["version"] = v
+	return out
+
+
+# --- the old single-player save ---------------------------------------------
+
+## The one-player save (`World.save_state`, "player" and its records) as a
+## new character of the account, once: `legacy_imported` stops a second
+## time. {"ok", "error", "id"}.
+func import_legacy(name: String, state: Dictionary) -> Dictionary:
+	var data: Dictionary = _read_account(name)
+	if data.is_empty():
+		return _no("No such account.")
+	if bool(data.get("legacy_imported", false)):
+		return _no("The old save was already brought in.")
+	if typeof(state.get("player")) != TYPE_DICTIONARY:
+		return _no("That is not a save.")
+	var content := {"player": state["player"], "explored": state.get("explored", {}), "visited": state.get("visited", [])}
+	var made: Dictionary = create_character(name, content)
+	if made["ok"]:
+		data = _read_account(name)
+		data["legacy_imported"] = true
+		Store.write_json(_account_path(name), data)
+	return made
+
+
+## On a first login: when the account has no characters and the old save
+## file exists, it becomes one. Returns the new id or "".
+func import_legacy_file(name: String, path: String) -> String:
+	if not _read_account(name).get("characters", []).is_empty():
+		return ""
+	var made: Dictionary = import_legacy(name, Store.read_json(path))
+	return str(made.get("id", ""))

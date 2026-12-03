@@ -117,6 +117,18 @@ maps) and comes back on it (`e.home`) 20 seconds after it dies.
 - **Tests:** over many respawns on one map, creatures land on many
   different tiles, never on a safe tile, never near a player or exit;
   bosses always on their lair; counts per map unchanged.
+- **Found at the step (`aeefd64d`, not merged):** spread over the whole
+  map, creatures are met far less often: in `test_far_progress`, 20
+  level-4 adventurers earned 3,533 XP against 35,066 before (about a
+  tenth).
+- **Owner, 2026-12-03: keep spawns anywhere on the map and add creatures.**
+  Raise each non-boss map's creature count (same kinds, in the same
+  shares) until encounters are back near today's rate. Measure it with
+  `test_far_progress` XP, which should land within 10% of 35,066, and put
+  that test's tolerance back to 10%. Report the factor used and the tick
+  cost (ms per tick in the 600-adventurer world, before and after) to the
+  owner. Bosses stay one, on their lair. The "counts per map unchanged"
+  test becomes "counts per map are the file's count times the factor".
 
 ## R5. Everyone starts dressed
 
@@ -158,8 +170,10 @@ warrior.
 
 ## Order and who
 
-**Owner, 2026-12-03: wait for SV2 to land, then start one Rules session for
-R1 to R5** (from a `server-round` that has ENGINE E1, so the data edits go
+**Owner, 2026-12-03: after SV2 (landed, `17901a60`), R1 to R5 are built
+by the Engine line itself, so the round keeps two sessions (Engine and
+Server); E4 follows them.** (Before: wait for SV2, then one Rules session for
+R1 to R5) (from a `server-round` that has ENGINE E1, so the data edits go
 into `content/*.json`).
 
 R1 (view, small) → R2 and R3 (combat, one commit each) → R5 (data and the

@@ -208,6 +208,10 @@ four new classes, chests) come after SV4, in the order of section 5.
     already exists in `sim/sessions.gd`.
   - Every intent re-checked on the server: distance, cooldown, cost,
     line of sight, whose bag.
+  - The admin port (`server/admin.gd`, 127.0.0.1 only) has no authentication:
+    any local process can stop the server or kick a player. Add a shared-secret
+    token read from a file with 0600 permissions (the first line of every
+    command carries it; `tools/server_admin.sh` reads the same file).
   - TLS certificates (a reverse proxy such as Caddy renews them), backups
     tested by a restore, logs kept, an alert when a tick runs long.
   - A password reset path, which needs an email address on the account:
@@ -247,6 +251,10 @@ is Server's from SV1 on (it replaces line A for this round; line A's mounts
 and glows wait).
 
 ## 5. After this round (the rest, in the owner's answers)
+
+Chat, friends, reports and bans and trading are now planned in
+`docs/POLISH.md` (PO8 to PO11), after the C++ port.
+
 
 In this order, each in its own plan: FACTIONS 12 (kills, ranks, no fighting
 in cities: for real people it needs SV2 first); CLASSES C0d (the wanderer
@@ -555,3 +563,274 @@ Deviations and what is left, for SV3 and the Engine line:
   `side_group`, `is_character`, constants) are pure functions of plain
   values. Note for the port: the client keeps them as a small shared pure
   module (`sim/link/rules.gd`), not through a link.
+
+### 9. SV4 design: accounts and saves (written 2026-12-03, Server line)
+
+Code in `server/` (`password.gd`, `store.gd`, `accounts.gd`, `play.gd`); the
+only change in `sim/world.gd` is two save hooks, `player_save` and
+`player_restore`. The offline game's own save (`user://save.json`) is
+unchanged.
+
+**Hashing: the choice.** Godot has no password hash. Chosen now, with no
+download: **PBKDF2 with HMAC-SHA-256** (RFC 8018), a random 16-byte salt, 200,000 rounds,
+built from Godot's own `Crypto.hmac_digest`. It matches the published test
+vector and takes about 0.4 s a hash in GDScript on this Mac. The scheme and
+rounds are written in the stored text
+(`pbkdf2-sha256$<rounds>$<salt>$<hash>`), so another scheme can be added
+and old hashes still verify, and are made again at the next login
+(`needs_rehash`). Two things to know:
+
+- A hash takes about 0.4 s of one core, so the server must not do it on the
+  tick's thread (SV6: a worker thread, or the login in a small separate
+  process). Tests and the offline game do not care.
+- PBKDF2 is the weaker of the usual choices against graphics cards. The plan
+  for the port is **argon2id in `native/`** (the Engine line owns it).
+  That needs the reference argon2 sources, a download: not added; the
+  owner's yes is asked first (through the coordinator). Until then PBKDF2
+  holds, and nothing else has to change when argon2 arrives.
+  **Owner, 2026-12-03: yes, later, in `native/`** (the reference argon2
+  sources from the official repository, about 100 KB; the Engine line adds
+  it when it next works in `native/`, before SV8; old hashes upgrade at the
+  next login).
+
+**Files.** `<root>/accounts/<name, lower case>.json` (name, email, hash, the
+ids of its characters, a flag that the old save was brought in) and
+`<root>/characters/<id>.json` (version, id, account, saved time, and
+`World.player_save`: the body as `Entity.to_dict` writes it, the tiles seen,
+the zones visited). Names are letters, digits and underscore, 3 to 20, so a
+name is always a safe file name; ids are random hex and never paths. Writes
+go to `<file>.tmp`, are flushed, then moved over the old file: a crash leaves
+the old file or the new one, and a leftover `.tmp` is ignored. A new
+character's file is written before the account lists it. Up to 10
+characters an account; another account's id is refused for reading, writing
+and deleting.
+
+**Play.** `Play.login(account, id)` puts the character in the world
+(`World.player_restore`: back where they stood, or at the zone's spawn when
+that tile is blocked now, or in the start zone when the zone is gone; a team
+they were in is gone; timers are ticks left, so the file reads the same on a
+world with another clock). `logout` writes the file first and only then takes
+the body out, so a failed write keeps them in the world. `after_tick` saves
+every character each `AUTOSAVE_TICKS` (1,200: a minute); `shutdown` logs
+everyone out. A server killed at any moment loses at most one interval.
+
+**Versions.** `CHARACTER_VERSION` is 1. `Accounts.migrate` brings an older
+file up one step at a time (a file with no version is 0) and refuses a newer
+one. The old single-player save becomes a character once, on the account's
+first login, when it has none (`import_legacy_file`).
+
+**Not here (later steps).** Rate limits on logins and account creation, the
+name filter and the password reset (SV8); the nightly copy elsewhere and the
+admin commands (SV6); a character in a fight, or in the field, when the
+link drops (SV5's grace period); the world's own save when several players
+are in it (`save_state` still keeps the first player's body).
+
+### 10. SV5 design: the network (written 2026-12-03, Server line)
+
+Files: `sim/link/wire.gd` (the format), `sim/link/net_link.gd` (the client's
+`GameLink`), `server/net_server.gd` (the server). `LocalLink` is untouched
+and stays for the offline game, the tests and the robot. `native/` is not
+touched: the encoder is one class of static functions, `Wire`, so the C++
+engine can replace it behind the same calls.
+
+**Transport.** Plain `WebSocketPeer`s: the server has a `TCPServer` and
+hands each connection to `WebSocketPeer.accept_stream`; no high-level
+multiplayer, no RPCs. One WebSocket binary message is one packet. TCP is
+reliable and ordered, so nothing is lost or reordered inside a connection;
+the acknowledgements below are what lets the stream become unreliable later
+(a UDP transport) without changing the format. **TLS is not in the process**:
+the server listens on `127.0.0.1` and a reverse proxy (Caddy; SV8) terminates
+`wss://`, renews certificates and owns the public address. Tests use plain
+`ws://127.0.0.1:<port>`.
+
+**Packet.** `[version u8][type u8][one value]`. Version 1. A client with
+another version is dropped on its first packet. Limits: up 64 KiB, down
+8 MiB.
+
+**Values** (`Wire.encode` / `decode`), one tag byte each: 0 null, 1 false,
+2 true, 3 int (zigzag, 7 bits a byte), 4 float (8 bytes), 5 string (length,
+UTF-8), 6 array, 7 dictionary (keys are ints, strings or `Vector2i`), 8
+`Vector2i`, 9 bytes, 10 `Rect2i`, 11 packed int array. Nothing decodes to an
+object; nesting is limited to 24 and element counts to the bytes left, so
+random bytes give an error, not a crash or a big allocation.
+
+**Up (client to server).** 1 `HELLO {v}`, 2 `REGISTER {name, password,
+email}`, 3 `LOGIN {name, password}`, 4 `LIST`, 5 `CREATE {name, class_id,
+race_id, gender, head, side, city}`, 6 `ENTER {id}`, 7 `DELETE {id}`, 8
+`INTENTS {list: [[name, args], ...]}`, 9 `ACK {tick}` (-1: send a whole
+state), 10 `ZONE_REQ {name}`, 11 `LOGOUT`. A game packet before login is a
+kick. Every intent of `GameLink` is on the wire (`Wire.INTENTS_ARGS`: its name,
+the kind and range of each argument); one that is not in the table, or has
+the wrong kinds or sizes, is dropped; more than 32 in a packet ends the
+connection; a queue of 64 waiting intents drops the rest. `say` is not queued:
+the server emits a `chat` event to everyone in the speaker's zone.
+
+**Down (server to client).** 32 `HELLO_OK`, 33 `RESULT {op, ok, error, ...}`
+(answers to register, login, list, create, delete, enter, logout, with the
+character list where it applies), 36 `ZONE {name, ...}` (a zone's static part:
+sent before the first snapshot and whenever the player's zone changes, and
+on `ZONE_REQ`), 37 `SNAPSHOT {t, base, d, e}`, 38 `KICK {reason}`.
+
+**Snapshots and deltas.** After every tick, each playing client is sent its
+own snapshot of its own zone (the bodies in it, its ground, its private part,
+team, question, ...) as a *state*: a dictionary of plain values, bodies as
+sparse dictionaries of the fields that differ from a new `Body`. `SNAPSHOT.d`
+is the difference between that state and the state of tick `base`, the last
+tick the client acknowledged (`base` is -1, a whole state, when there is none
+or it is too old; the server keeps the last 64 states per client). A
+difference has four maps: `s` set, `p` patches of dictionaries (recursive), `b`
+changed bytes of byte arrays (the seen-tiles flags) and `r` removed keys. The
+client applies it to a copy of its state of tick `base`, acknowledges the new
+tick, and if it no longer has `base` or the difference does not fit it sends
+`ACK -1` and gets a whole state. Events (`e`) are sent once, with the snapshot
+of their tick. Measured here: a whole state of the shipped world's first zone is
+about 18 KB, a delta while walking about 500 bytes, a calm tick 40 bytes.
+Interest management is the zone: a player is sent nothing of other zones
+(the zones beside it come with SV7's map view if wanted).
+
+**Login.** A password is checked off the tick's thread: the server reads the
+stored hash on the tick's thread, a `Thread` runs `Accounts.check_password`
+(and `hash_new` for a registration), at most 4 at once, and the tick stores
+the result. The test runs 300 ticks while one 200,000-round check goes on.
+`ENTER` puts the character in with `Play.login`; the same character cannot be
+in twice.
+
+**A dropped link** (the socket closes, or 30 s of silence): the body stays in
+the world for `GRACE_TICKS` (100: five seconds), still a body in the field
+(it can be hit; in a town it is safe); the same account entering the same
+character in that time gets the same body back; after it the character is
+saved and taken out (`Play.logout`). `LOGOUT` is immediate.
+
+**Not here** (later): chat filter and rate limits (SV8), the client's login
+and character screens and reconnect (SV7), the view over `NetLink` (SV7:
+`NetLink` has the `GameLink` surface, not the creation-screen extras of
+`LocalLink`), a headless server loop with a real clock, signals and logs
+(SV6: `NetServer.advance` is the loop), a thread for the world itself.
+
+### 11. SV6 design: the headless server (written 2026-12-03, Server line)
+
+Files: `server/main.gd` (entry), `server/game_server.gd` (the clock, saves,
+admin commands), `server/admin.gd`, `server/server_log.gd`,
+`server/world_store.gd`, `tools/server_run.sh`, `tools/server_admin.sh`,
+`Dockerfile`, `export_presets.cfg`. The rules in `sim/world.gd` are untouched;
+what changed there is persistence only (below).
+
+**Run it.** `tools/server_run.sh [--data <folder>] [--port 7777] [--address
+127.0.0.1] [--admin-port 7778] [--autosave <ticks>]`, which runs
+`godot --headless --path . --script res://server/main.gd`. Everything lives
+in the data folder: `accounts_data/` (SV4), `world/` (zone files and
+`meta.json`), `logs/server.log`.
+
+**The clock.** `GameServer.process(delta)` runs the ticks that `delta` seconds
+make, 20 a second, at most `MAX_CATCHUP` (5) in one call. When more are owed
+(a pause, a stalled machine) the rest is dropped and logged (`behind by 2.95 s:
+ran 5 ticks and dropped 55`), never run in a burst. Each tick is timed; a line
+with the average and maximum comes every 400 ticks (20 s), and a tick over
+40 ms (budget 50) gets its own warning line. The world's hour and weekday
+follow the machine's clock every minute. The clock is in the server, not the
+world: tests drive `process(0.05)` by hand.
+
+**Saves.** Characters: `Play.after_tick` every `autosave_ticks` (1,200, a
+minute), on logout, and at shutdown (SV4). The world: every 6,000 ticks
+(5 min), a folder with one file per zone (only zones changed since the last
+save, `World.save_state(true)`) and `meta.json` (clock, dice, teams, roster,
+events) written last, each file by temporary name and move (`WorldStore`).
+The state is made on the tick's thread (tens of milliseconds, logged); the
+files are written by another thread. A failed write marks every zone changed.
+Players are not in the world files, and a team that had players in it keeps
+only what is left (two or more members, else it is dissolved) when the world
+is loaded (`World.load_world_state`; `save_state` and the load paths became
+safe with no first player, the only change in `sim/world.gd`).
+
+**Stopping.** GDScript cannot trap a signal (measured: SIGTERM kills the
+process outright). So `tools/server_run.sh` runs godot as a child, traps
+SIGTERM and SIGINT, and makes the file `<data>/STOP`; the server looks for it
+four times a second, then logs everyone out (saving each), waits for a world
+write in progress, writes the world and exits 0; the script exits with its
+status. The same file can be made by hand, or the admin command `stop` does it.
+The container's entry point is the script, so `docker stop` is a clean stop.
+A kill -9 loses at most one autosave interval of characters and one world
+interval of the world.
+
+**The admin channel.** Lines of text over TCP on `127.0.0.1` only (the choice:
+no new protocol, no extra dependency, nothing to expose by accident; remote
+admin is an SSH session or `docker exec` to the machine). One command a line,
+the answer, then a line `ok`. `tools/server_admin.sh "<command>"` sends one.
+Commands: `who` (name, account, level, zone, link up or lingering), `status`,
+`save` (characters now, world write started), `say <text>` (an `info` line to
+everyone playing), `kick <name>` (by character or account: saved, out of the
+world at once, link closed), `stop`, `help`. Up to 4 connections, lines up to
+512 bytes. `--admin-port 0` turns it off.
+
+**The log.** `logs/server.log`, one line each with the time, a level and the
+text, also printed so a container's log sees it; at 1 MiB it becomes
+`server.log.1`, the older ones shift up, and the sixth is deleted.
+
+**Container and export.** `Dockerfile`: a Debian slim image with the Godot
+Linux binary (the build downloads it and stops unless a `GODOT_SHA512` build
+argument matches), the project's `sim/`, `server/`, `content/`, `maps/`,
+running as a normal user, data in the volume `/data`, entry point the launcher.
+`export_presets.cfg`: a "Linux Server" preset (dedicated server, the same
+four folders). **Neither has been built or run here**: building needs the
+download and the export templates, which are for the owner to say yes to.
+
+**Tests** (`tests/test_server.gd`): log rotation; the world's files and a
+reload that goes on identically; the clock (one tick for a tick's time, four
+for 0.2 s, at most five after a 3 s pause, no burst after); the admin
+commands over a real socket; a restart of the server object on the same folder
+(the character where it was, the world at its tick); and a **real server
+process** started through `tools/server_run.sh`, played on over a socket,
+stopped with SIGTERM, started again, and the character found where it was
+(`test_signal_stop_and_restart`, about 6 s, in the slow group).
+
+**Left.** TLS and rate limits (SV8); the first ticks of a freshly started
+full world can take over 100 ms (a warning line each) while the zones wake:
+worth a look in SV8's long-tick alert; the world's own file layout keeps
+the first-player fields empty for the offline game's reader (`player: {}`).
+
+
+### 12. SV7 design: the client (written 2026-12-03, Server line)
+
+**The screens** (`view/online.gd`, static functions on the main scene, state in
+`main._online`; the game's own panel style and fonts):
+
+1. *Start menu*: "Play online" or "Play offline". Offline is the game as it was
+   through `LocalLink` (the saved character or the creation screen), untouched.
+   `main.show_start` (default true) lets the robot and the tools skip the menu.
+2. *Login / create account* (two tabs): server (default `localhost:7777`,
+   remembered with the account name in `settings.cfg`, never the password),
+   account, password; creation also email and the password again, with the
+   SV4 rules in words. Mistakes the client can see (different passwords,
+   a bad name or email, a short password) are said without a trip to the
+   server; the rest come from the server in its own plain words (wrong name or
+   password, name taken). A server that is full or of another version closes
+   the connection with a `KICK` reason, shown as a sentence.
+3. *Character list*: up to 10 (`n of 10 places used`), each with Enter and
+   Delete (Delete asks again, naming the character). New character reuses
+   today's creation screen: its Create sends `CREATE` instead of starting a
+   world, its Back returns to the list.
+4. *In the game*: `main.link` is the `NetLink`, so every panel, key and click
+   works as offline. F9 and the menu's button (now "Log out  F9") log out to
+   the list. Autosave and F5 do nothing online (the server saves).
+5. *A dropped link*: the picture stays, with "Reconnecting... (try n of 5)";
+   each try is a fresh connection, login and enter of the same character
+   (the server's 5-second grace period gives back the same body); after five
+   tries the login form comes back with "Lost the connection to the server."
+
+`_process` pumps the `NetLink` while the screens wait (`Online.process`); in
+the game the link's own `advance` does it. Small hooks in `main.gd`:
+`show_start`, `_start_offline`, `_reset_view` (what `_start_world` did after
+making a link), `_creation_back`, and the guards above.
+
+**Tests.** `tools/online_robot.gd` (in `tools/robot_all.sh`, after the four
+offline windows): a real server in the same process, the real window, only
+the screens' own buttons: start menu, account creation with its refusals,
+character creation with Back, entering, a walk, F9, wrong and right password,
+enter again at the same tile, link dropped and recovered, server stopped and
+the fall back to the login form (29 checks). The offline robot is unchanged
+(74 + 22 + 106 + 172).
+
+**Not here** (later): TLS (`wss://` is accepted in the address field; the
+reverse proxy is SV8), a password-reset screen (SV8), remembering the
+password (never), the chat box talking to other players beyond what the game
+already shows (SV3's events).
