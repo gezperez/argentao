@@ -30,29 +30,38 @@ each class may wear) and 3.9 (spells are bought from a magician), and
 - Steps this file needs from others, built: `docs/ITEMS.md` I1, I6, I7;
   `docs/AI.md` H1, H2 (`512893c9`) and T1 (`142313af`).
 
+**Owner's decisions, 2026-12-03:** remove the **wanderer**, and do **not**
+build the **berserker**, the **priest** or the **druid** (the cleric stays
+the healer, the warrior and mercenary the physical classes). That leaves
+seven classes now, plus four to build:
+
+| Now (after C0d) | To build, in this order |
+|---|---|
+| warrior, paladin, gladiator, hunter, mage, cleric, assassin | C5 mercenary (second, since it is nearly free), C3 monk, C4 necromancer (with `docs/SPELLS.md` S6), C6 bard (with `docs/ITEMS.md` I9) |
+
+Steps C1 (berserker), C2 (priest) and C7 (druid) are withdrawn: their
+sections below stay for the record. Army gear for the new classes: the
+nearest existing kind; crafted top gear for each is welcome, but little
+time goes on shop items.
+
 **Next steps**, in order:
 
-1. The owner decides the order of the seven and the army gear for them
-   (questions below). Nothing from C1 on starts before that.
-2. C1 Berserker (needs only C0), then by the order chosen: C2 Priest,
-   C3 Monk, C4 Necromancer (with `docs/SPELLS.md` S6 summons), C5
-   Mercenary, C6 Bard (with `docs/ITEMS.md` I9 instruments), C7 Druid.
-   Each class: its spell list in this file and the owner's yes before
-   building; then tests, balance run, robot; then the next.
+1. C0d the wanderer is removed (below): the owner's order.
+2. C5 Mercenary, C3 Monk, C4 Necromancer, C6 Bard. Each class: its spell
+   list in this file and the owner's yes before building; then tests,
+   balance run, robot; then the next.
 3. Later: each class's own art (`tools/make_art.py`); until then it
    borrows a look (4.0).
 
 **Open questions for the owner:**
 
-1. Build order: berserker, priest, monk, necromancer, mercenary, bard,
-   druid as planned, or another order?
-2. Army gear for the new classes: new axes and armours of their own, or
-   the nearest existing kind (planned)?
-3. C0's three choices: `"prefers": ""` for a class with no preferred
-   weapon; the wanderer's weight 0 (no adventurer is a wanderer); the
-   old draw order kept for seeds. Keep them?
-4. Each new class's spell list and numbers: shown to the owner at its
-   step (4.0); the first is the berserker's.
+1. C0's three choices: `"prefers": ""` for a class with no preferred
+   weapon; the old draw order kept for seeds. Keep them? (The wanderer's
+   weight 0 goes with the wanderer.)
+2. Each new class's spell list and numbers: shown to the owner at its
+   step (4.0); the first is the mercenary's.
+3. C0d: what class does an old saved wanderer become: the warrior
+   (proposed)?
 
 **We have nine classes** (`Data.CLASSES`): wanderer, warrior, mage,
 rogue, assassin, cleric, paladin, hunter, gladiator. The rogue is to be
@@ -464,6 +473,34 @@ tables that C0 folds into it).
 - The robot (`tools/playtest.gd`) and the balance tools: remove the
   rogue from their class lists.
 
+### C0d. The wanderer is removed
+
+*Owner, 2026-12-03. Not built.* Do it like C0c, after C0b and C0c (done).
+
+**Read first:** every use of `"wanderer"` (about 300 lines; most are rows
+of `sim/outline_table.gd`, which is rebuilt; the rest are in `sim/data.gd`
+(the class entry, `SPELLS_BEFORE_SCROLLS`), `sim/entity.gd:15` and
+`sim/world.gd:292` (the default `class_id`), `view/main.gd:343` and `:353`
+(fallbacks when loading), the tests `tests/base.gd`, `test_class_table`,
+`test_combat`, `test_ai`, `test_items`, `test_town`, and `tools/make_art.py`).
+
+- Remove `Data.CLASSES["wanderer"]` and its rows in every table keyed by
+  class. The wanderer's art files stay.
+- **The default class.** Wherever the code falls back to `"wanderer"`
+  (`Entity.class_id`, `spawn_player`, the loaders in `view/main.gd`), it
+  falls back to the **warrior** (proposed; open question 3 above).
+- **Old saves.** A saved player or adventurer with `class_id` `"wanderer"`
+  becomes a warrior: take off what the warrior may not use (into the bag,
+  or onto the ground if it is full) and work out health and mana again. A
+  save must never fail to load.
+- **Tests:** the many tests that build a default character now get a
+  warrior; those pinned to the wanderer's numbers are re-derived, each
+  listed in your notes. A new test loads a saved wanderer and finds a
+  warrior.
+- **The outline table** is rebuilt without the wanderer (the Speed
+  line's tool); the robot and the balance tools drop it from their lists.
+- The creation screen lists seven classes.
+
 ### C1. Berserker
 
 - The entry, from its row in 2.2: `attack` 1.1, `damage` 1.1,
@@ -647,14 +684,19 @@ amulet keeps each) before building.
 6. **The assassin has mana, like a paladin**, by IAO's balance: 2.3 and
    step C0b.
 
+**Answered (2026-12-03):**
+
+7. **Remove the wanderer** (step C0d), and **do not build the berserker,
+   the priest or the druid.** Seven classes remain, four are to build.
+8. **Order:** mercenary, monk, necromancer, bard.
+9. **Army gear** for the new classes: the nearest existing kind; each may
+   have crafted top gear, with little time on shop items.
+
 **Still open:**
 
 1. (Settled: the owner has no rogue; rogue adventurers in old saves
    become assassins.)
-2. **Army gear**: axes and their own armours for the new classes, or
-   the nearest existing kind (planned)?
-3. **Order**: the plan builds berserker, priest, monk, necromancer,
-   mercenary, bard, druid. Another order?
+2. What an old saved wanderer becomes (C0d; the warrior proposed).
 
 ---
 

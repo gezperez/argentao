@@ -84,6 +84,19 @@ do if you say nothing; the last line names what waits on it.
 - **55:** town walls: a joining prop with gate and tower pieces.
 - **56:** redraw the first town buildings with Thornhold's detail.
 
+- **10:** bosses keep resisting paralysis (half as long). **11:** skill
+  caps stay at 50. **12:** a skill point gives no experience.
+- **16:** order of the new classes: mercenary, monk, necromancer, bard.
+  **17:** army gear: the nearest existing kind (crafted top gear for each
+  is fine; little time on shop items).
+- **Classes:** the **wanderer is removed** (CLASSES C0d), and the
+  **berserker, priest and druid are not built**. Seven classes remain
+  (warrior, paladin, gladiator, hunter, mage, cleric, assassin), four are
+  to build (mercenary, monk, necromancer, bard). **18** (a signature spell
+  for the wanderer) is void.
+- **Factions, small:** a kill's rank follows the counter by itself;
+  adventurers all start Concord (FACTIONS 12).
+
 All of 37 to 56 are answered. Still open: the two small questions at the
 end of `docs/FACTIONS.md` section 12 (rank without a recruiter visit; where
 the Host's adventurers come from), and the older ones above (4, 10 to 12,

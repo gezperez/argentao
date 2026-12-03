@@ -553,7 +553,7 @@ entry in section 2, and the creation choice in section 11. Not built yet.
   joins is at once rank 4 (300 gives rank 1, 400 rank 2, 500 rank 3, 600
   rank 4).
 - Rank follows the counter: it needs no talk with the recruiter once you
-  are in. (Old rule: one rank per talk. Open question 1 below.)
+  are in (owner's answer 1 at the end of this section).
 - **Ten ranks each** (the fifteen of 5.3 are cut to ten), each with its
   own name; the title shows before the name.
 
@@ -610,8 +610,9 @@ entry in section 2, and the creation choice in section 11. Not built yet.
   strike in a city refused, Concord strike makes Unsworn, the army lost
   and regained, pardon of a former Host member, gear from rank only.
 
-**Open questions:**
-1. Rank by kills with no talk, or still a visit to the recruiter?
-   (Recommended: no visit; the title changes at once.)
-2. The Host's adventurers (42% today) must come from somewhere: start them
-   as Unsworn and let them earn it, or keep some as Host from the start?
+**Answered (owner, 2026-12-03):**
+1. Rank follows the kill counter by itself: the rank and title change the
+   moment the count passes the next 100, with no visit to the recruiter.
+2. Adventurers all start Concord; some turn Unsworn in play, and some of
+   those reach the Ember Host by kills. The Host starts small and grows.
+   (Today's 42% Host at the start goes away; PEOPLE follows.)
