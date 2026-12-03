@@ -4172,7 +4172,11 @@ func _tile_texture(tile: int, p: Vector2i):
 
 func _draw_loot(ci: CanvasItem, at: Vector2i, pile: Dictionary) -> void:
 	var origin := Vector2(at) * TILE
-	var tex = _art.texture("loot")
+	# Line B's pile in the world-art style (ef59a92b): 64 by 64 at two pixels
+	# a unit, one tile, its shadow in the picture. The older one otherwise.
+	var tex = null if old_world_art else _art.texture("world/loot")
+	if tex == null:
+		tex = _art.texture("loot")
 	if tex != null:
 		ci.draw_texture_rect(tex, Rect2(origin, Vector2(TILE, TILE)), false)
 		return

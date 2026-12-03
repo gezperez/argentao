@@ -342,6 +342,10 @@ func test_sessions() -> void:
 	check(twice == 0, "no player has two characters online")
 	check(isle_ok, "nobody past the Isle's cap logs in on the Isle")
 	# Logging out in the field: never mid-fight, then ten seconds standing still.
+	# Full rules wherever it is: a field four exits from the player is in
+	# outline (docs/SPEED.md S7), which logs out by its own, simpler rule.
+	w.outline_on = false
+	w._tier_key = ""
 	var a = null
 	for e in bodies:
 		var z: String = w.roster["chars"][e.record]["zone"]
@@ -403,6 +407,8 @@ func test_sessions() -> void:
 	var back = w.body_of(idx)
 	check(back != null and back.id == a.id and back.gold == was_gold and back.xp == was_xp and w.distance(back.pos, was_pos) <= 1,
 		"it comes back where it left, as it left")
+	w.outline_on = true
+	w._tier_key = ""
 	# Late at night fewer are online: some wrap up and leave.
 	w.hour = 5.0
 	var before: int = int(w.roster["online"])
