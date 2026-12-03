@@ -118,7 +118,13 @@ var invite: Dictionary:
 			player.invite = v
 ## Ids a load renumbered (saved id -> new id), for the teams' records.
 var _renamed := {}
+## The dice in use: the zone in use's own (SERVER SV3), the world's own for
+## what is not in a zone (the finish phase: sessions, events). A zone's dice
+## is made from the world's seed and the zone's name, kept on its record and
+## saved with it, so what happens in a zone does not depend on the order the
+## zones ran in.
 var rng := RandomNumberGenerator.new()
+var world_dice := RandomNumberGenerator.new()
 ## The C++ Space (docs/ENGINE.md E3): find_path, has_los and the towns' flow
 ## fields run there when the extension is built (tools/build_native.sh) and
 ## ARGENTAO_NATIVE is not "0"; otherwise null, and GDScript does them, to the
@@ -185,10 +191,16 @@ var prof := {}
 
 func _init(seed_in: int, game_map) -> void:
 	seed_value = seed_in
-	rng.seed = seed_in
+	world_dice.seed = hash("world|%d" % seed_in)
 	map = game_map
 	start_zone = game_map.name
 	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground}
+	# The first zone keeps the plain seed: a world of one zone rolls as it
+	# always did (tests seed `rng` after construction).
+	var first := RandomNumberGenerator.new()
+	first.seed = seed_in
+	zones[game_map.name]["rng"] = first
+	rng = first
 
 
 # --- zones -----------------------------------------------------------------
@@ -208,6 +220,7 @@ func _use_zone(zone_name: String) -> void:
 	entities = z["entities"]
 	occupancy = z["occupancy"]
 	ground = z["ground"]
+	rng = Outline.zone_rng(self, z)
 	# The zone's own clock and step (docs/SPEED.md S5): "whose turn is it"
 	# goes by ztick; durations stay on tick.
 	ztick = int(z.get("steps", tick))
@@ -3094,6 +3107,7 @@ func step_some(budget_us: int) -> bool:
 		_turns_open = false
 		# Zones in outline do not run (S7b): each is caught up when due (a
 		# session there ends, or it has waited MAX_STALE).
+		rng = world_dice
 		var t_outline: int = Time.get_ticks_usec() if profile else 0
 		for oz in _far_order:
 			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and tick >= int(zones[oz].get("due", 0)):
@@ -3833,7 +3847,7 @@ func _load_world(state: Dictionary) -> void:
 			p["online"] = int(p["online"])
 		roster["online"] = int(roster.get("online", 0))
 	if state.has("rng"):
-		rng.state = str(state["rng"]).to_int()
+		world_dice.state = str(state["rng"]).to_int()
 	_use_zone(current)
 
 
@@ -4147,7 +4161,7 @@ func save_state(changed_only: bool = false) -> Dictionary:
 	# A server's world has no first player at times (SV6): its players are in
 	# their character files, and the world file keeps none of them.
 	return {"version": 2, "player": player.to_dict(tick) if player != null else {}, "explored": seen, "visited": visited.keys(),
-		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
+		"tick": tick, "rng": str(world_dice.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
 
