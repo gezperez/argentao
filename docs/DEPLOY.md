@@ -32,7 +32,7 @@ players ──wss://game.example.com──▶ Caddy (80/443, TLS) ──ws://127
 
 ```ini
 [Unit]
-Description=Argentao game server
+Description=IridiumAO game server
 After=network.target
 
 [Service]

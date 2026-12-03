@@ -28,7 +28,7 @@ const RETRY_GAP := 2.0
 static func show_start(main) -> void:
 	_clear(main)
 	main._online = {"step": "start", "ui": {}}
-	var box: VBoxContainer = _frame(main, "Argentao", 420)
+	var box: VBoxContainer = _frame(main, "IridiumAO", 420)
 	var note := Label.new()
 	note.text = "A world of magic and adventure."
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

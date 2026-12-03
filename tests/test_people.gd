@@ -1,5 +1,6 @@
 extends "res://tests/base.gd"
 ## Adventurers, living towns, sessions and the roster (two of the slow tests).
+const Towns = preload("res://sim/towns.gd")
 
 const TESTS: Array[String] = [
 	"test_everyone_fights",
@@ -8,6 +9,7 @@ const TESTS: Array[String] = [
 	"test_sessions",
 	"test_roster",
 	"test_watchers",
+	"test_nobody_swaps",
 ]
 
 
@@ -276,7 +278,7 @@ func test_living_towns() -> void:
 		stuck = maxi(stuck, int(still[id]))
 	check(stuck <= 2, "nobody stands stuck minute after minute (worst %d)" % stuck)
 	check(at_counter_max == 1 and queued_max >= 2, "the merchant serves one at a time while others wait their turn (longest line %d)" % queued_max)
-	# You are never blocked by a townsperson: walking into one swaps places.
+	# Nobody swaps places (TWEAKS R6): walking into a townsperson is blocked.
 	var p = w.player
 	var someone = folk[0]
 	w.occupancy.erase(p.pos)
@@ -287,7 +289,8 @@ func test_living_towns() -> void:
 	w.occupancy[someone.pos] = someone.id
 	p.move_at = 0
 	var was: Vector2i = p.pos
-	check(w.try_move(p, Vector2i(1, 0)) and p.pos == was + Vector2i(1, 0) and someone.pos == was, "walking into a townsperson swaps places with them")
+	var there: Vector2i = someone.pos
+	check(not w.try_move(p, Vector2i(1, 0)) and p.pos == was and someone.pos == there, "walking into a townsperson is blocked: nobody swaps places")
 	# An adventurer out of potions goes to the merchant, restocks, and goes back.
 	var gate: Vector2i = spots["gate"][0]
 	var a = adventurer_at(w, gate + Vector2i(0, -6), "warrior", 8)
@@ -557,3 +560,50 @@ func _watchers_wrong(w, when: String) -> Array:
 		if int(z.get("watchers", 0)) != fresh:
 			out.append("%s %s: %d kept, %d counted" % [zone_name, when, int(z.get("watchers", 0)), fresh])
 	return out
+
+
+## docs/TWEAKS.md R6: nobody swaps tiles. The player cannot walk onto a
+## teammate or a friendly adventurer, two adventurers meeting in a corridor
+## both get past by a detour, and no two bodies ever share a tile.
+func test_nobody_swaps() -> void:
+	var w = team_world(30)
+	var p = w.player
+	var mate = adventurer_at(w, p.pos + Vector2i(1, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	Group.form(w, p, mate)
+	var friend = adventurer_at(w, p.pos + Vector2i(-1, 0), "warrior", 10, "concord", {"sociable": 1.0})
+	var spot: Vector2i = p.pos
+	var mate_at: Vector2i = mate.pos
+	var friend_at: Vector2i = friend.pos
+	p.move_at = 0
+	check(not w.try_move(p, Vector2i(1, 0)) and p.pos == spot and mate.pos == mate_at, "you cannot walk onto a teammate")
+	p.move_at = 0
+	check(not w.try_move(p, Vector2i(-1, 0)) and p.pos == spot and friend.pos == friend_at, "nor onto a friendly adventurer")
+	# Two adventurers walking at each other in a two-wide corridor.
+	var c = World.new(3, GameMap.new(40, 9))
+	c.map.spawn = Vector2i(2, 2)
+	for y in range(9):
+		for x in range(40):
+			c.map.set_tile(Vector2i(x, y), Tiles.WALL if y < 3 or y > 4 else Tiles.GRASS)
+	c.spawn_player(Vector2i(1, 3))
+	var a = adventurer_at(c, Vector2i(5, 3), "warrior", 10)
+	var b = adventurer_at(c, Vector2i(30, 3), "warrior", 10)
+	var done_a := false
+	var done_b := false
+	var shared := 0
+	for t in range(900):
+		c.step()
+		Towns.walk_to(c, a, Vector2i(30, 3))
+		Towns.walk_to(c, b, Vector2i(5, 3))
+		var seen := {}
+		for id in c.entities:
+			var e = c.entities[id]
+			if e.alive and not e.ghost:
+				if seen.has(e.pos):
+					shared += 1
+				seen[e.pos] = true
+		done_a = done_a or a.pos.x >= 29
+		done_b = done_b or b.pos.x <= 6
+		if done_a and done_b:
+			break
+	check(done_a and done_b, "two adventurers meeting in a corridor both get past (%s, %s)" % [a.pos, b.pos])
+	check(shared == 0, "no two bodies ever share a tile (%d times)" % shared)

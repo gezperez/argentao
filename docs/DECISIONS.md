@@ -187,6 +187,34 @@ time.
 PBKDF2-SHA256 now; **argon2id later in `native/`**: the owner said yes to
 downloading the reference argon2 sources for it (before SV8).
 
+### The game's name (2026-12-03)
+
+- **The game is called IridiumAO** (owner). The name players see is
+  `IridiumAO`: the window title, the start menu, the app (`IridiumAO.app`),
+  mails, the README, the plans' titles.
+- **Inside names stay** to avoid churn mid-port: the repository and folder
+  `argentao`, the C++ classes `ArgentaoEngine` and `ArgentaoSpace`, the
+  library `libargentao`, `ARGENTAO_*` settings, the server's file and user
+  names.
+- Godot keeps a game's own files under its name, so they moved to
+  `app_userdata/IridiumAO`. The old folder was copied there on the owner's
+  Mac and kept.
+
+### Client install and updates (2026-12-03): `docs/CLIENT.md`
+
+- **Testers:** only the owner for now. **Platforms:** macOS on Apple
+  Silicon only.
+- **Updates:** our own updater, in the game, with a signed manifest. Content
+  and scripts come as a pack with no reinstall; a new engine or library
+  replaces the whole app.
+- **Online needs the latest version;** offline still plays the installed
+  one.
+- **Icon:** an iridium crystal on a shield, smooth and painted-looking,
+  drawn as an SVG by a tool; three samples for the owner's pick first
+  (CLIENT CL0).
+- **Built by a third session, the Client line**, from 2026-12-03, beside
+  Engine and Server.
+
 ### Small rule changes (2026-12-03): `docs/TWEAKS.md`
 
 Answered by the owner, one at a time:

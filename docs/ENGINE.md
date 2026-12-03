@@ -588,6 +588,11 @@ G, E0 to E3. From E4 on, the GDScript rules are frozen except for SV fixes
 the two lines agree on; a change there is a change to the port's
 reference and must be re-recorded.
 
+**Added 2026-12-03 (owner):** a third line, **Client**, builds the client
+icon, install and updater (`docs/CLIENT.md` CL0 to CL7). After TWEAKS R7 the
+Engine line fixes `tools/gear_art.py items`, then starts the E2 pieces that do
+not depend on the zone shape; E4 follows SV3.
+
 **Started 2026-12-03:** two Sonnet sessions, each in its own worktree from
 `server-round`: Engine (`engine-line`: G1 to G3, E0, E1, E3, then a
 written E2 design for review) and Server (`server-line`: SV1). One commit

@@ -34,8 +34,8 @@ static func quest_progress(w, e, qid: String) -> int:
 static func talk(w, e) -> bool:
 	var npc = w.entity_at(e.pos + e.heading)
 	# Nobody in front: the adventurer beside you, if any (teammate first,
-	# then the lower id). A friendly adventurer makes way when you press
-	# toward it, so you could never face it to talk (docs/FIXES.md F2).
+	# then the lower id). Nobody swaps places (TWEAKS R6), so you
+	# face it by turning (docs/FIXES.md F2).
 	if (npc == null or not npc.alive) and e.kind == "player":
 		var beside = w._adventurer_beside(e)
 		if beside != null:

@@ -70,8 +70,8 @@ Three separate AIs, each written by hand:
 - Decisions every `DECISION_TICKS` (10), staggered by id; acting every tick.
 - Threat tables with switch margins, attack tokens, claims: sound, standard
   practice, working.
-- Shared distance fields for town goals (`World.flow`) and the swap/yield
-  rules that make queues work.
+- Shared distance fields for town goals (`World.flow`) and the queues and
+  detours that keep walkers apart (nobody swaps places since TWEAKS R6).
 - Same rules as the player: agents go through `try_move`, `try_attack`,
   `try_cast`, `use_item`.
 
@@ -1843,7 +1843,7 @@ static func update(w, g: Dictionary) -> void        # refreshes focus and anchor
 - `Senses.look`: a teammate is never in `foes` or `enemies`, always
   counts in `allies`; a creature on a teammate is always `ally_foe`
   material.
-- `World.yields`: teammates let each other past.
+- ~~`World.yields`: teammates let each other past~~ removed by TWEAKS R6 (nobody swaps places).
 
 **Asking.** In `World.talk`, when the faced entity is an adventurer:
 `ask = {"kind": "team", "who": npc.id}` and return true. Put this branch

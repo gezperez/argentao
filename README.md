@@ -1,4 +1,4 @@
-# Argentao
+# IridiumAO
 
 A single-player, top-down, tile-based RPG for macOS (Apple Silicon), built with Godot 4.
 Original game: its own name, world, creatures and art.

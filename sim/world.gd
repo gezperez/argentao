@@ -1083,12 +1083,9 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 				var by_sea: Dictionary = map.exits[target]
 				travel(by_sea["to"], by_sea["at"], e)
 		return true
+	# Everyone blocks everyone (TWEAKS R6): nobody swaps places, towns and
+	# teammates included; ghosts alone pass through.
 	if not is_walkable(target):
-		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
-		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and Towns.yields(self, entities.get(occupancy[target]), e):
-			Towns._swap(self, e, entities[occupancy[target]])
-			reveal(e)
-			return true
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
@@ -4514,21 +4511,8 @@ func steps_to(p: Vector2i, goal: Vector2i) -> int:
 	return Towns.steps_to(self, p, goal)
 
 
-## Whether `other` steps aside for `e`: townsfolk, and adventurers of a
-## friendly side not fighting or fleeing. You are always let past. Otherwise
-## someone walking only gives way when it costs it no ground, and in a queue
-## the later ones make way for the earlier.
-func yields(other, e) -> bool:
-	return Towns.yields(self, other, e)
-
-
-## Swaps two neighbours' places: the one walking and the one in the way.
-func _swap(e, other) -> void:
-	Towns._swap(self, e, other)
-
-
-## One step along the flow toward `goal`. Friendly walkers in the way swap
-## places; blocked for a second, it steps around. True when it moved.
+## One step along the flow toward `goal`. Blocked for a second, it steps
+## around (nobody swaps places, TWEAKS R6). True when it moved.
 func walk_to(e, goal: Vector2i) -> bool:
 	return Towns.walk_to(self, e, goal)
 

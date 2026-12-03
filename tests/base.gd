@@ -107,6 +107,17 @@ func swing_at_dummy(class_id: String, brawling: int, swings: int) -> Dictionary:
 func kill_in_front(w, template: String) -> void:
 	var p = w.player
 	p.heading = Vector2i(1, 0)
+	# Nobody swaps places (TWEAKS R6): whoever stands there is moved off first.
+	var front: Vector2i = p.pos + p.heading
+	var in_the_way = null
+	if w.occupancy.has(front):
+		in_the_way = w.entities.get(w.occupancy[front])
+		w.occupancy.erase(front)
+	if in_the_way != null:
+		var aside: Vector2i = w._free_near(front + Vector2i(1, 0))
+		in_the_way.pos = aside
+		in_the_way.prev_pos = aside
+		w.occupancy[aside] = in_the_way.id
 	var npc = w.spawn_npc(template, p.pos + p.heading)
 	npc.hp = 1
 	npc.skills["melee"] = 0
