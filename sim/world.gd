@@ -3,6 +3,7 @@ extends RefCounted
 ## ticks and reports what happened through `events`, so it runs headless.
 
 const Entity = preload("res://sim/entity.gd")
+const WorldSpec = preload("res://sim/world_spec.gd")
 const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
@@ -1910,12 +1911,29 @@ func shop_list(e = null) -> Array:
 	return Data.SHOPS.get(map.name, Data.SHOP)
 
 
+## The land ships go by (docs/MAPS.md 8): a walled city's districts lie on
+## the land round the city (the area whose "city" gates lead into them),
+## so Thornhold's harbour is a Mainland harbour. Other landmasses as they are.
+static var _sea_lands := {}
+static func sea_land(landmass: String) -> String:
+	if not landmass.begins_with("city_"):
+		return landmass
+	if not _sea_lands.has(landmass):
+		_sea_lands[landmass] = landmass
+		for id in WorldSpec.AREAS:
+			var a: Dictionary = WorldSpec.AREAS[id]
+			for side in a.get("city", {}):
+				if str(WorldSpec.AREAS.get(str(a["city"][side]), {}).get("landmass", "")) == landmass:
+					_sea_lands[landmass] = str(a.get("landmass", landmass))
+	return str(_sea_lands[landmass])
+
+
 ## Harbours on the other landmass, in the order of the world spec.
 func harbours_abroad() -> Array:
 	var found: Array = []
 	for zone_name in zones:
 		var m = zones[zone_name]["map"]
-		if m.harbour and m.landmass != map.landmass:
+		if m.harbour and sea_land(m.landmass) != sea_land(map.landmass):
 			found.append(zone_name)
 	return found
 
@@ -1932,10 +1950,10 @@ func sail(zone_name: String) -> bool:
 	# Ships put in at harbours; leaving the Isle, the captain lands you at the
 	# town you chose, harbour or not (as IAO's ship does). Checked before the
 	# fare is taken (a refused trip costs nothing).
-	if there.town == "" or there.landmass == map.landmass:
+	if there.town == "" or sea_land(there.landmass) == sea_land(map.landmass):
 		return false
 	# A ticket (PLAN 7.10); a newcomer's first passage off the Isle is free.
-	var fare: int = ticket_price(map.landmass, there.landmass, player)
+	var fare: int = ticket_price(sea_land(map.landmass), sea_land(there.landmass), player)
 	if not (map.landmass == "isle" and player.newcomer):
 		if player.gold < fare:
 			_emit("talk", {"text": "Harbour Master: A ticket is %d gold. Come back when you have it." % fare})
@@ -2006,7 +2024,7 @@ func sail_options(side_id: String) -> Array:
 	if found.is_empty():
 		for zone_name in zones:
 			var m = zones[zone_name]["map"]
-			if m.harbour and m.landmass == "mainland":
+			if m.harbour and sea_land(m.landmass) == "mainland":
 				found.append(zone_name)
 	return found
 
@@ -2571,7 +2589,7 @@ func locate(template: String) -> Dictionary:
 	for pass_ in [true, false]:
 		for zone_name in zones:
 			var m = zones[zone_name]["map"]
-			if (m.landmass == map.landmass) != pass_:
+			if (sea_land(m.landmass) == sea_land(map.landmass)) != pass_:
 				continue
 			for s in m.spawns:
 				if s["template"] == template:
@@ -4518,6 +4536,7 @@ func load_state(state: Dictionary) -> bool:
 	visited[map.name] = true
 	if typeof(state.get("zones")) == TYPE_DICTIONARY:
 		_load_world(state)
+		_off_walls()
 	for bag in state.get("bags", []):
 		if typeof(bag) != TYPE_DICTIONARY or not zones.has(str(bag.get("zone", ""))):
 			continue
@@ -4530,6 +4549,38 @@ func load_state(state: Dictionary) -> bool:
 	_load_teams(state)
 	reveal()
 	return true
+
+
+## After a load: bodies saved on a tile that is now blocked (a map changed
+## under the save: Thornhold's old moor tiles are the High Square's now,
+## docs/MAPS.md 8) stand on a free tile near the zone's spawn instead, and
+## a creature's home there too when its home is walled in.
+func _off_walls() -> void:
+	var current: String = map.name
+	for zn in zones:
+		var m = zones[zn]["map"]
+		var stuck: Array = []
+		for id in zones[zn]["entities"]:
+			var e = zones[zn]["entities"][id]
+			if e != player and m.is_blocked(e.pos):
+				stuck.append(e)
+		if stuck.is_empty():
+			continue
+		_use_zone(zn)
+		for e in stuck:
+			if occupancy.get(e.pos, -1) == e.id:
+				occupancy.erase(e.pos)
+			var at: Vector2i = _free_near(map.spawn)
+			if at.x < 0:
+				at = map.spawn
+			e.pos = at
+			e.prev_pos = at
+			if map.is_blocked(e.home):
+				e.home = at
+			if e.alive and not e.ghost:
+				occupancy[at] = e.id
+			zones[zn]["dirty"] = true
+	_use_zone(current)
 
 
 ## Teams after a load (docs/AI.md T1): where everyone is, the records with
@@ -4975,6 +5026,10 @@ func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
 		var at := Vector2i(-1, -1)
 		if int(c["pos"][0]) >= 0:
 			at = _free_near(Vector2i(int(c["pos"][0]), int(c["pos"][1])))
+			# Walled in: a map changed under the record (Thornhold's old moor
+			# tiles are the High Square's now, docs/MAPS.md 8).
+			if at.x < 0:
+				at = _free_near(map.spawn)
 		else:
 			at = _field_tile(r)
 		if at.x >= 0:
@@ -5339,7 +5394,7 @@ func dismount(e, why: String) -> void:
 ## A passage's price between two landmasses, less your faction's reputation
 ## discount in its own towns.
 func ticket_price(from_land: String, to_land: String, e) -> int:
-	var key_pair: Array = [from_land, to_land]
+	var key_pair: Array = [sea_land(from_land), sea_land(to_land)]
 	key_pair.sort()
 	var price: int = int(Data.TICKET_PRICES.get("%s|%s" % key_pair, 500))
 	if e != null and map.side in ["concord", "host"] and side_group(e.side) == map.side:

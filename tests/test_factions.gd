@@ -180,7 +180,8 @@ func test_armies() -> void:
 	p.points = {"concord": 2000}
 	p.level = 44
 	p.quests["crypt"] = {"state": "done", "progress": 1}
-	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	# The Marshal keeps Thornhold's Keep (docs/MAPS.md 8).
+	w.travel("thornhold_keep", w.zones["thornhold_keep"]["map"].spawn)
 	check(face_npc(w, "marshal") and w.talk(p) and w.question().is_empty(), "below level 45 the Marshal turns you away")
 	p.level = 45
 	w.talk(p)
@@ -216,7 +217,7 @@ func test_armies() -> void:
 	other.inventory["dawn_sword_1"] = 1
 	check(not Combat.army_allows(other, "dawn_sword_1"), "an outsider cannot wear it")
 	# Leaving the Dawn Guard is free; the gear stays but comes off.
-	w.travel("thornhold", w.zones["thornhold"]["map"].spawn)
+	w.travel("thornhold_keep", w.zones["thornhold_keep"]["map"].spawn)
 	face_npc(w, "marshal")
 	p.gold = 10
 	w.talk(p)
@@ -452,7 +453,7 @@ func test_events() -> void:
 ## Phase H2 (docs/FACTIONS.md 7): the Relic and the Caravan.
 func test_events_h2() -> void:
 	# The Relic: dug up, carried, hunted, dropped, delivered.
-	var w = bare_world(["the_marches", "thornhold", "cinderfall"])
+	var w = bare_world(["the_marches", "thornhold_moor", "thornhold", "cinderfall"])
 	check(Events.start(w, "relic") and str(w.event["zone"]) == "the_marches", "the Relic is buried in open country")
 	var at := Vector2i(int(w.event["at"][0]), int(w.event["at"][1]))
 	var p = w.player
@@ -472,19 +473,26 @@ func test_events_h2() -> void:
 			hunters += 1
 	check(hunters == Events.RELIC_SQUAD, "a Host squad comes after the carrier")
 	check(not w.sail("saltmere"), "no ship takes the Relic aboard")
-	# Into Thornhold's area: the squad follows; the town stays shut to it.
+	# Onto Thornhold's moor (the city is walled, docs/MAPS.md 8): the squad
+	# follows; the city gate stays shut to it.
 	var drop: Dictionary = Events.relic_drop(w, "concord")
-	w.travel("thornhold", drop["at"] + Vector2i(0, 12))
+	check(str(drop.get("zone", "")) == "thornhold_moor", "Thornhold's Relic is brought to the moor outside its gate (%s)" % str(drop))
+	var moor: String = str(drop["zone"])
+	w.travel(moor, drop["at"] + Vector2i(0, 12))
 	Events.tick(w)
-	check(str(w.event["squad_zone"]) == "thornhold" and w.zones["thornhold"]["entities"].has(int(w.event["squad"][0])), "the squad follows the carrier into the next area")
-	var town: Rect2i = w.map.safe_rect
-	place(w, p, Vector2i(town.position.x + town.size.x / 2, town.end.y))
+	check(str(w.event["squad_zone"]) == moor and w.zones[moor]["entities"].has(int(w.event["squad"][0])), "the squad follows the carrier into the next area")
+	var city_gate := Vector2i(-1, -1)
+	for g in w.map.exits:
+		if str(w.map.exits[g]["kind"]) == "city" and str(w.map.exits[g]["to"]) == "thornhold":
+			city_gate = g
+	var into: Vector2i = city_gate - drop["at"]
+	place(w, p, drop["at"])
 	p.move_at = 0
-	check(not w.try_move(p, Vector2i(0, -1)), "a carrier cannot walk into a town")
+	check(w.distance(city_gate, drop["at"]) == 1 and not w.try_move(p, Vector2i(signi(into.x), signi(into.y))) and p.zone == moor, "a carrier cannot walk into a town")
 	# Falling drops it where it fell; one dig picks it up again.
 	var fell: Vector2i = p.pos
-	w._kill(p, w.zones["thornhold"]["entities"][int(w.event["squad"][0])])
-	check(p.carrying == "" and int(w.event["carrier"]) == -1 and str(w.event["zone"]) == "thornhold" and Vector2i(int(w.event["at"][0]), int(w.event["at"][1])) == fell and int(w.event["hits"]) == 1,
+	w._kill(p, w.zones[moor]["entities"][int(w.event["squad"][0])])
+	check(p.carrying == "" and int(w.event["carrier"]) == -1 and str(w.event["zone"]) == moor and Vector2i(int(w.event["at"][0]), int(w.event["at"][1])) == fell and int(w.event["hits"]) == 1,
 		"its carrier falls and the Relic lies there, one dig from being taken")
 	var b = adventurer_at(w, w._free_near(fell + Vector2i(1, 0)), "warrior", 30, "concord")
 	b.heading = fell - b.pos
@@ -495,8 +503,9 @@ func test_events_h2() -> void:
 	Events.tick(w)
 	check(w.event.is_empty() and b.carrying == "" and int(b.points.get("concord", 0)) == pts + Events.RELIC_POINTS and int(b.reputation.get("concord", 0)) == Events.RELIC_REPUTATION,
 		"brought just outside Thornhold: 200 points and 60 reputation")
-	# The Caravan: rolls from Saltmere into Thornhold's area and to its gate.
-	var c = bare_world(["saltmere", "thornhold"])
+	# The Caravan: rolls from Saltmere onto Thornhold's moor and to the city
+	# gate into the High Square (docs/MAPS.md 8).
+	var c = bare_world(["saltmere", "thornhold_moor", "thornhold"])
 	check(Events.start(c, "caravan"), "the Caravan sets out from Saltmere")
 	var cv = Events.caravan(c)
 	check(cv != null and cv.faction == "concord" and c.event["escort"].size() == Events.ESCORT and c.event["ambush"].size() >= 3,
@@ -510,7 +519,7 @@ func test_events_h2() -> void:
 	var arrived := false
 	for t in range(900):
 		Events.tick(c)
-		if not c.event.is_empty() and str(c.event["zone"]) == "thornhold":
+		if not c.event.is_empty() and str(c.event["zone"]) == "thornhold_moor":
 			crossed = true
 		if c.event.is_empty():
 			arrived = true
@@ -534,7 +543,7 @@ func test_events_h2() -> void:
 			break
 	check(reached and hc.zones["cinder_coast"]["map"].town == "Ashgate" and hc.zones["cinder_coast"]["map"].side == "host", "and it reaches the fort of Ashgate")
 	# Ambushed: whoever of the Host side was there shares the spoils.
-	var d = bare_world(["saltmere", "thornhold"])
+	var d = bare_world(["saltmere", "thornhold_moor", "thornhold"])
 	d.player.side = "host"
 	Events.start(d, "caravan")
 	var wagon = Events.caravan(d)

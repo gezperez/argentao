@@ -357,11 +357,16 @@ static func drop_relic(w, e) -> void:
 
 
 ## Where a side brings the Relic: the tile just outside its town's south gate.
+## A walled city (Thornhold, docs/MAPS.md 8) is town from wall to wall: there
+## it is where its city gate lets out onto the land round it.
 static func relic_drop(w, group: String) -> Dictionary:
 	var zone: String = RELIC_HOMES.get(group, "")
 	if not w.zones.has(zone):
 		return {}
 	var m = w.zones[zone]["map"]
+	for at in m.exits:
+		if str(m.exits[at].get("kind", "")) == "city" and w.zones.has(str(m.exits[at]["to"])):
+			return {"zone": str(m.exits[at]["to"]), "at": m.exits[at]["at"]}
 	var r: Rect2i = m.safe_rect
 	return {"zone": zone, "at": Vector2i(r.position.x + r.size.x / 2, r.end.y + 1)}
 
@@ -429,7 +434,9 @@ static func _end(w) -> void:
 ## The Caravan's two roads (FACTIONS 7): each side's supplies to a town of
 ## its own, guarded by its soldiers and waylaid by the other side's.
 const CARAVAN_ROUTES := {
-	"concord": {"from": "saltmere", "to": "thornhold", "wagon": "caravan", "escort": "concord_soldier", "ambush": "ember_soldier",
+	# Thornhold is walled (docs/MAPS.md 8): the wagon crosses the moor to the
+	# city gate into the High Square ("gate_into").
+	"concord": {"from": "saltmere", "to": "thornhold_moor", "gate_into": "thornhold", "wagon": "caravan", "escort": "concord_soldier", "ambush": "ember_soldier",
 		"words": "Concord supplies leave Saltmere for Thornhold"},
 	"host": {"from": "cinderfall", "to": "cinder_coast", "wagon": "host_caravan", "escort": "ember_soldier", "ambush": "concord_soldier",
 		"words": "the Host's supplies leave Cinderfall for the fort of Ashgate"},
@@ -536,11 +543,31 @@ static func _caravan_second(w) -> void:
 				# The gate it makes for is settled on arrival, facing the way in.
 				w._use_zone(route["to"])
 				var g: Vector2i = _gate_toward(w, to)
+				# A walled city's gate is its exit on this side.
+				if route.has("gate_into"):
+					g = _caravan_exit(w, route["gate_into"])
+					ev["walled"] = true
 				ev["gate"] = [g.x, g.y]
 				w._use_zone(current)
 				return
 			w.walk_to(cv, exit_at)
 		else:
+			# To a walled city's gate: there, it has arrived.
+			if ev.get("walled", false):
+				var city_gate := Vector2i(int(ev["gate"][0]), int(ev["gate"][1]))
+				if w.distance(cv.pos, city_gate) <= 1:
+					w._use_zone(current)
+					_end_caravan(w, side)
+					return
+				w.walk_to(cv, city_gate)
+				for id in ev["escort"]:
+					var s = w.entities.get(int(id))
+					if s != null:
+						s.home = cv.pos
+				w._use_zone(current)
+				if w.tick >= int(ev["ends"]):
+					_end_caravan(w, "")
+				return
 			# Into the town by the gate facing the way it came: the road to
 			# the gate first (routes over the whole area), then in.
 			var r: Rect2i = w.map.safe_rect
@@ -572,7 +599,8 @@ static func _end_caravan(w, winner: String) -> void:
 	var cv = caravan(w)
 	var share: float = float(cv.hp) / float(maxi(1, cv.max_hp)) if cv != null and cv.alive else 0.0
 	if winner == side:
-		_announce(w, "The Caravan reaches %s." % w.zones[CARAVAN_ROUTES[side]["to"]]["map"].town)
+		var route: Dictionary = CARAVAN_ROUTES[side]
+		_announce(w, "The Caravan reaches %s." % w.zones[str(route.get("gate_into", route["to"]))]["map"].town)
 	elif winner != "":
 		_announce(w, "The Caravan has been plundered on the road!")
 	else:
