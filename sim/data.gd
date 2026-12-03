@@ -1755,7 +1755,7 @@ const EFFECTS := {
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
 	# A warrior's Frenzy (docs/AI.md H3): blows and shots a third faster.
-	"frenzy": {"name": "Frenzy", "blocks": [], "haste": 0.75, "icon": "e04a3a"},
+	"frenzy": {"name": "Frenzy", "blocks": [], "haste": 0.67, "icon": "e04a3a"},
 	"burning": {"name": "Burning", "blocks": [], "harmful": true, "dot": true, "icon": "f08a3a"},
 }
 ## Creature roles (docs/CREATURES.md 3.1) and creature attack speeds, in ticks
