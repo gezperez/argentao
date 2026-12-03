@@ -220,7 +220,7 @@ const THEMES := {
 	# MAPS 13: the Wreckers' Cave (tide pools, wreckage, the false lights) and
 	# the Coiled Temple (pillars standing in shallow pools).
 	"seacave": {"wall": "torch_wall", "stand": "lantern", "edge": ["crate", "barrel", "wreckage"], "flat": ["nets", "bones"]},
-	"sunken": {"wall": "", "stand": "brazier", "edge": ["urn", "urn"], "flat": ["bones"], "pillars": true},
+	"sunken": {"wall": "", "stand": "brazier", "edge": ["urn", "urn"], "flat": ["bones"], "pillars": true, "pillar": "serpent_pillar"},
 }
 ## The kinds that give light (the view draws 24 at most, nearest first).
 const LIGHTS: Array[String] = ["torch_wall", "torch_stand", "brazier", "crystal", "lantern"]
@@ -302,7 +302,7 @@ static func _dress(m, seed_value: int, rooms: Array[Rect2i], taken: Dictionary, 
 		if t.get("pillars", false) and big:
 			for p in [room.position + Vector2i(2, 1), Vector2i(room.end.x - 3, room.position.y + 1), Vector2i(room.position.x + 2, room.end.y - 2), Vector2i(room.end.x - 3, room.end.y - 2)]:
 				if free.call(p, room):
-					block.call("pillar", p)
+					block.call(str(t.get("pillar", "pillar")), p)
 		# Things along the edges.
 		if not t["edge"].is_empty():
 			for k in range(rng.randi_range(1, 3)):
