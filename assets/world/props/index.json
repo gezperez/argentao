@@ -230,6 +230,30 @@
    82.0
   ]
  },
+ "bridge": {
+  "base": [
+   16,
+   32
+  ],
+  "box": [
+   0,
+   0,
+   32,
+   32
+  ],
+  "flat": true,
+  "joins": true,
+  "joins_with": [
+   "road"
+  ],
+  "looks": 16,
+  "ppu": 2,
+  "shadow": null,
+  "size": [
+   32,
+   32
+  ]
+ },
  "bush": {
   "base": [
    20.0,
@@ -487,6 +511,27 @@
   "size": [
    40.0,
    66.0
+  ]
+ },
+ "ford": {
+  "base": [
+   16,
+   32
+  ],
+  "box": [
+   0,
+   0,
+   32,
+   32
+  ],
+  "flat": true,
+  "joins": true,
+  "looks": 16,
+  "ppu": 2,
+  "shadow": null,
+  "size": [
+   32,
+   32
   ]
  },
  "fountain": {
