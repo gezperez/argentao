@@ -512,5 +512,7 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
 6. **A bit-for-bit port proven tick by tick** (recommended, section 4.1),
    or a port with new dice proven only by statistics (cheaper, much
    weaker)?
+   **Answered 2026-12-03: bit-for-bit,** proven tick by tick against the
+   GDScript engine (section 4).
 7. **The map generators** stay GDScript build tools (the maps ship as
    files and play never calls them), or are ported too? Recommended: stay.
