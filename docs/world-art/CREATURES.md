@@ -44,6 +44,15 @@ centred on its tile. Frames are at least 56 wide; larger creatures have larger f
 | gutter_king (boss) | biped (ratman) | 1.4 | 88x120 |
 | bog_hag | biped (person) | 0.95 | 56x80 |
 | old_nettle (boss) | biped (person) | 1.4 | 80x112 |
+| tide_crab | crawler (crab) | 1 | 56x56 |
+| wreck_looter | biped (person) | 1 | 56x80 |
+| drowned_sailor | biped (flesh) | 1 | 56x80 |
+| lamplighter (boss) | biped (person) | 1.3 | 80x104 |
+| shoal_crab | crawler (crab) | 1.1 | 72x72 |
+| gull_harpy | biped (harpy) | 1 | 56x80 |
+| coilkin | biped (naga) | 1.1 | 64x88 |
+| coil_priestess | biped (naga) | 1.1 | 64x88 |
+| coiled_queen (boss) | biped (naga) | 1.6 | 88x128 |
 | highwayman | biped (person) | 1 | 56x80 |
 | lynx | beast | 0.95 | 56x56 |
 | carapace_beetle | crawler (beetle) | 1.1 | 64x64 |
@@ -173,4 +182,4 @@ plain creature, with its own entry in `index.json`.
 | bandit_archer@grounds_cinderfall | Scavenger Archer | 995932 |
 | spider@grounds_cinderfall | Ash Spider | 4e342e |
 
-133 creatures and 20 region skins, 1836 frames.
+142 creatures and 20 region skins, 1944 frames.
