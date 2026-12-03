@@ -1363,7 +1363,7 @@ and Hiding. Each is trained by use and capped by level like the rest:
 | 2 | Survival | Faster health and stamina recovery out of combat; better results from food. Later: campfires. | Nothing (food: 7.3 cook) |
 | 3 | Stabbing | Turns stab from a class number into a skill: chance = base + skill + level, class aptitude scales it. | Nothing |
 | 4 | Thrown weapons | Throwing knives and axes: consumable, ranged, uses the shot code with its own skill. | Items, art |
-| 5 | Hiding | Stand still to hide: creatures lose track; the first blow from hiding hits harder. Rogue and Hunter aptitude. | A "hidden" status effect |
+| 5 | Hiding | Hide for 5 s (Hiding 0) to 15 s (cap), walking at 70% speed (TWEAKS R7): creatures lose track; an attack or a hit ends it, the first blow from hiding hits harder; 10 s rest before hiding again. Rogue and Hunter aptitude. | A "hidden" status effect |
 | 6 | Herbalism (botany) | Gather herbs and roots from trees and plants for alchemy and cooking. | Herb resource (7.3) |
 | 7 | Alchemy, Carpentry, Tailoring | Crafting trades at their artisans (7.3); each recipe list gated by its skill. | 7.3 |
 | 8 | Luck | Small bonus to drop chances and rare finds. Passive, trained by killing and gathering. | Nothing |
