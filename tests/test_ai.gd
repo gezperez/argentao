@@ -1882,7 +1882,7 @@ func test_sleeper_wakes() -> void:
 ## A world with the player's small zone, a field next to it (one exit:
 ## tier 0 under docs/SPEED.md S5) and a copy of the same field with no way
 ## in (tier 1). Returns [world, near zone name, far zone name].
-func tier_world(seed_value: int, field: String = "southfields") -> Array:
+func tier_world(seed_value: int, field: String = "southfields", populated: bool = true) -> Array:
 	var home = GameMap.new(12, 12)
 	home.name = "home_test"
 	home.spawn = Vector2i(2, 2)
@@ -1892,6 +1892,11 @@ func tier_world(seed_value: int, field: String = "southfields") -> Array:
 	near.name = "near_field"
 	var far = MapLoader.load_file("res://maps/%s.json" % field)
 	far.name = "far_field"
+	if not populated:
+		# A test that clears the creatures anyway need not make them (making
+		# them was most of a world's cost: 20 ms a zone).
+		near.spawns = []
+		far.spawns = []
 	home.exits[Vector2i(10, 10)] = {"to": "near_field", "at": near.spawn, "kind": "gate"}
 	# The far field two exits away, through a small stepping zone (tier 1
 	# under S5; unlinked it would be in outline under S7).
@@ -1921,7 +1926,7 @@ func test_far_fairness() -> void:
 		var total := 0
 		var n := 0
 		for i in range(DUELS):
-			var parts: Array = tier_world(100 + i, "southfields")
+			var parts: Array = tier_world(100 + i, "southfields", false)
 			var w = parts[0]
 			var home: String = w.map.name
 			# Only the two duellists, in either field: nothing else draws on

@@ -72,6 +72,8 @@ elif [ -n "$groups" ]; then
 	[ $rc -ne 0 ] && status=1
 	if [ $native = 1 ]; then tools/native_test.sh || status=1; fi
 	if [ $online = 1 ]; then
+		. tools/heavy_lock.sh
+		heavy_lock "the online robot"
 		log=$(godot --path . --script res://tools/online_robot.gd 2>&1)
 		summary=$(echo "$log" | grep -E "checks passed" | tail -1)
 		echo "online play-test: ${summary:-no summary (crashed?)}"

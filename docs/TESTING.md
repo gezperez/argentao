@@ -70,6 +70,16 @@ Small; one commit each; built by the **Server line** after POLISH PO20.
   - A test checks that every group in `run_tests.gd` is reachable from some
     path.
 - **TS2. Shorten the long tests without weakening them.**
+  - *Done (Server line, 2026-12-03), measured on a quiet Mac:*
+    `test_far_fairness` 91 s to 17 s (the test clears every creature in both
+    fields, so its worlds are now made without them: 20 ms a zone; same 600
+    duels, same checks and tolerances; the result is still 600 of 600 won,
+    about 50 ticks a duel in both). `test_save_old_and_odd` 30 s to 16 s +
+    13 s (the missing-part loop is dealt over two tests,
+    `test_save_old_and_odd` and `test_save_old_and_odd_rest`, the same
+    parts). `test_far_progress` (17 s) and `test_adventurers` (13 s) were
+    already under 30 s when run alone, so they are unchanged: the 34 s and
+    25 s above were measured with other runs going.
   - Targets: `test_far_fairness` (93 s), `test_save_old_and_odd` (41 s),
     `test_far_progress` (34 s), `test_adventurers` (25 s).
   - Split each into parts that check one thing (the parts can then run side
@@ -77,12 +87,28 @@ Small; one commit each; built by the **Server line** after POLISH PO20.
   - Each part should take 30 s or less, with the same checks and the same
     tolerances.
 - **TS3. Shards by measured time.**
+  - *Done (Server line, 2026-12-03):* `run_tests.gd` takes `TEST_TIMES`
+    (a file of `test seconds` lines) and deals its share by them, longest first;
+    `TEST_TIMES_OUT` is where it writes its own times. `test_all.sh` keeps the
+    store in the shared git folder (`test_times.txt`, so every worktree learns
+    from every run, not under `user://`), gives every process the same
+    snapshot and merges the new times afterwards. Processes: cores minus the
+    load average, 2 to 8 (`TEST_PROCS=n` to choose). Never-timed tests count 20 s
+    if in `SLOW`, else 1 s. Measured on a Mac at load 40: 8 processes ended
+    within 45 to 53 s of each other (the first run, with no times, 37 to 70 s).
   - `run_tests.gd` writes each test's time to a file under `user://`, not
     committed.
   - `test_all.sh` deals the tests out longest first over its processes.
   - It uses as many processes as the Mac has free cores (at most 8). With
     TS2 done, a quiet run should take about 40 s.
 - **TS4. One heavy run at a time on this Mac.**
+  - *Done (Server line, 2026-12-03):* `tools/heavy_lock.sh` (sourced by
+    `test_all.sh`, `robot_all.sh` and the online robot step of
+    `test_changed.sh`): the lock is the folder `heavy.lock` in the shared git
+    folder, holding the owner's pid and a line saying what and where. A waiter
+    says "waiting for <run>, <worktree>, started <time>" and takes over a
+    lock whose pid is gone. A run started by one that holds the lock skips it;
+    `HEAVY_LOCK=0` skips it by hand. The lock is let go on exit and on Ctrl-C.
   - `test_all.sh` and `robot_all.sh` take a shared lock, in the repository's
     shared git folder so every worktree sees it. A second run waits and
     says whose run it is waiting for.
