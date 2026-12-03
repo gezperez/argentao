@@ -29,7 +29,10 @@
 			"blue_potion": 2
 		},
 		"equipment": {
-			"weapon": "rusty_sword"
+			"weapon": "rusty_sword",
+			"helmet": "leather_cap",
+			"armor": "leather_armor",
+			"shield": "wooden_shield"
 		},
 		"color": "3f7fd9",
 		"gear": {
@@ -148,7 +151,9 @@
 			"blue_potion": 5
 		},
 		"equipment": {
-			"weapon": "oak_staff"
+			"weapon": "oak_staff",
+			"helmet": "leather_cap",
+			"armor": "cloth_robe"
 		},
 		"color": "5b4fd0",
 		"gear": {
@@ -205,7 +210,9 @@
 			"blue_potion": 2
 		},
 		"equipment": {
-			"weapon": "dagger"
+			"weapon": "dagger",
+			"helmet": "leather_cap",
+			"armor": "leather_armor"
 		},
 		"color": "4a3a5a",
 		"gear": {
@@ -265,6 +272,8 @@
 		},
 		"equipment": {
 			"weapon": "oak_staff",
+			"helmet": "leather_cap",
+			"armor": "cloth_robe",
 			"shield": "wooden_shield"
 		},
 		"color": "d8d2b0",
@@ -324,6 +333,8 @@
 		},
 		"equipment": {
 			"weapon": "rusty_sword",
+			"helmet": "leather_cap",
+			"armor": "leather_armor",
 			"shield": "wooden_shield"
 		},
 		"color": "c9b458",
@@ -387,7 +398,9 @@
 			"dagger": 1
 		},
 		"equipment": {
-			"weapon": "short_bow"
+			"weapon": "short_bow",
+			"helmet": "leather_cap",
+			"armor": "leather_armor"
 		},
 		"color": "6b8f3a",
 		"gear": {
@@ -456,6 +469,7 @@
 		},
 		"equipment": {
 			"weapon": "leather_wraps",
+			"helmet": "leather_cap",
 			"armor": "leather_armor"
 		},
 		"color": "b87a3a",

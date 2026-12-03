@@ -3136,6 +3136,19 @@
 		"source": "shop",
 		"line": "plain"
 	},
+	"cloth_robe": {
+		"name": "Cloth robe",
+		"slot": "armor",
+		"gear": "robe_cloth",
+		"min_def": 0,
+		"max_def": 1,
+		"spell_bonus": 5,
+		"magic_resist": 3,
+		"price": 40,
+		"family": "robe",
+		"source": "shop",
+		"line": "plain"
+	},
 	"wool_robe": {
 		"name": "Wool robe",
 		"slot": "armor",
