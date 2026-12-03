@@ -28,6 +28,11 @@ plans the next round. Every finished branch is in main (`more-tests`,
 | **Rules** (items, classes, spells) | rule steps in their own worktrees | `docs/ITEMS.md`, `docs/CLASSES.md`, `docs/SPELLS.md` | C0b, C0c and the outline table in main (92802928); session closed. Next: the class steps C1 on, after the owner's order; SPELLS S6 waits for CLASSES C4 |
 | **Design** (the coordinator) | sessions, merges, open decisions | `docs/DECISIONS.md` | session closed 2026-12-03; every line's work is in main or on a waiting branch. The owner plans the next round from DECISIONS 37 to 56 |
 
+**The next round (owner, 2026-12-03): performance and server mode first,
+then the rest.** Its plan is `docs/SERVER.md`: the file split, S8 and S9,
+then the seam, many players, accounts, the network and a cloud server
+(steps SV1 to SV8). The rule plans wait behind it.
+
 Each plan starts with a "Where it stands (2026-12-03)" section: what is
 done, the next steps and the open questions. `docs/DECISIONS.md` gathers
 every open question in one place.

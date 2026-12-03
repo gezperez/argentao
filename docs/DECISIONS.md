@@ -126,6 +126,12 @@ for the history.
   when keys change. **4:** the tool's art stays for faces and boss pieces;
   any piece may be replaced by hand later. **20:** spell names: nothing
   waits on it.
+- **The next round, 2026-12-03:** performance (compiled code) and server
+  mode first, then the rest; **several people online at the same time**,
+  each in their own zone. Planned in `docs/SERVER.md`, which ends with
+  seven questions for the owner (language, how many online, characters
+  per account and email, client platforms, downloads, hosting, real
+  people against real people).
 - **Factions, small:** a kill's rank follows the counter by itself;
   adventurers all start Concord (FACTIONS 12).
 

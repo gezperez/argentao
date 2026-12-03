@@ -1,0 +1,291 @@
+# The next round: speed and the server
+
+Written 2026-12-03, at commit `4a8fc754`. Owner's order for the next round:
+**performance (compiled code) and server mode first, then the rest.**
+Answers behind this plan: `docs/DECISIONS.md` ("Answered by the owner",
+2026-12-03): S8 now, S9 yes, a cloud server with accounts and login, the
+world runs whether anyone is connected or not, and **several people online
+at the same time, each in their own zone**.
+
+Read with `docs/PLAN.md` 7.8 (server mode: the stages this plan turns into
+steps), `docs/SPEED.md` (S8 to S10, section 3), `docs/SPLIT.md` (the file
+split, first) and `docs/PARALLEL.md` (who owns which files).
+
+## 0. Where the code is today
+
+Facts found by reading `sim/` on 2026-12-03; check them again before a step.
+
+- **One player.** `World.player` is a single entity; 239 uses in
+  `sim/world.gd`, 61 more in `view/main.gd`. Zone order, tiers (near, far,
+  outline), events, asks (`harbour_ask`, `ask`), invites, `visited`,
+  `explored`, pardons and respawns all hang off it.
+- **One zone "in use".** `_use_zone` points `map`, `entities`, `occupancy`
+  and `ground` at one zone at a time; a tick walks the zones in turn. That
+  is fine for sequential ticks, and it is what S10 point 3 (shared state in
+  a zone's tick) must undo before zones can run side by side.
+- **The view reads the world directly.** 318 `world.` reads in
+  `view/main.gd`. There is no seam between the screen and the rules.
+- **The sim is deterministic and has no rendering, input or clock of its
+  own.** That is the hard part of a server, and it is done.
+- **Sessions already model people logging in and out** (`sim/sessions.gd`:
+  a roster of 3,000 characters, 600 online at the peak). The world
+  therefore already has the right shape for "many characters online".
+- **Speed:** the tick is 1.5 to 2.7 ms with one player in the evening
+  world. S0 to S7c are in; S8 to S10 are not. `scons` is not installed;
+  `clang` and `g++` are.
+
+## 1. What changes with "several people at once"
+
+Server mode with one person at a time would have needed S9 at most. With
+several people at once, each in their own zone, three things become
+requirements:
+
+1. **Full detail around every connected player**, not just one. The
+   near/far/outline tiers (S5, S7) are worked out from the set of all
+   players' zones. Nobody connected: the whole world runs in outline.
+2. **Zones that can run side by side** (S10 point 3, and compiled code
+   after it) if the number of people online times their zones outgrows one
+   core. This is the point that decides whether S10 is built.
+3. **Every rule that said "the player" must say "a player"**: points,
+   asks, invites, respawns, safe mode, factions (FACTIONS 12), teams, the
+   Isle's quests. Real people are also the targets of other people's
+   attacks on unsecure maps.
+
+Also true, and not a decision: the server is the only authority. A client
+sends intents ("move", "attack", "cast", "use", "buy") and receives what
+it may see. Nothing the client says is believed.
+
+## 2. The order, and why
+
+```
+SPLIT W1-W7 ──┐                       ┌─ SV6 headless server, Linux
+              ├─ SV1 seam ─ SV2 many  ┤                  ── SV7 login and client
+SPLIT M1-M5 ──┘   players ─ SV3 per   ├─ SV5 network ───────── SV8 hardening
+                  (GDScript)  zone    │
+S8 small things ──────────────state ────┤
+S9a-d compiled loops ────────────────────┘          S10 only if SV3 + S9 are not enough
+```
+
+Everything left of SV5 is single-player-compatible: the offline game works
+after every step, and every step ends with `tools/test_all.sh` at 0
+failures and the robot passing. **No rule changes during this round**
+(except bug fixes the steps need), because the "same world" proofs of S8
+and S9 compare against the commit before and a changed rule breaks them.
+The rule steps of the owner's answers (FACTIONS 12, CLASSES C0d and the
+four new classes, chests) come after SV4, in the order of section 5.
+
+### Phase A: make room (days)
+
+- **SPLIT W1 to W7 and M1 to M5** (`docs/SPLIT.md`): two sessions side by
+  side, one commit per step. The world's split matters here: the seam and
+  the many-players step both rewrite parts of `sim/world.gd`, and a file of
+  5,500 lines edited by three lines at once is how collisions happen.
+  M3 moves the ground code as it is (owner, 2026-12-03).
+- **S8** (`docs/SPEED.md`): scratch arrays, the percept as fields,
+  `_take_token`, `_free_near`, `town_spots()`, `Data.NPCS` lookups. Small,
+  same world; run in parallel with the split only where it touches
+  different functions (the Speed line decides the order with the split's
+  session).
+
+### Phase B: the seam and many players (GDScript, no network yet)
+
+- **SV1. The seam** (PLAN 7.8 stage 1). A small interface, `GameLink`,
+  between the view and the world:
+  - up: intents (`move`, `attack`, `cast`, `use`, `buy`, `sell`, `say`,
+    `answer_ask`, ...), one function each, validated by the world;
+  - down: a snapshot of what this player may see (their zone's map,
+    bodies, ground, own stats, bag) and the events since last time.
+  - First implementation: in process, wrapping `World` exactly as today.
+  - The view stops reading `world.*`; every one of its 318 reads becomes
+    a read of the snapshot or an intent. Do it screen by screen (the map,
+    the bag, the shops, the character sheet, the creation screen...), one
+    commit each; the robot must pass after each. This is the largest piece
+    of work in the phase, and it is mostly mechanical.
+  - Tests: a test plays the opening through the interface only.
+- **SV2. Many players in the world** (GDScript). `World.player` becomes
+  `players` (id to entity) with `World.player` kept as "the first" for the
+  offline game until the view stops using it:
+  - tiers and `_zone_order` are worked out from all the players' zones;
+    none connected means outline everywhere (S7's tables);
+  - events become one queue per player (`far_events` already shows the way:
+    events of zones nobody watches are not built);
+  - asks, invites, pardon waits, respawns, `visited`, `explored` and the
+    harbour question move onto the player's own entity;
+  - a player's turn is applied inside their zone's turn (intents are
+    queued by the link and applied at the start of the zone's step), so
+    the order is the same every run;
+  - teams, safe mode and the faction rules already work on entities, not
+    on `World.player`: check each with a test of two players;
+  - tests: two players in two zones and in one; one logs out and the
+    world carries on; nobody connected for 2,400 ticks.
+- **SV3. Zones that stand alone** (SPEED S10 point 3, in GDScript first,
+  zones still run one after another). Each zone gets its own dice stream
+  (seeded from the world's seed and the zone's name), its own event list
+  and a queue of "things for the world" (a body leaving for another zone, a
+  team change, a war point), applied in a fixed zone order when all zones
+  have run. This changes the dice once (a new reference world is
+  recorded). It is the hard part of parallelism and is testable on its own.
+
+### Phase C: compiled code
+
+- **S9a to S9d** (`docs/SPEED.md` S9, behind the same function names, the
+  GDScript version kept as the reference, a fall-back when the library is
+  missing):
+  - S9a: the toolchain: `scons` and the `godot-cpp` sources (downloads:
+    the file, its source and its size are named before each one, the owner
+    says yes each time), a build per platform, a test that loads the
+    library.
+  - S9b: `find_path`. S9c: `has_los` and the grid (`near`, `anyone_near`).
+    S9d: the town flow fields.
+  - Each step: the rule test on 1,000 random cases against the GDScript
+    version, "same world" on 2,400 ticks, the bench twice and the commit
+    before it twice.
+  - Builds: macOS Apple Silicon (the owner's Mac), and **Linux x86_64 and
+    arm64** for the server. Windows only if a client for it is wanted.
+- **The decision on S10** (compiled simulation, zones on several cores).
+  After SV3 and S9d, measure: N players (say 50 in 50 zones, plus the
+  600 adventurers) on one core. If it fits in the tick, S10 is not built.
+  If not, S10 goes ahead with the owner's yes on the language (C++ by
+  default: the extension of S9 is already there; C# only if the owner wants
+  it, and it is several times slower) and is its own plan.
+
+### Phase D: accounts, saves, the network, the server
+
+- **SV4. Accounts and saves.**
+  - An account has a name and a password; the password is stored only as a
+    slow salted hash (bcrypt or argon2; Godot has no password hash, so the
+    hashing goes in the compiled extension, or is done by a small service
+    in front: decide at the step), never the password itself.
+  - An account has up to N characters (the number is the owner's call;
+    suggested 5). A character is one file of JSON as today
+    (`Entity.to_dict`), saved on logout, on a timer, and on a clean
+    shutdown; the world is saved separately (`World.save_state`,
+    changed zones only: S7c).
+  - Storage: files on the server's disk, one per character, written to a
+    temporary name and moved into place so a crash never leaves half a
+    file; a nightly copy elsewhere. A database is not needed at this size;
+    revisit past a few thousand accounts.
+  - A save version number and a migration step (saves now live for
+    months). The old single-player save becomes a character on first
+    login.
+  - Tests: log in, play, log out, log in again: same character; a killed
+    server loses at most one autosave interval.
+- **SV5. The network.** Godot's high-level multiplayer on **WebSocket
+  secured by TLS** (works through firewalls and in a browser later; ENet is
+  quicker but needs UDP open). Intents up, snapshots and events down.
+  - Interest management: a player is sent only their zone and the zones
+    beside it at the rate their view needs, not the world.
+  - The tick is 20 a second; snapshots go out at the same rate in the
+    player's zone, and only what changed. A client moves the picture
+    smoothly between snapshots; it never decides a result.
+  - A second implementation of `GameLink`: the network one. The in-process
+    one stays for the offline game and for the tests and the robot.
+  - Tests: two clients against one server process on `localhost`: they see
+    each other, one's blow changes the other's health, a dropped link logs
+    the character out after a grace period (the character is safe in a
+    town, a body stays in the field a few seconds, as sessions do today).
+- **SV6. The headless server.** `godot --headless` running the world in a
+  loop with real time and catch-up after a pause, autosaves, a clean
+  shutdown on a signal, a log file, and a small admin command (list who is
+  online, save, stop, message everyone, kick). A Linux export and a
+  container image.
+- **SV7. The client.** Login and account creation screens, the character
+  list and creation, reconnect after a dropped link, "playing offline"
+  kept as a choice at the start. The first step that the owner can see
+  from outside the code.
+- **SV8. Hardening, before anyone but the owner connects.**
+  - Rate limits on intents, on logins (against password guessing) and on
+    account creation; a name and chat filter; a cap on bodies per zone
+    already exists in `sim/sessions.gd`.
+  - Every intent re-checked on the server: distance, cooldown, cost,
+    line of sight, whose bag.
+  - TLS certificates (a reverse proxy such as Caddy renews them), backups
+    tested by a restore, logs kept, an alert when a tick runs long.
+  - A password reset path, which needs an email address on the account:
+    ask the owner; without it a lost password is a lost account.
+- **Hosting.** A small cloud machine (1 to 2 vCPU, 2 GB) is enough for a
+  few dozen players; the price is roughly 4 to 12 US dollars a month and
+  should be checked when the time comes. Linux. The owner's accounts with
+  the provider, the domain and the card are the owner's; this plan builds
+  the server and the deploy script, not the account. Updating the server
+  while people are online: announce, save, restart; a few seconds' pause
+  (nothing fancier until it matters).
+
+## 3. What each step proves (every step, in addition to the usual)
+
+- `tools/test_all.sh` at 0 failures, the robot passing on the offline game.
+- Steps marked "same world" keep `tools/same_world.sh` clean.
+- A step that changes the dice (SV3) records the new reference world in
+  its own commit, and says so.
+- The offline single-player game plays exactly as before until SV7.
+
+## 4. Who works on it (sessions, `docs/PARALLEL.md`)
+
+New lines, each in its own worktree, one commit per step, merged by
+fast-forward when green:
+
+| Line | Owns | Steps |
+|---|---|---|
+| **Split** (two sessions: world, view) | the files it moves | W1 to W7, M1 to M5 |
+| **Speed** | `sim/` hot paths, `tools/same_world.*`, the extension's folder `native/` (new) | S8, S9a to S9d, the S10 decision |
+| **Server** | the link (`sim/link/`, new), accounts, saves, network, `server/` (new), `tools/server_*` | SV1 to SV8 |
+
+`sim/world.gd` is shared by Speed and Server: SV2 and SV3 rewrite parts of
+it, S8 and S9 touch other functions. They do not run at the same time on
+the same function; the Speed line and the Server line agree each morning
+which functions each holds (rule 1 of `docs/PARALLEL.md`, still). The view
+is Server's from SV1 on (it replaces line A for this round; line A's mounts
+and glows wait).
+
+## 5. After this round (the rest, in the owner's answers)
+
+In this order, each in its own plan: FACTIONS 12 (kills, ranks, no fighting
+in cities: for real people it needs SV2 first); CLASSES C0d (the wanderer
+goes: do it right after SV4, while saves get their migration) and the
+mercenary, monk, necromancer, bard; chests; the Gladiator's disarm and
+weapon drop; the mainland journey and BALANCE P1 and P2; art (the accepted
+samples, ground edges, paving, walls, the first buildings, mounts in the
+view); the Border event for real players; chat, trading and duels (the
+owner said later). Real people also need things no plan has: a chat, a
+friends list, reporting, a way for the owner to ban someone. Each is small;
+none is planned yet.
+
+## 6. Decisions for the owner
+
+1. **The language for any compiled code.** C++ through Godot's extension
+   (recommended: one build chain, fastest, the server and the Mac use the
+   same code) or C# (simpler to write, several times slower, and the .NET
+   SDK is a download).
+2. **How many people online, at most?** The plan sizes the work for about
+   50 at once and the hardware for a small machine; 200 or more makes S10
+   certain and the machine bigger. A number is needed for SV3's
+   measurement.
+3. **Characters per account**, and **an email address on the account** (for
+   a lost password, and a way to tell people about downtime).
+4. **Client platforms.** The owner's Mac is certain. Windows and Linux
+   clients need their own builds of the extension (S9). A browser client
+   is possible with WebSocket but not with a compiled extension as it is
+   today.
+5. **Downloads.** S9a needs `scons` and the `godot-cpp` sources. The owner
+   said yes to S9; the session still names each file and where it comes
+   from before downloading, and installs nothing outside the project
+   unasked.
+6. **Hosting provider and domain**, when SV6 is close. Not before.
+7. **Real people against real people.** On unsecure maps real people may
+   attack each other (FACTIONS 12); nothing stops a strong player from
+   hunting a weak one all day. The rule of 10 levels below you not
+   counting for kills helps; does the owner want more (a limit, a bounty,
+   or that new characters are safe for N levels)?
+
+## 7. Sizes, honestly
+
+| Step | Size | Risk |
+|---|---|---|
+| W1 to W7, M1 to M5 | days | low (moves only) |
+| S8 | a day | low |
+| SV1 the seam | the largest single piece: weeks | medium: 318 reads to move |
+| SV2 many players | a week or two | medium: 300 uses of `player` |
+| SV3 per-zone state | a week | high: it changes every dice roll once |
+| S9a to S9d | a week or two | medium: a build per platform |
+| S10 | months | only if measured to be needed |
+| SV4 to SV8 | weeks | security is the risk: do not hurry SV8 |
