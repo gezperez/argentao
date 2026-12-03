@@ -234,3 +234,27 @@ static func window(w, origin: Vector2i) -> String:
 static func respawn_line(w, dice_before: int, mode: int, origin: Vector2i, win: String, before: String, e, reactions: String) -> void:
 	lines.append("respawn|%d|%d|%d|%d|%d|%s|%s|%d|%s|%d:%s|%s" % [dice_before, w.tick, mode, origin.x, origin.y, win, before,
 		w.rng.state, respawn_state(e), spot_tiles, ";".join(spots), reactions])
+
+
+## What use_item reads and writes of a body: the effect state and the bag, the class and what it knows.
+static func use_state(w, e) -> String:
+	var asleep = w.zones[w.map.name].get("asleep")
+	var d: Dictionary = _state(e, asleep != null and asleep.has(e.id))
+	d["class"] = e.class_id
+	d["level"] = e.level
+	d["magic"] = int(e.skills.get("magic", 0))
+	d["mana"] = e.mana
+	d["max_mana"] = e.max_mana
+	d["sta"] = e.sta
+	d["max_sta"] = e.max_sta
+	d["item_at"] = e.item_at
+	d["learned"] = e.learned
+	d["grandfathered"] = e.grandfathered
+	d["inventory"] = e.inventory
+	return JSON.stringify(d)
+
+
+## `use|dice before|tick|turns open|zone step|item|state before|dice after|result|state after`
+static func use_line(w, dice_before: int, item_id: String, before: String, ok: bool, e) -> void:
+	lines.append("use|%d|%d|%d|%d|%s|%s|%d|%d|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, w._zone_step, item_id, before, w.rng.state,
+		1 if ok else 0, use_state(w, e)])
