@@ -1203,7 +1203,7 @@ const ITEMS := {
 		"level": 3, "price": 190, "family": "mace", "source": "shop", "line": "plain"},
 	"twin_blades": {"look": "dagger", "name": "Twin blades", "slot": "weapon", "gear": "blades_twin", "min_hit": 4, "max_hit": 6, "melee": 6, "stab": true,
 		"level": 5, "price": 230, "family": "dagger", "source": "shop", "line": "plain"},
-	"leather_wraps": {"look": "knuckles", "knuckles": true, "name": "Leather wraps", "slot": "weapon", "gear": "fists_wraps", "min_hit": 1, "max_hit": 2,
+	"leather_wraps": {"look": "knuckles", "knuckles": true, "name": "Leather wraps", "slot": "weapon", "gear": "fists_wraps", "min_hit": 0, "max_hit": 2,
 		"price": 25, "family": "knuckles", "source": "kit", "line": "plain"},
 	"iron_knuckles": {"look": "knuckles", "knuckles": true, "name": "Iron knuckles", "slot": "weapon", "gear": "fists_iron", "min_hit": 3, "max_hit": 5,
 		"level": 4, "price": 120, "family": "knuckles", "source": "shop", "line": "plain"},
