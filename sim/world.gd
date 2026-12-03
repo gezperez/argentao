@@ -12,6 +12,7 @@ const Adventurers = preload("res://sim/adventurers.gd")
 const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
 const Bank = preload("res://sim/bank.gd")
+const Armies = preload("res://sim/armies.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
@@ -2396,22 +2397,20 @@ func accept_invite() -> bool:
 # --- armies (docs/FACTIONS.md 5) ---------------------------------------------
 
 static func npc_name_for(army_id: String) -> String:
-	return "Marshal" if army_id == "dawn_guard" else "Warlord"
+	return Armies.npc_name_for(army_id)
 
 
 static func rank_title(army_id: String, r: int) -> String:
-	return Data.RANKS[army_id][clampi(r, 1, Data.MAX_RANK) - 1]
+	return Armies.rank_title(army_id, r)
 
 
 ## "Knight of the Dawn Guard", or "" outside an army.
 static func army_title(e) -> String:
-	if e.army == "":
-		return ""
-	return "%s of %s" % [rank_title(e.army, e.rank), Data.ARMIES[e.army]["name"]]
+	return Armies.army_title(e)
 
 
 static func points_for_rank(army_id: String, r: int) -> int:
-	return int(Data.ARMIES[army_id]["points"]) + (r - 1) * Data.RANK_STEP
+	return Armies.points_for_rank(army_id, r)
 
 
 ## The rank a character's points would give in an army (0: not enough).
@@ -2424,145 +2423,44 @@ static func rank_for_points(e, army_id: String) -> int:
 
 
 func can_promote(e) -> bool:
-	return e.army != "" and e.rank < Data.MAX_RANK and rank_for_points(e, e.army) > e.rank
+	return Armies.can_promote(self, e)
 
 
 ## Talking to an army's recruiter: join, ask for promotion, collect gear or leave.
 func _recruiter(e, npc, army_id: String) -> bool:
-	var a: Dictionary = Data.ARMIES[army_id]
-	if e.army == army_id:
-		ask = {"kind": "army"}
-		_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
-		return true
-	if e.army != "":
-		_emit("talk", {"text": "%s: You already serve %s." % [npc.display_name, Data.ARMIES[e.army]["name"]]})
-		return true
-	var needs: Array[String] = []
-	if e.side != a["side"]:
-		needs.append("to follow %s" % Data.SIDE_NAMES.get(a["side"], a["side"]))
-	if e.level < int(a["level"]):
-		needs.append("level %d" % int(a["level"]))
-	if rank_for_points(e, army_id) == 0:
-		needs.append("%d faction points" % int(a["points"]))
-	if not needs.is_empty():
-		_emit("talk", {"text": "%s: %s takes only those with %s." % [npc.display_name, str(a["name"]).capitalize(), ", ".join(needs)]})
-		return true
-	ask = {"kind": "join", "army": army_id}
-	_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
-	return true
+	return Armies._recruiter(self, e, npc, army_id)
 
 
 ## The faction gear a member is owed and does not hold: the armour and the
 ## weapon of the highest tier its rank allows.
 static func gear_due(e) -> Array:
-	if e.army == "":
-		return []
-	var prefix: String = Data.ARMIES[e.army]["prefix"]
-	var due: Array = []
-	var tier := 0
-	for i in range(Data.WEAPON_TIER_RANKS.size()):
-		if e.rank >= Data.WEAPON_TIER_RANKS[i]:
-			tier = i + 1
-	var weapon: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_weapon"], tier]
-	var atier := 2 if e.rank >= Data.ARMOUR_TIER_RANKS[1] else 1
-	var body: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_body"], atier]
-	for item_id in [weapon, body]:
-		if tier > 0 and not _holds(e, item_id):
-			due.append(item_id)
-	return due
-
-
-static func _holds(e, item_id: String) -> bool:
-	return int(e.inventory.get(item_id, 0)) > 0 or e.equipment.values().has(item_id) or int(e.bank.get(item_id, 0)) > 0
+	return Armies.gear_due(e)
 
 
 ## Hands over owed gear; a new tier replaces the old one. Needs bag room.
 func hand_gear(e) -> bool:
-	var due: Array = gear_due(e)
-	if due.is_empty():
-		return false
-	var free: int = Data.MAX_STACKS - e.inventory.size()
-	if free < due.size():
-		_emit("talk", {"text": "%s: Make room in your bag first (%d free slots needed)." % [npc_name_for(e.army), due.size()]})
-		return false
-	for item_id in due:
-		var item: Dictionary = Data.ITEMS[item_id]
-		# Take back the older tiers of the same piece.
-		var stem: String = item_id.substr(0, item_id.rfind("_"))
-		for old in e.inventory.keys():
-			if old.begins_with(stem + "_") and old != item_id:
-				e.inventory.erase(old)
-		for slot in e.equipment.keys():
-			if e.equipment[slot].begins_with(stem + "_") and e.equipment[slot] != item_id:
-				e.equipment.erase(slot)
-		add_item(e, item_id)
-		_emit("info", {"text": "You receive the %s." % item["name"]})
-	return true
+	return Armies.hand_gear(self, e)
 
 
 func join_army(e, army_id: String) -> bool:
-	if e.army != "" or rank_for_points(e, army_id) == 0:
-		return false
-	var a: Dictionary = Data.ARMIES[army_id]
-	if e.side != a["side"] or e.level < int(a["level"]):
-		return false
-	e.army = army_id
-	e.rank = rank_for_points(e, army_id)
-	if not gear_due(e).is_empty() and not hand_gear(e):
-		# No room: no joining yet, nothing lost.
-		e.army = ""
-		e.rank = 0
-		return false
-	_emit("talk", {"text": "%s: Welcome, %s." % [npc_name_for(army_id), army_title(e)]})
-	if not e.armies_joined.has(army_id):
-		e.armies_joined[army_id] = true
-		if Combat.grant_xp(e, Data.JOIN_XP) > 0:
-			_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
-	return true
+	return Armies.join_army(self, e, army_id)
 
 
 ## One rank per talk, when the points are there; new gear needs bag room.
 func promote(e) -> bool:
-	if not can_promote(e):
-		_emit("talk", {"text": "%s: You need %d points for %s." % [npc_name_for(e.army), points_for_rank(e.army, e.rank + 1), rank_title(e.army, e.rank + 1)]})
-		return false
-	e.rank += 1
-	if not gear_due(e).is_empty() and not hand_gear(e):
-		e.rank -= 1
-		return false
-	_emit("talk", {"text": "%s: Rise, %s." % [npc_name_for(e.army), army_title(e)]})
-	if Combat.grant_xp(e, Data.RANK_XP) > 0:
-		_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
-	return true
+	return Armies.promote(self, e)
 
 
 ## Leaving an army is free (FACTIONS 11: each army sits inside its
 ## faction); you stay in the faction. The gear is kept but cannot be worn.
 func leave_army(e) -> bool:
-	if e.army == "":
-		return false
-	var was: String = Data.ARMIES[e.army]["name"]
-	_drop_army(e)
-	_emit("talk", {"text": "You leave %s." % was})
-	return true
-
-
-## Out of an army: its gear comes off (into the bag, or the vault if full).
-func _drop_army(e) -> void:
-	for slot in e.equipment.keys():
-		var worn: String = e.equipment[slot]
-		if Data.ITEMS[worn].has("army"):
-			e.equipment.erase(slot)
-			if not add_item(e, worn):
-				e.bank[worn] = int(e.bank.get(worn, 0)) + 1
-	e.army = ""
-	e.rank = 0
+	return Armies.leave_army(self, e)
 
 
 ## The wait for a pardon: PARDON_TICKS, plus PARDON_PER_KILL for each Concord
 ## soldier killed since renouncing, capped.
 static func pardon_wait(e) -> int:
-	return mini(Data.PARDON_MAX_TICKS, Data.PARDON_TICKS + Data.PARDON_PER_KILL * int(e.concord_kills))
+	return Armies.pardon_wait(e)
 
 
 ## Leaving a side: the wallet left behind loses its share; the change counts.
@@ -2577,62 +2475,24 @@ static func _change_side(e, to: String) -> void:
 
 ## Concord to Unsworn, at the Free Speaker in Eldergrove.
 func renounce(e) -> bool:
-	if e.side != "concord" or e.level < Data.RENOUNCE_LEVEL:
-		return false
-	if e.gold < Data.RENOUNCE_GOLD:
-		_emit("talk", {"text": "Free Speaker: Freedom costs %d gold. You have %d." % [Data.RENOUNCE_GOLD, e.gold]})
-		return false
-	e.gold -= Data.RENOUNCE_GOLD
-	if e.army == "dawn_guard":
-		_drop_army(e)
-	_change_side(e, "unsworn")
-	e.concord_kills = 0
-	e.pardon_left = -1
-	e.home_zone = "elderwood"
-	_emit("talk", {"text": "Free Speaker: Then you follow no one. Eldergrove is your home now."})
-	return true
+	return Armies.renounce(self, e)
 
 
 func pay_pardon(e) -> bool:
-	var hours: int = ceili(float(e.pardon_left) / (3600.0 * TICKS_PER_SECOND))
-	var price: int = hours * Data.PARDON_GOLD_PER_HOUR
-	if e.pardon_left <= 0 or e.gold < price:
-		_emit("talk", {"text": "Keeper: That would be %d gold." % price})
-		return false
-	e.gold -= price
-	e.pardon_left = 0
-	return pardon(e)
+	return Armies.pay_pardon(self, e)
 
 
 ## A renegade back to the faction it left, once the wait is over (FACTIONS
 ## 11): its old wallet is still there; its army rank is not.
 func pardon(e) -> bool:
-	if e.side != "unsworn" or e.pardon_left != 0 or e.former_side == "":
-		return false
-	e.side = e.former_side
-	e.former_side = ""
-	e.pardon_left = -1
-	e.home_zone = Data.SIDE_HOMES[e.side][0]
-	_emit("talk", {"text": "Keeper: %s takes you back. %s is your home again." % [str(Data.SIDE_NAMES[e.side]).capitalize(), zones[e.home_zone]["map"].town if zones.has(e.home_zone) else "Your town"]})
-	return true
+	return Armies.pardon(self, e)
 
 
 ## Striking your own faction turns you renegade (FACTIONS 11): out of the
 ## faction and its army, its wallet left behind; its guards turn on you and
 ## its towns will not serve you. The way back is a pardon.
 func _turn_renegade(e) -> void:
-	if not (e.side in ["concord", "host"]):
-		return
-	if e.army != "":
-		_drop_army(e)
-	e.former_side = e.side
-	e.side = "unsworn"
-	e.concord_kills = 0
-	e.pardon_left = -1
-	e.safe_mode = false
-	if e.kind == "player":
-		_emit("info", {"text": "You struck your own: you are a renegade now. %s will hunt you." % str(Data.SIDE_NAMES[e.former_side]).capitalize()})
-		_emit("renegade", {"text": "Renegade", "global": true})
+	Armies._turn_renegade(self, e)
 
 
 ## The nearest priest or healer: in this zone if there is one, otherwise
@@ -3312,12 +3172,7 @@ static func points_for(killer, victim) -> int:
 
 
 func _faction_points(killer, victim) -> void:
-	var pts: int = points_for(killer, victim)
-	if pts <= 0:
-		return
-	var wallet: String = side_group(killer.side)
-	killer.points[wallet] = int(killer.points.get(wallet, 0)) + pts
-	_emit("info", {"text": "+%d faction points (%d)." % [pts, killer.points[wallet]]})
+	Armies._faction_points(self, killer, victim)
 
 
 ## Points for killing a character of the other side (PEOPLE 6.6, adapted
@@ -3334,21 +3189,7 @@ static func war_points_for(killer, victim) -> int:
 
 
 func _war_points(killer, victim) -> void:
-	stats["pvp_kills"] = int(stats.get("pvp_kills", 0)) + 1
-	var last: int = int(killer.war_kills.get(victim.id, -999999))
-	killer.war_kills[victim.id] = tick
-	if tick - last < WAR_REPEAT_TICKS:
-		return
-	var pts: int = war_points_for(killer, victim)
-	if killer.side == "unsworn" and killer.former_side != "" and side_group(victim.side) == side_group(killer.former_side):
-		killer.concord_kills += 1
-		if killer.pardon_left > 0:
-			killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
-	if pts <= 0:
-		return
-	var wallet: String = side_group(killer.side)
-	killer.points[wallet] = int(killer.points.get(wallet, 0)) + pts
-	_tell(killer, "+%d faction points (%d)." % [pts, killer.points[wallet]])
+	Armies._war_points(self, killer, victim)
 
 
 # --- tick ------------------------------------------------------------------
