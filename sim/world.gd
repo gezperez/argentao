@@ -3995,6 +3995,28 @@ func player_save(p) -> Dictionary:
 	return {"player": p.to_dict(tick), "explored": seen, "visited": p.visited.keys()}
 
 
+## A new character as a file keeps them (SERVER SV5, the creation screen over
+## the network): made in a zone, saved, and taken out again, so no body is
+## left behind. Empty when the class, race or zone is unknown.
+func character_new(zone_name: String, class_id: String, race_id: String, char_name: String, faction: String, gender: String, head: int, city: String = "") -> Dictionary:
+	if not zones.has(zone_name) or not Data.CLASSES.has(class_id) or not Data.RACES.has(race_id):
+		return {}
+	var home: String = map.name
+	_use_zone(zone_name)
+	var at: Vector2i = _free_near(map.spawn)
+	_use_zone(home)
+	var e = add_player(zone_name, at, class_id, race_id, char_name, faction)
+	e.gender = gender
+	e.head = head
+	if city != "" and zones.has(city):
+		e.origin = city
+		travel(city, zones[city]["map"].spawn, e)
+		e.home_zone = city
+	var saved: Dictionary = player_save(e)
+	remove_player(e.id)
+	return saved
+
+
 ## A saved character comes into the world (a login): put back where they
 ## were, or at their zone's spawn when that tile is now blocked, or in the
 ## start zone when their zone is gone. A team they were in is gone. Returns

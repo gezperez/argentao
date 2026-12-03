@@ -616,3 +616,85 @@ name filter and the password reset (SV8); the nightly copy elsewhere and the
 admin commands (SV6); a character in a fight, or in the field, when the
 link drops (SV5's grace period); the world's own save when several players
 are in it (`save_state` still keeps the first player's body).
+
+### 10. SV5 design: the network (written 2026-12-03, Server line)
+
+Files: `sim/link/wire.gd` (the format), `sim/link/net_link.gd` (the client's
+`GameLink`), `server/net_server.gd` (the server). `LocalLink` is untouched
+and stays for the offline game, the tests and the robot. `native/` is not
+touched: the encoder is one class of static functions, `Wire`, so the C++
+engine can replace it behind the same calls.
+
+**Transport.** Plain `WebSocketPeer`s: the server has a `TCPServer` and
+hands each connection to `WebSocketPeer.accept_stream`; no high-level
+multiplayer, no RPCs. One WebSocket binary message is one packet. TCP is
+reliable and ordered, so nothing is lost or reordered inside a connection;
+the acknowledgements below are what lets the stream become unreliable later
+(a UDP transport) without changing the format. **TLS is not in the process**:
+the server listens on `127.0.0.1` and a reverse proxy (Caddy; SV8) terminates
+`wss://`, renews certificates and owns the public address. Tests use plain
+`ws://127.0.0.1:<port>`.
+
+**Packet.** `[version u8][type u8][one value]`. Version 1. A client with
+another version is dropped on its first packet. Limits: up 64 KiB, down
+8 MiB.
+
+**Values** (`Wire.encode` / `decode`), one tag byte each: 0 null, 1 false,
+2 true, 3 int (zigzag, 7 bits a byte), 4 float (8 bytes), 5 string (length,
+UTF-8), 6 array, 7 dictionary (keys are ints, strings or `Vector2i`), 8
+`Vector2i`, 9 bytes, 10 `Rect2i`, 11 packed int array. Nothing decodes to an
+object; nesting is limited to 24 and element counts to the bytes left, so
+random bytes give an error, not a crash or a big allocation.
+
+**Up (client to server).** 1 `HELLO {v}`, 2 `REGISTER {name, password,
+email}`, 3 `LOGIN {name, password}`, 4 `LIST`, 5 `CREATE {name, class_id,
+race_id, gender, head, side, city}`, 6 `ENTER {id}`, 7 `DELETE {id}`, 8
+`INTENTS {list: [[name, args], ...]}`, 9 `ACK {tick}` (-1: send a whole
+state), 10 `ZONE_REQ {name}`, 11 `LOGOUT`. A game packet before login is a
+kick. Every intent of `GameLink` is on the wire (`Wire.INTENTS_ARGS`: its name,
+the kind and range of each argument); one that is not in the table, or has
+the wrong kinds or sizes, is dropped; more than 32 in a packet ends the
+connection; a queue of 64 waiting intents drops the rest. `say` is not queued:
+the server emits a `chat` event to everyone in the speaker's zone.
+
+**Down (server to client).** 32 `HELLO_OK`, 33 `RESULT {op, ok, error, ...}`
+(answers to register, login, list, create, delete, enter, logout, with the
+character list where it applies), 36 `ZONE {name, ...}` (a zone's static part:
+sent before the first snapshot and whenever the player's zone changes, and
+on `ZONE_REQ`), 37 `SNAPSHOT {t, base, d, e}`, 38 `KICK {reason}`.
+
+**Snapshots and deltas.** After every tick, each playing client is sent its
+own snapshot of its own zone (the bodies in it, its ground, its private part,
+team, question, ...) as a *state*: a dictionary of plain values, bodies as
+sparse dictionaries of the fields that differ from a new `Body`. `SNAPSHOT.d`
+is the difference between that state and the state of tick `base`, the last
+tick the client acknowledged (`base` is -1, a whole state, when there is none
+or it is too old; the server keeps the last 64 states per client). A
+difference has four maps: `s` set, `p` patches of dictionaries (recursive), `b`
+changed bytes of byte arrays (the seen-tiles flags) and `r` removed keys. The
+client applies it to a copy of its state of tick `base`, acknowledges the new
+tick, and if it no longer has `base` or the difference does not fit it sends
+`ACK -1` and gets a whole state. Events (`e`) are sent once, with the snapshot
+of their tick. Measured here: a whole state of the shipped world's first zone is
+about 18 KB, a delta while walking about 500 bytes, a calm tick 40 bytes.
+Interest management is the zone: a player is sent nothing of other zones
+(the zones beside it come with SV7's map view if wanted).
+
+**Login.** A password is checked off the tick's thread: the server reads the
+stored hash on the tick's thread, a `Thread` runs `Accounts.check_password`
+(and `hash_new` for a registration), at most 4 at once, and the tick stores
+the result. The test runs 300 ticks while one 200,000-round check goes on.
+`ENTER` puts the character in with `Play.login`; the same character cannot be
+in twice.
+
+**A dropped link** (the socket closes, or 30 s of silence): the body stays in
+the world for `GRACE_TICKS` (100: five seconds), still a body in the field
+(it can be hit; in a town it is safe); the same account entering the same
+character in that time gets the same body back; after it the character is
+saved and taken out (`Play.logout`). `LOGOUT` is immediate.
+
+**Not here** (later): chat filter and rate limits (SV8), the client's login
+and character screens and reconnect (SV7), the view over `NetLink` (SV7:
+`NetLink` has the `GameLink` surface, not the creation-screen extras of
+`LocalLink`), a headless server loop with a real clock, signals and logs
+(SV6: `NetServer.advance` is the loop), a thread for the world itself.

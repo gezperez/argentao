@@ -1,0 +1,451 @@
+extends RefCounted
+## The game server's network side (docs/SERVER.md section 10, SV5).
+##
+## One `World`, one `Accounts`, one `Play`, and any number of WebSocket
+## clients on a `TCPServer`. A client says hello, logs in (the password is
+## checked on another thread, so a hash never stalls a tick), picks or makes a
+## character and plays: its intents go into the queue of a `LocalLink` bound
+## to its body, and after every tick it is sent what changed in its snapshot
+## since the last tick it acknowledged.
+##
+## Nothing here decides a result. Every packet is validated and a bad one
+## ends the connection. `poll()` reads the sockets, `step()` runs one tick;
+## `advance(delta)` does both by the clock.
+
+const Wire = preload("res://sim/link/wire.gd")
+const LocalLink = preload("res://sim/link/local_link.gd")
+const Accounts = preload("res://server/accounts.gd")
+const Play = preload("res://server/play.gd")
+const World = preload("res://sim/world.gd")
+
+## After a dropped link the body stays this many ticks (5 seconds) before the
+## character is saved and taken out, and the same character may come back.
+const GRACE_TICKS := 100
+const MAX_CONNECTIONS := 64
+const MAX_INTENTS_PER_PACKET := 32
+const MAX_QUEUE := 64
+const HISTORY := 64
+const MAX_JOBS := 4
+## A connection silent this long is dropped (seconds).
+const IDLE_SECONDS := 30.0
+
+class Conn:
+	var ws: WebSocketPeer
+	var state := "hello"   # hello, auth, lobby, playing
+	var account := ""
+	var char_id := ""
+	var link = null
+	var acked := -1
+	var history := {}
+	var zone_sent := ""
+	var job: Thread = null
+	var job_info := {}
+	var waiting := {}
+	var quiet := 0.0
+	var dead := false
+
+var world
+var accounts
+var play
+var tcp := TCPServer.new()
+var port := 0
+var conns: Array = []
+var ticks := 0
+var lingering := {}
+var _acc := 0.0
+## Counted for the tests and the log: packets and bytes sent down.
+var sent_packets := 0
+var sent_bytes := 0
+
+
+func _init(w, a, autosave_ticks: int = Play.AUTOSAVE_TICKS) -> void:
+	world = w
+	accounts = a
+	play = Play.new(w, a, autosave_ticks)
+
+
+## Listens on localhost (a reverse proxy in front does TLS and the public
+## address: SV8). Port 0 picks a free one. Returns the port, or -1.
+func listen(at_port: int = 0, address: String = "127.0.0.1") -> int:
+	if tcp.listen(at_port, address) != OK:
+		return -1
+	port = tcp.get_local_port()
+	return port
+
+
+func stop() -> void:
+	for c in conns:
+		_close(c, "server stopping")
+	conns.clear()
+	tcp.stop()
+
+
+# --- the loop ---------------------------------------------------------------
+
+## Reads every socket and handles what came in; accepts new clients.
+func poll() -> void:
+	while tcp.is_connection_available():
+		var stream: StreamPeerTCP = tcp.take_connection()
+		if conns.size() >= MAX_CONNECTIONS:
+			stream.disconnect_from_host()
+			continue
+		var c := Conn.new()
+		c.ws = WebSocketPeer.new()
+		c.ws.inbound_buffer_size = Wire.MAX_UP * 2
+		c.ws.max_queued_packets = 128
+		c.ws.accept_stream(stream)
+		conns.append(c)
+	for c in conns.duplicate():
+		c.ws.poll()
+		match c.ws.get_ready_state():
+			WebSocketPeer.STATE_OPEN:
+				var n := 0
+				while c.ws.get_available_packet_count() > 0 and not c.dead and n < 64:
+					c.quiet = 0.0
+					_handle(c, c.ws.get_packet())
+					n += 1
+			WebSocketPeer.STATE_CLOSED:
+				c.dead = true
+		_jobs(c)
+		if c.dead:
+			_dropped(c)
+			conns.erase(c)
+
+
+## One tick: queued intents are applied, the world steps, every player is
+## sent their snapshot, links that dropped are given up when their time is
+## out, and the autosave runs.
+func step() -> void:
+	for c in conns:
+		if c.state == "playing" and c.link != null:
+			c.link.flush()
+	world.step()
+	ticks += 1
+	for c in conns:
+		if c.state == "playing" and c.link != null and not c.dead:
+			c.link.invalidate()
+			_send_snapshot(c)
+	for char_id in lingering.keys():
+		if ticks >= int(lingering[char_id]["until"]):
+			lingering.erase(char_id)
+			play.logout(char_id)
+	play.after_tick()
+
+
+## The clock: sockets, then as many ticks as `delta` seconds make.
+func advance(delta: float) -> void:
+	poll()
+	_acc += delta
+	var dt: float = 1.0 / World.TICKS_PER_SECOND
+	var n := 0
+	while _acc >= dt and n < 5:
+		step()
+		_acc -= dt
+		n += 1
+	if n == 5:
+		_acc = 0.0
+	for c in conns:
+		c.quiet += delta
+		if c.quiet > IDLE_SECONDS and not c.dead:
+			_kick(c, "idle")
+
+
+## Everyone out and saved: a clean shutdown.
+func shutdown() -> void:
+	for c in conns:
+		if c.state == "playing":
+			_send(c, Wire.KICK, {"reason": "The server is stopping."})
+	for char_id in lingering.keys():
+		play.logout(char_id)
+	lingering.clear()
+	play.shutdown()
+	stop()
+
+
+# --- packets ----------------------------------------------------------------
+
+func _send(c: Conn, type: int, payload = null) -> void:
+	var bytes: PackedByteArray = Wire.pack(type, payload)
+	if c.ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		c.ws.send(bytes, WebSocketPeer.WRITE_MODE_BINARY)
+		sent_packets += 1
+		sent_bytes += bytes.size()
+
+
+func _result(c: Conn, op: String, ok: bool, error: String = "", extra: Dictionary = {}) -> void:
+	var d := {"op": op, "ok": ok, "error": error}
+	d.merge(extra)
+	_send(c, Wire.RESULT, d)
+
+
+func _kick(c: Conn, reason: String) -> void:
+	_send(c, Wire.KICK, {"reason": reason})
+	_close(c, reason)
+
+
+func _close(c: Conn, _reason: String) -> void:
+	c.ws.poll()
+	c.ws.close(1000)
+	c.dead = true
+
+
+func _handle(c: Conn, bytes: PackedByteArray) -> void:
+	var p: Dictionary = Wire.unpack(bytes, Wire.MAX_UP)
+	if not p["ok"]:
+		_kick(c, "bad packet")
+		return
+	var type: int = p["type"]
+	var d = p["payload"]
+	if c.state == "hello":
+		if type != Wire.HELLO or typeof(d) != TYPE_DICTIONARY or int(d.get("v", 0)) != Wire.VERSION:
+			_kick(c, "version")
+			return
+		c.state = "auth"
+		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS})
+		return
+	if typeof(d) != TYPE_DICTIONARY:
+		d = {}
+	match type:
+		Wire.REGISTER:
+			if c.state == "auth":
+				_register(c, d)
+		Wire.LOGIN:
+			if c.state == "auth":
+				_login(c, d)
+		Wire.LIST:
+			if c.state == "lobby":
+				_result(c, "list", true, "", {"characters": accounts.characters(c.account)})
+		Wire.CREATE:
+			if c.state == "lobby":
+				_create(c, d)
+		Wire.DELETE:
+			if c.state == "lobby":
+				var ok: bool = accounts.delete_character(c.account, str(d.get("id", "")))
+				_result(c, "delete", ok, "" if ok else "No such character.", {"characters": accounts.characters(c.account)})
+		Wire.ENTER:
+			if c.state == "lobby":
+				_enter(c, str(d.get("id", "")))
+		Wire.INTENTS:
+			if c.state == "playing":
+				_intents(c, d.get("list", []))
+		Wire.ACK:
+			if c.state == "playing":
+				var t: int = int(d.get("tick", -1)) if typeof(d.get("tick", -1)) == TYPE_INT else -1
+				c.acked = t if c.history.has(t) else -1
+		Wire.ZONE_REQ:
+			if c.state == "playing" and typeof(d.get("name")) == TYPE_STRING and world.zones.has(d["name"]):
+				_send(c, Wire.ZONE, Wire.zone_to_dict(c.link.zone_info(d["name"])))
+		Wire.LOGOUT:
+			if c.state == "playing":
+				_leave(c)
+				_result(c, "logout", true, "", {"characters": accounts.characters(c.account)})
+		_:
+			_kick(c, "unknown packet")
+
+
+# --- login (the hash is slow: another thread) -------------------------------
+
+func _register(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	var password = d.get("password", "")
+	var email = d.get("email", "")
+	if typeof(name) != TYPE_STRING or typeof(password) != TYPE_STRING or typeof(email) != TYPE_STRING:
+		_kick(c, "bad packet")
+		return
+	var bad: String = accounts.check_new(name, password, email)
+	if bad != "":
+		_result(c, "register", false, bad)
+		return
+	_start_job(c, {"kind": "register", "name": name, "email": email}, Accounts.hash_new.bind(password, accounts.rounds))
+
+
+func _login(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	var password = d.get("password", "")
+	if typeof(name) != TYPE_STRING or typeof(password) != TYPE_STRING:
+		_kick(c, "bad packet")
+		return
+	var stored: String = accounts.stored_hash(name)
+	_start_job(c, {"kind": "login", "name": name}, Accounts.check_password.bind(password, stored, accounts.rounds))
+
+
+func _start_job(c: Conn, info: Dictionary, work: Callable) -> void:
+	if c.job != null or not c.waiting.is_empty():
+		_kick(c, "one thing at a time")
+		return
+	c.waiting = {"info": info, "work": work}
+
+
+## Starts waiting jobs (at most MAX_JOBS at once) and finishes done ones.
+func _jobs(c: Conn) -> void:
+	if c.job != null and not c.job.is_alive():
+		var result = c.job.wait_to_finish()
+		var info: Dictionary = c.job_info
+		c.job = null
+		c.job_info = {}
+		if not c.dead:
+			_job_done(c, info, result)
+	if not c.waiting.is_empty() and c.job == null and _running() < MAX_JOBS:
+		c.job = Thread.new()
+		c.job_info = c.waiting["info"]
+		c.job.start(c.waiting["work"])
+		c.waiting = {}
+
+
+func _running() -> int:
+	var n := 0
+	for c in conns:
+		if c.job != null:
+			n += 1
+	return n
+
+
+func _job_done(c: Conn, info: Dictionary, result) -> void:
+	if info["kind"] == "register":
+		var made: Dictionary = accounts.add_account(info["name"], str(result), info["email"])
+		_result(c, "register", made["ok"], made["error"])
+		return
+	if not result["ok"]:
+		_result(c, "login", false, "Wrong name or password.")
+		return
+	accounts.finish_login(info["name"], result)
+	c.account = str(accounts.account(info["name"])["name"])
+	c.state = "lobby"
+	_result(c, "login", true, "", {"characters": accounts.characters(c.account)})
+
+
+# --- characters -------------------------------------------------------------
+
+func _create(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	var class_id = d.get("class_id", "")
+	var race_id = d.get("race_id", "")
+	var gender = d.get("gender", "male")
+	var head = d.get("head", 0)
+	var side = d.get("side", "concord")
+	var city = d.get("city", "")
+	if typeof(name) != TYPE_STRING or typeof(class_id) != TYPE_STRING or typeof(race_id) != TYPE_STRING or typeof(gender) != TYPE_STRING \
+			or typeof(head) != TYPE_INT or typeof(side) != TYPE_STRING or typeof(city) != TYPE_STRING:
+		_result(c, "create", false, "That is not a character.")
+		return
+	if not _good_char_name(name):
+		_result(c, "create", false, "A character's name is 2 to 16 letters, digits and spaces.")
+		return
+	if not gender in ["male", "female"] or head < 0 or head > 50:
+		_result(c, "create", false, "That is not a character.")
+		return
+	var content: Dictionary = world.character_new(world.start_zone, class_id, race_id, name.strip_edges(), side, gender, head, city)
+	if content.is_empty():
+		_result(c, "create", false, "That is not a character.")
+		return
+	var made: Dictionary = accounts.create_character(c.account, content)
+	_result(c, "create", made["ok"], made["error"], {"id": made.get("id", ""), "characters": accounts.characters(c.account)})
+
+
+static func _good_char_name(name: String) -> bool:
+	var n: String = name.strip_edges()
+	if n.length() < 2 or n.length() > 16:
+		return false
+	for ch in n:
+		if not (ch == " " or (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9")):
+			return false
+	return true
+
+
+func _enter(c: Conn, char_id: String) -> void:
+	var body = null
+	if lingering.has(char_id) and lingering[char_id]["account"] == c.account:
+		# Back within the grace period: the same body.
+		lingering.erase(char_id)
+		body = world.players.get(int(play.online[char_id]["player"]))
+	elif play.online.has(char_id):
+		_result(c, "enter", false, "That character is already playing.")
+		return
+	else:
+		var r: Dictionary = play.login(c.account, char_id)
+		if not r["ok"]:
+			_result(c, "enter", false, r["error"])
+			return
+		body = r["body"]
+	if body == null:
+		_result(c, "enter", false, "That character cannot be loaded.")
+		return
+	c.char_id = char_id
+	c.link = LocalLink.new(world, body.id)
+	c.link.take_events()
+	c.acked = -1
+	c.history = {}
+	c.zone_sent = ""
+	c.state = "playing"
+	_result(c, "enter", true, "", {"id": body.id, "tick": world.tick})
+	_send_snapshot(c)
+
+
+## The player leaves by their own choice: saved and out of the world now.
+func _leave(c: Conn) -> void:
+	play.logout(c.char_id)
+	c.link = null
+	c.char_id = ""
+	c.state = "lobby"
+
+
+## A link that is gone: in the lobby nothing is held; in the game the body
+## stays for the grace period.
+func _dropped(c: Conn) -> void:
+	if c.job != null:
+		c.job.wait_to_finish()
+		c.job = null
+	if c.state == "playing" and c.char_id != "" and play.online.has(c.char_id):
+		lingering[c.char_id] = {"until": ticks + GRACE_TICKS, "account": c.account}
+	c.link = null
+
+
+# --- intents and snapshots --------------------------------------------------
+
+func _intents(c: Conn, list) -> void:
+	if typeof(list) != TYPE_ARRAY or list.size() > MAX_INTENTS_PER_PACKET:
+		_kick(c, "too many intents")
+		return
+	for it in list:
+		if typeof(it) != TYPE_ARRAY or it.size() != 2 or not Wire.valid_intent(it[0], it[1]):
+			continue
+		if it[0] == "say":
+			_say(c, str(it[1][0]))
+		elif c.link.queue.size() < MAX_QUEUE:
+			c.link._intent(it[0], it[1])
+
+
+## Speech to everyone in the player's zone (the offline game has none).
+func _say(c: Conn, text: String) -> void:
+	var p = world.players.get(c.link.pid) if c.link != null else null
+	if p == null:
+		return
+	var clean := ""
+	for ch in text:
+		if ch.unicode_at(0) >= 32 and ch.unicode_at(0) != 127:
+			clean += ch
+	clean = clean.strip_edges()
+	if clean == "":
+		return
+	world._use_zone(p.zone)
+	world._emit("chat", {"text": clean, "from": p.display_name, "id": p.id, "pos": p.pos})
+	world._settle_zone()
+
+
+func _send_snapshot(c: Conn) -> void:
+	var snap = c.link.snapshot()
+	var state: Dictionary = Wire.snapshot_to_state(snap)
+	if str(state["zone"]) != c.zone_sent:
+		_send(c, Wire.ZONE, Wire.zone_to_dict(snap.zone))
+		c.zone_sent = str(state["zone"])
+	var base_tick := -1
+	var base: Dictionary = {}
+	if c.history.has(c.acked):
+		base_tick = c.acked
+		base = c.history[c.acked]
+	var tick: int = int(state["tick"])
+	_send(c, Wire.SNAPSHOT, {"t": tick, "base": base_tick, "d": Wire.diff(base, state), "e": c.link.take_events()})
+	c.history[tick] = state
+	for t in c.history.keys():
+		if t < tick - HISTORY:
+			c.history.erase(t)
