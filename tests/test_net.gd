@@ -7,6 +7,7 @@ const LocalLink = preload("res://sim/link/local_link.gd")
 const NetLink = preload("res://sim/link/net_link.gd")
 const NetServer = preload("res://server/net_server.gd")
 const Accounts = preload("res://server/accounts.gd")
+const Password = preload("res://server/password.gd")
 
 const TESTS: Array[String] = [
 	"test_wire_values",
@@ -20,13 +21,16 @@ const TESTS: Array[String] = [
 	"test_net_full_and_version",
 	"test_net_link_zone_info",
 	"test_net_login_off_the_tick",
+	"test_net_five_logins_tick_latency",
+	"test_net_hash_queue_limit",
+	"test_net_login_moves_old_hash",
 ]
 
 var _dirs: Array = []
 
 
 func _root() -> String:
-	var dir: String = "%s/test_net_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), _dirs.size()]
+	var dir: String = "%s/test_net_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), Time.get_ticks_usec()]
 	_dirs.append(dir)
 	return dir
 
@@ -384,6 +388,95 @@ func test_net_login_off_the_tick() -> void:
 	print("    note: %d ticks ran while the password was checked" % ran)
 	check(ok and ran >= 20, "ticks go on while the password is hashed (%d ticks)" % ran)
 	c.close()
+	s.shutdown()
+	_cleanup()
+
+
+## Five logins at once at the real cost: at most MAX_JOBS hash at a time, the
+## rest wait their turn, and the tick (poll + step) never stops for them.
+func test_net_five_logins_tick_latency() -> void:
+	var s = _server(200000)
+	var clients: Array = []
+	for i in range(5):
+		s.accounts.create_account("heavy%d" % i, "correct horse", "h%d@example.com" % i)
+		var c = _client(s)
+		clients.append(c)
+	_until(s, clients, func(): return clients.all(func(c): return c.phase == "auth"))
+	for i in range(5):
+		clients[i].login("heavy%d" % i, "correct horse")
+	var worst := 0.0
+	var most := 0
+	var t0: int = Time.get_ticks_msec()
+	var done := false
+	while Time.get_ticks_msec() - t0 < 30000 and not done:
+		var a: int = Time.get_ticks_usec()
+		s.poll()
+		s.step()
+		worst = maxf(worst, (Time.get_ticks_usec() - a) / 1000.0)
+		most = maxi(most, s._running())
+		for c in clients:
+			c.advance(0.05)
+		done = clients.all(func(c): return c.phase == "lobby")
+		OS.delay_msec(1)
+	print("    note: 5 logins at once: longest tick %.1f ms, %d hashing at most" % [worst, most])
+	check(done, "all five logins finish")
+	check(worst < 175.0, "the tick is never held up by the hashing (longest %.1f ms)" % worst)
+	check(most >= 1 and most <= NetServer.MAX_JOBS, "no more than %d hash at once (%d)" % [NetServer.MAX_JOBS, most])
+	for c in clients:
+		c.close()
+	s.shutdown()
+	_cleanup()
+
+
+## An old PBKDF2 account logging in over the wire, on the worker thread, comes
+## out with an Argon2id hash (when the library is loaded).
+func test_net_login_moves_old_hash() -> void:
+	var s = _server(200000)
+	var old_hash: String = Password.hash_password("correct horse", 1000)
+	s.accounts.add_account("Oldie", old_hash, "o@example.com")
+	var c = _client(s)
+	_until(s, [c], func(): return c.phase == "auth")
+	c.login("Oldie", "correct horse")
+	check(_until(s, [c], func(): return c.phase == "lobby", 15000), "the old account logs in")
+	var now: String = s.accounts.stored_hash("Oldie")
+	if Password.native_available():
+		check(now.begins_with("argon2id$") and Password.verify("correct horse", now), "and its hash is Argon2id after")
+	else:
+		check(now == old_hash, "(no library: the hash stays PBKDF2)")
+	c.close()
+	s.shutdown()
+	_cleanup()
+
+
+## More logins than the server will hold are refused at once with "busy"; the
+## ones it took all go through.
+func test_net_hash_queue_limit() -> void:
+	var s = _server(200000)
+	s.accounts.create_account("crowd", "correct horse", "c@example.com")
+	var n: int = NetServer.MAX_JOBS + NetServer.MAX_WAITING + 3
+	var clients: Array = []
+	for i in range(n):
+		# One at a time: the listening socket's backlog is small.
+		var c = _client(s)
+		clients.append(c)
+		check(_until(s, [c], func(): return c.phase == "auth"), "a client is let in")
+	for c in clients:
+		c.login("crowd", "correct horse")
+	var finished := func(): return clients.all(func(c): return c.phase == "lobby" or (not c.result.is_empty() and not c.result["ok"]))
+	check(_until(s, clients, finished, 40000), "every login is answered")
+	var busy := 0
+	var in_lobby := 0
+	for c in clients:
+		if c.phase == "lobby":
+			in_lobby += 1
+		elif str(c.result.get("error", "")).contains("busy"):
+			busy += 1
+	print("    note: %d logins: %d went in, %d refused as busy" % [n, in_lobby, busy])
+	check(busy >= 1, "the ones past the queue are told the server is busy (%d)" % busy)
+	check(in_lobby + busy == n and in_lobby <= NetServer.MAX_JOBS + NetServer.MAX_WAITING, "the rest all log in (%d in)" % in_lobby)
+	check(s.accounts.account("crowd") != null and s.limits.login_wait("crowd", "127.0.0.1") == 0.0, "a refusal counts as no failed try")
+	for c in clients:
+		c.close()
 	s.shutdown()
 	_cleanup()
 

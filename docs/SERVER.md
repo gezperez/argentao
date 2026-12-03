@@ -686,8 +686,9 @@ Interest management is the zone: a player is sent nothing of other zones
 
 **Login.** A password is checked off the tick's thread: the server reads the
 stored hash on the tick's thread, a `Thread` runs `Accounts.check_password`
-(and `hash_new` for a registration), at most 4 at once, and the tick stores
-the result. The test runs 300 ticks while one 200,000-round check goes on.
+(and `hash_new` for a registration), at most 2 at once (`NetServer.MAX_JOBS`,
+section 16 says why), and the tick stores the result. The test runs 300 ticks
+while one 200,000-round check goes on.
 `ENTER` puts the character in with `Play.login`; the same character cannot be
 in twice.
 
@@ -1122,9 +1123,17 @@ salt, a 32-byte hash.** Measured on the dev Mac (2026-12-03, load average
 about 16): 174 ms a hash (3 runs: m=64 MiB t=3 119 ms, t=4 174 ms, t=5
 215 ms; m=128 MiB t=3 290 ms). OWASP's minimum (19 MiB, t=2) took only 17 ms
 with the reference code, so it would be far too cheap for the 100 to 250 ms
-aimed at. Each hash holds 64 MiB while it runs; the server hashes on threads
-(`NetServer`), and the login lockouts (section 13) bound how many run at
-once. The reference implementation was checked against its own vectors
+aimed at. Each hash holds 64 MiB while it runs, so the server hashes on
+worker threads (never in the 20 Hz tick, for both schemes: PBKDF2 and Argon2id
+go through the same `NetServer._start_job`), **at most 2 at once** (128 MiB at
+the peak). Up to **8** more wait, one per connection, first come first served;
+a ninth is refused at once with "The server is busy. Try again in a moment."
+(the client shows it as the answer to that login, register or reset; it
+counts as no failed try). With a hash taking about 110 to 175 ms, the 10
+the server holds clear in about 1 s, and the login lockouts (section 13)
+still apply before any of this. Measured by `tests/test_net.gd`: 5 logins
+at once at the real cost leave the longest tick at under 1 ms (the bound is
+175 ms) with 2 hashing at most, and 13 at once make 10 log in and 3 refused. The reference implementation was checked against its own vectors
 (`tests/test_native.gd`, `tests/test_password.gd`).
 
 **Behaviour.**

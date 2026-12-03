@@ -23,7 +23,12 @@ var _dirs: Array = []
 
 
 func _root() -> String:
-	var dir: String = "%s/test_server_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), _dirs.size()]
+	# Never a folder anything else has used: a killed run leaves its folder
+	# behind, and a new process may get the same pid (a stale account made
+	# "Alice" a name already taken, so the test failed at once).
+	var dir: String = ""
+	while dir == "" or DirAccess.dir_exists_absolute(dir):
+		dir = "%s/test_server_%d_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), Time.get_ticks_usec(), randi() % 1000000]
 	_dirs.append(dir)
 	return dir
 

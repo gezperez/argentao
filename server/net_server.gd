@@ -26,12 +26,18 @@ const Versions = preload("res://sim/link/versions.gd")
 ## character is saved and taken out, and the same character may come back.
 const GRACE_TICKS := 100
 var max_connections := 64
+var _job_seq := 0
 const MAX_INTENTS_PER_PACKET := 32
 const MAX_QUEUE := 64
 ## Intents dropped for rate in a row before the connection is ended.
 const MAX_OVER := 300
 const HISTORY := 64
-const MAX_JOBS := 4
+## Password hashing (Argon2id: 64 MiB each) runs on worker threads, never in
+## the tick: at most MAX_JOBS at once, the next ones wait in turn (first come,
+## first served), and past MAX_WAITING waiting a new one is refused with
+## "server busy". docs/SERVER.md section 16.
+const MAX_JOBS := 2
+const MAX_WAITING := 8
 ## A connection silent this long is dropped (seconds).
 const IDLE_SECONDS := 30.0
 
@@ -461,7 +467,11 @@ func _start_job(c: Conn, info: Dictionary, work: Callable) -> void:
 	if c.job != null or not c.waiting.is_empty():
 		_kick(c, "one thing at a time")
 		return
-	c.waiting = {"info": info, "work": work}
+	if _waiting() >= MAX_WAITING:
+		_result(c, str(info["kind"]), false, "The server is busy. Try again in a moment.")
+		return
+	_job_seq += 1
+	c.waiting = {"info": info, "work": work, "seq": _job_seq}
 
 
 ## Starts waiting jobs (at most MAX_JOBS at once) and finishes done ones.
@@ -473,11 +483,29 @@ func _jobs(c: Conn) -> void:
 		c.job_info = {}
 		if not c.dead:
 			_job_done(c, info, result)
-	if not c.waiting.is_empty() and c.job == null and _running() < MAX_JOBS:
+	if c.dead:
+		c.waiting = {}
+	if not c.waiting.is_empty() and c.job == null and _running() < MAX_JOBS and _oldest_waiting() == int(c.waiting["seq"]):
 		c.job = Thread.new()
 		c.job_info = c.waiting["info"]
 		c.job.start(c.waiting["work"])
 		c.waiting = {}
+
+
+func _waiting() -> int:
+	var n := 0
+	for c in conns:
+		if not c.waiting.is_empty() and not c.dead:
+			n += 1
+	return n
+
+
+func _oldest_waiting() -> int:
+	var low: int = 1 << 60
+	for c in conns:
+		if not c.waiting.is_empty() and not c.dead:
+			low = mini(low, int(c.waiting["seq"]))
+	return low
 
 
 func _running() -> int:

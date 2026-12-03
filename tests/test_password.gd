@@ -31,7 +31,7 @@ func _native() -> bool:
 
 
 func _root() -> String:
-	var dir: String = "%s/test_pw_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), _dirs.size()]
+	var dir: String = "%s/test_pw_%d_%d" % [OS.get_user_data_dir(), OS.get_process_id(), Time.get_ticks_usec()]
 	_dirs.append(dir)
 	return dir
 
