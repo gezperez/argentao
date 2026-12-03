@@ -211,6 +211,116 @@ and cold (record), the dice of section 4.2, the clock and timers as ticks,
 saves read into the engine (the save format stays JSON, same files).
 Test: load a save in both engines, dump, compare.
 
+#### E2 design proposal (Engine line, 2026-12-03, for review; nothing built)
+
+*What E1 and E3 showed that shapes this:* the boundary between GDScript and
+C++ costs about 0.2 to 0.5 µs a call and more with arrays, so anything the
+rules do per body per tick must run entirely inside C++ (E3's grid in C++
+gave nothing while bodies lived in GDScript, see its line above). E2 is where
+bodies move across. The 148 `var` lines of `sim/entity.gd` (counted
+2026-12-03) are the list below.
+
+**1. Ids and handles.** A body keeps its integer `id` (32 bits; GDScript's
+`_next_id` counts up from 1 and ids are never reused: saved in `next_id`).
+The engine finds a body by `id` through one table per world
+(`id -> (zone, slot)`), and everything that refers to a body (target,
+claimed_by, group members, threat, errands) stores the `id`, never a slot
+or pointer, exactly as GDScript does today. A body moves zones by being
+removed from one zone's arrays and appended to the other's (as `World.
+_move_to_zone` does now); its id stays.
+
+**2. A zone is arrays (struct of arrays), in the order GDScript walks them.**
+`w.entities` is a Dictionary and Godot keeps insertion order: erase then
+insert puts the key last. Rules that walk `entities.values()` (the zone
+step, `_fill` of the grid, the far zones) depend on it, and the port is
+proven tick by tick, so the order has to be reproduced exactly. The zone
+therefore keeps its bodies in an **append-only vector of rows with
+tombstones**, compacted when more than half are tombstones (order kept), the
+way an insertion-ordered map is built. No free-list reuse of slots (it would
+change the walk order). The senses grid (`engine::Grid`, already written)
+files `id`s and reads positions from the rows. The occupancy map becomes a
+`width * height` array of `int32` ids per zone (-1: empty); `engine::Space`
+then reads it directly instead of receiving the Dictionary.
+
+**3. The 148 fields, sorted** (by how often the tick reads them):
+
+- **Hot row** (plain fields, one row per body, about 160 bytes, in the
+  zone's arrays; all read or written in the tick's decisions, fights and
+  moves): `id kind template(enum) faction side family(enums)`, flag bits
+  (`alive hostile vendor banker crafter boss hidden ghost meditating mounted
+  sailing safe_mode rich fight_seen`), `pos prev_pos heading goal home
+  loot_at` (int32 x, y), `hp max_hp mana max_mana sta max_sta level`,
+  `min_hit max_hit armor attack_delay move_delay aggro_range`, the timers as
+  ticks (`move_at attack_at cast_at item_at wait_until flank_until
+  last_turn moved_tick last_hit_tick respawn_at blocked_ticks decisions`),
+  `target_id claimed_by group fight_seen_id`, `activity(enum)`, `cell`,
+  `hp_gain mana_gain regen`, `tokens`, and the **equipment** as six item
+  ids (combat reads it every blow). About 70 fields.
+- **Warm block** (per body but fixed size, in a second array, read in
+  fights, not every tick): the 24 `skills`, the 5 `attrs`, `worn_applied`
+  (the sums gear adds), the active `effects` (up to 8: kind, ticks left,
+  power, source id) and `ability_ready` (a few timers), `threat` (a small
+  id -> value list kept sorted by id), `percept`. About 45 fields.
+- **Cold record** (one heap record per body, keyed by id, touched on rare
+  events: shopping, banking, quests, saving): `display_name color tint
+  gender head origin class_id race_id xp gold`, `inventory bank bank_gold
+  hotbar kit learned grandfathered spill`, `quests bestiary record
+  reputation points army rank armies_joined war_kills concord_kills
+  side_changes pardon_left former_side`, `skill_base practice`, `mind`
+  (memory), `errand errands_done booked path path_goal path_wait path_fails
+  speak_ready sociable npc_role fight_spell fight_spell_key session_end
+  logout_at home_zone newcomer carrying last_fight hide_ready ambush
+  sure_blow ward shrug gaze rain control abilities effect_power spell_ready
+  first_blow_tick hurt_player gate_at next_blow _legacy_party`. About 65
+  fields. Strings (names, template ids, item ids) are interned to integers
+  once at load from `content/`; the cold record holds the text a save needs.
+
+A body's route (`path`) is the one cold field the tick does touch (steering
+follows it every step); it moves into the warm block as a fixed-capacity
+route (the longest the radius allows, 2 * 22 + 1 steps) if the first
+profile of E4 asks for it. The exact placement of each field is settled at
+E2's first commit by reading what the C++ ports need (E4 to E7); what is
+fixed now is the three tiers and the rule: **a field is hot if the
+decision code of any tick reads it for a body that is not the one acting**.
+
+**4. The dice and the clock.** `engine::Dice` holds the world's PCG32 state
+(and each far zone's own, `z["rng"]`) with the formulas of Godot's
+`random_pcg` (E4 asks for those Godot source files); `sim/dice.gd` (G2)
+already has one function per draw kind to mirror. The tick counter and all
+timers are `int64` ticks, as now.
+
+**5. Saves.** The save stays JSON with the same keys. E2 reads it into the
+engine (and E8 writes it): `load_state` parses with `engine::json` (written
+in E1; it keeps integers and whole floats apart), fills the zones' arrays in
+the saved order, and `save_state` writes the same text. The test the plan
+already names: load a save in both engines, dump (G3's format), compare;
+then save from both and compare the files.
+
+**6. What the GDScript stand-in sees.** Until E9, `Entity` stays a GDScript
+object that the tests and the view use, and a body is kept in the engine
+only while the engine runs it: `w.entities[id]` hands out a proxy whose
+fields read and write the engine's row (section 6 of this plan). Reading
+through the proxy costs a boundary call, so view code that loops over bodies
+asks for a snapshot (SERVER SV1's `GameLink`) instead.
+
+**Open questions for the coordinator (they change the layout, not the
+principle):**
+1. *Hot row by enum or by string.* Interning `template`, `family`,
+   `activity`, `faction` to enums means the content tables get ids at load.
+   The order of the ids must be the order of the JSON keys (insertion
+   order again) so both engines number alike. Agreed?
+2. *Warm block with fixed `effects` capacity 8.* The bench world's most is
+   not measured; E2 would first measure the maximum over 2,400 ticks and
+   over the 600-adventurer world, and make the block that size plus margin,
+   with a loud failure instead of a silent drop if it is ever exceeded.
+3. *Does the player stay a normal body* (the same arrays, flagged
+   `kind = player`)? The Engine line proposes yes: it is one body among
+   the 600, and SERVER makes every connected player one anyway.
+4. *Exceptions.* ENGINE section 1 says no exceptions in the tick. E1's file
+   readers throw (parse errors), so `native/` builds with exceptions on; the
+   tick itself (E3's Space and Grid) throws nothing. Is that reading right,
+   or must the loaders also return errors by value?
+
 **E3. Space** (a week; this was S9). The grid (`near`, `anyone_near`),
 `find_path`, `has_los`, `walk_to`'s steering and the towns' flow fields.
 Pure functions over packed arrays, so **they are wired into the GDScript
@@ -219,7 +329,8 @@ fall-back when the library is missing. Each: 1,000 random cases against
 GDScript, same world on 2,400 ticks, the bench twice. The first speed the
 owner can measure.
 
-**E4. Bodies and blows** (two weeks). Combat (`combat.gd`), effects and
+**E4. Bodies and blows** (two weeks). Starts after `docs/TWEAKS.md` R2 to
+R5 have landed. Combat (`combat.gd`), effects and
 timers, spells, items and the bag, death, the ground, respawns. Proven by
 the recorded blows and casts of section 4.4.
 
@@ -427,6 +538,9 @@ side is no longer the reference for that system. The simplest rule:
 
 - **Phase A (the split): done.** SPLIT D1 and D2 are still open in
   `docs/SPLIT.md` and are small.
+- **TWEAKS R1 to R5** (`docs/TWEAKS.md`, owner 2026-12-03): small rule
+  changes built in GDScript **before E4**, so the port copies them. G3's
+  recordings are made again after they land.
 - **S8: dropped.** Every item in it is GDScript code the port replaces.
 - **S9 is E3.** Same functions, same proofs, now the first step of the
   port instead of the last word.
@@ -532,3 +646,10 @@ All seven are answered (2026-12-03). The Engine line can start with G1.
 
 - **G1** (33ef0e5f): the shop-item sort in `adventurers.gd` is price, then id. No tie occurred in the reference world: same world identical, no new reference.
 - **G2**: all 91 dice calls of `sim/` (not the three map generators) go through `sim/dice.gd` (`between`, `unit`, `unit_between`, `normal`; each consumes the RNG exactly as the call it wraps). Same world (33,204 checkpoints identical), test_all at 0 failures. `chance` and `pick` were left out: every draw today is one of the four kinds above, and a `chance` would only wrap `unit(rng) < p`.
+- **G2 fix** (aca166fd): `Dice` is a preloaded const like the project's other scripts, not a `class_name` (a fresh worktree, as `same_world.sh` builds, has no class cache).
+- **G3**: `sim/dump.gd` (the 4.3 format: `tick`, `zone`, `body`, `event` lines), `sim/recorder.gd` (4.4: every `Combat.roll_melee` and `roll_shot` as `kind|dice before|attacker|defender|chance|result|dice after`, off in play: one flag test), `tools/dump_run.gd` (bench world, `DUMP_OUT`, `RECORD_OUT`, `TICKS`, `DUMP_EVERY`), test `test_dump_and_recording`. The bench world's 2,400 ticks give about 4,300 recorded blows and a 75,000-line dump. Same world.
+- **E1, GDScript half**: 40 tables of `sim/data.gd` (every Dictionary and Array constant; the plan said 30), the outline's duel table (`outline.json`, `outline_meta.json`) and `world_spec.gd`'s `AREAS` are `content/*.json` (42 files); `data.gd`, `outline_table.gd` and `world_spec.gd` load them through `sim/content.gd` (`static var`, same names). Numbers: integers plain, fractions as written, a whole float as `{"$f": 3}` (Godot's JSON parser returns every number as a float; the C++ loader must read the same three forms). Comment lines that stood inside the tables are in `content/NOTES.md`. `tools/export_content.gd` is the one-time export; `build_outline.gd` now writes the JSON and `OutlineTable.rules_hash()` hashes `content/*.json` plus `combat.gd` (the outline's HASH note was kept quiet by recording the new hash). Same world identical (33,204), test_all at 0 failures, `test_content_files` checks every file is canonical. Loading takes about 30 ms at start. `test_outline_same_lives` (OPTIONAL, by name only) fails on the old tree too: not caused by this. Still to do for E1: the C++ loader and the two-engine hash test, after E0.
+- **E0, the toolchain** (owner's yes, 2026-12-03, for godot-cpp, scons 4.11.1 and cmake 4.5.1): `engine/` is plain C++20 with no Godot headers (CMake: static library `argentao_engine` and the test program `engine_tests`); `native/` is the GDExtension, built with scons, compiling the engine's sources in and one class, `ArgentaoEngine` (`version()`). godot-cpp is the commit **327ba4aadfd28837d46d7524e8e69283b9af0c62** (master, 2026-12-03, zip from codeload.github.com), with the bindings **generated from Godot 4.7.2's own `extension_api.json`** (`godot --dump-extension-api`, in `native/api/`). Not in git: `.venv/` (scons, cmake), `native/godot-cpp/`, `native/api/`, `native/bin/`, `engine/build/`. `tools/build_native.sh [release]` does the whole build and writes `native/bin/argentao.gdextension`; `tools/native_test.sh` (called by `test_all.sh`) runs `engine_tests` and `tests/native_check.gd`, and says "skipped" when nothing is built. macOS arm64 built and run here; the Linux recipes (x86_64, arm64) are in the script, not run. Only the debug library is built so far. No `class_name` in anything the extension or the engine touches (preload consts only).
+- **E1, C++ half**: `engine/` has a JSON reader and writer (`json.h`: integers, fractions and `{"$f": n}` as `sim/content.gd` reads and writes them, key order kept, Godot's 15-digit float format), `md5.h`, and `content.h` (loads a table or one of the 97 map files). `content_hash` (C++) and `tools/content_hash.gd` print the MD5 of each file's canonical text; `tools/native_test.sh` compares them: **140 tables and maps hash the same in both engines**, and `engine_tests` also checks that C++ writes seven content files byte for byte as they are on disk. The maps are loaded as data (JSON values); the engine's own map structure comes with E2 and E3.
+- **E3, space**: `engine/` has `Space` (find_path, has_los, flow over per-zone tile flags: blocked, blocks sight, safe, exit) and `Grid` (the senses buckets: `near` and the candidates of `anyone_near`, same bucket order); `native/` exposes them as `ArgentaoSpace`. In GDScript the same names stay: `World.find_path`, `World.has_los`, `Towns.flow`, `Senses.near`, `Senses.anyone_near`, each using the native one when the extension is built and `ARGENTAO_NATIVE` is not `0`, else the old code, untouched (`GameMap.rev` and `native_flags()` hand maps over; the world's occupancy goes in as its own Dictionary). `tests/test_native.gd`: 1,000 random cases each against GDScript (find_path routes, has_los, 40 flow fields, near lists in order and anyone_near through moves, deaths and revivals): all equal. Same world identical (33,204) with the extension on, with the grid on, and with it off; test_all at 0 failures in all three. The engine is built with `-ffp-contract=off` (has_los uses float lerp; fused multiply-add would differ), exceptions on in the extension (the file readers throw). **Speed (tools/bench_compare.sh, bench world, 600 adventurers, 1,984 creatures, debug-built extension, old = pure GDScript):** townsfolk 170 to 108 µs a tick (1.6 times faster, from the flow fields); the p99 tick 3.0 to 2.7 ms; the average tick 1,540 to 1,500 µs (about 3%); the rest is the AI deciding in GDScript, which E4 on moves. find_path is called 0.2 times a tick here, has_los is cheap. **The grid in C++ gives no gain yet and is off by default** (`ARGENTAO_NATIVE_GRID=1` turns it on): every move of a body is mirrored across the boundary while bodies live in GDScript; it pays once bodies live in C++ (E2).
+- **Commits of the Engine line (read from git, 2026-12-03):** G1 `33ef0e5f`, G2 `5d51387a` (+ fix `aca166fd`), G3 `25294432`, E1 GDScript half `f1971baa`, E0 `8dc9b8f6`, E1 C++ half `36859eb8`, E3 `29db7f5e`, E2 design proposal `4a80ed14`. **Stopped before E2's implementation, as told:** the proposal above waits for review.

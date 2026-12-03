@@ -1,0 +1,18 @@
+{
+	"dawn_guard": {
+		"name": "the Dawn Guard",
+		"side": "concord",
+		"level": 45,
+		"points": 2000,
+		"recruiter": "marshal",
+		"prefix": "dawn"
+	},
+	"ember_host": {
+		"name": "the Ember Host",
+		"side": "host",
+		"level": 45,
+		"points": 2000,
+		"recruiter": "warlord",
+		"prefix": "ember"
+	}
+}

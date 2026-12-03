@@ -10,6 +10,13 @@ Status brought up to date 2026-12-03 at `da069c4f`: see "Where it stands".
 
 ## Where it stands (2026-12-03)
 
+**Planned next (owner, 2026-12-03): `docs/TWEAKS.md`**, small rule changes built
+in GDScript before ENGINE E4: R1 no glow on any creature, R2 race in the
+shield block, R3 shields block arrows and thrown weapons, R4 creatures
+appear at random spots (bosses keep their lair), R5 every class starts
+with a kit (a new Cloth robe). Then the engine port (`docs/ENGINE.md`) and
+the server (`docs/SERVER.md`).
+
 The project is in a wrap-up round: sessions finish their step and land it
 on `main`; the owner then plans the next round. The Speed and Balance
 sessions are finished. The full suite on `main` (`da069c4f`) has 0
@@ -299,7 +306,9 @@ Health and mana come from class plus constitution and intelligence.
 - Armor absorbs a random amount in its min..max range; one blow in six lands
   on the head (helmet), the rest on the body (armor + shield). Minimum 1.
 - Shield block: a blow that would land is stopped. Chance = (5% + Shields x
-  0.2% + (level - 1) x 0.2%) x the class's `mods.shield`, capped at 40%
+  0.2% + (level - 1) x 0.2%) x the class's `mods.shield` (planned, TWEAKS
+  R2: x the race's `block`, dwarf 1.10 to halfling 0.90; R3: arrows and
+  thrown weapons can be blocked too, spells not), capped at 40%
   (`BLOCK_*`). Every blow taken with a shield up trains Shields. Shields no
   longer add to evasion. Owner's request, same shape as paralysis. Before
   this, a block only relabelled a blow that had already missed and stopped

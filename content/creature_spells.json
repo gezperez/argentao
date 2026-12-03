@@ -1,0 +1,225 @@
+{
+	"hex": {
+		"name": "Hex",
+		"kind": "bolt",
+		"min": 14,
+		"max": 24,
+		"range": 6,
+		"cooldown": 40
+	},
+	"chill": {
+		"name": "Chill",
+		"kind": "bolt",
+		"min": 22,
+		"max": 36,
+		"range": 6,
+		"cooldown": 45
+	},
+	"arrow_shot": {
+		"name": "Arrow",
+		"kind": "bolt",
+		"min": 10,
+		"max": 16,
+		"range": 7,
+		"cooldown": 40,
+		"physical": true
+	},
+	"venom_1": {
+		"name": "Venom",
+		"kind": "on_hit",
+		"chance": 0.25,
+		"effect": "poisoned",
+		"ticks": 100,
+		"power": 2
+	},
+	"venom_2": {
+		"name": "Venom",
+		"kind": "on_hit",
+		"chance": 0.3,
+		"effect": "poisoned",
+		"ticks": 100,
+		"power": 5
+	},
+	"venom_3": {
+		"name": "Venom",
+		"kind": "on_hit",
+		"chance": 0.35,
+		"effect": "poisoned",
+		"ticks": 100,
+		"power": 10
+	},
+	"rend": {
+		"name": "Rend",
+		"kind": "on_hit",
+		"chance": 0.25,
+		"effect": "bleeding",
+		"ticks": 80,
+		"power": 3,
+		"stacks": 2
+	},
+	"root": {
+		"name": "Root",
+		"kind": "on_hit",
+		"chance": 0.2,
+		"effect": "rooted",
+		"ticks": 60,
+		"power": 0
+	},
+	"fury": {
+		"name": "Fury",
+		"kind": "fury",
+		"effect": "fury",
+		"ticks": 200
+	},
+	"charge": {
+		"name": "Charge",
+		"kind": "charge",
+		"range": 4,
+		"cooldown": 200,
+		"effect": "dazed",
+		"ticks": 20
+	},
+	"pounce": {
+		"name": "Pounce",
+		"kind": "pounce",
+		"range": 3,
+		"cooldown": 120
+	},
+	"crush": {
+		"name": "Crush",
+		"kind": "on_hit",
+		"chance": 0.2,
+		"effect": "dazed",
+		"ticks": 20,
+		"power": 0
+	},
+	"dread_touch": {
+		"name": "Dread",
+		"kind": "on_hit",
+		"chance": 0.2,
+		"effect": "dread",
+		"ticks": 40,
+		"power": 0
+	},
+	"wisp_bolt": {
+		"name": "Wisp Light",
+		"kind": "bolt",
+		"min": 16,
+		"max": 26,
+		"range": 6,
+		"cooldown": 40
+	},
+	"frost_bite": {
+		"name": "Frost Bite",
+		"kind": "on_hit",
+		"chance": 0.25,
+		"effect": "slowed",
+		"ticks": 60,
+		"power": 0
+	},
+	"frost_bolt": {
+		"name": "Frost Bolt",
+		"kind": "bolt",
+		"min": 24,
+		"max": 38,
+		"range": 6,
+		"cooldown": 45,
+		"effect": "slowed",
+		"effect_chance": 0.5,
+		"effect_ticks": 60
+	},
+	"thrown_rock": {
+		"name": "Thrown Rock",
+		"kind": "bolt",
+		"min": 30,
+		"max": 48,
+		"range": 5,
+		"cooldown": 80,
+		"physical": true,
+		"effect": "dazed",
+		"effect_chance": 0.3,
+		"effect_ticks": 20
+	},
+	"frost_rain": {
+		"name": "Frost Rain",
+		"kind": "rain",
+		"range": 6,
+		"radius": 2,
+		"warn": 20,
+		"cooldown": 240,
+		"min": 40,
+		"max": 60,
+		"falloff": 0.15,
+		"effect": "slowed",
+		"ticks": 60
+	},
+	"burn": {
+		"name": "Burn",
+		"kind": "on_hit",
+		"chance": 0.25,
+		"effect": "burning",
+		"ticks": 80,
+		"power": 8
+	},
+	"fire_bolt": {
+		"name": "Fire Bolt",
+		"kind": "bolt",
+		"min": 30,
+		"max": 48,
+		"range": 6,
+		"cooldown": 45,
+		"effect": "burning",
+		"effect_chance": 0.4,
+		"effect_ticks": 60,
+		"effect_power": 6
+	},
+	"fire_rain": {
+		"name": "Fire Rain",
+		"kind": "rain",
+		"range": 6,
+		"radius": 2,
+		"warn": 20,
+		"cooldown": 240,
+		"min": 55,
+		"max": 80,
+		"falloff": 0.15,
+		"effect": "burning",
+		"ticks": 80,
+		"power": 8
+	},
+	"powder_shot": {
+		"name": "Powder Shot",
+		"kind": "bolt",
+		"min": 40,
+		"max": 62,
+		"range": 7,
+		"cooldown": 60,
+		"physical": true
+	},
+	"rally": {
+		"name": "Rally",
+		"kind": "rally",
+		"range": 5,
+		"cooldown": 300,
+		"effect": "fury",
+		"ticks": 160
+	},
+	"siren_song": {
+		"name": "Siren Song",
+		"kind": "pull",
+		"range": 6,
+		"cooldown": 260,
+		"pull": 2,
+		"effect": "dazed",
+		"ticks": 15
+	},
+	"stone_gaze": {
+		"name": "Stone Gaze",
+		"kind": "gaze",
+		"range": 5,
+		"cooldown": 300,
+		"warn": 20,
+		"effect": "stone",
+		"ticks": 40
+	}
+}

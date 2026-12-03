@@ -16,6 +16,12 @@ data) and 7.3 (trades), and `docs/CREATURES.md` 3.4 (drops).
 
 ## Where it stands (2026-12-03)
 
+**Planned (owner, 2026-12-03, `docs/TWEAKS.md` R5):** a new level-1 **Cloth
+robe** (robe family, plain line, sold on the Isle; art by the `gear-art`
+skill), and every class's starting `"equipment"` becomes a kit: weapon,
+body piece, Leather cap, Wooden shield where the class and weapon allow.
+Adventurers fall back to the kit when no shop piece fits their level.
+
 **Done** (all in `main`):
 
 - I1 Families: `5477cd78` (I1a), `a80ac1e4` (I1b), `0f40b0e4` (I1c, the

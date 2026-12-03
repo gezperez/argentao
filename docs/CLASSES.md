@@ -20,6 +20,12 @@ each class may wear) and 3.9 (spells are bought from a magician), and
 
 ## 1. Where it stands (2026-12-03)
 
+**Planned (owner, 2026-12-03, `docs/TWEAKS.md`):** R5 a starting kit per class
+(the table in TWEAKS R5; new classes get theirs in their own step); R2 the
+race scales the shield block (dwarf 1.10, orc 1.05, human 1.00, elf 0.95,
+halfling 0.90); R3 shields block arrows and thrown weapons. Hunters and
+throwers are measured after R3.
+
 **Done:**
 
 - C0 One entry per class: `7c432b41`, in `main`. Its "choices to

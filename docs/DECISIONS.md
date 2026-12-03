@@ -172,6 +172,23 @@ Also answered: **T3 (ENGINE 7.4), turn order: rotate** the start of each
 tick's walk through a zone's bodies, so the oldest body does not always act
 first.
 
+### Small rule changes (2026-12-03): `docs/TWEAKS.md`
+
+Answered by the owner, one at a time:
+- **Glows:** no creature glows, bosses included, so a coming drop cannot
+  be seen; characters keep the glow of the gear they wear.
+- **Spawns:** creatures appear on a random free tile of their map each time
+  they (re)spawn, never in a safe area or near a player or exit; **bosses
+  keep their lair**.
+- **Shields:** race scales the block chance: dwarf 1.10, orc 1.05, human
+  1.00, elf 0.95, halfling 0.90. Shields also block **arrows and thrown
+  weapons**; spells still pass.
+- **Starting gear:** every class starts with a kit (weapon, body, Leather
+  cap, Wooden shield where it can); a new level-1 **Cloth robe** for the
+  robe classes; adventurers fall back to the kit when no shop piece fits.
+- **When:** now in GDScript, before ENGINE E4 ports combat (the port then
+  copies them).
+
 ### New questions from the plans (2026-12-03)
 
 Each plan's "Where it stands (2026-12-03)" section has its own list with

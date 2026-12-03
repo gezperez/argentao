@@ -1,0 +1,32 @@
+# The simulation core (docs/ENGINE.md): plain C++20 and the standard library,
+# no Godot headers. A static library, and a test program that runs without
+# Godot. native/ (scons) compiles the same sources into the GDExtension.
+#
+#   cmake -S engine -B engine/build && cmake --build engine/build && ctest --test-dir engine/build
+cmake_minimum_required(VERSION 3.20)
+project(argentao_engine CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS src/*.cpp)
+add_library(argentao_engine STATIC ${ENGINE_SOURCES})
+target_include_directories(argentao_engine PUBLIC include)
+target_compile_options(argentao_engine PRIVATE -Wall -Wextra -Werror -ffp-contract=off)
+
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
+add_executable(engine_tests ${TEST_SOURCES})
+target_link_libraries(engine_tests PRIVATE argentao_engine)
+target_compile_definitions(engine_tests PRIVATE ARGENTAO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_options(engine_tests PRIVATE -Wall -Wextra -Werror)
+
+add_executable(content_hash apps/content_hash.cpp)
+target_link_libraries(content_hash PRIVATE argentao_engine)
+target_compile_options(content_hash PRIVATE -Wall -Wextra -Werror)
+
+enable_testing()
+add_test(NAME engine_tests COMMAND engine_tests)
