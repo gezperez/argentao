@@ -70,6 +70,16 @@ Small; one commit each; built by the **Server line** after POLISH PO20.
   - A test checks that every group in `run_tests.gd` is reachable from some
     path.
 - **TS2. Shorten the long tests without weakening them.**
+  - *Done (Server line, 2026-12-03), measured on a quiet Mac:*
+    `test_far_fairness` 91 s to 17 s (the test clears every creature in both
+    fields, so its worlds are now made without them: 20 ms a zone; same 600
+    duels, same checks and tolerances; the result is still 600 of 600 won,
+    about 50 ticks a duel in both). `test_save_old_and_odd` 30 s to 16 s +
+    13 s (the missing-part loop is dealt over two tests,
+    `test_save_old_and_odd` and `test_save_old_and_odd_rest`, the same
+    parts). `test_far_progress` (17 s) and `test_adventurers` (13 s) were
+    already under 30 s when run alone, so they are unchanged: the 34 s and
+    25 s above were measured with other runs going.
   - Targets: `test_far_fairness` (93 s), `test_save_old_and_odd` (41 s),
     `test_far_progress` (34 s), `test_adventurers` (25 s).
   - Split each into parts that check one thing (the parts can then run side
