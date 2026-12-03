@@ -115,7 +115,7 @@ static func _show_creation(main) -> void:
 	var back := Button.new()
 	back.text = "Back"
 	back.focus_mode = Control.FOCUS_ALL
-	back.pressed.connect(func(): main._creation.queue_free(); main._creation = null; _show_creation(main))
+	back.pressed.connect(main._creation_back)
 	bottom.add_child(back)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -106,6 +106,7 @@ func _initialize() -> void:
 func _start_game() -> void:
 	main = MainScene.instantiate()
 	main.save_path = SAVE
+	main.show_start = false
 	main.settings_path = settings_file
 	# Your own mechanics are checked in a world without other players; the
 	# busy world has a part of its own (part_busy_world).

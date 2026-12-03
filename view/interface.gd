@@ -221,6 +221,8 @@ static func _build_interface(main) -> void:
 		menu.add_child(item)
 		if entry[1] == KEY_M:
 			main._sound_button = item
+		if entry[1] == KEY_F9:
+			main._new_button = item
 	main._apply_sound()
 	side_root.add_child(menu)
 
