@@ -175,8 +175,6 @@ static func _paint_glows(main, ci: CanvasItem) -> void:
 	var since: int = main._prof_start()
 	var v: Array[int] = main._view_tiles()
 	for e in main._view_actors(v[0], v[1], v[2], v[3]):
-		if not World.is_character(e) and not e.ghost and not e.hidden:
-			main._draw_boss_glow(ci, e)
 		if not World.is_character(e) or e.ghost or (e.hidden and e != main.snap.me):
 			continue
 		var auras: Array = main._auras_of(e)

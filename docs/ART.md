@@ -42,8 +42,8 @@ brass accent, serif headings, framed panels, darker and richer art),
   props and buildings (4151754b, 8308eccb); animated props and their
   light (01295243); the loot pile (ef59a92b).
 - R5, creatures and bosses: all creatures redrawn (8ebcb209), in the game
-  (48828066); a glow behind every boss and its health bar (f7f72b17; the glow is to be
-removed, TWEAKS R1);
+  (48828066); a glow behind every boss and its health bar (f7f72b17; the glow was removed,
+  TWEAKS R1);
   the newer creatures as they came (a8d16727, df4114e3).
 - R6, the interface, in part: the creation portrait, the minimap and the
   bestiary on the new art (226a3697).
