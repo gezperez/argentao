@@ -516,3 +516,6 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
    GDScript engine (section 4).
 7. **The map generators** stay GDScript build tools (the maps ship as
    files and play never calls them), or are ported too? Recommended: stay.
+   **Answered 2026-12-03: they stay GDScript build tools.**
+
+All seven are answered (2026-12-03). The Engine line can start with G1.

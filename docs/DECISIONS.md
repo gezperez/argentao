@@ -165,7 +165,8 @@ time:
    **Answered: yes, they wait for ENGINE E9 and are written in C++ only.**
 6. A bit-for-bit port proven tick by tick, or new dice proven by
    statistics? **Answered: bit-for-bit, tick by tick.**
-7. The map generators stay GDScript build tools?
+7. The map generators stay GDScript build tools? **Answered: yes, they
+   stay.** All seven answered; the Engine line starts with G1.
 
 Also answered: **T3 (ENGINE 7.4), turn order: rotate** the start of each
 tick's walk through a zone's bodies, so the oldest body does not always act
