@@ -171,3 +171,43 @@ The Server line is on SV2, which rewrites parts of `sim/world.gd`; R3 and R4
 touch `world.gd` too (`try_shoot`, `try_throw`, respawn and `populate`).
 Whoever builds this agrees the functions with the Server line first
 (`docs/PARALLEL.md` rule 1), or builds after SV2 lands.
+
+
+## Built (Engine line, 2026-12-03)
+
+Each step is one commit on `claude/engine-line-f5e886`; R2 to R5 change the
+dice, so `tools/same_world.sh` differs from the commit before each of them and
+the new reference is that commit.
+
+- **R1** `9b9494af`: `_draw_boss_glow` and its call deleted; ART.md updated.
+  Robot 4 windows, 0 failed.
+- **R2** `fe0c14bd`: `"block"` per race in `content/races.json`; the factor
+  applies before the 40% cap; dwarf and orc texts say they block well.
+- **R3** `54ea9d86`: `World._shield_stops` after the hit roll in `try_shoot`
+  and `Crafts.try_throw`; spells pass. Numbers above
+  (`tools/compare_missiles.gd`). Outline table rebuilt (2,360 entries, 27 min).
+- **R5** `f1725179`: kits in `content/classes.json`, `cloth_robe` (no `level`
+  key: level 1 is the default; price 40; sold in the default shop list
+  `content/shop.json`, used where a map has no shop of its own, the Isle),
+  look `robe_cloth`, `Adventurers._choose_gear` falls back to the kit. The
+  gear-art checks (`tools/gear_art.py items`) read `sim/data.gd` and no longer
+  work since E1 moved the tables to `content/`: not mine to fix here.
+- **R4** (this commit): `World.populate` places what keeps its spot first, then
+  each hostile non-boss creature on a random tile (`_spawn_tiles_of(map)`: not
+  blocked, not safe, not within 6 of an exit, in the largest 4-way connected
+  walkable area with safe ground closed; `_random_spot`: up to 12 draws of the
+  world's dice, never on someone or within 6 of a player). `_tick_respawn` does
+  the same for a dead creature and makes the spot its `home`; a zone in outline
+  or asleep respawns through the same function with its own dice. Bosses and
+  `"lair": true` creatures (only the Undercroft's vault guard) keep their spot;
+  soldiers and townsfolk are not hostile creatures. `World.random_spawns`
+  turns it off (tests that need a creature at a known spot).
+
+**Finding for the owner (R4):** the same number of creatures spread over a whole
+map instead of clusters meets far fewer adventurers' paths. In
+`test_far_progress` (20 level-4 adventurers in a field, 12,000 ticks, three
+seeds) the experience gained fell from 35,066 to 3,533, about a tenth. Players
+walking through a field will also meet fewer creatures per minute. Nothing
+was tuned; if that is too thin, the options are more creatures per map, a
+smaller area (creatures only where the map's file had spots within some radius)
+or drawing from a share of the tiles near the file's spots.
