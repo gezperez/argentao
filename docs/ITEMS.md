@@ -37,8 +37,10 @@ data) and 7.3 (trades), and `docs/CREATURES.md` 3.4 (drops).
    items only through the class lists (the rogue leaves the scrolls'
    `"classes"` and the starting kits).
 2. Drops for the new places of `docs/MAPS.md` 11.6 (the Gutter King,
-   Old Nettle, sewer rat, vault guard, bog hag). Waits on the owner's
-   two choices below.
+   Old Nettle, sewer rat, vault guard, bog hag) and of the second set,
+   MAPS 13 (the Wreckers' Cave, the Shoal Isles, the Coiled Temple: nine
+   creatures with placeholder drops, in main since c0a9747d). Waits on
+   the owner's two choices below.
 3. I9 Instruments. Waits on `docs/CLASSES.md` C6 (the bard) for its
    bard part; the rest (the pipe, sleep, the Music skill) could go
    first if the owner wants.
@@ -48,10 +50,14 @@ data) and 7.3 (trades), and `docs/CREATURES.md` 3.4 (drops).
 
 **Open questions for the owner:**
 
-1. The two new bosses' own pieces: **jewels** (within today's rules:
-   the Gutter Crown, the Hag's Charm) or a **second gear signature** of
+1. The new bosses' own pieces: **jewels** (within today's rules: the
+   Gutter Crown, the Hag's Charm) or a **second gear signature** of
    their family (a crown-like helm, a shawl: a rule change)?
-   (`docs/MAPS.md` 11.6)
+   (`docs/MAPS.md` 11.6.) The same choice decides the Lamplighter's
+   (level 30: a lantern charm) and the Coiled Queen's (level 36: her
+   jewel) (MAPS 13). Both also drop the abyssal pearl, an existing
+   material (the Leviathan's; masterwork bow and leathers), and the Queen
+   sheds scales as a common material.
 2. Old Nettle's herbs: **witch's herbs**, a new material with a new
    alchemy recipe, or the **existing herbs** (bluebell, sunroot)?
 3. Instruments: build I9 in two parts (sleep now, the bard's part with

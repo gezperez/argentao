@@ -59,7 +59,9 @@ from 36 so answers can name them.
 
 39. **Mounts and wargs** (branch `gear-art-samples`): yes as drawn? The
     samples also hold a **mule** and a **griffin**, which are in no
-    plan: real mounts, or art only? (MOUNTS, GEAR_ART)
+    plan: real mounts, or art only? ITEMS proposes a ladder (mule at
+    level 3, army chargers and the griffin at 45) with four choices in it
+    (MOUNTS question 2). (MOUNTS, GEAR_ART)
 40. **The Shoal Isles' props** (same branch): yes? (GEAR_ART)
 41. **Bridges and fords** (branch `world-river`): yes? (WORLD, ART)
 42. *Withdrawn:* the cast pose was never an open question. The cast
@@ -71,8 +73,8 @@ from 36 so answers can name them.
 
 44. **The new bosses' own pieces:** jewels within today's rules, or a
     second gear signature (a rule change)? And Old Nettle's herbs: a new
-    material, or the existing herbs? Their drops wait on this. (ITEMS,
-    MAPS 11.6)
+    material, or the existing herbs? Their drops wait on this, and so do
+    the Lamplighter's and the Coiled Queen's (MAPS 13). (ITEMS, MAPS 11.6)
 45. **A no-fight square in each capital** for everyone? Today rivals
     fight in Thornhold's High Square. (FACTIONS)
 46. **Army entry at level 45 and 2,000 points:** keep as endgame, or
@@ -91,6 +93,12 @@ from 36 so answers can name them.
     target. **S9 and S10** (compiled code, downloads, a build per
     platform): wanted at all? (SPEED)
 51. **The online peak:** raise it from 600 to 1,000 now? (PEOPLE, WORLD)
+
+**Added later**
+
+52. **Chests:** a coffer in the Undercroft's sealed vault, with its own
+    loot (gold, old Thornhold jewellery), a new rule; or no chests?
+    (MAPS 14)
 
 Smaller ones, answered when their step comes: AI A8 (the overlay and
 the first curve), the Isle's experience (WORLD 6), one vault or one per

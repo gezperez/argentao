@@ -33,7 +33,9 @@ to be added) and `docs/ART.md` (how things are drawn).
 
 1. The owner's yes on the mount samples (wargs included). Then Gear art
    renders the frames into `assets/gear/mount/` with an `index.json`
-   (sizes, seats).
+   (sizes, seats), and a 64 by 64 bag icon (`assets/item_<id>.png`) for
+   the riding horse, war horse, destrier and the three wargs. The mule
+   and griffin get one only if they become items (question 2).
 2. Line A draws mounts in the game view, reading
    `assets/gear/mount/index.json`: the horse under its rider in place of
    today's look.
@@ -51,8 +53,27 @@ to be added) and `docs/ART.md` (how things are drawn).
 
 1. The mount samples: yes as drawn, or changes? Do the wargs look right?
 2. The samples hold a **mule** and a **griffin** that are not in this
-   plan or in the game (we sell three horses). Add them as mounts (with
-   a level, a price, who sells them), or keep them as art only?
+   plan or in the game (we sell three horses). Add them as mounts, or
+   keep them as art only? ITEMS proposes a ladder for every rider but
+   orcs (2026-12-03):
+
+   | Mount | Level | How | Step | Hit / def | Magic resist |
+   |---|---|---|---|---|---|
+   | Mule | 3 | shop, 800 gold | 85% | none | none |
+   | Riding horse, war horse, destrier | 10, 25, 40 | as today | as today | as today | none |
+   | Dawn Charger (Concord), Ember Nightmare (Host) | 45 | army, rank 8 | 52% | +5 / +5 | 3 |
+   | Griffin | 45 | 1% from the Ashen Dragon | 48% | +7 / +7 | 6 |
+
+   If the ladder is wanted:
+   - a. Does the griffin take the Cinder Charger's place as the Ashen
+     Dragon's mount (3.4, keeping three boss mounts), or come as a
+     fourth boss mount from another boss?
+   - b. A mount above the destrier that is not dropped: an army charger
+     by rank (proposed), a crafted one, or none?
+   - c. Does the griffin fly (crossing rivers and cliffs: world work of
+     its own), or only have the best numbers (proposed)?
+   - d. Is magic resistance what a top mount adds (as M6 plans for
+     casters' mounts)?
 3. A swimming mount like IAO's sea turtle: wanted later?
 4. Flying: anything like IAO's paid dragon flights, or ship tickets
    are enough? (The griffin could be either a mount or a flight.)

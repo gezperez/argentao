@@ -587,8 +587,19 @@ Built but switched off, waiting for the owner: dungeon dressing for the
 seventeen older dungeons (`DungeonGen.DRESS_ALL`; sample
 `docs/maps/dungeons-sample.png`).
 
-Open questions for the owner: dress all dungeons; boss pieces as jewels or
-second signatures; witch's herbs or existing herbs; the coffer chest.
+Open questions for the owner:
+
+1. Dress the seventeen older dungeons (`DungeonGen.DRESS_ALL`, sample
+   `docs/maps/dungeons-sample.png`): yes, or keep them plain?
+2. The new bosses' pieces, as jewels or a second gear signature, and Old
+   Nettle's herbs: `docs/ITEMS.md` questions 1 and 2.
+3. **Chests** (11.1, 11.4 question 2): a coffer in the Undercroft's
+   sealed vault with a loot table of its own (gold, old Thornhold
+   jewellery). A new rule: how it opens, what it holds, how often it
+   refills. Yes, or leave chests out? The coffer has no art and is not
+   placed until then.
+4. The second set's plans and names (13.5): answered by building them;
+   rename any you dislike.
 
 Next in the plan: step 4 (the other towns from climate templates), the
 rest of step 5 (cliffs, ruins, watchtowers, dead and frozen woods), step 7's

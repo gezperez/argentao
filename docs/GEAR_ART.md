@@ -39,8 +39,12 @@ are copied or sampled (`docs/ART.md` 4.0).
    griffin, the orcs' three wargs) and the Shoal props: branch
    `gear-art-samples` (e2a74b98), sheets `docs/gear/mount_ladder_sample.png`,
    `docs/gear/mount_warg_sample.png`, `docs/world-art/props-shoals.png`.
-   On a yes: render the frames into `assets/`, land the branch, then line
-   A puts mounts in the view.
+   On a yes: render the frames into `assets/` with a 64 by 64 bag icon
+   for each sold horse and each warg (`docs/MOUNTS.md` next step 1), land
+   the branch, then line A puts mounts in the view. The Shoal props reach
+   `assets/` only after the branch lands and line B runs
+   `python3 tools/world_art.py props-extra wreckage lantern serpent_pillar nets`
+   (the serpent pillar's kind is in main already, f4070909).
 2. G8, packed sheets and clean-up. Not started. It also answers
    `docs/DECISIONS.md` 35 (`assets/` too large in git).
 3. New items get their art as they are added (the build list's rule).
