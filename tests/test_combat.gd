@@ -1950,9 +1950,12 @@ func test_dump_and_recording() -> void:
 			continue
 		f = line.split("|")
 		blows += 1
-		var bodies: Array = [int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])]
+		var bodies: Array = [] if f[0] in ["effect", "expire"] else ([int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])])
 		for n in bodies:
 			whole = whole and seen.has(n)
+		if f[0] in ["effect", "expire"]:
+			whole = whole and f.size() == 9 and JSON.parse_string(f[7]) is Dictionary and JSON.parse_string(f[8]) is Dictionary
+			continue
 		whole = whole and f[0] in ["melee", "shot", "shield"] and f.size() == (7 if f[0] == "melee" else (9 if f[0] == "shot" else 6))
 	check(whole and blows > 0, "every recorded line has its fields and its snapshots come first", "%d blow lines" % blows)
 

@@ -911,6 +911,16 @@ func _blocked(e, action: String) -> bool:
 ## power (damage per second) that adds up to `stacks` times. Returns whether
 ## it took hold.
 func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, stacks: int = 1) -> bool:
+	if not Recorder.on:
+		return _apply_effect(e, effect, ticks, power, source, stacks)
+	var before: String = Recorder.effect_state(self, e)
+	var dice: int = rng.state
+	var ok: bool = _apply_effect(e, effect, ticks, power, source, stacks)
+	Recorder.effect_line("effect", dice, self, e, before, "%s,%d,%d,%d,%d" % [effect, ticks, power, source.id if source != null else -1, stacks], "1" if ok else "0")
+	return ok
+
+
+func _apply_effect(e, effect: String, ticks: int, power: int, source, stacks: int) -> bool:
 	if not e.alive or not Data.EFFECTS.has(effect):
 		return false
 	wake(e)
@@ -947,6 +957,16 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 
 
 func _tick_effects(e, seconds: int) -> void:
+	if not Recorder.on:
+		_tick_effects_rules(e, seconds)
+		return
+	var before: String = Recorder.effect_state(self, e)
+	var dice: int = rng.state
+	_tick_effects_rules(e, seconds)
+	Recorder.effect_line("expire", dice, self, e, before, "%d" % seconds, "")
+
+
+func _tick_effects_rules(e, seconds: int) -> void:
 	for effect in e.effects.keys():
 		if not e.alive:
 			return

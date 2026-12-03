@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "engine/combat.h"
+#include "engine/effects.h"
 
 using namespace engine;
 
@@ -31,6 +32,7 @@ static std::vector<std::string> split(const std::string& s, char sep, size_t max
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     combat::Tables tables(argv[1]);
+    effects::Table fx_table(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -38,7 +40,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0;
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
     };
@@ -81,10 +83,35 @@ int main(int argc, char** argv) {
             if (std::fabs(chance - std::atof(f[3].c_str())) > 1.5e-6) fail("block chance", line);
             else if (stopped != (f[4] == "1")) fail("stopped", line);
             else if (int64_t(dice.state()) != std::strtoll(f[5].c_str(), nullptr, 10)) fail("dice after", line);
+        } else if (f[0] == "effect" || f[0] == "expire") {
+            // effect|dice before|tick|turns open|dice after|args|result|before|after
+            int64_t tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            bool turns_open = f[3] == "1";
+            effects::FxBody e = effects::fxbody_from_json(json::parse(f[7]));
+            effects::FxBody want = effects::fxbody_from_json(json::parse(f[8]));
+            int64_t after_rec = std::strtoll(f[4].c_str(), nullptr, 10);
+            if (f[0] == "effect") {
+                ++applied;
+                auto a = split(f[5], ',');
+                bool ok = effects::apply_effect(fx_table, dice, tick, turns_open, e, a[0], std::strtoll(a[1].c_str(), nullptr, 10),
+                                                std::strtoll(a[2].c_str(), nullptr, 10), std::strtoll(a[3].c_str(), nullptr, 10),
+                                                std::strtoll(a[4].c_str(), nullptr, 10));
+                if (ok != (f[6] == "1")) fail("effect result", line);
+                else if (!(e == want)) fail("effect state", line);
+                else if (int64_t(dice.state()) != after_rec) fail("effect dice after", line);
+            } else {
+                if (!effects::expire_effects(fx_table, tick, turns_open, e, std::strtoll(f[5].c_str(), nullptr, 10))) {
+                    ++skipped;  // a poison or burn bites: _damage is the next slice
+                    continue;
+                }
+                ++expired;
+                if (!(e == want)) fail("expire state", line);
+                else if (int64_t(dice.state()) != after_rec) fail("expire dice after", line);
+            }
         } else {
             fail("unknown line", line);
         }
     }
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries): %ld differ\n", n, melee, shot, shield, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, skipped, bad);
     return bad == 0 ? 0 : 1;
 }
