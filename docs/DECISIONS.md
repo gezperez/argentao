@@ -12,6 +12,10 @@ do if you say nothing; the last line names what waits on it.
 
 ## Where it stands (2026-12-03)
 
+All 56 questions are answered or void (2026-12-03, in session): see
+"Answered by the owner" below. The old list of what was open follows, kept
+for the history.
+
 13 of the 36 are answered or done: 1, 2, 3, 5, 6, 7, 8, 9, 13, 14, 15,
 26, 27. Question 4 is answered in part. Still open, and what waits:
 
@@ -116,13 +120,19 @@ do if you say nothing; the last line names what waits on it.
   **account creation and login** (PLAN 7.8 stages 1 to 5, all wanted;
   the stage 1 seam first). Which things keep going while nobody is
   connected (PLAN 8) is still to settle.
+- **32:** no hunger and thirst. **33:** Leadership and Stealing stay out.
+  **34:** duels and trading with adventurers, both later. **35:** `assets/`
+  is left until G8 packs sheets. **36:** the README's key table is updated
+  when keys change. **4:** the tool's art stays for faces and boss pieces;
+  any piece may be replaced by hand later. **20:** spell names: nothing
+  waits on it.
 - **Factions, small:** a kill's rank follows the counter by itself;
   adventurers all start Concord (FACTIONS 12).
 
-All of 37 to 56 are answered. Still open: the two small questions at the
-end of `docs/FACTIONS.md` section 12 (rank without a recruiter visit; where
-the Host's adventurers come from), and the older ones above (4, 10 to 12,
-16 to 25, 28 to 36).
+Every numbered question, 1 to 56, is answered or void. What is left is
+not a question but work: the next round's steps (the split, the faction
+rules of FACTIONS 12, CLASSES C0d, server mode, the mainland journey,
+S8 and S9, chests, the art waiting on the owner's yeses, now given).
 
 ### New questions from the plans (2026-12-03)
 
