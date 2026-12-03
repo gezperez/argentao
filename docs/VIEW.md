@@ -3,6 +3,36 @@
 Written 2026-12-01, measured on commit `d102ae6`. Short, because the
 finding is short: **the view is not the problem. The simulation is.**
 
+## Where it stands (2026-12-03)
+
+**Done:**
+- V0, the frame timers kept for good, with `tools/frame_probe.gd`
+  (a6a860d1, its uid file 18500ede).
+- The slow tick that caused the hitches (section 2, point 2) is gone:
+  `docs/SPEED.md` S1 to S7c are in main (S5, far zones at a quarter of
+  the rate: 7ab3b7a0). So V4 is not needed.
+- Line A's view work this round, all in main: the spell pictures for
+  SPELLS S4 and S5 (2950ac48), signposts on paths and docks (e4341edc),
+  Thornhold's districts on the screen and the gate's sound (f6332c28),
+  loot piles drawn with line B's pile (24401782).
+
+**Next steps:**
+1. Measure again with V0 (`FRAME_PROF=1`, `tools/frame_probe.gd`). The
+   numbers above are from before the new art: layered gear, glows, big
+   trees, animated props and their light all came after. Anyone can do
+   this; it needs no answer.
+2. Mounts in the view (line A). Waits for the owner's yes on the mount
+   art (branch `gear-art-samples`, e2a74b98).
+3. V1 to V3 only if step 1 shows the view's script over 3 ms a frame.
+   V4 is dropped.
+
+**Open questions:**
+1. Re-measure now, at the start of the next round, or only when a
+   hitch is seen?
+2. A mount under a rider is one more large picture per body. If the
+   new measure is close to 3 ms, build V1 (tiles drawn once) before
+   mounts, or after?
+
 ## 1. What was measured
 
 The real game in a window, a new character moved to Valemoor's fields at
@@ -64,6 +94,8 @@ done twice. Do V0 if anything here is built; the rest only if a later
 measurement shows the view over 3 ms a frame.
 
 ### V0. Keep the timers
+
+*Built (a6a860d1).*
 
 Add the frame timers for good, behind a flag that costs nothing when
 off: a `var frame_prof := {}` and a helper on the main scene, filled only
@@ -128,4 +160,5 @@ the new one on the *next* frame, not in the same one. Measure with V0:
 frames over 17.5 ms should fall from 1.2% to near none.
 
 This becomes pointless once `docs/SPEED.md` S5 is in (a tick of about
-4 ms fits in one slice). Build it only if S5 is far off.
+4 ms fits in one slice). Build it only if S5 is far off. *S5 is in
+(7ab3b7a0): not to be built.*

@@ -4,13 +4,57 @@ Written 2026-12-01. The design for the art of all worn gear: armour,
 helmets, shields, weapons, their icons and their glows. It replaces steps
 R2 and R3 of `docs/ART.md` and follows the item lines of `docs/ITEMS.md`.
 
-Nothing here is built. Three test pictures exist, made while working this
-out: `docs/art-test.png` (a first try, too plain), `docs/art-test2.png`
-(the method this plan uses) and `docs/art-test3.png` (the three glows).
+Built since: every worn item has its art (see "Where it stands"). Three
+test pictures were made while working this out: `docs/art-test.png` (a
+first try, too plain), `docs/art-test2.png` (the method this plan uses) and `docs/art-test3.png` (the three glows).
 
 **The rule that does not change:** everything is drawn anew. The
 reference is ImperiumAO's style; none of its images, shapes or colours
 are copied or sampled (`docs/ART.md` 4.0).
+
+## Where it stands (2026-12-03)
+
+**Done:**
+- G0, the sample sheets, and the owner's choice of the soft, round
+  figure (f1e486d0, then 2a).
+- G1 to G3: the tool and recipes (`tools/gear_art.py`,
+  `tools/gear_recipes.py`), bodies and heads, and the view drawing a
+  character from its parts (3f78ee93); heads for every race and gender
+  (GEAR P, ef965f1e).
+- G4 to G7: every worn item drawn by `docs/GEAR_BUILD.md`, batches A to
+  Z (ff1b901e to ce282efc). `python3 tools/gear_art.py items`: 252 worn
+  items, 0 still to do. Boss pieces (GEAR R, c492b0fe).
+- Glows in the game (a6a860d1), more shapes (66ac141d), the owner's 27
+  glows (2096ab00).
+- Bag icons from the recipes (4a8f63f8 to f4a3ed1e), jewellery (2fc739fa),
+  spell scrolls (86d16b5c, acd3e3d9); the item's line as a frame round its
+  slot (3e24dc9a).
+- Striking and casting frames (8.3) for every piece (63a0bf2f to
+  e0b404a1), shown in the game (abf84da8).
+- Props for line B and the Maps line in `tools/world_props.py`
+  (dc0c9563, 3efd983d).
+
+**Next steps:**
+1. The owner looks at the mount samples (the mule to the destrier, the
+   griffin, the orcs' three wargs) and the Shoal props: branch
+   `gear-art-samples` (e2a74b98), sheets `docs/gear/mount_ladder_sample.png`,
+   `docs/gear/mount_warg_sample.png`, `docs/world-art/props-shoals.png`.
+   On a yes: render the frames into `assets/`, land the branch, then line
+   A puts mounts in the view.
+2. G8, packed sheets and clean-up. Not started. It also answers
+   `docs/DECISIONS.md` 35 (`assets/` too large in git).
+3. New items get their art as they are added (the build list's rule).
+
+**Open questions:**
+1. Mounts and the Shoal props: yes, or what to change?
+2. The cast pose (frame 7: the main hand raised for a spell): keep it as
+   it is, or change it? Gear art has an open question on it; its text is
+   not yet written in a plan.
+3. Gnomes: keep the dwarf's body, or slimmer or smaller? (2a.)
+4. Masks for the helmet slot: wanted later? (Question 7.)
+5. Clothes for townsfolk and for adventurers with no armour (5.9): wanted?
+   There are no such items yet.
+6. G8 now, or after the next round's art?
 
 ---
 
@@ -503,6 +547,9 @@ before it is spread over the whole game.
 | G7 | Boss gear and glows | the boss pieces, the three glows | G6 |
 | G8 | Packed sheets and clean-up | loose files gone; load time and memory measured | G4 |
 
+*Status (2026-12-03): G0 to G7 built (see "Where it stands"); G8 not
+started.*
+
 ### G0. The sample sheet
 
 `docs/gear-sample.png`, drawn by a tool in `tools/` that touches nothing
@@ -539,6 +586,8 @@ frame measurements of `docs/VIEW.md` (step V0) before and after.
    go on dropped gear and some top crafted gear, on the weapon or shield.
    Which *shape* means what is still the plan's guess: bubble for magic
    resistance, burst for spell power, light for the rest.
+   *Answered (2096ab00): the owner's list of 27 glows, each its own shape
+   and colour.*
 2. **Sets: answered (2026-12-01).** Full sets, yes; the glow sits on the
    set's weapon or shield and needs no other piece (5.7, 6.2).
 3. **Women's bodies: answered (2026-12-01).** They share the body for

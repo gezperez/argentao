@@ -1,6 +1,7 @@
 # Spells: every spell, for every class
 
-Written 2026-11-30. **Plan only: nothing here is built.** This file
+Written 2026-11-30 as a plan; steps S0 to S5 are built since (see
+"Where it stands" below). This file
 stands alone: sections 1 and 2 are the analysis, 3 the rules, 4 the full
 list, 5 the build orders, 6 the questions only the owner can answer.
 
@@ -17,6 +18,40 @@ Read with `docs/CLASSES.md` (the fifteen classes), `docs/ITEMS.md` 3.9
 and I7 (the magician and scrolls) and `docs/AI.md` H1 to H3 (spells on
 friends, cures, the warrior's spells). **Where those files say which
 class learns which spell, this file now decides.**
+
+## Where it stands (2026-12-03)
+
+**Done** (all in `main`):
+
+- S0 Kinds and gates: `69f0fad8`.
+- S1 The common ladder: `5bb55d4e`.
+- S2 Groups: `bff2b61f`.
+- S3 Revive, Veil, Homeward Gate: `a9a66f8b`; in the view `2f9a3972`.
+- S4 Warrior spells beyond the two: `20af31c7`.
+- S5 Signatures of the mage, cleric and paladin: `d9ddcaf6`.
+- Art: scroll icons `86d16b5c` (S0 to S3) and `acd3e3d9` (S5); how the
+  spells look in the view `f99b6782` (S0 to S3) and `2950ac48` (S4, S5).
+- The balance tools use S4 and S5: `a2c8a9e1`.
+
+**Next steps**, in order:
+
+1. S6 Summons (Raise Bones). Waits on `docs/CLASSES.md` C4, the
+   necromancer, which waits on the owner's class order. Its branch
+   `claude/spells-s6` holds nothing yet but a merge of `main`.
+2. S7 Signatures of the new classes: built with each class, C1 to C7
+   (the berserker's with C1, and so on).
+3. The spells of pile B (4.7) wait until the owner moves any into the
+   first set.
+
+**Open questions for the owner:**
+
+1. Firebolt's gate: Magic 20 (built in S0; a new mage casts it from
+   about level 10, where it was level 3), or lower?
+2. Should the wanderer get a signature spell of its own?
+3. Names: every spell name is a proposal. Any to rename?
+4. Prices: nearly free at the bottom, about 10,000 gold at Magic 100.
+   Dearer?
+5. Any spell to move between pile A and pile B (4.7)?
 
 ---
 

@@ -7,6 +7,45 @@ side (soldiers, patrols, caravans, squads). Names, titles, items and numbers
 here are ours. Read with `docs/WORLD.md` (where the towns are) and
 `docs/PLAN.md` (rules, tests).
 
+## Where it stands (2026-12-03)
+
+**Done** (all in `main`):
+
+- The sides, town law, death bags, points: World Phases C `13cbc0c8`,
+  D `c8a5cce9` and F `4ebf83c5`.
+- The armies, ranks and faction gear: Phase G `3fc01746`.
+- Events and reputation: Phase H1 `dd48ebac` (clock, Border,
+  reputation), H2 `695c73be` (Relic, Caravan). The Host's caravan to
+  Ashgate, the factions' quartermasters and the ticket discount:
+  `7106b073`.
+- Two starting factions, renegades, safe mode and pardons: Phase W step
+  1 `05b07002` (section 11). The Warding Knot that saves the bag:
+  `docs/ITEMS.md` I8 `fba5ee57`.
+
+**Next steps** (nothing is planned yet for the next round; these are
+what this file still leaves open):
+
+1. Spy ships as a fourth event: waits on ships that fight
+   (`docs/MOUNTS.md` M5).
+2. Adventurers carrying the Relic between areas.
+3. Army gear for adventurers in an army (`docs/PEOPLE.md` P5: "army
+   gear later"), and army gear for the new classes (`docs/CLASSES.md`,
+   its open question on army gear).
+4. Whatever the owner answers below.
+
+**Open questions for the owner:**
+
+1. May a capital's square be no-fight for everyone (3)? Today rivals
+   fight in Thornhold's High Square.
+2. Enemy-town merchants refuse service (ours, not IAO's). Keep?
+3. Should the side change which creatures attack you (for example Ember
+   cultists ignore Host members), or only faction soldiers?
+4. Names (Concord, Ember Host, Dawn Guard, the towns, the ranks; the
+   renegades still keep the id `unsworn`): keep, or rename?
+5. Army entry is now level 45 and 2,000 points for both armies. Keep it
+   as endgame, or lower it (for example 30 to 35) so the army comes
+   sooner?
+
 ---
 
 ## 1. What we take from IAO, and what we drop
@@ -102,8 +141,8 @@ after a few seconds, as on IAO's island. A ghost is saved as a ghost.
   lost"): a purse under 10,000 gold falls into the bag whole; 10,000 or
   more is kept whole (`Data.GOLD_KEPT_FROM`). The same for adventurers
   (`docs/PEOPLE.md` 6.7).
-- Faction armour and weapons never drop. Later, a one-use charm can save
-  the bag (an IAO-style "sacrifice" item, our own name).
+- Faction armour and weapons never drop. A one-use charm saves the bag:
+  the Warding Knot, built (`docs/ITEMS.md` I8).
 
 ---
 
@@ -146,7 +185,7 @@ wallet). You earn into the wallet of the side you are on.
 | Army | Needs | Recruiter |
 |---|---|---|
 | Dawn Guard | Concord citizen, level 45, **2,000** points | Marshal in Thornhold |
-| Ember Host | Unsworn, level 50, **3,000** points | Warlord in Cinderfall |
+| Ember Host | Host member, level 45, **2,000** points (was Unsworn, level 50, 3,000, until Phase W step 1; section 11) | Warlord in Cinderfall |
 
 - On joining: rank by points (can start above rank 1), faction armour tier
   1 and weapon tier I for your class, and once in a life a large experience
@@ -251,8 +290,9 @@ The title shows before the army's name: "Knight of the Dawn Guard".
     - 25 minutes.
   - **Adventurers who answer:** they strike the enemy's carrier or caravan,
     or go to the mark or beside the caravan.
-  - *Not yet:* a Host caravan to a Host fort (no fort yet), adventurers
-    carrying the Relic between areas.
+  - *Not yet:* adventurers carrying the Relic between areas. (The Host's
+    caravan, Cinderfall to the fort town of Ashgate, was built after
+    this, in `7106b073`.)
 
 A world clock starts an event about every 20-30 minutes of play, one at a
 time. The console announces it (System filter) and the minimap and map
@@ -279,7 +319,8 @@ Unsworn take part on the Host's side, as in IAO.
 - **Limit:** at most +100 at once.
 - **Legend:** shown on the character sheet, with a golden ring under a
   Legend (1,500 and up).
-- **Ship passage discount:** waits for passage prices.
+- **Ship passage discount:** built with ship tickets (`7106b073`,
+  `World.ticket_price`).
 
 - One per side, separate from points; only rises in events (and faction
   quests later), at most 100 per event.
@@ -340,7 +381,8 @@ Unsworn take part on the Host's side, as in IAO.
   minutes) in the Marches. Renouncing leaves the Dawn Guard; the pardon
   leaves the Host.
 - **Phase H: events and reputation.** Event clock, Relic, Caravan, Border;
-  reputation and its perks; meditation glow colours.
+  reputation and its perks; meditation glow colours. *Built 2026-11-30:*
+  H1 (clock, Border, reputation) and H2 (Relic, Caravan); see 7 and 8.
 
 ### 10.1 Tests
 
@@ -363,10 +405,14 @@ Unsworn take part on the Host's side, as in IAO.
 
 1. Army entry at **45 and 50** like IAO keeps the armies as endgame. Keep,
    or lower (for example 30 and 35) so the army is reached sooner?
+   (Both armies ask 45 and 2,000 points since Phase W step 1; still
+   open whether to lower them.)
 2. Enemy-town merchants refusing service is ours, not IAO's (IAO only
    exposes you to players there). Keep?
 3. Dying outside safe places loses everything you carry (IAO). Too harsh
    for single player, or keep it since the bag stays where you fell?
+   (Answered: everything drops for now, and the Warding Knot saves it
+   once; `docs/ITEMS.md` 6, answer 2.)
 4. Should the side affect which creatures attack you (for example Ember
    cultists ignore Host members), or only faction soldiers?
 5. Names (Concord, Unsworn, Ember Host, Dawn Guard, towns, ranks) are

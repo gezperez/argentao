@@ -6,6 +6,59 @@ to build next, in order, with enough detail to implement. Read sections 1 to 4
 before changing anything.
 
 Last updated at commit `f57995b` plus a large uncommitted working tree (see 3.4).
+Status brought up to date 2026-12-03 at `da069c4f`: see "Where it stands".
+
+## Where it stands (2026-12-03)
+
+The project is in a wrap-up round: sessions finish their step and land it
+on `main`; the owner then plans the next round. The Speed and Balance
+sessions are finished. The full suite on `main` (`da069c4f`) has 0
+failures. Each plan has its own "Where it stands"; this is the overview.
+
+**Done (the lines and their last steps):**
+- AI engine (`docs/AI.md`): A0 to A6, H1 to H3, G1, T1 to T5
+  (`28d6adbe` to `e5fe1321`); since then prey no friend is going for
+  (`bdb47f0f`).
+- Fixes (`docs/FIXES.md`): every step, F1 to F11 and P1 to P7 (last:
+  `df4a86d0`, `d00d0044`).
+- Speed (`docs/SPEED.md`): S0 to S7c (last: `99e9423c`, `e197637c`); the
+  outline is on in `main`.
+- Balance (`docs/BALANCE.md`): B0 to B6 (closed by `af34ec55`,
+  `3d8429d9`, `38e499dc`) and P3 (`ff22afb7`, `3b089159`).
+- Items (`docs/ITEMS.md`): I1 to I8 (`fba5ee57` last). Spells
+  (`docs/SPELLS.md`): S0 to S5 (`d9ddcaf6` last). Classes
+  (`docs/CLASSES.md`): C0 (`7c432b41`).
+- Maps (`docs/MAPS.md` section 14): props, trees, the land, Thornhold in
+  four districts, five new places (landed with `8c7c1e53`).
+
+**Next steps, in order:**
+1. Land branch `claude/classes-c0bc` (CLASSES C0b, the assassin gains
+   mana; C0c, the rogue removed) with the outline table rebuilt. Running
+   now; then SPEED's "same lives" calibration.
+2. The owner plans the next round. What each plan has waiting:
+   - Balance P1, P2, P4: wait for the owner. P5: not started.
+   - Speed S8, S9, S10: the owner's call.
+   - AI A8 (overlay and curves, each curve with the owner's yes), A9
+     (only when the owner names the creature).
+   - Split (`docs/SPLIT.md`): nothing built; needs `sim/world.gd` and
+     `view/main.gd` free of other work.
+   - Spells S6 (summons) onward: not in `main`.
+   - Maps: dungeon dressing for the older dungeons, built and off;
+     `world-river` (bridge and ford pieces) waits for the owner.
+3. Open problems of section 6 with no step yet: 5 (the
+   mainland's balance: BALANCE P4), 6 (README keys), 7 (`assets/` size),
+   27 (Border event, the owner's ruling), 28 (a robot flake).
+
+**Open questions for the owner** (section 8 has the older ones, still
+open except 5):
+1. Which line comes first in the next round: balance (P1, P2, P4), speed
+   (S8 to S10), the split, more content (spells S6, maps), or art?
+2. Gladiator: bosses resist paralysis (half as long) or are immune? Build
+   the two-hand combos, or keep it to paralysis? (section 8, 1 and 2)
+3. Problem 27: a lone renegade holding the Border crossing counts for the
+   Host, or for nobody?
+4. Server mode, hunger and thirst, which new skills first, experience per
+   skill point, skill caps at 50: section 8, questions 3, 4 and 6 to 9.
 
 ---
 
@@ -130,6 +183,7 @@ both balance tools train only the skills a class uses; level 1 field rats
 and ground beetles; difficulty rings around the single overworld
 (`GameMap.regions`, `test_regions`), which `docs/WORLD.md` Phase A replaces.
 Ask the owner to push before starting large work, so there is a clean base.
+(2026-12-03: all of this is committed; nothing listed here waits.)
 
 ## 4. How to work here
 
@@ -379,10 +433,11 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
    every full run since showed only expected changes (shop, quests, loot,
    the bank). The hatchet purchase that failed has moved to the `wood`
    flow, out of the normal run. If 27 comes back, its note says where.
-2. **Sprites are simple.** Flat shading, one look per class and race. This
-   is the part furthest from the owner's taste.
-3. **Helmets and armor do not show on the character**; only weapon and
-   shield are layered, and shields only front and back.
+2. **Sprites are simple: done (docs/GEAR_ART.md G0 to G7, 2026-12-03).**
+   Characters are drawn in the chosen design (3f78ee93), two bodies, with
+   striking and casting frames.
+3. **Helmets and armor do not show on the character: done.** All 252 worn
+   items have art (docs/GEAR_BUILD.md A to Z), drawn layered on the body.
 4. **Paladin balance: done (docs/BALANCE.md B4, 2026-12-02).** The owner set
    its damage to about 0.80 of the Warrior's (`mods.damage` 0.92); its
    lasting is fine. `compare_classes.gd` checks it.
@@ -401,6 +456,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
    bestiary's bonus experience.
    Fighting skills also rise slowly early on: a Warrior can kill five wolves
    without gaining a point of Weapons (about 8% per swing at skill 46).
+   (2026-12-03: B3 closed, `af34ec55`: the owner keeps the bandits at
+   aggro 6. What is left is BALANCE P4, the mainland, and P5, early
+   skill growth.)
 6. **No README section for the newest keys in one place**; the README table
    is roughly current but check it when adding keys.
 7. **`assets/` is large in git** (about 1,900 files with imports).
@@ -448,6 +506,7 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
      A4's memory and T1's teams must store ids, not entities.
    - **Dead code:** `Brain._find_prey` and `Brain._friend_in_trouble` are
      used only by a test. Fold them into `Senses` or remove them in A4.
+     (Closed: `sim/brain.gd` was deleted in A6.)
    - **The bench copies `session_world`** from `tests/run_tests.gd`;
      change both together.
    - **The robot passed 330 of 330 after A3** (2026-11-30), with the new
@@ -530,12 +589,13 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
     are placeholders below the owner's art taste (`docs/ART.md`).
 16. **Scrolls are sold by merchants** until the magician of ITEMS.md I7
     exists; I7 moves them. Spells still gate by level; SPELLS.md S0 moves
-    them all to Magic gates.
+    them all to Magic gates. (Closed: I7 `57967cdb`, S0 `69f0fad8`.)
 17. **A healer notices a friend hurt during a tick on the next tick**
     (`Senses.needy` is built as each zone's tick begins): 1/20 s. Since
     FIXES P5 (2026-12-01) it looks for a friend every 4 ticks, so a friend
     is healed up to 0.2 s later; itself, at once. (Teammates: who may be
-    healed now follows FIXES F1, item 26.)
+    healed now follows FIXES F1, item 26.) Closed: left as it is (FIXES
+    F8).
 18. **"the HUD says so": fixed in the robot (FIXES F11, 2026-12-01).** It
     was the meditation check: F6 never sat the character down because a
     creature from the section before struck it first. `settle()` before
@@ -580,6 +640,8 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       (`move_to_zone`). If it leaves the team away from where it came in,
       it ends its session at once and logs out by the normal rule (up to
       ten seconds standing in the field), to come back where it came in.
+      By design (FIXES F7): walking home across zones needs routing that
+      does not exist.
     - The "100 teams" bench case of `docs/AI.md` 4.6 is not built.
 22. **Fixed 2026-12-01 (docs/FIXES.md F2): followers have no places any
     more.** One stays where it is within 2 tiles of its leader and walks
@@ -1294,6 +1356,7 @@ included, share the same cap.
 4. Server mode: your Mac only, or a hosted server?
 5. Difficulty: the Warrior finishes the bandit quest at level 3 to 4 using
    up to eight potions and sometimes dying once. Harder, easier, or right?
+   (Answered through BALANCE B1 to B3, 2026-12-01 to 12-03.)
 6. Should hunger and thirst exist? The interface left room; the rules have
    none.
 7. Skills (7.9): which of the new skills first? Keep Leadership and

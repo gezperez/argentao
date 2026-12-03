@@ -10,6 +10,96 @@ do if you say nothing; the last line names what waits on it.
 
 ---
 
+## Where it stands (2026-12-03)
+
+13 of the 36 are answered or done: 1, 2, 3, 5, 6, 7, 8, 9, 13, 14, 15,
+26, 27. Question 4 is answered in part. Still open, and what waits:
+
+- 4: who draws faces and boss pieces. Waits: nothing now; the tool drew
+  every piece, and any one can be replaced later.
+- 10: bosses resist or are immune to paralysis. Waits: one constant.
+- 11: skill caps at level 50 or 40. Waits: nothing; 50 stays.
+- 12: experience per skill point. Waits: nothing; none is given.
+- 16: order of the new classes. Waits: CLASSES, after C0.
+- 17: army gear for the new classes. Waits: each new class's step.
+- 18: a signature spell for the wanderer. Waits: a SPELLS step.
+- 19: scroll prices. Waits: a character played to Magic 50.
+- 20: spell names. Waits: nothing.
+- 21: which boss heals itself. Waits: `docs/AI.md` A9 (optional).
+- 22: the gladiator's two-hand combos. Waits: nothing; not planned.
+- 23: how close to ImperiumAO. Waits: nothing; the plan's way holds.
+- 24: old or new look. Waits: the world and interface art.
+- 25: big bosses on several tiles. Waits: ART R5 (creatures, bosses).
+- 28: a swimming mount. Waits: nothing; boats do it.
+- 29: paid flights. Waits: nothing; ship tickets do it.
+- 30: what changes while you are away. Waits: server mode (PLAN 7.8).
+- 31: your Mac or a hosted server. Waits: server mode (PLAN 7.8).
+- 32: hunger and thirst. Waits: nothing; none planned.
+- 33: new skills, and Leadership and Stealing. Waits: PLAN 7.9.
+- 34: trading and duels with adventurers. Waits: `docs/AI.md`, later.
+- 35: `assets/` large in git. Waits: GEAR_ART G8 (packed sheets).
+- 36: the README's key table. Waits: the next keys added.
+
+### New questions from the plans (2026-12-03)
+
+Each plan's "Where it stands (2026-12-03)" section has its own list with
+the details; these are the ones that decide the next steps. Numbered on
+from 36 so answers can name them.
+
+**The next round**
+
+37. **Which line goes first?** Balance (P1, P2, P4), speed (S8 to S10),
+    the file split (SPLIT), more content (classes C1 on, spells S6,
+    maps' next places), or art (mounts, night). (PLAN)
+38. **The split: when, and how many sessions?** At the start of the next
+    round with the other lines paused on `sim/world.gd` and
+    `view/main.gd`, or later; one session or two side by side. (SPLIT)
+
+**Waiting on a yes for samples already drawn**
+
+39. **Mounts and wargs** (branch `gear-art-samples`): yes as drawn? The
+    samples also hold a **mule** and a **griffin**, which are in no
+    plan: real mounts, or art only? (MOUNTS, GEAR_ART)
+40. **The Shoal Isles' props** (same branch): yes? (GEAR_ART)
+41. **Bridges and fords** (branch `world-river`): yes? (WORLD, ART)
+42. **The cast pose** (frame 7, the main hand raised): keep or change?
+    (GEAR_ART)
+43. **Dress the seventeen older dungeons** (`DungeonGen.DRESS_ALL`,
+    sample `docs/maps/dungeons-sample.png`)? (MAPS 14)
+
+**Rules**
+
+44. **The new bosses' own pieces:** jewels within today's rules, or a
+    second gear signature (a rule change)? And Old Nettle's herbs: a new
+    material, or the existing herbs? Their drops wait on this. (ITEMS,
+    MAPS 11.6)
+45. **A no-fight square in each capital** for everyone? Today rivals
+    fight in Thornhold's High Square. (FACTIONS)
+46. **Army entry at level 45 and 2,000 points:** keep as endgame, or
+    lower (30 to 35)? (FACTIONS)
+47. **Firebolt's Magic 20 gate** (a new mage casts it from about level 10,
+    it was level 3): keep or lower? (SPELLS)
+48. **Problem 27:** a lone renegade holding the Border crossing counts
+    for the Host, or for nobody? (PLAN, FIXES)
+49. **Balance P1, P2, P4:** retune the late techniques as Frenzy was; may
+    casters lose less health than the Warrior from level 40; build the
+    mainland journey (15 to 50), with what deaths and pace? (BALANCE)
+
+**Speed and the world's size**
+
+50. **S8 now or later?** Profiling says it is under a third of its
+    target. **S9 and S10** (compiled code, downloads, a build per
+    platform): wanted at all? (SPEED)
+51. **The online peak:** raise it from 600 to 1,000 now? (PEOPLE, WORLD)
+
+Smaller ones, answered when their step comes: AI A8 (the overlay and
+the first curve), the Isle's experience (WORLD 6), one vault or one per
+town (WORLD 6), the instruments in one step or two (ITEMS I9), clothes
+and masks as items (GEAR_ART), gnome bodies (GEAR_ART 2a), night (ART
+R4), re-measuring the view (VIEW).
+
+---
+
 ## A. Blocking work that is close
 
 These hold up steps the implementing session will reach soon.
@@ -78,10 +168,14 @@ Numbers only you can judge by playing.
    *Recommended: lower the health cost to 5%.* A technique that only
    breaks even will not be used.
    Waits: nothing; one constant.
+   **Answered 2026-12-03:** the owner took the tried Frenzy: 4% health,
+   25 stamina, blows a third faster (`docs/BALANCE.md` B5, `3d8429d9`).
 
 8. **The gladiator at level 1** deals 1.46 times the warrior's damage;
    the target is 1.2 to 1.45.
    *Recommended: leave it.* It is 0.01 over, at level 1 only.
+   Done 2026-12-03: put inside the target anyway. Its Leather Wraps roll
+   0-2; level 1 is now 1.26 (`docs/BALANCE.md` P3, `ff22afb7`).
 
 9. **The early game is hard.** With every skill at 0, the warrior ends
    five wolves at 8% health and dies about three times on the bandit
@@ -92,6 +186,10 @@ Numbers only you can judge by playing.
    *Recommended: the second.* The creatures stay dangerous later; only
    the first hour eases.
    Waits: a balance pass.
+   **Answered 2026-12-01 to 2026-12-03:** no level is lowered. The
+   bandits stay at level 6 (`docs/BALANCE.md` B1, `89cc113e`); Greymane
+   and the Broodmother were retuned (B2); the bandits join less, aggro 6,
+   and no lower (B3, closed in `af34ec55`).
 
 10. **Bosses and paralysis:** they resist it (half as long). Immune
     instead?
@@ -116,16 +214,21 @@ Numbers only you can judge by playing.
     with few or no shields.
     *Recommended: yes.*
     Waits: ITEMS I1 (gear families).
+   **Answered 2026-12-01: yes, as drawn.** Built in ITEMS I1c
+   (`0f40b0e4`).
 
 14. **Drop chances:** 0.5% for a common creature's signature piece, 3%
     for a mini-boss's, 4% for each top piece on a boss.
     *Recommended: keep.* At 0.5% a piece takes about 200 kills.
+   **Answered 2026-12-01: kept.** Built in ITEMS I3 and I5 (`ee162de1`).
 
 15. **How much better is better?** A crafted ("fine") piece is half a
     tier above the sold one; a dropped ("signature") piece a whole tier.
     *Recommended: keep.* Enough to want, not enough to make shops
     pointless.
     Waits: ITEMS I4 and I5.
+   **Answered 2026-12-01: kept**, in exact numbers (`docs/ITEMS.md` 6,
+   answer 17). Built in ITEMS I4 (`04302aa8`) and I5 (`ee162de1`).
 
 ---
 
@@ -184,10 +287,15 @@ Numbers only you can judge by playing.
     *Recommended: one per gender, with the dwarf and gnome drawn
     shorter by scaling.* Per race multiplies every piece of gear by
     five.
+    **Answered 2026-12-01:** two bodies, tall and short; every armour is
+    drawn for the short one too (no scaling). Women share the body with
+    a woman's head (`docs/GEAR_ART.md` 2.3, `f1e486d0`).
 
 27. **Start with worn gear** (R2) straight after the pipeline (R1)?
     *Recommended: yes.* It is the step that most changes how the game
     feels.
+    Done 2026-12-01: worn gear came first, as `docs/GEAR_ART.md`, which
+    replaced R2 (`3f78ee93`).
 
 ---
 

@@ -1,7 +1,8 @@
 # Fixes and speed: known problems and the tick's cost
 
 Written 2026-12-01 against commit `e5fe132` (AI plan step T4). A plan for
-the implementing session: nothing here is built yet.
+the implementing session. Every step is built since (see "Where it
+stands").
 
 It covers two things:
 
@@ -9,6 +10,47 @@ It covers two things:
    changes that bring it back, each with what it saved when tried.
 2. **Known problems.** Section 3 gives the fix for each open item of
    `docs/PLAN.md` section 6, and for one bug found while reading the code.
+
+## Where it stands (2026-12-03)
+
+Every step of this plan is built. The project is in a wrap-up round; the
+owner plans the next one.
+
+**Done:**
+- Known problems: F1 teammates heal each other (`e184678b`), F2 followers
+  stop circling (`a16dd8c1`), F3 "Wait here" holds (`cec72793`), F4 by P1,
+  F5 memory after a death (`177c751e`), F6 invitations (`ad9214cd`), F9 the
+  Antidote gone (`831a5c09`), F10 the `.import` files (`f8107dfd`), F11
+  the robot (`84d7ccdd`), the town bugs of PLAN problem 29 (`d00d0044`).
+  F7 and F8: left as they are, by design.
+- Speed: P1 (`d102ae6f`), P2 (`06c5b6f0`), P3 (`297b1e1d`), P4
+  (`2abea9b9`), P5 (`d957bcc3`), P6 (`e81a58e0`), budgets and Bench log
+  (`d3eade19`), P7 the grid kept up to date (`df4a86d0`). The speed work
+  went on in `docs/SPEED.md`.
+- The bench builds its world with `tests/base.gd`'s `session_world` (no
+  copy left).
+- The full suite on `main` (`da069c4f`) has 0 failures.
+
+**Next steps:** no step of this plan is left. What is still open lives in
+`docs/PLAN.md` section 6:
+1. Problem 27, the Border event errors when only renegades hold the
+   crossing. Still in the code (`Events._border_second`). Waits on the
+   owner's ruling (question 1 below), then a small fix and a test.
+2. Problem 28, a robot flake not root-caused: the cleric sometimes stays
+   on the wreck beach with "route 0 steps". Next time it shows, print what
+   stands on the tiles round it.
+3. "Left to the owner" below: balance (`docs/BALANCE.md`), art
+   (`docs/ART.md`, `docs/GEAR_ART.md`), the README key table, the size of
+   `assets/`, and roles outside the player's zone.
+
+**Open questions for the owner:**
+1. Problem 27: a lone renegade holding the Border crossing counts for the
+   Host, or for nobody?
+2. Problem 7: is `assets/` in git (about 1,900 files with imports) fine, or
+   should large files move out (Git LFS, or built at export)?
+3. Problem 24: should team roles (back members' spacing, front first) run
+   outside the player's zone too, now that far zones run in outline? And
+   in a zone with no town, where does the bag guard wait?
 
 ## 0. Rules for the implementer
 
@@ -664,10 +706,12 @@ failures.
 ### Left to the owner
 
 - **5, 11, 12:** balance (the hard early game, the gladiator's 1.46 at
-  level 1, Frenzy's numbers).
+  level 1, Frenzy's numbers). 11 done (BALANCE P3, `ff22afb7`), 12 done
+  (BALANCE B5, `3d8429d9`); 5 still open in `docs/BALANCE.md`.
 - **2, 3, 15:** art, in `docs/ART.md`.
 - **6, 7:** the README's key table; the size of `assets/` in git.
-- **16:** scrolls move to the magician in `docs/ITEMS.md` step I7.
+- **16:** scrolls move to the magician in `docs/ITEMS.md` step I7 (built,
+  `57967cdb`).
 - **24, other bullets:** roles only in the player's zone until A7; the
   bag guard in a zone with no town.
 
@@ -675,7 +719,8 @@ failures.
 
 In problem 9: the town jams (fixed 2026-12-01), the swaying at walls
 (fixed in A2), and the dead code in `Brain` (the file was deleted in A6).
-Move those bullets out of the open list.
+Move those bullets out of the open list. (Done 2026-12-03: marked
+closed in place in PLAN.md, with problems 17 and 21's third bullet.)
 
 ## 4. Order
 

@@ -45,6 +45,50 @@ starting-island chapter). Structure only:
 
 Where we already differ on purpose: keyboard-first play, single player.
 
+## Where it stands (2026-12-03)
+
+The map work goes on in `docs/MAPS.md` (towns in districts, props, rivers,
+new places); its section 14 has its own next steps and questions. This
+file keeps the world's shape, the map screens and the phases.
+
+**Done:**
+- Phases A to F: A (d5c5dfce), B (1250617a), C, the Isle and the
+  tutorial (13cbc0c8), D (c8a5cce9), E (e75fb3f0), F (4ebf83c5).
+- Phases G and H (`docs/FACTIONS.md` 10): the armies (3fc01746), the
+  event clock, the Border and reputation (dd48ebac), the Relic and the
+  Caravan (695c73be).
+- Phase W steps 1 to 8: sides at creation (05b07002), the creation
+  screen (8734e671), training grounds (f50d0dd3), 30 Mainland areas
+  (31851bde), higher gear tiers (ae63cd54), dungeon mines (93db9af5),
+  four new dungeons and regional skins (59c0f6c1); their bosses
+  (7106b073).
+- Since then, by the Maps line (in main at da069c4f): props, trees,
+  rivers, shores and landmarks; Thornhold in four districts; the
+  Undercroft, the Bog Warrens, the Wreckers' Cave, the Shoal Isles with
+  Gullhaven, and the Coiled Temple.
+
+**Next steps:**
+1. The Catacombs' shortcut tunnel between Thornhold and Saltmere
+   (Phase D, 2.3). Not built. Waits on the owner planning the round.
+2. The roster grown to 1,000 online (Phase W). Its condition, far zones
+   stepped less often, is built (`docs/SPEED.md` S5, 7ab3b7a0). Waits on
+   the owner's word and a measure.
+3. The rest of the map work in `docs/MAPS.md` 14: the other towns, cliffs
+   and ruins, the last new places, Cinderfall's districts.
+4. Bridges and fords drawn in the new style: line B's branch
+   `world-river` (aaf3cdc1) waits for the owner's yes.
+
+**Open questions** (section 6 holds the long form):
+1. Should the Isle's creatures give less experience (IAO gives a
+   quarter)? The tutorial quests now exist, which was the condition.
+   Proposed: no.
+2. One vault for all bankers (as built, 2.4) or one per town?
+3. Town names known from the start, or hidden until visited?
+4. The names in section 2: keep, or rename?
+5. Build the Catacombs tunnel, or drop it now that the Mainland has 30
+   areas and harbours?
+6. Grow the roster to 1,000 online now?
+
 ---
 
 ## 1. Structure
@@ -459,7 +503,7 @@ the character does not walk while it is open); the IAO-style dungeon level requi
   of the neighbour. Roads stay, as guides between towns.
 
 **Phase C: the Isle of First Light** (with FACTIONS 10, first part).
-*In progress 2026-11-30.* Built: landmasses (`WorldSpec.LANDMASSES`,
+*Built 2026-11-30 (13cbc0c8).* Built: landmasses (`WorldSpec.LANDMASSES`,
 `GameMap.landmass`, one World tab per landmass with PgUp/PgDn), Wreck Beach
 (coast biome: sea on its open sides) with the castaways' camp as the start,
 Thornhold moved to the Mainland (re-banded 9-14 until Phase D), the Isle's
@@ -523,7 +567,8 @@ and fire rain, powder shot, the captain's rally and the siren's song. A
 harbour master with more than one harbour abroad asks where to.
 
 **Phases G and H: armies, then faction events and reputation**
-(`docs/FACTIONS.md` section 10).
+(`docs/FACTIONS.md` section 10). *Built: G (3fc01746), H1 (dd48ebac),
+H2 (695c73be).*
 
 **Phase W: growing the world toward IAO's size** (owner, 2026-11-30).
 *Built so far:*
@@ -579,7 +624,8 @@ harbour master with more than one harbour abroad asks where to.
   - the Obsidian Vault (the Obsidian Coast, 44-50, gold)
 
   Their last guardians are strong creatures of the place. **Bosses of
-  their own** wait for creature design.
+  their own** wait for creature design. *Built since (7106b073): the
+  Rootwarden, the Stone Foreman, the Sand King, the Obsidian Matriarch.*
 - ~~Creatures dressed by region~~ *Built (step 8):* the training grounds'
   creatures take a name and a tint by city (`Data.REGION_SKINS`), with
   the same template and strength everywhere:
@@ -618,7 +664,7 @@ harbour master with more than one harbour abroad asks where to.
 1. *Answered: the Isle cap is 15, as in IAO.*
 2. Should the Isle's creatures give less experience (IAO gives a quarter,
    because the tutorial steps give most of it)? Proposed: no, until the
-   tutorial quests exist.
+   tutorial quests exist. *They exist now (13cbc0c8): still open.*
 3. Should all bankers share one vault, or one per town?
 4. Should town names be known from the start (as on a map bought on the
    Isle), or hidden until visited?

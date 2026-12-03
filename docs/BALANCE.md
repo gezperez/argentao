@@ -7,6 +7,9 @@ damage 0.92). B5 done: Frenzy at 4% health, 25 stamina, a third faster
 (section "B5: Frenzy"). B6
 done: the owner dropped the brute half of the band rule, and every class
 beats every mainland standard (section "B6: the bands above the Isle").
+2026-12-03: P3 done (the Gladiator's level 1); P1, P2, P4 wait for the
+owner; P5 not started (section "Proposals for PLAN section 6's open
+balance problems").
 
 `docs/PLAN.md` section 6 lists four balance problems that have no plan:
 
@@ -21,6 +24,54 @@ beats every mainland standard (section "B6: the bands above the Isle").
 This plan measures first, gets the owner's targets, then changes numbers
 one at a time. Read `docs/PLAN.md` sections 4.2 ("Measure before
 explaining"), 5.4 and 5.10 before starting.
+
+## Where it stands (2026-12-03)
+
+The Balance session is finished and archived. The project is in a wrap-up
+round; the owner plans the next one.
+
+**Done:**
+- B0 the journey tool and B1 the targets (`89cc113e`, `38c8e5d0`).
+- B2 Greymane and the Broodmother (`df7db7b2` to `7b6473fa`).
+- B3 the robot and the bandits: aggro 7 to 6 (`7cb9fb69`), closed by the
+  owner (`af34ec55`).
+- B4 the Paladin: `mods.damage` 0.92 (`bed0c34c`), checked by
+  `compare_classes.gd` (`8dd1345c`).
+- B5 Frenzy: 4% health, 25 stamina, a third faster (`b96784fb`,
+  `cecd3184`, `54b84640`), closed by the owner (`3d8429d9`).
+- B6 the bands above the Isle (`b381a366`), closed when the owner dropped
+  the brute rule (`38e499dc`).
+- The tools cast the SPELLS S4 techniques and S5 signatures; spells
+  measured at 20 to 50; proposals P1 to P5 (`a2c8a9e1`).
+- P3 the Gladiator at level 1: Leather Wraps roll 0-2 (`ff22afb7`,
+  recorded `3b089159`). `compare_classes.gd` meets every target.
+
+**Next steps, in order** (each as section 0 says: one number, one run):
+1. P1 the late techniques (War Cry, Eclipse Fist, Piercing Shot) pay for
+   themselves, as Frenzy now does. Waits for the owner's yes.
+2. P2 casters and the Warrior from level 40. Waits for the owner's answer
+   (question 2 below).
+3. P4 a mainland journey, levels 15 to 50 region by region. Waits for the
+   owner's yes, then the owner's targets for the mainland.
+4. P5 early skill growth: print points gained per quest and hunt. Not
+   started; any change to `PRACTICE_*` only on the owner's word.
+5. CLASSES C0b and C0c (on branch `claude/classes-c0bc`) change the
+   assassin and remove the rogue: rerun `compare_classes.gd` and the
+   tiers once they are in `main`.
+
+**Open questions for the owner:**
+1. P1: retune the late techniques the way Frenzy was (health cost 10% to 6
+   to 4, then stamina, then strength), with the target "10 to 15% less
+   health lost, never fewer wins"?
+2. P2: may the Mage and Cleric come out of a fight with less damage than
+   the Warrior from level 40? If not, is "no class loses less health than
+   the Warrior at the same tier" the target, tuned on their late spells?
+3. P4: build the mainland journey? Then: what deaths and pace (for
+   example kills per level) should the mainland have?
+4. P5: is early growth of fighting skills right as it is (Weapons 2 of 6
+   on the wolves, 7 of 10 at Greymane), or should it be faster?
+5. `compare_classes.gd` measures single blows: should it learn Frenzy and
+   the techniques, or is `balance.gd` the judge for those?
 
 ---
 
@@ -1451,6 +1502,9 @@ what each class can wear).
 | B6 higher bands | numbers | no | ITEMS I1 to I3 merged |
 
 B0 touches no file anyone else owns and can start today.
+
+2026-12-03: B0 to B6 are done. The proposals P1 to P5 come next: P3 is
+done; P1, P2 and P4 wait for the owner; P5 is not started.
 
 ## 4. Starting prompt
 
