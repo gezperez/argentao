@@ -15,7 +15,37 @@ const TESTS: Array[String] = [
 	"test_maps_index",
 	"test_props_dungeons",
 	"test_maps_new_places",
+	"test_maps_city_gates",
 ]
+
+
+## A city's gates never ask for a level (MAPS 8): a level 1 character walks
+## from the moor through the south gate into the High Square, and the rules
+## refuse none of the moor's city gates; a dungeon's way down still does.
+func test_maps_city_gates() -> void:
+	var w = bare_world(["thornhold_moor", "thornhold", "thornhold_keep", "thornhold_harbour", "thornhold_lowtown", "undercroft_1"])
+	var p = w.player
+	p.level = 1
+	var gates := 0
+	for at in w.map.exits:
+		var e: Dictionary = w.map.exits[at]
+		if e["kind"] == "city":
+			gates += 1
+			check(not w._refuse_entry(e), "the gate to %s asks no level" % e["to"])
+	check(gates == 4, "the moor's city has four gates", str(gates))
+	var low = w.zones["thornhold_lowtown"]["map"]
+	for at in low.exits:
+		if low.exits[at]["kind"] == "entrance":
+			check(w._refuse_entry(low.exits[at]), "the way down to the Undercroft still asks a level")
+	# Walk through the south gate.
+	var south := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if w.map.exits[at]["kind"] == "city" and w.map.exits[at]["to"] == "thornhold":
+			south = at
+	p.pos = south + Vector2i(0, 1)
+	w.occupancy[p.pos] = p.id
+	walk_to(w, south)
+	check(p.zone == "thornhold", "a level 1 character walks into the High Square", p.zone)
 
 
 ## The first new places (docs/MAPS.md 11), in the shipped maps: the
