@@ -154,13 +154,13 @@ func _run() -> void:
 	print("\n-- A dropped link")
 	main.link.close()
 	check("the game says it is reconnecting", await wait_for(func(): return main._online.get("step") == "reconnecting", 60) and main._online["ui"].has("reconnecting"))
-	check("and is back in the world", await wait_for(func(): return main._online.get("step") == "playing" and main.link != null, 900), str(main._online.get("step")))
+	check("and is back in the world", await wait_real(func(): return main._online.get("step") == "playing" and main.link != null, 60.0), str(main._online.get("step")))
 	await frames(20)
 	check("at the same place", main.snap.me.pos == there and main.snap.me.zone == zone and main.snap.me.display_name == "Roby")
 
 	print("\n-- The server goes away")
 	game.shutdown()
-	check("the game gives up after a few tries and shows the login form", await wait_for(func(): return main._online.get("step") == "form", 2400), str(main._online.get("step")))
+	check("the game gives up after a few tries and shows the login form", await wait_real(func(): return main._online.get("step") == "form", 90.0), str(main._online.get("step")))
 	check("with a message", status().contains("Lost the connection"), status())
 
 	await finish()
@@ -201,6 +201,18 @@ func frames(n: int) -> void:
 
 func wait_for(cond: Callable, max_frames: int = 600) -> bool:
 	for i in range(max_frames):
+		if cond.call():
+			return true
+		await process_frame
+	return cond.call()
+
+
+## Like wait_for, but for the game's own timers (retries, timeouts), which
+## run in seconds: frames come at 60 or 2000 a second, so a frame count would
+## make the check depend on the machine.
+func wait_real(cond: Callable, seconds: float) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(seconds * 1000.0):
 		if cond.call():
 			return true
 		await process_frame

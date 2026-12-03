@@ -71,16 +71,13 @@ interface trim from a sample sheet (PO15).
 
 **Open questions:**
 1. Night: wanted now, and how dark? (R4.)
-2. Big bosses: only drawn big, or standing on several tiles too?
-   (Question 4 below; `docs/DECISIONS.md` 25 recommends drawn big only.)
-3. Old or new look for the world: the 2015 look (stone, iron,
-   parchment) or today's? (Question 3; DECISIONS 24 recommends today's
-   for the interface, the earthier one for the world.)
+2. *(Settled: big bosses are only drawn big, DECISIONS 25; the interface
+   in today's look and the world in the older, earthier one, DECISIONS 24.)*
+3. *(Settled with 2.)*
 4. The interface trim (R6): a sample sheet first, or is the interface
    good enough as it is?
-5. Who draws: questions 2 and 6 are settled in practice (the tools
-   draw everything; one body per gender, short bodies for dwarves and
-   gnomes). Any single piece to be redrawn by hand?
+5. *(Settled: the tool draws everything and any piece may be redrawn by
+   hand later, DECISIONS 4; two bodies, tall and short, DECISIONS 26.)*
 6. **Soft edges between kinds of ground** (grass to road, sand, water;
    `docs/world-art/GROUND-STUDY.md` option F): (a) edge and corner pieces,
    about 13 per pair of kinds (line B), with a neighbour lookup in the
@@ -386,24 +383,9 @@ With `docs/ITEMS.md` I4 (fine) and I5 (signature, boss):
 
 ## 5. Questions for the owner
 
-1. **How close?** The plan follows ImperiumAO's style and draws
-   everything anew. If you meant closer than that (its actual look for
-   particular things), say which things.
-2. **Who draws?** The plan keeps the script (no downloads, everything
-   consistent, slow to make beautiful). Other ways: you or an artist
-   draw pixel art by hand for the pieces that matter most (the player's
-   gear, bosses), or an image tool. Which?
-3. **Old or new?** Its 2015 look (heavy stone and iron, blackletter,
-   parchment) or today's (near-black, thin brass, clean capitals)? The
-   plan follows today's for the interface, which is what PLAN 2 already
-   describes.
-4. **Big bosses**: only drawn big, or also standing on several tiles?
-5. **How much first?** R0 and R1 change the whole game's look for
-   little work. R2 (worn gear) is the big step and the one that most
-   makes it feel like the reference. Start there after R1?
-6. **Bodies**: the reference draws each piece for tall and short
-   bodies and for men and women. We have five races and two genders.
-   One body shape per gender for now (planned), or per race too?
+All six are answered in `docs/DECISIONS.md` (23 how close: in ideas and
+still original; 4 who draws; 24 old or new; 25 big bosses; 27 worn gear
+first; 26 bodies). Open ones are kept in DECISIONS only.
 
 ---
 

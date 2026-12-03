@@ -26,13 +26,12 @@ to be added) and `docs/ART.md` (how things are drawn).
   (`e2a74b98`, branch `gear-art-samples`, not in `main`): a mule, the
   three horses, a griffin and the three wargs of 3.1. Sheets:
   `docs/gear/mount_ladder_sample.png` and
-  `docs/gear/mount_warg_sample.png`. Waiting for the owner's yes;
-  nothing is rendered into `assets/` yet.
+  `docs/gear/mount_warg_sample.png`. Accepted as drawn, the mule and the
+  griffin too (DECISIONS 39); nothing is rendered into `assets/` yet.
 
 **Next steps**, in order:
 
-1. The owner's yes on the mount samples (wargs included). Then Gear art
-   renders the frames into `assets/gear/mount/` with an `index.json`
+1. Gear art renders the frames into `assets/gear/mount/` with an `index.json`
    (sizes, seats), and a 64 by 64 bag icon (`assets/item_<id>.png`) for
    the riding horse, war horse, destrier and the three wargs. The mule
    and griffin get one only if they become items (question 2).
@@ -51,8 +50,7 @@ to be added) and `docs/ART.md` (how things are drawn).
 
 **Open questions for the owner:**
 
-1. The mount samples: yes as drawn, or changes? Do the wargs look right?
-2. The samples hold a **mule** and a **griffin** that are not in this
+1. (Settled: the samples are accepted as drawn, DECISIONS 39.) The samples hold a **mule** and a **griffin** that are not in this
    plan or in the game (we sell three horses). Add them as mounts, or
    keep them as art only? ITEMS proposes a ladder for every rider but
    orcs (2026-12-03):

@@ -86,6 +86,12 @@ Each step: one commit; `tools/test_all.sh` at 0 failures; the robot when the
 screen changes; every download named (file, source, size, licence) and
 approved by the owner **in the session that downloads it**.
 
+- **Owner's pick (2026-12-03): sample A, richer facets.** Upright crystal,
+  cool steel rim, strong glow; the crystal has ten facets in violet-to-silver
+  steps, a hot white-violet core low in it and sharp highlights on the crown.
+  At 16 and 32 px the simple two-face crystal is used (the facets turn to
+  mush there). `tools/make_icon.py samples DIR a` makes the sheet.
+
 **CL1. A Mac build you can install.**
 - Download the Godot 4.7.2 export templates (the `.tpz` from the Godot
   releases on GitHub; name its size before asking).
@@ -180,6 +186,17 @@ approved by the owner **in the session that downloads it**.
   - an app update swaps and starts again;
   - a broken new app is rolled back.
 - The online robot runs against a server that requires the new version.
+
+## Notes from the build
+
+- **The app ships `server/`** (the export excludes it only if nothing loads
+  it): `view/online.gd` preloads `server/accounts.gd` for the name, email and
+  password rules on the register screen, and that file preloads
+  `server/password.gd` and `server/store.gd`. To drop `server/` from the
+  client, those rules move to a shared file (Server line, after CL2).
+- **CL6's hook:** `main._on_update_needed(info)` in `view/main.gd` is still a
+  stub; the plan is one line there that returns to `scenes/boot.tscn`, which
+  then checks and applies the update.
 
 ## Later
 
