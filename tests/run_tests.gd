@@ -37,6 +37,7 @@ const GROUPS := {
 	"server": "res://tests/test_server.gd",
 	"hardening": "res://tests/test_hardening.gd",
 	"forged": "res://tests/test_forged.gd",
+	"client": "res://tests/test_client.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.
