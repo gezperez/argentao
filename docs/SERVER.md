@@ -580,6 +580,10 @@ and old hashes still verify, and are made again at the next login
   That needs the reference argon2 sources, a download: not added; the
   owner's yes is asked first (through the coordinator). Until then PBKDF2
   holds, and nothing else has to change when argon2 arrives.
+  **Owner, 2026-12-03: yes, later, in `native/`** (the reference argon2
+  sources from the official repository, about 100 KB; the Engine line adds
+  it when it next works in `native/`, before SV8; old hashes upgrade at the
+  next login).
 
 **Files.** `<root>/accounts/<name, lower case>.json` (name, email, hash, the
 ids of its characters, a flag that the old save was brought in) and
