@@ -156,8 +156,7 @@ four new classes, chests) come after SV4, in the order of section 5.
     slow salted hash (bcrypt or argon2; Godot has no password hash, so the
     hashing goes in the compiled extension, or is done by a small service
     in front: decide at the step), never the password itself.
-  - An account has up to N characters (the number is the owner's call;
-    suggested 5). A character is one file of JSON as today
+  - An account has up to **10** characters and an **email address**. A character is one file of JSON as today
     (`Entity.to_dict`), saved on logout, on a timer, and on a clean
     shutdown; the world is saved separately (`World.save_state`,
     changed zones only: S7c).
@@ -250,32 +249,28 @@ owner said later). Real people also need things no plan has: a chat, a
 friends list, reporting, a way for the owner to ban someone. Each is small;
 none is planned yet.
 
-## 6. Decisions for the owner
+## 6. The owner's answers (2026-12-03)
 
-1. **The language for any compiled code.** C++ through Godot's extension
-   (recommended: one build chain, fastest, the server and the Mac use the
-   same code) or C# (simpler to write, several times slower, and the .NET
-   SDK is a download).
-2. **How many people online, at most?** The plan sizes the work for about
-   50 at once and the hardware for a small machine; 200 or more makes S10
-   certain and the machine bigger. A number is needed for SV3's
-   measurement.
-3. **Characters per account**, and **an email address on the account** (for
-   a lost password, and a way to tell people about downtime).
-4. **Client platforms.** The owner's Mac is certain. Windows and Linux
-   clients need their own builds of the extension (S9). A browser client
-   is possible with WebSocket but not with a compiled extension as it is
-   today.
-5. **Downloads.** S9a needs `scons` and the `godot-cpp` sources. The owner
-   said yes to S9; the session still names each file and where it comes
-   from before downloading, and installs nothing outside the project
-   unasked.
-6. **Hosting provider and domain**, when SV6 is close. Not before.
-7. **Real people against real people.** On unsecure maps real people may
-   attack each other (FACTIONS 12); nothing stops a strong player from
-   hunting a weak one all day. The rule of 10 levels below you not
-   counting for kills helps; does the owner want more (a limit, a bounty,
-   or that new characters are safe for N levels)?
+1. **Language:** C++ through Godot's extension. No C#.
+2. **Size:** built for about **50 people online at once**; the hardware is
+   a small machine. S10 is built only if SV3's measurement says 50 does not
+   fit one core.
+3. **Characters per account: 10.** **An email address on the account**
+   (password reset, and news of downtime): SV4 stores it, SV8 sends the
+   reset mail through a small sending service (decide which at SV8).
+4. **Clients:** macOS Apple Silicon for certain. **A browser client as a
+   thin client, tried first with a spike after SV5** (a day: export the
+   view to the web and measure frame time, load time and every key); the
+   offline game with the full world stays desktop-only. Windows and Linux
+   desktop clients are not planned.
+5. **Downloads:** yes for S9 (`scons`, the `godot-cpp` sources). The session
+   names each file, its source and its size before downloading, and
+   installs nothing outside the project unasked.
+6. **Hosting provider and domain:** not decided; asked when SV6 is close.
+7. **Real people against real people:** the level floor only. A kill of
+   someone 10 or more levels below you does not count (FACTIONS 12.3), and
+   **a character under level 10 cannot be attacked by other people** on
+   any map. Revisit after real play.
 
 ## 7. Sizes, honestly
 

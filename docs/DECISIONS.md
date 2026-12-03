@@ -129,9 +129,11 @@ for the history.
 - **The next round, 2026-12-03:** performance (compiled code) and server
   mode first, then the rest; **several people online at the same time**,
   each in their own zone. Planned in `docs/SERVER.md`, which ends with
-  seven questions for the owner (language, how many online, characters
-  per account and email, client platforms, downloads, hosting, real
-  people against real people).
+  its answers in section 6: C++ (no C#); built for about 50 online; 10
+  characters per account, with an email; macOS plus a browser thin client
+  tried by a spike after SV5; downloads yes (each named first); hosting
+  decided at SV6; characters under level 10 cannot be attacked by other
+  people.
 - **Factions, small:** a kill's rank follows the counter by itself;
   adventurers all start Concord (FACTIONS 12).
 
