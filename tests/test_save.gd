@@ -9,6 +9,7 @@ const TESTS: Array[String] = [
 	"test_save_old_and_odd",
 	"test_save_timers",
 	"test_save_changed_zones",
+	"test_dormant_same",
 ]
 
 ## Fields of sim/entity.gd that a save does not keep, on purpose: caches,
@@ -398,3 +399,40 @@ func test_save_changed_zones() -> void:
 	save_diff(w.save_state(), w2.save_state(), "save", lines)
 	var changed: Array = lines.filter(func(line): return not str(line).contains(": type int became float"))
 	check(changed.is_empty(), "200 ticks later it is where the saved world is", "; ".join(kinds_of(changed).slice(0, 8)))
+
+
+## S7c points 2 and 3: far zones left alone sleep as their records, their
+## maps' tiles let go. A world doing so ends exactly where one keeping every
+## zone whole ends, and its save, sleeping zones written from their records,
+## loads and goes on the same.
+func test_dormant_same() -> void:
+	var a = session_world(300, 20.0)
+	var b = session_world(300, 20.0)
+	b.dormant_zones = false
+	a.sleep_after = 400
+	for w in [a, b]:
+		w.events_on = true
+	run(a, 1500)
+	run(b, 1500)
+	var sleeping := 0
+	for zn in a.zones:
+		if a.zones[zn].has("dormant"):
+			sleeping += 1
+	check(sleeping > 0, "far zones sleep (%d of %d)" % [sleeping, a.zones.size()])
+	# Saved while asleep, loaded into a fresh world.
+	var held: Dictionary = JSON.parse_string(JSON.stringify(a.save_state(), "", true, true))
+	var c = session_world(300, 20.0)
+	c.events_on = true
+	c.sleep_after = 400
+	check(c.load_state(held), "a save with sleeping zones loads")
+	run(a, 300)
+	run(b, 300)
+	run(c, 300)
+	for w in [a, c]:
+		for zn in w.zones:
+			w.bodies_of(zn)
+	for pair in [[a, "sleeping zones"], [c, "loaded from a save with sleeping zones"]]:
+		var lines: Array = []
+		save_diff(b.save_state(), pair[0].save_state(), "save", lines)
+		var changed: Array = lines.filter(func(line): return not str(line).contains(": type int became float"))
+		check(changed.is_empty(), "the world with %s is the whole one" % pair[1], "; ".join(kinds_of(changed).slice(0, 8)))

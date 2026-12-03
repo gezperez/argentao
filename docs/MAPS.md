@@ -488,3 +488,21 @@ rules) or as a **second gear signature** of their family (a crown-like
 helm, a shawl: a rule change); (2) **witch's herbs** as a new material with
 a new alchemy recipe, or Old Nettle drops existing herbs (bluebell,
 sunroot).
+
+## 12. Step 5, the land: second part (sample for the owner)
+
+In the area generator (`MapGen._landmarks`), **switched off** (`MapGen.LANDMARKS`)
+until the owner's yes on `docs/maps/land-sample-2.png`; a rebuild leaves
+the maps as they are until then.
+
+- **Shores:** reeds on land beside water (more in a marsh), lily pads on
+  water beside land, in green country.
+- **Landmarks by climate,** from props that exist: bushes in meadows,
+  plains and woods; on a moor, bushes, boulders and a ring of eight
+  standing stones; boulder clusters on rock; cacti and an oasis (a pool
+  ringed by palms) in the desert.
+- Never on a road, stairs, a herb, anyone's spot, the edge rows or the
+  town; a blocking one only where it cuts nothing off (checked on its
+  neighbours). Reachable ground is unchanged in every area.
+- Still to come in step 5: cliffs with ramps, ruins and watchtowers, a dead
+  wood and a frozen wood (they need new props and art).

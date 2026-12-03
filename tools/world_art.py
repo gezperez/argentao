@@ -3,6 +3,8 @@
     python3 tools/world_art.py sample      writes docs/world-art/sample.png (step B0)
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
+    python3 tools/world_art.py river-sample        a sample of the bridge and ford (docs/world-art/river-sample.png)
+    python3 tools/world_art.py river-pieces        every bridge and ford look into assets/world/props/, then the sample
     python3 tools/world_art.py props-extra [kind ...]   the Gear art line's props (tools/world_props.py) merged into props/
     python3 tools/world_art.py trees-props every tree (assets/world/<kind>_<v>.png, trees.json) and town prop (assets/world/props/)
     python3 tools/world_art.py skins       every region skin in its own colour into assets/world/creatures/<template>@<landmass>/
@@ -1829,6 +1831,9 @@ def biped_parts(P, s, mats):
         out["body"] = gr.bare(s, m["skin"])
         out["head"] = horned_head(s, m["skin"], P.get("horn"), P.get("ears", False), P.get("hair") is None,
                                   m.get("hair"))
+    elif kind == "ratman":
+        out["body"] = ratman_body(s, m["main"], m["pale"], "c_rag")
+        out["head"] = ratman_head(s, m["main"], m["pale"])
     elif kind == "plant":
         out["body"] = gr.bare(s, m["main"])
         out["head"] = leafy_head(s, m["main"], m["accent"])
@@ -1858,10 +1863,15 @@ def biped(P, facing, step, mats):
 
 # -- the creatures' data, read from sim/data.gd ---------------------------------------------
 
+def data_gd():
+    """sim/data.gd, or the one WORLD_DATA names (another branch's, for creatures not on main yet)."""
+    return os.environ.get("WORLD_DATA") or os.path.join(ROOT, "sim", "data.gd")
+
+
 def npc_data():
     """{id: {"color", "boss", "name", "family"}} from Data.NPCS, without running the game."""
     import re
-    src = open(os.path.join(ROOT, "sim", "data.gd")).read()
+    src = open(data_gd()).read()
     start = src.index("const NPCS := {")
     end = src.index("\n}\n", start)
     out, cur = {}, None
@@ -2260,13 +2270,159 @@ CREATURES = {
 }
 
 
+# --- the Undercroft and the Bog Warrens (docs/MAPS.md 11; owner's yes, 2026-12-02) ---------------------
+
+def ratman_head(s, fur, pale):
+    """A rat's head on a man's shoulders: a long snout, big round ears, dark eyes, a pink nose."""
+    p = Part()
+    cx, cy, r, f = s["cx"], s["head"] + 1.5, s["hr"] * 1.15, s["facing"]
+    dark = ("hair_brown", 0)
+    p.add("neck", fur, tube(cx, cx, cy + r * 0.5, s["sh"] + 0.5, 3.4, 4.0, 1.2))
+    if f == "up":
+        for sg in (-1, 1):
+            p.add("ear", fur, ell(cx + sg * r * 0.85, cy - r * 0.7, r * 0.5, r * 0.5, 1.2))
+        p.add("head", fur, ell(cx, cy, r, r * 0.95, 1.4))
+        return p
+    if f == "right":
+        p.add("earb", fur, ell(cx - r * 0.5, cy - r * 0.8, r * 0.45, r * 0.5, 1.2), lambda x, y, h: pale if h > 0.8 else None)
+        p.add("head", fur, ell(cx, cy, r, r * 0.9, 1.4))
+        p.add("snout", fur, ell(cx + r * 0.95, cy + r * 0.3, r * 0.75, r * 0.45, 1.3), lambda x, y, h: pale if y > cy + r * 0.45 else None)
+        p.px(cx + r * 1.65, cy + r * 0.1, "gem_red", 5)
+        eye(p, int(cx + r * 0.35), int(cy - r * 0.3))
+        for k in (0, 1):
+            p.px(cx + r * 1.3 + k, cy + r * 0.55, *dark)
+        return p
+    for sg in (-1, 1):
+        p.add("ear", fur, ell(cx + sg * r * 0.95, cy - r * 0.65, r * 0.55, r * 0.55, 1.2), lambda x, y, h: pale if h > 0.85 else None)
+    p.add("head", fur, ell(cx, cy, r, r * 0.92, 1.4))
+    p.add("snout", pale, ell(cx, cy + r * 0.55, r * 0.5, r * 0.45, 1.5))
+    p.px(cx - 0.5, cy + r * 0.75, "gem_red", 5)
+    p.px(cx + 0.5, cy + r * 0.75, "gem_red", 5)
+    eye(p, int(cx - r * 0.55), int(cy - r * 0.3))
+    eye(p, int(cx + r * 0.35), int(cy - r * 0.3))
+    for sg in (-1, 1):
+        for k in range(3):
+            p.px(cx + sg * (r * 0.55 + k), cy + r * 0.62 + (k % 2), *dark)
+    return p
+
+
+def ratman_body(s, fur, pale, rag):
+    """A hunched, broad body in fur, a ragged loincloth, a long bare tail."""
+    p = Part()
+    cx = s["cx"]
+    f = s["facing"]
+    tail_pts = {"down": [(cx + 4, s["hip"]), (cx + 11, s["hip"] + 4), (cx + 14, s["foot"] - 2), (cx + 9, s["foot"] + 1)],
+                "right": [(cx - 4, s["hip"]), (cx - 11, s["hip"] + 4), (cx - 15, s["foot"] - 2), (cx - 19, s["foot"])],
+                "up": [(cx, s["hip"]), (cx + 3, s["hip"] + 6), (cx + 1, s["foot"] - 1), (cx + 6, s["foot"] + 1)]}[f]
+    tail = Part().add("tail", pale, path(tail_pts, 1.6, 1.1, 0.6))
+    body = gr.bare(s, fur)
+    for i, (name, mat, form, trim) in enumerate(body.shapes):
+        if name in ("shorts",):
+            body.shapes[i] = (name, rag, form, lambda x, y, h: rag + "_lo" if int(x) % 4 == 0 and y > s["hip"] else None)
+    if f != "up":     # a pale belly
+        bx = cx + (1.0 if f == "right" else 0.0)
+        body.add("belly", pale, ell(bx, (s["sh"] + s["waist"]) / 2 + 2, 4.2 if f != "right" else 3.0, 6.0, 1.3))
+    if f == "up":
+        body.shapes += tail.shapes
+        return body
+    body.shapes = tail.shapes + body.shapes
+    return body
+
+
+def witch_hat(s, cloth, band):
+    """A tall, soft, crooked hat with a wide brim, its tip bent back."""
+    p = Part()
+    cx, cy, f = s["cx"], s["head"], s["facing"]
+    lean = -1 if f == "right" else 1
+    p.add("brim", cloth, ell(cx, cy - 4.0, 12.0, 3.2, 1.3))
+    p.add("cone", cloth, path([(cx, cy - 6), (cx + lean * 1.5, cy - 13), (cx + lean * 4.5, cy - 19), (cx + lean * 8.5, cy - 20)], 6.0, 1.6, 0.85),
+          lambda x, y, h: band if abs(y - (cy - 7.2)) < 0.8 else None)
+    return p
+
+
+cmat("c_bog_skin", "8c9670")
+cmat("c_rag", "4a4a3a")
+cmat("c_rag_lo", "34342a")
+
+NEW_CREATURES = {
+    "sewer_rat": ("beast", 0.85, dict(SAMPLE2["rat"][2])),
+    "vault_guard": ("biped", 1.15, dict(kind="skeleton",
+                                        body=lambda s, m: gr.mail_soft(s, "mail", "dleather", "dleather", m["main"], skin=m["main"]),
+                                        helmet=lambda s, m: gr.helm_soft(s, "iron", None, None),
+                                        weapon=lambda s, m: gr.sword2(s, "iron", "iron", "dleather", 26.0, 2.4),
+                                        shield=lambda s, m: gr.tower_soft(s, "iron", "iron", cross=False))),
+    "gutter_king": ("biped", 1.45, dict(kind="ratman", helmet=lambda s, m: gr.circlet(s, "brass", "gem_red", points=3),
+                                        weapon=lambda s, m: gr.mace_soft(s, "iron", "iron"))),
+    "bog_hag": ("biped", 0.95, person(lambda s, m: gr.robe_soft(s, m["main"], "dleather", skin="c_bog_skin"),
+                                      weapon=lambda s, m: gr.staff_soft(s, "darkwood", knot=True), skin="c_bog_skin", hair="hair_grey")),
+    "old_nettle": ("biped", 1.35, person(lambda s, m: gr.robe_soft(s, m["main"], "dleather", hem_trim="c_rag", mantle="c_rag",
+                                                                    skin="c_bog_skin"),
+                                         helmet=lambda s, m: witch_hat(s, "c_rag", "w_herb"),
+                                         weapon=lambda s, m: gr.staff_soft(s, "darkwood", knot=True, claw="bone", gem="gem_red"),
+                                         skin="c_bog_skin", hair="hair_grey")),
+}
+CREATURES.update(NEW_CREATURES)
+
+
+def scroll_in_hand(s, paper="pale", caps="brass", seal="gem_red"):
+    """A rolled scroll held in the main hand, half open, with a wax seal; the magician's sign."""
+    p = Part()
+    hx, hy = s["main"]
+    side = s["facing"] == "right"
+    if side:
+        p.add("roll", paper, tube(hx + 1, hx + 1, hy - 7, hy + 5, 1.8, 1.8, 1.4), lambda x, y, h: caps if y < hy - 6 or y > hy + 4 else None)
+        return p
+    p.add("sheet", paper, block(hx - 5, hy - 3, hx + 1, hy + 7, 0.6, 0.6), lambda x, y, h: "undyed" if int(y) % 3 == 0 and h > 0.5 else None)
+    p.add("roll", paper, bar(hx - 6, hy - 3.5, hx + 2, hy - 3.5, 1.7, 1.4), lambda x, y, h: caps if x < hx - 5 or x > hx + 1 else None)
+    p.px(hx - 2, hy + 6, seal, 4)
+    return p
+
+
+def satchel(s, leather="leather", paper="pale"):
+    """A satchel at the hip, scroll ends showing over its flap."""
+    p = Part()
+    cx = s["cx"]
+    if s["facing"] == "up":
+        return p
+    x = s["off"][0] - (1 if s["facing"] != "right" else 3)
+    y = s["hip"] - 2
+    for k in range(3):
+        p.add("scroll", paper, tube(x - 2 + k * 2, x - 2 + k * 2, y - 7 - (k % 2) * 2, y - 2, 0.9, 0.9, 1.4))
+    p.add("bag", leather, block(x - 4, y - 3, x + 4, y + 5, 0.9, 1.4), lambda xx, yy, h: "brass" if abs(xx - x) < 0.8 and yy < y else None)
+    return p
+
+
+def magician_body(s, m):
+    body = gr.robe_soft(s, m["main"], "brass", hem_trim="brass", mantle=m["accent"], mantle_trim="brass")
+    body.shapes += satchel(s).shapes
+    return body
+
+
+CREATURES["magician"] = ("biped", 1.0, person(magician_body, weapon=lambda s, m: scroll_in_hand(s),
+                                               hair="hair_grey", beard=True))
+
+
+def new_creatures_sample():
+    """The five creatures of the Undercroft and the Bog Warrens, for the owner."""
+    data = npc_data()
+    table = {cid: NEW_CREATURES[cid] for cid in NEW_CREATURES if cid in data}
+    if len(table) < len(NEW_CREATURES):
+        sys.exit("WORLD_DATA must name a sim/data.gd that has them (the maps branch): missing %s"
+                 % [c for c in NEW_CREATURES if c not in data])
+    creature_sheet(table, "creatures-new.png", data)
+
+
 def creatures():
     """Every creature: frames into assets/world/creatures/<id>/, an overview sheet and a listing."""
     data = npc_data()
     missing = [c for c in data if c not in CREATURES]
     extra = [c for c in CREATURES if c not in data]
-    if missing or extra:
-        sys.exit("CREATURES and Data.NPCS differ: missing %s, unknown %s" % (missing, extra))
+    if missing and not sys.argv[2:]:
+        sys.exit("Data.NPCS has creatures CREATURES does not draw: %s" % missing)
+    if missing:
+        print("note: no recipe yet for %s (skipped)" % missing)
+    if extra:
+        print("note: drawn but not in this sim/data.gd (another branch's?): %s" % extra)
     only = sys.argv[2:]
     base = os.path.join(ROOT, "assets", "world", "creatures")
     for i, cid in enumerate(data):
@@ -2290,7 +2446,11 @@ def creatures_index(data=None):
     data = data or npc_data()
     base = os.path.join(ROOT, "assets", "world", "creatures")
     out = {}
-    ids = list(data) + [cid for (cid, tid, land, sk) in skin_ids() if os.path.isdir(os.path.join(base, cid))]
+    ids = [c for c in data if os.path.exists(os.path.join(base, c, "d_0.png"))]
+    skipped = [c for c in data if c not in ids]
+    if skipped:
+        print("note: no frames yet for %s (left out of index.json)" % skipped)
+    ids += [cid for (cid, tid, land, sk) in skin_ids() if os.path.isdir(os.path.join(base, cid))]
     for cid in ids:
         im = Image.open(os.path.join(base, cid, "d_0.png"))
         x0, y0, x1, y1 = im.getbbox()
@@ -2310,6 +2470,7 @@ def creatures_overview(data=None):
     """All creatures standing, facing down, at true size relative to each other; and the listing."""
     data = data or npc_data()
     base = os.path.join(ROOT, "assets", "world", "creatures")
+    data = {c: v for c, v in data.items() if c in CREATURES and os.path.exists(os.path.join(base, c, "d_0.png"))}
     gt = [grass(v) for v in range(4)]
     z, cols, cw, lab = 2, 10, 100, 22
     pics = [(cid, Image.open(os.path.join(base, cid, "d_0.png"))) for cid in data]
@@ -3071,7 +3232,7 @@ import colorsys   # noqa: E402
 def region_skins():
     """{landmass: {template: {"name", "tint"}}} read from sim/data.gd."""
     import re
-    src = open(os.path.join(ROOT, "sim", "data.gd")).read()
+    src = open(data_gd()).read()
     start = src.index("const REGION_SKINS := {")
     end = src.index("\n}\n", start)
     out, land = {}, None
@@ -4146,6 +4307,173 @@ def full_sheet(trees_pics, props_pics):
     print("wrote docs/world-art/trees-props.png", sheet.size)
 
 
+# --- river crossings (docs/MAPS.md, land step): bridge and ford, flat, joining like the fence -----------
+#
+# Both are one tile, drawn at the ground's density (64 by 64 for 32 units) and lie flat under everyone.
+# Their look is picked by a neighbour mask (N=1, E=2, S=4, W=8) the view works out:
+# - bridge: the neighbours that are bridge or road (the Maps line: a road is two tiles wide, so a bridge
+#   is a 2x2 or 2x3 block of road tiles). The deck covers the whole tile, with a railing on every side
+#   whose bit is missing: that side is the river.
+# - ford: the neighbours that are ford. Shallow water over the whole tile, a line of stepping stones
+#   along the axis of its ford neighbours (scattered when it has none).
+
+g.MAT["g_shallow"] = (ramp("1c3438", "28444a", "34545a", "42646a", "52767a", "66888a", "7c9c9c"), 0.0, 0.0, None)
+narrow("g_shallow", 1.6, 4.6, "g_shallow_n")
+
+
+def bridge(mask):
+    """One tile of a wooden bridge deck, 64 by 64. The deck covers the whole tile; a railing runs along
+    every side whose neighbour is neither bridge nor road (that side is the river). Planks lie across
+    the way people walk: east-west planks when the rails are on the west or east, and the other way round."""
+    p = Part()
+    rails_we = not (mask & 8) or not (mask & 2)
+    rails_ns = not (mask & 1) or not (mask & 4)
+    across_ew = rails_we or not rails_ns          # walking north-south: planks lie east-west
+
+    def planks(x, y, h):
+        v = y if across_ew else x
+        if v % 4.0 < 0.7:
+            return "t_timber"
+        if (int(v / 4.0) * 7 + int((x if across_ew else y) / 11.0)) % 9 == 0:
+            return "wood"
+        return None
+    p.add("deck", "wood", block(-1, -1, 33, 33, 0.6, 0.5), planks)
+    for bit, (a, b) in ((8, ((1.2, -2), (1.2, 34))), (2, ((30.8, -2), (30.8, 34))),
+                        (1, ((-2, 1.2), (34, 1.2))), (4, ((-2, 30.8), (34, 30.8)))):
+        if mask & bit:
+            continue
+        p.add("rail", "t_timber", bar(a[0], a[1], b[0], b[1], 1.8, 1.3))
+        for t in (4.0, 16.0, 28.0):
+            q = (a[0], t) if a[0] == b[0] else (t, a[1])
+            p.add("post", "t_timber", ell(q[0], q[1], 2.2, 2.2, 1.6))
+    im = render_at(scaled(p, 2, 0, 0, 0, 0), 64, 64, seed=3)
+    return soften(im)
+
+
+def ford(mask, seed=0):
+    """Shallow water over the whole tile, and stepping stones along its ford neighbours."""
+    rnd = random.Random(3100 + mask + seed)
+    water = at_res(lambda: soft_field(3100 + seed, 0.42, lambda x, y: "g_shallow_n", 0.3, [],
+                                      [(1, 2, 0.4, 0.04)], hd_patches(rnd, 6, 6, 14, 0.06), 0.05), HD)
+    p = Part()
+    axis_ns = bool(mask & 5)
+    axis_ew = bool(mask & 10)
+    pts = []
+    if axis_ns and axis_ew:          # inside a block of fords: stones staggered over the tile
+        pts = [(9 + rnd.uniform(-1.5, 1.5), 8 + rnd.uniform(-1, 1)), (23 + rnd.uniform(-1.5, 1.5), 13 + rnd.uniform(-1, 1)),
+               (12 + rnd.uniform(-1.5, 1.5), 24 + rnd.uniform(-1, 1))]
+    elif axis_ns or axis_ew:
+        for t in (5.0, 16.0, 27.0):
+            if axis_ns:
+                pts.append((16 + rnd.uniform(-4, 4), t + rnd.uniform(-1.2, 1.2)))
+            if axis_ew:
+                pts.append((t + rnd.uniform(-1.2, 1.2), 16 + rnd.uniform(-4, 4)))
+    else:
+        pts = [(8 + rnd.uniform(-2, 2), 10 + rnd.uniform(-2, 2)), (20 + rnd.uniform(-2, 2), 14), (12, 24 + rnd.uniform(-2, 2))]
+    for (x, y) in pts:
+        p.add("stone", "t_wstone", ell(x, y, rnd.uniform(4.6, 5.6), rnd.uniform(3.6, 4.2), 1.2),
+              lambda xx, yy, h: "t_moss" if h > 1.05 and (int(xx * 3) + int(yy * 5)) % 7 == 0 else None)
+    stones = soften(render_at(scaled(p, 2, 0, 0, 0, 0), 64, 64, seed=4))
+    # a pale ring of foam round each stone
+    out = water.copy()
+    for (x, y) in pts:
+        for a in range(0, 360, 12):
+            fx, fy = int((x + math.cos(math.radians(a)) * 6.0) * 2), int((y + math.sin(math.radians(a)) * 4.8) * 2)
+            if 0 <= fx < 64 and 0 <= fy < 64 and (a // 12) % 3 != 0:
+                out.putpixel((fx, fy), g.MAT["g_shallow_n"][0][6] + (255,))
+    out.alpha_composite(stones)
+    return out
+
+
+def river_pieces():
+    """Every bridge and ford look into assets/world/props/ and their entries in props/index.json."""
+    import json
+    dest = os.path.join(ROOT, "assets", "world", "props")
+    os.makedirs(dest, exist_ok=True)
+    path_ = os.path.join(dest, "index.json")
+    index = json.load(open(path_)) if os.path.exists(path_) else {}
+    out = {}
+    for m in range(16):
+        b = bridge(m)
+        f = ford(m)
+        b.save(os.path.join(dest, "bridge_%d.png" % m))
+        f.save(os.path.join(dest, "ford_%d.png" % m))
+        out[("bridge", m)] = b
+        out[("ford", m)] = f
+    for kind in ("bridge", "ford"):
+        index[kind] = {"size": [32, 32], "base": [16, 32], "box": [0, 0, 32, 32], "looks": 16, "ppu": 2,
+                       "shadow": None, "joins": True, "flat": True}
+    index["bridge"]["joins_with"] = ["road"]      # a road beside it is a joining side too (line A's view)
+    with open(path_, "w") as fh:
+        json.dump(index, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    print("wrote 32 bridge and ford pictures and their index entries")
+    return out
+
+
+def river_sample(pieces=None):
+    """A river two tiles wide through grass: a road crossing it on a bridge, a ford upstream, people on both."""
+    pieces = pieces or {}
+    z = 2
+    cols, rows = 16, 10
+    river = set()
+    path_ = [(0, 2), (1, 2), (2, 2), (3, 3), (4, 3), (5, 4), (6, 4), (7, 5), (8, 5), (9, 5), (10, 5), (11, 6), (12, 7), (13, 7), (14, 7), (15, 8)]
+    for (x, y) in path_:
+        river.add((x, y))
+        river.add((x, y + 1))
+    road = {(x, y) for y in range(rows) for x in (9, 10)}
+    bridges = {t for t in road if t in river}
+    fords = {(3, 3), (3, 4), (4, 3), (4, 4)}
+    gr_ = [at_res(hd_grass, HD, v) for v in range(4)]
+    rd_ = [at_res(hd_road, HD, v) for v in range(4)]
+    wt_ = [at_res(hd_water, HD, 0, v) for v in range(2)]
+    sc = Image.new("RGBA", (cols * 64, rows * 64))
+    for y in range(rows):
+        for x in range(cols):
+            if (x, y) in bridges:
+                t = rd_[vary(x, y) % 4]
+            elif (x, y) in road:
+                t = rd_[vary(x, y) % 4]
+            elif (x, y) in river and (x, y) not in fords:
+                t = wt_[vary(x, y) % 2]
+            else:
+                t = gr_[vary(x, y) % 4]
+            sc.paste(t, (x * 64, y * 64))
+
+    def mask_of(at, members):
+        x, y = at
+        return (1 if (x, y - 1) in members else 0) | (2 if (x + 1, y) in members else 0) | \
+               (4 if (x, y + 1) in members else 0) | (8 if (x - 1, y) in members else 0)
+    for at in sorted(bridges):
+        m = mask_of(at, bridges | road)
+        im = pieces.get(("bridge", m)) or bridge(m)
+        sc.alpha_composite(im, (at[0] * 64, at[1] * 64))
+    for at in sorted(fords):
+        m = mask_of(at, fords)
+        im = pieces.get(("ford", m)) or ford(m)
+        sc.alpha_composite(im, (at[0] * 64, at[1] * 64))
+    cre = os.path.join(ROOT, "assets", "world", "creatures")
+
+    def put_fig(im, tx, ty):
+        bb = im.getbbox()
+        w_, h_ = im.width * z, im.height * z
+        shadow(sc, (tx * 32 + 16) * z, ((ty + 1) * 32 - 4.5) * z, max(8, (bb[2] - bb[0]) * 0.42) * z, 3.0 * z, 0.5)
+        sc.alpha_composite(im.resize((w_, h_), Image.NEAREST), (int((tx * 32 + 16) * z - w_ / 2), int(((ty + 1) * 32 - 4) * z - bb[3] * z)))
+    for (im, x, y) in sorted([(character(), 9, 5), (Image.open(os.path.join(cre, "porter", "u_0.png")), 4, 3),
+                              (Image.open(os.path.join(cre, "wolf", "r_0.png")), 13, 3)], key=lambda q: q[2]):
+        put_fig(im, x, y)
+    sheet = Image.new("RGB", (sc.width + 20, sc.height + 44), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "River crossings: a two-tile road on a 2x2 wooden bridge, and a 2x2 ford of stepping stones in shallow water, "
+                    "at the game's zoom. Both flat, picked by neighbour mask.", fill=(232, 220, 190))
+    d.text((10, 24), "The river here is a sketch for the sample; the real one comes from the map generator (Maps line).",
+           fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 40))
+    sheet.save(os.path.join(OUT, "river-sample.png"))
+    print("wrote docs/world-art/river-sample.png", sheet.size)
+
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
@@ -4153,6 +4481,10 @@ if __name__ == "__main__":
         tiles_hd()      # the second version (64 pixels a tile); `tiles-v1` draws the first
     elif len(sys.argv) > 2 and sys.argv[1] == "props-sample":
         props_sample(sys.argv[2])
+    elif len(sys.argv) > 1 and sys.argv[1] == "river-sample":
+        river_sample()
+    elif len(sys.argv) > 1 and sys.argv[1] == "river-pieces":
+        river_sample(river_pieces())
     elif len(sys.argv) > 1 and sys.argv[1] == "props-extra":
         props_extra(sys.argv[2:] or None)
     elif len(sys.argv) > 1 and sys.argv[1] == "trees-props":
@@ -4165,6 +4497,8 @@ if __name__ == "__main__":
         skins_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "tiles-v1":
         tiles()
+    elif len(sys.argv) > 1 and sys.argv[1] == "creatures-new":
+        new_creatures_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures-sample":
         creatures_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "creatures":

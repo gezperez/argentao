@@ -49,6 +49,8 @@ const GameMap = preload("res://sim/game_map.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
+## Shares balance.gd's scroll buying and spell choice (static functions).
+const Balance = preload("res://tools/balance.gd")
 
 ## The Isle's kill quests in the order they are given (docs/BALANCE.md 1).
 const QUEST_LINE := ["shore", "wolves", "pack", "bandits", "brood"]
@@ -146,7 +148,7 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 		row["hunted"] += h.x
 		row["hunt_deaths"] += h.y
 		deaths += h.y
-		buy_potions(p, start_potions)
+		buy_potions(w, p, start_potions)
 		var key: String = main_skill(p)
 		row["skill_key"] = key
 		row["level"] += p.level
@@ -182,7 +184,7 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 						if not fw["won"]:
 							died += 1
 							revive(w, p)
-							buy_potions(p, start_potions)
+							buy_potions(w, p, start_potions)
 							continue
 					walk(w, p)
 			else:
@@ -225,7 +227,7 @@ func journey(class_id: String, seed_value: int, rows: Array, line: Array, pool: 
 				revive(w, p)
 				# It wakes in town, by the merchant: it restocks with the
 				# gold it has before trying again.
-				buy_potions(p, start_potions)
+				buy_potions(w, p, start_potions)
 		row["deaths"] += died
 		row["worst"] = maxi(int(row["worst"]), died)
 		deaths += died
@@ -298,7 +300,7 @@ func hunt(w, p, target: int, pool: Array, potions: int) -> Vector2i:
 		for t in pool:
 			if int(Data.NPCS[t]["level"]) <= p.level and int(Data.NPCS[t]["level"]) > int(Data.NPCS[prey]["level"]):
 				prey = t
-		buy_potions(p, potions)
+		buy_potions(w, p, potions)
 		rest(p)
 		var npc = spawn_near(w, p, prey)
 		if npc == null:
@@ -362,7 +364,7 @@ func rest(p) -> void:
 ## At the merchant: sells all the bag holds but potions and arrows (hides,
 ## meat, spare gear, as the robot does), then buys red potions with the gold
 ## in hand, up to `upto` in the bag.
-func buy_potions(p, upto: int) -> void:
+func buy_potions(w, p, upto: int) -> void:
 	for item_id in p.inventory.keys():
 		if item_id in ["red_potion", "blue_potion", "arrow"] or not Data.ITEMS[item_id].has("price"):
 			continue
@@ -372,6 +374,10 @@ func buy_potions(p, upto: int) -> void:
 	while int(p.inventory.get("red_potion", 0)) < upto and p.gold >= price:
 		p.gold -= price
 		p.inventory["red_potion"] = int(p.inventory.get("red_potion", 0)) + 1
+	# What is left buys the scrolls of fighting spells it may learn
+	# (BALANCE, after SPELLS S1-S3), cheapest first. JOURNEY_SCROLLS=0: none.
+	if OS.get_environment("JOURNEY_SCROLLS") != "0":
+		p.gold -= Balance.learn_scrolls(w, p, p.gold)
 
 
 ## A creature three steps from the character, on a free tile of the floor;
@@ -426,7 +432,8 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 			foes.append(a)
 	var joined := 0
 	var last = npc
-	var spells: Array = Data.CLASSES[p.class_id]["spells"]
+	var spells: Array = w.spells_of(p)
+	var was: int = w.distance(p.pos, npc.pos)
 	var full: float = float(p.max_hp)
 	var taken := 0.0
 	var last_hp: int = p.hp
@@ -462,10 +469,9 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 			if w.use_item(p, "red_potion"):
 				potions += 1
 			else:
-				for id in ["greater_mend", "mend"]:
-					if spells.has(id) and w.tick >= p.cast_at and Combat.meets_gate(p, id) and p.mana >= Combat.spell_cost(p, Data.SPELLS[id]):
-						w.try_cast(p, id, p.pos)
-						break
+				var heal: String = Balance.heal_to_cast(w, p)
+				if heal != "" and w.tick >= p.cast_at:
+					w.try_cast(p, heal, p.pos)
 		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
 		if spells.has("break_free") and (p.effects.has("paralysed") or p.effects.has("rooted")):
 			w.try_cast(p, "break_free", p.pos)
@@ -494,18 +500,16 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 			if not stepped and w.try_shoot(p, npc.pos):
 				swings += 1
 		else:
-			var best := ""
-			for id in spells:
-				var s: Dictionary = Data.SPELLS[id]
-				if s.get("kind", "") == "bolt" and Combat.meets_gate(p, id) and p.mana >= Combat.spell_cost(p, s):
-					best = id
-			if best != "" and w.tick >= p.cast_at:
-				if w.try_cast(p, best, npc.pos):
+			var best: String = Balance.spell_to_cast(w, p, npc, was)
+			if best != "":
+				var ward: bool = Data.SPELLS[best].get("kind", "") == "ward"
+				if w.try_cast(p, best, p.pos if ward else npc.pos) and not ward:
 					swings += 1
 			if adjacent:
 				p.heading = d
 				if w.try_attack(p):
 					swings += 1
+		was = w.distance(p.pos, npc.pos)
 		w.step()
 	return {"won": false, "swings": swings, "taken": taken, "full": full, "potions": potions, "foes": foes}
 
