@@ -1674,6 +1674,8 @@ func _drain_events() -> void:
 				_float(at + Vector2(0, -24), str(Data.SPELLS.get(ev["spell"], {}).get("name", "")).to_upper(), Color("9be0c8"))
 			"technique":
 				_float(at + Vector2(0, -24), str(Data.SPELLS.get(ev["spell"], {}).get("name", "")).to_upper(), Color("ffb070"))
+				if SPELL_FX.has(str(ev.get("spell", ""))):
+					_fx.append({"spell": str(ev["spell"]), "at": Vector2(ev["pos"]) * TILE + Vector2(TILE, TILE) * 0.5, "t0": _fx_now()})
 			"level":
 				_float(at, "LEVEL UP", Color("ffd24d"))
 				_say(ev["text"], Color("ffd24d"), "combat")
@@ -4086,9 +4088,11 @@ func _draw_gear(e, origin: Vector2) -> bool:
 			var k: float = LIGHT_ON_FIGURE * (0.72 + 0.28 * sin(t * 2.4))
 			shade = Color(shade.r + k * c.r, shade.g + k * c.g, shade.b + k * c.b, shade.a)
 			break
+	var disarmed: bool = world.effect_left(e, "disarmed") > 0
 	for slot in GEAR_ORDER[dir_name]:
 		if textures.has(slot):
-			draw_texture_rect(textures[slot], rect, false, shade)
+			var tone: Color = shade * DISARMED_SHADE if disarmed and slot == "weapon" else shade
+			draw_texture_rect(textures[slot], rect, false, tone)
 	return true
 
 
@@ -4197,6 +4201,13 @@ func _paint_hold_marks(ci: Control, e, top: Vector2) -> void:
 			ci.draw_line(at, at + Vector2(cos(a) * 4.0, -9.0), Color("5a8232"), 2.0)
 	if world.effect_left(e, "steadied") > 0:
 		_squashed_arc(ci, feet, 20.0, 0.0, TAU, Color("c8c8d2"), 1.5)
+	if world.effect_left(e, "disarmed") > 0:
+		# A small cross at the weapon hand (a creature: over its middle).
+		var hand: Vector2 = _to_screen(_gear_hand(e)) if _draw_gear_check(e) else feet + Vector2(0, -TILE * 0.6)
+		for d in [Vector2(5, 5), Vector2(5, -5)]:
+			ci.draw_line(hand - d, hand + d, Color.BLACK, 4.0)
+		for d in [Vector2(5, 5), Vector2(5, -5)]:
+			ci.draw_line(hand - d, hand + d, Color("dc6e50"), 2.0)
 	if world.effect_left(e, "blinded") > 0:
 		var head: Vector2 = top + Vector2(0, 14)
 		for k in range(3):
@@ -4226,7 +4237,29 @@ const SPELL_FX := {
 	"sunwrath": {"dur": 0.3, "colour": Color("ffc850")},
 	"glacial_maw": {"dur": 0.3, "colour": Color("78beff")},
 	"thunderclap": {"dur": 0.2, "colour": Color("e6ecff")},
+	# SPELLS S4-S5 (owner, sheet 2): War Cry's shout, Hallowed Ground's
+	# spreading circle, Immolate's fire burst.
+	"war_cry": {"dur": 0.6, "colour": Color("e65a32")},
+	"hallowed_ground": {"dur": 1.0, "colour": Color("ffdc78")},
+	"immolate": {"dur": 0.4, "colour": Color("ff7828")},
 }
+## Lasting effects drawn as rising motes on the glow layer: [colour, strength].
+const BODY_MOTES := {
+	"slowed": [Color("5a8ac8"), 1.0],
+	"war_cry": [Color("dc5028"), 0.5],
+	"blessed": [Color("f0dc96"), 0.7],
+	"burning": [Color("ff7828"), 0.8],
+}
+## A readied blow's glow at the hand (Entity.next_blow "what"): [shape, colour].
+const READIED_BLOW := {
+	"eclipse": ["light", Color("9650e6")],
+	"pierce": ["sparks", Color("96ffaa")],
+	"disarm": ["light", Color("ffd76e")],
+}
+## The weapon hand in a gear frame, by facing (the sheet's figure, facing down).
+const GEAR_HAND := {"d": Vector2(14, 37), "u": Vector2(42, 37), "l": Vector2(20, 37), "r": Vector2(36, 37)}
+## A disarmed body's weapon, darkened.
+const DISARMED_SHADE := Color(0.42, 0.42, 0.46)
 var _fx: Array = []
 
 
@@ -4261,8 +4294,27 @@ func _paint_spell_fx(ci: CanvasItem) -> void:
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 				for off in [Vector2(-r * 0.5, 0), Vector2(0, -8), Vector2(r * 0.5, 4)]:
 					_draw_aura(ci, "sparks", Color(c.r * fade, c.g * fade, c.b * fade), corner + off, now * 3.0, 1.0)
-			"sunwrath", "glacial_maw":
+			"sunwrath", "glacial_maw", "immolate":
 				_draw_aura(ci, "burst", Color(c.r * fade, c.g * fade, c.b * fade), corner, now, 1.0)
+			"war_cry":
+				# Two red rings leaving the feet.
+				var feet: Vector2 = at + Vector2(0, TILE * 0.4)
+				for k in range(2):
+					var rr: float = (20.0 + 40.0 * age) - k * 12.0
+					if rr > 0.0:
+						ci.draw_set_transform(feet, 0.0, Vector2(1.0, 0.42))
+						ci.draw_arc(Vector2.ZERO, rr, 0.0, TAU, 40, Color(c.r * fade, c.g * fade, c.b * fade, 1.0), 2.5)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"hallowed_ground":
+				# A gold circle spreading over the spell's reach, and a glow
+				# at the caster's feet.
+				var reach: float = (float(Data.SPELLS["hallowed_ground"].get("reach", 5)) + 0.5) * TILE
+				var feet: Vector2 = at + Vector2(0, TILE * 0.4)
+				var rr: float = reach * minf(1.0, 0.25 + age * 1.5)
+				ci.draw_set_transform(feet, 0.0, Vector2(1.0, 0.42))
+				ci.draw_arc(Vector2.ZERO, rr, 0.0, TAU, 64, Color(c.r * fade, c.g * fade, c.b * fade, 1.0), 2.5)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_draw_aura(ci, "ring", Color(c.r * fade * 0.6, c.g * fade * 0.6, c.b * fade * 0.6), corner, now, 1.0)
 			"thunderclap":
 				_draw_aura(ci, "light", Color(c.r * fade * 1.4, c.g * fade * 1.4, c.b * fade * 1.4), corner, now, 1.0)
 				var top: Vector2 = at + Vector2(0, -TILE * 2.6)
@@ -4283,10 +4335,36 @@ func _paint_body_fx(ci: CanvasItem, v: Array[int]) -> void:
 		var corner: Vector2 = _gear_rect(e, origin).position - AURA_FRAME_AT
 		if world.effect_left(e, "warded") > 0:
 			_draw_aura(ci, "bubble", Color("78c8ff"), corner, t + e.id, 0.6)
-		if world.effect_left(e, "slowed") > 0:
-			_draw_aura(ci, "embers", Color("5a8ac8"), corner, t + e.id, 1.0)
+		for effect in BODY_MOTES:
+			if world.effect_left(e, effect) > 0:
+				_draw_aura(ci, "embers", BODY_MOTES[effect][0], corner, t + e.id + effect.length(), BODY_MOTES[effect][1])
 		if e == world.player and world.effect_left(e, "veiled") > 0:
 			_draw_aura(ci, "light", Color("4a5a80"), corner, t, 1.0)
+	# A readied blow (SPELLS S4-S5): a small glow at the weapon hand while
+	# it waits, on anyone drawn from gear frames.
+	for e in _view_actors(v[0], v[1], v[2], v[3]):
+		if not e.alive or e.next_blow.is_empty() or (e.hidden and e != world.player):
+			continue
+		var blow: Dictionary = e.next_blow
+		if world.tick > int(blow.get("until", 0)) or int(blow.get("left", 0)) <= 0:
+			continue
+		var look: Array = READIED_BLOW.get(str(blow.get("what", "")), [])
+		if look.is_empty() or not _draw_gear_check(e):
+			continue
+		var hand: Vector2 = _gear_hand(e)
+		var shape: String = look[0]
+		var s := 0.55
+		ci.draw_set_transform(hand - AURA_CENTRE[shape] * s, 0.0, Vector2(s, s))
+		_draw_aura(ci, shape, look[1], Vector2.ZERO, t + e.id, 1.0)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Where `e`'s weapon hand is, in world units (a gear figure).
+func _gear_hand(e) -> Vector2:
+	var origin: Vector2 = _visual_pos(e)
+	if e.mounted != "":
+		origin += Vector2(0, -8)
+	return _gear_rect(e, origin).position + GEAR_HAND.get(DIR_NAMES.get(e.heading, "d"), GEAR_HAND["d"])
 
 
 ## Props that give light (index "light": {"radius", "colour"}, a colour per
