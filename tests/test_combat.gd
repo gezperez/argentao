@@ -1940,10 +1940,21 @@ func test_dump_and_recording() -> void:
 	check(runs[0][0].size() > 100 and runs[0][0][0].begins_with("tick 240 rng "), "the dump starts with its tick and dice state")
 	check(runs[1][1].is_empty(), "nothing is recorded while recording is off")
 	var whole := true
+	var blows := 0
+	var seen := {}
 	for line in runs[0][1]:
-		var f: PackedStringArray = line.split("|")
-		whole = whole and f.size() == 7 and f[0] in ["melee", "shot"]
-	check(whole, "every recorded blow has its seven fields", "%d blows" % runs[0][1].size())
+		var f: PackedStringArray = line.split("|", true, 2)
+		if f[0] == "S":
+			whole = whole and f.size() == 3 and JSON.parse_string(f[2]) is Dictionary
+			seen[int(f[1])] = true
+			continue
+		f = line.split("|")
+		blows += 1
+		var bodies: Array = [int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])]
+		for n in bodies:
+			whole = whole and seen.has(n)
+		whole = whole and f[0] in ["melee", "shot", "shield"] and f.size() == (7 if f[0] == "melee" else (9 if f[0] == "shot" else 6))
+	check(whole and blows > 0, "every recorded line has its fields and its snapshots come first", "%d blow lines" % blows)
 
 
 ## docs/TWEAKS.md R7: hiding lets you move. It lasts 5 s at Hiding 0 up to 15 s
