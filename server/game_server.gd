@@ -1,0 +1,289 @@
+extends RefCounted
+## The headless game server (docs/SERVER.md section 11, SV6): the world on
+## its own clock, the network, the accounts, the saves, the log and the
+## admin commands, put together. `server/main.gd` runs it under
+## `godot --headless`; tests drive `process(delta)` by hand.
+##
+## The clock lives here, not in the world: `process(delta)` runs the ticks the
+## time since the last call makes (20 a second), at most MAX_CATCHUP in one
+## call. After a pause longer than that the rest is dropped and logged, so a
+## stall is never answered by a burst.
+
+const World = preload("res://sim/world.gd")
+const MapLoader = preload("res://sim/map_loader.gd")
+const Accounts = preload("res://server/accounts.gd")
+const NetServer = preload("res://server/net_server.gd")
+const ServerLog = preload("res://server/server_log.gd")
+const WorldStore = preload("res://server/world_store.gd")
+const Admin = preload("res://server/admin.gd")
+
+const WORLD_SEED := 20261130
+const MAP_DIR := "res://maps/"
+const MAX_CATCHUP := 5
+## A tick longer than this is worth a warning line (the budget is 50 ms).
+const WARN_TICK_MS := 40.0
+## A line of timing every this many ticks (20 seconds).
+const STATS_TICKS := 400
+## The world is written every this many ticks (5 minutes), changed zones only.
+const WORLD_SAVE_TICKS := 6000
+
+var config := {}
+var log
+var accounts
+var world
+var net
+var admin
+var data_dir := ""
+var stopping := false
+var started := false
+var ticks_run := 0
+var skipped := 0
+var slowest_ms := 0.0
+var saves := 0
+
+var _acc := 0.0
+var _stop_check := 0.0
+var _stat_n := 0
+var _stat_sum := 0.0
+var _stat_max := 0.0
+var _last_world_save := 0
+var _save_thread: Thread = null
+var _saved_full := false
+
+
+## `cfg`: data (folder for everything), port, admin_port (-1: any free port,
+## 0 or missing: none), autosave_ticks, hash_rounds, world (a ready World, for
+## tests), quiet (no log lines on stdout), log_bytes.
+func start(cfg: Dictionary) -> bool:
+	config = cfg
+	data_dir = str(cfg.get("data", "user://server")).trim_suffix("/")
+	log = ServerLog.new(data_dir + "/logs", int(cfg.get("log_bytes", 1024 * 1024)))
+	log.echo = not bool(cfg.get("quiet", false))
+	log.info("starting: data %s" % data_dir)
+	accounts = Accounts.new(data_dir + "/accounts_data", int(cfg.get("hash_rounds", 200000)))
+	world = cfg.get("world")
+	if world == null:
+		world = _boot_world()
+	if world == null:
+		log.error("the world could not be made")
+		return false
+	if WorldStore.exists(data_dir + "/world"):
+		var state: Dictionary = WorldStore.load_all(data_dir + "/world")
+		if world.load_world_state(state):
+			log.info("world loaded: tick %d, %d zones" % [world.tick, world.zones.size()])
+			_saved_full = true
+		else:
+			log.error("the saved world could not be read; starting a new one")
+	net = NetServer.new(world, accounts, int(cfg.get("autosave_ticks", 1200)))
+	var port: int = net.listen(int(cfg.get("port", 0)), str(cfg.get("address", "127.0.0.1")))
+	if port < 0:
+		log.error("cannot listen on port %s" % str(cfg.get("port", 0)))
+		return false
+	log.info("listening on %s:%d" % [str(cfg.get("address", "127.0.0.1")), port])
+	if int(cfg.get("admin_port", 0)) != 0:
+		admin = Admin.new(self)
+		var ap: int = admin.listen(maxi(0, int(cfg["admin_port"])))
+		if ap < 0:
+			log.error("cannot listen for the admin on port %s" % str(cfg["admin_port"]))
+			return false
+		log.info("admin on 127.0.0.1:%d (this machine only)" % ap)
+	_last_world_save = world.tick
+	# A stop asked for before we were up is not for this run.
+	DirAccess.remove_absolute(data_dir + "/STOP")
+	started = true
+	return true
+
+
+## The world as a new game starts it, with no player (they come by their
+## characters): every map, the people in them, the hour of this machine.
+func _boot_world():
+	var index = JSON.parse_string(FileAccess.get_file_as_string(MAP_DIR + "world.json"))
+	if typeof(index) != TYPE_DICTIONARY:
+		return null
+	var first = MapLoader.load_file(MAP_DIR + str(index["start"]) + ".json")
+	var w := World.new(int(config.get("seed", WORLD_SEED)), first)
+	w.events_on = true
+	w.far_events = false
+	w.populate()
+	for zone_name in index["maps"]:
+		if zone_name != index["start"]:
+			w.add_zone(MapLoader.load_file(MAP_DIR + str(zone_name) + ".json"))
+	_set_clock(w)
+	return w
+
+
+func _set_clock(w) -> void:
+	var now: Dictionary = Time.get_datetime_dict_from_system()
+	w.hour = float(now["hour"]) + float(now["minute"]) / 60.0
+	w.weekend = int(now["weekday"]) == 0 or int(now["weekday"]) == 6
+
+
+# --- the loop ---------------------------------------------------------------
+
+## Runs the ticks `delta` seconds make (and reads the sockets once either way).
+## Returns how many ticks ran.
+func process(delta: float) -> int:
+	if not started or stopping:
+		return 0
+	# The stop file: how a signal reaches the server (GDScript cannot trap
+	# one). `tools/server_run.sh` makes it on SIGTERM and SIGINT; an operator
+	# may `touch <data>/STOP`.
+	_stop_check += delta
+	if _stop_check >= 0.25:
+		_stop_check = 0.0
+		if FileAccess.file_exists(data_dir + "/STOP"):
+			DirAccess.remove_absolute(data_dir + "/STOP")
+			log.info("stop file found")
+			stopping = true
+			return 0
+	_acc += delta
+	var dt: float = 1.0 / World.TICKS_PER_SECOND
+	var n := 0
+	while _acc >= dt and n < MAX_CATCHUP:
+		var t0: int = Time.get_ticks_usec()
+		net.poll()
+		net.step()
+		var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+		_time_tick(ms)
+		_acc -= dt
+		n += 1
+	if _acc >= dt:
+		var lost: int = int(_acc / dt)
+		skipped += lost
+		log.warn("behind by %.2f s: ran %d ticks and dropped %d" % [_acc, n, lost])
+		_acc = fmod(_acc, dt)
+	if n == 0:
+		net.poll()
+	if admin != null:
+		admin.poll()
+	_finish_save()
+	if world.tick - _last_world_save >= WORLD_SAVE_TICKS:
+		save_world()
+	if world.tick % 1200 == 0 and n > 0:
+		_set_clock(world)
+	return n
+
+
+func _time_tick(ms: float) -> void:
+	ticks_run += 1
+	_stat_n += 1
+	_stat_sum += ms
+	_stat_max = maxf(_stat_max, ms)
+	slowest_ms = maxf(slowest_ms, ms)
+	if ms > WARN_TICK_MS:
+		log.warn("tick %d took %.1f ms (the budget is 50)" % [world.tick, ms])
+	if _stat_n >= STATS_TICKS:
+		log.info("ticks %d: avg %.2f ms, max %.2f ms; %d playing, %d connected" % [_stat_n, _stat_sum / _stat_n, _stat_max, world.players.size(), net.conns.size()])
+		_stat_n = 0
+		_stat_sum = 0.0
+		_stat_max = 0.0
+
+
+# --- saving -----------------------------------------------------------------
+
+## Writes the world: the state is made now (on the tick's thread, a fraction
+## of a second), the files are written by another thread. Zones that did not
+## change are not written again. Returns false when a write is still going.
+func save_world() -> bool:
+	if _save_thread != null:
+		if _save_thread.is_alive():
+			return false
+		_finish_save()
+	var t0: int = Time.get_ticks_usec()
+	var state: Dictionary = world.save_state(_saved_full)
+	log.info("world save: %d zones made in %.0f ms" % [state["zones"].size(), float(Time.get_ticks_usec() - t0) / 1000.0])
+	_save_thread = Thread.new()
+	_save_thread.start(WorldStore.save.bind(data_dir + "/world", state))
+	_last_world_save = world.tick
+	return true
+
+
+## Joins a finished write; a failed one marks every zone changed so the next
+## save writes them all.
+func _finish_save() -> void:
+	if _save_thread != null and not _save_thread.is_alive():
+		var ok = _save_thread.wait_to_finish()
+		_save_thread = null
+		if ok:
+			saves += 1
+			_saved_full = true
+		else:
+			log.error("the world could not be written; it will be again")
+			world.mark_all_changed()
+
+
+## Waits for the write in progress.
+func wait_for_save() -> void:
+	if _save_thread != null:
+		var ok = _save_thread.wait_to_finish()
+		_save_thread = null
+		if ok:
+			saves += 1
+			_saved_full = true
+		else:
+			world.mark_all_changed()
+
+
+# --- admin ------------------------------------------------------------------
+
+## One admin command; the answer is text, a line per row.
+func command(line: String) -> String:
+	var parts: PackedStringArray = line.strip_edges().split(" ", false, 1)
+	if parts.is_empty():
+		return ""
+	var arg: String = parts[1].strip_edges() if parts.size() > 1 else ""
+	match parts[0].to_lower():
+		"help":
+			return "who | status | save | say <text> | kick <name> | stop | quit"
+		"who":
+			var rows: Array = net.online()
+			if rows.is_empty():
+				return "nobody is online"
+			var out: PackedStringArray = []
+			for r in rows:
+				out.append("%s (account %s) level %d in %s, link %s" % [r["name"], r["account"], r["level"], r["zone"], r["link"]])
+			return "\n".join(out)
+		"status":
+			return "tick %d, %d playing, %d connected, %d ticks run, %d dropped, slowest tick %.1f ms, %d world saves" % [world.tick, world.players.size(), net.conns.size(), ticks_run, skipped, slowest_ms, saves]
+		"save":
+			net.play.save_all()
+			var started_save: bool = save_world()
+			log.info("admin: save")
+			return "characters saved; world save %s" % ("started" if started_save else "already running")
+		"say":
+			if arg == "":
+				return "say what?"
+			log.info("admin: say %s" % arg)
+			return "told %d" % net.broadcast("[Server] " + arg)
+		"kick":
+			if arg == "":
+				return "kick whom?"
+			log.info("admin: kick %s" % arg)
+			return "kicked %s" % arg if net.kick(arg) else "nobody called %s" % arg
+		"stop":
+			log.info("admin: stop")
+			stopping = true
+			return "stopping"
+	return "unknown command (help)"
+
+
+# --- the end ----------------------------------------------------------------
+
+## A clean shutdown: everyone out and saved, the world written, the log closed.
+func shutdown() -> void:
+	if not started:
+		return
+	log.info("shutting down")
+	stopping = true
+	if admin != null:
+		admin.stop()
+	net.shutdown()
+	wait_for_save()
+	var state: Dictionary = world.save_state(_saved_full)
+	if WorldStore.save(data_dir + "/world", state):
+		log.info("world saved: tick %d" % world.tick)
+	else:
+		log.error("the world could not be saved")
+	log.info("stopped")
+	log.close()
+	started = false

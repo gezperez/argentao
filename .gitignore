@@ -13,3 +13,6 @@ export/
 *.os
 *.a
 *.dylib
+
+# The local server run (tools/server_run.sh)
+/server_data/
