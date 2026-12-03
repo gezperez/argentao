@@ -204,6 +204,8 @@ Answered by the owner, one at a time:
 - **Starting gear:** every class starts with a kit (weapon, body, Leather
   cap, Wooden shield where it can); a new level-1 **Cloth robe** for the
   robe classes; adventurers fall back to the kit when no shop piece fits.
+- **Blocking:** nobody swaps tiles with anybody, in towns and between
+  teammates too; everyone blocks like creatures do (TWEAKS R6).
 - **When:** now in GDScript, before ENGINE E4 ports combat (the port then
   copies them).
 
