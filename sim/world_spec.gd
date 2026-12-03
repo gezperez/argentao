@@ -19,6 +19,10 @@ const LANDMASSES := {
 	"grounds_thornhold": {"title": "Thornhold's training grounds", "grid": [2, 1]},
 	"grounds_saltmere": {"title": "Saltmere's training grounds", "grid": [2, 1]},
 	"grounds_cinderfall": {"title": "Cinderfall's training grounds", "grid": [2, 1]},
+	# A capital's districts (docs/MAPS.md 8), entered by its gates.
+	"city_thornhold": {"title": "Thornhold", "grid": [2, 2]},
+	# A mid-game island group in the Strait (docs/MAPS.md 13), by ship.
+	"shoal_isles": {"title": "the Shoal Isles", "grid": [2, 1]},
 }
 ## The Isle's level cap: a newcomer cannot pass this level before sailing.
 const ISLE_CAP := 15
@@ -109,12 +113,15 @@ const AREAS := {
 	},
 	# The Mainland, docs/WORLD.md 2.2. "side" is the side a town belongs to:
 	# "concord", "host" or "free" (docs/FACTIONS.md 3).
-	"thornhold": {
-		"title": "Thornhold", "landmass": "mainland", "grid": [1, 1], "grounds": "thornhold_fields", "docks": {"the_strait": ["east", 36]}, "levels": [15, 20], "biome": "moor",
-		"town": "Thornhold", "side": "concord", "harbour": true,
-		"folk": ["merchant", "banker", "harbour_master", "marshal", "healer", "concord_guard", "concord_guard", "pardoner", "tailor", "cook", "carpenter", "alchemist", "magician"],
+	# The moor round Thornhold (MAPS 8): the walled city stands in its middle,
+	# a gate on each side into the district there (the districts are at the
+	# end of this table). It keeps the old "thornhold" map's place and edges.
+	"thornhold_moor": {
+		"title": "the Thornhold Moor", "landmass": "mainland", "grid": [1, 1], "levels": [15, 20], "biome": "moor",
+		"town": "", "folk": [],
+		"city": {"north": "thornhold_keep", "east": "thornhold_harbour", "west": "thornhold_lowtown", "south": "thornhold"},
 		"creatures": [["grey_wolf", 12], ["hedge_mage", 8], ["highwayman", 8], ["concord_patrol", 3]],
-		"dungeon": "undercroft",
+		"dungeon": "",
 	},
 	"saltmere": {
 		"title": "Saltmere", "landmass": "mainland", "grid": [1, 2], "grounds": "saltmere_fields", "docks": {"the_strait": ["east", 60]}, "levels": [15, 20], "biome": "coast",
@@ -225,7 +232,7 @@ const AREAS := {
 		"title": "Wreckers' Strand", "landmass": "mainland", "grid": [0, 3], "levels": [18, 24], "biome": "coast",
 		"town": "", "folk": [],
 		"creatures": [["smuggler", 10], ["highwayman", 8], ["bull_toad", 8], ["brown_bear", 4]],
-		"dungeon": "",
+		"dungeon": "wreckers_cave",
 	},
 	"the_fenlands": {
 		"title": "the Fenlands", "landmass": "mainland", "grid": [1, 3], "levels": [18, 24], "biome": "marsh",
@@ -305,6 +312,48 @@ const AREAS := {
 		"folk": ["merchant", "banker", "harbour_master", "priest", "cook", "shipwright", "magician"],
 		"creatures": [["cutthroat", 10], ["reef_crab", 8], ["powder_gunner", 6], ["sea_serpent", 4]],
 		"dungeon": "drowned_hold",
+	},
+	# The Shoal Isles (docs/MAPS.md 13): two isles joined across a sand bar;
+	# Gullhaven's dock leads to the Strait. (Before the districts below, so
+	# their seeds stay as first built.)
+	"gullhaven_isle": {
+		"title": "Gullhaven Isle", "landmass": "shoal_isles", "grid": [0, 0], "docks": {"the_strait": ["east", 20]}, "levels": [24, 28], "biome": "isle",
+		"town": "Gullhaven", "side": "free", "harbour": true,
+		"folk": ["merchant", "banker", "harbour_master", "healer", "cook"],
+		"creatures": [["shoal_crab", 10], ["gull_harpy", 8]],
+		"dungeon": "",
+	},
+	"the_outer_shoals": {
+		"title": "the Outer Shoals", "landmass": "shoal_isles", "grid": [1, 0], "levels": [26, 32], "biome": "isle",
+		"town": "", "folk": [],
+		"creatures": [["shoal_crab", 8], ["gull_harpy", 8], ["coilkin", 8]],
+		"dungeon": "coiled_temple",
+	},
+	# Thornhold's districts (MAPS 8), laid out by hand in sim/city_gen.gd. The
+	# High Square keeps the id "thornhold": the town's heart, where you wake.
+	"thornhold": {
+		"title": "Thornhold: the High Square", "landmass": "city_thornhold", "grid": [1, 1], "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "district": true,
+		"folk": ["merchant", "banker", "healer", "pardoner", "magician", "concord_guard"],
+		"creatures": [], "dungeon": "",
+	},
+	"thornhold_keep": {
+		"title": "Thornhold: the Keep", "landmass": "city_thornhold", "grid": [0, 0], "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "district": true,
+		"folk": ["marshal", "concord_guard"],
+		"creatures": [], "dungeon": "",
+	},
+	"thornhold_harbour": {
+		"title": "Thornhold: the Harbour", "landmass": "city_thornhold", "grid": [1, 0], "docks": {"the_strait": ["east", 36]}, "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "harbour": true, "district": true,
+		"folk": ["harbour_master"],
+		"creatures": [], "dungeon": "",
+	},
+	"thornhold_lowtown": {
+		"title": "Thornhold: the Low Town", "landmass": "city_thornhold", "grid": [0, 1], "grounds": "thornhold_fields", "levels": [15, 20], "biome": "city",
+		"town": "Thornhold", "side": "concord", "district": true,
+		"folk": ["cook", "tailor", "carpenter", "alchemist"],
+		"creatures": [], "dungeon": "undercroft",
 	},
 }
 
@@ -432,6 +481,19 @@ const DUNGEONS := {
 		"title": "the Bog Warrens", "entrances": 2, "floors": [
 			{"levels": [18, 25], "rooms": 9, "theme": "marsh", "creatures": ["marsh_viper", "bog_slime", "marsh_wisp", "bull_toad", "ghoul"]},
 			{"levels": [22, 29], "rooms": 6, "theme": "hollow", "creatures": ["bull_toad", "ghoul", "bog_hag"], "boss": "old_nettle"},
+		],
+	},
+	# MAPS 13: the Wreckers' Cave and the Coiled Temple.
+	"wreckers_cave": {
+		"title": "the Wreckers' Cave", "floors": [
+			{"levels": [18, 25], "rooms": 8, "theme": "seacave", "creatures": ["smuggler", "wreck_looter", "tide_crab", "ghoul"]},
+			{"levels": [22, 31], "rooms": 6, "theme": "seacave", "creatures": ["wreck_looter", "drowned_sailor"], "boss": "lamplighter"},
+		],
+	},
+	"coiled_temple": {
+		"title": "the Coiled Temple", "floors": [
+			{"levels": [28, 33], "rooms": 8, "theme": "sunken", "creatures": ["coilkin", "sand_cobra", "coil_priestess"]},
+			{"levels": [32, 37], "rooms": 6, "theme": "sunken", "creatures": ["coil_priestess", "basilisk"], "boss": "coiled_queen"},
 		],
 	},
 }

@@ -73,13 +73,16 @@ static func catch_up(w, to_tick: int) -> void:
 			busy[int(f[0])] = e.id
 	var t: int = from
 	while true:
-		var nt: int = to_tick
+		# Moments up to to_tick itself: one that falls on it is not left for
+		# the next catch-up, which (a zone due every tick, from a session
+		# that ended mid-fight) may again cover just that one tick.
+		var nt: int = to_tick + 1
 		if not z.get("dead", {}).is_empty():
 			nt = mini(nt, maxi(t + 1, int(z.get("dead_next", nt))))
 		for e in w.entities.values():
 			if e.kind == "adventurer" and e.alive:
 				nt = mini(nt, maxi(t + 1, int(e.mind.get("ol_next", t + 1))))
-		if nt >= to_tick:
+		if nt > to_tick:
 			break
 		w.tick = nt
 		w._respawn_due(z)
@@ -115,8 +118,9 @@ static func zone_rng(w, z: Dictionary) -> RandomNumberGenerator:
 static func set_due(w, z: Dictionary) -> void:
 	var due: int = int(z.get("as_of", w.tick)) + MAX_STALE
 	for e in z["entities"].values():
+		# A session that ended mid-fight ends when the fight does.
 		if e.kind == "adventurer" and e.alive and e.session_end >= 0:
-			due = mini(due, e.session_end)
+			due = mini(due, maxi(e.session_end, int(e.mind.get("ol_next", e.session_end))))
 	z["due"] = due
 
 

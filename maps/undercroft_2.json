@@ -22,7 +22,7 @@
 	],
 	"harbour": false,
 	"kind": "floor",
-	"landmass": "mainland",
+	"landmass": "city_thornhold",
 	"levels": [
 		18,
 		24

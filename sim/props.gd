@@ -20,6 +20,23 @@ const KINDS := {
 	"bank": {"base": [-2, -2, 5, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
 	"smithy": {"base": [-2, -2, 4, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
 	"inn": {"base": [-2, -2, 5, 3], "blocks": "all", "shadow": true, "door": [0, 1]},
+	# A capital's buildings (docs/MAPS.md 8).
+	"keep": {"base": [-5, -6, 10, 7], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"barracks": {"base": [-5, -4, 10, 5], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"great_temple": {"base": [-6, -6, 12, 7], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"shrine": {"base": [-3, -4, 6, 5], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"bank_large": {"base": [-3, -4, 7, 5], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"inn_large": {"base": [-3, -4, 7, 5], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"shop": {"base": [-3, -3, 6, 4], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"workshop": {"base": [-2, -3, 5, 4], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"harbour_office": {"base": [-3, -3, 6, 4], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"warehouse": {"base": [-5, -5, 10, 6], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"armoury": {"base": [-3, -3, 6, 4], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"chapel": {"base": [-2, -3, 4, 4], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"crypt": {"base": [-1, -1, 3, 2], "blocks": "all", "shadow": true, "door": [0, 1]},
+	"lighthouse": {"base": [-1, -2, 3, 3], "blocks": "all", "shadow": true},
+	# The city seen from the moor: roofs inside its walls.
+	"rooftops": {"base": [-2, -2, 4, 3], "blocks": "all", "shadow": false},
 	# The square.
 	"landmark_tree": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
 	"well": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
@@ -47,6 +64,8 @@ const KINDS := {
 	"torch_stand": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"brazier": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"pillar": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
+	# The Coiled Temple's pillars, carved with serpents (a theme's "pillar").
+	"serpent_pillar": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": true},
 	"bones": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"web": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"crystal": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
@@ -63,6 +82,11 @@ const KINDS := {
 	"reeds": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"drying_rack": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"hut": {"base": [-1, -1, 3, 2], "blocks": "all", "shadow": true, "door": [0, 1]},
+	# The Wreckers' Cave (docs/MAPS.md 13): a wrecked hull's ribs, nets, and
+	# the false lights (a lantern on a pole: it gives light).
+	"wreckage": {"base": [-1, 0, 2, 1], "blocks": "walk", "shadow": true},
+	"nets": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"lantern": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	# Rivers (sim/map_gen.gd): a bridge lies on a road tile where it crosses
 	# water, a ford on a walkable tile across a river. Both drawn flat; their
 	# pictures join their neighbours.

@@ -1594,7 +1594,8 @@ func test_brawling() -> void:
 	check(Combat.fist_range(young) == Vector2i(1, 2), "a new gladiator's fists roll 1 to 2")
 	check(Combat.fist_range(g) == Vector2i(3, 6), "a level 20 gladiator's roll 3 to 6")
 	check(Combat.fist_range(warrior) == Vector2i(Combat.FIST_MIN, Combat.FIST_MAX), "a warrior's fists do not grow")
-	check(Combat.weapon_range(young) == Combat.fist_range(young) + Vector2i(1, 2), "knuckles add their own roll to the fists")
+	var wraps: Dictionary = Data.ITEMS["leather_wraps"]
+	check(Combat.weapon_range(young) == Combat.fist_range(young) + Vector2i(int(wraps["min_hit"]), int(wraps["max_hit"])), "knuckles add their own roll to the fists")
 	# Training follows the way of fighting.
 	var tw = new_char("gladiator")
 	var tg = tw.player

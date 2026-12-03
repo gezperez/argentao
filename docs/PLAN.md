@@ -383,7 +383,9 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
    is the part furthest from the owner's taste.
 3. **Helmets and armor do not show on the character**; only weapon and
    shield are layered, and shields only front and back.
-4. **Paladin balance** (see 5.10).
+4. **Paladin balance: done (docs/BALANCE.md B4, 2026-12-02).** The owner set
+   its damage to about 0.80 of the Warrior's (`mods.damage` 0.92); its
+   lasting is fine. `compare_classes.gd` checks it.
 5. **The early game (docs/BALANCE.md, 2026-12-02).** `tools/journey.gd`
    plays every class through the Isle's quests. Greymane and the
    Broodmother were retuned (Greymane health 297, Attack 13, Evasion 14;
@@ -509,16 +511,15 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
       press waits for the next try.
     A section that runs past 150 s is now reported as STUCK, with where
     the character is, and ends its window.
-11. **`compare_classes.gd` misses a target at level 1**: the gladiator
-    deals 1.46 times the warrior's damage (target 1.2 to 1.45). This was
-    already so before the H and G steps; section 3.1 claimed all were
-    met. It also does not model Frenzy (it measures one blow).
-12. **Frenzy roughly pays for itself, no more** (`balance.gd`, level 12,
-    with the bots using it by the adventurers' rule): warrior wins +14 over
-    86 duels and takes a little more damage; gladiator -123 wins (about
-    1.4 points a duel); hunter flat. Levels 1 and 6 are unchanged (Frenzy
-    is level 12). PLAN 5.10's targets are unchanged. Not retuned: the
-    owner's call (8% health, 30 stamina, 10 s, a quarter faster).
+11. **`compare_classes.gd` meets every target (docs/BALANCE.md P3,
+    2026-12-03).** The Gladiator's level-1 damage was 1.46 times the
+    Warrior's; its Leather Wraps now roll 0-2, and it is 1.26. The tool
+    still does not model Frenzy (it measures one blow).
+12. **Frenzy: retuned (docs/BALANCE.md B5, 2026-12-03).** The owner took
+    4% health, 25 stamina, blows a third faster: a won fight costs the
+    Gladiator 14.1% less health, the Warrior 5.5% less. The late techniques
+    (War Cry, Eclipse Fist, Piercing Shot) now cost more than they give;
+    BALANCE proposes the same treatment (P1).
 13. **The Antidote: removed 2026-12-01 (docs/FIXES.md F9).** As the owner
     said in `docs/AI.md` H2; Cure Poison and Break Free cover poison. An
     old save's antidotes are dropped on load.

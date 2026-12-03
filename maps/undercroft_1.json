@@ -4,15 +4,15 @@
 	"exits": [
 		{
 			"at": [
-				39,
-				52
+				12,
+				32
 			],
 			"kind": "up",
 			"pos": [
 				22,
 				24
 			],
-			"to": "thornhold"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
@@ -34,7 +34,7 @@
 	],
 	"harbour": false,
 	"kind": "floor",
-	"landmass": "mainland",
+	"landmass": "city_thornhold",
 	"levels": [
 		15,
 		19

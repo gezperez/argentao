@@ -15,7 +15,37 @@ const TESTS: Array[String] = [
 	"test_maps_index",
 	"test_props_dungeons",
 	"test_maps_new_places",
+	"test_maps_city_gates",
 ]
+
+
+## A city's gates never ask for a level (MAPS 8): a level 1 character walks
+## from the moor through the south gate into the High Square, and the rules
+## refuse none of the moor's city gates; a dungeon's way down still does.
+func test_maps_city_gates() -> void:
+	var w = bare_world(["thornhold_moor", "thornhold", "thornhold_keep", "thornhold_harbour", "thornhold_lowtown", "undercroft_1"])
+	var p = w.player
+	p.level = 1
+	var gates := 0
+	for at in w.map.exits:
+		var e: Dictionary = w.map.exits[at]
+		if e["kind"] == "city":
+			gates += 1
+			check(not w._refuse_entry(e), "the gate to %s asks no level" % e["to"])
+	check(gates == 4, "the moor's city has four gates", str(gates))
+	var low = w.zones["thornhold_lowtown"]["map"]
+	for at in low.exits:
+		if low.exits[at]["kind"] == "entrance":
+			check(w._refuse_entry(low.exits[at]), "the way down to the Undercroft still asks a level")
+	# Walk through the south gate.
+	var south := Vector2i(-1, -1)
+	for at in w.map.exits:
+		if w.map.exits[at]["kind"] == "city" and w.map.exits[at]["to"] == "thornhold":
+			south = at
+	p.pos = south + Vector2i(0, 1)
+	w.occupancy[p.pos] = p.id
+	walk_to(w, south)
+	check(p.zone == "thornhold", "a level 1 character walks into the High Square", p.zone)
 
 
 ## The first new places (docs/MAPS.md 11), in the shipped maps: the
@@ -24,12 +54,13 @@ const TESTS: Array[String] = [
 ## the vault guard waits on the Undercroft's last floor with the Gutter King;
 ## Old Nettle's hut stands in her room with its door open.
 func test_maps_new_places() -> void:
-	var thornhold = MapLoader.load_zone("thornhold")
+	var lowtown = MapLoader.load_zone("thornhold_lowtown")
 	var ins: Array = []
-	for at in thornhold.exits:
-		if thornhold.exits[at]["kind"] == "entrance":
+	for at in lowtown.exits:
+		if lowtown.exits[at]["kind"] == "entrance":
 			ins.append(at)
-	check(ins.size() == 1 and thornhold.exits[ins[0]]["to"] == "undercroft_1" and thornhold.is_safe(ins[0]), "the Undercroft is entered inside Thornhold's walls")
+	check(ins.size() == 1 and lowtown.exits[ins[0]]["to"] == "undercroft_1" and lowtown.is_safe(ins[0]) and Props.door("crypt", lowtown.prop_on(ins[0] - Vector2i(0, 1))) == ins[0],
+		"the Undercroft is entered by the crypt's door in Thornhold's Low Town")
 	var mirefen = MapLoader.load_zone("mirefen")
 	var floor1 = MapLoader.load_zone("bog_warrens_1")
 	var ways := 0
@@ -51,6 +82,24 @@ func test_maps_new_places() -> void:
 		if hollow.props[at] == "hut":
 			huts.append(at)
 	check(huts.size() == 1 and not hollow.is_blocked(Props.door("hut", huts[0])), "Old Nettle's hut stands with its door open")
+	# MAPS 13: the Wreckers' Cave, the Shoal Isles, the Coiled Temple.
+	var leads := func(zone: String, kind: String, to: String) -> bool:
+		var m = MapLoader.load_zone(zone)
+		for at in m.exits:
+			if m.exits[at]["kind"] == kind and m.exits[at]["to"] == to:
+				return true
+		return false
+	check(leads.call("wreckers_strand", "entrance", "wreckers_cave_1"), "the Wreckers' Cave is entered from the Wreckers' Strand")
+	check(leads.call("the_outer_shoals", "entrance", "coiled_temple_1"), "the Coiled Temple is entered from the Outer Shoals")
+	check(leads.call("gullhaven_isle", "dock", "the_strait") and leads.call("the_strait", "dock", "gullhaven_isle"), "Gullhaven's dock and the Strait lead to each other")
+	check(leads.call("gullhaven_isle", "gate", "the_outer_shoals") and leads.call("the_outer_shoals", "gate", "gullhaven_isle"), "the two isles are joined across the sand bar")
+	var gull = MapLoader.load_zone("gullhaven_isle")
+	check(gull.harbour and gull.town == "Gullhaven" and gull.landmass == "shoal_isles", "Gullhaven is a harbour town on the Shoal Isles")
+	var lit := 0
+	for at in MapLoader.load_zone("wreckers_cave_2").props.values():
+		if at == "lantern":
+			lit += 1
+	check(lit >= 1, "the false lights burn in the Wreckers' Hall", str(lit))
 
 
 ## Dungeons dressed by theme (sim/dungeon_gen.gd _dress), on freshly built

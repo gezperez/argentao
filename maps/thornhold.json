@@ -1,802 +1,658 @@
 {
-	"biome": "moor",
+	"biome": "city",
 	"dungeon": "",
 	"exits": [
 		{
 			"at": [
 				3,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				3,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				4,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				4,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				5,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				5,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				6,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				6,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				7,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				7,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				8,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				8,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				9,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				9,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				10,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				10,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				11,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				11,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				12,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				12,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				13,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				13,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				14,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				14,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				15,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				15,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				16,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				16,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				17,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				17,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				18,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				18,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				19,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				19,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				20,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				20,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				21,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				21,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				22,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				22,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				23,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				23,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				24,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				24,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				25,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				25,
+				0
+			],
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				26,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				26,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				27,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				27,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				28,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				28,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				29,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				29,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				30,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				30,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				31,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				31,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				32,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				32,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				33,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				33,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				34,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				34,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				35,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				35,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				36,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				36,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				37,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				37,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				38,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				38,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				39,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				39,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				40,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				40,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				41,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				41,
+				0
+			],
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				42,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				42,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				43,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				43,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				44,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				44,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				45,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				45,
+				0
+			],
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				46,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				46,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				47,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				47,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				48,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				48,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				49,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				49,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				50,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				50,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				51,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				51,
+				0
+			],
+			"to": "thornhold_harbour"
+		},
+		{
+			"at": [
+				52,
+				42
+			],
+			"kind": "gate",
+			"pos": [
+				52,
+				0
+			],
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				53,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				53,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				54,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				54,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				55,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				55,
-				95
+				0
 			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				56,
-				1
+				42
 			],
 			"kind": "gate",
 			"pos": [
 				56,
-				95
+				0
 			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				57,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				57,
-				95
-			],
-			"to": "saltmere"
+			"to": "thornhold_harbour"
 		},
 		{
 			"at": [
 				58,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				58,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				59,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				59,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				60,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				60,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				61,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				61,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				62,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				62,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				63,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				63,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				64,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				64,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				65,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				65,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				66,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				66,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				67,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				67,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				68,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				68,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				69,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				69,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				70,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				70,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				71,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				71,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				72,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				72,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				73,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				73,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				74,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				74,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				75,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				75,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				76,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				76,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				77,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				77,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				78,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				78,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				79,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				79,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				80,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				80,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				81,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				81,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				82,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				82,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				83,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				83,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				84,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				84,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				85,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				85,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				86,
-				1
-			],
-			"kind": "gate",
-			"pos": [
-				86,
-				95
-			],
-			"to": "saltmere"
-		},
-		{
-			"at": [
-				94,
 				3
 			],
 			"kind": "gate",
@@ -804,11 +660,11 @@
 				0,
 				3
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				4
 			],
 			"kind": "gate",
@@ -816,11 +672,11 @@
 				0,
 				4
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				5
 			],
 			"kind": "gate",
@@ -828,11 +684,11 @@
 				0,
 				5
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				6
 			],
 			"kind": "gate",
@@ -840,11 +696,11 @@
 				0,
 				6
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				7
 			],
 			"kind": "gate",
@@ -852,11 +708,11 @@
 				0,
 				7
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				8
 			],
 			"kind": "gate",
@@ -864,11 +720,11 @@
 				0,
 				8
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				9
 			],
 			"kind": "gate",
@@ -876,11 +732,11 @@
 				0,
 				9
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				10
 			],
 			"kind": "gate",
@@ -888,11 +744,11 @@
 				0,
 				10
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				11
 			],
 			"kind": "gate",
@@ -900,11 +756,11 @@
 				0,
 				11
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				12
 			],
 			"kind": "gate",
@@ -912,11 +768,11 @@
 				0,
 				12
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				13
 			],
 			"kind": "gate",
@@ -924,11 +780,11 @@
 				0,
 				13
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				14
 			],
 			"kind": "gate",
@@ -936,11 +792,11 @@
 				0,
 				14
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				15
 			],
 			"kind": "gate",
@@ -948,11 +804,11 @@
 				0,
 				15
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				16
 			],
 			"kind": "gate",
@@ -960,11 +816,11 @@
 				0,
 				16
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				17
 			],
 			"kind": "gate",
@@ -972,11 +828,11 @@
 				0,
 				17
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				18
 			],
 			"kind": "gate",
@@ -984,11 +840,11 @@
 				0,
 				18
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				19
 			],
 			"kind": "gate",
@@ -996,11 +852,11 @@
 				0,
 				19
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				20
 			],
 			"kind": "gate",
@@ -1008,11 +864,11 @@
 				0,
 				20
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				21
 			],
 			"kind": "gate",
@@ -1020,11 +876,11 @@
 				0,
 				21
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				22
 			],
 			"kind": "gate",
@@ -1032,11 +888,11 @@
 				0,
 				22
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				23
 			],
 			"kind": "gate",
@@ -1044,11 +900,83 @@
 				0,
 				23
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
+				24
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				24
+			],
+			"to": "thornhold_lowtown"
+		},
+		{
+			"at": [
+				58,
+				25
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				25
+			],
+			"to": "thornhold_lowtown"
+		},
+		{
+			"at": [
+				58,
+				26
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				26
+			],
+			"to": "thornhold_lowtown"
+		},
+		{
+			"at": [
+				58,
+				27
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				27
+			],
+			"to": "thornhold_lowtown"
+		},
+		{
+			"at": [
+				58,
+				28
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				28
+			],
+			"to": "thornhold_lowtown"
+		},
+		{
+			"at": [
+				58,
+				29
+			],
+			"kind": "gate",
+			"pos": [
+				0,
+				29
+			],
+			"to": "thornhold_lowtown"
+		},
+		{
+			"at": [
+				58,
 				30
 			],
 			"kind": "gate",
@@ -1056,11 +984,11 @@
 				0,
 				30
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				31
 			],
 			"kind": "gate",
@@ -1068,11 +996,11 @@
 				0,
 				31
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				32
 			],
 			"kind": "gate",
@@ -1080,11 +1008,11 @@
 				0,
 				32
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				33
 			],
 			"kind": "gate",
@@ -1092,11 +1020,11 @@
 				0,
 				33
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				34
 			],
 			"kind": "gate",
@@ -1104,11 +1032,11 @@
 				0,
 				34
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				35
 			],
 			"kind": "gate",
@@ -1116,11 +1044,11 @@
 				0,
 				35
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				36
 			],
 			"kind": "gate",
@@ -1128,11 +1056,11 @@
 				0,
 				36
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				37
 			],
 			"kind": "gate",
@@ -1140,11 +1068,11 @@
 				0,
 				37
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				38
 			],
 			"kind": "gate",
@@ -1152,11 +1080,11 @@
 				0,
 				38
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				39
 			],
 			"kind": "gate",
@@ -1164,11 +1092,11 @@
 				0,
 				39
 			],
-			"to": "barrow_hills"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
-				94,
+				58,
 				40
 			],
 			"kind": "gate",
@@ -1176,2191 +1104,19 @@
 				0,
 				40
 			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				41
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				41
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				42
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				42
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				43
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				43
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				44
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				44
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				45
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				45
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				46
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				46
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				47
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				47
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				48
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				48
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				49
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				49
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				50
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				50
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				51
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				51
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				52
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				52
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				53
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				53
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				54
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				54
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				55
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				55
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				56
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				56
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				57
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				57
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				58
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				58
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				68
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				68
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				69
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				69
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				70
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				70
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				71
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				71
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				72
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				72
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				73
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				73
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				74
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				74
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				82
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				82
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				83
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				83
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				84
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				84
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				85
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				85
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				86
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				86
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				87
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				87
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				88
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				88
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				89
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				89
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				90
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				90
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				91
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				91
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				94,
-				92
-			],
-			"kind": "gate",
-			"pos": [
-				0,
-				92
-			],
-			"to": "barrow_hills"
-		},
-		{
-			"at": [
-				1,
-				3
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				3
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				4
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				4
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				5
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				5
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				6
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				6
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				10
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				10
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				11
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				11
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				12
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				12
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				13
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				13
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				14
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				14
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				15
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				15
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				16
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				16
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				17
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				17
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				18
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				18
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				19
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				19
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				20
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				20
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				21
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				21
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				22
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				22
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				23
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				23
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				24
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				24
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				25
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				25
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				26
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				26
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				27
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				27
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				28
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				28
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				31
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				31
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				32
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				32
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				41
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				41
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				42
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				42
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				43
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				43
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				44
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				44
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				45
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				45
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				46
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				46
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				47
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				47
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				48
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				48
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				49
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				49
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				50
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				50
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				55
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				55
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				56
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				56
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				57
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				57
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				58
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				58
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				59
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				59
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				60
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				60
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				61
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				61
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				62
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				62
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				63
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				63
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				64
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				64
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				65
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				65
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				66
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				66
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				67
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				67
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				68
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				68
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				69
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				69
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				70
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				70
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				71
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				71
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				72
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				72
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				73
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				73
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				74
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				74
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				75
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				75
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				76
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				76
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				77
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				77
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				78
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				78
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				79
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				79
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				80
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				80
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				81
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				81
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				82
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				82
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				83
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				83
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				84
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				84
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				85
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				85
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				86
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				86
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				87
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				87
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				88
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				88
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				89
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				89
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				90
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				90
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				91
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				91
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				1,
-				92
-			],
-			"kind": "gate",
-			"pos": [
-				95,
-				92
-			],
-			"to": "mirefen"
-		},
-		{
-			"at": [
-				3,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				3,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				4,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				4,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				5,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				5,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				6,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				6,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				7,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				7,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				16,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				16,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				17,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				17,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				18,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				18,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				19,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				19,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				20,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				20,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				21,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				21,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				22,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				22,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				23,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				23,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				24,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				24,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				25,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				25,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				26,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				26,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				27,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				27,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				28,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				28,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				29,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				29,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				30,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				30,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				31,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				31,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				32,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				32,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				33,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				33,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				34,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				34,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				35,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				35,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				36,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				36,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				37,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				37,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				38,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				38,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				39,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				39,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				40,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				40,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				41,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				41,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				42,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				42,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				43,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				43,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				44,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				44,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				45,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				45,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				46,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				46,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				47,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				47,
-				0
-			],
-			"to": "glacier_reach"
+			"to": "thornhold_lowtown"
 		},
 		{
 			"at": [
 				48,
-				94
+				59
 			],
-			"kind": "gate",
+			"kind": "city",
 			"pos": [
-				48,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				49,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				49,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				50,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				50,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				51,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				51,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				52,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				52,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				53,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				53,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				54,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				54,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				55,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				55,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				56,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				56,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				62,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				62,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				63,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				63,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				64,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				64,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				65,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				65,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				66,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				66,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				67,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				67,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				68,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				68,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				69,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				69,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				77,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				77,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				78,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				78,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				79,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				79,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				80,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				80,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				81,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				81,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				82,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				82,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				83,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				83,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				84,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				84,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				85,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				85,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				86,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				86,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				87,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				87,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				88,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				88,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				89,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				89,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				90,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				90,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				91,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				91,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				92,
-				94
-			],
-			"kind": "gate",
-			"pos": [
-				92,
-				0
-			],
-			"to": "glacier_reach"
-		},
-		{
-			"at": [
-				40,
+				30,
 				43
 			],
-			"kind": "path",
-			"pos": [
-				39,
-				43
-			],
-			"to": "thornhold_fields"
-		},
-		{
-			"at": [
-				92,
-				36
-			],
-			"kind": "dock",
-			"pos": [
-				56,
-				43
-			],
-			"to": "the_strait"
-		},
-		{
-			"at": [
-				22,
-				24
-			],
-			"kind": "entrance",
-			"pos": [
-				39,
-				52
-			],
-			"to": "undercroft_1"
+			"to": "thornhold_moor"
 		}
 	],
 	"floor": 0,
@@ -3368,9 +1124,9 @@
 		1,
 		1
 	],
-	"harbour": true,
+	"harbour": false,
 	"kind": "area",
-	"landmass": "mainland",
+	"landmass": "city_thornhold",
 	"levels": [
 		15,
 		20
@@ -3378,708 +1134,398 @@
 	"name": "thornhold",
 	"props": [
 		[
-			"ford",
-			90,
-			34
+			"house_m",
+			9,
+			7
 		],
 		[
-			"ford",
-			91,
-			34
+			"house_m",
+			43,
+			7
 		],
 		[
-			"ford",
-			90,
-			35
+			"house_m",
+			51,
+			7
 		],
 		[
-			"ford",
-			91,
-			35
+			"great_temple",
+			30,
+			10
 		],
 		[
-			"bridge",
-			84,
-			47
+			"lamp_post",
+			18,
+			12
 		],
 		[
-			"bridge",
-			85,
-			47
-		],
-		[
-			"bridge",
-			86,
-			47
-		],
-		[
-			"bridge",
-			87,
-			47
-		],
-		[
-			"bridge",
-			83,
-			48
-		],
-		[
-			"bridge",
-			84,
-			48
-		],
-		[
-			"bridge",
-			85,
-			48
-		],
-		[
-			"bridge",
-			86,
-			48
-		],
-		[
-			"bridge",
-			87,
-			48
-		],
-		[
-			"ford",
-			83,
-			49
-		],
-		[
-			"ford",
-			84,
-			49
-		],
-		[
-			"ford",
-			83,
-			50
-		],
-		[
-			"ford",
-			84,
-			50
-		],
-		[
-			"ford",
-			76,
-			56
-		],
-		[
-			"ford",
-			77,
-			56
-		],
-		[
-			"ford",
-			76,
-			57
-		],
-		[
-			"ford",
-			77,
-			57
-		],
-		[
-			"ford",
-			66,
-			67
-		],
-		[
-			"ford",
-			67,
-			67
-		],
-		[
-			"ford",
-			66,
-			68
-		],
-		[
-			"ford",
-			67,
-			68
-		],
-		[
-			"ford",
+			"lamp_post",
 			41,
-			72
+			12
 		],
 		[
-			"ford",
-			42,
-			72
+			"notice_board",
+			34,
+			13
 		],
 		[
-			"bridge",
+			"stall",
+			21,
+			14
+		],
+		[
+			"stall",
+			39,
+			14
+		],
+		[
+			"bank_large",
+			9,
+			18
+		],
+		[
+			"shrine",
+			50,
+			18
+		],
+		[
+			"landmark_tree",
+			30,
+			21
+		],
+		[
+			"crop_bed",
 			47,
-			72
+			24
 		],
 		[
-			"bridge",
+			"crop_bed",
 			48,
-			72
+			24
 		],
 		[
-			"ford",
+			"crop_bed",
+			49,
+			24
+		],
+		[
+			"crop_bed",
+			50,
+			24
+		],
+		[
+			"crop_bed",
+			51,
+			24
+		],
+		[
+			"crop_bed",
+			52,
+			24
+		],
+		[
+			"crop_bed",
+			53,
+			24
+		],
+		[
+			"crop_bed",
+			54,
+			24
+		],
+		[
+			"fountain",
+			35,
+			25
+		],
+		[
+			"crop_bed",
+			47,
+			25
+		],
+		[
+			"crop_bed",
+			48,
+			25
+		],
+		[
+			"crop_bed",
+			49,
+			25
+		],
+		[
+			"crop_bed",
+			50,
+			25
+		],
+		[
+			"crop_bed",
+			51,
+			25
+		],
+		[
+			"crop_bed",
+			52,
+			25
+		],
+		[
+			"crop_bed",
+			53,
+			25
+		],
+		[
+			"crop_bed",
+			54,
+			25
+		],
+		[
+			"well",
+			25,
+			26
+		],
+		[
+			"crop_bed",
+			47,
+			26
+		],
+		[
+			"crop_bed",
+			48,
+			26
+		],
+		[
+			"crop_bed",
+			49,
+			26
+		],
+		[
+			"crop_bed",
+			50,
+			26
+		],
+		[
+			"crop_bed",
+			51,
+			26
+		],
+		[
+			"crop_bed",
+			52,
+			26
+		],
+		[
+			"crop_bed",
+			53,
+			26
+		],
+		[
+			"crop_bed",
+			54,
+			26
+		],
+		[
+			"crop_bed",
+			47,
+			27
+		],
+		[
+			"crop_bed",
+			48,
+			27
+		],
+		[
+			"crop_bed",
+			49,
+			27
+		],
+		[
+			"crop_bed",
+			50,
+			27
+		],
+		[
+			"crop_bed",
+			51,
+			27
+		],
+		[
+			"crop_bed",
+			52,
+			27
+		],
+		[
+			"crop_bed",
+			53,
+			27
+		],
+		[
+			"crop_bed",
+			54,
+			27
+		],
+		[
+			"stall",
+			21,
+			28
+		],
+		[
+			"stall",
+			39,
+			28
+		],
+		[
+			"shop",
+			9,
+			30
+		],
+		[
+			"lamp_post",
+			18,
+			30
+		],
+		[
+			"lamp_post",
 			41,
-			73
+			30
 		],
 		[
-			"ford",
-			42,
-			73
+			"house_s",
+			46,
+			37
 		],
 		[
-			"bridge",
-			47,
-			73
+			"house_m",
+			55,
+			37
 		],
 		[
-			"bridge",
-			48,
-			73
-		],
-		[
-			"ford",
-			60,
-			73
-		],
-		[
-			"ford",
-			61,
-			73
-		],
-		[
-			"ford",
-			60,
-			74
-		],
-		[
-			"ford",
-			61,
-			74
+			"house_m",
+			8,
+			38
 		]
 	],
 	"rows": [
-		"TTT.....TTTTTTTT...............................==........TTTTT........TTTTTTT................TTT",
-		"T..............................................==..............................................T",
-		"T...T..........................................==.T.~~~~......T..T................T........T...T",
-		".............................T.................==..~~~~~........................................",
-		"...............................................==.~~~~~~............Th.....T....................",
-		".................,,,.......................T...==.,~~~~~........................................",
-		".................,,,.......h...................==.,,~~~............h............................",
-		"......,,,,.....T.,,,.T...........h.............==.,,,..........................h...T...........T",
-		".....,,,,,,,...................................==..T,,,,........................o..............T",
-		"...T.,,,,,,,..........................T........==..,,,,,.......................o..........T....T",
-		".....,,,,,,,.T.................................==..,,,,,..............,,,,......o...............",
-		".....,,,,,,,...................................==T.,,,,,.............,,,,,,,....................",
-		"......,,,,,,,.............T........T.......T...==...,,,T.......T.....,,,,,,,....................",
-		".....,,,,,,,,,.................T.......T.......==....................,,,,,,,....................",
-		"...T.,,,,,,,,,.................................==.........T..........,,,,,,,...........T........",
-		".....,,,,,,,,,,.T........................,,,,..==...............,,,,,,,,,,,...T.................",
-		".....,h,,,,,,,...........................,,,,,.==...............,,,,,.,,,,,........h............",
-		".....,,,,,,,,,..................T........,,,,,,==..............,,,,,,,..,.......................",
-		"......,,,,,,,............................,,,,,,==T..............,,,,,...........................",
-		".......,,,,,.T.........................,,,,,,,,==...............,,,,,....T......................",
-		"......................................,,,,.,,,,==...T.....T........T.............T.....h........",
-		"..................................T....,,,..,,,==..........................,....................",
-		"......................T................,,......==........................,,,,,..................",
-		".........................T...........,,,,......==.......................,,,,,,,.............T...",
-		"T....................................,,,,,.....==.T......T..............,,,,,,,.................",
-		"T..T............T....T...............,,,,,.....==.......................,,,,,,,.................",
-		"T....................................,,,,,.....==..................T....,,,,,,,..........T..T...",
-		"T.........................T..........,,,,,.....==...T...................,,,,,,,.................",
-		"T..............................................==.............T..........,,,,,..................",
-		"T..............................................==.....h..........T.........,.......T.....~~~~~~~",
-		".....T....................................,....==........................................~~~~~~~",
-		"........T..........................T...,,,,,,..==.......T.................................~~....",
-		"..T.......,,,.........................,,,,,,,,.==............T............................~~....",
-		"..........,,,.....T......T............,,,,,,,,,==..................T......T.......T.......~~.T.T",
-		"..........,,,.........................,,,,,,,,,==.......T.................................,,...T",
-		"......................................,,,,,,,,,==.........................................,,...T",
-		"................T........T........T...,,,,,,,,,==..................~~~~...................~~~..T",
-		"........,,,,,.........................,,,,,,h,,==................~~~~~~~...........T......~~~..T",
-		"...T...,,,,,,,.................~..,,,,,,,,,,,,,==,,,,,,,,,,,,,T..~~~~~~~..T................~~..T",
-		"......,,,,,,,,,............T..~~~.,,,,,,,,,,,,,==,,,,,,,,,,,,,...~~~~~~~~..................~~..T",
-		"...h..,,,,,,,,,.T............~~~~.,,,,,,,,,,,,,==,,,,,,,,,,,,,...~~~~~~~...................~~..T",
-		"......,,,,,,,,,...............~~~.,,,##########__##########,,,...~~~~~~~..................~~~...",
-		"......,,,,,,,,,......T............,,,#____________________#,,,....~~~~~..................~~~~...",
-		"......,,,,,,,,,................T..,,,#_=________________=_#,,,......~,,........T.....h.~~~~~....",
-		"......,,,,,,,,..T.................,,,#____________________#,,,.........................~~~~..T..",
-		"........,,,,,,....................,,,#____________________#,,,....T...................~~~.......",
-		"..........,..T..................T.,,,#____________________#,,,..............o........~~~~.......",
-		"=====================================______________________=====================================",
-		"=====================================______________________=====================================",
-		"..................................,,,#____________________#,,,..T.................~,,~,,...T....",
-		".............,,,..........T.......,,,#____________________#,,,...................~~,,~,.........",
-		"....hT..T....,,,,...T.......o.....,,,#____________________#,,,.................~~~~~...........T",
-		".............,,,.............o....,,,#_>__________________#,,,.................~~~~.....T......T",
-		".............................o...T,,,#____________________#,,,...T............~~~..............T",
-		"..................................,,,##########__##########,,,...............~~~~..........T...T",
-		".................T...T............,,,,,,,,,,,,,==,,,,,,,,,,,,,..............~~~~................",
-		".......................~~~T.......,,,,,,,,,,,,,==,,,,,,,,,,,,,..............,,~.....h...........",
-		"..T......T............~~~~~.......,,,,,,,,,,,,,==,,,,,,,,,,,,,..............,,..................",
-		"..h...................~~~~~~...................==.T.......................~~~~...............T..",
-		"T...................o,~~~~~T.......T...........==..o..................T...~~~~..................",
-		"T......T...........,o,,~~~.....T...............==..o.....................~~~....................",
-		"T..................,,,o,.......................==.To...................~~~~~....................",
-		"T...............T..,,,,,............T..........==...........h.T.....~~~~~~~.T...................",
-		"T..................,,,,...T....................==...................~~~~~.......................",
-		"T..............................................==................T..~~~~........................",
-		"T...............................T..............==......hT.........~~~~..........................",
-		"T........T................T....................==...T........T....~~~~T...T.....................",
-		"T.............T................................==................~,,..........T.................",
-		"...........,...................................==.........T.....~~,,..............T.............",
-		".......,,,,,,,......................T..........==........h....~~~~~.............................",
-		".......,,,,,,,,.T.....T..................T.....==.............~~~~..............................",
-		"..T....,,,,,,,,................................==............~~~~......T..............,,,,,.....",
-		".......,,,,,,,,..........~~~~~...T.......,,~~~~==~~.........~~~~.....................,,,,,,,,...",
-		".......,,,,,,,,..........~~~~~~.......~~~,,~~~~==~~~.......~,,~.....................,,,,,,,,,...",
-		"........,,,,,,,.........~~~~~~~.......~~~~~.T..==~~~~~~~~~~~,,...h..................,,,,,,,,,...",
-		"T.........,,,,...T.....~~~~~~~~~~~~~~~~~.......==.~~~~~~~~~~~.........T.............,,,,,,,,,...",
-		"T.............T.........~~~~~~~~~~~~~~~~.......==..~~...~~~~.....T..,.h.............,,,,,,,,,...",
-		"T.......................~~~~~~~~~~.............==.............T...,,,,..............,,,,,,,,,...",
-		"T.........................~~~~~~~..............==......To........,,,,,,,T............,,,,,,,....",
-		"T............................~~~~..............==.......oo......,,,,,,,,..............,,,,,.....",
-		"T..........h.......T...........................==...............,,,,,,,,........................",
-		"T..............o.......T.......................==...............,,,,,,,,.T.............T........",
-		".......h.......o...............................==................,,,,,,,h.......................",
-		"...............o...h..........................T==...........T...T.,,,,,.........................",
-		"...........T.....T.......T.....................==.......................T...h..T................",
-		"..h....................h.......................==...............................................",
-		"....T......................................T..T==...................T....................T...T..",
-		".................T........T....................==..oo......T.....T..............................",
-		"...............................................==...............................................",
-		"............h....h.................T...........==.........................T.....T.......T.......",
-		"....T..T.......................................==...............................................",
-		"..............T..h.............................==...................T...........................",
-		"...............................................==..........T....................................",
-		"T....T.........................................==.....T........T...................T...........T",
-		"T..............................................==..........................................T...T",
-		"TTT..............TTTTTTTTT...........TTTTT..TT.==..TT..................................TTTTTTTTT"
+		"###.........................====.........................###",
+		"#...........................====...........................#",
+		"#...........................====...........................#",
+		"............................====...........................#",
+		"........................############.......................#",
+		".......####.............############.....####....####......#",
+		".......####.............############.....####....####......#",
+		".......####.............############.....####....####......#",
+		"........................############.......................#",
+		"........................############.......................#",
+		"........................############.......................#",
+		"............................====...........................#",
+		"..................________________________.................#",
+		"..................________________________.................#",
+		"......#######.....________________________.....######......#",
+		"......#######.....________________________.....######......#",
+		"......#######.....________________________.....######......#",
+		"......#######.....________________________.....######......#",
+		"......#######.....________________________.....######......#",
+		"..................________________________.................#",
+		"..................________________________.................#",
+		"==================________________________.................#",
+		"==================________________________.................#",
+		"==================________________________....,,,,,,,,,,...#",
+		"..................________________________....,,,,,,,,,,...#",
+		"..................________________________....,,,,,,,,,,...#",
+		"..................________________________....,,,,,,,,,,...#",
+		"......######......________________________....,,,,,,,,,,...#",
+		"......######......________________________....,,,,,,,,,,...#",
+		"......######......________________________.................#",
+		"......######......________________________.................#",
+		"............................====...........................#",
+		"............................====...........................#",
+		"............................====...........................#",
+		"............................====...........................#",
+		"............................====.....................####..#",
+		"......####..................====.............###.....####..#",
+		"......####..................====.............###.....####..#",
+		"......####..................====...........................#",
+		"............................====...........................#",
+		"............................====...........................#",
+		"#...........................====...........................#",
+		"#...........................====...........................#",
+		"#############################===############################"
 	],
 	"safe": [
-		37,
-		41,
-		22,
-		14
+		0,
+		0,
+		60,
+		44
 	],
 	"side": "concord",
 	"spawn": [
-		48,
-		48
+		30,
+		24
 	],
 	"spawns": [
 		{
 			"pos": [
-				51,
-				46
-			],
-			"template": "merchant"
-		},
-		{
-			"pos": [
-				44,
-				46
-			],
-			"template": "banker"
-		},
-		{
-			"pos": [
-				48,
-				44
-			],
-			"template": "harbour_master"
-		},
-		{
-			"pos": [
-				54,
-				51
-			],
-			"template": "marshal"
-		},
-		{
-			"pos": [
-				42,
-				51
+				30,
+				11
 			],
 			"template": "healer"
 		},
 		{
 			"pos": [
-				39,
-				48
+				9,
+				19
 			],
-			"template": "concord_guard"
+			"template": "banker"
 		},
 		{
 			"pos": [
-				57,
-				48
-			],
-			"template": "concord_guard"
-		},
-		{
-			"pos": [
-				48,
-				52
+				50,
+				19
 			],
 			"template": "pardoner"
 		},
 		{
 			"pos": [
-				45,
-				52
+				9,
+				31
 			],
-			"template": "tailor"
+			"template": "merchant"
 		},
 		{
 			"pos": [
-				52,
-				52
-			],
-			"template": "cook"
-		},
-		{
-			"pos": [
-				40,
-				45
-			],
-			"template": "carpenter"
-		},
-		{
-			"pos": [
-				56,
-				45
-			],
-			"template": "alchemist"
-		},
-		{
-			"pos": [
-				52,
-				44
+				51,
+				8
 			],
 			"template": "magician"
 		},
 		{
 			"pos": [
-				86,
-				29
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				4,
-				29
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				38,
-				78
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				52,
-				83
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
 				32,
-				63
+				41
 			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				36,
-				60
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				16,
-				59
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				15,
-				69
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				11,
-				22
-			],
-			"template": "grey_wolf"
-		},
-		{
-			"pos": [
-				37,
-				61
-			],
-			"template": "grey_wolf"
+			"template": "concord_guard"
 		},
 		{
 			"pos": [
 				24,
-				54
+				19
 			],
-			"template": "grey_wolf"
+			"template": "citizen"
 		},
 		{
 			"pos": [
-				54,
-				71
+				36,
+				18
 			],
-			"template": "grey_wolf"
+			"template": "citizen"
 		},
 		{
 			"pos": [
-				6,
-				8
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				53,
-				79
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				34,
-				46
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				15,
-				12
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				19,
-				11
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				11,
-				21
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				84,
-				83
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				83,
-				58
-			],
-			"template": "hedge_mage"
-		},
-		{
-			"pos": [
-				60,
-				61
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				5,
-				76
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				76,
-				16
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				50,
-				22
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				67,
-				59
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				9,
-				69
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				81,
-				42
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				39,
-				35
-			],
-			"template": "highwayman"
-		},
-		{
-			"pos": [
-				57,
-				17
-			],
-			"template": "concord_patrol"
-		},
-		{
-			"pos": [
-				8,
-				85
-			],
-			"template": "concord_patrol"
-		},
-		{
-			"pos": [
-				86,
-				74
-			],
-			"template": "concord_patrol"
-		},
-		{
-			"pos": [
-				21,
-				35
-			],
-			"template": "adventurer"
-		},
-		{
-			"pos": [
-				13,
-				57
-			],
-			"template": "adventurer"
-		},
-		{
-			"pos": [
-				32,
-				44
-			],
-			"template": "adventurer"
-		},
-		{
-			"pos": [
-				22,
-				26
-			],
-			"template": "adventurer"
-		},
-		{
-			"pos": [
-				47,
-				47
-			],
-			"template": "fisher"
-		},
-		{
-			"pos": [
-				43,
-				51
-			],
-			"template": "porter"
-		},
-		{
-			"pos": [
-				49,
-				50
+				27,
+				23
 			],
 			"template": "child"
-		},
-		{
-			"pos": [
-				46,
-				52
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				53,
-				48
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				55,
-				42
-			],
-			"template": "porter"
-		},
-		{
-			"pos": [
-				52,
-				50
-			],
-			"template": "citizen"
-		},
-		{
-			"pos": [
-				50,
-				53
-			],
-			"template": "child"
-		},
-		{
-			"pos": [
-				57,
-				53
-			],
-			"template": "fisher"
-		},
-		{
-			"pos": [
-				45,
-				49
-			],
-			"template": "porter"
 		}
 	],
-	"title": "Thornhold",
+	"title": "Thornhold: the High Square",
 	"town": "Thornhold"
 }

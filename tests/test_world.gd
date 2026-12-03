@@ -188,7 +188,10 @@ func test_world() -> void:
 					print("    out of band: %s (level %d) in %s %s" % [s2["template"], int(n["level"]), name, m.levels])
 				if m.is_safe(s2["pos"]):
 					in_band = false
-		check(in_band and hostile > 0, "%s: %d creatures, all inside levels %d-%d and outside any town" % [name, hostile, m.levels.x, m.levels.y])
+		# A city district (Thornhold's four, docs/MAPS.md 8) is town from
+		# wall to wall: no creatures at all.
+		var district: bool = m.safe_rect == Rect2i(0, 0, m.width, m.height)
+		check(in_band and (hostile > 0) != district, "%s: %d creatures, all inside levels %d-%d and outside any town" % [name, hostile, m.levels.x, m.levels.y])
 		if m.kind == "area":
 			check((m.town != "") == (m.safe_rect.size.x > 0), "%s: a safe zone exactly when it has a town" % name)
 	# Areas next to each other on the grid are joined by a gate both ways.
@@ -202,19 +205,22 @@ func test_world() -> void:
 			check(joined, "%s has a gate %s to %s" % [id, side, other])
 			# IAO-style open edges: most of the shared edge can be crossed,
 			# the same number of crossings each way, and never at a corner.
+			# Most of the shared edge: half its length (96-tile areas, 48;
+			# a city district's 44-tile side, 22).
+			var edge: int = maps[id].width if side in ["north", "south"] else maps[id].height
 			var here_count := 0
 			var corner := false
 			for at in maps[id].exits:
 				if maps[id].exits[at]["to"] == other and maps[id].exits[at]["kind"] == "gate":
 					here_count += 1
 					var along: int = at.x if side in ["north", "south"] else at.y
-					if along < MapGen.EDGE_CORNER or along >= 96 - MapGen.EDGE_CORNER:
+					if along < MapGen.EDGE_CORNER or along >= edge - MapGen.EDGE_CORNER:
 						corner = true
 			var back_count := 0
 			for at in maps[other].exits:
 				if maps[other].exits[at]["to"] == id and maps[other].exits[at]["kind"] == "gate":
 					back_count += 1
-			check(here_count >= 48 and here_count == back_count and not corner,
+			check(here_count >= edge / 2 and here_count == back_count and not corner,
 				"%s -> %s: an open edge, %d crossings each way, none at a corner" % [id, other, here_count])
 	# Dungeons: the entrance is in its area, floors go down in order and
 	# each floor's band starts above the one before.
@@ -374,6 +380,11 @@ func test_isle() -> void:
 			if str(m.exits[at]["kind"]) == "dock":
 				check(there.landmass == "the_sea" or m.landmass == "the_sea", "%s: its dock leads to or from the sea" % name)
 				continue
+			# A walled city's gates (Thornhold, docs/MAPS.md 8) lead from its
+			# districts to the land around it.
+			if str(m.exits[at]["kind"]) == "city":
+				check(there.landmass.begins_with("city_") != m.landmass.begins_with("city_"), "%s: its city gate leads into or out of a city" % name)
+				continue
 			check(there.landmass == m.landmass, "%s: its %s stays on %s" % [name, m.exits[at]["kind"], m.landmass])
 	for lm in WorldSpec.LANDMASSES:
 		# Training grounds are reached by road from their city, not by ship.
@@ -426,7 +437,8 @@ func test_isle() -> void:
 	w.answer_harbour("later")
 	w.talk(p)
 	check(w.answer_harbour("thornhold"), "choosing a town")
-	check(p.zone == "thornhold" and w.map.landmass == "mainland", "sails the character there (%s)" % p.zone)
+	# Thornhold is a walled city of its own landmass on the Mainland (docs/MAPS.md 8).
+	check(w.map.town == "Thornhold" and w.map.landmass == "city_thornhold", "sails the character there (%s)" % p.zone)
 	check(p.side == "concord", "as a follower of the Concord")
 	check(not p.newcomer and p.home_zone == "thornhold", "no longer a newcomer, with Thornhold as home")
 	Combat.grant_xp(p, Combat.xp_for_level(p.level))
@@ -524,7 +536,9 @@ func test_mainland() -> void:
 	var sides := {}
 	for name in w.zones:
 		var m = w.zones[name]["map"]
-		if m.landmass == "mainland" and m.town != "":
+		# Thornhold is a walled city on the Mainland, a landmass of its own
+		# (docs/MAPS.md 8).
+		if (m.landmass == "mainland" or m.landmass == "city_thornhold") and m.town != "":
 			sides[m.town] = m.side
 	check(sides.get("Thornhold", "") == "concord" and sides.get("Saltmere", "") == "concord"
 		and sides.get("Eldergrove", "") == "free" and sides.get("Duskwater", "") == "free", "the four towns and their sides (%s)" % str(sides))
@@ -765,15 +779,18 @@ func test_ghost() -> void:
 	p.pos = here
 	check(w.touch_priest(p, healer.pos) and p.alive and not p.ghost and p.hp == p.max_hp, "standing beside the healer, a right click raises it, at full health")
 	check(w.entity_at(p.pos) == p, "standing on its tile again")
-	# Every town has someone who raises the dead.
+	# Every town has someone who raises the dead (a walled city in one of
+	# its districts: Thornhold's healer is in the High Square).
+	var holy := {}
 	for zone_name in w.zones:
 		var m = w.zones[zone_name]["map"]
 		if m.town != "":
-			var holy := false
+			holy[m.town] = holy.get(m.town, false)
 			for s2 in m.spawns:
 				if s2["template"] in ["priest", "healer"]:
-					holy = true
-			check(holy, "%s has a priest or healer" % m.town)
+					holy[m.town] = true
+	for town_name in holy:
+		check(holy[town_name], "%s has a priest or healer" % town_name)
 	# A ghost is saved as a ghost.
 	w.travel("greywood", w.zones["greywood"]["map"].spawn)
 	w.travel("barrow_hills", w.zones["barrow_hills"]["map"].spawn + Vector2i(0, 6))
@@ -791,7 +808,15 @@ func test_training_grounds() -> void:
 	var w = shipped_world()
 	var counts := {}
 	for city in Data.ORIGIN_CITIES:
-		var cm = w.zones[city]["map"]
+		# The road leaves from the city itself, or from one of its districts
+		# (Thornhold's Low Town, docs/MAPS.md 8).
+		var road_zone: String = city
+		for zn in w.zones:
+			if zn == city or w.zones[zn]["map"].landmass == "city_" + city:
+				for at in w.zones[zn]["map"].exits:
+					if str(w.zones[zn]["map"].exits[at]["kind"]) == "path":
+						road_zone = zn
+		var cm = w.zones[road_zone]["map"]
 		var road := Vector2i(-1, -1)
 		for at in cm.exits:
 			if str(cm.exits[at]["kind"]) == "path":
@@ -802,7 +827,7 @@ func test_training_grounds() -> void:
 		check(fields.beginner() and wilds.beginner() and fields.town != "", "%s's grounds are beginner ground, with a camp" % city)
 		var back := false
 		for at in fields.exits:
-			if str(fields.exits[at]["kind"]) == "path" and str(fields.exits[at]["to"]) == city:
+			if str(fields.exits[at]["kind"]) == "path" and str(fields.exits[at]["to"]) == road_zone:
 				back = true
 		check(back, "and a road back to %s" % city)
 		var crossing := false
@@ -864,14 +889,22 @@ func test_training_grounds() -> void:
 	var q = c.player
 	q.newcomer = true
 	c.travel("thornhold", c.zones["thornhold"]["map"].spawn)
-	var r: Rect2i = c.map.safe_rect
-	var gate := Vector2i(r.position.x + r.size.x / 2, r.end.y - 1)
+	# Out through the city gate to the moor (docs/MAPS.md 8), and a step on.
+	var gate := Vector2i(-1, -1)
+	for at in c.map.exits:
+		if str(c.map.exits[at]["kind"]) == "city":
+			gate = at
 	c.occupancy.erase(q.pos)
-	q.pos = gate
-	c.occupancy[gate] = q.id
+	q.pos = gate + Vector2i(0, -1)
+	c.occupancy[q.pos] = q.id
 	q.move_at = 0
 	c.try_move(q, Vector2i(0, 1))
-	check(not q.newcomer, "walking out of town into the world beyond ends the beginner days")
+	var out_in: String = q.zone
+	for dir in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+		if q.newcomer and not c.map.is_blocked(q.pos + dir) and not c.occupancy.has(q.pos + dir):
+			q.move_at = 0
+			c.try_move(q, dir)
+	check(out_in == "thornhold_moor" and not q.newcomer, "walking out of town into the world beyond ends the beginner days (%s)" % out_in)
 	# Adventurers born in a city's grounds belong to its faction.
 	var s = session_world(300, 21.0)
 	var wrong := 0
@@ -1000,12 +1033,13 @@ func test_horses_and_tickets() -> void:
 	check(s.ticket_price("isle", "mainland", sp) == 300 and s.ticket_price("mainland", "isle", sp) == 300, "a passage between the Isle and the Mainland costs 300")
 	sp.newcomer = false
 	sp.gold = 100
-	s.travel("thornhold", s.zones["thornhold"]["map"].spawn)
-	check(not s.sail("valemoor") and sp.zone == "thornhold" and sp.gold == 100, "no ticket, no passage")
+	# Ships leave from Thornhold's Harbour district (docs/MAPS.md 8).
+	s.travel("thornhold_harbour", s.zones["thornhold_harbour"]["map"].spawn)
+	check(not s.sail("valemoor") and sp.zone == "thornhold_harbour" and sp.gold == 100, "no ticket, no passage")
 	sp.gold = 1000
 	check(s.sail("valemoor") and sp.zone == "valemoor" and sp.gold == 700, "with the fare it sails (1000 -> %d)" % sp.gold)
 	sp.reputation = {"concord": Data.REPUTATION_FULL}
-	s.travel("thornhold", s.zones["thornhold"]["map"].spawn)
+	s.travel("thornhold_harbour", s.zones["thornhold_harbour"]["map"].spawn)
 	check(s.ticket_price("mainland", "isle", sp) < 300, "reputation buys cheaper passage from your own towns")
 	var n = shipped_world()
 	n.player.gold = 0
@@ -1081,13 +1115,13 @@ func test_sea() -> void:
 	# Across the Strait to Thornhold's dock.
 	var goal := Vector2i(-1, -1)
 	for at in w.map.exits:
-		if str(w.map.exits[at]["to"]) == "thornhold":
+		if str(w.map.exits[at]["to"]) == "thornhold_harbour":
 			goal = at
 	for i in range(400):
 		if p.zone != "the_strait":
 			break
 		sail_step(w, goal)
-	check(p.zone == "thornhold" and not p.sailing and w.map.is_safe(p.pos), "and across the Strait to Thornhold's dock, ashore in town (%s)" % p.zone)
+	check(p.zone == "thornhold_harbour" and not p.sailing and w.map.is_safe(p.pos), "and across the Strait to Thornhold's dock, ashore in town (%s)" % p.zone)
 	check(int(p.practice.get("navigation", 0)) > 0 or int(p.skills["navigation"]) > 20, "the voyage trains Navigation")
 	var sea = w.zones["the_open_sea"]["map"]
 	var crossing := false
