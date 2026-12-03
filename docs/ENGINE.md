@@ -434,6 +434,13 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
 4. **The server: headless Godot with the extension** (recommended, it is
    SERVER SV6), **or a standalone program** (smaller and faster to start,
    but the network, TLS and logs must be written again)?
+   **Answered 2026-12-03: headless Godot.** Built so it stays fast: not
+   Godot's high-level multiplayer (RPCs of Godot values), but a plain
+   `WebSocketPeer` per client carrying binary packets that the engine
+   encodes in C++ (`native/`), only what changed and only the player's
+   zone. Godot runs the loop and the sockets; no per-player work in
+   GDScript. A standalone server stays possible because the core has no
+   Godot in it.
 5. **Rule changes (7.4) wait for the flip** and are written only in C++?
    Recommended: yes; doing them in GDScript first means doing them twice.
 6. **A bit-for-bit port proven tick by tick** (recommended, section 4.1),

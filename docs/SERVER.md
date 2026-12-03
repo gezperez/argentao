@@ -178,8 +178,9 @@ four new classes, chests) come after SV4, in the order of section 5.
     login.
   - Tests: log in, play, log out, log in again: same character; a killed
     server loses at most one autosave interval.
-- **SV5. The network.** Godot's high-level multiplayer on **WebSocket
-  secured by TLS** (works through firewalls and in a browser later; ENet is
+- **SV5. The network.** (ENGINE question 4: plain `WebSocketPeer`s and
+  binary packets encoded by the engine in C++, not the high-level
+  multiplayer's RPCs.) **WebSocket secured by TLS** (works through firewalls and in a browser later; ENet is
   quicker but needs UDP open). Intents up, snapshots and events down.
   - Interest management: a player is sent only their zone and the zones
     beside it at the rate their view needs, not the world.

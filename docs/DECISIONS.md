@@ -158,7 +158,8 @@ time:
    normally** (full rules, full rate, no sleeping zones), measured at
    ENGINE E11 against 50 players under 5 ms a tick.
 4. The server as headless Godot with the extension, or a standalone
-   program?
+   program? **Answered: headless Godot**, with plain WebSocket peers and
+   binary packets encoded in C++ (not the high-level multiplayer).
 5. Rule changes (FACTIONS 12, CLASSES C0d and the four classes, the
    Gladiator, chests, level-10 protection) wait for the flip, C++ only?
 6. A bit-for-bit port proven tick by tick, or new dice proven by
