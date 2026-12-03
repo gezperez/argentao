@@ -468,13 +468,42 @@ failures at the last commit. (A fresh worktree needs `godot --headless
 --import` once, or the art checks of windows 3 and 4 fail on missing
 textures: that was the "flake" seen here.)
 
-**Not done: the down half.** `view/` still has 276 `world.` reads (main
-217, map_screen 28, actors 17, ground 9, creation 1, overlay 1) and reads
-`Entity` fields directly. The snapshot exists and is tested but the view
-does not read it yet. Order of what is left is 8.6, steps 4 to 9. Things to
-settle on the way, each small: `Combat.*(e)` helpers need plain-field twins
-(8.5); `e == p` becomes `id == me.id`; `snapshot()` builds every body each
-call, so the view must call it once a frame and the link should cache by
-tick; `ZoneInfo` hands out the map's live `cells` and `props` for now (the
-network link will send changes instead); `_turns_open`/`_due` are kept.
-No rule in `sim/` was changed.
+**The down half, done (2026-12-03, later the same day):**
+
+- `d7dcabd3` the snapshot grows to what the view reads: `Body` (Entity's
+  field names, plain data, plus `friend`, `enemy`, `mate`, `ghost_friend`,
+  `ignores_me`, `townsfolk` relative to the player), `ZoneInfo`
+  (`sim/link/zone_info.gd`: names, levels, tiles, props, `has_los`...),
+  `Snapshot` (bodies, ground, question, facing, spells, shop, quest
+  progress and tracked quest, guide tile, invite, team, standing event,
+  rain marks, visited, explored). `link.snapshot()` is built once and kept
+  until the world runs or an intent is applied; about 1 ms for a zone of
+  41 bodies. The `Combat` helpers are not twinned: they read fields by
+  name, so they run on a `Body` unchanged, and `tests/test_link.gd` proves
+  the same answer on a Body and on its Entity for every class (attack,
+  defence, prices, spell gates and costs, attributes, skill caps).
+- `0d8f8cfe` the view reads only the snapshot and the link. One commit and
+  not one per screen: a body is one type, so `_target`, `_friend` and every
+  draw function had to change together. `grep -n "world\." view/` finds
+  only the two `preload("res://sim/world.gd")` lines and the path of
+  `maps/world.json`. Lifecycle (`create`, `set_origin`, `start_sessions`,
+  `set_clock`, `save_state`, `load_state`, `mark_all_changed`) and
+  `preview_body` (the creation screen's scratch character) are link
+  methods. Picks are found again by id every frame (`_refresh_picks`). The
+  F3 debug lines come as `Body.debug_line` when `link.debug` is on.
+  Tests 0 failures; robot 4 windows, 74 + 22 + 106 + 172 checks, 0 failed,
+  no script errors.
+
+Left, small, and none of it needs a rule change:
+
+- The view still preloads `World` for constants and pure functions of plain
+  values (`TICKS_PER_SECOND`, `ATTACK_DELAY`, `distance`, `side_group`,
+  `is_character`, `army_title`, `Events.BORDER_HOLD`). They should move to
+  a small `sim/link/rules.gd` of constants before the C++ port, so the
+  view needs nothing of `World` at all.
+- `main.world` is kept as a getter for `tools/playtest.gd` only (the robot
+  reaches into the game to set up and check). Nothing in `view/` uses it.
+- `Snapshot.ground`, `visited`, `explored` and `ZoneInfo.cells`/`props` are
+  the world's own containers in process; a network link will send changes.
+- Intents apply at the tick start, so a key press acts up to 50 ms later
+  than before; `_turns_open` and `_due` are kept.
