@@ -1111,6 +1111,103 @@ most health lost 35% (the ghoul). No cell breaks the rule, so no creature
 changes. **B6 is done** for the creatures in `main`; the Maps line's five
 draft creatures get the same check when they land.
 
+## Spells at the higher tiers (SPELLS S1 to S5, 2026-12-03)
+
+Asked by the coordinator. The bot now also uses SPELLS S4's warrior
+techniques and S5's class signatures: Second Wind as a heal, Pin as a hold,
+War Cry and Hallowed Ground and Oathguard as wards, Eclipse Fist and
+Piercing Shot readying the next blow, spells paid in a share of mana. A
+spell is cast only when it is ready (its own cooldown or the shared one),
+paid for, and, if it costs health, only above 40% health plus its cost and
+against a foe no more than five levels below (`castable`, `spell_to_cast`,
+`heal_to_cast` in `balance.gd`, shared by `journey.gd`).
+`BALANCE_TECHNIQUES=0` turns the techniques off (Break Free and Frenzy keep
+their own rule); `BALANCE_FIGHTS` sets duels a cell.
+
+What each class knows at the tiers (every scroll it may learn and whose
+gate it meets): at 20 Frost Shard and Arc Bolt join Mend, Greater Mend and
+Firebolt; at 30 Snare, Bind and Envenom or Ember Lash; at 40 Thunderclap,
+Hailfall and Blind; at 50 Sunwrath, Glacial Maw and Second Skin. The
+Warrior, Gladiator and Hunter have their techniques; the Assassin nothing.
+
+All creatures, 30 duels a cell, nothing new (no scrolls, no techniques)
+against everything, `main` at `76fea12a` to `df4114e3` (the Maps line's
+nine creatures landed during the run). Average wins over all creatures,
+then health lost against the creatures won 90% or more both ways:
+
+| Level | Class | Wins: nothing new → all | Health lost |
+|---|---|---|---|
+| 20 | Mage | 75.8% → 88.5% | 66.8% → 23.4% |
+| 20 | Cleric | 83.5% → 86.9% | 42.5% → 20.6% |
+| 20 | Wanderer | 82.1% → 84.9% | 37.9% → 23.9% |
+| 20 | Rogue | 85.3% → 86.7% | 35.9% → 28.2% |
+| 20 | Paladin | 84.1% → 84.4% | 30.4% → 25.5% |
+| 20 | Warrior, Gladiator, Hunter | no change (±1) | no change |
+| 20 | Assassin | 71.4% → 71.4% | 43.5% → 43.5% |
+| 30 | Mage | 88.2% → 95.6% | 40.5% → 15.9% |
+| 30 | Cleric | 93.7% → 95.1% | 20.7% → 9.9% |
+| 30 | Warrior | 94.7% → 95.0% | 13.3% → 13.3% |
+| 40 | Mage | 94.0% → 100% | 23.7% → 7.6% |
+| 40 | Warrior | 99.6% → 99.9% | 9.7% → **12.8%** |
+| 40 | Gladiator | 99.5% → 99.1% | 9.7% → **13.1%** |
+| 40 | Hunter | 96.0% → 96.0% | 10.8% → **14.0%** |
+| 50 | Mage | 98.0% → 100% | 12.1% → 0.6% |
+| 50 | Warrior | 100% → 100% | 6.3% → **7.6%** |
+| 50 | Gladiator | 100% → 100% | 6.9% → **8.3%** |
+| 50 | Hunter | 100% → 100% | 9.1% → **10.6%** |
+
+What it says:
+
+1. **The spells help the classes with mana most, the Mage above all**: a
+   third of the health it lost at level 20, almost none at 50.
+2. **The late techniques cost more than they give.** War Cry, Eclipse Fist
+   and Piercing Shot (level 32, 10% health each) make the Warrior, Gladiator
+   and Hunter lose 1 to 3 points more health at 40 and 50, with no wins
+   gained: the same shape Frenzy had before B5.
+3. **From level 40 the Mage and Cleric lose less health than the Warrior**
+   (7.6% and 4.3% against 12.8% at 40).
+4. **PLAN 5.10's targets do not move**: `compare_classes.gd` measures single
+   blows and casts nothing (Warrior, Paladin, Gladiator).
+
+## Proposals for PLAN section 6's open balance problems (2026-12-03)
+
+For the owner's yes, each step as the steps above: measure, one number at
+a time, the full suite before each commit.
+
+**P1. The late techniques pay for themselves** (point 2 above). Target as
+Frenzy's: the same fight won with 10 to 15% less health lost when the
+technique is used, never fewer wins. Order: War Cry, Eclipse Fist and
+Piercing Shot's health cost 10% → 6 → 4, then their stamina, then their
+strength. Tool: `balance.gd` at level 40 with `BALANCE_TECHNIQUES` 0 and 1.
+
+**P2. Casters and the Warrior late** (point 3 above). Owner's question:
+may the Mage and Cleric come out of a fight with less damage than the
+Warrior from level 40 (the Warrior is "clearly the sturdier" against the
+Gladiator in PLAN 5.10, not against casters)? If not: a target such as "no
+class loses less health than the Warrior at the same tier", tuned on the
+casters' late spells (Thunderclap, Sunwrath, Glacial Maw: their damage).
+
+**P3. Gladiator at level 1 (PLAN problem 11).** It deals 1.46 times the
+Warrior's damage (target 1.20 to 1.45). One number: its fist growth's
+first step or its starting knuckles, measured with `compare_classes.gd`.
+No owner answer needed: the target is PLAN 5.10's.
+
+**P4. The mainland's difficulty and pace (PLAN problem 5, "mid and late
+creatures tuned once").** B6 showed a prepared character beats every
+mainland standard, losing at most 35%. That is one creature at a time. A
+mainland journey, as the Isle's: levels 15 to 50 region by region, buying
+gear and scrolls with the gold it earns, crowds by each region's spawn
+points, the bestiary's bonus experience counted. It prints deaths, potions
+and kills per level by region. Then the owner's targets for the mainland
+(deaths as on the Isle; a pace, such as kills per level).
+
+**P5. Early skill growth (PLAN problem 5).** "A Warrior can kill five
+wolves without gaining a point of Weapons." The journey now shows the
+Warrior at Weapons 2 of 6 on the wolves and 7 of 10 at Greymane: it rises.
+Proposed: print the points gained per quest and per hunt in the journey,
+then the owner says whether early growth is right. `PRACTICE_*` change
+every class, so only on the owner's word.
+
 ---
 
 ## 2. Steps
