@@ -8,6 +8,7 @@ const Combat = preload("res://sim/combat.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Dice = preload("res://sim/dice.gd")
 
 ## How often a caster looks for a friend to heal or cure (FIXES P5).
 const FRIEND_EVERY := 4
@@ -145,7 +146,7 @@ static func _mana_friend(w, e) -> void:
 		if want != "" and w.has_los(e.pos, f.pos):
 			best = f
 			spell = want
-	if best != null and w.rng.randf() < 0.3 + 0.7 * e.loyal:
+	if best != null and Dice.unit(w.rng) < 0.3 + 0.7 * e.loyal:
 		w.try_cast(e, spell, best.pos)
 
 

@@ -7,6 +7,7 @@ extends RefCounted
 ## numbers in their template.
 
 const Data = preload("res://sim/data.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const SKILL_CAP := 100
 ## Rolled when a character fights with bare hands.
@@ -246,12 +247,12 @@ static func reach(e, r: int) -> int:
 ## Returns the damage of one arrow, or -1 on a miss. The arrow's own roll is
 ## added to the bow's before the usual weapon multiplier.
 static func roll_shot(rng: RandomNumberGenerator, attacker, defender, ammo_id: String, pierce := false) -> int:
-	if rng.randf() > shot_chance(attacker, defender):
+	if Dice.unit(rng) > shot_chance(attacker, defender):
 		return -1
 	var w: Vector2i = weapon_range(attacker)
 	var ammo: Dictionary = Data.ITEMS[ammo_id]
-	var roll: int = rng.randi_range(w.x, w.y) + rng.randi_range(int(ammo.get("min_hit", 0)), int(ammo.get("max_hit", 0)))
-	var raw: int = _melee_damage(attacker, roll, w.y, rng.randi_range(attacker.min_hit, attacker.max_hit))
+	var roll: int = Dice.between(rng, w.x, w.y) + Dice.between(rng, int(ammo.get("min_hit", 0)), int(ammo.get("max_hit", 0)))
+	var raw: int = _melee_damage(attacker, roll, w.y, Dice.between(rng, attacker.min_hit, attacker.max_hit))
 	return maxi(1, int(raw * class_mod(attacker, "ranged")) - (0 if pierce else absorb(rng, defender)))
 
 
@@ -350,9 +351,9 @@ static func attack_max(e) -> int:
 
 static func roll_damage(rng: RandomNumberGenerator, e) -> int:
 	if not is_char(e):
-		return rng.randi_range(e.min_hit, e.max_hit)
+		return Dice.between(rng, e.min_hit, e.max_hit)
 	var w: Vector2i = weapon_range(e)
-	return _melee_damage(e, rng.randi_range(w.x, w.y), w.y, rng.randi_range(e.min_hit, e.max_hit)) + mount_bonus(e, "hit")
+	return _melee_damage(e, Dice.between(rng, w.x, w.y), w.y, Dice.between(rng, e.min_hit, e.max_hit)) + mount_bonus(e, "hit")
 
 
 static func _slot_def(e, slot: String) -> Vector2i:
@@ -382,8 +383,8 @@ static func absorb(rng: RandomNumberGenerator, defender) -> int:
 	var ward: int = int(defender.effect_power.get("warded", 0)) if defender.effects.has("warded") else 0
 	if not is_char(defender):
 		return int(defender.armor) + ward
-	var part: Vector2i = head_defense(defender) if rng.randi_range(1, 6) == 1 else body_defense(defender)
-	return rng.randi_range(part.x, part.y) + ward
+	var part: Vector2i = head_defense(defender) if Dice.between(rng, 1, 6) == 1 else body_defense(defender)
+	return Dice.between(rng, part.x, part.y) + ward
 
 
 ## The family of creature the weapon in hand is made to fight, or "".
@@ -436,7 +437,7 @@ static func paralyse_chance(e) -> float:
 
 ## Returns the damage dealt, or -1 on a miss.
 static func roll_melee(rng: RandomNumberGenerator, attacker, defender) -> int:
-	if rng.randf() > hit_chance(attacker, defender):
+	if Dice.unit(rng) > hit_chance(attacker, defender):
 		return -1
 	var raw: int = roll_damage(rng, attacker)
 	if defender.family != "" and bane(attacker) == defender.family:

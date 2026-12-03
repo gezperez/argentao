@@ -452,6 +452,14 @@ G, E0 to E3. From E4 on, the GDScript rules are frozen except for SV fixes
 the two lines agree on; a change there is a change to the port's
 reference and must be re-recorded.
 
+**Started 2026-12-03:** two Sonnet sessions, each in its own worktree from
+`server-round`: Engine (`engine-line`: G1 to G3, E0, E1, E3, then a
+written E2 design for review) and Server (`server-line`: SV1). One commit
+per step, the full suite and the robot after each. The coordinator merges
+green branches and reviews the risky steps (E2, E6, E9, SV3, SV8); at E2
+the Engine line runs on Opus or comes back for a design review first. G2
+is merged before SV2 starts.
+
 ## 10. Sizes, honestly
 
 | Step | Size | Risk |
@@ -519,3 +527,8 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
    **Answered 2026-12-03: they stay GDScript build tools.**
 
 All seven are answered (2026-12-03). The Engine line can start with G1.
+
+## Where it stands (Engine line)
+
+- **G1** (33ef0e5f): the shop-item sort in `adventurers.gd` is price, then id. No tie occurred in the reference world: same world identical, no new reference.
+- **G2**: all 91 dice calls of `sim/` (not the three map generators) go through `sim/dice.gd` (`between`, `unit`, `unit_between`, `normal`; each consumes the RNG exactly as the call it wraps). Same world (33,204 checkpoints identical), test_all at 0 failures. `chance` and `pick` were left out: every draw today is one of the four kinds above, and a `chance` would only wrap `unit(rng) < p`.

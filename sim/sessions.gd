@@ -8,6 +8,7 @@ const Data = preload("res://sim/data.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const PLAYERS := 1800
 const CHARACTERS := 3000
@@ -56,7 +57,7 @@ static func _pick(rng: RandomNumberGenerator, table: Array) -> Array:
 	var total := 0
 	for row in table:
 		total += int(row[-1])
-	var roll: int = rng.randi_range(1, total)
+	var roll: int = Dice.between(rng, 1, total)
 	for row in table:
 		roll -= int(row[-1])
 		if roll <= 0:
@@ -97,12 +98,12 @@ static func _new_player(w, rng: RandomNumberGenerator) -> int:
 	# Preferred hour: drawn from the same curve, so most like the evening.
 	var hour := 20.0
 	for tries in range(20):
-		var h: float = rng.randf_range(0.0, 24.0)
-		if rng.randf() < share(h, false):
+		var h: float = Dice.unit_between(rng, 0.0, 24.0)
+		if Dice.unit(rng) < share(h, false):
 			hour = h
 			break
 	w.roster["players"].append({
-		"hour": snappedf(hour, 0.01), "spread": rng.randi_range(2, 5), "freq": float(_pick(rng, FREQUENCIES)[0]),
+		"hour": snappedf(hour, 0.01), "spread": Dice.between(rng, 2, 5), "freq": float(_pick(rng, FREQUENCIES)[0]),
 		"min": int(length[0]), "max": int(length[1]), "online": -1, "quit": false,
 	})
 	return w.roster["players"].size() - 1
@@ -111,11 +112,11 @@ static func _new_player(w, rng: RandomNumberGenerator) -> int:
 static func _new_character(w, rng: RandomNumberGenerator, player: int, level: int = -1) -> void:
 	if level < 0:
 		var bracket: Array = _pick(rng, BRACKETS)
-		level = int(bracket[0]) + int(floor(pow(rng.randf(), 1.4) * float(int(bracket[1]) - int(bracket[0]) + 1)))
+		level = int(bracket[0]) + int(floor(pow(Dice.unit(rng), 1.4) * float(int(bracket[1]) - int(bracket[0]) + 1)))
 	var zones: Array = _zones_for(w, level)
 	if zones.is_empty():
 		return
-	var zone: String = zones[rng.randi_range(0, zones.size() - 1)]
+	var zone: String = zones[Dice.between(rng, 0, zones.size() - 1)]
 	var spec: Dictionary = Adventurers.describe(rng, Vector2i(level, level), WorldSpec.AREAS[zone]["landmass"])
 	# Born in a city's grounds: of that city's faction.
 	var city: String = str(WorldSpec.AREAS[zone].get("grounds_of", ""))
@@ -138,8 +139,8 @@ static func build(w) -> void:
 	# of 2-4 who like the same hours and come online together.
 	var i := 0
 	while i < PLAYERS:
-		if rng.randf() < 0.15:
-			var size: int = rng.randi_range(2, 4)
+		if Dice.unit(rng) < 0.15:
+			var size: int = Dice.between(rng, 2, 4)
 			var gid: int = i
 			for k in range(size):
 				if i + k < PLAYERS:
@@ -151,7 +152,7 @@ static func build(w) -> void:
 	for i2 in range(PLAYERS):
 		_new_character(w, rng, i2)
 	while w.roster["chars"].size() < CHARACTERS:
-		_new_character(w, rng, rng.randi_range(0, PLAYERS - 1))
+		_new_character(w, rng, Dice.between(rng, 0, PLAYERS - 1))
 	# Bodies already walking about get a record and a player of their own.
 	for zone_name in w.zones:
 		for id in w.zones[zone_name]["entities"]:
@@ -162,7 +163,7 @@ static func build(w) -> void:
 					"pos": [e.pos.x, e.pos.y], "body": null, "online": true})
 				e.record = w.roster["chars"].size() - 1
 				w.roster["players"][p]["online"] = e.record
-				e.session_end = w.tick + rng.randi_range(20, 120) * 60 * 20
+				e.session_end = w.tick + Dice.between(rng, 20, 120) * 60 * 20
 				w.roster["online"] += 1
 	w.roster["rng"] = str(rng.state)
 
@@ -196,17 +197,17 @@ static func check(w, fill: bool = false) -> void:
 	var tries: int = 0
 	while int(w.roster["online"]) < want and logins < limit and tries < limit * 40:
 		tries += 1
-		var idx: int = rng.randi_range(0, chars.size() - 1)
+		var idx: int = Dice.between(rng, 0, chars.size() - 1)
 		var c: Dictionary = chars[idx]
 		var p: Dictionary = players[int(c["player"])]
 		if c["online"] or int(p["online"]) >= 0 or p["quit"]:
 			continue
-		if rng.randf() > float(p["freq"]) * _fits(p, w.hour):
+		if Dice.unit(rng) > float(p["freq"]) * _fits(p, w.hour):
 			continue
-		var length: int = rng.randi_range(int(p["min"]), int(p["max"])) * 60 * 20
+		var length: int = Dice.between(rng, int(p["min"]), int(p["max"])) * 60 * 20
 		# A world just opened has people part-way through their sessions.
 		if fill:
-			length = rng.randi_range(length / 6, length)
+			length = Dice.between(rng, length / 6, length)
 		if w.log_in(idx, length, rng):
 			logins += 1
 			logins += _bring_friends(w, idx, length, rng)
@@ -222,7 +223,7 @@ static func check(w, fill: bool = false) -> void:
 		for t in range(wanted * 4):
 			if ends >= wanted or online.is_empty():
 				break
-			var e = w.body_of(online[rng.randi_range(0, online.size() - 1)])
+			var e = w.body_of(online[Dice.between(rng, 0, online.size() - 1)])
 			if e != null and (e.session_end < 0 or e.session_end > w.tick):
 				e.session_end = w.tick
 				ends += 1
@@ -231,11 +232,11 @@ static func check(w, fill: bool = false) -> void:
 				if w.zones.has(ez):
 					Outline.session_ends(w, w.zones[ez], e)
 	# New players start on the Isle; some old ones stop for good.
-	if rng.randf() < 0.02:
+	if Dice.unit(rng) < 0.02:
 		var p: int = _new_player(w, rng)
-		_new_character(w, rng, p, rng.randi_range(1, 3))
-	if rng.randf() < 0.004:
-		var q: Dictionary = players[rng.randi_range(0, players.size() - 1)]
+		_new_character(w, rng, p, Dice.between(rng, 1, 3))
+	if Dice.unit(rng) < 0.004:
+		var q: Dictionary = players[Dice.between(rng, 0, players.size() - 1)]
 		q["quit"] = true
 	w.roster["rng"] = str(rng.state)
 
@@ -269,7 +270,7 @@ static func _bring_friends(w, idx: int, length: int, rng: RandomNumberGenerator)
 		var q: Dictionary = w.roster["players"][pidx]
 		if pidx == int(c["player"]) or int(q.get("group", -1)) != gid or int(q["online"]) >= 0 or q["quit"]:
 			continue
-		if rng.randf() > 0.6 or int(w.roster["online"]) >= target(w):
+		if Dice.unit(rng) > 0.6 or int(w.roster["online"]) >= target(w):
 			continue
 		# Their character nearest the leader's level that may stand here.
 		var best := -1

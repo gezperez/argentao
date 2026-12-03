@@ -11,6 +11,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const R = preload("res://sim/ai/act.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const ACTIVITY := "walk"
 ## Blocked this long on the way, it gives the errand up.
@@ -37,9 +38,9 @@ static func tick(w, e, t) -> int:
 		arrived = e.pos == e.goal or (w.distance(e.pos, e.goal) <= 1 and w.occupancy.has(e.goal))
 	if arrived:
 		var stay: Array = Data.ERRANDS[e.errand]["stay"]
-		e.wait_until = w.tick + w.rng.randi_range(int(stay[0]), int(stay[1])) * 20
+		e.wait_until = w.tick + Dice.between(w.rng, int(stay[0]), int(stay[1])) * 20
 		e.activity = "wait"
-		if w.rng.randf() < 0.15:
+		if Dice.unit(w.rng) < 0.15:
 			w.speak(e, "town")
 	elif e.blocked_ticks > GIVE_UP_TICKS:
 		# Given up on it: something else instead.
@@ -66,7 +67,7 @@ static func _pick(w, e) -> void:
 	var total := 0
 	for k in weights:
 		total += int(weights[k])
-	var roll: int = w.rng.randi_range(1, total)
+	var roll: int = Dice.between(w.rng, 1, total)
 	var kind := ""
 	for k in weights:
 		roll -= int(weights[k])
@@ -81,10 +82,10 @@ static func _pick(w, e) -> void:
 		e.goal = spot["tile"]
 	elif typeof(spot) == TYPE_ARRAY:
 		e.errand = kind
-		e.goal = spot[w.rng.randi_range(0, spot.size() - 1)]
+		e.goal = spot[Dice.between(w.rng, 0, spot.size() - 1)]
 	else:
 		e.errand = kind
 		# Around the fountain, not on top of each other.
-		e.goal = spot + w.DIRS[w.rng.randi_range(0, 3)] * w.rng.randi_range(1, 2)
+		e.goal = spot + w.DIRS[Dice.between(w.rng, 0, 3)] * Dice.between(w.rng, 1, 2)
 		if w.map.is_blocked(e.goal) or not w.map.is_safe(e.goal):
 			e.goal = spot

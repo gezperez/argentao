@@ -5,6 +5,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const EVERY_MIN := 20 * 60 * 20
 const EVERY_MAX := 30 * 60 * 20
@@ -23,11 +24,11 @@ const ANSWER_LEVEL := 20
 ## Called once a second by the world.
 static func tick(w) -> void:
 	if w.next_event < 0:
-		w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
+		w.next_event = w.tick + Dice.between(w.rng, EVERY_MIN, EVERY_MAX)
 	if w.event.is_empty():
 		if w.tick >= w.next_event:
 			var kinds: Array = ["border", "relic", "caravan"]
-			if not start(w, kinds[w.rng.randi_range(0, kinds.size() - 1)]):
+			if not start(w, kinds[Dice.between(w.rng, 0, kinds.size() - 1)]):
 				w.next_event = w.tick + EVERY_MIN
 		return
 	match str(w.event["kind"]):
@@ -296,7 +297,7 @@ static func start_relic(w) -> bool:
 			areas.append(a)
 	if areas.is_empty():
 		return false
-	var zone: String = areas[w.rng.randi_range(0, areas.size() - 1)]
+	var zone: String = areas[Dice.between(w.rng, 0, areas.size() - 1)]
 	var current: String = w.map.name
 	w._use_zone(zone)
 	var at: Vector2i = w._field_tile(w.rng)
@@ -429,7 +430,7 @@ static func _end(w) -> void:
 			ents.erase(s.id)
 			w.where.erase(s.id)
 	w.event = {}
-	w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
+	w.next_event = w.tick + Dice.between(w.rng, EVERY_MIN, EVERY_MAX)
 
 
 ## The Caravan's two roads (FACTIONS 7): each side's supplies to a town of
@@ -456,7 +457,7 @@ static func start_caravan(w, side: String = "") -> bool:
 	if sides.is_empty():
 		return false
 	if side == "" or not sides.has(side):
-		side = sides[w.rng.randi_range(0, sides.size() - 1)]
+		side = sides[Dice.between(w.rng, 0, sides.size() - 1)]
 	var route: Dictionary = CARAVAN_ROUTES[side]
 	var current: String = w.map.name
 	w._use_zone(route["from"])
@@ -527,7 +528,7 @@ static func _caravan_second(w) -> void:
 			ev["contrib"][str(e.id)] = int(ev["contrib"].get(str(e.id), 0)) + 1
 	# It rolls on, slower the more it is hurt.
 	var share: float = float(cv.hp) / float(maxi(1, cv.max_hp))
-	if w.rng.randf() < 0.4 + 0.6 * share:
+	if Dice.unit(w.rng) < 0.4 + 0.6 * share:
 		cv.move_at = 0
 		if zone == route["from"]:
 			var exit_at: Vector2i = _caravan_exit(w, route["to"])

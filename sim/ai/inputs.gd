@@ -12,6 +12,7 @@ const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 
 static func foes_on_me(w, e, p: Dictionary) -> float:
@@ -179,7 +180,7 @@ static func ally_foe(w, e, p: Dictionary) -> float:
 ## In a team (the leader too) it always helps; otherwise loyalty decides,
 ## with a roll.
 static func party_or_loyal(w, e, p: Dictionary) -> float:
-	return 1.0 if e.group >= 0 or w.rng.randf() < 0.4 + e.loyal * 0.6 else 0.0
+	return 1.0 if e.group >= 0 or Dice.unit(w.rng) < 0.4 + e.loyal * 0.6 else 0.0
 
 
 ## Literally `e.activity == "fight"`.
