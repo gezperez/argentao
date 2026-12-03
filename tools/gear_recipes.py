@@ -2183,6 +2183,7 @@ SCROLL_SCHOOLS = {
     "ward": ("brass", "silver", "blue"),
     "veil": ("shadow", "silver", "shadow"),
     "gate": ("mithril", "rune", "blue"),
+    "bless": ("dawn", "bronze", "pale"),
 }
 # spell: (school, tier 1 to 3: a plain cord, a cord in the school's colour, gilded rods as well)
 SCROLLS = {
@@ -2195,7 +2196,12 @@ SCROLLS = {
     "snare": ("hold", 1), "bind": ("hold", 2), "blind": ("hold", 3),
     "second_skin": ("ward", 3),
     "revive": ("heal", 3), "veil": ("veil", 3), "homeward_gate": ("gate", 3),
+    # the class scrolls (SPELLS S5): tier 4, doubled gold bands and a gold cord
+    "immolate": ("fire", 4), "cataclysm": ("fire", 4), "restore": ("heal", 4), "font_of_life": ("heal", 4),
+    "hallowed_ground": ("bless", 4), "blessed_edge": ("bless", 4), "oathguard": ("ward", 4),
 }
+# a spell's own mark, where two of a school and tier would otherwise look alike
+SCROLL_MARK_OF = {"cataclysm": "meteor", "font_of_life": "font", "blessed_edge": "sword"}
 def _scroll_mark(p, school, mat, cx, cy):
     """The school's mark on the seal, drawn as small forms so it reads at the bag's size."""
     if school == "fire":
@@ -2228,6 +2234,21 @@ def _scroll_mark(p, school, mat, cx, cy):
                                ((x - cx) / 2.2) ** 2 + ((y - cy + 0.6) / 2.4) ** 2 < 1 and y <= cy - 0.6 else -1,
                                lambda x, y: 1 if abs(x - cx) < 1.0 and y > cy - 1.6 else -1))
         p.add("light", "pearl", bar(cx, cy - 1.4, cx, cy + 2.4, 0.9, 2.6))
+    elif school in ("bless", "rays"):        # a sun of short rays
+        p.add("mark", mat, ell(cx, cy, 1.3, 1.3, 2.4))
+        for i in range(8):
+            a = i * math.pi / 4
+            p.add("mark", mat, bar(cx + math.cos(a) * 1.6, cy + math.sin(a) * 1.6, cx + math.cos(a) * 2.8, cy + math.sin(a) * 2.8, 0.45, 2.4))
+    elif school == "meteor":                 # a stone falling with a tail of fire
+        p.add("mark", "ember", bar(cx + 2.8, cy - 2.8, cx - 0.4, cy + 0.4, 1.0, 2.4, 0.6))
+        p.add("mark", "ashplate", ell(cx - 0.9, cy + 1.0, 1.8, 1.8, 2.6))
+    elif school == "font":                   # a chalice
+        p.add("mark", mat, ell(cx, cy - 1.0, 2.4, 1.6, 2.4))
+        p.add("mark", mat, bar(cx, cy - 0.4, cx, cy + 1.8, 0.5, 2.4))
+        p.add("mark", mat, bar(cx - 1.4, cy + 2.2, cx + 1.4, cy + 2.2, 0.5, 2.4))
+    elif school == "sword":                  # a sword point down
+        p.add("mark", mat, bar(cx, cy - 2.8, cx, cy + 2.6, 0.6, 2.4, 0.8))
+        p.add("mark", mat, bar(cx - 1.6, cy - 1.2, cx + 1.6, cy - 1.2, 0.5, 2.4))
     elif school == "ward":
         p.add("mark", mat, lambda x, y: (2.4 if abs(x - cx) < 2.0 - max(0.0, y - cy) * 0.7 and cy - 2.4 < y < cy + 2.6 else -1))
 
@@ -2248,6 +2269,8 @@ def scroll(spell):
         L = math.hypot(a1[0] - a0[0], a1[1] - a0[1])
         if tier >= 2 and (abs(t - L * 0.18) < 1.0 or abs(t - L * 0.82) < 1.0):
             return band_mat
+        if tier >= 4 and (abs(t - L * 0.26) < 0.7 or abs(t - L * 0.74) < 0.7):
+            return band_mat
         if h < 0.5:
             return "undyed"
         return "bone" if (int(x) + int(y)) % 9 == 0 else None
@@ -2256,14 +2279,14 @@ def scroll(spell):
         p.add("end", "pale", ell(x, y, 3.2, 4.6, 1.2),
               lambda xx, yy, h, x=x, y=y: "undyed" if int(math.hypot(xx - x, (yy - y) * 0.7) * 1.6) % 2 == 0 else None)
     cx, cy = 16.0, 17.0
-    band = cord if tier >= 2 else "leather"
+    band = "brass" if tier >= 4 else cord if tier >= 2 else "leather"
     p.add("cord", band, bar(cx - 2.6, cy - 4.6, cx + 2.6, cy + 4.6, 1.1, 1.4))
     for sg in (-1, 1):                                        # the cord's tails hanging from the seal
         p.add("tail", band, path([(cx, cy + 2), (cx + sg * 2.0, cy + 7), (cx + sg * 3.0, cy + 11)], 0.8, 1.2, 0.5))
     if tier >= 3:
         p.add("rim", "brass", ell(cx, cy + 1.0, 4.6, 4.4, 2.0))
     p.add("seal", seal, ell(cx, cy + 1.0, 3.8, 3.6, 2.2))
-    _scroll_mark(p, school, mark, cx, cy + 1.0)
+    _scroll_mark(p, SCROLL_MARK_OF.get(spell, school), mark, cx, cy + 1.0)
     return p
 
 

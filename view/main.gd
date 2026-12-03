@@ -245,6 +245,7 @@ var _serif: SystemFont
 var _theme: Theme
 var _book: PanelContainer
 var _book_label: Label
+var _book_rows: VBoxContainer
 var _book_sig := ""
 ## The left-hand panel shows one thing at a time: "" (closed), "bestiary" or "sheet".
 var _book_mode := ""
@@ -581,7 +582,13 @@ func _update_draft() -> void:
 		_draft["faction"] = Data.ORIGIN_CITIES[_draft["city"]]["faction"]
 	var scratch = World.new(0, MapLoader.GameMap.new(3, 3))
 	var p = scratch.spawn_player(Vector2i(1, 1), _draft["class"], _draft["race"], "")
-	_portrait.texture = _art.texture("actor_%s_%s_d_0" % [str(Data.CLASSES[_draft["class"]].get("art", _draft["class"])), _draft["race"]])
+	# The figure as it will walk out: its race, gender and face, and the
+	# class's starting kit, from the gear frames; the older sprite only
+	# when a piece has none.
+	p.gender = _draft["gender"]
+	p.head = int(_draft["head"])
+	var figure = _figure_texture(p)
+	_portrait.texture = figure if figure != null else _art.texture("actor_%s_%s_d_0" % [str(Data.CLASSES[_draft["class"]].get("art", _draft["class"])), _draft["race"]])
 	var race: Dictionary = Data.RACES[_draft["race"]]
 	var cls: Dictionary = Data.CLASSES[_draft["class"]]
 	_head_label.text = "  %s %d of %d  " % [Data.GENDERS[_draft["gender"]]["name"], int(_draft["head"]) + 1, Data.HEADS]
@@ -776,10 +783,17 @@ func _build_interface() -> void:
 	var book_scroll := ScrollContainer.new()
 	book_scroll.custom_minimum_size = Vector2(390, 300)
 	book_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var book_list := VBoxContainer.new()
+	book_scroll.add_child(book_list)
+	# The bestiary's entries with each creature's picture (built in
+	# _refresh_book); the label holds the text (the sheet's, and the
+	# bestiary's too, which the robot reads).
+	_book_rows = VBoxContainer.new()
+	book_list.add_child(_book_rows)
 	_book_label = Label.new()
 	_book_label.custom_minimum_size = Vector2(376, 0)
 	_book_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	book_scroll.add_child(_book_label)
+	book_list.add_child(_book_label)
 	book_box.add_child(book_scroll)
 	_layer.add_child(_book)
 
@@ -1866,6 +1880,32 @@ func _refresh_team() -> void:
 		_team_rows.add_child(row)
 
 
+## One bestiary entry: the creature's standing picture (new art), then its
+## lines of text.
+func _bestiary_row(id: String, lines: Array) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(64, 64)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var tex = _art.texture("world/creatures/%s/d_0" % id)
+	if tex == null:
+		tex = _art.texture("actor_%s_d_0" % id)
+	if tex != null:
+		var img: Image = tex.get_image()
+		var used: Rect2i = img.get_used_rect()
+		pic.texture = ImageTexture.create_from_image(img.get_region(used)) if used.size.x > 0 else tex
+	row.add_child(pic)
+	var text := Label.new()
+	text.custom_minimum_size = Vector2(300, 0)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.text = "\n".join(lines).strip_edges()
+	row.add_child(text)
+	return row
+
+
 ## The left-hand panel. As the bestiary it lists every kind of creature the
 ## character has killed, with its rank, feats and what it drops (drops are
 ## learned by killing). As the character sheet it lists skills and attributes.
@@ -1879,6 +1919,9 @@ func _refresh_book() -> void:
 		return
 	_book_sig = sig
 	_book_title.text = "Bestiary" if _book_mode == "bestiary" else "Character"
+	for row in _book_rows.get_children():
+		row.queue_free()
+	_book_label.visible = _book_mode == "sheet"
 	if _book_mode == "sheet":
 		var sheet: Array[String] = []
 		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
@@ -1951,8 +1994,12 @@ func _refresh_book() -> void:
 			drops.append("%s %s%%" % [World.drop_label(p, id, drop[0]), str(snappedf(chance, 0.1)) if chance < 1.0 else str(int(round(chance)))])
 		lines.append("    drops: " + ", ".join(drops))
 		lines.append("")
+		_book_rows.add_child(_bestiary_row(id, lines.slice(lines.size() - 3 - Data.FEATS.size() - 1)))
 	lines.append("%d of %d kinds of creature known." % [p.bestiary.size(), kinds])
 	_book_label.text = "\n".join(lines)
+	var count := Label.new()
+	count.text = "%d of %d kinds of creature known." % [p.bestiary.size(), kinds]
+	_book_rows.add_child(count)
 
 
 ## Rebuilds the side panel and the trade window, but only when what they
@@ -2667,6 +2714,37 @@ func _minimap_texture():
 
 
 ## The same picture for any map (the map screen shows other areas and floors).
+## A tile's colour on the minimap and the map: the average of its new
+## picture (trees and herbs: their ground's), a little brighter to read at
+## one pixel a tile; the older flat colours with the older art (F7).
+var _mini_colours := {}
+
+
+func _mini_colour(tile: int) -> Color:
+	if old_world_art or not WORLD_TILES.has(tile):
+		var base: Color = TILE_COLORS.get(tile, Color("4f8a3c"))
+		return base.darkened(0.2) if tile == Tiles.FLOOR else base.darkened(0.35)
+	if not _mini_colours.has(tile):
+		var source: int = Tiles.GRASS if tile in [Tiles.TREE, Tiles.HERB] else (Tiles.SNOW if tile == Tiles.PINE else tile)
+		var pics: Array = _world_tile_set(source) if not _world_tiles.has(source) else _world_tiles[source]
+		var colour: Color = TILE_COLORS.get(tile, Color("4f8a3c")).darkened(0.35)
+		if not pics.is_empty():
+			var img: Image = pics[0].get_image()
+			img.convert(Image.FORMAT_RGBA8)
+			var sum := Color(0, 0, 0, 0)
+			var n := 0
+			for py in range(0, img.get_height(), 2):
+				for px in range(0, img.get_width(), 2):
+					var c: Color = img.get_pixel(px, py)
+					if c.a > 0.5:
+						sum += c
+						n += 1
+			if n > 0:
+				colour = Color(minf(1.0, sum.r / n * 1.25), minf(1.0, sum.g / n * 1.25), minf(1.0, sum.b / n * 1.25))
+		_mini_colours[tile] = colour
+	return _mini_colours[tile]
+
+
 func _map_texture(m):
 	var seen: PackedByteArray = world.explored.get(m.name, PackedByteArray())
 	var known: int = seen.count(1)
@@ -2678,8 +2756,7 @@ func _map_texture(m):
 			if seen.size() != m.width * m.height or seen[y * m.width + x] == 0:
 				continue
 			var tile: int = m.get_tile(Vector2i(x, y))
-			var colour: Color = TILE_COLORS[tile]
-			image.set_pixel(x, y, colour.darkened(0.2) if tile == Tiles.FLOOR else colour.darkened(0.35))
+			image.set_pixel(x, y, _mini_colour(tile))
 	if _mini.has(m.name):
 		_mini[m.name].update(image)
 	else:
@@ -3728,9 +3805,16 @@ func _prop_look(kind: String, at: Vector2i, count: int) -> int:
 		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
 		return (int(t * float(info.get("fps", 6))) + absi(at.x * 7 + at.y * 13)) % count
 	if bool(info.get("joins", false)):
+		# Neighbours of the same kind join; so do tiles the index names in
+		# "joins_with" (a bridge joins the road at its ends: the WORLD_TILES
+		# kind names, "road", "dirt"...), so no railing crosses the road.
+		var with: Array = info.get("joins_with", [])
 		var mask := 0
 		for d in [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]:
-			if str(world.map.props.get(at + d[0], "")) == kind:
+			var q: Vector2i = at + d[0]
+			if str(world.map.props.get(q, "")) == kind:
+				mask += int(d[1])
+			elif not with.is_empty() and world.map.in_bounds(q) and with.has(str(WORLD_TILES.get(world.map.get_tile(q), [""])[0])):
 				mask += int(d[1])
 		return mini(mask, count - 1)
 	return absi((at.x * 73856093) ^ (at.y * 19349663)) % count
@@ -4401,6 +4485,34 @@ func _gear_textures(e) -> Dictionary:
 		if not acting.is_empty():
 			return acting
 	return _gear_textures_at(looks, e, "%s_%s_%d" % [body, dir_name, frame])
+
+
+## `e` standing, facing down, from its gear frames, cut to its outline, as
+## one texture (the creation screen's portrait); null when a piece has none.
+func _figure_texture(e):
+	var looks := {}
+	for slot in ["armor", "helmet", "shield", "weapon"]:
+		var id: String = str(e.equipment.get(slot, ""))
+		if id == "":
+			continue
+		var look: String = str(Data.ITEMS.get(id, {}).get("gear", ""))
+		if look == "":
+			return null
+		looks[slot] = look
+	if not looks.has("armor"):
+		looks["armor"] = "bare"
+	var body: String = "short" if e.race_id in GEAR_SHORT else "tall"
+	var parts: Dictionary = _gear_textures_at(looks, e, "%s_d_0" % body)
+	if parts.is_empty():
+		return null
+	var image := Image.create(int(GEAR_FRAME.x), int(GEAR_FRAME.y), false, Image.FORMAT_RGBA8)
+	for slot in GEAR_ORDER["d"]:
+		if parts.has(slot):
+			var part: Image = parts[slot].get_image()
+			part.convert(Image.FORMAT_RGBA8)
+			image.blend_rect(part, Rect2i(Vector2i.ZERO, part.get_size()), Vector2i.ZERO)
+	var used: Rect2i = image.get_used_rect()
+	return ImageTexture.create_from_image(image.get_region(used) if used.size.x > 0 else image)
 
 
 ## The frames of `looks` (by slot) and the head ending in `tail`; {} when
