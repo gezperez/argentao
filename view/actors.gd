@@ -5,6 +5,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const World = preload("res://sim/world.gd")
+const Rules = preload("res://sim/link/rules.gd")
 
 
 static func _draw_actor(main, e) -> void:
@@ -23,7 +24,7 @@ static func _draw_actor(main, e) -> void:
 		return
 	# Gear art (docs/GEAR_ART.md): when everything it wears has frames of its
 	# own, the character is built from them; otherwise the older sprite.
-	if World.is_character(e) and not e.ghost and _draw_gear(main, e, origin):
+	if Rules.is_character(e) and not e.ghost and _draw_gear(main, e, origin):
 		main._gear_tall[e.id] = true
 		_draw_swing(main, e, origin)
 		return
@@ -31,7 +32,7 @@ static func _draw_actor(main, e) -> void:
 	# World art (docs/world-art/CREATURES.md): creatures and townsfolk from
 	# their own frames; otherwise the older sprite.
 	main._creature_drawn.erase(e.id)
-	if not World.is_character(e) and main._draw_creature(e, origin):
+	if not Rules.is_character(e) and main._draw_creature(e, origin):
 		main._creature_drawn[e.id] = true
 		_draw_swing(main, e, origin)
 		return
@@ -45,7 +46,7 @@ static func _draw_actor(main, e) -> void:
 	# What the player holds is drawn as separate layers over a bare body, so
 	# the sprite always shows the weapon and shield actually equipped.
 	var layers: Array = []
-	if World.is_character(e):
+	if Rules.is_character(e):
 		# A class without art of its own borrows another's (the Assassin, the Rogue's).
 		var art_class: String = str(Data.CLASSES.get(e.class_id, {}).get("art", e.class_id))
 		look = "%s_%s" % [art_class, e.race_id]
@@ -56,7 +57,7 @@ static func _draw_actor(main, e) -> void:
 		if e.equipment.has("shield"):
 			layers.append(main._art.texture("shield_%s_%s_%d" % [size_tag, dir_name, frame]))
 	tex = main._art.texture("actor_%s_%s_%d" % [look, dir_name, frame])
-	if tex == null and World.is_character(e):
+	if tex == null and Rules.is_character(e):
 		tex = main._art.texture("actor_%s_%s_%d" % [str(Data.CLASSES.get(e.class_id, {}).get("art", e.class_id)), dir_name, frame])
 		layers.clear()
 	# A ghost is drawn pale and see-through, bobbing a little, without its gear.
@@ -124,7 +125,7 @@ static func _draw_gear(main, e, origin: Vector2) -> bool:
 	for aura in main._auras_of(e):
 		if aura["shape"] == "light" and not main.old_world_art:
 			var c := Color(str(aura["colour"]))
-			var t: float = main.snap.tick / float(World.TICKS_PER_SECOND) + main._acc + e.id * 1.618
+			var t: float = main.snap.tick / float(Rules.TICKS_PER_SECOND) + main._acc + e.id * 1.618
 			var k: float = main.LIGHT_ON_FIGURE * (0.72 + 0.28 * sin(t * 2.4))
 			shade = Color(shade.r + k * c.r, shade.g + k * c.g, shade.b + k * c.b, shade.a)
 			break
@@ -175,7 +176,7 @@ static func _paint_glows(main, ci: CanvasItem) -> void:
 	var since: int = main._prof_start()
 	var v: Array[int] = main._view_tiles()
 	for e in main._view_actors(v[0], v[1], v[2], v[3]):
-		if not World.is_character(e) or e.ghost or (e.hidden and e != main.snap.me):
+		if not Rules.is_character(e) or e.ghost or (e.hidden and e != main.snap.me):
 			continue
 		var auras: Array = main._auras_of(e)
 		if auras.is_empty() or not _draw_gear_check(main, e):
@@ -186,7 +187,7 @@ static func _paint_glows(main, ci: CanvasItem) -> void:
 		var at: Vector2 = main._gear_rect(e, origin).position - main.AURA_FRAME_AT
 		var short: bool = e.race_id in main.GEAR_SHORT
 		# Smooth between ticks, and out of step with everyone else's.
-		var t: float = main.snap.tick / float(World.TICKS_PER_SECOND) + main._acc + e.id * 1.618
+		var t: float = main.snap.tick / float(Rules.TICKS_PER_SECOND) + main._acc + e.id * 1.618
 		for aura in auras:
 			var shape: String = aura["shape"]
 			var spot: Vector2 = at + Vector2(0, main.AURA_SHORT_DROP[shape] if short else 0.0)
@@ -362,7 +363,7 @@ static func _paint_status_badges(main, ci: Control, right: Vector2) -> void:
 		var info: Dictionary = Data.EFFECTS[effect]
 		if not info.has("icon"):
 			continue
-		var secs: int = ceili(float(int(p.effects.get(effect, 0))) / World.TICKS_PER_SECOND)
+		var secs: int = ceili(float(int(p.effects.get(effect, 0))) / Rules.TICKS_PER_SECOND)
 		var box := Rect2(Vector2(x - 34.0, right.y), Vector2(32.0, 16.0))
 		var tint := Color(str(info["icon"]))
 		ci.draw_rect(box, tint.darkened(0.55))

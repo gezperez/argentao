@@ -1,4 +1,5 @@
 extends "res://tests/base.gd"
+const Armies = preload("res://sim/armies.gd")
 ## GameLink (docs/SERVER.md section 8): intents queued and applied at a
 ## tick's start, the same world as direct calls, a snapshot of plain data.
 
@@ -141,7 +142,7 @@ func _combat_on_bodies() -> void:
 			and Combat.is_ranged(e) == Combat.is_ranged(b) and Combat.is_unarmed(e) == Combat.is_unarmed(b) \
 			and Combat.stab_chance(e) == Combat.stab_chance(b) and Combat.resist_share(e) == Combat.resist_share(b) \
 			and Combat.paralyse_chance(e) == Combat.paralyse_chance(b) and Combat.meditation_gain(e) == Combat.meditation_gain(b) \
-			and World.army_title(e) == World.army_title(b) and World.is_character(e) == World.is_character(b)
+			and Armies.army_title(e) == Armies.army_title(b) and World.is_character(e) == World.is_character(b)
 		for id in Data.SPELLS:
 			ok = ok and Combat.meets_gate(e, id) == Combat.meets_gate(b, id) and Combat.spell_cost(e, Data.SPELLS[id]) == Combat.spell_cost(b, Data.SPELLS[id])
 		for key in e.skills:
