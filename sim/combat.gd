@@ -7,6 +7,7 @@ extends RefCounted
 ## numbers in their template.
 
 const Data = preload("res://sim/data.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const SKILL_CAP := 100
 ## Rolled when a character fights with bare hands.

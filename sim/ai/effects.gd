@@ -5,6 +5,7 @@ extends RefCounted
 
 const Tasks = preload("res://sim/ai/tasks.gd")
 const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 
 ## A team rest began: it will say when it is ready (T4).

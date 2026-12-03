@@ -23,6 +23,7 @@ const Memory = preload("res://sim/ai/memory.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Reasoner = preload("res://sim/ai/reasoner.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const TICKS_PER_SECOND := 20
 const ATTACK_DELAY := 16

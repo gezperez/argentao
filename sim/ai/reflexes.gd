@@ -8,6 +8,7 @@ const Combat = preload("res://sim/combat.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Dice = preload("res://sim/dice.gd")
 
 ## How often a caster looks for a friend to heal or cure (FIXES P5).
 const FRIEND_EVERY := 4

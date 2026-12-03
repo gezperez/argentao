@@ -4,6 +4,7 @@ extends RefCounted
 
 const Profiles = preload("res://sim/ai/profiles.gd")
 const R = preload("res://sim/ai/act.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const ACTIVITY := "roam"
 

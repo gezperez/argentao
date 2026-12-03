@@ -8,6 +8,7 @@ const Data = preload("res://sim/data.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const PLAYERS := 1800
 const CHARACTERS := 3000

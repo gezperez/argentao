@@ -4,6 +4,7 @@ extends RefCounted
 
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
+const Dice = preload("res://sim/dice.gd")
 
 ## Name parts by race, our own (no names from IAO or AO).
 const NAME_PARTS := {
