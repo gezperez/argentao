@@ -16,7 +16,7 @@ CHOSEN = "a"   # the owner's pick goes here
 
 # name -> parameters
 VARIANTS = {
-    "a": dict(label="A  upright, cool steel, strong glow", lean=0, glow=0.85, width=1.0,
+    "a": dict(label="A  upright, cool steel, strong glow, rich facets", rich=True, lean=0, glow=0.85, width=1.0,
               steel=("#5b6678", "#1d2430", "#0d1118"), rim=("#f2f6ff", "#8f9db8"),
               crystal=("#ffffff", "#cfd8ff", "#8f7bff", "#3d5bd6", "#2a2a8c")),
     "b": dict(label="B  leaning, warm steel, faint glow", lean=-14, glow=0.35, width=1.0,
@@ -40,6 +40,51 @@ def crystal_pts(width, lean, cx=512, cy=500):
     for k, (x, y) in pts.items():
         out[k] = (cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
     return out
+
+
+def rich_crystal(p, c0, cx=512, cy=500):
+    """Ten facets in violet-to-silver steps, a hot core low in the crystal and
+    sharp highlights on the crown. Returns SVG text."""
+    w = 127 * p["width"]
+    a = math.radians(p["lean"])
+
+    def T(x, y):
+        return (cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
+    top, bot = T(0, -290), T(0, 290)
+    ul, ur, ll, lr = T(-w, -160), T(w, -160), T(-w, 140), T(w, 140)
+    m1, m2 = T(-w * 0.5, -165), T(w * 0.5, -165)
+    ce = T(0, -135)
+    b1, b2 = T(-w * 0.5, 175), T(w * 0.5, 175)
+    facets = [
+        ((top, ul, m1), "#ffffff"), ((top, m1, ce), "#e3e8ff"),
+        ((top, ce, m2), "#b9b1ff"), ((top, m2, ur), "#8d88f2"),
+        ((ul, m1, b1, ll), "#c9d0ff"), ((m1, ce, bot, b1), "#9b8cff"),
+        ((ce, m2, b2, bot), "#6d6ae6"), ((m2, ur, lr, b2), "#4a55c8"),
+        ((ll, b1, bot), "#6f6be0"), ((b2, lr, bot), "#33349a"),
+    ]
+    out = []
+    out.append('<clipPath id="cc"><polygon points="%s"/></clipPath>' % P(top, ur, lr, bot, ll, ul))
+    out.append('<radialGradient id="core" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>'
+               '<stop offset="0.4" stop-color="#e2d8ff" stop-opacity="0.4"/><stop offset="1" stop-color="#9a86ff" stop-opacity="0"/></radialGradient>')
+    for pts, col in facets:
+        out.append('<polygon points="%s" fill="%s"/>' % (P(*pts), col))
+    # facet edges
+    for pts, _ in facets:
+        out.append('<polygon points="%s" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>' % P(*pts))
+    # a soft glow along the crystal's length: brightest low, fading upward
+    k = T(0, 95)
+    out.append('<g clip-path="url(#cc)"><ellipse cx="%.1f" cy="%.1f" rx="95" ry="230" fill="url(#core)" transform="rotate(%.1f %.1f %.1f)"/>'
+               '<ellipse cx="%.1f" cy="%.1f" rx="48" ry="120" fill="url(#core)" transform="rotate(%.1f %.1f %.1f)"/></g>'
+               % (k[0], k[1], p["lean"], k[0], k[1], k[0], k[1] + 10, p["lean"], k[0], k[1]))
+    # sharp highlights on the top facets
+    hl = (T(-w * 0.8, -150), T(-w * 0.6, -170), T(-w * 0.12, -245), T(-w * 0.3, -215))
+    out.append('<polygon points="%s" fill="#fff" opacity="0.95"/>' % P(*hl))
+    hl2 = (T(w * 0.2, -235), T(w * 0.42, -190), T(w * 0.34, -186), T(w * 0.14, -228))
+    out.append('<polygon points="%s" fill="#fff" opacity="0.8"/>' % P(*hl2))
+    out.append('<polyline points="%s" fill="none" stroke="#fff" stroke-opacity="0.9" stroke-width="8" stroke-linejoin="round"/>' % P(top, ur, lr, bot, ll, ul, top))
+    t = T(-18, -225)
+    out.append('<circle cx="%.1f" cy="%.1f" r="12" fill="#fff"/>' % t)
+    return "\n".join(out)
 
 
 def P(*ps):
@@ -86,6 +131,10 @@ def svg(v, small=False):
     s.append('<polygon points="%s" fill="#000" opacity="0.4" filter="url(#soft)" transform="translate(10 18)"/>' %
              P(c["top"], c["ur"], c["lr"], c["bot"], c["ll"], c["ul"]))
     # facets
+    if p.get("rich") and not small:
+        s.append(rich_crystal(p, c))
+        s.append("</svg>")
+        return "\n".join(s)
     s.append('<polygon points="%s" fill="url(#fl)"/>' % P(c["top"], c["ul"], c["mid"]))
     s.append('<polygon points="%s" fill="url(#fr)"/>' % P(c["top"], c["ur"], c["mid"]))
     s.append('<polygon points="%s" fill="url(#fll)"/>' % P(c["ul"], c["mid"], c["bot"], c["ll"]))
@@ -116,15 +165,16 @@ def icon_png(v, size, out_png, tmp_dir):
     render(svg(v, small=size < 64), size, out_png, os.path.join(tmp_dir, "_t.svg"))
 
 
-def samples(outdir):
+def samples(outdir, only=None):
     from PIL import Image, ImageDraw
     os.makedirs(outdir, exist_ok=True)
     tmp = os.path.join(outdir, "_png")
     os.makedirs(tmp, exist_ok=True)
-    W, H = 1260, 370 * len(VARIANTS) + 20
+    names = list(only or VARIANTS)
+    W, H = 1260, 370 * len(names) + 20
     sheet = Image.new("RGB", (W, H), (128, 128, 128))
     d = ImageDraw.Draw(sheet)
-    for i, v in enumerate(VARIANTS):
+    for i, v in enumerate(names):
         ims = {}
         for sz in (1024, 128, 32, 16):
             f = os.path.join(tmp, "%s_%d.png" % (v, sz))
@@ -176,6 +226,6 @@ def build(v):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "build"
     if cmd == "samples":
-        print(samples(sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "docs", "icon")))
+        print(samples(sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "docs", "icon"), sys.argv[3].split(",") if len(sys.argv) > 3 else None))
     else:
         build(sys.argv[2] if len(sys.argv) > 2 else CHOSEN)

@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon/icon_128.png" width="128" alt="IridiumAO"></p>
+
 # IridiumAO
 
 A single-player, top-down, tile-based RPG for macOS (Apple Silicon), built with Godot 4.
