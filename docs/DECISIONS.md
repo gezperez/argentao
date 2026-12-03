@@ -40,6 +40,55 @@ do if you say nothing; the last line names what waits on it.
 - 35: `assets/` large in git. Waits: GEAR_ART G8 (packed sheets).
 - 36: the README's key table. Waits: the next keys added.
 
+### Answered by the owner, 2026-12-03 (in session)
+
+- **37:** the file split goes first in the next round.
+- **38:** two sessions side by side (world steps W1 to W7, view steps M1 to
+  M5), each in its own worktree. SPLIT open questions: 3, move the ground
+  code as it is (VIEW V1 later); 4, `tools/make_art.py` may go at D2.
+- **39:** mounts and wargs accepted as drawn, the mule and the griffin
+  too (branch `gear-art-samples`). MOUNTS question 2, the ladder, is next.
+- **40:** the Shoal Isles' props accepted (same branch).
+- **41:** bridges and fords accepted (branch `world-river`).
+- **43:** dress the seventeen older dungeons: turn `DungeonGen.DRESS_ALL`
+  on (torches, pillars, crates, bones, webs, rails, light pools; rooms,
+  stairs and creatures unchanged).
+- **44:** the new bosses drop jewels within today's rules; Old Nettle's
+  herbs are the existing herbs. No second gear signature.
+- **45:** no fighting anywhere inside a city, for everyone; fighting only
+  on unsecure maps. (More than a square: the whole city.)
+- **46 and the factions' whole shape:** replaced by kills. Everyone starts
+  Concord; Dawn Guard at level 35 and 300 kills of Unsworn or Ember
+  adventurers; Ember Host from Unsworn at level 35 and 500 kills; ten
+  ranks each, one more per 100 kills; faction gear only from rank. Written
+  in `docs/FACTIONS.md` section 12, with two small questions left there.
+
+- **47:** Firebolt keeps its Magic 20 gate.
+- **48:** the Border is one faction against the other; an Unsworn cannot
+  take part, so a lone Unsworn at the crossing counts for nobody.
+- **49:** P1 yes, retune War Cry, Eclipse Fist and Piercing Shot as Frenzy
+  was (10 to 15% less health lost, never fewer wins). P2: no class loses
+  less health than the Warrior at the same tier, from level 40. P4: build
+  the mainland journey tool and measure first; the owner sets the deaths
+  and pace targets from the numbers.
+- **50:** S8 now. S9 yes: scons and the `godot-cpp` sources may be
+  downloaded and a build step per platform added (name each file and its
+  source before each download). S10 not decided.
+- **51:** the online peak stays at 600.
+- **52:** chests, random and modest ("nothing too strong"): creatures
+  sometimes drop a chest to open for random loot, and the Undercroft's
+  sealed vault gets a fixed coffer with the same kind of table.
+- **53:** soft edges between kinds of ground: drawn edge pieces (line B,
+  then the view).
+- **54:** draw paving and plank tiles for squares, streets and quays.
+- **55:** town walls: a joining prop with gate and tower pieces.
+- **56:** redraw the first town buildings with Thornhold's detail.
+
+All of 37 to 56 are answered. Still open: the two small questions at the
+end of `docs/FACTIONS.md` section 12 (rank without a recruiter visit; where
+the Host's adventurers come from), and the older ones above (4, 10 to 12,
+16 to 25, 28 to 36).
+
 ### New questions from the plans (2026-12-03)
 
 Each plan's "Where it stands (2026-12-03)" section has its own list with

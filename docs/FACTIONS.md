@@ -22,6 +22,11 @@ here are ours. Read with `docs/WORLD.md` (where the towns are) and
   1 `05b07002` (section 11). The Warding Knot that saves the bag:
   `docs/ITEMS.md` I8 `fba5ee57`.
 
+**New rules (owner, 2026-12-03): section 12 below.** Kills of adventurers
+replace points, entry and ranks; cities are no-fight; everyone starts
+Concord. Where section 12 and an older section disagree, section 12 wins.
+It is not built yet.
+
 **Next steps** (nothing is planned yet for the next round; these are
 what this file still leaves open):
 
@@ -35,16 +40,16 @@ what this file still leaves open):
 
 **Open questions for the owner:**
 
-1. May a capital's square be no-fight for everyone (3)? Today rivals
-   fight in Thornhold's High Square.
+1. *Answered 2026-12-03:* no fighting anywhere inside a city; fighting
+   only on unsecure maps outside cities (section 12).
 2. Enemy-town merchants refuse service (ours, not IAO's). Keep?
 3. Should the side change which creatures attack you (for example Ember
    cultists ignore Host members), or only faction soldiers?
 4. Names (Concord, Ember Host, Dawn Guard, the towns, the ranks; the
    renegades still keep the id `unsworn`): keep, or rename?
-5. Army entry is now level 45 and 2,000 points for both armies. Keep it
-   as endgame, or lower it (for example 30 to 35) so the army comes
-   sooner?
+5. *Answered 2026-12-03:* entry is level 35 plus kills, not points; the
+   Ember Host and the Dawn Guard each have ten ranks from kills
+   (section 12, which replaces 5.1 to 5.3).
 
 ---
 
@@ -487,3 +492,126 @@ Plan. This changes who the sides are:
   - Renegades fight anyone out of town.
   - The pardon brings you back without your rank.
   - Creation offers only Concord and Host cities.
+
+---
+
+## 12. Kills decide the sides (owner, 2026-12-03)
+
+Replaces sections 5.1 to 5.3 (points, entry, ranks), the Ember Host's
+entry in section 2, and the creation choice in section 11. Not built yet.
+
+### 12.1 Where you may fight
+
+- **Inside a city nobody may fight**, whatever the side. No strike, no
+  spell on a person. (Thornhold's High Square no longer lets rivals
+  fight.)
+- Fighting between people happens only on **unsecure maps**, outside
+  cities.
+
+### 12.2 The three standings
+
+| | Concord | Unsworn | Ember Host |
+|---|---|---|---|
+| How you get there | everyone starts here | on an unsecure map, safe mode off, you strike a Concord or an army member | level 35 and 500 kills, as an Unsworn |
+| Who may attack you | Unsworn and Ember | everyone | everyone |
+| Whom you may attack | Unsworn and Ember | everyone | everyone, other Ember too |
+| Army | the Dawn Guard: level 35 and 300 kills | none; an Unsworn cannot join the Dawn Guard | the Host is the army |
+
+- **Everyone starts Concord**, in Thornhold or Saltmere. The Cinderfall
+  start and the choice at creation go away.
+- A Concord cannot hit a Concord: the first strike with safe mode off
+  makes you Unsworn at once (section 11, renegades; Unsworn replaces
+  "renegade").
+- A Dawn Guard member who strikes a Concord or a Dawn Guard member the
+  same way loses the army and becomes Unsworn.
+- Only an Unsworn can become Ember Host: a Concord cannot reach 500 kills
+  without being one, because most of those kills are on Concord.
+
+### 12.3 Kills
+
+- **A kill is the death of an adventurer** (a computer-run character) by
+  your hand. Creatures, soldiers and guards do not count.
+- **An adventurer more than 10 levels below you does not count.**
+- Two counters, kept for life and saved:
+  - *Army kills:* adventurers of the Unsworn or the Ember Host.
+  - *Ember kills:* every adventurer: Unsworn, Concord, Dawn Guard or Ember
+    (an Ember killing an Ember counts).
+- A Concord's kills of Concord cannot happen (you turn Unsworn first), so
+  they never count towards the army. If you are pardoned back into the
+  Concord, the Ember kills you made stay in their counter and the army
+  counter stays as it was.
+
+### 12.4 Joining and ranks
+
+| | Dawn Guard | Ember Host |
+|---|---|---|
+| Needs | Concord, level 35, **300** army kills | Unsworn, level 35, **500** Ember kills |
+| Recruiter | Marshal in Thornhold | Warlord in Cinderfall |
+| Rank | 1 at 300, +1 for every 100 more kills, **10 at 1,200** | 1 at 500, +1 for every 100 more, **10 at 1,400** |
+
+- All kills made before joining count: someone with 600 army kills who
+  joins is at once rank 4 (300 gives rank 1, 400 rank 2, 500 rank 3, 600
+  rank 4).
+- Rank follows the counter: it needs no talk with the recruiter once you
+  are in. (Old rule: one rank per talk. Open question 1 below.)
+- **Ten ranks each** (the fifteen of 5.3 are cut to ten), each with its
+  own name; the title shows before the name.
+
+| Rank | Dawn Guard (kills) | Ember Host (kills) |
+|---|---|---|
+| 1 | Sworn Blade (300) | Cinderborn (500) |
+| 2 | Shieldbearer (400) | Raider (600) |
+| 3 | Sergeant (500) | Flamecaller (700) |
+| 4 | Lieutenant (600) | Reaver (800) |
+| 5 | Captain (700) | Scorcher (900) |
+| 6 | Vanguard (800) | Ashbringer (1,000) |
+| 7 | Knight (900) | Cinder Knight (1,100) |
+| 8 | High Knight (1,000) | Herald of Ash (1,200) |
+| 9 | Lord Protector (1,100) | Prince of Ruin (1,300) |
+| 10 | Dawnbringer (1,200) | Ashen Sovereign (1,400) |
+
+*The names are proposed, taken from the old list (5.3).*
+
+### 12.5 Gear
+
+- **Faction gear comes only from rank**, never from anything else (kept
+  from 5.4: never drops, cannot be sold).
+- Proposed tiers across ten ranks: armour I at rank 1 and armour II at
+  rank 10; weapon I at rank 1, II at 3, III at 5, IV at 7, V at 10.
+- The experience gift on joining stays.
+
+### 12.6 Leaving, losing and pardons
+
+- A Dawn Guard member who breaks the law (12.2) loses the army and becomes
+  Unsworn. Kills stay.
+- An Ember member may leave; the renounce price stays and you become
+  Unsworn.
+- **Pardons exist for everyone Unsworn**, including a former Ember Host
+  member: you must first be Unsworn (leave the Host), then the Dawn Shrine
+  in Thornhold takes you back to the Concord, with the wait of section 6.
+- After a pardon you are Concord and must join the Dawn Guard again at the
+  Marshal; your army kills still count.
+- Faction **events** (Relic, Caravan, Border) stay; **reputation** stays.
+  Events are one faction against the other, so an Unsworn cannot take
+  part: a lone Unsworn at the Border counts for nobody (owner, 2026-12-03).
+  Points as a currency go away.
+
+### 12.7 What changes in the code
+
+- `entity.side`: "concord", "unsworn", "host" (the "renegade" group is the
+  Unsworn); `army` stays. The `points` wallets and `Data.RANKS` (15) go,
+  replaced by two kill counters and ten ranks per army.
+- `sim/faction.gd`: who may attack whom; no fighting in a city for anyone;
+  the kill rule (adventurer, not more than 10 levels below).
+- Creation: Concord only. The Host's adventurers: today 42% of
+  adventurers are Host; they now come from Unsworn adventurers with
+  enough kills (PEOPLE, a follow-up).
+- Tests: the kill rule, rank from kills (600 gives rank 4 at once),
+  strike in a city refused, Concord strike makes Unsworn, the army lost
+  and regained, pardon of a former Host member, gear from rank only.
+
+**Open questions:**
+1. Rank by kills with no talk, or still a visit to the recruiter?
+   (Recommended: no visit; the title changes at once.)
+2. The Host's adventurers (42% today) must come from somewhere: start them
+   as Unsworn and let them earn it, or keep some as Host from the start?
