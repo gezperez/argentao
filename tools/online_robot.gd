@@ -13,6 +13,7 @@ extends SceneTree
 const MainScene = preload("res://scenes/main.tscn")
 const GameServer = preload("res://server/game_server.gd")
 const Online = preload("res://view/online.gd")
+const FakeMailer = preload("res://server/fake_mailer.gd")
 
 var main
 var game
@@ -20,6 +21,7 @@ var passed := 0
 var failed := 0
 var dir := "user://online_robot"
 var account := "robo%d" % (randi() % 100000)
+var mail = FakeMailer.new()
 
 
 func _initialize() -> void:
@@ -27,7 +29,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	game = GameServer.new()
 	var ok: bool = game.start({"data": ProjectSettings.globalize_path(dir) + "/server", "port": 0, "admin_port": -1,
-		"hash_rounds": 50, "quiet": true})
+		"hash_rounds": 50, "quiet": true, "mailer": mail})
 	check("the server starts", ok)
 	if not ok:
 		quit(1)
@@ -118,9 +120,32 @@ func _run() -> void:
 	await fill(url, account, "", "wrong-one", "")
 	await click(main._online["ui"]["go"])
 	check("a wrong password is said plainly", await wait_for(func(): return main._online.get("step") == "form" and status().contains("Wrong")), status())
+	await click(main._online["ui"]["forgot"])
+	check("\"Forgot your password?\" opens the reset screen", main._online.get("step") == "reset")
+	ui = main._online["ui"]
+	ui["server"].text = url
+	ui["account"].text = account
+	await click(ui["send"])
+	check("a code is asked for and the answer does not give the account away", await wait_for(func(): return status().contains("If that account")), status())
+	check("the mail went to the account's address", mail.sent.size() == 1 and mail.sent[0]["to"] == "robot@example.com")
+	ui = main._online["ui"]
+	ui["server"].text = url
+	ui["account"].text = account
+	ui["code"].text = mail.last_code()
+	ui["password"].text = "secret-three"
+	ui["again"].text = "secret-different"
+	await click(ui["go"])
+	check("two different new passwords are refused", status().contains("different"), status())
+	ui["password"].text = "secret-three"
+	ui["again"].text = "secret-three"
+	await click(ui["go"])
+	check("the code and the new password change it and the login form returns", await wait_for(func(): return main._online.get("step") == "form" and status().contains("changed")), status())
 	await fill(url, account, "", "secret-one", "")
 	await click(main._online["ui"]["go"])
-	check("the right password logs in", await wait_for(func(): return main._online.get("step") == "lobby"), status())
+	check("the old password no longer works", await wait_for(func(): return main._online.get("step") == "form" and status().contains("Wrong")), status())
+	await fill(url, account, "", "secret-three", "")
+	await click(main._online["ui"]["go"])
+	check("the new password logs in", await wait_for(func(): return main._online.get("step") == "lobby"), status())
 	await click(main._online["ui"]["rows"][0]["enter"])
 	check("the character enters again", await wait_for(func(): return main.link != null and main.snap != null, 600))
 	await frames(20)

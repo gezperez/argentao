@@ -8,6 +8,7 @@ const NetLink = preload("res://sim/link/net_link.gd")
 const NetServer = preload("res://server/net_server.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Limits = preload("res://server/limits.gd")
+const FakeMailer = preload("res://server/fake_mailer.gd")
 const GameServer = preload("res://server/game_server.gd")
 const NameFilter = preload("res://server/name_filter.gd")
 
@@ -20,6 +21,8 @@ const TESTS: Array[String] = [
 	"test_forged_over_the_wire",
 	"test_server_address_typed",
 	"test_backup_and_restore",
+	"test_password_reset_accounts",
+	"test_password_reset_over_the_wire",
 ]
 
 var _dirs: Array = []
@@ -344,4 +347,79 @@ func test_backup_and_restore() -> void:
 	junk.store_string("not a tar")
 	junk.close()
 	check(_sh("restore.sh", [bad, b])[0] != 0, "a file that is not a backup is refused")
+	_cleanup()
+
+
+func test_password_reset_accounts() -> void:
+	var a = Accounts.new(_root(), 50)
+	check(a.create_account("Forgot", "old password", "f@example.com")["ok"], "an account")
+	check(not a.begin_reset("Nobody", 1000)["ok"], "no code for an unknown account")
+	var made: Dictionary = a.begin_reset("Forgot", 1000)
+	check(made["ok"] and made["code"].length() == 14 and made["email"] == "f@example.com", "a code like ABCD-EFGH-JKLM is made (%s)" % made.get("code", ""))
+	var raw: String = FileAccess.get_file_as_string(a._account_path("Forgot"))
+	check(not raw.contains(made["code"]) and not raw.contains(made["code"].replace("-", "")) and raw.contains("\"reset\""), "only a salted hash of it is stored")
+	check(a.check_reset("Forgot", made["code"].to_lower().replace("-", " "), 1000) == "", "the code is read however it is typed")
+	check(a.check_reset("Forgot", made["code"], 1000 + Accounts.RESET_SECONDS + 1) != "", "it runs out after 30 minutes")
+	check(a.check_reset("Forgot", made["code"], 1000) != "", "and an old one is dropped")
+	made = a.begin_reset("Forgot", 5000)
+	for i in range(Accounts.RESET_TRIES):
+		check(a.check_reset("Forgot", "AAAA-AAAA-AAAA", 5000) != "", "wrong code %d is refused" % (i + 1))
+	check(a.check_reset("Forgot", made["code"], 5000) != "", "five wrong tries kill the code, the right one too")
+	made = a.begin_reset("Forgot", 9000)
+	var h: String = Accounts.hash_new("brand new password", 50)
+	check(a.finish_reset("Forgot", h, 9000) and a.login("Forgot", "brand new password")["ok"], "finishing sets the new password")
+	check(not a.finish_reset("Forgot", h, 9000) and a.check_reset("Forgot", made["code"], 9000) != "", "and spends the code: it works once")
+	check(not a.login("Forgot", "old password")["ok"], "the old password no longer works")
+	check(not a.account("Forgot").has("reset") and not a.account("Forgot").has("hash"), "the account's public view has neither")
+	_cleanup()
+
+
+func test_password_reset_over_the_wire() -> void:
+	var s = _server()
+	var mail = FakeMailer.new()
+	s.mailer = mail
+	var clock := [1000000]
+	s.unix_now = func(): return clock[0]
+	var c = _client(s)
+	check(_auth(s, c), "connected")
+	check(_ask(s, c, func(): c.register("Resetty", "old password", "r@example.com"))["ok"], "an account")
+	var r: Dictionary = _ask(s, c, func(): c.request_reset("Ghost"))
+	check(r["ok"] and r["message"].contains("If that account") and mail.sent.is_empty(), "an unknown account gets the same answer and no mail")
+	r = _ask(s, c, func(): c.request_reset("Resetty"))
+	check(r["ok"] and r["message"].contains("If that account") and mail.sent.size() == 1 and mail.sent[0]["to"] == "r@example.com", "a known one gets it too, and the mail goes to its address")
+	var code: String = mail.last_code()
+	check(code.length() == 14, "the mail holds the code (%s)" % code)
+	r = _ask(s, c, func(): c.request_reset("Resetty"))
+	check(not r["ok"] and r["error"].contains("Too many"), "asking again at once is refused: %s" % r["error"])
+	r = _ask(s, c, func(): c.reset_password("Resetty", "ZZZZ-ZZZZ-ZZZZ", "new password!"))
+	check(not r["ok"] and r["error"].contains("wrong or has run out"), "a wrong code is refused: %s" % r["error"])
+	r = _ask(s, c, func(): c.reset_password("Resetty", code, "short"))
+	check(not r["ok"] and r["error"].contains("at least"), "a short password is refused")
+	r = _ask(s, c, func(): c.reset_password("Resetty", code, "new password!"))
+	check(r["ok"] and r["message"].contains("changed"), "the right code sets the password: %s" % str(r.get("error", "")))
+	r = _ask(s, c, func(): c.reset_password("Resetty", code, "another one!!"))
+	check(not r["ok"], "the code works once")
+	_steps(s, 160)
+	r = _ask(s, c, func(): c.login("Resetty", "old password"))
+	check(not r["ok"], "the old password is gone")
+	_steps(s, 400)
+	r = _ask(s, c, func(): c.login("Resetty", "new password!"))
+	check(r["ok"], "the new one logs in (%s)" % str(r.get("error", "")))
+	c.close()
+	# A mail that fails changes nothing the player sees; a code that is late is refused.
+	var d = _client(s)
+	check(_auth(s, d), "another client connects")
+	mail.fail = true
+	s.ticks += 20 * 400
+	r = _ask(s, d, func(): d.request_reset("Resetty"))
+	check(r["ok"] and r["message"].contains("If that account"), "a mail that could not be sent looks the same from outside")
+	mail.fail = false
+	s.ticks += 20 * 400
+	r = _ask(s, d, func(): d.request_reset("Resetty"))
+	var late: String = mail.last_code()
+	clock[0] += Accounts.RESET_SECONDS + 5
+	r = _ask(s, d, func(): d.reset_password("Resetty", late, "yet another!"))
+	check(not r["ok"], "a code used after 30 minutes is refused")
+	d.close()
+	s.shutdown()
 	_cleanup()

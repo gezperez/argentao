@@ -211,8 +211,7 @@ four new classes, chests) come after SV4, in the order of section 5.
   - The admin port's shared-secret token (done: 13.4).
   - TLS certificates (a reverse proxy such as Caddy renews them), backups
     tested by a restore, logs kept, an alert when a tick runs long.
-  - A password reset path, which needs an email address on the account:
-    ask the owner; without it a lost password is a lost account.
+  - A password reset path (done: 13.8; which mail service sends it is open).
 - **Hosting.** A small cloud machine (1 to 2 vCPU, 2 GB) is enough for a
   few dozen players; the price is roughly 4 to 12 US dollars a month and
   should be checked when the time comes. Linux. The owner's accounts with
@@ -820,7 +819,7 @@ offline windows): a real server in the same process, the real window, only
 the screens' own buttons: start menu, account creation with its refusals,
 character creation with Back, entering, a walk, F9, wrong and right password,
 enter again at the same tile, link dropped and recovered, server stopped and
-the fall back to the login form (29 checks). The offline robot is unchanged
+the fall back to the login form (35 checks). The offline robot is unchanged
 (74 + 22 + 106 + 172).
 
 **Not here** (later): TLS (`wss://` is accepted in the address field; the
@@ -930,3 +929,53 @@ with `ALERT: a tick took 63.2 ms and the clock fell behind and dropped ticks in
 the last minute.` An operator's own monitor (a cron that greps `status` for
 `ALERT`, or the log) can mail or message from there; the server sends nothing
 itself. Test: `test_long_tick_alert` (a limit of 0 ms; a 3-second stall).
+
+**13.8 Password reset.** Built behind a mail interface; **which real mail
+service sends it is the owner's choice and is open** (see 13.9).
+
+- *Asking.* The login form's "Forgot your password?" opens one screen with two
+  steps. "Send me a code" sends `RESET_REQ {name}`. The answer is always the
+  same ("If that account has an email address, a code was sent to it..."),
+  whether the account exists, has an address, or the mail could be sent: nothing
+  to learn about who has an account. Limits (every ask counts, existing name or
+  not): 3 an hour per address, one per 5 minutes per account name.
+- *The code.* 12 characters from a 32-letter alphabet without 0 O 1 I (60
+  bits), shown `ABCD-EFGH-JKLM`, read however it is typed. Only a salted SHA-256
+  of it, its expiry (30 minutes) and the tries left are stored, in the account
+  file (`reset`); the public view of an account and the character list never
+  carry it. A fast hash is right here: the code is random, short-lived and
+  limited to 5 tries, unlike a password. A new request replaces the old code.
+- *Using it.* `RESET_DO {name, code, password}`: the password length is checked,
+  the same lockouts as a login apply (a wrong code counts as a failed login for
+  the account and the address), the code is checked in constant time, and a
+  wrong one spends a try (5 kill it). A good one hashes the new password on a
+  thread like a login, then `finish_reset` writes it and deletes the code in one
+  write, so the code works once even when two requests race. The lockout of that
+  account is cleared. Old sessions are not cut (a player already in the world
+  stays; the next login uses the new password).
+- *The mail interface.* `server/mailer.gd`: `send(to, subject, body) -> bool`
+  and `describe()`. The base class is "no mail service": it sends nothing, and
+  the log says "could not be mailed". `server/fake_mailer.gd` keeps what it was
+  given (`sent`, `last_code()`), used by the tests and the online robot;
+  `GameServer.start` takes `mailer` in its config. A real one is a subclass
+  (an SMTP relay or an HTTP mail API) written when the owner picks the service.
+- *Tests.* `test_password_reset_accounts` (code format, only a hash stored,
+  typing, expiry, tries, single use, the old password gone) and
+  `test_password_reset_over_the_wire` (the same answer for a ghost, mail
+  content and address, the limit, wrong code, short password, once only, a
+  failed mail, a late code); the online robot walks the screens (35 checks).
+
+**13.9 Open, and left.**
+
+- **Which mail service sends the reset code** (owner's choice; the interface
+  is ready; its key goes in the data folder or the environment, not the repo).
+- **The client's real address behind the proxy.** Per-address limits (13.1)
+  see 127.0.0.1 for everyone while Caddy is in front. Either Caddy limits by
+  address itself (its rate-limit module) or the server reads `X-Forwarded-For`
+  once Godot exposes the upgrade request's headers (it does not today); until
+  then the per-address numbers act as one shared count: raise them or keep them
+  and rely on the per-account ones.
+- Argon2id for passwords is the Engine line's, in `native/`, later (the
+  hash is self-describing and upgrades on login).
+- Reset by email address rather than account name (it needs a lookup by email,
+  an index the account store does not have yet).

@@ -84,6 +84,14 @@ func start(cfg: Dictionary) -> bool:
 		else:
 			log.error("the saved world could not be read; starting a new one")
 	net = NetServer.new(world, accounts, int(cfg.get("autosave_ticks", 1200)))
+	if cfg.get("mailer") != null:
+		net.mailer = cfg["mailer"]
+	net.log_to = func(level: String, text: String) -> void:
+		if level == "warn":
+			log.warn(text)
+		else:
+			log.info(text)
+	log.info("mail: %s" % net.mailer.describe())
 	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
 	log.info("name filter: %d entries" % listed)
 	var port: int = net.listen(int(cfg.get("port", 0)), str(cfg.get("address", "127.0.0.1")))
@@ -337,6 +345,7 @@ func shutdown() -> void:
 	if admin != null:
 		admin.stop()
 	net.shutdown()
+	net.log_to = Callable()   # it holds this server, which holds the net
 	wait_for_save()
 	var state: Dictionary = world.save_state(_saved_full)
 	if WorldStore.save(data_dir + "/world", state):

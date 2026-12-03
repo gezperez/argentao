@@ -23,7 +23,14 @@ var address_free := 12
 var create_max := 5
 var create_window := 3600.0
 
+## Reset mails: per address, and per account name (whether or not it exists).
+var reset_address_max := 3
+var reset_window := 3600.0
+var reset_account_gap := 300.0
+
 var now := 0.0
+var _resets := {}        # address -> [times]
+var _reset_last := {}    # account -> time
 var _buckets := {}       # key -> [tokens, last]
 var _fails := {}         # "a:name" or "i:address" -> {"n", "until"}
 var _creates := {}       # address -> [times]
@@ -108,3 +115,20 @@ static func wait_words(seconds: float) -> String:
 	if s < 90:
 		return "%d seconds" % s
 	return "%d minutes" % int(ceil(s / 60.0))
+
+
+## Whether a reset mail may be asked for now by this address for this account
+## name; counts it when it may. The same answer for a name that does not exist.
+func reset_allowed(address: String, account: String) -> bool:
+	var key: String = account.to_lower()
+	if _reset_last.has(key) and now - float(_reset_last[key]) < reset_account_gap:
+		return false
+	var times: Array = _resets.get(address, [])
+	times = times.filter(func(t): return now - float(t) < reset_window)
+	if times.size() >= reset_address_max:
+		_resets[address] = times
+		return false
+	times.append(now)
+	_resets[address] = times
+	_reset_last[key] = now
+	return true

@@ -19,6 +19,7 @@ const Play = preload("res://server/play.gd")
 const World = preload("res://sim/world.gd")
 const Limits = preload("res://server/limits.gd")
 const NameFilter = preload("res://server/name_filter.gd")
+const Mailer = preload("res://server/mailer.gd")
 
 ## After a dropped link the body stays this many ticks (5 seconds) before the
 ## character is saved and taken out, and the same character may come back.
@@ -67,6 +68,12 @@ var ticks := 0
 var lingering := {}
 var limits := Limits.new()
 var names := NameFilter.new()
+## What sends mail (docs/SERVER.md 13.8); the base class sends nothing.
+var mailer = Mailer.new()
+## A Callable(level, text) the server log hangs here, or invalid.
+var log_to := Callable()
+## Unix time, replaceable by tests.
+var unix_now := Callable()
 var _conn_count := 0
 var _acc := 0.0
 ## Counted for the tests and the log: packets and bytes sent down.
@@ -286,6 +293,12 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 		Wire.LOGIN:
 			if c.state == "auth":
 				_login(c, d)
+		Wire.RESET_REQ:
+			if c.state == "auth":
+				_reset_request(c, d)
+		Wire.RESET_DO:
+			if c.state == "auth":
+				_reset_do(c, d)
 		Wire.LIST:
 			if c.state == "lobby":
 				_result(c, "list", true, "", {"characters": accounts.characters(c.account)})
@@ -354,6 +367,59 @@ func _login(c: Conn, d: Dictionary) -> void:
 	_start_job(c, {"kind": "login", "name": name}, Accounts.check_password.bind(password, stored, accounts.rounds))
 
 
+func _unix() -> int:
+	return int(unix_now.call()) if unix_now.is_valid() else int(Time.get_unix_time_from_system())
+
+
+func _log(level: String, text: String) -> void:
+	if log_to.is_valid():
+		log_to.call(level, text)
+
+
+## "Send me a code": always the same answer, whether the account exists, has an
+## address, or the mail could be sent; the limits count every ask.
+const RESET_ANSWER := "If that account has an email address, a code was sent to it. It is good for 30 minutes."
+
+func _reset_request(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	if typeof(name) != TYPE_STRING:
+		_kick(c, "bad packet")
+		return
+	if not limits.reset_allowed(c.addr, name):
+		_result(c, "reset_request", false, "Too many requests. Try again later.")
+		return
+	var made: Dictionary = accounts.begin_reset(name, _unix())
+	if made["ok"]:
+		var body := "Someone asked to reset the password of your Argentao account %s.\n\nYour code: %s\n\nIt works once and for 30 minutes. If it was not you, ignore this mail: your password has not changed." % [name, made["code"]]
+		if mailer.send(made["email"], "Your Argentao password reset code", body):
+			_log("info", "reset code mailed for account %s" % name)
+		else:
+			_log("warn", "reset code for account %s could not be mailed (%s)" % [name, mailer.describe()])
+	_result(c, "reset_request", true, "", {"message": RESET_ANSWER})
+
+
+func _reset_do(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	var code = d.get("code", "")
+	var password = d.get("password", "")
+	if typeof(name) != TYPE_STRING or typeof(code) != TYPE_STRING or typeof(password) != TYPE_STRING:
+		_kick(c, "bad packet")
+		return
+	if password.length() < Accounts.MIN_PASSWORD:
+		_result(c, "reset", false, "A password is at least %d characters." % Accounts.MIN_PASSWORD)
+		return
+	var wait: float = limits.login_wait(name, c.addr)
+	if wait > 0.0:
+		_result(c, "reset", false, "Too many tries. Wait %s and try again." % Limits.wait_words(wait))
+		return
+	var bad: String = accounts.check_reset(name, code, _unix())
+	if bad != "":
+		limits.login_failed(name, c.addr)
+		_result(c, "reset", false, bad)
+		return
+	_start_job(c, {"kind": "reset", "name": name}, Accounts.hash_new.bind(password, accounts.rounds))
+
+
 func _start_job(c: Conn, info: Dictionary, work: Callable) -> void:
 	if c.job != null or not c.waiting.is_empty():
 		_kick(c, "one thing at a time")
@@ -386,6 +452,14 @@ func _running() -> int:
 
 
 func _job_done(c: Conn, info: Dictionary, result) -> void:
+	if info["kind"] == "reset":
+		if accounts.finish_reset(info["name"], str(result), _unix()):
+			limits.login_ok(info["name"])
+			_log("info", "password reset for account %s" % info["name"])
+			_result(c, "reset", true, "", {"message": "Your password is changed. Log in with it."})
+		else:
+			_result(c, "reset", false, "That code is wrong or has run out. Ask for a new one.")
+		return
 	if info["kind"] == "register":
 		var made: Dictionary = accounts.add_account(info["name"], str(result), info["email"])
 		_result(c, "register", made["ok"], made["error"])
