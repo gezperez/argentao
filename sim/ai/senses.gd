@@ -387,6 +387,8 @@ static func look(w, e: Entity) -> Dictionary:
 	var allies := 0
 	var hostiles := 0
 	var seen: Array = []
+	var cands: Array = []
+	var taken := {}
 	# Where it died lately, nothing as strong as what killed it (F5).
 	var top: int = mini(e.level + 2, Memory.level_cap(w, e))
 	near(w, e.pos, HUNT_RADIUS, ALL, seen)
@@ -398,6 +400,12 @@ static func look(w, e: Entity) -> Dictionary:
 			# Other characters (P5): who struck it, who it could fight, friends.
 			if c.ghost or c.hidden or d > 10:
 				continue
+			# What a friendly character is already going for is not prey
+			# (below): two who decide at once would both walk to it, and one
+			# turns back when the other's first blow claims it. Teammates
+			# hunt together (docs/AI.md T1).
+			if c.target_id >= 0 and c.alive and not Group.mates(c, e) and not w.enemies(c, e):
+				taken[c.target_id] = true
 			# A teammate is never a foe and always a friend (docs/AI.md T1):
 			# counted before the costly tests (FIXES P6).
 			if Group.mates(c, e):
@@ -422,10 +430,17 @@ static func look(w, e: Entity) -> Dictionary:
 			if victim != null and victim != e and w.is_character(victim) and (not w.enemies(victim, e) or Group.mates(victim, e)) and w._can_harm(e, c):
 				ally_foe = c
 				ally_foe_d = d
-		if c.hostile and c.faction == "" and c.level <= top and c.level >= e.level - 8 and (prey == null or d < prey_d or (d == prey_d and c.id < prey.id)):
+		if c.hostile and c.faction == "" and c.level <= top and c.level >= e.level - 8:
 			if w.distance(c.pos, e.home) <= ROAM_RADIUS and not w.map.is_safe(c.pos) and w._can_harm(e, c):
-				prey = c
-				prey_d = d
+				cands.append(c)
+	# The nearest fitting creature nobody friendly is going for.
+	for c: Entity in cands:
+		if c.id != e.target_id and taken.has(c.id):
+			continue
+		var d: int = w.distance(c.pos, e.pos)
+		if prey == null or d < prey_d or (d == prey_d and c.id < prey.id):
+			prey = c
+			prey_d = d
 	e.percept = {"foes": foes, "ally_foe": ally_foe, "prey": prey, "enemies": enemies_near, "allies": allies, "hostiles": hostiles,
 		"pile": pile_for(w, e), "hp_share": float(e.hp) / float(maxi(1, e.max_hp))}
 	return e.percept

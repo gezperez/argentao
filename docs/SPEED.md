@@ -474,6 +474,18 @@ time. Different from the file, or not foreseen:
 - Tiers are worked out again at the next tick's start after the player
   changes zone (`_work_tiers`, from `_zone_order`); a zone becoming near
   runs from that tick.
+- **Later (2026-12-03): one prey for two.** `test_far_progress` came to
+  fail every run (far 14% behind). Measured over nine seeds: far 10%
+  behind near, but 2.5% with every zone running every tick. The cause:
+  a far zone's adventurers decide in 5 phases (every 5 steps) where a
+  neighbour's decide in 20, so several pick at once, and nearest prey is
+  the same creature for neighbours (286 same-moment picks against 25 in
+  a near zone). All but one walk there for nothing and turn back at the
+  first blow's claim. Now prey is a creature no friendly character in
+  sight is already going for (teammates excepted; `Senses.look`): one
+  after another, even within a step, each sees the earlier ones' choice.
+  Six seeds: far 3.5% behind (2.5% with every zone every tick before);
+  near zones about 1% less experience, from fewer wasted walks.
 
 ### S6. Cheaper decisions
 
