@@ -507,3 +507,51 @@ Left, small, and none of it needs a rule change:
   the world's own containers in process; a network link will send changes.
 - Intents apply at the tick start, so a key press acts up to 50 ms later
   than before; `_turns_open` and `_due` are kept.
+
+### Where it stands (SV2, 2026-12-03, Server line)
+
+Many players in one world. With one player the world is the same:
+`tools/same_world.sh` identical (33,204 body-checkpoints over 2,400 ticks)
+after every commit; no new reference was recorded. test_all 0 failures,
+robot 4 windows (74 + 22 + 106 + 172), 0 failed.
+
+- `708c5731` `World.players` (id → body), `add_player`, `remove_player`
+  (leaves the team, hands back the character as saved data, the world goes
+  on); `player` stays "the first". `travel`, `reveal` and `is_explored`
+  take any player. `visited`, `explored`, `ask`, `harbour_ask` and `invite`
+  live on the body; the world fields of those names are the first player's,
+  so tests and the offline game read as before.
+- `9d8411dd` questions, the harbour master, invites, team orders, the quest
+  guide and `nearest_priest` take the player they are for (optional last
+  argument, default the first).
+- `5c358ee4` pardon wait, respawn and Homeward Gate run per player in
+  `step_begin`; one `inbox` per player (`Entity.inbox`, not saved), an
+  event goes to the players in its zone or to `to_player`; events carry
+  `target_id`/`source_id`/`mine_id` and the link rewrites `on_player`,
+  `by_player` and `mine` for its own player. `LocalLink.new(world, id)` is
+  bound to one player; only one link runs the clock (`step`, `advance`), the
+  others `flush()` their intents. Every read and flush puts the zone in use
+  where the player is and puts it back.
+- `1ddf75b3` tiers and zone order from every player's zone (a zone is near
+  when any player is within NEAR_EXITS); nobody connected means outline
+  everywhere. Teams, greetings, sleep checks and `decision_steps` look at
+  every player.
+- `c43dfde2` tests (`tests/test_players.gd`, 11 tests, 57 checks): two
+  players in two zones and in one, a logout and the world carrying on, two
+  links, per-player events, tiers, nobody connected for 2,400 ticks, safe
+  mode and sides with two players.
+
+Deviations and what is left, for SV3 and the Engine line:
+
+- Pardon, respawn and Gate are settled at the tick's start, not in the
+  player's zone step: a zone step cannot move a body to a zone the tick's
+  order was worked out without. They move into the zone step with SV3's
+  "things for the world" queue.
+- `save_state`/`load_state` still save and load the first player only; a
+  save of several players is a server job (SV4+).
+- Relic homes and `Events` pick the side by the first player
+  (`events.gd`); a world event for several sides needs a rule decision.
+- The view's `World.*` static helpers (about 58 calls: `distance`,
+  `side_group`, `is_character`, constants) are pure functions of plain
+  values. Note for the port: the client keeps them as a small shared pure
+  module (`sim/link/rules.gd`), not through a link.
