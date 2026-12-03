@@ -8,6 +8,7 @@ const NetLink = preload("res://sim/link/net_link.gd")
 const NetServer = preload("res://server/net_server.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Limits = preload("res://server/limits.gd")
+const GameServer = preload("res://server/game_server.gd")
 const NameFilter = preload("res://server/name_filter.gd")
 
 const TESTS: Array[String] = [
@@ -17,6 +18,8 @@ const TESTS: Array[String] = [
 	"test_intent_flood",
 	"test_name_filter",
 	"test_forged_over_the_wire",
+	"test_server_address_typed",
+	"test_backup_and_restore",
 ]
 
 var _dirs: Array = []
@@ -248,4 +251,97 @@ func test_forged_over_the_wire() -> void:
 	c.close()
 	d.close()
 	s.shutdown()
+	_cleanup()
+
+
+func test_server_address_typed() -> void:
+	var O = load("res://view/online.gd")
+	for pair in [["localhost", "ws://localhost:7777"], ["127.0.0.1:9000", "ws://127.0.0.1:9000"], ["192.168.1.5", "ws://192.168.1.5:7777"],
+			["game.example.com", "wss://game.example.com"], ["wss://game.example.com/x", "wss://game.example.com/x"],
+			["ws://a:1", "ws://a:1"], ["  game.example.com:8443 ", "ws://game.example.com:8443"], ["mybox", "ws://mybox:7777"]]:
+		check(O._address(pair[0]) == pair[1], "%s becomes %s (%s)" % [pair[0], pair[1], O._address(pair[0])])
+
+
+func _game(dir: String):
+	var g = GameServer.new()
+	var ok: bool = g.start({"data": dir, "world": linked_world(), "port": 0, "admin_port": 0, "hash_rounds": 50, "quiet": true})
+	check(ok, "a server starts on %s" % dir.get_file())
+	return g
+
+
+func _run_game(g, clients: Array, done: Callable, max_ms: int = 5000) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < max_ms:
+		g.process(0.05)
+		for c in clients:
+			c.advance(0.05)
+		if done.call():
+			return true
+		OS.delay_msec(1)
+	return false
+
+
+func _sh(script: String, args: Array) -> Array:
+	var out: Array = []
+	var code: int = OS.execute("/bin/bash", [ProjectSettings.globalize_path("res://deploy/" + script)] + args, out, true)
+	return [code, "".join(out)]
+
+
+func test_backup_and_restore() -> void:
+	var a: String = _root()
+	var b: String = _root()
+	var backups: String = _root()
+	var g = _game(a)
+	var c = _client(g.net)
+	check(_run_game(g, [c], func(): return c.phase == "auth"), "a client connects")
+	c.register("Saver", "correct horse", "s@example.com")
+	_run_game(g, [c], func(): return not c.result.is_empty())
+	c.login("Saver", "correct horse")
+	_run_game(g, [c], func(): return c.phase == "lobby")
+	c.create_character({"name": "Kept", "class_id": "warrior", "race_id": "human", "gender": "male", "head": 0, "side": "concord"})
+	_run_game(g, [c], func(): return not c.result.is_empty())
+	c.enter(str(c.result["id"]))
+	check(_run_game(g, [c], func(): return c.phase == "playing" and c.snapshot() != null), "the character plays")
+	for i in range(30):
+		c.move(Vector2i(0, 1))
+		_run_game(g, [c], func(): return false, 30)
+	var tick: int = g.world.tick
+	c.logout()
+	_run_game(g, [c], func(): return c.phase == "lobby")
+	c.close()
+	g.shutdown()
+	check(FileAccess.file_exists(a + "/world/meta.json"), "the server left its files")
+	# Old backups in the folder: the newest `keep` stay.
+	DirAccess.make_dir_recursive_absolute(backups)
+	for n in ["20200101-000000", "20200102-000000", "20200103-000000"]:
+		FileAccess.open(backups + "/argentao-%s.tar.gz" % n, FileAccess.WRITE).close()
+	var r: Array = _sh("backup.sh", [a, backups, "2"])
+	check(r[0] == 0, "the backup script runs (%s)" % str(r[1]).strip_edges())
+	var made: String = str(r[1]).strip_edges().get_file()
+	check(made.begins_with("argentao-") and FileAccess.file_exists(backups + "/" + made), "and names its file with the date: %s" % made)
+	var left: PackedStringArray = DirAccess.get_files_at(backups)
+	check(left.size() == 2 and made in left and not "argentao-20200101-000000.tar.gz" in left, "only the newest two are kept: %s" % str(left))
+	# Restore into an empty folder and load it.
+	r = _sh("restore.sh", [backups + "/" + made, b])
+	check(r[0] == 0, "the restore script runs (%s)" % str(r[1]).strip_edges())
+	var g2 = _game(b)
+	check(g2.world.tick >= tick, "the world comes back at its tick (%d, saved at %d)" % [g2.world.tick, tick])
+	var chars: Array = g2.accounts.characters("Saver")
+	check(chars.size() == 1 and chars[0]["name"] == "Kept", "the account and its character are there")
+	var c2 = _client(g2.net)
+	check(_run_game(g2, [c2], func(): return c2.phase == "auth"), "a client connects to the restored server")
+	c2.login("Saver", "correct horse")
+	check(_run_game(g2, [c2], func(): return c2.phase == "lobby"), "the same password logs in")
+	c2.enter(str(c2.characters[0]["id"]))
+	check(_run_game(g2, [c2], func(): return c2.phase == "playing" and c2.snapshot() != null) and c2.snapshot().me.display_name == "Kept", "and the character enters")
+	c2.close()
+	g2.shutdown()
+	# A restore over existing files moves them aside; a bad file is refused.
+	r = _sh("restore.sh", [backups + "/" + made, b])
+	check(r[0] == 0 and Array(DirAccess.get_directories_at(b)).any(func(d): return d.begins_with("accounts_data.before-restore")), "restoring over a folder keeps the old files aside")
+	var bad: String = backups + "/bad.tar.gz"
+	var junk := FileAccess.open(bad, FileAccess.WRITE)
+	junk.store_string("not a tar")
+	junk.close()
+	check(_sh("restore.sh", [bad, b])[0] != 0, "a file that is not a backup is refused")
 	_cleanup()

@@ -172,14 +172,24 @@ static func _submit(main) -> void:
 	_connect(main, url, "register" if creating else "login")
 
 
-## "host", "host:port" or a full ws:// or wss:// address, as a URL.
+## What the player typed as a URL: a full ws:// or wss:// address as it is;
+## "localhost" or a numeric address, with or without a port, as ws:// (port
+## 7777 when none: a server on the same machine or network); a domain name
+## with no port as wss:// (a server behind TLS, port 443).
 static func _address(text: String) -> String:
 	var t: String = text.strip_edges()
 	if t.begins_with("ws://") or t.begins_with("wss://"):
 		return t
-	if not t.contains(":"):
-		t += ":7777"
-	return "ws://" + t
+	var host: String = t.split(":")[0]
+	var numeric := true
+	for ch in host:
+		if not (ch >= "0" and ch <= "9") and ch != ".":
+			numeric = false
+	if t.contains(":"):
+		return "ws://" + t
+	if host == "localhost" or numeric or not host.contains("."):
+		return "ws://" + t + ":7777"
+	return "wss://" + t
 
 
 static func _connect(main, url: String, then: String) -> void:

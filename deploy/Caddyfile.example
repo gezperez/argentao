@@ -1,0 +1,37 @@
+# Caddy in front of the game server (docs/DEPLOY.md). Copy to /etc/caddy/Caddyfile,
+# put your own domain where it says game.example.com, and `systemctl reload caddy`.
+# Caddy gets and renews the certificate by itself (the domain must already point
+# at this machine, and ports 80 and 443 must be open to the world).
+#
+# Players type  game.example.com  in the game (a domain name with no port is
+# taken as wss:// on port 443). The game server itself
+# listens only on 127.0.0.1:7777 (tools/server_run.sh's default); nothing but
+# Caddy can reach it, and its admin port (127.0.0.1:7778) is never exposed.
+
+game.example.com {
+	# A WebSocket is an ordinary HTTP request that upgrades; reverse_proxy
+	# handles it with no extra setting.
+	reverse_proxy 127.0.0.1:7777 {
+		# The game sends a ping-free binary stream; keep idle links open a while.
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+		# Tell the server whose connection it is. The server does not read this
+		# yet (docs/SERVER.md 13.1, 13.9); it is here for when it does.
+		header_up X-Forwarded-For {remote_host}
+	}
+
+	# Only the WebSocket is served: no page, no other path.
+	@not_game not path /
+	respond @not_game 404
+
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/game.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

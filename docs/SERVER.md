@@ -900,3 +900,24 @@ closed; the attempt is logged. `tools/server_admin.sh` reads the file
 `ARGENTAO_ADMIN_TOKEN`. Comparison does not stop at the first different byte.
 A process running as the same user can read the file: the token keeps out
 other users and other containers, not the server's own account.
+
+**13.5 TLS by a reverse proxy.** `deploy/Caddyfile.example` (Caddy gets and
+renews the certificate; the game server stays on 127.0.0.1), and the whole
+setup, firewall and systemd unit in `docs/DEPLOY.md`. Nothing is installed by
+the repository. The client takes `wss://` addresses, and a bare domain name
+with no port as `wss://` on 443 (`view/online.gd`, tested).
+
+**13.6 Backups.** `deploy/backup.sh <data> <dest> [keep]` writes a dated
+`argentao-YYYYmmdd-HHMMSS.tar.gz` of `accounts_data/` (accounts and
+characters) and `world/`, asking the running server to `save` first when the
+admin channel answers, and keeps the newest `keep` (14). Every file the server
+writes is whole (written aside and moved), so a copy taken while it runs holds
+whole files; the world's zones may be a few minutes apart, which the server
+loads fine. `deploy/restore.sh <file> <data>` refuses while the server runs,
+unpacks beside the folder, looks (accounts_data; the world's `meta.json`), then
+moves the folder's own files aside (`*.before-restore-<date>`, nothing deleted)
+and the backup's in. Test (`test_backup_and_restore`): a server with an account
+and a character, backed up, restored into an empty folder, a new server on it
+with the world at its tick, the same password, the same character entering;
+pruning; a restore over files; a bad file refused. Taking the copy off the
+machine is the operator's (`docs/DEPLOY.md`).
