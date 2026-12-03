@@ -512,7 +512,7 @@
 		},
 		{
 			"biome": "coast",
-			"dungeon": "",
+			"dungeon": "wreckers_cave",
 			"grid": [
 				0,
 				3
@@ -747,6 +747,40 @@
 			],
 			"title": "the Black Isles",
 			"town": "Gallowsport"
+		},
+		{
+			"biome": "isle",
+			"dungeon": "",
+			"grid": [
+				0,
+				0
+			],
+			"harbour": true,
+			"id": "gullhaven_isle",
+			"landmass": "shoal_isles",
+			"levels": [
+				24,
+				28
+			],
+			"title": "Gullhaven Isle",
+			"town": "Gullhaven"
+		},
+		{
+			"biome": "isle",
+			"dungeon": "coiled_temple",
+			"grid": [
+				1,
+				0
+			],
+			"harbour": false,
+			"id": "the_outer_shoals",
+			"landmass": "shoal_isles",
+			"levels": [
+				26,
+				32
+			],
+			"title": "the Outer Shoals",
+			"town": ""
 		}
 	],
 	"dungeons": [
@@ -937,6 +971,19 @@
 			"title": "the Ember Deep"
 		},
 		{
+			"entrance": "wreckers_strand",
+			"floors": [
+				"wreckers_cave_1",
+				"wreckers_cave_2"
+			],
+			"id": "wreckers_cave",
+			"levels": [
+				18,
+				31
+			],
+			"title": "the Wreckers' Cave"
+		},
+		{
 			"entrance": "highcrag",
 			"floors": [
 				"highcrag_mines_1",
@@ -1000,6 +1047,19 @@
 				55
 			],
 			"title": "the Drowned Hold"
+		},
+		{
+			"entrance": "the_outer_shoals",
+			"floors": [
+				"coiled_temple_1",
+				"coiled_temple_2"
+			],
+			"id": "coiled_temple",
+			"levels": [
+				28,
+				37
+			],
+			"title": "the Coiled Temple"
 		}
 	],
 	"landmasses": {
@@ -1044,6 +1104,13 @@
 				5
 			],
 			"title": "the Mainland"
+		},
+		"shoal_isles": {
+			"grid": [
+				2,
+				1
+			],
+			"title": "the Shoal Isles"
 		},
 		"the_sea": {
 			"grid": [
@@ -1098,6 +1165,8 @@
 		"cinder_coast",
 		"burning_shore",
 		"black_isles",
+		"gullhaven_isle",
+		"the_outer_shoals",
 		"old_cellars_1",
 		"old_cellars_2",
 		"spider_hollow_1",
@@ -1130,6 +1199,8 @@
 		"ember_deep_2",
 		"ember_deep_3",
 		"ember_deep_4",
+		"wreckers_cave_1",
+		"wreckers_cave_2",
 		"highcrag_mines_1",
 		"highcrag_mines_2",
 		"sunken_tomb_1",
@@ -1139,7 +1210,9 @@
 		"rootdeep_1",
 		"rootdeep_2",
 		"drowned_hold_1",
-		"drowned_hold_2"
+		"drowned_hold_2",
+		"coiled_temple_1",
+		"coiled_temple_2"
 	],
 	"start": "wreck_beach",
 	"zones": {
@@ -1521,6 +1594,45 @@
 			"side": "",
 			"town": ""
 		},
+		"coiled_temple_1": {
+			"biome": "",
+			"creatures": {
+				"coil_priestess": 5,
+				"coilkin": 2,
+				"sand_cobra": 3
+			},
+			"kind": "floor",
+			"landmass": "shoal_isles",
+			"levels": [
+				28,
+				33
+			],
+			"links": [
+				"coiled_temple_2",
+				"the_outer_shoals"
+			],
+			"side": "",
+			"town": ""
+		},
+		"coiled_temple_2": {
+			"biome": "",
+			"creatures": {
+				"basilisk": 5,
+				"coil_priestess": 2,
+				"coiled_queen": 1
+			},
+			"kind": "floor",
+			"landmass": "shoal_isles",
+			"levels": [
+				32,
+				37
+			],
+			"links": [
+				"coiled_temple_1"
+			],
+			"side": "",
+			"town": ""
+		},
 		"drowned_hold_1": {
 			"biome": "",
 			"creatures": {
@@ -1871,6 +1983,34 @@
 			],
 			"side": "",
 			"town": ""
+		},
+		"gullhaven_isle": {
+			"biome": "isle",
+			"creatures": {
+				"adventurer": 4,
+				"banker": 1,
+				"citizen": 6,
+				"cook": 1,
+				"fisher": 1,
+				"gull_harpy": 8,
+				"harbour_master": 1,
+				"healer": 1,
+				"merchant": 1,
+				"porter": 1,
+				"shoal_crab": 10
+			},
+			"kind": "area",
+			"landmass": "shoal_isles",
+			"levels": [
+				24,
+				28
+			],
+			"links": [
+				"the_outer_shoals",
+				"the_strait"
+			],
+			"side": "free",
+			"town": "Gullhaven"
 		},
 		"highcrag": {
 			"biome": "rock",
@@ -2847,6 +2987,27 @@
 			"side": "",
 			"town": ""
 		},
+		"the_outer_shoals": {
+			"biome": "isle",
+			"creatures": {
+				"adventurer": 4,
+				"coilkin": 8,
+				"gull_harpy": 8,
+				"shoal_crab": 8
+			},
+			"kind": "area",
+			"landmass": "shoal_isles",
+			"levels": [
+				26,
+				32
+			],
+			"links": [
+				"coiled_temple_1",
+				"gullhaven_isle"
+			],
+			"side": "",
+			"town": ""
+		},
 		"the_strait": {
 			"biome": "sea",
 			"creatures": {
@@ -2860,6 +3021,7 @@
 				24
 			],
 			"links": [
+				"gullhaven_isle",
 				"saltmere",
 				"the_open_sea",
 				"thornhold",
@@ -3147,6 +3309,46 @@
 			"side": "",
 			"town": "the Castaways' Camp"
 		},
+		"wreckers_cave_1": {
+			"biome": "",
+			"creatures": {
+				"ghoul": 4,
+				"smuggler": 1,
+				"tide_crab": 3,
+				"wreck_looter": 2
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				18,
+				25
+			],
+			"links": [
+				"wreckers_cave_2",
+				"wreckers_strand"
+			],
+			"side": "",
+			"town": ""
+		},
+		"wreckers_cave_2": {
+			"biome": "",
+			"creatures": {
+				"drowned_sailor": 5,
+				"lamplighter": 1,
+				"wreck_looter": 3
+			},
+			"kind": "floor",
+			"landmass": "mainland",
+			"levels": [
+				22,
+				31
+			],
+			"links": [
+				"wreckers_cave_1"
+			],
+			"side": "",
+			"town": ""
+		},
 		"wreckers_strand": {
 			"biome": "coast",
 			"creatures": {
@@ -3165,7 +3367,8 @@
 			"links": [
 				"gull_coast",
 				"southern_reach",
-				"the_fenlands"
+				"the_fenlands",
+				"wreckers_cave_1"
 			],
 			"side": "",
 			"town": ""

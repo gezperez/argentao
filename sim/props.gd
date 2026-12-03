@@ -63,6 +63,11 @@ const KINDS := {
 	"reeds": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"drying_rack": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"hut": {"base": [-1, -1, 3, 2], "blocks": "all", "shadow": true, "door": [0, 1]},
+	# The Wreckers' Cave (docs/MAPS.md 13): a wrecked hull's ribs, nets, and
+	# the false lights (a lantern on a pole: it gives light).
+	"wreckage": {"base": [-1, 0, 2, 1], "blocks": "walk", "shadow": true},
+	"nets": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"lantern": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	# Rivers (sim/map_gen.gd): a bridge lies on a road tile where it crosses
 	# water, a ford on a walkable tile across a river. Both drawn flat; their
 	# pictures join their neighbours.
