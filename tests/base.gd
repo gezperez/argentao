@@ -480,6 +480,10 @@ func marches_world():
 
 
 func place(w, e, at: Vector2i) -> void:
+	# A helper that drops a body onto another's tile makes a test that checks
+	# nothing real (two bodies on one tile): say so (docs/POLISH.md PO17).
+	var other: int = int(w.occupancy.get(at, -1))
+	check(other == -1 or other == e.id, "place: the tile %s is free (body %d stands on it)" % [str(at), other])
 	if w.occupancy.get(e.pos, -1) == e.id:
 		w.occupancy.erase(e.pos)
 	e.pos = at

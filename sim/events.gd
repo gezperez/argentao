@@ -118,7 +118,9 @@ static func _border_second(w) -> void:
 		if not e.alive or e.ghost or not rect.has_point(e.pos):
 			continue
 		var g: String = w._group_of(e)
-		if g == "":
+		# The Border is one army against the other: an Unsworn ("renegade")
+		# cannot take part and counts for nobody (DECISIONS 48).
+		if g != "concord" and g != "host":
 			continue
 		present[g] = true
 		if w.is_character(e):
