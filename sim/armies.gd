@@ -34,8 +34,8 @@ static func can_promote(w, e) -> bool:
 static func _recruiter(w, e, npc, army_id: String) -> bool:
 	var a: Dictionary = Data.ARMIES[army_id]
 	if e.army == army_id:
-		w.ask = {"kind": "army"}
-		w._emit("question", {"text": "%s: %s" % [npc.display_name, w.question()["text"]]})
+		e.ask = {"kind": "army"}
+		w._emit("question", {"text": "%s: %s" % [npc.display_name, w.question(e)["text"]], "to": e.id})
 		return true
 	if e.army != "":
 		w._emit("talk", {"text": "%s: You already serve %s." % [npc.display_name, Data.ARMIES[e.army]["name"]]})
@@ -50,8 +50,8 @@ static func _recruiter(w, e, npc, army_id: String) -> bool:
 	if not needs.is_empty():
 		w._emit("talk", {"text": "%s: %s takes only those with %s." % [npc.display_name, str(a["name"]).capitalize(), ", ".join(needs)]})
 		return true
-	w.ask = {"kind": "join", "army": army_id}
-	w._emit("question", {"text": "%s: %s" % [npc.display_name, w.question()["text"]]})
+	e.ask = {"kind": "join", "army": army_id}
+	w._emit("question", {"text": "%s: %s" % [npc.display_name, w.question(e)["text"]], "to": e.id})
 	return true
 
 

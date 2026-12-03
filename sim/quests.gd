@@ -46,8 +46,8 @@ static func talk(w, e) -> bool:
 		if e.ghost:
 			w._emit("info", {"text": "The living cannot hear you. Stand beside a priest and right-click them."})
 			return true
-		w.ask = {"kind": "team", "who": npc.id}
-		var q: Dictionary = question(w)
+		e.ask = {"kind": "team", "who": npc.id}
+		var q: Dictionary = question(w, e)
 		w._emit("question", {"text": "%s: %s" % [q["speaker"], q["text"]]})
 		return true
 	if npc == null or not npc.alive or npc.kind != "npc":
@@ -154,52 +154,53 @@ static func shop_list(w, e = null) -> Array:
 
 ## Whatever question is open, from the harbour master or anyone else:
 ## {"speaker", "text", "options": [[id, label]]}, or empty.
-static func question(w) -> Dictionary:
-	if not w.harbour_ask.is_empty():
-		var hq: Dictionary = w.harbour_question()
+static func question(w, e = null) -> Dictionary:
+	var pl = e if e != null else w.player
+	if not pl.harbour_ask.is_empty():
+		var hq: Dictionary = w.harbour_question(pl)
 		hq["speaker"] = "Harbour Master"
 		return hq
-	match w.ask.get("kind", ""):
+	match pl.ask.get("kind", ""):
 		"renounce":
 			return {"speaker": "Free Speaker", "text": "Renounce the Concord for %d gold? You lose part of your Concord points." % Data.RENOUNCE_GOLD,
 				"options": [["yes", "Renounce (%d gold)" % Data.RENOUNCE_GOLD], ["later", "Not now"]]}
 		"pardon_wait":
-			var hours: int = ceili(float(w.player.pardon_left) / (3600.0 * w.TICKS_PER_SECOND))
-			return {"speaker": "Keeper", "text": "Your pardon needs %s more of faith. Or pay to hasten it." % w._play_time(w.player.pardon_left),
+			var hours: int = ceili(float(pl.pardon_left) / (3600.0 * w.TICKS_PER_SECOND))
+			return {"speaker": "Keeper", "text": "Your pardon needs %s more of faith. Or pay to hasten it." % w._play_time(pl.pardon_left),
 				"options": [["pay", "Pay %d gold" % (hours * Data.PARDON_GOLD_PER_HOUR)], ["later", "Wait"]]}
 		"join":
-			var a: Dictionary = Data.ARMIES[w.ask["army"]]
-			return {"speaker": w.npc_name_for(w.ask["army"]), "text": "Will you join %s? You would start as %s." % [a["name"], w.rank_title(w.ask["army"], w.rank_for_points(w.player, w.ask["army"]))],
+			var a: Dictionary = Data.ARMIES[pl.ask["army"]]
+			return {"speaker": w.npc_name_for(pl.ask["army"]), "text": "Will you join %s? You would start as %s." % [a["name"], w.rank_title(pl.ask["army"], w.rank_for_points(pl, pl.ask["army"]))],
 				"options": [["yes", "Join %s" % a["name"]], ["later", "Not now"]]}
 		"army":
 			var options_a: Array = []
-			if w.can_promote(w.player):
-				options_a.append(["promote", "Ask for promotion to %s" % w.rank_title(w.player.army, w.player.rank + 1)])
-			var gear: Array = w.gear_due(w.player)
+			if w.can_promote(pl):
+				options_a.append(["promote", "Ask for promotion to %s" % w.rank_title(pl.army, pl.rank + 1)])
+			var gear: Array = w.gear_due(pl)
 			if not gear.is_empty():
 				options_a.append(["gear", "Collect your gear"])
 			var cost := ""
-			options_a.append(["leave", "Leave %s%s" % [Data.ARMIES[w.player.army]["name"], cost]])
+			options_a.append(["leave", "Leave %s%s" % [Data.ARMIES[pl.army]["name"], cost]])
 			options_a.append(["later", "Nothing"])
-			return {"speaker": w.npc_name_for(w.player.army), "text": "%s, %d points. Next rank at %d." % [
-				w.army_title(w.player), int(w.player.points.get(w.side_group(w.player.side), 0)), w.points_for_rank(w.player.army, w.player.rank + 1)],
+			return {"speaker": w.npc_name_for(pl.army), "text": "%s, %d points. Next rank at %d." % [
+				w.army_title(pl), int(pl.points.get(w.side_group(pl.side), 0)), w.points_for_rank(pl.army, pl.rank + 1)],
 				"options": options_a}
 		"sail":
 			var options: Array = []
 			for zone_name in w.harbours_abroad():
-				options.append([zone_name, "%s (%d gold)" % [w.zones[zone_name]["map"].town, w.ticket_price(w.map.landmass, w.zones[zone_name]["map"].landmass, w.player)]])
+				options.append([zone_name, "%s (%d gold)" % [w.zones[zone_name]["map"].town, w.ticket_price(w.map.landmass, w.zones[zone_name]["map"].landmass, pl)]])
 			options.append(["later", "Not now"])
 			return {"speaker": "Harbour Master", "text": "Where to?", "options": options}
 		"pardon":
-			return {"speaker": w.pardon_keeper(w.player.former_side), "text": "Ask %s's pardon? It takes %s of play." % [Data.SIDE_NAMES.get(w.player.former_side, "the Concord"), w._play_time(w.pardon_wait(w.player))],
+			return {"speaker": w.pardon_keeper(pl.former_side), "text": "Ask %s's pardon? It takes %s of play." % [Data.SIDE_NAMES.get(pl.former_side, "the Concord"), w._play_time(w.pardon_wait(pl))],
 				"options": [["yes", "Ask for pardon"], ["later", "Not now"]]}
 		"team":
-			var who = w.entities.get(int(w.ask.get("who", -1)))
+			var who = w.entities.get(int(pl.ask.get("who", -1)))
 			if who == null:
 				return {}
 			var text: String = "%s, level %d." % [Data.CLASSES[who.class_id]["name"], who.level]
-			if Group.mates(w.player, who):
-				var g: Dictionary = w.groups[w.player.group]
+			if Group.mates(pl, who):
+				var g: Dictionary = w.groups[pl.group]
 				var stay: Array = ["follow", "Follow me"] if g["hold"] else ["hold", "Wait here"]
 				return {"speaker": who.display_name, "text": text, "options": [stay, ["dismiss", "Part ways"], ["later", "Nothing"]]}
 			return {"speaker": who.display_name, "text": text, "options": [["team", "Team up"], ["later", "Never mind"]]}
@@ -207,35 +208,36 @@ static func question(w) -> Dictionary:
 
 
 ## Answers the open question. "later" always closes it.
-static func answer(w, option: String) -> bool:
-	if not w.harbour_ask.is_empty():
-		return w.answer_harbour(option)
-	var kind: String = w.ask.get("kind", "")
+static func answer(w, option: String, e = null) -> bool:
+	var pl = e if e != null else w.player
+	if not pl.harbour_ask.is_empty():
+		return w.answer_harbour(option, pl)
+	var kind: String = pl.ask.get("kind", "")
 	if kind == "":
 		return false
-	var ask_army: String = w.ask.get("army", "")
-	var ask_who: int = int(w.ask.get("who", -1))
-	w.ask = {}
+	var ask_army: String = pl.ask.get("army", "")
+	var ask_who: int = int(pl.ask.get("who", -1))
+	pl.ask = {}
 	if option == "later":
 		return true
 	match kind:
 		"renounce":
-			return option == "yes" and w.renounce(w.player)
+			return option == "yes" and w.renounce(pl)
 		"pardon":
 			if option == "yes":
-				w.player.pardon_left = w.pardon_wait(w.player)
-				w._emit("talk", {"text": "%s: Then keep faith for %s, and come back." % [w.pardon_keeper(w.player.former_side), w._play_time(w.player.pardon_left)]})
+				pl.pardon_left = w.pardon_wait(pl)
+				w._emit("talk", {"text": "%s: Then keep faith for %s, and come back." % [w.pardon_keeper(pl.former_side), w._play_time(pl.pardon_left)]})
 				return true
 		"pardon_wait":
 			if option == "pay":
-				return w.pay_pardon(w.player)
+				return w.pay_pardon(pl)
 		"join":
-			return option == "yes" and w.join_army(w.player, ask_army)
+			return option == "yes" and w.join_army(pl, ask_army)
 		"army":
 			match option:
-				"promote": return w.promote(w.player)
-				"gear": return w.hand_gear(w.player)
-				"leave": return w.leave_army(w.player)
+				"promote": return w.promote(pl)
+				"gear": return w.hand_gear(pl)
+				"leave": return w.leave_army(pl)
 			return false
 		"team":
 			var them = w.entities.get(ask_who)
@@ -243,16 +245,16 @@ static func answer(w, option: String) -> bool:
 				return false
 			match option:
 				"team":
-					return Group.ask(w, w.player, them)
+					return Group.ask(w, pl, them)
 				"hold", "follow":
-					if not Group.mates(w.player, them):
+					if not Group.mates(pl, them):
 						return false
-					w.groups[w.player.group]["hold"] = option == "hold"
-					w._mark_hold(w.groups[w.player.group], option == "hold")
+					w.groups[pl.group]["hold"] = option == "hold"
+					w._mark_hold(w.groups[pl.group], option == "hold")
 					Group.say(w, them, "team_" + option)
 					return true
 				"dismiss":
-					if not Group.mates(w.player, them):
+					if not Group.mates(pl, them):
 						return false
 					Group.leave(w, them, "dismissed")
 					return true
@@ -260,7 +262,7 @@ static func answer(w, option: String) -> bool:
 		"sail":
 			if w.harbours_abroad().has(option):
 				w._emit("talk", {"text": "Harbour Master: All aboard for %s!" % w.zones[option]["map"].town})
-				return w.sail(option)
+				return w.sail(option, pl)
 	return false
 
 
@@ -281,20 +283,21 @@ static func _offer_pardon(w, e, npc) -> bool:
 	if e.pardon_left == 0:
 		w.pardon(e)
 		return true
-	w.ask = {"kind": "pardon_wait" if e.pardon_left > 0 else "pardon"}
-	w._emit("question", {"text": "%s: %s" % [npc.display_name, question(w)["text"]]})
+	e.ask = {"kind": "pardon_wait" if e.pardon_left > 0 else "pardon"}
+	w._emit("question", {"text": "%s: %s" % [npc.display_name, question(w, e)["text"]], "to": e.id})
 	return true
 
 
 ## The nearest priest or healer: in this zone if there is one, otherwise
 ## the first zone on this landmass that has one. {"zone", "pos"} or empty.
-static func nearest_priest(w) -> Dictionary:
+static func nearest_priest(w, e = null) -> Dictionary:
+	var pl = e if e != null else w.player
 	var best := {}
 	for template in ["priest", "healer"]:
-		var found: Dictionary = locate(w, template)
+		var found: Dictionary = locate(w, template, pl.pos)
 		if found.is_empty():
 			continue
-		if found["zone"] == w.map.name and (best.is_empty() or best["zone"] != w.map.name or w.distance(found["pos"], w.player.pos) < w.distance(best["pos"], w.player.pos)):
+		if found["zone"] == w.map.name and (best.is_empty() or best["zone"] != w.map.name or w.distance(found["pos"], pl.pos) < w.distance(best["pos"], pl.pos)):
 			best = found
 		elif best.is_empty():
 			best = found
@@ -313,12 +316,14 @@ static func tracked_quest(w, e) -> String:
 ## Where to find someone or something: in the current zone the nearest
 ## living one, otherwise the first zone (this landmass first) whose map
 ## places it. Returns {"zone", "pos"} or empty.
-static func locate(w, template: String) -> Dictionary:
+static func locate(w, template: String, from: Vector2i = Vector2i(-99999, -99999)) -> Dictionary:
+	if from.x == -99999:
+		from = w.player.pos
 	var best = null
 	for id in w.entities:
 		var n = w.entities[id]
 		if n.kind == "npc" and n.alive and n.template == template:
-			if best == null or w.distance(n.pos, w.player.pos) < w.distance(best.pos, w.player.pos):
+			if best == null or w.distance(n.pos, from) < w.distance(best.pos, from):
 				best = n
 	if best != null:
 		return {"zone": w.map.name, "pos": best.pos}
@@ -338,10 +343,10 @@ static func locate(w, template: String) -> Dictionary:
 static func quest_goal(w, e, qid: String) -> Dictionary:
 	var q: Dictionary = Data.QUESTS[qid]
 	if q["kind"] == "visit":
-		return locate(w, q["target"])
+		return locate(w, q["target"], e.pos)
 	if quest_progress(w, e, qid) < int(q["count"]):
 		if q["kind"] == "kill":
-			return locate(w, q["target"])
+			return locate(w, q["target"], e.pos)
 		var best := Vector2i(-1, -1)
 		for y in range(w.map.height):
 			for x in range(w.map.width):
@@ -352,7 +357,7 @@ static func quest_goal(w, e, qid: String) -> Dictionary:
 			return {"zone": w.map.name, "pos": best}
 	for template in Data.NPCS:
 		if Data.NPCS[template].get("quests", []).has(qid):
-			return locate(w, template)
+			return locate(w, template, e.pos)
 	return {}
 
 
@@ -377,7 +382,7 @@ static func way_toward(w, goal: String, from: Vector2i = Vector2i(-99999, -99999
 				prev[to] = here
 				queue.append(to)
 	if not prev.has(goal):
-		var master: Dictionary = locate(w, "harbour_master")
+		var master: Dictionary = locate(w, "harbour_master", from)
 		return master["pos"] if not master.is_empty() and master["zone"] == w.map.name else Vector2i(-1, -1)
 	var hop: String = goal
 	while prev[hop] != w.map.name:

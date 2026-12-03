@@ -19,13 +19,13 @@ static func tick(w, e, m: Dictionary) -> int:
 	if them.kind == "player":
 		# Only when the player is free to see it: no question open, five
 		# calm seconds, room in its team, no other invitation waiting.
-		if not w.question().is_empty() or w.tick - them.last_fight < Group.INVITE_CALM or not w.invite.is_empty():
+		if not w.question(them).is_empty() or w.tick - them.last_fight < Group.INVITE_CALM or not them.invite.is_empty():
 			return _try_soon(w, m, them)
 		var g = w.groups.get(them.group)
 		if g != null and g["members"].size() >= Data.TEAM_MAX:
 			return _try_soon(w, m, them)
 		w.speak(e, "team_ask")
-		w.invite = {"from": e.id, "until": w.tick + Group.INVITE_TICKS}
+		them.invite = {"from": e.id, "until": w.tick + Group.INVITE_TICKS}
 		return R.DONE
 	w.speak(e, "team_ask")
 	var answer: Dictionary = Group.willing(w, e, them)

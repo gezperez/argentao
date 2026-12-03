@@ -15,5 +15,5 @@ static func use(w, e, t, ability: String, sp: Dictionary) -> bool:
 			rallied += 1
 	if rallied > 0:
 		e.ability_ready[ability] = w.tick + int(sp["cooldown"])
-		w._emit("ability", {"mine": w.player != null and e.target_id == w.player.id, "pos": e.pos, "ability": ability, "text": "The %s rallies the crew!" % e.display_name})
+		w._emit("ability", {"mine": w.player != null and e.target_id == w.player.id, "mine_id": e.target_id, "pos": e.pos, "ability": ability, "text": "The %s rallies the crew!" % e.display_name})
 	return false

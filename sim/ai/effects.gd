@@ -50,6 +50,8 @@ static func meditate(w, e, p: Dictionary) -> void:
 ## A word for a passing friend: the dice only when the player is within
 ## three tiles and not an enemy.
 static func greet(w, e, p: Dictionary) -> void:
-	var pl = w.player
-	if pl != null and pl.alive and w.entities.has(pl.id) and w.distance(pl.pos, e.pos) <= 3 and not w.enemies(pl, e) and Dice.unit(w.rng) < 0.25:
-		w.speak(e, "greet")
+	for id in w.players:
+		var pl = w.players[id]
+		if pl.alive and pl.zone == w.map.name and w.entities.has(pl.id) and w.distance(pl.pos, e.pos) <= 3 and not w.enemies(pl, e) and Dice.unit(w.rng) < 0.25:
+			w.speak(e, "greet")
+			return

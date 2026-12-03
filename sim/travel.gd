@@ -19,10 +19,11 @@ static func harbours_abroad(w) -> Array:
 
 ## Sails to `zone_name` (a harbour town on another landmass), landing at its
 ## town centre. The first voyage from the Isle ends the newcomer's cap.
-static func sail(w, zone_name: String) -> bool:
-	if w.player == null or not w.zones.has(zone_name):
+static func sail(w, zone_name: String, who = null) -> bool:
+	var p = who if who != null else w.player
+	if p == null or not w.zones.has(zone_name):
 		return false
-	if w.player.carrying != "":
+	if p.carrying != "":
 		w._emit("info", {"text": "No ship will take the Relic aboard."})
 		return false
 	var there = w.zones[zone_name]["map"]
@@ -32,20 +33,20 @@ static func sail(w, zone_name: String) -> bool:
 	if there.town == "" or w.sea_land(there.landmass) == w.sea_land(w.map.landmass):
 		return false
 	# A ticket (PLAN 7.10); a newcomer's first passage off the Isle is free.
-	var fare: int = ticket_price(w, w.sea_land(w.map.landmass), w.sea_land(there.landmass), w.player)
-	if not (w.map.landmass == "isle" and w.player.newcomer):
-		if w.player.gold < fare:
-			w._emit("talk", {"text": "Harbour Master: A ticket is %d gold. Come back when you have it." % fare})
+	var fare: int = ticket_price(w, w.sea_land(w.map.landmass), w.sea_land(there.landmass), p)
+	if not (w.map.landmass == "isle" and p.newcomer):
+		if p.gold < fare:
+			w._emit("talk", {"text": "Harbour Master: A ticket is %d gold. Come back when you have it." % fare, "to": p.id})
 			return false
-		w.player.gold -= fare
+		p.gold -= fare
 		if fare > 0:
 			w._emit("info", {"text": "You pay %d gold for the passage." % fare})
 	var from_isle: bool = w.map.landmass == "isle"
-	w.travel(zone_name, there.spawn)
-	if from_isle and w.player.newcomer:
-		w.player.newcomer = false
+	w.travel(zone_name, there.spawn, p)
+	if from_isle and p.newcomer:
+		p.newcomer = false
 		w._emit("info", {"text": "You leave the Isle of First Light behind. From here on, dying costs you."})
-	w.player.home_zone = zone_name
+	p.home_zone = zone_name
 	return true
 
 
@@ -63,29 +64,30 @@ static func _harbour(w, e, npc) -> bool:
 		return true
 	# A newcomer leaving the Isle answers two questions first (FACTIONS 4).
 	if w.map.landmass == "isle" and e.newcomer:
-		w.harbour_ask = {"step": "town", "side": e.side}
-		w._emit("question", {"text": "%s: %s" % [npc.display_name, harbour_question(w)["text"]]})
+		e.harbour_ask = {"step": "town", "side": e.side}
+		w._emit("question", {"text": "%s: %s" % [npc.display_name, harbour_question(w, e)["text"]]})
 		return true
 	if abroad.size() > 1:
-		w.ask = {"kind": "sail"}
-		w._emit("question", {"text": "%s: %s" % [npc.display_name, w.question()["text"]]})
+		e.ask = {"kind": "sail"}
+		w._emit("question", {"text": "%s: %s" % [npc.display_name, w.question(e)["text"]]})
 		return true
 	var to: String = abroad[0]
 	w._emit("talk", {"text": "%s: All aboard for %s!" % [npc.display_name, w.zones[to]["map"].town]})
-	sail(w, to)
+	sail(w, to, e)
 	return true
 
 
 ## The harbour master's open question: {"text", "options": [[id, label]]},
 ## or empty when none is open.
-static func harbour_question(w) -> Dictionary:
-	if w.harbour_ask.is_empty():
+static func harbour_question(w, e = null) -> Dictionary:
+	var pl = e if e != null else w.player
+	if pl.harbour_ask.is_empty():
 		return {}
-	if w.harbour_ask["step"] == "side":
+	if pl.harbour_ask["step"] == "side":
 		return {"text": "Whom do you follow?", "options": [
 			["concord", "The Concord"], ["unsworn", "No one: Unsworn"], ["later", "Not yet"]]}
 	var options: Array = []
-	for zone_name in sail_options(w, str(w.harbour_ask["side"])):
+	for zone_name in sail_options(w, str(pl.harbour_ask["side"]), pl):
 		options.append([zone_name, w.zones[zone_name]["map"].town])
 	options.append(["later", "Not yet"])
 	return {"text": "Where do you sail?", "options": options}
@@ -93,10 +95,11 @@ static func harbour_question(w) -> Dictionary:
 
 ## The Mainland harbours a side may sail to from the Isle (a newcomer with
 ## a city of origin: that city).
-static func sail_options(w, side_id: String) -> Array:
+static func sail_options(w, side_id: String, e = null) -> Array:
+	var pl = e if e != null else w.player
 	var found: Array = []
-	if w.player != null and w.player.newcomer and w.player.origin != "" and w.zones.has(w.player.origin) and Data.ORIGIN_CITIES.get(w.player.origin, {}).get("faction", "") == side_id:
-		return [w.player.origin]
+	if pl != null and pl.newcomer and pl.origin != "" and w.zones.has(pl.origin) and Data.ORIGIN_CITIES.get(pl.origin, {}).get("faction", "") == side_id:
+		return [pl.origin]
 	for zone_name in Data.SIDE_HOMES.get(side_id, []):
 		if w.zones.has(zone_name) and w.zones[zone_name]["map"].town != "":
 			found.append(zone_name)
@@ -111,25 +114,26 @@ static func sail_options(w, side_id: String) -> Array:
 ## Answers the open harbour question with an option id. Choosing a side
 ## leads to the town question; choosing a town sets the side and sails.
 ## "later" closes it; the question is asked again next time.
-static func answer_harbour(w, option: String) -> bool:
-	if w.harbour_ask.is_empty():
+static func answer_harbour(w, option: String, e = null) -> bool:
+	var pl = e if e != null else w.player
+	if pl.harbour_ask.is_empty():
 		return false
 	if option == "later":
-		w.harbour_ask = {}
+		pl.harbour_ask = {}
 		w._emit("talk", {"text": "Harbour Master: Come back when you are ready."})
 		return true
-	if w.harbour_ask["step"] == "side":
+	if pl.harbour_ask["step"] == "side":
 		if not Data.SIDE_HOMES.has(option):
 			return false
-		w.harbour_ask = {"step": "town", "side": option}
-		w._emit("question", {"text": "Harbour Master: %s" % harbour_question(w)["text"]})
+		pl.harbour_ask = {"step": "town", "side": option}
+		w._emit("question", {"text": "Harbour Master: %s" % harbour_question(w, pl)["text"]})
 		return true
-	if not sail_options(w, str(w.harbour_ask["side"])).has(option):
+	if not sail_options(w, str(pl.harbour_ask["side"]), pl).has(option):
 		return false
-	w.player.side = str(w.harbour_ask["side"])
-	w.harbour_ask = {}
-	w._emit("talk", {"text": "Harbour Master: %s it is. You sail as one who follows %s." % [w.zones[option]["map"].town, Data.SIDE_NAMES[w.player.side]]})
-	sail(w, option)
+	pl.side = str(pl.harbour_ask["side"])
+	pl.harbour_ask = {}
+	w._emit("talk", {"text": "Harbour Master: %s it is. You sail as one who follows %s." % [w.zones[option]["map"].town, Data.SIDE_NAMES[pl.side]]})
+	sail(w, option, pl)
 	return true
 
 

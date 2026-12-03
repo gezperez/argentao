@@ -6,5 +6,5 @@ static func use(w, e, t, ability: String, sp: Dictionary) -> bool:
 		w.apply_effect(e, "fury", int(sp["ticks"]))
 		# Once per life.
 		e.ability_ready[ability] = 1 << 40
-		w._emit("ability", {"mine": w.player != null and e.target_id == w.player.id, "pos": e.pos, "ability": ability, "text": "The %s flies into a fury!" % e.display_name})
+		w._emit("ability", {"mine": w.player != null and e.target_id == w.player.id, "mine_id": e.target_id, "pos": e.pos, "ability": ability, "text": "The %s flies into a fury!" % e.display_name})
 	return false
