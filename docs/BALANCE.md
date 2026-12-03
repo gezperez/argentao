@@ -3,7 +3,8 @@
 Status: 2026-12-02. B0, B1 and B2 done (section "Measured with the
 owner's potion rule"). B3 done for the Warrior: bandit aggro 7 → 6, the
 owner's choice (section "B3: bandits join less"). B4 done (Paladin
-damage 0.92). B5 measured, one question open (section "B5: Frenzy"). B6
+damage 0.92). B5 done: Frenzy at 4% health, 25 stamina, a third faster
+(section "B5: Frenzy"). B6
 done: the owner dropped the brute half of the band rule, and every class
 beats every mainland standard (section "B6: the bands above the Isle").
 
@@ -965,6 +966,13 @@ The three ways, restated (estimates to measure before committing):
 2. **No health cost:** gives back the 4 points to both: about 16% for the
    Warrior, about 22% for the Gladiator (over the 15% top).
 3. **Accept** the Warrior's 5.5% and the Gladiator's 14.1%.
+
+**The owner's answer (2026-12-03): commit the tried Frenzy, and accept the
+Warrior's 5.5%.** Committed one number at a time: health cost 8% → 4%
+(`b96784fb`), stamina 30 → 25 (`cecd3184`), blows a third faster, haste
+0.75 → 0.67 (`54b84640`). The two tests that pinned three quarters now read
+the haste from the data (`bc97ca08`). `tools/test_all.sh` passes. **B5 is
+closed.**
 
 ## Spells in the tools (after SPELLS S0 to S3, 2026-12-02)
 
