@@ -206,6 +206,9 @@ Answered by the owner, one at a time:
   robe classes; adventurers fall back to the kit when no shop piece fits.
 - **Blocking:** nobody swaps tiles with anybody, in towns and between
   teammates too; everyone blocks like creatures do (TWEAKS R6).
+- **Hiding:** you can walk while hidden, at 70% speed; it lasts 5 s at
+  Hiding 0 up to 15 s at the cap; an attack, a cast or being hit ends it;
+  then 10 s before hiding again (TWEAKS R7).
 - **When:** now in GDScript, before ENGINE E4 ports combat (the port then
   copies them).
 
