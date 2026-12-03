@@ -30,11 +30,33 @@ func _init() -> void:
 		w.step()
 	var save: Dictionary = w.save_state()
 	var s := FileAccess.open(OS.get_environment("SAVE_OUT"), FileAccess.WRITE)
-	s.store_string(JSON.stringify(save))
+	# Keys in the order they were made (the game's own save sorts them): the C++ zone order follows the file.
+	s.store_string(JSON.stringify(save, "", false))
 	s.close()
 	w.events.clear()
 	var d := FileAccess.open(OS.get_environment("DUMP_OUT"), FileAccess.WRITE)
 	for line in Dump.tick_lines(w):
 		d.store_line(line)
 	d.close()
+	# What the lines of 4.3 do not hold (engine/src/world.cpp dump_extra).
+	var x := FileAccess.open(OS.get_environment("EXTRA_OUT"), FileAccess.WRITE)
+	var bodies: Array = []
+	for name in w.zones:
+		for id in w.zones[name]["entities"]:
+			bodies.append(w.zones[name]["entities"][id])
+	bodies.sort_custom(func(a, b): return a.id < b.id)
+	for e in bodies:
+		x.store_line("delay %d move %d attack %d" % [e.id, e.move_delay, e.attack_delay])
+	for name in w.zones:
+		var z: Dictionary = w.zones[name]
+		for at in z["ground"]:
+			var pile: Dictionary = z["ground"][at]
+			var line := "pile %s %d,%d gold %d expires %d bag %d owner %d until %d items" % [name, at.x, at.y, int(pile["gold"]),
+				int(pile["expires"]), 1 if pile.get("bag", false) else 0, int(pile.get("owner", -1)), int(pile.get("owned_until", 0))]
+			for item in pile["items"]:
+				line += " %s:%d" % [item, int(pile["items"][item])]
+			x.store_line(line)
+		for at in z.get("worked", {}):
+			x.store_line("worked %s %d,%d %d" % [name, at.x, at.y, int(z["worked"][at])])
+	x.close()
 	quit()

@@ -34,3 +34,7 @@ add_test(NAME engine_tests COMMAND engine_tests)
 add_executable(load_dump apps/load_dump.cpp)
 target_link_libraries(load_dump PRIVATE argentao_engine)
 target_compile_options(load_dump PRIVATE -Wall -Wextra -Werror)
+
+add_executable(dice_dump apps/dice_dump.cpp)
+target_link_libraries(dice_dump PRIVATE argentao_engine)
+target_compile_options(dice_dump PRIVATE -Wall -Wextra -Werror)

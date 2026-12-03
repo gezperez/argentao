@@ -65,6 +65,10 @@ void read_pos(const Value* arr, int32_t& x, int32_t& y) {
 // Sets the fields to_dict saved for a character (the player's record, and the
 // "character" of an adventurer).
 void read_character(World& w, const Value& ch, Hot& h, Warm& m, Cold& c, int64_t base) {
+    if (const Value* cls = w.classes.find(as_str(get(ch, "class_id")))) {
+        h.move_delay = as_int(get(*cls, "move_delay"));
+        h.attack_delay = as_int(get(*cls, "attack_delay"), ATTACK_DELAY);
+    }
     h.level = as_int(get(ch, "level"), 1);
     h.max_hp = as_int(get(ch, "max_hp"));
     h.hp = as_int(get(ch, "hp"));
@@ -149,6 +153,11 @@ bool read_template(World& w, const std::string& name, Hot& h, Warm& m, Cold& c) 
     h.max_hit = as_int(get(*t, "max_hit"));
     h.armor = as_int(get(*t, "armor"));
     h.aggro_range = as_int(get(*t, "aggro"));
+    {
+        int64_t md = as_int(get(*t, "move_delay"));
+        h.move_delay = md > 0 ? std::max<int64_t>(md, CREATURE_MIN_MOVE_DELAY) : 0;
+        h.attack_delay = as_int(get(*t, "attack_delay"), CREATURE_ATTACK_NORMAL);
+    }
     h.hostile = as_bool(get(*t, "hostile"), false);
     h.vendor = as_bool(get(*t, "vendor"), false);
     h.banker = as_bool(get(*t, "banker"), false);
@@ -186,6 +195,7 @@ World load_save(const std::string& root, const std::string& save_json) {
     World w;
     w.npcs = content::load_table(root, "npcs");
     for (const auto& kv : w.npcs.o) w.templates.intern(kv.first);
+    w.classes = content::load_table(root, "classes");
     Value state = json::normalize(json::parse(save_json), false);
     w.tick = as_int(get(state, "tick"));
     w.rng = std::stoll(as_str(get(state, "rng"), "0"));
@@ -213,8 +223,22 @@ World load_save(const std::string& root, const std::string& save_json) {
                 z.has_rng = true;
                 z.rng = std::stoll(rng);
             }
-            if (const Value* g = get(part, "ground")) z.ground = *g;
-            if (const Value* g = get(part, "worked")) z.worked = *g;
+            w.zone_order.push_back(kv.first);
+            if (const Value* g = get(part, "ground"))
+                for (const Value& pd : g->a) {
+                    Pile p;
+                    read_pos(get(pd, "pos"), p.x, p.y);
+                    p.gold = as_int(get(pd, "gold"));
+                    p.expires = as_int(get(pd, "expires"), -1);
+                    p.owner = as_int(get(pd, "owner"), -1);
+                    p.owned_until = as_int(get(pd, "owned_until"));
+                    p.bag = as_bool(get(pd, "bag"), false);
+                    if (const Value* it = get(pd, "items"))
+                        for (const auto& ikv : it->o) p.items.set(ikv.first, as_int(&ikv.second));
+                    z.ground.push_back(std::move(p));
+                }
+            if (const Value* g = get(part, "worked"))
+                for (const Value& wd : g->a) z.worked.push_back({int32_t(int_at(&wd, 0, 0)), int32_t(int_at(&wd, 1, 0)), int_at(&wd, 2, 0)});
             // The bodies of the part, as _load_zone_part makes them.
             std::vector<Pending> made;
             if (const Value* list = get(part, "entities"))
@@ -344,6 +368,42 @@ std::string dump(const World& w) {
     }
     std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.id < b.id; });
     for (const auto& r : rows) out += r.line;
+    return out;
+}
+
+std::string dump_extra(const World& w) {
+    std::string out;
+    char buf[256];
+    struct Row {
+        int32_t id;
+        std::string line;
+    };
+    std::vector<Row> rows;
+    for (const std::string& name : w.zone_order) {
+        const Zone& z = w.zones.at(name);
+        for (size_t i = 0; i < z.hot.size(); ++i) {
+            const Hot& h = z.hot[i];
+            if (!h.live) continue;
+            std::snprintf(buf, sizeof buf, "delay %d move %lld attack %lld\n", h.id, (long long)h.move_delay, (long long)h.attack_delay);
+            rows.push_back({h.id, buf});
+        }
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.id < b.id; });
+    for (const auto& r : rows) out += r.line;
+    for (const std::string& name : w.zone_order) {
+        const Zone& z = w.zones.at(name);
+        for (const Pile& p : z.ground) {
+            std::snprintf(buf, sizeof buf, "pile %s %d,%d gold %lld expires %lld bag %d owner %lld until %lld items", name.c_str(), p.x, p.y,
+                          (long long)p.gold, (long long)p.expires, p.bag ? 1 : 0, (long long)p.owner, (long long)p.owned_until);
+            out += buf;
+            for (size_t i = 0; i < p.items.size(); ++i) out += " " + p.items.at(i).first + ":" + std::to_string(p.items.at(i).second);
+            out += "\n";
+        }
+        for (const Worked& k : z.worked) {
+            std::snprintf(buf, sizeof buf, "worked %s %d,%d %lld\n", name.c_str(), k.x, k.y, (long long)k.value);
+            out += buf;
+        }
+    }
     return out;
 }
 

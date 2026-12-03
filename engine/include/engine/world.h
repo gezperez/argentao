@@ -68,6 +68,18 @@ struct Cold {
     json::Value saved;
 };
 
+// A pile on the ground (sim/world.gd drop_on_ground) and a tile being worked on.
+struct Pile {
+    int32_t x = 0, y = 0;
+    int64_t gold = 0, expires = -1, owner = -1, owned_until = 0;
+    bool bag = false;
+    SmallMap<std::string, int64_t> items;
+};
+struct Worked {
+    int32_t x = 0, y = 0;
+    int64_t value = 0;
+};
+
 struct Zone {
     std::string name;
     int64_t steps = -1, last = -1, as_of = -1, due = -1, saved_at = 0;
@@ -80,18 +92,27 @@ struct Zone {
     std::vector<Cold> cold;
     std::unordered_map<int32_t, int32_t> slot;  // id -> index in the vectors
     std::vector<int32_t> asleep, dead;
-    json::Value ground, worked;  // kept as saved until the rules that use them are ported
+    std::vector<Pile> ground;    // in the order the piles were made (GDScript's Dictionary order)
+    std::vector<Worked> worked;  // tiles being worked on, in order
     size_t live_count() const { return slot.size(); }
 };
+
+// Constants of the rules that are not in content/ (sim/world.gd ATTACK_DELAY
+// and CREATURE_MIN_MOVE_DELAY, sim/data.gd CREATURE_ATTACK_NORMAL); the
+// extra-lines check of tools/native_test.sh compares what they produce.
+constexpr int64_t ATTACK_DELAY = 16;
+constexpr int64_t CREATURE_MIN_MOVE_DELAY = 6;
+constexpr int64_t CREATURE_ATTACK_NORMAL = 16;
 
 struct World {
     int64_t tick = 0;
     int64_t rng = 0;
     int64_t next_id = 0, player_id = -1;
     std::map<std::string, Zone> zones;  // by name (the dump's order)
+    std::vector<std::string> zone_order;  // the order GDScript walks zones in (the save's key order)
     Interner templates;                  // content/npcs.json key order
     Interner activities, factions, families, sides;
-    json::Value npcs;                    // content/npcs.json, for the templates
+    json::Value npcs, classes;                   // content/npcs.json, for the templates
     json::Value roster, event, groups;   // kept as saved
 };
 
@@ -105,5 +126,8 @@ uint32_t godot_hash(const std::string& utf8);
 
 // The dump of docs/ENGINE.md 4.3 for the world as it stands (no events).
 std::string dump(const World& w);
+// What a save holds that those lines do not: per body its delays, per zone its
+// piles and worked tiles (tools/save_dump.gd writes the same from GDScript).
+std::string dump_extra(const World& w);
 
 }  // namespace engine
