@@ -879,6 +879,72 @@
   "top": 22,
   "top_any": 22
  },
+ "coil_priestess": {
+  "bbox": [
+   15,
+   23,
+   54,
+   80
+  ],
+  "bbox_any": [
+   6,
+   23,
+   58,
+   80
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 23,
+  "top_any": 23
+ },
+ "coiled_queen": {
+  "bbox": [
+   21,
+   31,
+   76,
+   119
+  ],
+  "bbox_any": [
+   4,
+   31,
+   84,
+   120
+  ],
+  "boss": true,
+  "feet": 121,
+  "frame": [
+   88,
+   128
+  ],
+  "top": 31,
+  "top_any": 31
+ },
+ "coilkin": {
+  "bbox": [
+   13,
+   29,
+   54,
+   85
+  ],
+  "bbox_any": [
+   7,
+   29,
+   57,
+   85
+  ],
+  "boss": false,
+  "feet": 81,
+  "frame": [
+   64,
+   88
+  ],
+  "top": 29,
+  "top_any": 29
+ },
  "concord_captain": {
   "bbox": [
    10,
@@ -1133,6 +1199,28 @@
    22,
    41,
    74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
+ "drowned_sailor": {
+  "bbox": [
+   10,
+   22,
+   41,
+   73
+  ],
+  "bbox_any": [
+   10,
+   22,
+   46,
+   75
   ],
   "boss": false,
   "feet": 73,
@@ -1693,6 +1781,28 @@
   "top": 35,
   "top_any": 28
  },
+ "gull_harpy": {
+  "bbox": [
+   7,
+   22,
+   49,
+   73
+  ],
+  "bbox_any": [
+   7,
+   22,
+   49,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 22,
+  "top_any": 22
+ },
  "gutter_king": {
   "bbox": [
    18,
@@ -1956,6 +2066,28 @@
   ],
   "top": 31,
   "top_any": 31
+ },
+ "lamplighter": {
+  "bbox": [
+   21,
+   14,
+   59,
+   97
+  ],
+  "bbox_any": [
+   20,
+   14,
+   67,
+   98
+  ],
+  "boss": true,
+  "feet": 97,
+  "frame": [
+   80,
+   104
+  ],
+  "top": 14,
+  "top_any": 14
  },
  "leviathan": {
   "bbox": [
@@ -2727,6 +2859,28 @@
   "top": 21,
   "top_any": 21
  },
+ "shoal_crab": {
+  "bbox": [
+   17,
+   43,
+   55,
+   65
+  ],
+  "bbox_any": [
+   9,
+   34,
+   63,
+   65
+  ],
+  "boss": false,
+  "feet": 65,
+  "frame": [
+   72,
+   72
+  ],
+  "top": 43,
+  "top_any": 34
+ },
  "shore_crab": {
   "bbox": [
    16,
@@ -3079,6 +3233,28 @@
   "top": 21,
   "top_any": 21
  },
+ "tide_crab": {
+  "bbox": [
+   13,
+   30,
+   43,
+   49
+  ],
+  "bbox_any": [
+   6,
+   22,
+   50,
+   49
+  ],
+  "boss": false,
+  "feet": 49,
+  "frame": [
+   56,
+   56
+  ],
+  "top": 30,
+  "top_any": 22
+ },
  "tomb_mummy": {
   "bbox": [
    15,
@@ -3364,5 +3540,27 @@
   ],
   "top": 18,
   "top_any": 17
+ },
+ "wreck_looter": {
+  "bbox": [
+   12,
+   21,
+   41,
+   73
+  ],
+  "bbox_any": [
+   12,
+   21,
+   44,
+   74
+  ],
+  "boss": false,
+  "feet": 73,
+  "frame": [
+   56,
+   80
+  ],
+  "top": 21,
+  "top_any": 21
  }
 }
