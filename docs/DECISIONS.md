@@ -151,6 +151,8 @@ time:
    **Answered: yes, no Godot in the core** (data crosses the binding once a
    tick as a snapshot).
 2. Content to JSON, `data.gd` retired as the source?
+   **Answered: the faster and simpler choice, so JSON in `content/` is the
+   one source** (same speed: loaded once; no copies to keep in step).
 3. Drop the outline and the quarter rate once the engine is fast?
 4. The server as headless Godot with the extension, or a standalone
    program?

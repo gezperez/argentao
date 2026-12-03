@@ -417,6 +417,11 @@ SV1 to SV3 (weeks) run beside E0 to E3, so the engine line is not waiting.
    binding once a tick as a snapshot, not field by field.
 2. **Content to JSON, `data.gd` retired as the source** (E1)? Recommended:
    yes; both engines must read one source.
+   **Answered 2026-12-03: the owner left it to the faster and simpler
+   choice, so JSON is the one source.** Speed is the same either way (the
+   tables load once at start; numbered at load, E2), and one source needs
+   no tool to keep two copies in step. The comments in `data.gd` move into
+   a `"_note"` field or `content/README.md`.
 3. **Drop the outline and the quarter rate once the engine is fast**
    (7.3)? Recommended: yes if E11 confirms it; one rule set everywhere.
 4. **The server: headless Godot with the extension** (recommended, it is
