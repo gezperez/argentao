@@ -973,6 +973,11 @@ func _tick_effects(e, seconds: int) -> void:
 		if effect == "veiled" and e.hidden:
 			e.hidden = false
 			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+		# A hide's time out (TWEAKS R7): seen again, then the rest.
+		if effect == "hidden" and e.hidden:
+			e.hidden = false
+			e.hide_ready = maxi(e.hide_ready, tick + Data.HIDE_REST_TICKS)
+			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
 
 
 ## The tick a timer of `n` ticks set now on `e` comes due (docs/SPEED.md
@@ -1113,13 +1118,16 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
 	if e.mounted != "":
 		step_ticks = maxi(1, int(round(step_ticks * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+	# Walking hidden is slower (TWEAKS R7).
+	if e.hidden and e.effects.has("hidden"):
+		step_ticks = maxi(1, int(round(step_ticks / Data.HIDE_SPEED)))
 	e.move_at = _after(e, e.move_at, step_ticks, true)
 	if e.mounted != "":
 		Combat.try_raise(rng, e, "riding", true)
 		# Nobody rides into a town (PLAN 7.10).
 		if map.is_safe(target):
 			dismount(e, "You dismount at the edge of town.")
-	if e.meditating or (e.hidden and not e.effects.has("veiled")) or e.gate_at > 0:
+	if e.meditating or e.gate_at > 0:
 		_still_broken(e, "move")
 	e.moved_tick = tick
 	_push_ghost(e)
