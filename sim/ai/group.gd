@@ -489,15 +489,16 @@ static func check_leave(w, e) -> bool:
 
 ## Wait here (true) or Follow me (false) for the whole team. False when the
 ## player is in no team.
-static func set_team_hold(w, on: bool) -> bool:
-	var g = w.groups.get(w.player.group)
+static func set_team_hold(w, on: bool, e = null) -> bool:
+	var pl = e if e != null else w.player
+	var g = w.groups.get(pl.group)
 	if g == null:
 		return false
 	g["hold"] = on
-	_mark_hold(w, g, on)
+	_mark_hold(w, g, on, pl)
 	for id in g["members"]:
 		var m = w.body_by_id(int(id))
-		if m != null and m != w.player:
+		if m != null and m != pl:
 			say(w, m, "team_hold" if on else "team_follow")
 			break
 	return true
@@ -505,10 +506,11 @@ static func set_team_hold(w, on: bool) -> bool:
 
 ## Where each member in the player's zone was told to wait (FIXES F3), or
 ## forgotten on Follow me: e.mind["hold_at"].
-static func _mark_hold(w, g: Dictionary, on: bool) -> void:
+static func _mark_hold(w, g: Dictionary, on: bool, e = null) -> void:
+	var pl = e if e != null else w.player
 	for id in g["members"]:
 		var m = w.entities.get(int(id))
-		if m == null or m == w.player:
+		if m == null or m == pl:
 			continue
 		if on:
 			m.mind["hold_at"] = [m.pos.x, m.pos.y]
@@ -517,20 +519,22 @@ static func _mark_hold(w, g: Dictionary, on: bool) -> void:
 
 
 ## Leave the team. The rest stay together if two or more are left.
-static func leave_team(w) -> bool:
-	if w.player.group < 0:
+static func leave_team(w, e = null) -> bool:
+	var pl = e if e != null else w.player
+	if pl.group < 0:
 		return false
-	leave(w, w.player, "dismissed")
-	w._emit("talk", {"text": "You leave the team."})
+	leave(w, pl, "dismissed")
+	w._emit("talk", {"text": "You leave the team.", "to": pl.id})
 	return true
 
 
 ## The player's team for the team window, leader first: one Dictionary per
 ## member (name, level, class, health, mana, zone when elsewhere, leader,
 ## is the player). Empty when the player is in no team.
-static func team_rows(w) -> Array:
+static func team_rows(w, e = null) -> Array:
+	var pl = e if e != null else w.player
 	var rows: Array = []
-	var g = w.groups.get(w.player.group)
+	var g = w.groups.get(pl.group)
 	if g == null:
 		return rows
 	var ids: Array = [int(g["leader"])]
@@ -546,7 +550,7 @@ static func team_rows(w) -> Array:
 			"id": id, "name": m.display_name, "level": m.level, "class": Data.CLASSES[m.class_id]["name"],
 			"hp": m.hp, "max_hp": m.max_hp, "mana": m.mana, "max_mana": m.max_mana, "alive": m.alive,
 			"zone": w.place_name(w.zones[there]["map"]) if there != w.map.name and w.zones.has(there) else "",
-			"leader": id == int(g["leader"]), "you": m == w.player,
+			"leader": id == int(g["leader"]), "you": m == pl,
 		})
 	return rows
 
@@ -569,20 +573,21 @@ static func _adventurer_beside(w, e):
 ## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads
 ## a new team, or the adventurer joins the player's. False when there is
 ## none, it lapsed, or the one who asked is gone or taken.
-static func accept_invite(w) -> bool:
-	if w.invite.is_empty() or w.tick >= int(w.invite["until"]):
-		w.invite = {}
+static func accept_invite(w, e = null) -> bool:
+	var pl = e if e != null else w.player
+	if pl.invite.is_empty() or w.tick >= int(pl.invite["until"]):
+		pl.invite = {}
 		return false
-	var them = w.entities.get(int(w.invite["from"]))
-	w.invite = {}
-	if them == null or not them.alive or them.group >= 0 or not can_team(w, w.player, them):
-		w._emit("info", {"text": "Too late: they have gone their own way."})
+	var them = w.entities.get(int(pl.invite["from"]))
+	pl.invite = {}
+	if them == null or not them.alive or them.group >= 0 or not can_team(w, pl, them):
+		w._emit("info", {"text": "Too late: they have gone their own way.", "to": pl.id})
 		return false
 	var ok := false
-	if w.player.group >= 0:
-		ok = join(w, w.player.group, them)
+	if pl.group >= 0:
+		ok = join(w, pl.group, them)
 	else:
-		form(w, w.player, them)
+		form(w, pl, them)
 		ok = true
 	if ok:
 		say(w, them, "team_yes")

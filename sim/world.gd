@@ -1884,8 +1884,8 @@ func harbours_abroad() -> Array:
 
 ## Sails to `zone_name` (a harbour town on another landmass), landing at its
 ## town centre. The first voyage from the Isle ends the newcomer's cap.
-func sail(zone_name: String) -> bool:
-	return Travel.sail(self, zone_name)
+func sail(zone_name: String, who = null) -> bool:
+	return Travel.sail(self, zone_name, who)
 
 
 ## The harbour master: takes the character to the other landmass. (The
@@ -1897,28 +1897,28 @@ func _harbour(e, npc) -> bool:
 
 ## The harbour master's open question: {"text", "options": [[id, label]]},
 ## or empty when none is open.
-func harbour_question() -> Dictionary:
-	return Travel.harbour_question(self)
+func harbour_question(e = null) -> Dictionary:
+	return Travel.harbour_question(self, e)
 
 
 ## Answers the open harbour question with an option id. Choosing a side
 ## leads to the town question; choosing a town sets the side and sails.
 ## "later" closes it; the question is asked again next time.
-func answer_harbour(option: String) -> bool:
-	return Travel.answer_harbour(self, option)
+func answer_harbour(option: String, e = null) -> bool:
+	return Travel.answer_harbour(self, option, e)
 
 
 # --- talk, questions and answers (sim/quests.gd) -----------------------------
 
 ## Whatever question is open, from the harbour master or anyone else:
 ## {"speaker", "text", "options": [[id, label]]}, or empty.
-func question() -> Dictionary:
-	return Quests.question(self)
+func question(e = null) -> Dictionary:
+	return Quests.question(self, e)
 
 
 ## Answers the open question. "later" always closes it.
-func answer(option: String) -> bool:
-	return Quests.answer(self, option)
+func answer(option: String, e = null) -> bool:
+	return Quests.answer(self, option, e)
 
 
 static func _play_time(ticks: int) -> String:
@@ -1941,8 +1941,8 @@ static func pardon_keeper(side: String) -> String:
 
 ## Wait here (true) or Follow me (false) for the whole team. False when the
 ## player is in no team.
-func set_team_hold(on: bool) -> bool:
-	return Group.set_team_hold(self, on)
+func set_team_hold(on: bool, e = null) -> bool:
+	return Group.set_team_hold(self, on, e)
 
 
 ## Where each member in the player's zone was told to wait (FIXES F3), or
@@ -1952,15 +1952,15 @@ func _mark_hold(g: Dictionary, on: bool) -> void:
 
 
 ## Leave the team. The rest stay together if two or more are left.
-func leave_team() -> bool:
-	return Group.leave_team(self)
+func leave_team(e = null) -> bool:
+	return Group.leave_team(self, e)
 
 
 ## The player's team for the team window, leader first: one Dictionary per
 ## member (name, level, class, health, mana, zone when elsewhere, leader,
 ## is the player). Empty when the player is in no team.
-func team_rows() -> Array:
-	return Group.team_rows(self)
+func team_rows(e = null) -> Array:
+	return Group.team_rows(self, e)
 
 
 ## The living adventurer on a tile next to `e` (not at a diagonal), a
@@ -1972,8 +1972,8 @@ func _adventurer_beside(e):
 ## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads
 ## a new team, or the adventurer joins the player's. False when there is
 ## none, it lapsed, or the one who asked is gone or taken.
-func accept_invite() -> bool:
-	return Group.accept_invite(self)
+func accept_invite(e = null) -> bool:
+	return Group.accept_invite(self, e)
 
 
 # --- armies (docs/FACTIONS.md 5) ---------------------------------------------
@@ -2081,8 +2081,8 @@ func _turn_renegade(e) -> void:
 
 ## The nearest priest or healer: in this zone if there is one, otherwise
 ## the first zone on this landmass that has one. {"zone", "pos"} or empty.
-func nearest_priest() -> Dictionary:
-	return Quests.nearest_priest(self)
+func nearest_priest(e = null) -> Dictionary:
+	return Quests.nearest_priest(self, e)
 
 
 ## The quest the card follows: the last one taken that is still open.
@@ -2842,8 +2842,9 @@ func step_some(budget_us: int) -> bool:
 		if events_on and tick % TICKS_PER_SECOND == 0:
 			Events.tick(self)
 		# An unanswered invitation lapses: a no, not held against anyone (T3).
-		if not invite.is_empty() and tick >= int(invite["until"]):
-			invite = {}
+		for pl in players.values():
+			if not pl.invite.is_empty() and tick >= int(pl.invite["until"]):
+				pl.invite = {}
 		# Each team's blackboard, in its leader's zone (docs/AI.md T1).
 		var t_teams: int = Time.get_ticks_usec() if profile else 0
 		for gid in groups.keys():

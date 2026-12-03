@@ -9,6 +9,8 @@ const TESTS: Array[String] = [
 	"test_two_players_one_zone",
 	"test_player_logs_out",
 	"test_players_own_records",
+	"test_questions_per_player",
+	"test_teams_two_players",
 ]
 
 
@@ -61,3 +63,36 @@ func test_players_own_records() -> void:
 	check(w.is_explored(Vector2i(5, 5)) and not w.is_explored(Vector2i(19, 19)), "is_explored answers for the first by default")
 	a.ask = {"kind": "renounce"}
 	check(b.ask.is_empty() and w.ask == a.ask, "an open question belongs to one player")
+
+
+func test_questions_per_player() -> void:
+	var w = open_world()
+	var a = w.player
+	var b = w.add_player("overworld", Vector2i(8, 8), "warrior", "human", "Bo")
+	a.ask = {"kind": "renounce"}
+	b.harbour_ask = {"step": "side"}
+	check(w.question(a)["speaker"] == "Free Speaker" and w.question(b)["speaker"] == "Harbour Master", "each sees their own question")
+	check(w.question().get("speaker", "") == "Free Speaker", "the default is the first player's")
+	w.answer("later", b)
+	check(w.question(b).is_empty() and not w.question(a).is_empty(), "answering one leaves the other's open")
+	w.answer("later", a)
+	check(w.question(a).is_empty(), "and then theirs")
+
+
+## Teams are per player: one in a team, the other not; safe mode and sides
+## are each their own.
+func test_teams_two_players() -> void:
+	var w = open_world()
+	var a = w.player
+	var b = w.add_player("overworld", Vector2i(8, 8), "warrior", "human", "Bo", "host")
+	check(w.team_rows(a).is_empty() and w.team_rows(b).is_empty(), "nobody starts in a team")
+	var g: int = Group.form(w, a, b)
+	check(a.group == b.group and a.group >= 0, "two players can form a team")
+	var rows: Array = w.team_rows(b)
+	check(rows.size() == 2 and rows[1]["you"] == true and rows[0]["you"] == false, "each sees the team with themselves marked")
+	check(w.set_team_hold(true, b) and w.groups[g]["hold"], "either may give an order")
+	check(w.leave_team(b) and b.group < 0, "one leaves")
+	check(a.safe_mode and b.safe_mode, "safe mode is on for each")
+	a.safe_mode = false
+	check(b.safe_mode, "and each their own")
+	check(a.side == "concord" and b.side == "host", "sides are their own")
