@@ -13,7 +13,88 @@ const TESTS: Array[String] = [
 	"test_props_shipped_maps",
 	"test_props_tree_kinds",
 	"test_maps_index",
+	"test_props_dungeons",
+	"test_maps_new_places",
 ]
+
+
+## The first new places (docs/MAPS.md 11), in the shipped maps: the
+## Undercroft is entered inside Thornhold's walls; the Bog Warrens have two
+## ways in from Mirefen, each leading to its own stairs on floor 1 and back;
+## the vault guard waits on the Undercroft's last floor with the Gutter King;
+## Old Nettle's hut stands in her room with its door open.
+func test_maps_new_places() -> void:
+	var thornhold = MapLoader.load_zone("thornhold")
+	var ins: Array = []
+	for at in thornhold.exits:
+		if thornhold.exits[at]["kind"] == "entrance":
+			ins.append(at)
+	check(ins.size() == 1 and thornhold.exits[ins[0]]["to"] == "undercroft_1" and thornhold.is_safe(ins[0]), "the Undercroft is entered inside Thornhold's walls")
+	var mirefen = MapLoader.load_zone("mirefen")
+	var floor1 = MapLoader.load_zone("bog_warrens_1")
+	var ways := 0
+	for at in mirefen.exits:
+		var e: Dictionary = mirefen.exits[at]
+		if e["kind"] == "entrance" and e["to"] == "bog_warrens_1":
+			ways += 1
+			var back: Dictionary = floor1.exits.get(e["at"], {})
+			check(back.get("to", "") == "mirefen" and back.get("at", Vector2i(-1, -1)) == at, "the Bog Warrens' way in at %s leads back out where it came in" % at)
+	check(ways == 2, "the Bog Warrens have two ways in from Mirefen", str(ways))
+	var vaults = MapLoader.load_zone("undercroft_2")
+	var who: Array = []
+	for s in vaults.spawns:
+		who.append(s["template"])
+	check(who.has("vault_guard") and who.has("gutter_king"), "the Old Vaults hold the vault guard and the Gutter King", str(who))
+	var hollow = MapLoader.load_zone("bog_warrens_2")
+	var huts: Array = []
+	for at in hollow.props:
+		if hollow.props[at] == "hut":
+			huts.append(at)
+	check(huts.size() == 1 and not hollow.is_blocked(Props.door("hut", huts[0])), "Old Nettle's hut stands with its door open")
+
+
+## Dungeons dressed by theme (sim/dungeon_gen.gd _dress), on freshly built
+## floors of every dungeon: every floor tile stays reachable from the stairs
+## up; at most MAX_LIGHTS lights; wall lights hang on a wall with floor
+## below; nothing blocking stands on stairs or a creature's spot; and each
+## theme shows its own things.
+func test_props_dungeons() -> void:
+	const DungeonGen = preload("res://sim/dungeon_gen.gd")
+	const WorldSpec = preload("res://sim/world_spec.gd")
+	var seen_by_theme := {}
+	var k := 0
+	for id in WorldSpec.DUNGEONS:
+		for n in range(1, WorldSpec.DUNGEONS[id]["floors"].size() + 1):
+			k += 1
+			var m = DungeonGen.generate(4000 + k, id, n, 48, 40, true)
+			var theme: String = DungeonGen.theme_of(id, n)
+			var kinds: Dictionary = seen_by_theme.get(theme, {})
+			var floor_tiles := 0
+			var start: Vector2i = m.spawn
+			for y in range(m.height):
+				for x in range(m.width):
+					if not m.is_blocked(Vector2i(x, y)):
+						floor_tiles += 1
+			check(DungeonGen._reachable(m, start) == floor_tiles, "%s %d: every open tile can be reached" % [id, n])
+			var lights := 0
+			for at in m.props:
+				var kind: String = m.props[at]
+				kinds[kind] = true
+				if kind in DungeonGen.LIGHTS:
+					lights += 1
+				if kind == "torch_wall":
+					check(m.get_tile(at) == Tiles.WALL and m.get_tile(at + Vector2i(0, 1)) != Tiles.WALL, "%s %d: a wall torch hangs on a wall over the floor" % [id, n])
+			check(lights <= DungeonGen.MAX_LIGHTS, "%s %d: %d lights at most" % [id, n, DungeonGen.MAX_LIGHTS], str(lights))
+			for s in m.spawns:
+				check(not m.is_blocked(s["pos"]), "%s %d: nothing stands on the %s" % [id, n, s["template"]])
+			check(not m.is_blocked(m.spawn), "%s %d: the stairs up are clear" % [id, n])
+			if m.has_meta("down"):
+				check(not m.is_blocked(m.get_meta("down")), "%s %d: the stairs down are clear" % [id, n])
+			seen_by_theme[theme] = kinds
+	for theme in DungeonGen.THEMES:
+		var t: Dictionary = DungeonGen.THEMES[theme]
+		for kind in t["edge"] + t["flat"]:
+			check(seen_by_theme.get(theme, {}).has(kind), "the %s theme shows its %s" % [theme, kind], str(seen_by_theme.get(theme, {}).keys()))
 
 
 ## The world's index (maps/world.json "zones", docs/SPEED.md S7c): one entry
@@ -38,26 +119,37 @@ func test_maps_index() -> void:
 	check(MapLoader.load_zone("no_such_place") == null, "an unknown zone does not load")
 
 
-## Which tree grows where (Props.TREE_KINDS): every biome's weights add up
-## to 100, every kind has pictures, the pick is fixed by position, and over
-## a field each listed kind shows up.
+## Which tree grows where (Props.TREE_KINDS, the Maps table the owner
+## chose): every kind has pictures; the pick is fixed by position; over a
+## field each biome shows its kinds in about their shares.
 func test_props_tree_kinds() -> void:
 	for tile in Props.TREE_KINDS:
 		for biome in Props.TREE_KINDS[tile]:
-			var total := 0
 			for c in Props.TREE_KINDS[tile][biome]:
-				total += int(c[1])
+				check(int(c[1]) > 0, "%s's share is positive" % c[0])
 				check(FileAccess.file_exists("res://assets/world/%s_0.png" % c[0]), "the %s tree has a picture" % c[0])
-			check(total == 100, "%s weights add up to 100 for tile %d" % [biome, tile], str(total))
 	check(Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)) == Props.tree_kind(Tiles.TREE, "forest", Vector2i(7, 9)), "the pick is fixed")
 	check(Props.tree_kind(Tiles.GRASS, "forest", Vector2i(7, 9)) == "", "grass grows no tree")
-	check(Props.tree_kind(Tiles.TREE, "desert", Vector2i(3, 4)) == "dead", "the desert's edge trees are dead")
-	var seen := {}
-	for y in range(40):
-		for x in range(40):
-			seen[Props.tree_kind(Tiles.TREE, "forest", Vector2i(x, y))] = true
-	for c in Props.TREE_KINDS[Tiles.TREE]["forest"]:
-		check(seen.has(c[0]), "a forest shows its %s trees" % c[0], str(seen.keys()))
+	var cases := [
+		[Tiles.TREE, "meadow", {"broadleaf": 0.7, "tree": 0.3}],
+		[Tiles.TREE, "forest", {"broadleaf": 0.6, "pine_tall": 0.25, "tree": 0.15}],
+		[Tiles.TREE, "moor", {"broadleaf": 0.5, "pine_tall": 0.3, "dead": 0.2}],
+		[Tiles.TREE, "desert", {"dead": 1.0}],
+		[Tiles.TREE, "marsh", {"dead": 0.5, "broadleaf": 0.3, "tree": 0.2}],
+		[Tiles.TREE, "volcanic", {"dead": 1.0}],
+		[Tiles.PINE, "snow", {"pine_snow": 0.75, "bare_snow": 0.25}],
+		[Tiles.PINE, "ice", {"pine_snow": 0.6, "bare_snow": 0.4}],
+	]
+	for case in cases:
+		var counts := {}
+		for y in range(60):
+			for x in range(60):
+				var k: String = Props.tree_kind(case[0], case[1], Vector2i(x, y))
+				counts[k] = int(counts.get(k, 0)) + 1
+		check(counts.size() == case[2].size(), "%s grows only its kinds" % case[1], str(counts))
+		for k in case[2]:
+			var share: float = float(counts.get(k, 0)) / 3600.0
+			check(absf(share - case[2][k]) < 0.05, "%s: %s about %.0f%%" % [case[1], k, case[2][k] * 100], "%.3f" % share)
 
 
 ## Every kind is well formed: its anchor is the bottom middle of its base,

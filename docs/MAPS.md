@@ -181,6 +181,14 @@ to suit one tile (under about 40 units, line B).
 | Young tree (today's tree, kept) | 1.3 x 1.8 | 2 |
 | Landmark, one per town square | 7 x 8 | 1 |
 
+**Which tree grows where (owner, 2026-12-02: "Use the Maps table"):** by
+biome. Meadows, plains and islands: broadleaf 70, young 30. Coasts 60/40.
+Forests: broadleaf 60, tall pine 25, young 15. Moors: broadleaf 50, tall
+pine 30, dead 20. Rock: tall pine 70, dead 30. Marsh: dead 50, broadleaf
+30, young 20. Desert and volcanic lands: dead. Snow: snowy pine 75, bare
+snowy tree 25; ice and frozen coasts 60/40. The table is
+`Props.TREE_KINDS` in `sim/props.gd`; the view draws from it.
+
 Snow lies on the upper face of each tier or bough, white on the lit side,
 pale blue on its lower edge, with the dark green showing beneath. The full
 study, with line B's notes, is in the shared notes folder
@@ -304,3 +312,197 @@ door (in `world_spec.gd`), and the safe zone over all four districts. Tests:
 every gate and door reachable, every person on their door tile, the dock
 and the postern lead where they did. The Speed line's three fields are not
 touched.
+
+## 9. Step 5, the land: first part (sample for the owner)
+
+Built in the map generator, **not yet applied to `maps/`** (waiting for the
+owner's yes on `docs/maps/land-sample.png`, today beside after: a plan view,
+crowns drawn at their real width, not the game's art).
+
+- **Trees spaced** (`MapGen._space_trees`): trees inside an area stand at
+  least three tiles apart (two in forests), so each big crown shows. Forests
+  keep four dense stands each, as walls. The edge rows are left alone.
+- **Rivers** (`MapGen._rivers`): in green country (meadow, forest, moor,
+  marsh, plain), 4 in 10 shared edges carry a river. Both areas place it at
+  the same spot, so it flows on across the edge. Two mouths are joined around
+  the town; a lone one ends in a lake. A river enters straight for six tiles,
+  so travellers never arrive in it.
+- **Bridges and fords:** where a road crosses, the road stays and a
+  **bridge** prop lies on it; every 26 tiles a **ford** (walkable, a prop
+  drawn over it), and more fords wherever a river would cut ground off.
+  Every area keeps at least 99.5% of its ground reachable.
+- **Owner's yes (2026-12-02): every area rebuilt** (80250a68). Two of the
+  Speed line's slow tests fail on the new maps (the outline's calibration
+  on Southfields' spaced trees, and save-and-load staying alike) and are
+  with the Speed line; the rebuilt maps land after them.
+
+Next in step 5: lakes with reeds, cliffs with ramps in the hills, and
+landmarks (standing stones and ruins on the moors, a dead wood, a frozen
+wood, an oasis, an old watchtower per region). Art from line B: the bridge
+and ford pieces (sample with the owner; the bridge's mask counts road
+tiles too).
+
+## 10. Step 6, dungeons dressed by theme (sample for the owner)
+
+Built in the dungeon generator (`DungeonGen._dress`), **not yet applied to
+`maps/`**, waiting for the owner's yes on `docs/maps/dungeons-sample.png`
+(one floor per theme; a plan view, not the game's art).
+
+| Theme | Dungeons | Light | Things |
+|---|---|---|---|
+| cellar | the four Cellars | wall torches in every room | barrels, crates, bones |
+| webs | Spider Hollow, Ashweb Hollow | dim: the entrance and the boss's room only | webs, bones |
+| roots | the Oakshade Burrows, the Rootdeep | dim | fungi, webs, bones |
+| sea | the Brine Hollow, the Drowned Hold | wall torches | crates, barrels, bones |
+| crypt | the Sunken Crypt, the Old Catacombs, the Sunken Tomb | wall torches, braziers in big rooms | coffins, urns, bones, pillars |
+| mine | the Highcrag Mines | torch stands | crates, mine carts, barrels; rails along the corridors |
+| ice | the Rime Caverns | glowing crystals | crystals, pillars |
+| fire | the Ember Deep, the Obsidian Vault | braziers | pillars, bones |
+
+- Lights stand only in rooms; corridors are dark. A floor has at most 20
+  lights (the view draws 24), shared out about two a room, four in the
+  boss's room.
+- Nothing blocking stands where a corridor enters a room, on stairs, or on
+  a creature's spot, and every floor tile stays reachable (tested on every
+  floor of every dungeon: `test_props_dungeons`).
+- The rooms, stairs and creatures are as before: the dressing has its own
+  dice.
+
+## 11. Step 7 plans: the Undercroft and the Bog Warrens (for the owner)
+
+Plans only; nothing built. Picture: `docs/maps/new-places-plan.png` (drawn by
+`docs/maps/new_places_plan.py`; rooms and who lives there, not art).
+
+### 11.1 The Undercroft (under Thornhold, levels 15-22)
+
+- **Entrance:** the crypt in Thornhold's Low Town graveyard (section 8),
+  so it is built with Thornhold's districts.
+- **Floor 1, the Sewers (15-19), theme "sewer":** long tunnels with a water
+  channel down the middle and a walkway beside it; wall torches only at
+  the junctions. Rooms: a cistern, rat nests, a smugglers' den (with a
+  fence who buys and sells, a merchant), an outfall, a sluice room, an old
+  drain.
+- **Floor 2, the Old Vaults (18-22), theme "crypt":** the city's first
+  burials. An ossuary, the hall of names, a chapel of bones, a sealed vault
+  kept by a **vault guard** (mini-boss, level 22), and the boss's court.
+- **Creatures:** existing: bone rat (18), bog slime (18), smuggler (18),
+  marsh viper (18), skeleton (22), ghoul (24, a few on floor 2). New:
+  **sewer rat** (15-16, a pack beast; or a tint of the giant rat, no new
+  art), **vault guard** (22).
+- **Boss: the Gutter King** (level 23): a hulking rat-man who keeps a
+  swarm. Uses abilities that exist: rend, rally (calls his rats to him),
+  venom_1 (a plague bite).
+- **Loot hooks for ITEMS:** the Gutter King's own pieces at 5 to 7% (ITEMS
+  3.5: a dungeon boss's pieces), e.g. a crown-like helm of the rodent
+  family; common drops rat hide and tallow. In the sealed vault, **the
+  coffer**: a chest prop with a loot table of its own (gold, old Thornhold
+  jewellery). Chests are a new rule: question 2.
+
+### 11.2 The Bog Warrens (Mirefen, levels 20-28)
+
+- **Entrances:** two, in the north and the south of Mirefen; floor 1 joins
+  them, so it is also a way through the marsh.
+- **Floor 1, the Drowned Ways (20-25), theme "marsh":** pools of water that
+  block, boardwalks across them, reeds. Rooms: a reed bank, the black pool,
+  a sunk hamlet (the drowned dead), the mire, a toad hollow, the wisp light.
+- **Floor 2, Nettle's Hollow (24-28):** root-choked, with fungi and webs;
+  the drying racks, the toad pens, and the witch's hut on an island in the
+  still water, reached by one boardwalk.
+- **Creatures:** existing: marsh viper (18), bog slime (18), marsh wisp
+  (20), bull toad (22), ghoul (24, as the drowned). New: **bog hag** (26).
+- **Boss: Old Nettle, the bog witch** (level 29). Abilities that exist:
+  root (the bog's vines), venom_2 (her brews), dread_touch.
+- **Loot hooks for ITEMS:** her own pieces at 5 to 7% (a shawl, a crooked
+  staff); always a handful of witch's herbs (an alchemy material);
+  common drops toad skin and bog myrrh.
+
+### 11.3 What the two need
+
+- **Props (line B):** sewer grate, nest (flat), boardwalk (flat, joins),
+  reeds, lily pads (flat, on water), drying rack, the witch's hut (a
+  3 by 2 building), the coffer (a chest). Light in the marsh from glowing
+  fungi; marsh wisps could glow too (line A's view).
+- **Creatures (line B's art, the creature data):** sewer rat, vault guard,
+  the Gutter King, bog hag, Old Nettle. Drafted in 640c4482 (set aside
+  until their dungeons land). Balance checked them against the curves
+  (2026-12-02): all fit, with one change to make when they land, the sewer
+  rat's evasion 42 → 36 (fodder should not dodge better than a wolf).
+- **Rules (this line, sim/):** the two new themes in the dungeon generator
+  (sewer channels with walkways; marsh pools with boardwalks), a dungeon
+  with two entrances, an entrance inside a town district, and the dungeon
+  specs in `world_spec.gd`. The creatures' templates go in `sim/data.gd`
+  (whose line adds them: the coordinator's call).
+
+### 11.4 Questions for the owner
+
+1. The two plans as drawn: yes, or changes?
+2. **Chests:** a coffer in the sealed vault with a loot table of its own
+   (a new rule: opening it, what it holds, how often it refills). Yes, or
+   leave chests out?
+3. **Order:** the Undercroft needs Thornhold's districts first. If
+   Thornhold waits, build the Bog Warrens first?
+
+### 11.5 Built (owner's yes, 2026-12-02)
+
+Both places are in the maps: `undercroft_1`, `undercroft_2`,
+`bog_warrens_1`, `bog_warrens_2`, with their five creatures in
+`Data.NPCS` (the sewer rat's evasion 36, as Balance asked).
+
+- **The Undercroft** is entered by stairs inside Thornhold's walls, by its
+  south-west corner, until Thornhold's districts are built; then its
+  stairs move to the Low Town's crypt. Floor 1 is the sewer theme (water
+  channels beside the tunnels), floor 2 the crypt theme, with the vault
+  guard alone in the room before the Gutter King's.
+- **The Bog Warrens** have two ways in from Mirefen (north and south halves),
+  each to its own stairs on floor 1. Floor 1 is the marsh theme (pools,
+  lily pads, boardwalks, reeds), floor 2 the hollow (fungi, webs, drying
+  racks, Old Nettle's hut with its door open).
+- Bands widened to hold their creatures: the Undercroft 15-19 and 18-24, the
+  Bog Warrens 18-25 and 22-29 (every creature inside its floor's band).
+- These two are dressed already; the other dungeons stay plain until the
+  owner's yes on the dungeon sample (`DungeonGen.DRESS_ALL`).
+- New dungeons take seeds of their own (`build_maps.gd` LATE_DUNGEONS), so
+  every dungeon built before keeps its floors exactly.
+- New props without art yet (the view skips them): grate, nest, boardwalk,
+  lily pad, reeds, drying rack, hut. The coffer waits for the owner.
+- Tests: `test_maps_new_places`. Known red, not from these maps: Speed's
+  `test_far_progress`; and test_world's "no sealed-off rooms" counts tiles,
+  not props, so it trips on these two dressed floors (fix asked of Speed).
+
+### 11.6 Their drops (ITEMS' proposal, 2026-12-02, waiting for the owner)
+
+By ITEMS' rules (I3, I5): bosses under level 40 drop only their family's
+signature, and only when it is within 10 levels below them; the Gutter
+King (23) and Old Nettle (29) are above theirs. So, within the rules:
+
+- **The Gutter King:** the Gutter Crown, an amulet or ring (agility +2,
+  magic resist 5, level 20) at 3%; iron ore always.
+- **Old Nettle:** the Hag's Charm, an amulet (intelligence +2, magic
+  resist 6, level 25) at 3%; herbs.
+- **Sewer rat:** Gnawbone Knuckles at 0.5% (the vermin signature), red
+  potion, hide. **Vault guard:** iron ore 30%, blue potion 30%. **Bog hag:**
+  bluebell 30%, red potion 20%.
+
+Owner's choices: (1) the two bosses' own pieces as **jewels** (within the
+rules) or as a **second gear signature** of their family (a crown-like
+helm, a shawl: a rule change); (2) **witch's herbs** as a new material with
+a new alchemy recipe, or Old Nettle drops existing herbs (bluebell,
+sunroot).
+
+## 12. Step 5, the land: second part (sample for the owner)
+
+In the area generator (`MapGen._landmarks`), **switched off** (`MapGen.LANDMARKS`)
+until the owner's yes on `docs/maps/land-sample-2.png`; a rebuild leaves
+the maps as they are until then.
+
+- **Shores:** reeds on land beside water (more in a marsh), lily pads on
+  water beside land, in green country.
+- **Landmarks by climate,** from props that exist: bushes in meadows,
+  plains and woods; on a moor, bushes, boulders and a ring of eight
+  standing stones; boulder clusters on rock; cacti and an oasis (a pool
+  ringed by palms) in the desert.
+- Never on a road, stairs, a herb, anyone's spot, the edge rows or the
+  town; a blocking one only where it cuts nothing off (checked on its
+  neighbours). Reachable ground is unchanged in every area.
+- Still to come in step 5: cliffs with ramps, ruins and watchtowers, a dead
+  wood and a frozen wood (they need new props and art).

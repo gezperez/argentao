@@ -138,10 +138,12 @@ func test_dungeon_generation() -> void:
 						ok = false
 				check(ok and m.spawns.size() >= 6, "%s: every creature can be reached (%d)" % [label, m.spawns.size()])
 				var open := 0
-				for tile in m.cells:
-					# Walkable tiles (a mine's rock faces are solid).
-					if not Tiles.blocks(tile):
-						open += 1
+				for y in range(m.height):
+					for x in range(m.width):
+						# Walkable tiles (a mine's rock faces are solid, and so
+						# is the tile under a blocking prop).
+						if not m.is_blocked(Vector2i(x, y)):
+							open += 1
 				check(reach.size() == open, "%s: no sealed-off rooms" % label)
 
 

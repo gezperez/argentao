@@ -55,6 +55,19 @@ const KINDS := {
 	"mine_cart": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"rails": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	"fungi": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": true},
+	# The Undercroft and the Bog Warrens (docs/MAPS.md 11).
+	"grate": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"nest": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"boardwalk": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"lily_pad": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"reeds": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"drying_rack": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	"hut": {"base": [-1, -1, 3, 2], "blocks": "all", "shadow": true, "door": [0, 1]},
+	# Rivers (sim/map_gen.gd): a bridge lies on a road tile where it crosses
+	# water, a ford on a walkable tile across a river. Both drawn flat; their
+	# pictures join their neighbours.
+	"bridge": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
+	"ford": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	# The land.
 	"boulder": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"bush": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
@@ -64,10 +77,13 @@ const KINDS := {
 }
 
 
-## Which tree grows on a tree tile, by the map's biome (docs/MAPS.md 4):
-## {tile: {biome: [[kind, weight], ...]}}, "*" for any other biome. Kinds are
-## the art's (assets/world/trees.json; "tree" is the young tree, today's
-## smaller picture). The rules do not care: every tree blocks its one tile.
+## Which tree grows on a tree tile, by the map's biome (owner, 2026-12-02:
+## "Use the Maps table"): {tile: {biome: [[kind, share], ...]}}, "*" for any
+## other biome. "tree" is the young tree (the smaller picture). Trees are
+## dead in the volcanic lands (the only ones with ash ground) and the
+## desert's edges, half of a marsh's, and some on moors and rock. Kinds are
+## the art's (assets/world/trees.json). The rules do not care: a tree blocks
+## one tile.
 const TREE_KINDS := {
 	3: {  # Tiles.TREE
 		"meadow": [["broadleaf", 70], ["tree", 30]],
@@ -98,7 +114,10 @@ static func tree_kind(tile: int, biome: String, p: Vector2i) -> String:
 		return ""
 	var table: Dictionary = TREE_KINDS[tile]
 	var choices: Array = table.get(biome, table["*"])
-	var roll: int = (absi(p.x * 73856093 ^ p.y * 19349663) >> 3) % 100
+	var total := 0
+	for c in choices:
+		total += int(c[1])
+	var roll: int = (absi(p.x * 73856093 ^ p.y * 19349663) >> 3) % total
 	for c in choices:
 		roll -= int(c[1])
 		if roll < 0:
