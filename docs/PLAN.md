@@ -1205,6 +1205,11 @@ added to the export filter.
 **What the owner wants:** the world keeps running while they are away; log
 out, log in, switch characters.
 
+**Owner's answer, 2026-12-03:** plan it so that being connected or not
+changes nothing, and host it on a **cloud server with account creation and
+login** (stages 1 to 5 are all wanted; stage 1, the seam, first). The Mac
+only version is not the target.
+
 **Is it easy?** The hard part is already done: the simulation has no
 rendering, no input and no clock of its own, and it is deterministic. What
 is missing is everything around it. This is a medium-to-large project, not

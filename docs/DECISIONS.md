@@ -102,6 +102,20 @@ do if you say nothing; the last line names what waits on it.
   to the floor as a pickup, anyone may take it; both only on adventurers.
   No two-hand combos. (A new rule: `docs/CLASSES.md` and the gladiator's
   numbers in `docs/BALANCE.md` P1 to be written when built.)
+- **23:** closer to ImperiumAO, **in ideas and still original**: take the
+  kinds of creatures, the gear tiers and themes and the art direction
+  (mood, palette, proportions) as far as they go; names, lists, numbers
+  and pictures stay our own (PLAN 2, rule 1 holds). The plans CREATURES,
+  ITEMS and ART get a pass for ideas worth taking.
+- **24:** the interface in today's look (near-black, thin brass); the world
+  in the older, earthier look. **25:** big bosses are only drawn big (one
+  tile for the rules). **28:** a swimming mount later. **29:** no paid
+  flights.
+- **30 and 31:** plan **server mode** so that being connected or not
+  changes nothing: the world always runs, hosted on a **cloud server** with
+  **account creation and login** (PLAN 7.8 stages 1 to 5, all wanted;
+  the stage 1 seam first). Which things keep going while nobody is
+  connected (PLAN 8) is still to settle.
 - **Factions, small:** a kill's rank follows the counter by itself;
   adventurers all start Concord (FACTIONS 12).
 
