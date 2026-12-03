@@ -282,8 +282,7 @@ var flank_until := -1
 var attack_at := 0
 var cast_at := 0
 var item_at := 0
-## The last tick this body's turn came in its zone's loop (World._due and
-## _extra_turn). Not saved.
+## The last tick this body's turn came in its zone's loop (World._due). Not saved.
 var last_turn := -1
 ## How many decisions it has made (docs/SPEED.md S5's test that nobody
 ## starves). Not saved.

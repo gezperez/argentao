@@ -412,6 +412,11 @@ its rules, and the tests prove them today.
    `entities`, `occupancy` and `ground`; every function instead gets the
    zone it works on. In C++ this is natural; doing it in GDScript first
    makes the port a translation.
+   **Coordinator, 2026-12-03, at SV3's review: moved to the port (E4 on).**
+   In GDScript it means changing every rule in `world.gd` at once, in the
+   file the Engine line is editing; the C++ zone objects do it naturally.
+   The port reads `_use_zone`'s swap as "this zone's rows" and passes the
+   zone explicitly.
 3. **Zones that stand alone** (SV3). Each zone its own dice (seeded from
    the world's seed and the zone's name), its own event list, its own
    range of new ids, and a queue of "things for the world" (a body leaving
@@ -484,6 +489,10 @@ zones on several cores.
   make up for it. With zone changes in the "things for the world" queue
   (applied after all zones), a body acts once per tick by construction,
   and `_extra_turn` goes.
+  **Done in SV3 (`9a5154f8`, 2026-12-03):** the outbox, and `_extra_turn` is
+  gone (docs/SERVER.md 14). Per-zone dice are `c4ae965c`. Not done: removing
+  `_use_zone` itself and a range of ids per zone (14, "what is not here"): E4
+  starts from a world whose zone state is reached through the zone record.
 - **T3. Whoever is older acts first** (after E9: it changes the dice). Bodies act in the order they were added to their
   zone, every tick. Two blows in one tick: the older body's lands first,
   always. Harmless between creatures; unfair between two real players.

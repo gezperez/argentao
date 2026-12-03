@@ -983,3 +983,60 @@ service sends it is the owner's choice and is open** (see 13.9).
   hash is self-describing and upgrades on login).
 - Reset by email address rather than account name (it needs a lookup by email,
   an index the account store does not have yet).
+
+
+### 14. SV3: zones that stand alone (written 2026-12-03, Server line)
+
+Two commits, each green (test_all at 0, the offline and online robots passing).
+
+**Part 1, `c4ae965c`: each zone its own dice.** `_use_zone` makes the zone's dice
+the world's `rng` (`Outline.zone_rng`, which the outline catch-up already used:
+seeded from the world's seed and the zone's name, kept on the zone record,
+saved in the zone's part). The first zone keeps the plain seed, so a one-zone
+world (most tests) rolls as before. `world_dice` (seeded from the seed, saved
+as `rng`) is for what is not in a zone: the finish phase (sessions, events).
+The order the zones run in no longer changes what happens in them
+(`test_zone_order_does_not_matter`: the same world run with the zones in the
+reverse order ends the same; it fails with one shared dice). **This changes the
+dice, by design: `tools/same_world.sh` differs from the commit before `c4ae965c`;
+the new reference world is `c4ae965c` itself** (every later commit is compared
+against its own parent as always).
+
+**Part 2, `9a5154f8`: the queue of things for the world.** From `step_begin` to
+the end of the last zone's step `_ticking` is true. In that time:
+
+- `_emit` appends to the zone in use's own `events` list, not the world's;
+  an event for a player of another zone (a `global` one, or `to_player`)
+  goes to the zone's `outbox` as `{"k": "hear"}`;
+- `travel` (a body crossing an exit, a boat, anything that sets a body in
+  another zone) leaves `{"k": "travel", body, zone, at}` in the outbox of the
+  zone the body is in, and returns true; the body stays where it is;
+- when the last zone has run, `_apply_outboxes` goes through the zones **in
+  the order they ran**: their events join `World.events`, the heard-elsewhere
+  events reach their players, the bodies arrive (`_travel_now`). Then the
+  finish phase (outline catch-up, sessions, events, teams) as before.
+
+So a body acts once a tick by construction (ENGINE 7.4 T2): `_extra_turn` is
+gone. A zone writes only to its own records and its own outbox, which is what
+running zones on several cores needs. Outside a tick (intents applied before
+`step_begin`, a login, tests) everything is immediate as before.
+
+**What the spec asked for and is not here.**
+
+- *No "zone in use"* (ENGINE 7.1 point 2): `_use_zone` is still how the rules
+  reach `map`, `entities`, `occupancy`, `ground` and now `rng`. Taking it out
+  means giving every function in `world.gd` (about 4,500 lines, 54 call sites
+  of `_use_zone`/`_settle_zone` and the helpers in `sim/`) the zone it works on:
+  a rewrite of every rule at once, in the file the Engine line is editing for
+  TWEAKS R3 to R7. It is a translation the C++ port does naturally (E4), where
+  a zone is an object. The zone's state is now all reached through the zone
+  record, so the port starts from a clean shape. Left for E4 unless asked.
+- *Each zone its own range of new ids*: `_next_id` is still one counter. Only
+  `populate`, adventurer arrivals and events make bodies, and those run in
+  `add_zone` and the finish phase, not in zone steps, so nothing in a step
+  races for it; with zones on several cores (S10) it becomes a range per zone.
+- *Team change, war points, bank and market*: war points and teams change
+  state on bodies and `groups`, in the finish phase or by a body's own
+  intents, not from inside another zone's step; nothing in a step touches
+  another zone's records except the two cases above. No further entries
+  were needed; the queue takes a new kind when one appears.
