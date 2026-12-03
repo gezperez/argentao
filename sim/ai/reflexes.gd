@@ -163,6 +163,20 @@ static func _technique_reflex(w, e) -> void:
 		if (held and not Senses.foes_on(w, e).is_empty()) or (hurt and e.hp < e.max_hp / 2 and e.hp > price * 2):
 			if w.try_cast(e, "break_free", e.pos):
 				return
+	# SPELLS S4: Second Wind under half health; War Cry, Eclipse Fist or
+	# Piercing Shot when a fight starts; Pin on a creature running away.
+	if e.hp * 2 < e.max_hp and _ready(w, e, "second_wind") and e.sta >= int(Data.SPELLS["second_wind"]["sta"]):
+		if w.try_cast(e, "second_wind", e.pos):
+			return
+	if e.activity == "fight":
+		var foe = w.entities.get(e.target_id) if e.target_id >= 0 else null
+		if foe != null and foe.alive and foe.kind == "npc" and foe.activity == "flee" and _ready(w, e, "pin"):
+			if w.try_cast(e, "pin", foe.pos):
+				return
+		for id in ["war_cry", "eclipse_fist", "piercing_shot"]:
+			if _ready(w, e, id) and not e.effects.has("war_cry") and e.next_blow.is_empty() and e.hp * 10 > e.max_hp * 6:
+				if w.try_cast(e, id, e.pos):
+					return
 	if e.activity == "fight" and _ready(w, e, "frenzy") and not e.effects.has("frenzy") \
 			and e.hp * 10 > e.max_hp * 7 and e.sta * 10 > e.max_sta * 6:
 		var t = w.entities.get(e.target_id) if e.target_id >= 0 else null

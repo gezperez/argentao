@@ -244,6 +244,71 @@ const NPCS := {
 		"drops": [["blue_potion", 1.0], ["red_potion", 1.0]],
 		"abilities": ["root", "venom_2", "dread_touch"], "control": 0.5,
 	},
+	# The Wreckers' Cave, the Shoal Isles and the Coiled Temple (docs/MAPS.md
+	# 13): numbers by same-level neighbours; Balance checks them.
+	"tide_crab": {
+		"level": 24, "family": "crustacean", "name": "Tide Crab", "hp": 380, "min_hit": 15, "max_hit": 21, "armor": 9,
+		"melee": 42, "evasion": 32, "move_delay": 9, "aggro": 4,
+		"xp": 430, "gold": [0, 10], "hostile": true, "color": "8a5a3a",
+		"drops": [["raw_meat", 0.3], ["red_potion", 0.1]],
+		"abilities": ["crush"],
+	},
+	"wreck_looter": {
+		"level": 22, "family": "humanoid", "name": "Wreck Looter", "hp": 280, "min_hit": 13, "max_hit": 24, "armor": 4,
+		"melee": 48, "evasion": 50, "move_delay": 8, "aggro": 7,
+		"xp": 330, "gold": [20, 60], "hostile": true, "color": "6a5a48",
+		"drops": [["red_potion", 0.15], ["iron_ore", 0.15]],
+		"abilities": ["rend"],
+	},
+	"drowned_sailor": {
+		"level": 26, "family": "undead", "name": "Drowned Sailor", "hp": 400, "min_hit": 18, "max_hit": 27, "armor": 6,
+		"melee": 56, "evasion": 48, "move_delay": 9, "aggro": 6,
+		"xp": 480, "gold": [10, 40], "hostile": true, "color": "5a7a7a",
+		"drops": [["blue_potion", 0.2]],
+		"abilities": ["venom_1"], "attack_delay": CREATURE_ATTACK_SLOW,
+	},
+	"lamplighter": {
+		"level": 30, "family": "humanoid", "boss": true, "name": "the Lamplighter", "hp": 1170, "min_hit": 24, "max_hit": 42, "armor": 8,
+		"melee": 68, "evasion": 70, "move_delay": 8, "aggro": 7,
+		"xp": 2400, "gold": [140, 280], "hostile": true, "color": "c09040", "casts": "powder_shot",
+		"drops": [["blue_potion", 1.0], ["red_potion", 1.0]],
+		"abilities": ["rally", "rend"], "control": 0.5,
+	},
+	"shoal_crab": {
+		"level": 26, "family": "crustacean", "name": "Shoal Crab", "hp": 400, "min_hit": 16, "max_hit": 22, "armor": 10,
+		"melee": 44, "evasion": 34, "move_delay": 9, "aggro": 4,
+		"xp": 470, "gold": [0, 12], "hostile": true, "color": "b07850",
+		"drops": [["raw_meat", 0.3]],
+		"abilities": ["crush"],
+	},
+	"gull_harpy": {
+		"level": 28, "family": "beast", "name": "Gull Harpy", "hp": 300, "min_hit": 14, "max_hit": 26, "armor": 3,
+		"melee": 54, "evasion": 72, "move_delay": 5, "aggro": 7,
+		"xp": 440, "gold": [10, 40], "hostile": true, "color": "c8c0b0",
+		"drops": [["red_potion", 0.15]],
+		"abilities": ["pounce"],
+	},
+	"coilkin": {
+		"level": 28, "family": "serpent", "name": "Coilkin", "hp": 360, "min_hit": 17, "max_hit": 30, "armor": 6,
+		"melee": 58, "evasion": 64, "move_delay": 7, "aggro": 7,
+		"xp": 470, "gold": [20, 60], "hostile": true, "color": "4a7a5a",
+		"drops": [["blue_potion", 0.2]],
+		"abilities": ["venom_2"],
+	},
+	"coil_priestess": {
+		"level": 32, "family": "serpent", "name": "Coil Priestess", "hp": 320, "min_hit": 14, "max_hit": 24, "armor": 5,
+		"melee": 50, "evasion": 70, "move_delay": 8, "aggro": 7,
+		"xp": 560, "gold": [30, 80], "hostile": true, "color": "6a4a8a", "casts": "hex",
+		"drops": [["blue_potion", 0.3]],
+		"control": 0.8,
+	},
+	"coiled_queen": {
+		"level": 36, "family": "serpent", "boss": true, "name": "the Coiled Queen", "hp": 1500, "min_hit": 32, "max_hit": 54, "armor": 10,
+		"melee": 80, "evasion": 84, "move_delay": 8, "aggro": 7,
+		"xp": 3300, "gold": [200, 400], "hostile": true, "color": "3a6a4a",
+		"drops": [["blue_potion", 1.0], ["red_potion", 1.0]],
+		"abilities": ["stone_gaze", "venom_3", "rend"], "control": 0.4,
+	},
 	"highwayman": {
 		"level": 20, "family": "humanoid", "name": "Highwayman", "hp": 229, "min_hit": 12, "max_hit": 21, "armor": 4,
 		"melee": 40, "evasion": 47, "move_delay": 8, "aggro": 7,
@@ -810,7 +875,7 @@ const NPCS := {
 		"name": "Magician", "hp": 100, "min_hit": 1, "max_hit": 1, "armor": 0,
 		"melee": 0, "evasion": 0, "move_delay": 0, "aggro": 0,
 		"xp": 0, "gold": [0, 0], "hostile": false, "vendor": true, "mage_shop": true, "color": "5b4fd0",
-		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "scroll_revive", "scroll_veil", "scroll_homeward_gate", "warding_knot"],
+		"sells": ["scroll_mend", "scroll_firebolt", "scroll_greater_mend", "scroll_purify", "scroll_cure_poison", "scroll_release", "scroll_frost_shard", "scroll_arc_bolt", "scroll_snare", "scroll_bind", "scroll_thunderclap", "scroll_ember_lash", "scroll_second_skin", "scroll_envenom", "scroll_blind", "scroll_hailfall", "scroll_sunwrath", "scroll_glacial_maw", "scroll_revive", "scroll_veil", "scroll_homeward_gate", "scroll_immolate", "scroll_cataclysm", "scroll_restore", "scroll_hallowed_ground", "scroll_blessed_edge", "scroll_font_of_life", "scroll_oathguard", "warding_knot"],
 		"idle": "Every spell worth knowing was written down once. Read it, and it is yours.",
 	},
 	"shipwright": {
@@ -1125,6 +1190,13 @@ const ITEMS := {
 	"scroll_revive": {"name": "Scroll of Revive", "teaches": "revive", "price": 6000, "source": "shop"},
 	"scroll_veil": {"name": "Scroll of Veil", "teaches": "veil", "price": 7500, "source": "shop"},
 	"scroll_homeward_gate": {"name": "Scroll of Homeward Gate", "teaches": "homeward_gate", "price": 10000, "source": "shop"},
+	"scroll_immolate": {"name": "Scroll of Immolate", "teaches": "immolate", "price": 9000, "source": "shop"},
+	"scroll_cataclysm": {"name": "Scroll of Cataclysm", "teaches": "cataclysm", "price": 10000, "source": "shop"},
+	"scroll_restore": {"name": "Scroll of Restore", "teaches": "restore", "price": 4000, "source": "shop"},
+	"scroll_hallowed_ground": {"name": "Scroll of Hallowed Ground", "teaches": "hallowed_ground", "price": 9500, "source": "shop"},
+	"scroll_blessed_edge": {"name": "Scroll of Blessed Edge", "teaches": "blessed_edge", "price": 1500, "source": "shop"},
+	"scroll_font_of_life": {"name": "Scroll of Font of Life", "teaches": "font_of_life", "price": 6000, "source": "shop"},
+	"scroll_oathguard": {"name": "Scroll of Oathguard", "teaches": "oathguard", "price": 7500, "source": "shop"},
 	# The Warding Knot (docs/ITEMS.md 3.8, I8): carried in the bag, it saves
 	# everything once on a death that would drop your things, and breaks.
 	"warding_knot": {"name": "Warding Knot", "saves_on_death": true, "price": 10000, "source": "shop"},
@@ -1732,6 +1804,24 @@ const SPELLS := {
 	"revive": {"name": "Revive", "mana": 70, "reach": 6, "cooldown": 60, "share": 0.25, "learned": true, "kind": "revive", "who": "common", "magic": 75},
 	"veil": {"name": "Veil", "mana": 60, "cooldown": 40, "effect": "veiled", "ticks": 400, "learned": true, "kind": "veil", "who": "common", "magic": 85},
 	"homeward_gate": {"name": "Homeward Gate", "mana_pct": 80, "cooldown": 100, "wait": 100, "learned": true, "kind": "gate", "who": "casters", "magic": 100},
+	# Signatures (docs/SPELLS.md 4.5, S5; owner's yes 2026-12-02): the mage's,
+	# the cleric's (Purify below) and the paladin's of pile A.
+	"immolate": {"name": "Immolate", "mana_pct": 35, "min": 120, "max": 180, "range": 7, "cooldown": 50,
+		"effect": "burning", "effect_chance": 1.0, "effect_ticks": 120, "effect_power": 12, "learned": true, "kind": "bolt", "who": ["mage"], "magic": 100},
+	"cataclysm": {"name": "Cataclysm", "mana": 150, "min": 180, "max": 260, "range": 7, "cooldown": 1200, "learned": true, "kind": "bolt", "who": ["mage"], "magic": 100, "own_cooldown": true},
+	"restore": {"name": "Restore", "mana": 45, "heal_min": 90, "heal_max": 135, "cooldown": 30, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": ["cleric"], "magic": 65},
+	# "aura": a ward on every teammate within "reach" (the caster too; alone,
+	# the caster only).
+	"hallowed_ground": {"name": "Hallowed Ground", "mana": 90, "cooldown": 600, "reach": 5, "effect": "blessed", "ticks": 600, "power": 20,
+		"learned": true, "kind": "aura", "who": ["cleric"], "magic": 100, "own_cooldown": true},
+	# A ward may ready the next blow ("next_blow": Entity.next_blow): Blessed
+	# Edge's that lands disarms its target for "blow_ticks".
+	"blessed_edge": {"name": "Blessed Edge", "mana_pct": 25, "cooldown": 200, "next_blow": "disarm", "ticks": 200, "blow_ticks": 60,
+		"learned": true, "kind": "ward", "who": ["paladin"], "magic": 0, "level": 10, "own_cooldown": true},
+	"font_of_life": {"name": "Font of Life", "mana_pct": 25, "cooldown": 1200, "heal_pct": 33, "friendly": true, "reach": 6, "learned": true, "kind": "heal", "who": ["paladin"], "magic": 75, "own_cooldown": true},
+	# "effects": several on the caster at once, each [effect, ticks, power].
+	"oathguard": {"name": "Oathguard", "mana": 60, "cooldown": 600, "effects": [["warded", 400, 4], ["blessed", 400, 20]],
+		"learned": true, "kind": "ward", "who": ["paladin"], "magic": 85, "own_cooldown": true},
 	"cure_poison": {"name": "Cure Poison", "mana": 12, "cooldown": 20,
 		"friendly": true, "reach": 6, "cures": ["poisoned"], "learned": true, "kind": "cure", "who": "common", "magic": 10},
 	"purify": {"name": "Purify", "mana": 35, "cooldown": 40,
@@ -1746,6 +1836,15 @@ const SPELLS := {
 		"through_hold": true, "self_only": true, "kind": "cure", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
 	"frenzy": {"name": "Frenzy", "level": 12, "hp_pct": 4, "sta": 25, "cooldown": 600,
 		"effect": "frenzy", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
+	# Beyond the two (docs/SPELLS.md 4.6, S4; owner's yes 2026-12-02). "heal_pct"
+	# heals that share of maximum health; "next_blow" readies the next blow
+	# or shot for "ticks" (Entity.next_blow); "creatures_only" holds never
+	# touch a character.
+	"second_wind": {"name": "Second Wind", "level": 16, "sta": 40, "cooldown": 1200, "heal_pct": 20, "self_only": true, "kind": "heal", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
+	"pin": {"name": "Pin", "level": 20, "hp_pct": 5, "sta": 20, "cooldown": 300, "range": 5, "effect": "rooted", "ticks": 80, "creatures_only": true, "kind": "hold", "who": ["warrior", "gladiator", "hunter"], "own_cooldown": true},
+	"war_cry": {"name": "War Cry", "level": 32, "hp_pct": 10, "sta": 30, "cooldown": 1200, "effect": "war_cry", "ticks": 200, "self_only": true, "kind": "ward", "who": ["warrior"], "own_cooldown": true},
+	"eclipse_fist": {"name": "Eclipse Fist", "level": 32, "hp_pct": 10, "sta": 30, "cooldown": 600, "next_blow": "eclipse", "ticks": 200, "self_only": true, "kind": "blow", "who": ["gladiator"], "own_cooldown": true},
+	"piercing_shot": {"name": "Piercing Shot", "level": 32, "hp_pct": 10, "sta": 30, "cooldown": 600, "next_blow": "pierce", "ticks": 200, "self_only": true, "kind": "blow", "who": ["hunter"], "own_cooldown": true},
 }
 
 ## Bestiary marks (IAO's bronze, silver and gold): the kills of one kind of
@@ -1761,6 +1860,8 @@ const FEAT_SPREE_KILLS := 10
 const FEAT_SPREE_TICKS := 12000
 const FEATS := {"fast": "killed within fifteen seconds", "clean": "killed without being hurt", "spree": "ten killed in ten minutes"}
 const STAB_MULTIPLIER := 1.6
+## War Cry's damage while it lasts (SPELLS S4).
+const WAR_CRY_DAMAGE := 1.2
 const BANE_MULTIPLIER := 1.25
 
 ## Status effects. Each blocks some actions while it lasts.
@@ -1787,6 +1888,12 @@ const EFFECTS := {
 	# Veiled (SPELLS S3): hidden for its time, through walking and blows
 	# taken; the caster's own attack or harmful spell ends it.
 	"veiled": {"name": "Veiled", "blocks": [], "icon": "7a7aa8"},
+	# War Cry (SPELLS S4): blows and shots a fifth harder (Combat._melee_damage).
+	"war_cry": {"name": "War Cry", "blocks": [], "icon": "d06030"},
+	# SPELLS S5: blessed adds its power to a character's magic resistance
+	# (Combat.resist); disarmed cannot strike or shoot.
+	"blessed": {"name": "Blessed", "blocks": [], "icon": "f0e0a0"},
+	"disarmed": {"name": "Disarmed", "blocks": ["attack", "shoot"], "harmful": true, "icon": "a07050"},
 	"rooted": {"name": "Rooted", "blocks": ["move"], "harmful": true, "icon": "8a6a3a"},
 	"dazed": {"name": "Dazed", "blocks": ["move", "attack", "cast", "shoot", "gather"], "harmful": true, "icon": "f0f0f0"},
 	"fury": {"name": "Fury", "blocks": [], "haste": 0.7},
@@ -2209,7 +2316,7 @@ const CLASSES := {
 		"name": "Warrior", "role": "front", "about": "Tough and hard-hitting. No magic at all.",
 		"hp": 140, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 2,
 		"move_delay": 4,
-		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"hp_gain": 16, "mana_gain": 0, "spells": ["break_free", "frenzy", "second_wind", "pin", "war_cry"],
 		"magic_group": "",
 		"inventory": {"red_potion": 5},
 		"equipment": {"weapon": "rusty_sword", "helmet": "leather_cap", "armor": "leather_armor", "shield": "wooden_shield"}, "color": "b5402f",
@@ -2286,7 +2393,7 @@ const CLASSES := {
 		"name": "Hunter", "role": "back", "about": "Deadly with a bow from a distance. No magic.",
 		"hp": 95, "mana": 0, "min_hit": 1, "max_hit": 3, "armor": 0,
 		"move_delay": 4,
-		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"hp_gain": 9, "mana_gain": 0, "spells": ["break_free", "frenzy", "second_wind", "pin", "piercing_shot"],
 		"magic_group": "",
 		"inventory": {"red_potion": 3, "arrow": 80, "dagger": 1},
 		"equipment": {"weapon": "short_bow"}, "color": "6b8f3a",
@@ -2300,7 +2407,7 @@ const CLASSES := {
 		"name": "Gladiator", "role": "front", "about": "Fights with bare fists and knuckles, faster than anyone. Its blows can leave a creature paralysed.",
 		"hp": 105, "mana": 0, "min_hit": 2, "max_hit": 4, "armor": 0, "attack_delay": 12,
 		"move_delay": 4,
-		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy"],
+		"hp_gain": 10, "mana_gain": 0, "spells": ["break_free", "frenzy", "second_wind", "pin", "eclipse_fist"],
 		"magic_group": "",
 		"inventory": {"red_potion": 4},
 		"equipment": {"weapon": "leather_wraps", "armor": "leather_armor"}, "color": "b87a3a",

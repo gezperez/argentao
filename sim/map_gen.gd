@@ -352,7 +352,7 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 
 ## Landmarks are switched on once the owner says yes to their sample
 ## (docs/maps/land-sample-2.png); until then a rebuild leaves them out.
-const LANDMARKS := false
+const LANDMARKS := true
 
 
 ## Landmarks by climate (docs/MAPS.md 3.3), from props that exist: reeds on

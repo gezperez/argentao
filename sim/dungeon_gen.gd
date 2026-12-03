@@ -124,7 +124,9 @@ static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h
 ## Whether every dungeon is dressed (step 6, waiting for the owner's yes on
 ## docs/maps/dungeons-sample.png); until then only the new places are.
 const DRESS_ALL := false
-const DRESSED: Array[String] = ["undercroft", "bog_warrens"]
+const DRESSED: Array[String] = ["undercroft", "bog_warrens", "wreckers_cave", "coiled_temple"]
+## Themes whose rooms hold pools (a marsh, tide pools, a sunken temple's).
+const POOL_THEMES: Array[String] = ["marsh", "seacave", "sunken"]
 
 
 ## A floor's theme: its own, or its dungeon's.
@@ -157,7 +159,7 @@ static func _shape(m, seed_value: int, rooms: Array[Rect2i], taken: Dictionary, 
 				var side: Vector2i = p + (Vector2i(0, 1) if across else Vector2i(1, 0))
 				if m.get_tile(side) == Tiles.WALL and not near_room.has(side) and side.x < m.width - 1 and side.y < m.height - 1:
 					m.set_tile(side, Tiles.WATER)
-	if theme == "marsh":
+	if theme in POOL_THEMES:
 		var open: int = _reachable(m, m.spawn)
 		for i in range(1, rooms.size()):
 			var room: Rect2i = rooms[i]
@@ -175,7 +177,7 @@ static func _shape(m, seed_value: int, rooms: Array[Rect2i], taken: Dictionary, 
 						m.set_tile(p, Tiles.FLOOR)
 					else:
 						open -= 1
-						if rng.randf() < 0.3:
+						if theme == "marsh" and rng.randf() < 0.3:
 							m.add_prop("lily_pad", p)
 		for y in range(1, m.height - 1):
 			for x in range(1, m.width - 1):
@@ -215,9 +217,13 @@ const THEMES := {
 	"sewer": {"wall": "torch_wall", "stand": "", "edge": ["crate", "barrel"], "flat": ["grate", "nest", "bones"], "share": 1},
 	"marsh": {"wall": "", "stand": "torch_stand", "edge": ["reeds", "reeds"], "flat": ["fungi", "bones"], "dim": true},
 	"hollow": {"wall": "", "stand": "torch_stand", "edge": ["drying_rack", "reeds"], "flat": ["fungi", "web", "bones"], "dim": true, "hut": true},
+	# MAPS 13: the Wreckers' Cave (tide pools, wreckage, the false lights) and
+	# the Coiled Temple (pillars standing in shallow pools).
+	"seacave": {"wall": "torch_wall", "stand": "lantern", "edge": ["crate", "barrel", "wreckage"], "flat": ["nets", "bones"]},
+	"sunken": {"wall": "", "stand": "brazier", "edge": ["urn", "urn"], "flat": ["bones"], "pillars": true},
 }
 ## The kinds that give light (the view draws 24 at most, nearest first).
-const LIGHTS: Array[String] = ["torch_wall", "torch_stand", "brazier", "crystal"]
+const LIGHTS: Array[String] = ["torch_wall", "torch_stand", "brazier", "crystal", "lantern"]
 const MAX_LIGHTS := 20
 
 

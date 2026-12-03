@@ -3,6 +3,7 @@ extends RefCounted
 ## ticks and reports what happened through `events`, so it runs headless.
 
 const Entity = preload("res://sim/entity.gd")
+const WorldSpec = preload("res://sim/world_spec.gd")
 const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Data = preload("res://sim/data.gd")
@@ -960,6 +961,15 @@ func try_attack(e) -> bool:
 			_emit("stab", {"pos": target.pos})
 	_damage(target, dmg, e)
 	var stun: float = Combat.paralyse_chance(e)
+	# Blessed Edge (SPELLS S5): the next blow that lands disarms its target.
+	if is_character(e) and next_blow_is(e, "disarm") and target.alive:
+		var disarm_ticks: int = int(e.next_blow.get("ticks", 60))
+		_spend_next_blow(e)
+		apply_effect(target, "disarmed", disarm_ticks, 0, e)
+	# Eclipse Fist (SPELLS S4): the next fist blow that lands surely paralyses.
+	if is_character(e) and Combat.is_unarmed(e) and next_blow_is(e, "eclipse"):
+		_spend_next_blow(e)
+		stun = 1.0
 	if stun > 0.0 and target.alive and rng.randf() < stun:
 		apply_effect(target, "paralysed", Data.PARALYSE_TICKS, 0, e)
 	# A creature's on-hit abilities: venom, rending, rooting.
@@ -1017,7 +1027,11 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 	if _heard():
 		_emit("shot", {"from": e.pos, "pos": target.pos})
-	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id)
+	# Piercing Shot (SPELLS S4): the next shot that lands ignores armour.
+	var pierce: bool = is_character(e) and next_blow_is(e, "pierce")
+	var dmg: int = Combat.roll_shot(rng, e, target, ammo_id, pierce)
+	if pierce and dmg >= 0:
+		_spend_next_blow(e)
 	Combat.try_raise(rng, e, "archery", dmg >= 0)
 	if dmg < 0:
 		if _heard():
@@ -1031,7 +1045,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## neither can use the other's (docs/CREATURES.md 3.2).
 ## The kinds of spell the engine casts (docs/SPELLS.md 3.5), one function
 ## each in try_cast.
-const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate"]
+const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "area", "revive", "veil", "gate", "blow", "aura"]
 
 
 ## Casts a spell (docs/SPELLS.md S0): first what every spell shares (alive,
@@ -1064,7 +1078,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return false
 	# Health and stamina (warrior spells), or mana.
 	if spell.has("sta"):
-		return _cast_technique(e, spell_id, spell)
+		return _cast_technique(e, spell_id, spell, target_pos)
 	if e.mana < Combat.spell_cost(e, spell):
 		_tell(e, "Not enough mana.")
 		return false
@@ -1087,6 +1101,8 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 			return _cast_veil(e, spell_id, spell)
 		"gate":
 			return _cast_gate(e, spell_id, spell)
+		"aura":
+			return _cast_aura(e, spell_id, spell)
 	return false
 
 
@@ -1107,8 +1123,13 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var mended = _friendly_target(e, spell, target_pos)
 	if mended == null:
 		return false
-	var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-	var amount: int = rng.randi_range(heal.x, heal.y)
+	var amount: int
+	if spell.has("heal_pct"):
+		# A share of the one healed's health (Font of Life, SPELLS S5).
+		amount = maxi(1, int(mended.max_hp) * int(spell["heal_pct"]) / 100)
+	else:
+		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
+		amount = rng.randi_range(heal.x, heal.y)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	_mend(e, mended, amount)
@@ -1168,7 +1189,33 @@ func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
-	apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	if spell.has("effect"):
+		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	# Several at once (Oathguard, SPELLS S5): [effect, ticks, power] each.
+	for each in spell.get("effects", []):
+		apply_effect(t, str(each[0]), int(each[1]), int(each[2]), e)
+	# The next blow readied (Blessed Edge, SPELLS S5).
+	if spell.has("next_blow"):
+		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"]), "ticks": int(spell.get("blow_ticks", 0))}
+	return true
+
+
+## "aura" (SPELLS S5): the spell's effect on every teammate within reach,
+## the caster included; alone, on the caster only.
+func _cast_aura(e, spell_id: String, spell: Dictionary) -> bool:
+	_pay_spell(e, spell_id, spell)
+	_act_breaks_stillness(e)
+	Combat.try_raise(rng, e, "magic")
+	if _heard():
+		_emit("spell", {"from": e.pos, "pos": e.pos, "spell": spell_id})
+	var touched: Array = [e]
+	if e.group >= 0 and groups.has(e.group):
+		for mid in groups[e.group]["members"]:
+			var m = body_by_id(int(mid))
+			if m != null and m != e and m.alive and m.zone == e.zone and distance(m.pos, e.pos) <= int(spell.get("reach", 5)):
+				touched.append(m)
+	for t in touched:
+		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
 	return true
 
 
@@ -1403,7 +1450,19 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 
 ## A warrior's technique (H3): on itself, paid in health and stamina; it
 ## never kills its user. No Magic practice, so no dice.
-func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
+func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2i = Vector2i(-1, -1)) -> bool:
+	# A hold (Pin, SPELLS S4): its target first, a creature only.
+	var target = null
+	if spell.get("kind", "") == "hold":
+		target = _foe_target(e, spell, target_pos)
+		if target == null:
+			return false
+		if spell.get("creatures_only", false) and target.kind != "npc":
+			_tell(e, "%s works only on creatures." % spell["name"])
+			return false
+	if spell.has("heal_pct") and e.hp >= e.max_hp:
+		_tell(e, "You are not hurt.")
+		return false
 	if spell.has("cures"):
 		var ails := false
 		for effect in spell["cures"]:
@@ -1412,11 +1471,12 @@ func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
 		if not ails:
 			_tell(e, "Nothing to shake off.")
 			return false
-	if spell.has("effect") and has_effect(e, str(spell["effect"])):
+	if target == null and spell.has("effect") and has_effect(e, str(spell["effect"])):
 		_tell(e, "%s is already running." % spell["name"])
 		return false
-	var hp_cost: int = maxi(1, e.max_hp * int(spell["hp_pct"]) / 100)
-	if e.hp <= hp_cost:
+	# Some cost stamina only (a spell that heals must not cost health).
+	var hp_cost: int = maxi(1, e.max_hp * int(spell["hp_pct"]) / 100) if int(spell.get("hp_pct", 0)) > 0 else 0
+	if hp_cost > 0 and e.hp <= hp_cost:
 		_tell(e, "You are too hurt.")
 		return false
 	if e.sta < int(spell["sta"]):
@@ -1428,10 +1488,35 @@ func _cast_technique(e, spell_id: String, spell: Dictionary) -> bool:
 	_act_breaks_stillness(e)
 	if spell.has("cures"):
 		cure(e, spell["cures"])
-	if spell.has("effect"):
+	if target != null:
+		apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+		_damage(target, 0, e, true)
+	elif spell.has("effect"):
 		apply_effect(e, str(spell["effect"]), int(spell["ticks"]))
+	if spell.has("heal_pct"):
+		_mend(e, e, maxi(1, e.max_hp * int(spell["heal_pct"]) / 100))
+	if spell.has("next_blow"):
+		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"])}
 	_emit("technique", {"pos": e.pos, "spell": spell_id, "hp": hp_cost})
 	return true
+
+
+## Whether `e`'s next blow or shot is readied as `what` (SPELLS S4) and
+## still in time; a stale one is dropped.
+func next_blow_is(e, what: String) -> bool:
+	if e.next_blow.is_empty():
+		return false
+	if tick > int(e.next_blow.get("until", 0)) or int(e.next_blow.get("left", 0)) <= 0:
+		e.next_blow = {}
+		return false
+	return str(e.next_blow.get("what", "")) == what
+
+
+## A readied blow spent.
+func _spend_next_blow(e) -> void:
+	e.next_blow["left"] = int(e.next_blow.get("left", 1)) - 1
+	if int(e.next_blow["left"]) <= 0:
+		e.next_blow = {}
 
 
 ## Someone `a` may help with a spell (docs/AI.md H1): itself, or a living
@@ -1910,12 +1995,29 @@ func shop_list(e = null) -> Array:
 	return Data.SHOPS.get(map.name, Data.SHOP)
 
 
+## The land ships go by (docs/MAPS.md 8): a walled city's districts lie on
+## the land round the city (the area whose "city" gates lead into them),
+## so Thornhold's harbour is a Mainland harbour. Other landmasses as they are.
+static var _sea_lands := {}
+static func sea_land(landmass: String) -> String:
+	if not landmass.begins_with("city_"):
+		return landmass
+	if not _sea_lands.has(landmass):
+		_sea_lands[landmass] = landmass
+		for id in WorldSpec.AREAS:
+			var a: Dictionary = WorldSpec.AREAS[id]
+			for side in a.get("city", {}):
+				if str(WorldSpec.AREAS.get(str(a["city"][side]), {}).get("landmass", "")) == landmass:
+					_sea_lands[landmass] = str(a.get("landmass", landmass))
+	return str(_sea_lands[landmass])
+
+
 ## Harbours on the other landmass, in the order of the world spec.
 func harbours_abroad() -> Array:
 	var found: Array = []
 	for zone_name in zones:
 		var m = zones[zone_name]["map"]
-		if m.harbour and m.landmass != map.landmass:
+		if m.harbour and sea_land(m.landmass) != sea_land(map.landmass):
 			found.append(zone_name)
 	return found
 
@@ -1932,10 +2034,10 @@ func sail(zone_name: String) -> bool:
 	# Ships put in at harbours; leaving the Isle, the captain lands you at the
 	# town you chose, harbour or not (as IAO's ship does). Checked before the
 	# fare is taken (a refused trip costs nothing).
-	if there.town == "" or there.landmass == map.landmass:
+	if there.town == "" or sea_land(there.landmass) == sea_land(map.landmass):
 		return false
 	# A ticket (PLAN 7.10); a newcomer's first passage off the Isle is free.
-	var fare: int = ticket_price(map.landmass, there.landmass, player)
+	var fare: int = ticket_price(sea_land(map.landmass), sea_land(there.landmass), player)
 	if not (map.landmass == "isle" and player.newcomer):
 		if player.gold < fare:
 			_emit("talk", {"text": "Harbour Master: A ticket is %d gold. Come back when you have it." % fare})
@@ -2006,7 +2108,7 @@ func sail_options(side_id: String) -> Array:
 	if found.is_empty():
 		for zone_name in zones:
 			var m = zones[zone_name]["map"]
-			if m.harbour and m.landmass == "mainland":
+			if m.harbour and sea_land(m.landmass) == "mainland":
 				found.append(zone_name)
 	return found
 
@@ -2571,7 +2673,7 @@ func locate(template: String) -> Dictionary:
 	for pass_ in [true, false]:
 		for zone_name in zones:
 			var m = zones[zone_name]["map"]
-			if (m.landmass == map.landmass) != pass_:
+			if (sea_land(m.landmass) == sea_land(map.landmass)) != pass_:
 				continue
 			for s in m.spawns:
 				if s["template"] == template:
@@ -4518,6 +4620,7 @@ func load_state(state: Dictionary) -> bool:
 	visited[map.name] = true
 	if typeof(state.get("zones")) == TYPE_DICTIONARY:
 		_load_world(state)
+		_off_walls()
 	for bag in state.get("bags", []):
 		if typeof(bag) != TYPE_DICTIONARY or not zones.has(str(bag.get("zone", ""))):
 			continue
@@ -4530,6 +4633,38 @@ func load_state(state: Dictionary) -> bool:
 	_load_teams(state)
 	reveal()
 	return true
+
+
+## After a load: bodies saved on a tile that is now blocked (a map changed
+## under the save: Thornhold's old moor tiles are the High Square's now,
+## docs/MAPS.md 8) stand on a free tile near the zone's spawn instead, and
+## a creature's home there too when its home is walled in.
+func _off_walls() -> void:
+	var current: String = map.name
+	for zn in zones:
+		var m = zones[zn]["map"]
+		var stuck: Array = []
+		for id in zones[zn]["entities"]:
+			var e = zones[zn]["entities"][id]
+			if e != player and m.is_blocked(e.pos):
+				stuck.append(e)
+		if stuck.is_empty():
+			continue
+		_use_zone(zn)
+		for e in stuck:
+			if occupancy.get(e.pos, -1) == e.id:
+				occupancy.erase(e.pos)
+			var at: Vector2i = _free_near(map.spawn)
+			if at.x < 0:
+				at = map.spawn
+			e.pos = at
+			e.prev_pos = at
+			if map.is_blocked(e.home):
+				e.home = at
+			if e.alive and not e.ghost:
+				occupancy[at] = e.id
+			zones[zn]["dirty"] = true
+	_use_zone(current)
 
 
 ## Teams after a load (docs/AI.md T1): where everyone is, the records with
@@ -4975,6 +5110,10 @@ func log_in(idx: int, length: int, r: RandomNumberGenerator) -> bool:
 		var at := Vector2i(-1, -1)
 		if int(c["pos"][0]) >= 0:
 			at = _free_near(Vector2i(int(c["pos"][0]), int(c["pos"][1])))
+			# Walled in: a map changed under the record (Thornhold's old moor
+			# tiles are the High Square's now, docs/MAPS.md 8).
+			if at.x < 0:
+				at = _free_near(map.spawn)
 		else:
 			at = _field_tile(r)
 		if at.x >= 0:
@@ -5339,7 +5478,7 @@ func dismount(e, why: String) -> void:
 ## A passage's price between two landmasses, less your faction's reputation
 ## discount in its own towns.
 func ticket_price(from_land: String, to_land: String, e) -> int:
-	var key_pair: Array = [from_land, to_land]
+	var key_pair: Array = [sea_land(from_land), sea_land(to_land)]
 	key_pair.sort()
 	var price: int = int(Data.TICKET_PRICES.get("%s|%s" % key_pair, 500))
 	if e != null and map.side in ["concord", "host"] and side_group(e.side) == map.side:
