@@ -1,4 +1,5 @@
 #pragma once
+// (Port of third-party code: see engine/THIRD_PARTY.md.)
 // The dice of the rules (docs/ENGINE.md E2, G2): a port of Godot's RandomPCG
 // (core/math/random_pcg.h, PCG32 by M. E. O'Neill) and of the four draws of
 // sim/dice.gd, each consuming the generator exactly as the GDScript call does.

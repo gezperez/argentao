@@ -1,3 +1,4 @@
+// A port of Godot's RandomPCG (MIT) and PCG32 (Apache-2.0): see engine/THIRD_PARTY.md.
 #include "engine/dice.h"
 
 #include <cmath>

@@ -143,7 +143,14 @@ engines side by side, tick by tick.**
    - **The dice.** Godot's `RandomNumberGenerator` is PCG32; `randi_range`
      (96 uses), `randf` (45) and `randf_range` (3) have exact formulas in
      Godot's source (`core/math/random_pcg.*`). The engine copies them.
-     The Godot source files are a download (named before it is done).
+     The Godot source files were downloaded as reference (engine/THIRD_PARTY.md).
+   - **Known difference: zone order after a load.** A fresh world walks
+     zones in insertion order; the game's own save is written with
+     `JSON.stringify`, which sorts keys, so a *loaded* world walks them
+     sorted. The C++ loader keeps the order of the file it is given
+     (`World::zone_order`), so it equals whichever GDScript world made the
+     file; tools/save_dump.gd writes unsorted to prove it. Do not chase
+     this as a bug.
    - **`hash()`** (11 uses: seeds for the roster, the outline, map rivers,
      an adventurer's sociability and signature, talk lines, event rolls,
      the map check). Godot's string hash is a fixed formula; the engine
