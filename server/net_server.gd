@@ -17,6 +17,7 @@ const LocalLink = preload("res://sim/link/local_link.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Play = preload("res://server/play.gd")
 const World = preload("res://sim/world.gd")
+const Limits = preload("res://server/limits.gd")
 
 ## After a dropped link the body stays this many ticks (5 seconds) before the
 ## character is saved and taken out, and the same character may come back.
@@ -24,6 +25,8 @@ const GRACE_TICKS := 100
 var max_connections := 64
 const MAX_INTENTS_PER_PACKET := 32
 const MAX_QUEUE := 64
+## Intents dropped for rate in a row before the connection is ended.
+const MAX_OVER := 300
 const HISTORY := 64
 const MAX_JOBS := 4
 ## A connection silent this long is dropped (seconds).
@@ -48,6 +51,10 @@ class Conn:
 	var kicking := 0
 	var full := false
 	var told_full := false
+	var addr := ""
+	var key := ""
+	## Intents dropped for rate since the last packet that passed whole.
+	var over := 0
 
 var world
 var accounts
@@ -57,6 +64,8 @@ var port := 0
 var conns: Array = []
 var ticks := 0
 var lingering := {}
+var limits := Limits.new()
+var _conn_count := 0
 var _acc := 0.0
 ## Counted for the tests and the log: packets and bytes sent down.
 var sent_packets := 0
@@ -89,9 +98,13 @@ func stop() -> void:
 
 ## Reads every socket and handles what came in; accepts new clients.
 func poll() -> void:
+	limits.now = float(ticks) / World.TICKS_PER_SECOND
 	while tcp.is_connection_available():
 		var stream: StreamPeerTCP = tcp.take_connection()
 		var c := Conn.new()
+		_conn_count += 1
+		c.key = str(_conn_count)
+		c.addr = stream.get_connected_host()
 		c.ws = WebSocketPeer.new()
 		c.ws.inbound_buffer_size = Wire.MAX_UP * 2
 		c.ws.max_queued_packets = 128
@@ -315,6 +328,9 @@ func _register(c: Conn, d: Dictionary) -> void:
 	if bad != "":
 		_result(c, "register", false, bad)
 		return
+	if not limits.create_allowed(c.addr):
+		_result(c, "register", false, "Too many accounts have been made from your address. Try again in an hour.")
+		return
 	_start_job(c, {"kind": "register", "name": name, "email": email}, Accounts.hash_new.bind(password, accounts.rounds))
 
 
@@ -323,6 +339,10 @@ func _login(c: Conn, d: Dictionary) -> void:
 	var password = d.get("password", "")
 	if typeof(name) != TYPE_STRING or typeof(password) != TYPE_STRING:
 		_kick(c, "bad packet")
+		return
+	var wait: float = limits.login_wait(name, c.addr)
+	if wait > 0.0:
+		_result(c, "login", false, "Too many tries. Wait %s and try again." % Limits.wait_words(wait))
 		return
 	var stored: String = accounts.stored_hash(name)
 	_start_job(c, {"kind": "login", "name": name}, Accounts.check_password.bind(password, stored, accounts.rounds))
@@ -365,8 +385,10 @@ func _job_done(c: Conn, info: Dictionary, result) -> void:
 		_result(c, "register", made["ok"], made["error"])
 		return
 	if not result["ok"]:
+		limits.login_failed(info["name"], c.addr)
 		_result(c, "login", false, "Wrong name or password.")
 		return
+	limits.login_ok(info["name"])
 	accounts.finish_login(info["name"], result)
 	c.account = str(accounts.account(info["name"])["name"])
 	c.state = "lobby"
@@ -451,6 +473,7 @@ func _leave(c: Conn) -> void:
 ## A link that is gone: in the lobby nothing is held; in the game the body
 ## stays for the grace period.
 func _dropped(c: Conn) -> void:
+	limits.forget(c.key)
 	if c.job != null:
 		c.job.wait_to_finish()
 		c.job = null
@@ -465,13 +488,25 @@ func _intents(c: Conn, list) -> void:
 	if typeof(list) != TYPE_ARRAY or list.size() > MAX_INTENTS_PER_PACKET:
 		_kick(c, "too many intents")
 		return
+	var dropped := false
 	for it in list:
 		if typeof(it) != TYPE_ARRAY or it.size() != 2 or not Wire.valid_intent(it[0], it[1]):
 			continue
+		if not limits.take_intent(c.key):
+			dropped = true
+			c.over += 1
+			continue
 		if it[0] == "say":
-			_say(c, str(it[1][0]))
+			if limits.take_chat(c.key):
+				_say(c, str(it[1][0]))
 		elif c.link.queue.size() < MAX_QUEUE:
 			c.link._intent(it[0], it[1])
+	if dropped:
+		# Far past the rate and not stopping: not a game client.
+		if c.over > MAX_OVER:
+			_kick(c, "too fast")
+	else:
+		c.over = 0
 
 
 ## Speech to everyone in the player's zone (the offline game has none).
