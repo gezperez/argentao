@@ -59,6 +59,10 @@ Settled with the owner one question at a time.
 Small; one commit each; built by the **Server line** after POLISH PO20.
 
 - **TS1. `tools/test_changed.sh`.**
+  - *Done (Server line, 2026-12-03):* `tools/test_changed.sh` with `TEST_DRY=1` and
+    `TEST_FILES="..."`; test group `changed` (`tests/test_changed.gd`).
+    `view/` runs the groups `link client update`; the online robot runs after
+    the groups for `server/` and `sim/link/`.
   - It works like `robot_changed.sh`: it maps changed files (against HEAD or
     a given commit) to test groups, using the table above.
   - Anything it doesn't know means the full suite.
