@@ -13,6 +13,7 @@ extends RefCounted
 const NetLink = preload("res://sim/link/net_link.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Data = preload("res://sim/data.gd")
+const Wire = preload("res://sim/link/wire.gd")
 
 const DEFAULT_SERVER := "localhost:7777"
 ## The seconds each wait may take before it is called a failure.
@@ -235,6 +236,7 @@ static func process(main, delta: float) -> void:
 		return
 	if o.get("step") != "playing":
 		net.pump()
+	_tell_update(main, o, net)
 	o["wait"] = float(o.get("wait", 0.0)) + delta
 	match str(o.get("step")):
 		"connecting": _connecting(main, o, net)
@@ -249,12 +251,35 @@ static func process(main, delta: float) -> void:
 
 
 static func _refused(net) -> String:
+	if not net.update.is_empty():
+		return _update_words(net.update)
 	match net.kicked:
 		"full": return "The server is full. Try again in a little while."
 		"version": return "This game and the server are not the same version. Update the game, or ask for a matching server."
 		"idle": return "The server closed the connection because nothing was heard from you."
 		"": return ""
 	return "The server ended the connection: %s." % net.kicked
+
+
+## What the server's UPDATE_NEEDED means for the player (docs/SERVER.md 15).
+static func _update_words(info: Dictionary) -> String:
+	# A server that speaks an older network version than this game is the one
+	# that is behind, not the player.
+	if str(info.get("reason", "")) == "wire" and int(info.get("wire", 0)) < Wire.VERSION:
+		return "This server is older than your game (it speaks version %d, your game %d). Try again later, or ask the server's owner to update it." % [int(info.get("wire", 0)), Wire.VERSION]
+	return "A new version is needed. Update the game to play on this server."
+
+
+## Once per refusal: the message is shown by the screen, and the update screen
+## (the Client line's, docs/CLIENT.md CL6) is offered the details through
+## `main._on_update_needed(info)`.
+static func _tell_update(main, o: Dictionary, net) -> void:
+	if net.update.is_empty() or o.get("update_told", false):
+		return
+	o["update_told"] = true
+	if str(net.update.get("reason", "")) == "wire" and int(net.update.get("wire", 0)) < Wire.VERSION:
+		return   # the server is behind: nothing to update here
+	main._on_update_needed(net.update)
 
 
 static func _connecting(main, o: Dictionary, net) -> void:

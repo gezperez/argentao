@@ -44,6 +44,8 @@ const ENTERED := 35
 const ZONE := 36
 const SNAPSHOT := 37
 const KICK := 38
+## The server will not take this client: its versions are in the payload.
+const UPDATE_NEEDED := 39
 
 # Value tags.
 const T_NULL := 0
@@ -294,6 +296,19 @@ static func unpack(bytes: PackedByteArray, limit: int = MAX_DOWN) -> Dictionary:
 	if not d["ok"]:
 		return {"ok": false, "error": "bad value"}
 	return {"ok": true, "type": bytes[1], "payload": d["value"]}
+
+
+## The version byte, the type and the value of a packet of any wire version
+## (the layout `[version][type][tagged value]` is the one thing that never
+## changes), so a refusal can be read across versions. {"ok", "version",
+## "type", "payload"}.
+static func peek(bytes: PackedByteArray, limit: int = MAX_DOWN) -> Dictionary:
+	if bytes.size() < 3 or bytes.size() > limit:
+		return {"ok": false}
+	var d: Dictionary = decode(bytes.slice(2))
+	if not d["ok"]:
+		return {"ok": false}
+	return {"ok": true, "version": bytes[0], "type": bytes[1], "payload": d["value"]}
 
 
 # --- intents ----------------------------------------------------------------
