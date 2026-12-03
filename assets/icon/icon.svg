@@ -18,13 +18,31 @@
 <path d="M 192 150 Q 512 56 832 150 L 832 520 C 832 725 680 860 512 960 C 344 860 192 725 192 520 Z" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="6" transform="translate(0 0) scale(0.93) translate(37 38)"/>
 <circle cx="512" cy="500" r="400" fill="url(#glow)"/>
 <polygon points="512.0,210.0 639.0,340.0 639.0,640.0 512.0,790.0 385.0,640.0 385.0,340.0" fill="#000" opacity="0.4" filter="url(#soft)" transform="translate(10 18)"/>
-<polygon points="512.0,210.0 385.0,340.0 512.0,360.0" fill="url(#fl)"/>
-<polygon points="512.0,210.0 639.0,340.0 512.0,360.0" fill="url(#fr)"/>
-<polygon points="385.0,340.0 512.0,360.0 512.0,790.0 385.0,640.0" fill="url(#fll)"/>
-<polygon points="639.0,340.0 512.0,360.0 512.0,790.0 639.0,640.0" fill="url(#frl)"/>
-<polygon points="512.0,210.0 639.0,340.0 639.0,640.0 512.0,790.0 385.0,640.0 385.0,340.0" fill="none" stroke="#ffffff" stroke-opacity="0.90" stroke-width="8" stroke-linejoin="round"/>
-<polyline points="385.0,340.0 512.0,360.0 639.0,340.0" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="5"/>
-<polyline points="512.0,360.0 512.0,790.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="4"/>
-<polygon points="407.0,390.0 437.0,380.0 437.0,570.0 413.0,580.0" fill="#fff" opacity="0.55"/>
-<circle cx="504.0" cy="262.0" r="14" fill="#fff" opacity="0.95"/>
+<clipPath id="cc"><polygon points="512.0,210.0 639.0,340.0 639.0,640.0 512.0,790.0 385.0,640.0 385.0,340.0"/></clipPath>
+<radialGradient id="core" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/><stop offset="0.4" stop-color="#e2d8ff" stop-opacity="0.4"/><stop offset="1" stop-color="#9a86ff" stop-opacity="0"/></radialGradient>
+<polygon points="512.0,210.0 385.0,340.0 448.5,335.0" fill="#ffffff"/>
+<polygon points="512.0,210.0 448.5,335.0 512.0,365.0" fill="#e3e8ff"/>
+<polygon points="512.0,210.0 512.0,365.0 575.5,335.0" fill="#b9b1ff"/>
+<polygon points="512.0,210.0 575.5,335.0 639.0,340.0" fill="#8d88f2"/>
+<polygon points="385.0,340.0 448.5,335.0 448.5,675.0 385.0,640.0" fill="#c9d0ff"/>
+<polygon points="448.5,335.0 512.0,365.0 512.0,790.0 448.5,675.0" fill="#9b8cff"/>
+<polygon points="512.0,365.0 575.5,335.0 575.5,675.0 512.0,790.0" fill="#6d6ae6"/>
+<polygon points="575.5,335.0 639.0,340.0 639.0,640.0 575.5,675.0" fill="#4a55c8"/>
+<polygon points="385.0,640.0 448.5,675.0 512.0,790.0" fill="#6f6be0"/>
+<polygon points="575.5,675.0 639.0,640.0 512.0,790.0" fill="#33349a"/>
+<polygon points="512.0,210.0 385.0,340.0 448.5,335.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="512.0,210.0 448.5,335.0 512.0,365.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="512.0,210.0 512.0,365.0 575.5,335.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="512.0,210.0 575.5,335.0 639.0,340.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="385.0,340.0 448.5,335.0 448.5,675.0 385.0,640.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="448.5,335.0 512.0,365.0 512.0,790.0 448.5,675.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="512.0,365.0 575.5,335.0 575.5,675.0 512.0,790.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="575.5,335.0 639.0,340.0 639.0,640.0 575.5,675.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="385.0,640.0 448.5,675.0 512.0,790.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="575.5,675.0 639.0,640.0 512.0,790.0" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round"/>
+<g clip-path="url(#cc)"><ellipse cx="512.0" cy="595.0" rx="95" ry="230" fill="url(#core)" transform="rotate(0.0 512.0 595.0)"/><ellipse cx="512.0" cy="605.0" rx="48" ry="120" fill="url(#core)" transform="rotate(0.0 512.0 595.0)"/></g>
+<polygon points="410.4,350.0 435.8,330.0 496.8,255.0 473.9,285.0" fill="#fff" opacity="0.95"/>
+<polygon points="537.4,265.0 565.3,310.0 555.2,314.0 529.8,272.0" fill="#fff" opacity="0.8"/>
+<polyline points="512.0,210.0 639.0,340.0 639.0,640.0 512.0,790.0 385.0,640.0 385.0,340.0 512.0,210.0" fill="none" stroke="#fff" stroke-opacity="0.9" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="494.0" cy="275.0" r="12" fill="#fff"/>
 </svg>

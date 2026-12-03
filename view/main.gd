@@ -370,9 +370,10 @@ func _ready() -> void:
 ## 15). `info`: {"reason": "app" | "pack" | "wire", "app", "pack", "min_app",
 ## "min_pack", "wire"} (the server's numbers). The login screen already shows
 ## "A new version is needed"; the Client line's update screen (docs/CLIENT.md
-## CL6) fills this in. For now it does nothing more.
+## CL6) fills this in: back to the boot scene, which checks the manifest and
+## applies an app or content update, then returns here.
 func _on_update_needed(_info: Dictionary) -> void:
-	pass
+	get_tree().change_scene_to_file("res://scenes/boot.tscn")
 
 
 ## The game as it was: the saved character, or the creation screen.
