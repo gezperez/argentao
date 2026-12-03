@@ -4,6 +4,7 @@ extends RefCounted
 ## Border; the Relic and the Caravan come in H2. Static and node-free.
 
 const Data = preload("res://sim/data.gd")
+const Towns = preload("res://sim/towns.gd")
 
 const EVERY_MIN := 20 * 60 * 20
 const EVERY_MAX := 30 * 60 * 20
@@ -530,7 +531,7 @@ static func _caravan_second(w) -> void:
 		cv.move_at = 0
 		if zone == route["from"]:
 			var exit_at: Vector2i = _caravan_exit(w, route["to"])
-			if w.steps_to(cv.pos, exit_at) >= 0 and w.steps_to(cv.pos, exit_at) <= 1:
+			if Towns.steps_to(w, cv.pos, exit_at) >= 0 and Towns.steps_to(w, cv.pos, exit_at) <= 1:
 				var to: Vector2i = w.map.exits[exit_at]["at"]
 				var moved: Array = [cv]
 				for id in ev["escort"]:
@@ -550,7 +551,7 @@ static func _caravan_second(w) -> void:
 				ev["gate"] = [g.x, g.y]
 				w._use_zone(current)
 				return
-			w.walk_to(cv, exit_at)
+			Towns.walk_to(w, cv, exit_at)
 		else:
 			# To a walled city's gate: there, it has arrived.
 			if ev.get("walled", false):
@@ -559,7 +560,7 @@ static func _caravan_second(w) -> void:
 					w._use_zone(current)
 					_end_caravan(w, side)
 					return
-				w.walk_to(cv, city_gate)
+				Towns.walk_to(w, cv, city_gate)
 				for id in ev["escort"]:
 					var s = w.entities.get(int(id))
 					if s != null:
@@ -581,9 +582,9 @@ static func _caravan_second(w) -> void:
 				return
 			# Make for the spot outside the gate while further than it, then in.
 			if w.distance(cv.pos, gate) > w.distance(outside, gate):
-				w.walk_to(cv, outside)
+				Towns.walk_to(w, cv, outside)
 			else:
-				w.walk_to(cv, gate)
+				Towns.walk_to(w, cv, gate)
 	for id in ev["escort"]:
 		var s = w.entities.get(int(id))
 		if s != null:

@@ -31,6 +31,7 @@ const Group = preload("res://sim/ai/group.gd")
 const Table = preload("res://sim/outline_table.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Reflexes = preload("res://sim/ai/reflexes.gd")
+const Towns = preload("res://sim/towns.gd")
 
 ## Kept equal to Senses.ROAM_RADIUS (test_outline checks).
 const ROAM_RADIUS := 22
@@ -159,8 +160,8 @@ static func _advance(w, e, busy: Dictionary) -> void:
 		# What the full rules' trip does there: sell the loot, buy potions
 		# back to its kit, bank what it does not carry; then home.
 		m.erase("ol_town")
-		w.adventurer_shop(e)
-		w.adventurer_bank(e)
+		Towns.adventurer_shop(w, e)
+		Towns.adventurer_bank(w, e)
 		_place(w, e, e.home)
 	# Below REST_BELOW its reflexes act as the full rules' do: its best heal
 	# on itself, else red potions below DRINK_AT; then it rests to REST_BELOW
@@ -193,7 +194,7 @@ static func _advance(w, e, busy: Dictionary) -> void:
 		elif Group.needs_town(w, e):
 			# A town trip when the full rules would make one: away for the
 			# walk to the merchant and back and the waits there.
-			var spot: Dictionary = w.town_spots().get("merchant", {})
+			var spot: Dictionary = Towns.town_spots(w).get("merchant", {})
 			var at: Vector2i = spot.get("tile", e.home)
 			m["ol_town"] = w.tick + 2 * w.distance(e.pos, at) * maxi(1, e.move_delay) + TOWN_WAIT_TICKS
 			next = int(m["ol_town"])
@@ -391,7 +392,7 @@ static func leave(w) -> void:
 			else:
 				e.target_id = -1
 		elif m.has("ol_town"):
-			var spots: Dictionary = w.town_spots()
+			var spots: Dictionary = Towns.town_spots(w)
 			_place(w, e, spots["merchant"]["tile"] if spots.has("merchant") else e.home)
 		m.erase("ol_fight")
 		m.erase("ol_town")

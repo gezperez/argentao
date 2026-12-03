@@ -8,6 +8,7 @@ extends RefCounted
 
 const Act = preload("res://sim/ai/act.gd")
 const Inputs = preload("res://sim/ai/inputs.gd")
+const Towns = preload("res://sim/towns.gd")
 
 const LISTS := {
 	# The old Brain._town, step for step: queue at the merchant, trade, stay
@@ -68,10 +69,10 @@ static func _step(w, e, step: String, task: Dictionary, steps: Array) -> int:
 		"walk":
 			result = _walk(w, e, arg)
 		"trade":
-			w.adventurer_shop(e)
+			Towns.adventurer_shop(w, e)
 			w.speak(e, "shop")
 		"bank":
-			w.adventurer_bank(e)
+			Towns.adventurer_bank(w, e)
 		"wait":
 			result = _wait(w, e, int(arg))
 		"if":
@@ -100,11 +101,11 @@ static func _step(w, e, step: String, task: Dictionary, steps: Array) -> int:
 ## until it stands at the counter and turns to face the folk there.
 static func _walk(w, e, spot: String) -> int:
 	if e.errand != spot or e.booked < 0:
-		w.book(e, spot)
+		Towns.book(w, e, spot)
 		return Act.RUNNING
-	if not w.walk_queue(e):
+	if not Towns.walk_queue(w, e):
 		return Act.RUNNING
-	var folk = w.entities.get(w.town_spots()[spot]["folk"])
+	var folk = w.entities.get(Towns.town_spots(w)[spot]["folk"])
 	if folk != null:
 		e.heading = folk.pos - e.pos
 	return NEXT
@@ -119,6 +120,6 @@ static func _wait(w, e, ticks: int) -> int:
 	if w.tick < e.wait_until:
 		return Act.RUNNING
 	e.wait_until = 0
-	w.unbook(e)
+	Towns.unbook(w, e)
 	e.errands_done += 1
 	return NEXT

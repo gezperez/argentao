@@ -4,6 +4,7 @@ extends RefCounted
 ## "then". Never preload sim/world.gd here.
 
 const Tasks = preload("res://sim/ai/tasks.gd")
+const Towns = preload("res://sim/towns.gd")
 
 
 ## A team rest began: it will say when it is ready (T4).
@@ -31,7 +32,7 @@ static func note_invitee(w, e, p: Dictionary) -> void:
 
 ## The town trip starts in the merchant's queue, from its first step.
 static func book_merchant(w, e, p: Dictionary) -> void:
-	w.book(e, "merchant")
+	Towns.book(w, e, "merchant")
 	Tasks.start(e, "town_trip")
 
 

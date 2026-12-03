@@ -11,6 +11,7 @@ const Events = preload("res://sim/events.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Senses = preload("res://sim/ai/senses.gd")
+const Towns = preload("res://sim/towns.gd")
 
 
 static func foes_on_me(w, e, p: Dictionary) -> float:
@@ -235,7 +236,7 @@ static func prey(w, e, p: Dictionary) -> float:
 
 ## With gold to bank and a banker in this town (the town trip's "if").
 static func gold_to_bank(w, e, p: Dictionary) -> float:
-	return 1.0 if e.gold > (9000 if e.rich else 800) and w.town_spots().has("banker") else 0.0
+	return 1.0 if e.gold > (9000 if e.rich else 800) and Towns.town_spots(w).has("banker") else 0.0
 
 
 # --- targets -------------------------------------------------------------------

@@ -9,6 +9,7 @@ extends RefCounted
 const Sessions = preload("res://sim/sessions.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Towns = preload("res://sim/towns.gd")
 
 
 static func run(w, e) -> bool:
@@ -28,10 +29,10 @@ static func run(w, e) -> bool:
 		w.log_out(e)
 		return true
 	if e.logout_at < 0 and w.map.town != "" and not w.enemy_town(e):
-		var steps: int = w.steps_to(e.pos, w.map.spawn)
+		var steps: int = Towns.steps_to(w, e.pos, w.map.spawn)
 		if steps >= 0 and steps <= 25:
 			e.activity = "leaving"
-			w.walk_to(e, w.map.spawn)
+			Towns.walk_to(w, e, w.map.spawn)
 			return true
 	if e.logout_at < 0:
 		e.logout_at = w.tick + Sessions.LOGOUT_TICKS

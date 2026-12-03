@@ -45,6 +45,7 @@ const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
 const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
 const EventAction = preload("res://sim/ai/actions/event.gd")
 const Logout = preload("res://sim/ai/actions/logout.gd")
+const Towns = preload("res://sim/towns.gd")
 
 ## What an action's tick returns (sim/ai/act.gd).
 const RUNNING := Act.RUNNING
@@ -101,7 +102,7 @@ static var _tables := {}
 static func think(w, e) -> void:
 	if e.kind == "adventurer":
 		_think_adventurer(w, e)
-	elif w.is_townsfolk(e):
+	elif Towns.is_townsfolk(w, e):
 		_walk_profile(w, e, "townsfolk", null)
 	else:
 		think_creature(w, e)

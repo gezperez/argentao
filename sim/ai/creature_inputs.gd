@@ -5,11 +5,12 @@ extends RefCounted
 ## Never preload sim/world.gd here.
 
 const Data = preload("res://sim/data.gd")
+const Towns = preload("res://sim/towns.gd")
 
 
 ## A town here, with spots to go to (townsfolk, A6).
 static func in_town(w, e, t) -> float:
-	return 0.0 if w.town_spots().is_empty() else 1.0
+	return 0.0 if Towns.town_spots(w).is_empty() else 1.0
 
 
 static func has_target(w, e, t) -> float:

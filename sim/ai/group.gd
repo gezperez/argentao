@@ -9,6 +9,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Memory = preload("res://sim/ai/memory.gd")
+const Towns = preload("res://sim/towns.gd")
 
 ## The level term of "Team up": 1 within LEVEL_FULL levels, falling to 0 at
 ## LEVEL_NONE.
@@ -228,7 +229,7 @@ static func ask(w, asker, them) -> bool:
 ## Short of potions or carrying a full bag, with a town here that serves it
 ## (the town option's test; here so the team's intent can use it too).
 static func needs_town(w, e) -> bool:
-	if w.map.town == "" or w.enemy_town(e) or not w.town_spots().has("merchant"):
+	if w.map.town == "" or w.enemy_town(e) or not Towns.town_spots(w).has("merchant"):
 		return false
 	var full: bool = e.inventory.size() >= Data.MAX_STACKS - 3
 	var price: int = Combat.buy_price(e, "red_potion")
