@@ -452,6 +452,14 @@ G, E0 to E3. From E4 on, the GDScript rules are frozen except for SV fixes
 the two lines agree on; a change there is a change to the port's
 reference and must be re-recorded.
 
+**Started 2026-12-03:** two Sonnet sessions, each in its own worktree from
+`server-round`: Engine (`engine-line`: G1 to G3, E0, E1, E3, then a
+written E2 design for review) and Server (`server-line`: SV1). One commit
+per step, the full suite and the robot after each. The coordinator merges
+green branches and reviews the risky steps (E2, E6, E9, SV3, SV8); at E2
+the Engine line runs on Opus or comes back for a design review first. G2
+is merged before SV2 starts.
+
 ## 10. Sizes, honestly
 
 | Step | Size | Risk |
