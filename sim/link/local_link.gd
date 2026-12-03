@@ -9,12 +9,16 @@ const World = preload("res://sim/world.gd")
 const Data = preload("res://sim/data.gd")
 const Snapshot = preload("res://sim/link/snapshot.gd")
 const Body = preload("res://sim/link/body.gd")
+const ZoneInfo = preload("res://sim/link/zone_info.gd")
 
 ## Microseconds of one frame a tick's zones may use (was FRAME_SLICE_US).
 var slice_us := 2500
 var world: World
 var _acc := 0.0
 var _zones := {}
+var _snap = null
+## Ask for the AI debug lines on bodies (F3).
+var debug := false
 
 
 func _init(w: World) -> void:
@@ -27,6 +31,8 @@ func flush() -> int:
 	for it in queue:
 		_apply(p, it["name"], it["args"])
 	queue.clear()
+	if n > 0:
+		_snap = null
 	return n
 
 
@@ -83,9 +89,11 @@ func _note(text: String) -> void:
 func step() -> void:
 	flush()
 	world.step()
+	_snap = null
 
 
 func advance(delta: float) -> float:
+	_snap = null
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var steps := 0
@@ -106,24 +114,75 @@ func advance(delta: float) -> float:
 	return _acc
 
 
+## The snapshot of now, built once and kept until the world runs or an
+## intent is applied (ENGINE 7.2 point 6: one per tick, not one per read).
 func snapshot():
+	if _snap != null:
+		return _snap
+	_snap = _build()
+	return _snap
+
+
+## Forget the kept snapshot (something changed the world from outside the
+## link: the creation screen, a load).
+func invalidate() -> void:
+	_snap = null
+
+
+func has_zone(name: String) -> bool:
+	return world.zones.has(name)
+
+
+## A zone's static information, or null for an unknown name.
+func zone_info(name: String):
+	if not world.zones.has(name):
+		return null
+	return _zone_info(world.zones[name]["map"])
+
+
+func _build():
 	var s := Snapshot.new()
 	var p = world.player
 	s.tick = world.tick
 	s.zone = _zone_info(world.map)
+	s.me = _body(p, true)
+	s.bodies[p.id] = s.me
 	for id in world.entities:
 		var e = world.entities[id]
-		if e.hidden and e != p:
+		if e == p or (e.hidden and e != p):
 			continue
 		s.bodies[id] = _body(e, false)
-	if not s.bodies.has(p.id):
-		s.bodies[p.id] = _body(p, true)
-	s.me = _body(p, true)
-	for at in world.ground:
-		s.ground[at] = world.ground[at]
+	for b in s.bodies.values():
+		if b != s.me:
+			_relate(b, world.entities.get(b.id), p)
+	s.ground = world.ground
 	s.question = world.question()
-	s.facing = {"vendor": world.facing_vendor(p), "crafter": world.crafter_trade(p), "banker": world.facing_banker(p)}
-	s.events = take_events()
+	s.facing = {
+		"vendor": world.facing_vendor(p), "banker": world.facing_banker(p),
+		"crafter": world.crafter_trade(p),
+		"crafter_free": world.facing_crafter(p) and not world.has_quest_for(p),
+	}
+	s.spells = world.spells_of(p)
+	s.shop = world.shop_list() if s.facing["vendor"] else []
+	for qid in p.quests:
+		if p.quests[qid]["state"] == "active":
+			s.quest_progress[qid] = world.quest_progress(p, qid)
+	var qid: String = world.tracked_quest(p)
+	if qid != "":
+		s.tracked = {"id": qid, "progress": world.quest_progress(p, qid), "goal": world.quest_goal(p, qid)}
+	s.guide_tile = _guide_tile(p, qid)
+	if not world.invite.is_empty():
+		var asker = world.entities.get(int(world.invite.get("from", -1)))
+		if asker != null:
+			s.invite = {"from": asker.id, "name": asker.display_name}
+	var g = world.groups.get(p.group)
+	s.team = {"rows": world.team_rows(), "hold": g != null and bool(g["hold"])}
+	s.world_event = _event()
+	s.marked_ground = world.marked_ground()
+	s.visited = world.visited
+	s.explored = world.explored
+	s.start_zone = world.start_zone
+	s.events = []
 	return s
 
 
@@ -136,10 +195,54 @@ func take_events() -> Array:
 	return out
 
 
-func _zone_info(m):
+## The tile the card's arrow points at: the goal when it is on this map,
+## else the way out toward it; a ghost is shown the nearest priest.
+func _guide_tile(p, qid: String) -> Vector2i:
+	if p.ghost:
+		var holy: Dictionary = world.nearest_priest()
+		if holy.is_empty():
+			return Vector2i(-1, -1)
+		return holy["pos"] if holy["zone"] == world.map.name else world.way_toward(holy["zone"])
+	if qid == "":
+		return Vector2i(-1, -1)
+	var goal: Dictionary = world.quest_goal(p, qid)
+	if goal.is_empty():
+		return Vector2i(-1, -1)
+	if goal["zone"] == world.map.name:
+		return goal["pos"]
+	return world.way_toward(goal["zone"])
+
+
+## The standing event as the panels read it (relic, caravan, border).
+func _event() -> Dictionary:
+	var ev: Dictionary = world.event
+	if ev.is_empty():
+		return {}
+	var out := {"kind": str(ev["kind"]), "ends": int(ev["ends"]), "zone": str(ev.get("zone", ""))}
+	match out["kind"]:
+		"border":
+			out["progress"] = ev["progress"].duplicate()
+			var r: Rect2i = World.Events.rect_of(world)
+			out["rect"] = r
+		"relic":
+			out["carrier"] = int(ev["carrier"])
+			out["at"] = Vector2i(int(ev["at"][0]), int(ev["at"][1]))
+			var holder = World.Events.carrier(world)
+			out["holder"] = holder.display_name if holder != null else ""
+			var drop: Dictionary = World.Events.relic_drop(world, World.side_group(world.player.side))
+			out["drop_town"] = str(world.zones[drop["zone"]]["map"].town) if not drop.is_empty() else ""
+		"caravan":
+			var cv = World.Events.caravan(world)
+			out["caravan_hp"] = int(100.0 * cv.hp / cv.max_hp) if cv != null else -1
+	var zone: String = World.Events.zone_of(world)
+	out["where"] = str(world.zones[zone]["map"].title) if world.zones.has(zone) else ""
+	return out
+
+
+func _zone_info(m) -> ZoneInfo:
 	var zi = _zones.get(m.name)
 	if zi == null:
-		zi = Snapshot.ZoneInfo.new()
+		zi = ZoneInfo.new()
 		_zones[m.name] = zi
 		zi.name = m.name
 		zi.title = m.title
@@ -147,15 +250,44 @@ func _zone_info(m):
 		zi.biome = m.biome
 		zi.landmass = m.landmass
 		zi.dungeon = m.dungeon
+		zi.town = m.town
+		zi.side = m.side
 		zi.floor = m.floor
+		zi.levels = m.levels
+		zi.grid = m.grid
+		zi.harbour = m.harbour
 		zi.width = m.width
 		zi.height = m.height
 		zi.exits = m.exits
 		zi.safe_rect = m.safe_rect
+		zi.spawn = m.spawn
+		zi.prop_solid = m._prop_solid
 	# Tiles and props change in play (ore, trees): handed on each time.
 	zi.cells = m.cells
 	zi.props = m.props
 	return zi
+
+
+## What `b` is to the player `p` (friend, enemy, teammate...).
+func _relate(b, e, p) -> void:
+	if e == null:
+		return
+	b.friend = world.friend(p, e)
+	b.enemy = World.enemies(p, e)
+	b.mate = World.Group.mates(p, e)
+	b.ghost_friend = e != p and e.ghost and World.is_character(e) and (b.mate or not b.enemy)
+	b.ignores_me = e.kind == "npc" and e.hostile and world.ignores(e, p)
+	b.townsfolk = world.is_townsfolk(e)
+	if debug and (e.kind == "adventurer" or b.townsfolk):
+		var tgt = world.entities.get(e.target_id)
+		var line: String = "%s%s  L%d" % [e.activity, (": " + tgt.display_name) if tgt != null else "", e.level]
+		if e.errand != "":
+			line = "%s %s%s" % [e.activity, e.errand, (" #%d" % (world.spot_queue(e.errand).find(e.id) + 1)) if e.booked >= 0 else ""]
+		b.debug_line = line
+		var tg = world.groups.get(e.group)
+		if tg != null:
+			var focus = world.entities.get(int(tg["focus"]))
+			b.debug_team_line = "team %d %s, focus %s%s" % [int(tg["id"]), str(tg["intent"]), focus.display_name if focus != null else "none", ", waiting" if bool(tg["hold"]) else ""]
 
 
 func _body(e, mine: bool):
@@ -195,6 +327,14 @@ func _body(e, mine: bool):
 	b.move_delay = e.move_delay
 	b.target_id = e.target_id
 	b.zone = e.zone
+	b.cast_at = e.cast_at
+	b.next_blow = e.next_blow.duplicate(true)
+	b.gate_at = e.gate_at
+	b.claimed_by = e.claimed_by
+	b.rich = e.rich
+	b.reputation = e.reputation.duplicate()
+	for id in e.threat:
+		b.threat[id] = true
 	b.equipment = e.equipment.duplicate()
 	for which in b.cooldown:
 		b.cooldown[which] = world.cooldown_left(e, which)
@@ -208,24 +348,29 @@ func _body(e, mine: bool):
 		b.max_sta = e.max_sta
 		b.xp = e.xp
 		b.gold = e.gold
+		b.min_hit = e.min_hit
+		b.max_hit = e.max_hit
+		b.armor = e.armor
+		b.hp_gain = e.hp_gain
+		b.mana_gain = e.mana_gain
 		b.attrs = e.attrs.duplicate()
 		b.skills = e.skills.duplicate()
 		b.inventory = e.inventory.duplicate()
 		b.bank = e.bank.duplicate()
 		b.bank_gold = e.bank_gold
 		b.hotbar = e.hotbar.duplicate(true)
+		b.learned = e.learned.duplicate()
+		b.grandfathered = e.grandfathered.duplicate()
+		b.skill_base = e.skill_base.duplicate()
+		b.worn_applied = e.worn_applied.duplicate()
 		b.bestiary = e.bestiary.duplicate(true)
 		b.points = e.points.duplicate()
-		b.reputation = e.reputation.duplicate()
 		b.quests = e.quests.duplicate(true)
 		b.home_zone = e.home_zone
 		b.origin = e.origin
 		b.pardon_left = e.pardon_left
 		b.former_side = e.former_side
-		b.gate_at = e.gate_at
 		b.safe_mode = e.safe_mode
 		b.newcomer = e.newcomer
 		b.spell_ready = e.spell_ready.duplicate()
-		b.claimed_by = e.claimed_by
-		b.rich = e.rich
 	return b

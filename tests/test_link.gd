@@ -3,12 +3,14 @@ extends "res://tests/base.gd"
 ## tick's start, the same world as direct calls, a snapshot of plain data.
 
 const LocalLink = preload("res://sim/link/local_link.gd")
+const ZoneInfo = preload("res://sim/link/zone_info.gd")
 
 const TESTS: Array[String] = [
 	"test_link_queues_intents",
 	"test_link_same_world",
 	"test_link_snapshot_is_plain",
 	"test_link_opening",
+	"test_link_zone_info",
 ]
 
 
@@ -75,6 +77,10 @@ func test_link_snapshot_is_plain() -> void:
 	check(s.tick == w.tick and s.zone.name == w.map.name and s.me.id == w.player.id, "the snapshot names the tick, the zone and the player")
 	check(s.me.hp == w.player.hp and s.me.inventory == w.player.inventory and s.me.private, "the player's own part carries the bag and stats")
 	check(not s.bodies.has(wolf.id), "a hidden creature is not sent")
+	check(s.bodies[w.player.id] == s.me, "the player in the bodies is `me` itself")
+	check(link.snapshot() == s, "the snapshot is kept until the world runs")
+	link.step()
+	check(link.snapshot() != s, "and built again after a tick")
 	check(s.bodies.has(w.player.id) and s.bodies[w.player.id] != null, "the player is among the bodies")
 	var bad: Array = []
 	for id in s.bodies:
@@ -92,6 +98,7 @@ func test_link_snapshot_is_plain() -> void:
 		if id != s.me.id and not s.bodies[id].inventory.is_empty():
 			other_bag = true
 	check(not other_bag, "nobody else's bag is sent")
+	_combat_on_bodies()
 
 
 ## The opening, through the link only: stand by Old Corrin, talk, take the
@@ -116,3 +123,45 @@ func test_link_opening() -> void:
 	var after = link.snapshot().me
 	check(after.pos != from or after.cooldown["move"] >= 0, "the player can be walked through the link")
 	check(link.snapshot().body_at(after.pos) != null, "the player's own tile holds a body in the snapshot")
+
+
+## The view calls `Combat` helpers on a Body: the same answer as on the
+## Entity it came from, for every class (one source of maths).
+func _combat_on_bodies() -> void:
+	for class_id in Data.CLASSES:
+		var w = new_char(class_id)
+		var e = w.player
+		for item_id in Data.ITEMS:
+			if Data.ITEMS[item_id].has("slot") and w.add_item(e, item_id):
+				w.equip(e, item_id)
+		var b = LocalLink.new(w).snapshot().me
+		var ok: bool = Combat.attack_power(e) == Combat.attack_power(b) and Combat.attack_min(e) == Combat.attack_min(b) \
+			and Combat.attack_max(e) == Combat.attack_max(b) and Combat.evasion_power(e) == Combat.evasion_power(b) \
+			and Combat.body_defense(e) == Combat.body_defense(b) and Combat.head_defense(e) == Combat.head_defense(b) \
+			and Combat.is_ranged(e) == Combat.is_ranged(b) and Combat.is_unarmed(e) == Combat.is_unarmed(b) \
+			and Combat.stab_chance(e) == Combat.stab_chance(b) and Combat.resist_share(e) == Combat.resist_share(b) \
+			and Combat.paralyse_chance(e) == Combat.paralyse_chance(b) and Combat.meditation_gain(e) == Combat.meditation_gain(b) \
+			and World.army_title(e) == World.army_title(b) and World.is_character(e) == World.is_character(b)
+		for id in Data.SPELLS:
+			ok = ok and Combat.meets_gate(e, id) == Combat.meets_gate(b, id) and Combat.spell_cost(e, Data.SPELLS[id]) == Combat.spell_cost(b, Data.SPELLS[id])
+		for key in e.skills:
+			ok = ok and Combat.skill_cap(e, key) == Combat.skill_cap(b, key)
+		for key in e.attrs:
+			ok = ok and Combat.attr(e, key) == Combat.attr(b, key)
+		ok = ok and Combat.bonus(e, "magic_resist") == Combat.bonus(b, "magic_resist")
+		check(ok, "Combat helpers give the same on a body as on the entity (%s)" % class_id)
+		for item_id in Data.ITEMS:
+			if Combat.buy_price(e, item_id) != Combat.buy_price(b, item_id) or Combat.sell_price(e, item_id) != Combat.sell_price(b, item_id):
+				check(false, "prices agree on a body", item_id)
+				break
+
+
+func test_link_zone_info() -> void:
+	var w = shipped_world()
+	var link = LocalLink.new(w)
+	var zi = link.snapshot().zone
+	check(zi == link.zone_info(w.map.name), "the same ZoneInfo whichever way it is asked")
+	var probe := Vector2i(7, 7)
+	check(zi.get_tile(probe) == w.map.get_tile(probe) and zi.is_safe(w.player.pos) == w.map.is_safe(w.player.pos), "tiles and safe rect read the same")
+	check(zi.has_los(Vector2i(2, 2), Vector2i(12, 9)) == w.has_los(Vector2i(2, 2), Vector2i(12, 9)), "line of sight agrees")
+	check(zi.levels == w.map.levels and zi.town == w.map.town and not link.has_zone("nowhere") and link.zone_info("nowhere") == null, "levels, town and unknown names")
