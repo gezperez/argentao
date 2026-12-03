@@ -1,0 +1,522 @@
+{
+	"spark": {
+		"name": "Spark",
+		"mana": 12,
+		"min": 12,
+		"max": 20,
+		"range": 7,
+		"cooldown": 20,
+		"kind": "bolt",
+		"who": "common",
+		"magic": 0
+	},
+	"mend": {
+		"name": "Mend",
+		"mana": 15,
+		"heal_min": 22,
+		"heal_max": 34,
+		"cooldown": 30,
+		"friendly": true,
+		"reach": 6,
+		"learned": true,
+		"kind": "heal",
+		"who": "common",
+		"magic": 0
+	},
+	"firebolt": {
+		"name": "Firebolt",
+		"mana": 22,
+		"min": 22,
+		"max": 36,
+		"range": 7,
+		"cooldown": 26,
+		"learned": true,
+		"kind": "bolt",
+		"who": "common",
+		"magic": 20
+	},
+	"greater_mend": {
+		"name": "Greater Mend",
+		"mana": 30,
+		"heal_min": 50,
+		"heal_max": 75,
+		"cooldown": 40,
+		"friendly": true,
+		"reach": 6,
+		"learned": true,
+		"kind": "heal",
+		"who": "common",
+		"magic": 35
+	},
+	"frost_shard": {
+		"name": "Frost Shard",
+		"mana": 30,
+		"min": 32,
+		"max": 52,
+		"range": 7,
+		"cooldown": 28,
+		"effect": "slowed",
+		"effect_chance": 0.5,
+		"effect_ticks": 60,
+		"learned": true,
+		"kind": "bolt",
+		"who": "common",
+		"magic": 30
+	},
+	"arc_bolt": {
+		"name": "Arc Bolt",
+		"mana": 40,
+		"min": 48,
+		"max": 76,
+		"range": 7,
+		"cooldown": 30,
+		"learned": true,
+		"kind": "bolt",
+		"who": "common",
+		"magic": 40
+	},
+	"thunderclap": {
+		"name": "Thunderclap",
+		"mana": 55,
+		"min": 72,
+		"max": 112,
+		"range": 7,
+		"cooldown": 36,
+		"learned": true,
+		"kind": "bolt",
+		"who": "common",
+		"magic": 70
+	},
+	"snare": {
+		"name": "Snare",
+		"mana": 40,
+		"range": 6,
+		"cooldown": 40,
+		"effect": "rooted",
+		"ticks": 80,
+		"learned": true,
+		"kind": "hold",
+		"who": "common",
+		"magic": 60
+	},
+	"bind": {
+		"name": "Bind",
+		"mana": 55,
+		"range": 6,
+		"cooldown": 60,
+		"effect": "paralysed",
+		"ticks": 60,
+		"learned": true,
+		"kind": "hold",
+		"who": "common",
+		"magic": 60
+	},
+	"ember_lash": {
+		"name": "Ember Lash",
+		"mana": 25,
+		"min": 40,
+		"max": 60,
+		"range": 4,
+		"cooldown": 24,
+		"learned": true,
+		"kind": "bolt",
+		"who": "half_fighters",
+		"magic": 60
+	},
+	"second_skin": {
+		"name": "Second Skin",
+		"mana": 40,
+		"cooldown": 40,
+		"effect": "warded",
+		"ticks": 600,
+		"power": 4,
+		"friendly": true,
+		"reach": 6,
+		"learned": true,
+		"kind": "ward",
+		"who": "half_fighters",
+		"magic": 100
+	},
+	"envenom": {
+		"name": "Envenom",
+		"mana": 35,
+		"range": 6,
+		"cooldown": 30,
+		"effect": "poisoned",
+		"ticks": 160,
+		"power": 8,
+		"learned": true,
+		"kind": "hold",
+		"who": "half_casters",
+		"magic": 50
+	},
+	"blind": {
+		"name": "Blind",
+		"mana": 60,
+		"range": 6,
+		"cooldown": 50,
+		"effect": "blinded",
+		"ticks": 120,
+		"learned": true,
+		"kind": "hold",
+		"who": "half_casters",
+		"magic": 65
+	},
+	"hailfall": {
+		"name": "Hailfall",
+		"mana": 60,
+		"min": 40,
+		"max": 60,
+		"range": 7,
+		"radius": 2,
+		"cooldown": 50,
+		"effect": "slowed",
+		"effect_chance": {"$f": 1},
+		"effect_ticks": 60,
+		"learned": true,
+		"kind": "area",
+		"who": "half_casters",
+		"magic": 75
+	},
+	"sunwrath": {
+		"name": "Sunwrath",
+		"mana": 70,
+		"min": 90,
+		"max": 140,
+		"range": 7,
+		"cooldown": 40,
+		"learned": true,
+		"kind": "bolt",
+		"who": "half_casters",
+		"magic": 90
+	},
+	"glacial_maw": {
+		"name": "Glacial Maw",
+		"mana": 90,
+		"min": 110,
+		"max": 165,
+		"range": 7,
+		"cooldown": 44,
+		"effect": "rooted",
+		"effect_chance": {"$f": 1},
+		"effect_ticks": 40,
+		"learned": true,
+		"kind": "bolt",
+		"who": "casters",
+		"magic": 90
+	},
+	"revive": {
+		"name": "Revive",
+		"mana": 70,
+		"reach": 6,
+		"cooldown": 60,
+		"share": 0.25,
+		"learned": true,
+		"kind": "revive",
+		"who": "common",
+		"magic": 75
+	},
+	"veil": {
+		"name": "Veil",
+		"mana": 60,
+		"cooldown": 40,
+		"effect": "veiled",
+		"ticks": 400,
+		"learned": true,
+		"kind": "veil",
+		"who": "common",
+		"magic": 85
+	},
+	"homeward_gate": {
+		"name": "Homeward Gate",
+		"mana_pct": 80,
+		"cooldown": 100,
+		"wait": 100,
+		"learned": true,
+		"kind": "gate",
+		"who": "casters",
+		"magic": 100
+	},
+	"immolate": {
+		"name": "Immolate",
+		"mana_pct": 35,
+		"min": 120,
+		"max": 180,
+		"range": 7,
+		"cooldown": 50,
+		"effect": "burning",
+		"effect_chance": {"$f": 1},
+		"effect_ticks": 120,
+		"effect_power": 12,
+		"learned": true,
+		"kind": "bolt",
+		"who": [
+			"mage"
+		],
+		"magic": 100
+	},
+	"cataclysm": {
+		"name": "Cataclysm",
+		"mana": 150,
+		"min": 180,
+		"max": 260,
+		"range": 7,
+		"cooldown": 1200,
+		"learned": true,
+		"kind": "bolt",
+		"who": [
+			"mage"
+		],
+		"magic": 100,
+		"own_cooldown": true
+	},
+	"restore": {
+		"name": "Restore",
+		"mana": 45,
+		"heal_min": 90,
+		"heal_max": 135,
+		"cooldown": 30,
+		"friendly": true,
+		"reach": 6,
+		"learned": true,
+		"kind": "heal",
+		"who": [
+			"cleric"
+		],
+		"magic": 65
+	},
+	"hallowed_ground": {
+		"name": "Hallowed Ground",
+		"mana": 90,
+		"cooldown": 600,
+		"reach": 5,
+		"effect": "blessed",
+		"ticks": 600,
+		"power": 20,
+		"learned": true,
+		"kind": "aura",
+		"who": [
+			"cleric"
+		],
+		"magic": 100,
+		"own_cooldown": true
+	},
+	"blessed_edge": {
+		"name": "Blessed Edge",
+		"mana_pct": 25,
+		"cooldown": 200,
+		"next_blow": "disarm",
+		"ticks": 200,
+		"blow_ticks": 60,
+		"learned": true,
+		"kind": "ward",
+		"who": [
+			"paladin"
+		],
+		"magic": 0,
+		"level": 10,
+		"own_cooldown": true
+	},
+	"font_of_life": {
+		"name": "Font of Life",
+		"mana_pct": 25,
+		"cooldown": 1200,
+		"heal_pct": 33,
+		"friendly": true,
+		"reach": 6,
+		"learned": true,
+		"kind": "heal",
+		"who": [
+			"paladin"
+		],
+		"magic": 75,
+		"own_cooldown": true
+	},
+	"oathguard": {
+		"name": "Oathguard",
+		"mana": 60,
+		"cooldown": 600,
+		"effects": [
+			["warded", 400, 4],
+			["blessed", 400, 20]
+		],
+		"learned": true,
+		"kind": "ward",
+		"who": [
+			"paladin"
+		],
+		"magic": 85,
+		"own_cooldown": true
+	},
+	"cure_poison": {
+		"name": "Cure Poison",
+		"mana": 12,
+		"cooldown": 20,
+		"friendly": true,
+		"reach": 6,
+		"cures": [
+			"poisoned"
+		],
+		"learned": true,
+		"kind": "cure",
+		"who": "common",
+		"magic": 10
+	},
+	"purify": {
+		"name": "Purify",
+		"mana": 35,
+		"cooldown": 40,
+		"friendly": true,
+		"reach": 6,
+		"heal_min": 30,
+		"heal_max": 45,
+		"cures": [
+			"bleeding",
+			"burning",
+			"poisoned",
+			"slowed"
+		],
+		"learned": true,
+		"kind": "cure",
+		"who": [
+			"cleric"
+		],
+		"magic": 25
+	},
+	"release": {
+		"name": "Release",
+		"mana": 20,
+		"cooldown": 30,
+		"friendly": true,
+		"reach": 6,
+		"cures": [
+			"paralysed",
+			"rooted",
+			"slowed"
+		],
+		"through_hold": true,
+		"learned": true,
+		"kind": "cure",
+		"who": "common",
+		"magic": 45
+	},
+	"break_free": {
+		"name": "Break Free",
+		"level": 8,
+		"hp_pct": 10,
+		"sta": 25,
+		"cooldown": 200,
+		"cures": [
+			"paralysed",
+			"rooted",
+			"slowed",
+			"poisoned",
+			"bleeding",
+			"burning"
+		],
+		"through_hold": true,
+		"self_only": true,
+		"kind": "cure",
+		"who": [
+			"warrior",
+			"gladiator",
+			"hunter"
+		],
+		"own_cooldown": true
+	},
+	"frenzy": {
+		"name": "Frenzy",
+		"level": 12,
+		"hp_pct": 4,
+		"sta": 25,
+		"cooldown": 600,
+		"effect": "frenzy",
+		"ticks": 200,
+		"self_only": true,
+		"kind": "ward",
+		"who": [
+			"warrior",
+			"gladiator",
+			"hunter"
+		],
+		"own_cooldown": true
+	},
+	"second_wind": {
+		"name": "Second Wind",
+		"level": 16,
+		"sta": 40,
+		"cooldown": 1200,
+		"heal_pct": 20,
+		"self_only": true,
+		"kind": "heal",
+		"who": [
+			"warrior",
+			"gladiator",
+			"hunter"
+		],
+		"own_cooldown": true
+	},
+	"pin": {
+		"name": "Pin",
+		"level": 20,
+		"hp_pct": 5,
+		"sta": 20,
+		"cooldown": 300,
+		"range": 5,
+		"effect": "rooted",
+		"ticks": 80,
+		"creatures_only": true,
+		"kind": "hold",
+		"who": [
+			"warrior",
+			"gladiator",
+			"hunter"
+		],
+		"own_cooldown": true
+	},
+	"war_cry": {
+		"name": "War Cry",
+		"level": 32,
+		"hp_pct": 10,
+		"sta": 30,
+		"cooldown": 1200,
+		"effect": "war_cry",
+		"ticks": 200,
+		"self_only": true,
+		"kind": "ward",
+		"who": [
+			"warrior"
+		],
+		"own_cooldown": true
+	},
+	"eclipse_fist": {
+		"name": "Eclipse Fist",
+		"level": 32,
+		"hp_pct": 10,
+		"sta": 30,
+		"cooldown": 600,
+		"next_blow": "eclipse",
+		"ticks": 200,
+		"self_only": true,
+		"kind": "blow",
+		"who": [
+			"gladiator"
+		],
+		"own_cooldown": true
+	},
+	"piercing_shot": {
+		"name": "Piercing Shot",
+		"level": 32,
+		"hp_pct": 10,
+		"sta": 30,
+		"cooldown": 600,
+		"next_blow": "pierce",
+		"ticks": 200,
+		"self_only": true,
+		"kind": "blow",
+		"who": [
+			"hunter"
+		],
+		"own_cooldown": true
+	}
+}

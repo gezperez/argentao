@@ -1,0 +1,33 @@
+{
+	"weapon": [
+		"sword",
+		"axe",
+		"mace",
+		"dagger",
+		"knife",
+		"knuckles",
+		"staff",
+		"bow"
+	],
+	"shield": [
+		"shield",
+		"great_shield"
+	],
+	"helmet": [
+		"helm",
+		"cap",
+		"circlet"
+	],
+	"armor": [
+		"plate",
+		"mail",
+		"leather",
+		"robe"
+	],
+	"ring": [
+		"ring"
+	],
+	"amulet": [
+		"amulet"
+	]
+}

@@ -1,0 +1,27 @@
+{
+	"human": {
+		"name": "Human",
+		"about": "No strengths, no weaknesses.",
+		"mods": {}
+	},
+	"elf": {
+		"name": "Elf",
+		"about": "Quick and clever, but slight.",
+		"mods": {"agility": 3, "intelligence": 2, "charisma": 2, "strength": -1, "constitution": -2}
+	},
+	"dwarf": {
+		"name": "Dwarf",
+		"about": "Strong and very hardy. Poor with magic.",
+		"mods": {"strength": 3, "constitution": 4, "agility": -2, "intelligence": -4, "charisma": -1}
+	},
+	"halfling": {
+		"name": "Halfling",
+		"about": "Nimble and well liked, but weak.",
+		"mods": {"agility": 4, "charisma": 3, "intelligence": 1, "strength": -4}
+	},
+	"orc": {
+		"name": "Orc",
+		"about": "Brutally strong. Clumsy, dull and disliked.",
+		"mods": {"strength": 5, "constitution": 2, "agility": -1, "intelligence": -4, "charisma": -4}
+	}
+}

@@ -1,0 +1,10 @@
+{
+	"concord": {
+		"name": "The Concord",
+		"about": "The knights' realm: the Dawn Guard, Thornhold and Saltmere. Enemies of the Host and of renegades."
+	},
+	"host": {
+		"name": "The Ember Host",
+		"about": "The warband of the ash lands: Cinderfall. Enemies of the Concord and of renegades."
+	}
+}

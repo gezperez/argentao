@@ -1,0 +1,681 @@
+{
+	"arrow": {
+		"needs": {
+			"wood": 1
+		},
+		"trade": "carpentry",
+		"skill": 0,
+		"makes": 15
+	},
+	"red_potion": {
+		"needs": {
+			"redleaf": 2
+		},
+		"trade": "alchemy",
+		"skill": 0,
+		"makes": 2
+	},
+	"blue_potion": {
+		"needs": {
+			"bluebell": 2
+		},
+		"trade": "alchemy",
+		"skill": 5,
+		"makes": 2
+	},
+	"greater_red_potion": {
+		"needs": {
+			"redleaf": 3,
+			"sunroot": 1
+		},
+		"trade": "alchemy",
+		"skill": 30
+	},
+	"greater_blue_potion": {
+		"needs": {
+			"bluebell": 3,
+			"sunroot": 1
+		},
+		"trade": "alchemy",
+		"skill": 35
+	},
+	"cooked_fish": {
+		"needs": {
+			"raw_fish": 1
+		},
+		"trade": "cooking",
+		"skill": 0
+	},
+	"roast_meat": {
+		"needs": {
+			"raw_meat": 1
+		},
+		"trade": "cooking",
+		"skill": 5
+	},
+	"hunters_stew": {
+		"needs": {
+			"raw_meat": 2,
+			"raw_fish": 1,
+			"redleaf": 1
+		},
+		"trade": "cooking",
+		"skill": 25
+	},
+	"throwing_knife": {
+		"needs": {
+			"iron_ore": 1
+		},
+		"trade": "smithing",
+		"skill": 3,
+		"makes": 10
+	},
+	"throwing_axe": {
+		"needs": {
+			"iron_ore": 2,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 12,
+		"makes": 5
+	},
+	"blackened_sword": {
+		"needs": {
+			"iron_ore": 8,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_sword": {
+		"needs": {
+			"bronze_ore": 6,
+			"iron_ore": 4,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_sword": {
+		"needs": {
+			"bronze_ore": 4,
+			"silver_ore": 4,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_sword": {
+		"needs": {
+			"silver_ore": 6,
+			"gold_ore": 2,
+			"wood": 1,
+			"obsidian_shard": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"blackened_axe": {
+		"needs": {
+			"iron_ore": 8,
+			"wood": 2
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_axe": {
+		"needs": {
+			"bronze_ore": 6,
+			"iron_ore": 4,
+			"wood": 2
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_axe": {
+		"needs": {
+			"bronze_ore": 4,
+			"silver_ore": 4,
+			"wood": 2
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_axe": {
+		"needs": {
+			"silver_ore": 6,
+			"gold_ore": 2,
+			"wood": 2,
+			"obsidian_shard": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"blackened_mace": {
+		"needs": {
+			"iron_ore": 8,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_mace": {
+		"needs": {
+			"bronze_ore": 6,
+			"iron_ore": 4,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_mace": {
+		"needs": {
+			"bronze_ore": 4,
+			"silver_ore": 4,
+			"wood": 1
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_mace": {
+		"needs": {
+			"silver_ore": 6,
+			"gold_ore": 2,
+			"wood": 1,
+			"rime_heart": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"blackened_blades": {
+		"needs": {
+			"iron_ore": 4
+		},
+		"trade": "smithing",
+		"skill": 0
+	},
+	"brass_bound_blades": {
+		"needs": {
+			"bronze_ore": 3,
+			"iron_ore": 2
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_blades": {
+		"needs": {
+			"bronze_ore": 2,
+			"silver_ore": 2
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_blades": {
+		"needs": {
+			"silver_ore": 3,
+			"gold_ore": 1,
+			"obsidian_shard": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"blackened_knuckles": {
+		"needs": {
+			"iron_ore": 4,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_knuckles": {
+		"needs": {
+			"bronze_ore": 3,
+			"iron_ore": 2,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_knuckles": {
+		"needs": {
+			"bronze_ore": 2,
+			"silver_ore": 2,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_knuckles": {
+		"needs": {
+			"silver_ore": 3,
+			"gold_ore": 1,
+			"hide": 1,
+			"rime_heart": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"blackwood_staff": {
+		"needs": {
+			"wood": 8,
+			"iron_ore": 2
+		},
+		"trade": "carpentry",
+		"skill": 0
+	},
+	"brass_bound_staff": {
+		"needs": {
+			"wood": 10,
+			"bronze_ore": 3
+		},
+		"trade": "carpentry",
+		"skill": 30
+	},
+	"silver_inlaid_staff": {
+		"needs": {
+			"wood": 12,
+			"bronze_ore": 2,
+			"silver_ore": 2
+		},
+		"trade": "carpentry",
+		"skill": 48
+	},
+	"masterwork_staff": {
+		"needs": {
+			"wood": 14,
+			"silver_ore": 3,
+			"gold_ore": 1,
+			"grave_salt": 1
+		},
+		"trade": "carpentry",
+		"skill": 65
+	},
+	"blackwood_bow": {
+		"needs": {
+			"wood": 8,
+			"iron_ore": 2,
+			"silk": 2
+		},
+		"trade": "carpentry",
+		"skill": 10
+	},
+	"brass_bound_bow": {
+		"needs": {
+			"wood": 10,
+			"bronze_ore": 3,
+			"silk": 4
+		},
+		"trade": "carpentry",
+		"skill": 30
+	},
+	"silver_inlaid_bow": {
+		"needs": {
+			"wood": 12,
+			"bronze_ore": 2,
+			"silver_ore": 2,
+			"silk": 5
+		},
+		"trade": "carpentry",
+		"skill": 48
+	},
+	"masterwork_bow": {
+		"needs": {
+			"wood": 14,
+			"silver_ore": 3,
+			"gold_ore": 1,
+			"silk": 6,
+			"abyssal_pearl": 1
+		},
+		"trade": "carpentry",
+		"skill": 65
+	},
+	"blackened_plate": {
+		"needs": {
+			"iron_ore": 20,
+			"hide": 2
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_plate": {
+		"needs": {
+			"bronze_ore": 15,
+			"iron_ore": 10,
+			"hide": 2
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_plate": {
+		"needs": {
+			"bronze_ore": 10,
+			"silver_ore": 10,
+			"hide": 2
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_plate": {
+		"needs": {
+			"silver_ore": 15,
+			"gold_ore": 5,
+			"hide": 2,
+			"dragon_scale": 1
+		},
+		"trade": "smithing",
+		"skill": 70
+	},
+	"blackened_mail": {
+		"needs": {
+			"iron_ore": 16,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_mail": {
+		"needs": {
+			"bronze_ore": 12,
+			"iron_ore": 8,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_mail": {
+		"needs": {
+			"bronze_ore": 8,
+			"silver_ore": 8,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_mail": {
+		"needs": {
+			"silver_ore": 12,
+			"gold_ore": 4,
+			"hide": 1,
+			"dragon_scale": 1
+		},
+		"trade": "smithing",
+		"skill": 70
+	},
+	"dark_dyed_leathers": {
+		"needs": {
+			"hide": 9,
+			"iron_ore": 3
+		},
+		"trade": "tailoring",
+		"skill": 10
+	},
+	"brass_stitched_leathers": {
+		"needs": {
+			"hide": 12,
+			"bronze_ore": 3
+		},
+		"trade": "tailoring",
+		"skill": 30
+	},
+	"silver_threaded_leathers": {
+		"needs": {
+			"hide": 15,
+			"silver_ore": 3
+		},
+		"trade": "tailoring",
+		"skill": 48
+	},
+	"masterwork_leathers": {
+		"needs": {
+			"hide": 18,
+			"gold_ore": 3,
+			"abyssal_pearl": 1
+		},
+		"trade": "tailoring",
+		"skill": 65
+	},
+	"dark_dyed_robe": {
+		"needs": {
+			"silk": 9,
+			"iron_ore": 3
+		},
+		"trade": "tailoring",
+		"skill": 10
+	},
+	"brass_stitched_robe": {
+		"needs": {
+			"silk": 12,
+			"bronze_ore": 3
+		},
+		"trade": "tailoring",
+		"skill": 30
+	},
+	"silver_threaded_robe": {
+		"needs": {
+			"silk": 15,
+			"silver_ore": 3
+		},
+		"trade": "tailoring",
+		"skill": 48
+	},
+	"masterwork_robe": {
+		"needs": {
+			"silk": 18,
+			"gold_ore": 3,
+			"grave_salt": 1
+		},
+		"trade": "tailoring",
+		"skill": 65
+	},
+	"blackened_helm": {
+		"needs": {
+			"iron_ore": 8,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_helm": {
+		"needs": {
+			"bronze_ore": 6,
+			"iron_ore": 4,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_helm": {
+		"needs": {
+			"bronze_ore": 4,
+			"silver_ore": 4,
+			"hide": 1
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_helm": {
+		"needs": {
+			"silver_ore": 6,
+			"gold_ore": 2,
+			"hide": 1,
+			"rime_heart": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"dark_dyed_hood": {
+		"needs": {
+			"hide": 3,
+			"iron_ore": 1
+		},
+		"trade": "tailoring",
+		"skill": 0
+	},
+	"brass_stitched_hood": {
+		"needs": {
+			"hide": 4,
+			"bronze_ore": 1
+		},
+		"trade": "tailoring",
+		"skill": 30
+	},
+	"silver_threaded_hood": {
+		"needs": {
+			"hide": 5,
+			"silver_ore": 1
+		},
+		"trade": "tailoring",
+		"skill": 48
+	},
+	"masterwork_hood": {
+		"needs": {
+			"hide": 6,
+			"gold_ore": 1,
+			"banner_thread": 1
+		},
+		"trade": "tailoring",
+		"skill": 65
+	},
+	"dark_dyed_circlet": {
+		"needs": {
+			"silk": 2,
+			"iron_ore": 1
+		},
+		"trade": "tailoring",
+		"skill": 10
+	},
+	"brass_stitched_circlet": {
+		"needs": {
+			"silk": 3,
+			"bronze_ore": 1
+		},
+		"trade": "tailoring",
+		"skill": 30
+	},
+	"silver_threaded_circlet": {
+		"needs": {
+			"silk": 4,
+			"silver_ore": 1
+		},
+		"trade": "tailoring",
+		"skill": 48
+	},
+	"masterwork_circlet": {
+		"needs": {
+			"silk": 5,
+			"gold_ore": 1,
+			"grave_salt": 1
+		},
+		"trade": "tailoring",
+		"skill": 65
+	},
+	"blackened_buckler": {
+		"needs": {
+			"iron_ore": 8,
+			"wood": 2
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_buckler": {
+		"needs": {
+			"bronze_ore": 6,
+			"iron_ore": 4,
+			"wood": 2
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_buckler": {
+		"needs": {
+			"bronze_ore": 4,
+			"silver_ore": 4,
+			"wood": 2
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_buckler": {
+		"needs": {
+			"silver_ore": 6,
+			"gold_ore": 2,
+			"wood": 2,
+			"banner_thread": 1
+		},
+		"trade": "smithing",
+		"skill": 65
+	},
+	"blackened_tower_shield": {
+		"needs": {
+			"iron_ore": 12,
+			"wood": 3
+		},
+		"trade": "smithing",
+		"skill": 10
+	},
+	"brass_bound_tower_shield": {
+		"needs": {
+			"bronze_ore": 9,
+			"iron_ore": 6,
+			"wood": 3
+		},
+		"trade": "smithing",
+		"skill": 30
+	},
+	"silver_chased_tower_shield": {
+		"needs": {
+			"bronze_ore": 6,
+			"silver_ore": 6,
+			"wood": 3
+		},
+		"trade": "smithing",
+		"skill": 48
+	},
+	"masterwork_tower_shield": {
+		"needs": {
+			"silver_ore": 9,
+			"gold_ore": 3,
+			"wood": 3,
+			"dragon_scale": 1
+		},
+		"trade": "smithing",
+		"skill": 70
+	},
+	"silver_band": {
+		"needs": {
+			"silver_ore": 2
+		},
+		"trade": "smithing",
+		"skill": 20
+	},
+	"twisted_silver_ring": {
+		"needs": {
+			"silver_ore": 2
+		},
+		"trade": "smithing",
+		"skill": 20
+	},
+	"gold_signet": {
+		"needs": {
+			"silver_ore": 2,
+			"gold_ore": 2
+		},
+		"trade": "smithing",
+		"skill": 40
+	},
+	"silver_pendant": {
+		"needs": {
+			"silver_ore": 3
+		},
+		"trade": "smithing",
+		"skill": 25
+	},
+	"gold_locket": {
+		"needs": {
+			"silver_ore": 2,
+			"gold_ore": 3
+		},
+		"trade": "smithing",
+		"skill": 50
+	}
+}

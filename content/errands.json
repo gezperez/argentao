@@ -1,0 +1,26 @@
+{
+	"merchant": {
+		"weight": 3,
+		"stay": [3, 6]
+	},
+	"banker": {
+		"weight": 1,
+		"stay": [3, 5]
+	},
+	"healer": {
+		"weight": 1,
+		"stay": [3, 5]
+	},
+	"fountain": {
+		"weight": 3,
+		"stay": [6, 20]
+	},
+	"bench": {
+		"weight": 3,
+		"stay": [8, 25]
+	},
+	"gate": {
+		"weight": 2,
+		"stay": [4, 12]
+	}
+}
