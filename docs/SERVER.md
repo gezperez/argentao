@@ -555,3 +555,60 @@ Deviations and what is left, for SV3 and the Engine line:
   `side_group`, `is_character`, constants) are pure functions of plain
   values. Note for the port: the client keeps them as a small shared pure
   module (`sim/link/rules.gd`), not through a link.
+
+### 9. SV4 design: accounts and saves (written 2026-12-03, Server line)
+
+Code in `server/` (`password.gd`, `store.gd`, `accounts.gd`, `play.gd`); the
+only change in `sim/world.gd` is two save hooks, `player_save` and
+`player_restore`. The offline game's own save (`user://save.json`) is
+unchanged.
+
+**Hashing: the choice.** Godot has no password hash. Chosen now, with no
+download: **PBKDF2 with HMAC-SHA-256** (RFC 8018), a random 16-byte salt, 200,000 rounds,
+built from Godot's own `Crypto.hmac_digest`. It matches the published test
+vector and takes about 0.4 s a hash in GDScript on this Mac. The scheme and
+rounds are written in the stored text
+(`pbkdf2-sha256$<rounds>$<salt>$<hash>`), so another scheme can be added
+and old hashes still verify, and are made again at the next login
+(`needs_rehash`). Two things to know:
+
+- A hash takes about 0.4 s of one core, so the server must not do it on the
+  tick's thread (SV6: a worker thread, or the login in a small separate
+  process). Tests and the offline game do not care.
+- PBKDF2 is the weaker of the usual choices against graphics cards. The plan
+  for the port is **argon2id in `native/`** (the Engine line owns it).
+  That needs the reference argon2 sources, a download: not added; the
+  owner's yes is asked first (through the coordinator). Until then PBKDF2
+  holds, and nothing else has to change when argon2 arrives.
+
+**Files.** `<root>/accounts/<name, lower case>.json` (name, email, hash, the
+ids of its characters, a flag that the old save was brought in) and
+`<root>/characters/<id>.json` (version, id, account, saved time, and
+`World.player_save`: the body as `Entity.to_dict` writes it, the tiles seen,
+the zones visited). Names are letters, digits and underscore, 3 to 20, so a
+name is always a safe file name; ids are random hex and never paths. Writes
+go to `<file>.tmp`, are flushed, then moved over the old file: a crash leaves
+the old file or the new one, and a leftover `.tmp` is ignored. A new
+character's file is written before the account lists it. Up to 10
+characters an account; another account's id is refused for reading, writing
+and deleting.
+
+**Play.** `Play.login(account, id)` puts the character in the world
+(`World.player_restore`: back where they stood, or at the zone's spawn when
+that tile is blocked now, or in the start zone when the zone is gone; a team
+they were in is gone; timers are ticks left, so the file reads the same on a
+world with another clock). `logout` writes the file first and only then takes
+the body out, so a failed write keeps them in the world. `after_tick` saves
+every character each `AUTOSAVE_TICKS` (1,200: a minute); `shutdown` logs
+everyone out. A server killed at any moment loses at most one interval.
+
+**Versions.** `CHARACTER_VERSION` is 1. `Accounts.migrate` brings an older
+file up one step at a time (a file with no version is 0) and refuses a newer
+one. The old single-player save becomes a character once, on the account's
+first login, when it has none (`import_legacy_file`).
+
+**Not here (later steps).** Rate limits on logins and account creation, the
+name filter and the password reset (SV8); the nightly copy elsewhere and the
+admin commands (SV6); a character in a fight, or in the field, when the
+link drops (SV5's grace period); the world's own save when several players
+are in it (`save_state` still keeps the first player's body).

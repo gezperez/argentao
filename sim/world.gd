@@ -3985,6 +3985,68 @@ func save_state(changed_only: bool = false) -> Dictionary:
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
 
 
+## One player as a character file keeps them (SERVER SV4): the body, the
+## tiles they have seen and the zones they have visited. Timers are ticks
+## left, so the file reads the same on a world whose clock is elsewhere.
+func player_save(p) -> Dictionary:
+	var seen := {}
+	for zone_name in p.explored:
+		seen[zone_name] = Marshalls.raw_to_base64(p.explored[zone_name])
+	return {"player": p.to_dict(tick), "explored": seen, "visited": p.visited.keys()}
+
+
+## A saved character comes into the world (a login): put back where they
+## were, or at their zone's spawn when that tile is now blocked, or in the
+## start zone when their zone is gone. A team they were in is gone. Returns
+## the body, or null when the data is not a character.
+func player_restore(data: Dictionary):
+	var d = data.get("player")
+	if typeof(d) != TYPE_DICTIONARY or not d.has("class_id"):
+		return null
+	var zone_name: String = str(d.get("zone", start_zone))
+	if not zones.has(zone_name):
+		zone_name = start_zone
+	var at := Vector2i(2, 2)
+	if d.has("pos"):
+		at = Vector2i(int(d["pos"][0]), int(d["pos"][1]))
+	var home: String = map.name
+	_use_zone(zone_name)
+	if not is_walkable(at) or occupancy.has(at):
+		at = _free_near(at if is_walkable(at) else map.spawn)
+	_use_zone(home)
+	var e = add_player(zone_name, at, str(d["class_id"]), str(d.get("race_id", "human")), str(d.get("display_name", "")), str(d.get("side", "concord")))
+	_use_zone(zone_name)
+	e.from_dict(d, tick)
+	e.group = -1
+	e.zone = zone_name
+	e.pos = at
+	e.prev_pos = at
+	occupancy[at] = e.id
+	e.alive = e.hp > 0 and not e.ghost
+	if not e.alive and not e.ghost:
+		e.hp = e.max_hp
+		e.alive = true
+	while e.hotbar.size() < Data.HOTBAR_SLOTS:
+		e.hotbar.append({})
+	e.visited = {}
+	for zn in data.get("visited", []):
+		if zones.has(str(zn)):
+			e.visited[str(zn)] = true
+	e.visited[zone_name] = true
+	var seen = data.get("explored", {})
+	if typeof(seen) == TYPE_DICTIONARY:
+		for zn in seen:
+			if zones.has(str(zn)):
+				var flags: PackedByteArray = Marshalls.base64_to_raw(str(seen[zn]))
+				var m = zones[str(zn)]["map"]
+				if flags.size() == m.width * m.height:
+					e.explored[str(zn)] = flags
+	reveal(e)
+	_pz_dirty = true
+	_use_zone(home)
+	return e
+
+
 func load_state(state: Dictionary) -> bool:
 	if not state.has("player") or typeof(state["player"]) != TYPE_DICTIONARY:
 		return false
