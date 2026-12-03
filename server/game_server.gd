@@ -39,6 +39,14 @@ var started := false
 var ticks_run := 0
 var skipped := 0
 var slowest_ms := 0.0
+## Ticks over WARN_TICK_MS (or `warn_tick_ms` in the config), and the last one.
+var long_ticks := 0
+var last_long_tick := -100000
+var last_long_ms := 0.0
+var warn_ms := WARN_TICK_MS
+## `status` raises its alert when a long tick or a drop came this recently.
+const ALERT_TICKS := 1200
+var _last_drop_tick := -100000
 var saves := 0
 
 var _acc := 0.0
@@ -56,6 +64,7 @@ var _saved_full := false
 ## tests), quiet (no log lines on stdout), log_bytes.
 func start(cfg: Dictionary) -> bool:
 	config = cfg
+	warn_ms = float(cfg.get("warn_tick_ms", WARN_TICK_MS))
 	data_dir = str(cfg.get("data", "user://server")).trim_suffix("/")
 	log = ServerLog.new(data_dir + "/logs", int(cfg.get("log_bytes", 1024 * 1024)))
 	log.echo = not bool(cfg.get("quiet", false))
@@ -75,6 +84,16 @@ func start(cfg: Dictionary) -> bool:
 		else:
 			log.error("the saved world could not be read; starting a new one")
 	net = NetServer.new(world, accounts, int(cfg.get("autosave_ticks", 1200)))
+	if cfg.get("mailer") != null:
+		net.mailer = cfg["mailer"]
+	net.log_to = func(level: String, text: String) -> void:
+		if level == "warn":
+			log.warn(text)
+		else:
+			log.info(text)
+	log.info("mail: %s" % net.mailer.describe())
+	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
+	log.info("name filter: %d entries" % listed)
 	var port: int = net.listen(int(cfg.get("port", 0)), str(cfg.get("address", "127.0.0.1")))
 	if port < 0:
 		log.error("cannot listen on port %s" % str(cfg.get("port", 0)))
@@ -82,6 +101,13 @@ func start(cfg: Dictionary) -> bool:
 	log.info("listening on %s:%d" % [str(cfg.get("address", "127.0.0.1")), port])
 	if int(cfg.get("admin_port", 0)) != 0:
 		admin = Admin.new(self)
+		admin.token = str(cfg.get("admin_token", ""))
+		if admin.token == "":
+			admin.token = _admin_token(data_dir + "/admin_token")
+		if admin.token == "":
+			log.error("the admin token file could not be made or is readable by others: no admin channel")
+			admin = null
+	if admin != null:
 		var ap: int = admin.listen(maxi(0, int(cfg["admin_port"])))
 		if ap < 0:
 			log.error("cannot listen for the admin on port %s" % str(cfg["admin_port"]))
@@ -92,6 +118,32 @@ func start(cfg: Dictionary) -> bool:
 	DirAccess.remove_absolute(data_dir + "/STOP")
 	started = true
 	return true
+
+
+## The admin secret: read from `path`, made with a random one when missing.
+## The file must be readable by its owner only (mode 0600); when it is not,
+## the mode is set, and if that fails there is no admin channel ("" back).
+func _admin_token(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			return ""
+		f.close()
+		FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+		var g := FileAccess.open(path, FileAccess.WRITE)
+		if g == null:
+			return ""
+		g.store_string(Crypto.new().generate_random_bytes(24).hex_encode() + "\n")
+		g.close()
+		log.info("admin token made in %s" % path)
+	var mode: int = FileAccess.get_unix_permissions(path)
+	if mode & 63 != 0:
+		FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+		if FileAccess.get_unix_permissions(path) & 63 != 0:
+			return ""
+		log.warn("admin token file had mode %o: set to 0600" % mode)
+	return FileAccess.get_file_as_string(path).strip_edges()
 
 
 ## The world as a new game starts it, with no player (they come by their
@@ -151,6 +203,7 @@ func process(delta: float) -> int:
 		var lost: int = int(_acc / dt)
 		skipped += lost
 		log.warn("behind by %.2f s: ran %d ticks and dropped %d" % [_acc, n, lost])
+		_last_drop_tick = world.tick
 		_acc = fmod(_acc, dt)
 	if n == 0:
 		net.poll()
@@ -170,7 +223,10 @@ func _time_tick(ms: float) -> void:
 	_stat_sum += ms
 	_stat_max = maxf(_stat_max, ms)
 	slowest_ms = maxf(slowest_ms, ms)
-	if ms > WARN_TICK_MS:
+	if ms > warn_ms:
+		long_ticks += 1
+		last_long_tick = world.tick
+		last_long_ms = ms
 		log.warn("tick %d took %.1f ms (the budget is 50)" % [world.tick, ms])
 	if _stat_n >= STATS_TICKS:
 		log.info("ticks %d: avg %.2f ms, max %.2f ms; %d playing, %d connected" % [_stat_n, _stat_sum / _stat_n, _stat_max, world.players.size(), net.conns.size()])
@@ -244,7 +300,18 @@ func command(line: String) -> String:
 				out.append("%s (account %s) level %d in %s, link %s" % [r["name"], r["account"], r["level"], r["zone"], r["link"]])
 			return "\n".join(out)
 		"status":
-			return "tick %d, %d playing, %d connected, %d ticks run, %d dropped, slowest tick %.1f ms, %d world saves" % [world.tick, world.players.size(), net.conns.size(), ticks_run, skipped, slowest_ms, saves]
+			var text: String = "tick %d, %d playing, %d connected, %d ticks run, %d dropped, slowest tick %.1f ms, %d world saves" % [world.tick, world.players.size(), net.conns.size(), ticks_run, skipped, slowest_ms, saves]
+			text += ", %d long ticks (over %.0f ms)" % [long_ticks, warn_ms]
+			var recent: bool = world.tick - last_long_tick < ALERT_TICKS
+			var dropped: bool = world.tick - _last_drop_tick < ALERT_TICKS
+			if recent or dropped:
+				var why: PackedStringArray = []
+				if recent:
+					why.append("a tick took %.1f ms" % last_long_ms)
+				if dropped:
+					why.append("the clock fell behind and dropped ticks")
+				text = "ALERT: %s in the last minute. %s" % [" and ".join(why), text]
+			return text
 		"save":
 			net.play.save_all()
 			var started_save: bool = save_world()
@@ -278,6 +345,7 @@ func shutdown() -> void:
 	if admin != null:
 		admin.stop()
 	net.shutdown()
+	net.log_to = Callable()   # it holds this server, which holds the net
 	wait_for_save()
 	var state: Dictionary = world.save_state(_saved_full)
 	if WorldStore.save(data_dir + "/world", state):

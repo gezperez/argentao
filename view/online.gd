@@ -105,6 +105,11 @@ static func show_login(main, message: String, mode: String = "login") -> void:
 	status.add_theme_color_override("font_color", main.BRASS)
 	status.text = message
 	box.add_child(status)
+	if not creating:
+		var forgot: Button = _button(main, "Forgot your password?", func(): _open_reset(main))
+		forgot.flat = true
+		box.add_child(forgot)
+		ui["forgot"] = forgot
 	var bottom := HBoxContainer.new()
 	var back: Button = _button(main, "Back", func(): show_start(main))
 	var go: Button = _button(main, "Create account" if creating else "Log in", func(): _submit(main))
@@ -172,14 +177,24 @@ static func _submit(main) -> void:
 	_connect(main, url, "register" if creating else "login")
 
 
-## "host", "host:port" or a full ws:// or wss:// address, as a URL.
+## What the player typed as a URL: a full ws:// or wss:// address as it is;
+## "localhost" or a numeric address, with or without a port, as ws:// (port
+## 7777 when none: a server on the same machine or network); a domain name
+## with no port as wss:// (a server behind TLS, port 443).
 static func _address(text: String) -> String:
 	var t: String = text.strip_edges()
 	if t.begins_with("ws://") or t.begins_with("wss://"):
 		return t
-	if not t.contains(":"):
-		t += ":7777"
-	return "ws://" + t
+	var host: String = t.split(":")[0]
+	var numeric := true
+	for ch in host:
+		if not (ch >= "0" and ch <= "9") and ch != ".":
+			numeric = false
+	if t.contains(":"):
+		return "ws://" + t
+	if host == "localhost" or numeric or not host.contains("."):
+		return "ws://" + t + ":7777"
+	return "wss://" + t
 
 
 static func _connect(main, url: String, then: String) -> void:
@@ -197,7 +212,10 @@ static func _connect(main, url: String, then: String) -> void:
 
 ## Back to the form with a message, ready to try again.
 static func _fail_form(main, message: String) -> void:
-	show_login(main, message, str(main._online.get("mode", "login")))
+	if str(main._online.get("then", "")) in ["reset_request", "reset"]:
+		show_reset(main, message)
+	else:
+		show_login(main, message, str(main._online.get("mode", "login")))
 
 
 static func _close_net(main) -> void:
@@ -243,11 +261,19 @@ static func _connecting(main, o: Dictionary, net) -> void:
 	if net.phase == "auth":
 		o["step"] = "waiting"
 		o["wait"] = 0.0
-		_say(main, "Logging in..." if o["then"] == "login" else "Making the account...")
-		if o["then"] == "login":
-			net.login(o["name"], o["password"])
-		else:
-			net.register(o["name"], o["password"], o["email"])
+		match str(o["then"]):
+			"login":
+				_say(main, "Logging in...")
+				net.login(o["name"], o["password"])
+			"register":
+				_say(main, "Making the account...")
+				net.register(o["name"], o["password"], o["email"])
+			"reset_request":
+				_say(main, "Asking for a code...")
+				net.request_reset(o["name"])
+			"reset":
+				_say(main, "Changing the password...")
+				net.reset_password(o["name"], o["code"], o["password"])
 	elif net.phase == "closed":
 		var why: String = _refused(net)
 		_fail_form(main, why if why != "" else "Could not reach the server at %s. Is it running, and is the address right?" % str(o["url"]))
@@ -278,6 +304,14 @@ static func _waiting(main, o: Dictionary, net) -> void:
 			show_characters(main, "")
 		else:
 			_fail_form(main, _words(str(r["error"])))
+	elif r.get("op") == "reset_request":
+		show_reset(main, str(r["message"]) if r["ok"] else str(r["error"]))
+	elif r.get("op") == "reset":
+		if r["ok"]:
+			main._online["then"] = "login"
+			show_login(main, str(r["message"]))
+		else:
+			show_reset(main, str(r["error"]))
 
 
 ## The server's messages are already plain; a few are made kinder.
@@ -285,6 +319,84 @@ static func _words(text: String) -> String:
 	if text == "Wrong name or password.":
 		return "Wrong account name or password."
 	return text
+
+
+# --- a lost password --------------------------------------------------------
+
+static func _open_reset(main) -> void:
+	var ui: Dictionary = main._online["ui"]
+	main._online["url"] = ui["server"].text
+	main._online["name"] = ui["account"].text
+	show_reset(main, "")
+
+
+## Two steps on one screen: ask for a code to be mailed to the account's
+## address, then type it with a new password.
+static func show_reset(main, message: String) -> void:
+	_close_net(main)
+	_clear(main)
+	var keep: Dictionary = main._online if typeof(main._online) == TYPE_DICTIONARY else {}
+	main._online = {"step": "reset", "mode": "login", "ui": {}, "message": message, "then": "reset_form", "url": str(keep.get("url", DEFAULT_SERVER)), "name": str(keep.get("name", ""))}
+	var ui: Dictionary = main._online["ui"]
+	var box: VBoxContainer = _frame(main, "A lost password", 520)
+	var server: LineEdit = _field(main, box, "Server", str(main._online["url"]), false, "address or address:port")
+	var account: LineEdit = _field(main, box, "Account", str(main._online["name"]), false, "your account name")
+	var send: Button = _button(main, "Send me a code", func(): _submit_reset(main, "reset_request"))
+	box.add_child(send)
+	var explain := Label.new()
+	explain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	explain.custom_minimum_size = Vector2(480, 0)
+	explain.text = "A code is mailed to the address you gave when you made the account. It works once, for 30 minutes."
+	box.add_child(explain)
+	var code: LineEdit = _field(main, box, "Code", "", false, "ABCD-EFGH-JKLM")
+	var password: LineEdit = _field(main, box, "New password", "", true, "")
+	var again: LineEdit = _field(main, box, "Again", "", true, "the same password")
+	var status := Label.new()
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(480, 0)
+	status.add_theme_color_override("font_color", main.BRASS)
+	status.text = message
+	box.add_child(status)
+	var bottom := HBoxContainer.new()
+	var back: Button = _button(main, "Back", func(): show_login(main, ""))
+	var go: Button = _button(main, "Change password", func(): _submit_reset(main, "reset"))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(back)
+	bottom.add_child(gap)
+	bottom.add_child(go)
+	box.add_child(bottom)
+	ui.merge({"server": server, "account": account, "send": send, "code": code, "password": password, "again": again, "status": status, "go": go, "back": back})
+	account.grab_focus.call_deferred()
+	_place(main)
+
+
+static func _submit_reset(main, which: String) -> void:
+	var o: Dictionary = main._online
+	if o.get("step") != "reset":
+		return
+	var ui: Dictionary = o["ui"]
+	var name: String = ui["account"].text.strip_edges()
+	if ui["server"].text.strip_edges() == "" or name == "":
+		_say(main, "Type the server's address and your account name.")
+		return
+	if which == "reset":
+		if ui["code"].text.strip_edges() == "":
+			_say(main, "Type the code from the mail.")
+			return
+		if ui["password"].text.length() < Accounts.MIN_PASSWORD:
+			_say(main, "A password is at least %d characters." % Accounts.MIN_PASSWORD)
+			return
+		if ui["password"].text != ui["again"].text:
+			_say(main, "The two passwords are different.")
+			return
+		o["code"] = ui["code"].text.strip_edges()
+		o["password"] = ui["password"].text
+	o["url"] = ui["server"].text.strip_edges()
+	o["name"] = name
+	_remember(main, "server", o["url"])
+	_remember(main, "account", name)
+	_connect(main, _address(o["url"]), which)
 
 
 # --- the character list -----------------------------------------------------

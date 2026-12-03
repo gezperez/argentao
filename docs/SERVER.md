@@ -208,14 +208,10 @@ four new classes, chests) come after SV4, in the order of section 5.
     already exists in `sim/sessions.gd`.
   - Every intent re-checked on the server: distance, cooldown, cost,
     line of sight, whose bag.
-  - The admin port (`server/admin.gd`, 127.0.0.1 only) has no authentication:
-    any local process can stop the server or kick a player. Add a shared-secret
-    token read from a file with 0600 permissions (the first line of every
-    command carries it; `tools/server_admin.sh` reads the same file).
+  - The admin port's shared-secret token (done: 13.4).
   - TLS certificates (a reverse proxy such as Caddy renews them), backups
     tested by a restore, logs kept, an alert when a tick runs long.
-  - A password reset path, which needs an email address on the account:
-    ask the owner; without it a lost password is a lost account.
+  - A password reset path (done: 13.8; which mail service sends it is open).
 - **Hosting.** A small cloud machine (1 to 2 vCPU, 2 GB) is enough for a
   few dozen players; the price is roughly 4 to 12 US dollars a month and
   should be checked when the time comes. Linux. The owner's accounts with
@@ -827,10 +823,163 @@ offline windows): a real server in the same process, the real window, only
 the screens' own buttons: start menu, account creation with its refusals,
 character creation with Back, entering, a walk, F9, wrong and right password,
 enter again at the same tile, link dropped and recovered, server stopped and
-the fall back to the login form (29 checks). The offline robot is unchanged
+the fall back to the login form (35 checks). The offline robot is unchanged
 (74 + 22 + 106 + 172).
 
 **Not here** (later): TLS (`wss://` is accepted in the address field; the
 reverse proxy is SV8), a password-reset screen (SV8), remembering the
 password (never), the chat box talking to other players beyond what the game
 already shows (SV3's events).
+
+### 13. SV8 design: hardening (written 2026-12-03, Server line)
+
+The server does not trust the client. What it has is `sim/link/wire.gd`
+(shape of every intent) and the rules (whether the move is allowed); a client
+that is not the game can send anything the first accepts. Each piece below has
+its tests in `tests/test_hardening.gd` and `tests/test_forged.gd`.
+
+**13.1 Rate limits** (`server/limits.gd`; time is the server's own, from its
+tick count, so tests drive it by hand):
+
+| What | Limit | Then |
+|---|---|---|
+| intents, per connection | token bucket: 40 a second, burst 80 (the game sends at most one per held key per tick) | the excess is dropped; more than 300 dropped in a row without a clean packet ends the link ("too fast") |
+| chat (`say`), per connection | burst 5, then one every 2 s | dropped |
+| login, per account (any case) | 3 failures are free; then a lockout of 5 s that doubles with each further failure, up to 15 min; a good login clears it | "Too many tries. Wait n seconds" (the right password too, while it lasts) |
+| login, per address | 12 failures free, then the same doubling, for every account from that address | same |
+| account creation, per address | 5 an hour | "Too many accounts have been made from your address" |
+
+Behind the reverse proxy (13.5) every connection arrives from 127.0.0.1, so the
+per-address limits become one shared count until the proxy's real address of
+the client is read (an `X-Forwarded-For` header is not exposed by Godot's
+`WebSocketPeer`; the alternative is the proxy limiting by address itself, in
+the Caddyfile). Left open, written in 13.9.
+
+**13.2 Names and chat** (`server/name_filter.gd`, list in
+`server/blocked_names.txt`, a file of the same name in the data folder adds to
+it): `=word` reserves a name (refused when the name is exactly that), plain
+`word` is refused anywhere inside a name and masked in chat. Compared after
+folding (lower case, 0 1 3 4 5 7 @ $ read as letters, spaces and punctuation
+dropped). Applied to account names, character names and chat. The starting
+list is short and the owner's to extend; the server reads it at start.
+
+**13.3 Every intent, and what refuses it.** The wire checks shape and range
+for all (`INTENTS_ARGS`); `move` is one step along one axis. The rules below
+are the same ones an adventurer or a creature obeys, so a forged intent meets
+the check the game itself meets. Each is tried forged in `test_forged.gd`.
+
+| Intent | Checked on the server |
+|---|---|
+| `move` | alive, `move_at` cooldown (six in one tick make one step), blocked tile, occupied tile, water without a boat, Relic bearers in towns |
+| `attack` | alive, `attack_at` cooldown, stamina, only the faced tile, not with a bow, `_can_harm` (safe mode, side, towns) |
+| `shoot` | ranged weapon, ammo in the bag, distance (`Combat.reach`), line of sight, `_can_harm`, not in town, stamina, cooldown |
+| `throw_item` | the item is thrown kind, in the bag, level, target alive and harmable, range, line of sight, stamina, cooldown |
+| `cast` | spell exists in the class's book, known, gate (skill/level), held rule, own or shared cooldown, mana or stamina, then the kind's own range and target checks |
+| `use_item`, `equip`, `unequip` | item exists, is in the bag (or the slot worn), class/army/level allow it, item cooldown, bag space |
+| `gather`, `craft` | alive, cooldown, the faced tile or artisan, recipe exists for that trade, skill, materials |
+| `buy`, `sell` | not a ghost, not in an enemy town, facing a vendor, item in the shop list or in the bag, gold, bag space, `no_sell` |
+| `deposit`, `withdraw`, `deposit_gold`, `withdraw_gold` | facing a banker, the item or amount is in the bag or vault (amounts are not negative: the wire), vault and bag space |
+| `pickup` | alive, a pile on the tile, not another's kill while it is theirs (`loot_owned_by_other`), bag space |
+| `talk`, `answer`, `accept_invite`, `leave_team`, `set_team_hold` | a person within reach, an offered option, an open invite, a team |
+| `touch_priest` | ghost, a healer on the tile, adjacent |
+| `hide`, `meditate`, `ride`, `toggle_safe_mode` | own state only: alive, not mid-fight or in town where the rule says so |
+| `set_hot`, `clear_hot` | slot in range (wire: 0 to 20, then the hotbar's own size), item or known spell |
+| `say` | length (wire: 200), control characters stripped, the chat rate and the name filter |
+
+What was added by SV8: the diagonal move (the wire accepted a step of (1, 1)),
+the per-connection rates, and the filter. The rules needed nothing: every
+forged intent in the tests (too far, no line of sight, on cooldown, no mana,
+an item or gold that is not the sender's, another's loot, a spell the class
+does not know, an item that does not exist, a vendor or banker that is not
+there, a dead sender) leaves the sender and everyone else unchanged.
+
+**13.4 The admin token.** The admin port (127.0.0.1 only) wants `auth <token>`
+as the first line of a connection. The token is a random secret in
+`<data>/admin_token`, made on the first start, mode 0600 (a file found with
+wider rights is set back to 0600, and without that the admin channel does not
+start). A wrong token or a command first gets `denied` and the connection is
+closed; the attempt is logged. `tools/server_admin.sh` reads the file
+(`ARGENTAO_DATA`, default `./server_data`, `/data` in the container) or takes
+`ARGENTAO_ADMIN_TOKEN`. Comparison does not stop at the first different byte.
+A process running as the same user can read the file: the token keeps out
+other users and other containers, not the server's own account.
+
+**13.5 TLS by a reverse proxy.** `deploy/Caddyfile.example` (Caddy gets and
+renews the certificate; the game server stays on 127.0.0.1), and the whole
+setup, firewall and systemd unit in `docs/DEPLOY.md`. Nothing is installed by
+the repository. The client takes `wss://` addresses, and a bare domain name
+with no port as `wss://` on 443 (`view/online.gd`, tested).
+
+**13.6 Backups.** `deploy/backup.sh <data> <dest> [keep]` writes a dated
+`argentao-YYYYmmdd-HHMMSS.tar.gz` of `accounts_data/` (accounts and
+characters) and `world/`, asking the running server to `save` first when the
+admin channel answers, and keeps the newest `keep` (14). Every file the server
+writes is whole (written aside and moved), so a copy taken while it runs holds
+whole files; the world's zones may be a few minutes apart, which the server
+loads fine. `deploy/restore.sh <file> <data>` refuses while the server runs,
+unpacks beside the folder, looks (accounts_data; the world's `meta.json`), then
+moves the folder's own files aside (`*.before-restore-<date>`, nothing deleted)
+and the backup's in. Test (`test_backup_and_restore`): a server with an account
+and a character, backed up, restored into an empty folder, a new server on it
+with the world at its tick, the same password, the same character entering;
+pruning; a restore over files; a bad file refused. Taking the copy off the
+machine is the operator's (`docs/DEPLOY.md`).
+
+**13.7 Alerts.** A tick over 40 ms (`warn_tick_ms`; the budget is 50) is a
+`WARN` line in the log as before and is now counted; so is a stall that made
+the clock drop ticks (SV6). The admin `status` carries the count
+(`n long ticks (over 40 ms)`) and, for a minute after any such event, starts
+with `ALERT: a tick took 63.2 ms and the clock fell behind and dropped ticks in
+the last minute.` An operator's own monitor (a cron that greps `status` for
+`ALERT`, or the log) can mail or message from there; the server sends nothing
+itself. Test: `test_long_tick_alert` (a limit of 0 ms; a 3-second stall).
+
+**13.8 Password reset.** Built behind a mail interface; **which real mail
+service sends it is the owner's choice and is open** (see 13.9).
+
+- *Asking.* The login form's "Forgot your password?" opens one screen with two
+  steps. "Send me a code" sends `RESET_REQ {name}`. The answer is always the
+  same ("If that account has an email address, a code was sent to it..."),
+  whether the account exists, has an address, or the mail could be sent: nothing
+  to learn about who has an account. Limits (every ask counts, existing name or
+  not): 3 an hour per address, one per 5 minutes per account name.
+- *The code.* 12 characters from a 32-letter alphabet without 0 O 1 I (60
+  bits), shown `ABCD-EFGH-JKLM`, read however it is typed. Only a salted SHA-256
+  of it, its expiry (30 minutes) and the tries left are stored, in the account
+  file (`reset`); the public view of an account and the character list never
+  carry it. A fast hash is right here: the code is random, short-lived and
+  limited to 5 tries, unlike a password. A new request replaces the old code.
+- *Using it.* `RESET_DO {name, code, password}`: the password length is checked,
+  the same lockouts as a login apply (a wrong code counts as a failed login for
+  the account and the address), the code is checked in constant time, and a
+  wrong one spends a try (5 kill it). A good one hashes the new password on a
+  thread like a login, then `finish_reset` writes it and deletes the code in one
+  write, so the code works once even when two requests race. The lockout of that
+  account is cleared. Old sessions are not cut (a player already in the world
+  stays; the next login uses the new password).
+- *The mail interface.* `server/mailer.gd`: `send(to, subject, body) -> bool`
+  and `describe()`. The base class is "no mail service": it sends nothing, and
+  the log says "could not be mailed". `server/fake_mailer.gd` keeps what it was
+  given (`sent`, `last_code()`), used by the tests and the online robot;
+  `GameServer.start` takes `mailer` in its config. A real one is a subclass
+  (an SMTP relay or an HTTP mail API) written when the owner picks the service.
+- *Tests.* `test_password_reset_accounts` (code format, only a hash stored,
+  typing, expiry, tries, single use, the old password gone) and
+  `test_password_reset_over_the_wire` (the same answer for a ghost, mail
+  content and address, the limit, wrong code, short password, once only, a
+  failed mail, a late code); the online robot walks the screens (35 checks).
+
+**13.9 Open, and left.**
+
+- **Which mail service sends the reset code** (owner's choice; the interface
+  is ready; its key goes in the data folder or the environment, not the repo).
+- **The client's real address behind the proxy.** Per-address limits (13.1)
+  see 127.0.0.1 for everyone while Caddy is in front. Either Caddy limits by
+  address itself (its rate-limit module) or the server reads `X-Forwarded-For`
+  once Godot exposes the upgrade request's headers (it does not today); until
+  then the per-address numbers act as one shared count: raise them or keep them
+  and rely on the per-account ones.
+- Argon2id for passwords is the Engine line's, in `native/`, later (the
+  hash is self-describing and upgrades on login).
+- Reset by email address rather than account name (it needs a lookup by email,
+  an index the account store does not have yet).
