@@ -85,6 +85,18 @@ func login(name: String, password: String) -> void:
 	_send(Wire.LOGIN, {"name": name, "password": password})
 
 
+## Asks for a password-reset code to be mailed to the account's address.
+func request_reset(name: String) -> void:
+	result = {}
+	_send(Wire.RESET_REQ, {"name": name})
+
+
+## Sets a new password with the code from the mail.
+func reset_password(name: String, code: String, password: String) -> void:
+	result = {}
+	_send(Wire.RESET_DO, {"name": name, "code": code, "password": password})
+
+
 func list_characters() -> void:
 	result = {}
 	_send(Wire.LIST, {})

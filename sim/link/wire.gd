@@ -34,6 +34,8 @@ const INTENTS := 8
 const ACK := 9
 const ZONE_REQ := 10
 const LOGOUT := 11
+const RESET_REQ := 12
+const RESET_DO := 13
 # Down (server to client).
 const HELLO_OK := 32
 const RESULT := 33
@@ -325,7 +327,8 @@ static func valid_intent(name, args) -> bool:
 			V:
 				if typeof(a) != TYPE_VECTOR2I or absi(a.x) > 10000 or absi(a.y) > 10000:
 					return false
-				if name == "move" and (absi(a.x) > 1 or absi(a.y) > 1):
+				# One step along one axis: no diagonals, no standing still.
+				if name == "move" and absi(a.x) + absi(a.y) != 1:
 					return false
 			S:
 				if typeof(a) != TYPE_STRING or a.length() > (200 if name == "say" else 64):

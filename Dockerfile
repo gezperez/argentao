@@ -1,4 +1,4 @@
-# The headless Argentao server (docs/SERVER.md section 11). Written, not built
+# The headless IridiumAO server (docs/SERVER.md section 11). Written, not built
 # here: building downloads Godot, which is the owner's call. To build:
 #
 #   docker build -t argentao-server --build-arg GODOT_SHA512=<sha512 of the zip> .
@@ -45,4 +45,5 @@ RUN godot --headless --path /app --import || true
 
 VOLUME /data
 EXPOSE 7777
+ENV ARGENTAO_DATA=/data
 ENTRYPOINT ["/app/tools/server_run.sh", "--data", "/data", "--address", "0.0.0.0", "--port", "7777", "--admin-port", "7778"]

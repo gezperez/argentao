@@ -153,10 +153,95 @@ func set_email(name: String, email: String) -> Dictionary:
 	return {"ok": Store.write_json(_account_path(name), data), "error": ""}
 
 
+# --- password reset (docs/SERVER.md 13.8) -------------------------------------
+
+const RESET_SECONDS := 1800
+const RESET_TRIES := 5
+## No 0/O/1/I: a code is read from a mail and typed.
+const RESET_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+static func _code_text(raw: String) -> String:
+	var out := ""
+	for ch in raw.to_upper():
+		if RESET_ALPHABET.contains(ch):
+			out += ch
+	return out
+
+
+static func _code_hash(salt: String, code: String) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update((salt + ":" + code).to_utf8_buffer())
+	return ctx.finish().hex_encode()
+
+
+## Makes a reset code for the account (12 characters from a 32-letter alphabet:
+## 60 bits, shown as ABCD-EFGH-JKLM), stores only its salted hash, its expiry
+## and the tries left; a code made before is replaced. {"ok", "code", "email"};
+## not ok for an unknown account or one with no address.
+func begin_reset(name: String, now: int) -> Dictionary:
+	var data: Dictionary = _read_account(name)
+	if data.is_empty() or not valid_email(str(data.get("email", ""))):
+		return _no("no such account or no address")
+	var crypto := Crypto.new()
+	var bytes: PackedByteArray = crypto.generate_random_bytes(12)
+	var code := ""
+	for b in bytes:
+		code += RESET_ALPHABET[int(b) % RESET_ALPHABET.length()]
+	var salt: String = crypto.generate_random_bytes(8).hex_encode()
+	data["reset"] = {"hash": _code_hash(salt, code), "salt": salt, "expires": now + RESET_SECONDS, "tries": 0}
+	if not Store.write_json(_account_path(name), data):
+		return _no("could not save")
+	return {"ok": true, "error": "", "code": "%s-%s-%s" % [code.substr(0, 4), code.substr(4, 4), code.substr(8, 4)], "email": str(data["email"])}
+
+
+## "" when `code` is the account's current reset code and not past its time;
+## else why not, in words. A wrong code costs one of the tries (the code dies
+## with the last); an old one is dropped.
+func check_reset(name: String, code: String, now: int) -> String:
+	var data: Dictionary = _read_account(name)
+	var r = data.get("reset")
+	var bad := "That code is wrong or has run out. Ask for a new one."
+	if typeof(r) != TYPE_DICTIONARY:
+		return bad
+	if now > int(r.get("expires", 0)) or int(r.get("tries", 0)) >= RESET_TRIES:
+		data.erase("reset")
+		Store.write_json(_account_path(name), data)
+		return bad
+	var given: String = _code_text(code)
+	var want_hash: String = str(r.get("hash", ""))
+	var got_hash: String = _code_hash(str(r.get("salt", "")), given)
+	var diff: int = want_hash.length() ^ got_hash.length()
+	for i in range(mini(want_hash.length(), got_hash.length())):
+		diff |= want_hash.unicode_at(i) ^ got_hash.unicode_at(i)
+	if given.length() == 12 and diff == 0:
+		return ""
+	r["tries"] = int(r.get("tries", 0)) + 1
+	if int(r["tries"]) >= RESET_TRIES:
+		data.erase("reset")
+	Store.write_json(_account_path(name), data)
+	return bad
+
+
+## Sets the new (already hashed) password and spends the code, if there still
+## is one that has not run out: so a code works once even when two requests
+## race. Returns whether it was set.
+func finish_reset(name: String, new_hash: String, now: int) -> bool:
+	var data: Dictionary = _read_account(name)
+	var r = data.get("reset")
+	if typeof(r) != TYPE_DICTIONARY or now > int(r.get("expires", 0)):
+		return false
+	data.erase("reset")
+	data["hash"] = new_hash
+	return Store.write_json(_account_path(name), data)
+
+
 ## The account without its hash.
 func account(name: String) -> Dictionary:
 	var data: Dictionary = _read_account(name)
 	data.erase("hash")
+	data.erase("reset")
 	return data
 
 

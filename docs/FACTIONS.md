@@ -2,7 +2,7 @@
 
 Owner's direction (2026-11-30): design the factions and the faction towns,
 following ImperiumAO's structure. IAO's factions are built around players
-fighting players; Argentao is single player, so every rival is a computer
+fighting players; IridiumAO began single player, so every rival is a computer
 side (soldiers, patrols, caravans, squads). Names, titles, items and numbers
 here are ours. Read with `docs/WORLD.md` (where the towns are) and
 `docs/PLAN.md` (rules, tests).

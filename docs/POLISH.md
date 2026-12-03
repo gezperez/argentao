@@ -46,7 +46,8 @@ The game has no sound today.
   so it never drifts again (DECISIONS 36).
 - **PO7. A signed macOS app.** Export templates (a download), an exported
   `.app`, signed and notarised. Needs the owner's Apple developer account;
-  the owner runs the signing step.
+  the owner runs the signing step. The unsigned build, installer and updater come first, in
+  `docs/CLIENT.md` (CL1 to CL7).
 
 ## 3. Playing with others (owner: all four)
 

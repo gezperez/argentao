@@ -203,6 +203,42 @@ on another's tile in three ways (PEOPLE 5, AI T1):
   both get past within some seconds by detour or one backing off; a crowded
   shop queue still gets served; no two bodies ever share a tile.
 
+## R7. Hiding lets you move (added 2026-12-03)
+
+Today (`sim/crafts.gd` `try_hide`, `_act_breaks_stillness`, `_still_broken`;
+`world.gd` `try_move`): a try costs `HIDE_STAMINA` (2), succeeds with
+`Combat.hide_chance` (15% + 0.6% per Hiding point + class aptitude, cap 90%),
+may be retried every `HIDE_TRY_TICKS`; once hidden there is no time limit,
+and a step, a blow taken, an attack or a cast ends it (an attack from hiding
+is an ambush, x`AMBUSH_MULTIPLIER` 1.5). Veil (`_cast_veil`, effect
+`veiled`, 400 ticks = 20 s) already survives walking and blows.
+
+- **Rule (owner):** hiding is a short invisibility you can move in.
+  - **Moving no longer ends it.** Walking hidden is at **70% speed**
+    (`HIDE_SPEED` 0.7 on the step time; a mount is still refused).
+  - **It lasts 5 s at Hiding 0, rising evenly to 15 s at the skill cap**,
+    always under Veil's 20 s. An effect `hidden` with its own ticks, so the
+    status bar shows the time left and the view needs no new rule.
+  - **Ends early on:** an attack, shot, throw or spell cast (still an
+    ambush, x1.5); **being hit** (unlike Veil); the time running out. Potions
+    and using items do not end it.
+  - **After it ends, for any reason, no hiding for 10 s** (`HIDE_REST_TICKS`
+    200); a try in that time says how long is left.
+- **Kept:** the chance roll, the stamina cost, the skill gain, losing
+  whoever was after you, not with the Relic, Veil exactly as it is (a Veil
+  over a hide replaces it; a hide is refused while veiled).
+- **Creatures and adventurers that hide** (npcs.json `hide` weights, the AI
+  that picks hiding): the same rules. The AI step checks what they do with
+  it: an ambusher now sneaks toward its prey instead of waiting in place,
+  and gives up the stalk when the time is short.
+- **Tests:** a hidden character steps and stays hidden, at 70% speed; the
+  hide ends at 5 s with skill 0 and 15 s at the cap; an attack ends it with
+  the ambush bonus; a hit ends it; a potion does not; hiding is refused for
+  10 s after; Veil still survives a hit.
+- **Check after:** the assassin and hunter against creatures
+  (`tools/compare_classes.gd`) and in duels; report the change to the owner,
+  no numbers changed without them.
+
 ## Order and who
 
 **Owner, 2026-12-03: after SV2 (landed, `17901a60`), R1 to R5 are built
@@ -212,8 +248,8 @@ R1 to R5) (from a `server-round` that has ENGINE E1, so the data edits go
 into `content/*.json`).
 
 R1 (view, small) → R2 and R3 (combat, one commit each) → R5 (data and the
-new robe's art) → R4 (spawns, the largest). Then R6 (blocking), added later the
-same day, by the Engine line after the R4 rework. All before ENGINE E4 starts
+new robe's art) → R4 (spawns, the largest). Then R6 (blocking) and R7 (hiding), added later the
+same day, by the Engine line after the R4 rework, one commit each. All before ENGINE E4 starts
 porting combat; the Engine line is told when each lands so its recordings
 (G3) are made after them.
 

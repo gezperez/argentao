@@ -1,6 +1,6 @@
 # Creatures design
 
-How Argentao's creatures are built, from a study of ImperiumAO's bestiary
+How IridiumAO's creatures are built, from a study of ImperiumAO's bestiary
 (182 creatures with level, health, hit, defence, attack power, evasion,
 attack speed, special attacks, resistances, drops and home zones, from
 manual.imperiumao.com.ar, 2026-11-30). As always: we take the **shape**;
