@@ -470,7 +470,7 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 				potions += 1
 			else:
 				var heal: String = Balance.heal_to_cast(w, p)
-				if heal != "" and w.tick >= p.cast_at:
+				if heal != "":
 					w.try_cast(p, heal, p.pos)
 		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
 		if spells.has("break_free") and (p.effects.has("paralysed") or p.effects.has("rooted")):
@@ -487,6 +487,11 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 			var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 			if not w.try_move(p, step):
 				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))
+		var best: String = Balance.spell_to_cast(w, p, npc, was)
+		if best != "":
+			var self_cast: bool = ["ward", "aura", "blow"].has(str(Data.SPELLS[best].get("kind", "")))
+			if w.try_cast(p, best, p.pos if self_cast else npc.pos) and not self_cast:
+				swings += 1
 		if Combat.is_ranged(p):
 			# With a bow it keeps its distance (owner, 2026-12-01: the one
 			# change to the copied bot): next to the creature, it steps away,
@@ -500,11 +505,6 @@ func fight(w, p, npc, join: String = "", extra: int = 1, archer: String = "") ->
 			if not stepped and w.try_shoot(p, npc.pos):
 				swings += 1
 		else:
-			var best: String = Balance.spell_to_cast(w, p, npc, was)
-			if best != "":
-				var ward: bool = Data.SPELLS[best].get("kind", "") == "ward"
-				if w.try_cast(p, best, p.pos if ward else npc.pos) and not ward:
-					swings += 1
 			if adjacent:
 				p.heading = d
 				if w.try_attack(p):

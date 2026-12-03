@@ -16,7 +16,8 @@ extends SceneTree
 ## cheapest first, with the gold a character of that level has spare (the
 ## tier's "gold", read from tools/journey.gd). BALANCE_SCROLLS=0 learns none.
 ## The bot casts what it knows: a ward at the start, a heal when low, a hold
-## on a foe moving away, the strongest bolt at range.
+## on a foe moving away, the strongest bolt at range; warrior techniques too
+## (BALANCE_TECHNIQUES=0: none but Break Free and Frenzy).
 
 const World = preload("res://sim/world.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
@@ -89,12 +90,14 @@ func _init() -> void:
 func duel_many(class_id: String, foe: String, tier: Dictionary) -> Vector2:
 	var wins := 0
 	var left := 0.0
-	for i in range(FIGHTS):
+	# BALANCE_FIGHTS=30 for a quicker, rougher table.
+	var fights: int = int(OS.get_environment("BALANCE_FIGHTS")) if OS.get_environment("BALANCE_FIGHTS") != "" else FIGHTS
+	for i in range(fights):
 		var hp: float = duel(class_id, foe, tier, 1000 + i)
 		if hp >= 0.0:
 			wins += 1
 		left += absf(hp)
-	return Vector2(float(wins) / FIGHTS, left / FIGHTS)
+	return Vector2(float(wins) / fights, left / fights)
 
 
 func build(w, class_id: String, tier: Dictionary):
@@ -230,7 +233,7 @@ func bands() -> void:
 
 
 ## Spell kinds worth a scroll in a fight.
-const FIGHTING_KINDS := ["bolt", "area", "heal", "hold", "ward"]
+const FIGHTING_KINDS := ["bolt", "area", "heal", "hold", "ward", "aura"]
 
 
 ## Learns, cheapest first, the scrolls of fighting spells this character may
@@ -262,43 +265,86 @@ static func learn_scrolls(w, p, gold: int) -> int:
 	return spent
 
 
+## Whether `p` can cast `id` now: its gate, its mana (or share of mana), its
+## stamina, its health cost with a margin (never below 40% health for it),
+## and its cooldown (its own, or the caster's shared one).
+static func castable(w, p, id: String) -> bool:
+	var s: Dictionary = Data.SPELLS[id]
+	if not Combat.meets_gate(p, id):
+		return false
+	# BALANCE_TECHNIQUES=0: no warrior technique (a spell without mana) but
+	# Break Free and Frenzy, which keep their own rule.
+	if OS.get_environment("BALANCE_TECHNIQUES") == "0" and not s.has("mana") and not s.has("mana_pct"):
+		return false
+	if (s.has("mana") or s.has("mana_pct")) and p.mana < Combat.spell_cost(p, s):
+		return false
+	if p.sta < int(s.get("sta", 0)):
+		return false
+	if s.has("hp_pct") and p.hp * 100 < p.max_hp * (int(s["hp_pct"]) + 40):
+		return false
+	if s.get("own_cooldown", false):
+		return w.tick >= int(p.spell_ready.get(id, 0))
+	return w.tick >= p.cast_at
+
+
+## Whether a self-cast spell's work is already on the character: its effect
+## (or effects), or the blow it readies.
+static func already_on(p, s: Dictionary) -> bool:
+	if s.has("next_blow"):
+		return not p.next_blow.is_empty()
+	if s.has("effects"):
+		return p.effects.has(str(s["effects"][0][0]))
+	return s.has("effect") and p.effects.has(str(s["effect"]))
+
+
 ## What the bot casts this tick, from all the spells it knows, if anything:
-## a ward at the start of the fight, a hold on a foe moving away (`was` is
-## last tick's distance), else the strongest bolt in range. Heals are cast
-## by the caller when health is low.
+## a ward, aura or readied blow at the start of the fight (once its work has
+## worn off), a hold on a foe moving away (`was` is last tick's distance),
+## else the strongest bolt in range. Heals are cast by the caller when health
+## is low; Break Free and Frenzy keep their own rule (docs/AI.md H3).
 static func spell_to_cast(w, p, npc, was: int) -> String:
-	if w.tick < p.cast_at:
-		return ""
 	var far: int = w.distance(p.pos, npc.pos)
 	var best := ""
-	var best_cost := -1
+	var best_power := -1
 	for id in w.spells_of(p):
-		var s: Dictionary = Data.SPELLS[id]
-		if not s.has("mana") or not Combat.meets_gate(p, id) or p.mana < Combat.spell_cost(p, s):
+		if id == "frenzy" or id == "break_free":
 			continue
-		match str(s.get("kind", "")):
-			"ward":
-				if not p.effects.has(str(s.get("effect", ""))):
+		var s: Dictionary = Data.SPELLS[id]
+		var kind: String = str(s.get("kind", ""))
+		if not ["ward", "aura", "blow", "hold", "bolt", "area"].has(kind) or not castable(w, p, id):
+			continue
+		# A technique that costs health only for a real fight: a foe no more
+		# than five levels below the character.
+		if s.has("hp_pct") and int(npc.level) < int(p.level) - 5:
+			continue
+		match kind:
+			"ward", "aura", "blow":
+				if not already_on(p, s) and (kind != "blow" or far <= 2):
 					return id
 			"hold":
 				if far > 1 and far > was and far <= int(s.get("range", 0)) and not npc.effects.has(str(s.get("effect", ""))):
 					return id
 			"bolt", "area":
-				if far <= int(s.get("range", 0)) and int(s["mana"]) > best_cost:
+				var power: int = int(s.get("max", 0))
+				if far <= int(s.get("range", 0)) and power > best_power:
 					best = id
-					best_cost = int(s["mana"])
+					best_power = power
 	return best
 
 
-## The strongest heal the character knows and can cast now, or "".
+## The strongest heal the character knows and can cast now, or "": spells
+## by their top heal, Second Wind by its share of health.
 static func heal_to_cast(w, p) -> String:
 	var best := ""
-	var best_cost := -1
+	var best_heal := -1
 	for id in w.spells_of(p):
 		var s: Dictionary = Data.SPELLS[id]
-		if s.get("kind", "") == "heal" and s.has("mana") and Combat.meets_gate(p, id) and p.mana >= Combat.spell_cost(p, s) and int(s["mana"]) > best_cost:
+		if s.get("kind", "") != "heal" or not castable(w, p, id):
+			continue
+		var heal: int = int(s.get("heal_max", 0)) + int(s.get("heal_pct", 0)) * int(p.max_hp) / 100
+		if heal > best_heal:
 			best = id
-			best_cost = int(s["mana"])
+			best_heal = heal
 	return best
 
 
@@ -357,7 +403,7 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 		if p.hp * 100 < p.max_hp * 40:
 			if not w.use_item(p, "red_potion"):
 				var heal: String = heal_to_cast(w, p)
-				if heal != "" and w.tick >= p.cast_at:
+				if heal != "":
 					w.try_cast(p, heal, p.pos)
 		# Warrior techniques by the adventurers' rule (docs/AI.md H3).
 		if spells.has("break_free") and (p.effects.has("paralysed") or p.effects.has("rooted")):
@@ -373,12 +419,12 @@ func duel(class_id: String, foe: String, tier: Dictionary, seed_value: int) -> f
 			var step := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
 			if not w.try_move(p, step):
 				w.try_move(p, Vector2i(0, signi(d.y)) if step.x != 0 else Vector2i(signi(d.x), 0))
+		var best: String = spell_to_cast(w, p, npc, was)
+		if best != "":
+			w.try_cast(p, best, p.pos if ["ward", "aura", "blow"].has(str(Data.SPELLS[best].get("kind", ""))) else npc.pos)
 		if Combat.is_ranged(p):
 			w.try_shoot(p, npc.pos)
 		else:
-			var best: String = spell_to_cast(w, p, npc, was)
-			if best != "":
-				w.try_cast(p, best, p.pos if Data.SPELLS[best].get("kind", "") == "ward" else npc.pos)
 			if adjacent:
 				p.heading = d
 				w.try_attack(p)
