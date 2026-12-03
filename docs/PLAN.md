@@ -5,65 +5,72 @@ exists, how to work in it without breaking it, what the owner wants, and what
 to build next, in order, with enough detail to implement. Read sections 1 to 4
 before changing anything.
 
-Last updated at commit `f57995b` plus a large uncommitted working tree (see 3.4).
-Status brought up to date 2026-12-03 at `da069c4f`: see "Where it stands".
+Brought up to date 2026-12-03 at `61fe7574` (SPLIT D1). It is a handoff:
+short, with a pointer to the plan that holds each detail. The sections below
+"Where it stands" (1 to 9) were written earlier and are still right unless
+they say otherwise; each plan's own "Where it stands" beats this file.
 
-## Where it stands (2026-12-03)
+## Where it stands (2026-12-03, Server, Engine and Client lines running)
 
-**Planned next (owner, 2026-12-03): `docs/TWEAKS.md`**, small rule changes built
-in GDScript before ENGINE E4: R1 no glow on any creature, R2 race in the
-shield block, R3 shields block arrows and thrown weapons, R4 creatures
-appear at random spots (bosses keep their lair), R5 every class starts
-with a kit (a new Cloth robe). Then the engine port (`docs/ENGINE.md`) and
-the server (`docs/SERVER.md`). **After the port: `docs/POLISH.md`** (sound,
-title screen and settings, key rebinding, a signed app, chat, friends,
-reports and bans, trading, night, plain clothes, the accepted art still on
-branches); its section 6 (bugs, flakes, stale docs) any time.
+**The name.** The game is **IridiumAO** (visible name only, owner
+2026-12-03). Everything internal stays `argentao`: the repository, the
+`ARGENTAO_DATA` variable, Docker names, file names, and Godot's
+`app_userdata/` folder (still `Argentao` for older data, `IridiumAO` for the
+new one). Anything new that a player reads says IridiumAO.
 
-The project is in a wrap-up round: sessions finish their step and land it
-on `main`; the owner then plans the next round. The Speed and Balance
-sessions are finished. The full suite on `main` (`da069c4f`) has 0
-failures. Each plan has its own "Where it stands"; this is the overview.
+**The round.** Performance and server mode first, built by three lines in
+their own worktrees, merged by a coordinator into `server-round` and from
+there to `main` after a full run: the **Engine line** (`docs/ENGINE.md`),
+the **Server line** (`docs/SERVER.md`) and the **Client line**
+(`docs/CLIENT.md`). `docs/PARALLEL.md` says who does what and how they
+merge; `docs/DECISIONS.md` holds every question and the owner's answers
+(open ones only there).
 
-**Done (the lines and their last steps):**
-- AI engine (`docs/AI.md`): A0 to A6, H1 to H3, G1, T1 to T5
-  (`28d6adbe` to `e5fe1321`); since then prey no friend is going for
-  (`bdb47f0f`).
-- Fixes (`docs/FIXES.md`): every step, F1 to F11 and P1 to P7 (last:
-  `df4a86d0`, `d00d0044`).
-- Speed (`docs/SPEED.md`): S0 to S7c (last: `99e9423c`, `e197637c`); the
-  outline is on in `main`.
-- Balance (`docs/BALANCE.md`): B0 to B6 (closed by `af34ec55`,
-  `3d8429d9`, `38e499dc`) and P3 (`ff22afb7`, `3b089159`).
-- Items (`docs/ITEMS.md`): I1 to I8 (`fba5ee57` last). Spells
-  (`docs/SPELLS.md`): S0 to S5 (`d9ddcaf6` last). Classes
-  (`docs/CLASSES.md`): C0 (`7c432b41`).
-- Maps (`docs/MAPS.md` section 14): props, trees, the land, Thornhold in
-  four districts, five new places (landed with `8c7c1e53`).
+**Done, with its plan:**
+- Earlier lines, all finished: AI (`docs/AI.md`), Fixes, Speed S0 to S7c,
+  Balance B0 to B6 and P3, Items I1 to I8, Spells S0 to S5, Classes C0 to
+  C0c, Maps to step 7, gear art A to Z, the file split (`docs/SPLIT.md` W1
+  to W7 and M1 to M5).
+- Small rule changes (`docs/TWEAKS.md`): R1 to R7 built (no creature glow,
+  race in the shield block, shields block missiles, creatures at random
+  spots, starting kits, nobody swaps tiles, everyone blocks).
+- Server (`docs/SERVER.md`): SV1 to SV8 built: the `GameLink` seam
+  (`sim/link/`), many players in one world, zones that stand alone, accounts
+  and saves, the network (WebSocket, `server/`), the headless server and
+  admin channel, the online client (`view/online.gd`), hardening (limits,
+  name filter, forged-intent checks, password reset by mail, backups,
+  TLS through a reverse proxy: `docs/DEPLOY.md`). CL2 ("update needed",
+  `sim/link/versions.gd`, UPDATE_NEEDED 39). The client ships no `server/`:
+  the rules the screen checks are `sim/link/account_rules.gd`.
+- Engine (`docs/ENGINE.md`): G1 to G3 (full orders, one dice place, dump and
+  recording), E0 toolchain (`engine/` plain C++20, `native/` the
+  GDExtension, `tools/build_native.sh`), E1 content as `content/*.json` read
+  by both engines, E2 and E3 (zones, space), E4 and E4a (combat formulas,
+  recording replay), E4b begun (effects and timers). Rules are frozen in
+  GDScript except fixes; the port copies them.
+- Client (`docs/CLIENT.md`): CL0 to CL7: the macOS app, signed update list,
+  content updates without reinstalling, whole-app updates with rollback,
+  the update screen and its tests.
+- Testing (`docs/TESTING.md`): test by what changed (`tools/test_changed.sh`,
+  `tools/robot_changed.sh`), shorter long tests, shards by measured time,
+  one heavy run at a time (`tools/heavy_lock.sh`), a tree that passed is not
+  tested again. A full `tools/test_all.sh` takes about a minute.
+- Polish (`docs/POLISH.md`): section 6 done (bugs, flakes, stale docs) and
+  PO20 (the view calls the pure `sim/link/rules.gd`); the rest waits for
+  after the port.
 
-**The next round (owner, 2026-12-03): `docs/SERVER.md`.** Performance and
-server mode first: the file split (`docs/SPLIT.md`), SPEED S8 and S9 (C++),
-then the seam, many players, accounts, the network and a cloud server
-(SV1 to SV8); then the rest (FACTIONS 12, CLASSES C0d and the new classes,
-chests, art). All 56 questions of `docs/DECISIONS.md` are answered.
+**Next, in order (owner's round):**
+1. Engine: E4b onward to the flip (its "Where it stands" and the order near the end of `docs/ENGINE.md`).
+2. Server: the browser spike and hosting need the owner's choices first
+   (`docs/SERVER.md` section 6).
+3. Then FACTIONS 12, CLASSES C0d and the new classes, chests, art, and
+   `docs/POLISH.md` (sound, title screen, key rebinding, signed app, chat,
+   friends, trading, night).
+4. Waiting on the owner: Balance P1, P2, P4; Speed S8 to S10; AI A8, A9;
+   mounts in the game (art accepted, MOUNTS M4 on); `world-river`.
 
-**Next steps, in order:**
-1. SPEED's "same lives" calibration (optional). Branch
-   `claude/classes-c0bc` (CLASSES C0b, C0c, the outline table rebuilt) is
-   in `main` since 92802928.
-2. The owner plans the next round. What each plan has waiting:
-   - Balance P1, P2, P4: wait for the owner. P5: not started.
-   - Speed S8, S9, S10: the owner's call.
-   - AI A8 (overlay and curves, each curve with the owner's yes), A9
-     (only when the owner names the creature).
-   - Split (`docs/SPLIT.md`): nothing built; needs `sim/world.gd` and
-     `view/main.gd` free of other work.
-   - Spells S6 (summons) onward: not in `main`.
-   - Maps: dungeon dressing for the older dungeons, built and off;
-     `world-river` (bridge and ford pieces) waits for the owner.
-3. Open problems of section 6 with no step yet: 5 (the
-   mainland's balance: BALANCE P4), 6 (README keys), 7 (`assets/` size),
-   28 (a robot flake).
+**Open problems** (section 6): 5 (mainland balance: BALANCE P4), 6 (README
+keys), 7 (`assets/` size), 28 (a robot flake that did not show again).
 
 **Open questions for the owner:** only in `docs/DECISIONS.md`.
 
@@ -114,7 +121,7 @@ These are decisions already made. Do not reopen them.
 
 ```bash
 godot --path ~/Apps/argentao                                              # play
-tools/test_all.sh                                                          # every rule test, 5 processes at once (~35 s)
+tools/test_all.sh                                                          # every rule test, all cores (~1 min); tools/test_changed.sh picks by changed files
 TESTS=ai godot --headless --path . --script res://tests/run_tests.gd      # one group or test while working (seconds)
 TESTS=quick godot --headless --path . --script res://tests/run_tests.gd   # all but the 3 slow tests (~45 s)
 godot --path . --script res://tools/playtest.gd                           # play-test robot (needs a window, ~4 min)
@@ -127,34 +134,36 @@ godot --headless --path . --script res://tools/build_maps.gd              # rege
 python3 tools/make_art.py && godot --headless --path . --import           # regenerate art and sounds
 ```
 
-Current results (2026-12-01, during docs/FIXES.md, after P1 to P6): rule
-tests 38,849 checks / 0 failures (`tools/test_all.sh`, about 42 s). AI
-bench (seeds 7, 7, 7, 8, 9): average 17.5 to 17.9 ms (budget 18,000 us;
-FIXES section 1 measured 19.9 before), 99th 22.1 to 23.8 ms (budget
-25,000 us); P7 and docs/SPEED.md bring it down further. Compare
-changes with `tools/bench_compare.sh` (old and new alternated) and prove
-"same world" with `tools/same_world.sh`. Robot: the teams section passes
-3 of 3 (`PLAYTEST_ONLY=teams PLAYTEST_REPEAT=3`); the full run is flaky,
-see known problems 10, 18 and 25 (FIXES F11). `compare_classes.gd`: one target missed at level 1, see known
-problem 11.
+What to run for a change: `tools/test_changed.sh` picks the test groups from
+the files you changed (the full suite for anything in `sim/` or `content/`),
+`tools/robot_changed.sh` the robot sections (`docs/TESTING.md` has the
+table). `tools/test_all.sh` is the full suite (about a minute, every core),
+`tools/robot_all.sh` the full robot; both queue behind one lock so only one
+heavy run goes at a time on this Mac. `tools/same_world.sh` proves a change
+left the game as it was. Compare speed with `tools/bench_compare.sh`.
 
 ### 3.2 Layout
 
 | Path | What it holds |
 |---|---|
-| `sim/world.gd` | The whole game simulation (1,100 lines). No nodes, no rendering. |
+| `sim/world.gd` | The game simulation (about 5,500 lines, with the parts below split out). No nodes, no rendering. |
 | `sim/bank.gd`, `armies.gd`, `quests.gd`, `travel.gd`, `crafts.gd`, `towns.gd` | Parts of the world's rules moved out of `sim/world.gd` by `docs/SPLIT.md` W1 to W6: the bank; armies and faction points; quests, talk and the bestiary's records; harbours, horses and tickets; gathering, crafting, meditation and hiding; living towns. Static functions taking the world as `w`; the world keeps a one-line forward for each one the view, tests or tools call. The player's team (W7) is at the end of `sim/ai/group.gd`. |
 | `sim/combat.gd` | Pure formulas: hit, evasion, damage, armor, stab, bane, resist, prices, experience. |
 | `sim/data.gd` | All content tables: `NPCS`, `ITEMS`, `SPELLS`, `CLASSES`, `RACES`, `QUESTS`, `RECIPES`, `SHOP`, constants. |
 | `sim/entity.gd` | One actor (player or creature) and its save/load. |
 | `sim/world_spec.gd` | The world layout: areas, towns, creatures, dungeons and floors. The one place to edit the world. |
 | `sim/game_map.gd`, `map_loader.gd`, `map_gen.gd` (areas), `dungeon_gen.gd` (floors), `tiles.gd` | Maps: grid, JSON files, generators, tile ids. |
-| `view/main.gd` | Renderer, input, interface (3,850 lines). Holds no game rules. |
+| `sim/link/` | The seam between the screen and the world (`GameLink`: `LocalLink` in process, `NetLink` over a WebSocket), the wire format, `rules.gd` and `account_rules.gd` (pure helpers the screen shares), `versions.gd`. Pure, no nodes. |
+| `server/` | The headless game server: accounts and saves, the network, limits, admin channel, mailer. Never shipped in the client. |
+| `content/*.json` | The game tables as data (`sim/data.gd` loads them through `sim/content.gd`; the C++ engine reads the same files). |
+| `engine/`, `native/` | The C++ port: `engine/` plain C++20 with no Godot headers, `native/` the GDExtension. Built by `tools/build_native.sh`; skipped by the tests when not built. |
+| `deploy/`, `docs/DEPLOY.md` | Reverse-proxy example, backup and restore scripts, hosting notes. |
+| `view/main.gd` | Renderer, input, interface (about 5,000 lines). Holds no game rules. |
 | `view/map_screen.gd`, `actors.gd`, `ground.gd`, `creation.gd`, `interface.gd` | Parts of the view moved out of `view/main.gd` by `docs/SPLIT.md` M1 to M5: the map screen and minimap; characters, creatures' gear, glows and auras; tiles and ground; character creation; building the interface. Static functions taking the main scene as `main`. |
 | `view/art.gd`, `view/overlay.gd` | Asset lookup by logical name; a paint-callback Control. |
 | `tests/run_tests.gd` | Headless rule tests: the runner (TESTS, TEST_SHARD). |
 | `tests/test_*.gd` | The rule tests, one file per group (combat, items, world, factions, people, ai, save), each listing its tests in `TESTS`. Helpers in `tests/base.gd`. |
-| `tools/test_all.sh` | Every rule test as five parallel processes. |
+| `tools/test_all.sh`, `test_changed.sh`, `robot_all.sh`, `robot_changed.sh`, `same_world.sh`, `heavy_lock.sh` | The test runners (see 3.1). |
 | `tools/playtest.gd` | Robot that plays the real game through real input. |
 | `tools/balance.gd`, `build_maps.gd`, `make_art.py` | Simulator, map builder, art and sound generator. |
 | `maps/*.json` | One file per area (96x96) and per dungeon floor (48x40), plus `world.json`, the index the game loads. Built by `tools/build_maps.gd`. |
@@ -800,14 +809,11 @@ level 9 skeleton 35% (was 77%). It needs its own pass and its own targets.
 Build in this order unless the owner says otherwise. Each item lists what to
 build, where, and how to prove it works.
 
-**Next: the world and its maps, `docs/WORLD.md`, with the sides and
-their towns in `docs/FACTIONS.md`, the creatures in `docs/CREATURES.md`, and
-the people (townsfolk, adventurers, the AI) in `docs/PEOPLE.md`.** The owner asked for the
-foundations to be designed first: several towns each with their own region
-and creatures, themed dungeons with floors, and a minimap, world map and
-dungeon-floor map so the player always knows where they are and where to
-go. That document has the world layout, the data model, the screens and
-five build phases with their tests. Start with its Phase A.
+**Next: see "Where it stands" at the top** and `docs/PARALLEL.md` for the
+lines of work. The world (`docs/WORLD.md`), sides (`docs/FACTIONS.md`),
+creatures (`docs/CREATURES.md`) and people (`docs/PEOPLE.md`) are built;
+their files hold what is left. The rest of this section is the older
+roadmap, kept for the details of each item.
 
 ### 7.1 Gladiator redesign: DONE (paralysis; no combos, DECISIONS 22)
 

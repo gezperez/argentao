@@ -78,9 +78,8 @@ D2.
 1. (Done: the owner said now, first in the round.)
 2. (Done: W1 to W7, one commit each.)
 3. (Done: M1 to M5.)
-4. D1 (any time): PLAN problems 2 and 3 still say sprites are simple and
-   armour is not shown; check them against `docs/GEAR_ART.md` and point
-   at it. D2 waits on the gear art list being empty and the owner's yes.
+4. D1 (done 2026-12-03, Server line: PLAN.md brought up to date, problems 2
+   and 3 already point at `docs/GEAR_ART.md`). D2 waits on the gear art list being empty and the owner's yes.
 
 **Open questions for the owner:**
 1. Build the split at the start of the next round, with the other lines
