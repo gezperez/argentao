@@ -660,12 +660,52 @@ Entries only (the price, hold and cooldown rules are AI.md H3's), plus:
 - Balance: these raise the melee classes' damage. Run the tools; report
   against PLAN 5.10.
 
+**Built (2026-12-02, owner's yes on durations and cooldowns).** For the
+warrior, gladiator and hunter, with the class at their level: Second Wind
+(16, 40 stamina, a fifth of health back, 60 s), Pin (20, 5% health and 20
+stamina, roots a creature 4 s at range 5, never a character, 15 s); War Cry
+(warrior, 32, damage a fifth higher for 10 s, 60 s), Eclipse Fist
+(gladiator, 32, the next fist blow that lands within 10 s surely
+paralyses, 30 s), Piercing Shot (hunter, 32, the next shot that lands
+within 10 s ignores armour, 30 s). Blood Price waits for the mercenary;
+Brace is not in pile A.
+
+`Entity.next_blow` ({what, left, until}, saved as ticks left) is read where
+a blow lands (`try_attack`) and where a shot is rolled (`try_shoot`,
+`Combat.roll_shot`'s `pierce`), spent when used, dropped when stale
+(`World.next_blow_is`). War Cry is read in `Combat._melee_damage`
+(`Data.WAR_CRY_DAMAGE`). Techniques may now take a target (Pin) and may cost
+stamina only. Adventurers: Second Wind under half health, Pin on a creature
+running away, their own spell when a fight starts.
+
+Balance: `tools/balance.gd` casts only Break Free and Frenzy and
+`compare_classes` none, so neither shows these against PLAN 5.10; that
+needs the tools to cast them (Balance's call).
+
 ### S5. Signatures of the classes we have
 
 Mage, cleric, paladin: entries of kinds built above, plus **`aura`**
 (Hallowed Ground): a `ward` applied to every teammate within reach
 (`Group.mates`, AI.md T1). Without a team an aura reaches the caster
 only.
+
+**Built (2026-12-02, owner's yes on strengths, cooldowns and prices).**
+Pile A's signatures for the classes that exist: the mage's Immolate (Magic
+100, 35% of mana, 120-180, burns 12 a second for 6 s) and Cataclysm (100,
+150 mana, 180-260, 60 s of its own); the cleric's Restore (65, 45 mana,
+90-135 on a friend) and Hallowed Ground (aura, 100, 90 mana, blessed +20%
+magic resistance on teammates within 5 tiles for 30 s; alone, the caster);
+the paladin's Blessed Edge (Magic 0 and level 10, 25% of mana: the next blow
+that lands within 10 s disarms for 3 s), Font of Life (75, 25% of mana, a
+third of health) and Oathguard (85, 60 mana, warded +4 and blessed +20% for
+20 s). Scrolls 1,500 to 10,000 gold, offered to the class only.
+
+New: the kind `aura` (`World._cast_aura`); the effects `blessed` (read in
+`Combat.resist`) and `disarmed` (cannot strike or shoot); a gate of Magic
+and level together; heals by a share of health (`"heal_pct"`); wards with
+several effects (`"effects"`) or a readied blow. Adventurers open with a
+ward or aura not running, or a bolt with a cooldown of its own when ready;
+such bolts are never their usual bolt.
 
 ### S6. Summons
 

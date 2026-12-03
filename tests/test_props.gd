@@ -52,6 +52,24 @@ func test_maps_new_places() -> void:
 		if hollow.props[at] == "hut":
 			huts.append(at)
 	check(huts.size() == 1 and not hollow.is_blocked(Props.door("hut", huts[0])), "Old Nettle's hut stands with its door open")
+	# MAPS 13: the Wreckers' Cave, the Shoal Isles, the Coiled Temple.
+	var leads := func(zone: String, kind: String, to: String) -> bool:
+		var m = MapLoader.load_zone(zone)
+		for at in m.exits:
+			if m.exits[at]["kind"] == kind and m.exits[at]["to"] == to:
+				return true
+		return false
+	check(leads.call("wreckers_strand", "entrance", "wreckers_cave_1"), "the Wreckers' Cave is entered from the Wreckers' Strand")
+	check(leads.call("the_outer_shoals", "entrance", "coiled_temple_1"), "the Coiled Temple is entered from the Outer Shoals")
+	check(leads.call("gullhaven_isle", "dock", "the_strait") and leads.call("the_strait", "dock", "gullhaven_isle"), "Gullhaven's dock and the Strait lead to each other")
+	check(leads.call("gullhaven_isle", "gate", "the_outer_shoals") and leads.call("the_outer_shoals", "gate", "gullhaven_isle"), "the two isles are joined across the sand bar")
+	var gull = MapLoader.load_zone("gullhaven_isle")
+	check(gull.harbour and gull.town == "Gullhaven" and gull.landmass == "shoal_isles", "Gullhaven is a harbour town on the Shoal Isles")
+	var lit := 0
+	for at in MapLoader.load_zone("wreckers_cave_2").props.values():
+		if at == "lantern":
+			lit += 1
+	check(lit >= 1, "the false lights burn in the Wreckers' Hall", str(lit))
 
 
 ## Dungeons dressed by theme (sim/dungeon_gen.gd _dress), on freshly built

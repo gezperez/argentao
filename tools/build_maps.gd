@@ -15,7 +15,7 @@ const CityGen = preload("res://sim/city_gen.gd")
 const SEED := 20261130
 ## Dungeons added after the world was first built (docs/MAPS.md step 7), in
 ## the order they came: each takes a seed of its own (see the dungeons loop).
-const LATE_DUNGEONS: Array[String] = ["undercroft", "bog_warrens"]
+const LATE_DUNGEONS: Array[String] = ["undercroft", "bog_warrens", "wreckers_cave", "coiled_temple"]
 const DIR := "res://maps/"
 
 
