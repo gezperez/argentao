@@ -39,6 +39,14 @@ var started := false
 var ticks_run := 0
 var skipped := 0
 var slowest_ms := 0.0
+## Ticks over WARN_TICK_MS (or `warn_tick_ms` in the config), and the last one.
+var long_ticks := 0
+var last_long_tick := -100000
+var last_long_ms := 0.0
+var warn_ms := WARN_TICK_MS
+## `status` raises its alert when a long tick or a drop came this recently.
+const ALERT_TICKS := 1200
+var _last_drop_tick := -100000
 var saves := 0
 
 var _acc := 0.0
@@ -56,6 +64,7 @@ var _saved_full := false
 ## tests), quiet (no log lines on stdout), log_bytes.
 func start(cfg: Dictionary) -> bool:
 	config = cfg
+	warn_ms = float(cfg.get("warn_tick_ms", WARN_TICK_MS))
 	data_dir = str(cfg.get("data", "user://server")).trim_suffix("/")
 	log = ServerLog.new(data_dir + "/logs", int(cfg.get("log_bytes", 1024 * 1024)))
 	log.echo = not bool(cfg.get("quiet", false))
@@ -186,6 +195,7 @@ func process(delta: float) -> int:
 		var lost: int = int(_acc / dt)
 		skipped += lost
 		log.warn("behind by %.2f s: ran %d ticks and dropped %d" % [_acc, n, lost])
+		_last_drop_tick = world.tick
 		_acc = fmod(_acc, dt)
 	if n == 0:
 		net.poll()
@@ -205,7 +215,10 @@ func _time_tick(ms: float) -> void:
 	_stat_sum += ms
 	_stat_max = maxf(_stat_max, ms)
 	slowest_ms = maxf(slowest_ms, ms)
-	if ms > WARN_TICK_MS:
+	if ms > warn_ms:
+		long_ticks += 1
+		last_long_tick = world.tick
+		last_long_ms = ms
 		log.warn("tick %d took %.1f ms (the budget is 50)" % [world.tick, ms])
 	if _stat_n >= STATS_TICKS:
 		log.info("ticks %d: avg %.2f ms, max %.2f ms; %d playing, %d connected" % [_stat_n, _stat_sum / _stat_n, _stat_max, world.players.size(), net.conns.size()])
@@ -279,7 +292,18 @@ func command(line: String) -> String:
 				out.append("%s (account %s) level %d in %s, link %s" % [r["name"], r["account"], r["level"], r["zone"], r["link"]])
 			return "\n".join(out)
 		"status":
-			return "tick %d, %d playing, %d connected, %d ticks run, %d dropped, slowest tick %.1f ms, %d world saves" % [world.tick, world.players.size(), net.conns.size(), ticks_run, skipped, slowest_ms, saves]
+			var text: String = "tick %d, %d playing, %d connected, %d ticks run, %d dropped, slowest tick %.1f ms, %d world saves" % [world.tick, world.players.size(), net.conns.size(), ticks_run, skipped, slowest_ms, saves]
+			text += ", %d long ticks (over %.0f ms)" % [long_ticks, warn_ms]
+			var recent: bool = world.tick - last_long_tick < ALERT_TICKS
+			var dropped: bool = world.tick - _last_drop_tick < ALERT_TICKS
+			if recent or dropped:
+				var why: PackedStringArray = []
+				if recent:
+					why.append("a tick took %.1f ms" % last_long_ms)
+				if dropped:
+					why.append("the clock fell behind and dropped ticks")
+				text = "ALERT: %s in the last minute. %s" % [" and ".join(why), text]
+			return text
 		"save":
 			net.play.save_all()
 			var started_save: bool = save_world()

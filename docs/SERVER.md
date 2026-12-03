@@ -921,3 +921,12 @@ and a character, backed up, restored into an empty folder, a new server on it
 with the world at its tick, the same password, the same character entering;
 pruning; a restore over files; a bad file refused. Taking the copy off the
 machine is the operator's (`docs/DEPLOY.md`).
+
+**13.7 Alerts.** A tick over 40 ms (`warn_tick_ms`; the budget is 50) is a
+`WARN` line in the log as before and is now counted; so is a stall that made
+the clock drop ticks (SV6). The admin `status` carries the count
+(`n long ticks (over 40 ms)`) and, for a minute after any such event, starts
+with `ALERT: a tick took 63.2 ms and the clock fell behind and dropped ticks in
+the last minute.` An operator's own monitor (a cron that greps `status` for
+`ALERT`, or the log) can mail or message from there; the server sends nothing
+itself. Test: `test_long_tick_alert` (a limit of 0 ms; a 3-second stall).

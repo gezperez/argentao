@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_clock_and_catch_up",
 	"test_admin_commands",
 	"test_admin_token",
+	"test_long_tick_alert",
 	"test_restart_keeps_world_and_character",
 	"test_signal_stop_and_restart",
 ]
@@ -202,6 +203,28 @@ func test_admin_token() -> void:
 	var g2 = _game(dir)
 	check(FileAccess.get_unix_permissions(path) & 63 == 0 and g2.admin != null and g2.admin.token == token, "a token file readable by others is set back to 0600 and kept")
 	g2.shutdown()
+	_cleanup()
+
+
+func test_long_tick_alert() -> void:
+	var g = _game(_root())
+	for i in range(5):
+		g.process(0.05)
+	check(g.long_ticks > 0 or not _admin(g, "status").begins_with("ALERT"), "status is quiet while ticks are short")
+	g.shutdown()
+	var g2 = _game(_root(), null, {"warn_tick_ms": 0.0})
+	for i in range(5):
+		g2.process(0.05)
+	check(g2.long_ticks >= 1, "ticks over the limit are counted (%d)" % g2.long_ticks)
+	var status: String = _admin(g2, "status")
+	check(status.begins_with("ALERT: a tick took") and status.contains("long ticks"), "and status raises an alert: %s" % status)
+	g2.shutdown()
+	# A pause past the catch-up cap is an alert too.
+	var g3 = _game(_root())
+	g3.process(0.05)
+	g3.process(3.0)
+	check(g3.skipped > 0 and _admin(g3, "status").contains("fell behind"), "a stall that dropped ticks is an alert")
+	g3.shutdown()
 	_cleanup()
 
 
