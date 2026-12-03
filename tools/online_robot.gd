@@ -1,0 +1,261 @@
+extends SceneTree
+## The online play-test (docs/SERVER.md section 12): the real game window and a
+## real server in this process. It makes an account on the start menu, makes a
+## character, walks, logs out and back in, drops the link and watches the game
+## come back, then stops the server and watches it fall back to the login
+## screen. Everything is done through the screens' own buttons.
+##
+##   godot --path . --script res://tools/online_robot.gd
+##
+## Needs a window (no --headless), like tools/playtest.gd. Exit code 0: all
+## checks passed. Its server data and settings are in user:// and removed.
+
+const MainScene = preload("res://scenes/main.tscn")
+const GameServer = preload("res://server/game_server.gd")
+const Online = preload("res://view/online.gd")
+
+var main
+var game
+var passed := 0
+var failed := 0
+var dir := "user://online_robot"
+var account := "robo%d" % (randi() % 100000)
+
+
+func _initialize() -> void:
+	_remove_dir(dir)
+	DirAccess.make_dir_recursive_absolute(dir)
+	game = GameServer.new()
+	var ok: bool = game.start({"data": ProjectSettings.globalize_path(dir) + "/server", "port": 0, "admin_port": -1,
+		"hash_rounds": 50, "quiet": true})
+	check("the server starts", ok)
+	if not ok:
+		quit(1)
+		return
+	main = MainScene.instantiate()
+	main.save_path = dir + "/save.json"
+	main.settings_path = dir + "/settings.cfg"
+	main.quiet_world = true
+	root.add_child(main)
+	_run()
+
+
+func _run() -> void:
+	await frames(10)
+	print("\n-- Start menu")
+	check("the start menu is showing", main._online.get("step") == "start" and main.link == null)
+	check("it offers online and offline", main._online["ui"].has("online") and main._online["ui"].has("offline"))
+
+	print("\n-- Account")
+	await click(main._online["ui"]["online"])
+	var ui: Dictionary = main._online["ui"]
+	check("the login form shows the server, the account and the password", ui["server"] != null and ui["account"] != null and ui["password"] != null and ui["email"] == null)
+	await click(ui["tab_create"])
+	ui = main._online["ui"]
+	check("account creation also asks for an email and the password again", ui["email"] != null and ui["again"] != null)
+	check("the rules are shown", find_labels("A name is 3 to 20").size() == 1)
+	var url := "127.0.0.1:%d" % game.net.port
+	await fill(url, account, "robot@example.com", "secret-one", "secret-two")
+	await click(ui["go"])
+	check("two different passwords are refused in plain words", status().contains("different"), status())
+	ui = main._online["ui"]
+	await fill(url, "x y", "robot@example.com", "secret-one", "secret-one")
+	await click(ui["go"])
+	check("a bad account name is refused", status().contains("3 to 20"), status())
+	ui = main._online["ui"]
+	await fill(url, account, "robot@example.com", "secret-one", "secret-one")
+	await click(ui["go"])
+	check("the account is made and the character list shows", await wait_for(func(): return main._online.get("step") == "lobby"), str(main._online.get("step")) + " " + status())
+	check("the list is empty", main._online["ui"]["rows"].is_empty())
+
+	print("\n-- Character")
+	await click(main._online["ui"]["new"])
+	check("the creation screen is the game's own", main._creation != null)
+	await click_text(main._creation, "Dwarf")
+	await click_text(main._creation, "Hunter")
+	await click_text(main._creation, "Thornhold")
+	var edit: LineEdit = find_nodes(main._creation, "LineEdit")[0]
+	edit.text = "Roby"
+	edit.text_changed.emit("Roby")
+	await frames(2)
+	await click_text(main._creation, "Back")
+	check("Back returns to the character list", await wait_for(func(): return main._online.get("step") == "lobby") and main._creation == null)
+	await click(main._online["ui"]["new"])
+	await click_text(main._creation, "Hunter")
+	await click_text(main._creation, "Thornhold")
+	edit = find_nodes(main._creation, "LineEdit")[0]
+	edit.text = "Roby"
+	edit.text_changed.emit("Roby")
+	await frames(2)
+	await click_text(main._creation, "Create")
+	check("the character is made", await wait_for(func(): return main._online.get("step") == "lobby" and main._online["ui"]["rows"].size() == 1), status())
+	check("the list names it", main._online["ui"]["rows"][0]["name"] == "Roby")
+
+	print("\n-- In the world")
+	await click(main._online["ui"]["rows"][0]["enter"])
+	check("the character enters the world", await wait_for(func(): return main.link != null and main.snap != null, 600))
+	check("it is Roby, a hunter, in Thornhold", main.snap.me.display_name == "Roby" and main.snap.me.class_id == "hunter" and main.snap.me.zone == "thornhold", main.snap.me.zone if main.snap != null else "")
+	await frames(30)
+	var start: Vector2i = main.snap.me.pos
+	var moved := Vector2i(-1, -1)
+	for dir_try in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+		for i in range(8):
+			main.link.move(dir_try)
+			await frames(4)
+		if main.snap.me.pos != start:
+			break
+	check("a walk is seen back from the server", main.snap.me.pos != start, str(start))
+	await frames(40)
+	var there: Vector2i = main.snap.me.pos
+	var zone: String = main.snap.me.zone
+
+	print("\n-- Log out and in")
+	await tap(KEY_F9)
+	check("F9 logs out to the character list", await wait_for(func(): return main._online.get("step") == "lobby" and main.link == null), str(main._online.get("step")))
+	check("the character is saved in the list", main._online["ui"]["rows"].size() == 1)
+	await click(main._online["ui"]["logout"])
+	check("Log out returns to the login form", main._online.get("step") == "form")
+	await fill(url, account, "", "wrong-one", "")
+	await click(main._online["ui"]["go"])
+	check("a wrong password is said plainly", await wait_for(func(): return main._online.get("step") == "form" and status().contains("Wrong")), status())
+	await fill(url, account, "", "secret-one", "")
+	await click(main._online["ui"]["go"])
+	check("the right password logs in", await wait_for(func(): return main._online.get("step") == "lobby"), status())
+	await click(main._online["ui"]["rows"][0]["enter"])
+	check("the character enters again", await wait_for(func(): return main.link != null and main.snap != null, 600))
+	await frames(20)
+	check("it is where it was", main.snap.me.pos == there and main.snap.me.zone == zone, "%s %s, was %s %s" % [main.snap.me.zone, main.snap.me.pos, zone, there])
+
+	print("\n-- A dropped link")
+	main.link.close()
+	check("the game says it is reconnecting", await wait_for(func(): return main._online.get("step") == "reconnecting", 60) and main._online["ui"].has("reconnecting"))
+	check("and is back in the world", await wait_for(func(): return main._online.get("step") == "playing" and main.link != null, 900), str(main._online.get("step")))
+	await frames(20)
+	check("at the same place", main.snap.me.pos == there and main.snap.me.zone == zone and main.snap.me.display_name == "Roby")
+
+	print("\n-- The server goes away")
+	game.shutdown()
+	check("the game gives up after a few tries and shows the login form", await wait_for(func(): return main._online.get("step") == "form", 2400), str(main._online.get("step")))
+	check("with a message", status().contains("Lost the connection"), status())
+
+	await finish()
+
+
+func finish() -> void:
+	print("\n%d checks passed, %d failed." % [passed, failed])
+	_remove_dir(dir)
+	await frames(5)
+	main._music.stop()
+	for player in main._players:
+		player.stop()
+	await frames(20)
+	quit(1 if failed > 0 else 0)
+
+
+# --- helpers ------------------------------------------------------------------
+
+func _process(delta: float) -> bool:
+	if game != null and game.started:
+		game.process(delta)
+	return false
+
+
+func check(what: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		passed += 1
+		print("   ok    %s" % what)
+	else:
+		failed += 1
+		print("   FAIL  %s%s" % [what, ("  [" + detail + "]") if detail != "" else ""])
+
+
+func frames(n: int) -> void:
+	for i in range(n):
+		await process_frame
+
+
+func wait_for(cond: Callable, max_frames: int = 600) -> bool:
+	for i in range(max_frames):
+		if cond.call():
+			return true
+		await process_frame
+	return cond.call()
+
+
+func status() -> String:
+	var s = main._online.get("ui", {}).get("status")
+	return s.text if s != null and is_instance_valid(s) else ""
+
+
+func fill(url: String, name: String, email: String, password: String, again: String) -> void:
+	var ui: Dictionary = main._online["ui"]
+	ui["server"].text = url
+	ui["account"].text = name
+	ui["password"].text = password
+	if ui["email"] != null:
+		ui["email"].text = email
+		ui["again"].text = again
+	await frames(2)
+
+
+func click(c: Control) -> void:
+	await frames(2)
+	var pos: Vector2 = c.get_global_rect().get_center()
+	var move := InputEventMouseMotion.new()
+	move.position = pos
+	move.global_position = pos
+	root.push_input(move, true)
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = pos
+		ev.global_position = pos
+		root.push_input(ev, true)
+	await frames(3)
+
+
+func click_text(from: Node, prefix: String) -> void:
+	for b in find_nodes(from, "Button"):
+		if b.text.begins_with(prefix) and b.is_visible_in_tree() and not b.disabled:
+			await click(b)
+			return
+	print("   note  no button \"%s\"" % prefix)
+
+
+func tap(code: int) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = code
+		ev.keycode = code
+		ev.pressed = pressed
+		root.push_input(ev, true)
+		await frames(3)
+
+
+func find_nodes(from: Node, type_name: String) -> Array:
+	var found: Array = []
+	for child in from.get_children():
+		if child.is_class(type_name):
+			found.append(child)
+		found.append_array(find_nodes(child, type_name))
+	return found
+
+
+func find_labels(prefix: String) -> Array:
+	var panel = main._online.get("panel")
+	if panel == null:
+		return []
+	return find_nodes(panel, "Label").filter(func(l): return l.text.begins_with(prefix))
+
+
+func _remove_dir(path: String) -> void:
+	var d := DirAccess.open(path)
+	if d == null:
+		return
+	for f in d.get_files():
+		d.remove(f)
+	for sub in d.get_directories():
+		_remove_dir(path + "/" + sub)
+		d.remove(sub)
+	DirAccess.remove_absolute(path)

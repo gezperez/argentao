@@ -208,6 +208,10 @@ four new classes, chests) come after SV4, in the order of section 5.
     already exists in `sim/sessions.gd`.
   - Every intent re-checked on the server: distance, cooldown, cost,
     line of sight, whose bag.
+  - The admin port (`server/admin.gd`, 127.0.0.1 only) has no authentication:
+    any local process can stop the server or kick a player. Add a shared-secret
+    token read from a file with 0600 permissions (the first line of every
+    command carries it; `tools/server_admin.sh` reads the same file).
   - TLS certificates (a reverse proxy such as Caddy renews them), backups
     tested by a restore, logs kept, an alert when a tick runs long.
   - A password reset path, which needs an email address on the account:
@@ -779,3 +783,50 @@ stopped with SIGTERM, started again, and the character found where it was
 full world can take over 100 ms (a warning line each) while the zones wake:
 worth a look in SV8's long-tick alert; the world's own file layout keeps
 the first-player fields empty for the offline game's reader (`player: {}`).
+
+
+### 12. SV7 design: the client (written 2026-12-03, Server line)
+
+**The screens** (`view/online.gd`, static functions on the main scene, state in
+`main._online`; the game's own panel style and fonts):
+
+1. *Start menu*: "Play online" or "Play offline". Offline is the game as it was
+   through `LocalLink` (the saved character or the creation screen), untouched.
+   `main.show_start` (default true) lets the robot and the tools skip the menu.
+2. *Login / create account* (two tabs): server (default `localhost:7777`,
+   remembered with the account name in `settings.cfg`, never the password),
+   account, password; creation also email and the password again, with the
+   SV4 rules in words. Mistakes the client can see (different passwords,
+   a bad name or email, a short password) are said without a trip to the
+   server; the rest come from the server in its own plain words (wrong name or
+   password, name taken). A server that is full or of another version closes
+   the connection with a `KICK` reason, shown as a sentence.
+3. *Character list*: up to 10 (`n of 10 places used`), each with Enter and
+   Delete (Delete asks again, naming the character). New character reuses
+   today's creation screen: its Create sends `CREATE` instead of starting a
+   world, its Back returns to the list.
+4. *In the game*: `main.link` is the `NetLink`, so every panel, key and click
+   works as offline. F9 and the menu's button (now "Log out  F9") log out to
+   the list. Autosave and F5 do nothing online (the server saves).
+5. *A dropped link*: the picture stays, with "Reconnecting... (try n of 5)";
+   each try is a fresh connection, login and enter of the same character
+   (the server's 5-second grace period gives back the same body); after five
+   tries the login form comes back with "Lost the connection to the server."
+
+`_process` pumps the `NetLink` while the screens wait (`Online.process`); in
+the game the link's own `advance` does it. Small hooks in `main.gd`:
+`show_start`, `_start_offline`, `_reset_view` (what `_start_world` did after
+making a link), `_creation_back`, and the guards above.
+
+**Tests.** `tools/online_robot.gd` (in `tools/robot_all.sh`, after the four
+offline windows): a real server in the same process, the real window, only
+the screens' own buttons: start menu, account creation with its refusals,
+character creation with Back, entering, a walk, F9, wrong and right password,
+enter again at the same tile, link dropped and recovered, server stopped and
+the fall back to the login form (29 checks). The offline robot is unchanged
+(74 + 22 + 106 + 172).
+
+**Not here** (later): TLS (`wss://` is accepted in the address field; the
+reverse proxy is SV8), a password-reset screen (SV8), remembering the
+password (never), the chat box talking to other players beyond what the game
+already shows (SV3's events).

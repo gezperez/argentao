@@ -17,6 +17,8 @@ const TESTS: Array[String] = [
 	"test_net_dropped_link_grace",
 	"test_net_bad_clients",
 	"test_net_acks_and_resync",
+	"test_net_full_and_version",
+	"test_net_link_zone_info",
 	"test_net_login_off_the_tick",
 ]
 
@@ -404,3 +406,41 @@ func test_net_acks_and_resync() -> void:
 	b.close()
 	s.shutdown()
 	_cleanup()
+
+
+## The client is told in words why it was refused.
+func test_net_full_and_version() -> void:
+	var s = _server()
+	s.max_connections = 1
+	var a = _client(s)
+	_until(s, [a], func(): return a.phase == "auth")
+	var b = _client(s)
+	check(_until(s, [a, b], func(): return b.kicked != "" or b.phase == "closed"), "a second client is turned away")
+	check(b.kicked == "full", "and told the server is full (%s)" % b.kicked)
+	a.close()
+	_until(s, [], func(): return s.conns.is_empty(), 1000)
+	s.max_connections = 8
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % s.port)
+	c._hello_sent = true   # so pump() does not say hello in this version
+	var t0: int = Time.get_ticks_msec()
+	while not c.is_open() and Time.get_ticks_msec() - t0 < 3000:
+		s.poll()
+		c.pump()
+		OS.delay_msec(1)
+	c._send(Wire.HELLO, {"v": 99})
+	check(_until(s, [c], func(): return c.kicked != "" or c.phase == "closed"), "a client of another version is refused")
+	check(c.kicked == "version", "and told it is the version (%s)" % c.kicked)
+	s.shutdown()
+	_cleanup()
+
+
+func test_net_link_zone_info() -> void:
+	var l = NetLink.new()
+	check(l.has_zone("valemoor") and not l.has_zone("nowhere"), "the client knows every zone the game ships")
+	var z = l.zone_info("valemoor")
+	check(z != null and z.name == "valemoor" and z.width > 0 and z.cells.size() == z.width * z.height, "and has its map from the files")
+	check(l.zone_info("nowhere") == null, "an unknown zone is null")
+	var m = preload("res://sim/map_loader.gd").load_file("res://maps/valemoor.json")
+	var local = LocalLink.new(open_world())
+	check(preload("res://sim/link/zone_info.gd").from_map(m).exits == z.exits, "the same exits as the map's")

@@ -369,30 +369,8 @@ func _event() -> Dictionary:
 
 func _zone_info(m) -> ZoneInfo:
 	var zi = _zones.get(m.name)
-	if zi == null:
-		zi = ZoneInfo.new()
-		_zones[m.name] = zi
-		zi.name = m.name
-		zi.title = m.title
-		zi.kind = m.kind
-		zi.biome = m.biome
-		zi.landmass = m.landmass
-		zi.dungeon = m.dungeon
-		zi.town = m.town
-		zi.side = m.side
-		zi.floor = m.floor
-		zi.levels = m.levels
-		zi.grid = m.grid
-		zi.harbour = m.harbour
-		zi.width = m.width
-		zi.height = m.height
-		zi.exits = m.exits
-		zi.safe_rect = m.safe_rect
-		zi.spawn = m.spawn
-		zi.prop_solid = m._prop_solid
-	# Tiles and props change in play (ore, trees): handed on each time.
-	zi.cells = m.cells
-	zi.props = m.props
+	zi = ZoneInfo.from_map(m, zi)
+	_zones[m.name] = zi
 	return zi
 
 
