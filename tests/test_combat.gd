@@ -1965,7 +1965,7 @@ func test_dump_and_recording() -> void:
 			whole = whole and f.size() == 14 and JSON.parse_string(f[9]) is Dictionary and JSON.parse_string(f[10]) is Dictionary
 			continue
 		if f[0] == "turn":
-			whole = whole and f.size() == 13 and JSON.parse_string(f[6]) is Dictionary and JSON.parse_string(f[8]) is Dictionary
+			whole = whole and f.size() == 14 and JSON.parse_string(f[6]) is Dictionary and JSON.parse_string(f[8]) is Dictionary
 			continue
 		if f[0] == "cast":
 			whole = whole and f.size() == 14 and JSON.parse_string(f[7]) is Dictionary

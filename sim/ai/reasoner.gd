@@ -149,7 +149,7 @@ static func think_creature(w, e) -> void:
 	var profile: String = str(Data.NPCS[e.template].get("ai", "beast"))
 	if hand_walk and profile == "beast":
 		var target = w._choose_target(e)
-		if Recorder.on and e.abilities.is_empty():
+		if Recorder.on:
 			var dice_before: int = w.rng.state
 			var before_e: String = Recorder.turn_body(e)
 			Recorder.turn_start(w, e, target)

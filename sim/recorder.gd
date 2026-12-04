@@ -444,13 +444,27 @@ static var _turn_marked := false
 static var _turn_mark_e := ""
 static var _turn_mark_t := ""
 static var _turn_has_target := false
+static var _turn_los := []
+static var _turn_rally := []
 
 
 static func turn_body(e) -> String:
 	return JSON.stringify({"id": e.id, "pos": [e.pos.x, e.pos.y], "home": [e.home.x, e.home.y], "heading": [e.heading.x, e.heading.y],
 		"aggro_range": e.aggro_range, "move_at": e.move_at, "move_delay": e.move_delay, "flank_until": e.flank_until, "cast_at": e.cast_at,
 		"last_turn": e.last_turn, "hostile": e.hostile, "boss": e.boss, "guard_post": e.guard_post, "faction": e.faction,
-		"casts": str(Data.NPCS[e.template].get("casts", ""))})
+		"casts": str(Data.NPCS[e.template].get("casts", "")), "abilities": e.abilities, "hp": e.hp, "max_hp": e.max_hp,
+		"fury": e.effects.has("fury"), "ab": turn_ab(e)})
+
+
+## What the abilities of a creature write: when each is ready, a gaze or a strike gathering.
+static func turn_ab(e) -> Dictionary:
+	var gaze = null
+	if not e.gaze.is_empty():
+		gaze = {"ability": e.gaze["ability"], "at": e.gaze["at"]}
+	var rain = null
+	if not e.rain.is_empty():
+		rain = {"ability": e.rain["ability"], "at": e.rain["at"], "centre": [e.rain["centre"].x, e.rain["centre"].y]}
+	return {"ready": e.ability_ready, "gaze": gaze, "rain": rain}
 
 
 static func turn_target(w, t) -> String:
@@ -461,7 +475,7 @@ static func turn_target(w, t) -> String:
 		tokens[str(id)] = [t.tokens[id]["kind"], t.tokens[id]["until"]]
 		var held = w.entities.get(id)
 		_turn_holders[str(id)] = held != null and held.alive
-	return JSON.stringify({"pos": [t.pos.x, t.pos.y], "is_char": w.is_character(t), "tokens": tokens})
+	return JSON.stringify({"id": t.id, "pos": [t.pos.x, t.pos.y], "is_char": w.is_character(t), "tokens": tokens, "alive": t.alive})
 
 
 static func turn_start(w, e, t) -> void:
@@ -470,6 +484,21 @@ static func turn_start(w, e, t) -> void:
 	_turn_reacts = PackedStringArray()
 	_turn_marked = false
 	_turn_has_target = t != null
+	_turn_los = []
+	_turn_rally = []
+
+
+## What World.has_los answered, in the order it was asked.
+static func turn_los(ok: bool) -> bool:
+	if turning:
+		_turn_los.append(1 if ok else 0)
+	return ok
+
+
+## The allies a rally reaches, in the order it gives the effect.
+static func turn_rally(ids: Array) -> void:
+	if turning:
+		_turn_rally = ids
 
 
 ## The states after the turn's own work, before a nested call (blow, step, walk).
@@ -481,16 +510,22 @@ static func turn_mark(w, e, t) -> void:
 	_turn_mark_t = turn_target(w, t)
 
 
+## A world call that did nothing (a charge that could not go): the states are not frozen yet.
+static func turn_unmark() -> void:
+	_turn_marked = false
+
+
 static func turn_react(kind: String, args: Array, before: int, after: int) -> void:
 	if turning:
 		_turn_reacts.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
 
 
-## `turn|dice before|tick|zone step|turns open|has target|creature before|target before|context|dice after|creature after|target after|reactions`
+## `turn|dice before|tick|zone step|turns open|has target|creature before|target before|context|dice after|creature after|target after|reactions|abilities after`
 static func turn_line(w, dice_before: int, before_e: String, before_t: String, e, t) -> void:
 	turn_mark(w, e, t)
-	lines.append("turn|%d|%d|%d|%d|%d|%s|%s|%s|%d|%s|%s|%s" % [dice_before, w.tick, w._zone_step, 1 if w._turns_open else 0, 1 if _turn_has_target else 0,
-		before_e, before_t, JSON.stringify({"holders": _turn_holders}), w.rng.state, _turn_mark_e, _turn_mark_t, ";".join(_turn_reacts)])
+	lines.append("turn|%d|%d|%d|%d|%d|%s|%s|%s|%d|%s|%s|%s|%s" % [dice_before, w.tick, w._zone_step, 1 if w._turns_open else 0, 1 if _turn_has_target else 0,
+		before_e, before_t, JSON.stringify({"holders": _turn_holders, "los": _turn_los, "rally": _turn_rally}), w.rng.state, _turn_mark_e, _turn_mark_t, ";".join(_turn_reacts),
+		JSON.stringify(turn_ab(e))])
 	turning = false
 
 
