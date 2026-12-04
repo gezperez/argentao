@@ -26,7 +26,7 @@ if [ -d "$tmp/world" ] && [ ! -f "$tmp/world/meta.json" ]; then
 	exit 1
 fi
 stamp="$(date +%Y%m%d-%H%M%S)"
-for part in accounts_data world bans.json reports.json penalties.json moderation.log blocked_names.txt min_version.json; do
+for part in accounts_data world bans.json reports.json penalties.json moderation.log moderation.log.1 blocked_names.txt min_version.json; do
 	[ -e "$data/$part" ] && mv "$data/$part" "$data/$part.before-restore-$stamp"
 	[ -e "$tmp/$part" ] && mv "$tmp/$part" "$data/$part"
 done
