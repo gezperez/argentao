@@ -18,6 +18,7 @@
 #include "engine/items.h"
 #include "engine/kill.h"
 #include "engine/spells.h"
+#include "engine/targeting.h"
 
 using namespace engine;
 
@@ -49,7 +50,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -334,6 +335,33 @@ int main(int argc, char** argv) {
             else if ([&] { for (size_t i = 0; i < area.size(); ++i) if (!(area[i] == area_want[i])) return true; return false; }()) fail("cast area body", line.substr(0, 80));
             else if (got != f[13]) fail("cast reactions " + got, line);
             else if (int64_t(dice.state()) != std::strtoll(f[9].c_str(), nullptr, 10)) fail("cast dice after", line);
+        } else if (f[0] == "target") {
+            // target|tick|ztick|steps|creature before|context|result id|creature after|reactions
+            ++targets;
+            targeting::Creature e = targeting::creature_from_json(json::parse(f[4]));
+            targeting::Creature want = targeting::creature_from_json(json::parse(f[7]));
+            json::Value cj = json::parse(f[5]);
+            targeting::Context c;
+            c.ztick = std::strtoll(f[2].c_str(), nullptr, 10);
+            c.steps = std::strtoll(f[3].c_str(), nullptr, 10);
+            for (const auto& kv : cj.find("exists")->o) c.exists[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.b;
+            for (const auto& kv : cj.find("valid")->o) c.valid[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.b;
+            for (const auto& kv : cj.find("dist")->o) c.dist[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
+            for (const auto& nr : cj.find("near")->a) {
+                targeting::Near nn;
+                nn.id = nr.a.at(0).i;
+                nn.level = nr.a.at(1).i;
+                nn.is_char = nr.a.at(2).b;
+                c.near.push_back(nn);
+            }
+            c.cur_dist = cj.find("cur_dist")->i;
+            std::vector<std::string> reactions;
+            int64_t got = targeting::choose_target(e, c, reactions);
+            std::string rs;
+            for (const auto& re : reactions) rs += (rs.empty() ? "" : ";") + re;
+            if (got != std::strtoll(f[6].c_str(), nullptr, 10)) fail("target result", line.substr(0, 100));
+            else if (!(e == want)) fail("target state", line.substr(0, 100));
+            else if (rs != f[8]) fail("target reactions " + rs, line.substr(0, 100));
         } else if (f[0] == "due") {
             // due|tick|id,state,asleep;...|dead_next before|id,in dead,asleep,respawn_at,alive;...|dead_next after
             ++due_lines;
@@ -375,6 +403,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

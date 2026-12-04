@@ -54,6 +54,7 @@ func _init() -> void:
 	_casts(w)
 	_casts_more(w)
 	_casts_last(w)
+	_targets(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -490,3 +491,41 @@ func _casts_last(w) -> void:
 					w.try_cast(e, id, wolf.pos)
 					if id == "pin":
 						w.try_cast(e, id, host.pos)
+
+
+## The choice of a target: a creature with a threat table, characters beside it, at range and far, of its own level
+## and ten above (ignored), hidden or dead (dropped), with threat that passes the target by a little or a lot, a boss,
+## a soldier, at every phase of the decision.
+func _targets(w) -> void:
+	var k := 0
+	for template in ["wolf", "concord_soldier", "drake"]:
+		for gap in [0, 12]:
+			var at := Vector2i(6 + (k % 7) * 5, 8 + (k / 7) * 5)
+			var c = w.spawn_npc(template, w._free_near(at))
+			c.max_hp = 100000
+			c.hp = 100000
+			var level: int = c.level + gap
+			var a = _adv_at(w, "warrior", "concord", level, c.pos + Vector2i(1, 0), 2600 + k)
+			var b = _adv_at(w, "mage", "host", level, c.pos + Vector2i(4, 0), 2700 + k)
+			var d = _adv_at(w, "cleric", "concord", level, c.pos + Vector2i(0, 12), 2800 + k)
+			k += 1
+			for scene in range(12):
+				w._zone_step = 1 if scene % 2 == 0 else 4
+				c.threat = {}
+				if scene % 3 == 0:
+					c.threat[a.id] = 100
+					c.threat[b.id] = 105 + scene * 5
+				elif scene % 3 == 1:
+					c.threat[b.id] = 120
+					c.threat[a.id] = 100
+					c.threat[d.id] = 40
+				c.target_id = a.id if scene % 4 != 3 else b.id
+				b.hidden = scene == 5
+				d.alive = scene != 7
+				c.boss = scene == 9
+				for ztick in range(0, 10):
+					w.ztick = ztick
+					w._choose_target(c)
+				b.hidden = false
+				d.alive = true
+				c.boss = false
