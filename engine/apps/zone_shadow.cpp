@@ -129,9 +129,10 @@ int main(int argc, char** argv) {
                                 std::to_string(walker.path_goal.y) + "/" + (path.empty() ? "-" : path);
             std::string fx;
             for (size_t k = 0; k < z.warm[at].effects.size(); ++k) {
-                const std::string& name = z.warm[at].effects.at(k).first;
-                const int64_t* pw = z.warm[at].effect_power.find(name);
-                const int64_t* src = z.warm[at].effect_source.find(name);
+                const Name key = z.warm[at].effects.at(k).first;
+                const std::string& name = w.names.effects.name(key);
+                const int64_t* pw = z.warm[at].effect_power.find(key);
+                const int64_t* src = z.warm[at].effect_source.find(key);
                 fx += (k ? "," : "") + name + ":" + std::to_string(z.warm[at].effects.at(k).second) + ":" + std::to_string(pw ? *pw : 0) + ":" + std::to_string(src ? *src : -1);
             }
             extra += " fx " + (fx.empty() ? std::string("-") : fx);
@@ -145,7 +146,7 @@ int main(int argc, char** argv) {
                     return out.empty() ? std::string("-") : out;
                 };
                 std::map<std::string, int64_t> skills;
-                for (size_t k = 0; k < z.warm[at].skills.size(); ++k) skills[z.warm[at].skills.at(k).first] = z.warm[at].skills.at(k).second;
+                for (size_t k = 0; k < z.warm[at].skills.size(); ++k) skills[w.names.skills.name(z.warm[at].skills.at(k).first)] = z.warm[at].skills.at(k).second;
                 std::string tokens;
                 for (const auto& kv : cs.tokens) tokens += (tokens.empty() ? "" : ",") + std::to_string(kv.first) + ":" + kv.second.kind + ":" + std::to_string(kv.second.until);
                 extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + " tokens " + (tokens.empty() ? "-" : tokens);

@@ -31,12 +31,29 @@ private:
 };
 
 // Warm: fixed-size state read in fights.
+// WARM_VERSION (docs/ENGINE.md E7a, the warm block): the names of skills, attributes, effects, slots, items and abilities are interned
+// numbers (`World::names`, numbered in the order of their content files: skill_labels, attributes, effects, slots, items, and the
+// abilities of npcs.json in first-seen order), never strings; every field is plain data.
+using Name = int32_t;
+// WARM_VERSION changes whenever a field of Warm is added, removed, moved or changes type, or the numbering of a name table changes.
+// The static_assert below makes a change that forgets to bump it fail to compile (as ROWS_VERSION does for the hot row).
+constexpr int32_t WARM_VERSION = 1;
 struct Warm {
-    SmallMap<std::string, int64_t> skills, attrs, effects, effect_power, effect_source, ability_ready;
-    SmallMap<std::string, std::string> equipment;
+    SmallMap<Name, int64_t> skills, attrs, effects, effect_power, effect_source, ability_ready;
+    SmallMap<Name, Name> equipment;  // slot -> item
     SmallMap<int64_t, int64_t> threat;
+    SmallMap<Name, int64_t> reputation;  // per side (World::sides numbers), -100..100: a character's standing with each side
+    // A readied blow (SPELLS S4): `what` is a number of `World::names.blows`, left in blows, until in ticks (an absolute tick), ticks its length.
+    struct NextBlow {
+        Name what = -1;
+        int64_t left = 0, until = 0, ticks = 0;
+    } next_blow;                          // what == -1: none
+    int64_t gate_at = 0;                  // a gate opening (SPELLS S3): the tick it opens, 0: none
+    Name class_id = -1, race_id = -1;     // identity: numbers of World::names.classes and .races, -1: none (a creature)
     int64_t xp_reward = 0, gold_min = 0, gold_max = 0;
 };
+
+static_assert(sizeof(Warm) == 1448, "WARM_VERSION: the size of the warm block changed");
 
 // Cold: rare state. `inventory` is parsed (the dump hashes the bag); `saved`
 // keeps the body's whole record from the save, so a later save loses nothing.
@@ -94,6 +111,9 @@ struct World {
     std::vector<std::string> zone_order;  // the order GDScript walks zones in (the save's key order)
     Interner templates;                  // content/npcs.json key order
     Interner activities, factions, families, sides;
+    struct Names {
+        Interner skills, attrs, effects, slots, items, abilities, blows, classes, races;
+    } names;
     json::Value npcs, classes;                   // content/npcs.json, for the templates
     json::Value roster, event, groups;   // kept as saved
 };

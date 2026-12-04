@@ -56,6 +56,11 @@ void read_ints(SmallMap<std::string, int64_t>& out, const Value* obj, int64_t ad
     if (!obj || obj->type != Value::Type::Object) return;
     for (const auto& kv : obj->o) out.set(kv.first, as_int(&kv.second) + add);
 }
+void read_named(SmallMap<Name, int64_t>& out, Interner& names, const Value* obj, int64_t add = 0) {
+    out.clear();
+    if (!obj || obj->type != Value::Type::Object) return;
+    for (const auto& kv : obj->o) out.set(names.intern(kv.first), as_int(&kv.second) + add);
+}
 
 void read_pos(const Value* arr, int32_t& x, int32_t& y) {
     x = int32_t(int_at(arr, 0, x));
@@ -93,13 +98,28 @@ void read_character(World& w, const Value& ch, Hot& h, Warm& m, Cold& c, int64_t
     read_pos(get(ch, "pos"), h.x, h.y);
     h.prev_x = h.x;
     h.prev_y = h.y;
-    read_ints(m.skills, get(ch, "skills"));
-    read_ints(m.attrs, get(ch, "attrs"));
-    read_ints(m.effects, get(ch, "effects"), base);
-    read_ints(m.effect_power, get(ch, "effect_power"));
+    m.class_id = w.names.classes.find(as_str(get(ch, "class_id")));
+    m.race_id = w.names.races.find(as_str(get(ch, "race_id")));
+    m.gate_at = as_int(get(ch, "gate_in")) > 0 ? base + as_int(get(ch, "gate_in")) : 0;
+    m.next_blow = Warm::NextBlow();
+    if (const Value* nb = get(ch, "next_blow"))
+        if (nb->type == Value::Type::Object && nb->find("what")) {
+            m.next_blow.what = w.names.blows.intern(as_str(nb->find("what")));
+            m.next_blow.left = as_int(nb->find("left"), 1);
+            m.next_blow.until = base + as_int(nb->find("in"));
+            m.next_blow.ticks = as_int(nb->find("ticks"));
+        }
+    m.reputation.clear();
+    if (const Value* rp = get(ch, "reputation"))
+        if (rp->type == Value::Type::Object)
+            for (const auto& kv : rp->o) m.reputation.set(w.sides.intern(kv.first), as_int(&kv.second));
+    read_named(m.skills, w.names.skills, get(ch, "skills"));
+    read_named(m.attrs, w.names.attrs, get(ch, "attrs"));
+    read_named(m.effects, w.names.effects, get(ch, "effects"), base);
+    read_named(m.effect_power, w.names.effects, get(ch, "effect_power"));
     m.equipment.clear();
     if (const Value* eq = get(ch, "equipment"))
-        for (const auto& kv : eq->o) m.equipment.set(kv.first, as_str(&kv.second));
+        for (const auto& kv : eq->o) m.equipment.set(w.names.slots.intern(kv.first), w.names.items.intern(as_str(&kv.second)));
     read_ints(c.inventory, get(ch, "inventory"));
     c.display_name = as_str(get(ch, "display_name"));
 }
@@ -120,10 +140,10 @@ void read_npc_dict(World& w, const Value& d, Hot& h, Warm& m, int64_t base) {
     h.item_at = base + as_int(get(d, "item_cd"));
     h.mana = as_int(get(d, "mana"), h.mana);
     h.sta = as_int(get(d, "sta"), h.sta);
-    read_ints(m.effects, get(d, "effects"), base);
-    read_ints(m.effect_power, get(d, "effect_power"));
-    read_ints(m.effect_source, get(d, "effect_source"));
-    read_ints(m.ability_ready, get(d, "ability_ready"));
+    read_named(m.effects, w.names.effects, get(d, "effects"), base);
+    read_named(m.effect_power, w.names.effects, get(d, "effect_power"));
+    read_named(m.effect_source, w.names.effects, get(d, "effect_source"));
+    read_named(m.ability_ready, w.names.abilities, get(d, "ability_ready"));
     h.flank_until = as_int(get(d, "flank_until"), -1);
     h.guard_post = as_bool(get(d, "guard_post"), false);
     h.goal_x = int32_t(int_at(get(d, "goal"), 0, -1));
@@ -170,9 +190,9 @@ bool read_template(World& w, const std::string& name, Hot& h, Warm& m, Cold& c) 
         const std::string side = as_str(get(*t, "side"));
         h.faction = side.empty() ? -1 : w.factions.intern(side);  // -1: none (rows.h)
     }
-    m.skills.set("melee", as_int(get(*t, "melee")));  // World.spawn_npc: what a creature's blows read
-    m.skills.set("evasion", as_int(get(*t, "evasion")));
-    m.skills.set("magic", 0);
+    m.skills.set(w.names.skills.intern("melee"), as_int(get(*t, "melee")));  // World.spawn_npc: what a creature's blows read
+    m.skills.set(w.names.skills.intern("evasion"), as_int(get(*t, "evasion")));
+    m.skills.set(w.names.skills.intern("magic"), 0);
     m.xp_reward = as_int(get(*t, "xp"));
     m.gold_min = int_at(get(*t, "gold"), 0, 0);
     m.gold_max = int_at(get(*t, "gold"), 1, 0);
@@ -201,6 +221,20 @@ World load_save(const std::string& root, const std::string& save_json) {
     World w;
     w.npcs = content::load_table(root, "npcs");
     for (const auto& kv : w.npcs.o) w.templates.intern(kv.first);
+    // The numbers of the warm block's names (WARM_VERSION): the order of the content files.
+    for (const auto& x : content::load_table(root, "skill_labels").a) w.names.skills.intern(x.s);
+    for (const auto& x : content::load_table(root, "attributes").a) w.names.attrs.intern(x.s);
+    for (const auto& kv : content::load_table(root, "effects").o) w.names.effects.intern(kv.first);
+    for (const auto& x : content::load_table(root, "slots").a) w.names.slots.intern(x.s);
+    for (const auto& kv : content::load_table(root, "items").o) w.names.items.intern(kv.first);
+    for (const auto& kv : content::load_table(root, "spells").o)
+        if (const Value* nb = get(kv.second, "next_blow")) w.names.blows.intern(as_str(nb));
+    for (const auto& kv : content::load_table(root, "classes").o) w.names.classes.intern(kv.first);
+    for (const auto& kv : content::load_table(root, "races").o) w.names.races.intern(kv.first);
+    for (const auto& kv : w.npcs.o)
+        if (const Value* ab = get(kv.second, "abilities"))
+            if (ab->type == Value::Type::Array)
+                for (const auto& a : ab->a) w.names.abilities.intern(a.s);
     w.classes = content::load_table(root, "classes");
     Value state = json::normalize(json::parse(save_json), false);
     w.tick = as_int(get(state, "tick"));
@@ -322,12 +356,12 @@ uint32_t godot_hash(const std::string& s) {
 
 namespace {
 
-uint32_t bag_hash(const Warm& m, const Cold& c) {
+uint32_t bag_hash(const World& w, const Warm& m, const Cold& c) {
     std::vector<std::pair<std::string, int64_t>> inv;
     for (size_t i = 0; i < c.inventory.size(); ++i) inv.push_back(c.inventory.at(i));
     std::sort(inv.begin(), inv.end());
     std::vector<std::pair<std::string, std::string>> worn;
-    for (size_t i = 0; i < m.equipment.size(); ++i) worn.push_back(m.equipment.at(i));
+    for (size_t i = 0; i < m.equipment.size(); ++i) worn.emplace_back(w.names.slots.name(m.equipment.at(i).first), w.names.items.name(m.equipment.at(i).second));
     std::sort(worn.begin(), worn.end());
     std::string text;
     bool first = true;
@@ -368,7 +402,7 @@ std::string dump(const World& w) {
             std::snprintf(buf, sizeof buf, "body %d %s %s %d,%d hp %lld mana %lld alive %d tgt %lld t %lld,%lld,%lld,%lld,%lld act %s bag %u\n", h.id,
                           kind_name(h.kind), z.name.c_str(), h.x, h.y, (long long)h.hp, (long long)h.mana, h.alive ? 1 : 0, (long long)h.target_id,
                           (long long)h.move_at, (long long)h.attack_at, (long long)h.cast_at, (long long)h.item_at, (long long)h.wait_until, act.c_str(),
-                          bag_hash(z.warm[i], z.cold[i]));
+                          bag_hash(w, z.warm[i], z.cold[i]));
             rows.push_back({h.id, buf});
         }
     }
@@ -392,6 +426,26 @@ std::string dump_extra(const World& w) {
             if (!h.live) continue;
             std::snprintf(buf, sizeof buf, "delay %d move %lld attack %lld\n", h.id, (long long)h.move_delay, (long long)h.attack_delay);
             rows.push_back({h.id, buf});
+            // The warm block (WARM_VERSION), by name: what the numbers stand for.
+            const Warm& m = z.warm[i];
+            auto pairs = [&](const SmallMap<Name, int64_t>& map, const Interner& names) {
+                std::string text;
+                for (size_t k = 0; k < map.size(); ++k) text += (k ? "," : "") + names.name(map.at(k).first) + ":" + std::to_string(map.at(k).second);
+                return text.empty() ? std::string("-") : text;
+            };
+            std::string eq;
+            for (size_t k = 0; k < m.equipment.size(); ++k) eq += (k ? "," : "") + w.names.slots.name(m.equipment.at(k).first) + ":" + w.names.items.name(m.equipment.at(k).second);
+            std::string blow = "-";
+            if (m.next_blow.what >= 0)
+                blow = w.names.blows.name(m.next_blow.what) + ":" + std::to_string(m.next_blow.left) + ":" + std::to_string(m.next_blow.until) + ":" + std::to_string(m.next_blow.ticks);
+            std::string rep;
+            for (size_t k = 0; k < m.reputation.size(); ++k) rep += (k ? "," : "") + w.sides.name(m.reputation.at(k).first) + ":" + std::to_string(m.reputation.at(k).second);
+            std::string line = "warm " + std::to_string(h.id) + " class " + (m.class_id >= 0 ? w.names.classes.name(m.class_id) : std::string("-")) + " race " +
+                               (m.race_id >= 0 ? w.names.races.name(m.race_id) : std::string("-")) + " gate " + std::to_string(m.gate_at) + " blow " + blow + " rep " +
+                               (rep.empty() ? "-" : rep) + " skills " + pairs(m.skills, w.names.skills) + " attrs " + pairs(m.attrs, w.names.attrs) + " eq " +
+                               (eq.empty() ? "-" : eq) + " fx " + pairs(m.effects, w.names.effects) + " power " + pairs(m.effect_power, w.names.effects) + " source " +
+                               pairs(m.effect_source, w.names.effects) + " ready " + pairs(m.ability_ready, w.names.abilities) + "\n";
+            rows.push_back({h.id, line});
         }
     }
     std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.id < b.id; });
