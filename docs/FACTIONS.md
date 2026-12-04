@@ -648,3 +648,12 @@ tests with it:
 **Open for the owner:** do kills of **real players** count as kills (the text
 says "an adventurer (a computer-run character)")? Proposed: yes, with the
 same 10-level rule, since 6.7 already speaks of killing people.
+
+**Step 1 done** (2026-12-03): `sim/link/rules.gd` has `standing`, `may_attack`
+(`"no"`, `"yes"` or `"unsworn"`), `kill_counts` and `rank_from_kills`, tested
+by group `standings` (`tests/test_standings.gd`); nothing in the world calls
+them yet. Two texts disagree and one constant settles it (`Rules.KILL_GAP`):
+SERVER.md 6.7 says a kill of someone **10 or more** levels below does not
+count, FACTIONS 12.3 says **more than 10**; the code follows 6.7 (the later,
+shorter owner answer). The level floor is applied between two players only
+(a computer-run adventurer may still strike a low-level player).

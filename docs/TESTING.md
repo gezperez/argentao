@@ -30,7 +30,7 @@ Settled with the owner one question at a time.
 | Changed | Run |
 |---|---|
 | `sim/`, `content/`, `tests/base.gd`, `tests/run_tests.gd`, `project.godot` | the full suite |
-| `server/`, `sim/link/` | the groups `link net server players accounts hardening forged update zones password`, plus the online robot |
+| `server/`, `sim/link/` | the groups `link net server players accounts hardening forged update zones password standings`, plus the online robot |
 | `view/` | the view's groups and `tools/robot_changed.sh` |
 | `engine/`, `native/` | `tools/native_test.sh` and the native group (plus the full suite if a rule now runs in C++) |
 | client build and update files | the `client` and `update` groups |
