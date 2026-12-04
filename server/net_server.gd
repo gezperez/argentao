@@ -20,6 +20,7 @@ const World = preload("res://sim/world.gd")
 const Limits = preload("res://server/limits.gd")
 const NameFilter = preload("res://server/name_filter.gd")
 const Mailer = preload("res://server/mailer.gd")
+const Bans = preload("res://server/bans.gd")
 const Versions = preload("res://sim/link/versions.gd")
 
 ## After a dropped link the body stays this many ticks (5 seconds) before the
@@ -60,6 +61,7 @@ class Conn:
 	## a few to leave.
 	var kicking := 0
 	var full := false
+	var banned := false
 	var told_full := false
 	var addr := ""
 	var key := ""
@@ -82,6 +84,8 @@ var server_pack := 0
 var min_app := 0
 var min_pack := 0
 var names := NameFilter.new()
+## The owner's bans (accounts and addresses); the game server loads the file.
+var bans := Bans.new()
 ## What sends mail (docs/SERVER.md 13.8); the base class sends nothing.
 var mailer = Mailer.new()
 ## A Callable(level, text) the server log hangs here, or invalid.
@@ -142,14 +146,15 @@ func poll() -> void:
 		c.ws.accept_stream(stream)
 		# Full: told so, in words the client shows, then closed.
 		c.full = conns.size() >= max_connections
+		c.banned = bans.address_banned(c.addr)
 		conns.append(c)
 	for c in conns.duplicate():
 		c.ws.poll()
 		match c.ws.get_ready_state():
 			WebSocketPeer.STATE_OPEN:
-				if c.full and not c.told_full:
+				if (c.full or c.banned) and not c.told_full:
 					c.told_full = true
-					_kick(c, "full")
+					_kick(c, "banned" if c.banned else "full")
 				if c.kicking > 0:
 					c.kicking -= 1
 					if c.kicking == 0:
@@ -240,6 +245,34 @@ func broadcast(text: String) -> int:
 	for id in world.players:
 		world._hear(world.players[id], {"type": "info", "text": text, "zone": world.players[id].zone})
 		n += 1
+	return n
+
+
+const BANNED_WORDS := "This account has been banned from the server."
+
+## Everyone the ban list now covers is told and removed, saved and out of the
+## world (the same as `kick`), their link closed. Returns how many links.
+func enforce_bans() -> int:
+	var n := 0
+	for c in conns:
+		if c.dead or c.kicking > 0:
+			continue
+		if not (bans.address_banned(c.addr) or (c.account != "" and bans.account_banned(c.account))):
+			continue
+		_send(c, Wire.KICK, {"reason": "banned"})
+		if c.char_id != "":
+			lingering.erase(c.char_id)
+			play.logout(c.char_id)
+		c.link = null
+		c.char_id = ""
+		c.state = "lobby"
+		c.account = ""
+		c.kicking = 8
+		n += 1
+	for char_id in lingering.keys():
+		if bans.account_banned(str(lingering[char_id]["account"])):
+			lingering.erase(char_id)
+			play.logout(char_id)
 	return n
 
 
@@ -410,6 +443,9 @@ func _login(c: Conn, d: Dictionary) -> void:
 	var password = d.get("password", "")
 	if typeof(name) != TYPE_STRING or typeof(password) != TYPE_STRING:
 		_kick(c, "bad packet")
+		return
+	if bans.account_banned(name):
+		_result(c, "login", false, BANNED_WORDS)
 		return
 	var wait: float = limits.login_wait(name, c.addr)
 	if wait > 0.0:
