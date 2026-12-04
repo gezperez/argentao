@@ -131,6 +131,10 @@ var prof_hist_us := 0
 ## EXPERIMENT (docs/SCALE.md): a snapshot only every n-th tick per connection
 ## (1 = every tick, the rule). Clients are not yet written for less.
 var send_every := 1
+## The interest box (docs/SCALE.md 13): half sizes in tiles where a body
+## enters a player's snapshot, and where it leaves. (0, 0) is the whole zone.
+var interest_in := Vector2i.ZERO
+var interest_out := Vector2i.ZERO
 var prof_bodies := 0
 var prof_snaps := 0
 var sent_bytes := 0
@@ -724,6 +728,8 @@ func _enter(c: Conn, char_id: String) -> void:
 		return
 	c.char_id = char_id
 	c.link = LocalLink.new(world, body.id)
+	c.link.interest_in = interest_in
+	c.link.interest_out = interest_out
 	c.link.take_events()
 	c.acked = -1
 	c.history = {}

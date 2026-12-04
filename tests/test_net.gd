@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_wire_packets_and_intents",
 	"test_wire_deltas",
 	"test_wire_snapshot_shared_equals_plain",
+	"test_interest_box",
 	"test_net_login_and_see_each_other",
 	"test_net_blow_changes_health",
 	"test_net_dropped_link_grace",
@@ -147,6 +148,82 @@ func test_wire_snapshot_shared_equals_plain() -> void:
 				shared_dicts += 1
 	check(compared == 60, "5 players, 12 ticks, every state equal (%d)" % compared)
 	check(shared_dicts > 0, "bodies that look alike to two players are one dictionary (%d shared)" % shared_dicts)
+
+
+## The interest box (docs/SCALE.md 13): a player's state holds the bodies
+## inside the inner box, the ones that were in and stay inside the outer box,
+## and teammates; ground piles inside the inner box; positioned events only
+## for players near them. Every body in it is the plain snapshot's.
+func test_interest_box() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var a = w.player
+	# Open ground east of the player: find tiles in a row.
+	var spots: Array = []
+	for dx in [8, 18, 22, 40]:
+		spots.append(a.pos + Vector2i(dx, 0))
+	var near = w.add_player(here, spots[0], "warrior", "human", "Near", "concord")
+	var mid = w.add_player(here, spots[1], "warrior", "human", "Mid", "concord")
+	var edge = w.add_player(here, spots[2], "warrior", "human", "Edge", "concord")
+	var far = w.add_player(here, spots[3], "warrior", "human", "Far", "concord")
+	for pl in [near, mid, edge, far]:
+		pl.zone = here
+	w.step()
+	var link = LocalLink.new(w, a.id)
+	link.interest_in = Vector2i(20, 15)
+	link.interest_out = Vector2i(24, 18)
+	var plain_link = LocalLink.new(w, a.id)
+	var cache := {}
+	var state: Dictionary = Wire.snapshot_to_state(link.wire_snapshot(cache))
+	var plain: Dictionary = Wire.snapshot_to_state(plain_link.snapshot())
+	var inner := func(e, box: Vector2i) -> bool:
+		return absi(e.pos.x - a.pos.x) <= box.x and absi(e.pos.y - a.pos.y) <= box.y
+	for id in plain["bodies"]:
+		var e = w.entities[id]
+		var want: bool = id == a.id or inner.call(e, Vector2i(20, 15))
+		check(state["bodies"].has(id) == want, "body %d (%s, dx %d) in the box: %s" % [id, e.display_name, e.pos.x - a.pos.x, str(want)])
+		if want:
+			check(state["bodies"][id] == plain["bodies"][id], "body %d is the plain one" % id)
+	check(state["bodies"].size() < plain["bodies"].size(), "fewer bodies than the whole zone (%d of %d)" % [state["bodies"].size(), plain["bodies"].size()])
+	# Hysteresis: a body in view stays out to the outer box, a new one does not enter.
+	var shift: int = edge.pos.x - a.pos.x
+	check(shift > 20 and shift <= 24 or not state["bodies"].has(edge.id), "the edge player is outside the inner box")
+	w.step()
+	mid.pos = a.pos + Vector2i(22, 0)
+	var s2: Dictionary = Wire.snapshot_to_state(link.wire_snapshot({}))
+	check(s2["bodies"].has(mid.id), "a body in view stays until the outer box")
+	var fresh = LocalLink.new(w, a.id)
+	fresh.interest_in = Vector2i(20, 15)
+	fresh.interest_out = Vector2i(24, 18)
+	var s3: Dictionary = Wire.snapshot_to_state(fresh.wire_snapshot({}))
+	check(not s3["bodies"].has(mid.id), "and a new one does not come in there")
+	# A teammate is in at any distance.
+	check(not s3["bodies"].has(far.id), "the far player is out")
+	a.group = 99
+	b_group_fix(w, a, far)
+	var s4: Dictionary = Wire.snapshot_to_state(fresh.wire_snapshot({}))
+	check(s4["bodies"].has(far.id), "a teammate far away is in")
+	# Ground piles inside the box only.
+	w.ground[a.pos + Vector2i(3, 0)] = {"items": {"red_potion": 1}, "gold": 0, "expires": w.tick + 1000}
+	w.ground[a.pos + Vector2i(30, 0)] = {"items": {"red_potion": 1}, "gold": 0, "expires": w.tick + 1000}
+	var s5: Dictionary = Wire.snapshot_to_state(fresh.wire_snapshot({}))
+	check(s5["ground"].has(a.pos + Vector2i(3, 0)) and not s5["ground"].has(a.pos + Vector2i(30, 0)), "loot inside the box is sent, loot far away is not")
+	# Positioned events reach only players inside the box; others reach all.
+	w.event_reach = Vector2i(24, 18)
+	for pl in [a, far]:
+		pl.inbox.clear()
+	w._emit("hit", {"pos": a.pos + Vector2i(2, 0), "amount": 1, "attacker": "x", "target": "y", "on_player": false, "target_id": 0})
+	w._emit("info", {"text": "everyone", "pos": a.pos})
+	var heard_a: Array = a.inbox.map(func(ev): return ev["type"])
+	var heard_far: Array = far.inbox.map(func(ev): return ev["type"])
+	check(heard_a.has("hit") and not heard_far.has("hit"), "a blow is heard near it, not 40 tiles away")
+	check(heard_a.has("info") and heard_far.has("info"), "an event not in the list reaches everyone")
+	w.event_reach = Vector2i.ZERO
+
+
+func b_group_fix(w, a, b) -> void:
+	w.groups[99] = {"id": 99, "leader": a.id, "members": [a.id, b.id], "hold": false, "focus": -1, "intent": "hunt"}
+	b.group = 99
 
 
 func test_wire_deltas() -> void:
