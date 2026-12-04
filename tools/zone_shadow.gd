@@ -62,8 +62,10 @@ func _init() -> void:
 	w.add_zone(field)
 	w._use_zone("z1")
 	var kinds: Array = ["wolf", "rat", "boar", "skeleton", "spider", "bandit", "beetle"]
-	if scene == "hunted" or scene == "adventurers":
+	if scene == "hunted":
 		kinds = ["wolf", "rat", "skeleton", "beetle"]  # no abilities: a creature's own abilities and effects on a character are not built
+	elif scene == "adventurers":
+		kinds = ["wolf", "rat", "skeleton", "beetle", "spider", "bandit"]  # venom and a rending blow (bleeding) are built
 	for i in range(int(_env("CREATURES", "30"))):
 		var at: Vector2i = w._free_near(Vector2i(8 + (i * 5) % 22, 6 + (i * 3) % 16))
 		if at.x >= 0:

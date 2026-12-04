@@ -450,12 +450,12 @@ void apply_effect_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
     fb.hp = t.hp;
     fb.max_hp = t.max_hp;
     fb.alive = t.alive;
-    fb.kind = "npc";
+    fb.kind = t.kind == Kind::Npc ? "npc" : (t.kind == Kind::Player ? "player" : "adventurer");
     fb.last_turn = t.last_turn;
     for (size_t k = 0; k < tm.effects.size(); ++k) fb.effects[w.names.effects.name(tm.effects.at(k).first)] = tm.effects.at(k).second;
     for (size_t k = 0; k < tm.effect_power.size(); ++k) fb.power[w.names.effects.name(tm.effect_power.at(k).first)] = tm.effect_power.at(k).second;
     for (size_t k = 0; k < tm.effect_source.size(); ++k) fb.source[w.names.effects.name(tm.effect_source.at(k).first)] = tm.effect_source.at(k).second;
-    const json::Value* tpl = w.npcs.find(w.templates.name(t.template_id));
+    const json::Value* tpl = t.kind == Kind::Npc ? w.npcs.find(w.templates.name(t.template_id)) : nullptr;  // a character takes the whole effect
     auto num = [&](const char* k, double fallback) {
         const json::Value* v = tpl != nullptr ? tpl->find(k) : nullptr;
         return v == nullptr ? fallback : (v->type == json::Value::Type::Int ? double(v->i) : v->d);
@@ -469,8 +469,10 @@ void apply_effect_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
     for (const auto& kv : fb.source) tm.effect_source.set(nm(w.names.effects, kv.first), kv.second);
 }
 
-// World._damage on a creature (from `source`, a body of the zone; the creature itself when that one has left): wake, the threat on the one
-// hit, the hit points and, at zero, the kill with the striker as its killer.
+void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, int32_t killer_id);
+
+// World._damage from a bite of an effect (from `source`, a body of the zone; the body itself when that one has left): wake, the threat on the one
+// hit (a creature), the fight on and the hit points (a character), and at zero the kill with the striker as its killer.
 void damage_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, int32_t source, int64_t dmg) {
     Hot& t = z.hot[ti];
     Warm& tm = z.warm[ti];
@@ -479,6 +481,19 @@ void damage_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     auto sl = z.slot.find(source);
     const bool known = sl != z.slot.end() && z.hot[size_t(sl->second)].live;
     const int32_t from = known ? source : t.id;
+    if (t.kind != Kind::Npc) {  // a character: the fight is on (unless it is its own doing), the player is hurt by a creature, the hit points fall
+        if (from != t.id) {
+            if (t.meditating || (t.hidden && !tm.effects.find(nm(w.names.effects, "veiled"))) || tm.gate_at > 0) {
+                rt.stopped = "a character struck while hidden, meditating or in a gate";
+                return;
+            }
+            char_state(z, rt, env, w, ti).ub.last_fight = env.tick;
+            if (t.kind == Kind::Player && z.hot[size_t(z.slot.at(from))].kind == Kind::Npc) rt.hurt_player[from] = true;
+        }
+        t.hp -= dmg;
+        if (t.hp <= 0) kill_character(z, rt, env, w, dice, ti, from);
+        return;
+    }
     if (from != t.id) {
         if (int64_t* th = tm.threat.find(from)) *th += dmg * 100;
         else tm.threat.set(from, dmg * 100);
@@ -547,7 +562,9 @@ void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     const json::Value* ch = cd.saved.find("character");
     const json::Value* carry = ch != nullptr ? ch->find("carrying") : nullptr;
     if (carry != nullptr && carry->type == json::Value::Type::String && !carry->s.empty()) { rt.stopped = "the death of a carrier of the Relic"; return; }
-    if (!tm.effects.empty()) { rt.stopped = "the death of a character with an effect"; return; }
+    tm.effects.clear();  // _kill_rules: what was on it ends with it
+    tm.effect_power.clear();
+    tm.effect_source.clear();
     CharState& cs = char_state(z, rt, env, w, ti);
     const Hot& killer = z.hot[size_t(ks->second)];
     t.hp = 0;
@@ -712,7 +729,9 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         else if (s.group >= 0 || t.group >= 0) rt.stopped = "a blow between characters in teams";
         else if (t.meditating || t.hidden || z.warm[ti].gate_at > 0) rt.stopped = "a blow on a character who is meditating, hidden or in a gate";
         else if (t.kind == Kind::Player) rt.stopped = "a blow on a player";
-        else if (!z.warm[ti].effects.empty()) rt.stopped = "a blow on a character with an effect";
+        else
+            for (size_t k = 0; k < z.warm[ti].effects.size(); ++k)
+                if (!effect_built(w.names.effects.name(z.warm[ti].effects.at(k).first))) rt.stopped = "the effect " + w.names.effects.name(z.warm[ti].effects.at(k).first);
         if (!rt.stopped.empty()) return;
     }
     const json::Value* cls = env.combat->klass(cs.cb.cls);
@@ -837,7 +856,7 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     if (safe && (env.side != "concord" && env.side != "host" ? true : !enemies)) return;
     for (const Warm* body : {&z.warm[si], &tm})
         for (size_t k = 0; k < body->effects.size(); ++k)
-            if (tchar || !effect_built(w.names.effects.name(body->effects.at(k).first))) {
+            if (!effect_built(w.names.effects.name(body->effects.at(k).first))) {
                 rt.stopped = "the effect " + w.names.effects.name(body->effects.at(k).first);
                 return;
             }
@@ -897,10 +916,6 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
         }
         const double roll = dice.unit();
         if (!(roll < (chance->type == json::Value::Type::Int ? double(chance->i) : chance->d))) continue;
-        if (tchar) {
-            rt.stopped = "an effect on a character (" + ab.s + ")";
-            return;
-        }
         auto num = [&](const char* k, int64_t fallback) {
             const json::Value* v = sp->find(k);
             return v == nullptr ? fallback : (v->type == json::Value::Type::Int ? v->i : int64_t(v->d));
@@ -1376,8 +1391,11 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         h.last_turn = env.tick;
         if (!h.alive) return "a dead body outside the dead list";
         const Warm& m = z.warm[i];
-        if (h.kind != Kind::Npc && !m.effects.empty()) return "effects";
         if (h.kind != Kind::Npc) {
+            if (!m.effects.empty()) {  // _tick_effects before the upkeep, as for a creature
+                tick_effects_row(z, rt, env, w, dice, i, clock.seconds);
+                if (!rt.stopped.empty()) return rt.stopped;
+            }
             // A player standing still: its upkeep (the health and stamina it mends, survival out of a fight); its turns come from its keys.
             if (h.meditating) return "a player who is meditating";
             CharState& cs = char_state(z, rt, env, w, i);
@@ -1388,7 +1406,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
             h.hp = b.hp; h.mana = b.mana; h.sta = b.sta;
             if (b.survival != cs.ub.survival) z.warm[i].skills.set(nm(w.names.skills, "survival"), b.survival);
             cs.ub = b;
-            if (h.kind == Kind::Adventurer) {
+            if (h.kind == Kind::Adventurer && h.alive) {  // the dead think nothing
                 const std::string why = adventurer_tick(z, rt, env, w, dice, i, clock);
                 if (!why.empty()) return why;
                 if (!rt.stopped.empty()) return rt.stopped;
