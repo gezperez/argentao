@@ -302,6 +302,12 @@ Not features; small; each with a test:
   Rules: no prop blocks a door, a road, an NPC's spot or a spawn. Props
   that block walking move creatures, so `same_world` recordings differ on
   the dressed maps; each commit says which and why.
+  *Done so far (Client line, 2026-12-04):* Valemoor; Thornhold's High
+  Square (door torches, braziers, paths to every door). The other small
+  towns are all the same walled 22 x 14 square without buildings (the
+  same pass fits them); the other three Thornhold districts and the
+  wild-map trails are next. No bench is drawn: asked of the owner when
+  wanted.
 
 ## 7. Already planned elsewhere (not repeated here)
 
