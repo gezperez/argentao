@@ -1477,6 +1477,11 @@ drains), `Recorder.intent_line`. Proof of "today's order": `tools/same_world_int
 intents through `LocalLink`s, 1,200 ticks, every body every 100 ticks, 40,980 lines) is byte-identical before and after; `test_intent_inbox`
 (merged by seq across zones, line format, `[x,y]`, result codes, `gone`).
 
+**First E8 recording:** `tests/data/e8_intents.rec.gz` (`RECORD_SET=intents`; 24 KB, 1,173 lines): four players in one zone, 160 ticks, 399 intent lines
+(move 123 ok/no/gone, attack 50, shoot 80, cast 84, use_item 40, pickup 21, one `unknown`), every ported kind accepted and refused at least once,
+a player who leaves (`gone`), and the lines the rules record for those calls (melee, shot, cast, use, damage, targets) after each intent line.
+Not in `native_test.sh` until the C++ replay accepts `intent` lines.
+
 **Results to the player** (events, `info` lines) come out of the rule calls in the same order as today; nothing in the inbox changes them.
 
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
