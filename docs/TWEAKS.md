@@ -260,6 +260,9 @@ hiding `HIDE_STAMINA`, spells that cost stamina) trains nothing.
     15 min, at the level cap):** Survival rises 4x slower. Each act earns a
     quarter of a weapon blow's practice (`PRACTICE_SUCCESS / 4`, kept exact
     as an int), through the same practice system, with no dice.
+    **R8c (owner, 2026-12-04, after the R8b measure: warrior about 4 an hour
+    at level 12):** Survival rises 2x faster than R8b. Each act earns half
+    of a weapon blow's practice (`PRACTICE_SUCCESS / 2` = 25).
   - **More Survival, faster stamina back, in and out of a fight.** The base
     stamina regeneration (`REGEN_INTERVAL / 4`, doubled when fed) grows with
     the skill: first value +1% per point, so twice as fast at 100. The
