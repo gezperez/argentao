@@ -287,8 +287,8 @@ const BASE_ATTRIBUTE := 18
 ## success than a failure, and the next point costs PRACTICE_FIRST_POINT
 ## times PRACTICE_GROWTH to the power of the current skill (5% more each).
 const PRACTICE_SUCCESS := 50
-## R8b: a stamina-spending act practises Survival by a quarter of a successful practice (50 / 4 in integers: 12).
-const PRACTICE_EFFORT := PRACTICE_SUCCESS / 4
+## R8c: a stamina-spending act practises Survival by half of a successful practice (50 / 2 = 25; R8b had a quarter: 12).
+const PRACTICE_EFFORT := PRACTICE_SUCCESS / 2
 const PRACTICE_FAILURE := 20
 const PRACTICE_FIRST_POINT := 200
 const PRACTICE_GROWTH := 1.05

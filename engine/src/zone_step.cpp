@@ -906,7 +906,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (s.sta < 5) return;  // ATTACK_STAMINA
     s.sta -= 5;
-    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true, true);  // R8b: effort trains Survival, a quarter of a blow
+    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true, true);  // R8c: effort trains Survival, half a blow
     if (s.hidden || z.warm[si].gate_at > 0) {
         rt.stopped = "a character that strikes while hidden or in a gate";
         return;
