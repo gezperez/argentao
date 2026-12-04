@@ -620,3 +620,11 @@ Numbers only you can judge by playing.
 - A scalability study comes first (Server line, with the Engine line):
   where the time and memory go, and what moves to C++ or to more cores or
   machines to reach 1,000. Hosting waits for its answer.
+
+## Scaling: start S1 and S2 (owner, 2026-12-04)
+
+- After reading the Server line's SCALE.md summary: start **S1** (cut each
+  connection's snapshot history, share data; memory) and **S2** (one update
+  block per zone per tick, shared by its players). Server-only; no rule
+  changes. The other SCALE.md questions (10 Hz send, interest radius, zone
+  caps, hosting) are asked one at a time.
