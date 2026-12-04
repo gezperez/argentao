@@ -127,6 +127,10 @@ func start(cfg: Dictionary) -> bool:
 		net.limits.create_max = int(cfg["create_max"])
 	net.bans = Bans.new(data_dir + "/bans.json")
 	net.social = Social.new(data_dir + "/accounts_data/social")
+	# Names are unique now; older files may hold twins: the later one gets a number.
+	for fix in accounts.fix_duplicate_names():
+		net.social.forget_character(fix["account"], fix["old"])
+		log.warn("character name %s was taken twice: %s's is now %s" % [fix["old"], fix["account"], fix["new"]])
 	net.penalties = Penalties.new(data_dir + "/penalties.json", data_dir + "/moderation.log")
 	net.reports = Reports.new(data_dir + "/reports.json")
 	net.trade.journal_path = data_dir + "/trade_pending.json"
