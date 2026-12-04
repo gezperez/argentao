@@ -220,6 +220,11 @@ Not features; small; each with a test:
     time.
   - `test_net_acks_and_resync` under the full parallel suite: the Server
     line is fixing it, 2026-12-03.
+  - `test_social_push_at_fifty_players` (tests/test_social.gd) failed once
+    under 8 processes on its 20 ms wall-clock bound. *Fixed 2026-12-04
+    (Client line):* it now checks the work per tick (no tick pushes more
+    than 10 of the 50 connections; the keys hash to fixed ticks, so it is
+    exact) and keeps time only as a loose 200 ms guard.
   - A fresh worktree needs `godot --headless --import` once: make
     `tools/robot_all.sh` do it.
   - **Known flakes of the hunter window (2026-12-04, Client line; fixed in

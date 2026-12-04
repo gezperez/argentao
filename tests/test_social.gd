@@ -419,13 +419,20 @@ func test_social_push_at_fifty_players() -> void:
 		for j in range(Social.MAX_FRIENDS):
 			d["friends"].append({"name": "P%d" % ((i + j + 1) % 50) if j < 49 else "Gone%d" % j, "account": "x"})
 	var worst := 0
+	var busiest := 0
 	var pushed := 0
 	for tick in range(NetServer.SOCIAL_EVERY):
 		s.ticks = tick
+		var before: int = s._social_sent.size()
 		var t0: int = Time.get_ticks_usec()
 		s._push_social()
 		worst = maxi(worst, Time.get_ticks_usec() - t0)
-	check(worst < 20000, "the push stays under 20 ms on any tick (worst %d us)" % worst)
+		busiest = maxi(busiest, s._social_sent.size() - before)
+	# The work per tick, not the clock: wall time flaked under eight
+	# processes (PO18). The keys hash to fixed ticks, so this is exact.
+	check(busiest <= 10, "no tick pushes more than a few connections (busiest %d of 50)" % busiest)
+	# Time is only a loose guard against something gross (ten times the old bound).
+	check(worst < 200000, "and no tick takes a tenth of a second (worst %d us)" % worst)
 	for conn in s.conns:
 		pushed += 1 if s._social_sent.has(conn.key) else 0
 	check(pushed == 50, "and every connection got its state within %d ticks (%d)" % [NetServer.SOCIAL_EVERY, pushed])
