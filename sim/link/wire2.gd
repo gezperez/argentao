@@ -31,8 +31,27 @@ const Body = preload("res://sim/link/body.gd")
 
 const REL := ["friend", "enemy", "mate", "ghost_friend", "ignores_me"]
 
+## The fields only a viewer's OWN body carries (LocalLink._body with `mine`): no other body in what a viewer is
+## sent may have one. Checked by `leaks`, in the order tool, the native section proof and the tests.
+const PRIVATE := ["private", "mana", "max_mana", "sta", "max_sta", "xp", "gold", "min_hit", "max_hit", "armor", "hp_gain", "mana_gain", "attrs", "skills",
+	"inventory", "bank", "bank_gold", "hotbar", "learned", "grandfathered", "skill_base", "worn_applied", "bestiary", "army_kills", "ember_kills",
+	"quests", "home_zone", "origin", "pardon_left", "former_side", "safe_mode", "newcomer", "spell_ready"]
+
 static var _fields: Array = []
 static var _index := {}
+
+
+## The ids in `bodies` (id -> sparse body) other than `me_id` that carry a private field: [] when nothing leaks.
+static func leaks(bodies: Dictionary, me_id: int) -> Array:
+	var out: Array = []
+	for id in bodies:
+		if id == me_id:
+			continue
+		for f in PRIVATE:
+			if bodies[id].has(f):
+				out.append(id)
+				break
+	return out
 
 
 ## The numbered fields: Body's, minus the relations. Same on both sides for

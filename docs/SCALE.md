@@ -1152,6 +1152,27 @@ equality tool; (c) the pool when E10 has it.
   After the fix: 0 of 2,400 packets differ (60 viewers, 40 ticks, chunks of 7) and 0 of 4,800 (120 viewers, chunks of 16).
   This tool is the equality proof for the pool: when threads exist, "N workers" replaces "chunks in turn".
 
+### 18.10b Relation flags once per zone, and the native privacy audit (2026-12-04)
+
+*Relations:* what a body is to a viewer (friend, enemy, mate, ghost friend, ignores) used to be asked of the world
+rules pair by pair, 60 bodies a viewer. It is now two halves: what the body brings (alive, side, side-group, team,
+ghost, the level from which a creature ignores the viewer), made once per body per tick for the whole zone
+(`block["rel"]`), and what the viewer brings, once per viewer; the flags are then a few comparisons
+(`LocalLink._relate_fast`). Bench, 200 in a plaza, "snap" (the per-viewer build): **88 -> 64 ms, whole tick
+200 -> 172 ms**. `test_relations_once_per_zone` holds it to the pair-by-pair rules over every pair of a zone with
+every mix of sides, levels, ghosts, dead bodies, teams and creatures, and `test_wire_snapshot_shared_equals_plain`
+still holds. The two halves are also the shape the native builder has (flags from row attributes).
+
+*Native audit (engine/src/snapshot.cpp, body_block.cpp):* the flaw found in GDScript (a block cache keyed by body id
+that could carry a viewer's private part) is **not in the native path**: `build_section` has no cache, it encodes
+each viewer's own list of `Shown` bodies; `body_fields` writes only the public fields (the private ones are never
+set, and a viewer's own body is not in `visible_to`: it is added from GDScript's block per viewer); and the native
+section is proved equal to GDScript's public view for every body, so an extra private field would fail it. Held
+to the rule explicitly now: `Wire2.PRIVATE` / `Wire2.leaks()` are asserted by `tools/phase_check.gd` (every viewer's
+decoded view, GDScript path; it detects the old bug, tried by putting it back) and `tools/section_check.gd` (the
+native section), both clean. **The risk to guard when the native producer gets a per-zone shared block cache (E9):**
+key it by (body id, public view) and never put the viewer's own body in it, as `Wire2.section(..., me_id)` does.
+
 ### 18.11 Saves and the tick (2026-12-04, measured with `tools/save_bench.gd`)
 
 Rule (DECISIONS 670c0bab): a save never slows the tick. Two periodic saves run on the tick's thread:

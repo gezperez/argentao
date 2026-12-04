@@ -97,6 +97,11 @@ func _init() -> void:
 			print("step %d: the section does not apply" % step)
 			bad += 1
 			continue
+		# The privacy rule, held natively too: nobody but the viewer has a private part in what the section built.
+		var leaked: Array = Wire2.leaks(mine, w.player.id)
+		if not leaked.is_empty():
+			bad += leaked.size()
+			print("step %d: private parts on bodies %s (natively built)" % [step, leaked])
 		for id in shown[step]:
 			if not mine.has(id):
 				bad += 1
