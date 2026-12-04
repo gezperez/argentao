@@ -10,6 +10,7 @@ const Online = preload("res://view/online.gd")
 const SettingsScreen = preload("res://view/settings_screen.gd")
 const Bindings = preload("res://view/bindings.gd")
 const Chat = preload("res://view/chat.gd")
+const Friends = preload("res://view/friends.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -157,6 +158,8 @@ var _key_buttons: Array = []
 ## The chat line (view/chat.gd) and who whispered last, for /r.
 var _chat_edit: LineEdit = null
 var _last_whisper := ""
+## The friends window (view/friends.gd): {"panel", "rows", "name", "sig"}.
+var _friends: Dictionary = {}
 var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
@@ -399,8 +402,31 @@ func refresh_key_labels() -> void:
 	_apply_sound()
 
 
+## Is a text field being typed in? Then the game's own keys wait.
 func _chat_typing() -> bool:
-	return _chat_edit != null and _chat_edit.visible
+	return get_viewport().gui_get_focus_owner() is LineEdit
+
+
+func open_friends() -> void:
+	if _friends.is_empty() or snap == null:
+		return
+	_friends["panel"].visible = true
+	_friends["sig"] = ""
+	Friends.refresh(self, _friends)
+
+
+func close_friends() -> void:
+	if not _friends.is_empty():
+		_friends["panel"].visible = false
+		_friends["name"].release_focus()
+
+
+## The chat line, ready to whisper to `name`.
+func whisper_to(name: String) -> void:
+	_chat_open()
+	if _chat_edit != null and _chat_edit.visible:
+		_chat_edit.text = "/w \"%s\" " % name
+		_chat_edit.caret_column = _chat_edit.text.length()
 
 
 func _chat_open() -> void:
@@ -677,6 +703,8 @@ func _set_interface_visible(on: bool) -> void:
 		_book.visible = false
 		_team_open = false
 		_team_win.visible = false
+		if not _friends.is_empty():
+			_friends["panel"].visible = false
 
 
 func _toggle_filter(kind: String) -> void:
@@ -993,6 +1021,8 @@ func _process(delta: float) -> void:
 			_banner = {}
 	since = _prof_start()
 	_update_hud()
+	if not _friends.is_empty() and _friends["panel"].visible:
+		Friends.refresh(self, _friends)
 	_prof_add("_update_hud", since)
 	since = _prof_start()
 	_refresh_panel()
@@ -1149,8 +1179,15 @@ func _do_action(act: String, shift: bool) -> void:
 				_cycle_target()
 		"chat":
 			_chat_open()
+		"friends":
+			if not _friends.is_empty() and _friends["panel"].visible:
+				close_friends()
+			else:
+				open_friends()
 		"escape":
-			if _friend != null:
+			if not _friends.is_empty() and _friends["panel"].visible:
+				close_friends()
+			elif _friend != null:
 				_friend = null
 				_say("Friend cleared.")
 			else:

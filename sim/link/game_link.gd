@@ -52,6 +52,12 @@ func set_team_hold(on: bool) -> void: _intent("set_team_hold", [on])
 func touch_priest(at: Vector2i) -> void: _intent("touch_priest", [at])
 ## Chat (SV5); the offline game has nobody to hear it.
 func say(_text: String) -> void: _intent("say", [_text])
+## Friends, requests and mutes as the server last said (SOCIAL_STATE):
+## {"friends": [{name, online, zone}], "incoming": [names], "muted": [names]}.
+var social_state := {}
+## A friends or mute operation: "friend_add", "friend_accept", "friend_decline",
+## "friend_remove", "mute", "unmute" or "list", on a character `name`.
+func social_op(_op: String, _name: String) -> void: pass
 ## On a channel: "say" (nearby), "zone", "team" or "whisper" to `to`.
 func chat(_channel: String, _to: String, _text: String) -> void: pass
 

@@ -46,6 +46,11 @@ func take_chat(key: String) -> bool:
 	return _take("chat" + key, chat_rate, chat_burst)
 
 
+## Friends, mutes and reports: a few operations at once, then one every 2 s.
+func take_social(key: String) -> bool:
+	return _take("social" + key, 0.5, 8.0)
+
+
 func _take(key: String, rate: float, burst: float) -> bool:
 	var b: Array = _buckets.get(key, [burst, now])
 	b[0] = minf(burst, float(b[0]) + (now - float(b[1])) * rate)
@@ -60,6 +65,7 @@ func _take(key: String, rate: float, burst: float) -> bool:
 func forget(key: String) -> void:
 	_buckets.erase(key)
 	_buckets.erase("chat" + key)
+	_buckets.erase("social" + key)
 
 
 ## Seconds left of a lockout for this login (0: none).

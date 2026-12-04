@@ -208,6 +208,20 @@ func chat_section(url: String) -> void:
 	check("/r answers the whisper, to Botty only", await wait_for(func():
 		drain.call()
 		return heard.any(func(ev): return ev["channel"] == "whisper" and ev["from"] == "Roby" and ev["text"] == "on my way")))
+	# Friends: the window, a request, the answer.
+	await tap(KEY_V)
+	check("V opens the friends window", main._friends["panel"].visible)
+	main._friends["name"].text = "Botty"
+	main.link.social_op("friend_add", "Botty")
+	check("Botty is told of the request", await wait_for(func(): return bot.social_state.get("incoming", []) == ["Roby"]))
+	bot.social_op("friend_accept", "Roby")
+	check("Roby's window lists Botty as a friend, online", await wait_for(func(): return main.link.social_state.get("friends", []).size() == 1 and main.link.social_state["friends"][0]["online"]))
+	check("with a Whisper button", find_nodes(main._friends["rows"], "Button").any(func(b): return b.text == "Whisper"))
+	if OS.get_environment("CHAT_SHOT") != "":
+		await frames(8)
+		root.get_texture().get_image().save_png(OS.get_environment("CHAT_SHOT").replace("chat.png", "friends.png"))
+	await tap(KEY_ESCAPE)
+	check("Esc closes the friends window", not main._friends["panel"].visible)
 	if OS.get_environment("CHAT_SHOT") != "":
 		main._chat_edit.text = "/w Botty one more thing"
 		main._chat_edit.visible = true

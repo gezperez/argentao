@@ -74,6 +74,9 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
   line in the game (`view/chat.gd`, key Enter, /z /t /w /r). The word filter
   and the chat rate limit are SV8's; mute and report come with PO9, PO10.
 - **PO9. Friends.** Add and remove; see who is online and in which zone.
+  **Built (docs/SERVER.md 18.5):** friends by character name, a request to
+  someone online that must be accepted, mutes, SOCIAL 15 and SOCIAL_STATE 41,
+  `server/social.gd`, the friends window (V, `view/friends.gd`).
 - **PO10. Reports and bans.** A player reports another (with the last
   chat lines attached); the owner's admin commands: warn, mute for a time,
   kick, ban an account (and its new accounts from the same address for a

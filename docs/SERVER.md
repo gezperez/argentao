@@ -1359,3 +1359,23 @@ Enter sends, Esc closes; plain text is `say`; `/s /z /t /w Name text`
 (`/w "Two Words" text`), `/r` replies to the last whisper. Lines show in the
 console under the Talk filter, coloured by channel. Offline there is nobody to
 hear: "Nobody hears you".
+
+**18.5 Friends and mutes (PO9).** `SOCIAL` 15 `{op, name}` with op one of
+`friend_add`, `friend_accept`, `friend_decline`, `friend_remove`, `mute`,
+`unmute`, `list`; the answer is a line in the player's console and a fresh
+`SOCIAL_STATE` 41 `{friends: [{name, online, zone}], incoming: [names],
+muted: [names]}`. The server also re-sends the state about once a second when
+it changed (a friend arriving or leaving, or moving zone).
+- Friends are **characters by name**, kept per account. A request goes only to
+  a character that is online now (the server knows its account from the
+  connection) and must be accepted; each side is then in the other's list;
+  removing takes both. A request to someone who has muted the asker is
+  accepted quietly and goes nowhere.
+- Limits: 100 friends, 100 muted, 30 waiting requests per account, 10 requests
+  an hour per account, and `Limits.take_social` (burst 8, then one every 2 s)
+  per connection.
+- A muted character's chat (any channel) is not delivered to the muter.
+- Stored: `<data>/accounts_data/social/<account>.json` (friends, incoming,
+  muted), written whole through `Store`; a damaged file reads as empty. It
+  holds other players' character names; it is part of `accounts_data/`, so the
+  backups (13.6) already take it.
