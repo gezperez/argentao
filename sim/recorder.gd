@@ -824,3 +824,43 @@ static func task_body(e) -> String:
 static func task_line(kind: String, w, dice_before: int, before: String, e, result: int) -> void:
 	lines.append("%s|%d|%d|%s|%s|%d|%d|%s" % [kind, dice_before, w.tick, before, task_body(e), result, w.rng.state, ";".join(_reflex_reacts)])
 	reflexing = false
+
+
+# --- teams (docs/ENGINE.md E6e) ----------------------------------------------------------
+
+static var _gstack := []
+static var _gdice := []
+
+
+static func grp_begin(w) -> void:
+	_gstack.append(PackedStringArray())
+	_gdice.append(w.rng.state)
+
+
+## A call of the world inside a team rule: `kind:args=value@dice before@dice after` (`before` when the call began, if it drew dice).
+static func grp_react(w, kind: String, args: Array, value: String = "", before: int = -1) -> void:
+	if not _gstack.is_empty():
+		_gstack[-1].append("%s:%s=%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), value, w.rng.state if before == -1 else before, w.rng.state])
+
+
+## `group|rule|dice before|tick|input|output|dice after|reactions`
+static func grp_line(rule: String, w, input: Dictionary, output: String) -> void:
+	var reacts: PackedStringArray = _gstack.pop_back()
+	var dice_before: int = _gdice.pop_back()
+	lines.append("group|%s|%d|%d|%s|%s|%d|%s" % [rule, dice_before, w.tick, JSON.stringify(input), output, w.rng.state, ";".join(reacts)])
+
+
+## The team rules' constants, so C++ can check its own.
+static func grp_k() -> Dictionary:
+	var G = load("res://sim/ai/group.gd")
+	return {"team_max": Data.TEAM_MAX, "team_accept": _bits(Data.TEAM_ACCEPT), "level_full": G.LEVEL_FULL, "level_none": G.LEVEL_NONE,
+		"gone_ticks": G.GONE_TICKS, "band_ticks": G.BAND_TICKS, "band_gap": G.BAND_GAP, "memory_leave": G.MEMORY_LEAVE, "leaving_ticks": G.LEAVING_TICKS,
+		"ask_calm": G.INVITE_CALM, "ask_levels": G.ASK_LEVELS, "ask_liked": G.ASK_LIKED, "ask_again": G.ASK_AGAIN_TICKS, "ask_anyone": _bits(G.ASK_ANYONE),
+		"focus_hit": G.FOCUS_HIT_TICKS, "potions_say": G.POTIONS_SAY_TICKS}
+
+
+## What the team rules read of a character.
+static func grp_body(e) -> Dictionary:
+	return {"id": e.id, "kind": e.kind, "side": e.side, "level": e.level, "hp": e.hp, "max_hp": e.max_hp, "activity": e.activity, "group": e.group,
+		"ghost": e.ghost, "alive": e.alive, "sociable": _bits(e.sociable), "last_fight": e.last_fight, "session_end": e.session_end,
+		"x": e.pos.x, "y": e.pos.y, "people": _pairs(e.mind.get("people", {})), "asked": _pairs(e.mind.get("asked", {}))}

@@ -1950,7 +1950,7 @@ func test_dump_and_recording() -> void:
 			continue
 		f = line.split("|")
 		blows += 1
-		var bodies: Array = [] if f[0] in ["effect", "expire", "damage", "kill", "respawn", "due", "sweep", "owned", "use", "cast", "target", "turn", "steer", "idle", "decide", "memory", "cap", "reflex", "task", "logout"] else ([int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])])
+		var bodies: Array = [] if f[0] in ["effect", "expire", "damage", "kill", "respawn", "due", "sweep", "owned", "use", "cast", "target", "turn", "steer", "idle", "decide", "memory", "cap", "reflex", "task", "logout", "group"] else ([int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])])
 		for n in bodies:
 			whole = whole and seen.has(n)
 		if f[0] in ["effect", "expire"]:
@@ -1966,7 +1966,7 @@ func test_dump_and_recording() -> void:
 			continue
 		if f[0] in ["memory", "cap"]:
 			continue
-		if f[0] in ["task", "logout"]:
+		if f[0] in ["task", "logout", "group"]:
 			continue
 		if f[0] == "reflex":
 			whole = whole and f.size() == 8 and JSON.parse_string(f[5]) is Dictionary

@@ -19,6 +19,7 @@
 #include "engine/decide.h"
 #include "engine/reflex.h"
 #include "engine/tasks.h"
+#include "engine/team.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
 #include "engine/items.h"
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0, tasks_n = 0, logouts = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0, tasks_n = 0, logouts = 0, groups_n = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -579,6 +580,20 @@ int main(int argc, char** argv) {
             else if (result != std::atoi(f[5].c_str())) fail(f[0] + " result", line.substr(0, 1500));
             else if (log.joined() != f[7]) fail(f[0] + " reactions " + log.joined().substr(0, 200), f[7].substr(0, 200));
             else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail(f[0] + " dice after", line.substr(0, 1500));
+        } else if (f[0] == "group") {
+            // group|rule|dice before|tick|input|output|dice after|reactions
+            ++groups_n;
+            const json::Value gin = json::parse(f[4]);
+            dice.set_state(uint64_t(std::strtoll(f[2].c_str(), nullptr, 10)));
+            calls::Log log(dice, calls::parse(f[7]));
+            std::vector<std::string> errs;
+            const std::string got = team::run(f[1], gin, log, errs);
+            errs.insert(errs.end(), log.errors.begin(), log.errors.end());
+            if (!errs.empty()) fail("group " + f[1] + " " + errs[0], line.substr(0, 1500));
+            else if (got != f[5]) fail("group " + f[1] + " answered " + got, line.substr(0, 1500));
+            else if (log.next != log.answers.size()) fail("group " + f[1] + " left answers unused", line.substr(0, 1500));
+            else if (log.joined() != f[7]) fail("group " + f[1] + " reactions " + log.joined(), f[7]);
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("group " + f[1] + " dice after", line.substr(0, 300));
         } else if (f[0] == "memory") {
             // memory|id|kind|other|amount|people before|people after
             ++memories;
@@ -643,6 +658,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld team rules, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, groups_n, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }
