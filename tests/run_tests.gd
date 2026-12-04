@@ -36,6 +36,7 @@ const GROUPS := {
 	"native": "res://tests/test_native.gd",
 	"accounts": "res://tests/test_accounts.gd",
 	"net": "res://tests/test_net.gd",
+	"wire2_client": "res://tests/test_wire2_client.gd",
 	"server": "res://tests/test_server.gd",
 	"hardening": "res://tests/test_hardening.gd",
 	"forged": "res://tests/test_forged.gd",
