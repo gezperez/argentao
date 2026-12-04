@@ -318,6 +318,32 @@ func has_character(name: String, id: String) -> bool:
 	return _owns(name, id)
 
 
+## The name of one of the account's characters ("" when it is not there).
+func character_name(name: String, id: String) -> String:
+	if not _owns(name, id):
+		return ""
+	return str(Store.read_json(_character_path(id)).get("player", {}).get("display_name", ""))
+
+
+## Removes the account: its characters' files, then the account's own (its
+## password hash, email and reset code go with it). The names of the characters
+## it had are returned so the caller can clean friend lists. False when there
+## is no such account. Bans stay (they are by name, kept in bans.json).
+func delete_account(name: String) -> Dictionary:
+	var data: Dictionary = _read_account(name)
+	if data.is_empty():
+		return {"ok": false, "names": []}
+	var names: Array = []
+	for id in data.get("characters", []):
+		var cname: String = str(Store.read_json(_character_path(str(id))).get("player", {}).get("display_name", ""))
+		if cname != "":
+			names.append(cname)
+		if str(id).is_valid_identifier():
+			Store.remove(_character_path(str(id)))
+	Store.remove(_account_path(name))
+	return {"ok": true, "names": names}
+
+
 func delete_character(name: String, id: String) -> bool:
 	if not _owns(name, id):
 		return false

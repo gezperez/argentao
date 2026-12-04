@@ -97,6 +97,21 @@ func close(id: int) -> bool:
 	return true
 
 
+## Closes the open reports about an account that was deleted (the record stays
+## for KEEP_DAYS like any closed one). Returns how many.
+func close_about(target_account: String) -> int:
+	var n := 0
+	for r in list:
+		if not r["closed"] and str(r["target_account"]).to_lower() == target_account.to_lower():
+			r["closed"] = true
+			r["closed_at"] = Time.get_unix_time_from_system()
+			r["note"] = "account deleted"
+			n += 1
+	if n > 0:
+		_save()
+	return n
+
+
 ## Drops closed reports older than KEEP_DAYS (open ones stay). Returns how many.
 func purge(now: int) -> int:
 	var kept: Array = []
