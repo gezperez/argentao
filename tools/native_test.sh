@@ -70,12 +70,14 @@ fi
 # (tests/data/e4_small.rec: melee, shots and shield tries of every class and
 # race): same chances, same results, same dice. tools/record_e4.sh replays the
 # big one.
-if [ -x engine/build/replay ] && engine/build/replay . tests/data/e4_small.rec > "$tmp/replay.txt"; then
-	echo "native: $(tail -1 "$tmp/replay.txt")"
-else
-	echo "native: the combat replay differs:"
-	head -6 "$tmp/replay.txt"
-	status=1
-fi
+for rec in tests/data/e4_small.rec tests/data/e5_small.rec; do
+	if [ -x engine/build/replay ] && engine/build/replay . "$rec" > "$tmp/replay.txt"; then
+		echo "native: $rec: $(tail -1 "$tmp/replay.txt")"
+	else
+		echo "native: the replay of $rec differs:"
+		head -6 "$tmp/replay.txt"
+		status=1
+	fi
+done
 rm -rf "$tmp"
 exit $status

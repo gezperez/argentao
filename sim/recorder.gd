@@ -21,6 +21,8 @@ extends RefCounted
 ## line that uses it, and a body that changed gets a new one. The lines of
 ## the other kinds (damage, effect, use, cast) come with E4b and E4c.
 
+const Data = preload("res://sim/data.gd")
+
 static var on := false
 static var lines := PackedStringArray()
 static var _index := {}
@@ -431,3 +433,62 @@ static func target_line(w, before: String, e, result) -> void:
 	lines.append("target|%d|%d|%d|%s|%s|%d|%s|%s" % [w.tick, _tt_ztick, _tt_steps, before, JSON.stringify(_tt), result.id if result != null else -1,
 		target_state(e), ";".join(_tt_reacts)])
 	targeting = false
+
+
+# --- creatures: the beast's turn (docs/ENGINE.md E5b) ------------------------------
+
+static var turning := false
+static var _turn_holders := {}
+static var _turn_reacts := PackedStringArray()
+static var _turn_marked := false
+static var _turn_mark_e := ""
+static var _turn_mark_t := ""
+static var _turn_has_target := false
+
+
+static func turn_body(e) -> String:
+	return JSON.stringify({"id": e.id, "pos": [e.pos.x, e.pos.y], "home": [e.home.x, e.home.y], "heading": [e.heading.x, e.heading.y],
+		"aggro_range": e.aggro_range, "move_at": e.move_at, "move_delay": e.move_delay, "flank_until": e.flank_until, "cast_at": e.cast_at,
+		"last_turn": e.last_turn, "hostile": e.hostile, "boss": e.boss, "guard_post": e.guard_post, "faction": e.faction,
+		"casts": str(Data.NPCS[e.template].get("casts", ""))})
+
+
+static func turn_target(w, t) -> String:
+	if t == null:
+		return "-"
+	var tokens := {}
+	for id in t.tokens:
+		tokens[str(id)] = [t.tokens[id]["kind"], t.tokens[id]["until"]]
+		var held = w.entities.get(id)
+		_turn_holders[str(id)] = held != null and held.alive
+	return JSON.stringify({"pos": [t.pos.x, t.pos.y], "is_char": w.is_character(t), "tokens": tokens})
+
+
+static func turn_start(w, e, t) -> void:
+	turning = true
+	_turn_holders = {}
+	_turn_reacts = PackedStringArray()
+	_turn_marked = false
+	_turn_has_target = t != null
+
+
+## The states after the turn's own work, before a nested call (blow, step, walk).
+static func turn_mark(w, e, t) -> void:
+	if not turning or _turn_marked:
+		return
+	_turn_marked = true
+	_turn_mark_e = turn_body(e)
+	_turn_mark_t = turn_target(w, t)
+
+
+static func turn_react(kind: String, args: Array, before: int, after: int) -> void:
+	if turning:
+		_turn_reacts.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## `turn|dice before|tick|zone step|turns open|has target|creature before|target before|context|dice after|creature after|target after|reactions`
+static func turn_line(w, dice_before: int, before_e: String, before_t: String, e, t) -> void:
+	turn_mark(w, e, t)
+	lines.append("turn|%d|%d|%d|%d|%d|%s|%s|%s|%d|%s|%s|%s" % [dice_before, w.tick, w._zone_step, 1 if w._turns_open else 0, 1 if _turn_has_target else 0,
+		before_e, before_t, JSON.stringify({"holders": _turn_holders}), w.rng.state, _turn_mark_e, _turn_mark_t, ";".join(_turn_reacts)])
+	turning = false
