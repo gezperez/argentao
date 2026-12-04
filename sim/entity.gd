@@ -13,7 +13,7 @@ const WAKE_RINGS := 2
 var id := 0
 var kind := "npc"
 var template := ""
-var class_id := "wanderer"
+var class_id := "warrior"
 var race_id := "human"
 ## attribute name -> value (players only)
 var attrs := {}
@@ -519,6 +519,10 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	var was_rogue: bool = class_id == "rogue"
 	if was_rogue:
 		class_id = "assassin"
+	# The wanderer is gone too (CLASSES C0d): a saved one comes back a warrior.
+	var was_wanderer: bool = class_id == "wanderer"
+	if was_wanderer:
+		class_id = "warrior"
 	zone = str(d.get("zone", zone))
 	home_zone = str(d.get("home_zone", ""))
 	newcomer = bool(d.get("newcomer", false))
@@ -708,7 +712,13 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	for key in earned:
 		practice[str(key)] = int(earned[key])
 	if was_rogue:
-		_settle_as_assassin()
+		_settle_as("assassin")
+	if was_wanderer:
+		# What it could cast as a wanderer it keeps; the rest follows the warrior's tables.
+		for id in ["spark"] + (["mend"] if not d.has("scrolls") else []):
+			if Data.SPELLS.has(id) and not learned.has(id):
+				learned.append(id)
+		_settle_as("warrior", true)
 
 
 ## What a rogue from an old save, now an assassin (CLASSES C0c), may not
@@ -716,7 +726,13 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 ## for the world to set down where it stands (World.load_state). Its mana
 ## is worked out again as the assassin's.
 func _settle_as_assassin() -> void:
-	var lists: Dictionary = Data.CLASSES["assassin"]["gear"]
+	_settle_as("assassin")
+
+
+## What a body from an old save, now of class `cid`, may not use comes off (see `_settle_as_assassin`); `health` also works its health
+## out again as the class's (a wanderer made a warrior: CLASSES C0d), keeping the fraction it had.
+func _settle_as(cid: String, health: bool = false) -> void:
+	var lists: Dictionary = Data.CLASSES[cid]["gear"]
 	for slot in equipment.keys():
 		var item: Dictionary = Data.ITEMS.get(equipment[slot], {})
 		if lists.get(slot, []).has(item.get("family", "")):
@@ -728,11 +744,24 @@ func _settle_as_assassin() -> void:
 		else:
 			spill.append(id)
 	worn_applied = Combat.worn_attrs(self)
-	var c: Dictionary = Data.CLASSES["assassin"]
+	var c: Dictionary = Data.CLASSES[cid]
+	var con: int = int(attrs.get("constitution", Data.BASE_ATTRIBUTE)) + int(worn_applied.get("constitution", 0))
 	var wit: int = int(attrs.get("intelligence", Data.BASE_ATTRIBUTE)) + int(worn_applied.get("intelligence", 0))
-	mana_gain = Combat._mana_gain(c, wit)
-	max_mana = Combat._mana_base(c, wit) + mana_gain * maxi(0, level - 1)
-	mana = mini(mana, max_mana) if mana > 0 else max_mana
+	if health:
+		var share: float = float(hp) / float(maxi(1, max_hp))
+		hp_gain = Combat._hp_gain(c, con)
+		max_hp = Combat._hp_base(c, con) + hp_gain * maxi(0, level - 1)
+		hp = clampi(int(round(share * max_hp)), 1 if hp > 0 else 0, max_hp)
+		max_sta = 60 + con * 2
+		sta = mini(sta, max_sta)
+	if int(c["mana"]) > 0:
+		mana_gain = Combat._mana_gain(c, wit)
+		max_mana = Combat._mana_base(c, wit) + mana_gain * maxi(0, level - 1)
+		mana = mini(mana, max_mana) if mana > 0 else max_mana
+	else:
+		mana_gain = 0
+		max_mana = 0
+		mana = 0
 
 
 ## Files this body in the bucket its tile and kind belong to, or in none

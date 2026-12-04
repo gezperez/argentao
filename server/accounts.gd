@@ -12,6 +12,7 @@ extends RefCounted
 
 const Password = preload("res://server/password.gd")
 const Store = preload("res://server/store.gd")
+const Data = preload("res://sim/data.gd")
 
 ## The version of a character file. Saves live for months: a file of an
 ## older version is brought up one step at a time (`migrate`), a newer one is
@@ -416,7 +417,7 @@ func characters(name: String) -> Array:
 		if c.is_empty():
 			continue
 		var d: Dictionary = c.get("player", {})
-		out.append({"id": str(id), "name": str(d.get("display_name", "")), "class_id": str(d.get("class_id", "")),
+		out.append({"id": str(id), "name": str(d.get("display_name", "")), "class_id": Data.class_now(str(d.get("class_id", ""))),
 			"level": int(d.get("level", 1)), "zone": str(d.get("zone", "")), "saved_at": c.get("saved_at", 0)})
 	return out
 

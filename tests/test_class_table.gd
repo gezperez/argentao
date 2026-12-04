@@ -36,9 +36,8 @@ func test_class_table() -> void:
 		var prefers: String = str(c.get("prefers", "?"))
 		check(prefers == "" or c["gear"].get("weapon", []).has(prefers), "%s prefers a family it may use (%s)" % [id, prefers])
 		check(ROLES.has(str(c.get("role", ""))), "%s has a role of the three (%s)" % [id, c.get("role", "")])
-		# A weight of 0 is a class no adventurer plays: the wanderer, today.
 		var weight: int = int(c.get("weight", -1))
-		check(weight > 0 or (id == "wanderer" and weight == 0), "%s has a positive weight (%d)" % [id, weight])
+		check(weight > 0, "%s has a positive weight (%d)" % [id, weight])
 		total += maxi(0, weight)
 		check(float(c.get("throw", -1.0)) >= 0.0, "%s has a knack for throwing of 0 or more" % id)
 		check(Data.FAMILIES["weapon"].has(str(c.get("army_weapon", ""))) and Data.FAMILIES["armor"].has(str(c.get("army_body", ""))),

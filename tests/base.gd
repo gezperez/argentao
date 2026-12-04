@@ -42,11 +42,11 @@ func check(cond: bool, what: String, detail: String = "") -> void:
 		print("    assertion failed: " + what + (("  [" + detail + "]") if detail != "" else ""))
 
 
-func open_world(seed_value: int = 1):
+func open_world(seed_value: int = 1, class_id: String = ""):
 	var m = GameMap.new(20, 20)
 	m.spawn = Vector2i(2, 2)
 	var w = World.new(seed_value, m)
-	w.spawn_player(Vector2i(5, 5))
+	w.spawn_player(Vector2i(5, 5), class_id) if class_id != "" else w.spawn_player(Vector2i(5, 5))
 	return w
 
 

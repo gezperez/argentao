@@ -643,7 +643,7 @@ func test_warrior_spells() -> void:
 	# Who has them.
 	for c in ["warrior", "hunter", "gladiator"]:
 		check(Data.CLASSES[c]["spells"].has("break_free") and Data.CLASSES[c]["spells"].has("frenzy"), "%s has Break Free and Frenzy" % c)
-	for c in ["paladin", "mage", "cleric", "assassin", "wanderer"]:
+	for c in ["paladin", "mage", "cleric", "assassin"]:
 		check(not Data.CLASSES[c]["spells"].has("break_free") and not Data.CLASSES[c]["spells"].has("frenzy"), "%s has neither" % c)
 	var young = new_char("warrior")
 	raise_to(young.player, 7)

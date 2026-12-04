@@ -256,6 +256,14 @@ static var SIDE_NAMES: Dictionary = Content.table("side_names")
 ## tint is laid over the sprite. Thornhold's grounds keep the plain ones.
 static var REGION_SKINS: Dictionary = Content.table("region_skins")
 static var ORIGIN_CITIES: Dictionary = Content.table("origin_cities")
+## The class a saved name stands for now: the rogue is an assassin (CLASSES C0c), the wanderer a warrior (C0d).
+static func class_now(id: String) -> String:
+	match id:
+		"rogue": return "assassin"
+		"wanderer": return "warrior"
+	return id
+
+
 ## The cities a new character may start from: everyone starts Concord, in
 ## Thornhold or Saltmere (FACTIONS 12.2); Cinderfall is not a start.
 static func start_cities() -> Dictionary:

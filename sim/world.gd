@@ -378,7 +378,7 @@ func _new_character(kind: String, class_id: String, race_id: String, char_name: 
 
 
 ## Creates the player. Every skill starts at 0 and is earned by use.
-func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = "", faction: String = "concord"):
+func spawn_player(at: Vector2i, class_id: String = "warrior", race_id: String = "human", char_name: String = "", faction: String = "concord"):
 	var e = _new_character("player", class_id, race_id, char_name)
 	# Concord or Host, chosen at creation (FACTIONS 11).
 	e.side = faction if Data.SIDE_HOMES.has(faction) else "concord"
@@ -402,7 +402,7 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 
 ## Adds another player on a tile of any zone: the same character the first
 ## one is (SERVER SV2). The zone in use is left as it was.
-func add_player(zone_name: String, at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = "", faction: String = "concord"):
+func add_player(zone_name: String, at: Vector2i, class_id: String = "warrior", race_id: String = "human", char_name: String = "", faction: String = "concord"):
 	var home: String = map.name
 	_use_zone(zone_name)
 	var e = _new_character("player", class_id, race_id, char_name)
@@ -4347,8 +4347,8 @@ func _load_world(state: Dictionary) -> void:
 		roster = saved_roster
 		for c in roster["chars"]:
 			# The rogue is gone (CLASSES C0c): offline rogues are assassins.
-			if typeof(c.get("spec")) == TYPE_DICTIONARY and str(c["spec"].get("class", "")) == "rogue":
-				c["spec"]["class"] = "assassin"
+			if typeof(c.get("spec")) == TYPE_DICTIONARY:
+				c["spec"]["class"] = Data.class_now(str(c["spec"].get("class", "")))
 			c["id"] = int(c["id"])
 			c["player"] = int(c["player"])
 		for p in roster["players"]:
@@ -4376,9 +4376,9 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 		var e = null
 		if typeof(d.get("character")) == TYPE_DICTIONARY:
 			var ch: Dictionary = d["character"]
-			if not Data.CLASSES.has(str(ch.get("class_id", ""))) or not Data.RACES.has(str(ch.get("race_id", ""))):
+			if not Data.CLASSES.has(Data.class_now(str(ch.get("class_id", "")))) or not Data.RACES.has(str(ch.get("race_id", ""))):
 				continue
-			e = _new_character("adventurer", str(ch["class_id"]), str(ch["race_id"]), str(ch.get("display_name", "")))
+			e = _new_character("adventurer", Data.class_now(str(ch["class_id"])), str(ch["race_id"]), str(ch.get("display_name", "")))
 			e.from_dict(ch, base)
 			e.load_mind(d.get("mind", {}))
 		elif Data.NPCS.has(str(d.get("template", ""))):
@@ -4765,7 +4765,7 @@ func player_restore(data: Dictionary):
 	if not is_walkable(at) or occupancy.has(at):
 		at = _free_near(at if is_walkable(at) else map.spawn)
 	_use_zone(home)
-	var e = add_player(zone_name, at, str(d["class_id"]), str(d.get("race_id", "human")), str(d.get("display_name", "")), str(d.get("side", "concord")))
+	var e = add_player(zone_name, at, Data.class_now(str(d["class_id"])), str(d.get("race_id", "human")), str(d.get("display_name", "")), str(d.get("side", "concord")))
 	_use_zone(zone_name)
 	e.from_dict(d, tick)
 	e.group = -1
@@ -5202,8 +5202,12 @@ func _adventurer_from_dict(d: Dictionary):
 	if typeof(d.get("character")) != TYPE_DICTIONARY:
 		return null
 	var ch: Dictionary = d["character"]
-	# A rogue from an old save comes back an assassin (CLASSES C0c).
-	var cls: String = "assassin" if str(ch.get("class_id", "")) == "rogue" else str(ch.get("class_id", ""))
+	# A rogue from an old save comes back an assassin (CLASSES C0c), a wanderer a warrior (C0d).
+	var cls: String = str(ch.get("class_id", ""))
+	if cls == "rogue":
+		cls = "assassin"
+	elif cls == "wanderer":
+		cls = "warrior"
 	if not Data.CLASSES.has(cls) or not Data.RACES.has(str(ch.get("race_id", ""))):
 		return null
 	var e = _new_character("adventurer", cls, str(ch["race_id"]), str(ch.get("display_name", "")))

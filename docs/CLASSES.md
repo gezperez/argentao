@@ -481,7 +481,18 @@ tables that C0 folds into it).
 
 ### C0d. The wanderer is removed
 
-*Owner, 2026-12-03. Not built.* Do it like C0c, after C0b and C0c (done).
+*Owner, 2026-12-03. **Built 2026-12-04 (Server line).*** Do it like C0c, after C0b and C0c (done).
+
+**Done:** `content/classes.json` and `content/spells_before_scrolls.json` lose the wanderer; `content/outline.json` loses its 295 entries (the
+other entries are untouched; a duel of one class does not depend on another, and the table is still flagged older than the rules by its
+hash, as before: rebuild with `tools/build_outline.sh` in the next wave). The default class (`Entity.class_id`, `spawn_player`,
+`add_player`, `view/main.gd` fallbacks) is the warrior. `Data.class_now(id)` maps old names (`rogue` -> assassin, `wanderer` -> warrior) in
+the character list, `player_restore`, the roster and the zone parts. `Entity.from_dict`: a saved wanderer becomes a warrior: what the
+warrior may not use goes to the bag (or `spill`, set down by the world), health and stamina are worked out as the warrior's at the same
+fraction, mana is 0, and the Spark (and Mend in a save from before scrolls) it could cast stays learned. Tests: `test_wanderer_removed`;
+`test_class_table` now wants every weight above 0; seven classes. Recordings: `e4`, `e5`, `e6`, `e6f`, `e6g` carry the old default class (creature bodies say `wanderer`): the Engine line re-makes them with its
+`body_block.cpp` default change in one commit after this lands (their request); until then those replays of `native_test.sh` differ
+(checked: re-recorded here they replay 0 differ). `e8_intents` was re-recorded.
 
 **Read first:** every use of `"wanderer"` (about 300 lines; most are rows
 of `sim/outline_table.gd`, which is rebuilt; the rest are in `sim/data.gd`
@@ -544,6 +555,61 @@ set, `Combat.spell_range`.
   mage's; five spells in a row on one target scale 0, 4, 8, 12, 16%, and
   a sixth stays at 16%; a pause of more than 10 seconds or a new target
   starts over; the chain survives a save round trip.
+
+### Spell lists for the owner's yes (draft, Server line, 2026-12-04)
+
+The first set of `docs/SPELLS.md` 4.7 ("pile A", chosen by the owner) is the base; names and numbers are SPELLS 4.5/4.6's, shown here per
+class so each can be said yes or no to. **Nothing below is built until the owner says yes class by class**, in the build order
+C5, C3, C4, C6. "M" is the Magic skill that opens the spell (0 to 100+), "cost" is mana (or stamina / health for warrior spells). Every
+class also gets the **common ladder** of its magic group (SPELLS 4.2) except where a line says none.
+
+**C5 Mercenary** (a physical class, no mana, magic group `""`; the warrior's spell list plus one of its own)
+
+| Spell | Level | Cost | What it does |
+|---|---|---|---|
+| Break Free | 8 | 10% health, 25 stamina | ends paralysis, roots, slows, poison, bleeding, burning on itself (the warrior's; already data) |
+| Frenzy | 12 | 4% health, 25 stamina | blows and shots faster for 10 s (already data) |
+| Second Wind | 16 | 40 stamina | heals a fifth of maximum health; long cooldown (the warrior spells' proposal) |
+| Pin | 20 | 5% health, 20 stamina | roots one creature 4 s; creatures only |
+| **Blood Price** | 32 | 20% health | its own: the next three blows add the health paid, shared among them |
+
+Questions: is Brace (SPELLS 4.6, `warded` 15 s, warrior, gladiator, mercenary) left out as 4.7 says? Is Blood Price's cost right?
+
+**C3 Monk** (half-fighter's mana, unarmed; its own spells are wards and a cure; common ladder of the half-fighters)
+
+| Spell | M | Cost | What it does |
+|---|---|---|---|
+| **Spirit Tether** | 80 | 25% mana | for 20 s, half the damage a chosen friend takes falls on the monk instead |
+| **Iron Poise** | 100 | 45% mana | `warded` strongly, 20 s |
+| **Clear Mind** | 100 | 80 mana | ends every harmful effect on itself but stone |
+
+Left for later (SPELLS 4.7): Inner Flame (a bolt), Stillness, Vigour. Its machinery is the `disarmed` effect and the unarmed blow (C3
+above): the owner's yes on three spells plus that.
+
+**C4 Necromancer** (a caster's mana, `dagger` family; withering is its machinery, summons come with SPELLS S6)
+
+| Spell | M | Cost | What it does |
+|---|---|---|---|
+| **Wither** | 50 | 40 mana | `withered` 10 s on one target: healing it receives is halved |
+| **Raise Bones** | 60 | 30% mana | a skeleton fights for it for 2 min; one at a time; refused on safe ground |
+| **Deep Venom** | 75 | 70 mana | a stronger poison, 10 s |
+
+Left for later: Swarm, Grave Flame, Raise the Fallen, Malison. Question: the skeleton's strength (a creature template; level and health
+by the necromancer's level) and whether it may follow into another zone (proposed: no, it ends).
+
+**C6 Bard** (cleric-like mana and health; songs are kept up and cost mana each second; needs teams and instruments, ITEMS I9)
+
+| Spell | M | Cost | What it does |
+|---|---|---|---|
+| **Chorus of Hope** | 40 | 4 mana a second | `renewed` (health regeneration) on the team within 6 tiles |
+| **War Verse** | 100 | 6 mana a second | `inspired` (damage up) on the team within 6 tiles |
+| **Cradle Song** | 90 | 110 mana | creatures within 3 tiles fall `asleep` 10 s; not bosses |
+
+Left for later: Marching Air, Dirge, Echo. Question: songs need an instrument item (ITEMS I9): bought from a shop, or does the bard sing
+bare-handed until I9?
+
+**Asked of the owner:** yes or no per class (C5, C3, C4, C6), and the answers to the questions under each. A class's build then follows
+its section above (tests, balance run, robot), one class at a time.
 
 ### C3. Monk
 

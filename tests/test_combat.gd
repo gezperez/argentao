@@ -27,6 +27,7 @@ const TESTS: Array[String] = [
 	"test_assassin",
 	"test_assassin_mana",
 	"test_rogue_removed",
+	"test_wanderer_removed",
 	"test_races_and_attributes",
 	"test_combat_rules",
 	"test_shield_blocks_missiles",
@@ -128,7 +129,7 @@ func test_melee_kills_and_rewards() -> void:
 
 
 func test_spell_rules() -> void:
-	var w = open_world()
+	var w = open_world(1, "mage")
 	var p = w.player
 	var far = w.spawn_npc("skeleton", Vector2i(18, 18))
 	check(not w.try_cast(p, "spark", far.pos), "out of range cast fails")
@@ -208,7 +209,7 @@ func test_level_up() -> void:
 	var hp_before: int = p.max_hp
 	var gained: int = Combat.grant_xp(p, Combat.xp_for_level(1) + 5)
 	check(gained == 1 and p.level == 2, "enough xp raises one level")
-	check(p.max_hp == hp_before + 10, "level up raises max hp")
+	check(p.max_hp == hp_before + 16, "level up raises max hp")
 	check(p.xp == 5, "leftover xp carries over")
 
 
@@ -1079,7 +1080,7 @@ func test_new_skills() -> void:
 ## CLASSES C0c: the rogue is removed; a saved rogue comes back an assassin
 ## with its level and gold, wearing only what an assassin may use, with mana.
 func test_rogue_removed() -> void:
-	check(not Data.CLASSES.has("rogue") and Data.CLASSES.size() == 8, "eight classes, no rogue")
+	check(not Data.CLASSES.has("rogue") and Data.CLASSES.size() == 7, "seven classes, no rogue")
 	check(int(Data.CLASSES["assassin"]["weight"]) == 24, "the assassin has the rogue's share of adventurers too (10 + 14)")
 	# An adventurer saved as a rogue.
 	var aw = open_world()
@@ -1113,6 +1114,48 @@ func test_rogue_removed() -> void:
 	var q = w2.player
 	check(q.class_id == "assassin" and not q.equipment.has("weapon") and q.max_mana > 0, "the player is an assassin, without the sword, with mana")
 	check(w2.ground.has(q.pos) and w2.ground[q.pos]["items"].has("steel_sword"), "the sword lies at its feet, its bag being full")
+
+
+## CLASSES C0d: the wanderer is gone; the default class is the warrior; a saved wanderer, player or adventurer, loads as a warrior
+## of the same level and gold, wearing only what a warrior may use, with the warrior's health and no mana, keeping the Spark it had.
+func test_wanderer_removed() -> void:
+	check(not Data.CLASSES.has("wanderer") and not Data.SPELLS_BEFORE_SCROLLS.has("wanderer") and Data.class_now("wanderer") == "warrior" and Data.class_now("rogue") == "assassin", "no wanderer in the tables; old names map to today's classes")
+	check(load("res://sim/entity.gd").new().class_id == "warrior", "a body with no class is a warrior")
+	var w0 = World.new(1, GameMap.new(20, 20))
+	check(w0.spawn_player(Vector2i(2, 2)).class_id == "warrior", "spawn_player without a class makes a warrior")
+	# A player saved as a wanderer.
+	var w = new_char("warrior")
+	var p = w.player
+	raise_to(p, 12)
+	p.equipment["weapon"] = "staff" if Data.ITEMS.has("staff") else "iron_sword"
+	p.gold = 321
+	var state: Dictionary = JSON.parse_string(JSON.stringify(w.save_state()))
+	state["player"]["class_id"] = "wanderer"
+	state["player"]["max_hp"] = 160
+	state["player"]["hp"] = 80
+	state["player"]["hp_gain"] = 10
+	state["player"]["max_mana"] = 120
+	state["player"]["mana"] = 60
+	var w2 = new_char("warrior")
+	check(w2.load_state(state), "a save with a wanderer player loads")
+	var q = w2.player
+	check(q.class_id == "warrior" and q.level == 12 and q.gold == 321, "the player is a warrior of the same level and gold")
+	check(q.equipment.values().all(func(id): return Combat.can_use(q, id)), "wearing only what a warrior may use (%s)" % str(q.equipment))
+	check(q.max_mana == 0 and q.mana == 0 and q.learned.has("spark"), "no mana, and the Spark it knew is kept")
+	check(q.hp_gain == Combat._hp_gain(Data.CLASSES["warrior"], int(q.attrs["constitution"]) + int(q.worn_applied.get("constitution", 0))) and absf(float(q.hp) / q.max_hp - 0.5) < 0.05, "health worked out as a warrior's, at the same share (%d of %d)" % [q.hp, q.max_hp])
+	# The server's way: a character file restored into a world.
+	var w3 = new_char("warrior")
+	w3.remove_player(w3.player.id)
+	var file: Dictionary = {"player": state["player"], "explored": {}, "visited": []}
+	var r = w3.player_restore(file)
+	check(r != null and r.class_id == "warrior" and r.level == 12, "a wanderer's character file is restored as a warrior")
+	# An adventurer saved as a wanderer.
+	var aw = open_world()
+	var was = adventurer_at(aw, Vector2i(5, 5), "warrior", 20)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(was.to_adventurer_dict(aw.tick)))
+	d["character"]["class_id"] = "wanderer"
+	var e = aw._adventurer_from_dict(d)
+	check(e != null and e.class_id == "warrior" and e.level == 20, "a saved wanderer adventurer loads as a warrior of the same level")
 
 
 ## CLASSES C0b: the assassin gains mana, like a paladin, and nothing else
@@ -1216,8 +1259,8 @@ func test_races_and_attributes() -> void:
 	check(elf_mage.max_mana > mage.max_mana and orc_mage.max_mana < mage.max_mana, "intelligence sets mana")
 	check(elf_mage.mana_gain > orc_mage.mana_gain, "and mana gained per level")
 	check(new_char("warrior", "elf").player.max_mana == 0, "a class without magic has no mana, whatever its race")
-	var w = new_char("wanderer", "halfling")
-	var w2 = new_char("wanderer", "orc")
+	var w = new_char("warrior", "halfling")
+	var w2 = new_char("warrior", "orc")
 	check(Combat.buy_price(w.player, "iron_sword") < 160 and Combat.buy_price(w2.player, "iron_sword") > 160, "charisma moves buying prices")
 	check(Combat.sell_price(w.player, "iron_sword") > Combat.sell_price(w2.player, "iron_sword"), "and selling prices")
 	check(Combat.buy_price(human, "iron_sword") == 160 and Combat.sell_price(human, "iron_sword") == 80, "base charisma pays list price and sells at half")
@@ -1228,7 +1271,7 @@ func test_races_and_attributes() -> void:
 			total += int(Data.RACES[race]["mods"][key])
 		check(absi(total) <= 4, "race %s is roughly balanced (%d)" % [race, total])
 	var text: String = JSON.stringify(w2.save_state())
-	var w3 = new_char("wanderer")
+	var w3 = new_char("warrior")
 	w3.load_state(JSON.parse_string(text))
 	check(w3.player.race_id == "orc" and w3.player.attrs["strength"] == 23 and w3.player.max_sta == w2.player.max_sta, "race, attributes and stamina are saved")
 
@@ -1482,7 +1525,7 @@ func test_creation() -> void:
 	cleric.player.skills["magic"] = 35
 	cleric.player.hp = 1
 	check(cleric.try_cast(cleric.player, "greater_mend", cleric.player.pos) and cleric.player.hp >= 50, "and heals a lot at Magic 35")
-	check(Data.CLASSES.size() == 8 and Data.RACES.size() == 5, "eight classes (the Assassin joined, the rogue left in CLASSES C0c) and five races")
+	check(Data.CLASSES.size() == 7 and Data.RACES.size() == 5, "seven classes (the Assassin joined, the rogue left in C0c, the wanderer in C0d) and five races")
 
 
 func test_archery() -> void:

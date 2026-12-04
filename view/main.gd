@@ -553,7 +553,7 @@ func _start_offline() -> void:
 	if FileAccess.file_exists(save_path):
 		var data = _read_save(save_path)
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
-			_start_world(str(data["player"].get("class_id", "wanderer")), str(data["player"].get("race_id", "human")))
+			_start_world(str(data["player"].get("class_id", "warrior")), str(data["player"].get("race_id", "human")))
 			if link.load_state(data):
 				snap = link.snapshot()
 				_say("Welcome back.")
@@ -564,7 +564,7 @@ func _start_offline() -> void:
 ## Loads every map from disk and starts a fresh world for the given character.
 func _start_world(class_id: String, race_id: String = "human", char_name: String = "", faction: String = "concord") -> void:
 	if not Data.CLASSES.has(class_id):
-		class_id = "wanderer"
+		class_id = "warrior"
 	if not Data.RACES.has(race_id):
 		race_id = "human"
 	if world_index.is_empty():
