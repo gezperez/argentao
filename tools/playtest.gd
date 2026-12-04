@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation",
 }
 
 
@@ -1358,6 +1358,48 @@ func part_prop_shots() -> void:
 		for k in range(2):
 			await frames(12)
 			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
+
+
+## Soft edges between kinds of ground (POLISH PO14, DECISIONS 53): pictures of
+## places where kinds meet, by EDGES=0 (hard, before) or 1 (soft, after).
+## EDGE_ZONES picks the places (default a coast, a meadow and a snowfield);
+## each is shot where kinds meet nearest its spawn. TOWN_TAG names the files.
+func part_edge_shots() -> void:
+	section("Soft edge pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.soft_edges = OS.get_environment("EDGES") != "0"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	var zones: String = OS.get_environment("EDGE_ZONES") if OS.get_environment("EDGE_ZONES") != "" else "wreck_beach,valemoor,frostmarch,cinderfall_wilds"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		# The walkable tile nearest the middle with the most different kinds of ground within two tiles.
+		var best: Vector2i = map.spawn
+		var best_n := -1
+		var mid := Vector2i(int(map.width) / 2, int(map.height) / 2)
+		for y in range(mid.y - 14, mid.y + 14):
+			for x in range(mid.x - 14, mid.x + 14):
+				var q := Vector2i(x, y)
+				if not map.in_bounds(q) or map.is_blocked(q):
+					continue
+				var kinds := {}
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						var r := q + Vector2i(dx, dy)
+						if map.in_bounds(r):
+							kinds[map.get_tile(r)] = true
+				if kinds.size() > best_n:
+					best_n = kinds.size()
+					best = q
+		w.travel(zone, best)
+		await frames(40)
+		await shot("%s_%s" % [tag, zone])
+	main.soft_edges = true
 
 
 func walk_to_valemoor() -> void:

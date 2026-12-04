@@ -237,6 +237,10 @@ var test_auras := {}
 ## F7, while the new world art is judged (docs/world-art B3; removed in
 ## B3.5): draw the world in the older art again.
 var old_world_art := false
+## Soft edges between kinds of ground (view/ground.gd); the tiles' edge overlays are cached a few seconds.
+var soft_edges := true
+var _edge_cache := {}
+var _edge_zone := ""
 ## Each tile kind's new pictures (WORLD_TILES), [] when one is missing.
 var _world_tiles := {}
 ## Each tree kind's pictures (TREE_PROPS), [] when one is missing.

@@ -96,6 +96,45 @@ interface trim from a sample sheet (PO15).
    steps, lanterns, ivy, front gables): (a) redraw them with the same
    recipe so all towns match (a sample sheet first); (b) keep them.
 
+
+### Drawn for the Client line (DECISIONS 53 to 56, 2026-12-04)
+
+The owner said yes to all four; the art is drawn and in `assets/`. Each
+needs rules and map work before it shows in the game, which is the Client
+line's (it wires them in); nothing below is in `sim/` or the maps yet.
+
+**54, paving and planks** (`python3 tools/world_art.py town-ground`;
+sample `docs/world-art/town-ground-sample.png`). Three new ground kinds,
+64 by 64, four looks each, picked by the position hash like the rest:
+- `assets/world/paving_0..3.png`: flagstones for town squares.
+- `assets/world/street_0..3.png`: setts for streets.
+- `assets/world/planks_0..3.png`: boards for quays and piers. The boards
+  run east and west; a pier running north and south looks right as it is
+  (boards across a walker going north), so no turned set is drawn.
+Needs: three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
+sound and footsteps as FLOOR for paving and street, as the bridge for
+planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
+`["street", 4]`, `["planks", 4]`), the minimap colours, and the maps
+(Thornhold's squares and streets, MAPS 8; the harbour towns' quays) to
+place them.
+
+**53, soft edges** (`python3 tools/world_art.py ground-edges`; sample
+`docs/world-art/ground-edges-sample.png`, hard edges left, soft right).
+95 see-through overlays, 64 by 64, in `assets/world/edges/` with an
+`index.json`. Kinds rank road < dirt < sand < grass < snow; a higher kind
+spills a ragged lip onto a lower neighbour. For each tile the view draws
+the tile, then for every higher kind round it:
+- `<kind>_<mask>.png`, mask = the sides where that kind lies (N=1, E=2,
+  S=4, W=8; 1 to 15);
+- `<kind>_<ne|se|sw|nw>.png` for a diagonal neighbour of that kind when
+  neither side beside that corner is.
+Water instead gets `shore_*` the same way for any land beside it
+(shallows and foam); lava, walls, floors and the new paving keep hard
+edges. `edges_for()` in `tools/world_art.py` is the lookup written out as
+the reference. Needs: only the view (`view/main.gd`'s ground pass, line
+A's part of option F); no rules or map change. The overlays are static,
+so water's two frames still show under them.
+
 ---
 
 ## 1. What we have
