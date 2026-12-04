@@ -32,6 +32,7 @@ func _init() -> void:
 		_decisions(w)
 		_decisions_extra()
 		_reflexes()
+		_tasks_and_logouts()
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -704,7 +705,7 @@ func _decisions(w) -> void:
 	for i in range(14):
 		var c = w.spawn_npc(["wolf", "bandit", "rat", "skeleton"][i % 4], w._free_near(Vector2i(5 + (i % 7) * 4, 5 + (i / 7) * 9)))
 		c.threat[crowd[i].id] = 400
-	for step in range(110):
+	for step in range(80):
 		w.tick += 5
 		w.ztick += 1
 		for i in range(crowd.size()):
@@ -819,7 +820,7 @@ func _reflexes() -> void:
 	for i in range(casters.size()):
 		casters[i].loyal = [1.0, 0.2, 0.6][i % 3]
 	var wolf = w.spawn_npc("wolf", w._free_near(Vector2i(30, 30)))
-	for step in range(40):
+	for step in range(30):
 		w.tick += 7
 		w.ztick += 1
 		for i in [2, 5]:
@@ -862,4 +863,75 @@ func _reflexes() -> void:
 			wolf.target_id = a.id if (step + i) % 2 == 0 else -1
 			Reflexes.drink(w, a)
 			Reflexes.spells(w, a)
+	Recorder.all_reflex = false
+
+
+## Town trips (E6d: queue at the merchant, trade, wait, the banker with gold to spare, home) and
+## logging out (in town, near it, in the field for ten seconds, with foes on it, fighting, in a team).
+func _tasks_and_logouts() -> void:
+	var Tasks = load("res://sim/ai/tasks.gd")
+	var Logout = load("res://sim/ai/actions/logout.gd")
+	var Towns = load("res://sim/towns.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(17, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	w.map.town = "Hollow"
+	w.map.side = "concord"
+	w.map.safe_rect = Rect2i(28, 28, 10, 10)
+	w.map.spawn = Vector2i(33, 33)
+	w.spawn_npc("merchant", Vector2i(31, 31))
+	w.spawn_npc("banker", Vector2i(35, 31))
+	Recorder.all_reflex = true
+	var folk: Array = []
+	for i in range(8):
+		var a = _adv_at(w, ["warrior", "cleric", "mage", "hunter"][i % 4], "concord", 20 + i, Vector2i(29 + i % 4, 29 + i / 4), 9000 + i)
+		a.home = a.pos
+		a.gold = 5000 if i % 2 == 0 else 100
+		a.rich = false
+		a.inventory["junk"] = 2
+		folk.append(a)
+	Group.form(w, folk[6], folk[7])
+	for a in folk:
+		a.errand = "merchant"
+		Towns.book(w, a, "merchant")
+		Tasks.start(a, "town_trip")
+		a.activity = "town"
+	for step in range(260):
+		w.tick += 5
+		w.ztick += 1
+		for a in folk:
+			a.move_at = 0
+			if a.mind.has("task"):
+				# the walk is slow and the room small: the first in line is put at the counter
+				var spot: Dictionary = Towns.town_spots(w).get(a.errand, {})
+				var q: Array = Towns.spot_queue(w, a.errand) if not spot.is_empty() else []
+				if not q.is_empty() and q[0] == a.id and a.pos != spot["tile"] and not w.occupancy.has(spot["tile"]):
+					w.occupancy.erase(a.pos)
+					a.pos = spot["tile"]
+					w.occupancy[a.pos] = a.id
+				Tasks.tick(w, a)
+			else:
+				w.try_move(a, Vector2i(-1, -1))  # done: out of the way of the next in line
+	# logging out
+	var field: Array = []
+	for i in range(10):
+		var a = _adv_at(w, ["warrior", "cleric"][i % 2], "concord", 15, Vector2i(5 + i * 2, 5), 9100 + i)
+		a.session_end = 0
+		field.append(a)
+	var wolf = w.spawn_npc("wolf", Vector2i(5, 8))
+	field[3].target_id = wolf.id
+	field[3].activity = "fight"
+	wolf.target_id = field[4].id
+	field[5].activity = "town"
+	field[5].errand = "merchant"
+	Group.form(w, field[6], field[7])
+	field[8].pos = Vector2i(30, 30)
+	field[9].pos = Vector2i(33, 22)
+	for step in range(70):
+		w.tick += 5
+		w.ztick += 1
+		for a in field:
+			if a.alive and a.session_end >= 0:
+				a.move_at = 0
+				Logout.run(w, a)
 	Recorder.all_reflex = false

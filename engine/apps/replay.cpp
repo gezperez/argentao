@@ -18,6 +18,7 @@
 #include "engine/idle.h"
 #include "engine/decide.h"
 #include "engine/reflex.h"
+#include "engine/tasks.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
 #include "engine/items.h"
@@ -57,7 +58,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0, tasks_n = 0, logouts = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -485,6 +486,7 @@ int main(int argc, char** argv) {
             const json::Value dctx = json::parse(f[5]);
             if (const json::Value* g = dctx.find("g1")) c.g1 = g->i;
             if (const json::Value* g = dctx.find("g2")) c.g2 = g->i;
+            if (const json::Value* g = dctx.find("invitee")) c.invitee = g->i;
             if (const json::Value* pj = dctx.find("percept")) {
                 auto num = [](const json::Value* v) { return v != nullptr ? v->i : int64_t(0); };
                 auto flag = [](const json::Value* v) { return v != nullptr && v->type == json::Value::Type::Bool && v->b; };
@@ -492,6 +494,7 @@ int main(int argc, char** argv) {
                 c.p.ally_foe = num(pj->find("ally_foe"));
                 c.p.prey = num(pj->find("prey"));
                 c.p.pile_x = num(pj->find("pile_x"));
+                c.p.pile_y = num(pj->find("pile_y"));
                 c.p.allies = num(pj->find("allies"));
                 c.p.hostiles = num(pj->find("hostiles"));
                 c.p.banker = flag(pj->find("banker"));
@@ -561,6 +564,21 @@ int main(int argc, char** argv) {
             else if (c.next != c.nested.size()) fail("reflex left answers unused", line.substr(0, 100));
             else if (got != f[7]) fail("reflex reactions " + got.substr(0, 200), f[7].substr(0, 200));
             else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("reflex dice after", line.substr(0, 100));
+        } else if (f[0] == "task" || f[0] == "logout") {
+            // task|dice before|tick|body before|body after|result|dice after|reactions (and the same for logout)
+            const bool is_task = f[0] == "task";
+            (is_task ? tasks_n : logouts) += 1;
+            tasks::Body e = tasks::body_from_json(json::parse(f[3]));
+            tasks::Body want = tasks::body_from_json(json::parse(f[4]));
+            calls::Log log(dice, calls::parse(f[7]));
+            const int64_t tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            const int result = is_task ? tasks::tick(log, tick, e) : (tasks::logout(log, tick, e) ? 1 : 0);
+            if (!log.errors.empty()) fail(f[0] + " " + log.errors[0], line.substr(0, 1500));
+            else if (log.next != log.answers.size()) fail(f[0] + " left answers unused", line.substr(0, 1500));
+            else if (!(e == want)) fail(f[0] + " body", line.substr(0, 1500));
+            else if (result != std::atoi(f[5].c_str())) fail(f[0] + " result", line.substr(0, 1500));
+            else if (log.joined() != f[7]) fail(f[0] + " reactions " + log.joined().substr(0, 200), f[7].substr(0, 200));
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail(f[0] + " dice after", line.substr(0, 1500));
         } else if (f[0] == "memory") {
             // memory|id|kind|other|amount|people before|people after
             ++memories;
@@ -625,6 +643,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

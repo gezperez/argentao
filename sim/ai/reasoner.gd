@@ -359,10 +359,9 @@ static func _apply(w, e, o: Array, p: Dictionary) -> void:
 			e.target_id = -1
 		e.activity = activity
 	if o[O_THEN] is Callable:
-		var b3: int = w.rng.state if Recorder.deciding else 0
 		o[O_THEN].call(w, e, p)
 		if Recorder.deciding:
-			Recorder.decide_react("then", [str(o[O_THEN].get_method())], b3, w.rng.state)
+			Recorder.decide_react("then", [str(o[O_THEN].get_method())], w.rng.state, w.rng.state)
 	e.mind["why"] = o[O_NAME]
 
 
