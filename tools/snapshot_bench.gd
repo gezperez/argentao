@@ -10,6 +10,7 @@ extends SceneTree
 ##
 ## BENCH_MOVE=1 makes every player walk a random step each tick (the default stands still, so nothing
 ## changes); mode "v2+budget" is "v2" with the send budget (server/send_budget.gd, SCALE 18.3) on.
+## BENCH_LOOT=n drops n loot piles in the plaza (a fight's leavings: the ground every viewer is sent).
 ## BENCH_SPREAD is the half-width in tiles of the square the players stand in
 ## (30 = a plaza: most players see most others; 200 = a spread zone).
 ## Prints, per size and per mode, ms per tick for all N players, bodies a
@@ -55,6 +56,9 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			l.interest_in = Vector2i(20, 15)
 			l.interest_out = Vector2i(24, 18)
 		links.append(l)
+	var loot: int = int(OS.get_environment("BENCH_LOOT")) if OS.get_environment("BENCH_LOOT") != "" else 0
+	for i in loot:
+		w.drop_on_ground(centre + Vector2i(rng.randi_range(-spread, spread), rng.randi_range(-spread, spread)), "red_potion" if i % 2 == 0 else "", 1 + i % 3, 5 + i)
 	var last: Array = []
 	var last_bodies: Array = []
 	for i in links.size():
@@ -99,7 +103,7 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 					held += SendBudget.apply(nb, last_bodies[i], int(state["me"]), t, budget)
 				d = Wire.diff(last[i], state, true)
 				var s0 := Time.get_ticks_usec()
-				sec = Wire2.section(last_bodies[i], nb, wcache)
+				sec = Wire2.section(last_bodies[i], nb, wcache, int(state["me"]))
 				t_sec += Time.get_ticks_usec() - s0
 				last_bodies[i] = nb
 			else:

@@ -1098,7 +1098,7 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 			state[k] = rest[k]
 		if not shared.has("w2"):
 			shared["w2"] = {}
-		bb = Wire2.section(base.get("bodies", {}), state["bodies"], shared["w2"])
+		bb = Wire2.section(base.get("bodies", {}), state["bodies"], shared["w2"], int(state["me"]))
 	else:
 		d = Wire.diff(base, state, true)
 	var t3: int = Time.get_ticks_usec()

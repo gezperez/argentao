@@ -123,7 +123,9 @@ static func plain(sparse: Dictionary) -> Dictionary:
 ## full state. `cache` (optional, shared between viewers of one zone and one
 ## tick) holds id -> {"block"} and -id-1 -> {"delta", "from", "to"} so each is
 ## made once; a delta is reused only for the same pair of body objects.
-static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}) -> PackedByteArray:
+## `me_id` is the viewer's own body: it carries the private part (bag, bank, quests ...) that nobody else
+## may be sent, so its block and delta never enter the cache nor come from it.
+static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}, me_id: int = -1) -> PackedByteArray:
 	var removed := PackedByteArray()
 	var nrem := 0
 	var full := PackedByteArray()
@@ -141,12 +143,17 @@ static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}) ->
 		var o = old.get(id)
 		var fl: int = flags_of(b)
 		if o == null:
-			var c = cache.get(id)
-			if c == null or not c.has("block"):
-				c = {"block": block(plain(b))}
-				cache[id] = c
+			var blk: PackedByteArray
+			if id == me_id:
+				blk = block(plain(b))
+			else:
+				var c = cache.get(id)
+				if c == null or not c.has("block"):
+					c = {"block": block(plain(b))}
+					cache[id] = c
+				blk = c["block"]
 			Wire._varint(full, id)
-			full.append_array(c["block"])
+			full.append_array(blk)
 			nfull += 1
 			if fl != 0:
 				Wire._varint(rel, id)
@@ -166,12 +173,13 @@ static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}) ->
 			continue
 		var d := PackedByteArray()
 		# Cached by the pair of objects: viewers with the same base share it.
-		var c2 = cache.get(-id - 1)
+		var c2 = cache.get(-id - 1) if id != me_id else null
 		if c2 != null and is_same(c2["from"], po) and is_same(c2["to"], pb):
 			d = c2["delta"]
 		else:
 			d = delta(po, pb)
-			cache[-id - 1] = {"delta": d, "from": po, "to": pb}
+			if id != me_id:
+				cache[-id - 1] = {"delta": d, "from": po, "to": pb}
 		Wire._varint(dl, id)
 		dl.append_array(d)
 		ndl += 1
