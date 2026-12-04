@@ -860,7 +860,7 @@ func _reflexes() -> void:
 	var casters: Array = []
 	var fighters: Array = []
 	var k := 0
-	for cls in ["cleric", "mage", "paladin", "cleric", "wanderer"]:
+	for cls in ["cleric", "mage", "paladin", "cleric", "warrior"]:
 		for j in range(3):
 			var a = _adv_at(w, cls, "concord", 30 + j * 10, Vector2i(4 + k * 2, 10 + j * 2), 8000 + k)
 			a.skills["magic"] = 90

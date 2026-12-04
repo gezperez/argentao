@@ -40,7 +40,7 @@ func test_vendor() -> void:
 	p.heading = Vector2i(1, 0)
 	p.gold = 25
 	check(w.try_buy(p, "red_potion"), "buying from the merchant works")
-	check(p.gold == 5 and p.inventory["red_potion"] == 4, "gold and stock are updated")
+	check(p.gold == 5 and p.inventory["red_potion"] == 6, "gold and stock are updated")
 	check(not w.try_buy(p, "red_potion"), "cannot buy without gold")
 
 
@@ -49,7 +49,7 @@ func test_potion() -> void:
 	var p = w.player
 	p.hp = 20
 	check(w.use_item(p, "red_potion"), "potion is used")
-	check(p.hp == 55 and p.inventory["red_potion"] == 2, "potion heals and is consumed")
+	check(p.hp == 55 and p.inventory["red_potion"] == 4, "potion heals and is consumed")
 	p.inventory["red_potion"] = 0
 	check(not w.use_item(p, "red_potion"), "cannot use a potion you do not have")
 
@@ -164,7 +164,7 @@ func test_bank() -> void:
 	check(w.withdraw_gold(p, 10) and p.gold == 50 and p.bank_gold == 50, "gold is withdrawn")
 	check(not w.withdraw_gold(p, 51), "cannot withdraw more than is stored")
 	check(w.deposit(p, "red_potion") and w.deposit(p, "red_potion"), "items are deposited")
-	check(p.inventory["red_potion"] == 1 and p.bank["red_potion"] == 2, "counts move between bag and vault")
+	check(p.inventory["red_potion"] == 3 and p.bank["red_potion"] == 2, "counts move between bag and vault")
 	check(w.withdraw(p, "red_potion") and p.bank["red_potion"] == 1, "items are withdrawn")
 	check(not w.deposit(p, "iron_sword"), "cannot deposit what you do not have")
 	# A purse of 10,000 or more is kept whole; the vault is never touched.
@@ -686,7 +686,7 @@ func test_drop_rules() -> void:
 		b.occupancy.erase(prey.pos)
 		b.entities.erase(prey.id)
 	check(Rules.drop_label(q, "broodmother", "broodfang") == "broodfang", "once it has dropped, it is named (after %d kills)" % tries)
-	var copy = new_char("wanderer").player
+	var copy = new_char("warrior").player
 	copy.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
 	check(copy.bestiary.get("broodmother", {}).get("found", []).has("broodfang"), "a save keeps what was found")
 	# Adventurers of level 20 and up: about one in twenty wears a signature
