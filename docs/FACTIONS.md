@@ -703,3 +703,5 @@ characters born in a city's grounds are Concord, and none is born in
 Cinderfall's. Tests that made a Host player at creation make a Concord and set
 the side by hand (`test_net_blow_changes_health`). Host adventurers still do
 not hunt each other (PEOPLE follow-up).
+
+**FACTIONS 12 is done** (steps 1 to 4, 2026-12-03). **Open (PEOPLE):** Host adventurers still do not hunt each other, so a Host adventurer meets only Concord and Unsworn players; whether they should is left for the People line.

@@ -280,11 +280,135 @@ none is planned yet.
 5. **Downloads:** yes for S9 (`scons`, the `godot-cpp` sources). The session
    names each file, its source and its size before downloading, and
    installs nothing outside the project unasked.
-6. **Hosting provider and domain:** not decided; asked when SV6 is close.
+6. **Hosting provider and domain:** not decided. A price comparison of
+   providers, domains and mail senders is in 6.6 below (read 2026-12-03).
 7. **Real people against real people:** the level floor only. A kill of
    someone 10 or more levels below you does not count (FACTIONS 12.3), and
    **a character under level 10 cannot be attacked by other people** on
    any map. Revisit after real play.
+
+## 6.6 Hosting, domain and mail: a comparison (read 2026-12-03, Server line)
+
+Prices change: every figure below was read on **2026-12-03** from the page
+linked, and none of those pages prints its own date. Nothing was signed up
+for or downloaded. Where a page could not be read, the line says so. The
+owner chooses; this is what the pages say.
+
+### What we need on the machine
+
+- Linux (Ubuntu or Debian), root access, a fixed IPv4 address.
+- 2 vCPU and 2 GB RAM or more: the tick is one core at 20 a second, and
+  password hashing is 2 threads of 64 MiB each (SERVER §15), so 2 GB leaves
+  room. **Steady CPU matters** for the tick: on a shared core a noisy
+  neighbour can stretch a tick. 50 players is small, so the plan below starts
+  shared and measures (the SV3 tick-time measurement is the test); dedicated
+  cores are listed as the step up.
+- Plain binary or the `Dockerfile`: both work, `docs/DEPLOY.md` uses a plain
+  systemd unit. Caddy as the TLS proxy (needs ports 80 and 443 open, and a
+  domain pointing at the machine). Backups: `deploy/backup.sh` writes
+  archives; they need to be copied off the machine, so a provider snapshot
+  or a cheap object store is wanted too.
+- **Traffic (our estimate, to be measured at SV3):** a walking player is a
+  delta of about 500 bytes at 20 a second, about 10 KB/s; a calm one about
+  1 KB/s (§ wire notes). 50 players all walking all month would be about
+  1.3 TB; a realistic month (people play some hours a day) is well under
+  0.5 TB. So **1 TB a month is tight at the worst case, 2 TB and up is
+  comfortable.**
+- **Latency to Argentina (our estimate, not from the pages):** São Paulo
+  about 30 to 50 ms, Santiago about 40 to 60 ms, Ashburn / Virginia about
+  130 to 160 ms, Europe about 220 to 260 ms. The game is a real-time action
+  game at 20 ticks a second: 50 ms is good, 150 ms is playable with
+  prediction, 250 ms is not nice.
+
+### Providers (2 GB class, monthly, before tax)
+
+| Provider and plan | Specs | Price | Traffic included / extra | Region for us | Page |
+|---|---|---|---|---|---|
+| **AWS Lightsail**, 2 GB general purpose | 2 vCPU, 2 GB, 60 GB SSD | **$12** (IPv6-only $10) | 3 TB; **São Paulo gets half, 1.5 TB** (the page says half; 1.5 TB is our arithmetic); extra $0.09 per GB (page's worked example, US East; São Paulo not stated) | **South America (São Paulo)** is listed | [pricing](https://aws.amazon.com/lightsail/pricing/) |
+| **Vultr**, regular cloud compute 2 GB | shared, 1 vCPU 2 GB about $10 and 2 vCPU 2 GB about $15 in Santiago; São Paulo listed higher (about $22.5) | see left | 2 to 3 TB | **São Paulo and Santiago** | **Vultr's own pages answered 403**, the numbers are from third-party listings and unconfirmed: [pricing](https://www.vultr.com/pricing/) |
+| Vultr optimized (dedicated cores) 2 GB | dedicated, 1 vCPU 2 GB 25 GB | about $28 Santiago, $42 São Paulo (third-party listing, unconfirmed) | | same | same |
+| **Akamai Cloud (Linode)**, 2 GB shared | 1 CPU, 2 GB, 50 GB | **$12** | 2 TB; extra $0.005 per GB (about $5 a TB) | **São Paulo and Santiago are not on the pages read** (a region selector shows South America; the city list was not readable) | [CPU plans](https://www.akamai.com/cloud/pricing/cpu) |
+| Akamai dedicated G6, 4 GB | 2 dedicated CPU, 4 GB, 80 GB | $36 | 4 TB | as above | same |
+| **DigitalOcean** Basic 2 GiB | 1 vCPU, 2 GiB, 50 GiB | $12 ($18 for 2 vCPU, 3,000 GiB) | 2,000 GiB; extra price not on the page | **No South American city on the page** (nearest listed: New York, Atlanta) | [droplets](https://www.digitalocean.com/pricing/droplets) |
+| **Hetzner** CPX12 (EU) | 2 vCPU, 2 GB, 40 GB, shared | **€11.99** (Helsinki €9.99) | 20 TB | Europe only, about 250 ms | [regular performance](https://www.hetzner.com/cloud/regular-performance) |
+| Hetzner CX23 (EU) | 2 vCPU, **4 GB**, 40 GB, shared, "low to medium CPU usage" | **€5.99** | 20 TB | Europe | [cost-optimized](https://www.hetzner.com/cloud/cost-optimized) |
+| Hetzner CPX11 (US) | 2 vCPU, 2 GB, 40 GB, shared | €17.99 (Ashburn or Hillsboro) | **only 1 TB** | Ashburn about 140 ms | same as CPX12 |
+| Hetzner dedicated "General Purpose" | dedicated vCPUs | from €36.99 | | EU/US | [cloud](https://www.hetzner.com/cloud/) |
+
+Notes from the pages: Hetzner prices are in euros before VAT, and on the
+day read every Hetzner "Create" button said the product was temporarily
+unavailable (check when ordering). Backups: Lightsail snapshots $0.05 per GB
+a month, DigitalOcean backups 20% of the droplet price weekly, Akamai
+backups $2.50 a month for the 2 GB plan, Hetzner backups from €1.10 and
+snapshots €0.0143 per GB. Oracle's free tier and Brazilian providers were
+not read.
+
+**Which is simplest for what we need.** All of them give Ubuntu, root, and
+a Docker or plain-binary run the same way, so none is harder. The pull is
+the region: only **Lightsail (São Paulo)** and **Vultr (São Paulo,
+Santiago)** are shown near Argentina. Lightsail's page is readable, its
+$12 for 2 vCPU and 2 GB is clear, it has a firewall in the console, one-click
+snapshots, and a static IP. Its limits: 1.5 TB of traffic in São Paulo, and
+the CPU is not stated as dedicated. Hetzner is the cheapest per power and
+has the largest traffic, but at Europe's distance it suits a test server
+better than a game people play.
+
+### Domain (yearly, before tax)
+
+| Registrar | .com | Page |
+|---|---|---|
+| Porkbun | **$11.81** to register and to renew (the page says it includes ICANN fees) | [domains](https://porkbun.com/products/domains) |
+| Cloudflare Registrar | at cost, "no markup"; the page prints no figure; third-party listings say about $10.4 to $11.2 | [registrar](https://www.cloudflare.com/products/registrar/) |
+| NIC Argentina (.ar, .com.ar) | **.com.ar $8,500 a year** (not free), **.ar $25,500 a year**; the page prints "$" without a currency name, presumably Argentine pesos (about US$7 and US$20 at today's rate, our guess, check the rate) | [aranceles](https://nic.ar/es/dominios/aranceles) |
+
+For .ar the owner needs a CUIT/CUIL or Clave Fiscal level 2 (the page's
+terms for residents); a non-resident has to certify and apostille documents
+by post and email ([no residentes](https://nic.ar/es/no_residentes)). A
+**.com is simplest**: pay with a card, done in minutes, and one name works
+worldwide. A .com.ar can come later and redirect.
+
+### Mail for password reset (transactional)
+
+The reset mail is one message per request: a few a day at 50 players.
+
+| Sender | Free tier | Cheapest paid | Page |
+|---|---|---|---|
+| **Brevo** | **300 a day, no time limit**, "Sent with Brevo" footer on the free plan (help centre and search results; the pricing page itself would not load) | | [free SMTP](https://www.brevo.com/free-smtp-server) |
+| **Resend** | 3,000 a month, **100 a day** | $20 a month for 50,000 | [pricing](https://resend.com/pricing) |
+| **Mailgun** | 100 a day | $15 for 10,000 a month | [pricing](https://www.mailgun.com/pricing/) |
+| **Postmark** | 100 a month, no overage | $15 for 10,000 | [pricing](https://postmarkapp.com/pricing) |
+| **Amazon SES** | no standing free quota (new AWS accounts get up to $200 credits) | **$0.10 per 1,000** emails, no fixed fee | [pricing](https://aws.amazon.com/ses/pricing/) |
+
+Whichever it is, the domain needs the sender's SPF and DKIM records or the
+mail lands in spam; each sender explains this in its dashboard. Resend's 100
+a day and Brevo's 300 a day are both far above what resets need, and Brevo's
+SMTP login works with a few lines in `server/mailer.gd`.
+
+### Recommendation (the owner chooses)
+
+1. **Server:** Lightsail São Paulo 2 GB at **$12 a month** (1.5 TB), with
+   snapshots on (about $3 for a 60 GB disk). Best nearness for the price;
+   measure the tick and the traffic at SV3, and move up to a dedicated
+   plan (Vultr optimized in Santiago, about $28, or Akamai G6 4 GB, $36)
+   only if a tick takes too long. If the traffic passes 1.5 TB, the extra is
+   $0.09 a GB, so 0.5 TB over costs about $45: watch it the first month.
+2. **Domain:** a .com at Porkbun or Cloudflare, about **$11 to $12 a year**
+   (under $1 a month). A .com.ar later, if the owner wants it.
+3. **Mail:** Brevo free (or Resend free): **$0**.
+
+**Total about $15 a month** ($12 server, about $3 snapshots, domain about
+$1 a month averaged, mail free), or about $13 without snapshots (the
+`deploy/backup.sh` archives can be copied to the owner's own machine
+instead).
+
+**What to do first (the owner, in this order):** (a) buy the domain;
+(b) open the Lightsail account and make the 2 GB São Paulo instance with
+Ubuntu, a static IP and ports 22, 80, 443 open (DEPLOY step 1 to 4 do the
+rest); (c) point the domain's A record at the IP; (d) open a Brevo account,
+verify the domain, send us the SMTP login to put in the server's config (not
+in the repository). These need the owner's card and identity, so the session
+cannot do them. SV6 is not blocked until then: everything runs on the
+owner's Mac or a throwaway test server.
 
 ## 7. Sizes, honestly
 
