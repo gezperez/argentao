@@ -786,6 +786,43 @@ void memory_note(Zone& z, size_t row, int64_t other, int64_t amount) {
     have->i = std::clamp<int64_t>(have->i + amount, -100, 100);
 }
 
+// World.next_blow_is: whether the body's next blow or shot is readied as `what` and still in time; a stale one is dropped.
+bool next_blow_is(Zone& z, const Env& env, const World& w, size_t row, const char* what) {
+    Warm::NextBlow& nb = z.warm[row].next_blow;
+    if (nb.what < 0) return false;
+    if (env.tick > nb.until || nb.left <= 0) {
+        nb = Warm::NextBlow{};
+        return false;
+    }
+    return w.names.blows.name(nb.what) == what;
+}
+
+// World._spend_next_blow.
+void spend_next_blow(Zone& z, size_t row) {
+    Warm::NextBlow& nb = z.warm[row].next_blow;
+    if (--nb.left <= 0) nb = Warm::NextBlow{};
+}
+
+// A creature as the defender of a blow: its skills, family, level, hits, armour and the effects that change a blow (a ward's power).
+combat::Body creature_defender(const Zone& z, const World& w, size_t ti) {
+    const Hot& t = z.hot[ti];
+    const Warm& tm = z.warm[ti];
+    combat::Body defender;
+    for (size_t k = 0; k < tm.skills.size(); ++k) defender.skills[w.names.skills.name(tm.skills.at(k).first)] = tm.skills.at(k).second;
+    defender.is_char = false;
+    defender.family = t.family >= 0 ? w.families.name(t.family) : std::string();
+    defender.level = t.level;
+    defender.min_hit = t.min_hit;
+    defender.max_hit = t.max_hit;
+    defender.armor = t.armor;
+    for (size_t k = 0; k < tm.effects.size(); ++k) {
+        const Name n = tm.effects.at(k).first;
+        defender.effects.push_back(w.names.effects.name(n));
+        if (const int64_t* pw = tm.effect_power.find(n)) defender.effect_power[w.names.effects.name(n)] = *pw;
+    }
+    return defender;
+}
+
 // What _damage does for a character's blow or shot that landed on `ti` (a creature or a character): wake, last fight, threat, the claim, the blow
 // remembered, the hit points and, at zero, the kill.
 void land_blow_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, size_t ti, int64_t dmg) {
@@ -890,26 +927,11 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         rt.stopped = "a paralysing blow";
         return;
     }
-    if (z.warm[si].next_blow.what >= 0) {
-        rt.stopped = "a readied blow";
-        return;
-    }
-    Warm& tm = z.warm[ti];
-    if (!tchar && !tm.effects.empty()) {
-        rt.stopped = "a blow on a creature with an effect";
-        return;
-    }
     combat::Body defender;
     if (tchar) {
         defender = tcs->cb;
     } else {
-        for (size_t k = 0; k < tm.skills.size(); ++k) defender.skills[w.names.skills.name(tm.skills.at(k).first)] = tm.skills.at(k).second;
-        defender.is_char = false;
-        defender.family = t.family >= 0 ? w.families.name(t.family) : std::string();
-        defender.level = t.level;
-        defender.min_hit = t.min_hit;
-        defender.max_hit = t.max_hit;
-        defender.armor = t.armor;
+        defender = creature_defender(z, w, ti);
     }
     int64_t dmg = combat::roll_melee(*env.combat, dice, cs.cb, defender);
     int64_t dmg_stab = -1;
@@ -941,6 +963,16 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     }
     if (dmg_stab >= 0) dmg = dmg_stab;
     land_blow_char(z, rt, env, w, dice, si, ti, dmg);
+    if (!rt.stopped.empty()) return;
+    // Blessed Edge: the next blow that lands disarms its target (the stale check runs whether or not the target lives).
+    if (next_blow_is(z, env, w, si, "disarm") && z.hot[ti].alive) {
+        const int64_t disarm_ticks = z.warm[si].next_blow.ticks;
+        spend_next_blow(z, si);
+        ++rt.cast_kinds["disarm"];
+        apply_effect_row(z, rt, env, w, dice, ti, "disarmed", disarm_ticks, 0, s.id, 1, zone_step);
+    }
+    // Eclipse Fist is not built: a fist blow with it readied stops by name.
+    if (unarmed && next_blow_is(z, env, w, si, "eclipse")) rt.stopped = "a readied blow (eclipse)";
 }
 
 // World.try_shoot for a character with a bow at the body on tile (tx, ty): true when the shot left the bow (it may still miss or be stopped on a
@@ -973,10 +1005,6 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     if (!rt.space.has_los(1, {s.x, s.y}, {int32_t(tx), int32_t(ty)})) return false;
     if (senses::peaceful(ar, si, ti)) return false;
     if (s.sta < 5) return false;  // ATTACK_STAMINA
-    if (z.warm[si].next_blow.what >= 0) {
-        rt.stopped = "a readied blow";
-        return false;
-    }
     if (s.hidden || z.warm[si].gate_at > 0) {
         rt.stopped = "a character that shoots while hidden or in a gate";
         return false;
@@ -989,22 +1017,17 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     const int64_t dx = tx - s.x, dy = ty - s.y;
     if (std::abs(dx) >= std::abs(dy)) { s.heading_x = int32_t(dx > 0) - int32_t(dx < 0); s.heading_y = 0; }
     else { s.heading_x = 0; s.heading_y = int32_t(dy > 0) - int32_t(dy < 0); }
-    Warm& tm = z.warm[ti];
     const bool tchar = t.kind != Kind::Npc;
     CharState* tcs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
     combat::Body defender;
     if (tchar) {
         defender = tcs->cb;
     } else {
-        for (size_t k = 0; k < tm.skills.size(); ++k) defender.skills[w.names.skills.name(tm.skills.at(k).first)] = tm.skills.at(k).second;
-        defender.is_char = false;
-        defender.family = t.family >= 0 ? w.families.name(t.family) : std::string();
-        defender.level = t.level;
-        defender.min_hit = t.min_hit;
-        defender.max_hit = t.max_hit;
-        defender.armor = t.armor;
+        defender = creature_defender(z, w, ti);
     }
-    const int64_t dmg = combat::roll_shot(*env.combat, dice, cs.cb, defender, ammo, false);
+    const bool pierce = next_blow_is(z, env, w, si, "pierce");  // Piercing Shot: the next shot that lands ignores armour
+    const int64_t dmg = combat::roll_shot(*env.combat, dice, cs.cb, defender, ammo, pierce);
+    if (pierce && dmg >= 0) spend_next_blow(z, si);
     raise_skill(z, w, si, cs, "archery", dmg >= 0);
     if (dmg < 0) return true;  // a miss (its event is not built: E7b)
     if (tchar) {  // _shield_stops
