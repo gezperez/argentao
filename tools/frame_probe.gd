@@ -115,6 +115,7 @@ func _run() -> void:
 	var glowing: bool = not main._auras_of(p).is_empty() and main._draw_gear_check(p)
 	var wait: float = float(_env("PROBE_WAIT", "15"))
 	var seconds: float = float(_env("PROBE_SECONDS", "12"))
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var start: int = Time.get_ticks_usec()
 	while Time.get_ticks_usec() - start < int(wait * 1000000.0):
 		p.hp = p.max_hp
@@ -125,9 +126,25 @@ func _run() -> void:
 	var last: int = start
 	while last - start < int(seconds * 1000000.0):
 		p.hp = p.max_hp
+		var prof_before: Dictionary = main.frame_prof.duplicate()
+		var mem_before: float = Performance.get_monitor(Performance.MEMORY_STATIC)
+		var objs_before: float = Performance.get_monitor(Performance.OBJECT_COUNT)
+		var res_before: float = Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)
 		await process_frame
 		var now: int = Time.get_ticks_usec()
 		times.append(now - last)
+		# PROBE_SLOW=50: every frame over that many ms, with what the timers saw in it.
+		if now - last > int(_env("PROBE_SLOW", "50")) * 1000 and _env("PROBE_SLOW", "50") != "0":
+			var parts := []
+			for part in main.frame_prof:
+				var d: int = int(main.frame_prof[part]) - int(prof_before.get(part, 0))
+				if d > 1000:
+					parts.append("%s %.1f ms" % [part, d / 1000.0])
+			print("SLOW frame %.1f ms at %.1f s (unix %.2f): %s | static memory %+.1f MB, objects %+d, resources %+d | render cpu %.1f ms, gpu %.1f ms, script process %.1f ms | zone %s" % [
+				(now - last) / 1000.0, (now - start) / 1000000.0, Time.get_unix_time_from_system(), ", ".join(parts), (Performance.get_monitor(Performance.MEMORY_STATIC) - mem_before) / 1048576.0,
+				int(Performance.get_monitor(Performance.OBJECT_COUNT) - objs_before), int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT) - res_before),
+				RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
+				RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, p.zone])
 		last = now
 	var n: int = times.size()
 	var on_screen := 0
