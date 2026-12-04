@@ -26,7 +26,9 @@ Vec vec_of(const json::Value* v) {
 int64_t sign(int64_t v) { return v > 0 ? 1 : (v < 0 ? -1 : 0); }
 int64_t distance(Vec a, Vec b) { return std::max(std::llabs(a.x - b.x), std::llabs(a.y - b.y)); }
 
-bool clear_step(Context& c) {
+bool clear_step(Context& c, const Walker& e, int64_t dx, int64_t dy, Vec goal, bool onto) {
+    (void)e;
+    if (c.clear_fn) return c.clear_fn(Vec{dx, dy}, goal, onto);
     bool r = c.next_clear < c.clear.size() ? bool(c.clear[c.next_clear]) : false;
     ++c.next_clear;
     return r;
@@ -34,6 +36,7 @@ bool clear_step(Context& c) {
 
 // World.try_move, answered from the recording; the step comes back as a reaction.
 bool step(Context& c, Walker& e, int64_t dx, int64_t dy, std::vector<std::string>& reactions) {
+    if (c.move_fn) return c.move_fn(dx, dy);
     Move m;
     if (c.next_move < c.moves.size()) m = c.moves[c.next_move];
     ++c.next_move;
@@ -58,14 +61,13 @@ Walker walker_from_json(const json::Value& v) {
     w.path_wait = as_int(v.find("path_wait"));
     w.path_fails = as_int(v.find("path_fails"));
     w.blocked_ticks = as_int(v.find("blocked_ticks"));
-    w.path_goal = vec_of(v.find("path_goal"));
+    if (const json::Value* g = v.find("path_goal")) w.path_goal = vec_of(g);
     if (const json::Value* p = v.find("path"))
         for (const auto& q : p->a) w.path.push_back(vec_of(&q));
     return w;
 }
 
 bool toward(Context& c, Walker& e, Vec goal, int64_t radius, bool onto, std::vector<std::string>& reactions) {
-    (void)radius;  // the search's reach is the world's
     if (c.tick < e.move_at || c.tick < e.path_wait) return false;
     Vec d0{goal.x - e.pos.x, goal.y - e.pos.y};
     if (d0.x == 0 && d0.y == 0) return false;
@@ -82,18 +84,18 @@ bool toward(Context& c, Walker& e, Vec goal, int64_t radius, bool onto, std::vec
     }
     bool x_longer = std::llabs(d0.x) >= std::llabs(d0.y);
     Vec straight = x_longer ? Vec{sign(d0.x), 0} : Vec{0, sign(d0.y)};
-    if (clear_step(c) && step(c, e, straight.x, straight.y, reactions)) {
+    if (clear_step(c, e, straight.x, straight.y, goal, onto) && step(c, e, straight.x, straight.y, reactions)) {
         moved(e);
         return true;
     }
     Vec other = x_longer ? Vec{0, sign(d0.y)} : Vec{sign(d0.x), 0};
-    if (clear_step(c) && step(c, e, other.x, other.y, reactions)) {
+    if (clear_step(c, e, other.x, other.y, goal, onto) && step(c, e, other.x, other.y, reactions)) {
         moved(e);
         return true;
     }
     if (c.searches_left <= 0) return false;
     c.searches_left -= 1;
-    std::vector<Vec> route = c.has_route ? c.route : std::vector<Vec>();
+    std::vector<Vec> route = c.route_fn ? c.route_fn(goal, radius) : (c.has_route ? c.route : std::vector<Vec>());
     if (!onto && !route.empty() && route.back() == goal) route.pop_back();
     if (!route.empty() && step(c, e, route[0].x - e.pos.x, route[0].y - e.pos.y, reactions)) {
         e.path.assign(route.begin() + 1, route.begin() + std::min<size_t>(route.size(), size_t(KEEP_STEPS)));

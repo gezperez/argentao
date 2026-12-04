@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
         std::istringstream spec(read(dir + "/spec.txt"));
         std::string line;
         int64_t tier = 0;
+        std::string side;
         while (std::getline(spec, line)) {
             std::istringstream ls(line);
             std::string key;
@@ -61,6 +62,9 @@ int main(int argc, char** argv) {
         kill::Speech speech(argv[1]);
         env.items = &items;
         env.speech = &speech;
+        spells::Table spell_table(argv[1]);
+        env.spells = &spell_table;
+        env.side_faction = side.empty() ? -1 : w.factions.find(side);
         zone_step::Runtime rt = zone_step::make_runtime(z, env.width, env.height);
         size_t next_kill = 0;
         auto do_kills = [&](int64_t before_tick) {
@@ -106,7 +110,19 @@ int main(int argc, char** argv) {
             std::string mv = moved ? buf : "-";
             std::snprintf(buf, sizeof buf, "row %d heading %d,%d home %s respawn %s claim %lld rest %d moved ", h->id, h->heading_x, h->heading_y,
                           h->kind == Kind::Npc ? (std::to_string(h->home_x) + "," + std::to_string(h->home_y)).c_str() : "-", h->alive ? "-" : std::to_string(h->respawn_at).c_str(), (long long)h->claimed_by, rested.count(h->id) ? 1 : 0);
-            std::puts((std::string(buf) + mv).c_str());
+            const size_t at = size_t(h - z.hot.data());
+            std::string threat;
+            for (size_t k = 0; k < z.warm[at].threat.size(); ++k)
+                threat += (k ? "," : "") + std::to_string(z.warm[at].threat.at(k).first) + ":" + std::to_string(z.warm[at].threat.at(k).second);
+            auto wk = rt.walkers.find(h->id);
+            const steer::Walker walker = wk != rt.walkers.end() ? wk->second : steer::walker_from_json(z.cold[at].saved);
+            std::string path;
+            for (size_t k = 0; k < walker.path.size(); ++k) path += (k ? ";" : "") + std::to_string(walker.path[k].x) + "," + std::to_string(walker.path[k].y);
+            std::string extra = " faction " + (h->faction >= 0 ? w.factions.name(h->faction) : std::string("-")) + " decisions " + std::to_string(h->decisions) + " flank " +
+                                std::to_string(h->flank_until) + " blocked " + std::to_string(h->blocked_ticks) + " threat " + (threat.empty() ? "-" : threat) + " steer " +
+                                std::to_string(walker.path_wait) + "/" + std::to_string(walker.path_fails) + "/" + std::to_string(walker.path_goal.x) + "," +
+                                std::to_string(walker.path_goal.y) + "/" + (path.empty() ? "-" : path);
+            std::puts((std::string(buf) + mv + extra).c_str());
         }
         std::string dead = "dead ";
         for (size_t k = 0; k < z.dead.size(); ++k) dead += (k ? "," : "") + std::to_string(z.dead[k]);

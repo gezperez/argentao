@@ -4,6 +4,7 @@ extends SceneTree
 ## The proof of E7 from here on: dump equality, not recorded answers.
 ##   SCENE   creatures (default): wolves, rats and deer wandering in a zone nobody is near; tier 0.
 ##           watched: a player stands still in a far corner of the zone (watchers 1: the senses grid answers; nobody is within reach).
+##           soldiers: the watched zone with two camps of soldiers (Concord and Host guards) 14 tiles apart: they choose targets and walk at each other.
 ##           far: the same zone two exits from the player (tier 1: its step comes every FAR_EVERY ticks).
 ##   SLEEP   0: creatures never fall asleep, so they all wander (default 1).
 ##   RANDOM  0: creatures come back near their homes, not at random spots (default 1, the game's).
@@ -33,7 +34,8 @@ func _init() -> void:
 	home.spawn = Vector2i(2, 2)
 	var w = World.new(int(_env("SEED", "5")), home)
 	w.spawn_player(Vector2i(2, 2), "warrior")
-	var field = GameMap.new(64 if scene == "watched" else 36, 40 if scene == "watched" else 28)
+	var wide: bool = scene == "watched" or scene == "soldiers"
+	var field = GameMap.new(64 if wide else 36, 40 if wide else 28)
 	field.name = "z1"
 	field.spawn = Vector2i(2, 2)
 	# Some trees and a pond, so bodies meet walls.
@@ -64,8 +66,17 @@ func _init() -> void:
 			# Hurt ones stay awake (a creature rests only at full health) and mend as the zone steps.
 			if e != null and i % 5 == 0:
 				e.hp = maxi(1, e.max_hp / 3)
+	if scene == "soldiers":
+		var gap: int = int(_env("GAP", "14"))
+		for k in range(int(_env("SOLDIERS", "4"))):
+			var left: Vector2i = w._free_near(Vector2i(20, 12 + k * 3))
+			var right: Vector2i = w._free_near(Vector2i(20 + gap, 12 + k * 3))
+			if left.x >= 0:
+				w.spawn_npc("concord_guard", left)
+			if right.x >= 0:
+				w.spawn_npc("host_guard", right)
 	w._use_zone("z0")
-	if scene == "watched":
+	if scene == "watched" or scene == "soldiers":
 		w.travel("z1", Vector2i(61, 37))
 	w.sleeping = _env("SLEEP", "1") == "1"
 	w.random_spawns = _env("RANDOM", "1") == "1"
@@ -81,6 +92,7 @@ func _init() -> void:
 	spec.store_line("zone z1")
 	spec.store_line("size %d %d" % [field.width, field.height])
 	spec.store_line("flags %s" % field.native_flags().hex_encode())
+	spec.store_line("side %s" % (field.side if field.side != "" else "-"))
 	spec.store_line("tier %d" % int(z.get("tier", 0)))
 	spec.store_line("quiet %d" % (1 if int(z.get("watchers", 0)) == 0 else 0))
 	spec.store_line("player %d" % (1 if w._zone_has_player("z1") else 0))
@@ -128,8 +140,16 @@ func _init() -> void:
 	for id in ids2:
 		var e = zg["entities"][id]
 		var moved: bool = e.moved_tick > saved_tick
-		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
-			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-"])
+		var threat := PackedStringArray()
+		for t in e.threat:
+			threat.append("%d:%d" % [t, int(e.threat[t])])
+		var path := PackedStringArray()
+		for p in e.path:
+			path.append("%d,%d" % [p.x, p.y])
+		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s faction %s decisions %d flank %d blocked %d threat %s steer %d/%d/%d,%d/%s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
+			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
+			e.faction if e.faction != "" else "-", e.decisions, e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
+			e.path_wait, e.path_fails, e.path_goal.x, e.path_goal.y, ";".join(path) if not path.is_empty() else "-"])
 	lines.append("dead %s" % ",".join(PackedStringArray(zg.get("dead", {}).keys().map(func(i): return str(i)))))
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)
 	d.store_string("\n".join(lines) + "\n")

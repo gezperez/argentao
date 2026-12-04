@@ -7,9 +7,11 @@
 #include <map>
 #include <set>
 
+#include "engine/creature.h"
 #include "engine/ground.h"
 #include "engine/idle.h"
 #include "engine/space.h"
+#include "engine/targeting.h"
 #include "engine/upkeep.h"
 
 namespace engine::zone_step {
@@ -55,9 +57,9 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     const uint8_t f = inside ? env.flags[size_t(ty * env.width + tx)] : uint8_t(kBlocked);
     if ((f & kBlocked) || rt.occupancy.count(int32_t(ty * env.width + tx))) return false;
     // Creatures keep out of towns (soldiers to their own side's: not handled, the zone has no faction bodies) and off the ways out.
-    if (h.kind == Kind::Npc && (f & kSafe) && (h.hostile || h.faction >= 0)) return false;
+    if (h.kind == Kind::Npc && (f & kSafe) && (h.hostile || (h.faction >= 0 && h.faction != env.side_faction))) return false;
     if (h.kind == Kind::Npc && (f & kExit)) return false;
-    if (h.faction >= 0) rt.stopped = "a soldier moving (it wakes the sleepers round it)";
+    if (h.faction >= 0 && rt.any_asleep) rt.stopped = "a soldier moving while others sleep (it wakes the sleepers round it)";
     rt.occupancy.erase(int32_t(h.y * env.width + h.x));
     h.prev_x = h.x;
     h.prev_y = h.y;
@@ -198,6 +200,7 @@ void tick_respawn(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w
     h.x = h.prev_x = ax;
     h.y = h.prev_y = ay;
     h.move_at = h.attack_at = h.cast_at = 0;
+    rt.arrived.insert(h.id);
     rt.occupancy[int32_t(ay * env.width + ax)] = h.id;
     file(rt, h);
 }
@@ -228,6 +231,163 @@ void respawn_due(Zone& z, Runtime& rt, const Env& env, const World& w, std::set<
     for (int64_t id : sleep64) asleep.insert(int32_t(id));
 }
 
+std::string side_group(const std::string& s) {
+    if (s == "concord" || s == "host") return s;
+    return s == "unsworn" ? "renegade" : "";
+}
+
+// Rules.group_of: a character's side, anything else's faction, as a side-group.
+std::string group_of(const World& w, const Hot& h) {
+    if (h.kind != Kind::Npc) return side_group(h.side >= 0 ? w.sides.name(h.side) : std::string());
+    return side_group(h.faction >= 0 ? w.factions.name(h.faction) : std::string());
+}
+
+// Reasoner.think_creature for the beast profile: World._choose_target over the rows and the senses grid, then the creature's turn
+// (creature::turn driven by the rows). Returns "" or what it cannot do yet.
+std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t i, const zoneclock::StepOut& clock) {
+    Hot& h = z.hot[i];
+    Warm& m = z.warm[i];
+    const std::string tname = w.templates.name(h.template_id);
+    const json::Value* tpl = w.npcs.find(tname);
+    if (tpl != nullptr)
+        if (const json::Value* ai = tpl->find("ai"))
+            if (ai->type == json::Value::Type::String && ai->s != "beast") return "a creature of the " + ai->s + " profile";
+    if (env.spells == nullptr) return "no spells table";
+    auto row = [&](int64_t id) -> Hot* {
+        auto sl = z.slot.find(int32_t(id));
+        return sl != z.slot.end() && z.hot[size_t(sl->second)].live ? &z.hot[size_t(sl->second)] : nullptr;
+    };
+    auto flag_at = [&](const Hot& t) { return env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)]; };
+    // World._valid_target (the target is there).
+    auto valid = [&](const Hot& t) {
+        if (t.id == h.id || !t.alive || t.hidden) return false;
+        bool hostile;  // World.hostile_to
+        if (h.faction >= 0) {
+            const std::string ga = group_of(w, h), gb = group_of(w, t);
+            hostile = !ga.empty() && !gb.empty() && ga != gb;
+        } else {
+            hostile = h.hostile && t.kind != Kind::Npc;
+        }
+        return hostile && (!(flag_at(t) & kSafe) || (h.faction >= 0 && h.faction == env.side_faction));
+    };
+    auto dist = [&](const Hot& t) { return int64_t(std::max(std::abs(t.x - h.x), std::abs(t.y - h.y))); };
+
+    targeting::Creature c;
+    c.id = h.id;
+    c.level = h.level;
+    c.aggro_range = h.aggro_range;
+    c.target_id = h.target_id;
+    c.decisions = h.decisions;
+    c.faction = h.faction >= 0 ? "x" : "";  // only whether it has one is read
+    c.boss = h.boss;
+    for (size_t k = 0; k < m.threat.size(); ++k) c.threat.emplace_back(m.threat.at(k).first, m.threat.at(k).second);
+    targeting::Context tc;
+    tc.ztick = clock.ztick;
+    tc.steps = clock.decision_steps;
+    auto note = [&](int64_t id) {
+        const Hot* t = row(id);
+        tc.exists[id] = t != nullptr;
+        if (t != nullptr) {
+            tc.valid[id] = valid(*t);
+            tc.dist[id] = dist(*t);
+        }
+    };
+    if (c.target_id >= 0) {
+        note(c.target_id);
+        if (const Hot* t = row(c.target_id)) tc.cur_dist = dist(*t);
+    }
+    for (const auto& kv : c.threat) note(kv.first);
+    if ((clock.ztick + h.id) % clock.decision_steps == 0 || !c.threat.empty()) {
+        std::vector<int32_t> ids;
+        rt.grid.near(rt.grid_id, h.x, h.y, int(h.aggro_range), 3, ids);  // Senses.CHARS | Senses.SOLDIERS
+        std::sort(ids.begin(), ids.end());
+        for (int32_t id : ids) {
+            const Hot* t = row(id);
+            if (t == nullptr || !t->alive || rt.arrived.count(id)) continue;
+            note(id);
+            tc.near.push_back({id, t->level, t->kind != Kind::Npc});
+        }
+    }
+    const int64_t old_target = c.target_id;
+    std::vector<std::string> reactions;
+    const int64_t best = targeting::choose_target(c, tc, reactions);
+    if (!reactions.empty()) {
+        const Hot* old = row(old_target);
+        if (old != nullptr && old->kind != Kind::Npc) return "tokens (a character's target given up)";
+    }
+    h.decisions = c.decisions;
+    h.target_id = int64_t(c.target_id);
+    m.threat = SmallMap<int64_t, int64_t>();
+    for (const auto& kv : c.threat) m.threat.set(kv.first, kv.second);
+
+    creature::Body b;
+    b.id = h.id; b.x = h.x; b.y = h.y; b.home_x = h.home_x; b.home_y = h.home_y;
+    b.aggro_range = h.aggro_range; b.move_at = h.move_at; b.move_delay = h.move_delay; b.flank_until = h.flank_until;
+    b.cast_at = h.cast_at; b.last_turn = h.last_turn; b.heading_x = h.heading_x; b.heading_y = h.heading_y;
+    b.hostile = h.hostile; b.boss = h.boss; b.guard_post = h.guard_post;
+    b.faction = h.faction >= 0 ? w.factions.name(h.faction) : std::string();
+    b.hp = h.hp; b.max_hp = h.max_hp;
+    if (tpl != nullptr) {
+        if (const json::Value* c2 = tpl->find("casts")) b.casts = c2->type == json::Value::Type::String ? c2->s : std::string();
+        if (const json::Value* ab = tpl->find("abilities"))
+            for (const auto& q : ab->a) b.abilities.push_back(q.s);
+    }
+    creature::Target t;
+    const Hot* tr = best >= 0 ? row(best) : nullptr;
+    if (tr != nullptr) {
+        t.id = tr->id; t.x = tr->x; t.y = tr->y; t.is_char = tr->kind != Kind::Npc; t.alive = tr->alive;
+    }
+    creature::Context cx;
+    cx.tick = env.tick;
+    cx.zone_step = clock.zone_step;
+    cx.turns_open = env.turns_open;
+    cx.has_target = tr != nullptr;
+    cx.move_fn = [&](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
+    cx.steer_fn = [&](int64_t gx, int64_t gy, int64_t radius, bool onto) {
+        auto wit = rt.walkers.find(h.id);
+        if (wit == rt.walkers.end()) wit = rt.walkers.emplace(h.id, steer::walker_from_json(z.cold[i].saved)).first;
+        steer::Walker& wk = wit->second;
+        wk.id = h.id;
+        wk.pos = {h.x, h.y};
+        wk.move_at = h.move_at;
+        wk.blocked_ticks = h.blocked_ticks;
+        steer::Context sc;
+        sc.tick = env.tick;
+        sc.searches_left = rt.searches_left;
+        sc.clear_fn = [&](steer::Vec dir, steer::Vec goal, bool on) {  // Steer._clear
+            if (dir.x == 0 && dir.y == 0) return false;
+            const int64_t tx = h.x + dir.x, ty = h.y + dir.y;
+            if (tx < 0 || ty < 0 || tx >= env.width || ty >= env.height) return false;
+            const uint8_t f = env.flags[size_t(ty * env.width + tx)];
+            return (steer::Vec{tx, ty} != goal || on) && !(f & kBlocked) && !rt.occupancy.count(int32_t(ty * env.width + tx)) && !(f & kExit);
+        };
+        sc.move_fn = [&](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
+        sc.route_fn = [&](steer::Vec goal, int64_t rad) {  // World.find_path
+            std::vector<int32_t> occupied;
+            occupied.reserve(rt.occupancy.size());
+            for (const auto& kv : rt.occupancy) occupied.push_back(kv.first);
+            const bool avoid_safe = h.hostile || (h.faction >= 0 && h.faction != env.side_faction);
+            std::vector<steer::Vec> route;
+            for (const Tile& p : rt.space.find_path(1, {h.x, h.y}, {int(goal.x), int(goal.y)}, int(rad), avoid_safe, true, occupied)) route.push_back({p.x, p.y});
+            return route;
+        };
+        std::vector<std::string> rx;
+        const bool ok = steer::toward(sc, wk, steer::Vec{gx, gy}, radius, onto, rx);
+        rt.searches_left = sc.searches_left;
+        h.blocked_ticks = wk.blocked_ticks;
+        return ok;
+    };
+    const int64_t heading_x0 = b.heading_x, heading_y0 = b.heading_y;
+    creature::turn(*env.spells, dice, cx, b, t, reactions);
+    if (!cx.unbuilt.empty()) return "a creature's " + cx.unbuilt + " (body " + std::to_string(h.id) + ")";
+    h.flank_until = b.flank_until;
+    if (b.heading_x != heading_x0 || b.heading_y != heading_y0) {  // the turn turned it (a step turns it on the row itself)
+        h.heading_x = int32_t(b.heading_x);
+        h.heading_y = int32_t(b.heading_y);
+    }
+    return "";
+}
+
 }  // namespace
 
 std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
@@ -244,8 +404,12 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     // Who sleeps (the zone's list; membership only counts); the dead rest in it too.
     std::set<int32_t> asleep(z.asleep.begin(), z.asleep.end());
     for (int32_t id : z.dead) asleep.insert(id);
+    rt.arrived.clear();
+    rt.searches_left = steer::SEARCHES_PER_TICK;
+    if (!rt.space.has_map(1)) rt.space.set_map(1, env.width, env.height, env.flags);
     if (clock.second_tick) ground::sweep(z, env.tick);
     respawn_due(z, rt, env, w, asleep);
+    rt.any_asleep = !asleep.empty();
     // The ground a creature stands on (the sleep rule leaves a creature that stands on loot awake).
     std::set<int64_t> piles;
     for (const Pile& p : z.ground) piles.insert(int64_t(p.y) * env.width + p.x);
@@ -309,8 +473,14 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         std::vector<std::string> reactions;
         const std::string out = idle::dispatch(dice, c, e, reactions);
         if (!rt.stopped.empty()) return rt.stopped;
-        if (out == "sleep") asleep.insert(h.id);
-        else if (out == "think") return "creatures that think (body " + std::to_string(h.id) + " at " + std::to_string(h.x) + "," + std::to_string(h.y) + ", aggro " + std::to_string(h.aggro_range) + ", threat " + std::to_string(e.threat) + ", target " + std::to_string(h.target_id) + ")";
+        if (out == "sleep") {
+            asleep.insert(h.id);
+            rt.any_asleep = true;
+        } else if (out == "think") {
+            const std::string why = think(z, rt, env, w, dice, i, clock);
+            if (!why.empty()) return why;
+            if (!rt.stopped.empty()) return rt.stopped;
+        }
         (void)reactions;
     }
     z.rng = int64_t(dice.state());

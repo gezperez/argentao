@@ -93,11 +93,16 @@ fi
 # E7a: the zone shadow. A creature-only zone runs in GDScript; its save goes to the C++ zone step, which runs the same ticks over its
 # own rows; the dumps of the zone must be equal (tools/zone_shadow.gd: SCENE, SLEEP, WARM, TICKS).
 if [ -x engine/build/zone_shadow ]; then
-	for variant in "SLEEP=1" "SLEEP=0" "SLEEP=0 SCENE=far" "SLEEP=1 SCENE=far WARM=40" "KILLS=11 SLEEP=1 SCENE=far WARM=40 TICKS=1500" "KILLS=9 RANDOM=0 SLEEP=0 TICKS=1500" "KILLS=40 SLEEP=1 TICKS=7000" "SCENE=watched SLEEP=1 TICKS=600" "SCENE=watched SLEEP=0 KILLS=13 RANDOM=0 TICKS=1500"; do
+	for variant in "SLEEP=1" "SLEEP=0" "SLEEP=0 SCENE=far" "SLEEP=1 SCENE=far WARM=40" "KILLS=11 SLEEP=1 SCENE=far WARM=40 TICKS=1500" "KILLS=9 RANDOM=0 SLEEP=0 TICKS=1500" "KILLS=40 SLEEP=1 TICKS=7000" "SCENE=watched SLEEP=1 TICKS=600" "SCENE=watched SLEEP=0 KILLS=13 RANDOM=0 TICKS=1500" "SCENE=soldiers SLEEP=0 WARM=0 GAP=7 TICKS=19" "SCENE=soldiers SLEEP=0 WARM=0 GAP=6 SOLDIERS=10 TICKS=16 SEED=4"; do
 		zs="$tmp/zs"; rm -rf "$zs"; mkdir -p "$zs"
 		env $variant OUT="$zs" godot --headless --path . --script res://tools/zone_shadow.gd > "$zs/gd.log" 2>&1 < /dev/null
 		if engine/build/zone_shadow . "$zs" > "$zs/cpp.txt" 2> "$zs/err.txt" && [ -s "$zs/gd_dump.txt" ] && cmp -s "$zs/cpp.txt" "$zs/gd_dump.txt"; then
 			echo "native: zone shadow ($variant): $(grep '^zone shadow' "$zs/gd.log" | cut -c14-)"
+			# A creature with no side has faction -1 on its row ("-" in the dump); a soldier has its side's name (the loader once made it 0).
+			case "$variant" in
+			*soldiers*) grep -q "^row [0-9]* .* faction concord " "$zs/cpp.txt" && grep -q "^row [0-9]* .* faction host " "$zs/cpp.txt" && grep -q "^row [0-9]* .* faction - " "$zs/cpp.txt" || { echo "native: the rows' factions are wrong in the soldiers scene"; status=1; } ;;
+			*) grep -q "^row [0-9]* .* faction - " "$zs/cpp.txt" && ! grep -q "^row [0-9]* .* faction [a-z]" "$zs/cpp.txt" || { echo "native: creatures with no side do not have faction -1 on their rows ($variant)"; status=1; } ;;
+			esac
 		else
 			echo "native: the zone shadow ($variant) differs:"
 			cat "$zs/err.txt"; diff "$zs/cpp.txt" "$zs/gd_dump.txt" | head -6
