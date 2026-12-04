@@ -7,6 +7,7 @@ const Updater = preload("res://view/updater.gd")
 const UpdateClient = preload("res://view/update_client.gd")
 const AppUpdate = preload("res://view/app_update.gd")
 const UpdateInfo = preload("res://view/update_info.gd")
+const Title = preload("res://view/title.gd")
 
 const TESTS: Array[String] = [
 	"test_no_server_files_in_the_client",
@@ -25,6 +26,7 @@ const TESTS: Array[String] = [
 	"test_app_install_guard",
 	"test_update_texts",
 	"test_own_user_folder",
+	"test_title_screen",
 ]
 
 
@@ -381,3 +383,32 @@ func test_own_user_folder() -> void:
 	for f in ["boot", "updater", "update_client", "app_update", "update_info"]:
 		var text := FileAccess.get_file_as_string("res://view/%s.gd" % f)
 		check(text.find("Application Support") < 0 and text.find("app_userdata") < 0 and text.find("get_user_data_dir") < 0, "view/%s.gd names no fixed data folder" % f)
+
+
+## Just enough of the game's main for the title screen to fill.
+class StubMain extends Node:
+	var _layer := Control.new()
+
+
+## POLISH PO4: the crest, the name's tagline, the buttons and the version
+## line; no Settings button until the settings screen exists.
+func test_title_screen() -> void:
+	var main := StubMain.new()
+	var panel := PanelContainer.new()
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	main._layer.add_child(panel)
+	var fired: Array = []
+	var ui: Dictionary = Title.fill(main, box, func(): fired.append("online"), func(): fired.append("offline"))
+	check(ui["crest"].texture != null, "the crest loads")
+	check(box.get_child(0) == ui["crest"], "the crest comes first")
+	ui["online"].pressed.emit()
+	ui["offline"].pressed.emit()
+	check(fired == ["online", "offline"], "the play buttons do what they were given")
+	check(ui.has("quit") and ui["quit"].text == "Quit", "there is a Quit button")
+	check(not ui.has("settings"), "no Settings button before the settings screen")
+	check(ui["version"].text.contains("IridiumAO app"), "the version line shows the installed numbers")
+	check(main._layer.get_child(0) is ColorRect, "a plain dark backdrop sits behind")
+	panel.free()
+	main._layer.free()
+	main.free()

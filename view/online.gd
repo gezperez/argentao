@@ -14,6 +14,7 @@ const NetLink = preload("res://sim/link/net_link.gd")
 const AccountRules = preload("res://sim/link/account_rules.gd")
 const Data = preload("res://sim/data.gd")
 const Wire = preload("res://sim/link/wire.gd")
+const Title = preload("res://view/title.gd")
 
 const DEFAULT_SERVER := "localhost:7777"
 ## The seconds each wait may take before it is called a failure.
@@ -30,15 +31,8 @@ static func show_start(main) -> void:
 	_clear(main)
 	main._online = {"step": "start", "ui": {}}
 	var box: VBoxContainer = _frame(main, "IridiumAO", 420)
-	var note := Label.new()
-	note.text = "A world of magic and adventure."
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(note)
-	var online: Button = _button(main, "Play online", func(): show_login(main, ""))
-	var offline: Button = _button(main, "Play offline", func(): start_offline(main))
-	box.add_child(online)
-	box.add_child(offline)
-	main._online["ui"] = {"online": online, "offline": offline}
+	main._online["ui"] = Title.fill(main, box, func(): show_login(main, ""), func(): start_offline(main))
+	var online: Button = main._online["ui"]["online"]
 	online.grab_focus.call_deferred()
 	_place(main)
 
