@@ -8,6 +8,7 @@ extends RefCounted
 ##   /z hello       everyone in the zone   /t hello   your team
 ##   /w Name hello  a whisper (a name with spaces in quotes: /w "Two Words" hi)
 ##   /r hello       a reply to whoever whispered you last
+##   /trade Name    asks a player within 3 tiles to trade (the trade window)
 ##   /report Name why   tells the server's owner about a player (with the last chat lines)
 
 const CHANNELS := ["say", "zone", "team", "whisper"]
@@ -32,6 +33,10 @@ static func parse(line: String, last_whisper: String = "") -> Dictionary:
 			return _line("zone", "", rest)
 		"/t", "/team", "/p", "/party":
 			return _line("team", "", rest)
+		"/trade":
+			if rest == "":
+				return {"error": "Trade with whom? /trade Name."}
+			return {"trade": rest.trim_prefix("\"").trim_suffix("\"")}
 		"/report":
 			var who: String = rest.get_slice(" ", 0)
 			if who == "":
@@ -55,7 +60,7 @@ static func parse(line: String, last_whisper: String = "") -> Dictionary:
 			if name == "":
 				return {"error": "Whisper to whom? /w Name message."}
 			return _line("whisper", name, rest)
-	return {"error": "Unknown command %s. Chat commands: /s /z /t /w /r /report." % head}
+	return {"error": "Unknown command %s. Chat commands: /s /z /t /w /r /report /trade." % head}
 
 
 static func _line(channel: String, to: String, text: String) -> Dictionary:

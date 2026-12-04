@@ -240,8 +240,58 @@ func chat_section(url: String) -> void:
 		await frames(6)
 		root.get_texture().get_image().save_png(OS.get_environment("CHAT_SHOT"))
 		main._chat_close()
+	await trade_section()
 	bot.close()
 	bot = null
+
+
+## Roby and Botty trade: the key, the invitation, an offer from each side by
+## the window's own buttons, the settle wait, both confirm, the swap.
+func trade_section() -> void:
+	print("\n-- Trading")
+	var net = game.net
+	var roby = main.snap.me
+	var roby_body = net.world.players[roby.id]
+	var botty_body = null
+	for id in net.world.players:
+		if net.world.players[id].display_name == "Botty":
+			botty_body = net.world.players[id]
+	check("Botty is in the world", botty_body != null)
+	if botty_body == null:
+		return
+	botty_body.pos = roby_body.pos + Vector2i(1, 0)
+	botty_body.last_fight = -100000
+	roby_body.last_fight = -100000
+	roby_body.inventory = {"red_potion": 3}
+	roby_body.gold = 10
+	botty_body.inventory = {"scroll_mend": 1}
+	botty_body.gold = 50
+	await frames(10)
+	check("the server says trading is there", main.link.trade)
+	await tap(KEY_X)
+	check("X opens the trade window", main._ptrade["panel"].visible)
+	check("it lists Botty as someone close", await wait_for(func(): return find_nodes(main._ptrade["body"], "Button").any(func(b): return b.text == "Ask to trade")))
+	await click_text(main._ptrade["body"], "Ask to trade")
+	check("Botty is asked", await wait_for(func(): return bot.trade_state.get("state", "") == "asking" and bot.trade_state.get("incoming", false)))
+	check("Roby's window waits for the answer", await wait_for(func(): return main._ptrade["mode"] == "asking"))
+	bot.trade_op("accept")
+	check("the window opens for both", await wait_for(func(): return main._ptrade["mode"] == "open" and bot.trade_state.get("state", "") == "open"))
+	await click_text(main._ptrade["body"], "+1")
+	check("a click on +1 offers one potion", await wait_for(func(): return bot.trade_state.get("theirs", {}).get("items", {}) == {"red_potion": 1}))
+	bot.trade_op("offer", {"items": {"scroll_mend": 1}, "gold": 20})
+	check("Roby's window shows Botty's offer", await wait_for(func(): return main.link.trade_state.get("theirs", {}).get("gold", 0) == 20))
+	await frames(8)
+	if OS.get_environment("CHAT_SHOT") != "":
+		root.get_texture().get_image().save_png(OS.get_environment("CHAT_SHOT").replace("chat.png", "trade.png"))
+	check("Confirm is greyed while the offer settles", main._ptrade["confirm"] != null and main._ptrade["confirm"].disabled)
+	check("and works after about two seconds", await wait_real(func(): return main._ptrade["confirm"] != null and not main._ptrade["confirm"].disabled, 4.0))
+	await click_text(main._ptrade["buttons"], "Confirm")
+	check("Roby's confirm is seen by Botty", await wait_for(func(): return bot.trade_state.get("their_ok", false)))
+	bot.trade_op("confirm", {"rev": bot.trade_state["rev"]})
+	check("the trade goes through", await wait_for(func(): return roby_body.inventory == {"red_potion": 2, "scroll_mend": 1} and botty_body.inventory == {"red_potion": 1}))
+	check("gold moved too", roby_body.gold == 30 and botty_body.gold == 30, "%d, %d" % [roby_body.gold, botty_body.gold])
+	check("the window closed and the console says so", await wait_for(func(): return not main._ptrade["panel"].visible and main._log.any(func(l): return str(l).contains("Trade complete"))))
+	check("the trade is in the server's log", net.trade.lines.size() == 1 and net.trade.lines[0].contains("Roby") and net.trade.lines[0].contains("Botty"), str(net.trade.lines))
 
 
 func finish() -> void:

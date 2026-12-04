@@ -11,6 +11,7 @@ const SettingsScreen = preload("res://view/settings_screen.gd")
 const Bindings = preload("res://view/bindings.gd")
 const Chat = preload("res://view/chat.gd")
 const Friends = preload("res://view/friends.gd")
+const PlayerTrade = preload("res://view/trade.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -160,6 +161,8 @@ var _chat_edit: LineEdit = null
 var _last_whisper := ""
 ## The friends window (view/friends.gd): {"panel", "rows", "name", "sig"}.
 var _friends: Dictionary = {}
+## The player-to-player trade window (view/trade.gd).
+var _ptrade: Dictionary = {}
 var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
@@ -415,6 +418,17 @@ func open_friends() -> void:
 	Friends.refresh(self, _friends)
 
 
+## The trade key or button: ask someone, or leave the trade (which cancels it).
+func toggle_trade() -> void:
+	if not _ptrade.is_empty():
+		PlayerTrade.toggle(self, _ptrade)
+
+
+func close_trade() -> void:
+	if not _ptrade.is_empty() and _ptrade["panel"].visible:
+		PlayerTrade.close(self, _ptrade)
+
+
 func close_friends() -> void:
 	if not _friends.is_empty():
 		_friends["panel"].visible = false
@@ -451,6 +465,11 @@ func _chat_send(line: String) -> void:
 			return
 	elif m.has("report"):
 		link.social_op("report", str(m["report"]), str(m["reason"]))
+	elif m.has("trade"):
+		if _online.is_empty():
+			_say("Nobody to trade with: trading needs the online game.")
+		else:
+			link.trade_op("ask", {"name": str(m["trade"])})
 	else:
 		link.chat(str(m["channel"]), str(m["to"]), str(m["text"]))
 	_chat_close()
@@ -707,6 +726,8 @@ func _set_interface_visible(on: bool) -> void:
 		_team_win.visible = false
 		if not _friends.is_empty():
 			_friends["panel"].visible = false
+		if not _ptrade.is_empty():
+			_ptrade["panel"].visible = false
 
 
 func _toggle_filter(kind: String) -> void:
@@ -1025,6 +1046,8 @@ func _process(delta: float) -> void:
 	_update_hud()
 	if not _friends.is_empty() and _friends["panel"].visible:
 		Friends.refresh(self, _friends)
+	if not _ptrade.is_empty() and snap != null:
+		PlayerTrade.refresh(self, _ptrade)
 	_prof_add("_update_hud", since)
 	since = _prof_start()
 	_refresh_panel()
@@ -1186,8 +1209,12 @@ func _do_action(act: String, shift: bool) -> void:
 				close_friends()
 			else:
 				open_friends()
+		"trade":
+			toggle_trade()
 		"escape":
-			if not _friends.is_empty() and _friends["panel"].visible:
+			if not _ptrade.is_empty() and _ptrade["panel"].visible:
+				close_trade()
+			elif not _friends.is_empty() and _friends["panel"].visible:
 				close_friends()
 			elif _friend != null:
 				_friend = null
@@ -2922,7 +2949,7 @@ func _paint_minimap(ci: Control, box: Rect2) -> void:
 ## Is a window (friends, team, bestiary and character, a merchant) open in the
 ## view? The banner stays out of its way.
 func _window_open() -> bool:
-	for w in [_friends.get("panel") if _friends is Dictionary else null, _team_win, _book, _trade_win]:
+	for w in [_friends.get("panel") if _friends is Dictionary else null, _ptrade.get("panel") if _ptrade is Dictionary else null, _team_win, _book, _trade_win]:
 		if w != null and w.visible:
 			return true
 	return false

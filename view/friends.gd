@@ -42,6 +42,15 @@ static func make(main) -> Dictionary:
 	box.add_child(reason)
 	var row := HBoxContainer.new()
 	row.add_child(_button("Add friend", func(): _send(main, "friend_add", name)))
+	row.add_child(_button("Trade", func():
+		var who: String = name.text.strip_edges()
+		if who == "":
+			main._say("Type a character's name first.")
+		elif main._online.is_empty():
+			main._say("Nobody to trade with: trading needs the online game.")
+		else:
+			main.link.trade_op("ask", {"name": who})
+			name.text = ""))
 	row.add_child(_button("Mute", func(): _send(main, "mute", name)))
 	row.add_child(_button("Report", func(): _send(main, "report", name, reason)))
 	row.add_child(_button("Close", close))
