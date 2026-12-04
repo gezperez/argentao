@@ -834,6 +834,33 @@ func _tell(e, text: String) -> void:
 		_emit("info", {"text": text, "to_player": e.id})
 
 
+## What an attacker strikes with, for the "weapon" field of hit, miss and
+## block events (docs/SERVER.md 8.7): a character or adventurer by the family
+## of the wielded weapon, "blade" (sword, dagger, knife, axe), "blunt" (mace),
+## "bow", "staff", "fists" (knuckles or nothing in hand); a creature by its
+## bestiary family ("beast", "undead", "serpent"...) or "creature" when it has
+## none. Not part of any rule: only the events read it.
+func weapon_kind(e) -> String:
+	if e == null:
+		return ""
+	if not is_character(e):
+		return e.family if e.family != "" else "creature"
+	if not e.equipment.has("weapon"):
+		return "fists"
+	match str(Data.ITEMS[e.equipment["weapon"]].get("family", "")):
+		"sword", "dagger", "knife", "axe":
+			return "blade"
+		"mace":
+			return "blunt"
+		"bow":
+			return "bow"
+		"staff":
+			return "staff"
+		"knuckles":
+			return "fists"
+	return "blade"
+
+
 ## Every event carries the zone it happened in; the view shows only those
 ## from the player's zone (the rest of the world runs on regardless).
 ## Events (SERVER SV2): an event goes to the players who can hear it, each
@@ -1299,7 +1326,7 @@ func try_attack(e) -> bool:
 		Combat.try_raise(rng, target, "evasion", dmg < 0)
 	if dmg < 0:
 		if _heard():
-			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name, "weapon": weapon_kind(e)})
 		return true
 	# A blow that would land can still be stopped on a shield. Every blow
 	# taken with a shield up trains the Shields skill.
@@ -1309,7 +1336,7 @@ func try_attack(e) -> bool:
 		var stopped: bool = Dice.unit(rng) < guard
 		Combat.try_raise(rng, target, "defense", stopped)
 		if stopped:
-			_emit("block", {"pos": target.pos})
+			_emit("block", {"pos": target.pos, "weapon": weapon_kind(e)})
 			return true
 	var deep: float = Combat.stab_chance(e)
 	if deep > 0.0:
@@ -1319,7 +1346,7 @@ func try_attack(e) -> bool:
 		if stabbed:
 			dmg = int(dmg * Data.STAB_MULTIPLIER * float(Data.CLASSES.get(e.class_id, {}).get("mods", {}).get("stab_damage", 1.0)))
 			_emit("stab", {"pos": target.pos})
-	_damage(target, dmg, e)
+	_damage(target, dmg, e, false, weapon_kind(e))
 	var stun: float = Combat.paralyse_chance(e)
 	# Blessed Edge (SPELLS S5): the next blow that lands disarms its target.
 	if is_character(e) and next_blow_is(e, "disarm") and target.alive:
@@ -1422,11 +1449,11 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	Combat.try_raise(rng, e, "archery", dmg >= 0)
 	if dmg < 0:
 		if _heard():
-			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name, "weapon": weapon_kind(e)})
 		return true
-	if _shield_stops(target):
+	if _shield_stops(target, e):
 		return true
-	_damage(target, dmg, e)
+	_damage(target, dmg, e, false, weapon_kind(e))
 	return true
 
 
@@ -1434,7 +1461,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 ## R3): the same chance, the same training of Shields and the same "block"
 ## event as a melee blow. Spells pass a shield. Rolls the dice only when the
 ## target has a shield up.
-func _shield_stops(target) -> bool:
+func _shield_stops(target, attacker = null) -> bool:
 	var guard: float = Combat.block_chance(target)
 	if guard <= 0.0:
 		return false
@@ -1444,7 +1471,7 @@ func _shield_stops(target) -> bool:
 		Recorder.shield(before, rng, target, guard, stopped)
 	Combat.try_raise(rng, target, "defense", stopped)
 	if stopped:
-		_emit("block", {"pos": target.pos})
+		_emit("block", {"pos": target.pos, "weapon": weapon_kind(attacker)})
 	return stopped
 
 
@@ -2697,7 +2724,7 @@ func serves(e) -> bool:
 
 ## `no_hit`: a hostile act with no blow (a hold, SPELLS S1): every rule of
 ## being struck applies, but no hit is shown.
-func _damage(target, dmg: int, source, no_hit := false) -> void:
+func _damage(target, dmg: int, source, no_hit := false, weapon := "") -> void:
 	var rec_t := ""
 	var rec_s := ""
 	var rec_dice := 0
@@ -2773,6 +2800,7 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 			"pos": target.pos, "amount": dmg,
 			"attacker": source.display_name, "target": target.display_name,
 			"on_player": target.kind == "player", "target_id": target.id,
+			"weapon": weapon,
 		})
 	if Recorder.on:
 		Recorder.damage_line(self, rec_t, rec_s, rec_dice, rec_dmg, no_hit, rec_owner, target, source)
