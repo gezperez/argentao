@@ -125,6 +125,7 @@ var prof_build_us := 0
 var prof_state_us := 0
 var prof_diff_us := 0
 var prof_send_us := 0
+var prof_hist_us := 0
 var prof_bodies := 0
 var prof_snaps := 0
 var sent_bytes := 0
@@ -930,6 +931,7 @@ func _send_snapshot(c: Conn) -> void:
 	var d: Dictionary = Wire.diff(base, state)
 	var t3: int = Time.get_ticks_usec()
 	_send(c, Wire.SNAPSHOT, {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()})
+	var t3b: int = Time.get_ticks_usec()
 	c.history[tick] = state
 	for t in c.history.keys():
 		if t < tick - HISTORY:
@@ -938,6 +940,7 @@ func _send_snapshot(c: Conn) -> void:
 	prof_build_us += t1 - t0
 	prof_state_us += t2 - t1
 	prof_diff_us += t3 - t2
-	prof_send_us += t4 - t3
+	prof_send_us += t3b - t3
+	prof_hist_us += t4 - t3b
 	prof_bodies += snap.bodies.size()
 	prof_snaps += 1

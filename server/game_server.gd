@@ -299,9 +299,9 @@ func stats_text() -> String:
 func prof_text() -> String:
 	var n: int = maxi(1, _tick_ms.size())
 	var snaps: int = maxi(1, net.prof_snaps)
-	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send+history %.2f ms; %.1f players a tick, %.1f bodies in each" % [
+	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send %.2f history %.2f ms; %.1f players a tick, %.1f bodies in each" % [
 		float(net.prof_build_us) / 1000.0 / n, float(net.prof_state_us) / 1000.0 / n, float(net.prof_diff_us) / 1000.0 / n,
-		float(net.prof_send_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps]
+		float(net.prof_send_us) / 1000.0 / n, float(net.prof_hist_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps]
 	if not world.profile:
 		return out + "; world profile off (start with --profile)"
 	var steps: int = maxi(1, int(world.prof.get("steps", 0)))
@@ -431,6 +431,7 @@ func command(line: String) -> String:
 				net.prof_state_us = 0
 				net.prof_diff_us = 0
 				net.prof_send_us = 0
+				net.prof_hist_us = 0
 				net.prof_bodies = 0
 				net.prof_snaps = 0
 				world.prof = {}
