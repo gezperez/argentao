@@ -18,6 +18,10 @@ const NetLink = preload("res://sim/link/net_link.gd")
 
 var main
 var game
+## ONLINE_SEND_EVERY=2: a snapshot every second tick (10 Hz).
+## ONLINE_INTEREST=1: the server sends only bodies near you (SCALE 13).
+var send_every: int = maxi(1, int(OS.get_environment("ONLINE_SEND_EVERY")))
+var interest: bool = OS.get_environment("ONLINE_INTEREST") in ["1", "true", "on"]
 var passed := 0
 var failed := 0
 ## One folder per run: every worktree shares Godot's user:// folder, and two
@@ -40,7 +44,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	game = GameServer.new()
 	var ok: bool = game.start({"data": ProjectSettings.globalize_path(dir) + "/server", "port": 0, "admin_port": -1,
-		"hash_rounds": 50, "quiet": true, "mailer": mail})
+		"hash_rounds": 50, "quiet": true, "mailer": mail, "interest": interest, "send_every": send_every})
 	check("the server starts", ok)
 	if not ok:
 		quit(1)
@@ -122,6 +126,8 @@ func _run() -> void:
 	await frames(40)
 	await chat_section(url)
 	await frames(40)
+	await interest_section()
+	await frames(10)
 	var there: Vector2i = main.snap.me.pos
 	var zone: String = main.snap.me.zone
 
@@ -194,6 +200,58 @@ func _run() -> void:
 	check("with a message", status().contains("Lost the connection"), status())
 
 	await finish()
+
+
+## A body far away leaves the view and comes back cleanly (SCALE 13): with
+## the interest box on the server stops sending it and the client neither
+## crashes nor keeps a stale copy;
+## coming back, it is there once, with the same id. With the box off it is
+## in view all the time.
+func interest_section() -> void:
+	print("\n-- A far body leaves and comes back (interest %s)" % ("on" if interest else "off"))
+	var w = game.world
+	var zone: String = main.snap.me.zone
+	var me: Vector2i = main.snap.me.pos
+	var z: Dictionary = w.zones[zone]
+	# A free tile well outside the box (24 x 18 half-size) in the same zone.
+	var far := Vector2i(-1, -1)
+	for y in range(0, 300):
+		for x in range(0, 300):
+			var p := Vector2i(x, y)
+			if (absi(p.x - me.x) > 30 or absi(p.y - me.y) > 24) and not z["map"].is_blocked(p) and not z["occupancy"].has(p):
+				far = p
+				break
+		if far.x >= 0:
+			break
+	check("the zone has room far from the player", far.x >= 0, str(me))
+	if far.x < 0:
+		return
+	w._use_zone(zone)
+	var near: Vector2i = w._free_near(me + Vector2i(3, 0))
+	var npc = w.spawn_npc("merchant", near)
+	var id: int = npc.id
+	check("a body beside the player is in view", await wait_for(func(): return main.snap.bodies.has(id), 240))
+	await frames(10)
+	check("the map screen remembers it", main.npc_memory.of(zone).has(id))
+	w._use_zone(zone)
+	w.move_to_zone(npc, zone, far)
+	var gone: bool = await wait_for(func(): return not main.snap.bodies.has(id), 240)
+	check("far away it leaves the view" if interest else "far away it is still sent (the box is off)", gone == interest)
+	await frames(20)
+	# It vanished from inside the box (a jump, not a walk), so the map
+	# forgets it rather than keeping a place it no longer is at.
+	check("the game runs on and the map keeps no stale place for it", main.snap != null and (not interest or not main.npc_memory.of(zone).has(id)))
+	w._use_zone(zone)
+	var back: Vector2i = w._free_near(main.snap.me.pos + Vector2i(2, 0))
+	w.move_to_zone(npc, zone, back)
+	check("coming back it is in view again", await wait_for(func(): return main.snap.bodies.has(id), 240))
+	await frames(10)
+	var same: int = 0
+	for bid in main.snap.bodies:
+		if main.snap.bodies[bid].template == "merchant" and main.snap.bodies[bid].pos == main.snap.bodies[id].pos:
+			same += 1
+	check("once, with the same id", main.snap.bodies.has(id) and same == 1, "%d merchants" % same)
+	check("and the map has it at its new place", main.npc_memory.of(zone).has(id) and main.npc_memory.of(zone)[id]["pos"] == main.snap.bodies[id].pos)
 
 
 ## Chat between two players: a second client, "Botty", in the same city.
