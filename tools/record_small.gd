@@ -22,6 +22,7 @@ func _init() -> void:
 		# tests/data/e5_small.rec: the creatures' scenes alone (the E4 ones are in e4_small.rec).
 		_targets(w)
 		_turns(w)
+		_steers(w)
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -574,3 +575,37 @@ func _turns(w) -> void:
 					c.move_at = 0 if step % 3 == 0 else c.move_at
 					c.cast_at = 0 if step % 2 == 0 else c.cast_at
 					Reasoner.think_creature(w, c)
+
+
+## Walking round a wall, with the search budget short or not, a goal that moves, one walled in, and fleeing in a corner.
+func _steers(w) -> void:
+	var Steer = load("res://sim/ai/steer.gd")
+	for x in range(5, 31):
+		if x != 20:
+			w.map.set_tile(Vector2i(x, 34), 4)
+	# A walled-in goal.
+	for p in [Vector2i(34, 30), Vector2i(36, 30), Vector2i(35, 29), Vector2i(35, 31)]:
+		w.map.set_tile(p, 4)
+	var walkers: Array = []
+	for i in range(12):
+		var e = w.spawn_npc("wolf", w._free_near(Vector2i(6 + i * 2, 36)))
+		e.max_hp = 100000
+		e.hp = 100000
+		walkers.append(e)
+	for step in range(70):
+		w.tick += 3
+		for i in range(walkers.size()):
+			var e = walkers[i]
+			e.move_at = 0 if step % 4 == 0 else e.move_at
+			w.searches_left = 1 if (step + i) % 5 == 0 else 8
+			var goal := Vector2i(8 + i * 2, 30) if step < 35 else Vector2i(10 + i * 2, 31)
+			if i == 11:
+				goal = Vector2i(35, 30)
+			if i == 10 and step > 50:
+				goal = e.pos + Vector2i(1, 0)
+			Steer.toward(w, e, goal, 20, i % 3 == 0)
+	var runner = w.spawn_npc("wolf", Vector2i(1, 1))
+	for step in range(12):
+		w.tick += 4
+		runner.move_at = 0
+		Steer.away(w, runner, runner.pos + Vector2i(1, 1) if step % 2 == 0 else Vector2i(0, 0))
