@@ -117,6 +117,10 @@ func start(cfg: Dictionary) -> bool:
 			log.error("mail settings not used: %s" % why[0])
 	net.mailer.log_to = net.log_to
 	net.send_every = maxi(1, int(cfg.get("send_every", 2)))
+	if int(cfg.get("hash_jobs", 0)) > 0:
+		net.hash_jobs = int(cfg["hash_jobs"])
+	if int(cfg.get("hash_waiting", 0)) > 0:
+		net.hash_waiting = int(cfg["hash_waiting"])
 	if int(cfg.get("max_connections", 0)) > 0:
 		net.max_connections = int(cfg["max_connections"])
 	if bool(cfg.get("interest", true)):

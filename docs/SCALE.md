@@ -836,3 +836,26 @@ the Client line can write and test its decoder against `wire2.gd` now.
 **Switch-on.** A capability bit in `HELLO` (`wire2`) lets a client ask for v2;
 the server answers per connection, so v1 and v2 clients can share a server
 during the change. Planned with the native builder at E9; until then v1.
+
+
+## 16. S0: the sign-in limit (2026-12-04, Server line)
+
+Measured (Argon2id m=64 MiB, t=4, p=1, M2 Pro): a hash 110 ms, a check 113 ms,
+64 MiB of memory each. Sign-ins and sign-ups run on worker threads, never in
+the tick, at most `hash_jobs` (default 2) at once, `hash_waiting` (default 8)
+waiting, the rest refused "server busy" (they retry).
+
+- **Throughput** is `hash_jobs / 0.11 s`: 2 jobs about 18 sign-ins a second,
+  8 jobs about 70 a second; memory `hash_jobs x 64 MiB`.
+- **The 120-bot load run** stuck because 120 bots arrived at once: 2 running +
+  8 waiting = 10 in flight, 110 refused. That is the queue limit, not a CPU
+  limit; the refused bots retry, so the wave clears at 18 a second (about 7
+  seconds), but the retry storm is noise.
+- **A restart wave of 1,000 players** takes 1000 / 18 = 55 s at 2 jobs, 14 s at
+  8 jobs. Waiting is better than refusing: use `--hash-jobs <free cores minus
+  the tick's> --hash-waiting 64` on the real machine (a 64-deep wait is 3.5 s at
+  18 a second). Both are now options of the server (defaults unchanged, so
+  nothing moves until the machine is chosen: SERVER 6.6).
+- **Not measured:** saves (a character save is a small file write on the tick,
+  `stats` shows autosave ms), and intents (1.9 ms a tick at 25 players in the
+  S1 table; it scales with players, not with this limit).

@@ -32,6 +32,9 @@ const Versions = preload("res://sim/link/versions.gd")
 ## character is saved and taken out, and the same character may come back.
 const GRACE_TICKS := 100
 var max_connections := 64
+## Hashes at once and waiting (--hash-jobs, --hash-waiting): see MAX_JOBS.
+var hash_jobs := MAX_JOBS
+var hash_waiting := MAX_WAITING
 var _job_seq := 0
 var _orphans: Array = []   # Threads of connections that went away mid-hash
 const MAX_INTENTS_PER_PACKET := 32
@@ -628,7 +631,7 @@ func _start_job(c: Conn, info: Dictionary, work: Callable) -> void:
 	if c.job != null or not c.waiting.is_empty():
 		_kick(c, "one thing at a time")
 		return
-	if _waiting() >= MAX_WAITING:
+	if _waiting() >= hash_waiting:
 		_result(c, str(info["kind"]), false, "The server is busy. Try again in a moment.")
 		return
 	_job_seq += 1
@@ -647,7 +650,7 @@ func _jobs(c: Conn) -> void:
 			_job_done(c, info, result)
 	if c.dead:
 		c.waiting = {}
-	if not c.waiting.is_empty() and c.job == null and _running() < MAX_JOBS and _oldest_waiting() == int(c.waiting["seq"]):
+	if not c.waiting.is_empty() and c.job == null and _running() < hash_jobs and _oldest_waiting() == int(c.waiting["seq"]):
 		c.job = Thread.new()
 		c.job_info = c.waiting["info"]
 		c.job.start(c.waiting["work"])
