@@ -9,9 +9,11 @@ const WorldStore = preload("res://server/world_store.gd")
 const Bans = preload("res://server/bans.gd")
 const NetLink = preload("res://sim/link/net_link.gd")
 const HttpMailer = preload("res://server/http_mailer.gd")
+const Store = preload("res://server/store.gd")
 
 const TESTS: Array[String] = [
 	"test_log_rotation",
+	"test_account_lifecycle",
 	"test_world_store",
 	"test_clock_and_catch_up",
 	"test_admin_commands",
@@ -103,6 +105,61 @@ func _enter(g, c, name: String, make: bool) -> bool:
 	else:
 		c.enter(c.characters[0]["id"])
 	return _run(g, [c], func(): return c.phase == "playing" and c.snapshot() != null)
+
+
+## Deleting a character or an account leaves no dead name or entry behind.
+func test_account_lifecycle() -> void:
+	var dir: String = _root()
+	var g = _game(dir)
+	var acc = g.accounts
+	var net = g.net
+	for n in ["alice", "bob", "carol"]:
+		check(acc.add_account(n, "x", n + "@example.com")["ok"], "%s exists" % n)
+	var mk := func(account: String, cname: String) -> String:
+		return acc.create_character(account, {"player": {"class_id": "warrior", "display_name": cname}})["id"]
+	var aria: String = mk.call("alice", "Aria")
+	var aria2: String = mk.call("alice", "Aria")
+	var bo: String = mk.call("bob", "Bo")
+	var cy: String = mk.call("carol", "Cy")
+	var soc = net.social
+	soc.data("bob")["friends"] = [{"name": "Aria", "account": "alice"}, {"name": "Cy", "account": "carol"}]
+	soc.data("bob")["incoming"] = [{"name": "Aria", "account": "alice"}]
+	soc._save("bob")
+	soc.data("carol")["friends"] = [{"name": "Aria", "account": "alice"}, {"name": "Bo", "account": "bob"}]
+	soc.data("carol")["muted"] = [{"name": "Bo", "account": "bob"}]
+	soc._save("carol")
+	soc.data("alice")["friends"] = [{"name": "Bo", "account": "bob"}]
+	soc._save("alice")
+	# Two characters called Aria: deleting one keeps the name in friend lists.
+	check(net.delete_character("alice", aria) == "", "a character is deleted")
+	check(soc.data("bob")["friends"].any(func(e): return e["name"] == "Aria"), "a twin with the same name keeps the friend entry")
+	# While a character is in the world, it cannot be deleted.
+	net.play.online[aria2] = {"account": "alice", "player": 999}
+	check(net.delete_character("alice", aria2) != "" and acc.has_character("alice", aria2), "a character in the world is refused")
+	net.play.online.erase(aria2)
+	check(net.delete_character("alice", aria2) == "", "and deleted once it is out")
+	check(not soc.data("bob")["friends"].any(func(e): return e["name"] == "Aria") and soc.data("bob")["incoming"].is_empty(), "its name left bob's friends and requests")
+	check(not soc.data("carol")["friends"].any(func(e): return e["name"] == "Aria") and soc.data("carol")["friends"].size() == 1, "and carol's; her other friend stays")
+	check(Store.read_json(dir + "/accounts_data/social/bob.json")["friends"].size() == 1, "the files were written")
+	check(net.delete_character("alice", "cnope") == "No such character.", "an unknown id says so")
+	# Bob goes: an account.
+	net.bans.add_account("bob", "test", 1)
+	net.reports.add(1000, "Cy", "carol", "Bo", "bob", "rude", [])
+	net.reports.add(1000, "Bo", "bob", "Cy", "carol", "rude", [])
+	var r: String = net.delete_account("bob")
+	check(r.contains("1 characters") and r.contains("1 open reports closed"), "the summary: %s" % r)
+	check(not acc.has_account("bob") and not FileAccess.file_exists(dir + "/accounts_data/characters/%s.json" % bo), "the account and its character files are gone")
+	check(soc.data("alice")["friends"].is_empty() and soc.data("carol")["friends"].is_empty() and soc.data("carol")["muted"].is_empty(), "bob is in nobody's friends, requests or mutes")
+	check(not FileAccess.file_exists(dir + "/accounts_data/social/bob.json"), "his friends file is gone")
+	check(net.bans.account_banned("bob"), "his ban stays")
+	check(net.reports.open_count() == 1 and net.reports.list[0]["closed"] and net.reports.list[0].get("note", "") == "account deleted", "the report about him is closed, the one he filed stays open")
+	check(net.delete_account("bob") == "", "a second time finds nothing")
+	# The admin command.
+	check(g.command("delete account carol").begins_with("usage"), "the command wants its confirmation")
+	check(g.command("delete account carol yes").begins_with("deleted account carol") and not acc.has_account("carol"), "the command deletes")
+	check(acc.has_account("alice") and cy != "", "other accounts are untouched")
+	g.shutdown()
+	_cleanup()
 
 
 func test_log_rotation() -> void:

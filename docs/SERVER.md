@@ -1123,6 +1123,24 @@ service sends it is the owner's choice and is open** (see 13.9).
   content and address, the limit, wrong code, short password, once only, a
   failed mail, a late code); the online robot walks the screens (35 checks).
 
+**13.10 Deleting a character or an account (2026-12-04).** A player deletes
+a character from the lobby (`Wire.DELETE`); `NetServer.delete_character`
+refuses while it is in the world ("log it out first", so a trade or a save
+cannot meet a vanished body), then removes the file and takes the **name**
+out of every account's friend list and request list (`Social.forget_character`;
+friend entries are by name and account, so a dead name would otherwise be
+inherited by whoever picks it next). If the account has another character of
+the same name (names are not unique) the entries stay. A pending trade
+journal marks a deleted character's side done (`Accounts.has_character`).
+The owner deletes a whole account from the admin channel:
+`delete account <name> yes`. It removes the account's players from the
+world, the account file (hash, email, reset code), its characters, its
+friends file, its entries in everyone's friends, requests and mutes, and
+closes the open reports about it (kept 90 days like any closed one). **Bans
+stay** (deleting an account does not lift one), as do the moderation and
+trade logs, which are records. There is no client button for deleting an
+account yet; it is the owner's command.
+
 **13.9 Open, and left.**
 
 - **Which mail service sends the reset code** (owner's choice; the interface

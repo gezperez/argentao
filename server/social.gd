@@ -80,6 +80,71 @@ static func _has(list: Array, name: String) -> int:
 	return -1
 
 
+## Every account that has a social file (on disk, or in memory for tests).
+func _accounts() -> Array:
+	var out: Array = []
+	if root != "":
+		for f in DirAccess.get_files_at(root):
+			if f.ends_with(".json"):
+				out.append(f.trim_suffix(".json"))
+	for k in _cache:
+		if not out.has(k):
+			out.append(k)
+	return out
+
+
+## A character is gone: its name leaves every friend list and request list
+## (the entries are by name and account), so the name is not left standing for
+## whoever takes it next. Returns how many entries went.
+func forget_character(account: String, char_name: String) -> int:
+	var gone := 0
+	var acc: String = account.to_lower()
+	var want: String = char_name.to_lower()
+	for other in _accounts():
+		var d: Dictionary = data(other)
+		var changed := false
+		for key in ["friends", "incoming"]:
+			var kept: Array = []
+			for e in d[key]:
+				if str(e["account"]).to_lower() == acc and str(e["name"]).to_lower() == want:
+					gone += 1
+					changed = true
+				else:
+					kept.append(e)
+			d[key] = kept
+		if changed:
+			_save(other)
+	return gone
+
+
+## An account is gone: its file, and every entry of it in other accounts'
+## friends, requests and mutes. Returns how many entries went.
+func forget_account(account: String) -> int:
+	var gone := 0
+	var acc: String = account.to_lower()
+	for other in _accounts():
+		if other == acc:
+			continue
+		var d: Dictionary = data(other)
+		var changed := false
+		for key in ["friends", "incoming", "muted"]:
+			var kept: Array = []
+			for e in d[key]:
+				if str(e["account"]).to_lower() == acc:
+					gone += 1
+					changed = true
+				else:
+					kept.append(e)
+			d[key] = kept
+		if changed:
+			_save(other)
+	_cache.erase(acc)
+	_sent.erase(account)
+	if root != "":
+		Store.remove(_path(account))
+	return gone
+
+
 ## Has `account` muted the account `speaker`?
 func is_muted(account: String, speaker: String) -> bool:
 	for e in data(account)["muted"]:
