@@ -584,11 +584,11 @@ void tick_effects_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
 // A creature's blow on a creature (World.try_attack, then _damage and, if it kills, _kill): the target is whoever stands on the tile the
 // attacker faces. The attacker has no effects and no abilities here (a turn that would use them stops first), the target is not a character.
 // Combat.try_raise for one of a character's skills: practice, and a point when enough is earned (the skill is on the row's map too).
-void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::string& skill, bool success) {
+void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::string& skill, bool success, bool effort = false) {
     const upkeep::Consts k;
     int64_t v = cs.cb.skills.count(skill) ? cs.cb.skills[skill] : 0;
     const int64_t before = v;
-    upkeep::try_raise(k, cs.ub, skill, v, success);
+    upkeep::try_raise(k, cs.ub, skill, v, success, effort);
     if (v == before) return;
     if (skill == "survival") cs.ub.survival = v;  // the upkeep reads it from there
     cs.cb.skills[skill] = v;
@@ -904,7 +904,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (s.sta < 5) return;  // ATTACK_STAMINA
     s.sta -= 5;
-    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true);  // R8: effort trains Survival
+    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true, true);  // R8b: effort trains Survival, a quarter of a blow
     if (s.hidden || z.warm[si].gate_at > 0) {
         rt.stopped = "a character that strikes while hidden or in a gate";
         return;
@@ -1028,7 +1028,7 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     }
     s.meditating = false;  // _act_breaks_stillness
     s.sta -= 5;
-    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true);  // R8
+    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true, true);  // R8b
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(ATTACK_DELAY) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (*have > 1) cd.inventory.set(ammo, *have - 1);
     else cd.inventory.erase(ammo);

@@ -43,7 +43,7 @@ static func try_gather(w, e) -> bool:
 		w._tell(e, "You are too tired to work.")
 		return false
 	e.sta -= cost
-	Combat.try_raise(w.rng, e, "survival", true)  # R8
+	Combat.try_raise(w.rng, e, "survival", true, true)  # R8b: effort, a quarter of a blow
 	e.skills[g["skill"]] = skill
 	var base: float = float(g.get("chance", 0.35))
 	var found: bool = Dice.unit(w.rng) < clampf(base + skill * 0.006, 0.0, 0.95)
@@ -156,7 +156,7 @@ static func try_throw(w, e, item_id: String, target_pos: Vector2i) -> bool:
 		w._tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= w.ATTACK_STAMINA
-	Combat.try_raise(w.rng, e, "survival", true)  # R8
+	Combat.try_raise(w.rng, e, "survival", true, true)  # R8b: effort, a quarter of a blow
 	e.attack_at = w._after(e, e.attack_at, w.ATTACK_DELAY)
 	_act_breaks_stillness(w, e)
 	w._take(e, item_id)
@@ -237,7 +237,7 @@ static func try_hide(w, e) -> bool:
 		w._tell(e, "You are too tired to hide.")
 		return false
 	e.sta -= Data.HIDE_STAMINA
-	Combat.try_raise(w.rng, e, "survival", true)  # R8
+	Combat.try_raise(w.rng, e, "survival", true, true)  # R8b: effort, a quarter of a blow
 	var ok: bool = Dice.unit(w.rng) < Combat.hide_chance(e)
 	Combat.try_raise(w.rng, e, "hiding", ok)
 	if not ok:

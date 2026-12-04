@@ -1329,7 +1329,7 @@ func try_attack(e) -> bool:
 				_emit("info", {"text": "You are too tired to fight."})
 			return false
 		e.sta -= ATTACK_STAMINA
-		Combat.try_raise(rng, e, "survival", true)  # R8: effort trains it
+		Combat.try_raise(rng, e, "survival", true, true)  # R8b: effort, a quarter of a blow
 	_act_breaks_stillness(e)
 	var target = entity_at(e.pos + e.heading)
 	if target != null and target.alive and e.kind == "player" and target.kind == "npc" and _claimed_by_other(target, e):
@@ -1458,7 +1458,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		_tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= ATTACK_STAMINA
-	Combat.try_raise(rng, e, "survival", true)  # R8
+	Combat.try_raise(rng, e, "survival", true, true)  # R8b: effort, a quarter of a blow
 	# Bows follow the same speed rules as blows: Frenzy hastens, slowed slows.
 	e.attack_at = _after(e, e.attack_at, int(round(ATTACK_DELAY * _cooldown_scale(e, true))))
 	_act_breaks_stillness(e)
@@ -1999,7 +1999,7 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 		return false
 	e.hp -= hp_cost
 	e.sta -= int(spell["sta"])
-	Combat.try_raise(rng, e, "survival", true)  # R8
+	Combat.try_raise(rng, e, "survival", true, true)  # R8b: effort, a quarter of a blow
 	e.spell_ready[spell_id] = tick + int(spell["cooldown"])
 	_act_breaks_stillness(e)
 	if spell.has("cures"):

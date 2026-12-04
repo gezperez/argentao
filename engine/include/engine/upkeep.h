@@ -12,7 +12,7 @@ namespace engine::upkeep {
 
 struct Consts {
     int64_t regen_interval = 40, ticks_per_second = 20, calm_ticks = 5 * 20, skill_cap = 100, max_level = 50, sta_regen_pct = 1;  // sta_regen_pct: Data.SURVIVAL_STA_REGEN_PCT (R8)
-    int64_t practice_success = 50, practice_failure = 20, practice_first = 200;
+    int64_t practice_success = 50, practice_failure = 20, practice_first = 200, practice_effort = 12;
     double practice_growth = 1.05, survival_base = 0.004, survival_per_skill = 0.0002, meditate_base = 0.01, meditate_per_skill = 0.0004;
 };
 // "" when the recorded constants (Recorder.upkeep_k) are ours, else the first that differs.
@@ -29,7 +29,7 @@ struct Body {
 Body body_from_json(const json::Value& v);
 
 // Combat.try_raise for a skill whose value is `value` (the caller keeps it): practice, and one more point when enough is earned.
-void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success);
+void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success, bool effort = false);
 
 // The part of the zone's loop between the effects' tick and the body's turn, for the ticks `last` (when the zone last ran) to `tick`.
 void run(const Consts& k, int64_t tick, int64_t last, Body& e);

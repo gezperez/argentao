@@ -962,7 +962,7 @@ static func upkeep_line(w, last: int, before: String, e) -> void:
 static func upkeep_k() -> String:
 	var C = load("res://sim/combat.gd")
 	return JSON.stringify({"regen_interval": load("res://sim/world.gd").REGEN_INTERVAL, "ticks_per_second": load("res://sim/world.gd").TICKS_PER_SECOND, "calm_ticks": Data.CALM_TICKS, "skill_cap": C.SKILL_CAP,
-		"max_level": Data.MAX_LEVEL, "practice_success": Data.PRACTICE_SUCCESS, "practice_failure": Data.PRACTICE_FAILURE, "practice_first": Data.PRACTICE_FIRST_POINT,
+		"max_level": Data.MAX_LEVEL, "practice_success": Data.PRACTICE_SUCCESS, "practice_failure": Data.PRACTICE_FAILURE, "practice_first": Data.PRACTICE_FIRST_POINT, "practice_effort": Data.PRACTICE_EFFORT,
 		"practice_growth": _bits(Data.PRACTICE_GROWTH), "survival_base": _bits(Data.SURVIVAL_BASE), "survival_per_skill": _bits(Data.SURVIVAL_PER_SKILL),
 		"meditate_base": _bits(Data.MEDITATE_BASE), "meditate_per_skill": _bits(Data.MEDITATE_PER_SKILL), "sta_regen_pct": Data.SURVIVAL_STA_REGEN_PCT})
 

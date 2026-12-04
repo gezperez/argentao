@@ -50,14 +50,14 @@ std::vector<std::string> str_list(const Value* v) {
 bool has(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
 
 // Combat.try_raise: a character's practice of a skill (certain, no dice).
-bool raise(Body& e, const char* skill) {
+bool raise(Body& e, const char* skill, bool effort = false) {
     if (!e.cb.is_char) return false;
     const int64_t v = e.cb.skills.count(skill) ? e.cb.skills[skill] : 0;
     const int64_t base = std::clamp<int64_t>(e.skill_base.count(skill) ? e.skill_base[skill] : 0, 0, kill::SKILL_CAP);
     const double reach = double(std::min(e.cb.level, kill::MAX_LEVEL)) / double(kill::MAX_LEVEL);
     const int64_t cap = base + int64_t(std::floor(double(kill::SKILL_CAP - base) * reach));
     if (v >= std::min(kill::SKILL_CAP, cap)) return false;
-    const int64_t earned = (e.cb.practice.count(skill) ? e.cb.practice[skill] : 0) + kill::PRACTICE_SUCCESS;
+    const int64_t earned = (e.cb.practice.count(skill) ? e.cb.practice[skill] : 0) + (effort ? kill::PRACTICE_EFFORT : kill::PRACTICE_SUCCESS);
     const int64_t cost = int64_t(std::round(double(kill::PRACTICE_FIRST_POINT) * std::pow(kill::PRACTICE_GROWTH, double(v))));
     if (earned < cost) {
         e.cb.practice[skill] = earned;
@@ -376,7 +376,7 @@ bool cast_technique(Dice& dice, Context& ctx, Body& e, Body* target, const std::
     if (e.sta < as_int(sp.find("sta"), 0)) return false;
     e.fx.hp -= hp_cost;
     e.sta -= as_int(sp.find("sta"), 0);
-    raise(e, "survival");  // R8: effort trains it
+    raise(e, "survival", true);  // R8: effort trains it
     e.spell_ready[id] = ctx.tick + as_int(sp.find("cooldown"), 0);
     effects::act_breaks_stillness(e.fx, ctx.tick);
     cure_body(ctx, e, cures);
