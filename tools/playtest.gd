@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation", "ground_shots": "creation", "mount_shots": "creation", "ui_shots": "creation",
 }
 
 
@@ -1402,6 +1402,156 @@ func part_edge_shots() -> void:
 	main.soft_edges = true
 
 
+## Town ground (POLISH PO14, DECISIONS 54): paving, streets and quays in
+## Thornhold's districts. GROUND_ZONES picks them (default the High Square, the
+## Harbour); each is shot at the district's spawn and, if it has a pier, there.
+## TOWN_TAG names the files.
+func part_mount_shots() -> void:
+	section("Mounts under their riders")
+	await settle()
+	var w = main.world
+	var p = w.player
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	# An open, empty spot: nothing blocking within three tiles, nobody within two.
+	var zone: String = OS.get_environment("MOUNT_ZONE") if OS.get_environment("MOUNT_ZONE") != "" else "thornhold_fields"
+	var map = w.zones[zone]["map"]
+	w.travel(zone, map.spawn)
+	await frames(10)
+	var spot := Vector2i(-1, -1)
+	var best := 99999
+	var others: Array[Vector2i] = []
+	for id in w.entities:
+		if w.entities[id] != p and w.entities[id].alive:
+			others.append(w.entities[id].pos)
+	for y in range(4, map.height - 4):
+		for x in range(4, map.width - 4):
+			var t := Vector2i(x, y)
+			var open := true
+			for o in others:
+				if Rules.distance(o, t) <= 6:
+					open = false
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					if map.is_blocked(t + Vector2i(dx, dy)):
+						open = false
+			if not open:
+				continue
+			var d: int = Rules.distance(t, map.spawn)
+			if d < best and (map.is_safe(t) or best == 99999):
+				best = d
+				spot = t
+	check("an open spot in %s" % zone, spot.x >= 0)
+	w.travel(zone, spot)
+	await frames(10)
+	var near := 0
+	for id in w.entities:
+		var f = w.entities[id]
+		if f != p and f.alive and Rules.distance(f.pos, p.pos) <= 2:
+			near += 1
+	check("nobody within two tiles", near == 0, str(near))
+	# Let the zone banner fade.
+	for i in range(600):
+		if main._banner.is_empty():
+			break
+		await frames(1)
+	check("the banner has faded", main._banner.is_empty())
+	var looks: PackedStringArray = (OS.get_environment("MOUNTS") if OS.get_environment("MOUNTS") != "" else "riding_horse,war_horse,destrier,mule,griffin,warg,war_warg,dire_warg").split(",")
+	var heads := {"d": Vector2i(0, 1), "r": Vector2i(1, 0), "u": Vector2i(0, -1), "l": Vector2i(-1, 0)}
+	var dirs: String = OS.get_environment("MOUNT_DIRS") if OS.get_environment("MOUNT_DIRS") != "" else "dru"
+	for look in looks:
+		check("%s has frames" % look, not main._mount_info(look).is_empty())
+		for d in dirs:
+			p.mounted = look
+			p.heading = heads[d]
+			p.move_delay = 0
+			await frames(6)
+			await shot("mount_%s_%s" % [look, d])
+			# One walking frame: moved this tick, a long step.
+			p.move_delay = 100000
+			p.moved_tick = w.tick
+			await frames(1)
+			p.moved_tick = w.tick
+			await shot("mount_%s_%s_walk" % [look, d])
+	# A passer-by one tile north, then one south, then beside (draw order).
+	if OS.get_environment("MOUNT_NEIGHBOUR") != "":
+		p.mounted = "destrier"
+		p.heading = Vector2i(1, 0)
+		p.move_delay = 0
+		for off in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0)]:
+			var porter = w.spawn_npc("porter", p.pos + off)
+			await frames(4)
+			await shot("mount_neighbour_%d_%d" % [off.x, off.y])
+			if porter != null:
+				w.remove_entity(porter) if w.has_method("remove_entity") else null
+				porter.pos = Vector2i(-50, -50)
+	p.move_delay = 0
+	p.mounted = ""
+	main.night_enabled = false
+
+
+## The interface as it is today, for the sample sheet of PO15 (tools/po15_sample.py):
+## the shop open beside the merchant (the bag, the trade window), a few chat
+## lines with names, the quick slots. One picture, "ui_today".
+func part_ui_shots() -> void:
+	section("Interface today")
+	await settle()
+	var w = main.world
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn + Vector2i(0, 1))
+	await frames(20)
+	check("walked next to the merchant", await walk_next_to(npc("merchant")))
+	main._say("Aldric: Well met, travellers.", Color("ffffff"), "chat")
+	main._say("Maren: Anyone for the cellars?", Color("ffffff"), "chat")
+	main._say("Thorn: Hold the gate!", Color("ffffff"), "chat")
+	await tap(KEY_E)
+	check("E opens the shop", main._trade == "shop", main._trade)
+	await frames(10)
+	await shot("ui_today")
+	await tap(KEY_E)
+	# And a conversation with the banker (a dialogue box).
+	for who in ["banker"]:
+		var target = npc(who)
+		if target == null:
+			continue
+		if await walk_next_to(target):
+			await tap(KEY_E)
+			await frames(10)
+			await shot("ui_" + who)
+			await tap(KEY_E)
+			await tap(KEY_ESCAPE)
+
+
+func part_ground_shots() -> void:
+	section("Town ground pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	var zones: String = OS.get_environment("GROUND_ZONES") if OS.get_environment("GROUND_ZONES") != "" else "thornhold,thornhold_harbour,thornhold_lowtown"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		w.travel(zone, map.spawn)
+		await frames(40)
+		await shot("%s_%s" % [tag, zone])
+		# And on a quay or pier, if the district has one.
+		var plank := Vector2i(-1, -1)
+		for y in range(map.height):
+			for x in range(map.width):
+				if plank.x < 0 and map.get_tile(Vector2i(x, y)) == Tiles.PLANKS:
+					plank = Vector2i(x + 2, y)
+		if plank.x >= 0:
+			w.travel(zone, plank)
+			await frames(40)
+			await shot("%s_%s_pier" % [tag, zone])
+	main.night_enabled = false
+
+
 func walk_to_valemoor() -> void:
 	var p = main.world.player
 	check("walked south from the camp to Valemoor", await travel_to("valemoor"), p.zone)
@@ -2028,6 +2178,12 @@ func screen_image() -> Image:
 
 
 func shot(label: String) -> void:
+	# Never with the zone banner over the middle (SHOT_BANNER=1 keeps it).
+	if OS.get_environment("SHOT_BANNER") == "":
+		for i in range(900):
+			if main._banner.is_empty():
+				break
+			await process_frame
 	shots += 1
 	(await screen_image()).save_png("%s/%02d_%s.png" % [out_dir, shots, label])
 

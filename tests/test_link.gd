@@ -5,6 +5,7 @@ const Armies = preload("res://sim/armies.gd")
 
 const LocalLink = preload("res://sim/link/local_link.gd")
 const ZoneInfo = preload("res://sim/link/zone_info.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 const TESTS: Array[String] = [
 	"test_link_queues_intents",
@@ -12,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_link_snapshot_is_plain",
 	"test_link_opening",
 	"test_link_zone_info",
+	"test_intent_inbox",
 ]
 
 
@@ -166,3 +168,48 @@ func test_link_zone_info() -> void:
 	check(zi.get_tile(probe) == w.map.get_tile(probe) and zi.is_safe(w.player.pos) == w.map.is_safe(w.player.pos), "tiles and safe rect read the same")
 	check(zi.has_los(Vector2i(2, 2), Vector2i(12, 9)) == w.has_los(Vector2i(2, 2), Vector2i(12, 9)), "line of sight agrees")
 	check(zi.levels == w.map.levels and zi.town == w.map.town and not link.has_zone("nowhere") and link.zone_info("nowhere") == null, "levels, town and unknown names")
+
+
+## The intent inbox (docs/SCALE.md 18.13): intents of players in different zones are applied merged by seq, each in the zone of its
+## player, and every one is a recorded line with its result.
+func test_intent_inbox() -> void:
+	var w = shipped_world()
+	var names: Array = w.zones.keys()
+	var za: String = w.map.name
+	var zb := ""
+	for n in names:
+		if n != za:
+			zb = n
+			break
+	var a = w.add_player(za, w._free_near(w.map.spawn), "warrior", "human", "Ina", "concord")
+	var zmap = w.zones[zb]["map"]
+	var b = w.add_player(zb, zmap.spawn, "warrior", "human", "Inb", "concord")
+	Recorder.clear()
+	Recorder.on = true
+	w.queue_intent(b.id, "pickup", [])
+	w.queue_intent(a.id, "move", [Vector2i(1, 0)])
+	w.queue_intent(b.id, "talk", [])
+	w.queue_intent(a.id, "pickup", [])
+	var n: int = w.drain_intents()
+	check(n == 4 and w.inbox.is_empty(), "four intents drained, the inbox is empty")
+	var lines: PackedStringArray = Recorder.lines.duplicate()
+	var gone_id: int = b.id
+	w.queue_intent(gone_id, "pickup", [])
+	w.remove_player(gone_id)
+	w.drain_intents()
+	var all: PackedStringArray = Recorder.lines.duplicate()
+	Recorder.on = false
+	Recorder.clear()
+	var got: Array = []
+	for l in lines:
+		if l.begins_with("intent|"):
+			got.append(l.split("|"))
+	check(got.size() == 4, "one line per intent (%d)" % got.size())
+	var seqs: Array = []
+	for g in got:
+		seqs.append(int(g[2]))
+	check(seqs == [seqs[0], seqs[0] + 1, seqs[0] + 2, seqs[0] + 3], "in seq order, strictly increasing, across zones: %s" % str(seqs))
+	check(got[0][3] == str(b.id) and got[0][4] == zb and got[0][5] == "pickup" and got[0][7] == "no", "first line: player b, its zone, pickup, refused: %s" % "|".join(got[0]))
+	check(got[1][3] == str(a.id) and got[1][4] == za and got[1][5] == "move" and got[1][6] == "[[1,0]]", "a Vector2i is [x,y]: %s" % "|".join(got[1]))
+	check(int(got[0][1]) == w.tick + 1, "the tick is the one the intents apply at the start of")
+	check(all[all.size() - 1].ends_with("|gone"), "an intent of a player who left is a line saying gone: %s" % all[all.size() - 1])

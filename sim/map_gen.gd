@@ -18,6 +18,8 @@ const TOWN_H := 14
 ## A capital's walled city as seen from its moor (MAPS 8).
 const CITY_W := 30
 const CITY_H := 22
+## Along the city wall, a tower this many tiles apart (and at every corner).
+const TOWER_EVERY := 6
 ## Areas renamed after the world was first built, by their old id, so their
 ## shared edges and rivers come out as before.
 const EDGE_ALIAS := {"thornhold_moor": "thornhold"}
@@ -234,6 +236,9 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 		gates["east"] = Vector2i(town.end.x - 1, mid.y)
 		for side in gates:
 			m.set_tile(gates[side], Tiles.ROAD)
+			# The wall's gate stands on it; the way goes through the arch.
+			m.remove_prop(gates[side])
+			m.add_prop("town_gate", gates[side])
 			# The ground in front of each gate stays open, roads or not.
 			var out: Vector2i = gates[side] + WorldSpec.SIDES[side]
 			if m.is_blocked(out):
@@ -308,8 +313,16 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 
 	if m.town != "":
 		var folk: Array = spec["folk"]
+		var built: Dictionary = {} if city or str(m.town).ends_with("Camp") else _town_buildings(m, folk)
+		var keep_free: Dictionary = built.get("keep_free", {})
 		for i in range(folk.size()):
-			m.spawns.append({"template": folk[i], "pos": m.spawn + WorldSpec.FOLK_SPOTS[i]})
+			var at: Vector2i = m.spawn + WorldSpec.FOLK_SPOTS[i]
+			if built.get("doors", {}).has(i):
+				at = built["doors"][i]
+			elif m.get_tile(at) == Tiles.WALL or keep_free.has(at):
+				at = _nearest_free(m, at, keep_free)
+			keep_free[at] = true
+			m.spawns.append({"template": folk[i], "pos": at})
 	var taken := {}
 	var near: int = 12 if m.town != "" else 6
 	for entry in spec["creatures"]:
@@ -837,6 +850,67 @@ static func _build_city(m, city: Rect2i) -> void:
 	for y in range(inner.position.y + 2, inner.end.y, 3):
 		for x in range(inner.position.x + 2, inner.end.x - 1, 4):
 			m.add_prop("rooftops", Vector2i(x, y))
+	# The wall's pieces round the ring: a tower at each corner and every TOWER_EVERY tiles along a run.
+	for y in range(city.position.y, city.end.y):
+		for x in range(city.position.x, city.end.x):
+			if x != city.position.x and y != city.position.y and x != city.end.x - 1 and y != city.end.y - 1:
+				continue
+			var along: int = (x - city.position.x) if (y == city.position.y or y == city.end.y - 1) else (y - city.position.y)
+			var corner: bool = (x == city.position.x or x == city.end.x - 1) and (y == city.position.y or y == city.end.y - 1)
+			m.add_prop("town_tower" if corner or along % TOWER_EVERY == 0 else "town_wall", Vector2i(x, y))
+
+
+## The service buildings of a walled town (not a camp): a temple for the
+## priest, a bank for the banker, a smithy for the smith and an inn for the
+## cook, two along the north wall and two along the south one, the south
+## ones a row up so a street of two rows runs under them (the temple's and
+## the bank's people have counters: far from the merchant's, as before), each with its
+## person standing at its door. The slots keep the gates' columns and the
+## cross street between the west and east gates clear, and the corner where
+## the road to a town's grounds comes in (x -8 and -9, y -5) and the one where
+## the dock lands (x 7 and 8, y -5). Returns {"doors":
+## {folk index: door tile}, "keep_free": {tile: true}} (the doors and the
+## tiles in front of them, which nobody else may take).
+const TOWN_BUILDINGS := {
+	"priest": ["temple", Vector2i(-4, -3)], "banker": ["bank", Vector2i(-6, 3)],
+	"smith": ["smithy", Vector2i(5, 3)], "north_smith": ["smithy", Vector2i(5, 3)],
+	"cook": ["inn", Vector2i(4, -3)],
+}
+
+
+static func _town_buildings(m, folk: Array) -> Dictionary:
+	var doors := {}
+	var keep_free := {}
+	var kinds := {}
+	for i in range(folk.size()):
+		var who: String = str(folk[i])
+		if not TOWN_BUILDINGS.has(who) or kinds.has(TOWN_BUILDINGS[who][0]):
+			continue
+		var kind: String = TOWN_BUILDINGS[who][0]
+		kinds[kind] = true
+		var at: Vector2i = m.spawn + TOWN_BUILDINGS[who][1]
+		for t in Props.footprint(kind, at):
+			m.set_tile(t, Tiles.WALL)
+		m.add_prop(kind, at)
+		var door: Vector2i = Props.door(kind, at)
+		doors[i] = door
+		keep_free[door] = true
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			keep_free[door + d] = true
+	return {"doors": doors, "keep_free": keep_free}
+
+
+## The closest tile to `at` that is open floor and not in `taken`.
+static func _nearest_free(m, at: Vector2i, taken: Dictionary) -> Vector2i:
+	for r in range(1, 6):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var t := at + Vector2i(dx, dy)
+				if m.get_tile(t) == Tiles.FLOOR and not taken.has(t):
+					return t
+	return at
 
 
 static func _build_town(m, town: Rect2i) -> void:

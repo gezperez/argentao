@@ -167,55 +167,12 @@ func flush() -> int:
 	var p = _p()
 	if p != null:
 		for it in queue:
-			_enter()
-			_apply(p, it["name"], it["args"])
-			_leave()
+			world.queue_intent(pid, it["name"], it["args"])
+		world.drain_intents()
 	queue.clear()
 	if n > 0:
 		_snap = null
 	return n
-
-
-func _apply(p, name: String, a: Array) -> void:
-	match name:
-		"move": world.try_move(p, a[0])
-		"attack": world.try_attack(p)
-		"shoot": world.try_shoot(p, a[0])
-		"throw_item": world.try_throw(p, a[0], a[1])
-		"cast": world.try_cast(p, a[0], a[1])
-		"use_item": world.activate_item(p, a[0])
-		"gather": world.try_gather(p)
-		"pickup":
-			if not world.try_pickup(p):
-				_note("There is nothing here to pick up.")
-		"talk":
-			if not world.talk(p):
-				_note("There is nobody to talk to here.")
-		"hide": world.try_hide(p)
-		"meditate": world.try_meditate(p)
-		"ride": world.try_ride(p)
-		"buy": world.try_buy(p, a[0])
-		"sell": world.try_sell(p, a[0])
-		"craft": world.craft(p, a[0])
-		"deposit": world.deposit(p, a[0])
-		"withdraw": world.withdraw(p, a[0])
-		"deposit_gold": world.deposit_gold(p, a[0])
-		"withdraw_gold": world.withdraw_gold(p, a[0])
-		"equip": world.equip(p, a[0])
-		"unequip": world.unequip(p, a[0])
-		"set_hot":
-			if world.set_hot(p, a[0], a[1], a[2]):
-				var label: String = Data.ITEMS[a[2]]["name"] if a[1] == "item" else Data.SPELLS[a[2]]["name"]
-				_note("%s is on quick slot %d." % [label, (int(a[0]) + 1) % 10])
-		"clear_hot": world.clear_hot(p, a[0])
-		"answer": world.answer(a[0], p)
-		"toggle_safe_mode": world.toggle_safe_mode(p)
-		"accept_invite": world.accept_invite(p)
-		"leave_team": world.leave_team(p)
-		"set_team_hold": world.set_team_hold(a[0], p)
-		"touch_priest": world.touch_priest(p, a[0])
-		"say": pass
-		_: push_error("LocalLink: unknown intent " + name)
 
 
 ## Friends need other people: the online game.

@@ -35,6 +35,12 @@ const WARN_TICK_MS := 40.0
 const STATS_TICKS := 400
 ## The world is written every this many ticks (5 minutes), changed zones only.
 const WORLD_SAVE_TICKS := 6000
+## The world save's copy in pieces (SCALE 18.11): more than this many changed zones are copied `PIECE_ZONES` a tick instead of
+## all in one (a zone is 0.3 to 0.4 ms), so no tick carries the whole copy. A body that moves between zones meanwhile makes the
+## pieces disagree: the copy is dropped and made again, and after `PIECE_TRIES` such tries it is made at once, as before.
+const PIECE_MIN := 12
+const PIECE_ZONES := 8
+const PIECE_TRIES := 3
 
 var config := {}
 var log
@@ -79,6 +85,12 @@ var _stat_max := 0.0
 var _last_world_save := 0
 var _save_thread: Thread = null
 var _saved_full := false
+## The copy in pieces under way (World.save_zone_names / save_one_zone / save_head), or {}.
+var _pieces := {}
+var _piece_tries := 0
+## Counters for stats: copies finished in pieces, dropped because a body moved, and the most zones a tick copied.
+var piece_saves := 0
+var piece_drops := 0
 
 
 ## `cfg`: data (folder for everything), port, admin_port (-1: any free port,
@@ -302,6 +314,7 @@ func process(delta: float) -> int:
 		net.step()
 		var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
 		_time_tick(ms)
+		_pieces_step()
 		_acc -= dt
 		n += 1
 	if _acc >= dt:
@@ -315,8 +328,8 @@ func process(delta: float) -> int:
 	if admin != null:
 		admin.poll()
 	_finish_save()
-	if world.tick - _last_world_save >= WORLD_SAVE_TICKS:
-		save_world()
+	if world.tick - _last_world_save >= WORLD_SAVE_TICKS and _pieces.is_empty():
+		save_world(true)
 	if world.tick % 1200 == 0 and n > 0:
 		_set_clock(world)
 	return n
@@ -404,11 +417,19 @@ func _time_tick(ms: float) -> void:
 ## Writes the world: the state is made now (on the tick's thread, a fraction
 ## of a second), the files are written by another thread. Zones that did not
 ## change are not written again. Returns false when a write is still going.
-func save_world() -> bool:
+func save_world(spread: bool = false) -> bool:
 	if _save_thread != null:
 		if _save_thread.is_alive():
 			return false
 		_finish_save()
+	if spread and _pieces.is_empty() and _piece_tries < PIECE_TRIES:
+		var names: Array = world.save_zone_names(_saved_full)
+		if names.size() > PIECE_MIN:
+			_piece_tries += 1
+			_pieces = {"names": names, "next": 0, "parts": {}, "moves": world.zone_moves, "t0": Time.get_ticks_usec(), "us": 0}
+			return true
+	_cancel_pieces()
+	_piece_tries = 0
 	var t0: int = Time.get_ticks_usec()
 	var state: Dictionary = world.save_state(_saved_full)
 	log.info("world save: %d zones made in %.0f ms" % [state["zones"].size(), float(Time.get_ticks_usec() - t0) / 1000.0])
@@ -416,6 +437,46 @@ func save_world() -> bool:
 	_save_thread.start(WorldStore.save.bind(data_dir + "/world", state))
 	_last_world_save = world.tick
 	return true
+
+
+## Drops a copy in pieces: its zones were marked clean as they were copied, so they are marked changed again.
+func _cancel_pieces() -> void:
+	for zone_name in _pieces.get("parts", {}):
+		if world.zones.has(zone_name):
+			world.zones[zone_name]["dirty"] = true
+	_pieces = {}
+
+
+## One tick's share of a copy in pieces: a few zones; at the end the state, and the file thread.
+func _pieces_step() -> void:
+	if _pieces.is_empty():
+		return
+	var t0: int = Time.get_ticks_usec()
+	var names: Array = _pieces["names"]
+	var n: int = mini(PIECE_ZONES, names.size() - int(_pieces["next"]))
+	for i in range(n):
+		var zone_name: String = names[int(_pieces["next"])]
+		_pieces["next"] = int(_pieces["next"]) + 1
+		if world.zones.has(zone_name):
+			_pieces["parts"][zone_name] = world.save_one_zone(zone_name)
+	if int(_pieces["next"]) < names.size():
+		_pieces["us"] = int(_pieces["us"]) + Time.get_ticks_usec() - t0
+		return
+	if world.zone_moves != int(_pieces["moves"]):
+		piece_drops += 1
+		log.info("world save: a body moved between zones during the copy; made again")
+		_cancel_pieces()
+		save_world(true)
+		return
+	var state: Dictionary = world.save_head(_pieces["parts"])
+	var us: int = int(_pieces["us"]) + Time.get_ticks_usec() - t0
+	log.info("world save: %d zones made in %.0f ms over %d ticks" % [state["zones"].size(), float(us) / 1000.0, ceili(float(names.size()) / PIECE_ZONES)])
+	_pieces = {}
+	_piece_tries = 0
+	piece_saves += 1
+	_save_thread = Thread.new()
+	_save_thread.start(WorldStore.save.bind(data_dir + "/world", state))
+	_last_world_save = world.tick
 
 
 ## Joins a finished write; a failed one marks every zone changed so the next
@@ -673,6 +734,7 @@ func shutdown() -> void:
 	net.mailer.shutdown()
 	net.mailer.log_to = Callable()
 	net.log_to = Callable()   # it holds this server, which holds the net
+	_cancel_pieces()
 	wait_for_save()
 	var state: Dictionary = world.save_state(_saved_full)
 	if WorldStore.save(data_dir + "/world", state):

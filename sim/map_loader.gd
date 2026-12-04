@@ -3,6 +3,7 @@ extends RefCounted
 ##
 ##   .  grass     ,  dirt     ~  water     T  tree      =  road
 ##   #  wall      _  floor    >  stairs    <  stairs up   o  ore rock
+##   p  paving   q  street setts   k  quay planks
 
 const GameMap = preload("res://sim/game_map.gd")
 const Tiles = preload("res://sim/tiles.gd")
@@ -12,6 +13,7 @@ const CHARS := {
 	"#": Tiles.WALL, "_": Tiles.FLOOR, ">": Tiles.STAIRS, "o": Tiles.ORE,
 	"=": Tiles.ROAD, "<": Tiles.STAIRS_UP, "*": Tiles.SNOW, "^": Tiles.PINE, ":": Tiles.SAND, "%": Tiles.ASH, "!": Tiles.LAVA,
 	"b": Tiles.BRONZE_ORE, "s": Tiles.SILVER_ORE, "g": Tiles.GOLD_ORE, "h": Tiles.HERB,
+	"p": Tiles.PAVING, "q": Tiles.STREET, "k": Tiles.PLANKS,
 }
 
 

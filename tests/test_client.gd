@@ -644,6 +644,26 @@ func test_readme_keys() -> void:
 
 ## Soft edges (view/ground.gd): the kinds the view ranks, and a picture for every
 ## side mask and corner the lookup can ask for.
+func test_mount_frames_complete() -> void:
+	var index = JSON.parse_string(FileAccess.get_file_as_string("res://assets/gear/mount/index.json"))
+	check(index is Dictionary and index.size() >= 8, "the mount index lists the mounts")
+	var missing: Array = []
+	for look in index:
+		var info: Dictionary = index[look]
+		check(info["seat"].has("short") and info["seat"].has("tall") and int(info["ground"]) <= int(info["size"][1]), "%s: seat and ground row" % look)
+		for d in info["dirs"]:
+			for n in range(int(info["frames"])):
+				for tail in ["", "_over"]:
+					var f := "res://assets/gear/mount/%s_%s_%d%s.png" % [look, d, n, tail]
+					if not FileAccess.file_exists(f):
+						missing.append(f)
+	check(missing.is_empty(), "every mount frame exists (%s)" % str(missing.slice(0, 3)))
+	for id in Data.ITEMS:
+		if Data.ITEMS[id].get("mount", false):
+			check(index.has(id), "mount item %s has frames" % id)
+			check(FileAccess.file_exists("res://assets/item_%s.png" % id), "mount item %s has a bag icon" % id)
+
+
 func test_soft_edge_pieces() -> void:
 	check(Ground.edge_kind(GroundTiles.GRASS) == "grass" and Ground.edge_kind(GroundTiles.TREE) == "grass" and Ground.edge_kind(GroundTiles.PINE) == "snow", "trees stand on their ground's kind")
 	check(Ground.edge_kind(GroundTiles.ROAD) == "road" and Ground.edge_kind(GroundTiles.SAND) == "sand" and Ground.edge_kind(GroundTiles.WATER) == "water" and Ground.edge_kind(GroundTiles.WALL) == "other", "road, sand, water; walls keep hard edges")

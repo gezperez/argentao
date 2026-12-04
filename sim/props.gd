@@ -43,6 +43,11 @@ const KINDS := {
 	"stall": {"base": [-1, 0, 2, 1], "blocks": "walk", "shadow": true},
 	"lamp_post": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"notice_board": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
+	# Thornhold's city wall on its moor (DECISIONS 55): pieces that join by neighbour, a tower at the
+	# corners and every few tiles, a gate that blocks nothing (the way goes through its arch).
+	"town_wall": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": false},
+	"town_tower": {"base": [0, 0, 1, 1], "blocks": "all", "shadow": false},
+	"town_gate": {"base": [0, 0, 1, 1], "blocks": "none", "shadow": false},
 	# Yards and gardens.
 	"fence": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},
 	"barrel": {"base": [0, 0, 1, 1], "blocks": "walk", "shadow": true},

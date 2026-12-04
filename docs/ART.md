@@ -111,7 +111,7 @@ sample `docs/world-art/town-ground-sample.png`). Three new ground kinds,
 - `assets/world/planks_0..3.png`: boards for quays and piers. The boards
   run east and west; a pier running north and south looks right as it is
   (boards across a walker going north), so no turned set is drawn.
-Needs: three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
+*Wired 2026-12-04 (Client line): `Tiles.PAVING` 19, `STREET` 20, `PLANKS` 21 (map characters `p`, `q`, `k`), the view's tile table, Thornhold's four districts (squares paving, streets setts, piers planks with no boardwalk props), maps rebuilt. Harbour towns' quays elsewhere are not placed yet.* Needs (done): three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
 sound and footsteps as FLOOR for paving and street, as the bridge for
 planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
 `["street", 4]`, `["planks", 4]`), the minimap colours, and the maps
@@ -153,7 +153,7 @@ the fence and the bridge are:
   The view picks look 0 when the gate has an east or west wall neighbour,
   else 1 (index key `gate`).
 The pictures are one tile wide and end at the tile's foot, so arms meet
-the next piece without a seam. Needs: a `town_wall` kind in the props
+the next piece without a seam. *Wired 2026-12-04 (Client line): the three kinds are in `sim/props.gd`, `MapGen._build_city` rings the moor's city with wall pieces (a tower at each corner and every 6 tiles), `town_gate` stands on each of the four gate tiles, maps rebuilt; test `test_city_wall_on_the_moor`.* Needs (done): a `town_wall` kind in the props
 rules (MAPS 8 table: 1 by 1, blocks all) with `town_tower` the same and
 `town_gate` blocking nothing (or only its two wall sides), the view's
 join lookup treating the three as one family (`joins_with`), and

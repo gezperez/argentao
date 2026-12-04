@@ -2387,7 +2387,9 @@ def _mount_frame_of(k, unit=(96, 80, 75), back=30.0):
 
 
 MOUNT_FRAMES = {look: _mount_frame_of(v["k"]) for look, v in HORSES.items()}
-MOUNT_FRAMES["griffin"] = _mount_frame_of(GRIFFIN_K, unit=(128, 104, 99), back=43.5)
+# The rider sits up on the griffin so that it shows to about the waist, as on the destrier (the blanket and the
+# body, drawn over it, would otherwise hide the torso): its back is taken 3 units higher than the body's.
+MOUNT_FRAMES["griffin"] = _mount_frame_of(GRIFFIN_K, unit=(128, 104, 99), back=46.5)
 MOUNT_FRAMES.update({look: _mount_frame_of(v["k"], back=26.5) for look, v in WARGS.items()})
 for _f in MOUNT_FRAMES.values():          # the lift is upward: a negative y
     _f["seat"] = {b: (0, -v[1]) for b, v in _f["seat"].items()}
@@ -3471,6 +3473,82 @@ for _k, _fn in list(LOOKS["weapon"].items()):
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
 
 
+# --- rendering the mounts into assets/gear/mount/ (docs/MOUNTS.md next step 1) -------------------------
+MOUNT_ITEM_ICONS = ("riding_horse", "war_horse", "destrier", "warg", "war_warg", "dire_warg")  # the mule and griffin: none yet
+
+
+def mount_art(out_dir, only=None):
+    """Write assets/gear/mount/<look>_<d>_<n>.png (the whole mount) and <look>_<d>_<n>_over.png (what hides
+    the rider's legs), d in d l r u, n 0 (standing) to 4 (walk steps 0 to 3), and index.json: for each
+    look its frame size, ground row (from the frame's top) and the seat (x, y offset of the rider)."""
+    import json
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    index = {}
+    if only:                    # re-render some looks and keep the others' entries as they are
+        with open(os.path.join(out_dir, "index.json")) as fh:
+            index = json.load(fh)
+    for look, f in MOUNT_FRAMES.items():
+        if only and look not in only:
+            continue
+        w, h = f["frame"]
+        for d in "dlru":
+            for n in range(5):
+                whole, over = mount_frame(look, d, n)[:2]
+                whole.save(os.path.join(out_dir, "%s_%s_%d.png" % (look, d, n)))
+                over.save(os.path.join(out_dir, "%s_%s_%d_over.png" % (look, d, n)))
+        index[look] = {"size": [w, h], "ground": f["ground"], "scale": f["k"],
+                       "seat": {b: list(v) for b, v in f["seat"].items()},
+                       "dirs": list("dlru"), "frames": 5, "over": True}
+    with open(os.path.join(out_dir, "index.json"), "w") as fh:
+        json.dump(index, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+
+
+def mount_icons(out_dir):
+    """Write assets/item_<id>.png, 64 by 64: the mount seen from the side, standing, cropped and fitted."""
+    import os
+    from PIL import Image
+    for look in MOUNT_ITEM_ICONS:
+        whole = mount_frame(look, "r", 0)[0]
+        box = whole.getbbox()
+        im = whole.crop(box)
+        s = min(58.0 / im.width, 58.0 / im.height)
+        im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+        icon = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        icon.paste(im, ((64 - im.width) // 2, (64 - im.height) // 2), im)
+        icon.save(os.path.join(out_dir, "item_%s.png" % look))
+
+
+def mount_sheet(path, dirs="dlru"):
+    """A contact sheet of every mount frame: a block a mount, rows the directions, columns the five frames
+    (whole mount with its over layer pasted on top, as the rider would see it)."""
+    from PIL import Image, ImageDraw
+    pad, blocks = 6, []
+    for look in MOUNT_FRAMES:
+        w, h = MOUNT_FRAMES[look]["frame"]
+        sheet = Image.new("RGBA", (5 * (w + pad), len(dirs) * (h + pad) + 12), (58, 74, 52, 255))
+        ImageDraw.Draw(sheet).text((2, 0), look, fill=(255, 255, 255, 255))
+        for r, d in enumerate(dirs):
+            for n in range(5):
+                whole, over = mount_frame(look, d, n)[:2]
+                im = whole.copy()
+                im.alpha_composite(over)
+                sheet.alpha_composite(im, (n * (w + pad), 12 + r * (h + pad)))
+        blocks.append(sheet)
+    W2 = max(b.width for b in blocks)
+    cols = 2
+    rows = [blocks[i:i + cols] for i in range(0, len(blocks), cols)]
+    H2 = sum(max(b.height for b in r) for r in rows)
+    out = Image.new("RGBA", (cols * W2, H2), (58, 74, 52, 255))
+    y = 0
+    for r in rows:
+        for i, b in enumerate(r):
+            out.alpha_composite(b, (i * W2, y))
+        y += max(b.height for b in r)
+    out.save(path)
+
+
 if __name__ == "__main__":
     import os
     import sys
@@ -3480,3 +3558,13 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["jewels"]:      # python3 tools/gear_recipes.py jewels
         jewel_icons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets"))
         print("wrote the %d jewellery icons" % len(JEWELS))
+    if sys.argv[1:2] == ["mounts"] and len(sys.argv) > 2:      # python3 tools/gear_recipes.py mounts griffin
+        _root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        mount_art(os.path.join(_root, "assets", "gear", "mount"), only=sys.argv[2:])
+        print("re-rendered", sys.argv[2:])
+    if sys.argv[1:] == ["mounts"]:      # python3 tools/gear_recipes.py mounts
+        _root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        mount_art(os.path.join(_root, "assets", "gear", "mount"))
+        mount_icons(os.path.join(_root, "assets"))
+        mount_sheet(os.path.join(_root, "docs", "gear", "mount_frames_sheet.png"))
+        print("wrote the %d mounts, %d icons and the sheet" % (len(MOUNT_FRAMES), len(MOUNT_ITEM_ICONS)))

@@ -42,6 +42,16 @@ func _init() -> void:
 		_upkeep()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "intents":
+		# tests/data/e8_intents.rec.gz: players' intents through the inbox (SCALE 18.13), accepted and refused (E8).
+		_intents()
+		_write()
+		return
+	if OS.get_environment("RECORD_SET") == "ladder":
+		# tests/data/e7a_ladder.rec.gz: the zone clock with the overload ladder stepping through 1 to 3 and back (SCALE 18.12).
+		_zones(true)
+		_write()
+		return
 	if OS.get_environment("RECORD_SET") == "zones":
 		# tests/data/e7a_zones.rec.gz: the zone clock and who runs (E7a).
 		_zones()
@@ -123,7 +133,7 @@ func _write() -> void:
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
-	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep", "zones"]:
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep", "zones", "ladder"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
 		f.store_line("upkeep|k|%s" % Recorder.upkeep_k())
 		f.store_line("zclock|k|%s" % Recorder.zclock_k())
@@ -1370,7 +1380,7 @@ func _upkeep() -> void:
 
 
 ## The zone clock and who runs (E7a): a chain of zones, the player moving along it, zones added, the far and outline switches turned.
-func _zones() -> void:
+func _zones(ladder: bool = false) -> void:
 	var home = GMap.new(12, 12)
 	home.name = "z0"
 	home.spawn = Vector2i(2, 2)
@@ -1392,6 +1402,11 @@ func _zones() -> void:
 			w.spawn_npc("rat", w._free_near(Vector2i(4 + k, 4)))
 	w._use_zone("z0")
 	for step in range(1400):
+		if ladder:
+			# The player travels (150, 300, 1000, 1200), so zones with and without one use the levels; at 600 to 700 the far zones are off.
+			var levels := {100: 1, 250: 2, 400: 3, 550: 2, 650: 1, 750: 0, 850: 2, 950: 3, 1100: 1, 1300: 0}
+			if levels.has(step):
+				w.set_ladder(int(levels[step]))
 		match step:
 			150: w.travel("z1", w.zones["z1"]["map"].spawn)
 			300: w.travel("z4", w.zones["z4"]["map"].spawn)
@@ -1410,7 +1425,7 @@ func _zones() -> void:
 		w.step()
 	var kept := PackedStringArray()
 	for line in Recorder.lines:
-		if line.begins_with("zclock|") or line.begins_with("zorder|"):
+		if line.begins_with("zclock|") or line.begins_with("zorder|") or line.begins_with("ladder|"):
 			kept.append(line)
 	Recorder.lines = kept
 	Recorder.all_zclock = false
@@ -1509,3 +1524,71 @@ func _teams_player() -> void:
 			Group.leave_team(w, p)
 	Group.set_team_hold(w, true, p)
 	Group.team_rows(w, p)
+
+
+## Players' intents (docs/SCALE.md 18.13): four players in one zone drive move, attack, shoot, cast, use_item and pickup through the
+## world's inbox, tick by tick, with refusals (a wall, nothing to pick up, no target, an item they lack), one who has left (`gone`) and one
+## that is not an intent (`unknown`). Everything the rules record for those calls stays in the recording, after the intent line.
+func _intents() -> void:
+	var w = World.new(5, GMap.new(40, 40))
+	w.spawn_player(Vector2i(5, 5), "warrior")
+	var warrior = w.player
+	var mage = w.add_player(w.map.name, Vector2i(6, 12), "mage", "human", "Mia", "concord")
+	var hunter = w.add_player(w.map.name, Vector2i(12, 12), "hunter", "human", "Hal", "concord")
+	var cleric = w.add_player(w.map.name, Vector2i(0, 0), "cleric", "human", "Cy", "concord")
+	for e in [warrior, mage, hunter, cleric]:
+		e.level = 10
+		e.inventory["red_potion"] = 3
+		e.inventory["arrow"] = 30
+	var rat = w.spawn_npc("rat", Vector2i(6, 5))
+	var wolf = w.spawn_npc("wolf", Vector2i(16, 12))
+	var wolf2 = w.spawn_npc("wolf", Vector2i(6, 16))
+	w.drop_on_ground(Vector2i(5, 6), "red_potion", 2, 7)
+	Recorder.on = true
+	Recorder.clear()
+	var r := RandomNumberGenerator.new()
+	r.seed = 21
+	var dirs: Array = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for t in range(160):
+		w.events.clear()
+		if t % 5 == 0:
+			for e in [warrior, mage, hunter, cleric]:
+				e.mana = e.max_mana
+				e.sta = e.max_sta
+		# The warrior: walks to the pile, picks up (and once with nothing there), fights the rat.
+		match t % 16:
+			0: w.queue_intent(warrior.id, "move", [Vector2i(0, 1)])
+			1: w.queue_intent(warrior.id, "pickup", [])
+			2: w.queue_intent(warrior.id, "pickup", [])
+			3: w.queue_intent(warrior.id, "move", [Vector2i(0, -1)])
+			4, 5, 6, 7, 8: w.queue_intent(warrior.id, "attack", [])
+			9: w.queue_intent(warrior.id, "use_item", ["red_potion"])
+			10: w.queue_intent(warrior.id, "use_item", ["iron_sword_of_nothing"])
+			_: w.queue_intent(warrior.id, "move", [dirs[r.randi_range(0, 3)]])
+		# The mage: casts at the wolf in range, and a spell it does not have.
+		if t % 5 == 0:
+			w.queue_intent(mage.id, "cast", ["spark", wolf2.pos])
+		elif t % 5 == 2:
+			w.queue_intent(mage.id, "cast", ["cataclysm", wolf2.pos])
+		elif t % 5 == 3:
+			w.queue_intent(mage.id, "move", [dirs[r.randi_range(0, 3)]])
+		# The hunter: shoots the wolf, shoots at nothing.
+		if t % 4 == 1:
+			w.queue_intent(hunter.id, "shoot", [wolf.pos])
+		elif t % 4 == 3:
+			w.queue_intent(hunter.id, "shoot", [Vector2i(30, 30)])
+		# The cleric stands in a corner: a wall, a heal on itself, a potion.
+		if t % 8 == 0:
+			w.queue_intent(cleric.id, "move", [Vector2i(-1, 0)])
+		elif t % 8 == 4:
+			w.queue_intent(cleric.id, "cast", ["mend", cleric.pos])
+		elif t % 8 == 6:
+			w.queue_intent(cleric.id, "use_item", ["red_potion"])
+		if t == 100:
+			w.queue_intent(cleric.id, "pickup", [])
+			w.remove_player(cleric.id)
+			w.queue_intent(cleric.id, "move", [Vector2i(1, 0)])
+		if t == 120:
+			w.queue_intent(warrior.id, "frobnicate", [])
+		w.drain_intents()
+		w.step()
