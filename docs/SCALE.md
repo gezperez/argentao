@@ -884,3 +884,15 @@ tint, carrying, errand, booked, mounted) are read from the save's record
 unchanged body costs one compare. Next slices: the zone section builder
 (per-viewer removed / full / delta / relation bits, interest box and cells) and
 the viewer's private part, then the Godot class and the `wire2` switch.
+
+**Section builder** (`engine/src/snapshot.cpp`, `engine/apps/snapshot_check`,
+proof `tools/section_check.gd` in `native_test.sh`): `build_section(base, now,
+next)` makes the v2 section of what a viewer is shown now against what it was
+last sent: ids that left, full blocks for new ones, deltas by comparing the
+bodies' field bytes (set and cleared fields), relation flags that changed. The
+proof saves the bench world six times while a viewer with the interest box on
+walks (bodies enter and leave), builds each section against the one before, and
+applies it with `Wire2.apply`: **6 steps, 3,657 bytes, all equal** (enters,
+removals, deltas, and relation flags added and removed). Still the caller's, not
+built yet: which bodies a viewer is shown (the interest box with hysteresis, the
+cells, who sees whom: hidden, ghosts, teammates) and the flags themselves.

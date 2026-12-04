@@ -135,5 +135,17 @@ if [ -x engine/build/body_blocks ]; then
 		status=1
 	fi
 fi
+# S5: the native section builder (removed, full, delta, relation flags: engine/src/snapshot.cpp) applied by GDScript's Wire2 gives the
+# bodies GDScript showed, over six saves of a walking viewer (tools/section_check.gd).
+if [ -x engine/build/snapshot_check ]; then
+	sc=$(godot --headless --path . --script res://tools/section_check.gd 2>&1 | grep -E "^section check|differs")
+	if echo "$sc" | grep -q "all equal" && ! echo "$sc" | grep -q "differs"; then
+		echo "native: $(echo "$sc" | grep '^section check')"
+	else
+		echo "native: the native sections differ from GDScript's:"
+		echo "$sc" | head -8
+		status=1
+	fi
+fi
 rm -rf "$tmp"
 exit $status

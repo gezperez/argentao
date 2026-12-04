@@ -88,7 +88,7 @@ Look look_of(const World& w, const Zone& z, size_t row) {
     return l;
 }
 
-void body_block(const World& w, const Zone& z, size_t row, const Look& look, int64_t tick, std::vector<uint8_t>& out) {
+Fields body_fields(const World& w, const Zone& z, size_t row, const Look& look, int64_t tick) {
     const Hot& h = z.hot[row];
     const Warm& m = z.warm[row];
     const Cold& c = z.cold[row];
@@ -103,9 +103,9 @@ void body_block(const World& w, const Zone& z, size_t row, const Look& look, int
                            std::max<int64_t>(0, h.cast_at - tick), std::max<int64_t>(0, h.item_at - tick)};
 
     // Which fields differ from the defaults (Body's), as indices ascending, with their values written in the same pass.
-    std::vector<uint8_t> vals;
-    std::vector<int> idx;
-    auto put = [&](int f) { idx.push_back(f); };
+    Fields fl;
+    std::vector<uint8_t>& vals = fl.vals;
+    auto put = [&](int f) { fl.idx.push_back(f); fl.start.push_back(uint32_t(vals.size())); };
     put(ID); w_int(vals, h.id);
     if (std::strcmp(kind_str(h.kind), "npc") != 0) { put(KIND); w_str(vals, kind_str(h.kind)); }
     if (!tmpl.empty()) { put(TEMPLATE); w_str(vals, tmpl); }
@@ -193,13 +193,27 @@ void body_block(const World& w, const Zone& z, size_t row, const Look& look, int
     }
     if (look.townsfolk) { put(TOWNSFOLK); w_bool(vals, true); }
 
-    // The bitset: 7 bits a byte, low first, bit 7 when more follow.
-    size_t top = size_t(idx.back());
-    std::vector<uint8_t> bits(top / 7 + 1, 0);
+    return fl;
+}
+
+void write_bitset(const std::vector<int>& idx, std::vector<uint8_t>& out) {
+    if (idx.empty()) {
+        out.push_back(0);
+        return;
+    }
+    std::vector<uint8_t> bits(size_t(idx.back()) / 7 + 1, 0);
     for (int i : idx) bits[size_t(i) / 7] |= uint8_t(1u << (i % 7));
     for (size_t k = 0; k + 1 < bits.size(); ++k) bits[k] |= 0x80;
     out.insert(out.end(), bits.begin(), bits.end());
-    out.insert(out.end(), vals.begin(), vals.end());
+}
+
+void block_of(const Fields& f, std::vector<uint8_t>& out) {
+    write_bitset(f.idx, out);
+    out.insert(out.end(), f.vals.begin(), f.vals.end());
+}
+
+void body_block(const World& w, const Zone& z, size_t row, const Look& look, int64_t tick, std::vector<uint8_t>& out) {
+    block_of(body_fields(w, z, row, look, tick), out);
 }
 
 }  // namespace engine
