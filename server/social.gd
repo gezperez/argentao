@@ -3,7 +3,9 @@ extends RefCounted
 ## `<data>/accounts_data/social/<account>.json` (written whole through `Store`):
 ##   friends   [{name, account}]   characters that are friends (by name)
 ##   incoming  [{name, account}]   requests waiting for an answer
-##   muted     [names]             characters whose chat this account never sees
+##   muted     [{name, account}]   accounts whose chat this account never sees
+##             (by account, so a muted player cannot slip back as another of
+##             his characters; the name is for display)
 ## Friendship is mutual: an accepted request puts each in the other's list.
 ## A request goes to a character that is online now (its account is known
 ## from the connection); the list shows who of the friends is online and where.
@@ -37,7 +39,7 @@ func data(account: String) -> Dictionary:
 	if _cache.has(key):
 		return _cache[key]
 	var d: Dictionary = Store.read_json(_path(account)) if root != "" else {}
-	var out := {"friends": _list(d.get("friends")), "incoming": _list(d.get("incoming")), "muted": _names(d.get("muted"))}
+	var out := {"friends": _list(d.get("friends")), "incoming": _list(d.get("incoming")), "muted": _list(d.get("muted"))}
 	_cache[key] = out
 	return out
 
@@ -75,8 +77,12 @@ static func _has(list: Array, name: String) -> int:
 	return -1
 
 
-func is_muted(account: String, name: String) -> bool:
-	return _has(data(account)["muted"], name) >= 0
+## Has `account` muted the account `speaker`?
+func is_muted(account: String, speaker: String) -> bool:
+	for e in data(account)["muted"]:
+		if str(e["account"]).to_lower() == speaker.to_lower():
+			return true
+	return false
 
 
 ## What the client is told: friends with `online_zone(name)` (a zone name, or
@@ -90,7 +96,7 @@ func state(account: String, online_zone: Callable) -> Dictionary:
 	var incoming: Array = []
 	for r in d["incoming"]:
 		incoming.append(r["name"])
-	return {"friends": friends, "incoming": incoming, "muted": d["muted"].duplicate()}
+	return {"friends": friends, "incoming": incoming, "muted": d["muted"].map(func(e): return e["name"])}
 
 
 ## Does one operation of `account` (playing `me`). `other` is {"name",
@@ -121,7 +127,7 @@ func apply(account: String, me: String, op: String, name: String, other: Diction
 				return "Your friend list is full (%d)." % MAX_FRIENDS
 			if theirs["incoming"].size() >= MAX_INCOMING:
 				return "%s has too many requests waiting." % shown
-			if _has(theirs["muted"], me) >= 0:
+			if is_muted(other["account"], account):
 				return "Asked %s." % shown   # no word that they muted you
 			if not _take_request(account, now):
 				return "You have asked too many people this hour."
@@ -151,15 +157,18 @@ func apply(account: String, me: String, op: String, name: String, other: Diction
 			_save(gone["account"])
 			return "%s is no longer your friend." % gone["name"]
 		"mute":
-			if name.to_lower() == me.to_lower():
+			if other.is_empty():
+				return "%s is not online and spoke nowhere lately, so there is no one to mute." % name
+			var shown2: String = other["name"]
+			if str(other["account"]).to_lower() == account.to_lower():
 				return "You cannot mute yourself."
-			if _has(d["muted"], name) >= 0:
-				return "%s is already muted." % name
+			if is_muted(account, other["account"]):
+				return "%s is already muted." % shown2
 			if d["muted"].size() >= MAX_MUTED:
 				return "Your mute list is full (%d)." % MAX_MUTED
-			d["muted"].append(name)
+			d["muted"].append({"name": shown2, "account": other["account"]})
 			_save(account)
-			return "%s is muted: you will not see their chat." % name
+			return "%s is muted: you will not see their chat." % shown2
 		"unmute":
 			var m: int = _has(d["muted"], name)
 			if m < 0:

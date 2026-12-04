@@ -33,6 +33,8 @@ var kicked := ""
 var update := {}
 ## Whether the server takes the chat and social packets (HELLO_OK said so).
 var social := false
+## Whether HELLO tells the server this client reads chat packets (tests turn it off to play an old client).
+var announce_social := true
 ## What this client says it is; read from version.json at connect, replaceable.
 var app_version := -1
 var pack_version := -1
@@ -148,7 +150,7 @@ func pump() -> void:
 			if not _hello_sent:
 				_hello_sent = true
 				phase = "hello"
-				_send(Wire.HELLO, {"v": Wire.VERSION, "app": app_version, "pack": pack_version})
+				_send(Wire.HELLO, {"v": Wire.VERSION, "app": app_version, "pack": pack_version, "social": announce_social})
 			while _ws.get_available_packet_count() > 0:
 				_receive(_ws.get_packet())
 		WebSocketPeer.STATE_CLOSED:

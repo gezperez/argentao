@@ -64,6 +64,8 @@ class Conn:
 	## Polls left before a kicked connection is closed: its last packet needs
 	## a few to leave.
 	var kicking := 0
+	## The client said (HELLO "social") that it reads CHAT_IN; an older one hears chat as console lines.
+	var social := false
 	var full := false
 	var banned := false
 	var told_full := false
@@ -382,6 +384,7 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 			_update_needed(c, behind)
 			return
 		c.state = "auth"
+		c.social = d.get("social", false) == true
 		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS, "social": true})
 		return
 	if typeof(d) != TYPE_DICTIONARY:
@@ -780,6 +783,11 @@ func _social(c: Conn, d: Dictionary) -> void:
 	var oc = find_playing(name)
 	if oc != null:
 		other = {"name": world.players[oc.link.pid].display_name, "account": oc.account}
+	elif op == "mute":
+		# Someone who spoke lately may be muted when offline now.
+		var acct: String = chat.account_of(name)
+		if acct != "":
+			other = {"name": chat.name_of(name), "account": acct}
 	var words: String = ""
 	if op == "report":
 		_tell(c, _report(c, p, name, str(d.get("reason", ""))))
