@@ -56,6 +56,7 @@ static func write_families(dir: String) -> Dictionary:
 	if all_acts or not lines.is_empty():
 		files["adventurers"].store_line("act|k|%s" % act_k())
 		files["blows"].store_line("upkeep|k|%s" % upkeep_k())
+		files["blows"].store_line("zclock|k|%s" % zclock_k())
 	for fam in FAMILIES:
 		files[fam].close()
 	return {}
@@ -963,6 +964,78 @@ static func upkeep_k() -> String:
 		"max_level": Data.MAX_LEVEL, "practice_success": Data.PRACTICE_SUCCESS, "practice_failure": Data.PRACTICE_FAILURE, "practice_first": Data.PRACTICE_FIRST_POINT,
 		"practice_growth": _bits(Data.PRACTICE_GROWTH), "survival_base": _bits(Data.SURVIVAL_BASE), "survival_per_skill": _bits(Data.SURVIVAL_PER_SKILL),
 		"meditate_base": _bits(Data.MEDITATE_BASE), "meditate_per_skill": _bits(Data.MEDITATE_PER_SKILL)})
+
+
+# --- the zone's clock and who runs (docs/ENGINE.md E7a) -----------------------------------
+
+static var all_zclock := false
+## True while World._work_tiers runs under a recorded _zone_order: it notes each zone it moves into or out of outline.
+static var zo_on := false
+static var zo_changes := {}
+
+
+## Every 16th tick in the bench; every tick in the small scenes.
+static func zclock_wanted(tick: int) -> bool:
+	return all_zclock or tick % 16 == 0
+
+
+## A zone step's inputs, before it changes the zone's record.
+static func zclock_in(w, zr: Dictionary) -> String:
+	return JSON.stringify({"tick": w.tick, "steps": int(zr["steps"]) if zr.has("steps") else -1, "last": int(zr["last"]) if zr.has("last") else -1,
+		"tier": int(zr.get("tier", 0)), "player": w._zone_has_player(w.map.name)})
+
+
+## `zclock|tick|inputs|outputs`
+static func zclock_line(w, inputs: String, last: int, seconds: int, second_tick: bool, sta_n: int, regen_n: int) -> void:
+	lines.append("zclock|%d|%s|%s" % [w.tick, inputs, JSON.stringify({"steps": int(w.zones[w.map.name]["steps"]), "ztick": w.ztick, "zone_step": w._zone_step,
+		"decision_steps": w._zone_decision_steps, "last": int(w.zones[w.map.name]["last"]), "seconds": seconds, "second": second_tick, "sta_n": sta_n, "regen_n": regen_n})])
+
+
+## Every 64th tick in the bench (a line carries the whole zone graph: 140 KB); every tick in the small scenes.
+static func zorder_wanted(tick: int) -> bool:
+	return all_zclock or tick % 64 == 0
+
+
+static func _zkey(k: String) -> String:
+	return k.replace("|", "~")
+
+
+static func zorder_in(w) -> String:
+	var zs: Array = []
+	for z in w.zones:
+		var zr: Dictionary = w.zones[z]
+		var exits: Array = []
+		for at in zr["map"].exits:
+			exits.append(str(zr["map"].exits[at]["to"]))
+		zs.append([z, int(zr["tier"]) if zr.has("tier") else -1, zr.has("as_of"), exits])
+	zo_changes = {}
+	zo_on = true
+	return JSON.stringify({"tick": w.tick, "zone_step": w._zone_step, "far": w.far_zones, "outline": w.outline_on, "players_empty": w.players.is_empty(),
+		"has_current": w.zones.has(w.map.name), "current": w.map.name, "homes": w.player_zones(), "held": load("res://sim/events.gd").zones_of(w) if w.events_on else [],
+		"far_order": w._far_order, "key": _zkey(w._tier_key), "zones": zs})
+
+
+## `zorder|tick|inputs|outputs`; 
+static func zorder_line(w, inputs: String, key_before: String, order: Array, before_far_since: Dictionary) -> void:
+	zo_on = false
+	var ran: bool = w._tier_key != key_before and not (w.players.is_empty() and not w.zones.has(w.map.name))
+	var changes: Array = []
+	if ran:
+		var was_as_of := {}
+		for zs in JSON.parse_string(inputs)["zones"]:
+			was_as_of[zs[0]] = zs[2]
+		for z in w.zones:
+			var zr: Dictionary = w.zones[z]
+			var enter: int = int(zo_changes.get(z, 0))
+			changes.append([z, int(zr["tier"]), not was_as_of.get(z, false) and zr.has("as_of"),
+				int(zr["tier"]) == 2 and int(zr.get("far_since", -1)) == w.tick and int(before_far_since.get(z, -1)) != w.tick, enter])
+	lines.append("zorder|%d|%s|%s" % [w.tick, inputs, JSON.stringify({"ran": ran, "changes": changes, "order": order, "far_order": w._far_order,
+		"zone_step": w._zone_step, "key": _zkey(w._tier_key)})])
+
+
+static func zclock_k() -> String:
+	return JSON.stringify({"far_every": Data.FAR_EVERY, "near_exits": Data.NEAR_EXITS, "outline_exits": Data.OUTLINE_EXITS, "decision_ticks": Data.DECISION_TICKS,
+		"regen_interval": load("res://sim/world.gd").REGEN_INTERVAL, "ticks_per_second": load("res://sim/world.gd").TICKS_PER_SECOND})
 
 
 # --- one whole tick of an adventurer (docs/ENGINE.md E6g) ----------------------------------

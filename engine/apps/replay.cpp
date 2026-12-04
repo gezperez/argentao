@@ -22,6 +22,7 @@
 #include "engine/act.h"
 #include "engine/think.h"
 #include "engine/upkeep.h"
+#include "engine/zoneclock.h"
 #include "engine/content.h"
 #include "engine/team.h"
 #include "engine/effects.h"
@@ -70,6 +71,8 @@ int main(int argc, char** argv) {
     think::Counts think_counts;
     long thinks = 0, upkeeps = 0;
     upkeep::Consts upkeep_k;
+    zoneclock::Consts zc_k;
+    long zclocks = 0, zorders = 0, zorder_ran = 0;
     const act::Errands act_errands = act::errands_from(content::load_table(argv[1], "errands"));
     // A recording is plain text or gzip (`.gz`, read through `gzip -dc`: tests/data keeps them compressed).
     std::string path = argv[2];
@@ -650,6 +653,22 @@ int main(int argc, char** argv) {
                 upkeep::run(upkeep_k, std::strtoll(f[1].c_str(), nullptr, 10), std::strtoll(f[2].c_str(), nullptr, 10), e);
                 if (!(e == want)) fail("upkeep body", line.substr(0, 400));
             }
+        } else if (f[0] == "zclock") {
+            if (f[1] == "k") {
+                const std::string bad_k = zoneclock::check_consts(zc_k, json::parse(f[2]));
+                if (!bad_k.empty()) fail("zclock constant " + bad_k + " differs", line.substr(0, 300));
+            } else {
+                // zclock|tick|inputs|outputs
+                ++zclocks;
+                const zoneclock::StepOut got = zoneclock::step(zc_k, zoneclock::step_in_from_json(json::parse(f[2])));
+                if (!(got == zoneclock::step_out_from_json(json::parse(f[3])))) fail("zclock step", line.substr(0, 600));
+            }
+        } else if (f[0] == "zorder") {
+            // zorder|tick|inputs|outputs
+            ++zorders;
+            const zoneclock::OrderOut got = zoneclock::order(zc_k, zoneclock::order_in_from_json(json::parse(f[2])));
+            if (got.ran) ++zorder_ran;
+            if (!(got == zoneclock::order_out_from_json(json::parse(f[3])))) fail("zorder", line.substr(0, 1200));
         } else if (f[0] == "think") {
             ++thinks;
             const std::string err = think::check(think_tables, line, think_counts);
@@ -732,6 +751,7 @@ int main(int argc, char** argv) {
         }
     }
     if (upkeeps > 0) std::printf("replay: %ld upkeeps\n", upkeeps);
+    if (zclocks > 0 || zorders > 0) std::printf("replay: %ld zone steps, %ld zone orders (%ld worked the tiers out again)\n", zclocks, zorders, zorder_ran);
     if (thinks > 0) {
         std::printf("replay: %ld whole ticks of an adventurer:\n", thinks);
         for (const auto& kv : think_counts) std::printf("replay:   %s %lld\n", kv.first.c_str(), (long long)kv.second);

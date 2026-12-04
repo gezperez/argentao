@@ -42,6 +42,11 @@ func _init() -> void:
 		_upkeep()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "zones":
+		# tests/data/e7a_zones.rec.gz: the zone clock and who runs (E7a).
+		_zones()
+		_write()
+		return
 	if OS.get_environment("RECORD_SET") == "thinks":
 		# tests/data/e6g_small.rec.gz: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
 		think_mode = true
@@ -118,9 +123,10 @@ func _write() -> void:
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
-	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep"]:
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep", "zones"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
 		f.store_line("upkeep|k|%s" % Recorder.upkeep_k())
+		f.store_line("zclock|k|%s" % Recorder.zclock_k())
 	f.close()
 	if gz:
 		OS.execute("gzip", ["-9", "-n", "-f", out_path])
@@ -1361,6 +1367,53 @@ func _upkeep() -> void:
 			kept.append(line)
 	Recorder.lines = kept
 	Recorder.all_upkeep = false
+
+
+## The zone clock and who runs (E7a): a chain of zones, the player moving along it, zones added, the far and outline switches turned.
+func _zones() -> void:
+	var home = GMap.new(12, 12)
+	home.name = "z0"
+	home.spawn = Vector2i(2, 2)
+	var w = World.new(43, home)
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	Recorder.all_zclock = true
+	var prev = home
+	for i in range(1, 9):
+		var m = GMap.new(10, 10)
+		m.name = "z%d" % i
+		m.spawn = Vector2i(2, 2)
+		prev.exits[Vector2i(8, 8)] = {"to": m.name, "at": m.spawn, "kind": "gate"}
+		m.exits[Vector2i(1, 1)] = {"to": prev.name, "at": prev.spawn, "kind": "gate"}
+		w.add_zone(m)
+		prev = m
+	for z in w.zones:
+		for k in range(3):
+			w._use_zone(z)
+			w.spawn_npc("rat", w._free_near(Vector2i(4 + k, 4)))
+	w._use_zone("z0")
+	for step in range(1400):
+		match step:
+			150: w.travel("z1", w.zones["z1"]["map"].spawn)
+			300: w.travel("z4", w.zones["z4"]["map"].spawn)
+			450:
+				var extra = GMap.new(10, 10)
+				extra.name = "z_extra"
+				extra.spawn = Vector2i(2, 2)
+				w.add_zone(extra)
+			600: w.far_zones = false
+			700: w.far_zones = true
+			800: w.outline_on = false
+			900: w.outline_on = true
+			1000: w.travel("z8", w.zones["z8"]["map"].spawn)
+			1200: w.travel("z0", w.zones["z0"]["map"].spawn)
+		w.events.clear()
+		w.step()
+	var kept := PackedStringArray()
+	for line in Recorder.lines:
+		if line.begins_with("zclock|") or line.begins_with("zorder|"):
+			kept.append(line)
+	Recorder.lines = kept
+	Recorder.all_zclock = false
 
 
 ## Logging out as part of the tick (E6g): in the field, in a fight, in a team, on a town trip, near a town and in it.
