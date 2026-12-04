@@ -24,6 +24,7 @@ const TESTS: Array[String] = [
 	"test_app_rollback",
 	"test_app_install_guard",
 	"test_update_texts",
+	"test_own_user_folder",
 ]
 
 
@@ -366,3 +367,17 @@ func test_update_texts() -> void:
 	var lines := UpdateInfo.lines()
 	check(lines.size() == 2 and "app" in lines[0] and "content" in lines[0] and "network" in lines[0], "settings: installed versions", str(lines))
 	check("http" in lines[1], "settings: the update address", str(lines))
+
+
+## The installed app keeps its data in its own folder, the dev runs and the
+## tests in Godot's own: the override is only for export templates, and the
+## client's files reach disk through user:// alone.
+func test_own_user_folder() -> void:
+	var cfg := ConfigFile.new()
+	check(cfg.load("res://project.godot") == OK, "project.godot reads")
+	check(cfg.get_value("application", "config/use_custom_user_dir.template", false) == true, "the export template uses a custom user dir")
+	check(cfg.get_value("application", "config/custom_user_dir_name.template", "") == "IridiumAO", "the template's folder is IridiumAO")
+	check(not cfg.has_section_key("application", "config/use_custom_user_dir"), "dev runs and tests keep the default user dir")
+	for f in ["boot", "updater", "update_client", "app_update", "update_info"]:
+		var text := FileAccess.get_file_as_string("res://view/%s.gd" % f)
+		check(text.find("Application Support") < 0 and text.find("app_userdata") < 0 and text.find("get_user_data_dir") < 0, "view/%s.gd names no fixed data folder" % f)

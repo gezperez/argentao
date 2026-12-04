@@ -7,12 +7,16 @@ config_version=5
 config/name="IridiumAO"
 config/icon="res://assets/icon/icon.png"
 run/main_scene="res://scenes/boot.tscn"
+config/use_custom_user_dir.template=true
+config/custom_user_dir_name.template="IridiumAO"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/size/window_width_override.template=1920
+window/size/window_height_override.template=1080
 
 [rendering]
 

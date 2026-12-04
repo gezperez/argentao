@@ -258,3 +258,84 @@ static func use_state(w, e) -> String:
 static func use_line(w, dice_before: int, item_id: String, before: String, ok: bool, e) -> void:
 	lines.append("use|%d|%d|%d|%d|%s|%s|%d|%d|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, w._zone_step, item_id, before, w.rng.state,
 		1 if ok else 0, use_state(w, e)])
+
+
+# --- spells (docs/ENGINE.md E4c) ---------------------------------------------
+
+## Set while try_cast writes a cast line (bolt, heal and cure, so far).
+static var casting := false
+static var _cast_aim := "none"
+static var _cast_t = null
+static var _cast_target := "-"
+static var _cast_marked := false
+static var _cast_mark_caster := ""
+static var _cast_mark_target := "-"
+static var _cast_reacts := PackedStringArray()
+
+
+## What a cast reads and writes of a body: the effect state, the snapshot the combat formulas read (under
+## "snap") and the mana, cooldowns and spells.
+static func cast_body(w, e, spell_id := "") -> String:
+	var asleep = w.zones[w.map.name].get("asleep")
+	var d: Dictionary = _state(e, asleep != null and asleep.has(e.id))
+	var snap: Dictionary = JSON.parse_string(snapshot_of(e))
+	# Only the skills a cast reads (Magic to cast, Resistance to be hit), to keep the lines short.
+	snap["skills"] = {"magic": e.skills.get("magic", 0), "resistance": e.skills.get("resistance", 0)}
+	snap["attrs"] = {}
+	d["snap"] = snap
+	d["class"] = e.class_id
+	d["mana"] = e.mana
+	d["max_mana"] = e.max_mana
+	d["cast_at"] = e.cast_at
+	d["ward"] = e.ward
+	d["spell_ready"] = e.spell_ready
+	d["skill_base"] = {"magic": e.skill_base.get("magic", 0), "resistance": e.skill_base.get("resistance", 0)}
+	d["learned"] = [spell_id] if e.learned.has(spell_id) else []
+	d["grandfathered"] = [spell_id] if e.grandfathered.has(spell_id) else []
+	return JSON.stringify(d)
+
+
+static var _cast_spell := ""
+
+
+static func cast_start(spell_id: String) -> void:
+	casting = true
+	_cast_spell = spell_id
+	_cast_aim = "none"
+	_cast_t = null
+	_cast_target = "-"
+	_cast_marked = false
+	_cast_reacts = PackedStringArray()
+
+
+## The aim landed on `t` (the caster itself, or another body).
+static func cast_target(w, e, t) -> void:
+	if not casting:
+		return
+	_cast_t = t
+	_cast_aim = "self" if t == e else "other"
+	if t != e:
+		_cast_target = cast_body(w, t, _cast_spell)
+
+
+## The states after the cast's own work, taken just before the first nested call (damage, effect).
+static func cast_mark(w, e) -> void:
+	if not casting or _cast_marked:
+		return
+	_cast_marked = true
+	_cast_mark_caster = cast_body(w, e, _cast_spell)
+	_cast_mark_target = cast_body(w, _cast_t, _cast_spell) if _cast_aim == "other" else "-"
+
+
+static func cast_react(kind: String, args: Array, before: int, after: int) -> void:
+	if casting:
+		_cast_reacts.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## `cast|dice before|tick|turns open|zone step|spell|aim|caster before|target before|dice after|result|caster after|target after|reactions`
+static func cast_line(w, dice_before: int, spell_id: String, before: String, ok: bool, e) -> void:
+	cast_mark(w, e)
+	lines.append("cast|%d|%d|%d|%d|%s|%s|%s|%s|%d|%d|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, w._zone_step, spell_id,
+		_cast_aim, before, _cast_target, w.rng.state, 1 if ok else 0, _cast_mark_caster, _cast_mark_target, ";".join(_cast_reacts)])
+	casting = false
+	_cast_t = null
