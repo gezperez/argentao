@@ -215,6 +215,9 @@ func test_chat_limits_and_filter() -> void:
 	h = _hear(s, t)
 	check(h[1].is_empty() or h[1][0]["text"].length() <= Chat.MAX_LEN, "a line is cut to %d" % Chat.MAX_LEN)
 	check(Chat.clean_text("a\u0001b\u007fc\n d") == "abc d", "control characters are stripped")
+	check(Chat.clean_text("a\u202Eb\u200Bc\u2028d\u0085e\u2066f\uFEFFg") == "abcdefg", "bidi overrides, zero-width, line separators and C1 controls are stripped")
+	check(Chat.clean_text("caf\u00e9 \u4e2d\u6587 \U0001F600") == "caf\u00e9 \u4e2d\u6587 \U0001F600", "letters, CJK and emoji stay")
+	check(Chat.RING >= 2000, "the report ring holds 2000 lines or more")
 	check(s.chat._whisper_allowed("fresh", "x") and s.chat._whisper_allowed("fresh", "y") and s.chat._whisper_allowed("fresh", "z") and not s.chat._whisper_allowed("fresh", "w"), "but not a fourth person inside ten seconds (one connection)")
 	check(s.chat._whisper_allowed("fresh", "x"), "while a person already whispered to is still allowed")
 	s.stop()
@@ -232,6 +235,19 @@ func test_chat_old_server_and_client() -> void:
 	a.chat("whisper", "Bob", "old way")
 	var h: Array = _hear(s, [a, b])
 	check(h[1].size() == 1 and h[1][0]["channel"] == "zone" and h[1][0]["text"] == "old way", "a client of an older server speaks to the zone with the say intent")
+	# A client whose HELLO has no "social" hears chat as console lines, not CHAT_IN.
+	var oldc = _client(s)
+	oldc.announce_social = false
+	check(_play(s, oldc, "Olga"), "an old client enters")
+	var po = _body_of(s, "Olga")
+	po.pos = _body_of(s, "Alice").pos + Vector2i(1, 0)
+	_hear(s, [a, b, oldc], 200)
+	a.chat("say", "", "hello old")
+	var got: Array = []
+	_until(s, [a, b, oldc], func():
+		got.append_array(oldc.take_events().filter(func(ev): return ev["type"] == "info" or ev["type"] == "chat"))
+		return false, 600)
+	check(got.size() == 1 and got[0]["type"] == "info" and str(got[0]["text"]) == "Alice: hello old", "it gets the line as an info line (%s)" % str(got))
 	# An old client (no chat packets) is never sent one it cannot read: it only gets lines as events, and the server still answers it the update message.
 	s.min_pack = 99
 	var old = _client(s)
@@ -267,11 +283,13 @@ func test_friends_store() -> void:
 	var again = Social.new(dir)
 	check(again.state("alice", online)["friends"].size() == 1 and again.state("bob", online)["friends"].size() == 1, "the lists are read back from their files")
 	# Mutes.
-	check(s.apply("bob", "Bob", "mute", "Mallory", {}, 1004).contains("muted"), "Bob mutes Mallory")
-	check(s.is_muted("bob", "mallory") and not s.is_muted("alice", "Mallory"), "per account, any case")
-	check(s.apply("bob", "Bob", "mute", "bob", {}, 1005).contains("yourself"), "not yourself")
-	check(Social.new(dir).is_muted("bob", "Mallory"), "mutes are kept")
-	check(s.apply("bob", "Bob", "unmute", "Mallory", {}, 1006).contains("no longer"), "and undone")
+	check(s.apply("bob", "Bob", "mute", "Mallory", _who("Mallory", "mal"), 1004).contains("muted"), "Bob mutes Mallory")
+	check(s.is_muted("bob", "MAL") and not s.is_muted("alice", "mal"), "by the speaker's account (any case), per muter")
+	check(s.is_muted("bob", "mal") and s.state("bob", online)["muted"] == ["Mallory"], "so another character of that account stays muted; the list shows the name")
+	check(s.apply("bob", "Bob", "mute", "bob", _who("Bob2", "bob"), 1005).contains("yourself"), "not your own account")
+	check(s.apply("bob", "Bob", "mute", "Nobody", {}, 1005).contains("no one to mute"), "someone unknown cannot be muted")
+	check(Social.new(dir).is_muted("bob", "mal"), "mutes are kept")
+	check(s.apply("bob", "Bob", "unmute", "mallory", {}, 1006).contains("no longer"), "and undone by name")
 	# Removing takes both sides.
 	check(s.apply("alice", "Alice", "friend_remove", "Bob", {}, 1007).contains("no longer your friend"), "Alice removes Bob")
 	check(s.state("alice", online)["friends"].is_empty() and s.state("bob", online)["friends"].is_empty(), "both lists lose each other")
@@ -279,7 +297,7 @@ func test_friends_store() -> void:
 	s.apply("carl", "Carl", "friend_add", "Bob", _who("Bob", "bob"), 1008)
 	check(s.apply("bob", "Bob", "friend_decline", "Carl", {}, 1009).contains("Declined") and s.state("bob", online)["incoming"].is_empty(), "a request can be declined")
 	# A muted asker is not told.
-	s.apply("bob", "Bob", "mute", "Dora", {}, 1010)
+	s.apply("bob", "Bob", "mute", "Dora", _who("Dora", "dora"), 1010)
 	check(s.apply("dora", "Dora", "friend_add", "Bob", _who("Bob", "bob"), 1011).begins_with("Asked") and s.state("bob", online)["incoming"].is_empty(), "a request from someone Bob muted is quietly dropped")
 	# Limits.
 	var t = Social.new()
@@ -290,8 +308,8 @@ func test_friends_store() -> void:
 	check(sent == Social.REQUESTS_PER_HOUR, "ten requests an hour (%d)" % sent)
 	check(t.apply("big", "Big", "friend_add", "Late", _who("Late", "late"), 5000 + 3601).begins_with("Asked"), "and the hour passes")
 	for i in range(Social.MAX_MUTED):
-		t.apply("big", "Big", "mute", "M%d" % i, {}, 9000)
-	check(t.apply("big", "Big", "mute", "OneMore", {}, 9000).contains("full"), "the mute list is full at %d" % Social.MAX_MUTED)
+		t.apply("big", "Big", "mute", "M%d" % i, _who("M%d" % i, "m%d" % i), 9000)
+	check(t.apply("big", "Big", "mute", "OneMore", _who("OneMore", "one"), 9000).contains("full"), "the mute list is full at %d" % Social.MAX_MUTED)
 	_cleanup()
 
 
