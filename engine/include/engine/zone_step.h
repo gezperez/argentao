@@ -37,6 +37,7 @@ struct Env {
     bool beginner = false;                  // GameMap.beginner(): the Isle and the grounds (no fights between characters)
     bool has_player = false, quiet = true, sleeping = true, turns_open = true, random_spawns = true;
     zoneclock::Consts clock;
+    const json::Value* stab_aptitude = nullptr;  // content/stab_aptitude.json
     const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
     const kill::Speech* speech = nullptr;
     const spells::Table* spells = nullptr;  // the creatures' spells (a turn reads them)
@@ -53,7 +54,9 @@ struct CharState {
     combat::Body cb;                            // what a blow reads of it (skills, attributes, what it wears)
     upkeep::Body ub;                            // its practice, skill bases, last fight, survival and meditation skills
     std::map<int64_t, creature::Token> tokens;  // the attack tokens held on it, by attacker
-    int64_t speak_ready = 0;                    // an adventurer's next word (Entity.speak_ready)
+    bool newcomer = false;                      // still on the Isle's level cap
+    int64_t speak_ready = 0, last_hit = -1, xp = 0;     // Entity.speak_ready, Entity.last_hit (the id of the last body it struck)
+                       // an adventurer's next word (Entity.speak_ready)
 };
 
 // The zone's runtime: the tiles bodies stand on (World.occupancy) kept beside the rows.
