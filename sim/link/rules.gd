@@ -44,6 +44,66 @@ static func enemies(a, b) -> bool:
 	return ga != "" and gb != "" and ga != gb
 
 
+# --- FACTIONS 12: who may fight whom, kills and ranks (docs/FACTIONS.md 12) ---
+# Pure rules, not wired into the world yet (12.8 step 1): a character is
+# anything with `kind`, `side` ("concord", "unsworn", "host"), `army`, `level`.
+
+## A character under this level cannot be attacked by another player, on any
+## map (owner, SERVER.md 6.7).
+const PLAYER_FLOOR := 10
+## A kill of someone this many levels or more below does not count
+## (SERVER.md 6.7: "10 or more"; FACTIONS 12.3 says "more than 10": one of the
+## two texts is to be settled, change the constant's use in `kill_counts`).
+const KILL_GAP := 10
+const ARMY_START := {"dawn_guard": 300, "host": 500}
+const RANK_EVERY := 100
+const MAX_RANK := 10
+
+## "concord", "unsworn" or "host" for a character, "" for anything else.
+static func standing(e) -> String:
+	return str(e.side) if is_character(e) and str(e.side) in ["concord", "unsworn", "host"] else ""
+
+
+## What a blow from `a` at `b` is: "no" (not allowed), "yes", or "unsworn"
+## (allowed, and `a` becomes Unsworn: a Concord strikes a Concord, 12.2; a Dawn
+## Guard member doing it also loses the army, the caller's part). `in_city` is
+## whether either stands in a city (nobody fights there, 12.1). With safe mode
+## on, the blow that would make `a` Unsworn is not allowed.
+static func may_attack(a, b, in_city: bool) -> String:
+	var sa: String = standing(a)
+	var sb: String = standing(b)
+	if sa == "" or sb == "" or in_city:
+		return "no"
+	if a.kind == "player" and b.kind == "player" and int(b.level) < PLAYER_FLOOR:
+		return "no"
+	if sa == "concord" and sb == "concord":
+		return "no" if bool(a.safe_mode) else "unsworn"
+	# Concord may hit Unsworn and Host; Unsworn and Host may hit everyone.
+	return "yes"
+
+
+## What a kill of `victim` by `killer` adds: {"army": bool, "ember": bool}.
+## Only the death of a character counts (an adventurer; players too, the
+## owner is asked), never one of KILL_GAP levels or more below the killer.
+## Army kills: victims of the Unsworn or the Host. Ember kills: every one.
+static func kill_counts(killer, victim) -> Dictionary:
+	var none := {"army": false, "ember": false}
+	if standing(killer) == "" or standing(victim) == "" or killer == victim:
+		return none
+	if int(victim.level) <= int(killer.level) - KILL_GAP:
+		return none
+	return {"army": standing(victim) in ["unsworn", "host"], "ember": true}
+
+
+## The rank `kills` give in an army (0 below the entry count): 1 at the
+## entry, one more for every 100 kills, 10 at most (12.4).
+static func rank_from_kills(army_id: String, kills: int) -> int:
+	var start: int = int(ARMY_START.get(army_id, 0))
+	if start == 0 or kills < start:
+		return 0
+	return mini(MAX_RANK, 1 + (kills - start) / RANK_EVERY)
+
+
 ## The level a character needs to go through map `m`'s way down: its lowest
 ## creature level less ENTRY_GAP, never below 1.
 static func entry_level(m) -> int:
