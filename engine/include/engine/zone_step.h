@@ -12,6 +12,7 @@
 
 #include "engine/combat.h"
 #include "engine/dice.h"
+#include "engine/effects.h"
 #include "engine/grid.h"
 #include "engine/kill.h"
 #include "engine/space.h"
@@ -33,6 +34,7 @@ struct Env {
     const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
     const kill::Speech* speech = nullptr;
     const spells::Table* spells = nullptr;  // the creatures' spells (a turn reads them)
+    const effects::Table* fx = nullptr;     // content/effects.json (applying an effect reads it)
     const combat::Tables* combat = nullptr;  // classes, items and races (a blow reads them)
     std::string side;                       // the map's side ("concord", "host", ...), "" for none
     int32_t side_faction = -1;              // the faction id of the map's side (GameMap.side), -1 for none
