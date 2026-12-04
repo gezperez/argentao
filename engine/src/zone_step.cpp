@@ -129,8 +129,8 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     if ((!h.alive && !h.ghost) || env.tick < h.move_at || h.move_delay <= 0) return false;
     const size_t row = size_t(&h - z.hot.data());
     if (h.kind != Kind::Npc) {  // a character: the branches of World.try_move that are not built stop the step by name
-        if (h.ghost || h.mounted || h.sailing || h.meditating || z.warm[row].gate_at > 0) {
-            rt.stopped = "a character that is a ghost, mounted, sailing, meditating or in a gate moving";
+        if (h.ghost || h.mounted || h.sailing || z.warm[row].gate_at > 0) {
+            rt.stopped = "a character that is a ghost, mounted, sailing or in a gate moving";
             return false;
         }
     }
@@ -172,6 +172,7 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     const int64_t step_ticks = int64_t(std::llround(double(h.move_delay) * 1.0));
     h.move_at = after(env, h, h.move_at, step_ticks, zone_step);
     h.moved_tick = env.tick;
+    if (h.kind != Kind::Npc && h.meditating) h.meditating = false;  // _still_broken(e, "move"): it stands up
     (void)z;
     return true;
 }
@@ -483,10 +484,11 @@ void damage_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     const int32_t from = known ? source : t.id;
     if (t.kind != Kind::Npc) {  // a character: the fight is on (unless it is its own doing), the player is hurt by a creature, the hit points fall
         if (from != t.id) {
-            if (t.meditating || (t.hidden && !tm.effects.find(nm(w.names.effects, "veiled"))) || tm.gate_at > 0) {
-                rt.stopped = "a character struck while hidden, meditating or in a gate";
+            if ((t.hidden && !tm.effects.find(nm(w.names.effects, "veiled"))) || tm.gate_at > 0) {
+                rt.stopped = "a character struck while hidden or in a gate";
                 return;
             }
+            t.meditating = false;  // _still_broken(target, "hit")
             char_state(z, rt, env, w, ti).ub.last_fight = env.tick;
             if (t.kind == Kind::Player && z.hot[size_t(z.slot.at(from))].kind == Kind::Npc) rt.hurt_player[from] = true;
         }
@@ -699,6 +701,7 @@ void land_blow_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     // _damage: wake, last fight, threat, the claim, the blow remembered, the hit points.
     rt.sleepers->erase(t.id);
     rt.any_asleep = !rt.sleepers->empty();
+    if (tchar) t.meditating = false;  // _still_broken(target, "hit")
     cs.ub.last_fight = env.tick;
     cs.last_hit = t.id;
     s.last_hit_tick = env.tick;
@@ -759,10 +762,11 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * 1.0)), zone_step, false);
     if (s.sta < 5) return;  // ATTACK_STAMINA
     s.sta -= 5;
-    if (s.meditating || s.hidden || z.warm[si].gate_at > 0) {
-        rt.stopped = "a character that strikes while meditating, hidden or in a gate";
+    if (s.hidden || z.warm[si].gate_at > 0) {
+        rt.stopped = "a character that strikes while hidden or in a gate";
         return;
     }
+    s.meditating = false;  // _act_breaks_stillness
     auto occ = rt.occupancy.find(int32_t((s.y + s.heading_y) * env.width + s.x + s.heading_x));
     if (occ == rt.occupancy.end()) return;
     const size_t ti = size_t(z.slot.at(occ->second));
@@ -776,7 +780,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         const std::string sa = s.side >= 0 ? w.sides.name(s.side) : std::string(), sb = t.side >= 0 ? w.sides.name(t.side) : std::string();
         if ((sa == "concord" || sa == "host") && sa == sb) rt.stopped = "a blow between two of the same side (a renegade)";
         else if (s.group >= 0 || t.group >= 0) rt.stopped = "a blow between characters in teams";
-        else if (t.meditating || t.hidden || z.warm[ti].gate_at > 0) rt.stopped = "a blow on a character who is meditating, hidden or in a gate";
+        else if (t.hidden || z.warm[ti].gate_at > 0) rt.stopped = "a blow on a character who is hidden or in a gate";
         else if (t.kind == Kind::Player) rt.stopped = "a blow on a player";
         else
             for (size_t k = 0; k < z.warm[ti].effects.size(); ++k)
@@ -875,10 +879,11 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
         rt.stopped = "a readied blow";
         return false;
     }
-    if (s.meditating || s.hidden || z.warm[si].gate_at > 0) {
-        rt.stopped = "a character that shoots while meditating, hidden or in a gate";
+    if (s.hidden || z.warm[si].gate_at > 0) {
+        rt.stopped = "a character that shoots while hidden or in a gate";
         return false;
     }
+    s.meditating = false;  // _act_breaks_stillness
     s.sta -= 5;
     s.attack_at = after(env, s, s.attack_at, ATTACK_DELAY, zone_step, false);
     if (*have > 1) cd.inventory.set(ammo, *have - 1);
@@ -1000,6 +1005,7 @@ void spell_write_back(Zone& z, Runtime& rt, const Env& env, const World& w, size
     h.mana = b.mana;
     h.cast_at = b.cast_at;
     h.hp = b.fx.hp;
+    h.meditating = b.fx.meditating;  // a cast breaks the stillness
     Warm& m = z.warm[row];
     for (const auto& kv : b.fx.effects) {  // an effect cured is gone, one the cast put on stays (the effect callbacks write the rows directly)
         const Name n = nm(w.names.effects, kv.first);
@@ -1118,8 +1124,8 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
         rt.stopped = "a spell of the kind " + (kind != nullptr ? kind->s : std::string("?")) + " (" + id + ")";
         return false;
     }
-    if (s.meditating || s.hidden || z.warm[si].gate_at > 0) {
-        rt.stopped = "a cast while meditating, hidden or in a gate";
+    if (s.hidden || z.warm[si].gate_at > 0) {
+        rt.stopped = "a cast while hidden or in a gate";
         return false;
     }
     spells::Body caster = spell_body(z, rt, env, w, si);
@@ -1149,8 +1155,8 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
         ctx.aim = spells::Aim::Self;
     } else if (have_target) {
         target = spell_body(z, rt, env, w, ti);
-        if (z.hot[ti].kind != Kind::Npc && (z.hot[ti].meditating || z.hot[ti].hidden || z.warm[ti].gate_at > 0)) {
-            rt.stopped = "a spell on a character who is meditating, hidden or in a gate";
+        if (z.hot[ti].kind != Kind::Npc && (z.hot[ti].hidden || z.warm[ti].gate_at > 0)) {
+            rt.stopped = "a spell on a character who is hidden or in a gate";
             return false;
         }
         if (z.hot[ti].kind == Kind::Player) {
@@ -1251,10 +1257,11 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
             if (stopped) return;
         }
         // _damage on a character: the fight is on, the player is hurt by it, the hit points fall.
-        if (t.meditating || t.hidden) {
-            rt.stopped = "a character struck while hidden or meditating";
+        if (t.hidden) {
+            rt.stopped = "a character struck while hidden";
             return;
         }
+        t.meditating = false;  // _still_broken(target, "hit")
         cs->ub.last_fight = env.tick;
         if (t.kind == Kind::Player) rt.hurt_player[s.id] = true;
         t.hp -= dmg;
@@ -1734,7 +1741,13 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             return near;
         }
         if (head.rfind("then:", 0) == 0) {  // the decision's own effects are done by the body; the world's part is the greeting's words and a meditation
-            if (head == "then:meditate") live.stopped = "an adventurer meditating";
+            if (head == "then:meditate" && !h.meditating) {  // Crafts.try_meditate: sit down when there is mana to gather and no fight these last seconds
+                const CharState& cs = char_state(z, rt, env, w, i);
+                if (h.alive && !h.ghost && !h.mounted && h.max_mana > 0 && h.mana < h.max_mana && env.tick - cs.ub.last_fight >= 50) {  // CALM_TICKS / 2
+                    if (h.hidden) live.stopped = "an adventurer meditating while hidden";
+                    else h.meditating = true;
+                }
+            }
             return 0;
         }
         if (head.rfind("say:", 0) == 0) {
@@ -1832,13 +1845,15 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
                 if (!rt.stopped.empty()) return rt.stopped;
             }
             // A player standing still: its upkeep (the health and stamina it mends, survival out of a fight); its turns come from its keys.
-            if (h.meditating) return "a player who is meditating";
+            if (h.meditating && h.kind == Kind::Player) return "a player who is meditating";
             CharState& cs = char_state(z, rt, env, w, i);
             upkeep::Body b = cs.ub;
             b.hp = h.hp; b.max_hp = h.max_hp; b.mana = h.mana; b.max_mana = h.max_mana; b.sta = h.sta; b.max_sta = h.max_sta;
-            b.regen = h.regen; b.level = h.level; b.meditating = false;
+            b.regen = h.regen; b.level = h.level; b.meditating = h.meditating;
             upkeep::run(uk, env.tick, last_before, b);
             h.hp = b.hp; h.mana = b.mana; h.sta = b.sta;
+            h.meditating = b.meditating;
+            if (b.meditation != cs.ub.meditation) z.warm[i].skills.set(nm(w.names.skills, "meditation"), b.meditation);
             if (b.survival != cs.ub.survival) z.warm[i].skills.set(nm(w.names.skills, "survival"), b.survival);
             cs.ub = b;
             if (h.kind == Kind::Adventurer && h.alive) {  // the dead think nothing
