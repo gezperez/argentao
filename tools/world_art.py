@@ -4,6 +4,7 @@
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
     python3 tools/world_art.py river-sample        a sample of the bridge and ford (docs/world-art/river-sample.png)
+    python3 tools/world_art.py town-ground         paving, street and plank tiles into assets/world/, then docs/world-art/town-ground-sample.png
     python3 tools/world_art.py river-pieces        every bridge and ford look into assets/world/props/, then the sample
     python3 tools/world_art.py props-extra [kind ...]   the Gear art line's props (tools/world_props.py) merged into props/
     python3 tools/world_art.py trees-props every tree (assets/world/<kind>_<v>.png, trees.json) and town prop (assets/world/props/)
@@ -3023,7 +3024,7 @@ def sdf_box(dx, dy, hw, hh, r):
     return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
 
 
-def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_size=0.12, value_jitter=0.04):
+def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_size=0.12, value_jitter=0.04, round_k=0.45):
     """Set stones: each an even value, its joints only a shade darker, no highlight per stone."""
     rnd = random.Random(seed)
     stones = []
@@ -3034,7 +3035,7 @@ def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_siz
             cy = (r + 0.5) * ch + rnd.uniform(-0.4, 0.4) * HD
             hw = cw / 2 - gap * HD / 2 - rnd.uniform(0, rnd_size) * cw / 2
             hh = ch / 2 - gap * HD / 2 - rnd.uniform(0, rnd_size) * ch / 2
-            stones.append((cx, cy, hw, hh, min(hw, hh) * 0.45, rnd.choice(mats), base + rnd.uniform(-value_jitter, value_jitter)))
+            stones.append((cx, cy, hw, hh, min(hw, hh) * round_k, rnd.choice(mats), base + rnd.uniform(-value_jitter, value_jitter)))
     im = Image.new("RGBA", (T, T))
     for py in range(T):
         for px in range(T):
@@ -5117,6 +5118,217 @@ def capital_sheet(write=False):
     print("wrote docs/world-art/capital-sample.png", sheet.size)
 
 
+
+# --- town ground: paving, street setts and planks (DECISIONS 54, ART 7, MAPS 8) ----------------------
+#
+# `python3 tools/world_art.py town-ground` draws, at 64 pixels a tile like the rest of the ground:
+#   paving_0..3   flagstones for town squares: large, pale, even slabs, joints a shade darker
+#   street_0..3   setts for streets: small dressed stones in running bond, a little warmer and darker
+#   planks_0..3   boards for quays and piers: running east and west, butt joints and nails, weathered
+# and the sample docs/world-art/town-ground-sample.png. Only these twelve pictures are written; the
+# other tiles are untouched. The kinds need tile ids in sim/tiles.gd and an entry in view/main.gd's
+# tile table (Client line, ART.md 7).
+
+narrow("t_wstone", 2.8, 4.9, "g_pave")
+narrow("w_cobble2", 2.9, 5.0, "g_pave2")
+narrow("w_cobble2", 2.3, 4.5, "g_sett")
+narrow("w_stone", 2.4, 4.6, "g_sett2")
+narrow("t_timber", 2.6, 5.4, "g_plank")
+narrow("t_timber", 2.0, 4.6, "g_plank2")
+
+
+def _cracks(im, rnd, n, mat, tone, inside):
+    """A few fine cracks: short walks of one-pixel marks, kept inside the stones (`inside(x, y)`)."""
+    for _ in range(n):
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        dx, dy = rnd.choice(((1, 0), (0, 1), (1, 1), (1, -1)))
+        for _k in range(rnd.randint(4, 9)):
+            xx, yy = x % T, y % T
+            if not inside(xx, yy):
+                break
+            put(im, xx, yy, mat, tone)
+            x += dx + (rnd.random() < 0.3) * rnd.choice((-1, 1)) * (dx == 0)
+            y += dy + (rnd.random() < 0.3) * rnd.choice((-1, 1)) * (dy == 0)
+
+
+def hd_paving(v):
+    """Flagstones for a square: large oblong slabs in three courses, staggered by a half, pale and even."""
+    im = hd_stones(3200 + v, 3, 2, ("g_pave", "g_pave", "g_pave2"), 0.56, 0.26, stagger=0.5, gap=1.0,
+                   rnd_size=0.04, value_jitter=0.05, round_k=0.15)
+    rnd = random.Random(3250 + v)
+    joint = set(g.MAT["g_pave"][0][:3]) | set(g.MAT["g_pave2"][0][:3])
+    _cracks(im, rnd, 2, "g_pave", 2, lambda x, y: im.getpixel((x, y))[:3] not in joint)
+    for _ in range(3):         # a worn spot or a stain, a shade darker
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        for dx in range(rnd.randint(2, 4)):
+            c = im.getpixel(((x + dx) % T, y))
+            im.putpixel(((x + dx) % T, y), shift_tone(c, -1))
+    return im
+
+
+def hd_street(v):
+    """Setts for a street: small dressed stones, wider than tall, in running bond."""
+    return hd_stones(3300 + v, 5, 4, ("g_sett", "g_sett", "g_sett2"), 0.52, 0.22, stagger=0.5, gap=1.0,
+                     rnd_size=0.10, value_jitter=0.05)
+
+
+def hd_planks(v):
+    """Boards for a quay or pier, running east and west: five boards a tile, a butt joint in each at its
+    own place (wrapping), two nails at every joint, the grain a faint line along the board."""
+    rnd = random.Random(3400 + v)
+    n = 5
+    bh = T / n
+    boards = []
+    same = random.Random(3399)              # a board keeps its wood and shade from tile to tile: no seam
+    for b in range(n):
+        joint = rnd.uniform(0, T)
+        boards.append((joint, same.choice(("g_plank", "g_plank", "g_plank2")), 0.50 + same.uniform(-0.06, 0.06),
+                       same.uniform(0, 100)))
+    im = Image.new("RGBA", (T, T))
+    n1 = tile_noise(3400 + v, 4.0 * HD)
+    gap = 0.9 * HD
+    for py in range(T):
+        for px in range(T):
+            y = py + 0.5
+            b = int(y / bh) % n
+            joint, mat, val, ph = boards[b]
+            ry = y - b * bh
+            x = px + 0.5
+            dj = abs(wd(x, joint))
+            if ry < gap or dj < gap * 0.6:                 # the gap between boards: dark
+                im.putpixel((px, py), grain(mat, 0.08, rnd) + (255,))
+                continue
+            s = val
+            if ry < gap + 1.2:                             # the board's upper edge catches the light
+                s += 0.12
+            elif ry > bh - 1.5:                            # its lower edge in shade
+                s -= 0.12
+            s += 0.05 * math.sin(2 * math.pi * 3 * x / T + ph + 2.0 * math.sin(y * 0.9 + ph)) + 0.15 * n1(x, y)
+            im.putpixel((px, py), grain(mat, s, rnd) + (255,))
+    for b in range(n):                                     # nails beside each joint
+        joint = boards[b][0]
+        for side in (-1, 1):
+            nx = int(joint + side * 2.6 * HD) % T
+            for ny in (int(b * bh + bh * 0.35), int(b * bh + bh * 0.75)):
+                put(im, nx, ny, "w_pebble", 2)
+                put(im, nx, ny - 1 if ny > 0 else ny, "w_pebble", 4)
+    for _ in range(2 + v % 2):                             # a knot or a dark stain
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        if im.getpixel((x, y))[:3] != tuple(g.MAT["g_plank"][0][0]):
+            put(im, x, y, "t_timber", 2)
+            put(im, (x + 1) % T, y, "t_timber", 3)
+    return im
+
+
+TOWN_GROUND = (("paving", hd_paving), ("street", hd_street), ("planks", hd_planks))
+
+
+def town_ground():
+    """The three town kinds, four looks each, into assets/world/; then the sample."""
+    dest = os.path.join(ROOT, "assets", "world")
+    out = {}
+    for kind, fn in TOWN_GROUND:
+        for v in range(4):
+            im = at_res(fn, HD, v)
+            assert im.size == (64, 64)
+            im.save(os.path.join(dest, "%s_%d.png" % (kind, v)))
+            out["%s_%d" % (kind, v)] = im
+    print("wrote %d town ground tiles into assets/world/" % len(out))
+    town_ground_sample(out)
+    return out
+
+
+def _load_world(name):
+    return Image.open(os.path.join(ROOT, "assets", "world", name + ".png")).convert("RGBA")
+
+
+def _put_prop(sc, kind, tx, ty, look=0, z=2):
+    """A prop from assets/world/props/ with its base point on tile (tx, ty)'s bottom middle, as the view does."""
+    import json
+    idx = json.load(open(os.path.join(ROOT, "assets", "world", "props", "index.json")))[kind]
+    im = Image.open(os.path.join(ROOT, "assets", "world", "props", "%s_%d.png" % (kind, look))).convert("RGBA")
+    ppu = idx.get("ppu", 2)
+    k = z / ppu
+    if k != 1:
+        im = im.resize((int(im.width * k), int(im.height * k)), Image.NEAREST)
+    bx, by = idx["base"]
+    sc.alpha_composite(im, (int((tx * 32 + 16) * z - bx * z), int((ty + 1) * 32 * z - by * z)))
+
+
+def _put_fig(sc, im, tx, ty, z=2):
+    bb = im.getbbox()
+    w_, h_ = im.width * z, im.height * z
+    shadow(sc, (tx * 32 + 16) * z, ((ty + 1) * 32 - 4.5) * z, max(8, (bb[2] - bb[0]) * 0.42) * z, 3.0 * z, 0.5)
+    sc.alpha_composite(im.resize((w_, h_), Image.NEAREST),
+                       (int((tx * 32 + 16) * z - w_ / 2), int(((ty + 1) * 32 - 4) * z - bb[3] * z)))
+
+
+def town_ground_sample(t=None):
+    """A corner of a harbour town: a paved square with a well, setts streets into it, a planked quay
+    along the water, grass beyond; each kind tiled by the game's position hash, people standing on it."""
+    t = t or {}
+    look = lambda k, v: t.get("%s_%d" % (k, v)) or _load_world("%s_%d" % (k, v))
+    cols, rows = 16, 11
+    grid = {}
+    for y in range(rows):
+        for x in range(cols):
+            grid[(x, y)] = "grass"
+    for y in range(2, 7):
+        for x in range(5, 11):
+            grid[(x, y)] = "paving"
+    for y in range(0, 8):
+        for x in (7, 8):
+            grid.setdefault((x, y), "street")
+            if grid[(x, y)] == "grass":
+                grid[(x, y)] = "street"
+    for x in range(0, 16):
+        for y in (4,):
+            if grid[(x, y)] == "grass":
+                grid[(x, y)] = "street"
+    for x in range(cols):
+        grid[(x, 8)] = "planks"
+        grid[(x, 9)] = "water"
+        grid[(x, 10)] = "water"
+    for (x, y) in ((6, 9), (7, 9), (6, 10), (7, 10)):      # a pier out from the quay
+        grid[(x, y)] = "planks"
+    sc = Image.new("RGBA", (cols * 64, rows * 64))
+    n_of = {"grass": 4, "paving": 4, "street": 4, "planks": 4, "water": 2}
+    for (x, y), k in grid.items():
+        v = vary(x, y) % n_of[k]
+        im = _load_world("water_0_%d" % v) if k == "water" else (look(k, v) if k in ("paving", "street", "planks")
+                                                                 else _load_world("%s_%d" % (k, v)))
+        sc.paste(im, (x * 64, y * 64))
+    _put_prop(sc, "well", 8, 3)
+    _put_prop(sc, "house_s", 2, 3)
+    _put_prop(sc, "house_m", 13, 3)
+    _put_prop(sc, "barrel", 11, 8)
+    _put_prop(sc, "crate", 12, 8)
+    _put_prop(sc, "lamp_post", 5, 6)
+    cre = os.path.join(ROOT, "assets", "world", "creatures")
+    figs = [(character(), 9, 5), (Image.open(os.path.join(cre, "porter", "d_0.png")), 7, 7),
+            (Image.open(os.path.join(cre, "porter", "u_0.png")), 6, 9)]
+    for (im, x, y) in sorted(figs, key=lambda q: q[2]):
+        _put_fig(sc, im.convert("RGBA"), x, y)
+    # the twelve tiles alone, at the game's size, under the scene
+    strip_h = 64 + 26
+    sheet = Image.new("RGB", (sc.width + 20, sc.height + 44 + strip_h + 10), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Town ground (DECISIONS 54): flagstone paving for squares, setts for streets, planks for quays "
+                    "and piers. 64 pixels a tile, four looks each, chosen by position.", fill=(232, 220, 190))
+    d.text((10, 24), "The layout is a sketch for the sample; the maps place the kinds (Client line).", fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 40))
+    y0 = 40 + sc.height + 10
+    x = 10
+    for kind, _fn in TOWN_GROUND:
+        d.text((x, y0), kind + " 0-3", fill=(210, 198, 170))
+        for v in range(4):
+            sheet.paste(look(kind, v).convert("RGB"), (x + v * 66, y0 + 16))
+        x += 4 * 66 + 24
+    os.makedirs(OUT, exist_ok=True)
+    sheet.save(os.path.join(OUT, "town-ground-sample.png"))
+    print("wrote docs/world-art/town-ground-sample.png", sheet.size)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
@@ -5130,6 +5342,8 @@ if __name__ == "__main__":
         capital_sheet(write=True)
     elif len(sys.argv) > 1 and sys.argv[1] == "loot":
         loot_sample()
+    elif len(sys.argv) > 1 and sys.argv[1] == "town-ground":
+        town_ground()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-sample":
         river_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-pieces":

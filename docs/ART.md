@@ -96,6 +96,28 @@ interface trim from a sample sheet (PO15).
    steps, lanterns, ivy, front gables): (a) redraw them with the same
    recipe so all towns match (a sample sheet first); (b) keep them.
 
+
+### Drawn for the Client line (DECISIONS 53 to 56, 2026-12-04)
+
+The owner said yes to all four; the art is drawn and in `assets/`. Each
+needs rules and map work before it shows in the game, which is the Client
+line's (it wires them in); nothing below is in `sim/` or the maps yet.
+
+**54, paving and planks** (`python3 tools/world_art.py town-ground`;
+sample `docs/world-art/town-ground-sample.png`). Three new ground kinds,
+64 by 64, four looks each, picked by the position hash like the rest:
+- `assets/world/paving_0..3.png`: flagstones for town squares.
+- `assets/world/street_0..3.png`: setts for streets.
+- `assets/world/planks_0..3.png`: boards for quays and piers. The boards
+  run east and west; a pier running north and south looks right as it is
+  (boards across a walker going north), so no turned set is drawn.
+Needs: three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
+sound and footsteps as FLOOR for paving and street, as the bridge for
+planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
+`["street", 4]`, `["planks", 4]`), the minimap colours, and the maps
+(Thornhold's squares and streets, MAPS 8; the harbour towns' quays) to
+place them.
+
 ---
 
 ## 1. What we have
