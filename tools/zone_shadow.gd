@@ -122,6 +122,11 @@ func _init() -> void:
 				if adv != null and _env("ADV_HP", "0") != "0":
 					adv.max_hp = int(_env("ADV_HP", "0"))
 					adv.hp = adv.max_hp
+		# ADV_SOLDIERS=n ADV_CAMP=host_guard: n soldiers of that camp a few tiles from the adventurers (they strike each other).
+		for k in range(int(_env("ADV_SOLDIERS", "0"))):
+			var sol_at: Vector2i = w._free_near(Vector2i(int(_env("PX", "20")) + 6 + k * 2, int(_env("PY", "14")) + (k % 3) * 2))
+			if sol_at.x >= 0:
+				w.spawn_npc(_env("ADV_CAMP", "host_guard"), sol_at)
 	w._use_zone("z0")
 	if (scene == "watched" or scene == "soldiers" or scene == "adventurers") and _env("AWAY", "0") != "1":  # AWAY=1: the player stays at home, the zone has nobody to watch it
 		w.travel("z1", Vector2i(61, 37))
