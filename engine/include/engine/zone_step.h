@@ -6,11 +6,15 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "engine/dice.h"
 #include "engine/grid.h"
 #include "engine/kill.h"
+#include "engine/space.h"
+#include "engine/spells.h"
+#include "engine/steer.h"
 #include "engine/world.h"
 #include "engine/zoneclock.h"
 
@@ -26,6 +30,8 @@ struct Env {
     zoneclock::Consts clock;
     const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
     const kill::Speech* speech = nullptr;
+    const spells::Table* spells = nullptr;  // the creatures' spells (a turn reads them)
+    int32_t side_faction = -1;              // the faction id of the map's side (GameMap.side), -1 for none
 };
 
 // The zone's runtime: the tiles bodies stand on (World.occupancy) kept beside the rows.
@@ -35,6 +41,11 @@ struct Runtime {
     bool spawn_tiles_made = false;
     Grid grid;                                       // the senses grid (Senses): the bodies filed by plane, kept with the rows
     int grid_id = 1;
+    Space space;                                     // the zone's walls for find_path (zone id 1)
+    std::unordered_map<int32_t, steer::Walker> walkers;  // Steer's per-body state (path, waits), made from the saved record on first use
+    std::unordered_set<int32_t> arrived;             // who came back to life this tick (Senses.near leaves them out)
+    int64_t searches_left = 0;                       // World.searches_left: the zone's path searches of this step
+    bool any_asleep = false;                         // something sleeps (a mover of a soldier wakes it: not built)
     std::string stopped;                             // set by a rule that needs what is not built yet
 };
 Runtime make_runtime(const Zone& z, int width, int height);
