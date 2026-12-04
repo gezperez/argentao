@@ -666,3 +666,25 @@ side (guards and soldiers keep their old town law). The Concord-strikes-Concord
 turn to Unsworn, and the Dawn Guard member losing the army, already existed
 (`_turn_renegade`, FACTIONS 11). Fights between characters change, so
 `tests/data/e4_small.rec` and same_world may differ.
+
+**Step 3 done** (2026-12-03): faction points are gone; two kill counters per
+character (`army_kills`: victims of the Unsworn or the Host; `ember_kills`: every
+character; both for life, saved). Rank follows the counter by itself
+(`Armies.sync_rank` after each counted kill; `Rules.rank_from_kills`, 10 ranks, the
+titles of 12.4 in `content/ranks.json`); the new rank's gear is collected at the
+recruiter ("Collect your gear"; weapon tiers at ranks 1, 3, 5, 7, 10, armour at 1
+and 10, the items' `rank` remapped 1/4/8/11/15 to 1/3/5/7/10). Joining: the Dawn
+Guard needs a Concord, level 35 and 300 army kills; the Ember Host an Unsworn (or
+a Host-side body without army), level 35 and 500 Ember kills, and joining makes the
+side `host`. Leaving the Dawn Guard is free; leaving the Host costs the renounce
+price (3,000 gold) and makes you Unsworn with the Concord as `former_side`, so the
+Dawn Shrine's pardon is the way back. Kills stay. Soldiers' deaths pay nothing
+(the engine's `faction_points` reaction is kept as a no-op); events and faction
+quests pay reputation only. Kills of the same victim within `WAR_REPEAT_TICKS` do
+not count twice. A Host body striking a Host body is no longer a renegade
+(`_turn_renegade` is for the Concord only); Host adventurers do not hunt each
+other yet (a PEOPLE follow-up).
+**Save migration** (`Entity.from_dict`): a save with neither counter: a member
+keeps its rank (counter set to entry + (rank - 1) * 100, rank clamped to 10),
+anyone else starts at 0; `points` is ignored and no longer written. Tested by
+`test_old_save_points_become_kills`.

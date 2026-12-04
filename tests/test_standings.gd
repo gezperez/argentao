@@ -73,5 +73,5 @@ func test_standings_rank_from_kills() -> void:
 	check(Rules.rank_from_kills("dawn_guard", 299) == 0 and Rules.rank_from_kills("dawn_guard", 300) == 1, "the Dawn Guard starts at 300")
 	check(Rules.rank_from_kills("dawn_guard", 600) == 4, "600 kills is rank 4 at once")
 	check(Rules.rank_from_kills("dawn_guard", 1200) == 10 and Rules.rank_from_kills("dawn_guard", 5000) == 10, "10 at 1,200 and no more")
-	check(Rules.rank_from_kills("host", 499) == 0 and Rules.rank_from_kills("host", 500) == 1 and Rules.rank_from_kills("host", 1400) == 10, "the Host: 1 at 500, 10 at 1,400")
+	check(Rules.rank_from_kills("ember_host", 499) == 0 and Rules.rank_from_kills("ember_host", 500) == 1 and Rules.rank_from_kills("ember_host", 1400) == 10, "the Host: 1 at 500, 10 at 1,400")
 	check(Rules.rank_from_kills("nobody", 900) == 0, "an unknown army has none")

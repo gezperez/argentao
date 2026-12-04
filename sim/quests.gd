@@ -163,7 +163,7 @@ static func question(w, e = null) -> Dictionary:
 		return hq
 	match pl.ask.get("kind", ""):
 		"renounce":
-			return {"speaker": "Free Speaker", "text": "Renounce the Concord for %d gold? You lose part of your Concord points." % Data.RENOUNCE_GOLD,
+			return {"speaker": "Free Speaker", "text": "Renounce the Concord for %d gold?" % Data.RENOUNCE_GOLD,
 				"options": [["yes", "Renounce (%d gold)" % Data.RENOUNCE_GOLD], ["later", "Not now"]]}
 		"pardon_wait":
 			var hours: int = ceili(float(pl.pardon_left) / (3600.0 * w.TICKS_PER_SECOND))
@@ -171,20 +171,18 @@ static func question(w, e = null) -> Dictionary:
 				"options": [["pay", "Pay %d gold" % (hours * Data.PARDON_GOLD_PER_HOUR)], ["later", "Wait"]]}
 		"join":
 			var a: Dictionary = Data.ARMIES[pl.ask["army"]]
-			return {"speaker": w.npc_name_for(pl.ask["army"]), "text": "Will you join %s? You would start as %s." % [a["name"], w.rank_title(pl.ask["army"], w.rank_for_points(pl, pl.ask["army"]))],
+			return {"speaker": w.npc_name_for(pl.ask["army"]), "text": "Will you join %s? You would start as %s." % [a["name"], w.rank_title(pl.ask["army"], w.rank_for_kills(pl, pl.ask["army"]))],
 				"options": [["yes", "Join %s" % a["name"]], ["later", "Not now"]]}
 		"army":
 			var options_a: Array = []
-			if w.can_promote(pl):
-				options_a.append(["promote", "Ask for promotion to %s" % w.rank_title(pl.army, pl.rank + 1)])
 			var gear: Array = w.gear_due(pl)
 			if not gear.is_empty():
 				options_a.append(["gear", "Collect your gear"])
-			var cost := ""
+			var cost := " (%d gold)" % Data.RENOUNCE_GOLD if pl.army == "ember_host" else ""
 			options_a.append(["leave", "Leave %s%s" % [Data.ARMIES[pl.army]["name"], cost]])
 			options_a.append(["later", "Nothing"])
-			return {"speaker": w.npc_name_for(pl.army), "text": "%s, %d points. Next rank at %d." % [
-				Armies.army_title(pl), int(pl.points.get(w.side_group(pl.side), 0)), Armies.points_for_rank(pl.army, pl.rank + 1)],
+			var next_rank: String = "the highest rank." if pl.rank >= Data.MAX_RANK else "Next rank at %d kills." % Armies.kills_for_rank(pl.army, pl.rank + 1)
+			return {"speaker": w.npc_name_for(pl.army), "text": "%s, %d kills. %s" % [Armies.army_title(pl), Armies.kills(pl, pl.army), next_rank],
 				"options": options_a}
 		"sail":
 			var options: Array = []
@@ -236,7 +234,6 @@ static func answer(w, option: String, e = null) -> bool:
 			return option == "yes" and w.join_army(pl, ask_army)
 		"army":
 			match option:
-				"promote": return w.promote(pl)
 				"gear": return w.hand_gear(pl)
 				"leave": return w.leave_army(pl)
 			return false
@@ -417,12 +414,10 @@ static func _finish_quest(w, e, qid: String, npc) -> void:
 		if not w.add_item(e, q["item"]):
 			w.drop_on_ground(e.pos, q["item"], 1, 0)
 		reward += ", %s" % Data.ITEMS[q["item"]]["name"]
-	# The factions' quests pay in their coin too: points and reputation.
-	if int(q.get("points", 0)) > 0 or int(q.get("reputation", 0)) > 0:
-		var wallet: String = w.side_group(e.side)
-		e.points[wallet] = int(e.points.get(wallet, 0)) + int(q.get("points", 0))
+	# The factions' quests pay in reputation (no faction points since FACTIONS 12).
+	if int(q.get("reputation", 0)) > 0:
 		Events.change_reputation(w, e, int(q.get("reputation", 0)))
-		reward += ", +%d points, +%d reputation" % [int(q.get("points", 0)), int(q.get("reputation", 0))]
+		reward += ", +%d reputation" % int(q.get("reputation", 0))
 	w._emit("talk", {"text": "%s: %s (%s)" % [npc.display_name, q["done"], reward]})
 	if Combat.grant_xp(e, int(q.get("xp", 0))) > 0:
 		w._emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})

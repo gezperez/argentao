@@ -3,6 +3,7 @@ extends RefCounted
 ## the game. Node-free and seeded, like the rest of sim/.
 
 const Data = preload("res://sim/data.gd")
+const Armies = preload("res://sim/armies.gd")
 const Combat = preload("res://sim/combat.gd")
 const Dice = preload("res://sim/dice.gd")
 
@@ -109,8 +110,8 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	e.army = str(spec.get("army", ""))
 	e.rank = int(spec.get("rank", 0))
 	if e.army != "":
-		var wallet: String = "concord" if e.side == "concord" else "host"
-		e.points[wallet] = int(Data.ARMIES[e.army]["points"]) + (e.rank - 1) * Data.RANK_STEP
+		e.rank = clampi(e.rank, 1, Data.MAX_RANK)
+		e.set(str(Data.ARMIES[e.army]["counter"]), Armies.kills_for_rank(e.army, e.rank))
 	var target: int = int(spec["level"])
 	if e.newcomer:
 		target = mini(target, Data.ISLE_LEVEL_CAP)

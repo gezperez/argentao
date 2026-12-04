@@ -2,16 +2,20 @@
 	"dawn_guard": {
 		"name": "the Dawn Guard",
 		"side": "concord",
-		"level": 45,
-		"points": 2000,
+		"from": "concord",
+		"level": 35,
+		"kills": 300,
+		"counter": "army_kills",
 		"recruiter": "marshal",
 		"prefix": "dawn"
 	},
 	"ember_host": {
 		"name": "the Ember Host",
 		"side": "host",
-		"level": 45,
-		"points": 2000,
+		"from": "unsworn",
+		"level": 35,
+		"kills": 500,
+		"counter": "ember_kills",
 		"recruiter": "warlord",
 		"prefix": "ember"
 	}
