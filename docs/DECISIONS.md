@@ -667,3 +667,19 @@ The owner chose that a new account cannot log in until its email address is conf
 ## 2026-12-04: a more natural fire glow (PO22b)
 
 The owner approved the new flames (PO22, merged) and asked for the glow to look more natural and real. The Client line does PO22b with before and after pictures for the owner's yes.
+
+## 2026-12-04: 10,000 human players is the long-term target
+
+The owner approved 10,000 simultaneous human players in one persistent world, plus creatures, monsters and AI characters (not counted against it), as the long-term architectural target: to be shown by progressive load tests, not claimed. Milestones: first 1,000 to 2,000 players on one machine (S5 native builder at E9, S7 threads at E10, benchmarked); then S9, the gateway and distributed zone servers, as a separate milestone.
+
+Rules, from now on:
+1. Each zone's simulation stays authoritative and deterministic; replayability and correctness are never traded for concurrency.
+2. Snapshots, AI decisions and pathfinding are parallelised from read-only world views, with results applied in a fixed order.
+3. Design for several machines now, build them after the one-machine milestone.
+4. Zones talk only through well-defined message queues; every zone has one clear authoritative owner.
+5. Cross-zone and cross-machine interactions (chat, teams, trade, friends, events, armies, travel) work the same wherever zones run. Combat across a map edge does not exist in today's rules (areas join by gates on their edges); the design must not prevent it if the owner adds it later.
+6. A player moving between machines is never disconnected (the gateway keeps the connection).
+7. No assumption that limits horizontal scaling (no global singletons in the tick, no cross-zone reads outside the queues).
+8. No per-place population caps and no copies; time dilation only as an emergency fallback; a progressive overload ladder (ambient AI, far pathfinding, environment, far replication) before it, each level recorded as an input. A whole-server connection limit with a login queue remains.
+
+The Server line folds this into SCALE.md (replacing section 18's caps) and plans S9's design note; the Engine line checks E7 to E10 against rules 4 and 7.
