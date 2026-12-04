@@ -18,7 +18,7 @@ const TESTS: Array[String] = [
 	"test_wire2_on_the_wire",
 	"test_send_budget",
 	"test_send_budget_fast_path_equals_comparing",
-	"test_relations_once_per_zone",
+	"test_relations_once_per_zone", "test_events_encoded_once", "test_net_login_queue",
 	"test_wire2_no_private_leak",
 	"test_wire2_cache_keeps_private_parts_out",
 	"test_frozen_ground_shared",
@@ -829,10 +829,11 @@ func test_net_acks_and_resync() -> void:
 func test_net_full_and_version() -> void:
 	var s = _server()
 	s.max_connections = 1
+	s.max_queue = 0   # no login queue (test_net_login_queue): the second is turned away
 	var a = _client(s)
 	_until(s, [a], func(): return a.phase == "auth")
 	var b = _client(s)
-	check(_until(s, [a, b], func(): return b.kicked != "" or b.phase == "closed"), "a second client is turned away")
+	check(_until(s, [a, b], func(): return b.kicked != "" or b.phase == "closed"), "a second client is turned away when the line is full too")
 	check(b.kicked == "full", "and told the server is full (%s)" % b.kicked)
 	a.close()
 	_until(s, [], func(): return s.conns.is_empty(), 1000)
@@ -1068,6 +1069,79 @@ func test_relations_once_per_zone() -> void:
 				if bad < 4:
 					print("   differs: %s sees %s (%s): want %s got %s" % [pl.display_name, e.display_name, e.kind, want, got])
 	check(pairs > 200 and bad == 0, "%d pairs, %d differ" % [pairs, bad])
+
+
+## SCALE 18.6: past `max_connections` a client waits in the login queue, told its place, instead of being refused; when
+## one leaves the first in line gets in and logs in as usual; a queued client is not kicked as idle.
+func test_net_login_queue() -> void:
+	var s = _server()
+	s.max_connections = 2
+	var a = _client(s)
+	var b = _client(s)
+	check(_until(s, [a, b], func(): return a.phase == "auth" and b.phase == "auth"), "two fit")
+	var c = _client(s)
+	var d = _client(s)
+	var e = _client(s)
+	var all: Array = [a, b, c, d, e]
+	check(_until(s, all, func(): return c.queue_ahead == 0 and d.queue_ahead == 1 and e.queue_ahead == 2), "the rest are told their place (%d %d %d)" % [c.queue_ahead, d.queue_ahead, e.queue_ahead])
+	check(c.phase != "auth" and c.kicked == "" and s.conns.size() == 2 and s.waiting_room.size() == 3, "they wait: not refused, not counted as connections")
+	# One leaves: the first in line goes in and the others move up.
+	a.close()
+	check(_until(s, all, func(): return c.phase == "auth" and c.queue_ahead == -1), "when a place frees the first in line gets in")
+	check(_until(s, all, func(): return d.queue_ahead == -1 and d.phase != "auth" or d.queue_ahead == 0), "the next one is first now")
+	check(s.conns.size() == 2 and s.waiting_room.size() == 2, "never more than max_connections in (%d, %d waiting)" % [s.conns.size(), s.waiting_room.size()])
+	# One that gives up leaves the line, and the ones behind it move up.
+	d.close()
+	check(_until(s, all, func(): return e.queue_ahead == 0), "a client that gives up leaves the line")
+	# Waiting is not idleness: past the idle limit the one in line is still there and still told its place.
+	for i in range(3):
+		s.advance(NetServer.IDLE_SECONDS)
+		for x in all:
+			x.advance(0.05)
+	check(e.kicked == "" and s.waiting_room.size() == 1, "a queued client is not kicked as idle (%s)" % e.kicked)
+	for x in [b, c, e]:
+		x.close()
+	s.shutdown()
+	_cleanup()
+
+
+## Events (sounds, effects) are encoded once for every viewer (`take_events_raw`, SCALE 18.7): each viewer's packet is byte
+## for byte the one made from its own events, decodes to them, and an event without ids is one shared object.
+func test_events_encoded_once() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var pls: Array = [w.player]
+	for i in range(3):
+		pls.append(w.add_player(here, at + Vector2i(i + 1, 2), "warrior", "human", "E%d" % i, "concord"))
+	var links: Array = []
+	for pl in pls:
+		links.append(LocalLink.new(w, pl.id))
+	var evs: Array = [
+		{"type": "hit", "zone": here, "tick": 1, "pos": at, "text": "ouch", "amount": 4},
+		{"type": "hit", "zone": here, "tick": 1, "pos": at, "target_id": pls[1].id, "source_id": pls[0].id, "amount": 2},
+		{"type": "ability", "zone": here, "tick": 1, "mine_id": pls[2].id, "name": "bash"},
+		{"type": "sound", "zone": here, "tick": 1, "name": "gong"},
+	]
+	var want: Array = []
+	for l in links:
+		l._p().inbox = evs.duplicate()
+		want.append(Wire.pack(Wire.SNAPSHOT, {"t": 1, "e": l.take_events()}))
+	var cache := {}
+	var raws: Array = []
+	var bad := 0
+	for i in links.size():
+		links[i]._p().inbox = evs.duplicate()
+		var got: Array = links[i].take_events_raw(cache)
+		raws.append(got)
+		var packet: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": 1, "e": got})
+		if packet != want[i]:
+			bad += 1
+		var back: Dictionary = Wire.unpack(packet)
+		check(back["ok"] and back["payload"]["e"] == links[i].take_events_plain_for_test(evs), "viewer %d decodes to its own events" % i)
+	check(bad == 0, "%d packets differ from the unshared ones" % bad)
+	check(raws[0][0] == raws[1][0] and raws[0][3] == raws[2][3], "an event without ids is one object for every viewer")
+	check(raws[0][1] != raws[1][1], "an event naming a viewer is read differently by that viewer")
 
 
 ## The budget's fast path (the kept bodies' "last change beyond motion" tick) holds exactly the bodies that
