@@ -216,16 +216,8 @@ def ship():
 
 # --- set 2: the dungeon dressing ----------------------------------------------------------------------------
 
-def _flame(p, x, y, frame, size=1.0):
-    """A flame standing on (x, y): its tongues sway and lick up a little differently each frame."""
-    sway = (-1.0, 0.5, 1.0, -0.4)[frame % 4] * size
-    lick = (0.0, 1.5, 0.5, 2.0)[frame % 4] * size
-    p.add("flame", "ember", path([(x, y), (x + sway * 0.5, y - 5 * size), (x + sway, y - 9 * size - lick)], 3.0 * size, 2.2, 0.85),
-          lambda xx, yy, hh: "w_gold" if hh > 1.6 else None)
-    p.add("core", "w_gold", ell(x + sway * 0.2, y - 2.5 * size, 1.4 * size, 2.2 * size, 1.8))
-    for k in range(2):                          # sparks rising
-        p.px(x + (-1.5 + k * 3) * size + sway * 0.6, y - (12 + (frame * 3 + k * 5) % 8) * size, "ember", 6 - k)
-
+# The flames are not in the pictures: the view draws them in code (view/fire.gd), where PROPS_EXTRA_META's
+# "fire" says where: a list of {"x", "y", "s"}, the flame's base from the prop's base point, in units.
 
 def torch_wall(frame=0):
     """A torch in an iron bracket on a wall's face."""
@@ -235,7 +227,6 @@ def torch_wall(frame=0):
     p.add("arm", "iron", bar(bx, y0 + 4, bx, y0 - 6, 1.0, 1.2))
     p.add("ring", "iron", cut(ell(bx, y0 - 6, 3.4, 1.6, 1.2), ell(bx, y0 - 6, 2.2, 0.8)))
     p.add("stick", "wood", bar(bx, y0 + 2, bx, y0 - 14, 1.5, 1.2), lambda x, y, h: "t_timber" if y < y0 - 11 else None)
-    _flame(p, bx, y0 - 15, frame)
     return p, size, (bx, by)
 
 
@@ -247,7 +238,6 @@ def torch_stand(frame=0):
     p.add("pole", "iron", bar(bx, by - 14, bx, by - 38, 1.2, 1.2))
     p.add("cup", "iron", tube(bx, bx, by - 44, by - 38, 3.6, 2.4, 1.3))
     p.add("stick", "wood", bar(bx, by - 40, bx, by - 48, 1.6, 1.2), lambda x, y, h: "t_timber" if y < by - 46 else None)
-    _flame(p, bx, by - 49, frame)
     return p, size, (bx, by)
 
 
@@ -260,8 +250,6 @@ def brazier(frame=0):
           lambda x, y, h: "w_rust" if wa._patch(x, y, 2.0) > 1.4 else None)
     p.add("coals", "t_glow", ell(bx, by - 20, 9.6, 2.8, 0.8), lambda x, y, h: "ember" if (int(x) + int(y) + frame) % 3 == 0 else None)
     p.add("lip", "iron", cut(ell(bx, by - 20, 11.0, 3.2, 1.2), ell(bx, by - 20, 9.6, 2.4)))
-    for dx in (-4, 0, 4):
-        _flame(p, bx + dx, by - 21, (frame + dx // 4 + 1) % 4, size=0.75 if dx else 1.0)
     return p, size, (bx, by)
 
 
@@ -744,9 +732,10 @@ PROPS_EXTRA = {
 # None for no shadow.
 PROPS_EXTRA_META = {
     "fountain": {"looks": 4, "frames": 4, "fps": 6},
-    "torch_wall": {"looks": 4, "frames": 4, "fps": 8, "light": {"radius": 64, "colour": "ffa040"}, "shadow": None},
-    "torch_stand": {"looks": 4, "frames": 4, "fps": 8, "light": {"radius": 64, "colour": "ffa040"}},
-    "brazier": {"looks": 4, "frames": 4, "fps": 8, "light": {"radius": 88, "colour": "ff8a30"}},
+    "torch_wall": {"looks": 1, "fire": [{"x": 0, "y": -41, "s": 1.4}], "light": {"radius": 64, "colour": "ffa040"}, "shadow": None},
+    "torch_stand": {"looks": 1, "fire": [{"x": 0, "y": -49, "s": 1.4}], "light": {"radius": 64, "colour": "ffa040"}},
+    "brazier": {"looks": 1, "fire": [{"x": -4, "y": -21, "s": 0.8}, {"x": 0, "y": -21, "s": 1.1}, {"x": 4, "y": -21, "s": 0.8}],
+                "light": {"radius": 88, "colour": "ff8a30"}},
     "crystal": {"looks": 3, "light": {"radius": 40, "colour": ["5cacec", "8a5cc8", "62c4b0"]}},
     "rails": {"looks": 16, "joins": True, "flat": True, "shadow": None},
     "bones": {"flat": True, "shadow": None},

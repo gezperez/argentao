@@ -324,6 +324,20 @@ Not features; small; each with a test:
   and day pictures of one dressed town side by side, before and after, for
   the owner's yes before every town picks it up. Made in code or drawn; any
   download needs the owner's approval in the session that downloads.
+  - *First version (Client line, 2026-12-04), for the owner's yes:* the
+    flames are no longer in the prop pictures (torch_wall, torch_stand and
+    brazier are one flame-less picture each; the index says where the fire
+    stands: `"fire": [{"x","y","s"}]`). `view/fire.gd` draws them in code, in
+    one-unit cells: a white-yellow heart, orange body, red ragged edge that
+    drops cells now and then, swaying with three waves that do not repeat
+    together, a gust now and then that ducks the flame, and three sparks per
+    flame rising and fading. The ground glow breathes with the same level
+    (`Fire.glow`), and the flame keeps its colour at night (the tint is
+    undone for it). Pictures: `docs/fire/fire_day_before_after.png` and
+    `fire_night_before_after.png` (Valemoor; four pictures 0.15 s apart);
+    made by `PLAYTEST_ONLY=fire_shots` and `tools/fire_sheet.py`. Every town
+    already uses it (one change to the three kinds); the owner's yes decides
+    whether it stays or the flame is tuned (size, colour, sparks).
 
 ## 7. Already planned elsewhere (not repeated here)
 
