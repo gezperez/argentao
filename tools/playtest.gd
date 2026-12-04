@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation",
 }
 
 
@@ -1202,6 +1202,51 @@ func part_fire_shots() -> void:
 				for k in range(4):
 					await frames(9)
 					await shot("%s_%s_%s_%s_%d" % [tag, zone, kind, "day" if hour < 18.0 else "night", k])
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## The glow of fires (POLISH PO22b): a town square at full night and a dungeon
+## corridor, four pictures 0.15 s apart each. TOWN_TAG names the files. Run by
+## name: TOWN_TAG=before PLAYTEST_ONLY=glow_shots. GLOW_ZONES (default
+## "valemoor,undercroft_1") picks the places: a town gets night, a
+## dungeon floor its own light; each is shot beside the lights nearest the spawn.
+func part_glow_shots() -> void:
+	section("Glow pictures")
+	await settle()
+	var w = main.world
+	var p = w.player
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var zones: String = OS.get_environment("GLOW_ZONES") if OS.get_environment("GLOW_ZONES") != "" else "valemoor,undercroft_1"
+	main.night_enabled = true
+	for zone in zones.split(","):
+		w.travel(zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		await frames(10)
+		var map = w.zones[zone]["map"]
+		var lit: Array = []
+		for q in map.props:
+			var kind: String = str(map.props[q])
+			if kind == "torch_stand" or kind == "brazier" or kind == "torch_wall":
+				lit.append(q)
+		check("%s has lights" % zone, not lit.is_empty(), str(lit.size()))
+		if lit.is_empty():
+			continue
+		lit.sort_custom(func(a, b): return (a - map.spawn).length_squared() < (b - map.spawn).length_squared())
+		# Stand beside the middle one of the nearest few, on a walkable tile.
+		var near: Vector2i = lit[mini(1, lit.size() - 1)]
+		var spot := near
+		for d in [Vector2i(0, 2), Vector2i(0, 1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, 1)]:
+			if not map.is_blocked(near + d):
+				spot = near + d
+				break
+		w.travel(zone, spot)
+		for hour in ([23.0] if map.kind != "floor" else [12.0]):
+			main.hour_override = hour
+			main._set_daylight(hour)
+			for k in range(4):
+				await frames(9)
+				await shot("%s_%s_%d" % [tag, zone, k])
 	main.hour_override = -1.0
 	main.night_enabled = false
 	main._set_daylight(12.0)
