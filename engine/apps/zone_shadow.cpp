@@ -94,6 +94,8 @@ int main(int argc, char** argv) {
         env.speech = &speech;
         spells::Table spell_table(argv[1]);
         env.spells = &spell_table;
+        items::Table item_table(argv[1]);
+        env.item_table = &item_table;
         combat::Tables combat_tables(argv[1]);
         env.combat = &combat_tables;
         effects::Table fx_table(argv[1]);

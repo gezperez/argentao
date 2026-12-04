@@ -116,6 +116,15 @@ void note(std::vector<std::string>& out, const char* kind, const std::string& ar
 // A nested call of the world (_damage, apply_effect) that the recording proves on its own lines: its reaction
 // carries the dice before it, and the dice after it are taken from the recording.
 Nested nested(Dice& dice, Context& ctx, std::vector<std::string>& reactions, const char* kind, const std::string& args) {
+    if (ctx.live) {
+        const uint64_t before = dice.state();
+        Nested done = ctx.live(kind, args);
+        done.dice_after = dice.state();
+        std::string full = args;
+        if (std::string(kind) == "damage") full += std::string(",") + (done.alive ? "1" : "0");
+        note(reactions, kind, full, before, done.dice_after);
+        return done;
+    }
     Nested n = ctx.next < ctx.nested.size() ? ctx.nested[ctx.next] : Nested{};
     ++ctx.next;
     const uint64_t before = dice.state();
