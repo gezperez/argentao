@@ -2,11 +2,13 @@
 
 #include <godot_cpp/core/class_db.hpp>
 
+#include <unordered_set>
+
 using namespace godot;
 
 void ArgentaoSnapshot::_bind_methods() {
     ClassDB::bind_method(D_METHOD("load", "root", "save_json"), &ArgentaoSnapshot::load);
-    ClassDB::bind_method(D_METHOD("section", "viewer", "base_tick", "own_block"), &ArgentaoSnapshot::section);
+    ClassDB::bind_method(D_METHOD("section", "viewer", "base_tick", "own_block", "held"), &ArgentaoSnapshot::section, DEFVAL(PackedInt32Array()));
     ClassDB::bind_method(D_METHOD("forget_before", "viewer", "tick"), &ArgentaoSnapshot::forget_before);
     ClassDB::bind_method(D_METHOD("forget", "viewer"), &ArgentaoSnapshot::forget);
     ClassDB::bind_method(D_METHOD("tick"), &ArgentaoSnapshot::tick);
@@ -25,7 +27,7 @@ bool ArgentaoSnapshot::load(const String &root, const String &save_json) {
     return true;
 }
 
-PackedByteArray ArgentaoSnapshot::section(int viewer, int base_tick, const PackedByteArray &own_block) {
+PackedByteArray ArgentaoSnapshot::section(int viewer, int base_tick, const PackedByteArray &own_block, const PackedInt32Array &held) {
     PackedByteArray out;
     if (!world_) return out;
     const engine::Zone *zone = nullptr;
@@ -55,6 +57,18 @@ PackedByteArray ArgentaoSnapshot::section(int viewer, int base_tick, const Packe
         me.id = viewer;
         if (!engine::fields_from_block(block, me.fields)) return out;
         now.insert(now.begin(), std::move(me));
+    }
+    // The send budget's held bodies: the viewer's own version stands (same fields, same version: no delta), the flags are current.
+    if (held.size() > 0) {
+        std::unordered_set<int32_t> hs;
+        for (int64_t i = 0; i < held.size(); ++i) hs.insert(held[i]);
+        for (engine::Shown &s : now) {
+            if (!hs.count(s.id)) continue;
+            auto o = base->find(s.id);
+            if (o == base->end()) continue;
+            s.fields = o->second.fields;
+            s.ver = o->second.ver;
+        }
     }
     engine::Sent next;
     std::vector<uint8_t> sec = engine::build_section(*base, now, next);

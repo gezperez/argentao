@@ -17,6 +17,7 @@
 # LOAD_BURST=0 leaves the five-logins burst out (the player count is then exactly N).
 # (defaults since the flip: --interest 1 and --send-every 2, i.e. 10 Hz)
 # LOAD_INTEREST=0 turns the interest box off, LOAD_SEND_EVERY=1 sends at 20 Hz (both on by default: docs/SCALE.md 13).
+# LOAD_LADDER=1 starts the server with --ladder and prints the ladder steps it took (SCALE 18.12); rows without it are the baseline.
 # LOAD_PROFILE=0 turns the world's profiler off (default on: two clock reads a body).
 #
 # The crowd rows (docs/SCALE.md 18.7 item 6): everyone in ONE place, past the 64-connection default:
@@ -43,7 +44,9 @@ echo "native: $([ "$ARGENTAO_NATIVE" = 0 ] && echo off || echo on), $(sysctl -n 
 printf '%-7s %-9s %-8s %-8s %-8s %-8s %-12s %-9s %-9s %-16s %s\n' players ticks p50ms p99ms maxms over50 srv_B/s/pl bot_B/s rss_MB burst_login_ms row
 for n in "${sizes[@]}"; do
 	data=$(mktemp -d)
-	godot --headless --path . --script res://server/main.gd -- --data "$data" --port "$port" --admin-port "$admin" --create-max 10000 --hash-rounds "${LOAD_HASH_ROUNDS:-2000}" --profile "${LOAD_PROFILE:-1}" --send-every "${LOAD_SEND_EVERY:-2}" --interest "${LOAD_INTEREST:-1}" --max-connections "${LOAD_MAXCONN:-$((n + 50))}" --hash-waiting "${LOAD_HASH_WAITING:-2000}" --no-confirm > "$data/server.out" 2>&1 &
+	ladder_arg=""
+	[ "${LOAD_LADDER:-0}" = 1 ] && ladder_arg="--ladder"
+	godot --headless --path . --script res://server/main.gd -- --data "$data" --port "$port" --admin-port "$admin" --create-max 10000 --hash-rounds "${LOAD_HASH_ROUNDS:-2000}" --profile "${LOAD_PROFILE:-1}" --send-every "${LOAD_SEND_EVERY:-2}" --interest "${LOAD_INTEREST:-1}" --max-connections "${LOAD_MAXCONN:-$((n + 50))}" --hash-waiting "${LOAD_HASH_WAITING:-2000}" --no-confirm $ladder_arg > "$data/server.out" 2>&1 &
 	spid=$!
 	# Wait for the admin channel.
 	up=0
@@ -117,6 +120,9 @@ for n in "${sizes[@]}"; do
 		echo "   load: $loadl"
 		echo "   memory: server alone (no players, after start) $((base / 1024)) MB; at the peak $((rss / 1024)) MB; per player $(awk -v r="$rss" -v b="$base" -v p="$play" 'BEGIN{printf "%.1f", (r-b)/1024/(p>0?p:1)}') MB"
 		echo "   prof: $profl"
+		if [ "${LOAD_LADDER:-0}" = 1 ]; then
+			echo "   ladder: $(grep -c 'ladder A' "$data/server.out") changes; steps: $(grep -o 'ladder A[0-9] R[0-9] at tick [0-9]*' "$data/server.out" | sed 's/ladder //;s/ at tick /@/' | paste -sd, -)"
+		fi
 		echo "   per tick: world $(sfield world_ms) ms, snapshots $(sfield snap_ms) ms, intents $(sfield intents_ms) ms"
 	fi
 	stats=""
