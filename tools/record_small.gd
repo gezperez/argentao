@@ -51,6 +51,7 @@ func _init() -> void:
 	_hits(w)
 	_kills(w)
 	_uses(w)
+	_casts(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -250,3 +251,99 @@ func _uses(w) -> void:
 	dead.inventory["red_potion"] = 1
 	dead.alive = false
 	w.use_item(dead, "red_potion")
+
+
+## Casts of bolts, heals and cures: every class at two levels and two Magic skills, on a creature, an enemy
+## character, a friend and itself, hidden, meditating, held, blind, dry of mana, twice in a row (cooldowns),
+## and creatures' own bolts on characters (resisted, warded, blessed).
+func _casts(w) -> void:
+	var spells: Array = ["spark", "mend", "firebolt", "frost_shard", "immolate", "cataclysm", "font_of_life", "cure_poison", "release"]
+	var k := 0
+	for cls in ["mage", "cleric", "paladin", "warrior"]:
+		for level in [3, 40]:
+			var at := Vector2i(4 + (k % 8) * 4, 4 + (k / 8) * 6)
+			var e = _adv_at(w, cls, "concord", level, at, 1200 + k)
+			var foe = w.spawn_npc("wolf", w._free_near(at + Vector2i(2, 0)))
+			var host = _adv_at(w, "warrior", "host", level, at + Vector2i(0, 2), 1300 + k)
+			var mate = _adv_at(w, "cleric", "concord", level, at + Vector2i(-2, 0), 1400 + k)
+			k += 1
+			for b in [foe, host, mate]:
+				b.max_hp = 100000
+				b.hp = 100000
+			for id in spells:
+				if not e.learned.has(id):
+					e.learned.append(id)
+			for magic in [0, 100]:
+				for variant in (["plain"] if magic == 0 else ["plain", "hidden", "paralysed", "dry"]):
+					e.skills["magic"] = magic
+					e.mana = e.max_mana
+					e.hidden = false
+					e.meditating = false
+					e.effects.erase("paralysed")
+					e.effects.erase("blinded")
+					e.cast_at = 0
+					e.spell_ready.clear()
+					match variant:
+						"hidden":
+							e.hidden = true
+							e.effects["hidden"] = w.tick + 500
+						"meditating":
+							e.meditating = true
+						"paralysed":
+							e.effects["paralysed"] = w.tick + 500
+						"blind":
+							e.effects["blinded"] = w.tick + 500
+						"dry":
+							e.mana = 5
+						"weak":
+							e.level = 1
+					for id in spells:
+						w.tick += 90
+						mate.hp = mate.max_hp / 2
+						mate.effects["poisoned"] = w.tick + 400
+						mate.effects["slowed"] = w.tick + 400
+						host.effect_power["blessed"] = 15
+						host.effects["blessed"] = w.tick + 500
+						host.skills["resistance"] = 50
+						e.hp = e.max_hp / 2
+						e.effects["poisoned"] = w.tick + 400
+						for target in ([foe, host] if Data.SPELLS[id]["kind"] == "bolt" else [mate, e]):
+							w.tick += 60
+							w._zone_step = 1 if magic == 0 else 3
+							w.try_cast(e, id, target.pos)
+							if target == foe and not foe.alive:
+								foe = w.spawn_npc("wolf", w._free_near(at + Vector2i(2, 0)))
+								foe.max_hp = 100000
+								foe.hp = 100000
+							e.mana = maxi(e.mana, 40) if variant != "dry" else e.mana
+						w.try_cast(e, id, e.pos)  # again at once: a cooldown
+					e.level = level
+	# Creatures' bolts on characters: resisted, absorbed by their gear, warded, blessed.
+	var caster = w.spawn_npc("wolf", w._free_near(Vector2i(30, 30)))
+	var victim = _adv_at(w, "warrior", "concord", 20, caster.pos + Vector2i(2, 0), 1500)
+	victim.max_hp = 100000
+	victim.hp = 100000
+	var tough = _adv_at(w, "mage", "concord", 40, caster.pos + Vector2i(0, 2), 1501)
+	tough.max_hp = 100000
+	tough.hp = 100000
+	tough.skills["resistance"] = 80
+	tough.effect_power["blessed"] = 30
+	tough.effects["blessed"] = w.tick + 5000
+	var guard = w.spawn_npc("wolf", w._free_near(Vector2i(28, 34)))
+	guard.max_hp = 100000
+	guard.hp = 100000
+	guard.ward = 3
+	for round in range(6):
+		for id in ["hex", "chill", "arrow_shot", "wisp_bolt", "frost_bolt", "thrown_rock", "fire_bolt", "powder_shot"]:
+			for t in [victim, tough]:
+				w.tick += 100
+				caster.cast_at = 0
+				caster.mana = 100
+				w.try_cast(caster, id, t.pos)
+			if id == "hex":
+				victim.effects["warded"] = w.tick + 500
+				victim.effect_power["warded"] = 4
+	caster.alive = false
+	w.try_cast(caster, "hex", victim.pos)
+	caster.alive = true
+	w.try_cast(caster, "no_such_spell", victim.pos)

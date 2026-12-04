@@ -165,6 +165,9 @@ int64_t roll_damage(const Tables& t, Dice& dice, const Body& e) {
 
 }  // namespace
 
+int64_t absorb_of(const Tables& t, Dice& dice, const Body& defender) { return absorb(t, dice, defender); }
+int64_t bonus_of(const Tables& t, const Body& e, const char* key) { return bonus(t, e, key); }
+
 bool Body::has_effect(const std::string& e) const {
     return std::find(effects.begin(), effects.end(), e) != effects.end();
 }

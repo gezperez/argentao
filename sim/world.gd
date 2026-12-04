@@ -1459,6 +1459,24 @@ const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "are
 ## known, gate, hold rule, cooldown, price), then its kind's own work, which
 ## checks its target and spends the price.
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
+	if not Recorder.on:
+		return _try_cast(e, spell_id, target_pos)
+	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
+	if not book.has(spell_id):
+		return _try_cast(e, spell_id, target_pos)
+	var spell: Dictionary = book[spell_id]
+	var kind: String = str(spell.get("kind", "" if is_character(e) else "bolt"))
+	if not kind in ["bolt", "heal", "cure"] or spell.has("sta"):
+		return _try_cast(e, spell_id, target_pos)
+	var dice_before: int = rng.state
+	var before: String = Recorder.cast_body(self, e, spell_id)
+	Recorder.cast_start(spell_id)
+	var ok: bool = _try_cast(e, spell_id, target_pos)
+	Recorder.cast_line(self, dice_before, spell_id, before, ok, e)
+	return ok
+
+
+func _try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
 	if not e.alive or not book.has(spell_id):
 		return false
@@ -1530,6 +1548,7 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var mended = _friendly_target(e, spell, target_pos)
 	if mended == null:
 		return false
+	Recorder.cast_target(self, e, mended)
 	var amount: int
 	if spell.has("heal_pct"):
 		# A share of the one healed's health (Font of Life, SPELLS S5).
@@ -1765,6 +1784,7 @@ func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var target = _foe_target(e, spell, target_pos)
 	if target == null:
 		return false
+	Recorder.cast_target(self, e, target)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
@@ -1779,10 +1799,15 @@ func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
+	Recorder.cast_mark(self, e)
+	var before_hit: int = rng.state
 	_damage(target, dmg, e)
+	Recorder.cast_react("damage", [target.id, dmg, 1 if target.alive else 0], before_hit, rng.state)
 	# Some creature bolts also chill or stun.
 	if spell.has("effect") and target.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
+		var before_fx: int = rng.state
 		apply_effect(target, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
+		Recorder.cast_react("effect", [target.id, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0))], before_fx, rng.state)
 	return true
 
 
@@ -1836,6 +1861,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var t = _friendly_target(e, spell, target_pos)
 	if t == null:
 		return false
+	Recorder.cast_target(self, e, t)
 	var cures: Array = spell["cures"]
 	var ails := false
 	for effect in cures:
@@ -1965,6 +1991,8 @@ func _mend(e, t, amount: int) -> void:
 		return
 	Memory.note(t, e.id, 15)
 	var drawn: int = amount * 100 * Data.THREAT_HEAL_PCT / 100
+	Recorder.cast_react("memory_note", [t.id, e.id, 15], rng.state, rng.state)
+	Recorder.cast_react("threat_drawn", [e.id, t.id, drawn], rng.state, rng.state)
 	for id in entities:
 		var c = entities[id]
 		if c.kind == "npc" and c.alive and c.threat.has(t.id):

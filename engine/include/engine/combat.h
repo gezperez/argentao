@@ -66,4 +66,8 @@ double block_chance(const Tables& t, const Body& defender);
 int64_t roll_melee(const Tables& t, Dice& dice, const Body& attacker, const Body& defender);
 int64_t roll_shot(const Tables& t, Dice& dice, const Body& attacker, const Body& defender, const std::string& ammo, bool pierce);
 
+// Combat.absorb (draws dice for a character) and Combat.bonus (a sum over the worn items), for the spells.
+int64_t absorb_of(const Tables& t, Dice& dice, const Body& defender);
+int64_t bonus_of(const Tables& t, const Body& e, const char* key);
+
 }  // namespace engine::combat

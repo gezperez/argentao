@@ -54,6 +54,10 @@ std::string side_group(const std::string& side);
 // The tick a timer of `n` ticks set now comes due (World._due).
 int64_t due(int64_t tick, bool turns_open, const FxBody& e, int64_t n);
 
+// Crafts._act_breaks_stillness for a body that attacks or casts: meditation ends, a hidden body is given away
+// (and ambushes), a gate in the opening closes.
+void act_breaks_stillness(FxBody& e, int64_t tick);
+
 // World.apply_effect: true when the effect took hold. `source` is the id of the
 // one who applied it, or -1 for none.
 bool apply_effect(const Table& table, Dice& dice, int64_t tick, bool turns_open, FxBody& e, const std::string& effect,
