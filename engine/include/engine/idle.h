@@ -30,6 +30,8 @@ struct Context {
     size_t next_near = 0;
     // The zone step's own move (E7a): when set, the wander step is done by this (it returns try_move's answer) instead of read from the line.
     std::function<bool(int64_t id, int64_t dx, int64_t dy)> mover;
+    // Likewise for Senses.anyone_near: when set it answers instead of the recorded `near` list.
+    std::function<bool()> near_fn;
 };
 
 // "sleep", "idle" or "think". The step of an idle comes back as the reaction `move:id,dx,dy,ok@before@after`.
