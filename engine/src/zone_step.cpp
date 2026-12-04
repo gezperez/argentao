@@ -246,6 +246,99 @@ std::string group_of(const World& w, const Hot& h) {
     return side_group(h.faction >= 0 ? w.factions.name(h.faction) : std::string());
 }
 
+// What a creature's effects may be here: the damage over time of a bite (bleeding, burning, poison); the rest (a slow, a ward, a veil, a
+// paralysis) change what a body may do and are not built.
+bool effect_built(const std::string& name) { return name == "bleeding" || name == "burning" || name == "poisoned"; }
+
+// World.apply_effect on a creature's row, through the engine's own rules (the shrug and the share of a boss come from its template).
+void apply_effect_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, const std::string& effect, int64_t ticks, int64_t power,
+                      int32_t source, int64_t stacks, int64_t zone_step) {
+    (void)zone_step;
+    Hot& t = z.hot[ti];
+    Warm& tm = z.warm[ti];
+    if (!effect_built(effect)) {
+        rt.stopped = "the effect " + effect;
+        return;
+    }
+    if (env.fx == nullptr) {
+        rt.stopped = "no effects table";
+        return;
+    }
+    effects::FxBody fb;
+    fb.id = t.id;
+    fb.hp = t.hp;
+    fb.max_hp = t.max_hp;
+    fb.alive = t.alive;
+    fb.kind = "npc";
+    fb.last_turn = t.last_turn;
+    for (size_t k = 0; k < tm.effects.size(); ++k) fb.effects[tm.effects.at(k).first] = tm.effects.at(k).second;
+    for (size_t k = 0; k < tm.effect_power.size(); ++k) fb.power[tm.effect_power.at(k).first] = tm.effect_power.at(k).second;
+    for (size_t k = 0; k < tm.effect_source.size(); ++k) fb.source[tm.effect_source.at(k).first] = tm.effect_source.at(k).second;
+    const json::Value* tpl = w.npcs.find(w.templates.name(t.template_id));
+    auto num = [&](const char* k, double fallback) {
+        const json::Value* v = tpl != nullptr ? tpl->find(k) : nullptr;
+        return v == nullptr ? fallback : (v->type == json::Value::Type::Int ? double(v->i) : v->d);
+    };
+    fb.shrug = num("shrug", 0.0);
+    fb.control = num("control", t.boss ? 0.5 : 1.0);  // Data.BOSS_EFFECT_SHARE
+    rt.sleepers->erase(t.id);  // wake
+    if (!effects::apply_effect(*env.fx, dice, env.tick, env.turns_open, fb, effect, ticks, power, source, stacks)) return;
+    for (const auto& kv : fb.effects) tm.effects.set(kv.first, kv.second);
+    for (const auto& kv : fb.power) tm.effect_power.set(kv.first, kv.second);
+    for (const auto& kv : fb.source) tm.effect_source.set(kv.first, kv.second);
+}
+
+// World._damage on a creature (from `source`, a body of the zone; the creature itself when that one has left): wake, the threat on the one
+// hit, the hit points and, at zero, the kill with the striker as its killer.
+void damage_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, int32_t source, int64_t dmg) {
+    Hot& t = z.hot[ti];
+    Warm& tm = z.warm[ti];
+    rt.sleepers->erase(t.id);
+    rt.any_asleep = !rt.sleepers->empty();
+    auto sl = z.slot.find(source);
+    const bool known = sl != z.slot.end() && z.hot[size_t(sl->second)].live;
+    const int32_t from = known ? source : t.id;
+    if (from != t.id) {
+        if (int64_t* th = tm.threat.find(from)) *th += dmg * 100;
+        else tm.threat.set(from, dmg * 100);
+    }
+    t.hp -= dmg;
+    if (t.hp > 0) return;
+    z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
+    z.rng = int64_t(dice.state());
+    const std::string why = kill_creature(z, rt, env, w, t.id, from);
+    dice.set_state(uint64_t(z.rng));
+    rt.sleepers->clear();
+    rt.sleepers->insert(z.asleep.begin(), z.asleep.end());
+    rt.any_asleep = !rt.sleepers->empty();
+    if (!why.empty()) rt.stopped = why;
+}
+
+// World._tick_effects for a creature: each effect's bite (once a second) and its end, in the order they were put on.
+void tick_effects_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t i, int64_t seconds) {
+    Hot& h = z.hot[i];
+    Warm& m = z.warm[i];
+    std::vector<std::string> keys;
+    for (size_t k = 0; k < m.effects.size(); ++k) keys.push_back(m.effects.at(k).first);
+    for (const std::string& effect : keys) {
+        if (!h.alive) return;
+        if (!effect_built(effect)) {
+            rt.stopped = "the effect " + effect;
+            return;
+        }
+        for (int64_t k = 0; k < seconds; ++k) {
+            const int64_t* src = m.effect_source.find(effect);
+            const int64_t* pw = m.effect_power.find(effect);
+            damage_row(z, rt, env, w, dice, i, src != nullptr ? int32_t(*src) : h.id, std::max<int64_t>(1, pw != nullptr ? *pw : 1));
+            if (!rt.stopped.empty() || !h.alive) return;
+        }
+        if (env.tick < *m.effects.find(effect)) continue;
+        m.effects.erase(effect);
+        m.effect_power.erase(effect);
+        m.effect_source.erase(effect);
+    }
+}
+
 // A creature's blow on a creature (World.try_attack, then _damage and, if it kills, _kill): the target is whoever stands on the tile the
 // attacker faces. The attacker has no effects and no abilities here (a turn that would use them stops first), the target is not a character.
 void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
@@ -273,10 +366,12 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     // peaceful: where either stands on safe ground
     const bool safe = (env.flags[size_t(s.y) * size_t(env.width) + size_t(s.x)] & kSafe) || (env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)] & kSafe);
     if (safe && (env.side != "concord" && env.side != "host" ? true : !enemies)) return;
-    if (!z.warm[ti].effects.empty()) {
-        rt.stopped = "effects";
-        return;
-    }
+    for (const Warm* body : {&z.warm[si], &tm})
+        for (size_t k = 0; k < body->effects.size(); ++k)
+            if (!effect_built(body->effects.at(k).first)) {
+                rt.stopped = "the effect " + body->effects.at(k).first;
+                return;
+            }
     auto body = [&](const Hot& h, const Warm& m) {
         combat::Body b;
         for (size_t k = 0; k < m.skills.size(); ++k) b.skills[m.skills.at(k).first] = m.skills.at(k).second;  // a creature's melee and evasion
@@ -293,21 +388,29 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     if (dmg < 0) return;  // a miss (its event is not built: E7b)
     // block_chance and stab_chance are 0 for a creature (no shield, no stabbing weapon), a creature has no paralysing blow; its on-hit abilities
     // would have stopped the turn.
-    // _damage: wake, threat on the one hit, the hit points, the kill.
-    rt.sleepers->erase(t.id);
-    rt.any_asleep = !rt.sleepers->empty();
-    if (int64_t* th = tm.threat.find(s.id)) *th += dmg * 100;
-    else tm.threat.set(s.id, dmg * 100);
-    t.hp -= dmg;
-    if (t.hp > 0) return;
-    z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
-    z.rng = int64_t(dice.state());
-    const std::string why = kill_creature(z, rt, env, w, t.id, s.id);
-    dice.set_state(uint64_t(z.rng));
-    rt.sleepers->clear();
-    rt.sleepers->insert(z.asleep.begin(), z.asleep.end());
-    rt.any_asleep = !rt.sleepers->empty();
-    if (!why.empty()) rt.stopped = why;
+    damage_row(z, rt, env, w, dice, ti, s.id, dmg);
+    if (!rt.stopped.empty() || !t.alive) return;
+    // A creature's on-hit abilities (venom, rending, burning): a chance each after a blow that landed.
+    const json::Value* tpl = w.npcs.find(w.templates.name(s.template_id));
+    const json::Value* abilities = tpl != nullptr ? tpl->find("abilities") : nullptr;
+    if (abilities == nullptr) return;
+    for (const json::Value& ab : abilities->a) {
+        const json::Value* sp = env.spells->find(false, ab.s);
+        if (sp == nullptr || sp->find("kind") == nullptr || sp->find("kind")->s != "on_hit") continue;
+        const json::Value* chance = sp->find("chance");
+        if (chance == nullptr) {
+            rt.stopped = "an on-hit ability with no chance (" + ab.s + ")";
+            return;
+        }
+        const double roll = dice.unit();
+        if (!(roll < (chance->type == json::Value::Type::Int ? double(chance->i) : chance->d))) continue;
+        auto num = [&](const char* k, int64_t fallback) {
+            const json::Value* v = sp->find(k);
+            return v == nullptr ? fallback : (v->type == json::Value::Type::Int ? v->i : int64_t(v->d));
+        };
+        apply_effect_row(z, rt, env, w, dice, ti, sp->find("effect")->s, num("ticks", 0), num("power", 0), s.id, num("stacks", 1), zone_step);
+        if (!rt.stopped.empty()) return;
+    }
 }
 
 // Reasoner.think_creature for the beast profile: World._choose_target over the rows and the senses grid, then the creature's turn
@@ -328,7 +431,7 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     auto flag_at = [&](const Hot& t) { return env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)]; };
     // World._valid_target (the target is there).
     auto valid = [&](const Hot& t) {
-        if (t.id == h.id || !t.alive || t.hidden) return false;
+        if (!h.alive || t.id == h.id || !t.alive || t.hidden) return false;  // hostile_to: nothing from a dead striker
         bool hostile;  // World.hostile_to
         if (h.faction >= 0) {
             const std::string ga = group_of(w, h), gb = group_of(w, t);
@@ -498,11 +601,16 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         h.last_turn = env.tick;
         if (!h.alive) return "a dead body outside the dead list";
         const Warm& m = z.warm[i];
-        if (!m.effects.empty()) return "effects";
+        if (h.kind != Kind::Npc && !m.effects.empty()) return "effects";
         if (h.kind == Kind::Player) {
             // A player standing still, whole and not meditating: nothing of its own happens in the step (its turns come from its keys).
             if (h.hp < h.max_hp || h.mana < h.max_mana || h.sta < h.max_sta || h.meditating || h.regen > 0) return "a player who is hurt, tired or meditating";
             continue;
+        }
+        if (!m.effects.empty()) {
+            tick_effects_row(z, rt, env, w, dice, i, clock.seconds);
+            if (!rt.stopped.empty()) return rt.stopped;
+            // A bite that kills ends the creature, not its tick: its upkeep and dispatch follow as in the world's loop.
         }
         // Upkeep: a creature has no skills; the survival and meditation parts do not apply.
         {
@@ -521,6 +629,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         e.guard_post = h.guard_post;
         e.hostile = h.hostile;
         e.threat = !m.threat.empty();
+        e.effects = !m.effects.empty();
         e.target = h.target_id;
         e.hp = h.hp; e.max_hp = h.max_hp; e.mana = h.mana; e.max_mana = h.max_mana; e.sta = h.sta; e.max_sta = h.max_sta;
         e.move_at = h.move_at; e.attack_at = h.attack_at; e.cast_at = h.cast_at; e.item_at = h.item_at;
@@ -570,7 +679,6 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
     Hot& h = z.hot[i];
     Warm& m = z.warm[i];
     if (h.kind != Kind::Npc || !h.alive) return "a kill of something that is not a living creature";
-    if (!m.effects.empty()) return "effects";
     if (env.items == nullptr || env.speech == nullptr) return "no items table";
     const std::string tname = w.templates.name(h.template_id);
     const json::Value* t = w.npcs.find(tname);

@@ -66,6 +66,8 @@ int main(int argc, char** argv) {
         env.spells = &spell_table;
         combat::Tables combat_tables(argv[1]);
         env.combat = &combat_tables;
+        effects::Table fx_table(argv[1]);
+        env.fx = &fx_table;
         env.side = side;
         env.side_faction = side.empty() ? -1 : w.factions.find(side);
         zone_step::Runtime rt = zone_step::make_runtime(z, env.width, env.height);
@@ -125,6 +127,14 @@ int main(int argc, char** argv) {
                                 std::to_string(h->flank_until) + " blocked " + std::to_string(h->blocked_ticks) + " threat " + (threat.empty() ? "-" : threat) + " steer " +
                                 std::to_string(walker.path_wait) + "/" + std::to_string(walker.path_fails) + "/" + std::to_string(walker.path_goal.x) + "," +
                                 std::to_string(walker.path_goal.y) + "/" + (path.empty() ? "-" : path);
+            std::string fx;
+            for (size_t k = 0; k < z.warm[at].effects.size(); ++k) {
+                const std::string& name = z.warm[at].effects.at(k).first;
+                const int64_t* pw = z.warm[at].effect_power.find(name);
+                const int64_t* src = z.warm[at].effect_source.find(name);
+                fx += (k ? "," : "") + name + ":" + std::to_string(z.warm[at].effects.at(k).second) + ":" + std::to_string(pw ? *pw : 0) + ":" + std::to_string(src ? *src : -1);
+            }
+            extra += " fx " + (fx.empty() ? std::string("-") : fx);
             std::puts((std::string(buf) + mv + extra).c_str());
         }
         std::string dead = "dead ";
