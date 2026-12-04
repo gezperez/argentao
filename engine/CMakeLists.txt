@@ -46,3 +46,7 @@ target_compile_options(replay PRIVATE -Wall -Wextra -Werror)
 add_executable(intern_dump apps/intern_dump.cpp)
 target_link_libraries(intern_dump PRIVATE argentao_engine)
 target_compile_options(intern_dump PRIVATE -Wall -Wextra -Werror)
+
+add_executable(zone_shadow apps/zone_shadow.cpp)
+target_link_libraries(zone_shadow PRIVATE argentao_engine)
+target_compile_options(zone_shadow PRIVATE -Wall -Wextra -Werror)
