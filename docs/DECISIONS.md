@@ -604,3 +604,10 @@ Numbers only you can judge by playing.
 - Killing a real player counts toward faction rank like killing an
   adventurer, with the same rule: kills of someone 10 or more levels below
   do not count. FACTIONS 12.8.
+
+## The level-10 floor covers adventurers (owner, 2026-12-03)
+
+- Neither players nor computer-run adventurers may attack a player under
+  level 10. Creatures still can.
+- The kill gap is "10 or more levels below" (SERVER.md 6.7); FACTIONS 12.3
+  is read the same way.
