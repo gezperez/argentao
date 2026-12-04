@@ -1472,6 +1472,11 @@ server, not the inbox).
 The rest stay GDScript behind the same call. In C++ an intent not on the ported list is a named stop ("intent X not ported"): a
 recording that has one is refused loudly, not skipped.
 
+**Built (GDScript):** `World.queue_intent / drain_intents / apply_intent` (the old `LocalLink._apply` moved there; a link's `flush()` queues and
+drains), `Recorder.intent_line`. Proof of "today's order": `tools/same_world_intents.gd` (four players in two zones, seeded random
+intents through `LocalLink`s, 1,200 ticks, every body every 100 ticks, 40,980 lines) is byte-identical before and after; `test_intent_inbox`
+(merged by seq across zones, line format, `[x,y]`, result codes, `gone`).
+
 **Results to the player** (events, `info` lines) come out of the rule calls in the same order as today; nothing in the inbox changes them.
 
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
