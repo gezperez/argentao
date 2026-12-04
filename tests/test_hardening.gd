@@ -314,6 +314,14 @@ func test_backup_and_restore() -> void:
 	c.close()
 	g.shutdown()
 	check(FileAccess.file_exists(a + "/world/meta.json"), "the server left its files")
+	# The moderation files (bans, reports, penalties, the log, the owner's lists,
+	# a friends file) and things that must stay out (token, logs, STOP).
+	DirAccess.make_dir_recursive_absolute(a + "/accounts_data/social")
+	DirAccess.make_dir_recursive_absolute(a + "/logs")
+	for f in ["bans.json", "reports.json", "penalties.json", "moderation.log", "blocked_names.txt", "min_version.json", "accounts_data/social/saver.json", "admin_token", "STOP", "logs/server.log"]:
+		var fh := FileAccess.open(a + "/" + f, FileAccess.WRITE)
+		fh.store_string('{"k":"%s"}' % f if f.ends_with(".json") else "keep " + f)
+		fh.close()
 	# Old backups in the folder: the newest `keep` stay.
 	DirAccess.make_dir_recursive_absolute(backups)
 	for n in ["20200101-000000", "20200102-000000", "20200103-000000"]:
@@ -327,6 +335,11 @@ func test_backup_and_restore() -> void:
 	# Restore into an empty folder and load it.
 	r = _sh("restore.sh", [backups + "/" + made, b])
 	check(r[0] == 0, "the restore script runs (%s)" % str(r[1]).strip_edges())
+	check(not FileAccess.file_exists(b + "/admin_token") and not FileAccess.file_exists(b + "/STOP") and not FileAccess.file_exists(b + "/logs/server.log"), "the admin token, STOP and the logs stay out")
+	var wanted := true
+	for f in ["bans.json", "reports.json", "penalties.json", "moderation.log", "blocked_names.txt", "min_version.json", "accounts_data/social/saver.json"]:
+		wanted = wanted and FileAccess.file_exists(b + "/" + f) and FileAccess.get_file_as_string(b + "/" + f) == ('{"k":"%s"}' % f if f.ends_with(".json") else "keep " + f)
+	check(wanted, "the bans, reports, penalties, moderation log, owner's lists and friends file come back whole")
 	var g2 = _game(b)
 	check(g2.world.tick >= tick, "the world comes back at its tick (%d, saved at %d)" % [g2.world.tick, tick])
 	var chars: Array = g2.accounts.characters("Saver")
