@@ -558,6 +558,14 @@ the classes after E4 and E6), and before the flip only if the GDScript
 side is no longer the reference for that system. The simplest rule:
 **rule changes wait for E9.** Decision 5.
 
+### 7.6 AI changes during and after the port
+
+The AI is `sim/ai/*` and `content/profiles.json`; its C++ twin is `engine/` (`decide`, `act`, `reflex`, `tasks`, `senses`, `steer`, `think`).
+
+- **Before E9 an AI change is made twice and re-proven.** The GDScript is the reference, the C++ must equal it. A change to a rule (a new input, option, action, a different step of the reasoner) is: (1) the GDScript, (2) the C++ twin, (3) the affected recordings re-made (`tools/record_e*.sh`; the replays compare every choice and dice draw) and the shadows run (`tools/native_test.sh`: replays, zone shadow, percept shadow). A change that only turns a number in a content table (a weight in `profiles.json`, a constant in `content/`) needs no code in either language, both read the table; it still changes what the bodies choose, so the recordings are re-made. Smarter AI work that is not urgent should wait for E9 or be done as table changes.
+- **After E9 it is made once.** The rule is C++ only (section 7.5's rule: rule changes wait for E9). The proof is the unit tests of the rule plus `same_engine` and the dump on the bench world; because the change alters what bodies do, the baselines are re-taken, with the owner's yes when it changes the world's behaviour (7.4). No shadow, no second copy.
+- **What a feature must respect so E10 (and anything after it) stays possible.** A zone's step reads and writes only its own zone: no reads of another zone's rows, no global or static state; what crosses zones is a thing for the world's queue, applied in a fixed zone order. Everything it needs about others is read from the tick's percept (`senses`), which only reads the rows; what it decides is an intent applied through the world's calls (`try_move`, `try_attack`...), never a write into another body. Dice come from the zone's own stream in the order the rows are walked (SV3: a zone has its own dice); no wall clock, no thread-dependent order, no iteration over an unordered container where the order shows. Per-body state lives in the body's rows (plain data, no strings in the hot row). Parallel decisions inside a zone (every body decides from the same read-only percept, intents applied in id order, a dice stream per body) are not part of E10; they would change the rules (bodies would see each other's moves one tick late) and need the owner's yes, but a feature written in this shape costs nothing to move there.
+
 ## 8. What happens to SERVER.md's order
 
 ```
