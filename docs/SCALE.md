@@ -896,3 +896,15 @@ applies it with `Wire2.apply`: **6 steps, 3,657 bytes, all equal** (enters,
 removals, deltas, and relation flags added and removed). Still the caller's, not
 built yet: which bodies a viewer is shown (the interest box with hysteresis, the
 cells, who sees whom: hidden, ghosts, teammates) and the flags themselves.
+
+**Visibility** (`visible_to`, `build_cells` in `engine/src/snapshot.cpp`): the
+interest box with hysteresis over an 8x8-tile grid built once a zone-tick,
+teammates from the world's list of teams (as `_ids_in_box` reads it), hidden and
+self left out, and the five relation flags (friend, enemy by side group, mate by
+group, ghost_friend, ignores_me by level gap). `tools/section_check.gd` now
+leaves all of it to the native side and checks the shown set and every flag
+against GDScript's: **16 steps (one save a tick, a viewer who walks every third
+tick), 4,615 bytes, all equal**, with a hidden adventurer, a ghost, a teammate 40
+tiles away and a host-side adventurer in the zone. (Note: a saved body's own
+`group` and the world's team list can disagree in a hand-made team; the box reads
+the list, the `mate` flag reads the body, in GDScript and here alike.)
