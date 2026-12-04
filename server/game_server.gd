@@ -117,6 +117,12 @@ func start(cfg: Dictionary) -> bool:
 			log.error("mail settings not used: %s" % why[0])
 	net.mailer.log_to = net.log_to
 	net.send_every = maxi(1, int(cfg.get("send_every", 1)))
+	if int(cfg.get("max_connections", 0)) > 0:
+		net.max_connections = int(cfg["max_connections"])
+	if bool(cfg.get("interest", false)):
+		net.interest_in = Vector2i(20, 15)
+		net.interest_out = Vector2i(24, 18)
+		world.event_reach = net.interest_out
 	if int(cfg.get("create_max", 0)) > 0:
 		net.limits.create_max = int(cfg["create_max"])
 	net.bans = Bans.new(data_dir + "/bans.json")

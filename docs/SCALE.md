@@ -530,3 +530,44 @@ stays under one core.
 line's changes above (they can start from this note; the server can ship
 dark meanwhile); 3 measure, flip the default, update the robot.
 
+### S4 server part, measured (`--interest 1`, off by default; build: this commit)
+
+Setup as S1/S2 (`LOAD_BURST=0 SECONDS_EACH=60`; `LOAD_INTEREST=0|1`; spread
+= `LOAD_CITIES=thornhold,saltmere`, city = `thornhold`). The machine was
+shared with other sessions' runs, so read the per-pair line.
+
+| | interest off | interest on |
+|---|---|---|
+| 25 spread: tick p50 / p99 | 33.9 / 123 ms | **21.2 / 33.8 ms** |
+| 25 spread: bodies in a snapshot | 49.1 | **25.0** |
+| 55 spread: tick p50 / p99 | 67.9 / 197 ms | **46.7 / 60.9 ms** |
+| 55 spread: bodies in a snapshot | 61.6 | **33.7** |
+| 55 in one city: tick p50 / p99 | 65.1 / 191 ms | **44.9 / 85.8 ms** |
+| 55 in one city: bodies in a snapshot | 43.5 | **21.3** |
+| 55 spread: diff / send per tick | 18.0 / 11.7 ms | 10.8 / 7.2 ms |
+| 120 in one city: tick p50 / bodies | could not be run (registration "server busy", setup never finished) | 163.8 ms / 47.3 |
+| snapshot cost per (player, body) pair, 25 spread | 25 µs | 27 µs |
+
+So the box does what it says: **bodies in a snapshot fall 1.7 to 2.0× and the
+snapshot with them (p50 −24 to −38%, p99 −3.6× at 25 players)**; the cost of
+one pair does not change (25 to 30 µs: build 13, diff 8, send 6, in a
+crowded zone). **Correction of the estimate above**: "100 to 150 players
+a core" was too high. Measured: 55 spread players fit under 50 ms (p50
+46.7), about **55 to 70 players a core spread**, and **about 35 in a crowded
+city** (120 players, 47 bodies each, 1.4 ms a player). What the box removes
+is the **square**: a snapshot is 21 to 47 bodies however many are in the
+zone (the city's own townsfolk are most of those), so 120 players cost
+120 × 1.4 ms and 1,000 would cost 1,000 × 1.4 ms, not 1,000 × 1,000 × 13 µs.
+The next cost is the pair itself: diff + send are 14 of 25 µs, the target of
+S3 (rate) and S5 (native encoder). Without the box the 120-player run did
+not finish setting up, which is its own finding: at that load the server
+refuses sign-ups ("busy") before it fails any tick.
+
+Tests: `test_interest_box` (inner box, hysteresis, teammates, loot, events;
+the bodies that are in equal the plain snapshot's), server, net, link,
+hardening groups; the full suite 8 parts green (after rebuilding the native
+library for the E6g merge and importing the new audio files in this
+worktree: environment, not code); `same_world` 44,532 body-checkpoints
+identical. Switched off by default; `load_test.sh` takes `LOAD_INTEREST`
+and `LOAD_MAXCONN` (the server's 64-connection cap is a limit of its own).
+

@@ -165,6 +165,11 @@ var events: Array = []
 ## (docs/SPEED.md S1). The game sets it false: the view shows only the
 ## player's zone. Tests and tools keep it true.
 var far_events := true
+## The server's interest box for positioned events (docs/SCALE.md 13): half
+## sizes in tiles beyond which a player does not hear a `REACH_EVENTS` event.
+## (0, 0) delivers them to every player of the zone, as the offline game does.
+var event_reach := Vector2i.ZERO
+const REACH_EVENTS := ["hit", "miss", "block", "stab", "shot", "spell", "heal", "cure", "effect_end", "ability", "hide", "meditate", "mount", "boat", "gather", "technique"]
 var _next_id := 1
 var seed_value := 0
 ## Sessions (docs/PEOPLE.md 7.6): off in most tests, on in the game. The
@@ -885,10 +890,25 @@ func _emit(type: String, data: Dictionary = {}) -> void:
 		if target != null:
 			_hear_from(target, data)
 		return
+	var reach: bool = event_reach.x > 0 and not global and REACH_EVENTS.has(type)
 	for id in players:
 		var pl = players[id]
 		if global or pl.zone == zone:
+			if reach and not _event_reaches(pl, data):
+				continue
 			_hear_from(pl, data)
+
+
+## Whether a positioned event happened inside `pl`'s box (`event_reach`).
+func _event_reaches(pl, data: Dictionary) -> bool:
+	var seen := false
+	for key in ["pos", "from", "to"]:
+		var at = data.get(key)
+		if at is Vector2i:
+			seen = true
+			if absi(at.x - pl.pos.x) <= event_reach.x and absi(at.y - pl.pos.y) <= event_reach.y:
+				return true
+	return not seen
 
 
 ## Delivers an event to a player; during a tick, one for a player of another

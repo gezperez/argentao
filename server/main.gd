@@ -44,6 +44,8 @@ func _initialize() -> void:
 			"--hash-rounds": cfg["hash_rounds"] = int(value)
 			"--profile": cfg["profile"] = value != "0"
 			"--send-every": cfg["send_every"] = int(value)
+			"--max-connections": cfg["max_connections"] = int(value)
+			"--interest": cfg["interest"] = value in ["1", "true", "on"]
 			_:
 				printerr("unknown option %s" % key)
 				quit(2)
