@@ -1466,7 +1466,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return _try_cast(e, spell_id, target_pos)
 	var spell: Dictionary = book[spell_id]
 	var kind: String = str(spell.get("kind", "" if is_character(e) else "bolt"))
-	if not kind in ["bolt", "heal", "cure", "hold", "ward", "aura", "veil"] or spell.has("sta"):
+	if not kind in ["bolt", "heal", "cure", "hold", "ward", "aura", "veil", "area", "revive", "gate", "blow"]:
 		return _try_cast(e, spell_id, target_pos)
 	var dice_before: int = rng.state
 	var before: String = Recorder.cast_body(self, e, spell_id)
@@ -1682,6 +1682,7 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		if not _can_harm(e, t) or peaceful(e, t) or friend(e, t) or Group.mates(e, t):
 			continue
 		struck.append(t)
+	Recorder.cast_area(self, struck)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
@@ -1691,9 +1692,15 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 		var raw: int = Dice.between(rng, power.x, power.y)
 		var dmg: int = Combat.resist(rng, t, raw) if is_character(t) else maxi(1, raw - Combat.absorb(rng, t) / 2 - t.ward)
+		Recorder.cast_mark(self, e)
+		Recorder.cast_mark_area(self, t)
+		var before_hit: int = rng.state
 		_damage(t, dmg, e)
+		Recorder.cast_react("damage", [t.id, dmg, 1 if t.alive else 0], before_hit, rng.state)
 		if spell.has("effect") and t.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
+			var before_fx: int = rng.state
 			apply_effect(t, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
+			Recorder.cast_react("effect", [t.id, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0))], before_fx, rng.state)
 	return true
 
 
@@ -1706,11 +1713,14 @@ func _cast_revive(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) 
 		if e.kind == "player":
 			_tell(e, "There is no ghost of a friend there.")
 		return false
+	Recorder.cast_target(self, e, ghost)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": ghost.pos, "spell": spell_id})
+	Recorder.cast_mark(self, e)
+	Recorder.cast_react("resurrect", [ghost.id, float(spell.get("share", 0.25))], rng.state, rng.state)
 	resurrect(ghost, float(spell.get("share", 0.25)))
 	if ghost.kind == "player" and e != ghost:
 		_emit("info", {"text": "%s brings you back." % e.display_name})
@@ -1908,6 +1918,7 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 		target = _foe_target(e, spell, target_pos)
 		if target == null:
 			return false
+		Recorder.cast_target(self, e, target)
 		if spell.get("creatures_only", false) and target.kind != "npc":
 			_tell(e, "%s works only on creatures." % spell["name"])
 			return false
@@ -1940,14 +1951,17 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 	if spell.has("cures"):
 		cure(e, spell["cures"])
 	if target != null:
-		apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+		_cast_effect(e, target, str(spell["effect"]), int(spell["ticks"]), 0)
+		var before_hit: int = rng.state
 		_damage(target, 0, e, true)
+		Recorder.cast_react("damage", [target.id, 0, 1 if target.alive else 0], before_hit, rng.state)
 	elif spell.has("effect"):
-		apply_effect(e, str(spell["effect"]), int(spell["ticks"]))
+		_cast_effect(e, e, str(spell["effect"]), int(spell["ticks"]), 0)
 	if spell.has("heal_pct"):
 		_mend(e, e, maxi(1, e.max_hp * int(spell["heal_pct"]) / 100))
 	if spell.has("next_blow"):
 		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"])}
+		Recorder.cast_react("next_blow", [e.id, str(spell["next_blow"]), tick + int(spell["ticks"])], rng.state, rng.state)
 	_emit("technique", {"pos": e.pos, "spell": spell_id, "hp": hp_cost})
 	return true
 

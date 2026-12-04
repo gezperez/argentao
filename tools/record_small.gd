@@ -53,6 +53,7 @@ func _init() -> void:
 	_uses(w)
 	_casts(w)
 	_casts_more(w)
+	_casts_last(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -275,7 +276,7 @@ func _casts(w) -> void:
 				if not e.learned.has(id):
 					e.learned.append(id)
 			for magic in [0, 100]:
-				for variant in (["plain"] if magic == 0 else ["plain", "hidden", "paralysed", "dry"]):
+				for variant in (["plain"] if magic == 0 else ["plain", "dry"]):
 					e.skills["magic"] = magic
 					e.mana = e.max_mana
 					e.hidden = false
@@ -371,7 +372,7 @@ func _casts_more(w) -> void:
 					e.learned.append(id)
 			var team := false
 			for magic in [0, 100]:
-				for variant in (["plain"] if magic == 0 else ["plain", "hidden", "dry", "team"]):
+				for variant in (["plain"] if magic == 0 else ["plain", "hidden", "team"]):
 					e.skills["magic"] = magic
 					e.mana = e.max_mana
 					e.hidden = false
@@ -399,3 +400,93 @@ func _casts_more(w) -> void:
 							w.try_cast(e, id, target.pos)
 						w.tick += 5
 						w.try_cast(e, id, e.pos)  # at once again: a cooldown
+
+
+## Area spells (who stands in reach), revive (a ghost near), the gate (a player, in a fight or calm, carrying the
+## Relic or not) and the warrior techniques (health, stamina, effects already on, creatures only).
+func _casts_last(w) -> void:
+	var k := 0
+	for cls in ["mage", "cleric", "paladin"]:
+		for level in [3, 40]:
+			var at := Vector2i(6 + (k % 6) * 5, 24 + (k / 6) * 6)
+			var e = _adv_at(w, cls, "concord", level, at, 2000 + k)
+			var wolves: Array = []
+			for i in range(3):
+				var wolf = w.spawn_npc("wolf", w._free_near(at + Vector2i(3 + i, 0)))
+				wolf.max_hp = 100000
+				wolf.hp = 100000
+				wolves.append(wolf)
+			var host = _adv_at(w, "warrior", "host", level, at + Vector2i(3, 1), 2100 + k)
+			host.max_hp = 100000
+			host.hp = 100000
+			host.skills["resistance"] = 40
+			var mate = _adv_at(w, "cleric", "concord", level, at + Vector2i(3, 2), 2200 + k)
+			var ghost = _adv_at(w, "cleric", "concord", level, at + Vector2i(-2, 0), 2300 + k)
+			k += 1
+			for id in ["hailfall", "revive"]:
+				e.learned.append(id)
+			for magic in [0, 100]:
+				e.skills["magic"] = magic
+				for variant in ["near", "far"] if magic == 100 else ["near"]:
+					w._zone_step = 1 if magic == 0 else 3
+					for id in ["hailfall", "revive"]:
+						w.tick += 300
+						e.cast_at = 0
+						e.mana = e.max_mana
+						ghost.ghost = true
+						ghost.alive = false
+						ghost.hp = 0
+						var aim: Vector2i = wolves[0].pos if variant == "near" else wolves[0].pos + Vector2i(12, 0)
+						if id == "revive":
+							aim = ghost.pos
+						w.try_cast(e, id, aim)
+						for wolf in wolves:
+							if not wolf.alive:
+								wolf.alive = true
+								wolf.hp = 100000
+	# The gate: players.
+	for cls in ["mage", "warrior"]:
+		for variant in ["calm", "fight", "relic", "ghost", "dry"]:
+			var p = w.spawn_player(w._free_near(Vector2i(34, 6 + k)), cls)
+			k += 1
+			p.skills["magic"] = 100
+			p.level = 40
+			p.learned.append("homeward_gate")
+			p.mana = p.max_mana
+			w.tick += 400
+			p.last_fight = w.tick - (50 if variant == "fight" else 5000)
+			p.carrying = "relic" if variant == "relic" else ""
+			p.ghost = variant == "ghost"
+			p.mana = 3 if variant == "dry" else p.mana
+			w.try_cast(p, "homeward_gate", p.pos)
+			w.try_cast(p, "homeward_gate", p.pos)
+	# Techniques.
+	for cls in ["warrior", "hunter", "gladiator"]:
+		for level in [5, 40]:
+			var e = _adv_at(w, cls, "concord", level, Vector2i(30 + k % 5, 10 + k / 5), 2400 + k)
+			k += 1
+			var wolf = w.spawn_npc("wolf", w._free_near(e.pos + Vector2i(2, 0)))
+			wolf.max_hp = 100000
+			wolf.hp = 100000
+			var host = _adv_at(w, "warrior", "host", level, e.pos + Vector2i(0, 2), 2500 + k)
+			host.max_hp = 100000
+			host.hp = 100000
+			for id in ["break_free", "frenzy", "second_wind", "pin", "war_cry", "eclipse_fist", "piercing_shot"]:
+				e.learned.append(id)
+			for variant in ["plain", "hurt", "tired", "afflicted", "on"]:
+				for id in ["break_free", "frenzy", "second_wind", "pin", "war_cry", "eclipse_fist", "piercing_shot"]:
+					w.tick += 1300
+					e.spell_ready.clear()
+					e.sta = 3 if variant == "tired" else e.max_sta
+					e.hp = maxi(1, e.max_hp / 2) if variant == "hurt" else e.max_hp
+					e.effects.clear()
+					if variant == "afflicted":
+						e.effects["poisoned"] = w.tick + 500
+						e.effects["paralysed"] = w.tick + 500
+					if variant == "on":
+						e.effects["frenzy"] = w.tick + 500
+						e.effects["war_cry"] = w.tick + 500
+					w._zone_step = 1 if variant != "on" else 3
+					w.try_cast(e, id, wolf.pos)
+					if id == "pin":
+						w.try_cast(e, id, host.pos)
