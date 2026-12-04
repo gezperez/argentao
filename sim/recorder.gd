@@ -32,7 +32,7 @@ static var _index := {}
 ## with their `S` snapshots), creatures (E5: target, turn, steer, idle), adventurers (E6: decide, reflex, task, act) and groups.
 const FAMILIES := ["blows", "creatures", "adventurers", "groups"]
 const CREATURE_KINDS := ["target", "turn", "steer", "idle"]
-const ADVENTURER_KINDS := ["decide", "reflex", "task", "act"]
+const ADVENTURER_KINDS := ["decide", "reflex", "task", "act", "memory", "cap"]
 
 
 static func family_of(line: String) -> String:
@@ -658,3 +658,64 @@ static func idle_line(w, dice_before: int, before: String, outcome: String) -> v
 		1 if w._zone_quiet else 0, 1 if w.sleeping else 0, before, JSON.stringify(_idle_near), outcome, dice_before if outcome == "think" else w.rng.state,
 		";".join(_idle_reacts)])
 	idling = false
+
+
+# --- the adventurer's decision (docs/ENGINE.md E6a) -----------------------------------
+
+static var deciding := false
+static var _decide_reacts := PackedStringArray()
+static var _decide_ctx := {}
+static var all_decisions := false
+
+
+## Every 4th adventurer's decisions in the bench; all of them in the small scenes.
+static func decide_wanted(e) -> bool:
+	return all_decisions or e.id % 4 == 0
+
+
+static func decide_body(e) -> String:
+	var threat := []
+	for id in e.threat:
+		threat.append([id, e.threat[id]])
+	return JSON.stringify({"id": e.id, "group": e.group, "decisions": e.decisions, "threat": threat, "why": str(e.mind.get("why", "")),
+		"activity": e.activity, "target_id": e.target_id})
+
+
+static func decide_start() -> void:
+	deciding = true
+	_decide_reacts = PackedStringArray()
+	_decide_ctx = {}
+
+
+static func decide_set(key: String, value) -> void:
+	if deciding:
+		_decide_ctx[key] = value
+
+
+static func decide_react(kind: String, args: Array, before: int, after: int) -> void:
+	_decide_reacts.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## What an input answered: its name and the answer's bits (a float is compared exactly).
+static func decide_ask(c: Callable, x, before: int, after: int) -> void:
+	var name: String = str(c.get_method())
+	if x is float:
+		decide_react("ask", [name, PackedFloat64Array([x]).to_byte_array().decode_s64(0)], before, after)
+	else:
+		decide_react("target", [name, x.id if x != null else -1], before, after)
+
+
+## `decide|dice before|tick|profile|creature before|context|dice after|creature after|reactions`
+static func decide_line(w, dice_before: int, profile: String, before: String, e) -> void:
+	lines.append("decide|%d|%d|%s|%s|%s|%d|%s|%s" % [dice_before, w.tick, profile, before, JSON.stringify(_decide_ctx), w.rng.state, decide_body(e), ";".join(_decide_reacts)])
+	deciding = false
+
+
+## `memory|id|kind|other|amount|people before|people after`: Memory.note.
+static func memory_line(e, other_id: int, amount: int, before: String) -> void:
+	lines.append("memory|%d|%s|%d|%d|%s|%s" % [e.id, e.kind, other_id, amount, before, JSON.stringify(e.mind.get("people", {}))])
+
+
+## `cap|died_at or -|zone|tick|result`: Memory.level_cap.
+static func cap_line(e, zone: String, tick: int, result: int) -> void:
+	lines.append("cap|%s|%s|%d|%d" % [JSON.stringify(e.mind["died_at"]) if e.mind.has("died_at") else "-", zone, tick, result])

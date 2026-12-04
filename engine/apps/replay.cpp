@@ -16,6 +16,7 @@
 #include "engine/creature.h"
 #include "engine/steer.h"
 #include "engine/idle.h"
+#include "engine/decide.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
 #include "engine/items.h"
@@ -46,6 +47,7 @@ int main(int argc, char** argv) {
     kill::Speech speech(argv[1]);
     items::Table item_table(argv[1]);
     spells::Table spell_table(argv[1]);
+    decide::Table decide_table(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -53,7 +55,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -471,6 +473,55 @@ int main(int argc, char** argv) {
             if (out != f[11]) fail("idle outcome " + out, line.substr(0, 100));
             else if (got != f[13]) fail("idle reactions " + got, line.substr(0, 100));
             else if (int64_t(dice.state()) != std::strtoll(f[12].c_str(), nullptr, 10)) fail("idle dice after", line.substr(0, 100));
+        } else if (f[0] == "decide") {
+            // decide|dice before|tick|profile|creature before|context|dice after|creature after|reactions
+            ++decides;
+            decide::Body e = decide::body_from_json(json::parse(f[4]));
+            decide::Body want = decide::body_from_json(json::parse(f[7]));
+            decide::Context c;
+            c.tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            const json::Value dctx = json::parse(f[5]);
+            if (const json::Value* g = dctx.find("g1")) c.g1 = g->i;
+            if (const json::Value* g = dctx.find("g2")) c.g2 = g->i;
+            for (const auto& re : split(f[8], ';')) {
+                if (re.empty()) continue;
+                auto kind_rest = split(re, ':', 2);
+                auto at = split(kind_rest[1], '@');
+                decide::Nested nn;
+                nn.dice_after = std::strtoll(at[2].c_str(), nullptr, 10);
+                if (kind_rest[0] == "ask" || kind_rest[0] == "target") nn.value = std::strtoll(split(at[0], ',').back().c_str(), nullptr, 10);
+                c.nested.push_back(nn);
+            }
+            std::vector<std::string> reactions;
+            decide::decide(decide_table, dice, c, f[3], e, reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (!(e == want)) fail("decide body", line.substr(0, 100));
+            else if (got != f[8]) fail("decide reactions " + got.substr(0, 200), f[8].substr(0, 200));
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("decide dice after", line.substr(0, 100));
+        } else if (f[0] == "memory") {
+            // memory|id|kind|other|amount|people before|people after
+            ++memories;
+            std::map<int64_t, int64_t> people, want;
+            const json::Value pb = json::parse(f[5]);
+            const json::Value pa = json::parse(f[6]);
+            for (const auto& kv : pb.o) people[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
+            for (const auto& kv : pa.o) want[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
+            decide::note(people, std::strtoll(f[1].c_str(), nullptr, 10), std::strtoll(f[3].c_str(), nullptr, 10), std::strtoll(f[4].c_str(), nullptr, 10));
+            if (people != want) fail("memory note", line.substr(0, 100));
+        } else if (f[0] == "cap") {
+            // cap|died_at or -|zone|tick|result
+            ++memories;
+            bool has = f[1] != "-";
+            std::string dz;
+            int64_t dl = 0, dt = 0;
+            if (has) {
+                const json::Value d = json::parse(f[1]);
+                dz = d.find("zone") != nullptr ? d.find("zone")->s : std::string();
+                if (const json::Value* v = d.find("level")) dl = v->i;
+                if (const json::Value* v = d.find("tick")) dt = v->i;
+            }
+            if (decide::level_cap(has, dz, dl, dt, f[2], std::strtoll(f[3].c_str(), nullptr, 10)) != std::strtoll(f[4].c_str(), nullptr, 10)) fail("level cap", line.substr(0, 100));
         } else if (f[0] == "due") {
             // due|tick|id,state,asleep;...|dead_next before|id,in dead,asleep,respawn_at,alive;...|dead_next after
             ++due_lines;
@@ -512,6 +563,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

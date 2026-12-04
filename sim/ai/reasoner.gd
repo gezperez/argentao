@@ -236,6 +236,17 @@ static func _creature_table(profile: String) -> Array:
 ## Grudges fade, then the options are scored, highest rank first, and the
 ## winner applied.
 static func decide(w, e: Entity, profile: String = "adventurer") -> void:
+	if not Recorder.on or not Recorder.decide_wanted(e):
+		_decide_rules(w, e, profile)
+		return
+	var dice_before: int = w.rng.state
+	var before: String = Recorder.decide_body(e)
+	Recorder.decide_start()
+	_decide_rules(w, e, profile)
+	Recorder.decide_line(w, dice_before, profile, before, e)
+
+
+static func _decide_rules(w, e: Entity, profile: String) -> void:
 	e.decisions += 1
 	if w.profile:
 		w.prof["n:decide"] = int(w.prof.get("n:decide", 0)) + 1
@@ -246,10 +257,22 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 			e.threat.erase(id)
 	# A member's reasons to leave its team (docs/AI.md T1).
 	if e.group >= 0:
-		Group.check_leave(w, e)
+		if Recorder.deciding:
+			var b0: int = w.rng.state
+			Group.check_leave(w, e)
+			Recorder.decide_react("check_leave", [e.id], b0, w.rng.state)
+		else:
+			Group.check_leave(w, e)
+	Recorder.decide_set("g1", e.group)
 	if e.group >= 0:
-		Group.member_notes(w, e, Profiles.REST_UNTIL)
+		if Recorder.deciding:
+			var b1: int = w.rng.state
+			Group.member_notes(w, e, Profiles.REST_UNTIL)
+			Recorder.decide_react("member_notes", [e.id], b1, w.rng.state)
+		else:
+			Group.member_notes(w, e, Profiles.REST_UNTIL)
 	var p: Dictionary = Senses.look(w, e)
+	Recorder.decide_set("g2", e.group)
 	var running: String = str(e.mind.get("why", ""))
 	# The compiled table, flat and typed: walked by index, it costs about
 	# what the old chain of ifs did.
@@ -278,13 +301,18 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 		for j in range(starts[i], starts[i + 1]):
 			var x: float
 			var slot: int = slots[j]
+			var b2: int = w.rng.state if Recorder.deciding else 0
 			if slot >= 0:
 				x = cache[slot]
 				if is_nan(x):
 					x = inputs[j].call(w, e, p)
 					cache[slot] = x
+					if Recorder.deciding:
+						Recorder.decide_ask(inputs[j], x, b2, w.rng.state)
 			else:
 				x = inputs[j].call(w, e, p)
+				if Recorder.deciding:
+					Recorder.decide_ask(inputs[j], x, b2, w.rng.state)
 			# On and off, the common case, without a call.
 			var curve: int = curves[j]
 			if curve == C_SWITCH:
@@ -315,25 +343,39 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 static func _apply(w, e, o: Array, p: Dictionary) -> void:
 	var activity: String = o[O_ACTIVITY]
 	if o[O_SAY] != "":
-		w.speak(e, o[O_SAY])
+		_say(w, e, o[O_SAY])
 	if o[O_SAY_CHANGE] != "" and e.activity != activity:
-		w.speak(e, o[O_SAY_CHANGE])
+		_say(w, e, o[O_SAY_CHANGE])
 	if activity != "":
 		if o[O_TARGET] is Callable:
-			e.target_id = o[O_TARGET].call(w, e, p).id
+			var b: int = w.rng.state if Recorder.deciding else 0
+			var chosen = o[O_TARGET].call(w, e, p)
+			if Recorder.deciding:
+				Recorder.decide_ask(o[O_TARGET], chosen, b, w.rng.state)
+			e.target_id = chosen.id
 		elif o[O_CLEAR]:
 			e.target_id = -1
 		e.activity = activity
 	if o[O_THEN] is Callable:
+		var b3: int = w.rng.state if Recorder.deciding else 0
 		o[O_THEN].call(w, e, p)
+		if Recorder.deciding:
+			Recorder.decide_react("then", [str(o[O_THEN].get_method())], b3, w.rng.state)
 	e.mind["why"] = o[O_NAME]
+
+
+static func _say(w, e, situation: String) -> void:
+	var b: int = w.rng.state if Recorder.deciding else 0
+	w.speak(e, situation)
+	if Recorder.deciding:
+		Recorder.decide_react("say", [situation], b, w.rng.state)
 
 
 ## A consideration's curve at x, for the curves with parameters (on and
 ## off are worked out in decide).
 static func _curve(params: Array, curve: int, x: float, w, e, p: Dictionary) -> float:
-	var a: float = params[0].call(w, e, p) if params[0] is Callable else params[0]
-	var b: float = params[1].call(w, e, p) if params[1] is Callable else params[1]
+	var a: float = _param_value(params[0], w, e, p)
+	var b: float = _param_value(params[1], w, e, p)
 	match curve:
 		C_BELOW:
 			return Curves.below(x, a, b)
@@ -344,6 +386,16 @@ static func _curve(params: Array, curve: int, x: float, w, e, p: Dictionary) -> 
 		C_FALLING:
 			return Curves.falling(x, a, b)
 	return Curves.bell(x, a, b)
+
+
+static func _param_value(param, w, e, p: Dictionary) -> float:
+	if not (param is Callable):
+		return param
+	var before: int = w.rng.state if Recorder.deciding else 0
+	var x: float = param.call(w, e, p)
+	if Recorder.deciding:
+		Recorder.decide_ask(param, x, before, w.rng.state)
+	return x
 
 
 ## Runs the action of e.activity for one tick and applies its result.

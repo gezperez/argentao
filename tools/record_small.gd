@@ -27,6 +27,11 @@ func _init() -> void:
 		_idles(w)
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "adventurers":
+		# tests/data/e6_small.rec: the adventurers' scenes (E6).
+		_decisions(w)
+		_write()
+		return
 	var races: Array = ["human", "dwarf", "halfling"]
 	var classes: Array = Data.CLASSES.keys()
 	var creatures: Array = ["wolf", "bandit", "bandit_archer"]
@@ -676,3 +681,48 @@ func _idles(w) -> void:
 				w._creature_dispatch(c, asleep)
 				asleep.erase(c.id)
 	Recorder.idle_all = false
+
+
+## Adventurers deciding: lone and in teams, hurt, with foes near, creatures to hunt, a pile; and what they remember.
+func _decisions(w) -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var Memory = load("res://sim/ai/memory.gd")
+	Recorder.all_decisions = true
+	var classes: Array = Data.CLASSES.keys()
+	var crowd: Array = []
+	for i in range(30):
+		var side: String = ["concord", "host", "concord"][i % 3]
+		var a = _adv_at(w, classes[i % classes.size()], side, 3 + (i * 7) % 40, Vector2i(3 + (i % 10) * 3, 3 + (i / 10) * 3), 6000 + i)
+		a.home = a.pos
+		crowd.append(a)
+	for i in range(0, 30, 6):
+		Group.form(w, crowd[i], crowd[i + 1])
+		Group.join(w, crowd[i].group, crowd[i + 2])
+	for i in range(14):
+		var c = w.spawn_npc(["wolf", "bandit", "rat", "skeleton"][i % 4], w._free_near(Vector2i(5 + (i % 7) * 4, 5 + (i / 7) * 9)))
+		c.threat[crowd[i].id] = 400
+	for step in range(220):
+		w.tick += 5
+		w.ztick += 1
+		for i in range(crowd.size()):
+			var a = crowd[i]
+			if step % 40 == 0 and i % 4 == 0:
+				a.hp = maxi(1, a.max_hp * (1 + (step / 40) % 3) / 6)
+			if step % 25 == 0 and i % 2 == 0:
+				a.target_id = -1
+				a.mind.erase("why")
+			if a.alive:
+				a.move_at = 0
+				a.last_turn = w.tick
+				Reasoner.decide(w, a)
+	for i in range(40):
+		Memory.note(crowd[0], 9000 + i % 12, (i * 37) % 90 - 40)
+		Memory.note(crowd[1], crowd[1].id, 5)
+	crowd[2].mind["died_at"] = {"zone": w.map.name, "level": 9, "tick": w.tick - 100}
+	Memory.level_cap(w, crowd[2])
+	crowd[2].mind["died_at"] = {"zone": w.map.name, "level": 9, "tick": w.tick - 20000}
+	Memory.level_cap(w, crowd[2])
+	crowd[2].mind["died_at"] = {"zone": "elsewhere", "level": 9, "tick": w.tick}
+	Memory.level_cap(w, crowd[2])
+	Recorder.all_decisions = false
