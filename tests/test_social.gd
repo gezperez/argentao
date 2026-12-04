@@ -456,6 +456,11 @@ func test_penalties_and_reports_store() -> void:
 	p.warn("Bob", 2001, "last time")
 	check(p.warn_count("bob") == 2, "warnings are counted")
 	check(p.take_pending("bob") == ["be kind", "last time"] and p.take_pending("bob").is_empty(), "pending warnings are shown once")
+	p.warn("Cy", 2002, "one")
+	check(p.peek_pending("cy") == ["one"] and p.peek_pending("cy") == ["one"], "peeking leaves a warning in place")
+	p.warn("Cy", 2003, "two")
+	p.drop_pending("cy", 1)
+	check(p.peek_pending("cy") == ["two"] and Penalties.new(dir + "/penalties.json").peek_pending("cy") == ["two"], "dropping forgets the seen ones, kept across a restart, newer ones stay")
 	check(Penalties.new(dir + "/penalties.json").warn_count("bob") == 2, "warnings are kept")
 	# Reports: open ones are never dropped; closed ones go after KEEP_DAYS.
 	var rp = Reports.new(dir + "/reports_keep.json")
@@ -581,6 +586,8 @@ func test_moderation_over_the_wire() -> void:
 	told = _lines(g, [a, b], 1500)
 	check(told[0].any(func(ev): return str(ev.get("text", "")).contains("[Warning from the server] stop selling gold")), "Alice sees the warning")
 	check(not told[1].any(func(ev): return str(ev.get("text", "")).contains("Warning")), "Bob does not")
+	told = _lines(g, [a, b], 600)
+	check(g.net.penalties.peek_pending("Alice").is_empty() and not told[0].any(func(ev): return str(ev.get("text", "")).contains("Warning")), "once acknowledged the warning is forgotten and not told twice")
 	check(g.command("mute alice 10 spam").begins_with("muted Alice for 10"), "mute (by character name, kept on the account)")
 	g.net.limits.now += 30.0
 	a.chat("zone", "", "still talking")
