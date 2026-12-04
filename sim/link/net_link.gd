@@ -330,9 +330,9 @@ func chat(channel: String, to: String, text: String) -> void:
 
 
 ## A friends or mute operation (SOCIAL, docs/SERVER.md 18).
-func social_op(op: String, name: String) -> void:
+func social_op(op: String, name: String, extra: String = "") -> void:
 	if social:
-		_send(Wire.SOCIAL, {"op": op, "name": name})
+		_send(Wire.SOCIAL, {"op": op, "name": name, "reason": extra})
 
 
 func take_events() -> Array:

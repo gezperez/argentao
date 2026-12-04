@@ -81,6 +81,10 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
   chat lines attached); the owner's admin commands: warn, mute for a time,
   kick, ban an account (and its new accounts from the same address for a
   time). Logged.
+  **Built (docs/SERVER.md 18.6):** reports with the last chat lines
+  attached, warnings and mutes for a time, a moderation log, and the admin
+  commands `warn`, `mute`, `unmute`, `reports`, `report show|close`. Bans
+  are the Server line's (SERVER.md 17), reused.
 - **PO11. Trading.** A two-sided trade window between players: both put
   items and gold in, both confirm, any change clears both confirmations,
   the server checks bags at the moment of the swap. Duels stay later.

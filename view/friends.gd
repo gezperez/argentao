@@ -32,21 +32,32 @@ static func make(main) -> Dictionary:
 			name.accept_event()
 			close.call())
 	box.add_child(name)
+	var reason := LineEdit.new()
+	reason.placeholder_text = "To report them: why (optional)"
+	reason.max_length = 200
+	reason.gui_input.connect(func(event: InputEvent):
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			reason.accept_event()
+			close.call())
+	box.add_child(reason)
 	var row := HBoxContainer.new()
 	row.add_child(_button("Add friend", func(): _send(main, "friend_add", name)))
 	row.add_child(_button("Mute", func(): _send(main, "mute", name)))
+	row.add_child(_button("Report", func(): _send(main, "report", name, reason)))
 	row.add_child(_button("Close", close))
 	box.add_child(row)
-	return {"panel": panel, "rows": rows, "name": name, "sig": ""}
+	return {"panel": panel, "rows": rows, "name": name, "reason": reason, "sig": ""}
 
 
-static func _send(main, op: String, name: LineEdit) -> void:
+static func _send(main, op: String, name: LineEdit, reason: LineEdit = null) -> void:
 	var who: String = name.text.strip_edges()
 	if who == "":
 		main._say("Type a character's name first.")
 		return
-	main.link.social_op(op, who)
+	main.link.social_op(op, who, reason.text.strip_edges() if reason != null else "")
 	name.text = ""
+	if reason != null:
+		reason.text = ""
 
 
 static func _button(text: String, action: Callable) -> Button:

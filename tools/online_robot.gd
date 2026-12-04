@@ -222,6 +222,10 @@ func chat_section(url: String) -> void:
 		root.get_texture().get_image().save_png(OS.get_environment("CHAT_SHOT").replace("chat.png", "friends.png"))
 	await tap(KEY_ESCAPE)
 	check("Esc closes the friends window", not main._friends["panel"].visible)
+	await tap(KEY_ENTER)
+	main._chat_edit.text_submitted.emit("/report Botty being rude")
+	check("/report files a report with the server", await wait_for(func(): return game.net.reports.list.size() == 1 and game.net.reports.list[0]["target"] == "Botty" and game.net.reports.list[0]["reason"] == "being rude"))
+	check("and the player is thanked", await wait_for(func(): return main._log.any(func(l): return str(l).contains("report about Botty was sent"))))
 	if OS.get_environment("CHAT_SHOT") != "":
 		main._chat_edit.text = "/w Botty one more thing"
 		main._chat_edit.visible = true

@@ -449,6 +449,8 @@ func _chat_send(line: String) -> void:
 		if str(m["error"]) != "":
 			_say(str(m["error"]))
 			return
+	elif m.has("report"):
+		link.social_op("report", str(m["report"]), str(m["reason"]))
 	else:
 		link.chat(str(m["channel"]), str(m["to"]), str(m["text"]))
 	_chat_close()

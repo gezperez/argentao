@@ -1255,3 +1255,29 @@ it changed (a friend arriving or leaving, or moving zone).
   muted), written whole through `Store`; a damaged file reads as empty. It
   holds other players' character names; it is part of `accounts_data/`, so the
   backups (13.6) already take it.
+
+**18.6 Reports and moderation (PO10).** The owner's tools; everything here is
+the server's own and **never sent to any client** (it holds other players'
+words): `<data>/reports.json`, `<data>/penalties.json`, `<data>/moderation.log`.
+- *Reporting.* `SOCIAL` op `report {name, reason}` (the friends window's Report
+  button, or `/report Name why` in the chat line). The target is a character
+  online now, or one who spoke lately (the ring, 18.3). The report keeps the
+  reporter and target (character and account), the reason (cut to 200) and up
+  to 20 of the last chat lines the reporter could see (heard or spoke). Limits:
+  3 reports an hour per account, 1 per target per hour; not yourself. The
+  reporter is thanked in words; the target is told nothing.
+- *Warnings and mutes* (`server/penalties.gd`, per account). A warning is
+  shown to the player as "[Warning from the server] ..." within a second if
+  playing, else at the next time. A mute is for 1 to 43200 minutes; while it
+  lasts `Chat.send` drops the account's lines in every channel and tells the
+  player how long is left. Mutes and warnings survive a restart.
+- *Admin commands* (`tools/server_admin.sh`; a character name or an account):
+  `warn <name> <text>`, `mute <name> <minutes> [reason]`, `unmute <name>`,
+  `reports [n]` (open ones, newest first), `report show <id>` (with the lines),
+  `report close <id>`. Bans stay as in section 17.
+- *The moderation log* (`<data>/moderation.log`, appended, one line each):
+  every report and every admin action: warn, mute, unmute, kick, ban, unban,
+  report closed. The server's own log also gets reports. Keep these files out
+  of any public place: they are in the data folder, with the backups of 13.6
+  only if the owner adds them (`accounts_data/` and `world/` are what
+  `deploy/backup.sh` takes today).
