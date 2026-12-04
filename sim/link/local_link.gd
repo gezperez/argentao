@@ -379,7 +379,7 @@ func _block(cache: Dictionary) -> Dictionary:
 	var zone: String = world.map.name
 	var block: Dictionary = cache.get(zone, {})
 	if block.is_empty() or block["tick"] != world.tick:
-		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null, "rel": {}}
+		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null, "rel": {}, "vm": {}}
 		cache[zone] = block
 	return block
 
@@ -403,7 +403,16 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 		s.ground = _ground_in_box(p, block)
 	else:
 		ids = world.entities.keys()
+	# Viewers who bring the same to a relation (side, side-group, team, a character) are told the same about every body whose
+	# threshold for ignoring does not depend on their level (all but the hostile creatures): one answer per body for them all.
+	var vkey := "%s/%s/%s/%d/%s" % [pv[0], pv[1], pv[2], pv[3], pv[5]]
+	var vmemo: Dictionary = block["vm"].get(vkey, {})
+	block["vm"][vkey] = vmemo
 	for id in ids:
+		var memo = vmemo.get(id)
+		if memo != null and id != p.id:
+			s.other_sparse[id] = memo
+			continue
 		var e = world.entities[id]
 		if e == p or e.hidden:
 			continue
@@ -426,7 +435,10 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 		if rel == null:
 			rel = _body_rel(e)
 			rels[id] = rel
-		s.other_sparse[id] = _relate_fast(base, rel, pv, zkeep[id]["f"] if zkeep.has(id) else null)
+		var told: Dictionary = _relate_fast(base, rel, pv, zkeep[id]["f"] if zkeep.has(id) else null)
+		s.other_sparse[id] = told
+		if rel[6] == 1 << 30:
+			vmemo[id] = told
 
 
 ## The zone's bodies by cell, built by the first player who looks in a tick.

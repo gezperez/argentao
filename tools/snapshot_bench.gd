@@ -73,6 +73,8 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 	var t_diff := 0
 	var t_enc := 0
 	var t_sec := 0
+	var t_bud := 0
+	var t_rest := 0
 	var bodies := 0
 	var bytes := 0
 	var sends := 0
@@ -107,9 +109,13 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			if mode.begins_with("v2"):
 				var nb: Dictionary = state["bodies"]
 				state.erase("bodies")
+				var q0 := Time.get_ticks_usec()
 				if mode.begins_with("v2+budget") and t > 0:
 					held += SendBudget.apply(nb, last_bodies[i], int(state["me"]), t, budget, snap.changes, w.tick - 1)
+				var q1 := Time.get_ticks_usec()
 				d = Wire.diff(last[i], state, true)
+				t_bud += q1 - q0
+				t_rest += Time.get_ticks_usec() - q1
 				var s0 := Time.get_ticks_usec()
 				sec = Wire2.section(last_bodies[i], nb, wcache, int(state["me"]))
 				t_sec += Time.get_ticks_usec() - s0
@@ -139,4 +145,5 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 		wall += Time.get_ticks_usec() - t0
 	print("%-6d %-26s %9.2f %9.2f %9.2f %9.2f %9.2f %8.1f %8d" % [n, mode, wall / 1000.0 / ticks, t_snap / 1000.0 / ticks, t_state / 1000.0 / ticks, t_diff / 1000.0 / ticks, t_enc / 1000.0 / ticks, float(bodies) / sends, bytes / sends])
 	if mode.begins_with("v2"):
+		print("       budget pass %.2f, diff of the rest %.2f ms/tick" % [t_bud / 1000.0 / ticks, t_rest / 1000.0 / ticks])
 		print("       v2 section alone: %.2f ms/tick%s" % [t_sec / 1000.0 / ticks, ("; %.1f bodies held back a send" % (float(held) / sends)) if mode.begins_with("v2+budget") else ""])
