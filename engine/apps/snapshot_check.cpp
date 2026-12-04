@@ -18,7 +18,13 @@ int main(int argc, char** argv) {
         engine::Sent base;
         std::unordered_map<int32_t, bool> view;
         for (int a = 3; a < argc; ++a) {
-            std::ifstream in(argv[a], std::ios::binary);
+            // `save` or `save:own.hex`: the viewer's own block (its private part is GDScript's) goes in the section too.
+            std::string arg = argv[a], own_path;
+            if (size_t colon = arg.find(':'); colon != std::string::npos) {
+                own_path = arg.substr(colon + 1);
+                arg = arg.substr(0, colon);
+            }
+            std::ifstream in(arg, std::ios::binary);
             std::stringstream ss;
             ss << in.rdbuf();
             engine::World w = engine::load_save(argv[1], ss.str());
@@ -29,6 +35,17 @@ int main(int argc, char** argv) {
             engine::ZoneCells cells = engine::build_cells(w, *zone);
             std::vector<engine::Shown> now =
                 engine::visible_to(w, *zone, cells, size_t(zone->slot.at(viewer)), engine::Box(), view, w.tick);
+            if (!own_path.empty()) {
+                std::ifstream oh(own_path);
+                std::string hex;
+                oh >> hex;
+                std::vector<uint8_t> block;
+                for (size_t i = 0; i + 1 < hex.size(); i += 2) block.push_back(uint8_t(std::stoi(hex.substr(i, 2), nullptr, 16)));
+                engine::Shown me;
+                me.id = viewer;
+                if (!engine::fields_from_block(block, me.fields)) throw std::runtime_error("the own block is not a block");
+                now.insert(now.begin(), std::move(me));
+            }
             engine::Sent next;
             std::vector<uint8_t> sec = engine::build_section(base, now, next);
             base = std::move(next);

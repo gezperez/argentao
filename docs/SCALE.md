@@ -908,3 +908,14 @@ tick), 4,615 bytes, all equal**, with a hidden adventurer, a ghost, a teammate 4
 tiles away and a host-side adventurer in the zone. (Note: a saved body's own
 `group` and the world's team list can disagree in a hand-made team; the box reads
 the list, the `mate` flag reads the body, in GDScript and here alike.)
+
+**The viewer's own body (private part)** stays GDScript's: it is built by
+`to_sparse` of the player's body (mana, xp, gold, inventory, bank, hotbar,
+quests, bestiary... live in the Cold record and GDScript objects, in many types)
+and handed to the native builder as a finished block; `fields_from_block`
+(`engine/src/body_block.cpp`) splits it by walking Wire's Variant encoding, so it
+travels in the same section as a delta against the last one sent (a quiet player
+costs a few bytes). `tools/section_check.gd` includes it: 16 steps, 4,872 bytes,
+all equal. Cost left in GDScript per player per tick is `to_sparse(me)` plus
+`Wire2.block` (about 90 us); a changed-flag per player (the Engine's per-body
+version, once it covers the cold record) lets even that be skipped on quiet ticks.

@@ -61,12 +61,16 @@ func _init() -> void:
 		link.invalidate()
 		var st: Dictionary = Wire.snapshot_to_state(link.wire_snapshot({}))
 		var bodies: Dictionary = st["bodies"].duplicate()
-		bodies.erase(w.player.id)
+		# The viewer's own body, private part included, is made here and goes in as a block.
+		var own: Dictionary = bodies[w.player.id]
+		var oh := FileAccess.open("/tmp/section_own%d.hex" % step, FileAccess.WRITE)
+		oh.store_string(Wire2.block(Wire2.plain(own)).hex_encode())
+		oh.close()
 		shown.append(bodies)
 		var sv := FileAccess.open("/tmp/section_save%d.json" % step, FileAccess.WRITE)
 		sv.store_string(JSON.stringify(w.save_state(), "", false))
 		sv.close()
-		args.append("/tmp/section_save%d.json" % step)
+		args.append("/tmp/section_save%d.json:/tmp/section_own%d.hex" % [step, step])
 	var out := []
 	var code := OS.execute("engine/build/snapshot_check", args, out, true)
 	if code != 0:
