@@ -48,6 +48,7 @@ const GROUPS := {
 	"changed": "res://tests/test_changed.gd",
 	"password": "res://tests/test_password.gd",
 	"standings": "res://tests/test_standings.gd",
+	"ladder": "res://tests/test_ladder.gd",
 }
 ## Tests that build the whole world and run it for thousands of ticks:
 ## most of the full run's time. Left out of TESTS=quick.
