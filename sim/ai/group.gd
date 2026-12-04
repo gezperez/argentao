@@ -10,6 +10,7 @@ const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Towns = preload("res://sim/towns.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 ## The level term of "Team up": 1 within LEVEL_FULL levels, falling to 0 at
 ## LEVEL_NONE.
@@ -136,6 +137,29 @@ static func _joined(e) -> void:
 ## ("team_leave_<why>"). A team left with one member is disbanded; a team
 ## that loses its leader is led by the next member (the player first).
 static func leave(w, e, why: String) -> void:
+	if not Recorder.on:
+		_leave(w, e, why)
+		return
+	var g0 = w.groups.get(e.group)
+	var players := []
+	var found := []
+	if g0 != null:
+		for pl in players_in(w, g0):
+			players.append(pl.id)
+		for id in g0["members"]:
+			found.append(w.body_by_id(int(id)) != null)
+	var input := {"tick": w.tick, "e": Recorder.grp_body(e), "why": why, "go_home": e.mind.get("go_home", false), "from_zone": e.mind["from"].get("zone", "") if e.mind.has("from") else null,
+		"zone_now": w.zone_of(e.id), "has_line": not Data.SPEECH.get("team_leave_" + why, []).is_empty(),
+		"team": null if g0 == null else {"id": int(g0["id"]), "leader": int(g0["leader"]), "members": g0["members"].duplicate()},
+		"players": players, "found": found}
+	Recorder.grp_begin(w)
+	_leave(w, e, why)
+	var after = w.groups.get(int(g0["id"])) if g0 != null else null
+	Recorder.grp_line("leave", w, input, "%s/%d,%d,%d" % ["-" if after == null else "%d:%s" % [int(after["leader"]), ",".join(PackedStringArray(after["members"].map(func(m): return str(m)))) ],
+			e.group, e.session_end, 1 if e.mind.get("go_home", false) else 0])
+
+
+static func _leave(w, e, why: String) -> void:
 	w.touched(e)
 	var g = w.groups.get(e.group)
 	e.group = -1
@@ -151,6 +175,7 @@ static func leave(w, e, why: String) -> void:
 		if not lines.is_empty():
 			var line: String = str(lines[absi(hash("%s|%s" % [e.display_name, why])) % lines.size()])
 			for pl in team_players:
+				Recorder.grp_react(w, "emit_leave", [pl.id, why])
 				w._emit("talk", {"text": "%s leaves: %s" % [e.display_name, line], "pos": e.pos, "id": e.id, "to_player": pl.id})
 	# Left in another zone than where it logged in: it goes home to log out
 	# there, so it does not live on where the team took it (T1).
@@ -203,6 +228,17 @@ static func say(w, e, situation: String) -> void:
 ## Whether `them` would join `asker` now, with the term that held it back:
 ## {"score", "reason"}. No dice: the same state gives the same answer.
 static func willing(w, asker, them) -> Dictionary:
+	if not Recorder.on:
+		return _willing(w, asker, them)
+	var mine = w.groups.get(asker.group)
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "asker": Recorder.grp_body(asker), "them": Recorder.grp_body(them), "asker_team": mine["members"].size() if mine != null else -1}
+	Recorder.grp_begin(w)
+	var r: Dictionary = _willing(w, asker, them)
+	Recorder.grp_line("willing", w, input, "%d,%s" % [Recorder._bits(float(r["score"])), r["reason"]])
+	return r
+
+
+static func _willing(w, asker, them) -> Dictionary:
 	if not can_team(w, asker, them):
 		return {"score": 0.0, "reason": "side"}
 	if them.group >= 0:
@@ -266,11 +302,13 @@ static func short_of_potions(e) -> bool:
 ## A line from a teammate: to your console when you are in its team, else a
 ## bubble (World.speak) so others' teams do not fill your console.
 static func tell(w, e, situation: String) -> void:
+	var before: int = w.rng.state
 	var g = w.groups.get(e.group)
 	if g != null and not players_in(w, g).is_empty():
 		say(w, e, situation)
 	else:
 		w.speak(e, situation)
+	Recorder.grp_react(w, "tell", [situation], "", before)
 
 
 ## What a member notes for itself at each decision (T4): it says it is
@@ -278,6 +316,18 @@ static func tell(w, e, situation: String) -> void:
 ## in the field, it says so (once in 5 minutes) and starts counting the two
 ## minutes after which it goes to town alone.
 static func member_notes(w, e, rest_until: float) -> void:
+	if not Recorder.on:
+		_member_notes(w, e, rest_until)
+		return
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "rest_until": Recorder._bits(rest_until), "hp": e.hp, "max_hp": e.max_hp,
+		"team_resting": e.mind.get("team_resting", false), "short_since": e.mind.get("short_since"), "potions_said": e.mind.get("potions_said"),
+		"red": int(e.inventory.get("red_potion", 0)), "kit_red": int(e.kit.get("red", 6)), "safe": w.map.is_safe(e.pos)}
+	Recorder.grp_begin(w)
+	_member_notes(w, e, rest_until)
+	Recorder.grp_line("member_notes", w, input, "%d,%s,%s" % [1 if e.mind.get("team_resting", false) else 0, str(e.mind.get("short_since", "-")), str(e.mind.get("potions_said", "-"))])
+
+
+static func _member_notes(w, e, rest_until: float) -> void:
 	if e.mind.get("team_resting", false) and e.hp >= e.max_hp * rest_until:
 		e.mind.erase("team_resting")
 		tell(w, e, "team_ready")
@@ -310,6 +360,28 @@ static func leader_died(w, leader) -> void:
 ## under REST_BELOW and none is fighting; "resupply" when half of them need
 ## a town; else "hunt". A team the player leads keeps "hunt": you decide.
 static func team_intent(w, g: Dictionary, leader, rest_below: float) -> String:
+	if not Recorder.on:
+		return _team_intent(w, g, leader, rest_below)
+	var input: Dictionary = intent_input(w, g, leader, rest_below)
+	Recorder.grp_begin(w)
+	var intent: String = _team_intent(w, g, leader, rest_below)
+	Recorder.grp_line("team_intent", w, input, intent)
+	return intent
+
+
+## What the intent reads: the leader's kind and each member's state.
+static func intent_input(w, g: Dictionary, leader, rest_below: float) -> Dictionary:
+	var members := []
+	for id in g["members"]:
+		var m = w.entities.get(int(id))
+		if m == null or not m.alive:
+			members.append({"here": m != null, "alive": false})
+		else:
+			members.append({"here": true, "alive": true, "activity": m.activity, "hp": m.hp, "max_hp": m.max_hp, "needs_town": needs_town(w, m)})
+	return {"leader_kind": leader.kind, "rest_below": Recorder._bits(rest_below), "members": members}
+
+
+static func _team_intent(w, g: Dictionary, leader, rest_below: float) -> String:
 	if leader.kind == "player":
 		return "hunt"
 	var hurt := false
@@ -363,6 +435,26 @@ static func front_distance(w, e, t) -> int:
 ## sight, the lowest share of health (then nearer, then lower id). Null if
 ## none.
 static func ward_of(w, e, reach: int):
+	if not Recorder.on:
+		return _ward_of(w, e, reach)
+	var g0 = w.groups.get(e.group)
+	var members := []
+	if g0 != null:
+		for id in g0["members"]:
+			var m = w.entities.get(int(id))
+			if m == null:
+				members.append(null)
+			else:
+				var d: int = w.distance(m.pos, e.pos)
+				members.append({"id": m.id, "hp": m.hp, "max_hp": m.max_hp, "alive": m.alive, "ghost": m.ghost, "dist": d, "los": d <= reach and w.has_los(e.pos, m.pos)})
+	var input := {"id": e.id, "reach": reach, "ward_below": Recorder._bits(WARD_BELOW), "team": g0 != null, "members": members}
+	Recorder.grp_begin(w)
+	var best = _ward_of(w, e, reach)
+	Recorder.grp_line("ward_of", w, input, str(best.id if best != null else -1))
+	return best
+
+
+static func _ward_of(w, e, reach: int):
 	var g = w.groups.get(e.group)
 	if g == null:
 		return null
@@ -391,6 +483,22 @@ static func ward_of(w, e, reach: int):
 ## `near`: the characters within ASK_RANGE (Senses.near; this file cannot
 ## preload senses.gd, which preloads it). Ties: the lower id.
 static func invitee(w, e, near: Array):
+	if not Recorder.on:
+		return _invitee(w, e, near)
+	var cands := []
+	for c in near:
+		var d: Dictionary = Recorder.grp_body(c)
+		var g = w.groups.get(c.group) if c.group >= 0 else null
+		d["team"] = null if c.group < 0 else {"exists": g != null, "leader": int(g["leader"]) if g != null else -1, "size": g["members"].size() if g != null else 0}
+		cands.append(d)
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "e": Recorder.grp_body(e), "near": cands}
+	Recorder.grp_begin(w)
+	var best = _invitee(w, e, near)
+	Recorder.grp_line("invitee", w, input, str(best.id if best != null else -1))
+	return best
+
+
+static func _invitee(w, e, near: Array):
 	var asked: Dictionary = e.mind.get("asked", {})
 	var best = null
 	for c in near:
@@ -421,6 +529,33 @@ static func invitee(w, e, near: Array):
 ## the last FOCUS_HIT_TICKS; else the nearest creature on a member; else
 ## -1. Called with the leader's zone in use.
 static func update(w, g: Dictionary) -> void:
+	if not Recorder.on:
+		_update(w, g)
+		return
+	var leader0 = w.body_by_id(int(g["leader"]))
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "zone": w.map.name, "team": {"leader": int(g["leader"]), "members": g["members"].duplicate(), "guard": g.has("guard")},
+		"leader": null if leader0 == null else _leader_view(w, leader0), "creatures": []}
+	if leader0 != null:
+		input["intent"] = intent_input(w, g, leader0, REST_BELOW)
+		for id in w.entities:
+			var c = w.entities[id]
+			if c.kind == "npc" and c.alive and c.target_id >= 0 and g["members"].has(c.target_id):
+				input["creatures"].append({"id": c.id, "x": c.pos.x, "y": c.pos.y})
+	Recorder.grp_begin(w)
+	_update(w, g)
+	Recorder.grp_line("update", w, input, "-" if leader0 == null else "%d,%d,%s,%s,%d,%d" % [g["anchor"][0], g["anchor"][1], g["anchor_zone"], g["intent"], 1 if g.has("guard") else 0, g["focus"]])
+
+
+## The leader as the blackboard reads it: tile, state, its target and its last blow (alive or not).
+static func _leader_view(w, leader) -> Dictionary:
+	var t = w.entities.get(leader.target_id) if leader.target_id >= 0 else null
+	var h = w.entities.get(leader.last_hit) if leader.last_hit >= 0 else null
+	return {"x": leader.pos.x, "y": leader.pos.y, "alive": leader.alive, "ghost": leader.ghost, "kind": leader.kind, "last_hit": leader.last_hit,
+		"last_hit_tick": leader.last_hit_tick, "target": t.id if t != null and t.alive else -1, "hit": h.id if h != null and h.alive else -1,
+		"here": w.zone_of(leader.id) == w.map.name}
+
+
+static func _update(w, g: Dictionary) -> void:
 	var leader = w.body_by_id(int(g["leader"]))
 	if leader == null:
 		return
@@ -455,6 +590,17 @@ static func update(w, g: Dictionary) -> void:
 ## the leader's target or fresh blow at once (so a member does not wait for
 ## the next update), else what the last update found.
 static func focus_now(w, g: Dictionary) -> int:
+	if not Recorder.on:
+		return _focus_now(w, g)
+	var leader0 = w.body_by_id(int(g["leader"]))
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "focus": int(g["focus"]), "leader": null if leader0 == null else _leader_view(w, leader0)}
+	Recorder.grp_begin(w)
+	var f: int = _focus_now(w, g)
+	Recorder.grp_line("focus_now", w, input, str(f))
+	return f
+
+
+static func _focus_now(w, g: Dictionary) -> int:
 	var leader = w.body_by_id(int(g["leader"]))
 	if leader != null and w.zone_of(leader.id) == w.map.name:
 		var t = w.entities.get(leader.target_id) if leader.target_id >= 0 else null
@@ -473,6 +619,23 @@ static func focus_now(w, g: Dictionary) -> int:
 ## A member's reasons to leave, checked at each of its decisions (T1).
 ## True when it left.
 static func check_leave(w, e) -> bool:
+	if not Recorder.on:
+		return _check_leave(w, e)
+	var g0 = w.groups.get(e.group)
+	var leader0 = w.body_by_id(int(g0["leader"])) if g0 != null else null
+	var band = null
+	if leader0 != null and leader0.alive:
+		var lv: Vector2i = w.zones[w.zone_of(leader0.id)]["map"].levels
+		band = [lv.x, lv.y]
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "e": Recorder.grp_body(e), "gone_since": e.mind.get("gone_since"), "band_since": e.mind.get("band_since"),
+		"team": null if g0 == null else {"leader": int(g0["leader"])}, "leader": null if leader0 == null else Recorder.grp_body(leader0), "band": band}
+	Recorder.grp_begin(w)
+	var left: bool = _check_leave(w, e)
+	Recorder.grp_line("check_leave", w, input, "%d,%d,%s,%s" % [1 if left else 0, e.group, str(e.mind.get("gone_since", "-")), str(e.mind.get("band_since", "-"))])
+	return left
+
+
+static func _check_leave(w, e) -> bool:
 	var g = w.groups.get(e.group)
 	if g == null:
 		e.group = -1
@@ -484,15 +647,15 @@ static func check_leave(w, e) -> bool:
 		var since: int = int(e.mind.get("gone_since", w.tick))
 		e.mind["gone_since"] = since
 		if w.tick - since >= GONE_TICKS:
-			leave(w, e, "gone")
+			_left(w, e, "gone")
 			return true
 		return false
 	e.mind.erase("gone_since")
 	if not can_team(w, leader, e):
-		leave(w, e, "side")
+		_left(w, e, "side")
 		return true
 	if Memory.value(e, leader.id) < MEMORY_LEAVE:
-		leave(w, e, "memory")
+		_left(w, e, "memory")
 		return true
 	var there = w.zones[w.zone_of(leader.id)]["map"]
 	# A map with no level band (0, 0) is nobody's wrong ground.
@@ -500,11 +663,17 @@ static func check_leave(w, e) -> bool:
 		var since_b: int = int(e.mind.get("band_since", w.tick))
 		e.mind["band_since"] = since_b
 		if w.tick - since_b >= BAND_TICKS:
-			leave(w, e, "band")
+			_left(w, e, "band")
 			return true
 	else:
 		e.mind.erase("band_since")
 	return false
+
+
+## check_leave's call of Group.leave, as a reaction of its line.
+static func _left(w, e, why: String) -> void:
+	Recorder.grp_react(w, "leave", [why])
+	leave(w, e, why)
 
 
 # --- the player's team (moved from sim/world.gd, docs/SPLIT.md W7) -----------
