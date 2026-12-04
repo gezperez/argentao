@@ -14,7 +14,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Props = preload("res://sim/props.gd")
 
 ## The towns dressed so far.
-const DRESSED: Array[String] = ["valemoor", "thornhold", "thornhold_keep", "thornhold_harbour"]
+const DRESSED: Array[String] = ["valemoor", "thornhold", "thornhold_keep", "thornhold_harbour", "thornhold_lowtown"]
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 ## Torch posts along a road: every this many road tiles.
