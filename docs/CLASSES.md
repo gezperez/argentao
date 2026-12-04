@@ -617,6 +617,9 @@ with the necromancer's level. **Yes to C4 as drafted** (Wither, Raise Bones, Dee
 Left for later: Marching Air, Dirge, Echo. Question: songs need an instrument item (ITEMS I9): bought from a shop, or does the bard sing
 bare-handed until I9?
 
+**Owner, 2026-12-04: yes to C6 as drafted, and songs need an instrument.** The bard is built with or after ITEMS I9,
+not before.
+
 **Asked of the owner:** yes or no per class (C5, C3, C4, C6), and the answers to the questions under each. A class's build then follows
 its section above (tests, balance run, robot), one class at a time.
 
