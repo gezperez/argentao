@@ -341,7 +341,7 @@ Not features; small; each with a test:
     already uses it (one change to the three kinds); the owner's yes decides
     whether it stays or the flame is tuned (size, colour, sparks).
 
-- **PO22b. A more natural glow** *(Done 2026-12-04; owner: glow yes, dungeon dim no, so `FLOOR_AMBIENT` is white)* (owner, 2026-12-04, after the new fire:
+- **PO22b. A more natural glow** *(Done 2026-12-04; owner: glow yes; dungeon dim kept "for now" (said no, then "dim for now"); `FLOOR_AMBIENT` white takes it away)* (owner, 2026-12-04, after the new fire:
   "not only the fire itself was not the best, but the glow, check how to make
   it more natural or real"). Today's glow is one
   flat picture added over the *ground* only (`_glow_layer` sits behind the
