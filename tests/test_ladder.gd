@@ -203,7 +203,7 @@ func test_ladder_controller() -> void:
 func test_ladder_applies() -> void:
 	var w = linked_world()
 	w.remove_player(w.player.id)
-	var a = Accounts.new("user://ladder_test_accounts", 50)
+	var a = Accounts.new("%s/ladder_test_%d" % [OS.get_user_data_dir(), Time.get_ticks_usec()], 50)
 	var s = NetServer.new(w, a, 1200)
 	s.budget = s.SendBudget.settings({})
 	s.interest_in = Vector2i(20, 15)
