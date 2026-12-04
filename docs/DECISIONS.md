@@ -598,3 +598,9 @@ Numbers only you can judge by playing.
 - The owner bans through the admin channel. A ban covers an account, an
   internet address, or both. A banned player is kicked and refused at login.
 - Built by the Server line before FACTIONS 12 on the server.
+
+## Player kills count for rank (owner, 2026-12-03)
+
+- Killing a real player counts toward faction rank like killing an
+  adventurer, with the same rule: kills of someone 10 or more levels below
+  do not count. FACTIONS 12.8.
