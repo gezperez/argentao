@@ -35,6 +35,9 @@ var interest_in := Vector2i.ZERO
 var interest_out := Vector2i.ZERO
 ## Ids of the bodies the last wire snapshot held (for the box's hysteresis).
 var _view_ids := {}
+## The last frozen ground of each zone (this process): when a tick's copy equals it the old object is
+## kept, so a state's ground is the same object tick after tick and the diff is one identity test.
+static var _frozen_prev := {}
 ## Cells of the zone block's hash, in tiles (a power of two: shifted).
 const CELL_SHIFT := 3
 
@@ -302,8 +305,11 @@ func _build_here(cache = null):
 		for b in s.bodies.values():
 			if b != s.me:
 				_relate(b, world.entities.get(b.id), p)
-	if cache == null or debug or interest_in.x <= 0:
+	if cache == null or debug:
 		s.ground = world.ground
+	elif interest_in.x <= 0:
+		s.ground = _ground_frozen(_block(cache))["all"]
+		s.frozen = true
 	s.question = world.question(p)
 	s.facing = {
 		"vendor": world.facing_vendor(p), "banker": world.facing_banker(p),
@@ -327,6 +333,7 @@ func _build_here(cache = null):
 	s.team = {"rows": world.team_rows(p), "hold": g != null and bool(g["hold"])}
 	s.world_event = _event()
 	s.marked_ground = _block(cache)["marked"] if cache != null and not debug else world.marked_ground()
+	s.frozen = s.frozen or (cache != null and not debug)
 	s.visited = p.visited
 	s.explored = p.explored
 	s.start_zone = world.start_zone
@@ -342,7 +349,7 @@ func _block(cache: Dictionary) -> Dictionary:
 	var zone: String = world.map.name
 	var block: Dictionary = cache.get(zone, {})
 	if block.is_empty() or block["tick"] != world.tick:
-		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground()}
+		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null}
 		cache[zone] = block
 	return block
 
@@ -417,9 +424,41 @@ func _ids_in_box(p, block: Dictionary) -> Array:
 	return out
 
 
+## The zone's ground as it is this tick, copied once for every viewer: {"all": the frozen dictionary, "box": the
+## Rect2i of its piles}. Equal to last tick's copy, the old object is kept (identity across ticks).
+func _ground_frozen(block: Dictionary) -> Dictionary:
+	if block["ground"] == null:
+		var g: Dictionary = world.ground.duplicate(true)
+		var zone: String = world.map.name
+		var prev = _frozen_prev.get(zone)
+		if prev != null and prev == g:
+			g = prev
+		else:
+			_frozen_prev[zone] = g
+		var box := Rect2i()
+		var first := true
+		for at in g:
+			if first:
+				box = Rect2i(at, Vector2i.ZERO)
+				first = false
+			else:
+				box = box.expand(at)
+		block["ground"] = {"all": g, "box": box}
+	return block["ground"]
+
+
 ## The loot piles inside the inner box (a piece of the ground a player
-## cannot see is not sent).
+## cannot see is not sent). From the frozen copy; all of it, as the same
+## object for everyone, when every pile is inside the box (a crowd).
 func _ground_in_box(p, block: Dictionary) -> Dictionary:
+	var fz: Dictionary = _ground_frozen(block)
+	var all: Dictionary = fz["all"]
+	if all.is_empty():
+		return all
+	var cc: Vector2i = p.pos
+	var rb: Rect2i = fz["box"]
+	if rb.position.x >= cc.x - interest_in.x and rb.end.x - 1 <= cc.x + interest_in.x and rb.position.y >= cc.y - interest_in.y and rb.end.y - 1 <= cc.y + interest_in.y:
+		return all
 	if block["gcells"] == null:
 		var gcells := {}
 		for at in world.ground:
@@ -439,7 +478,7 @@ func _ground_in_box(p, block: Dictionary) -> Dictionary:
 				continue
 			for at in list:
 				if absi(at.x - c.x) <= interest_in.x and absi(at.y - c.y) <= interest_in.y:
-					out[at] = world.ground[at]
+					out[at] = all[at]
 	return out
 
 

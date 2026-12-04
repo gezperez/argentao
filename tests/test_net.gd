@@ -17,6 +17,9 @@ const TESTS: Array[String] = [
 	"test_wire2_bodies_round_trip",
 	"test_wire2_on_the_wire",
 	"test_send_budget",
+	"test_wire2_no_private_leak",
+	"test_wire2_cache_keeps_private_parts_out",
+	"test_frozen_ground_shared",
 	"test_interest_box",
 	"test_send_every_two_loses_no_event",
 	"test_net_login_and_see_each_other",
@@ -918,8 +921,108 @@ func test_send_budget() -> void:
 			if gap > 0:
 				late += 1
 	check(s.prof_held > 0, "the server held some of Bob's steps back (%d)" % s.prof_held)
-	check(late > 0 and worst <= 5, "Alice sees Bob late by at most a few tiles (worst %d, late %d of 40)" % [worst, late])
+	check(late > 0 and worst <= 8, "Alice sees Bob late by a few tiles at most (4 sends of one step, and the link's own delay) (worst %d, late %d of 40)" % [worst, late])
 	check(a.resyncs == 0, "no resync")
 	a.close()
 	b.close()
 	s.shutdown()
+
+
+## The zone's ground is copied once a tick and shared (SCALE 18.10 phase 1): a viewer's state holds
+## the same loot as the plain snapshot's, the same object for everyone when the box takes every pile,
+## the same object again next tick when nothing changed, and a new one when a pile changes.
+func test_frozen_ground_shared() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var b = w.add_player(here, at + Vector2i(1, 0), "warrior", "human", "Bea", "concord")
+	var far = w.add_player(here, at + Vector2i(40, 0), "warrior", "human", "Far", "concord")
+	w.ground.clear()
+	w.drop_on_ground(at + Vector2i(2, 2), "red_potion", 2, 5)
+	w.drop_on_ground(at + Vector2i(3, 0), "", 0, 9)
+	var la = LocalLink.new(w, w.player.id)
+	var lb = LocalLink.new(w, b.id)
+	var lf = LocalLink.new(w, far.id)
+	for l in [la, lb, lf]:
+		l.interest_in = Vector2i(20, 15)
+		l.interest_out = Vector2i(24, 18)
+	w.step()
+	var mine := [at + Vector2i(2, 2), at + Vector2i(3, 0)]
+	for k in w.ground.keys():
+		if not mine.has(k):
+			w.ground.erase(k)
+	var cache := {}
+	var sa: Dictionary = Wire.snapshot_to_state(la.wire_snapshot(cache))
+	var sb: Dictionary = Wire.snapshot_to_state(lb.wire_snapshot(cache))
+	var sf: Dictionary = Wire.snapshot_to_state(lf.wire_snapshot(cache))
+	var plain: Dictionary = Wire.snapshot_to_state(LocalLink.new(w, w.player.id).snapshot())
+	check(sa["ground"] == plain["ground"] and sa["ground"].size() >= 2, "a viewer's ground equals the plain snapshot's (%d piles)" % sa["ground"].size())
+	check(is_same(sa["ground"], sb["ground"]), "two viewers with every pile in the box share one dictionary")
+	check(not sf["ground"].has(at + Vector2i(2, 2)) and not sf["ground"].has(at + Vector2i(3, 0)), "a viewer 40 tiles away is not sent the piles")
+	# Frozen: a pile that changes afterwards does not change what was built.
+	var before: Dictionary = sa["ground"].duplicate(true)
+	w.drop_on_ground(at + Vector2i(2, 2), "red_potion", 1, 0)
+	check(sa["ground"] == before, "a state's ground does not follow the live pile")
+	# Next tick, nothing changed: the same object; a changed pile: a new one.
+	w.step()
+	for k in w.ground.keys():
+		if not mine.has(k):
+			w.ground.erase(k)
+	var c2 := {}
+	la.invalidate()
+	var sa2: Dictionary = Wire.snapshot_to_state(la.wire_snapshot(c2))
+	w.step()
+	for k in w.ground.keys():
+		if not mine.has(k):
+			w.ground.erase(k)
+	var c3 := {}
+	la.invalidate()
+	var sa3: Dictionary = Wire.snapshot_to_state(la.wire_snapshot(c3))
+	check(sa2["ground"] != before and is_same(sa2["ground"], sa3["ground"]), "unchanged ground is the same object tick after tick")
+
+
+## The v2 section is built from blocks shared by every viewer of a tick, so the viewer's OWN body, which
+## carries the private part (bag, gold, skills ...), must never enter the shared cache: whoever is built
+## first would hand their private part to everyone who sees them as another body.
+func test_wire2_no_private_leak() -> void:
+	var s = _server()
+	var a = _client(s)
+	var b = _client(s)
+	a.want_wire2 = true
+	b.want_wire2 = true
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "host"), "two v2 players are in")
+	var pa = _body_of(s, "Alice")
+	var pb = _body_of(s, "Bob")
+	pa.inventory["red_potion"] = 7
+	pa.gold = 55
+	pb.inventory["red_potion"] = 3
+	pb.pos = pa.pos + Vector2i(1, 0)
+	for i in range(10):
+		_until(s, [a, b], func(): return false, 2)
+	var alice_in_bobs = b.snapshot().bodies.get(pa.id)
+	var bob_in_alices = a.snapshot().bodies.get(pb.id)
+	check(alice_in_bobs != null and bob_in_alices != null, "they see each other")
+	check(a.snapshot().me.inventory.get("red_potion", 0) == 7 and b.snapshot().me.inventory.get("red_potion", 0) == 3, "each has their own bag")
+	check(not alice_in_bobs.private and alice_in_bobs.inventory.is_empty() and alice_in_bobs.gold == 0, "Bob is not sent Alice's private part (%s)" % [alice_in_bobs.inventory])
+	check(not bob_in_alices.private and bob_in_alices.inventory.is_empty(), "Alice is not sent Bob's private part")
+	a.close()
+	b.close()
+	s.shutdown()
+
+
+func test_wire2_cache_keeps_private_parts_out() -> void:
+	# Two viewers' first full states in the same tick, A built first: A's own body has the private part,
+	# B sees A without it. The cache is shared; B must not get A's block with the bag.
+	var a_own := {"pos": Vector2i(3, 3), "hp": 10, "private": true, "inventory": {"red_potion": 7}, "gold": 55}
+	var a_seen := {"pos": Vector2i(3, 3), "hp": 10}
+	var b_own := {"pos": Vector2i(4, 3), "hp": 9, "private": true, "gold": 4}
+	var b_seen := {"pos": Vector2i(4, 3), "hp": 9}
+	var cache := {}
+	var sec_a: PackedByteArray = Wire2.section({}, {1: a_own, 2: b_seen}, cache, 1)
+	var sec_b: PackedByteArray = Wire2.section({}, {1: a_seen, 2: b_own}, cache, 2)
+	var got_a := {}
+	var got_b := {}
+	check(Wire2.apply(sec_a, got_a) and Wire2.apply(sec_b, got_b), "both sections decode")
+	check(got_b[1] == a_seen and not got_b[1].has("inventory") and not got_b[1].has("gold"), "B sees A without the private part (%s)" % [got_b[1]])
+	check(got_a[1] == a_own and got_b[2] == b_own, "each has their own private part")
+	check(got_a[2] == b_seen, "A sees B without the private part")

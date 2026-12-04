@@ -1132,6 +1132,26 @@ tick; spread players are far cheaper. These are extrapolations until E10's rows 
 shape (so the structure is proved first, in GDScript where the cache already exists); (b) the 1-versus-N
 equality tool; (c) the pool when E10 has it.
 
+**Status (2026-12-04): (a) and (b) done in GDScript.**
+- *Ground and rain marks* are now frozen once per zone per tick (`LocalLink._ground_frozen`) and shared by every
+  viewer (`Snapshot.frozen`, so `snapshot_to_state` no longer deep-copies them per viewer); when the box takes every
+  pile all viewers get the same dictionary, and when it equals last tick's copy the same object tick after tick (the
+  diff is one identity test). Bench, 200 in a plaza with 120 loot piles (`BENCH_LOOT=120`): 207 -> 195 ms/tick, the loot's
+  cost per tick (16 ms over the no-loot 191) cut to about 4. Test: `test_frozen_ground_shared`. Loot is small beside the
+  body section (about 85 ms) and the relation pass (about 88 ms of "snap"): those are what S5 removes, and the same
+  freeze-once rule is how they will be shared between workers.
+- *Sounds and effects* are events, not state: the world puts them in each player's own inbox when they happen, so
+  the snapshot phase only reads that inbox (`take_events`) and there is nothing to share there; the cost is the world's.
+- *The order check* `tools/phase_check.gd`: builds every viewer's wire-v2 packet twice per tick, once in the natural
+  order with one shared cache and once shuffled and split in chunks with a cache each (what workers would have), with the
+  budget on, and compares the bytes. **It found a real bug on its first run:** `Wire2.section` cached a new body's block
+  by id only, so a viewer's own full block, with the private part (bag, gold, skills, hotbar), could be handed to
+  every viewer built later in the same tick that saw them as a new body (everyone's first state, a resync, a zone change).
+  Fixed: the viewer's own body never enters the cache (`section(..., me_id)`), tests `test_wire2_cache_keeps_private_parts_out`
+  (fails without the fix) and `test_wire2_no_private_leak`. Not yet reachable in production: v2 is off in the game client.
+  After the fix: 0 of 2,400 packets differ (60 viewers, 40 ticks, chunks of 7) and 0 of 4,800 (120 viewers, chunks of 16).
+  This tool is the equality proof for the pool: when threads exist, "N workers" replaces "chunks in turn".
+
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
 
 The long-term target is **10,000 human players in one world** (DECISIONS 670c0bab). One

@@ -14,6 +14,9 @@ var zone: ZoneInfo = null
 var bodies := {}
 ## Vector2i -> {"items": {id: count}, "gold": int, "expires": tick}.
 var ground := {}
+## Set by `LocalLink.wire_snapshot`: `ground` and `marked_ground` are the zone's frozen copies for this
+## tick (made once, shared by every viewer, never changed), so `Wire.snapshot_to_state` need not copy them.
+var frozen := false
 var me: Body = null
 ## Set only by `LocalLink.wire_snapshot` (the server): id -> the sparse
 ## dictionary of every other body, already as `Wire` sends it. `bodies` then

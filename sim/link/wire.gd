@@ -437,11 +437,11 @@ static func snapshot_to_state(s) -> Dictionary:
 		bodies[id] = s.other_sparse[id]
 	return {
 		"tick": s.tick, "zone": s.zone.name, "me": s.me.id, "bodies": bodies,
-		"ground": s.ground.duplicate(true), "question": s.question.duplicate(true), "facing": s.facing.duplicate(true),
+		"ground": s.ground if s.frozen else s.ground.duplicate(true), "question": s.question.duplicate(true), "facing": s.facing.duplicate(true),
 		"spells": s.spells.duplicate(), "shop": s.shop.duplicate(true), "quest_progress": s.quest_progress.duplicate(),
 		"tracked": s.tracked.duplicate(true), "guide_tile": s.guide_tile, "invite": s.invite.duplicate(),
 		"team": s.team.duplicate(true), "world_event": s.world_event.duplicate(true),
-		"marked_ground": s.marked_ground.duplicate(true), "visited": s.visited.duplicate(),
+		"marked_ground": s.marked_ground if s.frozen else s.marked_ground.duplicate(true), "visited": s.visited.duplicate(),
 		"explored": s.explored.duplicate(), "start_zone": s.start_zone,
 	}
 
