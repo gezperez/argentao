@@ -2,7 +2,9 @@
 // spec lists, prints the dump of that zone (its zone line and its bodies).
 //   zone_shadow <repo root> <folder with save.json and spec.txt>
 #include <cstdint>
+#include <algorithm>
 #include <cstdio>
+#include <set>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -26,6 +28,7 @@ int main(int argc, char** argv) {
     try {
         const std::string dir = argv[2];
         World w = load_save(argv[1], read(dir + "/save.json"));
+        const int64_t saved_tick = w.tick;
         zone_step::Env env;
         std::string zone;
         std::vector<int64_t> run;
@@ -33,6 +36,7 @@ int main(int argc, char** argv) {
         std::istringstream spec(read(dir + "/spec.txt"));
         std::string line;
         int64_t tier = 0;
+        std::string side;
         while (std::getline(spec, line)) {
             std::istringstream ls(line);
             std::string key;
@@ -45,6 +49,7 @@ int main(int argc, char** argv) {
                 for (size_t i = 0; i + 1 < hex.size(); i += 2) env.flags.push_back(uint8_t(std::stoi(hex.substr(i, 2), nullptr, 16)));
             } else if (key == "tier") ls >> tier;
             else if (key == "quiet") { int q; ls >> q; env.quiet = q != 0; }
+            else if (key == "player") { int q; ls >> q; env.has_player = q != 0; }
             else if (key == "random") { int q; ls >> q; env.random_spawns = q != 0; }
             else if (key == "sleeping") { int q; ls >> q; env.sleeping = q != 0; }
             else if (key == "kill") { int64_t t; int32_t id; ls >> t >> id; kills.push_back({t, id}); }
@@ -57,7 +62,15 @@ int main(int argc, char** argv) {
         kill::Speech speech(argv[1]);
         env.items = &items;
         env.speech = &speech;
-        zone_step::Runtime rt = zone_step::make_runtime(z, env.width);
+        spells::Table spell_table(argv[1]);
+        env.spells = &spell_table;
+        combat::Tables combat_tables(argv[1]);
+        env.combat = &combat_tables;
+        effects::Table fx_table(argv[1]);
+        env.fx = &fx_table;
+        env.side = side;
+        env.side_faction = side.empty() ? -1 : w.factions.find(side);
+        zone_step::Runtime rt = zone_step::make_runtime(z, env.width, env.height);
         size_t next_kill = 0;
         auto do_kills = [&](int64_t before_tick) {
             for (; next_kill < kills.size() && kills[next_kill].first < before_tick; ++next_kill) {
@@ -90,6 +103,43 @@ int main(int argc, char** argv) {
         std::istringstream ex(dump_extra(w));
         while (std::getline(ex, line))
             if (line.rfind("pile " + zone + " ", 0) == 0) std::puts(line.c_str());
+        // What the dump does not hold: see tools/zone_shadow.gd.
+        std::vector<const Hot*> rows;
+        for (const Hot& h : z.hot) if (h.live) rows.push_back(&h);
+        std::sort(rows.begin(), rows.end(), [](const Hot* a, const Hot* b) { return a->id < b->id; });
+        const std::set<int32_t> rested(z.asleep.begin(), z.asleep.end());
+        for (const Hot* h : rows) {
+            char buf[256];
+            const bool moved = h->moved_tick > saved_tick;
+            if (moved) std::snprintf(buf, sizeof buf, "%d,%d@%lld", h->prev_x, h->prev_y, (long long)h->moved_tick);
+            std::string mv = moved ? buf : "-";
+            std::snprintf(buf, sizeof buf, "row %d heading %d,%d home %s respawn %s claim %lld rest %d moved ", h->id, h->heading_x, h->heading_y,
+                          h->kind == Kind::Npc ? (std::to_string(h->home_x) + "," + std::to_string(h->home_y)).c_str() : "-", h->alive ? "-" : std::to_string(h->respawn_at).c_str(), (long long)h->claimed_by, rested.count(h->id) ? 1 : 0);
+            const size_t at = size_t(h - z.hot.data());
+            std::string threat;
+            for (size_t k = 0; k < z.warm[at].threat.size(); ++k)
+                threat += (k ? "," : "") + std::to_string(z.warm[at].threat.at(k).first) + ":" + std::to_string(z.warm[at].threat.at(k).second);
+            auto wk = rt.walkers.find(h->id);
+            const steer::Walker walker = wk != rt.walkers.end() ? wk->second : steer::walker_from_json(z.cold[at].saved);
+            std::string path;
+            for (size_t k = 0; k < walker.path.size(); ++k) path += (k ? ";" : "") + std::to_string(walker.path[k].x) + "," + std::to_string(walker.path[k].y);
+            std::string extra = " faction " + (h->faction >= 0 ? w.factions.name(h->faction) : std::string("-")) + " decisions " + std::to_string(h->decisions) + " flank " +
+                                std::to_string(h->flank_until) + " blocked " + std::to_string(h->blocked_ticks) + " threat " + (threat.empty() ? "-" : threat) + " steer " +
+                                std::to_string(walker.path_wait) + "/" + std::to_string(walker.path_fails) + "/" + std::to_string(walker.path_goal.x) + "," +
+                                std::to_string(walker.path_goal.y) + "/" + (path.empty() ? "-" : path);
+            std::string fx;
+            for (size_t k = 0; k < z.warm[at].effects.size(); ++k) {
+                const std::string& name = z.warm[at].effects.at(k).first;
+                const int64_t* pw = z.warm[at].effect_power.find(name);
+                const int64_t* src = z.warm[at].effect_source.find(name);
+                fx += (k ? "," : "") + name + ":" + std::to_string(z.warm[at].effects.at(k).second) + ":" + std::to_string(pw ? *pw : 0) + ":" + std::to_string(src ? *src : -1);
+            }
+            extra += " fx " + (fx.empty() ? std::string("-") : fx);
+            std::puts((std::string(buf) + mv + extra).c_str());
+        }
+        std::string dead = "dead ";
+        for (size_t k = 0; k < z.dead.size(); ++k) dead += (k ? "," : "") + std::to_string(z.dead[k]);
+        std::puts(dead.c_str());
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());
         return 1;

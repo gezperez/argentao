@@ -647,3 +647,11 @@ Numbers only you can judge by playing.
 ## 2026-12-04: send at 10 Hz (SCALE S3)
 
 The owner chose to send snapshots 10 times a second now that S4 is built. The rules still tick at 20 Hz; only what is sent to players halves. The client smooths movement between updates. The Server line builds S3 (behind a flag at first, like S4); the Client line does the smoothing. Order: S3 alongside S5's planning; flip with S4's flip or right after, once the robots pass.
+
+## 2026-12-04: character names are unique
+
+The owner chose unique character names across the server, compared ignoring case. Creating a character whose name is taken is refused with a clear message. Existing duplicates (test data only so far) get a number added once, at load. A deleted character's name becomes free again. The Server line builds it (create check, a name index, the one-time fix); the Client line shows the refusal in character creation.
+
+## 2026-12-04: city lights, dressing and paths (PO19)
+
+The owner approved the night look and asked for more torches and dressing in the cities and paths on the maps. The Client line does it as PO19, with already-drawn props, before and after screenshots per town.

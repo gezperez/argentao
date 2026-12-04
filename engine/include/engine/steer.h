@@ -4,6 +4,7 @@
 // stays recorded context until E7/E9: whether a step was clear (`_clear`), whether `try_move` took it, the route
 // `find_path` found, which neighbours of a tile are free. The steps come back as reactions `move:id,dx,dy,ok@before@after`.
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,7 +13,7 @@
 
 namespace engine::steer {
 
-constexpr int64_t KEEP_STEPS = 8;
+constexpr int64_t KEEP_STEPS = 8, SEARCHES_PER_TICK = 8;
 
 struct Vec {
     int64_t x = 0, y = 0;
@@ -45,6 +46,11 @@ struct Context {
     std::vector<Vec> route;
     bool free_tile[4] = {false, false, false, false};  // `away`: DIRS order, walkable and not a way out
     size_t next_clear = 0, next_move = 0;
+    // Driven (E7a): the world answers over its own rows. When set, they take the place of the recorded answers above (and no
+    // reactions are written): `_clear` of a step, `try_move`, `find_path`.
+    std::function<bool(Vec dir, Vec goal, bool onto)> clear_fn;
+    std::function<bool(int64_t dx, int64_t dy)> move_fn;
+    std::function<std::vector<Vec>(Vec goal, int64_t radius)> route_fn;
 };
 
 bool toward(Context& c, Walker& e, Vec goal, int64_t radius, bool onto, std::vector<std::string>& reactions);

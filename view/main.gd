@@ -175,6 +175,17 @@ var _acc := 0.0
 var _view_acc := 0.0
 var _view_tick := -1
 const VIEW_ACC_MAX := 0.25
+## Ticks between the last two snapshots: 1 at 20 Hz, 2 when the server sends
+## every second tick (SCALE S3).
+var _view_gap := 1
+## Per body, when snapshots are sparse: where it was drawn when the snapshot
+## came, and where it is now (tiles); it is drawn sliding between them over
+## the gap, because a body can have moved two tiles in between and `prev_pos`
+## remembers only the last.
+var _blend := {}
+var _blend_zone := ""
+## Farther than this (tiles) it is a jump (a gate, a teleport), not a walk.
+const BLEND_JUMP := 4.0
 var _camera: Camera2D
 var _hud: Label
 var _log: Array[String] = []
@@ -1032,12 +1043,48 @@ func _set_daylight(hour: float) -> void:
 	_glow_layer.self_modulate = Daylight.undo(h)
 
 
+## A snapshot has come with gaps between snapshots: each body starts sliding
+## from where it is drawn now to where the server says it is.
+func _start_blends() -> void:
+	if _view_gap <= 1:
+		_blend.clear()
+		return
+	var zone: String = str(snap.zone.name)
+	if zone != _blend_zone:
+		_blend_zone = zone
+		_blend.clear()
+	var span: float = float(_view_gap) / Rules.TICKS_PER_SECOND
+	for id in snap.bodies:
+		var e = snap.bodies[id]
+		var to := Vector2(e.pos)
+		var rec = _blend.get(id)
+		if rec == null:
+			_blend[id] = {"from": to, "to": to, "span": span, "moved": -1}
+			continue
+		if rec["to"] == to:
+			continue
+		var drawn: Vector2 = _blend_at(rec)
+		if drawn.distance_to(to) > BLEND_JUMP:
+			drawn = to
+		_blend[id] = {"from": drawn, "to": to, "span": span, "moved": snap.tick}
+	for id in _blend.keys():
+		if not snap.bodies.has(id):
+			_blend.erase(id)
+
+
+func _blend_at(rec: Dictionary) -> Vector2:
+	return rec["from"].lerp(rec["to"], clampf(_view_acc / float(rec["span"]), 0.0, 1.0))
+
+
 ## Moves the step-blending clock on: back to zero when a newer snapshot
 ## arrives, otherwise running on in real time.
 func _tick_view_clock(delta: float) -> void:
 	if snap.tick != _view_tick:
+		var gap: int = snap.tick - _view_tick if _view_tick >= 0 else 1
 		_view_tick = snap.tick
 		_view_acc = 0.0
+		_view_gap = gap if gap > 0 and gap <= 6 else 1
+		_start_blends()
 	_view_acc = minf(_view_acc + delta, VIEW_ACC_MAX)
 
 
@@ -2438,6 +2485,8 @@ func _finish_save() -> void:
 
 ## Pixel position of an entity, interpolated between tiles while it walks.
 func _visual_pos(e) -> Vector2:
+	if _view_gap > 1 and _blend.has(e.id):
+		return _blend_at(_blend[e.id]) * TILE
 	var t := 1.0
 	if e.move_delay > 0:
 		var elapsed: float = float(snap.tick - e.moved_tick) + _view_acc * Rules.TICKS_PER_SECOND

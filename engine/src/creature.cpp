@@ -220,6 +220,15 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
     const std::string me = std::to_string(e.id);
     if (ctx.has_target) {
         const int64_t dx = t.x - e.x, dy = t.y - e.y;
+        if (ctx.steer_fn)  // the on-hit abilities act on a blow (the world's try_attack); the others are the turn's own and not built
+            for (const std::string& ability : e.abilities) {
+                const Value* sp = spells.find(false, ability);
+                const Value* kind = sp != nullptr ? sp->find("kind") : nullptr;
+                if (kind == nullptr || kind->s != "on_hit") {
+                    ctx.unbuilt = "the ability " + ability;
+                    return;
+                }
+            }
         if (!e.abilities.empty() && (e.ab.has_rain || e.ab.has_gaze)) {
             hold(spells, dice, ctx, e, t, reactions);
             return;
@@ -229,7 +238,16 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
             e.flank_until = -1;
             e.heading_x = dx;
             e.heading_y = dy;
+            if (ctx.steer_fn) {
+                if (t.is_char || !ctx.attack_fn) ctx.unbuilt = "tokens (a blow at a character)";
+                else ctx.attack_fn();  // World._take_token is true for a target that is not a character
+                return;
+            }
             if (take_token(ctx, e, t, "melee")) nested(dice, ctx, reactions, "attack:" + me, false);
+            return;
+        }
+        if (ctx.steer_fn && !e.casts.empty() && ctx.tick >= e.cast_at) {
+            ctx.unbuilt = "casts";
             return;
         }
         if (!e.casts.empty() && ctx.tick >= e.cast_at) {  // CreatureInputs.can_cast
@@ -257,10 +275,18 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
             if (ctx.tick < e.flank_until) return;
         }
         e.flank_until = -1;
+        if (ctx.steer_fn) {
+            ctx.steer_fn(t.x, t.y, e.aggro_range + 4, false);
+            return;
+        }
         nested(dice, ctx, reactions, "steer:" + ids(e.id, t.x, t.y, e.aggro_range + 4) + ",0", false);
         return;
     }
     if (e.guard_post && ctx.tick >= e.move_at && distance(e.x, e.y, e.home_x, e.home_y) > 2) {  // HoldPost
+        if (ctx.steer_fn) {
+            ctx.steer_fn(e.home_x, e.home_y, 20, true);
+            return;
+        }
         nested(dice, ctx, reactions, "steer:" + ids(e.id, e.home_x, e.home_y, 20) + ",1", false);
         return;
     }
@@ -271,8 +297,13 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
         if (roll < p) {
             static const int64_t DIRS[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
             const int64_t k = dice.between(0, 3);
-            if (distance(e.x + DIRS[k][0], e.y + DIRS[k][1], e.home_x, e.home_y) <= WANDER_RADIUS)
+            if (distance(e.x + DIRS[k][0], e.y + DIRS[k][1], e.home_x, e.home_y) <= WANDER_RADIUS) {
+                if (ctx.move_fn) {
+                    ctx.move_fn(DIRS[k][0], DIRS[k][1]);
+                    return;
+                }
                 nested(dice, ctx, reactions, "move:" + me + "," + std::to_string(DIRS[k][0]) + "," + std::to_string(DIRS[k][1]), true);
+            }
         }
     }
 }
