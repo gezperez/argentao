@@ -64,6 +64,9 @@ int main(int argc, char** argv) {
         env.speech = &speech;
         spells::Table spell_table(argv[1]);
         env.spells = &spell_table;
+        combat::Tables combat_tables(argv[1]);
+        env.combat = &combat_tables;
+        env.side = side;
         env.side_faction = side.empty() ? -1 : w.factions.find(side);
         zone_step::Runtime rt = zone_step::make_runtime(z, env.width, env.height);
         size_t next_kill = 0;

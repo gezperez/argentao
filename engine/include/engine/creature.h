@@ -77,6 +77,7 @@ struct Context {
     // (`unbuilt` says why) where a call is not built yet: abilities, melee, casts.
     std::function<bool(int64_t gx, int64_t gy, int64_t radius, bool onto)> steer_fn;
     std::function<bool(int64_t dx, int64_t dy)> move_fn;
+    std::function<void()> attack_fn;  // World.try_attack for a creature beside a target that is not a character
     std::string unbuilt;
 };
 
