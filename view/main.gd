@@ -3,6 +3,7 @@ extends Node2D
 ## the simulation and draws whatever state the simulation holds.
 
 const SoundLayer = preload("res://view/sound.gd")
+const NpcMemory = preload("res://view/npc_memory.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
 const Rules = preload("res://sim/link/rules.gd")
@@ -264,6 +265,8 @@ var _panel: PanelContainer
 var _layer: CanvasLayer
 var _overlay: Control
 var _sound: Node2D
+## Where each friendly NPC was last seen (the map screen; near-only updates).
+var npc_memory = NpcMemory.new()
 var _step_pos := Vector2i(-1, -1)
 var _step_zone := ""
 var _amb_check := 0.0
@@ -1013,6 +1016,7 @@ func _process(delta: float) -> void:
 	_acc = link.advance(delta)
 	snap = link.snapshot()
 	_refresh_picks()
+	npc_memory.update(str(snap.zone.name), snap.bodies, snap.me.pos)
 	_prof_add("simulation", since)
 	_drain_events()
 	_sound_scene(delta)
@@ -1537,7 +1541,7 @@ func _drain_events() -> void:
 			saving = true
 		var where = ev.get("pos")
 		if ev["type"] == "hit":
-			_play("hurt" if ev["on_player"] else "hit", where)
+			_play(SoundLayer.hit_sound(str(ev.get("weapon", "")), ev["on_player"]), where)
 		elif ev["type"] == "shot":
 			_play("whoosh" if ev.has("spell") else "arrow", where)
 		elif EVENT_SOUNDS.has(ev["type"]):

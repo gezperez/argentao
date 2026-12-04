@@ -25,7 +25,10 @@ source, licence, and which files of it are in the game.
 - Downloaded 2026-12-04 with the owner's approval (zip of 800,850 bytes, 130 sounds).
 - In the game: `impactPlate_medium_000-002` (a hit), `impactPunch_medium_000-002` (you are hit),
   `impactMetal_heavy_000-001` (a block), `footstep_grass_000-002`, `footstep_snow_000-002`,
-  `footstep_concrete_000-002` (steps on grass, snow and stone).
+  `footstep_concrete_000-002` (steps on grass, snow and stone), and by weapon:
+  `impactMetal_medium_000-002` (blades), `impactWood_heavy_000-001` (blunt),
+  `impactWood_medium_000-001` (staves), `impactWood_light_000-001` (arrows),
+  `impactSoft_heavy_000-001` (creatures' own blows), `impactTin_medium_000` (thrown).
 
 ## Music
 
