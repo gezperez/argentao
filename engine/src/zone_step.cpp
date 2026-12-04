@@ -687,6 +687,55 @@ void memory_note(Zone& z, size_t row, int64_t other, int64_t amount) {
     have->i = std::clamp<int64_t>(have->i + amount, -100, 100);
 }
 
+// What _damage does for a character's blow or shot that landed on `ti` (a creature or a character): wake, last fight, threat, the claim, the blow
+// remembered, the hit points and, at zero, the kill.
+void land_blow_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, size_t ti, int64_t dmg) {
+    Hot& s = z.hot[si];
+    Hot& t = z.hot[ti];
+    Warm& tm = z.warm[ti];
+    const bool tchar = t.kind != Kind::Npc;
+    CharState& cs = char_state(z, rt, env, w, si);
+    CharState* tcs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
+    // _damage: wake, last fight, threat, the claim, the blow remembered, the hit points.
+    rt.sleepers->erase(t.id);
+    rt.any_asleep = !rt.sleepers->empty();
+    cs.ub.last_fight = env.tick;
+    cs.last_hit = t.id;
+    s.last_hit_tick = env.tick;
+    if (tchar) {
+        tcs->ub.last_fight = env.tick;
+        if (int64_t* th = tm.threat.find(s.id)) *th += dmg * 100;
+        else tm.threat.set(s.id, dmg * 100);
+        memory_note(z, ti, s.id, -60);  // a character striking an adventurer is remembered
+    } else if (int64_t* th = tm.threat.find(s.id)) {
+        *th += dmg * 100;
+    } else {
+        tm.threat.set(s.id, dmg * 100);
+    }
+    if (tchar) {
+        t.hp -= dmg;
+        if (t.hp <= 0) kill_character(z, rt, env, w, dice, ti, s.id);
+        return;
+    }
+    if (t.faction < 0) {
+        auto owner = t.claimed_by >= 0 ? z.slot.find(int32_t(t.claimed_by)) : z.slot.end();
+        if (owner == z.slot.end() || !z.hot[size_t(owner->second)].live || !z.hot[size_t(owner->second)].alive) t.claimed_by = s.id;
+    } else {
+        rt.stopped = "a character striking a soldier";
+        return;
+    }
+    t.hp -= dmg;
+    if (t.hp > 0) return;
+    z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
+    z.rng = int64_t(dice.state());
+    const std::string why = kill_creature(z, rt, env, w, t.id, s.id);
+    dice.set_state(uint64_t(z.rng));
+    rt.sleepers->clear();
+    rt.sleepers->insert(z.asleep.begin(), z.asleep.end());
+    rt.any_asleep = !rt.sleepers->empty();
+    if (!why.empty()) rt.stopped = why;
+}
+
 // World.try_attack for a character striking a creature (the target a character, a stabbing or paralysing blow, a readied blow, a hidden
 // attacker and a kill are not built: they stop the step by name). Combat's skill raises and the dice come in GDScript's order.
 void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
@@ -790,44 +839,82 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         }
     }
     if (dmg_stab >= 0) dmg = dmg_stab;
-    // _damage: wake, last fight, threat, the claim, the blow remembered, the hit points.
-    rt.sleepers->erase(t.id);
-    rt.any_asleep = !rt.sleepers->empty();
-    cs.ub.last_fight = env.tick;
-    cs.last_hit = t.id;
-    s.last_hit_tick = env.tick;
+    land_blow_char(z, rt, env, w, dice, si, ti, dmg);
+}
+
+// World.try_shoot for a character with a bow at the body on tile (tx, ty): true when the shot left the bow (it may still miss or be stopped on a
+// shield). Its event is not built (E7b); a readied blow (Piercing Shot) and a stillness to break stop by name.
+bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t tx, int64_t ty, int64_t zone_step) {
+    Hot& s = z.hot[si];
+    if (!s.alive || env.tick < s.attack_at || env.combat == nullptr || env.items == nullptr) return false;
+    CharState& cs = char_state(z, rt, env, w, si);
+    const std::string* weapon = cs.cb.worn_in("weapon");
+    const json::Value* bow = weapon != nullptr ? env.items->find(*weapon) : nullptr;
+    auto flag = [&](const json::Value* v, const char* k) {
+        const json::Value* f = v != nullptr ? v->find(k) : nullptr;
+        return f != nullptr && f->type == json::Value::Type::Bool && f->b;
+    };
+    if (!flag(bow, "ranged")) return false;
+    auto occ = rt.occupancy.find(int32_t(ty * env.width + tx));
+    if (occ == rt.occupancy.end()) return false;
+    const size_t ti = size_t(z.slot.at(occ->second));
+    Hot& t = z.hot[ti];
+    if (!t.alive) return false;
+    const senses::Area ar{&w, &z, &env, &rt, env.beginner};
+    if (!senses::can_harm(ar, si, ti)) return false;
+    const std::string ammo = bow->find("ammo")->s;
+    Cold& cd = z.cold[si];
+    const int64_t* have = cd.inventory.find(ammo);
+    if (have == nullptr || *have <= 0) return false;
+    const json::Value* range = bow->find("range");
+    if (std::max(std::abs(s.x - tx), std::abs(s.y - ty)) > (range->type == json::Value::Type::Int ? range->i : int64_t(range->d))) return false;
+    if (!rt.space.has_los(1, {s.x, s.y}, {int32_t(tx), int32_t(ty)})) return false;
+    if (senses::peaceful(ar, si, ti)) return false;
+    if (s.sta < 5) return false;  // ATTACK_STAMINA
+    if (z.warm[si].next_blow.what >= 0) {
+        rt.stopped = "a readied blow";
+        return false;
+    }
+    if (s.meditating || s.hidden || z.warm[si].gate_at > 0) {
+        rt.stopped = "a character that shoots while meditating, hidden or in a gate";
+        return false;
+    }
+    s.sta -= 5;
+    s.attack_at = after(env, s, s.attack_at, ATTACK_DELAY, zone_step, false);
+    if (*have > 1) cd.inventory.set(ammo, *have - 1);
+    else cd.inventory.erase(ammo);
+    const int64_t dx = tx - s.x, dy = ty - s.y;
+    if (std::abs(dx) >= std::abs(dy)) { s.heading_x = int32_t(dx > 0) - int32_t(dx < 0); s.heading_y = 0; }
+    else { s.heading_x = 0; s.heading_y = int32_t(dy > 0) - int32_t(dy < 0); }
+    Warm& tm = z.warm[ti];
+    const bool tchar = t.kind != Kind::Npc;
+    CharState* tcs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
+    combat::Body defender;
     if (tchar) {
-        tcs->ub.last_fight = env.tick;
-        if (int64_t* th = tm.threat.find(s.id)) *th += dmg * 100;
-        else tm.threat.set(s.id, dmg * 100);
-        memory_note(z, ti, s.id, -60);  // a character striking an adventurer is remembered
-    } else if (int64_t* th = tm.threat.find(s.id)) {
-        *th += dmg * 100;
+        defender = tcs->cb;
     } else {
-        tm.threat.set(s.id, dmg * 100);
+        for (size_t k = 0; k < tm.skills.size(); ++k) defender.skills[w.names.skills.name(tm.skills.at(k).first)] = tm.skills.at(k).second;
+        defender.is_char = false;
+        defender.family = t.family >= 0 ? w.families.name(t.family) : std::string();
+        defender.level = t.level;
+        defender.min_hit = t.min_hit;
+        defender.max_hit = t.max_hit;
+        defender.armor = t.armor;
     }
-    if (tchar) {
-        t.hp -= dmg;
-        if (t.hp <= 0) kill_character(z, rt, env, w, dice, ti, s.id);
-        return;
+    const int64_t dmg = combat::roll_shot(*env.combat, dice, cs.cb, defender, ammo, false);
+    raise_skill(z, w, si, cs, "archery", dmg >= 0);
+    if (dmg < 0) return true;  // a miss (its event is not built: E7b)
+    if (tchar) {  // _shield_stops
+        const double guard = combat::block_chance(*env.combat, tcs->cb);
+        if (guard > 0.0) {
+            const double roll = dice.unit();
+            const bool stopped = roll < guard;
+            raise_skill(z, w, ti, *tcs, "defense", stopped);
+            if (stopped) return true;
+        }
     }
-    if (t.faction < 0) {
-        auto owner = t.claimed_by >= 0 ? z.slot.find(int32_t(t.claimed_by)) : z.slot.end();
-        if (owner == z.slot.end() || !z.hot[size_t(owner->second)].live || !z.hot[size_t(owner->second)].alive) t.claimed_by = s.id;
-    } else {
-        rt.stopped = "a character striking a soldier";
-        return;
-    }
-    t.hp -= dmg;
-    if (t.hp > 0) return;
-    z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
-    z.rng = int64_t(dice.state());
-    const std::string why = kill_creature(z, rt, env, w, t.id, s.id);
-    dice.set_state(uint64_t(z.rng));
-    rt.sleepers->clear();
-    rt.sleepers->insert(z.asleep.begin(), z.asleep.end());
-    rt.any_asleep = !rt.sleepers->empty();
-    if (!why.empty()) rt.stopped = why;
+    land_blow_char(z, rt, env, w, dice, si, ti, dmg);
+    return true;
 }
 
 void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
@@ -1264,6 +1351,15 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                 return "";
             }
             return "1/" + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
+        }
+        if (kind == "shoot") {
+            const std::vector<int64_t> n = numbers(args);
+            const bool ok = try_shoot_char(z, rt, env, w, dice, i, n[0], n[1], clock.zone_step);
+            if (!rt.stopped.empty()) {
+                live.stopped = rt.stopped;
+                return "";
+            }
+            return std::string(ok ? "1/" : "0/") + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
         }
         if (kind == "move") {
             const std::vector<int64_t> n = numbers(args);
