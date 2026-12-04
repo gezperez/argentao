@@ -308,6 +308,16 @@ Not features; small; each with a test:
   same pass fits them); the other three Thornhold districts and the
   wild-map trails are next. No bench is drawn: asked of the owner when
   wanted.
+- **PO22. Better torch and brazier fire** (owner, 2026-12-04: "I dont like
+  the fire effect from the torchs, we need to improve that later"). Planned,
+  not started; after PO21. The flame of `torch_wall`, `torch_stand` and
+  `brazier` (tools/world_props.py frames, and the view's light glow) is
+  redrawn: a flame with a hot core and soft edge, several frames that
+  flicker unevenly (not a loop the eye catches), a few rising sparks or
+  embers, and a warm glow on the ground that breathes with the flame. Night
+  and day pictures of one dressed town side by side, before and after, for
+  the owner's yes before every town picks it up. Made in code or drawn; any
+  download needs the owner's approval in the session that downloads.
 
 ## 7. Already planned elsewhere (not repeated here)
 
