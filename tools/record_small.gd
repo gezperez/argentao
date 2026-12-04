@@ -33,6 +33,7 @@ func _init() -> void:
 		_decisions_extra()
 		_reflexes()
 		_tasks_and_logouts()
+		_teams()
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -705,7 +706,7 @@ func _decisions(w) -> void:
 	for i in range(14):
 		var c = w.spawn_npc(["wolf", "bandit", "rat", "skeleton"][i % 4], w._free_near(Vector2i(5 + (i % 7) * 4, 5 + (i / 7) * 9)))
 		c.threat[crowd[i].id] = 400
-	for step in range(80):
+	for step in range(60):
 		w.tick += 5
 		w.ztick += 1
 		for i in range(crowd.size()):
@@ -935,3 +936,99 @@ func _tasks_and_logouts() -> void:
 				a.move_at = 0
 				Logout.run(w, a)
 	Recorder.all_reflex = false
+
+
+## The team rules (E6e): who would join, whom to ask, the intent, the blackboard, leaving
+## (a leader, the player's team, far from where it logged in), the reasons to leave
+## (the leader gone, on the wrong side, disliked, on the wrong ground), the mender's ward.
+func _teams() -> void:
+	var Group = load("res://sim/ai/group.gd")
+	var Memory = load("res://sim/ai/memory.gd")
+	var w = World.new(19, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	var pool: Array = []
+	for i in range(14):
+		var side: String = "host" if i % 5 == 4 else "concord"
+		var a = _adv_at(w, ["cleric", "warrior", "mage", "hunter"][i % 4], side, 4 + (i * 5) % 17, Vector2i(6 + (i % 7) * 2, 8 + (i / 7) * 3), 9300 + i)
+		a.sociable = [0.9, 0.5, 0.2, 0.7][i % 4]
+		a.activity = ["roam", "fight", "town", "flee", "hunt"][i % 5]
+		a.last_fight = -100000 if i % 3 != 0 else w.tick - 20
+		if i % 6 == 0:
+			a.session_end = w.tick + 100
+		if i % 4 == 1:
+			a.mind["people"] = {str(pool[0].id if not pool.is_empty() else 3): -80 + i * 10}
+		pool.append(a)
+	for a in pool:
+		for b in pool:
+			if a != b:
+				Group.willing(w, a, b)
+		var near: Array = []
+		for b in pool:
+			if w.distance(a.pos, b.pos) <= Group.ASK_RANGE:
+				near.append(b)
+		Group.invitee(w, a, near)
+		a.mind["asked"] = {str(pool[(pool.find(a) + 1) % pool.size()].id): w.tick - 50}
+		Group.invitee(w, a, near)
+	# teams: two led by adventurers, one by the player
+	var t1: int = Group.form(w, pool[0], pool[1])
+	Group.join(w, t1, pool[2])
+	Group.join(w, t1, pool[3])
+	var t2: int = Group.form(w, pool[5], pool[6])
+	Group.join(w, t2, pool[7])
+	var t3: int = Group.form(w, w.player, pool[8])
+	Group.join(w, t3, pool[9])
+	var wolf = w.spawn_npc("wolf", Vector2i(12, 9))
+	var wolf2 = w.spawn_npc("wolf", Vector2i(30, 30))
+	for step in range(30):
+		w.tick += 40
+		wolf.target_id = pool[(step % 4)].id if step % 3 != 0 else -1
+		wolf2.target_id = pool[5 + step % 3].id
+		pool[0].target_id = wolf.id if step % 4 == 1 else -1
+		pool[0].last_hit = wolf2.id if step % 4 == 2 else -1
+		pool[0].last_hit_tick = w.tick - 30
+		pool[5].hp = pool[5].max_hp / 5 if step % 5 == 0 else pool[5].max_hp
+		pool[6].activity = "fight" if step % 3 == 0 else "roam"
+		for gid in [t1, t2, t3]:
+			if w.groups.has(gid):
+				Group.update(w, w.groups[gid])
+				Group.focus_now(w, w.groups[gid])
+		for m in [pool[1], pool[2], pool[6]]:
+			m.hp = m.max_hp * (1 + step % 6) / 6
+			Group.ward_of(w, m, 6)
+			Group.ward_of(w, pool[0], 6)
+	# reasons to leave
+	pool[2].mind["people"] = {str(pool[0].id): -70}
+	Group.check_leave(w, pool[2])
+	pool[7].side = "host"
+	Group.check_leave(w, pool[7])
+	pool[6].mind.erase("people")
+	pool[5].alive = false
+	for step in range(10):
+		w.tick += 600
+		Group.check_leave(w, pool[6])
+	pool[5].alive = true
+	w.map.levels = Vector2i(1, 5)
+	pool[3].level = 40
+	for step in range(5):
+		w.tick += 400
+		Group.check_leave(w, pool[3])
+	pool[3].level = 4
+	Group.check_leave(w, pool[3])
+	Group.check_leave(w, pool[0])
+	# leaving: a member, one far from where it logged in, the player's team's member, a leader, the last two
+	pool[1].mind["from"] = {"zone": "elsewhere"}
+	Group.leave(w, pool[1], "dismissed")
+	Group.leave(w, pool[9], "left")
+	Group.leave(w, pool[8], "betrayal")
+	Group.leave(w, pool[5], "session")
+	Group.leave(w, pool[0], "session")
+	Group.leave(w, pool[4], "session")
+	Group.leave(w, w.player, "dismissed")
+	# a team's notes
+	for i in range(6):
+		var m = pool[10 + i % 4]
+		m.mind["team_resting"] = i % 2 == 0
+		m.hp = m.max_hp if i % 3 != 0 else 1
+		m.inventory["red_potion"] = i % 3
+		w.tick += 7000
+		Group.member_notes(w, m, 0.85)
