@@ -1050,6 +1050,14 @@ static func zorder_line(w, inputs: String, key_before: String, order: Array, bef
 static var _ladder_k_written := false
 
 
+## One applied intent (docs/SCALE.md 18.13): `intent|tick|seq|pid|zone|name|args-json|res`; the tick is the one the intent applies at the start of.
+static func intent_line(w, seq: int, pid: int, zone: String, name: String, args: Array, res: String) -> void:
+	var out: Array = []
+	for a in args:
+		out.append([a.x, a.y] if a is Vector2i else a)
+	lines.append("intent|%d|%d|%d|%s|%s|%s|%s" % [w.tick + 1, seq, pid, zone, name, JSON.stringify(out), res])
+
+
 static func ladder_line(w, level: int) -> void:
 	if not _ladder_k_written:
 		_ladder_k_written = true

@@ -3469,6 +3469,95 @@ var sleeping := true
 var _turns_open := false
 
 
+## The intent inbox (docs/SCALE.md 18.13): zone name -> Array of {seq, pid, name, args}. Empty between ticks, never saved.
+var inbox := {}
+var _intent_seq := 0
+
+
+## A player's intent, waiting in the inbox of the zone they are in.
+func queue_intent(pid: int, name: String, args: Array) -> void:
+	var p = players.get(pid)
+	var zone: String = p.zone if p != null else ""
+	if not inbox.has(zone):
+		inbox[zone] = []
+	_intent_seq += 1
+	inbox[zone].append({"seq": _intent_seq, "pid": pid, "name": name, "args": args})
+
+
+## Applies every waiting intent, all zones merged by seq, each with the zone in use set to the player's. Returns how many.
+func drain_intents() -> int:
+	if inbox.is_empty():
+		return 0
+	var all: Array = []
+	for zone in inbox:
+		all.append_array(inbox[zone])
+	inbox.clear()
+	all.sort_custom(func(a, b): return int(a["seq"]) < int(b["seq"]))
+	for it in all:
+		var p = players.get(int(it["pid"]))
+		var res := "gone"
+		var zone := ""
+		if p != null:
+			zone = p.zone
+			if map.name != p.zone and zones.has(p.zone):
+				_use_zone(p.zone)
+			res = apply_intent(p, str(it["name"]), it["args"])
+			_settle_zone()
+		if Recorder.on:
+			Recorder.intent_line(self, int(it["seq"]), int(it["pid"]), zone, str(it["name"]), it["args"], res)
+	return all.size()
+
+
+## One intent of a player (what `LocalLink._apply` was): the rule call, and its result as `ok` or a refusal code (18.13).
+func apply_intent(p, name: String, a: Array) -> String:
+	var ok := true
+	match name:
+		"move": ok = try_move(p, a[0])
+		"attack": ok = try_attack(p)
+		"shoot": ok = try_shoot(p, a[0])
+		"throw_item": ok = try_throw(p, a[0], a[1])
+		"cast": ok = try_cast(p, a[0], a[1])
+		"use_item": ok = activate_item(p, a[0])
+		"gather": ok = try_gather(p)
+		"pickup":
+			ok = try_pickup(p)
+			if not ok:
+				_hear(p, {"type": "info", "text": "There is nothing here to pick up.", "zone": p.zone})
+		"talk":
+			ok = talk(p)
+			if not ok:
+				_hear(p, {"type": "info", "text": "There is nobody to talk to here.", "zone": p.zone})
+		"hide": ok = try_hide(p)
+		"meditate": ok = try_meditate(p)
+		"ride": ok = try_ride(p)
+		"buy": ok = try_buy(p, a[0])
+		"sell": ok = try_sell(p, a[0])
+		"craft": ok = craft(p, a[0])
+		"deposit": ok = deposit(p, a[0])
+		"withdraw": ok = withdraw(p, a[0])
+		"deposit_gold": ok = deposit_gold(p, a[0])
+		"withdraw_gold": ok = withdraw_gold(p, a[0])
+		"equip": ok = equip(p, a[0])
+		"unequip": ok = unequip(p, a[0])
+		"set_hot":
+			ok = set_hot(p, a[0], a[1], a[2])
+			if ok:
+				var label: String = Data.ITEMS[a[2]]["name"] if a[1] == "item" else Data.SPELLS[a[2]]["name"]
+				_hear(p, {"type": "info", "text": "%s is on quick slot %d." % [label, (int(a[0]) + 1) % 10], "zone": p.zone})
+		"clear_hot": ok = clear_hot(p, a[0])
+		"answer": ok = answer(a[0], p)
+		"toggle_safe_mode": toggle_safe_mode(p)
+		"accept_invite": ok = accept_invite(p)
+		"leave_team": ok = leave_team(p)
+		"set_team_hold": ok = set_team_hold(a[0], p)
+		"touch_priest": ok = touch_priest(p, a[0])
+		"say": pass
+		_:
+			push_error("World: unknown intent " + name)
+			return "unknown"
+	return "ok" if ok else "no"
+
+
 ## Sets the overload ladder's level (0 to 3) for the ticks that follow; written to the recording as an input when it changes.
 func set_ladder(level: int) -> void:
 	level = clampi(level, 0, Data.LADDER.size() - 1)

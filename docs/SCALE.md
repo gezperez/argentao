@@ -1428,6 +1428,57 @@ Admin `save` and shutdown still copy at once (shutdown first gives up a copy und
 at once when the world stands still (`test_world_save_in_pieces`: also no tick over 8 zones, the drop, the cap of tries, and a given-up copy
 leaves every zone changed). The earlier text that said a piecewise copy was unsafe is superseded by this rule.
 
+### 18.13 The intent inbox: how a player's intents reach the zone step (agreed with the Engine line 2026-12-04; E8 and S9 share it)
+
+**Shape.** The world owns the inbox, not the links. `World.queue_intent(pid, name, args)` stores `{seq, pid, name, args}` in `inbox[zone]`
+(the player's zone at that moment); `seq` is one counter for the whole world. `World.drain_intents()` applies everything waiting,
+**all zones merged by `seq`**, each with the zone in use set to the player's zone at the moment it is applied (an intent that
+follows a gate crossing of the same player therefore runs in the new zone: the line says where it ran). The C++ side holds the same
+inbox as `engine::Zone::inbox` (`vector<Intent>{seq, pid, name, args}`) and a tick driver that merges by `seq`.
+
+**Order is today's order.** A link's `flush()` puts its queue into the world's inbox and drains at once, so `seq` follows the order
+the server flushes its connections (connection order, then each connection's own order); `same_world` is therefore equal. The
+drain is at the top of the tick, before `step_begin`. `drain(zone)` (one zone's inbox, at that zone's own step) is the shape S9 and
+time dilation (18.12.5) will use; it changes order only between zones, so it needs its own replay check when it is switched on.
+The inbox is never saved: it is empty between ticks.
+
+**The line** (recorder family `intent`, written when `Recorder.on`, one per intent, **before** the other lines of the tick):
+
+`intent|tick|seq|pid|zone|name|args-json|res`
+
+- `tick`: the tick the intent applies at the start of (`world.tick + 1`); `seq` strictly increasing world-wide; `pid` the body id;
+  `zone` where it was applied.
+- `args-json`: a JSON array of the intent's arguments in `LocalLink`'s names and order: ints, strings, and `[x, y]` for a
+  `Vector2i`. No floats, no objects.
+- `res`: `ok` when the rule call returned true, else a refusal code from this table (the list is kept here for the C++ side to mirror):
+
+| code | meaning |
+|---|---|
+| `ok` | the rule call accepted it (it returned true; calls that return nothing count as ok) |
+| `no` | the rule call refused it (returned false); the player may also get an `info` line (`pickup`: "There is nothing here to pick up."; `talk`: "There is nobody to talk to here.") |
+| `gone` | the player is no longer in the world (logged out between queue and drain); nothing was applied |
+| `unknown` | the name is not an intent (the server's `Wire.valid_intent` stops these before the inbox; this is for recordings and tests) |
+
+The rules do not say *why* they refused today; if the C++ side wants more codes, `try_*` would have to return them (a change to
+the rules, in both languages, then). Until then `no` is the whole refusal vocabulary.
+
+**Intents and arguments** (the names of `GameLink`): `move [dir]`, `attack []`, `shoot [at]`, `throw_item [item, at]`, `cast [spell, at]`,
+`use_item [item]`, `gather []`, `pickup []`, `talk []`, `hide []`, `meditate []`, `ride []`, `buy/sell/craft/deposit/withdraw [item]`,
+`deposit_gold/withdraw_gold [n]`, `equip/unequip [item]`, `set_hot [slot, kind, id]`, `clear_hot [slot]`, `answer [..]`,
+`toggle_safe_mode []`, `accept_invite []`, `leave_team []`, `set_team_hold [..]`, `touch_priest [..]`, `say` (chat: handled by the
+server, not the inbox).
+
+**What C++ ports first** (Engine line): `move, attack, shoot, cast, use_item, pickup`; then `gather, hide, throw_item, meditate, ride`.
+The rest stay GDScript behind the same call. In C++ an intent not on the ported list is a named stop ("intent X not ported"): a
+recording that has one is refused loudly, not skipped.
+
+**Built (GDScript):** `World.queue_intent / drain_intents / apply_intent` (the old `LocalLink._apply` moved there; a link's `flush()` queues and
+drains), `Recorder.intent_line`. Proof of "today's order": `tools/same_world_intents.gd` (four players in two zones, seeded random
+intents through `LocalLink`s, 1,200 ticks, every body every 100 ticks, 40,980 lines) is byte-identical before and after; `test_intent_inbox`
+(merged by seq across zones, line format, `[x,y]`, result codes, `gone`).
+
+**Results to the player** (events, `info` lines) come out of the rule calls in the same order as today; nothing in the inbox changes them.
+
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
 
 The long-term target is **10,000 human players in one world** (DECISIONS 670c0bab). One
