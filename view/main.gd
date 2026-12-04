@@ -5,6 +5,7 @@ extends Node2D
 const SoundLayer = preload("res://view/sound.gd")
 const Daylight = preload("res://view/daylight.gd")
 const Fire = preload("res://view/fire.gd")
+const Glow = preload("res://view/glow.gd")
 const NpcMemory = preload("res://view/npc_memory.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
@@ -237,7 +238,11 @@ var _tree_pics := {}
 ## The layers drawn before this node (show_behind_parent): the ground, then
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
+const FLOOR_AMBIENT := Color(0.66, 0.68, 0.78)
 var _glow_layer: Node2D
+## The lights in view this frame, for both glow passes.
+var _lights: Array = []
+var _light_top: Node2D
 ## Multiplies a flame's colours so the night's tint does not dim it.
 var _fire_bright := Color.WHITE
 var _daylight: CanvasModulate
@@ -377,6 +382,12 @@ func _ready() -> void:
 	# Soft light, also when the burst turns: filtered, not pixel-sharp.
 	_glow_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_glow_layer)
+	# The halo over the props and bodies: after the world, added too.
+	_light_top = Painter.new()
+	_light_top.painter = _paint_light_top
+	_light_top.material = add_light
+	_light_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_light_top)
 	# Night (PO12): the world's tint by the clock; the HUD is on its own layer.
 	_daylight = CanvasModulate.new()
 	add_child(_daylight)
@@ -1034,17 +1045,22 @@ func _sync_clock() -> void:
 	_set_daylight(hour)
 
 
-## The world's tint for the hour; lights keep their own strength. Not
-## inside the dungeons, which have no sky.
+## The world's tint for the hour; lights keep their own strength. In the
+## dungeons, which have no sky, a mild dim that the lights lift (PO22b).
 func _set_daylight(hour: float) -> void:
 	if _daylight == null:
 		return
 	var h: float = (hour if hour_override < 0.0 else hour_override) if night_enabled else 12.0
-	if str(snap.zone.kind) == "floor":
-		h = 12.0
-	_daylight.color = Daylight.tint(h)
-	_glow_layer.self_modulate = Daylight.undo(h)
-	_fire_bright = Daylight.undo(h)
+	var tint: Color = Daylight.tint(h)
+	if str(snap.zone.kind) == "floor" and night_enabled:
+		tint = FLOOR_AMBIENT
+	elif str(snap.zone.kind) == "floor":
+		tint = Color.WHITE
+	_daylight.color = tint
+	var undo := Color(1.0 / tint.r, 1.0 / tint.g, 1.0 / tint.b)
+	_glow_layer.self_modulate = undo
+	_light_top.self_modulate = undo
+	_fire_bright = undo
 
 
 ## A snapshot has come with gaps between snapshots: each body starts sliding
@@ -1153,6 +1169,7 @@ func _process(delta: float) -> void:
 	_chrome.queue_redraw()
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
+	_light_top.queue_redraw()
 	queue_redraw()
 
 
@@ -4044,48 +4061,15 @@ const LIGHT_PIC_REACH := 19.0
 
 
 func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
-	var tex = _art.texture("gear/aura/light")
-	if tex == null:
-		return
-	var r: Vector2i = _prop_reach()
-	var found: Array = []
-	for at in snap.zone.props_in(Rect2i(v[0] - r.x - 2, v[1] - 2, v[2] - v[0] + 5 + 2 * r.x, v[3] - v[1] + 5 + r.y)):
-		if _prop_info(snap.zone.props[at]).has("light"):
-			found.append(at)
-	if found.is_empty():
-		return
-	var me: Vector2i = snap.me.pos
-	found.sort_custom(func(a, b): return (a - me).length_squared() < (b - me).length_squared())
-	var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
-	for i in range(mini(found.size(), PROP_LIGHTS_MAX)):
-		var at: Vector2i = found[i]
-		var kind: String = snap.zone.props[at]
-		var info: Dictionary = _prop_info(kind)
-		var light: Dictionary = info["light"]
-		var pics: Array = _prop_set(kind)
-		var look: int = _prop_look(kind, at, maxi(1, pics.size())) if not info.has("frames") else 0
-		var c = light.get("colour", "ffffff")
-		var colour := Color(str(c[look % c.size()]) if c is Array else str(c))
-		var k := 0.62
-		var breath := 1.0
-		if bool(info.get("flicker", kind.contains("torch") or kind.contains("brazier"))):
-			var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
-			var lvl: float = Fire.level(t, h)
-			k *= Fire.glow(lvl)
-			breath = 0.95 + 0.1 * lvl
-		# Its centre: the upper part of the drawn box (the flame, the stone).
-		var size := Vector2(float(info["size"][0]), float(info["size"][1]))
-		var base := Vector2(float(info["base"][0]), float(info["base"][1]))
-		var box: Array = info.get("box", [0, 0, size.x, size.y])
-		var spot := Vector2((float(box[0]) + float(box[2])) * 0.5, float(box[1]) + (float(box[3]) - float(box[1])) * 0.25)
-		var centre: Vector2 = Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base + spot
-		if info.has("fire"):
-			var f: Dictionary = info["fire"][info["fire"].size() / 2]
-			centre = Vector2(at) * TILE + Vector2(TILE * 0.5 + float(f["x"]), TILE + float(f["y"]) - 6.0)
-		var grow: float = float(light.get("radius", 40)) / LIGHT_PIC_REACH * breath
-		ci.draw_set_transform(centre, 0.0, Vector2(grow, grow))
-		ci.draw_texture_rect(tex, Rect2(-AURA_CENTRE["light"], AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_lights = Glow.collect(self, v)
+	Glow.paint_ground(ci, _lights)
+
+
+## The halo of the same lights over the props and bodies (view/glow.gd).
+func _paint_light_top(ci: CanvasItem) -> void:
+	var since: int = _prof_start()
+	Glow.paint_top(ci, _lights)
+	_prof_add("_paint_light_top", since)
 
 
 ## The boss fighting you, or null: a living boss in view whose target you

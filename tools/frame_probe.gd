@@ -24,7 +24,7 @@ const Data = preload("res://sim/data.gd")
 const Tiles = preload("res://sim/tiles.gd")
 
 const SAVE := "user://frame_probe_save.json"
-const PARTS := ["simulation", "_paint_ground", "_paint_glows", "_draw", "_paint_chrome", "_paint_overlay", "_update_hud", "_refresh_panel"]
+const PARTS := ["simulation", "_paint_ground", "_paint_glows", "_paint_light_top", "_draw", "_paint_chrome", "_paint_overlay", "_update_hud", "_refresh_panel"]
 
 var main
 
@@ -83,6 +83,19 @@ func _run() -> void:
 			print("FAIL  no %s in %s" % [beside, zone])
 		else:
 			w.travel(zone, _near_spot(w.map, found.pos + Vector2i(0, 2)))
+	var lights: int = int(_env("PROBE_LIGHTS", "0"))
+	if lights > 0:
+		# PROBE_LIGHTS=20: that many braziers in view round the character, at night.
+		var m = w.map
+		var put := 0
+		for d in range(1, 12):
+			for off in [Vector2i(d, -d), Vector2i(-d, -d), Vector2i(d, d), Vector2i(-d, d), Vector2i(d * 2, 0), Vector2i(-d * 2, 0)]:
+				if put < lights and m.add_prop("brazier", p.pos + off):
+					put += 1
+		print("%d braziers put in view" % put)
+		main.night_enabled = true
+		main.hour_override = 23.0
+		main._set_daylight(23.0)
 	for raw in _env("PROBE_ITEMS", "").split(",", false):
 		var id: String = raw.strip_edges()
 		if Data.ITEMS.has(id) and Data.ITEMS[id].has("slot"):

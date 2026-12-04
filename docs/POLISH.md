@@ -339,6 +339,56 @@ Not features; small; each with a test:
     already uses it (one change to the three kinds); the owner's yes decides
     whether it stays or the flame is tuned (size, colour, sparks).
 
+- **PO22b. A more natural glow** (owner, 2026-12-04, after the new fire:
+  "not only the fire itself was not the best, but the glow, check how to make
+  it more natural or real"). In progress (Client line). Today's glow is one
+  flat picture added over the *ground* only (`_glow_layer` sits behind the
+  props and the bodies), centred on the flame, with a nearly flat core and a
+  sharp-ish rim: characters, walls and props beside a fire stay dark, and the
+  pool is a disc. Plan: (1) a short note on how 2D games light fire (below);
+  (2) build the best fit, frame time measured with 20 lights in view;
+  (3) before and after pictures, still and a frame strip, at night in a town
+  square and in a dungeon corridor, for the owner's yes before merging.
+  - *How 2D games light fire (read, nothing downloaded):*
+    - Light with a soft falloff like the real one, bright at the source and
+      fading by about the inverse square, reaching zero at the radius (not a
+      flat disc with a rim). In Godot this is a `PointLight2D` whose texture
+      is a radial gradient.
+    - It lands on what is near it: ground, walls, props and characters get
+      brighter and warmer, not only a halo drawn over the floor. With Godot's
+      lights this is automatic (they lift `CanvasModulate`'s dark); it costs a
+      re-draw of every item in reach for each light, which is heavy for one
+      big painter node like ours, so the same look can be made by an additive
+      pass drawn *after* the bodies.
+    - Colour shifts with distance: near white-yellow, the wide edge deep
+      orange-red; a second, very faint wide light for the spill on far walls.
+    - It flickers with the flame: radius and strength follow the same noise as
+      the flame's sway, with a small fast jitter on top; the wide spill moves
+      less than the core.
+    - The pool is on the floor round the stand's foot; a smaller hot halo sits
+      at the flame itself.
+    - Occlusion by walls (shadow casting) is the expensive part; skip it
+      unless cheap. Additive blending for every layer of it.
+  - *Built (first version, for the owner's yes):* `view/glow.gd`. One soft
+    picture (inverse-square-like falloff to zero at the edge, made in code),
+    three layers per light: a wide deep-orange spill, a body, a pale core.
+    Two additive passes: the pool on the floor round the stand's foot (under
+    the world, as before) and a halo at the flame **over the props and
+    bodies**, so the wall, the crate and the character beside a torch are
+    lit warm too. Size and strength breathe with the flame's own level
+    (`Fire.level`) and a small fast jitter; the pool is squashed a little
+    (the view looks down at an angle). Not done: wall occlusion (no shadow
+    casting; Godot's `PointLight2D` would re-draw our one big painter node
+    once per light). **Dungeon floors now get a mild dim ambient**
+    (`FLOOR_AMBIENT`, only while night is enabled) so their torches have
+    something to light; without it the glow washes out a fully lit floor. The
+    owner decides whether dungeons stay dimmed. Cost (frame probe,
+    `PROBE_LIGHTS=20`: twenty braziers in view at night, Valemoor): median
+    frame 6.84 ms against 6.63 ms with none, glow passes about 0.37 ms a
+    frame. Pictures: `docs/glow/glow_{square,corridor}_{still,strip}.png`;
+    made by `PLAYTEST_ONLY=glow_shots` (`TOWN_TAG`, `GLOW_ZONES`) and
+    `tools/glow_sheet.py`.
+
 ## 7. Already planned elsewhere (not repeated here)
 
 TWEAKS R1 to R5; ENGINE E4 to E11; SERVER SV3, SV8, the browser spike and
