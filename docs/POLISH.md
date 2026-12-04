@@ -45,7 +45,11 @@ The game has no sound today.
   floors (cross-faded). Recorded so far: Kenney Interface Sounds (CC0, owner
   approved 2026-12-04): `click` and `error`, listed in `assets/audio/CREDITS.md`.
   Still to come: the Kenney RPG Audio and Impact Sounds packs (each needs the
-  owner's yes), creature voices, doors, crowd ambience (PO3).
+  owner's yes), creature voices, doors (there are no door objects: gates
+  already sound). Crowd ambience made in code 2026-12-04: a town's murmur
+  (noise and three low voices rising and falling, 8 s loop, level between
+  wind and sea) plays in towns and districts (`SoundLayer.ambience_for(...,
+  in_town)`); dungeons still drip. Not heard by the owner yet.
 
 - **PO2. Effects.** Hits by weapon family, blocks (shield), arrows and
   throws, each spell school, creature voices by family, footsteps by ground,

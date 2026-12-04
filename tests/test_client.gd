@@ -483,6 +483,7 @@ func test_sound_layer() -> void:
 	for ground in ["grass", "dirt", "sand", "snow", "stone", "water"]:
 		check(SoundLayer.TONES.has("step_" + ground), "a footstep tone for " + ground)
 	check(SoundLayer.ambience_for("floor", true) == "cave" and SoundLayer.ambience_for("area", true) == "sea" and SoundLayer.ambience_for("area", false) == "wind", "cave, sea and wind by place")
+	check(SoundLayer.ambience_for("area", true, true) == "crowd" and SoundLayer.ambience_for("floor", false, true) == "cave", "a town murmurs, a dungeon still drips")
 	for kind in SoundLayer.AMBIENCE:
 		var lp: AudioStreamWAV = layer.loop(kind)
 		check(lp.loop_mode == AudioStreamWAV.LOOP_FORWARD and lp.loop_end == lp.data.size() / 2 and layer.loop(kind) == lp, "an ambience loop for " + kind + ", made once")
