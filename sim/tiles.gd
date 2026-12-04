@@ -30,6 +30,11 @@ const SILVER_ORE := 16
 const GOLD_ORE := 17
 ## A herb patch in the fields (PLAN 7.3): walkable, gathered with a sickle.
 const HERB := 18
+## Town ground (DECISIONS 54): flagstones for squares, setts for streets, boards
+## for quays and piers. All walkable; sounds as the floor, hard edges.
+const PAVING := 19
+const STREET := 20
+const PLANKS := 21
 
 
 ## Arrows and spells cannot pass these. Water blocks walking but not sight.

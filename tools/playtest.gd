@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation", "ground_shots": "creation",
 }
 
 
@@ -1400,6 +1400,39 @@ func part_edge_shots() -> void:
 		await frames(40)
 		await shot("%s_%s" % [tag, zone])
 	main.soft_edges = true
+
+
+## Town ground (POLISH PO14, DECISIONS 54): paving, streets and quays in
+## Thornhold's districts. GROUND_ZONES picks them (default the High Square, the
+## Harbour); each is shot at the district's spawn and, if it has a pier, there.
+## TOWN_TAG names the files.
+func part_ground_shots() -> void:
+	section("Town ground pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	var zones: String = OS.get_environment("GROUND_ZONES") if OS.get_environment("GROUND_ZONES") != "" else "thornhold,thornhold_harbour,thornhold_lowtown"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		w.travel(zone, map.spawn)
+		await frames(40)
+		await shot("%s_%s" % [tag, zone])
+		# And on a quay or pier, if the district has one.
+		var plank := Vector2i(-1, -1)
+		for y in range(map.height):
+			for x in range(map.width):
+				if plank.x < 0 and map.get_tile(Vector2i(x, y)) == Tiles.PLANKS:
+					plank = Vector2i(x + 2, y)
+		if plank.x >= 0:
+			w.travel(zone, plank)
+			await frames(40)
+			await shot("%s_%s_pier" % [tag, zone])
+	main.night_enabled = false
 
 
 func walk_to_valemoor() -> void:

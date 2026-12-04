@@ -6,10 +6,10 @@ extends RefCounted
 ## it has a picture) and their person at the door.
 ##
 ## A layout's parts, [kind, x, y, w, h, extra]:
-##   "street"  road; "paving" the square's stones; "dirt"; "water"
+##   "street"  setts; "paving" the square's flagstones; "dirt"; "water"
 ##   "building" extra = [prop kind, person or "", look or ""]: the prop's base
 ##             stands at the bottom middle of the plot, its door just below
-##   "pier"    walkable planks over the water (dirt + boardwalk props)
+##   "pier"    walkable planks over the water (PLANKS tiles)
 ##   "grave"   a graveyard: headstones in rows
 ##   "garden"  crop beds; "yard" dirt (things on it are listed in "props")
 ## "props": [kind, x, y] placed by anchor; "folk": [template, x, y] standing
@@ -143,18 +143,15 @@ static func build(id: String, spec: Dictionary):
 		var r := Rect2i(int(part[1]), int(part[2]), int(part[3]), int(part[4]))
 		match str(part[0]):
 			"street":
-				_fill(m, r, Tiles.ROAD)
+				_fill(m, r, Tiles.STREET)
 			"paving":
-				_fill(m, r, Tiles.FLOOR)
+				_fill(m, r, Tiles.PAVING)
 			"dirt", "yard":
 				_fill(m, r, Tiles.DIRT)
 			"water":
 				_fill(m, r, Tiles.WATER)
 			"pier":
-				_fill(m, r, Tiles.DIRT)
-				for y in range(r.position.y, r.end.y):
-					for x in range(r.position.x, r.end.x):
-						m.add_prop("boardwalk", Vector2i(x, y))
+				_fill(m, r, Tiles.PLANKS)
 			"grave":
 				for y in range(r.position.y + 1, r.end.y - 1, 2):
 					for x in range(r.position.x + 1, r.end.x - 1, 2):

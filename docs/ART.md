@@ -111,7 +111,7 @@ sample `docs/world-art/town-ground-sample.png`). Three new ground kinds,
 - `assets/world/planks_0..3.png`: boards for quays and piers. The boards
   run east and west; a pier running north and south looks right as it is
   (boards across a walker going north), so no turned set is drawn.
-Needs: three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
+*Wired 2026-12-04 (Client line): `Tiles.PAVING` 19, `STREET` 20, `PLANKS` 21 (map characters `p`, `q`, `k`), the view's tile table, Thornhold's four districts (squares paving, streets setts, piers planks with no boardwalk props), maps rebuilt. Harbour towns' quays elsewhere are not placed yet.* Needs (done): three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
 sound and footsteps as FLOOR for paving and street, as the bridge for
 planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
 `["street", 4]`, `["planks", 4]`), the minimap colours, and the maps

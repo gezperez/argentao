@@ -59,6 +59,7 @@ const WORLD_TILES := {
 	Tiles.GRASS: ["grass", 4], Tiles.DIRT: ["dirt", 4], Tiles.ROAD: ["road", 4],
 	Tiles.SAND: ["sand", 4], Tiles.SNOW: ["snow", 4], Tiles.ASH: ["ash", 4],
 	Tiles.FLOOR: ["floor", 4], Tiles.WALL: ["wall", 2], Tiles.HERB: ["herb", 2],
+	Tiles.PAVING: ["paving", 4], Tiles.STREET: ["street", 4], Tiles.PLANKS: ["planks", 4],
 	Tiles.STAIRS: ["stairs", 1], Tiles.STAIRS_UP: ["stairs_up", 1],
 	Tiles.ORE: ["ore", 1], Tiles.BRONZE_ORE: ["bronze_ore", 1],
 	Tiles.SILVER_ORE: ["silver_ore", 1], Tiles.GOLD_ORE: ["gold_ore", 1],
@@ -124,6 +125,7 @@ const TILE_NAMES := {
 	Tiles.SAND: "tile_sand", Tiles.ASH: "tile_ash", Tiles.LAVA: "tile_lava",
 	Tiles.BRONZE_ORE: "tile_ore", Tiles.SILVER_ORE: "tile_ore", Tiles.GOLD_ORE: "tile_ore",
 	Tiles.HERB: "tile_grass",
+	Tiles.PAVING: "tile_floor", Tiles.STREET: "tile_road", Tiles.PLANKS: "tile_dirt",
 }
 ## The metal flecks drawn over a mine's rock faces (PLAN 7.3b).
 const ORE_FLECKS := {Tiles.BRONZE_ORE: Color("c98a3e"), Tiles.SILVER_ORE: Color("d8dde6"), Tiles.GOLD_ORE: Color("f2c64a")}
@@ -136,6 +138,7 @@ const TILE_COLORS := {
 	Tiles.SAND: Color("d8c08a"), Tiles.ASH: Color("4a4444"), Tiles.LAVA: Color("e0501a"),
 	Tiles.BRONZE_ORE: Color("b9a37a"), Tiles.SILVER_ORE: Color("b9a37a"), Tiles.GOLD_ORE: Color("b9a37a"),
 	Tiles.HERB: Color("4f8a3c"),
+	Tiles.PAVING: Color("b9a37a"), Tiles.STREET: Color("8d7a58"), Tiles.PLANKS: Color("7d5a36"),
 }
 const BAND_BELOW := Color("7fc46a")
 const BAND_NEAR := Color("e0c050")
@@ -3442,7 +3445,7 @@ func _world_tile(tile: int, p: Vector2i):
 ## The tiles whose new picture is clear round the rock or plant, and the
 ## ground a neighbour may lend them (walkable, drawn whole, not a prop).
 const GROUND_UNDER := [Tiles.ORE, Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE, Tiles.HERB]
-const GROUND_KINDS := [Tiles.GRASS, Tiles.DIRT, Tiles.ROAD, Tiles.SAND, Tiles.SNOW, Tiles.ASH, Tiles.FLOOR]
+const GROUND_KINDS := [Tiles.GRASS, Tiles.DIRT, Tiles.ROAD, Tiles.SAND, Tiles.SNOW, Tiles.ASH, Tiles.FLOOR, Tiles.PAVING, Tiles.STREET, Tiles.PLANKS]
 const NEIGHBOURS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0),
 	Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
 ## [ground tile, its position] under each such tile, worked out once per zone.
