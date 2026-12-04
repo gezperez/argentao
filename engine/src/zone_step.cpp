@@ -306,17 +306,58 @@ bool random_spot(Zone& z, Runtime& rt, const Env& env, Dice& dice, int32_t& rx, 
     return false;
 }
 
+// Adventurers.restock: its kit again (worn gear, potions, arrows), what it has kept staying. Gear that moves constitution or intelligence
+// (refresh_worn) stops the step by name.
+void restock(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w) {
+    Cold& cd = z.cold[i];
+    Warm& m = z.warm[i];
+    const json::Value* top = cd.saved.find("mind");
+    const json::Value* kit = top != nullptr ? top->find("kit") : nullptr;
+    if (kit == nullptr || kit->type != json::Value::Type::Object || kit->o.empty()) return;
+    const json::Value* eq = kit->find("equipment");
+    if (eq == nullptr || env.combat == nullptr) { rt.stopped = "a kit without equipment"; return; }
+    auto moves = [&](const std::string& item) {
+        const json::Value* it = env.combat->item(item);
+        const json::Value* at = it != nullptr ? it->find("attrs") : nullptr;
+        return at != nullptr && (at->find("constitution") != nullptr || at->find("intelligence") != nullptr);
+    };
+    for (size_t k = 0; k < m.equipment.size(); ++k)
+        if (moves(w.names.items.name(m.equipment.at(k).second))) { rt.stopped = "a restock over gear that gives constitution or intelligence"; return; }
+    for (const auto& kv : eq->o)
+        if (moves(kv.second.s)) { rt.stopped = "a restock of gear that gives constitution or intelligence"; return; }
+    CharState& cs = char_state(z, rt, env, w, i);
+    m.equipment = SmallMap<Name, Name>();
+    cs.cb.equipment.clear();
+    cs.cb.worn.clear();
+    for (const auto& kv : eq->o) {
+        m.equipment.set(nm(w.names.slots, kv.first), nm(w.names.items, kv.second.s));
+        cs.cb.equipment.emplace_back(kv.first, kv.second.s);
+        if (const json::Value* item = env.combat->item(kv.second.s))
+            if (const json::Value* at = item->find("attrs"))
+                for (const auto& a : at->o) cs.cb.worn[a.first] += a.second.i;
+    }
+    auto stock = [&](const char* item, const char* key) {
+        const json::Value* n = kit->find(key);
+        const int64_t want = n != nullptr ? n->i : 0;
+        const int64_t* have = cd.inventory.find(item);
+        if (std::string(item) == "red_potion" || want > 0) cd.inventory.set(item, std::max<int64_t>(have != nullptr ? *have : 0, want));
+    };
+    stock("red_potion", "red");
+    stock("blue_potion", "blue");
+    stock("arrow", "arrows");
+}
+
 // World._tick_respawn_rules for a creature (no zone change).
 void tick_respawn(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w) {
     Hot& h = z.hot[i];
     if (env.tick < h.respawn_at) return;
-    if (h.kind != Kind::Npc) {
-        rt.stopped = "an adventurer coming back";
+    if (h.kind == Kind::Player) {
+        rt.stopped = "a player coming back";
         return;
     }
     int32_t ax = 0, ay = 0;
     bool found;
-    if (env.random_spawns && spawns_anywhere(w, h.template_id)) {
+    if (h.kind == Kind::Npc && env.random_spawns && spawns_anywhere(w, h.template_id)) {
         Dice dice;
         dice.set_state(uint64_t(z.rng));
         found = random_spot(z, rt, env, dice, ax, ay);
@@ -346,6 +387,7 @@ void tick_respawn(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w
     rt.arrived.insert(h.id);
     rt.occupancy[int32_t(ay * env.width + ax)] = h.id;
     file(rt, h);
+    if (h.kind == Kind::Adventurer) restock(z, i, rt, env, w);
 }
 
 // World._respawn_due over the dead list.
@@ -546,6 +588,11 @@ void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     rt.any_asleep = true;
     t.activity = -1;
     t.target_id = -1;
+    if (auto mi = rt.minds.find(t.id); mi != rt.minds.end()) {  // e.activity = "": its mind starts the next life undecided
+        mi->second.d.activity.clear();
+        mi->second.d.target_id = -1;
+        mi->second.publish_d();
+    }
     // Out in the open (not safe ground, or an enemy's town) it drops all it carries and wears but permanent gear, and its purse under 10,000.
     const bool safe = env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)] & kSafe;
     auto group_of_side = [&](const std::string& side) { return effects::side_group(side); };
