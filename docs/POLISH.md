@@ -195,8 +195,10 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
 
 ## 5. After all of it
 
-- **PO16. Measure the view** (VIEW V0 then V1 to V3 only if over 3 ms a
-  frame) once the new art, night and sound are in.
+- **PO16. Measure the view** *(Done 2026-12-04, Client line: `docs/VIEW.md` 1.3)* (VIEW V0 then V1 to V3 only if over 3 ms a
+  frame) once the new art, night and sound are in. Result: the view's script
+  is 4.6 to 4.7 ms in busy zones (over the 3 ms rule), but the frame is 7 ms
+  (126 a second), so V1 waits for mounts or a slow machine.
 
 ## 6. Fixes any idle line may take now
 

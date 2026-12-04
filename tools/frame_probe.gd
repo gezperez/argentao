@@ -12,7 +12,8 @@ extends SceneTree
 ## Optional: PROBE_FPS=60 caps the frame rate (default: no cap). PROBE_ITEMS
 ## puts items on the character (a comma list), PROBE_AURAS tries glows on
 ## them as tools/gear_preview.gd's GEAR_AURAS does (item:shape:rrggbb).
-## PROBE_WAIT and PROBE_SECONDS change the fifteen and twelve.
+## PROBE_WAIT and PROBE_SECONDS change the fifteen and twelve. PROBE_HOUR=23
+## shows that hour with night on; PROBE_LIGHTS=20 puts that many braziers in view.
 ## For judging the world art (docs/world-art B3): PROBE_NEAR=lava (a tile name
 ## of sim/tiles.gd) stands the character beside the nearest such tile,
 ## PROBE_OLD_ART=1 draws the world in the older art (the view's F7), and
@@ -96,6 +97,11 @@ func _run() -> void:
 		main.night_enabled = true
 		main.hour_override = 23.0
 		main._set_daylight(23.0)
+	if _env("PROBE_HOUR", "") != "":
+		# PROBE_HOUR=23: night (or any hour) without the lights above.
+		main.night_enabled = true
+		main.hour_override = float(_env("PROBE_HOUR", "12"))
+		main._set_daylight(main.hour_override)
 	for raw in _env("PROBE_ITEMS", "").split(",", false):
 		var id: String = raw.strip_edges()
 		if Data.ITEMS.has(id) and Data.ITEMS[id].has("slot"):
