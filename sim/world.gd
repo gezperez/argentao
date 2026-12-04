@@ -3215,6 +3215,19 @@ func player_zones() -> Array:
 ## waits for no other zone. With nobody connected there are no first zones:
 ## every zone is far (and in outline, when that is on).
 func _zone_order() -> Array:
+	if not Recorder.on or not Recorder.zorder_wanted(tick):
+		return _zone_order_rules()
+	var before_key: String = _tier_key
+	var before_far := {}
+	for z in zones:
+		before_far[z] = int(zones[z].get("far_since", -1))
+	var inputs: String = Recorder.zorder_in(self)
+	var order: Array = _zone_order_rules()
+	Recorder.zorder_line(self, inputs, before_key, order, before_far)
+	return order
+
+
+func _zone_order_rules() -> Array:
 	var order: Array = []
 	if players.is_empty() and not zones.has(map.name):
 		return zones.keys()
@@ -3289,6 +3302,8 @@ func _work_tiers() -> void:
 			zones[z]["far_since"] = tick
 		# Into outline and out of it (S7); a zone's first tiers are no change.
 		if was != null and (int(was) == 2) != (tier == 2):
+			if Recorder.zo_on:
+				Recorder.zo_changes[z] = 1 if tier == 2 else 2
 			_use_zone(z)
 			if tier == 2:
 				Outline.enter(self)
@@ -3421,6 +3436,9 @@ func _step_zone() -> void:
 	searches_left = Steer.SEARCHES_PER_TICK
 	# The zone's own clock (docs/SPEED.md S5): one more step of it.
 	var zr: Dictionary = zones[map.name]
+	var zc_in := ""
+	if Recorder.on and Recorder.zclock_wanted(tick):
+		zc_in = Recorder.zclock_in(self, zr)
 	# It runs: it changes (S7c).
 	zr["dirty"] = true
 	zr["steps"] = int(zr.get("steps", tick - 1)) + 1
@@ -3455,6 +3473,8 @@ func _step_zone() -> void:
 	# The tick's timers, once (FIXES P2), not per body.
 	var sta_n: int = tick / (REGEN_INTERVAL / 4) - last / (REGEN_INTERVAL / 4)
 	var regen_n: int = tick / REGEN_INTERVAL - last / REGEN_INTERVAL
+	if zc_in != "":
+		Recorder.zclock_line(self, zc_in, last, seconds, second_tick, sta_n, regen_n)
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
