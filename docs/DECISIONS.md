@@ -695,3 +695,7 @@ The owner asked for AI adventurers that live like real players: time in towns, d
 ## 2026-12-04: build the ambient ladder (SCALE 18.12, ladder A)
 
 The owner said yes to building ladder A of the agreed overload design: under load, the server thins what NPCs and the ground do, only in zones where no player is, a step at a time. It is built in GDScript first, off by default (level 0 changes nothing, so existing recordings and same_world stay equal), and logged as inputs with replay tests; the C++ side follows with the port. Ladder R (far replication, server-only) goes with it. Dilation (slowing a zone's time, and players' intents waiting for the zone's step) is not decided yet: it is asked when it comes up.
+
+## 2026-12-04: town buildings placed by who works there
+
+The redrawn temple, bank, smithy and inn (DECISIONS 56) were on no map. The owner said yes to placing them in towns where the priest, banker, smith and innkeeper stand (Client line, after the mounts in the view).
