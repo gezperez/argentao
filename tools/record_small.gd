@@ -34,6 +34,7 @@ func _init() -> void:
 		_reflexes()
 		_tasks_and_logouts()
 		_teams()
+		_teams_player()
 		_write()
 		return
 	if OS.get_environment("RECORD_SET") == "actions":
@@ -1282,3 +1283,62 @@ func _actions_town() -> void:
 			if a.activity == "town":
 				Reasoner.act(w, a)
 
+
+## The player's side of the teams (E6e2): asking (no, yes forming, yes joining, full), invitations taken up (lapsed, gone, taken, other side,
+## joining the player's team, forming one), Wait here and Follow me, leaving, the team window's rows, the leader dying, a spoken line.
+func _teams_player() -> void:
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(21, GMap.new(40, 40))
+	w.spawn_player(Vector2i(10, 10), "warrior")
+	w.map.safe_rect = Rect2i(30, 30, 8, 8)
+	var pool: Array = []
+	for i in range(16):
+		var a = _adv_at(w, ["cleric", "warrior", "mage", "hunter"][i % 4], "host" if i == 13 else "concord", 12 + i % 3, Vector2i(8 + i % 8, 12 + i / 8 * 2), 9600 + i)
+		a.sociable = 1.0 if i % 5 != 4 else 0.0
+		a.activity = "roam"
+		a.last_fight = -100000
+		pool.append(a)
+	# asking: a team grows from yes to yes until it is full, then "full", a wrong side, a no
+	for i in range(1, 16):
+		Group.ask(w, pool[0], pool[i])
+	Group.ask(w, pool[5], pool[6])
+	Group.ask(w, pool[12], pool[11])
+	Group.ask(w, pool[12], pool[8])
+	Group.ask(w, pool[12], pool[9])
+	# the player's invitations
+	var p = w.player
+	var gone = pool[10]
+	for case in range(9):
+		w.tick += 30
+		var from = pool[[12, 9, 13, 14, 15, 8, 12, 14, 9][case]]
+		p.invite = {"from": from.id, "until": w.tick + (50 if case != 3 else -5)}
+		if case == 4:
+			from.alive = false
+		if case == 5:
+			from.group = pool[0].group
+		if case == 6:
+			Group.leave(w, p, "dismissed")
+		Group.accept_invite(w, p)
+		from.alive = true
+	Group.accept_invite(w, p)
+	# the player's team
+	for step in range(6):
+		w.tick += 50
+		if p.group < 0:
+			var t: int = Group.form(w, p, pool[14])
+			Group.join(w, t, pool[15])
+			Group.join(w, t, pool[11])
+		Group.set_team_hold(w, step % 2 == 0, p)
+		Group.team_rows(w, p)
+		Group.say(w, pool[14], ["team_yes", "team_hold", "nothing_here"][step % 3])
+		Group.say(w, pool[3], "team_follow")
+		if step == 2:
+			Group.leader_died(w, p)
+			w.map.safe_rect = Rect2i(0, 0, 0, 0)
+			Group.leader_died(w, p)
+			w.map.safe_rect = Rect2i(30, 30, 8, 8)
+		if step == 4:
+			Group.leave_team(w, p)
+			Group.leave_team(w, p)
+	Group.set_team_hold(w, true, p)
+	Group.team_rows(w, p)

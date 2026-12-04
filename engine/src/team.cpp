@@ -17,7 +17,7 @@ constexpr int64_t TEAM_MAX = 4;
 constexpr double TEAM_ACCEPT = 0.35, ASK_ANYONE = 0.85;
 constexpr int64_t LEVEL_FULL = 3, LEVEL_NONE = 10, GONE_TICKS = 5 * 60 * 20, BAND_TICKS = 60 * 20, BAND_GAP = 8, MEMORY_LEAVE = -40,
                   LEAVING_TICKS = 10 * 60 * 20, ASK_CALM = 100, ASK_LEVELS = 5, ASK_LIKED = 10, ASK_AGAIN = 10 * 60 * 20, FOCUS_HIT = 100,
-                  POTIONS_SAY = 5 * 60 * 20;
+                  POTIONS_SAY = 5 * 60 * 20, GUARD_TICKS = 60 * 20;
 
 const Value NONE;
 
@@ -70,7 +70,7 @@ void check_k(const Value& in, std::vector<std::string>& errors) {
     const Value& k = at(in, "k");
     if (is_null(k)) return;
     const std::map<std::string, int64_t> want = {{"team_max", TEAM_MAX}, {"team_accept", to_bits(TEAM_ACCEPT)}, {"level_full", LEVEL_FULL},
-        {"level_none", LEVEL_NONE}, {"gone_ticks", GONE_TICKS}, {"band_ticks", BAND_TICKS}, {"band_gap", BAND_GAP}, {"memory_leave", MEMORY_LEAVE},
+        {"guard_ticks", GUARD_TICKS}, {"level_none", LEVEL_NONE}, {"gone_ticks", GONE_TICKS}, {"band_ticks", BAND_TICKS}, {"band_gap", BAND_GAP}, {"memory_leave", MEMORY_LEAVE},
         {"leaving_ticks", LEAVING_TICKS}, {"ask_calm", ASK_CALM}, {"ask_levels", ASK_LEVELS}, {"ask_liked", ASK_LIKED}, {"ask_again", ASK_AGAIN},
         {"ask_anyone", to_bits(ASK_ANYONE)}, {"focus_hit", FOCUS_HIT}, {"potions_say", POTIONS_SAY}};
     for (const auto& kv : want)
@@ -310,6 +310,185 @@ std::string ward_of(const Value& in) {
     return std::to_string(best != nullptr ? I(*best, "id") : -1);
 }
 
+// --- the player's side of the teams (E6e2) -----------------------------------------------------------------------
+
+using calls::split;
+
+struct Team {
+    int64_t id = 0, leader = 0, focus = -1, ax = 0, ay = 0, formed = 0;
+    std::vector<int64_t> members;
+    std::string intent = "hunt", zone;
+    int hold = 0;
+};
+
+// `id:leader:members:intent:focus:ax,ay:zone:hold:formed` (sim/recorder.gd grp_team), false for "-".
+bool parse_team(const std::string& t, Team& out) {
+    if (t == "-" || t.empty()) return false;
+    auto p = split(t, ':');
+    out.id = std::strtoll(p[0].c_str(), nullptr, 10);
+    out.leader = std::strtoll(p[1].c_str(), nullptr, 10);
+    out.members.clear();
+    for (const auto& m : split(p[2], ',')) out.members.push_back(std::strtoll(m.c_str(), nullptr, 10));
+    out.intent = p[3];
+    out.focus = std::strtoll(p[4].c_str(), nullptr, 10);
+    auto a = split(p[5], ',');
+    out.ax = std::strtoll(a[0].c_str(), nullptr, 10);
+    out.ay = std::strtoll(a[1].c_str(), nullptr, 10);
+    out.zone = p[6];
+    out.hold = int(std::strtoll(p[7].c_str(), nullptr, 10));
+    out.formed = std::strtoll(p[8].c_str(), nullptr, 10);
+    return true;
+}
+std::string fmt_team(const Team& t) {
+    std::string m;
+    for (int64_t id : t.members) m += (m.empty() ? "" : ",") + std::to_string(id);
+    return std::to_string(t.id) + ":" + std::to_string(t.leader) + ":" + m + ":" + t.intent + ":" + std::to_string(t.focus) + ":" + std::to_string(t.ax) + "," +
+           std::to_string(t.ay) + ":" + t.zone + ":" + std::to_string(t.hold) + ":" + std::to_string(t.formed);
+}
+std::vector<int64_t> ids_of(const Value& list) {
+    std::vector<int64_t> out;
+    for (const auto& v : list.a) out.push_back(v.i);
+    return out;
+}
+
+std::string form(const Value& in, calls::Log& log) {
+    const Value& leader = at(in, "leader");
+    const Value& member = at(in, "member");
+    Team t;
+    t.id = I(in, "next");
+    t.leader = I(leader, "id");
+    t.members = {I(leader, "id"), I(member, "id")};
+    t.ax = I(leader, "x");
+    t.ay = I(leader, "y");
+    t.zone = S(in, "zone");
+    t.formed = I(in, "tick");
+    for (int64_t pl : ids_of(at(in, "players")))
+        if (pl != I(member, "id")) log.call("emit_join", std::to_string(pl) + "," + std::to_string(I(member, "id")));
+    return "gid=" + std::to_string(t.id) + ";team=" + fmt_team(t) + ";groups=" + std::to_string(t.id) + "," + std::to_string(t.id) + ";next=" + std::to_string(t.id + 1);
+}
+
+std::string join(const Value& in, calls::Log& log) {
+    Team t;
+    const bool has = parse_team(S(in, "team"), t);
+    const Value& e = at(in, "e");
+    const Value& leader = at(in, "leader");
+    const bool can = has && !is_null(leader) && can_team(leader, e);
+    if (!has || int64_t(t.members.size()) >= TEAM_MAX || I(e, "group", -1) >= 0 || !can)
+        return std::string("ok=0;team=") + (has ? fmt_team(t) : "-") + ";group=" + std::to_string(I(e, "group", -1));
+    t.members.push_back(I(e, "id"));
+    for (int64_t pl : ids_of(at(in, "players")))
+        if (pl != I(e, "id")) log.call("emit_join", std::to_string(pl) + "," + std::to_string(I(e, "id")));
+    return "ok=1;team=" + fmt_team(t) + ";group=" + std::to_string(t.id);
+}
+
+std::string say(const Value& in, calls::Log& log) {
+    if (!B(in, "has_lines")) return "";
+    const std::string tail = "," + std::to_string(I(in, "e")) + "," + S(in, "situation");
+    const auto players = ids_of(at(in, "players"));
+    if (players.empty()) log.call("emit_say", "-1" + tail);
+    for (int64_t pl : players) log.call("emit_say", std::to_string(pl) + tail);
+    return "";
+}
+
+std::string ask(const Value& in, calls::Log& log) {
+    const int64_t asker = I(in, "asker"), them = I(in, "them"), group = I(in, "asker_group", -1);
+    auto answer = split(log.call("answer", ""), ',');
+    const double score = bits(std::strtoll(answer[0].c_str(), nullptr, 10));
+    if (score < TEAM_ACCEPT) {
+        log.call("say", std::to_string(them) + ",team_no_" + (answer.size() > 1 ? answer[1] : std::string()));
+        return "0";
+    }
+    bool ok;
+    if (group >= 0) ok = log.call("join", std::to_string(group) + "," + std::to_string(them)) == "1";
+    else {
+        log.call("form", std::to_string(asker) + "," + std::to_string(them));
+        ok = true;
+    }
+    if (ok) log.call("say", std::to_string(them) + ",team_yes");
+    return ok ? "1" : "0";
+}
+
+std::string leader_died(const Value& in, calls::Log& log) {
+    if (!B(in, "team")) return "-";
+    const int64_t x = I(in, "x"), y = I(in, "y");
+    int64_t sx = x, sy = y;
+    const auto& r = at(in, "rect").a;
+    if (r.size() == 4 && r[2].i > 0 && r[3].i > 0) {
+        const int64_t nx = std::clamp(x, r[0].i, r[0].i + r[2].i - 1), ny = std::clamp(y, r[1].i, r[1].i + r[3].i - 1);
+        auto f = split(log.call("free_near", std::to_string(nx) + "," + std::to_string(ny)), '/');
+        const int64_t fx = std::strtoll(f[0].c_str(), nullptr, 10), fy = std::strtoll(f.size() > 1 ? f[1].c_str() : "-1", nullptr, 10);
+        sx = fx >= 0 ? fx : nx;
+        sy = fx >= 0 ? fy : ny;
+    }
+    return std::to_string(x) + "," + std::to_string(y) + "," + std::to_string(sx) + "," + std::to_string(sy) + "," + std::to_string(I(in, "tick") + GUARD_TICKS) + "," +
+           S(in, "zone");
+}
+
+std::string set_team_hold(const Value& in, calls::Log& log) {
+    if (!B(in, "team")) return "0;;0";
+    const bool on = B(in, "on");
+    const int64_t pl = I(in, "pl");
+    std::string marks;
+    for (const auto& m : at(in, "members").a) {
+        if (!m.a.at(1).b || m.a.at(0).i == pl) continue;
+        marks += (marks.empty() ? "" : ",") + std::to_string(m.a[0].i) + "=" + (on ? std::to_string(m.a[3].i) + "," + std::to_string(m.a[4].i) : std::string("-"));
+    }
+    for (const auto& m : at(in, "members").a) {
+        if (!m.a.at(2).b || m.a.at(0).i == pl) continue;
+        log.call("say", std::to_string(m.a[0].i) + "," + (on ? "team_hold" : "team_follow"));
+        break;
+    }
+    return "1;" + marks + ";" + (on ? "1" : "0");
+}
+
+std::string leave_team(const Value& in, calls::Log& log) {
+    if (I(in, "group", -1) < 0) return "0";
+    log.call("leave", std::to_string(I(in, "pl")) + ",dismissed");
+    log.call("emit_you_leave", std::to_string(I(in, "pl")));
+    return "1";
+}
+
+std::string team_rows(const Value& in) {
+    Team t;
+    const Value& team = at(in, "team");
+    if (is_null(team)) return "";
+    std::vector<int64_t> ids = {I(team, "leader")};
+    for (int64_t m : ids_of(at(team, "members")))
+        if (m != I(team, "leader")) ids.push_back(m);
+    std::string out;
+    for (int64_t id : ids) {
+        const Value& b = at(at(in, "bodies"), std::to_string(id).c_str());
+        if (is_null(b)) continue;
+        std::string row = std::to_string(id);
+        for (size_t i = 0; i < 9; ++i) {
+            const Value& f = b.a.at(i);
+            row += "/" + (f.type == Value::Type::String ? f.s : std::to_string(f.i));
+        }
+        row += std::string("/") + (id == I(team, "leader") ? "1" : "0") + "/" + (id == I(in, "pl") ? "1" : "0");
+        out += (out.empty() ? "" : ";") + row;
+    }
+    return out;
+}
+
+std::string accept_invite(const Value& in, calls::Log& log) {
+    const Value& inv = at(in, "invite");
+    if (is_null(inv) || I(in, "tick") >= inv.a.at(1).i) return "0";
+    const Value& pl = at(in, "pl");
+    const Value& them = at(in, "them");
+    if (is_null(them) || !B(them, "alive") || I(them, "group", -1) >= 0 || !can_team(pl, them)) {
+        log.call("emit_too_late", std::to_string(I(pl, "id")));
+        return "0";
+    }
+    bool ok;
+    if (I(pl, "group", -1) >= 0) ok = log.call("join", std::to_string(I(pl, "group")) + "," + std::to_string(I(them, "id"))) == "1";
+    else {
+        log.call("form", std::to_string(I(pl, "id")) + "," + std::to_string(I(them, "id")));
+        ok = true;
+    }
+    if (ok) log.call("say", std::to_string(I(them, "id")) + ",team_yes");
+    return ok ? "1" : "0";
+}
+
 }  // namespace
 
 std::string run(const std::string& rule, const Value& in, calls::Log& log, std::vector<std::string>& errors) {
@@ -323,6 +502,15 @@ std::string run(const std::string& rule, const Value& in, calls::Log& log, std::
     if (rule == "update") return update(in);
     if (rule == "focus_now") return focus_now(in);
     if (rule == "ward_of") return ward_of(in);
+    if (rule == "form") return form(in, log);
+    if (rule == "join") return join(in, log);
+    if (rule == "say") return say(in, log);
+    if (rule == "ask") return ask(in, log);
+    if (rule == "leader_died") return leader_died(in, log);
+    if (rule == "set_team_hold") return set_team_hold(in, log);
+    if (rule == "leave_team") return leave_team(in, log);
+    if (rule == "team_rows") return team_rows(in);
+    if (rule == "accept_invite") return accept_invite(in, log);
     errors.push_back("unknown rule " + rule);
     return "";
 }

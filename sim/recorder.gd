@@ -912,13 +912,31 @@ static func grp_line(rule: String, w, input: Dictionary, output: String) -> void
 	lines.append("group|%s|%d|%d|%s|%s|%d|%s" % [rule, dice_before, w.tick, JSON.stringify(input), output, w.rng.state, ";".join(reacts)])
 
 
+## A team as text: `id:leader:members:intent:focus:ax,ay:zone:hold:formed`, "-" when there is none.
+static func grp_team(g) -> String:
+	if g == null:
+		return "-"
+	return "%d:%d:%s:%s:%d:%d,%d:%s:%d:%d" % [int(g["id"]), int(g["leader"]), ",".join(PackedStringArray(g["members"].map(func(m): return str(m)))), str(g["intent"]),
+		int(g["focus"]), int(g["anchor"][0]), int(g["anchor"][1]), str(g["anchor_zone"]), 1 if g["hold"] else 0, int(g["formed"])]
+
+
+## Which of `ids` are the players, in order of id.
+static func grp_players(w, ids: Array) -> Array:
+	var out := []
+	for id in w.players.keys():
+		if ids.has(id):
+			out.append(id)
+	out.sort()
+	return out
+
+
 ## The team rules' constants, so C++ can check its own.
 static func grp_k() -> Dictionary:
 	var G = load("res://sim/ai/group.gd")
 	return {"team_max": Data.TEAM_MAX, "team_accept": _bits(Data.TEAM_ACCEPT), "level_full": G.LEVEL_FULL, "level_none": G.LEVEL_NONE,
 		"gone_ticks": G.GONE_TICKS, "band_ticks": G.BAND_TICKS, "band_gap": G.BAND_GAP, "memory_leave": G.MEMORY_LEAVE, "leaving_ticks": G.LEAVING_TICKS,
 		"ask_calm": G.INVITE_CALM, "ask_levels": G.ASK_LEVELS, "ask_liked": G.ASK_LIKED, "ask_again": G.ASK_AGAIN_TICKS, "ask_anyone": _bits(G.ASK_ANYONE),
-		"focus_hit": G.FOCUS_HIT_TICKS, "potions_say": G.POTIONS_SAY_TICKS}
+		"focus_hit": G.FOCUS_HIT_TICKS, "potions_say": G.POTIONS_SAY_TICKS, "guard_ticks": G.GUARD_TICKS}
 
 
 ## What the team rules read of a character.

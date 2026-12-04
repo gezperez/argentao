@@ -75,6 +75,16 @@ static func mates(a, b) -> bool:
 
 ## A new team of two led by `leader`; its id.
 static func form(w, leader, member) -> int:
+	if not Recorder.on:
+		return _form(w, leader, member)
+	var input := {"tick": w.tick, "next": w._next_group, "leader": Recorder.grp_body(leader), "member": Recorder.grp_body(member), "zone": w.zone_of(leader.id),
+		"players": Recorder.grp_players(w, [leader.id, member.id])}
+	Recorder.grp_begin(w)
+	var gid: int = _form(w, leader, member)
+	Recorder.grp_line("form", w, input, "gid=%d;team=%s;groups=%d,%d;next=%d" % [gid, Recorder.grp_team(w.groups[gid]), leader.group, member.group, w._next_group])
+	return gid
+
+static func _form(w, leader, member) -> int:
 	# Bodies of a team change: their zones are saved again (S7c).
 	w.touched(leader)
 	w.touched(member)
@@ -95,6 +105,21 @@ static func form(w, leader, member) -> int:
 ## Adds `e` to the team; false when it is full or `e` may not team with
 ## its leader.
 static func join(w, gid: int, e) -> bool:
+	if not Recorder.on:
+		return _join(w, gid, e)
+	var g0 = w.groups.get(gid)
+	var ids := [e.id]
+	if g0 != null:
+		ids.append_array(g0["members"])
+	var lead = w.body_by_id(int(g0["leader"])) if g0 != null else null
+	var input := {"k": Recorder.grp_k(), "gid": gid, "tick": w.tick, "team": Recorder.grp_team(g0), "leader": Recorder.grp_body(lead) if lead != null else null,
+		"e": Recorder.grp_body(e), "players": Recorder.grp_players(w, ids)}
+	Recorder.grp_begin(w)
+	var ok: bool = _join(w, gid, e)
+	Recorder.grp_line("join", w, input, "ok=%d;team=%s;group=%d" % [1 if ok else 0, Recorder.grp_team(w.groups.get(gid)), e.group])
+	return ok
+
+static func _join(w, gid: int, e) -> bool:
 	w.touched(e)
 	var g = w.groups.get(gid)
 	if g == null or g["members"].size() >= Data.TEAM_MAX or e.group >= 0:
@@ -125,6 +150,7 @@ static func players_in(w, g) -> Array:
 static func _told_join(w, g: Dictionary, e) -> void:
 	for pl in players_in(w, g):
 		if pl != e:
+			Recorder.grp_react(w, "emit_join", [pl.id, e.id])
 			w._emit("talk", {"text": "%s joins you." % e.display_name, "to_player": pl.id})
 
 
@@ -210,6 +236,16 @@ static func leader_of(w, e):
 ## seconds after the speaker's last line). The line is picked by name and
 ## situation, without dice.
 static func say(w, e, situation: String) -> void:
+	if not Recorder.on:
+		_say(w, e, situation)
+		return
+	var g0 = w.groups.get(e.group)
+	var input := {"e": e.id, "situation": situation, "has_lines": not Data.SPEECH.get(situation, []).is_empty(), "players": Recorder.grp_players(w, g0["members"] if g0 != null else [])}
+	Recorder.grp_begin(w)
+	_say(w, e, situation)
+	Recorder.grp_line("say", w, input, "")
+
+static func _say(w, e, situation: String) -> void:
 	var lines: Array = Data.SPEECH.get(situation, [])
 	if lines.is_empty():
 		return
@@ -217,9 +253,11 @@ static func say(w, e, situation: String) -> void:
 	var g = w.groups.get(e.group)
 	var mine: Array = players_in(w, g)
 	if mine.is_empty():
+		Recorder.grp_react(w, "emit_say", [-1, e.id, situation])
 		w._emit("talk", {"text": "%s: %s" % [e.display_name, line], "pos": e.pos, "id": e.id})
 	else:
 		for pl in mine:
+			Recorder.grp_react(w, "emit_say", [pl.id, e.id, situation])
 			w._emit("talk", {"text": "%s: %s" % [e.display_name, line], "pos": e.pos, "id": e.id, "to_player": pl.id})
 
 
@@ -267,18 +305,36 @@ static func _willing(w, asker, them) -> Dictionary:
 ## `asker` asks `them` to team up: forms or joins on yes, and `them` says
 ## its answer either way. True on yes.
 static func ask(w, asker, them) -> bool:
+	if not Recorder.on:
+		return _ask(w, asker, them)
+	var input := {"k": Recorder.grp_k(), "asker": asker.id, "them": them.id, "asker_group": asker.group}
+	Recorder.grp_begin(w)
+	var ok: bool = _ask(w, asker, them)
+	Recorder.grp_line("ask", w, input, "1" if ok else "0")
+	return ok
+
+
+static func _ask(w, asker, them) -> bool:
 	var answer: Dictionary = willing(w, asker, them)
+	Recorder.grp_react(w, "answer", [], "%d,%s" % [Recorder._bits(float(answer["score"])), str(answer["reason"])])
 	if float(answer["score"]) < Data.TEAM_ACCEPT:
+		var b0: int = w.rng.state
 		say(w, them, "team_no_" + str(answer["reason"]))
+		Recorder.grp_react(w, "say", [them.id, "team_no_" + str(answer["reason"])], "", b0)
 		return false
 	var ok := false
+	var b: int = w.rng.state
 	if asker.group >= 0:
 		ok = join(w, asker.group, them)
+		Recorder.grp_react(w, "join", [asker.group, them.id], "1" if ok else "0", b)
 	else:
-		form(w, asker, them)
+		var gid: int = form(w, asker, them)
+		Recorder.grp_react(w, "form", [asker.id, them.id], str(gid), b)
 		ok = true
 	if ok:
+		b = w.rng.state
 		say(w, them, "team_yes")
+		Recorder.grp_react(w, "say", [them.id, "team_yes"], "", b)
 	return ok
 
 
@@ -344,6 +400,18 @@ static func _member_notes(w, e, rest_until: float) -> void:
 ## When the player dies in a team: its members guard the bag for a minute,
 ## then wait at the nearest safe ground of the zone (T4).
 static func leader_died(w, leader) -> void:
+	if not Recorder.on:
+		_leader_died(w, leader)
+		return
+	var r: Rect2i = w.map.safe_rect
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "team": w.groups.has(leader.group), "x": leader.pos.x, "y": leader.pos.y, "rect": [r.position.x, r.position.y, r.size.x, r.size.y], "zone": w.map.name}
+	Recorder.grp_begin(w)
+	_leader_died(w, leader)
+	var g = w.groups.get(leader.group)
+	var gd = g["guard"] if g != null else null
+	Recorder.grp_line("leader_died", w, input, "-" if gd == null else "%d,%d,%d,%d,%d,%s" % [int(gd["at"][0]), int(gd["at"][1]), int(gd["safe"][0]), int(gd["safe"][1]), int(gd["until"]), str(gd["zone"])])
+
+static func _leader_died(w, leader) -> void:
 	var g = w.groups.get(leader.group)
 	if g == null:
 		return
@@ -352,6 +420,7 @@ static func leader_died(w, leader) -> void:
 	if r.size.x > 0 and r.size.y > 0:
 		var near := Vector2i(clampi(leader.pos.x, r.position.x, r.end.x - 1), clampi(leader.pos.y, r.position.y, r.end.y - 1))
 		var free: Vector2i = w._free_near(near)
+		Recorder.grp_react(w, "free_near", [near.x, near.y], "%d/%d" % [free.x, free.y])
 		safe = free if free.x >= 0 else near
 	g["guard"] = {"at": [leader.pos.x, leader.pos.y], "safe": [safe.x, safe.y], "until": w.tick + GUARD_TICKS, "zone": w.map.name}
 
@@ -681,6 +750,29 @@ static func _left(w, e, why: String) -> void:
 ## Wait here (true) or Follow me (false) for the whole team. False when the
 ## player is in no team.
 static func set_team_hold(w, on: bool, e = null) -> bool:
+	if not Recorder.on:
+		return _set_team_hold(w, on, e)
+	var pl = e if e != null else w.player
+	var g0 = w.groups.get(pl.group)
+	var mem := []
+	if g0 != null:
+		for id in g0["members"]:
+			var m = w.entities.get(int(id))
+			var b = w.body_by_id(int(id))
+			mem.append([int(id), m != null, b != null, m.pos.x if m != null else 0, m.pos.y if m != null else 0])
+	var input := {"on": on, "pl": pl.id, "team": g0 != null, "members": mem}
+	Recorder.grp_begin(w)
+	var ok: bool = _set_team_hold(w, on, e)
+	var out := PackedStringArray()
+	if ok:
+		for row in mem:
+			if row[1] and row[0] != pl.id:
+				var m = w.entities[row[0]]
+				out.append("%d=%s" % [row[0], "%d,%d" % [m.mind["hold_at"][0], m.mind["hold_at"][1]] if m.mind.has("hold_at") else "-"])
+	Recorder.grp_line("set_team_hold", w, input, "%d;%s;%d" % [1 if ok else 0, ",".join(out), 1 if g0 != null and g0["hold"] else 0])
+	return ok
+
+static func _set_team_hold(w, on: bool, e = null) -> bool:
 	var pl = e if e != null else w.player
 	var g = w.groups.get(pl.group)
 	if g == null:
@@ -690,7 +782,9 @@ static func set_team_hold(w, on: bool, e = null) -> bool:
 	for id in g["members"]:
 		var m = w.body_by_id(int(id))
 		if m != null and m != pl:
+			var b: int = w.rng.state
 			say(w, m, "team_hold" if on else "team_follow")
+			Recorder.grp_react(w, "say", [m.id, "team_hold" if on else "team_follow"], "", b)
 			break
 	return true
 
@@ -711,10 +805,23 @@ static func _mark_hold(w, g: Dictionary, on: bool, e = null) -> void:
 
 ## Leave the team. The rest stay together if two or more are left.
 static func leave_team(w, e = null) -> bool:
+	if not Recorder.on:
+		return _leave_team(w, e)
+	var pl = e if e != null else w.player
+	var input := {"pl": pl.id, "group": pl.group}
+	Recorder.grp_begin(w)
+	var ok: bool = _leave_team(w, e)
+	Recorder.grp_line("leave_team", w, input, "1" if ok else "0")
+	return ok
+
+static func _leave_team(w, e = null) -> bool:
 	var pl = e if e != null else w.player
 	if pl.group < 0:
 		return false
+	var b: int = w.rng.state
 	leave(w, pl, "dismissed")
+	Recorder.grp_react(w, "leave", [pl.id, "dismissed"], "", b)
+	Recorder.grp_react(w, "emit_you_leave", [pl.id])
 	w._emit("talk", {"text": "You leave the team.", "to": pl.id})
 	return true
 
@@ -723,6 +830,31 @@ static func leave_team(w, e = null) -> bool:
 ## member (name, level, class, health, mana, zone when elsewhere, leader,
 ## is the player). Empty when the player is in no team.
 static func team_rows(w, e = null) -> Array:
+	var rows: Array = _team_rows(w, e)
+	if not Recorder.on:
+		return rows
+	var pl = e if e != null else w.player
+	var g = w.groups.get(pl.group)
+	var bodies := {}
+	if g != null:
+		for id in g["members"]:
+			var m = w.body_by_id(int(id))
+			if m == null:
+				bodies[str(id)] = null
+				continue
+			var there: String = w.zone_of(int(id))
+			bodies[str(id)] = [m.display_name, m.level, str(Data.CLASSES[m.class_id]["name"]), m.hp, m.max_hp, m.mana, m.max_mana, 1 if m.alive else 0,
+				w.place_name(w.zones[there]["map"]) if there != w.map.name and w.zones.has(there) else ""]
+	var input := {"pl": pl.id, "team": null if g == null else {"leader": int(g["leader"]), "members": g["members"].duplicate()}, "bodies": bodies}
+	var out := PackedStringArray()
+	for r in rows:
+		out.append("/".join(PackedStringArray([str(r["id"]), str(r["name"]), str(r["level"]), str(r["class"]), str(r["hp"]), str(r["max_hp"]), str(r["mana"]),
+			str(r["max_mana"]), "1" if r["alive"] else "0", str(r["zone"]), "1" if r["leader"] else "0", "1" if r["you"] else "0"])))
+	Recorder.grp_begin(w)
+	Recorder.grp_line("team_rows", w, input, ";".join(out))
+	return rows
+
+static func _team_rows(w, e = null) -> Array:
 	var pl = e if e != null else w.player
 	var rows: Array = []
 	var g = w.groups.get(pl.group)
@@ -765,6 +897,26 @@ static func _adventurer_beside(w, e):
 ## a new team, or the adventurer joins the player's. False when there is
 ## none, it lapsed, or the one who asked is gone or taken.
 static func accept_invite(w, e = null) -> bool:
+	if not Recorder.on:
+		return _accept_invite(w, e)
+	var pl = e if e != null else w.player
+	var them = w.entities.get(int(pl.invite["from"])) if not pl.invite.is_empty() else null
+	var g0 = w.groups.get(pl.group)
+	var lead = w.body_by_id(int(g0["leader"])) if g0 != null else null
+	var ids := [pl.id]
+	if g0 != null:
+		ids.append_array(g0["members"])
+	if them != null:
+		ids.append(them.id)
+	var input := {"k": Recorder.grp_k(), "tick": w.tick, "pl": Recorder.grp_body(pl), "invite": null if pl.invite.is_empty() else [int(pl.invite["from"]), int(pl.invite["until"])],
+		"them": Recorder.grp_body(them) if them != null else null, "team": Recorder.grp_team(g0), "leader": Recorder.grp_body(lead) if lead != null else null,
+		"players": Recorder.grp_players(w, ids), "next": w._next_group}
+	Recorder.grp_begin(w)
+	var ok: bool = _accept_invite(w, e)
+	Recorder.grp_line("accept_invite", w, input, "1" if ok else "0")
+	return ok
+
+static func _accept_invite(w, e = null) -> bool:
 	var pl = e if e != null else w.player
 	if pl.invite.is_empty() or w.tick >= int(pl.invite["until"]):
 		pl.invite = {}
@@ -772,14 +924,20 @@ static func accept_invite(w, e = null) -> bool:
 	var them = w.entities.get(int(pl.invite["from"]))
 	pl.invite = {}
 	if them == null or not them.alive or them.group >= 0 or not can_team(w, pl, them):
+		Recorder.grp_react(w, "emit_too_late", [pl.id])
 		w._emit("info", {"text": "Too late: they have gone their own way.", "to": pl.id})
 		return false
 	var ok := false
+	var b: int = w.rng.state
 	if pl.group >= 0:
 		ok = join(w, pl.group, them)
+		Recorder.grp_react(w, "join", [pl.group, them.id], "1" if ok else "0", b)
 	else:
-		form(w, pl, them)
+		var gid: int = form(w, pl, them)
+		Recorder.grp_react(w, "form", [pl.id, them.id], str(gid), b)
 		ok = true
 	if ok:
+		b = w.rng.state
 		say(w, them, "team_yes")
+		Recorder.grp_react(w, "say", [them.id, "team_yes"], "", b)
 	return ok
