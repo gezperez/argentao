@@ -1,0 +1,92 @@
+extends SceneTree
+## The snapshot bench (docs/SCALE.md 14): N players standing in ONE zone, the
+## server's whole per-player pipeline timed with no sockets: the snapshot
+## (shared block or plain, with or without the interest box), the state, the
+## diff against the last sent state, and the encode. The crowd case the
+## load test cannot reach (bots cannot sign in 120 at once).
+##
+##   godot --headless --path . --script res://tools/snapshot_bench.gd
+##   BENCH_N=25,55,200,500 BENCH_TICKS=20 BENCH_SPREAD=30 BENCH_MODES=shared+box godot ...
+##
+## BENCH_SPREAD is the half-width in tiles of the square the players stand in
+## (30 = a plaza: most players see most others; 200 = a spread zone).
+## Prints, per size and per mode, ms per tick for all N players, bodies a
+## snapshot and bytes a snapshot.
+
+const World = preload("res://sim/world.gd")
+const Wire = preload("res://sim/link/wire.gd")
+const LocalLink = preload("res://sim/link/local_link.gd")
+const Base = preload("res://tests/base.gd")
+
+func _init() -> void:
+	var sizes: Array = []
+	for t in OS.get_environment("BENCH_N").split(",", false) if OS.get_environment("BENCH_N") != "" else PackedStringArray(["25", "55", "200"]):
+		sizes.append(int(t))
+	var ticks: int = int(OS.get_environment("BENCH_TICKS")) if OS.get_environment("BENCH_TICKS") != "" else 20
+	var spread: int = int(OS.get_environment("BENCH_SPREAD")) if OS.get_environment("BENCH_SPREAD") != "" else 30
+	print("%-6s %-26s %9s %9s %9s %9s %9s %8s %8s" % ["N", "mode", "ms/tick", "snap", "state", "diff", "encode", "bodies", "bytes"])
+	for n in sizes:
+		var modes: Array = Array(OS.get_environment("BENCH_MODES").split(",", false)) if OS.get_environment("BENCH_MODES") != "" else ["plain", "shared", "shared+box"]
+		for mode in modes:
+			_run(n, mode, ticks, spread)
+	quit(0)
+
+
+func _run(n: int, mode: String, ticks: int, spread: int) -> void:
+	var base = Base.new()
+	var w = base.shipped_world()
+	var here: String = w.map.name
+	var centre: Vector2i = w.player.pos
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var links: Array = []
+	var pids: Array = [w.player.id]
+	while pids.size() < n:
+		var at := centre + Vector2i(rng.randi_range(-spread, spread), rng.randi_range(-spread, spread))
+		var pl = w.add_player(here, at, "warrior", "human", "P%d" % pids.size(), "concord")
+		pids.append(pl.id)
+	for pid in pids:
+		var l = LocalLink.new(w, pid)
+		if mode == "shared+box":
+			l.interest_in = Vector2i(20, 15)
+			l.interest_out = Vector2i(24, 18)
+		links.append(l)
+	var last: Array = []
+	for i in links.size():
+		last.append({})
+	for i in range(5):
+		w.step()
+	var t_snap := 0
+	var t_state := 0
+	var t_diff := 0
+	var t_enc := 0
+	var bodies := 0
+	var bytes := 0
+	var sends := 0
+	var wall := 0
+	for t in range(ticks):
+		w.step()
+		var cache := {}
+		var t0 := Time.get_ticks_usec()
+		for i in links.size():
+			var l = links[i]
+			l.invalidate()
+			var a := Time.get_ticks_usec()
+			var snap = l.snapshot() if mode == "plain" else l.wire_snapshot(cache)
+			var b := Time.get_ticks_usec()
+			var state: Dictionary = Wire.snapshot_to_state(snap)
+			var c := Time.get_ticks_usec()
+			var d: Dictionary = Wire.diff(last[i], state, true)
+			var e := Time.get_ticks_usec()
+			var packed: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": w.tick, "base": 0, "d": d, "e": []})
+			var f := Time.get_ticks_usec()
+			last[i] = state
+			t_snap += b - a
+			t_state += c - b
+			t_diff += e - c
+			t_enc += f - e
+			bodies += snap.bodies.size() + snap.other_sparse.size()
+			bytes += packed.size()
+			sends += 1
+		wall += Time.get_ticks_usec() - t0
+	print("%-6d %-26s %9.2f %9.2f %9.2f %9.2f %9.2f %8.1f %8d" % [n, mode, wall / 1000.0 / ticks, t_snap / 1000.0 / ticks, t_state / 1000.0 / ticks, t_diff / 1000.0 / ticks, t_enc / 1000.0 / ticks, float(bodies) / sends, bytes / sends])

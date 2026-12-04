@@ -604,3 +604,132 @@ fell 26% (the delta spans two ticks, so it is not half). Players per core,
 both on [M, p50 under 50 ms]: **55 spread fit with room (32 ms), about 80**.
 The test machine was shared, as before.
 
+## 14. S5 plan: the native snapshot encoder (2026-12-04, Server line; nothing built yet)
+
+### 14.1 The crowd bench (new: `tools/snapshot_bench.gd`)
+
+N players standing in one zone (a plaza 61 × 61 tiles, or spread over 500 ×
+500), the server's whole per-player pipeline timed in-process, no sockets:
+snapshot, state, diff, encode. ms for **all N players, one tick** [M, M2 Pro,
+20 ticks; `BENCH_N`, `BENCH_SPREAD`, `BENCH_MODES`]:
+
+| N in one plaza | plain (before S2) | shared (S2) | shared + box (S4) | bodies a snapshot with box | bytes a snapshot |
+|---|---|---|---|---|---|
+| 25 | 108 | 32 | **18** | 20 | 1,065 |
+| 55 | 335 | 84 | **34** | 25 | 1,151 |
+| 200 | 2,979 | 583 | **230** | 61 | 1,804 |
+| 500 | n/a | n/a | **1,153** | 138 | 8,808 |
+| 1,000 | n/a | 16,203 | **4,677** | 260 | 14,796 |
+| 1,000 spread over 500 × 500 | n/a | n/a | **554** | 6 | 2,078 |
+
+So the 200-in-one-zone event: **2,979 → 583 → 230 ms** a tick (13× from S2 and
+S4, still 4.6× over the budget); 1,000 in one plaza is 4.7 s (93× over), the
+same 1,000 spread out 554 ms (11× over). Two findings that shape S5:
+
+1. **In a crowd the cost per pair is encode-bound.** At 200 (box): snapshot
+   9 µs, diff 3.7 µs, **encode 4.7 µs** a pair; at 1,000: snapshot 8, diff 1.8,
+   **encode 7.3 µs**. The encoder (`Wire.pack`, GDScript, per player, over
+   every body in the box) is the biggest single cost once S2 and S4 are in.
+2. **There is a fixed cost per player independent of the crowd: about 0.25 to
+   0.4 ms** (1,000 spread players with 2 to 6 bodies each cost 0.55 ms
+   each). Measured on one player, warm block: the whole `wire_snapshot`
+   122 µs, of which `world.marked_ground()` **66 µs** (rain marks, computed
+   per player, same answer for the zone), the player's own body 22 µs, then
+   `snapshot_to_state` 42 µs (+ `to_sparse` of the own body 60 µs in the
+   first run), diff and encode of the private part. At 1,000 players that is
+   **250 to 400 ms a tick before a single other body is sent**. S5 must not
+   leave it: it is now the larger bill for a spread zone.
+
+### 14.2 Step P1 first (GDScript, 3 days, no new wire format)
+
+- `marked_ground` once per zone per tick, in the block (−66 µs a player).
+- The player's private part (own body, spells, quests, tracked, team, shop,
+  visited/explored) rebuilt only when something it reads changed: the
+  world already marks entities changed for saves (`mark_all_changed`); a
+  per-entity revision counter bumped by the same writes gives "unchanged
+  since last send" and the previous state's dictionaries are reused (S1
+  already shares unchanged ones, so the diff is then identity-fast).
+- Expected [E]: fixed cost 0.3 → about **0.1 ms a player**; measured with the
+  bench at 1,000 spread (554 ms now).
+
+### 14.3 What moves to `native/` (S5 proper)
+
+A `SnapshotBuilder` class (GDExtension, `native/src/snapshot.cpp`), run once
+per tick after the zone step, reading the engine's rows (Engine line,
+`engine/include/engine/rows.h`, ROWS_VERSION 1, Hot 352 bytes, and the
+warm block they will version at the end of E7a: equipment, effects and
+cooldowns, interned identity ids, threat, reputation, next_blow, gate_at, and
+`enemies / ignores / friend` as functions in a header I include; the
+private part of a player stays a cold record, one call a player a tick).
+
+1. **The zone block.** For every live, non-hidden row of the zone: one
+   encoded **body block**, once per tick, in a flat byte buffer: a fixed
+   header (id, kind, x, y, prev x/y, hp, max hp, level, flags as bits, side,
+   group, target, heading, activity, move delay...) then variable parts
+   (equipment ids, effects with ticks left, identity ids) with a length. About
+   40 to 90 bytes a body against 130 to 300 as Variant dictionaries today.
+   Cost [E from Engine's 1 to 3 µs a body for rules; this is simpler]: about
+   0.3 µs a body, once a zone a tick, not per viewer.
+2. **The interest grid.** Cells (8 × 8) of row indices from x, y, built in the
+   same pass (S4's box rules, same constants, same hysteresis set per
+   connection, kept as a bitset by row index).
+3. **Change versions.** Each block carries `changed_tick`: the tick its bytes
+   last differed from the tick before (a memcmp of the new block against the
+   old at the same row, once). A viewer's update = the blocks in its box whose
+   `changed_tick > acked_tick`, plus ids that left. **No field-by-field diff
+   per viewer**: the S1/S2 diff (3 to 10 µs a pair) becomes an integer
+   comparison (0.02 µs).
+4. **The per-viewer assembly.** Relations (friend, enemy, mate, ghost_friend,
+   ignores_me) as bits in a 1-byte-per-body side list from the Engine's
+   functions (0.1 µs a pair); packet = header + private part (GDScript, as
+   today, P1-cached, as a Variant blob) + the changed blocks (memcpy) + the
+   relation bytes + removals. One `PackedByteArray` returned to GDScript, one
+   `put_packet`.
+5. **Wire format v2** (a new snapshot message, `Wire.VERSION` bump; old
+   clients are refused as today). **A client change**: a decoder for blocks
+   into `Body` objects (in GDScript first: about 8 µs a body on the player's own
+   machine, fine for 20 to 60 bodies; or the same native class client-side
+   later). The Client line owns it; I write the byte layout and a reference
+   decoder with tests (round trip against the plain snapshot, as
+   `test_wire_snapshot_shared_equals_plain` does now).
+
+### 14.4 Cost per pair, before and after [E]
+
+| per (player, body) pair | now, crowd, box | after S5 |
+|---|---|---|
+| build + state (once per zone, then shared) | 9 µs | 0.3 µs once per body (not per pair) |
+| diff | 2 to 4 µs | 0.02 µs |
+| relations | inside build, ~2 µs | 0.1 µs |
+| encode | 5 to 7 µs | 0.03 µs (memcpy 50 bytes) |
+| send (WebSocket, per packet, not per pair) | 160 µs a player | unchanged (about 15 µs a packet is the transport) |
+| **total** | **18 to 25 µs** | **about 0.2 µs** (100×) |
+
+What it does to the bench scenes [E]: 200 in a plaza 230 → about 12 ms;
+1,000 in a plaza 4,677 → about 90 ms (260 bodies × 1,000 × 0.2 = 52 ms +
+fixed + sends); 1,000 spread 554 → about 130 ms with P1 and S3's 10 Hz
+(500 sends × (100 µs fixed + 15 µs send)) **= 58 ms a tick on one core**: close
+to the budget, and the part that then parallelises (E10: the snapshot phase on
+the pool, if WebSocketPeer may be fed from the thread that owns it; **to be
+tested before the plan counts on it**) or shrinks (zone caps F8, a 5 Hz send
+for far bodies).
+
+### 14.5 Dependencies and order
+
+- **Rows are live in the C++ world only from E9 (mid-February 2027)**; before
+  that the world is GDScript entities and a native builder has nothing to
+  read cheaply (copying entities into rows each tick costs what the build
+  costs today). So S5 is written and tested now against rows loaded from a
+  save (Engine's offer), and **switched on when E9 lands**. Until then the
+  gains are P1, S3, S4 (done or small), which take 1,000 players to about
+  0.6 s a tick: not 1,000, about 100 to 150 on one core.
+- Engine line: the warm-block header at the end of E7a (answered, recorded
+  in their `docs/ENGINE.md`).
+- Client line: the v2 decoder, and (separately, already asked) the S3 smoothing
+  and the S4 list.
+- Order: **P1 (3 days)**, byte layout + reference decoder + tests (1 week,
+  no native), `SnapshotBuilder` against saved rows (3 weeks, with the Engine's
+  warm block), switch-on at E9, then S7 (threads) and S8 (zone caps).
+- Not decided here: a 5 Hz tier for far bodies (the box already drops the
+  far ones; an outer ring at half the rate would help a zone with 500 players
+  in the box; later, measured).
+
