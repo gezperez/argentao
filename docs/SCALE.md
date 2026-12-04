@@ -927,116 +927,286 @@ all equal. Cost left in GDScript per player per tick is `to_sparse(me)` plus
 version, once it covers the cold record) lets even that be skipped on quiet ticks.
 
 
-## 18. S8 design: zone caps, copies and time dilation (2026-12-04, Server line; for the owner's choice, nothing built)
+## 18. Crowds without caps (2026-12-04, Server line; replaces the first S8 design: caps, copies)
 
-Three valves, in the order they act: **a cap** (stops the problem coming in),
-**copies** (give the crowd more room), **time dilation** (survives what got in).
-The owner chooses the five things in 18.6; the rest follows from numbers.
+The owner's rules (DECISIONS 670c0bab, 28bdf998): **no per-place population caps and no
+copies**; a crowd of any size may stand in one place. The server survives it by making
+a crowd cheap, then by giving each player a budget, then by shedding the least
+important work in steps, and only last by slowing time. The numbers in 18.1 are the
+ones the old design used; they say how big the gap is, not where to cap.
 
-### 18.1 The numbers that drive the cap [M = bench, E = extrapolated]
+### 18.1 The gap [M = bench, E = extrapolated]
 
-Budget: one tick is 50 ms; the world's own step is 2 to 10 ms and intents 2 to 9 ms
-at 25 to 55 players, so about **40 ms** is left for snapshots on one core. Costs
-after P1, S3 (10 Hz send) and S4 (interest box), `tools/snapshot_bench.gd`:
+One tick is 50 ms; the world's step and intents take 4 to 19 ms at 25 to 55 players,
+so about **40 ms** is left for snapshots on one core. After P1, S3 (10 Hz send) and S4
+(interest box), `tools/snapshot_bench.gd`:
 
-| players in one zone | ms a tick, send every tick [M] | at 10 Hz (half send each tick) [E] | fits 40 ms? |
+| players in one zone | ms a tick, send every tick [M] | at 10 Hz [E] | fits 40 ms? |
 |---|---:|---:|---|
 | 55 in a plaza | 34 | about 17 | yes |
 | 200 in a plaza | 230 | about 115 | no, 3x |
-| 200 spread over a big zone (scaled from the 1,000 row) | about 65 [E] | about 33 [E] | yes |
-| 1,000 spread (whole server) | 323 | about 165 | no, 4x: needs S5/S7 |
+| 200 spread over a big zone | about 65 [E] | about 33 [E] | yes |
+| 1,000 spread (whole server) | 323 | about 165 | no, 4x |
 
-So on one core today: **about 100 players in a crowd** (a plaza, a town, an event),
-**about 300 spread**. The native builder (S5, E9) is expected to take a crowded
-pair from 18 to 25 us to about 0.2 us, which moves the crowd cap to **about 400**
-and the spread one past the 1,000 the owner wants; until E9, the cap is what
-keeps a city event from missing the tick for the whole server.
+A crowd costs by pairs (each viewer sees each other body), so 200 in a plaza is
+200 x 200 = 40,000 pairs a send. One core today: about **100 in a crowd, 300 spread**.
+The goal for the one-machine milestone is **1,000 to 2,000 players, crowds included**.
 
-### 18.2 The cap
+### 18.2 Level 0: make the crowd cheap (no behaviour changes)
 
-A per-zone limit on **players** (creatures and adventurers do not count; they
-are cheap and bounded by the map). Default 100, towns 150, a number per zone in
-`content/` (`player_cap`), raised after E9 by measurement, not by hope. The
-count is read at the two places a player enters a zone: **login** and **an exit
-tile**. When the zone is full:
+In the order they pay, each with its own proof tool and no change to what a player sees:
 
-- *At an exit:* the move is refused like a blocked tile and the player is told
-  once: "The way to Thornhold is crowded. Try again in a moment." No queue, no
-  loss: they stand where they were.
-- *At login:* the character is placed in a **copy** of their zone if it has one
-  (18.3), else in the nearest zone with room that is not a danger to them, with
-  the same message; never refused outright (a full server is the only refusal,
-  `max_connections`, "server busy").
-- Teammates, mail and quest turn-ins do not bypass it (one rule, no exceptions
-  to test); a character already inside is never removed to make room.
+1. **S5 native builder** (E9): per pair 18 to 25 us to about 0.2 us (measured in the
+   slices, SCALE 17). A 200 plaza: 230 ms to about 10 ms. This alone moves "a crowd"
+   from 100 to about 1,000 on one core.
+2. **Shared work per zone, not per viewer** (already done for bodies: the blocks and
+   deltas of wire v2, SCALE 15, are made once and copied to every viewer). The same for
+   loot, sounds and effects: one encoded section per zone per tick, then a per-viewer
+   filter. Cost per viewer becomes the filter plus one copy.
+3. **S7 threads** (E10): snapshots for different viewers are independent reads of one
+   finished tick, so they are built on all cores from a read-only view and sent in a
+   fixed order. **One crowded zone is split by viewers**, not by zone: 8 cores build 8
+   shares of the same plaza's per-player updates. This is the piece that makes a single
+   hot zone scale with cores, and why it is not just "one zone, one thread".
+4. **Send fewer bytes**: the 10 Hz send (S3) is the default; a delta against the last
+   acknowledged snapshot and the v2 field bitsets keep the plaza's idle bodies at
+   about a byte each.
 
-### 18.3 Copies
+### 18.3 Level 1: a per-player budget, priority by distance (nothing hidden)
 
-A copy is a second **Zone record from the same map** with its own bodies, ground,
-dice (SV3 gives every zone its own) and clock: "Thornhold (2)". Players meet
-only those in their copy. Which zones may have copies is a choice (18.6): **towns
-and hubs yes**; lairs, bosses and anything the world's story needs once (the
-event's caravan, a named boss's respawn clock, the economy's one market) **no**.
-Rules: a copy is opened when the original is full and closed when empty for a
-minute; its creatures and townsfolk are repopulated fresh, never saved (only
-characters are saved: their zone name loses the copy number, and login puts
-them in whichever copy has room); a party member can ask "join" to enter a
-friend's copy if it has room; chat's zone channel is per copy, the friends list
-shows "Thornhold (2)". A copy costs the memory of one zone's bodies and, once
-threads exist (S7, E10), is the natural unit to put on another core: this is
-what lets a 1,000-player event run on 4 cores rather than 1.
+When a viewer's share of the tick is over budget, the server does not remove anyone from
+their view. It sends some of them **less often**. Per viewer, each body in view has a
+priority class and a send period (in sends; at 10 Hz one send is 100 ms):
 
-### 18.4 Time dilation
+| class | who | period |
+|---|---|---:|
+| 0 | the viewer's attackers, whoever they attack, their target, anyone in their party fighting | every send |
+| 1 | bodies within 6 tiles, and enemies of the viewer's side | every send |
+| 2 | 7 to 12 tiles | every 2nd |
+| 3 | beyond 12 tiles, inside the interest box | every 3rd to 4th |
 
-When a zone's own step plus its viewers' snapshots exceed its share of the tick
-(its smoothed cost over the last 20 steps above 60% of 50 ms), the zone **steps
-less often**: every 2nd tick (10 Hz), then every 3rd, at most every 4th (5 Hz),
-and back when it falls under 30% (the gap stops it flapping). The rest of the
-server keeps 20 Hz. What the players see: monsters and townsfolk react later,
-spells and blows land on the zone's step instead of the tick (a player's own
-cooldowns stay on the tick clock, so fights are not slower, only coarser), their
-own steps are taken on the next step (up to 150 ms later at 4x), and a line in
-the console: "The area is crowded; things move slowly." Movement stays smooth
-because snapshots carry the previous position and the client interpolates.
+Bodies that did not change cost nothing either way; the period only matters for ones in
+motion. A body sent late carries its latest state (a delta against what that viewer
+last had), and the client keeps interpolating, so a far body in a crowd moves in 200 to
+400 ms steps instead of 100. Hit points, deaths and spell effects of a body are
+**never** held back (class 0 behaviour applies to any body whose combat state changed).
+The budget is measured in microseconds spent building one viewer's update (EMA, shown
+by `stats`), with a per-tick total ceiling; classes 2 and 3 stretch first, class 1 only
+beyond the last overload step below. Nothing is hidden: the interest box (S4) is the only
+thing that removes a body, as it does now.
 
-**How it meets the zone clock** (`sim/world.gd` `_step_zone`,
-`engine/include/engine/zoneclock.h`, the Engine line's port): each zone already
-has its own step count, the tick it last ran, `zone_step` (how many ticks one
-step covers) and `decision_steps`; far zones already run every 4th tick and
-catch up by the rules of SPEED S2/S5: "ready at" times stay on the tick, per-second
-work happens once per boundary crossed, a body ready at tick 101 and acted at 104
-is not charged the 3 ticks. A dilated zone is the same thing with a factor that is
-**chosen by load instead of by distance**: it needs one more input to
-`zoneclock::step` and `order` (a `slow` factor beside `tier`), which is the Engine
-line's file: I will ask for it when this is approved, not before.
+### 18.4 Level 2: the overload ladder
 
-**Determinism.** Today a run is a pure function of the inputs per tick, and every
-zone has its own dice, so zones do not disturb each other's rolls. Dilation makes the
-schedule depend on how fast the machine is, which breaks "same inputs, same
-world" unless the schedule is itself recorded: each change of a zone's factor is
-**logged as an input** (`zone, tick, factor`, in the same recorder stream that
-already carries each zone's `steps/last/tier`), so a recording replays with the
-very schedule it ran, in GDScript and C++ alike. Tests, recordings and the native
-proofs (replays, shadows) run with dilation **off** unless a test scripts a factor.
-Bounds that keep it fair: never above 4, never on a zone the player is not in
-(far zones are already slow), and a cap on how long a zone may stay dilated
-(10 minutes, then it refuses entrants like a full zone and the log says why).
+If level 1 is not enough the server sheds work in the order that costs players least,
+**one step at a time, with a hysteresis (up above 85% of the tick for 2 seconds, down
+below 60% for 10)**, and says so in `stats` and the log, not to the players:
 
-### 18.5 What gets built, in order, once approved (1 week)
+| step | what is reduced | what a player may notice |
+|---|---|---|
+| 1 | ambient AI: townsfolk, adventurers and creatures far from any player decide every 2nd to 4th step | far crowds of NPCs move more coarsely (the zone clock already has tiers for this) |
+| 2 | far pathfinding: searches budget per tick lowered (`searches_left`), long paths queued | far NPCs and mounts take a moment longer to start a long walk |
+| 3 | environment: ground items' decay, plant growth, weather and light work moved to every 10th tick | none in a minute of play |
+| 4 | far replication: class 3 bodies every 6th send; sounds and effects beyond the interest box dropped | far bodies jump |
 
-1. The cap and the exit/login messages, with a test (a full zone refuses at the
-   exit and at login, 5 min). 2. Zone load measurement (EMA of step plus snapshot
-   cost per zone, shown by `stats`). 3. Dilation behind a setting, with the
-   recorded factor, and the Engine line's `slow` input; test: a dilated zone gives
-   the same fight outcomes within 3 points over 200 duels (SPEED S2's test) and
-   the replay of its own recording matches. 4. Copies for the zones the owner
-   names. 5. A load test with 200 bots in one zone through each valve.
+**Each step's change is logged as an input** (`step, tick, level`) in the recorder
+stream that already carries each zone's `steps/last/tier`, so a recording replays with
+the very schedule it ran, in GDScript and C++ alike (same rule as 18.5). Tests, replays and
+the native proofs run with the ladder at 0 unless a test scripts a level.
 
-### 18.6 For the owner
+### 18.5 Last: time dilation, as an emergency only
 
-1. **The caps**: 100 a zone, 150 for towns, until E9 (then measure again)?
-2. **Which zones may have copies**: towns and hubs only?
-3. **A full zone**: refuse the exit with a message (my recommendation) or queue?
-4. **Login into a full zone**: put them in a copy, else the nearest zone with room?
-5. **Dilation**: accept monsters and townsfolk reacting up to 4x slower in a
-   crowded zone, instead of everyone's lag, with the message above?
+If step 4 of the ladder still leaves a zone over budget, the zone steps every 2nd tick
+(10 Hz), then every 3rd, at most every 4th (5 Hz) and back at 30%, while the rest keeps
+20 Hz. The zone's clock already works this way for distance (`_step_zone`,
+`engine/include/engine/zoneclock.h`: "ready at" times stay on the tick, per-second work
+happens once per boundary); a dilated zone is the same thing with a factor chosen by load,
+which needs one more input beside `tier` (a `slow` factor). That is the Engine line's file:
+I ask for it only when the ladder is built and measured to be reached. Players see the
+console line "The area is crowded; things move slowly." Dilation is logged as an input
+like the ladder (`zone, tick, factor`) so replays match, is never above 4, and there is
+no cap on how long it may last: that would be a cap by another name. It is expected to
+stay unreached once S5 and S7 are in.
+
+### 18.6 The whole-server limit and the login queue
+
+The only refusal is the machine's: `max_connections` (default 64 today; set from the
+benchmark of 18.8) and, past it, a **login queue**: instead of "server busy" the screen
+shows "Waiting for a place: N ahead" and the connection holds its position (a number
+sent every few seconds); a queued connection costs a socket and no tick time. A connected
+player who goes idle is not queued out (that would be a cap on play). Entering a zone is
+never refused: a gate always works, however many are on the other side.
+
+### 18.7 What is built, in order
+
+1. **Level 0** is the E9/E10 work already planned (S5 native producer swap-in, S7 threads),
+   plus the shared-per-zone loot/sound/effect sections (new, with a test that every
+   viewer's decoded snapshot equals the unshared one's).
+2. **Measurement**: per-viewer build cost and per-zone step cost as EMAs in `stats`, with a
+   `stats crowd` line (top zones by viewers, p50/p99 build). Needed before any ladder step.
+3. **Level 1** (priority classes and periods) with `snapshot_bench` showing the plaza row
+   per class mix, and the robot reading that a class 0 body is never late.
+4. **Level 2** step by step, each behind a setting (off in tests), each with its logged input
+   and a replay test (a recording with a level change replays to equal state).
+5. **Login queue**, then the dilation fallback last.
+6. **Progressive load tests** (`tools/load_test.sh`, bots in one place): 200, 500, 1,000,
+   2,000 players, recording tick p99 and which ladder step they reached; the target is
+   claimed only for the row that passed.
+
+### 18.8 Open for the owner
+
+- The classes' distances and periods in 18.3 are my first values; they are
+  tuning, to be set by looking at the plaza in the game, not decisions.
+- Nothing else waits on the owner: caps, copies and zone refusals are gone.
+
+## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
+
+The long-term target is **10,000 human players in one world** (DECISIONS 670c0bab). One
+machine gets to 1,000 to 2,000 (18.2); S9 is the next milestone, built after it. This
+note says how the server is cut so that it can be, and what in today's code has to change
+first. Written from reading `sim/world.gd`, `server/` and SV3.
+
+### 19.1 The unit: a zone, owned whole by one machine
+
+The owner's decision (DECISIONS 28bdf998): areas stay 96x96 joined by gates on their
+edges; **no fighting, seeing or targeting across a map edge**. So a zone is a closed unit
+for blows, shots, casts, threat and line of sight, and **a machine owns whole zones**.
+No cross-machine combat is ever needed. What crosses zones is only: travel through a gate,
+chat, teams (groups), trade, friends, events and armies. All of it goes through queues.
+
+```
+ players ──► gateway(s) ──► zone servers (own whole zones, one authority each)
+                 │                 ▲  │
+                 │                 │  ▼  queues (zone ↔ zone, machine ↔ machine)
+                 └──► directory (who owns which zone, who is where)
+                      accounts / characters / world store (the one durable truth)
+```
+
+- **Zone server**: runs the unchanged `World` for the zones it owns (today's server is
+  the case of one zone server owning all zones). A zone has one owner at a time.
+- **Gateway**: holds the players' WebSockets, the login, the hash jobs and the queue
+  (18.6). It speaks wire v1/v2 to the player exactly as today and forwards intents to the
+  owning zone server and snapshots back. **A player is never disconnected** when their
+  character changes zone or machine: the gateway keeps the socket, and re-routes.
+- **Directory**: a small authoritative table zone → machine, player → zone, with the
+  moves of 19.3. Static at first (a config file), later a service.
+- **Durable state**: accounts, characters, bank, mail, friends lists stay in the one store
+  (today: files; later a database). A zone server only reads/writes the characters in its
+  zones.
+
+### 19.2 Queues: the one language between zones
+
+SV3 already has the shape: a running zone writes what it does *beyond itself* to its
+`outbox` (`hear`, `travel`) and the world applies the outboxes in the order the zones ran
+(`_apply_outboxes`). S9 is that, with the outbox crossing a wire. Messages, each with a
+**sender zone, a tick, and a sequence number per (sender, receiver) pair**, delivered in
+order, applied at a tick boundary:
+
+| message | from → to | notes |
+|---|---|---|
+| `travel` | zone → zone | a body through a gate: carries the full body (the save record). Two-phase: see 19.3 |
+| `hear` | zone → player's zone | chat in a channel the player listens to, a tell, a system line |
+| `group` | any → group owner | invite, join, leave, kick, member state for the party panel |
+| `trade` | zone ↔ zone | offer, accept, cancel; the swap itself happens at the one place that holds both items |
+| `friend` | any → any | add, presence, "where is X" (answer is the zone's name only) |
+| `event` | event owner → zones | the world event (the Border, the Relic, the Caravan) start/stop, the points |
+| `army` | any → army owner | join, leave, rank from kills (the kill is local; the points travel) |
+| `economy` | zone → market | buy and sell against the one price table |
+
+Rules: a message is applied in the next tick of the receiver; a message to a zone that is
+moving is held by the directory and delivered after the move; **at-least-once with an id**
+(a message applied twice is ignored), so a lost machine does not duplicate a trade. A zone
+**never reads another zone's state**; it reads its own and what arrived in its inbox.
+
+### 19.3 Moving a player without a disconnect
+
+A gate sends a `travel` message. Steps, with the gateway holding the socket throughout:
+
+1. Source zone removes the body from play and writes it to the `travel` message (it is
+   saved to the store as well: if the destination machine is lost, the character is
+   restored at the gate).
+2. The directory records player → destination zone; the gateway switches its route.
+3. The destination zone applies the message at its next tick boundary and the body is
+   *in* the new zone; the first snapshot goes out through the gateway. The player sees the
+   same short "loading the new area" they see today.
+4. If it takes over two seconds the gateway sends a "travelling" state, and after 15 s
+   the character is put back at the source gate (never lost, never duplicated: the store's
+   record carries a `moved_to` and a counter; the higher counter wins).
+
+A zone **migrating between machines** (a rebalance, a machine going down for an update)
+is the same move done for every body in the zone: freeze at a tick boundary, write the
+zone's bodies and its dice/clock to the store, load on the new machine from that, and
+resume; the gateway holds each player's last snapshot meanwhile ("a hitch of a second").
+
+### 19.4 Determinism and replays
+
+Rule 1 stands: each zone is deterministic given its inputs. A zone's inputs now include
+its **inbox** (messages with their tick) beside the players' intents, so a zone is
+replayable alone from its recording (intents + inbox + the schedule of 18.4/18.5). Because a
+zone has its own dice (SV3) and its own clock, no zone's rolls depend on another's; the
+world's `rng` and `world_dice` (see 19.5) are the exception to remove.
+
+### 19.5 What blocks horizontal scaling today: the list to fix
+
+From the code as it is (one `World`, one process). Order = what to fix first. Each item
+is a change that is **also correct on one machine**, so they can all be done before any
+second machine exists, each with the existing test suite as the proof.
+
+1. **One `World` object holds everything.** `zones`, `entities`, `players`, `groups`,
+   `where`, `events`, `roster`, `event` are all members of `World` (`sim/world.gd`, around
+   lines 80 to 190). Zone-owned state (bodies, ground, occupancy, dice, clock) must be
+   reachable only through its `Zone`; world-owned state (groups, the event, the roster, the
+   hour) moves behind the queue messages above. First step: an audit that lists, for every
+   member of `World`, its owner (a zone, a player, the directory, the economy).
+2. **Global entity ids.** `_next_id` is one counter for all bodies, and the wire carries
+   those ids. Ids must be unique across machines: make them `(zone server, counter)`, or
+   have the gateway rewrite per-viewer. Today a body changing zone keeps its id: keep that
+   through a move, or the clients' memory of it breaks.
+3. **`world.rng` and `world_dice`.** A world-level dice used outside zones (the five
+   places in `world.gd`) ties every zone's outcome to the order of all others. Every roll
+   belongs to the zone it happens in (SV3 did this for the step; the rest remain).
+4. **Cross-zone reads.** Anything that scans another zone's bodies without a queue:
+   events and armies (`sim/events.gd`, `sim/armies.gd`) count points and members across
+   zones, `social.state(account, online_zone)` asks the world where a friend is, chat's
+   zone/world channels loop over `players`, the party panel reads member bodies in
+   other zones, trade checks "close by" with a world lookup. Each becomes a message or a
+   reply to one (19.2). **Today's single process can keep a shortcut**, but only behind the
+   same function, so the queue replaces it with no caller changed.
+5. **The tick is one loop.** `step_begin`, `step_some` and `_apply_outboxes` order zones
+   "in the order they ran" and settle each player "in order of id" before the zone loop
+   (respawn changing zone, pardon timers). Ordering must be per zone (and per player's
+   current zone), with the cross-zone parts carried by the messages' tick numbers.
+6. **The server's singletons.** `NetServer`, `Accounts`, `Social`, `Chat`, `Trade`,
+   `Penalties`, `Reports`, `Bans`, `ServerLog` each live once in `GameServer` and write
+   files in one data folder with no lock. Gateway-only: sign-in, limits, bans, hash jobs.
+   Store-owned: accounts, characters, social files, penalties and reports (need a store that
+   several processes can use, 19.1). Zone-server-only: the world store (`world_store.gd`:
+   today one world file; it must be per zone, which also makes saves incremental).
+7. **Snapshots are built in the server process that owns the socket.** Wire v2's
+   shared blocks (SCALE 15) are per zone; with a gateway the zone server builds the zone's
+   section once and the gateway composes each viewer's update (interest, relations). That
+   needs the viewer's relation flags (friend, enemy, mate, ghost_friend, ignores_me) to be
+   computed at the gateway from the viewer's lists, which are already separate from the body
+   block in v2: this is the good news of the v2 layout.
+8. **The economy and the world clock.** One price table, one `hour`, one weekend flag,
+   a global event timer: owned by the directory/economy service and sent to zones as
+   messages (`clock`), never read from a shared variable.
+9. **Admin and `stats`.** Admin commands address the whole world (kick, announce, stop).
+   They go through the gateway to the right machine; `stats` is gathered from each.
+10. **Tests and recordings** assume one process and one `tick`. A recording per zone plus
+    the message log replaces the world recording; the "shadow" proofs (E7) already run per
+    zone, which is why they continue to hold.
+
+### 19.6 Order of work (when the owner starts S9)
+
+1. The audit of 19.5 item 1 and the id scheme (items 1, 2), on one machine.
+2. Make `hear`, `travel`, groups, trade, friends, events and armies go through the message
+   functions even in one process (items 3 to 5): the existing suite is the proof, and
+   `tools/load_test.sh` shows no cost.
+3. Split the store (6) and the clock/economy (8).
+4. Gateway process (sign-in, sockets, queue) talking to **one** zone server over a local
+   socket: the first real split, still one machine; the robot and load test run through it.
+5. A second zone server on a second machine owning part of the zones; migration (19.3).
+6. Load test with bots on both; then the progressive rows to 10,000 (18.7 item 6).
+
+Each step is shippable and leaves the one-machine server working. Nothing in 18 depends
+on S9, and nothing in 19 needs a decision from the owner except the order and when to start.
