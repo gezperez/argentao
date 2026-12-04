@@ -12,7 +12,11 @@ namespace engine::zoneclock {
 
 struct Consts {
     int64_t far_every = 4, near_exits = 1, outline_exits = 4, decision_ticks = 10, regen_interval = 40, ticks_per_second = 20;
+    // The overload ladder A (docs/SCALE.md 18.12, Data.LADDER), by level 0 to 3: what a zone with no player does less of.
+    int64_t ladder_amb[4] = {1, 2, 2, 4}, ladder_scap[4] = {8, 8, 2, 2}, ladder_envp[4] = {1, 1, 1, 10};
 };
+// "" when a `ladder|k|{...}` line (ladder_amb_1..3, ladder_scap_1..3, ladder_envp_1..3) is ours, else the first key that differs.
+std::string check_ladder_consts(const Consts& c, const json::Value& k);
 // "" when the recorded constants (Recorder.zclock_k) are ours, else the first that differs.
 std::string check_consts(const Consts& c, const json::Value& k);
 
@@ -20,10 +24,15 @@ std::string check_consts(const Consts& c, const json::Value& k);
 struct StepIn {
     int64_t tick = 0, steps = -1, last = -1, tier = 0;
     bool has_player = false;
+    // The ladder's inputs for this step (the row of its level, level 0's for a zone with a player or in outline); `ladder`: the recording carries them.
+    bool ladder = false;
+    int64_t amb = 1, scap = 8, envp = 1, env_last = -1;
 };
 struct StepOut {
     int64_t steps = 0, ztick = 0, zone_step = 1, decision_steps = 10, last = 0, seconds = 0, sta_n = 0, regen_n = 0;
     bool second_tick = false;
+    int64_t searches = 8, env_n = 0, env_last = -1;  // the ladder's outputs: searches a tick, whether the ground was swept, the sweep's own clock
+    bool ladder = false;                              // compared only when the recording has them
     bool operator==(const StepOut& o) const;
 };
 StepOut step(const Consts& k, const StepIn& in);

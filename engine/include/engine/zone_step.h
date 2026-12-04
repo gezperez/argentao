@@ -39,6 +39,7 @@ struct Env {
     bool beginner = false;                  // GameMap.beginner(): the Isle and the grounds (no fights between characters)
     bool has_player = false, quiet = true, sleeping = true, turns_open = true, random_spawns = true;
     zoneclock::Consts clock;
+    int ladder_level = 0;                   // the overload ladder A (SCALE 18.12): a zone with no player uses the row of this level (an input, never measured here)
     const json::Value* stab_aptitude = nullptr;  // content/stab_aptitude.json
     const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
     const kill::Speech* speech = nullptr;

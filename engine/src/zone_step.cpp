@@ -2678,19 +2678,28 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     in.last = z.last;
     in.tier = z.tier;
     in.has_player = env.has_player;
+    if (env.ladder_level > 0) {  // a zone in outline never steps here; one with a player keeps level 0's row
+        const int lv = env.has_player || z.tier == 2 ? 0 : env.ladder_level;
+        in.ladder = true;
+        in.amb = env.clock.ladder_amb[lv];
+        in.scap = env.clock.ladder_scap[lv];
+        in.envp = env.clock.ladder_envp[lv];
+        in.env_last = z.env_last;
+    }
     const int64_t last_before = z.last >= 0 ? z.last : env.tick - 1;
     const zoneclock::StepOut clock = zoneclock::step(env.clock, in);
     z.steps = clock.steps;
     z.last = clock.last;
+    if (env.ladder_level > 0) z.env_last = clock.env_last;
     // Who sleeps (the zone's list; membership only counts); the dead rest in it too.
     std::set<int32_t> asleep(z.asleep.begin(), z.asleep.end());
     for (int32_t id : z.dead) asleep.insert(id);
     rt.arrived.clear();
     load_teams(z, rt, w);
     if (!rt.stopped.empty()) return rt.stopped;
-    rt.searches_left = steer::SEARCHES_PER_TICK;
+    rt.searches_left = clock.searches;
     if (!rt.space.has_map(1)) rt.space.set_map(1, env.width, env.height, env.flags);
-    if (clock.second_tick) ground::sweep(z, env.tick);
+    if (clock.env_n != 0) ground::sweep(z, env.tick);
     respawn_due(z, rt, env, w, asleep);
     rt.any_asleep = !asleep.empty();
     rt.sleepers = &asleep;

@@ -663,6 +663,12 @@ int main(int argc, char** argv) {
                 const zoneclock::StepOut got = zoneclock::step(zc_k, zoneclock::step_in_from_json(json::parse(f[2])));
                 if (!(got == zoneclock::step_out_from_json(json::parse(f[3])))) fail("zclock step", line.substr(0, 600));
             }
+        } else if (f[0] == "ladder") {
+            // ladder|k|{table} once, then ladder|tick|level when it changes: an input (the zclock lines carry its effect)
+            if (f[1] == "k") {
+                const std::string bad_k = zoneclock::check_ladder_consts(zc_k, json::parse(f[2]));
+                if (!bad_k.empty()) fail("ladder constant " + bad_k + " differs", line.substr(0, 300));
+            }
         } else if (f[0] == "zorder") {
             // zorder|tick|inputs|outputs
             ++zorders;
