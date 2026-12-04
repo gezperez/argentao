@@ -48,7 +48,8 @@ func test_standings_floor_and_city() -> void:
 	var ten = Who.new("player", "concord", 10)
 	check(Rules.may_attack(u, young, false) == "no", "nobody under level 10 can be attacked by another player")
 	check(Rules.may_attack(u, ten, false) == "yes", "level 10 can")
-	check(Rules.may_attack(Who.new("adventurer", "unsworn", 40), young, false) == "yes", "the floor is about other people, not computer-run characters")
+	check(Rules.may_attack(Who.new("adventurer", "unsworn", 40), young, false) == "no", "computer-run adventurers may not attack them either")
+	check(Rules.may_attack(u, Who.new("adventurer", "concord", 5), false) == "yes", "the floor protects players only")
 	check(Rules.may_attack(u, ten, true) == "no" and Rules.may_attack(Who.new("player", "host"), Who.new("player", "concord"), true) == "no", "in a city nobody fights")
 
 
