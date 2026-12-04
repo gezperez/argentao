@@ -5,6 +5,8 @@ extends SceneTree
 ##   SCENE   creatures (default): wolves, rats and deer wandering in a zone nobody is near; tier 0.
 ##           far: the same zone two exits from the player (tier 1: its step comes every FAR_EVERY ticks).
 ##   SLEEP   0: creatures never fall asleep, so they all wander (default 1).
+##   RANDOM  0: creatures come back near their homes, not at random spots (default 1, the game's).
+##   KILLS   every Nth tick a creature is struck dead by nothing (killer = itself) and comes back after its respawn time; 0: none (default 0).
 ##   WARM    ticks run before the save (default 60). TICKS ticks compared (default 400). SEED (default 5).
 ##   OUT     the folder for the files (default /tmp/zone_shadow). Prints "zone shadow: same" or the first lines that differ.
 ##   godot --headless --path . --script res://tools/zone_shadow.gd
@@ -63,6 +65,7 @@ func _init() -> void:
 				e.hp = maxi(1, e.max_hp / 3)
 	w._use_zone("z0")
 	w.sleeping = _env("SLEEP", "1") == "1"
+	w.random_spawns = _env("RANDOM", "1") == "1"
 	for i in range(warm):
 		w.events.clear()
 		w.step()
@@ -78,21 +81,42 @@ func _init() -> void:
 	spec.store_line("tier %d" % int(z.get("tier", 0)))
 	spec.store_line("quiet %d" % (1 if int(z.get("watchers", 0)) == 0 else 0))
 	spec.store_line("sleeping %d" % (1 if w.sleeping else 0))
+	spec.store_line("random %d" % (1 if w.random_spawns else 0))
 	var ran := PackedStringArray()
+	var kill_every: int = int(_env("KILLS", "0"))
+	var ids: Array = w.zones["z1"]["entities"].keys()
+	var n_kills := 0
 	for i in range(ticks):
 		w.events.clear()
 		var before: int = int(z.get("steps", -1))
 		w.step()
 		if int(w.zones["z1"].get("steps", -1)) != before:
 			ran.append(str(w.tick))
+		if kill_every > 0 and i % kill_every == kill_every - 1:
+			var victim = w.zones["z1"]["entities"].get(ids[(n_kills * 7) % ids.size()])
+			n_kills += 1
+			if victim != null and victim.alive:
+				w._use_zone("z1")
+				w._kill(victim, victim)
+				w._use_zone("z0")
+				spec.store_line("kill %d %d" % [w.tick, victim.id])
 	spec.store_line("run %s" % " ".join(ran))
 	spec.close()
 	var lines := PackedStringArray()
 	for line in Dump.tick_lines(w):
 		if line.begins_with("zone z1 ") or line.contains(" z1 ") and line.begins_with("body "):
 			lines.append(line)
+	# The piles the kills left on the ground, in the form of the load dump's extra lines.
+	var zg: Dictionary = w.zones["z1"]
+	for at in zg["ground"]:
+		var pile: Dictionary = zg["ground"][at]
+		var line := "pile z1 %d,%d gold %d expires %d bag %d owner %d until %d items" % [at.x, at.y, int(pile["gold"]),
+			int(pile["expires"]), 1 if pile.get("bag", false) else 0, int(pile.get("owner", -1)), int(pile.get("owned_until", 0))]
+		for item in pile["items"]:
+			line += " %s:%d" % [item, int(pile["items"][item])]
+		lines.append(line)
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)
 	d.store_string("\n".join(lines) + "\n")
 	d.close()
-	print("zone shadow: scene %s, saved at tick %d, %d ticks (the zone ran %d times, tier %d), %d lines" % [scene, w.tick - ticks, ticks, ran.size(), int(z.get("tier", 0)), lines.size()])
+	print("zone shadow: scene %s, saved at tick %d, %d ticks (the zone ran %d times, tier %d), %d kills, %d lines" % [scene, w.tick - ticks, ticks, ran.size(), int(z.get("tier", 0)), n_kills, lines.size()])
 	quit()

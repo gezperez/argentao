@@ -1,10 +1,14 @@
 // The C++ half of tools/zone_shadow.gd (docs/ENGINE.md E7a): loads the save, steps the creature zone over its rows on the ticks the
 // spec lists, prints the dump of that zone (its zone line and its bodies).
 //   zone_shadow <repo root> <folder with save.json and spec.txt>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
+#include "engine/content.h"
+#include "engine/kill.h"
 #include "engine/world.h"
 #include "engine/zone_step.h"
 
@@ -25,6 +29,7 @@ int main(int argc, char** argv) {
         zone_step::Env env;
         std::string zone;
         std::vector<int64_t> run;
+        std::vector<std::pair<int64_t, int32_t>> kills;  // (after tick, id)
         std::istringstream spec(read(dir + "/spec.txt"));
         std::string line;
         int64_t tier = 0;
@@ -40,13 +45,34 @@ int main(int argc, char** argv) {
                 for (size_t i = 0; i + 1 < hex.size(); i += 2) env.flags.push_back(uint8_t(std::stoi(hex.substr(i, 2), nullptr, 16)));
             } else if (key == "tier") ls >> tier;
             else if (key == "quiet") { int q; ls >> q; env.quiet = q != 0; }
+            else if (key == "random") { int q; ls >> q; env.random_spawns = q != 0; }
             else if (key == "sleeping") { int q; ls >> q; env.sleeping = q != 0; }
+            else if (key == "kill") { int64_t t; int32_t id; ls >> t >> id; kills.push_back({t, id}); }
             else if (key == "run") { int64_t t; while (ls >> t) run.push_back(t); }
         }
         Zone& z = w.zones.at(zone);
         z.tier = tier;
+        if (!z.dead.empty()) z.dead_next = 0;  // a saved list has no next respawn: the first pass works it out
+        json::Value items = content::load_table(argv[1], "items");
+        kill::Speech speech(argv[1]);
+        env.items = &items;
+        env.speech = &speech;
         zone_step::Runtime rt = zone_step::make_runtime(z, env.width);
+        size_t next_kill = 0;
+        auto do_kills = [&](int64_t before_tick) {
+            for (; next_kill < kills.size() && kills[next_kill].first < before_tick; ++next_kill) {
+                env.tick = kills[next_kill].first;
+                env.turns_open = false;
+                const std::string why = zone_step::kill_creature(z, rt, env, w, kills[next_kill].second);
+                if (!why.empty()) {
+                    std::fprintf(stderr, "zone_shadow: cannot kill yet after tick %lld: %s\n", (long long)env.tick, why.c_str());
+                    std::exit(3);
+                }
+            }
+            env.turns_open = true;
+        };
         for (int64_t t : run) {
+            do_kills(t);
             env.tick = t;
             const std::string why = zone_step::step(z, rt, env, w);
             if (!why.empty()) {
@@ -55,11 +81,15 @@ int main(int argc, char** argv) {
             }
             w.tick = t;
         }
+        do_kills(INT64_MAX);
         const std::string all = dump(w);
         std::istringstream in(all);
         while (std::getline(in, line))
             if (line.rfind("zone " + zone + " ", 0) == 0 || (line.rfind("body ", 0) == 0 && line.find(" " + zone + " ") != std::string::npos))
                 std::puts(line.c_str());
+        std::istringstream ex(dump_extra(w));
+        while (std::getline(ex, line))
+            if (line.rfind("pile " + zone + " ", 0) == 0) std::puts(line.c_str());
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());
         return 1;

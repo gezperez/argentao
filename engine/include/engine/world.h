@@ -61,7 +61,7 @@ struct Worked {
 struct Zone {
     std::string name;
     int64_t steps = -1, last = -1, as_of = -1, due = -1, saved_at = 0;
-    int64_t tier = 0, dead_next = 0;  // not saved: the tier is worked out by the zone clock, dead_next again at the first respawn pass
+    int64_t tier = 0, dead_next = int64_t(1) << 60;  // not saved: the tier is worked out by the zone clock, dead_next again at the first respawn pass
     bool has_rng = false;
     int64_t rng = 0;
     // The bodies, appended in the order GDScript's Dictionary keeps them;
