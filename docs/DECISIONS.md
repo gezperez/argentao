@@ -628,3 +628,6 @@ Numbers only you can judge by playing.
   block per zone per tick, shared by its players). Server-only; no rule
   changes. The other SCALE.md questions (10 Hz send, interest radius, zone
   caps, hosting) are asked one at a time.
+- Interest radius: each player gets only what is within or a little beyond
+  their view (about 28 x 17 tiles), plus their party and the minimap on
+  their own channel (owner, 2026-12-04; SCALE.md question 2, step S4).
