@@ -571,3 +571,36 @@ worktree: environment, not code); `same_world` 44,532 body-checkpoints
 identical. Switched off by default; `load_test.sh` takes `LOAD_INTEREST`
 and `LOAD_MAXCONN` (the server's 64-connection cap is a limit of its own).
 
+### S3 measured: 10 Hz sending (`--send-every 2`, default 1 = 20 Hz)
+
+The rules stay at 20 Hz; each player gets a snapshot every second tick
+(phase `(tick + connection id) % 2`, so half the players are sent on each
+tick and the load is flat, not a spike every other tick). Events told to a
+player between sends wait in the player's inbox and go with the next send,
+in order (`test_send_every_two_loses_no_event`: 20 events, 20 heard, in
+order). A client that does not ack within 16 states (1.6 s at 10 Hz) is sent
+a whole state, as before. The first snapshot at login is sent at once.
+**The client must interpolate between snapshots 100 ms apart** (movement
+smoothing: the Client line).
+
+With S4 on too (`--interest 1 --send-every 2`), spread over two cities:
+
+| | S4 only | S3 + S4 |
+|---|---|---|
+| 25 players: tick p50 / p99 | 21.2 / 33.8 ms | **18.5 / 42.5 ms** |
+| 55 players: tick p50 / p99 | 46.7 / 60.9 ms | **32.5 / 58.3 ms** |
+| snapshots per tick, 25 / 55 | 16.9 / 38.9 ms | 12.6 / 26.9 ms (half the players a tick) |
+| diff per pair, 25 / 55 | 10 / 7 µs | 10.0 / 7.6 µs |
+| send per pair, 25 / 55 | 6 / 6 µs | 5.7 / 5.0 µs |
+| down per player | 11.2 kB/s (25) | 8.3 kB/s (25), 9.8 (55) |
+
+The cost of **one pair is unchanged** (diff 8 to 10 µs, send 5 to 6 µs): the
+gain is that each player is processed half as often, so diff + send per
+tick halve at both sizes and the whole tick falls 13% at 25 players and 30%
+at 55 (the world, intents and the build of the shared block do not halve; the
+cost of building each player's private part and the sparse dictionaries is
+per send too, so the snapshot as a whole is about 0.65×). Bytes per player
+fell 26% (the delta spans two ticks, so it is not half). Players per core,
+both on [M, p50 under 50 ms]: **55 spread fit with room (32 ms), about 80**.
+The test machine was shared, as before.
+
