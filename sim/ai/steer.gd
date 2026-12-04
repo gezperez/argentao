@@ -22,6 +22,20 @@ const KEEP_STEPS := 8
 ## One step toward `goal`. `onto`: may step onto the goal tile itself.
 ## `radius`: how far a search may look. True when it moved.
 static func toward(w, e: Entity, goal: Vector2i, radius: int, onto: bool = false) -> bool:
+	if Recorder.acting:
+		# Inside an action's record (docs/ENGINE.md E6f): the step is a call of the world, with what it left of the body.
+		var b: int = w.rng.state
+		var ok: bool = _toward_line(w, e, goal, radius, onto)
+		Recorder.act_call(w, "steer", ["toward", goal.x, goal.y, radius, 1 if onto else 0], _walked(e, ok), b)
+		return ok
+	return _toward_line(w, e, goal, radius, onto)
+
+
+static func _walked(e, ok: bool) -> String:
+	return "%d/%d/%d/%d/%d/%d/%d" % [1 if ok else 0, e.pos.x, e.pos.y, e.heading.x, e.heading.y, e.path_fails, e.blocked_ticks]
+
+
+static func _toward_line(w, e: Entity, goal: Vector2i, radius: int, onto: bool) -> bool:
 	if not Recorder.on or not Recorder.steer_wanted(e):
 		return _toward(w, e, goal, radius, onto)
 	var before: String = Recorder.steer_start(w, e)
@@ -115,6 +129,15 @@ static func _moved(e) -> void:
 ## One step to the neighbouring tile furthest from `from`. False if
 ## cornered (no tile further) or it cannot move yet.
 static func away(w, e, from: Vector2i) -> bool:
+	if Recorder.acting:
+		var b: int = w.rng.state
+		var ok: bool = _away_line(w, e, from)
+		Recorder.act_call(w, "steer", ["away", from.x, from.y], _walked(e, ok), b)
+		return ok
+	return _away_line(w, e, from)
+
+
+static func _away_line(w, e, from: Vector2i) -> bool:
 	if not Recorder.on or not Recorder.steer_wanted(e):
 		return _away(w, e, from)
 	var before: String = Recorder.steer_start(w, e, true)
@@ -141,7 +164,7 @@ static func _away(w, e, from: Vector2i) -> bool:
 
 
 ## Keeps between `lo` and `hi` tiles of `at`: away when closer, toward when
-## further. True when it moved. (Not used yet: A4's actions will.)
+## further. True when it moved (the fight's archers and casters, docs/ENGINE.md E6f).
 static func keep_range(w, e, at: Vector2i, lo: int, hi: int) -> bool:
 	var d: int = w.distance(e.pos, at)
 	if d < lo:
