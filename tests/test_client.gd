@@ -496,6 +496,9 @@ func test_sound_layer() -> void:
 	check(FileAccess.file_exists("res://assets/audio/CREDITS.md") and "Kenney" in FileAccess.get_file_as_string("res://assets/audio/CREDITS.md"), "the credits file names the pack")
 	for name in ["arrow", "whoosh", "click", "coin"]:
 		check(layer.tone(name).get_length() > 0.0, "a tone for " + name)
+	check(SoundLayer.music_kind("floor", false, false) == "dungeon" and SoundLayer.music_kind("area", true, false) == "town" and SoundLayer.music_kind("area", false, false) == "wilds" and SoundLayer.music_kind("floor", true, true) == "boss" and SoundLayer.music_kind("area", false, false, true) == "isle", "music by place, the boss track first")
+	for need in SoundLayer.MUSIC:
+		check(ResourceLoader.exists(SoundLayer.MUSIC[need]) and load(SoundLayer.MUSIC[need]).get_length() > 20.0, "the " + need + " track loads and is a real piece")
 	layer.stop_all()
 	layer.free()
 

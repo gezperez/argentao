@@ -641,3 +641,5 @@ Numbers only you can judge by playing.
 - Music by place (owner, 2026-12-04): dungeons get more mysterious music;
   cities their own (calm) music; unsafe zones (the wilds, where fights
   happen) a different, tenser track.
+- 10 Hz send (SCALE S3): not now; revisit after S4 with real numbers, only
+  if movement stays as smooth (owner, 2026-12-04).

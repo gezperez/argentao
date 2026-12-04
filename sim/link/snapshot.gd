@@ -15,6 +15,10 @@ var bodies := {}
 ## Vector2i -> {"items": {id: count}, "gold": int, "expires": tick}.
 var ground := {}
 var me: Body = null
+## Set only by `LocalLink.wire_snapshot` (the server): id -> the sparse
+## dictionary of every other body, already as `Wire` sends it. `bodies` then
+## holds only `me`. The dictionaries are shared between the players of a zone.
+var other_sparse := {}
 ## The open question ({"text", "options"...}) or empty.
 var question := {}
 ## What the player faces: vendor, banker, the crafter's trade ("" none) and

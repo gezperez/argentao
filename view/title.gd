@@ -86,8 +86,9 @@ static func backdrop(main, panel: Control) -> void:
 	main._layer.move_child(back, 0)
 	_own(back, panel)
 	# Nothing the world and its overlay drew last may stay on show.
-	main.queue_redraw()
-	if main._overlay != null:
+	if main is CanvasItem:
+		main.queue_redraw()
+	if "_overlay" in main and main._overlay != null:
 		main._overlay.queue_redraw()
 
 

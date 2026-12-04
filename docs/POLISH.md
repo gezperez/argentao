@@ -56,6 +56,43 @@ The game has no sound today.
   fight, the Isle; ambience per area kind (wind, sea, cave drip, crowd).
   Cross-fade on zone change; the boss track while a boss is fighting you.
 
+  **Direction (owner, 2026-12-04).** "Something similar in mood to The Lord of
+  the Rings": orchestral fantasy, strings and horns, choirs, Celtic and folk
+  instruments (tin whistle, harp, fiddle); calm and pastoral for towns, solemn
+  and epic for bosses, haunting for dungeons. That score is copyrighted: nothing
+  may copy its melodies or themes, so we look only for original CC0 tracks (CC-BY
+  only if the owner accepts credits in `assets/audio/CREDITS.md`) that share the
+  mood. One track per need, with the licence per file, each download approved by
+  the owner in the Client line's session. Candidates read on their pages
+  2026-12-04 (the owner hears them on those pages before saying yes):
+  - Town: *Celtic Loop* (CC0, celtic.mp3, 1 MB, https://opengameart.org/content/celtic-loop);
+    *JRPG Pack 2 Towns* (Juhani Junkala, CC0, 14.3 MB zip of many town loops,
+    https://opengameart.org/content/jrpg-pack-2-towns).
+  - Wilds: *Treasure Hunter* (CC0, simple orchestral loop, mp3 2.1 MB,
+    https://opengameart.org/content/treasure-hunter); *Snow Globe* (CC0,
+    adventurous overworld, ogg 2.7-3.2 MB, https://opengameart.org/content/snow-globe).
+  - Dungeon: *Dungeon Ambience* (CC0, ogg 1.2 MB, https://opengameart.org/content/dungeon-ambience);
+    *Dark Cavern Ambient* (CC0, two oggs 1.7 MB each, https://opengameart.org/content/dark-cavern-ambient).
+    Orchestral dungeon tracks found are CC-BY only (*RPG - The Cavern of
+    Wonders*, ogg 2.6 MB).
+  - Boss: *The Fire Dragon* (Umplix, CC0, epic orchestral, loop wav 29.5 MB: it
+    would be converted to ogg before it enters the repo,
+    https://opengameart.org/content/the-fire-dragon). *Colossal Boss Battle
+    Theme* has strings and choir but is CC-BY 3.0 (49.8 MB zip).
+  - The Isle: *Mysterious Winds* (CC0, mp3 2.1 MB, https://opengameart.org/content/mysterious-winds).
+    A harp loop (*Soft Mysterious Harp Loop*) is CC-BY 3.0.
+
+  **Built (2026-12-04, Client line).** `Sound.music(kind)` cross-fades (1.5 s)
+  between two players on the Music bus; the place picks the need every second:
+  the boss track while a boss fights you, then dungeon floors, towns, the Isle
+  outside towns, and the wilds; a need with no file plays the game's own tune.
+  Downloaded and approved one by one (all CC0, in `assets/audio/music/`, credits
+  in `assets/audio/CREDITS.md`): town *Celtic Loop*, wilds *Treasure Hunter*,
+  dungeon *Dungeon Ambience*, boss *The Fire Dragon* (29.5 MB wav, accepted by
+  the owner), the Isle *Mysterious Winds*. The mood was chosen by the owner on
+  the pages; the tracks are pastoral or ambient rather than a full orchestral
+  fantasy score, so a richer set (CC-BY, with credits) can replace any of them.
+
 ## 2. Shipping (owner: all four)
 
 - **PO4. Title screen.** The game's name and art, joined with SV7's

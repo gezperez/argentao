@@ -16,6 +16,7 @@ const Data = preload("res://sim/data.gd")
 const Snapshot = preload("res://sim/link/snapshot.gd")
 const Body = preload("res://sim/link/body.gd")
 const ZoneInfo = preload("res://sim/link/zone_info.gd")
+const Wire = preload("res://sim/link/wire.gd")
 
 ## Microseconds of one frame a tick's zones may use (was FRAME_SLICE_US).
 var slice_us := 2500
@@ -261,21 +262,37 @@ func _build():
 	return s
 
 
-func _build_here():
+## The snapshot for the wire (the server): the same as `snapshot()`, but the
+## other bodies come as sparse dictionaries (`other_sparse`) taken from
+## `cache`, one block per zone, filled by the first player who asks in a
+## tick and shared by the rest. Only what depends on who looks (friend,
+## enemy, mate...) is worked out per player. `cache` must be dropped when the
+## world next changes. Not kept: every call builds.
+func wire_snapshot(cache: Dictionary):
+	_enter()
+	var s = _build_here(cache)
+	_leave()
+	return s
+
+
+func _build_here(cache = null):
 	var s := Snapshot.new()
 	var p = _p()
 	s.tick = world.tick
 	s.zone = _zone_info(world.map)
 	s.me = _body(p, true)
 	s.bodies[p.id] = s.me
-	for id in world.entities:
-		var e = world.entities[id]
-		if e == p or (e.hidden and e != p):
-			continue
-		s.bodies[id] = _body(e, false)
-	for b in s.bodies.values():
-		if b != s.me:
-			_relate(b, world.entities.get(b.id), p)
+	if cache != null and not debug:
+		_share_bodies(s, p, cache)
+	else:
+		for id in world.entities:
+			var e = world.entities[id]
+			if e == p or (e.hidden and e != p):
+				continue
+			s.bodies[id] = _body(e, false)
+		for b in s.bodies.values():
+			if b != s.me:
+				_relate(b, world.entities.get(b.id), p)
 	s.ground = world.ground
 	s.question = world.question(p)
 	s.facing = {
@@ -305,6 +322,52 @@ func _build_here():
 	s.start_zone = world.start_zone
 	s.events = []
 	return s
+
+
+## Fills `s.other_sparse` for the player `p` from the zone's block in `cache`.
+func _share_bodies(s, p, cache: Dictionary) -> void:
+	var zone: String = world.map.name
+	var block: Dictionary = cache.get(zone, {})
+	if block.is_empty() or block["tick"] != world.tick:
+		block = {"tick": world.tick, "bodies": {}}
+		cache[zone] = block
+	var bodies: Dictionary = block["bodies"]
+	for id in world.entities:
+		var e = world.entities[id]
+		if e == p or e.hidden:
+			continue
+		var base = bodies.get(id)
+		if base == null:
+			var b = _body(e, false)
+			b.townsfolk = world.is_townsfolk(e)
+			base = Wire.to_sparse(b, Body)
+			bodies[id] = base
+		s.other_sparse[id] = _relate_sparse(base, e, p)
+
+
+## `base` (a body as nobody in particular sees it) with what `e` is to `p`
+## added: the same fields `_relate` sets, as `Wire.to_sparse` would keep
+## them (the bools are false by default). The same dictionary when none holds.
+func _relate_sparse(base: Dictionary, e, p) -> Dictionary:
+	var friend: bool = world.friend(p, e)
+	var enemy: bool = World.enemies(p, e)
+	var mate: bool = World.Group.mates(p, e)
+	var ghost_friend: bool = e != p and e.ghost and World.is_character(e) and (mate or not enemy)
+	var ignores_me: bool = e.kind == "npc" and e.hostile and world.ignores(e, p)
+	if not (friend or enemy or mate or ghost_friend or ignores_me):
+		return base
+	var d: Dictionary = base.duplicate()
+	if friend:
+		d["friend"] = true
+	if enemy:
+		d["enemy"] = true
+	if mate:
+		d["mate"] = true
+	if ghost_friend:
+		d["ghost_friend"] = true
+	if ignores_me:
+		d["ignores_me"] = true
+	return d
 
 
 func take_events() -> Array:
