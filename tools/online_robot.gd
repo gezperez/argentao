@@ -15,6 +15,7 @@ const GameServer = preload("res://server/game_server.gd")
 const Online = preload("res://view/online.gd")
 const FakeMailer = preload("res://server/fake_mailer.gd")
 const NetLink = preload("res://sim/link/net_link.gd")
+const Adventurers = preload("res://sim/adventurers.gd")
 
 var main
 var game
@@ -24,6 +25,9 @@ var send_every: int = maxi(1, int(OS.get_environment("ONLINE_SEND_EVERY")))
 var interest: bool = OS.get_environment("ONLINE_INTEREST") in ["1", "true", "on"]
 ## WIRE2=1: the clients ask for the v2 body section (SCALE 15).
 var wire2: bool = OS.get_environment("WIRE2") in ["1", "true", "on"]
+## ONLINE_BUDGET=1: the server's per-viewer send budget is on (SCALE 18.3); ONLINE_CROWD=1 runs the crowd section.
+var budget: bool = OS.get_environment("ONLINE_BUDGET") in ["1", "true", "on"]
+var crowd: bool = OS.get_environment("ONLINE_CROWD") in ["1", "true", "on"]
 var passed := 0
 var failed := 0
 ## One folder per run: every worktree shares Godot's user:// folder, and two
@@ -46,7 +50,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	game = GameServer.new()
 	var ok: bool = game.start({"data": ProjectSettings.globalize_path(dir) + "/server", "port": 0, "admin_port": -1,
-		"hash_rounds": 50, "quiet": true, "mailer": mail, "interest": interest, "send_every": send_every})
+		"hash_rounds": 50, "quiet": true, "mailer": mail, "interest": interest, "send_every": send_every, "budget": budget})
 	check("the server starts", ok)
 	if not ok:
 		quit(1)
@@ -170,6 +174,8 @@ func _run() -> void:
 	await chat_section(url)
 	await frames(40)
 	await interest_section()
+	if crowd:
+		await crowd_section()
 	await frames(10)
 	var there: Vector2i = main.snap.me.pos
 	var zone: String = main.snap.me.zone
@@ -295,6 +301,109 @@ func interest_section() -> void:
 			same += 1
 	check("once, with the same id", main.snap.bodies.has(id) and same == 1, "%d merchants" % same)
 	check("and the map has it at its new place", main.npc_memory.of(zone).has(id) and main.npc_memory.of(zone)[id]["pos"] == main.snap.bodies[id].pos)
+
+
+## A crowd of walkers round the character, and how smoothly the far ones are
+## drawn (SCALE 18.3: with the send budget on, far bodies that only walk are
+## sent every 2nd or 4th send). Run with ONLINE_CROWD=1 (and ONLINE_BUDGET=1).
+## The measure: for each far walker, how evenly the drawn position moves from
+## frame to frame while it walks (the spread of its per-frame step over its
+## mean: 0 is a glide, 1 and up is stop and go).
+func crowd_section() -> void:
+	print("\n-- A crowd (budget %s)" % ("on" if budget else "off"))
+	var w = game.world
+	var zone: String = main.snap.me.zone
+	var me: Vector2i = main.snap.me.pos
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var put := 0
+	for tries in range(4000):
+		if put >= 60:
+			break
+		var at := me + Vector2i(rng.randi_range(-22, 22), rng.randi_range(-16, 16))
+		var d: int = maxi(absi(at.x - me.x), absi(at.y - me.y))
+		if d < 8 or not w.zones[zone]["map"].in_bounds(at) or w.zones[zone]["map"].is_blocked(at) or w.occupancy.has(at):
+			continue
+		var spec: Dictionary = Adventurers.describe(rng, Vector2i(1, 5), w.zones[zone]["map"].landmass)
+		w.spawn_adventurer(spec, at)
+		put += 1
+	check("a crowd is put round the character", put >= 40, str(put))
+	await frames(120)
+	var series := {}
+	var frames_n := 0
+	var start: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 8000:
+		await process_frame
+		frames_n += 1
+		var m: Vector2i = main.snap.me.pos
+		for id in main.snap.bodies:
+			var e = main.snap.bodies[id]
+			if id == main.snap.me.id or maxi(absi(e.pos.x - m.x), absi(e.pos.y - m.y)) <= 12:
+				continue
+			if not series.has(id):
+				series[id] = []
+			# A body that came in from within 12 tiles (or whose frames were skipped) starts a new run.
+			if not series[id].is_empty() and series[id][-1][1] != frames_n - 1:
+				series[id].clear()
+			series[id].append([main._visual_pos(e), frames_n, Time.get_ticks_msec()])
+	if OS.get_environment("CROWD_TRACE") != "":
+		# The far walker that went farthest: its drawn position every frame (a distance along its path
+		# in pixels), for tools/crowd_chart.py. Frames are 1/140 s here: the time column is in ms.
+		var best_id := -1
+		var best := 0.0
+		for id in series:
+			var pts: Array = series[id]
+			var path := 0.0
+			for i in range(1, pts.size()):
+				path += pts[i][0].distance_to(pts[i - 1][0])
+			if pts.size() >= 200 and path > best:
+				best = path
+				best_id = id
+		if best_id >= 0:
+			var pts: Array = series[best_id]
+			var dist := 0.0
+			var out := PackedStringArray()
+			var t0: int = pts[0][2]
+			for i in range(pts.size()):
+				if i > 0:
+					dist += pts[i][0].distance_to(pts[i - 1][0])
+				out.append("%d:%.1f" % [int(pts[i][2]) - t0, dist])
+			print("TRACE ", " ".join(out))
+	var walkers := 0
+	var cv_sum := 0.0
+	var stall_sum := 0.0
+	for id in series:
+		var pts: Array = series[id]
+		if pts.size() < 200:
+			continue
+		var steps: Array = []
+		for i in range(1, pts.size()):
+			steps.append(pts[i][0].distance_to(pts[i - 1][0]))
+		var total := 0.0
+		for st in steps:
+			total += st
+		if total < 3.0 * main.TILE:
+			continue
+		# Only the frames in which it moved: a glide has about the same step in each.
+		var run: Array = steps.filter(func(st): return st > 0.01)
+		if run.size() < 20:
+			continue
+		var mean := 0.0
+		for st in run:
+			mean += st
+		mean /= run.size()
+		var var_sum := 0.0
+		var big := 0
+		for st in run:
+			var_sum += (st - mean) * (st - mean)
+			if st > 2.5 * mean:
+				big += 1
+		walkers += 1
+		cv_sum += sqrt(var_sum / run.size()) / maxf(mean, 0.001)
+		stall_sum += float(big) / run.size()
+	check("far walkers were seen", walkers >= 5, str(walkers))
+	if walkers > 0:
+		print("   far walkers %d: step spread %.2f over the frames it moves (0 a glide, 1+ stop and go), frames with a jump over 2.5 times the mean step %.1f%%, held back by the budget: %d" % [walkers, cv_sum / walkers, 100.0 * stall_sum / walkers, game.net.prof_held])
 
 
 ## Chat between two players: a second client, "Botty", in the same city.

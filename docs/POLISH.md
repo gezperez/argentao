@@ -406,6 +406,21 @@ Not features; small; each with a test:
     made by `PLAYTEST_ONLY=glow_shots` (`TOWN_TAG`, `GLOW_ZONES`) and
     `tools/glow_sheet.py`.
 
+- **PO23. Far walkers under the send budget** (Coordinator, 2026-12-04; Client
+  line, done). With `--budget 1` and 40+ bodies in view, far walkers arrive
+  every 2nd or 4th send. The view blended each body over the *snapshot* gap
+  and trusted `prev_pos` and `moved_tick`, which are stale in a held body: it
+  jumped a tile and stood. Now `_start_blends` blends a held or late body
+  (changed after more than two snapshot gaps, or whose step began two ticks
+  ago or more) over its own gap (`HELD_GAP_MAX` 10 ticks), by a clock that is
+  not reset per snapshot (`_view_clock`). Measured with `ONLINE_CROWD=1
+  ONLINE_BUDGET=0|1 tools/online_robot.gd` (60 adventurers round the
+  character; the spread of the per-frame step of the far walkers, 0 a glide):
+  budget off 0.23; budget on before 1.63 with 5.2% of frames a jump, after
+  0.52 with 0.7% (10 Hz: 0.50, 2.0%). Chart: `docs/budget/walker_smoothness.png`
+  (`CROWD_TRACE=1`, `tools/crowd_chart.py`). A walker is up to 0.4 s behind
+  where it is, only while held; the budget can go on from the view's side.
+
 ## 7. Already planned elsewhere (not repeated here)
 
 TWEAKS R1 to R5; ENGINE E4 to E11; SERVER SV3, SV8, the browser spike and
