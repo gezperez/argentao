@@ -687,3 +687,7 @@ The Server line folds this into SCALE.md (replacing section 18's caps) and plans
 ## 2026-12-04: 96x96 areas stay; no fighting across a map edge
 
 The owner confirmed the world keeps its separate 96x96 areas joined by gates on their edges, and there is no fighting, seeing or targeting across a map edge. A zone is therefore a closed unit for combat: blows, shots, casts, threat and line of sight never leave it. What crosses zones is only travel through a gate, chat, teams, trade, friends, events and armies, all through the message queues. This replaces rule 5's "must not prevent it" above: the S9 design needs no cross-machine combat, and a zone (or a group of whole zones) is the unit a machine owns.
+
+## 2026-12-04: adventurers live like players (AI A10), after the C++ port
+
+The owner asked for AI adventurers that live like real players: time in towns, death as a ghost walking to a priest, real gear shopping, the bank, meeting up. Planned as docs/AI.md A10, built after the whole C++ refactor (E7 to E11), in C++ only, with new baselines and the owner's look at towns and a death before it goes in.
