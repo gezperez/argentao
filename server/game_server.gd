@@ -20,6 +20,7 @@ const ServerLog = preload("res://server/server_log.gd")
 const Bans = preload("res://server/bans.gd")
 const HttpMailer = preload("res://server/http_mailer.gd")
 const WorldStore = preload("res://server/world_store.gd")
+const Metrics = preload("res://server/metrics.gd")
 const Admin = preload("res://server/admin.gd")
 const Password = preload("res://server/password.gd")
 const Versions = preload("res://sim/link/versions.gd")
@@ -46,6 +47,9 @@ var stopping := false
 var started := false
 var ticks_run := 0
 var skipped := 0
+## The load line (SERVER 13.13): CPU and rates read at the end of each window, the window's tick times.
+var metrics = Metrics.new()
+var _window := PackedFloat32Array()
 var slowest_ms := 0.0
 ## Ticks over WARN_TICK_MS (or `warn_tick_ms` in the config), and the last one.
 var long_ticks := 0
@@ -181,6 +185,7 @@ func start(cfg: Dictionary) -> bool:
 	# A stop asked for before we were up is not for this run.
 	DirAccess.remove_absolute(data_dir + "/STOP")
 	started = true
+	metrics.sample(net, skipped, long_ticks)
 	return true
 
 
@@ -363,6 +368,7 @@ func _time_tick(ms: float) -> void:
 	ticks_run += 1
 	if _tick_ms.size() < STATS_KEEP:
 		_tick_ms.append(ms)
+	_window.append(ms)
 	_stat_n += 1
 	_stat_sum += ms
 	_stat_max = maxf(_stat_max, ms)
@@ -374,6 +380,9 @@ func _time_tick(ms: float) -> void:
 		log.warn("tick %d took %.1f ms (the budget is 50)" % [world.tick, ms])
 	if _stat_n >= STATS_TICKS:
 		log.info("ticks %d: avg %.2f ms, max %.2f ms; %d playing, %d connected" % [_stat_n, _stat_sum / _stat_n, _stat_max, world.players.size(), net.conns.size()])
+		metrics.sample(net, skipped, long_ticks)
+		log.info("load: " + metrics.line(self, _window))
+		_window = PackedFloat32Array()
 		_stat_n = 0
 		_stat_sum = 0.0
 		_stat_max = 0.0
@@ -455,7 +464,8 @@ func command(line: String) -> String:
 				if dropped:
 					why.append("the clock fell behind and dropped ticks")
 				text = "ALERT: %s in the last minute. %s" % [" and ".join(why), text]
-			return text
+			# The load of the last window (the same line as the log's); the window so far when none has ended.
+			return text + "\nload: " + metrics.line(self, _window if not _window.is_empty() else _tick_ms.slice(maxi(0, _tick_ms.size() - STATS_TICKS)))
 		"mailtest":
 			if not arg.contains("@") or arg.contains(" "):
 				return "usage: mailtest <address>"

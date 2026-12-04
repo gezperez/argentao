@@ -1189,6 +1189,24 @@ Flow and wire (`Wire.CONFIRM` 17, `Wire.RESEND` 18; client `confirm_account`,
   `FakeMailer` and `last_code()`; `tests/test_hardening.gd` and the online
   robot run the whole flow.
 
+**13.13 The load line (2026-12-04).** Admin `status` now ends with a second line, and the same line goes to the log at the
+end of every window (400 ticks, 20 s): `load: tick avg 4.2 p99 9.1 max 12.0 ms, over 50 ms: 0, dropped: 0, long: 0;
+cpu process 180%, cores 61 40 12 8 ...%; net out 85 KB/s in 6 KB/s; mem 412 MB (peak 430); ai 1.8 ms (world step 3.1 ms);
+zones: thornhold 2.1 ms/step 40p, ...; latency avg 38 p95 70 max 120 ms (40 players)`. What each is and costs:
+- **tick time, missed ticks**: the window's own tick durations (avg, p99, max), ticks over 50 ms, ticks the clock dropped
+  (catch-up cap) and ticks over `warn_tick_ms`; all already counted.
+- **cpu**: per core and the process (100 = one core; the world, hashing jobs and the save thread add), read from `/proc` once
+  a window; Linux only, "n/a" elsewhere.
+- **net**: bytes sent and received per second (`NetServer.sent_bytes` / `recv_bytes`), counted per packet.
+- **mem**: static memory now and its peak.
+- **ai**: creatures + adventurers + townsfolk time per tick from the world's profile, which is now **on by default** in
+  `server/main.gd` (`--profile 0` turns it off; measured: 1.06 against 1.11 ms a step in the shipped world).
+- **zones**: the three heaviest by a running average of one step (`World.zone_us`, two clock reads a zone step), with the
+  players in them; a far zone steps every few ticks, so this is per step, not per tick.
+- **latency**: from a snapshot's send to its acknowledgement, per connection (a running average of the last acks), shown as
+  average, p95 and max over the players. It includes the client's frame time, which is what the player feels.
+Code: `server/metrics.gd`; test `test_load_line`.
+
 **13.9 Open, and left.**
 
 - **The Resend account, key and sending domain** (the owner's: no sign-up, key

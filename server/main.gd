@@ -9,8 +9,8 @@ extends SceneTree
 ##   --autosave <ticks>   between character saves (default 1200, a minute)
 ##   --hash-rounds <n>    PBKDF2 rounds when the C++ library is not loaded (default
 ##                        200000; the load test lowers it so bots can sign up)
-##   --profile <0|1>      the world's own profiler (admin `stats prof`; costs two
-##                        clock reads a body, for measuring only)
+##   --profile <0|1>      the world's own profiler: AI time in the load line and admin `stats prof`
+##                        (default 1: two clock reads a body, a fraction of a ms a tick)
 ##   --interest <0|1>    the interest box (default 1: a player gets only the bodies,
 ##                        loot and sounds near them; docs/SCALE.md 13)
 ##   --send-every <n>     a snapshot every n-th tick (default 2: 10 Hz; 1 is 20 Hz)
@@ -41,7 +41,7 @@ func _initialize() -> void:
 	set_auto_accept_quit(false)
 	Engine.max_fps = 200
 	# A real server makes new accounts confirm their address (SERVER 13.12); --no-confirm for local ones.
-	var cfg := {"port": 7777, "admin_port": 7778, "confirm": true}
+	var cfg := {"port": 7777, "admin_port": 7778, "confirm": true, "profile": true}
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var i := 0
 	while i < args.size():

@@ -19,6 +19,7 @@ const TESTS: Array[String] = [
 	"test_world_store",
 	"test_clock_and_catch_up",
 	"test_admin_commands",
+	"test_load_line",
 	"test_admin_token",
 	"test_bans_file",
 	"test_ban_account",
@@ -732,4 +733,35 @@ func test_signal_stop_and_restart() -> void:
 	for pid in pids:
 		if OS.is_process_running(pid):
 			OS.execute("/bin/kill", ["-TERM", str(pid)])
+	_cleanup()
+
+
+## The load line (SERVER 13.13): tick time, missed ticks, CPU, bandwidth, memory, AI time, the heaviest zones and
+## the latency, in admin `status` and in the log; the numbers are real ones (bytes counted both ways, a round trip
+## measured from a snapshot to its acknowledgement).
+func test_load_line() -> void:
+	var g = _game(_root(), null, {"profile": true})
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_enter(g, c, "Alice", true), "a client plays")
+	_run(g, [c], func(): return false, 1500)
+	g.metrics.sample(g.net, g.skipped, g.long_ticks)
+	_run(g, [c], func(): return false, 1500)
+	g.metrics.sample(g.net, g.skipped, g.long_ticks)
+	var status: String = _admin(g, "status")
+	check(status.contains("\nload: tick avg") and status.contains("over 50 ms:") and status.contains("dropped:"), "status carries the load line with tick time and missed ticks: %s" % status)
+	check(status.contains("net out") and status.contains("KB/s in") and g.net.recv_bytes > 0 and g.net.sent_bytes > 0, "bandwidth is counted both ways")
+	check(status.contains("mem ") and status.contains("zones: ") and status.contains(" ms/step "), "memory and the heaviest zones are there")
+	check(status.contains("ai ") and status.contains("world step"), "AI time is there when the profile is on")
+	check(status.contains("latency avg") and not status.contains("latency n/a"), "the latency of the player is measured")
+	if FileAccess.file_exists("/proc/stat"):
+		check(status.contains("cores "), "per-core CPU on Linux")
+	else:
+		check(status.contains("cpu n/a"), "per-core CPU says n/a off Linux")
+	var heaviest: Array = []
+	for zn in g.world.zone_us:
+		heaviest.append(int(g.world.zone_us[zn]))
+	check(heaviest.size() >= 1 and heaviest.max() > 0, "every zone that stepped has a step time (%d zones)" % heaviest.size())
+	c.close()
+	g.shutdown()
 	_cleanup()

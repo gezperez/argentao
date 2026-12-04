@@ -3154,6 +3154,8 @@ func _step() -> void:
 ## the next, so no frame carries the whole world). Tests use step(), which
 ## runs the same parts in the same order at once.
 var _pending: Array = []
+## Zone name -> microseconds one step of it takes, a running average (a far zone steps every few ticks).
+var zone_us := {}
 ## A tick is running between step_begin and the end of its zones: what a zone
 ## does to the world beyond itself waits in its `outbox` (SERVER SV3).
 var _ticking := false
@@ -3348,12 +3350,14 @@ func step_some(budget_us: int) -> bool:
 	while not _pending.is_empty():
 		var zone_name: String = _pending.pop_front()
 		if zones.has(zone_name):
-			var tz: int = Time.get_ticks_usec() if profile else 0
+			var tz: int = Time.get_ticks_usec()
 			_use_zone(zone_name)
 			_ran.append(zone_name)
 			_step_zone()
+			var dz: int = Time.get_ticks_usec() - tz
+			# Always kept (two clock reads a zone step): what the server's load line shows per zone, a running average of its steps.
+			zone_us[zone_name] = (int(zone_us[zone_name]) * 7 + dz) / 8 if zone_us.has(zone_name) else dz
 			if profile:
-				var dz: int = Time.get_ticks_usec() - tz
 				# The player's zone on its own line (docs/SPEED.md S0): it must
 				# stay under 2 ms a tick.
 				if _zone_has_player(zone_name):

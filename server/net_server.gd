@@ -67,6 +67,9 @@ class Conn:
 	var char_id := ""
 	var link = null
 	var acked := -1
+	## usec at which each snapshot was sent (a few), and the round trip of the last acknowledged one in ms.
+	var sent_us := {}
+	var rtt_ms := -1.0
 	var history := {}
 	var zone_sent := ""
 	var job: Thread = null
@@ -150,6 +153,9 @@ var interest_out := Vector2i.ZERO
 var prof_bodies := 0
 ## Bodies the send budget held back this far (SCALE 18.3).
 var prof_held := 0
+## Bytes and packets received.
+var recv_bytes := 0
+var recv_packets := 0
 ## The per-viewer send budget (server/send_budget.gd): {} is off.
 var budget: Dictionary = {}
 var prof_snaps := 0
@@ -223,7 +229,10 @@ func poll() -> void:
 				var n := 0
 				while c.ws.get_available_packet_count() > 0 and not c.dead and n < 64:
 					c.quiet = 0.0
-					_handle(c, c.ws.get_packet())
+					var pkt: PackedByteArray = c.ws.get_packet()
+					recv_bytes += pkt.size()
+					recv_packets += 1
+					_handle(c, pkt)
 					n += 1
 			WebSocketPeer.STATE_CLOSED:
 				c.dead = true
@@ -543,6 +552,10 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 			if c.state == "playing":
 				var t: int = int(d.get("tick", -1)) if typeof(d.get("tick", -1)) == TYPE_INT else -1
 				c.acked = t if c.history.has(t) else -1
+				if c.sent_us.has(t):
+					var rtt: float = float(Time.get_ticks_usec() - int(c.sent_us[t])) / 1000.0
+					c.rtt_ms = rtt if c.rtt_ms < 0.0 else c.rtt_ms * 0.8 + rtt * 0.2
+					c.sent_us.erase(t)
 		Wire.ZONE_REQ:
 			if c.state == "playing" and typeof(d.get("name")) == TYPE_STRING and world.zones.has(d["name"]):
 				_send(c, Wire.ZONE, Wire.zone_to_dict(c.link.zone_info(d["name"])))
@@ -1108,6 +1121,11 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 	_send(c, Wire.SNAPSHOT, packet)
 	var t3b: int = Time.get_ticks_usec()
 	c.history[tick] = state
+	c.sent_us[tick] = Time.get_ticks_usec()
+	if c.sent_us.size() > HISTORY + 2:
+		for k in c.sent_us.keys():
+			if k < tick - HISTORY:
+				c.sent_us.erase(k)
 	for t in c.history.keys():
 		if t < tick - HISTORY:
 			c.history.erase(t)
