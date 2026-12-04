@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_wire_snapshot_shared_equals_plain",
 	"test_wire2_bodies_round_trip",
 	"test_wire2_on_the_wire",
+	"test_send_budget",
 	"test_interest_box",
 	"test_send_every_two_loses_no_event",
 	"test_net_login_and_see_each_other",
@@ -855,3 +856,70 @@ func test_net_link_zone_info() -> void:
 	var m = preload("res://sim/map_loader.gd").load_file("res://maps/valemoor.json")
 	var local = LocalLink.new(open_world())
 	check(preload("res://sim/link/zone_info.gd").from_map(m).exits == z.exits, "the same exits as the map's")
+
+
+const SendBudget = preload("res://server/send_budget.gd")
+
+
+## The per-viewer send budget (SCALE 18.3): a far body that only walks reaches the viewer every
+## few sends, never later than `far_period`; near, targeted, hurt, new and gone bodies are never held.
+func test_send_budget() -> void:
+	# The rule on its own: me at 0,0 with 60 others in a row, every one moved by a step.
+	var cfg := SendBudget.settings({"min_bodies": 10})
+	var old := {1: {"pos": Vector2i(0, 0), "target_id": 7}}
+	var new := {1: old[1]}
+	for i in range(2, 62):
+		old[i] = {"pos": Vector2i(i, 0)}
+		new[i] = {"pos": Vector2i(i, 1), "cooldown": {"move": 3}}
+	old[7] = {"pos": Vector2i(40, 0)}
+	new[7] = {"pos": Vector2i(40, 1)}
+	old[8] = {"pos": Vector2i(30, 0), "hp": 10}
+	new[8] = {"pos": Vector2i(30, 1), "hp": 9}
+	old[9] = {"pos": Vector2i(30, 0), "target_id": 1}
+	new[9] = {"pos": Vector2i(30, 1), "target_id": 1}
+	new[100] = {"pos": Vector2i(50, 0)}
+	var cur: Dictionary = new.duplicate()
+	var held: int = SendBudget.apply(cur, old, 1, 0, cfg)
+	check(held > 20 and held < 60, "most far walkers are held, not all (%d)" % held)
+	check(cur[7] == new[7] and cur[8] == new[8] and cur[9] == new[9], "the target, a hurt body and one that targets me are sent now")
+	check(cur.has(100) and cur[100] == new[100], "a new body is sent now")
+	check(cur[3] == new[3], "a near body (3 tiles) is sent now")
+	var seen := {}
+	for sends in range(0, 4):
+		cur = new.duplicate()
+		SendBudget.apply(cur, old, 1, sends, cfg)
+		for i in range(2, 62):
+			if cur[i] == new[i]:
+				seen[i] = true
+	check(seen.size() == 60, "every far body arrives within far_period sends (%d of 60)" % seen.size())
+	var few: Dictionary = new.duplicate()
+	check(SendBudget.apply(few, old, 1, 1, SendBudget.settings({"min_bodies": 500})) == 0, "below min_bodies nothing is held")
+	# Through the server: Bob is 20 tiles from Alice and walks every tick; Alice sees him late but within 4 sends.
+	var s = _server()
+	s.budget = SendBudget.settings({"min_bodies": 0})
+	var a = _client(s)
+	var b = _client(s)
+	a.want_wire2 = true
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "host"), "two players are in")
+	var pa = _body_of(s, "Alice")
+	var pb = _body_of(s, "Bob")
+	pb.pos = pa.pos + Vector2i(20, 0)
+	for i in range(8):
+		_until(s, [a, b], func(): return false, 2)
+	var late := 0
+	var worst := 0
+	for i in range(40):
+		pb.pos += Vector2i(1 if (i / 10) % 2 == 0 else -1, 0)
+		_until(s, [a, b], func(): return false, 2)
+		var seen_b = a.snapshot().bodies.get(pb.id) if a.snapshot() != null else null
+		if seen_b != null:
+			var gap: int = absi(seen_b.pos.x - pb.pos.x)
+			worst = maxi(worst, gap)
+			if gap > 0:
+				late += 1
+	check(s.prof_held > 0, "the server held some of Bob's steps back (%d)" % s.prof_held)
+	check(late > 0 and worst <= 5, "Alice sees Bob late by at most a few tiles (worst %d, late %d of 40)" % [worst, late])
+	check(a.resyncs == 0, "no resync")
+	a.close()
+	b.close()
+	s.shutdown()

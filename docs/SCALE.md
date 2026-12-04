@@ -1043,7 +1043,7 @@ never refused: a gate always works, however many are on the other side.
    viewer's decoded snapshot equals the unshared one's).
 2. **Measurement**: per-viewer build cost and per-zone step cost as EMAs in `stats`, with a
    `stats crowd` line (top zones by viewers, p50/p99 build). Needed before any ladder step.
-3. **Level 1** (priority classes and periods) with `snapshot_bench` showing the plaza row
+3. **Level 1** (priority classes and periods; built, 18.9) with `snapshot_bench` showing the plaza row
    per class mix, and the robot reading that a class 0 body is never late.
 4. **Level 2** step by step, each behind a setting (off in tests), each with its logged input
    and a replay test (a recording with a level change replays to equal state).
@@ -1057,6 +1057,80 @@ never refused: a gate always works, however many are on the other side.
 - The classes' distances and periods in 18.3 are my first values; they are
   tuning, to be set by looking at the plaza in the game, not decisions.
 - Nothing else waits on the owner: caps, copies and zone refusals are gone.
+
+### 18.9 Level 1 built: the send budget (2026-12-04)
+
+`server/send_budget.gd`, switched by `--budget 1` (default off until it has been watched in a
+real crowd). On the viewer's own state, before the diff, a body that is only **walking**
+(fields `pos`, `prev_pos`, `heading`, `moved_tick`, `activity`, `cooldown`) and is far is replaced by
+the version the client already holds (the acked history state), so the diff and the v2 section
+skip it and the history stays what the client believes. Rules as in 18.3: within 6 tiles full
+rate; 7 to 12 every 2nd send; beyond every 4th; always at full rate the viewer's target, anyone
+targeting the viewer, enemies, party members, hostile ones within 12; a body that is new is sent
+at once, a gone one is removed at once, and **any** change other than walking (hit points, death,
+effects, equipment, side, group, relations) sends it at once. Only acts with more than 40 bodies in
+view (`min_bodies`; below that everything is full rate). A held body is at most 4 sends late
+(400 ms at 10 Hz). `stats prof` shows how many were held a tick. Test: `test_send_budget`
+(`tests/test_net.gd`: the rule on 60 bodies, and through a real server: a walker 20 tiles away is seen
+late by at most 5 tiles, nothing resyncs).
+
+Bench (`BENCH_N=200 BENCH_SPREAD=30 BENCH_MOVE=1 BENCH_MODES=v2,v2+budget tools/snapshot_bench.gd`,
+200 players in a 61x61 plaza, all walking, pure GDScript, send every tick, ms for all 200 viewers):
+
+| mode | ms/tick | v2 section | bytes a snapshot | bodies held a send |
+|---|---:|---:|---:|---:|
+| v2 | 573 | 434 | 3,161 | 0 |
+| v2 + budget | 454 | 239 | 1,973 | 30 of 64 |
+
+So **-21% time and -38% bytes** on this crowd even in GDScript, with the budget's own pass included.
+The section is still 2 ms a viewer here: what the native builder (S5, E9) removes. Not yet measured
+with real clients: how the far walkers look at 10 Hz with a 4-send hold (the Client line's
+interpolation covers 100 ms; 400 ms steps may need it to extend), which is why it stays off by default.
+
+### 18.10 S7 design: the snapshot phase on the pool (for E10; not built)
+
+Today one loop on the main thread does, per viewer: build the view, state, diff, section, send
+(`NetServer._send_snapshot`). The shape that lets it use every core, **including all of them on one
+crowded zone**:
+
+**Three phases per tick, world not stepping during them** (so the world is a read-only view):
+1. *Prepare* (main thread, once per zone that has viewers): the per-zone products every viewer
+   shares: the changed-body list against last tick, each changed body's block and its
+   tick-to-tick delta (SCALE 15), the cell index for `visible_to`, ground/sound/effect sections.
+   These are immutable once made.
+2. *Build* (the pool, **one task per chunk of 16 to 32 viewers**, any zone): each task takes viewers
+   and, for each, reads only: the prepared products, the world rows, and **that viewer's own history**
+   (owned by the viewer, so no locking): interest and relation flags, the budget of 18.9, the
+   delta against the viewer's acked base (built from the previous-tick delta when the base is one tick
+   old, else from the two blocks), the section, and the packet's bytes. A task writes only to its own output
+   slots. One zone with 400 viewers is simply 13 to 25 tasks, so a crowd fills all cores; there is no
+   "a zone is a thread".
+3. *Send* (main thread, in connection order): hand the bytes to the sockets (WebSocketPeer is
+   main-thread only), store each viewer's new history entry, run acks and events. The order and the
+   bytes do not depend on which thread built what.
+
+**Determinism:** a viewer's bytes are a pure function of (the world at the tick, the viewer's history),
+so they are identical for 1 thread and N: this is the proof (`snapshot_check`-style: build the same tick
+on 1 and on 8 workers and compare every packet). Nothing here touches the world's rules, dice or recorder.
+
+**Why this needs the native side:** GDScript Dictionaries and objects are not safe to read while
+another thread writes, and our build touches thousands of them; the pool work is the C++ builder of
+SCALE 17 (Hot/Warm rows, `build_section`, `visible_to`) reading rows that the world is not writing.
+Until E9 the GDScript path stays on the main thread, unchanged.
+
+**What E10's pool needs to give** (to ask for when E10's rows are there): a task API taking a function and
+a range (`parallel_for(chunk)`) with a join; the world rows frozen between "step end" and "next step
+begin" (that is today's order already; pipelining the snapshot phase of tick N with the step of N+1 would
+need two copies of the rows, and is only worth it if the build is more than about half a tick); a per-body
+version counter (agreed with the Engine line) so phase 1 finds the changed bodies without comparing.
+
+**Expected:** the build is the bulk of a tick in a crowd; with S5's 0.2 us a pair and 8 cores, a
+1,000-viewer plaza is about 1,000 x 1,000 x 0.2 us = 200 ms of work, 25 ms on 8 cores [E], so inside the
+tick; spread players are far cheaper. These are extrapolations until E10's rows say otherwise.
+
+**Order of work:** (a) the shared per-zone products of phase 1 and a single-thread phase 2 in the same
+shape (so the structure is proved first, in GDScript where the cache already exists); (b) the 1-versus-N
+equality tool; (c) the pool when E10 has it.
 
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
 

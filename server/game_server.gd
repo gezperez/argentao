@@ -131,6 +131,9 @@ func start(cfg: Dictionary) -> bool:
 		net.hash_waiting = int(cfg["hash_waiting"])
 	if int(cfg.get("max_connections", 0)) > 0:
 		net.max_connections = int(cfg["max_connections"])
+	# The per-viewer send budget (SCALE 18.3): off unless asked for, until measured in a real crowd.
+	if bool(cfg.get("budget", false)):
+		net.budget = net.SendBudget.settings(cfg.get("budget_settings", {}))
 	if bool(cfg.get("interest", true)):
 		net.interest_in = Vector2i(20, 15)
 		net.interest_out = Vector2i(24, 18)
@@ -338,9 +341,9 @@ func stats_text() -> String:
 func prof_text() -> String:
 	var n: int = maxi(1, _tick_ms.size())
 	var snaps: int = maxi(1, net.prof_snaps)
-	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send %.2f history %.2f ms; %.1f players a tick, %.1f bodies in each" % [
+	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send %.2f history %.2f ms; %.1f players a tick, %.1f bodies in each, %.1f held back by the budget a tick" % [
 		float(net.prof_build_us) / 1000.0 / n, float(net.prof_state_us) / 1000.0 / n, float(net.prof_diff_us) / 1000.0 / n,
-		float(net.prof_send_us) / 1000.0 / n, float(net.prof_hist_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps]
+		float(net.prof_send_us) / 1000.0 / n, float(net.prof_hist_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps, float(net.prof_held) / n]
 	if not world.profile:
 		return out + "; world profile off (start with --profile)"
 	var steps: int = maxi(1, int(world.prof.get("steps", 0)))
@@ -472,6 +475,7 @@ func command(line: String) -> String:
 				net.prof_send_us = 0
 				net.prof_hist_us = 0
 				net.prof_bodies = 0
+				net.prof_held = 0
 				net.prof_snaps = 0
 				world.prof = {}
 				return "stats reset"

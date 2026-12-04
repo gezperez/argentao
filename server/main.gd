@@ -17,6 +17,8 @@ extends SceneTree
 ##   --max-connections <n>  the cap on connections (default 64)
 ##   --no-confirm         new accounts need no email confirmation (local and test servers
 ##                        with no mail service; a real server must confirm: SERVER 13.12)
+##   --budget <0|1>       the per-viewer send budget: far bodies that only walk are sent every
+##                        2nd to 4th send in a crowd (default 0; SCALE 18.3)
 ##   --wire2 <0|1>        whether a client may ask for the v2 body section (default 1)
 ##   --hash-jobs <n>      password hashes at once (default 2: set it to the free cores)
 ##   --hash-waiting <n>   sign-ins waiting for a hash before "server busy" (default 8;
