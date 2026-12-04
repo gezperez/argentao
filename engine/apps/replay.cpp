@@ -69,8 +69,27 @@ int main(int argc, char** argv) {
     think::Counts think_counts;
     long thinks = 0;
     const act::Errands act_errands = act::errands_from(content::load_table(argv[1], "errands"));
-    std::ifstream in(argv[2]);
-    if (!in) {
+    // A recording is plain text or gzip (`.gz`, read through `gzip -dc`: tests/data keeps them compressed).
+    std::string path = argv[2];
+    std::ifstream plain;
+    std::istringstream unzipped;
+    std::istream* in_ptr = &plain;
+    if (path.size() > 3 && path.compare(path.size() - 3, 3, ".gz") == 0) {
+        FILE* p = popen(("gzip -dc '" + path + "'").c_str(), "r");
+        std::string text;
+        if (p != nullptr) {
+            char buf[1 << 16];
+            size_t got;
+            while ((got = fread(buf, 1, sizeof buf, p)) > 0) text.append(buf, got);
+            pclose(p);
+        }
+        unzipped.str(text);
+        in_ptr = &unzipped;
+    } else {
+        plain.open(path);
+    }
+    std::istream& in = *in_ptr;
+    if (!in || in.peek() == std::char_traits<char>::eof()) {
         std::printf("replay: cannot read %s\n", argv[2]);
         return 2;
     }

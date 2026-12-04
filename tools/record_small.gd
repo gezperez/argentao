@@ -1,10 +1,10 @@
 extends SceneTree
-## The small recording of docs/ENGINE.md 4.4 (committed, tests/data/e4_small.rec):
+## The small recording of docs/ENGINE.md 4.4 (committed, tests/data/e4_small.rec.gz):
 ## fixed scenes that use every kind of line the recorder writes so far: every
 ## class and race at two levels, as attacker and as defender, against
 ## creatures and each other, melee and bow shots and the shield.
 ##
-##   RECORD_OUT=tests/data/e4_small.rec godot --headless --path . --script res://tools/record_small.gd
+##   RECORD_OUT=tests/data/e4_small.rec.gz godot --headless --path . --script res://tools/record_small.gd
 const World = preload("res://sim/world.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
@@ -19,7 +19,7 @@ func _init() -> void:
 	Recorder.on = true
 	Recorder.clear()
 	if OS.get_environment("RECORD_SET") == "creatures":
-		# tests/data/e5_small.rec: the creatures' scenes alone (the E4 ones are in e4_small.rec).
+		# tests/data/e5_small.rec.gz: the creatures' scenes alone (the E4 ones are in e4_small.rec).
 		_targets(w)
 		_turns(w)
 		_abilities(w)
@@ -28,7 +28,7 @@ func _init() -> void:
 		_write()
 		return
 	if OS.get_environment("RECORD_SET") == "adventurers":
-		# tests/data/e6_small.rec: the adventurers' scenes (E6).
+		# tests/data/e6_small.rec.gz: the adventurers' scenes (E6).
 		_decisions(w)
 		_decisions_extra()
 		_reflexes()
@@ -38,7 +38,7 @@ func _init() -> void:
 		_write()
 		return
 	if OS.get_environment("RECORD_SET") == "thinks":
-		# tests/data/e6g_small.rec: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
+		# tests/data/e6g_small.rec.gz: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
 		think_mode = true
 		Recorder.think_every = 1
 		_actions()
@@ -47,7 +47,7 @@ func _init() -> void:
 		_write()
 		return
 	if OS.get_environment("RECORD_SET") == "actions":
-		# tests/data/e6f_small.rec: the actions' scenes (E6f).
+		# tests/data/e6f_small.rec.gz: the actions' scenes (E6f).
 		_actions()
 		_write()
 		return
@@ -105,12 +105,19 @@ func _run(Reasoner, w, a, whole := true) -> void:
 
 
 func _write() -> void:
-	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
+	# RECORD_OUT may end in .gz: written plain, then compressed (tests/data keeps the small recordings gzipped).
+	var out_path: String = OS.get_environment("RECORD_OUT")
+	var gz: bool = out_path.ends_with(".gz")
+	if gz:
+		out_path = out_path.trim_suffix(".gz")
+	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
 	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
 	f.close()
+	if gz:
+		OS.execute("gzip", ["-9", "-n", "-f", out_path])
 	print("recorded %d lines" % Recorder.lines.size())
 	quit()
 
