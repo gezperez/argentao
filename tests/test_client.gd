@@ -4,6 +4,8 @@ extends "res://tests/base.gd"
 
 const Wire = preload("res://sim/link/wire.gd")
 const Updater = preload("res://view/updater.gd")
+const Ground = preload("res://view/ground.gd")
+const GroundTiles = preload("res://sim/tiles.gd")
 const UpdateClient = preload("res://view/update_client.gd")
 const AppUpdate = preload("res://view/app_update.gd")
 const UpdateInfo = preload("res://view/update_info.gd")
@@ -16,6 +18,7 @@ const NpcMemory = preload("res://view/npc_memory.gd")
 const TESTS: Array[String] = [
 	"test_no_server_files_in_the_client",
 	"test_icon_files",
+	"test_soft_edge_pieces",
 	"test_version_json",
 	"test_manifest_signature",
 	"test_file_checks",
@@ -637,3 +640,19 @@ func test_readme_keys() -> void:
 	var inside: String = text.substr(a, b - a)
 	inside = inside.substr(inside.find("\n") + 1)
 	check(inside == Bindings.readme_table(), "the README's Controls table is the one the bindings make (run tools/readme_keys.gd)")
+
+
+## Soft edges (view/ground.gd): the kinds the view ranks, and a picture for every
+## side mask and corner the lookup can ask for.
+func test_soft_edge_pieces() -> void:
+	check(Ground.edge_kind(GroundTiles.GRASS) == "grass" and Ground.edge_kind(GroundTiles.TREE) == "grass" and Ground.edge_kind(GroundTiles.PINE) == "snow", "trees stand on their ground's kind")
+	check(Ground.edge_kind(GroundTiles.ROAD) == "road" and Ground.edge_kind(GroundTiles.SAND) == "sand" and Ground.edge_kind(GroundTiles.WATER) == "water" and Ground.edge_kind(GroundTiles.WALL) == "other", "road, sand, water; walls keep hard edges")
+	var missing: Array = []
+	for kind in ["dirt", "grass", "sand", "snow", "shore"]:
+		for mask in range(1, 16):
+			if not FileAccess.file_exists("res://assets/world/edges/%s_%d.png" % [kind, mask]):
+				missing.append("%s_%d" % [kind, mask])
+		for c in ["ne", "se", "sw", "nw"]:
+			if not FileAccess.file_exists("res://assets/world/edges/%s_%s.png" % [kind, c]):
+				missing.append("%s_%s" % [kind, c])
+	check(missing.is_empty(), "every edge piece exists (%s)" % str(missing.slice(0, 5)))

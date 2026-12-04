@@ -46,6 +46,92 @@ static func _paint_ground(main, ci: CanvasItem) -> void:
 	main._prof_add("_paint_ground", since)
 
 
+## Soft edges between kinds of ground (POLISH PO14, DECISIONS 53; the overlays
+## are assets/world/edges/, `edges_for` in tools/world_art.py is the reference):
+## a higher kind spills a ragged lip onto a lower neighbour, and land spills
+## shallows and foam onto water. Rank low to high: road, dirt, sand, grass, snow.
+const EDGE_ORDER := ["road", "dirt", "sand", "grass", "snow"]
+const EDGE_SIDES := [["n", Vector2i(0, -1), 1], ["e", Vector2i(1, 0), 2], ["s", Vector2i(0, 1), 4], ["w", Vector2i(-1, 0), 8]]
+const EDGE_CORNERS := [["ne", Vector2i(1, -1), 1, 2], ["se", Vector2i(1, 1), 4, 2], ["sw", Vector2i(-1, 1), 4, 8], ["nw", Vector2i(-1, -1), 1, 8]]
+## How long a worked-out edge stays (a felled tree or a mined rock changes its neighbours).
+const EDGE_KEEP_MS := 3000
+
+
+## The edge kind of a tile id: one of EDGE_ORDER, "water", "lava" or "other"
+## (walls, floors, ore: hard edges); "" off the map.
+static func edge_kind(tile: int) -> String:
+	match tile:
+		Tiles.GRASS, Tiles.TREE, Tiles.HERB: return "grass"
+		Tiles.SNOW, Tiles.PINE: return "snow"
+		Tiles.DIRT: return "dirt"
+		Tiles.ROAD: return "road"
+		Tiles.SAND: return "sand"
+		Tiles.WATER: return "water"
+		Tiles.LAVA: return "lava"
+	return "other"
+
+
+## The overlay pictures a tile gets, in drawing order (cached a few seconds).
+static func _edges(main, p: Vector2i, tile: int) -> Array:
+	var now: int = Time.get_ticks_msec()
+	var zone_name: String = str(main.snap.zone.name)
+	if zone_name != main._edge_zone:
+		main._edge_cache.clear()
+		main._edge_zone = zone_name
+	var held = main._edge_cache.get(p)
+	if held != null and int(held[1]) > now:
+		return held[0]
+	var zone = main.snap.zone
+	var own: String = edge_kind(tile)
+	var names: Array[String] = []
+	var kinds := {}
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx != 0 or dy != 0:
+				var q := p + Vector2i(dx, dy)
+				kinds[Vector2i(dx, dy)] = edge_kind(zone.get_tile(q)) if zone.in_bounds(q) else ""
+	if own == "water":
+		var m := 0
+		for side in EDGE_SIDES:
+			var k: String = kinds[side[1]]
+			if k != "" and k != "water" and k != "lava":
+				m |= int(side[2])
+		if m != 0:
+			names.append("shore_%d" % m)
+		for c in EDGE_CORNERS:
+			var k: String = kinds[c[1]]
+			if k != "" and k != "water" and k != "lava" and (m & int(c[2])) == 0 and (m & int(c[3])) == 0:
+				names.append("shore_" + str(c[0]))
+	elif own in EDGE_ORDER:
+		for kind in EDGE_ORDER.slice(EDGE_ORDER.find(own) + 1):
+			if kind == "road":
+				continue
+			var m := 0
+			for side in EDGE_SIDES:
+				if kinds[side[1]] == kind:
+					m |= int(side[2])
+			if m != 0:
+				names.append("%s_%d" % [kind, m])
+			for c in EDGE_CORNERS:
+				if kinds[c[1]] == kind and (m & int(c[2])) == 0 and (m & int(c[3])) == 0:
+					names.append("%s_%s" % [kind, c[0]])
+	var pics: Array = []
+	for n in names:
+		var tex = main._art.texture("world/edges/" + n)
+		if tex != null:
+			pics.append(tex)
+	# Each tile is looked at again after its own time, so the work is spread, not all at once.
+	main._edge_cache[p] = [pics, now + EDGE_KEEP_MS + absi((p.x * 73856093) ^ (p.y * 19349663)) % 1500]
+	return pics
+
+
+static func _draw_edges(main, ci: CanvasItem, p: Vector2i, tile: int, rect: Rect2) -> void:
+	if main.old_world_art or not main.soft_edges:
+		return
+	for tex in _edges(main, p, tile):
+		ci.draw_texture_rect(tex, rect, false)
+
+
 static func _draw_tile(main, ci: CanvasItem, p: Vector2i) -> void:
 	var origin: Vector2 = Vector2(p) * main.TILE
 	var rect := Rect2(origin, Vector2(main.TILE, main.TILE))
@@ -78,6 +164,8 @@ static func _draw_tile(main, ci: CanvasItem, p: Vector2i) -> void:
 			if floor_pic != null:
 				ci.draw_texture_rect(floor_pic, rect, false)
 		ci.draw_texture_rect(pic, rect, false)
+		if not tile in main.GROUND_UNDER:
+			_draw_edges(main, ci, p, tile, rect)
 		return
 	var tex = main._tile_texture(tile, p)
 	if tex != null:
