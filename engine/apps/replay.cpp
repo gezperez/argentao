@@ -309,6 +309,7 @@ int main(int argc, char** argv) {
                 nn.dice_after = uint64_t(std::strtoll(at[2].c_str(), nullptr, 10));
                 if (kind_rest[0] == "damage") nn.alive = split(at[0], ',').at(2) == "1";
                 c.nested.push_back(nn);
+                if (kind_rest[0] == "effect") c.touched.push_back(std::strtoll(split(at[0], ',').at(0).c_str(), nullptr, 10));
             }
             spells::Body other, other_want;
             const bool has_other = f[6] == "other";
