@@ -4,6 +4,7 @@ extends SceneTree
 ## The proof of E7 from here on: dump equality, not recorded answers.
 ##   SCENE   creatures (default): wolves, rats and deer wandering in a zone nobody is near; tier 0.
 ##           watched: a player stands still in a far corner of the zone (watchers 1: the senses grid answers; nobody is within reach).
+##           hunted: the watched zone with the player standing among the creatures at PX,PY (PLAYER_HP hit points): they target, chase and strike it.
 ##           soldiers: the watched zone with two camps of soldiers (Concord and Host guards) GAP (14) tiles apart, SOLDIERS (4) of each side, SOLDIER_HP (0: full) hit points to start with, CAMP_A and CAMP_B the templates (concord_guard, host_guard): they choose targets and walk at each other.
 ##           far: the same zone two exits from the player (tier 1: its step comes every FAR_EVERY ticks).
 ##   SLEEP   0: creatures never fall asleep, so they all wander (default 1).
@@ -34,7 +35,7 @@ func _init() -> void:
 	home.spawn = Vector2i(2, 2)
 	var w = World.new(int(_env("SEED", "5")), home)
 	w.spawn_player(Vector2i(2, 2), "warrior")
-	var wide: bool = scene == "watched" or scene == "soldiers"
+	var wide: bool = scene == "watched" or scene == "soldiers" or scene == "hunted"
 	var field = GameMap.new(64 if wide else 36, 40 if wide else 28)
 	field.name = "z1"
 	field.spawn = Vector2i(2, 2)
@@ -59,6 +60,8 @@ func _init() -> void:
 	w.add_zone(field)
 	w._use_zone("z1")
 	var kinds: Array = ["wolf", "rat", "boar", "skeleton", "spider", "bandit", "beetle"]
+	if scene == "hunted":
+		kinds = ["wolf", "rat", "skeleton", "beetle"]  # no abilities: a creature's own abilities and effects on a character are not built
 	for i in range(30):
 		var at: Vector2i = w._free_near(Vector2i(8 + (i * 5) % 22, 6 + (i * 3) % 16))
 		if at.x >= 0:
@@ -80,6 +83,12 @@ func _init() -> void:
 	w._use_zone("z0")
 	if scene == "watched" or scene == "soldiers":
 		w.travel("z1", Vector2i(61, 37))
+	if scene == "hunted":
+		# The player stands among the creatures (PX, PY), tough enough to live through the run (hit points are saved, with max_hp).
+		w.travel("z1", Vector2i(int(_env("PX", "20")), int(_env("PY", "14"))))
+		var pl = w.player
+		pl.max_hp = int(_env("PLAYER_HP", "3000"))
+		pl.hp = pl.max_hp
 	w.sleeping = _env("SLEEP", "1") == "1"
 	w.random_spawns = _env("RANDOM", "1") == "1"
 	for i in range(warm):
@@ -151,6 +160,23 @@ func _init() -> void:
 		var path := PackedStringArray()
 		for p in e.path:
 			path.append("%d,%d" % [p.x, p.y])
+		var who := ""
+		if e.kind == "npc":
+			who = " hurt %d" % (1 if e.hurt_player else 0)
+		else:
+			var pairs := func(d: Dictionary) -> String:
+				var keys: Array = d.keys()
+				keys.sort()
+				var items := PackedStringArray()
+				for k in keys:
+					items.append("%s:%d" % [str(k), int(d[k])])
+				return ",".join(items) if not items.is_empty() else "-"
+			var tk := PackedStringArray()
+			var tkeys: Array = e.tokens.keys()
+			tkeys.sort()
+			for k in tkeys:
+				tk.append("%d:%s:%d" % [k, e.tokens[k]["kind"], int(e.tokens[k]["until"])])
+			who = " skills %s practice %s last_fight %d tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, ",".join(tk) if not tk.is_empty() else "-"]
 		var fx := PackedStringArray()
 		for name in e.effects:
 			fx.append("%s:%d:%d:%d" % [name, int(e.effects[name]), int(e.effect_power.get(name, 0)), int(e.effect_source.get(name, -1))])
@@ -158,7 +184,7 @@ func _init() -> void:
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
 			e.faction if e.faction != "" else "-", e.decisions - int(decided.get(id, 0)), e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
 			e.path_wait, e.path_fails, e.path_goal.x, e.path_goal.y, ";".join(path) if not path.is_empty() else "-"]
-			+ " fx " + (",".join(fx) if not fx.is_empty() else "-"))
+			+ " fx " + (",".join(fx) if not fx.is_empty() else "-") + who)
 	lines.append("dead %s" % ",".join(PackedStringArray(zg.get("dead", {}).keys().map(func(i): return str(i)))))
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)
 	d.store_string("\n".join(lines) + "\n")

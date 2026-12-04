@@ -135,6 +135,21 @@ int main(int argc, char** argv) {
                 fx += (k ? "," : "") + name + ":" + std::to_string(z.warm[at].effects.at(k).second) + ":" + std::to_string(pw ? *pw : 0) + ":" + std::to_string(src ? *src : -1);
             }
             extra += " fx " + (fx.empty() ? std::string("-") : fx);
+            if (h->kind == Kind::Npc) {
+                extra += std::string(" hurt ") + (zone_step::hurt_player_of(z, rt, at) ? "1" : "0");
+            } else {
+                const zone_step::CharState& cs = zone_step::char_state(z, rt, env, w, at);
+                auto pairs = [](const std::map<std::string, int64_t>& m) {
+                    std::string out;
+                    for (const auto& kv : m) out += (out.empty() ? "" : ",") + kv.first + ":" + std::to_string(kv.second);
+                    return out.empty() ? std::string("-") : out;
+                };
+                std::map<std::string, int64_t> skills;
+                for (size_t k = 0; k < z.warm[at].skills.size(); ++k) skills[z.warm[at].skills.at(k).first] = z.warm[at].skills.at(k).second;
+                std::string tokens;
+                for (const auto& kv : cs.tokens) tokens += (tokens.empty() ? "" : ",") + std::to_string(kv.first) + ":" + kv.second.kind + ":" + std::to_string(kv.second.until);
+                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + " tokens " + (tokens.empty() ? "-" : tokens);
+            }
             std::puts((std::string(buf) + mv + extra).c_str());
         }
         std::string dead = "dead ";
