@@ -1090,6 +1090,24 @@ Nothing is claimed: no row passes. The 200 row says the snapshot phase is the wh
 GDScript producer, as the plaza bench said (186 ms for 200 walking); the native producer (E9) and the pool (S7) are what move it.
 The machine was shared (load average 10 to 14), so the absolute numbers are pessimistic, but not by a factor of three.
 
+#### 18.7d Before E9: the snapshot phase cut (2026-12-04, same bytes)
+
+Snapshot bench, 200 walking plaza, v2 + budget, ms for all 200 viewers (`phase_check` 2,400 packets, 7,084,890 bytes, 0 differ,
+0 leaks, before and after every step):
+
+| step | build | section | whole tick |
+|---|---:|---:|---:|
+| before | 61 | 78 | 173 |
+| `Wire2.section`: the relation change and the delta of an old/new pair made once per pair of shared objects; flags read only for changed bodies | 55 | 35 | 123 |
+| build: one relation answer per body per viewer class (side, side-group, team, a character) per zone per tick | 46 | 35 | 117 |
+
+**-32% in the bench.** The load row cannot show it cleanly: the machine was at load average 10 to 12 and the world step itself
+doubled (4.7 -> 9.6 ms) between runs, so the 200 row (p50 131 ms, p99 301 ms, FAIL) is only a floor. What is left in the build, per tick:
+the viewer's own private body (7 ms), the interest box scan (11 ms), a sparse dictionary made per body per tick (14 ms) and the per-viewer loop.
+Native section builder (S5) against saved rows: `tools/section_check.gd` 16 steps all equal, no private field in any other body;
+percept shadow 0 differ; body blocks 58 equal. It is not switched on: it waits for E9 (rows live in C++), the Godot class,
+and the shared-block cache with a per-body version that the memos above stand in for in GDScript.
+
 ### 18.8 Open for the owner
 
 - The classes' distances and periods in 18.3 are my first values; they are
