@@ -195,8 +195,10 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
 
 ## 5. After all of it
 
-- **PO16. Measure the view** (VIEW V0 then V1 to V3 only if over 3 ms a
-  frame) once the new art, night and sound are in.
+- **PO16. Measure the view** *(Done 2026-12-04, Client line: `docs/VIEW.md` 1.3)* (VIEW V0 then V1 to V3 only if over 3 ms a
+  frame) once the new art, night and sound are in. Result: the view's script
+  is 4.6 to 4.7 ms in busy zones (over the 3 ms rule), but the frame is 7 ms
+  (126 a second), so V1 waits for mounts or a slow machine.
 
 ## 6. Fixes any idle line may take now
 
@@ -314,7 +316,7 @@ Not features; small; each with a test:
   dirt over grass only to a crossing near the middle of the map (about 17
   wild maps; the rest are snow, sand or ash, which stay as they are).
   Picture: `docs/towns/trails_before_after.png` (trails in yellow).
-- **PO22. Better torch and brazier fire** (owner, 2026-12-04: "I dont like
+- **PO22. Better torch and brazier fire** *(Done 2026-12-04, merged; owner said yes)* (owner, 2026-12-04: "I dont like
   the fire effect from the torchs, we need to improve that later"). Planned,
   not started; after PO21. The flame of `torch_wall`, `torch_stand` and
   `brazier` (tools/world_props.py frames, and the view's light glow) is
@@ -339,9 +341,9 @@ Not features; small; each with a test:
     already uses it (one change to the three kinds); the owner's yes decides
     whether it stays or the flame is tuned (size, colour, sparks).
 
-- **PO22b. A more natural glow** (owner, 2026-12-04, after the new fire:
+- **PO22b. A more natural glow** *(Done 2026-12-04, merged; owner said yes, dungeon dim included)* (owner, 2026-12-04, after the new fire:
   "not only the fire itself was not the best, but the glow, check how to make
-  it more natural or real"). In progress (Client line). Today's glow is one
+  it more natural or real"). Today's glow is one
   flat picture added over the *ground* only (`_glow_layer` sits behind the
   props and the bodies), centred on the flame, with a nearly flat core and a
   sharp-ish rim: characters, walls and props beside a fire stay dark, and the
