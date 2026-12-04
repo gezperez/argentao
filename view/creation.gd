@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of view/main.gd (docs/SPLIT.md); no rule changed. Static functions: `main` is
 ## the main scene.
 
+const Title = preload("res://view/title.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
@@ -128,6 +129,7 @@ static func _show_creation(main) -> void:
 	box.add_child(bottom)
 	box.add_child(main._heading("Keyboard: Tab and the arrow keys move, Enter or Space chooses. Create needs a name and a city.", 13))
 	main._layer.add_child(main._creation)
+	Title.backdrop(main, main._creation)
 	name_edit.grab_focus.call_deferred()
 	main._centre_creation.call_deferred()
 	_update_draft(main)

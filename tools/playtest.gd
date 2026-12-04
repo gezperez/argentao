@@ -1586,8 +1586,7 @@ func part_quit() -> void:
 	if failed > 0:
 		# Silence the game before a hard stop, so the exit itself is clean.
 		main._music.stop()
-		for player in main._players:
-			player.stop()
+		main._sound.stop_all()
 		await frames(30)
 		quit(1)
 		return

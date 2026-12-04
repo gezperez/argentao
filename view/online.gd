@@ -732,6 +732,7 @@ static func _frame(main, title: String, width: int) -> VBoxContainer:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(heading)
 	main._layer.add_child(panel)
+	Title.backdrop(main, panel)
 	main._online["panel"] = panel
 	return box
 
