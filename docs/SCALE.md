@@ -1036,6 +1036,16 @@ sent every few seconds); a queued connection costs a socket and no tick time. A 
 player who goes idle is not queued out (that would be a cap on play). Entering a zone is
 never refused: a gate always works, however many are on the other side.
 
+**Built (2026-12-04).** `NetServer`: a connection that arrives when `conns.size() >= max_connections` joins `waiting_room` (first
+come, first served) instead of being refused; it is told `Wire.QUEUE {ahead, total}` when its socket opens and every
+`QUEUE_EVERY` (60 ticks, 3 s); what it sent (its HELLO) stays in its socket until it has a place, then it goes into `conns` and
+HELLO_OK ends the wait. A waiting connection is not in `conns` (no idle kick, no per-tick work beyond its socket poll and the
+small packet every 3 s), and one that closes leaves the line. Only past `max_queue` (4,096) is it told "full" as before. Admin
+`status` and the log line show "N waiting for a place". Client side: `NetLink.queue_ahead` (-1 when not waiting) and
+`queue_total` are set from the message; **the screen text "Waiting for a place: N ahead" is the Client line's** (view/online.gd).
+Test `test_net_login_queue` (max_connections 2, five clients: places 0, 1, 2; one leaves and the first goes in; one gives up
+and the next moves up; not kicked as idle).
+
 ### 18.7 What is built, in order
 
 1. **Level 0** is the E9/E10 work already planned (S5 native producer swap-in, S7 threads),

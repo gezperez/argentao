@@ -63,6 +63,9 @@ const SOCIAL_STATE := 41
 ## The trade as this player sees it: {state, partner, incoming, mine, theirs,
 ## my_ok, their_ok, rev, settle}, or {state: "closed", reason, done?}.
 const TRADE_STATE := 42
+## The server is full and this client waits for a place (SCALE 18.6): {ahead, total}, sent when it joins the line
+## and every few seconds. Its HELLO is held until it has a place; HELLO_OK then ends the wait.
+const QUEUE := 43
 
 # Value tags.
 const T_NULL := 0

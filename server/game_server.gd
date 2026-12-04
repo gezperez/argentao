@@ -379,7 +379,7 @@ func _time_tick(ms: float) -> void:
 		last_long_ms = ms
 		log.warn("tick %d took %.1f ms (the budget is 50)" % [world.tick, ms])
 	if _stat_n >= STATS_TICKS:
-		log.info("ticks %d: avg %.2f ms, max %.2f ms; %d playing, %d connected" % [_stat_n, _stat_sum / _stat_n, _stat_max, world.players.size(), net.conns.size()])
+		log.info("ticks %d: avg %.2f ms, max %.2f ms; %d playing, %d connected%s" % [_stat_n, _stat_sum / _stat_n, _stat_max, world.players.size(), net.conns.size(), (", %d waiting for a place" % net.waiting_room.size()) if not net.waiting_room.is_empty() else ""])
 		metrics.sample(net, skipped, long_ticks)
 		log.info("load: " + metrics.line(self, _window))
 		_window = PackedFloat32Array()
@@ -455,6 +455,8 @@ func command(line: String) -> String:
 		"status":
 			var text: String = "tick %d, %d playing, %d connected, %d ticks run, %d dropped, slowest tick %.1f ms, %d world saves" % [world.tick, world.players.size(), net.conns.size(), ticks_run, skipped, slowest_ms, saves]
 			text += ", %d long ticks (over %.0f ms)" % [long_ticks, warn_ms]
+			if not net.waiting_room.is_empty():
+				text += ", %d waiting for a place" % net.waiting_room.size()
 			var recent: bool = world.tick - last_long_tick < ALERT_TICKS
 			var dropped: bool = world.tick - _last_drop_tick < ALERT_TICKS
 			if recent or dropped:
