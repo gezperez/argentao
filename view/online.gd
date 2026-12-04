@@ -511,11 +511,11 @@ static func _lobby_wait(main, o: Dictionary, net) -> void:
 
 
 ## Making a character: today's creation screen; Create sends it to the server.
-static func new_character(main) -> void:
+static func new_character(main, notice: String = "", name: String = "") -> void:
 	var o: Dictionary = main._online
 	_clear(main)
 	o["step"] = "creating"
-	main._show_creation()
+	main._show_creation(notice, name)
 
 
 ## The creation screen's Create button, online.
@@ -524,6 +524,7 @@ static func create_character(main) -> void:
 	if d["name"] == "" or d["city"] == "":
 		return
 	var o: Dictionary = main._online
+	o["making_name"] = d["name"]
 	main._creation.queue_free()
 	main._creation = null
 	o["step"] = "making"
@@ -559,8 +560,10 @@ static func _making(main, o: Dictionary, net) -> void:
 	elif not net.result.is_empty():
 		if net.result.get("ok", false):
 			show_characters(main, "Character made.")
+		elif str(net.result.get("code", "")) == "name_taken":
+			# Back to the form, the name still in its field, with the reason.
+			new_character(main, str(net.result.get("error", "That name is taken. Choose another.")), str(o.get("making_name", "")))
 		else:
-			# Back to the creation screen with what was typed? Simpler: the list, with the reason.
 			show_characters(main, str(net.result.get("error", "Could not make the character.")))
 	elif float(o["wait"]) > ENTER_SECONDS:
 		show_characters(main, "The server did not answer.")
