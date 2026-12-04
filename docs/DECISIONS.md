@@ -631,3 +631,10 @@ Numbers only you can judge by playing.
 - Interest radius: each player gets only what is within or a little beyond
   their view (about 28 x 17 tiles), plus their party and the minimap on
   their own channel (owner, 2026-12-04; SCALE.md question 2, step S4).
+
+## Music direction (owner, 2026-12-04)
+
+- The mood of The Lord of the Rings films: orchestral fantasy, strings and
+  horns, choirs, Celtic and folk instruments; calm towns, epic bosses,
+  haunting dungeons. Not that score itself (copyrighted): free-licensed
+  tracks in that mood, each download approved by the owner (POLISH PO3).
