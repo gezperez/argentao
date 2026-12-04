@@ -11,6 +11,7 @@
 
 #include "engine/content.h"
 #include "engine/kill.h"
+#include "engine/adventurer.h"
 #include "engine/think.h"
 #include "engine/world.h"
 #include "engine/zone_step.h"
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
                 ls >> hex;
                 for (size_t i = 0; i + 1 < hex.size(); i += 2) env.flags.push_back(uint8_t(std::stoi(hex.substr(i, 2), nullptr, 16)));
             } else if (key == "tier") ls >> tier;
+            else if (key == "levels") ls >> env.level_lo >> env.level_hi;
             else if (key == "quiet") { int q; ls >> q; env.quiet = q != 0; }
             else if (key == "player") { int q; ls >> q; env.has_player = q != 0; }
             else if (key == "random") { int q; ls >> q; env.random_spawns = q != 0; }
@@ -185,7 +187,40 @@ int main(int argc, char** argv) {
                 for (const auto& kv : cs.tokens) tokens += (tokens.empty() ? "" : ",") + std::to_string(kv.first) + ":" + kv.second.kind + ":" + std::to_string(kv.second.until);
                 extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + (h->kind == Kind::Adventurer ? " speak " + std::to_string(cs.speak_ready) + " xp " + std::to_string(cs.xp) + " gold " + std::to_string(jint_of(z.cold[at].saved, "gold")) + " hit " + std::to_string(cs.last_hit) + "@" + std::to_string(h->last_hit_tick) + " people " + people_of(z.cold[at].saved) + " died " + died_of(z.cold[at].saved) : std::string()) + " tokens " + (tokens.empty() ? "-" : tokens);
             }
+            if (h->kind == Kind::Adventurer) {  // the team it is in and the notes of its mind that the team rules keep (see tools/zone_shadow.gd)
+                const json::Value* top = z.cold[at].saved.find("mind");
+                const json::Value* state = top != nullptr ? top->find("state") : nullptr;
+                auto note = [&](const char* key) {
+                    const json::Value* v = state != nullptr ? state->find(key) : nullptr;
+                    return v != nullptr && v->type == json::Value::Type::Int ? std::to_string(v->i) : std::string("-");
+                };
+                think::Chain tmp;
+                const think::Chain* ch = nullptr;
+                auto mk = rt.minds.find(h->id);
+                if (mk != rt.minds.end()) ch = &mk->second;
+                else {
+                    tmp = adventurer::make_chain(w, z, at);
+                    ch = &tmp;
+                }
+                std::string asked;
+                for (const auto& kv : ch->d.asked) asked += (asked.empty() ? "" : ",") + std::to_string(kv.first) + ":" + std::to_string(kv.second);
+                extra += " group " + std::to_string(h->group) + " tm " + note("gone_since") + "/" + note("band_since") + "/" + (ch->d.team_resting ? "1" : "0") + "/" +
+                         (ch->d.facts.has_short_since ? std::to_string(ch->d.facts.short_since) : std::string("-")) + "/" + note("potions_said") + " asked " + (asked.empty() ? "-" : asked) +
+                         " asked_at " + (ch->a.has_asked_at ? std::to_string(ch->a.asked_at) : std::string("-"));
+            }
             std::puts((std::string(buf) + mv + extra).c_str());
+        }
+        for (const auto& kv : rt.teams) {
+            const zone_step::Team& t = kv.second;
+            std::string ms;
+            for (int32_t m : t.members) ms += (ms.empty() ? "" : ",") + std::to_string(m);
+            char tb[512];
+            std::snprintf(tb, sizeof tb, "team %d leader %d members %s intent %s focus %d anchor %d,%d zone %s hold %d formed %lld guard ", t.id, t.leader, ms.c_str(), t.intent.c_str(), t.focus,
+                          t.ax, t.ay, t.anchor_zone.c_str(), t.hold ? 1 : 0, (long long)t.formed);
+            std::string line = tb;
+            if (t.has_guard) line += std::to_string(t.guard_at_x) + "," + std::to_string(t.guard_at_y) + "," + std::to_string(t.guard_safe_x) + "," + std::to_string(t.guard_safe_y) + "," + std::to_string(t.guard_until) + "," + t.guard_zone;
+            else line += "-";
+            std::puts(line.c_str());
         }
         std::string dead = "dead ";
         for (size_t k = 0; k < z.dead.size(); ++k) dead += (k ? "," : "") + std::to_string(z.dead[k]);

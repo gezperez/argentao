@@ -35,6 +35,7 @@ struct Env {
     int width = 0, height = 0;
     std::vector<uint8_t> flags;
     bool town_here = false, event_here = false;  // the map has a town; an event is on in this zone (not built: the step stops when it is asked)
+    int64_t level_lo = 0, level_hi = 0;      // the map's level band (GameMap.levels), 0 and 0: none
     bool beginner = false;                  // GameMap.beginner(): the Isle and the grounds (no fights between characters)
     bool has_player = false, quiet = true, sleeping = true, turns_open = true, random_spawns = true;
     zoneclock::Consts clock;
@@ -61,6 +62,19 @@ struct CharState {
                        // an adventurer's next word (Entity.speak_ready)
 };
 
+// A team (sim/ai/group.gd): the record of w.groups, kept by the step for the teams whose members are all in the zone.
+struct Team {
+    int32_t id = 0, leader = -1, focus = -1;
+    std::vector<int32_t> members;  // the leader first
+    std::string intent = "hunt", anchor_zone;
+    int32_t ax = 0, ay = 0;
+    bool hold = false, has_guard = false;
+    int64_t formed = 0;
+    int32_t guard_at_x = 0, guard_at_y = 0, guard_safe_x = 0, guard_safe_y = 0;
+    int64_t guard_until = 0;
+    std::string guard_zone;
+};
+
 // The zone's runtime: the tiles bodies stand on (World.occupancy) kept beside the rows.
 struct Runtime {
     std::unordered_map<int32_t, int32_t> occupancy;  // y * width + x -> id
@@ -79,6 +93,9 @@ struct Runtime {
     bool any_asleep = false;                         // something sleeps (a mover of a soldier wakes it: not built)
     int64_t needy_tick = -1;                         // Senses.needy: the list is made once a tick, at the first ask
     std::vector<int32_t> needy;                      // those hurt (under half health) or ailing when it was made
+    std::map<int32_t, Team> teams;                   // the teams of the zone (World.groups), loaded from the save at the first step
+    bool teams_made = false;
+    int64_t next_group = 1;
     std::string stopped;                             // set by a rule that needs what is not built yet
 };
 Runtime make_runtime(const Zone& z, int width, int height);

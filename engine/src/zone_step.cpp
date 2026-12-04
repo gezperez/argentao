@@ -602,7 +602,6 @@ void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     auto ks = z.slot.find(killer_id);
     if (t.kind != Kind::Adventurer) { rt.stopped = "the death of a player"; return; }
     if (ks == z.slot.end() || z.hot[size_t(ks->second)].kind != Kind::Npc) { rt.stopped = "the death of a character killed by a character (war points)"; return; }
-    if (t.group >= 0) { rt.stopped = "the death of a character in a team"; return; }
     const json::Value* ch = cd.saved.find("character");
     const json::Value* carry = ch != nullptr ? ch->find("carrying") : nullptr;
     if (carry != nullptr && carry->type == json::Value::Type::String && !carry->s.empty()) { rt.stopped = "the death of a carrier of the Relic"; return; }
@@ -822,7 +821,6 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     if (tchar) {  // the reactions of a blow between characters: only the plain ones are built
         const std::string sa = s.side >= 0 ? w.sides.name(s.side) : std::string(), sb = t.side >= 0 ? w.sides.name(t.side) : std::string();
         if ((sa == "concord" || sa == "host") && sa == sb) rt.stopped = "a blow between two of the same side (a renegade)";
-        else if (s.group >= 0 || t.group >= 0) rt.stopped = "a blow between characters in teams";
         else if (t.hidden || z.warm[ti].gate_at > 0) rt.stopped = "a blow on a character who is hidden or in a gate";
         else if (t.kind == Kind::Player) rt.stopped = "a blow on a player";
         else
@@ -1508,6 +1506,482 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
 
 // An adventurer's tick (Reasoner._think_adventurer) over its row: the phases ask the world through the functions below, which answer from the
 // rows; what is not built stops the step by name. The mind is made from the saved record on first use and kept in the runtime.
+namespace {
+
+// ---- Teams (sim/ai/group.gd) over the rows: the teams whose members are all in this zone. A team with a player in it, or one spread over zones,
+// stops the step by name.
+constexpr int64_t TEAM_MAX = 4;
+constexpr double T_ASK_ANYONE = 0.85, T_WARD_BELOW = 0.6, T_REST_BELOW = 0.6, T_REST_UNTIL = 0.85;
+constexpr int64_t T_LEVEL_FULL = 3, T_LEVEL_NONE = 10, T_GONE = 5 * 60 * 20, T_BAND = 60 * 20, T_BAND_GAP = 8, T_MEMORY_LEAVE = -40, T_LEAVING = 10 * 60 * 20,
+                  T_ASK_AGAIN = 10 * 60 * 20, T_ASK_LEVELS = 5, T_INVITE_CALM = 100, T_ASK_LIKED = 10, T_POTIONS_SAY = 5 * 60 * 20, T_FOCUS_HIT = 100, T_XP_RANGE = 15;
+
+int64_t cheb(int64_t ax, int64_t ay, int64_t bx, int64_t by) { return std::max(std::llabs(ax - bx), std::llabs(ay - by)); }
+
+const json::Value* mind_state(const Zone& z, size_t row) {
+    const json::Value* top = z.cold[row].saved.find("mind");
+    return top != nullptr ? top->find("state") : nullptr;
+}
+json::Value* mind_state_rw(Zone& z, size_t row) { return const_cast<json::Value*>(mind_state(z, row)); }
+int64_t mind_int(const Zone& z, size_t row, const char* key, int64_t def) {
+    const json::Value* m = mind_state(z, row);
+    const json::Value* v = m != nullptr ? m->find(key) : nullptr;
+    return v != nullptr && v->type == json::Value::Type::Int ? v->i : def;
+}
+void mind_put(Zone& z, size_t row, const char* key, int64_t v) {
+    json::Value* m = mind_state_rw(z, row);
+    if (m == nullptr || m->type != json::Value::Type::Object) return;
+    for (auto& kv : m->o)
+        if (kv.first == key) {
+            kv.second = json::Value::make_int(v);
+            return;
+        }
+    m->o.emplace_back(key, json::Value::make_int(v));
+}
+void mind_drop(Zone& z, size_t row, const char* key) {
+    json::Value* m = mind_state_rw(z, row);
+    if (m == nullptr) return;
+    for (size_t k = 0; k < m->o.size(); ++k)
+        if (m->o[k].first == key) {
+            m->o.erase(m->o.begin() + long(k));
+            return;
+        }
+}
+int64_t memory_value(const Zone& z, size_t row, int64_t other) {
+    const json::Value* m = mind_state(z, row);
+    const json::Value* pp = m != nullptr ? m->find("people") : nullptr;
+    const json::Value* v = pp != nullptr ? pp->find(std::to_string(other)) : nullptr;
+    return v != nullptr && v->type == json::Value::Type::Int ? v->i : 0;
+}
+std::string side_of(const World& w, const Hot& h) { return h.side >= 0 ? w.sides.name(h.side) : std::string(); }
+bool can_team(const World& w, const Hot& a, const Hot& b) {
+    return a.id != b.id && a.kind != Kind::Npc && b.kind != Kind::Npc && (side_of(w, a) == "concord") == (side_of(w, b) == "concord");
+}
+std::string activity_of(const World& w, const Hot& h) { return h.activity >= 0 ? w.activities.name(h.activity) : std::string(); }
+// The row of a live body of the zone, or SIZE_MAX.
+size_t row_of(const Zone& z, int64_t id) {
+    auto it = z.slot.find(int32_t(id));
+    return it != z.slot.end() && z.hot[size_t(it->second)].live ? size_t(it->second) : SIZE_MAX;
+}
+Team* team_of(Runtime& rt, int64_t gid) {
+    auto it = rt.teams.find(int32_t(gid));
+    return it == rt.teams.end() ? nullptr : &it->second;
+}
+
+// The teams of the save that have members in this zone (World.groups), once.
+void load_teams(Zone& z, Runtime& rt, const World& w) {
+    if (rt.teams_made) return;
+    rt.teams_made = true;
+    rt.next_group = w.next_group;
+    if (w.groups.type != json::Value::Type::Object) return;
+    for (const auto& kv : w.groups.o) {
+        const json::Value& g = kv.second;
+        Team t;
+        t.id = int32_t(jint(g.find("id")));
+        t.leader = int32_t(jint(g.find("leader"), -1));
+        size_t here = 0, away = 0;
+        if (const json::Value* ms = g.find("members"))
+            for (const json::Value& m : ms->a) {
+                t.members.push_back(int32_t(m.i));
+                (row_of(z, m.i) != SIZE_MAX ? here : away)++;
+            }
+        if (here == 0) continue;
+        if (away > 0) {
+            rt.stopped = "a team spread over zones";
+            return;
+        }
+        if (const json::Value* v = g.find("intent")) t.intent = v->s;
+        t.focus = int32_t(jint(g.find("focus"), -1));
+        if (const json::Value* a = g.find("anchor"); a != nullptr && a->a.size() == 2) {
+            t.ax = int32_t(a->a[0].i);
+            t.ay = int32_t(a->a[1].i);
+        }
+        if (const json::Value* v = g.find("anchor_zone")) t.anchor_zone = v->s;
+        if (const json::Value* v = g.find("hold")) t.hold = v->type == json::Value::Type::Bool && v->b;
+        t.formed = jint(g.find("formed"));
+        if (const json::Value* gd = g.find("guard"); gd != nullptr && gd->type == json::Value::Type::Object) {
+            t.has_guard = true;
+            t.guard_at_x = int32_t(gd->find("at")->a[0].i);
+            t.guard_at_y = int32_t(gd->find("at")->a[1].i);
+            t.guard_safe_x = int32_t(gd->find("safe")->a[0].i);
+            t.guard_safe_y = int32_t(gd->find("safe")->a[1].i);
+            t.guard_until = jint(gd->find("until"));
+            t.guard_zone = gd->find("zone")->s;
+        }
+        for (int32_t id : t.members)
+            if (z.hot[row_of(z, id)].kind == Kind::Player) {
+                rt.stopped = "a team with a player";
+                return;
+            }
+        rt.teams[t.id] = t;
+    }
+}
+
+think::Chain& chain_of(Zone& z, Runtime& rt, const World& w, size_t row) {
+    auto have = rt.minds.find(z.hot[row].id);
+    if (have == rt.minds.end()) have = rt.minds.emplace(z.hot[row].id, adventurer::make_chain(w, z, row)).first;
+    return have->second;
+}
+
+// Group._joined: a body that joins (or forms) a team forgets how long its leader has been gone, and the band it stood in.
+void team_joined(Zone& z, size_t row) {
+    mind_drop(z, row, "band_since");
+    mind_drop(z, row, "gone_since");
+}
+
+// Group.form: a new team of two (the leader first); its id.
+int32_t team_form(Zone& z, Runtime& rt, const Env& env, size_t lr, size_t mr) {
+    Hot& l = z.hot[lr];
+    Hot& m = z.hot[mr];
+    Team t;
+    t.id = int32_t(rt.next_group++);
+    t.leader = l.id;
+    t.members = {l.id, m.id};
+    t.ax = l.x;
+    t.ay = l.y;
+    t.anchor_zone = z.name;
+    t.formed = env.tick;
+    l.group = m.group = t.id;
+    team_joined(z, mr);
+    rt.teams[t.id] = t;
+    return t.id;
+}
+
+// Group.join: `er` joins team `gid`; false when it is full, the body is in a team, or may not team with the leader.
+bool team_join(Zone& z, Runtime& rt, const World& w, int64_t gid, size_t er) {
+    Team* g = team_of(rt, gid);
+    Hot& e = z.hot[er];
+    if (g == nullptr || int64_t(g->members.size()) >= TEAM_MAX || e.group >= 0) return false;
+    const size_t lr = row_of(z, g->leader);
+    if (lr == SIZE_MAX || !can_team(w, z.hot[lr], e)) return false;
+    g->members.push_back(e.id);
+    e.group = g->id;
+    team_joined(z, er);
+    return true;
+}
+
+// Group.leave: out of its team (a team of one is gone; a team that loses its leader is led by the next member).
+void team_leave(Zone& z, Runtime& rt, const Env& env, size_t er, const std::string& why) {
+    Hot& e = z.hot[er];
+    Team* g = team_of(rt, e.group);
+    e.group = -1;
+    mind_drop(z, er, "band_since");
+    mind_drop(z, er, "gone_since");
+    if (g == nullptr) return;
+    g->members.erase(std::remove(g->members.begin(), g->members.end(), e.id), g->members.end());
+    const json::Value* from = mind_state(z, er) != nullptr ? mind_state(z, er)->find("from") : nullptr;
+    if (e.kind == Kind::Adventurer && from != nullptr && from->type == json::Value::Type::Object && why != "session") {
+        const json::Value* fz = from->find("zone");
+        if (fz == nullptr || fz->s != z.name) {
+            rt.stopped = "a member who leaves away from where it logged in";
+            return;
+        }
+    }
+    (void)env;
+    if (g->members.size() <= 1) {
+        for (int32_t id : g->members) {
+            const size_t mr = row_of(z, id);
+            if (mr != SIZE_MAX) z.hot[mr].group = -1;
+        }
+        rt.teams.erase(g->id);
+        return;
+    }
+    if (g->leader == e.id) g->leader = g->members[0];
+}
+
+struct Will {
+    double score = 0.0;
+    std::string reason;
+};
+// Group._willing: whether `them` would join `asker` now, and the term that held it back.
+Will team_willing(Zone& z, Runtime& rt, const Env& env, const World& w, size_t ar, size_t tr) {
+    const Hot& a = z.hot[ar];
+    const Hot& t = z.hot[tr];
+    if (!can_team(w, a, t)) return {0.0, "side"};
+    if (t.group >= 0) return {0.0, "taken"};
+    if (const Team* mine = team_of(rt, a.group); mine != nullptr && int64_t(mine->members.size()) >= TEAM_MAX) return {0.0, "full"};
+    const std::string act = activity_of(w, t);
+    if (act == "flee" || act == "town") return {0.0, "busy"};
+    const json::Value* top = z.cold[tr].saved.find("mind");
+    const int64_t session_end = jint(top != nullptr ? top->find("session_end") : nullptr, -1);
+    if (session_end >= 0 && session_end - env.tick < T_LEAVING) return {0.0, "leaving"};
+    const int64_t gap = std::llabs(a.level - t.level);
+    double level_term = double(T_LEVEL_NONE - gap) / double(T_LEVEL_NONE - T_LEVEL_FULL);
+    level_term = std::min(1.0, std::max(0.0, level_term));
+    double memory_term = 1.0 + double(memory_value(z, tr, a.id)) / 100.0;
+    memory_term = std::min(2.0, std::max(0.0, memory_term));
+    const double sociable = chain_of(z, rt, w, tr).d.facts.sociable;
+    std::string reason = "sociable";
+    double low = sociable;
+    if (level_term < low) {
+        reason = "level";
+        low = level_term;
+    }
+    if (memory_term < low) reason = "memory";
+    return {sociable * level_term * memory_term, reason};
+}
+
+// Group._invitee: the nearest character of `near` that `e` would ask (row), or SIZE_MAX.
+size_t team_invitee(Zone& z, Runtime& rt, const Env& env, const World& w, size_t er, const std::vector<int32_t>& near) {
+    const Hot& e = z.hot[er];
+    think::Chain& ec = chain_of(z, rt, w, er);
+    size_t best = SIZE_MAX;
+    for (int32_t id : near) {
+        const size_t cr = row_of(z, id);
+        if (cr == SIZE_MAX) continue;
+        const Hot& c = z.hot[cr];
+        if (c.id == e.id || !c.alive || c.ghost || !can_team(w, e, c)) continue;
+        const std::string act = activity_of(w, c);
+        if (std::llabs(c.level - e.level) > T_ASK_LEVELS || act == "fight" || act == "flee" || act == "town") continue;
+        if (env.tick - char_state(z, rt, env, w, cr).ub.last_fight < T_INVITE_CALM) continue;
+        if (c.group >= 0) {
+            const Team* g = team_of(rt, c.group);
+            if (g == nullptr || g->leader != c.id || int64_t(g->members.size()) >= TEAM_MAX) continue;
+        }
+        if (memory_value(z, er, c.id) < T_ASK_LIKED && ec.d.facts.sociable < T_ASK_ANYONE) continue;
+        bool recent = false;
+        for (const auto& kv : ec.d.asked)
+            if (kv.first == c.id && env.tick - kv.second < T_ASK_AGAIN) recent = true;
+        if (recent) continue;
+        const int64_t d = cheb(c.x, c.y, e.x, e.y);
+        if (best == SIZE_MAX || d < cheb(z.hot[best].x, z.hot[best].y, e.x, e.y) || (d == cheb(z.hot[best].x, z.hot[best].y, e.x, e.y) && c.id < z.hot[best].id)) best = cr;
+    }
+    return best;
+}
+
+// World.speak for the body on `row`: a line drawn from the situation's, at most one every SPEAK_EVERY ticks.
+void speak_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t row, const std::string& situation) {
+    CharState& cs = char_state(z, rt, env, w, row);
+    const int64_t n = env.speech != nullptr ? env.speech->lines(situation) : 0;
+    if (env.tick < cs.speak_ready || n == 0) return;
+    dice.between(0, n - 1);
+    cs.speak_ready = env.tick + kill::SPEAK_EVERY;
+}
+
+// Group.needs_town: no town on this map, no need; a town is not built.
+bool team_needs_town(Runtime& rt, const Env& env) {
+    if (env.town_here) rt.stopped = "a team's need of a town";
+    return false;
+}
+
+// The kill's view of a character (sim/recorder.gd kill_state), and what the kill did to it written back: experience, levels, luck, words.
+void to_kill_char(Zone& z, Runtime& rt, const Env& env, const World& w, size_t r, kill::Char& k) {
+    const Hot& kh = z.hot[r];
+    CharState& cs = char_state(z, rt, env, w, r);
+    k.id = kh.id;
+    k.kind = "adventurer";
+    k.group = kh.group;
+    k.level = kh.level; k.xp = cs.xp; k.hp = kh.hp; k.max_hp = kh.max_hp; k.hp_gain = kh.hp_gain;
+    k.mana = kh.mana; k.max_mana = kh.max_mana; k.mana_gain = kh.mana_gain; k.sta = kh.sta; k.max_sta = kh.max_sta;
+    k.min_hit = kh.min_hit; k.max_hit = kh.max_hit;
+    k.luck = cs.cb.skills.count("luck") ? cs.cb.skills["luck"] : 0;
+    k.luck_base = cs.ub.skill_base.count("luck") ? cs.ub.skill_base["luck"] : 0;
+    k.luck_practice = cs.ub.practice.count("luck") ? cs.ub.practice["luck"] : 0;
+    k.speak_ready = cs.speak_ready;
+    k.newcomer = cs.newcomer;
+}
+void from_kill_char(Zone& z, Runtime& rt, const Env& env, const World& w, size_t r, const kill::Char& k) {
+    Hot& kh = z.hot[r];
+    CharState& cs = char_state(z, rt, env, w, r);
+    kh.level = k.level; kh.max_hp = k.max_hp; kh.hp = k.hp; kh.max_mana = k.max_mana; kh.mana = k.mana;
+    kh.max_sta = k.max_sta; kh.sta = k.sta; kh.min_hit = k.min_hit; kh.max_hit = k.max_hit;
+    cs.xp = k.xp;
+    cs.cb.level = k.level; cs.cb.min_hit = k.min_hit; cs.cb.max_hit = k.max_hit; cs.ub.level = k.level;
+    cs.speak_ready = k.speak_ready;
+    if (k.luck != (cs.cb.skills.count("luck") ? cs.cb.skills["luck"] : 0)) {
+        cs.cb.skills["luck"] = k.luck;
+        z.warm[r].skills.set(nm(w.names.skills, "luck"), k.luck);
+    }
+    cs.ub.practice["luck"] = k.luck_practice;
+}
+
+// Group.role: a character's place in a team, from its class: "front", "back", "mender".
+std::string role_of(const World& w, const Env& env, const Zone& z, size_t row) {
+    const Name cid = z.warm[row].class_id;
+    if (cid < 0 || env.combat == nullptr) return "front";
+    const json::Value* k = env.combat->klass(w.names.classes.name(cid));
+    const json::Value* r = k != nullptr ? k->find("role") : nullptr;
+    return r != nullptr && r->type == json::Value::Type::String ? r->s : "front";
+}
+
+// Group._team_intent (an AI leader): "rest" when a member is under REST_BELOW and none fights; "resupply" when half need a town; else "hunt".
+std::string team_intent(Zone& z, Runtime& rt, const Env& env, const World& w, const Team& g) {
+    bool hurt = false, fighting = false;
+    int64_t needy = 0, here = 0;
+    for (int32_t id : g.members) {
+        const size_t mr = row_of(z, id);
+        if (mr == SIZE_MAX || !z.hot[mr].alive) continue;
+        const Hot& m = z.hot[mr];
+        ++here;
+        if (activity_of(w, m) == "fight") fighting = true;
+        if (double(m.hp) < double(m.max_hp) * T_REST_BELOW) hurt = true;
+        if (team_needs_town(rt, env)) ++needy;
+    }
+    if (hurt && !fighting) return "rest";
+    if (here > 0 && needy * 2 >= here) return "resupply";
+    return "hunt";
+}
+
+// Group._update: the team's blackboard in the leader's zone: the anchor, the intent, the guard's end, the focus.
+void team_update(Zone& z, Runtime& rt, const Env& env, const World& w, Team& g) {
+    const size_t lr = row_of(z, g.leader);
+    if (lr == SIZE_MAX) {
+        rt.stopped = "a team whose leader is not in the zone";
+        return;
+    }
+    const Hot& l = z.hot[lr];
+    g.ax = l.x;
+    g.ay = l.y;
+    g.anchor_zone = z.name;
+    g.intent = team_intent(z, rt, env, w, g);
+    if (g.has_guard && l.alive && !l.ghost) g.has_guard = false;
+    int32_t focus = -1;
+    if (l.target_id >= 0) {
+        const size_t tr = row_of(z, l.target_id);
+        if (tr != SIZE_MAX && z.hot[tr].alive) focus = z.hot[tr].id;
+    }
+    if (focus < 0) {
+        const int64_t last_hit = char_state(z, rt, env, w, lr).last_hit;
+        if (last_hit >= 0 && env.tick - l.last_hit_tick <= T_FOCUS_HIT) {
+            const size_t hr = row_of(z, last_hit);
+            if (hr != SIZE_MAX && z.hot[hr].alive) focus = z.hot[hr].id;
+        }
+    }
+    if (focus < 0) {
+        size_t best = SIZE_MAX;
+        for (size_t k = 0; k < z.hot.size(); ++k) {
+            const Hot& c = z.hot[k];
+            if (!c.live || c.kind != Kind::Npc || !c.alive || c.target_id < 0) continue;
+            if (std::find(g.members.begin(), g.members.end(), int32_t(c.target_id)) == g.members.end()) continue;
+            const int64_t d = cheb(c.x, c.y, l.x, l.y);
+            if (best == SIZE_MAX || d < cheb(z.hot[best].x, z.hot[best].y, l.x, l.y) || (d == cheb(z.hot[best].x, z.hot[best].y, l.x, l.y) && c.id < z.hot[best].id)) best = k;
+        }
+        if (best != SIZE_MAX) focus = z.hot[best].id;
+    }
+    g.focus = focus;
+}
+
+// Group._focus_now: the leader's target or fresh blow at once, else what the last update found.
+int32_t team_focus_now(Zone& z, Runtime& rt, const Env& env, const World& w, const Team& g) {
+    const size_t lr = row_of(z, g.leader);
+    if (lr != SIZE_MAX) {
+        const Hot& l = z.hot[lr];
+        if (l.target_id >= 0) {
+            const size_t tr = row_of(z, l.target_id);
+            if (tr != SIZE_MAX && z.hot[tr].alive) return z.hot[tr].id;
+        }
+        const int64_t last_hit = char_state(z, rt, env, w, lr).last_hit;
+        if (last_hit >= 0 && env.tick - l.last_hit_tick <= T_FOCUS_HIT) {
+            const size_t hr = row_of(z, last_hit);
+            if (hr != SIZE_MAX && z.hot[hr].alive) return z.hot[hr].id;
+        }
+    }
+    return g.focus;
+}
+
+// Group._check_leave: a member's reasons to leave its team at each decision. True when it left.
+bool team_check_leave(Zone& z, Runtime& rt, const Env& env, const World& w, size_t er) {
+    Hot& e = z.hot[er];
+    Team* g = team_of(rt, e.group);
+    if (g == nullptr) {
+        e.group = -1;
+        return true;
+    }
+    if (g->leader == e.id) return false;
+    const size_t lr = row_of(z, g->leader);
+    if (lr == SIZE_MAX) {
+        rt.stopped = "a team whose leader is not in the zone";
+        return false;
+    }
+    const Hot& l = z.hot[lr];
+    if (!l.alive) {
+        const int64_t since = mind_int(z, er, "gone_since", env.tick);
+        mind_put(z, er, "gone_since", since);
+        if (env.tick - since >= T_GONE) {
+            team_leave(z, rt, env, er, "gone");
+            return true;
+        }
+        return false;
+    }
+    mind_drop(z, er, "gone_since");
+    if (!can_team(w, l, e)) {
+        team_leave(z, rt, env, er, "side");
+        return true;
+    }
+    if (memory_value(z, er, l.id) < T_MEMORY_LEAVE) {
+        team_leave(z, rt, env, er, "memory");
+        return true;
+    }
+    const bool banded = env.level_lo != 0 || env.level_hi != 0;
+    if (banded && (e.level < env.level_lo - T_BAND_GAP || e.level > env.level_hi + T_BAND_GAP)) {
+        const int64_t since = mind_int(z, er, "band_since", env.tick);
+        mind_put(z, er, "band_since", since);
+        if (env.tick - since >= T_BAND) {
+            team_leave(z, rt, env, er, "band");
+            return true;
+        }
+    } else {
+        mind_drop(z, er, "band_since");
+    }
+    return false;
+}
+
+bool short_of_potions(const Zone& z, size_t er) {
+    const int64_t* red = z.cold[er].inventory.find("red_potion");
+    const json::Value* top = z.cold[er].saved.find("mind");
+    const json::Value* kit = top != nullptr ? top->find("kit") : nullptr;
+    const int64_t kit_red = jint(kit != nullptr ? kit->find("red") : nullptr, 6);
+    return (red != nullptr ? *red : 0) < std::max<int64_t>(2, kit_red / 3);
+}
+
+// Group._member_notes: ready again after a team rest; short of potions in the field, says so (once in 5 minutes) and starts the count.
+void team_member_notes(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t er) {
+    Hot& e = z.hot[er];
+    think::Chain& c = chain_of(z, rt, w, er);
+    if (c.d.team_resting && double(e.hp) >= double(e.max_hp) * T_REST_UNTIL) {
+        c.d.team_resting = false;
+        speak_row(z, rt, env, w, dice, er, "team_ready");
+    }
+    const bool safe = (env.flags[size_t(e.y * env.width + e.x)] & 4) != 0;
+    if (short_of_potions(z, er) && !safe) {
+        if (!c.d.facts.has_short_since) {
+            c.d.facts.has_short_since = true;
+            c.d.facts.short_since = env.tick;
+        }
+        if (env.tick - mind_int(z, er, "potions_said", -T_POTIONS_SAY) >= T_POTIONS_SAY) {
+            mind_put(z, er, "potions_said", env.tick);
+            speak_row(z, rt, env, w, dice, er, "team_potions");
+        }
+    } else if (!short_of_potions(z, er)) {
+        c.d.facts.has_short_since = false;
+    }
+}
+
+// Group._ward_of: the teammate here a mender heals first: under 60% health, in reach and sight, the lowest share (then nearer, then lower id).
+size_t team_ward_of(Zone& z, Runtime& rt, const World& w, size_t er, int64_t reach) {
+    const Hot& e = z.hot[er];
+    (void)w;
+    const Team* g = team_of(rt, e.group);
+    if (g == nullptr) return SIZE_MAX;
+    size_t best = SIZE_MAX;
+    double best_share = 2.0;
+    for (int32_t id : g->members) {
+        const size_t mr = row_of(z, id);
+        if (mr == SIZE_MAX) continue;
+        const Hot& m = z.hot[mr];
+        if (m.id == e.id || !m.alive || m.ghost || cheb(m.x, m.y, e.x, e.y) > reach) continue;
+        const double share = double(m.hp) / double(std::max<int64_t>(1, m.max_hp));
+        if (share >= T_WARD_BELOW || !rt.space.has_los(1, {e.x, e.y}, {m.x, m.y})) continue;
+        const int64_t d = cheb(m.x, m.y, e.x, e.y);
+        if (best == SIZE_MAX || share < best_share || (share == best_share && (d < cheb(z.hot[best].x, z.hot[best].y, e.x, e.y) || (d == cheb(z.hot[best].x, z.hot[best].y, e.x, e.y) && m.id < z.hot[best].id)))) {
+            best = mr;
+            best_share = share;
+        }
+    }
+    return best;
+}
+
+}  // namespace
+
 std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t i, const zoneclock::StepOut& clock) {
     if (env.think == nullptr) return "no rules for adventurers";
     Hot& h = z.hot[i];
@@ -1516,13 +1990,9 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
     think::Chain& chain = have->second;
     adventurer::refresh(chain, w, z, i, clock.ztick);
     think::Live live;
-    auto speak = [&](const std::string& situation) {  // World.speak: a line drawn from the situation's, at most one every SPEAK_EVERY ticks
-        CharState& cs = char_state(z, rt, env, w, i);
-        const int64_t n = env.speech != nullptr ? env.speech->lines(situation) : 0;
-        if (env.tick < cs.speak_ready || n == 0) return;
-        dice.between(0, n - 1);
-        cs.speak_ready = env.tick + kill::SPEAK_EVERY;
-    };
+    auto speak = [&](const std::string& situation) { speak_row(z, rt, env, w, dice, i, situation); };  // World.speak
+    int64_t asked_them = -1;  // the one the invite act asks about (its "invitee" answer), for its "willing"
+    int32_t focus_pick = -1;  // Inputs.focus_valid's p["_focus"], for who_focus
     // What a potion or a cast changed of the body, handed to the phases after it in the same tick (the world's entity is one body; the chain keeps
     // a copy of each phase's reading).
     auto resync = [&]() {
@@ -1566,9 +2036,57 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                 const Hot& t = z.hot[size_t(sl->second)];
                 return rt.space.has_los(1, {h.x, h.y}, {t.x, t.y}) ? "1" : "0";
             }
-            if (name == "front_d") {
-                if (h.group >= 0) return stop();
-                return "-1";
+            if (name == "front_d") {  // Group.front_distance: a back member in the player's zone: how far the nearest front teammate is from the target
+                const Team* g = team_of(rt, h.group);
+                if (g == nullptr || !env.has_player || role_of(w, env, z, i) != "back") return "-1";
+                const size_t tr = row_of(z, chain.a.target_id);
+                if (tr == SIZE_MAX) return stop();
+                int64_t best = -1;
+                for (int32_t id : g->members) {
+                    const size_t mr = row_of(z, id);
+                    if (mr == SIZE_MAX || mr == i || !z.hot[mr].alive || role_of(w, env, z, mr) != "front") continue;
+                    const int64_t d = cheb(z.hot[mr].x, z.hot[mr].y, z.hot[tr].x, z.hot[tr].y);
+                    if (best < 0 || d < best) best = d;
+                }
+                return std::to_string(best);
+            }
+            if (name == "ward") {  // Group.ward_of: the teammate a mender heals first, `x/y`
+                const size_t br = team_ward_of(z, rt, w, i, std::strtoll(args.c_str() + args.find(',') + 1, nullptr, 10));
+                return br == SIZE_MAX ? "-" : std::to_string(z.hot[br].x) + "/" + std::to_string(z.hot[br].y);
+            }
+            if (name == "leader") {  // follow_slot and stay: `x/y/moved_tick` of the leader, "-" (none or elsewhere)
+                const Team* g = team_of(rt, h.group);
+                const size_t lr = g != nullptr ? row_of(z, g->leader) : SIZE_MAX;
+                if (lr == SIZE_MAX) return "-";
+                return std::to_string(z.hot[lr].x) + "/" + std::to_string(z.hot[lr].y) + "/" + std::to_string(z.hot[lr].moved_tick);
+            }
+            if (name == "leader_zone") {  // follow_out: where the leader is and where it stands; teamless or leaderless: "-"
+                const Team* g = team_of(rt, h.group);
+                const size_t lr = g != nullptr ? row_of(z, g->leader) : SIZE_MAX;
+                if (lr == SIZE_MAX) return "-";
+                return z.name + "+" + z.name;
+            }
+            if (name == "guard") {  // after a player's death: not in a team of adventurers
+                const Team* g = team_of(rt, h.group);
+                return g != nullptr && g->has_guard ? stop() : "-";
+            }
+            if (name == "invitee") {  // Invite.tick: `kind/alive/last_fight/question/invite/group/size` of the one it asked about
+                asked_them = chain.a.invitee;  // (the act has cleared has_invitee; the id stays)
+                const size_t tr = row_of(z, asked_them);
+                if (tr == SIZE_MAX) return "-";
+                const Hot& t = z.hot[tr];
+                if (t.kind == Kind::Player) return stop();
+                const Team* tg = team_of(rt, t.group);
+                return std::string("adventurer/") + (t.alive ? "1/" : "0/") + std::to_string(char_state(z, rt, env, w, tr).ub.last_fight) + "/0/0/" + std::to_string(t.group) + "/" +
+                       (tg != nullptr ? std::to_string(tg->members.size()) : std::string("-1"));
+            }
+            if (name == "willing") {
+                const size_t tr = row_of(z, asked_them);
+                if (tr == SIZE_MAX) return stop();
+                const Will r = team_willing(z, rt, env, w, i, tr);
+                int64_t bits;
+                std::memcpy(&bits, &r.score, sizeof bits);
+                return std::to_string(bits) + "/" + r.reason;
             }
             if (name == "foe") {  // Senses.foes_on: the first, nearest
                 const senses::Area ar{&w, &z, &env, &rt, env.beginner};
@@ -1600,8 +2118,9 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                     if (o.live && o.alive && o.kind == Kind::Npc && o.target_id == h.id) return "1";
                 return "0";
             }
-            if (name == "ghost_mate") {  // Group.mates: a team's ghost; teamless, there is none
-                if (h.group >= 0) return stop();
+            if (name == "ghost_mate") {  // World._ghost_near: a ghost character to raise; the ghosts are the players' teammates (not built)
+                for (const Hot& o : z.hot)
+                    if (o.live && o.ghost && o.kind != Kind::Npc && o.id != h.id) return stop();
                 return "-";
             }
             if (name == "needy") {  // Senses.needy within 6 of it, itself left out: `id/dist/hp/max_hp/in_world/friend/los/x/y/effects` joined by +
@@ -1729,9 +2248,28 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             return got ? "1" : "0";
         }
         if (kind == "say") {
-            speak(args);
+            const size_t comma = args.find(',');
+            if (comma == std::string::npos) {
+                speak(args);
+                return "";
+            }
+            const size_t who = row_of(z, std::strtoll(args.c_str(), nullptr, 10));  // "id,situation": a word of the one it asked
+            if (who == SIZE_MAX) return stop();
+            speak_row(z, rt, env, w, dice, who, args.substr(comma + 1));
             return "";
         }
+        if (kind == "join") {  // Group.join(gid, e): the asker joins the team of the one it asked
+            const std::vector<int64_t> n = numbers(args);
+            team_join(z, rt, w, n[0], i);
+            return "";
+        }
+        if (kind == "form") {  // Group.form(leader = the asker, member = the one it asked): the new team's id
+            const std::vector<int64_t> n = numbers(args);
+            const size_t mr = row_of(z, n[1]);
+            if (mr == SIZE_MAX) return stop();
+            return std::to_string(team_form(z, rt, env, i, mr));
+        }
+        if (kind == "set_invite") return stop();  // an invitation to a player
         if (kind == "use") {  // World.use_item for a potion: it heals, restores mana or stamina; the answer is how many are left
             Cold& cd = z.cold[i];
             const int64_t* have_n = cd.inventory.find(args);
@@ -1789,7 +2327,8 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
         }
         return stop();
     };
-    live.decide_call = [&](const std::string& head, decide::Context&) -> int64_t {
+    std::function<void(decide::Context&)> fill_percept;  // the percept of the decision (Senses.look and the team's blackboard), again after a team is left
+    live.decide_call = [&](const std::string& head, decide::Context& ctx) -> int64_t {
         auto bits = [](double d) {
             int64_t b;
             std::memcpy(&b, &d, sizeof b);
@@ -1828,33 +2367,69 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             speak(head.substr(4));
             return 0;
         }
-        if (head == "ask:invite_candidate") {  // Group.invitee over the characters within ASK_RANGE: only "nobody it could team with" is built
+        if (head.rfind("check_leave:", 0) == 0) {  // Group.check_leave, then the look again (it reads the team)
+            team_check_leave(z, rt, env, w, i);
+            if (!rt.stopped.empty()) live.stopped = rt.stopped;
+            ctx.g1 = ctx.g2 = h.group;
+            if (live.stopped.empty()) fill_percept(ctx);
+            return 0;
+        }
+        if (head.rfind("member_notes:", 0) == 0) {  // Group.member_notes
+            team_member_notes(z, rt, env, w, dice, i);
+            ctx.g2 = h.group;
+            return 0;
+        }
+        if (head == "ask:invite_candidate") {  // Group.invitee over the characters within ASK_RANGE
             std::vector<int32_t> near;
             rt.grid.near(rt.grid_id, h.x, h.y, 8, 1, near);  // Senses.CHARS
-            const std::string mine = h.side >= 0 && w.sides.name(h.side) == "concord" ? "concord" : "ash";
-            for (int32_t id : near) {
-                const Hot& o = z.hot[size_t(z.slot.at(id))];
-                if (o.id == h.id || o.kind == Kind::Npc) continue;
-                if ((o.side >= 0 && w.sides.name(o.side) == "concord" ? "concord" : "ash") == mine) {
-                    live.stopped = "an adventurer with a character of its side near to ask";
-                    return 0;
-                }
+            const size_t best = team_invitee(z, rt, env, w, i, near);
+            if (best == SIZE_MAX) return bits(0.0);
+            ctx.invitee = z.hot[best].id;
+            return bits(1.0);
+        }
+        if (head == "ask:focus_valid") {  // Inputs.focus_valid: the team's focus, when it may fight it here
+            focus_pick = -1;
+            const Team* g = team_of(rt, h.group);
+            if (g == nullptr) return bits(0.0);
+            const int32_t f = team_focus_now(z, rt, env, w, *g);
+            const size_t fr = f >= 0 ? row_of(z, f) : SIZE_MAX;
+            if (fr != SIZE_MAX && z.hot[fr].alive && senses::can_harm(ar, i, fr) && !senses::peaceful(ar, i, fr)) {
+                focus_pick = f;
+                return bits(1.0);
             }
             return bits(0.0);
         }
+        if (head == "target:who_focus") return focus_pick;
         if (head == "ask:needs_town" && !env.town_here) return bits(0.0);  // Group.needs_town: no town on this map
         if (head == "ask:event_here" && !env.event_here) return bits(0.0);  // Events.answers: no event on
         live.stopped = "an adventurer's decision asks the world: " + head;
         return 0;
     };
-    live.context = [&](decide::Context& ctx) {
-        if (h.group >= 0) {
-            live.stopped = "an adventurer in a team";
-            return;
-        }
+    fill_percept = [&](decide::Context& ctx) {
         senses::Area ar{&w, &z, &env, &rt, env.beginner};
         const senses::Look l = senses::look(ar, i);
+        ctx.p = decide::Percept{};
         decide::Percept& p = ctx.p;
+        if (const Team* g = team_of(rt, h.group)) {  // Recorder.decide_percept's team
+            const size_t lr = row_of(z, g->leader);
+            if (lr == SIZE_MAX) {
+                live.stopped = "a team whose leader is not in the zone";
+                return;
+            }
+            const Hot& ld = z.hot[lr];
+            p.has_team = true;
+            p.team.leader = g->leader;
+            p.team.leader_found = true;
+            p.team.leader_here = true;
+            p.team.hold = g->hold;
+            p.team.intent = g->intent;
+            p.team.guard_here = g->has_guard && g->guard_zone == z.name;
+            p.team.leader_safe = (env.flags[size_t(ld.y * env.width + ld.x)] & 4) != 0;
+            p.team.leader_x = ld.x;
+            p.team.leader_y = ld.y;
+            p.team.moved = ld.moved_tick;
+            p.team.role = role_of(w, env, z, i);
+        }
         for (int32_t id : l.foes) p.foes.push_back(id);
         p.ally_foe = l.ally_foe;
         p.prey = l.prey;
@@ -1873,6 +2448,7 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             p.enemies.push_back(en);
         }
     };
+    live.context = fill_percept;
     const std::string why = think::run(*env.think, chain, dice, env.tick, clock.ztick, clock.decision_steps, jint(z.cold[i].saved.find("mind") != nullptr ? z.cold[i].saved.find("mind")->find("session_end") : nullptr, -1), live);
     if (!why.empty()) return why;
     adventurer::write_back(chain, w, z, i);
@@ -1894,6 +2470,8 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     std::set<int32_t> asleep(z.asleep.begin(), z.asleep.end());
     for (int32_t id : z.dead) asleep.insert(id);
     rt.arrived.clear();
+    load_teams(z, rt, w);
+    if (!rt.stopped.empty()) return rt.stopped;
     rt.searches_left = steer::SEARCHES_PER_TICK;
     if (!rt.space.has_map(1)) rt.space.set_map(1, env.width, env.height, env.flags);
     if (clock.second_tick) ground::sweep(z, env.tick);
@@ -1999,6 +2577,12 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     }
     z.rng = int64_t(dice.state());
     z.asleep.assign(asleep.begin(), asleep.end());
+    // Each team's blackboard, once the zone has run: on the decision steps of the zone, by the team's id (World.step_finish).
+    for (auto& kv : rt.teams) {
+        if ((clock.ztick + kv.second.id) % clock.decision_steps != 0) continue;
+        team_update(z, rt, env, w, kv.second);
+        if (!rt.stopped.empty()) return rt.stopped;
+    }
     return "";
 }
 
@@ -2052,7 +2636,6 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
             ki = size_t(ks->second);
             const Hot& kh = z.hot[ki];
             if (kh.kind != Kind::Adventurer) return "a kill by a player";
-            if (kh.group >= 0) return "a kill by a character in a team";
             if (t_body.faction.size()) return "a kill of a soldier by a character";
             // _remember_kill: two friends who both had threat on it (100: one point of damage) +10 each way; the one it was attacking, under
             // 30% health and saved by someone else, +25 for the killer; the one who had claimed it, -20 for someone else's kill.
@@ -2084,36 +2667,28 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
             if (os != z.slot.end() && z.hot[size_t(os->second)].live && os->second != int32_t(ki) && z.hot[size_t(os->second)].kind == Kind::Adventurer)
                 memory_note(z, size_t(os->second), kh.id, -20);
             kcs = &char_state(z, rt, env, w, ki);
-            killer.kind = "adventurer";
-            killer.group = -1;
-            killer.level = kh.level; killer.xp = kcs->xp; killer.hp = kh.hp; killer.max_hp = kh.max_hp; killer.hp_gain = kh.hp_gain;
-            killer.mana = kh.mana; killer.max_mana = kh.max_mana; killer.mana_gain = kh.mana_gain; killer.sta = kh.sta; killer.max_sta = kh.max_sta;
-            killer.min_hit = kh.min_hit; killer.max_hit = kh.max_hit;
-            killer.luck = kcs->cb.skills.count("luck") ? kcs->cb.skills["luck"] : 0;
-            killer.luck_base = kcs->ub.skill_base.count("luck") ? kcs->ub.skill_base["luck"] : 0;
-            killer.luck_practice = kcs->ub.practice.count("luck") ? kcs->ub.practice["luck"] : 0;
-            killer.speak_ready = kcs->speak_ready;
-            killer.newcomer = kcs->newcomer;
+            to_kill_char(z, rt, env, w, ki, killer);
         }
     }
+    // The teammates alive within TEAM_XP_RANGE of the creature share the experience, in the team's order.
     std::vector<kill::Char> team;
+    std::vector<size_t> team_rows;
+    if (kcs != nullptr && z.hot[ki].group >= 0)
+        if (const Team* g = team_of(rt, z.hot[ki].group))
+            for (int32_t id : g->members) {
+                const size_t mr = row_of(z, id);
+                if (mr == SIZE_MAX || mr == ki || !z.hot[mr].alive || cheb(z.hot[mr].x, z.hot[mr].y, h.x, h.y) > T_XP_RANGE) continue;
+                kill::Char mc;
+                to_kill_char(z, rt, env, w, mr, mc);
+                team.push_back(mc);
+                team_rows.push_back(mr);
+            }
     Dice dice;
     dice.set_state(uint64_t(z.rng));
     kill::Result r = kill::kill_creature(*env.speech, dice, env.tick, env.turns_open, t_body, c, killer, team, t_body.faction);
     z.rng = int64_t(dice.state());
-    if (kcs != nullptr) {  // what the kill did to the killer: experience, levels, luck, words
-        Hot& kh = z.hot[ki];
-        kh.level = killer.level; kh.max_hp = killer.max_hp; kh.hp = killer.hp; kh.max_mana = killer.max_mana; kh.mana = killer.mana;
-        kh.max_sta = killer.max_sta; kh.sta = killer.sta; kh.min_hit = killer.min_hit; kh.max_hit = killer.max_hit;
-        kcs->xp = killer.xp;
-        kcs->cb.level = killer.level; kcs->cb.min_hit = killer.min_hit; kcs->cb.max_hit = killer.max_hit; kcs->ub.level = killer.level;
-        kcs->speak_ready = killer.speak_ready;
-        if (killer.luck != (kcs->cb.skills.count("luck") ? kcs->cb.skills["luck"] : 0)) {
-            kcs->cb.skills["luck"] = killer.luck;
-            z.warm[ki].skills.set(nm(w.names.skills, "luck"), killer.luck);
-        }
-        kcs->ub.practice["luck"] = killer.luck_practice;
-    }
+    if (kcs != nullptr) from_kill_char(z, rt, env, w, ki, killer);  // what the kill did to the killer: experience, levels, luck, words
+    for (size_t k = 0; k < team.size(); ++k) from_kill_char(z, rt, env, w, team_rows[k], team[k]);
     h.hp = 0;
     h.alive = false;
     m.effects.clear();
