@@ -15,8 +15,8 @@
 #                                          cities (default: all in thornhold, the worst case)
 #
 # LOAD_BURST=0 leaves the five-logins burst out (the player count is then exactly N).
-# LOAD_SEND_EVERY=2 sends each player a snapshot every 2nd tick (an experiment).
-# LOAD_INTEREST=1 turns the interest box on (docs/SCALE.md 13).
+# (defaults since the flip: --interest 1 and --send-every 2, i.e. 10 Hz)
+# LOAD_INTEREST=0 turns the interest box off, LOAD_SEND_EVERY=1 sends at 20 Hz (both on by default: docs/SCALE.md 13).
 # LOAD_PROFILE=0 turns the world's profiler off (default on: two clock reads a body).
 #
 # Takes the heavy lock (docs/TESTING.md): the numbers mean little on a busy
@@ -33,7 +33,7 @@ echo "native: $([ "$ARGENTAO_NATIVE" = 0 ] && echo off || echo on), $(sysctl -n 
 printf '%-7s %-9s %-8s %-8s %-8s %-8s %-12s %-9s %-9s %s\n' players ticks p50ms p99ms maxms over50 srv_B/s/pl bot_B/s rss_MB burst_login_ms
 for n in "${sizes[@]}"; do
 	data=$(mktemp -d)
-	godot --headless --path . --script res://server/main.gd -- --data "$data" --port "$port" --admin-port "$admin" --create-max 10000 --hash-rounds "${LOAD_HASH_ROUNDS:-2000}" --profile "${LOAD_PROFILE:-1}" --send-every "${LOAD_SEND_EVERY:-1}" --interest "${LOAD_INTEREST:-0}" --max-connections "${LOAD_MAXCONN:-0}" > "$data/server.out" 2>&1 &
+	godot --headless --path . --script res://server/main.gd -- --data "$data" --port "$port" --admin-port "$admin" --create-max 10000 --hash-rounds "${LOAD_HASH_ROUNDS:-2000}" --profile "${LOAD_PROFILE:-1}" --send-every "${LOAD_SEND_EVERY:-2}" --interest "${LOAD_INTEREST:-1}" --max-connections "${LOAD_MAXCONN:-0}" > "$data/server.out" 2>&1 &
 	spid=$!
 	# Wait for the admin channel.
 	up=0

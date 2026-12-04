@@ -10,10 +10,12 @@ const Bans = preload("res://server/bans.gd")
 const NetLink = preload("res://sim/link/net_link.gd")
 const HttpMailer = preload("res://server/http_mailer.gd")
 const Store = preload("res://server/store.gd")
+const Accounts = preload("res://server/accounts.gd")
 
 const TESTS: Array[String] = [
 	"test_log_rotation",
 	"test_account_lifecycle",
+	"test_unique_character_names",
 	"test_world_store",
 	"test_clock_and_catch_up",
 	"test_admin_commands",
@@ -118,7 +120,7 @@ func test_account_lifecycle() -> void:
 	var mk := func(account: String, cname: String) -> String:
 		return acc.create_character(account, {"player": {"class_id": "warrior", "display_name": cname}})["id"]
 	var aria: String = mk.call("alice", "Aria")
-	var aria2: String = mk.call("alice", "Aria")
+	var aria2: String = mk.call("alice", "Aria2")
 	var bo: String = mk.call("bob", "Bo")
 	var cy: String = mk.call("carol", "Cy")
 	var soc = net.social
@@ -130,15 +132,14 @@ func test_account_lifecycle() -> void:
 	soc._save("carol")
 	soc.data("alice")["friends"] = [{"name": "Bo", "account": "bob"}]
 	soc._save("alice")
-	# Two characters called Aria: deleting one keeps the name in friend lists.
 	check(net.delete_character("alice", aria) == "", "a character is deleted")
-	check(soc.data("bob")["friends"].any(func(e): return e["name"] == "Aria"), "a twin with the same name keeps the friend entry")
+	check(not soc.data("bob")["friends"].any(func(e): return e["name"] == "Aria"), "its name left bob's friends at once")
 	# While a character is in the world, it cannot be deleted.
 	net.play.online[aria2] = {"account": "alice", "player": 999}
 	check(net.delete_character("alice", aria2) != "" and acc.has_character("alice", aria2), "a character in the world is refused")
 	net.play.online.erase(aria2)
 	check(net.delete_character("alice", aria2) == "", "and deleted once it is out")
-	check(not soc.data("bob")["friends"].any(func(e): return e["name"] == "Aria") and soc.data("bob")["incoming"].is_empty(), "its name left bob's friends and requests")
+	check(soc.data("bob")["incoming"].is_empty(), "and the request from Aria is gone")
 	check(not soc.data("carol")["friends"].any(func(e): return e["name"] == "Aria") and soc.data("carol")["friends"].size() == 1, "and carol's; her other friend stays")
 	check(Store.read_json(dir + "/accounts_data/social/bob.json")["friends"].size() == 1, "the files were written")
 	check(net.delete_character("alice", "cnope") == "No such character.", "an unknown id says so")
@@ -158,6 +159,48 @@ func test_account_lifecycle() -> void:
 	check(g.command("delete account carol").begins_with("usage"), "the command wants its confirmation")
 	check(g.command("delete account carol yes").begins_with("deleted account carol") and not acc.has_account("carol"), "the command deletes")
 	check(acc.has_account("alice") and cy != "", "other accounts are untouched")
+	g.shutdown()
+	_cleanup()
+
+
+## Character names are unique without regard to case; a deleted character
+## frees its name; twins from older files get a number at load.
+func test_unique_character_names() -> void:
+	var dir: String = _root()
+	var g = _game(dir)
+	var acc = g.accounts
+	for n in ["alice", "bob"]:
+		acc.add_account(n, "x", n + "@example.com")
+	var mk := func(account: String, cname: String) -> Dictionary:
+		return acc.create_character(account, {"player": {"class_id": "warrior", "display_name": cname}})
+	var first: Dictionary = mk.call("alice", "Aria")
+	check(first["ok"], "the first Aria is made")
+	var again: Dictionary = mk.call("bob", "aria")
+	check(not again["ok"] and again["code"] == "name_taken" and again["error"] == Accounts.NAME_TAKEN, "aria, any case, is refused with a clear message")
+	check(not mk.call("alice", " ARIA ")["ok"], "even from the same account, with spaces about")
+	check(mk.call("bob", "Ariadne")["ok"], "a different name is fine")
+	check(acc.name_taken("aRiA") and not acc.name_taken("Nobody"), "name_taken sees it")
+	# Deleting frees the name.
+	check(g.net.delete_character("alice", first["id"]) == "", "Aria is deleted")
+	check(mk.call("bob", "Aria")["ok"], "and the name is free again")
+	# Twins from before: two files with one name, a new Accounts reads them.
+	var other: Dictionary = mk.call("alice", "Zed")
+	var twin: Dictionary = mk.call("bob", "Zeta")
+	var f: String = dir + "/accounts_data/characters/%s.json" % twin["id"]
+	var data: Dictionary = Store.read_json(f)
+	data["player"]["display_name"] = "zed"
+	Store.write_json(f, data)
+	g.net.social.data("alice")["friends"] = [{"name": "zed", "account": "bob"}, {"name": "Zed", "account": "alice"}]
+	var fresh = Accounts.new(dir + "/accounts_data", 50)
+	var fixed: Array = fresh.fix_duplicate_names()
+	check(fixed.size() == 1 and fixed[0]["account"] == "bob" and fixed[0]["new"] == "zed2", "the later twin gets a number: %s" % str(fixed))
+	check(fresh.name_taken("zed2") and fresh.name_taken("Zed"), "both names are now taken once")
+	check(fresh.characters("bob").any(func(c): return c["name"] == "zed2"), "and the character shows its new name")
+	check(fresh.fix_duplicate_names().is_empty(), "a second pass changes nothing")
+	# The old save brought in under a taken name gets a free one.
+	acc.add_account("carol", "x", "c@example.com")
+	var legacy: Dictionary = acc.import_legacy("carol", {"player": {"class_id": "warrior", "display_name": "Zed"}})
+	check(legacy["ok"] and fresh.characters("carol").is_empty() or acc.characters("carol")[0]["name"] == "Zed2", "a legacy save with a taken name is numbered")
 	g.shutdown()
 	_cleanup()
 

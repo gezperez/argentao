@@ -11,6 +11,10 @@ extends SceneTree
 ##                        200000; the load test lowers it so bots can sign up)
 ##   --profile <0|1>      the world's own profiler (admin `stats prof`; costs two
 ##                        clock reads a body, for measuring only)
+##   --interest <0|1>    the interest box (default 1: a player gets only the bodies,
+##                        loot and sounds near them; docs/SCALE.md 13)
+##   --send-every <n>     a snapshot every n-th tick (default 2: 10 Hz; 1 is 20 Hz)
+##   --max-connections <n>  the cap on connections (default 64)
 ##   --create-max <n>     accounts one address may make an hour (default 5; the
 ##                        load test makes dozens from localhost)
 ## The admin command `stop`, or a file named STOP in the data folder, ends it

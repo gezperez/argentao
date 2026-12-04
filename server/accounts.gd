@@ -23,6 +23,10 @@ const MIN_PASSWORD := AccountRules.MIN_PASSWORD
 
 var root: String
 var rounds: int
+## Character names are unique, compared without case: lower-case name -> id.
+## Built from the files at the first need, kept up to date by create/delete.
+var _names := {}
+var _names_ready := false
 
 
 func _init(dir: String, hash_rounds: int = Password.ROUNDS) -> void:
@@ -250,6 +254,87 @@ static func _no(text: String) -> Dictionary:
 	return {"ok": false, "error": text}
 
 
+# --- character names (unique, owner decision 2026-12-04) --------------------
+
+const NAME_TAKEN := "That name is taken. Choose another."
+
+
+static func _name_key(name: String) -> String:
+	return name.strip_edges().to_lower()
+
+
+func _ensure_names() -> void:
+	if _names_ready:
+		return
+	_names_ready = true
+	_names = {}
+	for r in _all_characters():
+		_names[_name_key(r["name"])] = r["id"]
+
+
+## Every character of every account, oldest account first, then by id:
+## [{"account", "id", "name"}].
+func _all_characters() -> Array:
+	var rows: Array = []
+	var accounts_dir: String = root + "/accounts"
+	for f in DirAccess.get_files_at(accounts_dir):
+		if not f.ends_with(".json"):
+			continue
+		var a: Dictionary = Store.read_json(accounts_dir + "/" + f)
+		for id in a.get("characters", []):
+			var c: Dictionary = Store.read_json(_character_path(str(id)))
+			if c.is_empty():
+				continue
+			rows.append({"account": str(a.get("name", f.trim_suffix(".json"))), "id": str(id), "name": str(c.get("player", {}).get("display_name", "")),
+				"created": float(a.get("created", 0))})
+	rows.sort_custom(func(x, y): return x["created"] < y["created"] or (x["created"] == y["created"] and x["id"] < y["id"]))
+	return rows
+
+
+## True when a character already has this name (any case).
+func name_taken(char_name: String) -> bool:
+	_ensure_names()
+	return _names.has(_name_key(char_name))
+
+
+## `char_name`, or the name with the first number that makes it free
+## ("Aria2", "Aria3"...); at most 16 letters, as a name may be.
+func free_name(char_name: String) -> String:
+	var n: String = char_name.strip_edges()
+	if not name_taken(n):
+		return n
+	var i := 2
+	while true:
+		var cand: String = n.substr(0, 16 - str(i).length()) + str(i)
+		if not name_taken(cand):
+			return cand
+		i += 1
+	return n
+
+
+## Once at load: characters that share a name (from before names were
+## unique) keep the name for the oldest and get a number added for the rest.
+## Returns [{"account", "id", "old", "new"}] for what changed, so the caller
+## can clean friend lists that pointed at the old name.
+func fix_duplicate_names() -> Array:
+	_names_ready = true
+	_names = {}
+	var changed: Array = []
+	for r in _all_characters():
+		var key: String = _name_key(r["name"])
+		if not _names.has(key):
+			_names[key] = r["id"]
+			continue
+		var fresh: String = free_name(r["name"])
+		var file: Dictionary = Store.read_json(_character_path(r["id"]))
+		if file.has("player"):
+			file["player"]["display_name"] = fresh
+			if Store.write_json(_character_path(r["id"]), file):
+				_names[_name_key(fresh)] = r["id"]
+				changed.append({"account": r["account"], "id": r["id"], "old": r["name"], "new": fresh})
+	return changed
+
+
 # --- characters -------------------------------------------------------------
 
 ## The account's characters, for the list a player picks from.
@@ -275,6 +360,11 @@ func create_character(name: String, content: Dictionary) -> Dictionary:
 	var ids: Array = data["characters"]
 	if ids.size() >= MAX_CHARACTERS:
 		return _no("An account has at most %d characters." % MAX_CHARACTERS)
+	var wanted: String = str(content["player"].get("display_name", ""))
+	if wanted != "" and name_taken(wanted):
+		var taken := _no(NAME_TAKEN)
+		taken["code"] = "name_taken"
+		return taken
 	var id: String = "c" + Crypto.new().generate_random_bytes(8).hex_encode()
 	var file: Dictionary = content.duplicate()
 	file["id"] = id
@@ -287,6 +377,8 @@ func create_character(name: String, content: Dictionary) -> Dictionary:
 	ids.append(id)
 	if not Store.write_json(_account_path(name), data):
 		return _no("The account could not be saved.")
+	if wanted != "":
+		_names[_name_key(wanted)] = id
 	var out := {"ok": true, "error": "", "id": id}
 	return out
 
@@ -338,6 +430,9 @@ func delete_account(name: String) -> Dictionary:
 		var cname: String = str(Store.read_json(_character_path(str(id))).get("player", {}).get("display_name", ""))
 		if cname != "":
 			names.append(cname)
+			_ensure_names()
+			if _names.get(_name_key(cname), "") == str(id):
+				_names.erase(_name_key(cname))
 		if str(id).is_valid_identifier():
 			Store.remove(_character_path(str(id)))
 	Store.remove(_account_path(name))
@@ -351,7 +446,11 @@ func delete_character(name: String, id: String) -> bool:
 	data["characters"].erase(id)
 	if not Store.write_json(_account_path(name), data):
 		return false
+	var gone: String = str(Store.read_json(_character_path(id)).get("player", {}).get("display_name", ""))
 	Store.remove(_character_path(id))
+	_ensure_names()
+	if _names.get(_name_key(gone), "") == id:
+		_names.erase(_name_key(gone))
 	return true
 
 
@@ -403,7 +502,10 @@ func import_legacy(name: String, state: Dictionary) -> Dictionary:
 		return _no("The old save was already brought in.")
 	if typeof(state.get("player")) != TYPE_DICTIONARY:
 		return _no("That is not a save.")
-	var content := {"player": state["player"], "explored": state.get("explored", {}), "visited": state.get("visited", [])}
+	var player: Dictionary = state["player"].duplicate()
+	if str(player.get("display_name", "")) != "":
+		player["display_name"] = free_name(str(player["display_name"]))
+	var content := {"player": player, "explored": state.get("explored", {}), "visited": state.get("visited", [])}
 	var made: Dictionary = create_character(name, content)
 	if made["ok"]:
 		data = _read_account(name)

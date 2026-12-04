@@ -110,6 +110,7 @@ func test_character_files() -> void:
 	var content: Dictionary = w.player_save(w.player)
 	var ids: Array = []
 	for i in range(Accounts.MAX_CHARACTERS):
+		content["player"]["display_name"] = "Hero%d" % i
 		var made: Dictionary = a.create_character("alice", content)
 		check(made["ok"], "character %d" % (i + 1))
 		ids.append(made["id"])
@@ -119,7 +120,8 @@ func test_character_files() -> void:
 	check(a.load_character("bob", ids[0]).is_empty() and not a.save_character("bob", ids[0], content) and not a.delete_character("bob", ids[0]), "another account cannot read, write or delete it")
 	check(a.load_character("alice", "../accounts/alice").is_empty(), "an id is never a path")
 	check(a.delete_character("alice", ids[0]) and a.characters("alice").size() == 9 and not FileAccess.file_exists(a.root + "/characters/%s.json" % ids[0]), "deleting frees a place and removes the file")
-	check(a.create_character("alice", content)["ok"], "which can be used")
+	content["player"]["display_name"] = "Hero0"
+	check(a.create_character("alice", content)["ok"], "which can be used (and Hero0 is free again)")
 	after_each_cleanup()
 
 

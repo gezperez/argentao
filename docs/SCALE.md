@@ -733,3 +733,15 @@ for far bodies).
   far ones; an outer ring at half the rate would help a zone with 500 players
   in the box; later, measured).
 
+### The flip (2026-12-04)
+
+The Client line's part of S3 and S4 is merged (2a210bb4); its online robot
+passed 81/0 with `--interest 1`, and with `--interest 1` plus send every 2nd
+tick. **Defaults are now `--interest 1` and `--send-every 2`** (10 Hz) in
+`server/game_server.gd`; `--interest 0` and `--send-every 1` give the old
+behaviour (the load test reads `LOAD_INTEREST` and `LOAD_SEND_EVERY` and passes
+them explicitly). Events carry their `tick` so a client can space what a
+10 Hz send batches. Checked after the flip: server, net, hardening, social
+and trade groups, the full suite, the online robot 81/0 on the server's own
+defaults.
+
