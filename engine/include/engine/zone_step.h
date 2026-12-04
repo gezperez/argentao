@@ -4,11 +4,13 @@
 // for a zone no character is near and where nobody dies. What it does not do yet stops it (`unsupported` says what), not guesses:
 // effects, creatures that think (threats, targets), characters, towns and travel.
 #include <cstdint>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "engine/combat.h"
 #include "engine/dice.h"
 #include "engine/grid.h"
 #include "engine/kill.h"
@@ -31,6 +33,8 @@ struct Env {
     const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
     const kill::Speech* speech = nullptr;
     const spells::Table* spells = nullptr;  // the creatures' spells (a turn reads them)
+    const combat::Tables* combat = nullptr;  // classes, items and races (a blow reads them)
+    std::string side;                       // the map's side ("concord", "host", ...), "" for none
     int32_t side_faction = -1;              // the faction id of the map's side (GameMap.side), -1 for none
 };
 
@@ -45,14 +49,15 @@ struct Runtime {
     std::unordered_map<int32_t, steer::Walker> walkers;  // Steer's per-body state (path, waits), made from the saved record on first use
     std::unordered_set<int32_t> arrived;             // who came back to life this tick (Senses.near leaves them out)
     int64_t searches_left = 0;                       // World.searches_left: the zone's path searches of this step
+    std::set<int32_t>* sleepers = nullptr;           // the step's asleep set (a blow wakes its target)
     bool any_asleep = false;                         // something sleeps (a mover of a soldier wakes it: not built)
     std::string stopped;                             // set by a rule that needs what is not built yet
 };
 Runtime make_runtime(const Zone& z, int width, int height);
 
 // A creature's death by nothing a character did (killer = itself): World._kill for a creature, on the rows (the kill rules of E4b, the pile
-// on its tile, the dead list). `turns_open` is the Env's. Returns "" or what it cannot do.
-std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, int32_t id);
+// on its tile, the dead list). `turns_open` is the Env's. `killer` is the body that struck it (-1: itself). Returns "" or what it cannot do.
+std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, int32_t id, int32_t killer = -1);
 
 // One tick of the zone. Returns "" or what it cannot do yet (the zone is then left as it was at the first such body).
 std::string step(Zone& z, Runtime& rt, const Env& env, const World& w);

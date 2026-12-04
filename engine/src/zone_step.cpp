@@ -41,10 +41,10 @@ Runtime make_runtime(const Zone& z, int width, int height) {
 namespace {
 
 // World._after for a creature's step.
-int64_t after(const Env& env, const Hot& h, int64_t old_at, int64_t n, int64_t zone_step) {
+int64_t after(const Env& env, const Hot& h, int64_t old_at, int64_t n, int64_t zone_step, bool step = true) {
     if (zone_step <= 1) return env.tick + n - (env.turns_open && h.last_turn < env.tick ? 1 : 0);
     if (old_at > env.tick - zone_step) return old_at + n;
-    return env.tick - (zone_step - 1) / 2 + n;  // step == true
+    return step ? env.tick - (zone_step - 1) / 2 + n : env.tick - zone_step + 1 + n;
 }
 
 // World.try_move for a creature (npc, not ghost, no effects, nothing carried or ridden).
@@ -59,7 +59,11 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     // Creatures keep out of towns (soldiers to their own side's: not handled, the zone has no faction bodies) and off the ways out.
     if (h.kind == Kind::Npc && (f & kSafe) && (h.hostile || (h.faction >= 0 && h.faction != env.side_faction))) return false;
     if (h.kind == Kind::Npc && (f & kExit)) return false;
-    if (h.faction >= 0 && rt.any_asleep) rt.stopped = "a soldier moving while others sleep (it wakes the sleepers round it)";
+    if (h.faction >= 0 && rt.sleepers != nullptr)  // _wake_round wakes the sleepers filed in the buckets round it: a dead body is in none
+        for (int32_t id : *rt.sleepers) {
+            auto sl = z.slot.find(id);
+            if (sl != z.slot.end() && z.hot[size_t(sl->second)].live && z.hot[size_t(sl->second)].alive) rt.stopped = "a soldier moving while others sleep (it wakes the sleepers round it)";
+        }
     rt.occupancy.erase(int32_t(h.y * env.width + h.x));
     h.prev_x = h.x;
     h.prev_y = h.y;
@@ -242,6 +246,70 @@ std::string group_of(const World& w, const Hot& h) {
     return side_group(h.faction >= 0 ? w.factions.name(h.faction) : std::string());
 }
 
+// A creature's blow on a creature (World.try_attack, then _damage and, if it kills, _kill): the target is whoever stands on the tile the
+// attacker faces. The attacker has no effects and no abilities here (a turn that would use them stops first), the target is not a character.
+void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
+    Hot& s = z.hot[si];
+    if (!s.alive || env.tick < s.attack_at) return;
+    if (env.combat == nullptr) {
+        rt.stopped = "no combat tables";
+        return;
+    }
+    s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * 1.0)), zone_step, false);
+    auto occ = rt.occupancy.find(int32_t((s.y + s.heading_y) * env.width + s.x + s.heading_x));
+    if (occ == rt.occupancy.end()) return;
+    const size_t ti = size_t(z.slot.at(occ->second));
+    Hot& t = z.hot[ti];
+    Warm& tm = z.warm[ti];
+    if (!t.alive) return;
+    if (t.kind != Kind::Npc) {
+        rt.stopped = "a blow at a character";
+        return;
+    }
+    // _can_harm: two that are not characters; soldiers of opposite sides fight, creatures do not.
+    const std::string ga = group_of(w, s), gb = group_of(w, t);
+    const bool enemies = !ga.empty() && !gb.empty() && ga != gb;
+    if (s.id == t.id || !(s.faction >= 0 && t.faction >= 0 && enemies)) return;
+    // peaceful: where either stands on safe ground
+    const bool safe = (env.flags[size_t(s.y) * size_t(env.width) + size_t(s.x)] & kSafe) || (env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)] & kSafe);
+    if (safe && (env.side != "concord" && env.side != "host" ? true : !enemies)) return;
+    if (!z.warm[ti].effects.empty()) {
+        rt.stopped = "effects";
+        return;
+    }
+    auto body = [&](const Hot& h, const Warm& m) {
+        combat::Body b;
+        for (size_t k = 0; k < m.skills.size(); ++k) b.skills[m.skills.at(k).first] = m.skills.at(k).second;  // a creature's melee and evasion
+        b.is_char = false;
+        b.family = h.family >= 0 ? w.families.name(h.family) : std::string();
+        b.level = h.level;
+        b.min_hit = h.min_hit;
+        b.max_hit = h.max_hit;
+        b.armor = h.armor;
+        return b;
+    };
+    const combat::Body attacker = body(s, z.warm[si]), defender = body(t, tm);
+    const int64_t dmg = combat::roll_melee(*env.combat, dice, attacker, defender);
+    if (dmg < 0) return;  // a miss (its event is not built: E7b)
+    // block_chance and stab_chance are 0 for a creature (no shield, no stabbing weapon), a creature has no paralysing blow; its on-hit abilities
+    // would have stopped the turn.
+    // _damage: wake, threat on the one hit, the hit points, the kill.
+    rt.sleepers->erase(t.id);
+    rt.any_asleep = !rt.sleepers->empty();
+    if (int64_t* th = tm.threat.find(s.id)) *th += dmg * 100;
+    else tm.threat.set(s.id, dmg * 100);
+    t.hp -= dmg;
+    if (t.hp > 0) return;
+    z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
+    z.rng = int64_t(dice.state());
+    const std::string why = kill_creature(z, rt, env, w, t.id, s.id);
+    dice.set_state(uint64_t(z.rng));
+    rt.sleepers->clear();
+    rt.sleepers->insert(z.asleep.begin(), z.asleep.end());
+    rt.any_asleep = !rt.sleepers->empty();
+    if (!why.empty()) rt.stopped = why;
+}
+
 // Reasoner.think_creature for the beast profile: World._choose_target over the rows and the senses grid, then the creature's turn
 // (creature::turn driven by the rows). Returns "" or what it cannot do yet.
 std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t i, const zoneclock::StepOut& clock) {
@@ -343,6 +411,11 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     cx.turns_open = env.turns_open;
     cx.has_target = tr != nullptr;
     cx.move_fn = [&](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
+    cx.attack_fn = [&]() {
+        h.heading_x = int32_t(b.heading_x);  // CreatureMelee turned it toward the target before the blow
+        h.heading_y = int32_t(b.heading_y);
+        try_attack(z, rt, env, w, dice, i, clock.zone_step);
+    };
     cx.steer_fn = [&](int64_t gx, int64_t gy, int64_t radius, bool onto) {
         auto wit = rt.walkers.find(h.id);
         if (wit == rt.walkers.end()) wit = rt.walkers.emplace(h.id, steer::walker_from_json(z.cold[i].saved)).first;
@@ -380,6 +453,7 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     const int64_t heading_x0 = b.heading_x, heading_y0 = b.heading_y;
     creature::turn(*env.spells, dice, cx, b, t, reactions);
     if (!cx.unbuilt.empty()) return "a creature's " + cx.unbuilt + " (body " + std::to_string(h.id) + ")";
+    if (!rt.stopped.empty()) return rt.stopped;
     h.flank_until = b.flank_until;
     if (b.heading_x != heading_x0 || b.heading_y != heading_y0) {  // the turn turned it (a step turns it on the row itself)
         h.heading_x = int32_t(b.heading_x);
@@ -410,6 +484,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     if (clock.second_tick) ground::sweep(z, env.tick);
     respawn_due(z, rt, env, w, asleep);
     rt.any_asleep = !asleep.empty();
+    rt.sleepers = &asleep;
     // The ground a creature stands on (the sleep rule leaves a creature that stands on loot awake).
     std::set<int64_t> piles;
     for (const Pile& p : z.ground) piles.insert(int64_t(p.y) * env.width + p.x);
@@ -488,7 +563,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     return "";
 }
 
-std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, int32_t id) {
+std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, int32_t id, int32_t killer_id) {
     auto it = z.slot.find(id);
     if (it == z.slot.end()) return "no such body";
     const size_t i = size_t(it->second);
@@ -529,7 +604,7 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
     t_body.last_turn = h.last_turn;
     for (size_t k = 0; k < m.threat.size(); ++k) t_body.threat[m.threat.at(k).first] = m.threat.at(k).second;
     kill::Char killer;
-    killer.id = h.id;
+    killer.id = killer_id >= 0 ? killer_id : h.id;
     killer.kind = "npc";
     std::vector<kill::Char> team;
     Dice dice;

@@ -234,7 +234,8 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
             e.heading_x = dx;
             e.heading_y = dy;
             if (ctx.steer_fn) {
-                ctx.unbuilt = "melee";
+                if (t.is_char || !ctx.attack_fn) ctx.unbuilt = "tokens (a blow at a character)";
+                else ctx.attack_fn();  // World._take_token is true for a target that is not a character
                 return;
             }
             if (take_token(ctx, e, t, "melee")) nested(dice, ctx, reactions, "attack:" + me, false);

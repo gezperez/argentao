@@ -4,7 +4,7 @@ extends SceneTree
 ## The proof of E7 from here on: dump equality, not recorded answers.
 ##   SCENE   creatures (default): wolves, rats and deer wandering in a zone nobody is near; tier 0.
 ##           watched: a player stands still in a far corner of the zone (watchers 1: the senses grid answers; nobody is within reach).
-##           soldiers: the watched zone with two camps of soldiers (Concord and Host guards) 14 tiles apart: they choose targets and walk at each other.
+##           soldiers: the watched zone with two camps of soldiers (Concord and Host guards) GAP (14) tiles apart, SOLDIERS (4) of each side, SOLDIER_HP (0: full) hit points to start with: they choose targets and walk at each other.
 ##           far: the same zone two exits from the player (tier 1: its step comes every FAR_EVERY ticks).
 ##   SLEEP   0: creatures never fall asleep, so they all wander (default 1).
 ##   RANDOM  0: creatures come back near their homes, not at random spots (default 1, the game's).
@@ -71,10 +71,12 @@ func _init() -> void:
 		for k in range(int(_env("SOLDIERS", "4"))):
 			var left: Vector2i = w._free_near(Vector2i(20, 12 + k * 3))
 			var right: Vector2i = w._free_near(Vector2i(20 + gap, 12 + k * 3))
-			if left.x >= 0:
-				w.spawn_npc("concord_guard", left)
-			if right.x >= 0:
-				w.spawn_npc("host_guard", right)
+			var frail: int = int(_env("SOLDIER_HP", "0"))
+			for pair in [["concord_guard", left], ["host_guard", right]]:
+				if pair[1].x >= 0:
+					var sol = w.spawn_npc(pair[0], pair[1])
+					if frail > 0 and sol != null:
+						sol.hp = frail  # hurt, not weaker: the save keeps hp, not max_hp
 	w._use_zone("z0")
 	if scene == "watched" or scene == "soldiers":
 		w.travel("z1", Vector2i(61, 37))
@@ -83,6 +85,9 @@ func _init() -> void:
 	for i in range(warm):
 		w.events.clear()
 		w.step()
+	var decided: Dictionary = {}  # decisions made before the save (the save does not keep the count: both engines count from the save)
+	for id in w.zones["z1"]["entities"]:
+		decided[id] = w.zones["z1"]["entities"][id].decisions
 	var save: Dictionary = w.save_state()
 	var s := FileAccess.open(out + "/save.json", FileAccess.WRITE)
 	s.store_string(JSON.stringify(save, "", false))
@@ -148,7 +153,7 @@ func _init() -> void:
 			path.append("%d,%d" % [p.x, p.y])
 		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s faction %s decisions %d flank %d blocked %d threat %s steer %d/%d/%d,%d/%s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
-			e.faction if e.faction != "" else "-", e.decisions, e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
+			e.faction if e.faction != "" else "-", e.decisions - int(decided.get(id, 0)), e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
 			e.path_wait, e.path_fails, e.path_goal.x, e.path_goal.y, ";".join(path) if not path.is_empty() else "-"])
 	lines.append("dead %s" % ",".join(PackedStringArray(zg.get("dead", {}).keys().map(func(i): return str(i)))))
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)
