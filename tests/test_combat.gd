@@ -2,6 +2,7 @@ extends "res://tests/base.gd"
 ## Moving, fighting, spells, classes, creatures' abilities, skills and effects.
 
 const TESTS: Array[String] = [
+	"test_event_weapon_kind",
 	"test_hiding_moves",
 	"test_move_and_cooldown",
 	"test_wall_blocks_but_turns",
@@ -45,6 +46,35 @@ const TESTS: Array[String] = [
 
 const Dump = preload("res://sim/dump.gd")
 const Recorder = preload("res://sim/recorder.gd")
+
+
+## Hit, miss and block events say what struck (docs/SERVER.md 8.7).
+func test_event_weapon_kind() -> void:
+	var w = open_world()
+	var p = w.player
+	p.equipment.erase("weapon")
+	check(w.weapon_kind(p) == "fists", "nothing in hand: fists")
+	for pair in [["dawn_sword_1", "blade"], ["war_axe", "blade"], ["blessed_mace", "blunt"], ["dawn_staff_1", "staff"], ["dawn_bow_1", "bow"], ["dawn_knuckles_1", "fists"]]:
+		p.equipment["weapon"] = pair[0]
+		check(w.weapon_kind(p) == pair[1], "%s is %s" % [pair[0], pair[1]])
+	var adder = w.spawn_npc("adder", Vector2i(6, 5))
+	check(w.weapon_kind(adder) == "serpent", "an adder strikes as a serpent")
+	# The events carry it.
+	p.equipment["weapon"] = "dawn_sword_1"
+	p.pos = Vector2i(5, 5)
+	p.heading = Vector2i(1, 0)
+	adder.hp = 100000
+	adder.max_hp = 100000
+	w.events.clear()
+	var seen := {}
+	for i in range(200):
+		w.try_attack(p)
+		w.step()
+		for ev in w.events:
+			if ev["type"] in ["hit", "miss", "block"] and ev.has("weapon"):
+				seen[ev["type"] + ":" + ev["weapon"]] = true
+		w.events.clear()
+	check(seen.has("hit:blade") or seen.has("miss:blade"), "the player's blows say blade (%s)" % str(seen.keys()))
 
 
 func test_move_and_cooldown() -> void:
