@@ -85,6 +85,11 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
   attached, warnings and mutes for a time, a moderation log, and the admin
   commands `warn`, `mute`, `unmute`, `reports`, `report show|close`. Bans
   are the Server line's (SERVER.md 17), reused.
+  **Known gaps (small, not fixed):** a friend entry keeps the name of a
+  character that was deleted or renamed, so it shows offline for ever (the
+  friend can be removed by hand); and a warning is taken off the pending list
+  (`Penalties.take_pending`) just before it is shown, so it is lost if the
+  connection dies in that moment.
 - **PO11. Trading.** A two-sided trade window between players: both put
   items and gold in, both confirm, any change clears both confirmations,
   the server checks bags at the moment of the swap. Duels stay later.
