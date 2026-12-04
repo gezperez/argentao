@@ -33,7 +33,7 @@ group_of() {
 for f in $files; do
 	case "$f" in
 		server/*|sim/link/*)
-			for g in link net server players accounts hardening forged update zones password standings; do add $g; done
+			for g in link net server players accounts hardening forged update zones password standings social; do add $g; done
 			online=1; note "$f: the server or the link" ;;
 		tests/base.gd|tests/run_tests.gd|project.godot|sim/*|content/*|maps/*)
 			full=1; note "$f: the rules or the test base" ;;

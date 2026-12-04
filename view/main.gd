@@ -9,6 +9,7 @@ const LocalLink = preload("res://sim/link/local_link.gd")
 const Online = preload("res://view/online.gd")
 const SettingsScreen = preload("res://view/settings_screen.gd")
 const Bindings = preload("res://view/bindings.gd")
+const Chat = preload("res://view/chat.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -153,6 +154,9 @@ var _settings_ui := {}
 var _new_button: Button
 ## The side-panel buttons that name a key (relabelled when the keys change).
 var _key_buttons: Array = []
+## The chat line (view/chat.gd) and who whispered last, for /r.
+var _chat_edit: LineEdit = null
+var _last_whisper := ""
 var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
@@ -393,6 +397,35 @@ func refresh_key_labels() -> void:
 		if is_instance_valid(b) and b != _sound_button:
 			b.text = "%s  %s" % [b.get_meta("name"), keys.text(b.get_meta("action"))]
 	_apply_sound()
+
+
+func _chat_typing() -> bool:
+	return _chat_edit != null and _chat_edit.visible
+
+
+func _chat_open() -> void:
+	if _chat_edit == null or _chat_edit.visible or _creation != null or snap == null:
+		return
+	_chat_edit.text = ""
+	_chat_edit.visible = true
+	_chat_edit.grab_focus.call_deferred()
+
+
+func _chat_close() -> void:
+	if _chat_edit != null:
+		_chat_edit.visible = false
+		_chat_edit.release_focus()
+
+
+func _chat_send(line: String) -> void:
+	var m: Dictionary = Chat.parse(line, _last_whisper)
+	if m.has("error"):
+		if str(m["error"]) != "":
+			_say(str(m["error"]))
+			return
+	else:
+		link.chat(str(m["channel"]), str(m["to"]), str(m["text"]))
+	_chat_close()
 
 
 func open_keys() -> void:
@@ -977,7 +1010,7 @@ func _process(delta: float) -> void:
 
 func _held_input() -> void:
 	var p = snap.me
-	if _menu or _map_open or _settings != null or not snap.question.is_empty():
+	if _menu or _map_open or _settings != null or _chat_typing() or not snap.question.is_empty():
 		return
 	var dir := Vector2i.ZERO
 	if keys.held("move_up"):
@@ -1002,6 +1035,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			close_settings()
 		get_viewport().set_input_as_handled()
+		return
+	if _chat_typing():
 		return
 	if snap == null:
 		return
@@ -1112,6 +1147,8 @@ func _do_action(act: String, shift: bool) -> void:
 				_cycle_friend()
 			else:
 				_cycle_target()
+		"chat":
+			_chat_open()
 		"escape":
 			if _friend != null:
 				_friend = null
@@ -1443,6 +1480,11 @@ func _drain_events() -> void:
 					# Other people's fights stay off your console.
 					if ev["on_player"] or ev.get("by_player", false):
 						_say(line, tint, "combat")
+			"chat":
+				var shown: Dictionary = Chat.show_line(ev, snap.me.display_name)
+				if str(ev.get("channel", "")) == "whisper" and str(ev.get("from", "")) != snap.me.display_name:
+					_last_whisper = str(ev["from"])
+				_say(shown["text"], shown["colour"], "talk")
 			"shrug":
 				_float(at + Vector2(0, -24), "resisted", Color("cfd3da"))
 			"event":

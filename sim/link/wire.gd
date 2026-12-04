@@ -36,6 +36,11 @@ const ZONE_REQ := 10
 const LOGOUT := 11
 const RESET_REQ := 12
 const RESET_DO := 13
+## Chat (docs/SERVER.md 18): {channel, to, text}; and the social operations
+## (friends, mutes, reports): {op, ...}. Only sent to a server that said
+## "social" in its HELLO_OK.
+const CHAT := 14
+const SOCIAL := 15
 # Down (server to client).
 const HELLO_OK := 32
 const RESULT := 33
@@ -46,6 +51,10 @@ const SNAPSHOT := 37
 const KICK := 38
 ## The server will not take this client: its versions are in the payload.
 const UPDATE_NEEDED := 39
+## A chat line for this player: {channel, from, text, to}; and the player's
+## friends, requests and mutes: {friends, incoming, muted}.
+const CHAT_IN := 40
+const SOCIAL_STATE := 41
 
 # Value tags.
 const T_NULL := 0

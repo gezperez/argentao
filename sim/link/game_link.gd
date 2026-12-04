@@ -52,6 +52,8 @@ func set_team_hold(on: bool) -> void: _intent("set_team_hold", [on])
 func touch_priest(at: Vector2i) -> void: _intent("touch_priest", [at])
 ## Chat (SV5); the offline game has nobody to hear it.
 func say(_text: String) -> void: _intent("say", [_text])
+## On a channel: "say" (nearby), "zone", "team" or "whisper" to `to`.
+func chat(_channel: String, _to: String, _text: String) -> void: pass
 
 
 # --- clock and snapshot ----------------------------------------------------

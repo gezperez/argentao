@@ -101,7 +101,11 @@ static func _build_interface(main) -> void:
 	main._team_leave_button = main._team_button("Leave the team  2", main._team_leave)
 	team_buttons.add_child(main._team_hold_button)
 	team_buttons.add_child(main._team_leave_button)
-	team_buttons.add_child(main._team_button("Close  " + main.keys.text("team"), main._team_close))
+	var close_team: Button = main._team_button("Close  " + main.keys.text("team"), main._team_close)
+	close_team.set_meta("action", "team")
+	close_team.set_meta("name", "Close")
+	main._key_buttons.append(close_team)
+	team_buttons.add_child(close_team)
 	team_box.add_child(team_buttons)
 	main._layer.add_child(main._team_win)
 
@@ -145,6 +149,11 @@ static func _build_interface(main) -> void:
 	console_pad.add_child(console_box)
 	main._top.add_child(console_pad)
 	main._layer.add_child(main._top)
+
+	# The chat line, above the quick slots (view/chat.gd).
+	main._chat_edit = main.Chat.make_input(main._chat_send, main._chat_close)
+	main._chat_edit.position = Vector2(main.VIEW.position.x + 12.0, main.SCREEN.y - main.SLOT - 76.0)
+	main._layer.add_child(main._chat_edit)
 
 	# Quick slots along the bottom of the game view.
 	main._hot_row = HBoxContainer.new()

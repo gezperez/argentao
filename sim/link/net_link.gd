@@ -31,6 +31,8 @@ var kicked := ""
 ## 15): {"reason": "app" | "pack" | "wire", "app", "pack", "min_app",
 ## "min_pack", "wire"}; empty otherwise. `kicked` is "update" then.
 var update := {}
+## Whether the server takes the chat and social packets (HELLO_OK said so).
+var social := false
 ## What this client says it is; read from version.json at connect, replaceable.
 var app_version := -1
 var pack_version := -1
@@ -187,6 +189,7 @@ func _receive(bytes: PackedByteArray) -> void:
 	match p["type"]:
 		Wire.HELLO_OK:
 			phase = "auth"
+			social = typeof(d) == TYPE_DICTIONARY and d.get("social", false) == true
 		Wire.RESULT:
 			if typeof(d) != TYPE_DICTIONARY:
 				return
@@ -217,6 +220,9 @@ func _receive(bytes: PackedByteArray) -> void:
 				update = d
 				kicked = "update"
 				phase = "closed"
+		Wire.CHAT_IN:
+			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("text")) == TYPE_STRING and typeof(d.get("from")) == TYPE_STRING:
+				_events.append({"type": "chat", "channel": str(d.get("channel", "zone")), "from": d["from"], "to": str(d.get("to", "")), "text": d["text"]})
 		Wire.KICK:
 			kicked = str(d.get("reason", "")) if typeof(d) == TYPE_DICTIONARY else ""
 			phase = "closed"
@@ -308,6 +314,15 @@ func snapshot():
 		return null
 	_snap = Wire.state_to_snapshot(_state, _zones[name], _bodies)
 	return _snap
+
+
+## Chat on a channel ("say", "zone", "team", "whisper" to `to`). A server
+## that does not know the chat packets gets the old zone-wide `say`.
+func chat(channel: String, to: String, text: String) -> void:
+	if social:
+		_send(Wire.CHAT, {"channel": channel, "to": to, "text": text})
+	else:
+		say(text)
 
 
 func take_events() -> Array:

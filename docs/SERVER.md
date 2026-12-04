@@ -1200,3 +1200,38 @@ Tests (group `server`): `test_bans_file` (add, case, reload, remove, no
 file), `test_ban_account` (kick, out of the world, login refused, no failed
 try, unban), `test_ban_address` (kick, new link refused, bad address, unban),
 `test_bans_survive_restart`.
+
+
+## 18. Chat, friends and reports (Client line, POLISH PO8 to PO10)
+
+**18.1 Packets.** Client to server: `CHAT` 14 `{channel, to, text}`, `SOCIAL`
+15 (PO9, PO10). Server to client: `CHAT_IN` 40 `{channel, from, text, to}`,
+`SOCIAL_STATE` 41 (PO9). `Wire.VERSION` stays 1: the packets are additions.
+`HELLO_OK` carries `"social": true`; a client sends CHAT only to a server that
+said so (else `NetLink.chat` falls back to the old zone-wide `say` intent), so
+a new client on an older server is not kicked for an "unknown packet". An older
+client never sends them and ignores a packet type it does not know. The way
+to make everyone take the new client is the existing one: raise `min_pack` in
+the server's version.json, and a client below it gets UPDATE_NEEDED (tested in
+`test_chat_old_server_and_client`).
+
+**18.2 Channels** (`server/chat.gd`): `say` reaches players of the speaker's
+zone within `SAY_RADIUS` (12) tiles; `zone` everyone in the zone; `team` the
+speaker's team wherever its members are (a message in words if there is
+none); `whisper` one online character by name (any case) and the sender. The
+old `say` intent now means `zone`. Every line: control characters out, cut to
+200, `names.mask` (SV8 13.2), then the one chat bucket per connection
+(burst 5, one every 2 s). Whispers: at most 3 different people in 10 seconds.
+A line goes to a recipient's connection only; nothing is stored but the report
+ring below.
+
+**18.3 What the server keeps.** The last 200 lines in memory (`Chat.ring`: time,
+channel, zone, speaker and account, target, text, accounts that heard it), for
+reports (PO10). They hold other players' words: they stay in the server's
+memory and data folder and are never sent to any client.
+
+**18.4 Client.** `view/chat.gd`: Enter (a binding, `chat`) opens the line,
+Enter sends, Esc closes; plain text is `say`; `/s /z /t /w Name text`
+(`/w "Two Words" text`), `/r` replies to the last whisper. Lines show in the
+console under the Talk filter, coloured by channel. Offline there is nobody to
+hear: "Nobody hears you".

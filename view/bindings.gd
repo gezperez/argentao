@@ -4,12 +4,12 @@ extends RefCounted
 ## live in settings.cfg under [keys] (action = "W,Up"; an empty value is an
 ## action with no key). The README's Controls table is made from ROWS, so it
 ## cannot drift: tools/readme_keys.gd writes it, tests/test_client.gd checks
-## it. Esc, Enter and the arrows in the keyboard menus are fixed (they close
-## and confirm), as are the number keys that answer a question.
+## it. Esc, and Enter and the arrows inside the keyboard menus, are fixed (they
+## close and confirm), as are the number keys that answer a question.
 
 const MAX_KEYS := 2
 ## Keys no action may take.
-const RESERVED: Array[int] = [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER]
+const RESERVED: Array[int] = [KEY_ESCAPE]
 
 ## [id, label, default keys, what it does]. A doc starting with "+" continues
 ## the row above in the README (the quick slots are one row).
@@ -42,6 +42,7 @@ const ACTIONS: Array = [
 	["target", "Target", [KEY_T], "Target the nearest creature; press again for the next one. With Shift: pick the nearest friend (a character of your side) for Mend, the cures and other friendly spells; press again for the next one. In safe mode a left click on a friend picks them too. Esc clears it"],
 	["shoot", "Shoot or cast", [KEY_R], "Shoot, throw (knives or axes from the bag, when you have no bow) or cast at the target (picks the nearest creature if there is none)"],
 	["talk", "Talk or trade", [KEY_E], "Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (forge), carpenter, tailor, alchemist, cook (each their own trade). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes. On an adventurer: ask them to team up (they answer by how sociable they are, your levels and what they remember of you); on a teammate: Wait here or Follow me, Part ways"],
+	["chat", "Chat", [KEY_ENTER], "Open the chat line: Enter sends, Esc closes. Plain text is said to those near you; /z the whole zone, /t your team, /w Name (or /w \"Two Words\") a whisper, /r a reply to the last whisper"],
 	["accept", "Accept invitation", [KEY_Y], "Accept an adventurer's invitation to team up (it shows above the quick slots for 10 seconds)"],
 	["team", "Team window", [KEY_L], "Open or close the team window (or the Team button): who is in your team with their health and mana, where they are; 1 Wait here / Follow me, 2 Leave the team, Esc or L closes"],
 	["pickup", "Pick up", [KEY_G], "Pick up the loot on your tile"],
@@ -149,7 +150,7 @@ func held(id: String) -> bool:
 ## reserved key, or one another action already has.
 func try_set(id: String, slot: int, code: int) -> String:
 	if code in RESERVED:
-		return "%s is kept for closing and confirming." % key_name(code)
+		return "%s is kept for closing." % key_name(code)
 	var other: String = action_for(code)
 	if other != "" and other != id:
 		return "%s is already %s." % [key_name(code), label(other)]

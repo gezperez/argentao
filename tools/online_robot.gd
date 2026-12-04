@@ -14,6 +14,7 @@ const MainScene = preload("res://scenes/main.tscn")
 const GameServer = preload("res://server/game_server.gd")
 const Online = preload("res://view/online.gd")
 const FakeMailer = preload("res://server/fake_mailer.gd")
+const NetLink = preload("res://sim/link/net_link.gd")
 
 var main
 var game
@@ -22,6 +23,8 @@ var failed := 0
 var dir := "user://online_robot"
 var account := "robo%d" % (randi() % 100000)
 var mail = FakeMailer.new()
+## A second player, for the chat section.
+var bot = null
 
 
 func _initialize() -> void:
@@ -108,6 +111,8 @@ func _run() -> void:
 			break
 	check("a walk is seen back from the server", main.snap.me.pos != start, str(start))
 	await frames(40)
+	await chat_section(url)
+	await frames(40)
 	var there: Vector2i = main.snap.me.pos
 	var zone: String = main.snap.me.zone
 
@@ -166,6 +171,53 @@ func _run() -> void:
 	await finish()
 
 
+## Chat between two players: a second client, "Botty", in the same city.
+func chat_section(url: String) -> void:
+	print("\n-- Chat")
+	bot = NetLink.new()
+	var acct := "botacct%d" % (randi() % 100000)
+	bot.connect_to("ws://" + url)
+	check("a second player connects", await wait_for(func(): return bot.phase == "auth"))
+	bot.register(acct, "secret-bot-1", "bot2@example.com")
+	await wait_for(func(): return not bot.result.is_empty())
+	bot.login(acct, "secret-bot-1")
+	check("it logs in", await wait_for(func(): return bot.phase == "lobby"))
+	bot.create_character({"name": "Botty", "class_id": "hunter", "race_id": "dwarf", "gender": "male", "head": 0, "side": "concord", "city": "thornhold"})
+	await wait_for(func(): return not bot.result.is_empty())
+	bot.enter(bot.result.get("id", ""))
+	check("Botty enters the world", await wait_for(func(): return bot.phase == "playing" and bot.snapshot() != null, 900))
+	check("in the same zone as Roby", bot.snapshot().me.zone == main.snap.me.zone, bot.snapshot().me.zone)
+	var heard: Array = []
+	var drain := func() -> void:
+		heard.append_array(bot.take_events().filter(func(ev): return ev["type"] == "chat"))
+	bot.chat("zone", "", "hello Roby")
+	check("Roby's console shows Botty's line", await wait_for(func(): return main._log.any(func(l): return str(l).contains("Botty") and str(l).contains("hello Roby"))), str(main._log.slice(-3)))
+	await tap(KEY_ENTER)
+	check("the chat key opens the chat line", main._chat_edit.visible)
+	main._chat_edit.text = "/z hello Botty"
+	main._chat_edit.text_submitted.emit("/z hello Botty")
+	check("sending closes it", not main._chat_edit.visible)
+	check("Botty hears Roby by name", await wait_for(func():
+		drain.call()
+		return heard.any(func(ev): return ev["from"] == "Roby" and ev["text"] == "hello Botty" and ev["channel"] == "zone")))
+	bot.chat("whisper", "roby", "psst")
+	check("a whisper reaches Roby, marked as one", await wait_for(func(): return main._log.any(func(l): return str(l) == "Botty whispers: psst")))
+	await tap(KEY_ENTER)
+	main._chat_edit.text_submitted.emit("/r on my way")
+	heard.clear()
+	check("/r answers the whisper, to Botty only", await wait_for(func():
+		drain.call()
+		return heard.any(func(ev): return ev["channel"] == "whisper" and ev["from"] == "Roby" and ev["text"] == "on my way")))
+	if OS.get_environment("CHAT_SHOT") != "":
+		main._chat_edit.text = "/w Botty one more thing"
+		main._chat_edit.visible = true
+		await frames(6)
+		root.get_texture().get_image().save_png(OS.get_environment("CHAT_SHOT"))
+		main._chat_close()
+	bot.close()
+	bot = null
+
+
 func finish() -> void:
 	print("\n%d checks passed, %d failed." % [passed, failed])
 	_remove_dir(dir)
@@ -182,6 +234,8 @@ func finish() -> void:
 func _process(delta: float) -> bool:
 	if game != null and game.started:
 		game.process(delta)
+	if bot != null:
+		bot.advance(delta)
 	return false
 
 
