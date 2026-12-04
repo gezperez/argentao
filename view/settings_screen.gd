@@ -138,6 +138,8 @@ static func open(main) -> void:
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.add_theme_font_size_override("font_size", 11)
 	info.modulate = Color(1, 1, 1, 0.55)
+	info.custom_minimum_size = Vector2(0, 44)
+	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	box.add_child(info)
 
 	var done := Button.new()
