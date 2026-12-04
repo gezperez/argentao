@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation",
 }
 
 
@@ -1255,6 +1255,47 @@ func part_glow_shots() -> void:
 	main.hour_override = -1.0
 	main.night_enabled = false
 	main._set_daylight(12.0)
+
+
+## Bridges and fords (POLISH PO14): one of each, by day, four pictures apiece.
+## TOWN_TAG names the files; PLAYTEST_ONLY=river_shots.
+func part_river_shots() -> void:
+	section("River crossing pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	for kind in ["bridge", "ford"]:
+		var found := ""
+		var at := Vector2i.ZERO
+		for zone in w.zones:
+			var map = w.zones[zone]["map"]
+			if map.kind == "floor":
+				continue
+			for q in map.props:
+				if str(map.props[q]) == kind:
+					found = zone
+					at = q
+					break
+			if found != "":
+				break
+		check("a %s exists in a zone" % kind, found != "")
+		if found == "":
+			continue
+		var map = w.zones[found]["map"]
+		# Stand one tile beside it, so the crossing is in the middle of the picture.
+		var spot := at
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if not map.is_blocked(at + d):
+				spot = at + d
+				break
+		w.travel(found, spot)
+		await frames(120)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
+	main.night_enabled = false
 
 
 func walk_to_valemoor() -> void:
