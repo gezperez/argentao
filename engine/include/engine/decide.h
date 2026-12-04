@@ -65,9 +65,16 @@ struct Body {
     Facts facts;
     std::vector<std::pair<int64_t, int64_t>> threat;  // insertion order
     std::string why, activity;
+    // What the winning option's effect sets (E6d): the town-trip task, the queue place, the loot tile, the team rest, the invitee.
+    bool has_task = false, team_resting = false;
+    std::string task_name;
+    int64_t task_at = 0, booked = -1, wait_until = 0, loot_x = -1, loot_y = -1, invitee = -1;
+    std::vector<std::pair<int64_t, int64_t>> asked;  // insertion order
     bool operator==(const Body& o) const {
         return id == o.id && group == o.group && decisions == o.decisions && target_id == o.target_id && threat == o.threat && why == o.why &&
-               activity == o.activity;
+               activity == o.activity && has_task == o.has_task && team_resting == o.team_resting && task_name == o.task_name &&
+               task_at == o.task_at && booked == o.booked && wait_until == o.wait_until && loot_x == o.loot_x && loot_y == o.loot_y &&
+               invitee == o.invitee && asked == o.asked && facts.errand == o.facts.errand && facts.asked_at == o.facts.asked_at;
     }
 };
 Body body_from_json(const json::Value& v);
@@ -89,14 +96,14 @@ struct Team {
 // What Senses.look saw (recorded until the world is the engine's), and the answers of the world the inputs ask.
 struct Percept {
     std::vector<int64_t> foes;
-    int64_t ally_foe = -1, prey = -1, pile_x = -1, allies = 0, hostiles = 0;
+    int64_t ally_foe = -1, prey = -1, pile_x = -1, pile_y = -1, allies = 0, hostiles = 0;
     std::vector<Enemy> enemies;
     bool has_team = false, banker = false;
     Team team;
 };
 
 struct Context {
-    int64_t tick = 0, g1 = -1, g2 = -1;  // the team id after check_leave, and when the options are scored
+    int64_t tick = 0, g1 = -1, g2 = -1, invitee = -1;  // the team id after check_leave, and when the options are scored
     Percept p;
     int64_t brave = -1;           // what the brave input chose (kept for who_brave)
     std::vector<std::string> errors;  // an input that answered other than the recording

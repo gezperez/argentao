@@ -264,6 +264,20 @@ Body body_from_json(const Value& v) {
     b.activity = as_str(v.find("activity"));
     if (const Value* t = v.find("threat"))
         for (const auto& p : t->a) b.threat.push_back({as_int(&p.a.at(0), 0), as_int(&p.a.at(1), 0)});
+    if (const Value* t = v.find("task"))
+        if (t->type == Value::Type::Array) {
+            b.has_task = true;
+            b.task_name = t->a.at(0).s;
+            b.task_at = as_int(&t->a.at(1), 0);
+        }
+    b.booked = as_int(v.find("booked"), -1);
+    b.wait_until = as_int(v.find("wait_until"), 0);
+    if (const Value* x = v.find("loot_at")) { b.loot_x = as_int(&x->a.at(0), -1); b.loot_y = as_int(&x->a.at(1), -1); }
+    const Value* tr = v.find("team_resting");
+    b.team_resting = tr != nullptr && tr->type == Value::Type::Bool && tr->b;
+    b.invitee = as_int(v.find("invitee"), -1);
+    if (const Value* a = v.find("asked"))
+        for (const auto& p : a->a) b.asked.push_back({as_int(&p.a.at(0), 0), as_int(&p.a.at(1), 0)});
     return b;
 }
 
@@ -345,7 +359,45 @@ void decide(const Table& table, Dice& dice, Context& ctx, const std::string& pro
         else if (o.clear) e.target_id = -1;
         e.activity = o.activity;
     }
-    if (!o.then.empty()) nested(dice, ctx, reactions, "then:" + o.then, false);
+    if (!o.then.empty()) {
+        if (o.then == "greet") {
+            // Effects.greet: the players within three tiles come as an answer; the rolls are drawn here.
+            const Nested n = nested(dice, ctx, reactions, "ask:greet_players", true);
+            for (int64_t k = 0; k < n.value; ++k) {
+                if (dice.unit() < 0.25) {
+                    nested(dice, ctx, reactions, "say:greet", false);
+                    break;
+                }
+            }
+        }
+        nested(dice, ctx, reactions, "then:" + o.then, false);
+        if (o.then == "note_team_rest") {
+            e.team_resting = true;
+        } else if (o.then == "note_invitee") {
+            e.invitee = ctx.invitee;
+            e.facts.asked_at = ctx.tick;
+            bool found = false;
+            for (auto& kv : e.asked)
+                if (kv.first == ctx.invitee) { kv.second = ctx.tick; found = true; }
+            if (!found) e.asked.push_back({ctx.invitee, ctx.tick});
+            while (e.asked.size() > 8) {
+                size_t oldest = 0;
+                for (size_t k = 1; k < e.asked.size(); ++k)
+                    if (e.asked[k].second < e.asked[oldest].second) oldest = k;
+                e.asked.erase(e.asked.begin() + long(oldest));
+            }
+        } else if (o.then == "book_merchant") {
+            e.facts.errand = "merchant";
+            e.booked = ctx.tick;
+            e.has_task = true;
+            e.task_name = "town_trip";
+            e.task_at = 0;
+            e.wait_until = 0;
+        } else if (o.then == "set_loot_at") {
+            e.loot_x = ctx.p.pile_x;
+            e.loot_y = ctx.p.pile_y;
+        }
+    }
     e.why = o.name;
 }
 

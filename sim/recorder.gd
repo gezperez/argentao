@@ -32,7 +32,7 @@ static var _index := {}
 ## with their `S` snapshots), creatures (E5: target, turn, steer, idle), adventurers (E6: decide, reflex, task, act) and groups.
 const FAMILIES := ["blows", "creatures", "adventurers", "groups"]
 const CREATURE_KINDS := ["target", "turn", "steer", "idle"]
-const ADVENTURER_KINDS := ["decide", "reflex", "task", "act", "memory", "cap"]
+const ADVENTURER_KINDS := ["decide", "reflex", "task", "logout", "act", "memory", "cap"]
 
 
 static func family_of(line: String) -> String:
@@ -677,6 +677,13 @@ static func _bits(x: float) -> int:
 	return PackedFloat64Array([x]).to_byte_array().decode_s64(0)
 
 
+static func _pairs(d: Dictionary) -> Array:
+	var out := []
+	for k in d:
+		out.append([int(k), d[k]])
+	return out
+
+
 static func decide_body(e) -> String:
 	var threat := []
 	for id in e.threat:
@@ -687,7 +694,11 @@ static func decide_body(e) -> String:
 		"hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "red": int(e.inventory.get("red_potion", 0)),
 		"bold": _bits(e.bold), "loyal": _bits(e.loyal), "greedy": _bits(e.greedy), "sociable": _bits(e.sociable), "level": e.level,
 		"side": e.side, "errand": e.errand, "pos": [e.pos.x, e.pos.y], "home": [e.home.x, e.home.y], "gold": e.gold, "rich": e.rich,
-		"meditating": e.meditating, "asked_at": e.mind.get("asked_at"), "short_since": e.mind.get("short_since")})
+		"meditating": e.meditating, "asked_at": e.mind.get("asked_at"), "short_since": e.mind.get("short_since"),
+		# what the winning option's effect sets (E6d)
+		"task": [str(e.mind["task"]["name"]), int(e.mind["task"]["at"])] if e.mind.has("task") else null, "booked": e.booked,
+		"wait_until": e.wait_until, "loot_at": [e.loot_at.x, e.loot_at.y], "team_resting": e.mind.has("team_resting"),
+		"invitee": e.mind.get("invitee"), "asked": _pairs(e.mind.get("asked", {}))})
 
 
 ## What the look saw and what a team shows the inputs: recorded after Senses.look.
@@ -705,7 +716,7 @@ static func decide_percept(w, e, p: Dictionary) -> void:
 			"leader_pos": [leader.pos.x, leader.pos.y] if leader != null else [0, 0], "moved": leader.moved_tick if leader != null else 0,
 			"role": str(Data.CLASSES.get(e.class_id, {}).get("role", "front"))}
 	_decide_ctx["percept"] = {"foes": p["foes"].map(func(c): return c.id), "ally_foe": p["ally_foe"].id if p["ally_foe"] != null else -1,
-		"prey": p["prey"].id if p["prey"] != null else -1, "pile_x": p["pile"].x, "allies": p["allies"], "hostiles": p["hostiles"],
+		"prey": p["prey"].id if p["prey"] != null else -1, "pile_x": p["pile"].x, "pile_y": p["pile"].y, "allies": p["allies"], "hostiles": p["hostiles"],
 		"enemies": enemies, "team": team, "banker": load("res://sim/towns.gd").town_spots(w).has("banker")}
 
 
@@ -796,4 +807,20 @@ static func reflex_react(kind: String, args: Array, value: String, before: int, 
 ## `reflex|part|dice before|tick|ztick|body|dice after|reactions`
 static func reflex_line(part: String, w, dice_before: int, before: String) -> void:
 	lines.append("reflex|%s|%d|%d|%d|%s|%d|%s" % [part, dice_before, w.tick, w.ztick, before, w.rng.state, ";".join(_reflex_reacts)])
+	reflexing = false
+
+
+# --- task lists and logging out (docs/ENGINE.md E6d) ------------------------------------
+
+## What a task list and a logout read and change of the body.
+static func task_body(e) -> String:
+	return JSON.stringify({"id": e.id, "group": e.group, "pos": [e.pos.x, e.pos.y], "heading": [e.heading.x, e.heading.y], "booked": e.booked,
+		"wait_until": e.wait_until, "errands_done": e.errands_done, "target_id": e.target_id, "logout_at": e.logout_at,
+		"task": [str(e.mind["task"]["name"]), int(e.mind["task"]["at"])] if e.mind.has("task") else null, "errand": e.errand,
+		"next": str(e.mind.get("next", "")), "activity": e.activity})
+
+
+## `task|dice before|tick|body before|body after|result|dice after|reactions`, and the same for `logout`.
+static func task_line(kind: String, w, dice_before: int, before: String, e, result: int) -> void:
+	lines.append("%s|%d|%d|%s|%s|%d|%d|%s" % [kind, dice_before, w.tick, before, task_body(e), result, w.rng.state, ";".join(_reflex_reacts)])
 	reflexing = false
