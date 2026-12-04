@@ -218,6 +218,16 @@ static func _read_fields(r, idx: Array, into: Dictionary) -> bool:
 	return true
 
 
+## One block read back into a sparse dictionary ({} when it is cut or does not fit): for tools and tests.
+static func read_block(bytes: PackedByteArray) -> Dictionary:
+	var r = Wire._Reader.new()
+	r.bytes = bytes
+	var d := {}
+	if not _read_fields(r, _read_bitset(r), d) or r.bad or r.pos != bytes.size():
+		return {}
+	return d
+
+
 ## Apply a section to `bodies` (id -> sparse body, relation fields included),
 ## in place; changed bodies are new dictionaries (the old ones may be shared
 ## with history). False when it does not fit: ask for a full state.
