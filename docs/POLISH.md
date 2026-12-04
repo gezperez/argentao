@@ -199,6 +199,21 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
   frame) once the new art, night and sound are in. Result: the view's script
   is 4.6 to 4.7 ms in busy zones (over the 3 ms rule), but the frame is 7 ms
   (126 a second), so V1 waits for mounts or a slow machine.
+  *The rare long frames (Client line, 2026-12-04):* `PROBE_SLOW=<ms>` in
+  `tools/frame_probe.gd` logs every frame over that long with the timers, the
+  render times, memory and object counts. Findings: (1) most of the 100 to
+  770 ms frames are the machine, not the game: they came when other sessions
+  were running the robots and tests (load average 5 to 23 on 10 cores), the
+  script and render timers in those frames summed to under 20 ms, and a
+  bare empty window did not have them in 60 s on a quiet machine; (2) the
+  game's own hitches, seen on a quieter machine (worst 38 ms in 60 s): the
+  autosave's copy of the world on the main thread, 18 ms or more every 30 s
+  (`save_state`, 21 ms when every zone is dirty; the writing is on a
+  thread); and the simulation now and then spending 20 ms in one frame
+  (about twice a minute). Neither passes 50 ms when the machine is quiet.
+  Not fixed: the save copy cannot be spread over frames without mixing ticks
+  between zone files; if it matters, copy only the player's zone each time
+  and the rest every few minutes.
 
 ## 6. Fixes any idle line may take now
 
