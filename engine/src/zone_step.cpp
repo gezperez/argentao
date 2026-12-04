@@ -917,6 +917,283 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     return true;
 }
 
+// What World.knows / spells_of say: the class's spells, then the ones it learned (the record's `learned`).
+std::vector<std::string> spells_of_char(const Zone& z, const Env& env, size_t row, const std::string& cls) {
+    std::vector<std::string> out;
+    if (env.item_table != nullptr)
+        if (const items::ClassInfo* k = env.item_table->klass(cls)) out = k->spells;
+    const json::Value* ch = z.cold[row].saved.find("character");
+    const json::Value* learned = ch != nullptr ? ch->find("learned") : nullptr;
+    if (learned != nullptr && learned->type == json::Value::Type::Array)
+        for (const json::Value& v : learned->a)
+            if (std::find(out.begin(), out.end(), v.s) == out.end()) out.push_back(v.s);
+    return out;
+}
+
+// The body a cast reads and writes (sim/recorder.gd cast_body), built from the rows (a character's record or a creature's row).
+spells::Body spell_body(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row) {
+    Hot& h = z.hot[row];
+    Warm& m = z.warm[row];
+    spells::Body b;
+    if (h.kind != Kind::Npc) {
+        CharState& cs = char_state(z, rt, env, w, row);
+        b.cb = cs.cb;
+        b.cb.practice = cs.ub.practice;
+        b.class_id = cs.cb.cls;
+        const json::Value* ch = z.cold[row].saved.find("character");
+        auto map_of = [&](const char* key) {
+            std::map<std::string, int64_t> out;
+            const json::Value* v = ch != nullptr ? ch->find(key) : nullptr;
+            if (v != nullptr && v->type == json::Value::Type::Object)
+                for (const auto& kv : v->o) out[kv.first] = jint(&kv.second);
+            return out;
+        };
+        b.spell_ready = map_of("spell_ready");
+        b.skill_base = map_of("skill_base");
+        const json::Value* carry = ch != nullptr ? ch->find("carrying") : nullptr;
+        b.carries_relic = carry != nullptr && carry->type == json::Value::Type::String && !carry->s.empty();
+        b.learned.clear();
+        if (const json::Value* l = ch != nullptr ? ch->find("learned") : nullptr)
+            if (l->type == json::Value::Type::Array)
+                for (const json::Value& v : l->a) b.learned.push_back(v.s);
+        // Spells known but above the Magic gate stay castable (Entity.from_dict: "grandfathered").
+        for (const std::string& id : spells_of_char(z, env, row, b.class_id)) {
+            const json::Value* sp = env.spells != nullptr ? env.spells->find(true, id) : nullptr;
+            const json::Value* mg = sp != nullptr ? sp->find("magic") : nullptr;
+            const int64_t skill = b.cb.skills.count("magic") ? b.cb.skills["magic"] : 0;
+            if (mg != nullptr && skill < jint(mg) && std::find(b.grandfathered.begin(), b.grandfathered.end(), id) == b.grandfathered.end()) b.grandfathered.push_back(id);
+        }
+    } else {
+        for (size_t k = 0; k < m.skills.size(); ++k) b.cb.skills[w.names.skills.name(m.skills.at(k).first)] = m.skills.at(k).second;
+        b.cb.is_char = false;
+        b.cb.family = h.family >= 0 ? w.families.name(h.family) : std::string();
+        b.cb.level = h.level;
+        b.cb.min_hit = h.min_hit;
+        b.cb.max_hit = h.max_hit;
+        b.cb.armor = h.armor;
+        const json::Value* tpl = w.npcs.find(w.templates.name(h.template_id));
+        b.ward = jint(tpl != nullptr ? tpl->find("ward") : nullptr, 0);
+    }
+    b.fx.id = h.id;
+    b.fx.hp = h.hp;
+    b.fx.max_hp = h.max_hp;
+    b.fx.alive = h.alive;
+    b.fx.kind = h.kind == Kind::Npc ? "npc" : (h.kind == Kind::Player ? "player" : "adventurer");
+    b.fx.last_turn = h.last_turn;
+    b.fx.hidden = h.hidden;
+    b.fx.meditating = h.meditating;
+    for (size_t k = 0; k < m.effects.size(); ++k) b.fx.effects[w.names.effects.name(m.effects.at(k).first)] = m.effects.at(k).second;
+    for (size_t k = 0; k < m.effect_power.size(); ++k) b.fx.power[w.names.effects.name(m.effect_power.at(k).first)] = m.effect_power.at(k).second;
+    for (size_t k = 0; k < m.effect_source.size(); ++k) b.fx.source[w.names.effects.name(m.effect_source.at(k).first)] = m.effect_source.at(k).second;
+    b.mana = h.mana;
+    b.max_mana = h.max_mana;
+    b.cast_at = h.cast_at;
+    b.sta = h.sta;
+    b.max_sta = h.max_sta;
+    return b;
+}
+
+// What a cast changed of a body goes back to the rows: mana, the shared cooldown, a skill raised and its practice.
+void spell_write_back(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row, const spells::Body& b) {
+    Hot& h = z.hot[row];
+    if (h.kind == Kind::Npc) return;
+    h.mana = b.mana;
+    h.cast_at = b.cast_at;
+    h.hp = b.fx.hp;
+    Warm& m = z.warm[row];
+    for (const auto& kv : b.fx.effects) {  // an effect cured is gone, one the cast put on stays (the effect callbacks write the rows directly)
+        const Name n = nm(w.names.effects, kv.first);
+        if (m.effects.find(n) == nullptr) m.effects.set(n, kv.second);
+    }
+    for (size_t k = m.effects.size(); k-- > 0;) {
+        const Name n = m.effects.at(k).first;
+        if (!b.fx.effects.count(w.names.effects.name(n))) {
+            m.effects.erase(n);
+            m.effect_power.erase(n);
+            m.effect_source.erase(n);
+        }
+    }
+    CharState& cs = char_state(z, rt, env, w, row);
+    for (const auto& kv : b.cb.skills)
+        if (!cs.cb.skills.count(kv.first) || cs.cb.skills[kv.first] != kv.second) {
+            cs.cb.skills[kv.first] = kv.second;
+            z.warm[row].skills.set(nm(w.names.skills, kv.first), kv.second);
+        }
+    cs.ub.practice = b.cb.practice;
+}
+
+// Combat.meets_gate: the Magic skill and level for a mana spell (a spell above the gate stays castable if grandfathered), the level for the rest.
+bool gate_ok(const spells::Body& b, const json::Value& sp, const std::string& id) {
+    const int64_t level = jint(sp.find("level"), 1);
+    if (sp.find("magic") == nullptr) return b.cb.level >= level;
+    const int64_t magic = b.cb.skills.count("magic") ? b.cb.skills.at("magic") : 0;
+    return std::find(b.grandfathered.begin(), b.grandfathered.end(), id) != b.grandfathered.end() || (magic >= jint(sp.find("magic")) && b.cb.level >= level);
+}
+
+bool flag_of(const json::Value& sp, const char* key) {
+    const json::Value* f = sp.find(key);
+    return f != nullptr && f->type == json::Value::Type::Bool && f->b;
+}
+
+// Fight._can_cast: the gate, the mana, the reach (for a spell with a range) and the clock (its own cooldown, or the shared one).
+bool can_cast_char(const spells::Body& b, const json::Value& sp, const std::string& id, int64_t far, int64_t tick) {
+    const int64_t ready_at = flag_of(sp, "own_cooldown") ? (b.spell_ready.count(id) ? b.spell_ready.at(id) : 0) : b.cast_at;
+    const int64_t cost = sp.find("mana_pct") != nullptr ? std::max<int64_t>(1, b.max_mana * jint(sp.find("mana_pct")) / 100) : jint(sp.find("mana"));
+    return gate_ok(b, sp, id) && b.mana >= cost && (sp.find("range") == nullptr || far <= jint(sp.find("range"))) && tick >= ready_at;
+}
+
+// Fight._remembered_spell / attack_spell: the strongest bolt it may cast, "" for none.
+std::string attack_spell_char(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row) {
+    const spells::Body b = spell_body(z, rt, env, w, row);
+    std::string best;
+    for (const std::string& id : spells_of_char(z, env, row, b.class_id)) {
+        const json::Value* sp = env.spells->find(true, id);
+        if (sp == nullptr) continue;
+        const json::Value* kind = sp->find("kind");
+        if (kind == nullptr || kind->s != "bolt" || flag_of(*sp, "own_cooldown") || !gate_ok(b, *sp, id)) continue;
+        if (best.empty() || jint(sp->find("max")) > jint(env.spells->find(true, best)->find("max"))) best = id;
+    }
+    return best;
+}
+
+// Fight._opener: a ward or aura to open with, a bolt on its own cooldown, an area spell on three foes, a snare on a runner, a bind on a caster.
+// "" for none; what is found but not built stops the step by name when it is cast.
+std::string opener_char(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row, size_t trow, int64_t far) {
+    const spells::Body b = spell_body(z, rt, env, w, row);
+    const std::vector<std::string> list = spells_of_char(z, env, row, b.class_id);
+    for (const std::string& id : list) {
+        const json::Value* sp = env.spells->find(true, id);
+        if (sp == nullptr) continue;
+        const json::Value* kind = sp->find("kind");
+        if (kind == nullptr || (kind->s != "ward" && kind->s != "aura") || sp->find("sta") != nullptr || !can_cast_char(b, *sp, id, far, env.tick)) continue;
+        std::string gives;
+        if (const json::Value* ef = sp->find("effect")) gives = ef->s;
+        else if (const json::Value* efs = sp->find("effects"); efs != nullptr && !efs->a.empty()) gives = efs->a[0].a[0].s;
+        if (!gives.empty() && b.fx.effects.count(gives)) continue;
+        if (sp->find("next_blow") != nullptr && z.warm[row].next_blow.what >= 0) continue;
+        return id;
+    }
+    for (const std::string& id : list) {
+        const json::Value* sp = env.spells->find(true, id);
+        if (sp == nullptr) continue;
+        const json::Value* kind = sp->find("kind");
+        if (kind != nullptr && kind->s == "bolt" && flag_of(*sp, "own_cooldown") && can_cast_char(b, *sp, id, far, env.tick)) return id;
+    }
+    for (const std::string& id : list) {
+        const json::Value* sp = env.spells->find(true, id);
+        const json::Value* kind = sp != nullptr ? sp->find("kind") : nullptr;
+        if (kind != nullptr && kind->s == "area" && can_cast_char(b, *sp, id, far, env.tick)) {
+            rt.stopped = "an area spell as an opener (" + id + ")";
+            return "";
+        }
+    }
+    const Hot& t = z.hot[trow];
+    const Warm& tm = z.warm[trow];
+    auto has_fx = [&](const char* name) { return tm.effects.find(nm(w.names.effects, name)) != nullptr; };
+    auto can = [&](const char* id) {
+        const json::Value* sp = env.spells->find(true, id);
+        return sp != nullptr && std::find(list.begin(), list.end(), id) != list.end() && can_cast_char(b, *sp, id, far, env.tick);
+    };
+    if (t.activity >= 0 && w.activities.name(t.activity) == "flee" && !has_fx("rooted") && can("snare")) return "snare";
+    if (t.kind != Kind::Npc && t.max_mana > 0 && env.tick >= t.cast_at && !has_fx("paralysed") && !has_fx("steadied") && can("bind")) return "bind";
+    return "";
+}
+
+// World.try_cast for a character, for the kinds built: a bolt at the body on tile (tx, ty). True when the spell went off. The rest stop by name.
+bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, const std::string& id, int64_t tx, int64_t ty,
+                   int64_t zone_step) {
+    Hot& s = z.hot[si];
+    if (!s.alive || env.spells == nullptr || env.item_table == nullptr || env.combat == nullptr) return false;
+    const json::Value* sp = env.spells->find(true, id);
+    if (sp == nullptr) return false;
+    const json::Value* kind = sp->find("kind");
+    const bool built = kind != nullptr && (kind->s == "bolt" || kind->s == "heal" || kind->s == "cure");
+    if (sp->find("sta") != nullptr || !built || sp->find("own_cooldown") != nullptr) {
+        // What stops a cast whatever its aim: the checks every spell shares fail before anything is done, so only a spell that would go off stops.
+        spells::Body probe = spell_body(z, rt, env, w, si);
+        const items::ClassInfo* kl = env.item_table->klass(probe.class_id);
+        const bool knows = (kl != nullptr && std::find(kl->spells.begin(), kl->spells.end(), id) != kl->spells.end()) ||
+                           std::find(probe.learned.begin(), probe.learned.end(), id) != probe.learned.end();
+        if (!knows) return false;
+        rt.stopped = "a spell of the kind " + (kind != nullptr ? kind->s : std::string("?")) + " (" + id + ")";
+        return false;
+    }
+    if (s.meditating || s.hidden || z.warm[si].gate_at > 0) {
+        rt.stopped = "a cast while meditating, hidden or in a gate";
+        return false;
+    }
+    spells::Body caster = spell_body(z, rt, env, w, si);
+    spells::Context ctx;
+    ctx.tick = env.tick;
+    ctx.zone_step = zone_step;
+    ctx.turns_open = env.turns_open;
+    // World._foe_target: a body of the tile the caster may harm, in reach, in the open (not the town's peace) and in sight.
+    size_t ti = 0;
+    bool have_target = false;
+    auto occ = rt.occupancy.find(int32_t(ty * env.width + tx));
+    if (occ != rt.occupancy.end()) {
+        ti = size_t(z.slot.at(occ->second));
+        const senses::Area ar{&w, &z, &env, &rt, env.beginner};
+        const Hot& t = z.hot[ti];
+        const json::Value* rg = sp->find("range");
+        have_target = t.alive && senses::can_harm(ar, si, ti) && std::max(std::abs(s.x - t.x), std::abs(s.y - t.y)) <= jint(rg) &&
+                      !senses::peaceful(ar, si, ti) && rt.space.has_los(1, {s.x, s.y}, {t.x, t.y});
+    }
+    spells::Body target;
+    if (kind->s != "bolt") {  // a heal or a cure on the caster itself (the tile it stands on); on another body is not built
+        if (tx != s.x || ty != s.y) {
+            rt.stopped = "a " + kind->s + " on another body (" + id + ")";
+            return false;
+        }
+        have_target = false;
+        ctx.aim = spells::Aim::Self;
+    } else if (have_target) {
+        target = spell_body(z, rt, env, w, ti);
+        if (z.hot[ti].kind != Kind::Npc && (z.hot[ti].meditating || z.hot[ti].hidden || z.warm[ti].gate_at > 0)) {
+            rt.stopped = "a spell on a character who is meditating, hidden or in a gate";
+            return false;
+        }
+        if (z.hot[ti].kind == Kind::Player) {
+            rt.stopped = "a spell on a player";
+            return false;
+        }
+        ctx.aim = spells::Aim::Other;
+    }
+    bool flushed = false;
+    auto flush = [&]() {
+        if (flushed) return;
+        flushed = true;
+        spell_write_back(z, rt, env, w, si, caster);
+        if (have_target) spell_write_back(z, rt, env, w, ti, target);
+    };
+    ctx.live = [&](const char* what, const std::string& args) -> spells::Nested {
+        flush();
+        spells::Nested n;
+        std::vector<std::string> parts;
+        for (size_t at = 0; at <= args.size();) {
+            const size_t c = args.find(',', at);
+            parts.push_back(args.substr(at, c == std::string::npos ? std::string::npos : c - at));
+            if (c == std::string::npos) break;
+            at = c + 1;
+        }
+        const size_t row = size_t(z.slot.at(int32_t(std::stoll(parts[0]))));
+        if (std::string(what) == "damage") {
+            const int64_t dmg = std::stoll(parts[1]);
+            if (dmg > 0) land_blow_char(z, rt, env, w, dice, si, row, dmg);
+            else rt.stopped = "a blow-less hit of a spell";
+            n.alive = z.hot[row].alive;
+        } else {
+            apply_effect_row(z, rt, env, w, dice, row, parts[1], std::stoll(parts[2]), std::stoll(parts[3]), s.id, 1, zone_step);
+            n.alive = z.hot[row].alive;
+        }
+        return n;
+    };
+    std::vector<std::string> reactions;
+    const bool ok = spells::cast(*env.item_table, *env.spells, *env.combat, dice, ctx, caster, have_target ? &target : nullptr, id, reactions);
+    if (ok) flush();
+    return ok;
+}
+
 void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
     Hot& s = z.hot[si];
     if (!s.alive || env.tick < s.attack_at) return;
@@ -1166,6 +1443,18 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
         dice.between(0, n - 1);
         cs.speak_ready = env.tick + kill::SPEAK_EVERY;
     };
+    // What a potion or a cast changed of the body, handed to the phases after it in the same tick (the world's entity is one body; the chain keeps
+    // a copy of each phase's reading).
+    auto resync = [&]() {
+        auto held_n = [&](const char* item) { const int64_t* n = z.cold[i].inventory.find(item); return n != nullptr ? *n : int64_t(0); };
+        reflex::Body& r = chain.r;
+        r.hp = h.hp; r.mana = h.mana; r.sta = h.sta; r.item_at = h.item_at; r.cast_at = h.cast_at; r.red = held_n("red_potion"); r.blue = held_n("blue_potion");
+        r.next_blow_empty = z.warm[i].next_blow.what < 0;
+        chain.d.facts.hp = h.hp;
+        chain.d.facts.mana = h.mana;
+        chain.d.facts.red = r.red;
+        chain.a.mana = h.mana;
+    };
     live.call = [&](const std::string& kind, const std::string& args) -> std::string {
         auto stop = [&]() -> std::string {
             live.stopped = "an adventurer's call of the world: " + kind + " " + args;
@@ -1235,12 +1524,35 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                 if (h.group >= 0) return stop();
                 return "-";
             }
-            if (name == "needy") {  // Senses.needy within 6 of it, itself left out: only "nobody" is built
-                for (const Hot& o : z.hot)
-                    if (o.live && o.kind != Kind::Npc && o.id != h.id && o.alive && std::max(std::abs(o.x - h.x), std::abs(o.y - h.y)) <= 6 &&
-                        (o.hp * 2 < o.max_hp || !z.warm[size_t(&o - z.hot.data())].effects.empty()))
-                        return stop();
-                return "-";
+            if (name == "needy") {  // Senses.needy within 6 of it, itself left out: `id/dist/hp/max_hp/in_world/friend/los/x/y/effects` joined by +
+                if (rt.needy_tick != env.tick) {
+                    rt.needy.clear();
+                    rt.needy_tick = env.tick;
+                    for (const Hot& o : z.hot) {
+                        if (!o.live || !o.alive) continue;
+                        const Warm& om = z.warm[size_t(&o - z.hot.data())];
+                        bool ails = false;
+                        for (const char* fx : {"paralysed", "rooted", "bleeding", "burning", "poisoned"}) ails = ails || om.effects.find(nm(w.names.effects, fx)) != nullptr;
+                        if (o.hp * 2 < o.max_hp || ails) rt.needy.push_back(o.id);
+                    }
+                }
+                std::string out;
+                const std::string mine = h.side >= 0 ? w.sides.name(h.side) : std::string();
+                for (int32_t id : rt.needy) {
+                    if (id == h.id) continue;
+                    const size_t fi = size_t(z.slot.at(id));
+                    const Hot& f = z.hot[fi];
+                    const int64_t d = std::max(std::abs(f.x - h.x), std::abs(f.y - h.y));
+                    if (d > 6) continue;
+                    const std::string theirs = f.side >= 0 ? w.sides.name(f.side) : std::string();
+                    const bool friend_ = f.alive && !f.ghost && f.kind != Kind::Npc && (mine == theirs || ((mine == "host" || mine == "unsworn") && (theirs == "host" || theirs == "unsworn")));
+                    std::string fx;
+                    for (size_t k = 0; k < z.warm[fi].effects.size(); ++k) fx += (k ? "~" : "") + w.names.effects.name(z.warm[fi].effects.at(k).first);
+                    out += (out.empty() ? "" : "+") + std::to_string(f.id) + "/" + std::to_string(d) + "/" + std::to_string(f.hp) + "/" + std::to_string(f.max_hp) + "/1/" +
+                           (friend_ ? "1" : "0") + "/" + (rt.space.has_los(1, {h.x, h.y}, {f.x, f.y}) ? "1" : "0") + "/" + std::to_string(f.x) + "/" + std::to_string(f.y) + "/" +
+                           (fx.empty() ? std::string("-") : fx);
+                }
+                return out.empty() ? "-" : out;
             }
             if (name == "ranged") {
                 const CharState& cs = char_state(z, rt, env, w, i);
@@ -1251,7 +1563,23 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             }
             if (name == "spell") {
                 if (h.max_mana <= 0) return "-";
-                return stop();
+                const std::string id = attack_spell_char(z, rt, env, w, i);
+                if (id.empty()) return "-";
+                const json::Value* sp = env.spells->find(true, id);
+                const int64_t cost = sp->find("mana_pct") != nullptr ? std::max<int64_t>(1, h.max_mana * jint(sp->find("mana_pct")) / 100) : jint(sp->find("mana"));
+                const int64_t range = jint(sp->find("range"));
+                return id + "/" + std::to_string(cost) + "/" + std::to_string(range) + "/" + std::to_string(range);  // reach: blinded halves it, not built
+            }
+            if (name == "opener") {
+                auto sl = z.slot.find(int32_t(chain.a.target_id));
+                if (sl == z.slot.end()) return stop();
+                const Hot& t = z.hot[size_t(sl->second)];
+                const std::string id = opener_char(z, rt, env, w, i, size_t(sl->second), std::max(std::abs(t.x - h.x), std::abs(t.y - h.y)));
+                if (!rt.stopped.empty()) {
+                    live.stopped = rt.stopped;
+                    return "";
+                }
+                return id.empty() ? "-" : id;
             }
             if (name == "per_step") {
                 const double p = 0.05;
@@ -1340,6 +1668,7 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             if (intof("heal") >= 0) h.hp = std::min(h.max_hp, h.hp + intof("heal"));
             if (intof("mana") >= 0) h.mana = std::min(h.max_mana, h.mana + intof("mana"));
             if (intof("stamina") >= 0) h.sta = std::min(h.max_sta, h.sta + intof("stamina"));
+            resync();
             return std::to_string(left > 0 ? left : 0);
         }
         if (kind == "attack") {
@@ -1359,6 +1688,16 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                 live.stopped = rt.stopped;
                 return "";
             }
+            return std::string(ok ? "1/" : "0/") + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
+        }
+        if (kind == "cast") {
+            const size_t c1 = args.find(','), c2 = args.find(',', c1 + 1);
+            const bool ok = try_cast_char(z, rt, env, w, dice, i, args.substr(0, c1), std::stoll(args.substr(c1 + 1, c2 - c1 - 1)), std::stoll(args.substr(c2 + 1)), clock.zone_step);
+            if (!rt.stopped.empty()) {
+                live.stopped = rt.stopped;
+                return "";
+            }
+            resync();
             return std::string(ok ? "1/" : "0/") + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
         }
         if (kind == "move") {

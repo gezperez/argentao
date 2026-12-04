@@ -19,6 +19,7 @@
 #include "engine/grid.h"
 #include "engine/kill.h"
 #include "engine/space.h"
+#include "engine/items.h"
 #include "engine/spells.h"
 #include "engine/steer.h"
 #include "engine/think.h"
@@ -43,6 +44,7 @@ struct Env {
     const spells::Table* spells = nullptr;  // the creatures' spells (a turn reads them)
     const effects::Table* fx = nullptr;     // content/effects.json (applying an effect reads it)
     const combat::Tables* combat = nullptr;  // classes, items and races (a blow reads them)
+    const items::Table* item_table = nullptr;  // items, spells and classes for the casts of characters (E7a e5)
     const think::Tables* think = nullptr;    // the adventurers' rules (decisions, reflexes, acts), E7a e1b
     std::string side;                       // the map's side ("concord", "host", ...), "" for none
     int32_t side_faction = -1;              // the faction id of the map's side (GameMap.side), -1 for none
@@ -75,6 +77,8 @@ struct Runtime {
     int64_t searches_left = 0;                       // World.searches_left: the zone's path searches of this step
     std::set<int32_t>* sleepers = nullptr;           // the step's asleep set (a blow wakes its target)
     bool any_asleep = false;                         // something sleeps (a mover of a soldier wakes it: not built)
+    int64_t needy_tick = -1;                         // Senses.needy: the list is made once a tick, at the first ask
+    std::vector<int32_t> needy;                      // those hurt (under half health) or ailing when it was made
     std::string stopped;                             // set by a rule that needs what is not built yet
 };
 Runtime make_runtime(const Zone& z, int width, int height);

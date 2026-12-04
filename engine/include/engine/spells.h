@@ -5,6 +5,7 @@
 // and the effects the cast leads to are the nested calls `damage` and `apply_effect` already proven, written
 // down as reactions with the dice before and after them.
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -65,6 +66,9 @@ struct Context {
     std::vector<Body*> area;       // area: the bodies the spell strikes, in order (the world's choice)
     std::vector<int64_t> touched;  // aura: the caster, then the teammates in reach (World._cast_aura), as the recording says
     size_t next = 0;
+    // Live (the zone step): the world does the nested call as the cast reaches it, with the same dice, and answers what became of the target.
+    // Unset: the recording's own answers, in `nested`.
+    std::function<Nested(const char* kind, const std::string& args)> live;
 };
 
 // True when the cast went off. `target` is the other body when aim is Other. Reactions: `kind:args@before@after`.
