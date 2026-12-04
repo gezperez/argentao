@@ -745,3 +745,30 @@ them explicitly). Events carry their `tick` so a client can space what a
 and trade groups, the full suite, the online robot 81/0 on the server's own
 defaults.
 
+### P1 measured (2026-12-04): rain marks once per zone, and what the fixed cost is made of
+
+`world.marked_ground()` scans **every body of the zone** and was called once
+per player per snapshot: a hidden square (1,000 players in one zone = 1,000
+scans of 1,000 bodies). It is now in the zone block, once a tick (commit
+below). Bench, 1,000 players spread (`BENCH_SPREAD=250`, 30 ticks, box on;
+steady state, the first tick's full states excluded by the long run):
+
+| ms a tick, all 1,000 players | before P1 | after P1 |
+|---|---|---|
+| total | 554 (6 ticks, includes first full states) | **323** (30 ticks) |
+| snapshot / state / diff / encode | 388 / 48 / 24 / 92 | 192 / 58 / 32 / 39 |
+
+The same 1,000 players per player and send: **0.32 ms** (was 0.55; the earlier
+number included the first, whole, 13 kB state of each). What is left per
+player is: own body 22 µs + `to_sparse` of it 60 µs (**the player's 60
+private fields read by reflection each send, though they rarely change**),
+the box 16 µs, `snapshot_to_state` 58 µs (15 container copies), diff of the
+unchanged parts 32 µs, encode of a 40-byte delta 39 µs. At 10 Hz that is
+**160 ms a tick for 1,000 spread players on one core**, 3× the budget: this
+is the number the native builder (S5) and the pool (E10) must beat. I did **not**
+add a revision counter on the player's private fields: they change in many
+places (`try_raise` on every blow, xp, gold, loot) and a missed bump would
+show stale data; the safe version is the native builder reading rows with
+a real changed-flag, which is S5's job. P1 as proposed (private part cached)
+is therefore **not done, by choice**; what is done is the rain-mark scan.
+
