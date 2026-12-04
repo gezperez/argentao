@@ -1455,7 +1455,8 @@ sees them. Every field is type-checked before use. Every packet goes through
 
 `TRADE_STATE`: `{state: "asking" | "open", partner, incoming, mine: {items,
 gold}, theirs, my_ok, their_ok, rev, settle}` (`settle`: ticks until a confirm
-is taken), or `{state: "closed", reason, done?}` (`done` when it went through).
+is taken; the server sends the state again when it reaches 0, so a window
+enables Confirm only then), or `{state: "closed", reason, done?}` (`done` when it went through).
 It is sent when something changed, to the side concerned. Words (refusals,
 "Trade complete.") come as `info` console lines.
 

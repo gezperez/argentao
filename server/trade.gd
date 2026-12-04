@@ -283,6 +283,8 @@ func step() -> void:
 		if net.world.tick - pa.last_fight < Data.CALM_TICKS or net.world.tick - pb.last_fight < Data.CALM_TICKS:
 			_close(t, "The trade ended: a fight started.")
 			continue
+		if net.ticks - int(t["changed"]) == SETTLE_TICKS:
+			_push(t)   # the settle time is over: the windows may enable Confirm
 		if t["ok_a"] and t["ok_b"] and journal.is_empty():
 			_swap(t, pa, pb)
 

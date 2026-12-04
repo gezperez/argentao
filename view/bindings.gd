@@ -44,6 +44,7 @@ const ACTIONS: Array = [
 	["talk", "Talk or trade", [KEY_E], "Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (forge), carpenter, tailor, alchemist, cook (each their own trade). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes. On an adventurer: ask them to team up (they answer by how sociable they are, your levels and what they remember of you); on a teammate: Wait here or Follow me, Part ways"],
 	["chat", "Chat", [KEY_ENTER], "Open the chat line: Enter sends, Esc closes. Plain text is said to those near you; /z the whole zone, /t your team, /w Name (or /w \"Two Words\") a whisper, /r a reply to the last whisper"],
 	["friends", "Friends window", [KEY_V], "Open or close the friends window (online): friends and where they are, requests, whisper, remove, mute"],
+	["trade", "Trade", [KEY_X], "Open the trade window (online): ask a player within 3 tiles to trade, or leave a trade (that cancels it). /trade Name asks by name; both offer items and gold, both confirm, and the server swaps them only if both still have what was offered"],
 	["accept", "Accept invitation", [KEY_Y], "Accept an adventurer's invitation to team up (it shows above the quick slots for 10 seconds)"],
 	["team", "Team window", [KEY_L], "Open or close the team window (or the Team button): who is in your team with their health and mana, where they are; 1 Wait here / Follow me, 2 Leave the team, Esc or L closes"],
 	["pickup", "Pick up", [KEY_G], "Pick up the loot on your tile"],

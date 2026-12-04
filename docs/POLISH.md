@@ -93,6 +93,12 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
 - **PO11. Trading.** A two-sided trade window between players: both put
   items and gold in, both confirm, any change clears both confirmations,
   the server checks bags at the moment of the swap. Duels stay later.
+  **Built (docs/SERVER.md 19):** TRADE 16 and TRADE_STATE 42, `server/trade.gd`
+  (an offer carries a `rev`, a confirm must name it and is taken 2 s after the
+  last change, the swap re-reads both real bodies and is all or nothing, a
+  roll-forward journal, `trades.log`, admin `trades`), the window
+  (`view/trade.gd`: key X, `/trade Name`, a Trade button in the friends
+  window), and tests with the exploit cases and a conservation fuzz.
 
 ## 4. The look (owner: night and clothes)
 

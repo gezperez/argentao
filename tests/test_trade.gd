@@ -11,6 +11,8 @@ const NetServer = preload("res://server/net_server.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Trade = preload("res://server/trade.gd")
 const Social = preload("res://server/social.gd")
+const ViewTrade = preload("res://view/trade.gd")
+const ViewChat = preload("res://view/chat.gd")
 
 const TESTS: Array[String] = [
 	"test_offer_rules",
@@ -186,6 +188,12 @@ func test_offer_rules() -> void:
 		if Trade.parse_offer(b).is_empty():
 			rejected += 1
 	check(rejected == bad.size(), "wrong types, counts, gold and untradable items are all refused (%d of %d)" % [rejected, bad.size()])
+	var same := true
+	for k in Data.ITEMS:
+		if ViewTrade.tradable(k) != Trade.tradable(k):
+			same = false
+	check(same, "the window offers exactly what the server accepts (every item agrees)")
+	check(ViewChat.parse("/trade Bob") == {"trade": "Bob"} and ViewChat.parse("/trade \"Two Words\"") == {"trade": "Two Words"} and ViewChat.parse("/trade").has("error"), "/trade Name asks by name")
 	var many := {}
 	for i in range(Trade.MAX_STACKS_OFFER + 1):
 		many["scroll_%d" % i] = 1
