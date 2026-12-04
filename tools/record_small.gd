@@ -22,6 +22,7 @@ func _init() -> void:
 		# tests/data/e5_small.rec: the creatures' scenes alone (the E4 ones are in e4_small.rec).
 		_targets(w)
 		_turns(w)
+		_abilities(w)
 		_steers(w)
 		_write()
 		return
@@ -609,3 +610,33 @@ func _steers(w) -> void:
 		w.tick += 4
 		runner.move_at = 0
 		Steer.away(w, runner, runner.pos + Vector2i(1, 1) if step % 2 == 0 else Vector2i(0, 0))
+
+
+## The abilities: fury (hurt and not), gaze, charge, pounce, rain, rally and pull, at distances that fit and that do not.
+func _abilities(w) -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var k := 0
+	for template in ["grey_wolf", "boar", "lynx", "stone_foreman", "drake", "lamplighter", "siren", "obsidian_matriarch", "gutter_king", "leviathan"]:
+		for scene in range(8):
+			var at := Vector2i(3 + (k % 7) * 5, 12 + (k / 7) % 4 * 4)
+			k += 1
+			var target = _adv_at(w, "warrior", "concord", 5, at, 4000 + k)
+			target.max_hp = 100000
+			target.hp = 100000
+			var offs: Array = [Vector2i(3, 0), Vector2i(0, -4), Vector2i(-2, 0), Vector2i(5, 0), Vector2i(2, 2), Vector2i(0, 3), Vector2i(-6, 0), Vector2i(1, 0)]
+			var c = w.spawn_npc(template, w._free_near(at + offs[scene]))
+			c.max_hp = 100000
+			c.hp = 100000 if scene % 2 == 0 else 30000
+			c.threat[target.id] = 200
+			if template in ["lamplighter", "gutter_king"]:
+				for i in range(3):
+					w.spawn_npc("bandit", w._free_near(c.pos + Vector2i(i - 1, 1)))
+			for step in range(14):
+				w._zone_step = 1
+				w.tick += 25
+				w.ztick += 1
+				c.move_at = 0
+				c.cast_at = 0
+				if step % 5 == 4:
+					target.alive = true
+				Reasoner.think_creature(w, c)
