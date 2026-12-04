@@ -206,8 +206,7 @@ func step() -> void:
 			lingering.erase(char_id)
 			play.logout(char_id)
 	play.after_tick()
-	if ticks % SOCIAL_EVERY == 0:
-		_push_social()
+	_push_social()
 
 
 ## The clock: sockets, then as many ticks as `delta` seconds make.
@@ -796,7 +795,7 @@ func _social(c: Conn, d: Dictionary) -> void:
 		words = social.apply(c.account, p.display_name, op, name, other, _unix())
 	if words != "":
 		_tell(c, words)
-		if op == "friend_add" and words.begins_with("Asked") and oc != null:
+		if op == "friend_add" and social.stored and oc != null:
 			_tell(oc, "%s wants to be your friend. Open the friends window (V) to answer." % p.display_name)
 	_push_social(c)
 	if oc != null:
@@ -835,14 +834,18 @@ func _report(c: Conn, p, name: String, reason: String) -> String:
 ## Sends the friends, requests and mutes to `only`, or to every playing
 ## connection whose state changed (who is online changes it).
 func _push_social(only = null) -> void:
+	var due: Array = []
+	var zones := {}   # lower-case character name -> zone, built once per push
 	for c in playing():
-		if only != null and c != only:
-			continue
+		zones[world.players[c.link.pid].display_name.to_lower()] = world.players[c.link.pid].zone
+		# Every connection once in SOCIAL_EVERY ticks, spread over the ticks.
+		if (only == null and (ticks + c.key.hash()) % SOCIAL_EVERY == 0) or c == only:
+			due.append(c)
+	for c in due:
 		for line in penalties.take_pending(c.account):
 			_tell(c, "[Warning from the server] " + str(line))
 		var st: Dictionary = social.state(c.account, func(n: String) -> String:
-			var fc = find_playing(n)
-			return world.players[fc.link.pid].zone if fc != null else "")
+			return zones.get(n.to_lower(), ""))
 		var sig: String = JSON.stringify(st)
 		if _social_sent.get(c.key, "") != sig:
 			_social_sent[c.key] = sig

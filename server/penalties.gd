@@ -14,6 +14,9 @@ const Store = preload("res://server/store.gd")
 const MAX_WARNS := 50
 
 var path := ""
+## The moderation log is moved to `moderation.log.1` past this many bytes (one
+## older file is kept, so the two hold about 2 MB at most).
+const LOG_MAX := 1000000
 var log_path := ""
 var _accounts := {}
 
@@ -106,6 +109,15 @@ func warn_count(account: String) -> int:
 func record(unix: int, text: String) -> String:
 	var line: String = "%s %s" % [Time.get_datetime_string_from_unix_time(unix).replace("T", " "), text]
 	if log_path != "":
+		if FileAccess.file_exists(log_path):
+			var big := FileAccess.open(log_path, FileAccess.READ)
+			var size: int = big.get_length() if big != null else 0
+			if big != null:
+				big.close()
+			if size > LOG_MAX:
+				# One older file is kept: moderation.log.1 replaces the last one.
+				DirAccess.remove_absolute(log_path + ".1")
+				DirAccess.rename_absolute(log_path, log_path + ".1")
 		var f := FileAccess.open(log_path, FileAccess.READ_WRITE) if FileAccess.file_exists(log_path) else FileAccess.open(log_path, FileAccess.WRITE)
 		if f != null:
 			f.seek_end()
