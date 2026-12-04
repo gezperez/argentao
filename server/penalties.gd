@@ -100,6 +100,23 @@ func take_pending(account: String) -> Array:
 	return out
 
 
+## The warnings not yet shown, left in place: they go once the client has
+## acknowledged a snapshot that carried them (`drop_pending`), so a connection
+## that dies in between does not lose them.
+func peek_pending(account: String) -> Array:
+	var e = _accounts.get(account.to_lower())
+	return [] if e == null else e["pending"].duplicate()
+
+
+## Forgets the first `count` pending warnings (the ones the client has seen).
+func drop_pending(account: String, count: int) -> void:
+	var e = _accounts.get(account.to_lower())
+	if e == null or count <= 0 or e["pending"].is_empty():
+		return
+	e["pending"] = e["pending"].slice(mini(count, e["pending"].size()))
+	_save()
+
+
 func warn_count(account: String) -> int:
 	var e = _accounts.get(account.to_lower())
 	return e["warns"].size() if e != null else 0

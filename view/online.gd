@@ -248,6 +248,11 @@ static func process(main, delta: float) -> void:
 		"reconnecting": _reconnecting(main, o, net)
 
 
+## The line shown while waiting for a place on a full server.
+static func queue_words(ahead: int) -> String:
+	return "Waiting for a place: %d ahead" % ahead
+
+
 static func _refused(net) -> String:
 	if not net.update.is_empty():
 		return _update_words(net.update)
@@ -282,6 +287,16 @@ static func _tell_update(main, o: Dictionary, net) -> void:
 
 
 static func _connecting(main, o: Dictionary, net) -> void:
+	# Past the server's connection limit the client waits in line (docs/SCALE
+	# 18.6): the place is shown as it moves, the wait is not a timeout, and
+	# the sign-in goes on by itself when HELLO_OK arrives.
+	if net.phase != "auth" and net.phase != "closed" and net.queue_ahead >= 0:
+		o["wait"] = 0.0
+		if int(o.get("queue_shown", -2)) != net.queue_ahead:
+			o["queue_shown"] = net.queue_ahead
+			_say(main, queue_words(net.queue_ahead))
+		return
+	o.erase("queue_shown")
 	if net.phase == "auth":
 		o["step"] = "waiting"
 		o["wait"] = 0.0

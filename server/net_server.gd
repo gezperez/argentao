@@ -73,6 +73,11 @@ class Conn:
 	var char_id := ""
 	var link = null
 	var acked := -1
+	## Warnings told but not yet acknowledged: how many, and the tick of the
+	## first snapshot sent after (-1 until one is). Dropped from the pending
+	## list on that ack, so a dying connection does not lose them.
+	var warn_held := 0
+	var warn_tick := -1
 	## usec at which each snapshot was sent (a few), and the round trip of the last acknowledged one in ms.
 	var sent_us := {}
 	var rtt_ms := -1.0
@@ -590,6 +595,9 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 			if c.state == "playing":
 				var t: int = int(d.get("tick", -1)) if typeof(d.get("tick", -1)) == TYPE_INT else -1
 				c.acked = t if c.history.has(t) else -1
+				if c.warn_held > 0 and c.warn_tick >= 0 and t >= c.warn_tick:
+					penalties.drop_pending(c.account, c.warn_held)
+					c.warn_held = 0
 				if c.sent_us.has(t):
 					var rtt: float = float(Time.get_ticks_usec() - int(c.sent_us[t])) / 1000.0
 					c.rtt_ms = rtt if c.rtt_ms < 0.0 else c.rtt_ms * 0.8 + rtt * 0.2
@@ -1078,8 +1086,12 @@ func _push_social(only = null) -> void:
 		if (only == null and (ticks + c.key.hash()) % SOCIAL_EVERY == 0) or c == only:
 			due.append(c)
 	for c in due:
-		for line in penalties.take_pending(c.account):
-			_tell(c, "[Warning from the server] " + str(line))
+		if c.warn_held == 0:
+			var lines: Array = penalties.peek_pending(c.account)
+			for line in lines:
+				_tell(c, "[Warning from the server] " + str(line))
+			c.warn_held = lines.size()
+			c.warn_tick = -1
 		var st: Dictionary = social.state(c.account, func(n: String) -> String:
 			return zones.get(n.to_lower(), ""))
 		var sig: String = JSON.stringify(st)
@@ -1134,6 +1146,8 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 		base_tick = c.acked
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
+	if c.warn_held > 0 and c.warn_tick < 0:
+		c.warn_tick = tick
 	if not budget.is_empty() and base_tick >= 0:
 		prof_held += SendBudget.apply(state["bodies"], base.get("bodies", {}), int(state["me"]), tick / maxi(1, send_every), budget, snap.changes, base_tick)
 	var d: Dictionary

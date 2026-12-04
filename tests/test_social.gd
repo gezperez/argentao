@@ -25,6 +25,7 @@ const TESTS: Array[String] = [
 	"test_social_push_at_fifty_players",
 	"test_penalties_and_reports_store",
 	"test_moderation_over_the_wire",
+	"test_warning_survives_a_dying_link",
 ]
 
 var _dirs: Array = []
@@ -456,6 +457,11 @@ func test_penalties_and_reports_store() -> void:
 	p.warn("Bob", 2001, "last time")
 	check(p.warn_count("bob") == 2, "warnings are counted")
 	check(p.take_pending("bob") == ["be kind", "last time"] and p.take_pending("bob").is_empty(), "pending warnings are shown once")
+	p.warn("Cy", 2002, "one")
+	check(p.peek_pending("cy") == ["one"] and p.peek_pending("cy") == ["one"], "peeking leaves a warning in place")
+	p.warn("Cy", 2003, "two")
+	p.drop_pending("cy", 1)
+	check(p.peek_pending("cy") == ["two"] and Penalties.new(dir + "/penalties.json").peek_pending("cy") == ["two"], "dropping forgets the seen ones, kept across a restart, newer ones stay")
 	check(Penalties.new(dir + "/penalties.json").warn_count("bob") == 2, "warnings are kept")
 	# Reports: open ones are never dropped; closed ones go after KEEP_DAYS.
 	var rp = Reports.new(dir + "/reports_keep.json")
@@ -581,6 +587,8 @@ func test_moderation_over_the_wire() -> void:
 	told = _lines(g, [a, b], 1500)
 	check(told[0].any(func(ev): return str(ev.get("text", "")).contains("[Warning from the server] stop selling gold")), "Alice sees the warning")
 	check(not told[1].any(func(ev): return str(ev.get("text", "")).contains("Warning")), "Bob does not")
+	told = _lines(g, [a, b], 600)
+	check(g.net.penalties.peek_pending("Alice").is_empty() and not told[0].any(func(ev): return str(ev.get("text", "")).contains("Warning")), "once acknowledged the warning is forgotten and not told twice")
 	check(g.command("mute alice 10 spam").begins_with("muted Alice for 10"), "mute (by character name, kept on the account)")
 	g.net.limits.now += 30.0
 	a.chat("zone", "", "still talking")
@@ -606,3 +614,36 @@ func test_moderation_over_the_wire() -> void:
 	check(g2.net.reports.list.size() == 1 and g2.net.reports.list[0]["closed"], "reports survive a restart")
 	g2.shutdown()
 	_cleanup()
+
+
+## A warning told to a link that dies before it acknowledges a later snapshot
+## is told again at the next login, and forgotten once that one is acknowledged.
+func test_warning_survives_a_dying_link() -> void:
+	var dir := _root()
+	var g = _game(dir)
+	var a = NetLink.new()
+	a.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_enter(g, a, "Alice"), "Alice enters")
+	_lines(g, [a], 200)
+	check(g.command("warn Alice stop selling gold").begins_with("warned Alice"), "warn")
+	# The server tells and sends; the client is not run, so nothing is acknowledged.
+	var conn = g.net.find_playing("Alice")
+	check(_run(g, [], func(): return conn.warn_held > 0 and conn.warn_tick >= 0, 3000), "the warning is told and a snapshot sent after it")
+	check(g.net.penalties.peek_pending("Alice") == ["stop selling gold"], "told but not acknowledged: still pending")
+	a.close()
+	_run(g, [], func(): return false, 300)
+	check(g.net.penalties.peek_pending("Alice") == ["stop selling gold"], "the link died: the warning is kept")
+	# The same account logs in again and is told it.
+	var b = NetLink.new()
+	b.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	var told: Array = []
+	check(_run(g, [b], func(): return b.phase == "auth"), "a new link reaches sign-in")
+	b.login("Alice", "correct horse")
+	check(_run(g, [b], func(): return b.phase == "lobby"), "Alice signs in again")
+	b.enter(str(b.characters[0]["id"]))
+	_run(g, [b], func():
+		told.append_array(b.take_events().filter(func(ev): return ev["type"] == "chat" or ev["type"] == "info"))
+		return false, 1500)
+	check(told.any(func(ev): return str(ev.get("text", "")).contains("[Warning from the server] stop selling gold")), "she is told the warning again")
+	_run(g, [b], func(): return false, 600)
+	check(g.net.penalties.peek_pending("Alice").is_empty(), "acknowledged this time: forgotten")
