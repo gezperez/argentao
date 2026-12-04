@@ -940,7 +940,7 @@ PROPS_EXTRA_META = {
     "boardwalk": {"looks": 16, "joins": True, "flat": True, "shadow": None},
     "lily_pad": {"looks": 2, "flat": True, "shadow": None},
     "wreckage": {"looks": 2},
-    "lantern": {"looks": 4, "frames": 4, "fps": 3, "light": {"radius": 80, "colour": "ffc060"}},
+    "lantern": {"looks": 4, "frames": 4, "fps": 3, "light": {"radius": 72, "colour": "ffa850", "at": {"x": 10, "y": -41}}},
     "serpent_pillar": {"looks": 2},
     "nets": {"looks": 2, "flat": True, "shadow": None},
 }

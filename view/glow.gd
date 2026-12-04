@@ -68,6 +68,9 @@ static func collect(main, v: Array[int]) -> Array:
 		if info.has("fire"):
 			var f: Dictionary = info["fire"][info["fire"].size() / 2]
 			flame = foot + Vector2(float(f["x"]), float(f["y"]) - 5.0)
+		elif light.has("at"):
+			# A light that is not a flame (a hanging lantern): where it sits, from the prop's base point.
+			flame = foot + Vector2(float(light["at"]["x"]), float(light["at"]["y"]))
 		else:
 			var size := Vector2(float(info["size"][0]), float(info["size"][1]))
 			var base := Vector2(float(info["base"][0]), float(info["base"][1]))
