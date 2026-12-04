@@ -238,8 +238,8 @@ var _tree_pics := {}
 ## The layers drawn before this node (show_behind_parent): the ground, then
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
-## No dim in the dungeons (owner, 2026-12-04: glow yes, dim no); a darker colour here brings it back.
-const FLOOR_AMBIENT := Color.WHITE
+## The dungeons stay dimmed for now (owner, 2026-12-04: "dim for now on dungeons"); white here takes the dim away.
+const FLOOR_AMBIENT := Color(0.66, 0.68, 0.78)
 var _glow_layer: Node2D
 ## The lights in view this frame, for both glow passes.
 var _lights: Array = []
