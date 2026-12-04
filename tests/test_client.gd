@@ -11,6 +11,7 @@ const Title = preload("res://view/title.gd")
 const SettingsScreen = preload("res://view/settings_screen.gd")
 const Bindings = preload("res://view/bindings.gd")
 const SoundLayer = preload("res://view/sound.gd")
+const NpcMemory = preload("res://view/npc_memory.gd")
 
 const TESTS: Array[String] = [
 	"test_no_server_files_in_the_client",
@@ -32,6 +33,7 @@ const TESTS: Array[String] = [
 	"test_title_screen",
 	"test_settings_values",
 	"test_sound_layer",
+	"test_npc_memory",
 	"test_bindings_table",
 	"test_bindings_rebinding",
 	"test_readme_keys",
@@ -497,10 +499,59 @@ func test_sound_layer() -> void:
 	for name in ["arrow", "whoosh", "click", "coin"]:
 		check(layer.tone(name).get_length() > 0.0, "a tone for " + name)
 	check(SoundLayer.music_kind("floor", false, false) == "dungeon" and SoundLayer.music_kind("area", true, false) == "town" and SoundLayer.music_kind("area", false, false) == "wilds" and SoundLayer.music_kind("floor", true, true) == "boss" and SoundLayer.music_kind("area", false, false, true) == "isle", "music by place, the boss track first")
+	check(SoundLayer.hit_sound("blade", false) == "hit_blade" and SoundLayer.hit_sound("blunt", false) == "hit_blunt" and SoundLayer.hit_sound("staff", false) == "hit_staff" and SoundLayer.hit_sound("bow", false) == "hit_bow" and SoundLayer.hit_sound("thrown", false) == "hit_thrown", "a blow sounds by its weapon")
+	check(SoundLayer.hit_sound("wolf", false) == "hit_creature" and SoundLayer.hit_sound("creature", false) == "hit_creature" and SoundLayer.hit_sound("undead", false) == "hit_creature", "a creature family or none sounds like a creature")
+	check(SoundLayer.hit_sound("", false) == "hit" and SoundLayer.hit_sound("fists", false) == "hurt" and SoundLayer.hit_sound("blade", true) == "hurt", "no weapon keeps the plain hit; being hit always hurts")
+	for w in ["blade", "blunt", "staff", "bow", "fists", "thrown", "", "beast", "creature"]:
+		var nm: String = SoundLayer.hit_sound(w, false)
+		check(SoundLayer.FILES.has(nm) or SoundLayer.TONES.has(nm), "hit sound for '%s' exists (%s)" % [w, nm])
 	for need in SoundLayer.MUSIC:
 		check(ResourceLoader.exists(SoundLayer.MUSIC[need]) and load(SoundLayer.MUSIC[need]).get_length() > 20.0, "the " + need + " track loads and is a real piece")
 	layer.stop_all()
 	layer.free()
+
+
+class Body:
+	extends RefCounted
+	var kind := "npc"
+	var hostile := false
+	var alive := true
+	var pos := Vector2i.ZERO
+	var display_name := ""
+
+	func _init(n: String, p: Vector2i, k := "npc", h := false) -> void:
+		display_name = n
+		pos = p
+		kind = k
+		hostile = h
+
+
+## SCALE S4: a body missing from the snapshot is out of view, not dead.
+func test_npc_memory() -> void:
+	var mem := NpcMemory.new()
+	var smith := Body.new("Smith", Vector2i(10, 10))
+	var wolf := Body.new("Wolf", Vector2i(12, 10), "npc", true)
+	mem.update("greywood", {1: smith, 2: wolf}, Vector2i(11, 10))
+	check(mem.of("greywood").has(1) and not mem.of("greywood").has(2), "a friendly NPC is remembered, a hostile one is not")
+	# The player walks far away: the smith is no longer sent. The map still has him.
+	mem.update("greywood", {}, Vector2i(60, 10))
+	check(mem.of("greywood").has(1) and mem.of("greywood")[1]["pos"] == Vector2i(10, 10), "out of view is not gone: his last place stays")
+	# Back near: he is sent again, at a new place.
+	smith.pos = Vector2i(14, 10)
+	mem.update("greywood", {1: smith}, Vector2i(30, 10))
+	check(mem.of("greywood")[1]["pos"] == Vector2i(14, 10), "seen again: the new place")
+	# Near him and he is not sent: he is gone (died, left).
+	mem.update("greywood", {}, Vector2i(14, 12))
+	check(not mem.of("greywood").has(1), "missing inside the box: forgotten")
+	# One that dies in view is forgotten at once.
+	var cook := Body.new("Cook", Vector2i(5, 5))
+	mem.update("greywood", {3: cook}, Vector2i(5, 6))
+	cook.alive = false
+	mem.update("greywood", {3: cook}, Vector2i(5, 6))
+	check(not mem.of("greywood").has(3), "a dead one in view is forgotten")
+	# Zones are kept apart.
+	mem.update("thornhold", {4: Body.new("Guard", Vector2i(1, 1))}, Vector2i(1, 2))
+	check(mem.of("thornhold").has(4) and not mem.of("greywood").has(4) and mem.of("nowhere").is_empty(), "each zone has its own memory")
 
 
 ## POLISH PO6: the table of actions.
