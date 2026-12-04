@@ -772,3 +772,67 @@ show stale data; the safe version is the native builder reading rows with
 a real changed-flag, which is S5's job. P1 as proposed (private part cached)
 is therefore **not done, by choice**; what is done is the rain-mark scan.
 
+
+
+## 15. Wire v2: the body section (2026-12-04, Server line; for the Client line's decoder)
+
+**What changes.** Today `SNAPSHOT` carries `{"t","base","d","e"}` where `d` is
+a generic dictionary diff and the bodies are inside it as per-id patches. In
+v2 the bodies leave `d` and travel as one byte string `"bb"`:
+`{"t","base","d","bb","e"}`; `d` is the same diff as now over the state
+**without** `"bodies"`. The client keeps `state["bodies"]` (id -> sparse body
+dictionary, relation fields included, exactly as now), applies `d` to the rest
+and `Wire2.apply(bb, state["bodies"])` to the bodies; everything after
+(`state_to_snapshot`, `from_sparse`) is unchanged. Full state (`base = -1`):
+`bb` is a section against no bodies, so every body arrives as a full block.
+
+**The section** (all counts and ids are LEB128 varints as `Wire._varint`):
+`removed` (n, ids), `full` (n, then id + block each), `delta` (n, then id +
+delta each), `rel` (n, then id + one flags byte each).
+
+- A **bitset** is 7 bits to a byte, low bits first, bit 7 set when more bytes
+  follow; no bytes past the last set bit (an empty set is one 0 byte).
+- A **block** is the bitset of the fields present, then their values in field
+  order, each value in `Wire`'s Variant encoding (so `Wire._read` decodes it).
+  A full block replaces the body.
+- A **delta** is the bitset of fields set, their values, then the bitset of
+  fields cleared (back to the default: erase from the dictionary). It changes
+  the body the client holds; a delta for an id the client does not hold means
+  "ask for a full state".
+- **Fields** are numbered by the list the server sends once in the `ZONE`
+  message as `"bf"`: the names of `Body`'s fields in declaration order, without
+  the five relation fields. (`Wire2.fields()` derives the same list; use the
+  sent one when present.)
+- **Relations** are not fields of a block: the `rel` flags byte is bit 0
+  `friend`, 1 `enemy`, 2 `mate`, 3 `ghost_friend`, 4 `ignores_me`; the client
+  stores them as the same boolean keys in the body dictionary (set when the bit
+  is on, erased when off). `rel` lists only bodies whose flags changed since the
+  base state, and every new body that has any; flags 0 clears.
+- Order of work in the decoder: removed, full, delta, rel (a `rel` entry for a
+  body that is not there refuses the whole section).
+
+The reference is `sim/link/wire2.gd` (`Wire2.section` makes it, `Wire2.apply`
+reads it), tested by `test_wire2_bodies_round_trip` (40 ticks, 3 viewers with
+hidden, ghost, friend, moving bodies; delta and full; junk and cut sections
+refused). Not on by default: the server still sends v1 until the switch below.
+
+**What the GDScript version measured** (bench, `BENCH_MODES=shared+box,v2`,
+ms a tick for all players, one plaza, 10 Hz not applied):
+
+| players | v1 total | v2 total | encode | diff/section | bytes a snapshot |
+|---:|---:|---:|---:|---:|---:|
+| 55 | 31.2 | 28.6 | 8.8 -> 1.3 | 5.9 -> 10.5 | 1,421 -> 1,196 |
+| 200 | 183.8 | 170.8 | 57.4 -> 4.8 | 35.6 -> 80.4 | 2,261 -> 1,768 |
+
+So in GDScript the encode cost moves into the section loop (6 us a pair of
+dictionary lookups and appends) and the total gains only about 7%, bytes about
+16–22%. **S5a is therefore not worth wiring into the server in GDScript**: the
+per-pair loop itself is the cost, and only the native builder removes it (a
+pair becomes a version compare and a memcpy, about 0.2 us). The layout stays
+because the native `SnapshotBuilder` should emit exactly this (blocks encoded
+once per zone per tick, deltas cached per base tick, relations as bits), and
+the Client line can write and test its decoder against `wire2.gd` now.
+
+**Switch-on.** A capability bit in `HELLO` (`wire2`) lets a client ask for v2;
+the server answers per connection, so v1 and v2 clients can share a server
+during the change. Planned with the native builder at E9; until then v1.

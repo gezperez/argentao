@@ -17,6 +17,7 @@ const World = preload("res://sim/world.gd")
 const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Base = preload("res://tests/base.gd")
+const Wire2 = preload("res://sim/link/wire2.gd")
 
 func _init() -> void:
 	var sizes: Array = []
@@ -47,19 +48,22 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 		pids.append(pl.id)
 	for pid in pids:
 		var l = LocalLink.new(w, pid)
-		if mode == "shared+box":
+		if mode == "shared+box" or mode == "v2":
 			l.interest_in = Vector2i(20, 15)
 			l.interest_out = Vector2i(24, 18)
 		links.append(l)
 	var last: Array = []
+	var last_bodies: Array = []
 	for i in links.size():
 		last.append({})
+		last_bodies.append({})
 	for i in range(5):
 		w.step()
 	var t_snap := 0
 	var t_state := 0
 	var t_diff := 0
 	var t_enc := 0
+	var t_sec := 0
 	var bodies := 0
 	var bytes := 0
 	var sends := 0
@@ -67,6 +71,7 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 	for t in range(ticks):
 		w.step()
 		var cache := {}
+		var wcache := {}
 		var t0 := Time.get_ticks_usec()
 		for i in links.size():
 			var l = links[i]
@@ -76,9 +81,20 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			var b := Time.get_ticks_usec()
 			var state: Dictionary = Wire.snapshot_to_state(snap)
 			var c := Time.get_ticks_usec()
-			var d: Dictionary = Wire.diff(last[i], state, true)
+			var d: Dictionary
+			var sec := PackedByteArray()
+			if mode == "v2":
+				var nb: Dictionary = state["bodies"]
+				state.erase("bodies")
+				d = Wire.diff(last[i], state, true)
+				var s0 := Time.get_ticks_usec()
+				sec = Wire2.section(last_bodies[i], nb, wcache)
+				t_sec += Time.get_ticks_usec() - s0
+				last_bodies[i] = nb
+			else:
+				d = Wire.diff(last[i], state, true)
 			var e := Time.get_ticks_usec()
-			var packed: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": w.tick, "base": 0, "d": d, "e": []})
+			var packed: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": w.tick, "base": 0, "d": d, "e": [], "bb": sec} if mode == "v2" else {"t": w.tick, "base": 0, "d": d, "e": []})
 			var f := Time.get_ticks_usec()
 			last[i] = state
 			t_snap += b - a
@@ -90,3 +106,5 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			sends += 1
 		wall += Time.get_ticks_usec() - t0
 	print("%-6d %-26s %9.2f %9.2f %9.2f %9.2f %9.2f %8.1f %8d" % [n, mode, wall / 1000.0 / ticks, t_snap / 1000.0 / ticks, t_state / 1000.0 / ticks, t_diff / 1000.0 / ticks, t_enc / 1000.0 / ticks, float(bodies) / sends, bytes / sends])
+	if mode == "v2":
+		print("       v2 section alone: %.2f ms/tick" % [t_sec / 1000.0 / ticks])
