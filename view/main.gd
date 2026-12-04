@@ -267,7 +267,6 @@ var _sound: Node2D
 var _step_pos := Vector2i(-1, -1)
 var _step_zone := ""
 var _amb_check := 0.0
-var _music: AudioStreamPlayer
 ## All sound, music and effects alike. Off unless the player turns it on; the
 ## choice is kept in SETTINGS_PATH between sessions.
 var sound_on := false
@@ -358,16 +357,12 @@ func _ready() -> void:
 	get_tree().node_added.connect(func(n: Node):
 		if n is BaseButton:
 			n.pressed.connect(func(): _play("click", null, "interface")))
-	_music = AudioStreamPlayer.new()
-	_music.volume_db = -14.0
-	_music.bus = "Music"
-	add_child(_music)
 	var tune = _art.sound("music")
 	if tune is AudioStreamWAV:
 		tune.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		tune.loop_end = int(tune.get_length() * tune.mix_rate)
-		_music.stream = tune
-		_music.play()
+		_sound.fallback = tune
+		_sound.music("wilds")
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
 		sound_on = bool(settings.get_value("audio", "sound_on", false))
@@ -702,7 +697,6 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		# Time stops while the game is closed; the world is kept just as it is.
 		autosave(true)
-		_music.stop()
 		_sound.stop_all()
 		# Real time, whatever the game speed: the audio thread needs it.
 		await get_tree().create_timer(0.3, true, false, true).timeout
@@ -1530,6 +1524,8 @@ func _sound_scene(delta: float) -> void:
 				if snap.zone.in_bounds(q) and snap.zone.get_tile(q) == Tiles.WATER:
 					near_water = true
 		_sound.ambience(SoundLayer.ambience_for(str(snap.zone.kind), near_water))
+		var in_town: bool = _is_district(snap.zone) or (snap.zone.town != "" and snap.zone.is_safe(here))
+		_sound.music(SoundLayer.music_kind(str(snap.zone.kind), in_town, _boss_fighting_you() != null, str(snap.zone.landmass) == "isle"))
 
 
 func _drain_events() -> void:

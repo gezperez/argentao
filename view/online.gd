@@ -443,7 +443,7 @@ static func show_characters(main, message: String) -> void:
 		var row := HBoxContainer.new()
 		var line := Label.new()
 		line.custom_minimum_size = Vector2(330, 0)
-		line.text = "%s: level %d %s, in %s" % [c["name"], int(c["level"]), Data.CLASSES.get(str(c["class_id"]), {}).get("name", str(c["class_id"])), str(c["zone"]).replace("_", " ")]
+		line.text = "%s: level %d %s, in %s" % [c["name"], int(c["level"]), Data.CLASSES.get(str(c["class_id"]), {}).get("name", str(c["class_id"])), _zone_title(main, str(c["zone"]))]
 		row.add_child(line)
 		var enter: Button = _button(main, "Enter", func(): enter_character(main, str(c["id"])))
 		var del: Button = _button(main, "Delete", func(): _ask_delete(main, c))
@@ -663,6 +663,16 @@ static func _reconnecting(main, o: Dictionary, net) -> void:
 				main._say("Back in the world.")
 			elif net.phase == "closed" or (not net.result.is_empty() and not net.result.get("ok", true) and net.result.get("op") == "enter") or float(o["wait"]) > ENTER_SECONDS:
 				_retry_later(o, net)
+
+
+## "Thornhold" for the zone id "thornhold": the area's own title (before a colon), or the id read
+## as words when the zone is not an area (a dungeon floor).
+static func _zone_title(main, id: String) -> String:
+	var title: String = str(main.index_area(id).get("title", "")).split(":")[0]
+	if title != "":
+		return title
+	var words := id.replace("_", " ")
+	return words.substr(0, 1).to_upper() + words.substr(1)
 
 
 static func _retry_later(o: Dictionary, net) -> void:

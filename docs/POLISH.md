@@ -82,6 +82,17 @@ The game has no sound today.
   - The Isle: *Mysterious Winds* (CC0, mp3 2.1 MB, https://opengameart.org/content/mysterious-winds).
     A harp loop (*Soft Mysterious Harp Loop*) is CC-BY 3.0.
 
+  **Built (2026-12-04, Client line).** `Sound.music(kind)` cross-fades (1.5 s)
+  between two players on the Music bus; the place picks the need every second:
+  the boss track while a boss fights you, then dungeon floors, towns, the Isle
+  outside towns, and the wilds; a need with no file plays the game's own tune.
+  Downloaded and approved one by one (all CC0, in `assets/audio/music/`, credits
+  in `assets/audio/CREDITS.md`): town *Celtic Loop*, wilds *Treasure Hunter*,
+  dungeon *Dungeon Ambience*, boss *The Fire Dragon* (29.5 MB wav, accepted by
+  the owner), the Isle *Mysterious Winds*. The mood was chosen by the owner on
+  the pages; the tracks are pastoral or ambient rather than a full orchestral
+  fantasy score, so a richer set (CC-BY, with credits) can replace any of them.
+
 ## 2. Shipping (owner: all four)
 
 - **PO4. Title screen.** The game's name and art, joined with SV7's
