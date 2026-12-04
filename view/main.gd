@@ -2,6 +2,7 @@ extends Node2D
 ## Renderer, camera, input and HUD. Owns no game rules: it feeds intents into
 ## the simulation and draws whatever state the simulation holds.
 
+const SoundLayer = preload("res://view/sound.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
 const Rules = preload("res://sim/link/rules.gd")
@@ -72,7 +73,7 @@ const TREE_PROPS := {Tiles.TREE: "tree", Tiles.PINE: "pine"}
 ## Their shadows' half widths (a tree's crown is wider than a pine's).
 const TREE_SHADOWS := {Tiles.TREE: 15.0, Tiles.PINE: 10.0}
 const EVENT_SOUNDS := {
-	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
+	"miss": "miss", "block": "block", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel", "cure": "heal", "technique": "level",
 }
 const SAVE_PATH := "user://save.json"
@@ -262,7 +263,7 @@ var _font: Font
 var _panel: PanelContainer
 var _layer: CanvasLayer
 var _overlay: Control
-var _players: Array[AudioStreamPlayer] = []
+var _sound: Node2D
 var _music: AudioStreamPlayer
 ## All sound, music and effects alike. Off unless the player turns it on; the
 ## choice is kept in SETTINGS_PATH between sessions.
@@ -274,7 +275,6 @@ const SETTINGS_PATH := "user://settings.cfg"
 ## own settings never meet).
 var settings_path := SETTINGS_PATH
 var _portrait: TextureRect
-var _next_player := 0
 var _creation: PanelContainer
 ## The character being built on the creation screen.
 var _draft := {"name": "", "race": "human", "class": "warrior"}
@@ -349,12 +349,11 @@ func _ready() -> void:
 	# The game view is not the whole window, so the camera is shifted to keep
 	# the character in the middle of the view, not of the screen.
 	_camera.offset = (SCREEN * 0.5 - VIEW.get_center()) / ZOOM
-	for i in range(6):
-		var player := AudioStreamPlayer.new()
-		add_child(player)
-		_players.append(player)
+	_sound = SoundLayer.new()
+	add_child(_sound)
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -14.0
+	_music.bus = "Music"
 	add_child(_music)
 	var tune = _art.sound("music")
 	if tune is AudioStreamWAV:
@@ -697,8 +696,7 @@ func _notification(what: int) -> void:
 		# Time stops while the game is closed; the world is kept just as it is.
 		autosave(true)
 		_music.stop()
-		for player in _players:
-			player.stop()
+		_sound.stop_all()
 		# Real time, whatever the game speed: the audio thread needs it.
 		await get_tree().create_timer(0.3, true, false, true).timeout
 		get_tree().quit()
@@ -1495,14 +1493,14 @@ func _apply_sound() -> void:
 		_sound_button.text = "Sound %s  %s" % ["on" if sound_on else "off", keys.text("sound")]
 
 
-func _play(sound_name: String) -> void:
-	var stream = _art.sound(sound_name)
-	if stream == null:
-		return
-	var player: AudioStreamPlayer = _players[_next_player]
-	_next_player = (_next_player + 1) % _players.size()
-	player.stream = stream
-	player.play()
+## Plays a sound from a link event: `pos` is where it happened (a tile), or
+## null for right at the player. The sound layer does the rest (bus, distance,
+## limit on copies); a file in assets/sfx/ wins over the placeholder tone.
+func _play(sound_name: String, pos = null, bus := "effects") -> void:
+	var offset := Vector2.ZERO
+	if typeof(pos) == TYPE_VECTOR2I and snap != null:
+		offset = Vector2(pos - snap.me.pos)
+	_sound.play(sound_name, bus, offset, _art.sound(sound_name))
 
 
 func _drain_events() -> void:
@@ -1512,12 +1510,13 @@ func _drain_events() -> void:
 	for ev in link.take_events():
 		if ev["type"] == "travel":
 			saving = true
+		var where = ev.get("pos")
 		if ev["type"] == "hit":
-			_play("hurt" if ev["on_player"] else "hit")
+			_play("hurt" if ev["on_player"] else "hit", where)
 		elif EVENT_SOUNDS.has(ev["type"]):
-			_play(EVENT_SOUNDS[ev["type"]])
+			_play(EVENT_SOUNDS[ev["type"]], where)
 		elif ev["type"] == "info" and str(ev.get("text", "")).begins_with("You pick up"):
-			_play("pickup")
+			_play("coin" if " gold" in str(ev["text"]) else "pickup")
 		var at: Vector2 = Vector2(ev.get("pos", Vector2i.ZERO)) * TILE + Vector2(TILE * 0.5, 0)
 		match ev["type"]:
 			"spell", "shot":
