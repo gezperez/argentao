@@ -3934,14 +3934,15 @@ static func is_character(e) -> bool:
 ## Whether `t` may be fought by `e` here: alive, in this zone, an enemy of it,
 ## and not sheltered by a town (a side's soldiers fight in their own town).
 func _valid_target(e, t) -> bool:
-	if t == null or t == e or not t.alive or not entities.has(t.id):
+	if t == null:
 		return false
+	var ok := false
 	# Hidden: lost track of (PLAN 7.9).
-	if t.hidden:
-		return false
-	if not hostile_to(e, t):
-		return false
-	return not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+	if t != e and t.alive and entities.has(t.id) and not t.hidden and hostile_to(e, t):
+		ok = not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+	if Recorder.targeting:
+		Recorder.tt_valid(t.id, ok)
+	return ok
 
 
 ## The fighter's target, from its threat table (PEOPLE 6.2). Every
@@ -3949,7 +3950,19 @@ func _valid_target(e, t) -> bool:
 ## range, lets old threat fade, and switches only when another clearly
 ## passes the current target.
 func _choose_target(e: Entity):
+	if not Recorder.on:
+		return _choose_target_rules(e)
+	var before: String = Recorder.target_state(e)
+	Recorder.tt_start(ztick, decision_steps())
+	var t = _choose_target_rules(e)
+	Recorder.target_line(self, before, e, t)
+	return t
+
+
+func _choose_target_rules(e: Entity):
 	var current: Entity = entities.get(e.target_id) if e.target_id >= 0 else null
+	if e.target_id >= 0:
+		Recorder.tt_exists(e.target_id, current != null)
 	if current != null and not _valid_target(e, current):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
@@ -3960,6 +3973,9 @@ func _choose_target(e: Entity):
 	e.decisions += 1
 	for id in e.threat.keys():
 		var t: Entity = entities.get(id)
+		Recorder.tt_exists(id, t != null)
+		if t != null:
+			Recorder.tt_dist(id, distance(e.pos, t.pos))
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
 			e.threat.erase(id)
 		else:
@@ -3970,6 +3986,7 @@ func _choose_target(e: Entity):
 	# lower id.
 	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
 	_near.sort_custom(func(a, b): return a.id < b.id)
+	Recorder.tt_near(_near, is_character)
 	for t: Entity in _near:
 		if t != e and _valid_target(e, t) and not ignores(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
@@ -3983,6 +4000,7 @@ func _choose_target(e: Entity):
 		_set_target(e, null)
 		return null
 	if current != null and best != current:
+		Recorder.tt_cur(distance(e.pos, current.pos))
 		var margin: int = Data.THREAT_SWITCH_MELEE_PCT if distance(e.pos, current.pos) <= 1 else Data.THREAT_SWITCH_RANGED_PCT
 		if best_threat * 100 < int(e.threat.get(current.id, 0)) * margin:
 			best = current
@@ -4018,6 +4036,7 @@ func _set_target(e, t) -> void:
 	# Hand back any token held on the old target.
 	var old = entities.get(e.target_id) if e.target_id >= 0 else null
 	if old != null:
+		Recorder.tt_react("token_release", [e.target_id, e.id])
 		old.tokens.erase(e.id)
 	e.target_id = new_id
 
