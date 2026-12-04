@@ -41,6 +41,8 @@ const RESET_DO := 13
 ## "social" in its HELLO_OK.
 const CHAT := 14
 const SOCIAL := 15
+## A trade operation (docs/SERVER.md 19): {op, name | items, gold | rev}.
+const TRADE := 16
 # Down (server to client).
 const HELLO_OK := 32
 const RESULT := 33
@@ -55,6 +57,9 @@ const UPDATE_NEEDED := 39
 ## friends, requests and mutes: {friends, incoming, muted}.
 const CHAT_IN := 40
 const SOCIAL_STATE := 41
+## The trade as this player sees it: {state, partner, incoming, mine, theirs,
+## my_ok, their_ok, rev, settle}, or {state: "closed", reason, done?}.
+const TRADE_STATE := 42
 
 # Value tags.
 const T_NULL := 0

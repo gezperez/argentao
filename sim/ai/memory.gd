@@ -6,6 +6,8 @@ extends RefCounted
 ##   "died_at"   {"zone", "level", "tick"}: where it last died, at what level
 ## Only adventurers keep it. Never preload sim/world.gd here.
 
+const Recorder = preload("res://sim/recorder.gd")
+
 const MAX_PEOPLE := 8
 const LIMIT := 100
 ## After a death, how long its hunting there stays below its level (10 min).
@@ -17,6 +19,15 @@ const SEARCH_TICKS := 100
 ## `e` notes `amount` toward `other_id`. When its list is full, the entry
 ## nearest zero (then the lowest id) makes room for a newcomer.
 static func note(e, other_id: int, amount: int) -> void:
+	if Recorder.on and e != null and e.kind == "adventurer" and other_id != e.id and other_id >= 0:
+		var before: String = JSON.stringify(e.mind.get("people", {}))
+		_note_rules(e, other_id, amount)
+		Recorder.memory_line(e, other_id, amount, before)
+		return
+	_note_rules(e, other_id, amount)
+
+
+static func _note_rules(e, other_id: int, amount: int) -> void:
 	if e == null or e.kind != "adventurer" or other_id == e.id or other_id < 0:
 		return
 	if not e.mind.has("people"):
@@ -48,6 +59,13 @@ static func too_soon(w, e, level: int) -> bool:
 ## when it died here in the last DIED_TICKS, else no limit. Worked out once
 ## per look (docs/FIXES.md F5), not per creature.
 static func level_cap(w, e) -> int:
+	var r: int = _level_cap_rules(w, e)
+	if Recorder.on and Recorder.decide_wanted(e):
+		Recorder.cap_line(e, w.map.name, w.tick, r)
+	return r
+
+
+static func _level_cap_rules(w, e) -> int:
 	var died = e.mind.get("died_at")
 	if died == null or str(died.get("zone", "")) != w.map.name or w.tick - int(died.get("tick", 0)) >= DIED_TICKS:
 		return 1 << 30

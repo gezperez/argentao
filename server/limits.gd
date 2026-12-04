@@ -51,6 +51,11 @@ func take_social(key: String) -> bool:
 	return _take("social" + key, 0.5, 8.0)
 
 
+## Trade packets: ten at once, then one every half second.
+func take_trade(key: String) -> bool:
+	return _take("trade" + key, 2.0, 10.0)
+
+
 func _take(key: String, rate: float, burst: float) -> bool:
 	var b: Array = _buckets.get(key, [burst, now])
 	b[0] = minf(burst, float(b[0]) + (now - float(b[1])) * rate)
@@ -66,6 +71,7 @@ func forget(key: String) -> void:
 	_buckets.erase(key)
 	_buckets.erase("chat" + key)
 	_buckets.erase("social" + key)
+	_buckets.erase("trade" + key)
 
 
 ## Seconds left of a lockout for this login (0: none).

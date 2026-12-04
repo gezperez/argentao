@@ -403,6 +403,7 @@ func part_town() -> void:
 	await shot("shop")
 	var gold: int = p.gold
 	check("clicked Red potion in the shop", await click_button(main._layer, "Red potion"))
+	await frames(3)   # the purchase lands on the next tick; reading at once raced it
 	check("buying took gold and gave a potion", p.gold == gold - 20 and int(p.inventory["red_potion"]) == 3, "gold %d" % p.gold)
 	gold = p.gold
 	check("clicked the dagger in the bag to sell it", await click_button(main._layer, "Dagger x1"))
@@ -435,6 +436,7 @@ func part_town() -> void:
 	await tap(KEY_K)
 	await frames(2)
 	check("clicked the ring slot to take it off", await click_button(main._layer, "Ring: Silver band"))
+	await frames(3)   # a click lands on the next tick
 	check("the ring is back in the bag and its strength gone", not p.equipment.has("ring") and Combat.attr(p, "strength") == strength)
 	p.inventory.erase("silver_band")
 	p.level = was_level
@@ -538,16 +540,24 @@ func part_hunting() -> void:
 	var arrows: int = int(p.inventory["arrow"])
 	var xp: int = p.xp + p.level * 100000
 	var died_at := Vector2i(-1, -1)
-	for attempt in range(100):
+	var refilled := 0   # arrows the robot adds when the quiver runs low: a miss streak must not end the hunt
+	for attempt in range(300):
 		if not prey.alive:
 			break
 		p.hp = p.max_hp
+		if int(p.inventory.get("arrow", 0)) < 4:
+			p.inventory["arrow"] = int(p.inventory.get("arrow", 0)) + 10
+			refilled += 10
 		if w.distance(p.pos, prey.pos) > 5 or not w.has_los(p.pos, prey.pos) or w.map.is_safe(p.pos):
 			await walk_toward(prey.pos, 4)
 		died_at = prey.pos
 		await click_entity(prey)
 		await frames(8)
-	check("clicking the creature shot arrows", int(p.inventory.get("arrow", 0)) < arrows, "%d -> %d" % [arrows, int(p.inventory.get("arrow", 0))])
+	check("clicking the creature shot arrows", int(p.inventory.get("arrow", 0)) < arrows + refilled, "%d -> %d (+%d refilled)" % [arrows, int(p.inventory.get("arrow", 0)), refilled])
+	if prey.alive:
+		note("the %s lived: hp %d/%d at %s, the character at %s (distance %d, line of sight %s), arrows %d (+%d refilled), safe tile %s" % [
+			prey.template, prey.hp, prey.max_hp, prey.pos, p.pos, w.distance(p.pos, prey.pos), w.has_los(p.pos, prey.pos),
+			int(p.inventory.get("arrow", 0)), refilled, w.map.is_safe(p.pos)])
 	check("the creature died", not prey.alive)
 	check("the kill gave experience", p.xp + p.level * 100000 > xp)
 	check("the kill is in the console", main._console.text.contains("You killed"))
@@ -1888,9 +1898,26 @@ func click_button(from: Node, prefix: String) -> bool:
 				print("   note  the button \"%s\" is outside the window" % main.row_label(b))
 				return false
 			await click_control(b)
-			await frames(2)
+			await world_ticks(2)
 			return true
 	return false
+
+
+## Waits until the world has run `n` ticks (at most 90 frames). A click is
+## handled by the game on its next tick, and frames are not ticks: with four
+## windows open a frame can be longer than a tick, or shorter, so a check made
+## "two frames later" raced the purchase or the swap it was reading.
+func world_ticks(n: int) -> void:
+	var w = main.world
+	if w == null:
+		await frames(2)
+		return
+	var from: int = w.tick
+	for i in range(90):
+		if w.tick >= from + n:
+			break
+		await frames(1)
+	await frames(1)
 
 
 # --- moving around -----------------------------------------------------------
@@ -2079,13 +2106,28 @@ func face_tile(tile: Vector2i) -> bool:
 	return false
 
 
-## Walks beside a character and turns to face them.
+## Walks beside a character and turns to face them. It counts only when the
+## character is still beside and facing them a frame later. A ghost takes up no
+## tile and a passing body moves it a step ("te corre", world.gd _push_ghost),
+## and a crowded square can do that again and again: after a round of tries it
+## waits a moment for the crowd to pass and tries again (three rounds). On
+## failure it says where everyone stood.
 func walk_next_to(e) -> bool:
 	if e == null:
 		return false
-	for attempt in range(4):
-		if await face_tile(e.pos) and main.world.entity_at(main.world.player.pos + main.world.player.heading) == e:
-			return true
+	var w = main.world
+	var p = w.player
+	for round in range(3):
+		for attempt in range(4):
+			if await face_tile(e.pos) and w.entity_at(p.pos + p.heading) == e:
+				await frames(1)
+				if w.entity_at(p.pos + p.heading) == e:
+					return true
+		print("   note  beside %s %d, round %d of 3 failed: it is at %s, the character at %s facing %s (ghost %s), the tile faced holds %s" % [
+			e.template, e.id, round + 1, e.pos, p.pos, p.heading, p.ghost, str(w.entity_at(p.pos + p.heading))])
+		await frames(20)
+	print("   note  could not stand beside %s %d: it is at %s, the character at %s facing %s (ghost %s), the tile faced holds %s" % [
+		e.template, e.id, e.pos, p.pos, p.heading, p.ghost, str(w.entity_at(p.pos + p.heading))])
 	return false
 
 

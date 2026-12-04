@@ -4,7 +4,7 @@ extends SceneTree
 ## DUMP_OUT: the file (every DUMP_EVERY ticks, default 100; every tick of
 ## the last 3). TICKS: default 2400.
 ##
-##   DUMP_OUT=/tmp/dump.txt RECORD_OUT=/tmp/blows.txt godot --headless --path . --script res://tools/dump_run.gd
+##   DUMP_OUT=/tmp/dump.txt RECORD_OUT=/tmp/rec  (a directory: blows.rec, creatures.rec, adventurers.rec, groups.rec) godot --headless --path . --script res://tools/dump_run.gd
 
 const World = preload("res://sim/world.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
@@ -37,8 +37,5 @@ func _init() -> void:
 				f.store_line(line)
 	f.close()
 	if Recorder.on:
-		var r := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
-		for line in Recorder.lines:
-			r.store_line(line)
-		r.close()
+		Recorder.write_families(OS.get_environment("RECORD_OUT"))
 	quit()

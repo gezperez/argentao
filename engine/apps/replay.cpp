@@ -16,6 +16,9 @@
 #include "engine/creature.h"
 #include "engine/steer.h"
 #include "engine/idle.h"
+#include "engine/decide.h"
+#include "engine/reflex.h"
+#include "engine/tasks.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
 #include "engine/items.h"
@@ -46,6 +49,8 @@ int main(int argc, char** argv) {
     kill::Speech speech(argv[1]);
     items::Table item_table(argv[1]);
     spells::Table spell_table(argv[1]);
+    decide::Table decide_table(argv[1]);
+    reflex::SpellTable reflex_spells(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -53,7 +58,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0, tasks_n = 0, logouts = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -471,6 +476,132 @@ int main(int argc, char** argv) {
             if (out != f[11]) fail("idle outcome " + out, line.substr(0, 100));
             else if (got != f[13]) fail("idle reactions " + got, line.substr(0, 100));
             else if (int64_t(dice.state()) != std::strtoll(f[12].c_str(), nullptr, 10)) fail("idle dice after", line.substr(0, 100));
+        } else if (f[0] == "decide") {
+            // decide|dice before|tick|profile|creature before|context|dice after|creature after|reactions
+            ++decides;
+            decide::Body e = decide::body_from_json(json::parse(f[4]));
+            decide::Body want = decide::body_from_json(json::parse(f[7]));
+            decide::Context c;
+            c.tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            const json::Value dctx = json::parse(f[5]);
+            if (const json::Value* g = dctx.find("g1")) c.g1 = g->i;
+            if (const json::Value* g = dctx.find("g2")) c.g2 = g->i;
+            if (const json::Value* g = dctx.find("invitee")) c.invitee = g->i;
+            if (const json::Value* pj = dctx.find("percept")) {
+                auto num = [](const json::Value* v) { return v != nullptr ? v->i : int64_t(0); };
+                auto flag = [](const json::Value* v) { return v != nullptr && v->type == json::Value::Type::Bool && v->b; };
+                for (const auto& q : pj->find("foes")->a) c.p.foes.push_back(q.i);
+                c.p.ally_foe = num(pj->find("ally_foe"));
+                c.p.prey = num(pj->find("prey"));
+                c.p.pile_x = num(pj->find("pile_x"));
+                c.p.pile_y = num(pj->find("pile_y"));
+                c.p.allies = num(pj->find("allies"));
+                c.p.hostiles = num(pj->find("hostiles"));
+                c.p.banker = flag(pj->find("banker"));
+                for (const auto& q : pj->find("enemies")->a) c.p.enemies.push_back({q.a[0].i, q.a[1].i, q.a[2].i, q.a[3].i, q.a[4].i != 0});
+                const json::Value* tm = pj->find("team");
+                if (tm != nullptr && tm->type == json::Value::Type::Object) {
+                    c.p.has_team = true;
+                    c.p.team.leader = num(tm->find("leader"));
+                    c.p.team.moved = num(tm->find("moved"));
+                    c.p.team.leader_found = flag(tm->find("leader_found"));
+                    c.p.team.leader_here = flag(tm->find("leader_here"));
+                    c.p.team.hold = flag(tm->find("hold"));
+                    c.p.team.guard_here = flag(tm->find("guard_here"));
+                    c.p.team.leader_safe = flag(tm->find("leader_safe"));
+                    c.p.team.intent = tm->find("intent")->s;
+                    c.p.team.role = tm->find("role")->s;
+                    const json::Value* lp = tm->find("leader_pos");
+                    c.p.team.leader_x = lp->a[0].i;
+                    c.p.team.leader_y = lp->a[1].i;
+                }
+            }
+            for (const auto& re : split(f[8], ';')) {
+                if (re.empty()) continue;
+                auto kind_rest = split(re, ':', 2);
+                auto at = split(kind_rest[1], '@');
+                decide::Nested nn;
+                nn.dice_after = std::strtoll(at[2].c_str(), nullptr, 10);
+                if (kind_rest[0] == "ask" || kind_rest[0] == "target") nn.value = std::strtoll(split(at[0], ',').back().c_str(), nullptr, 10);
+                c.nested.push_back(nn);
+            }
+            std::vector<std::string> reactions;
+            decide::decide(decide_table, dice, c, f[3], e, reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (!c.errors.empty()) fail("decide " + c.errors[0], line.substr(0, 100));
+            else if (!(e == want)) fail("decide body", line.substr(0, 100));
+            else if (got != f[8]) fail("decide reactions " + got.substr(0, 200), f[8].substr(0, 200));
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("decide dice after", line.substr(0, 100));
+        } else if (f[0] == "reflex") {
+            // reflex|part|dice before|tick|ztick|body|dice after|reactions
+            ++reflexes;
+            reflex::Body e = reflex::body_from_json(json::parse(f[5]));
+            reflex::Consts k;
+            k.drink_at = decide_table.constant("drink_at");
+            k.mana_drink_at = decide_table.constant("mana_drink_at");
+            k.rest_below = decide_table.constant("rest_below");
+            reflex::Context c;
+            c.tick = std::strtoll(f[3].c_str(), nullptr, 10);
+            c.ztick = std::strtoll(f[4].c_str(), nullptr, 10);
+            for (const auto& re : split(f[7], ';')) {
+                if (re.empty()) continue;
+                auto kind_rest = split(re, ':', 2);
+                auto at = split(kind_rest[1], '@');
+                reflex::Nested nn;
+                nn.dice_after = std::strtoll(at[2].c_str(), nullptr, 10);
+                const size_t eq = at[0].find('=');
+                nn.value = eq == std::string::npos ? std::string() : at[0].substr(eq + 1);
+                c.nested.push_back(nn);
+            }
+            dice.set_state(uint64_t(std::strtoll(f[2].c_str(), nullptr, 10)));
+            std::vector<std::string> reactions;
+            if (f[1] == "drink") reflex::drink(k, dice, c, e, reactions);
+            else reflex::spells(k, reflex_spells, dice, c, e, reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (!c.errors.empty()) fail("reflex " + c.errors[0], line.substr(0, 100));
+            else if (c.next != c.nested.size()) fail("reflex left answers unused", line.substr(0, 100));
+            else if (got != f[7]) fail("reflex reactions " + got.substr(0, 200), f[7].substr(0, 200));
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("reflex dice after", line.substr(0, 100));
+        } else if (f[0] == "task" || f[0] == "logout") {
+            // task|dice before|tick|body before|body after|result|dice after|reactions (and the same for logout)
+            const bool is_task = f[0] == "task";
+            (is_task ? tasks_n : logouts) += 1;
+            tasks::Body e = tasks::body_from_json(json::parse(f[3]));
+            tasks::Body want = tasks::body_from_json(json::parse(f[4]));
+            calls::Log log(dice, calls::parse(f[7]));
+            const int64_t tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            const int result = is_task ? tasks::tick(log, tick, e) : (tasks::logout(log, tick, e) ? 1 : 0);
+            if (!log.errors.empty()) fail(f[0] + " " + log.errors[0], line.substr(0, 1500));
+            else if (log.next != log.answers.size()) fail(f[0] + " left answers unused", line.substr(0, 1500));
+            else if (!(e == want)) fail(f[0] + " body", line.substr(0, 1500));
+            else if (result != std::atoi(f[5].c_str())) fail(f[0] + " result", line.substr(0, 1500));
+            else if (log.joined() != f[7]) fail(f[0] + " reactions " + log.joined().substr(0, 200), f[7].substr(0, 200));
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail(f[0] + " dice after", line.substr(0, 1500));
+        } else if (f[0] == "memory") {
+            // memory|id|kind|other|amount|people before|people after
+            ++memories;
+            std::map<int64_t, int64_t> people, want;
+            const json::Value pb = json::parse(f[5]);
+            const json::Value pa = json::parse(f[6]);
+            for (const auto& kv : pb.o) people[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
+            for (const auto& kv : pa.o) want[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
+            decide::note(people, std::strtoll(f[1].c_str(), nullptr, 10), std::strtoll(f[3].c_str(), nullptr, 10), std::strtoll(f[4].c_str(), nullptr, 10));
+            if (people != want) fail("memory note", line.substr(0, 100));
+        } else if (f[0] == "cap") {
+            // cap|died_at or -|zone|tick|result
+            ++memories;
+            bool has = f[1] != "-";
+            std::string dz;
+            int64_t dl = 0, dt = 0;
+            if (has) {
+                const json::Value d = json::parse(f[1]);
+                dz = d.find("zone") != nullptr ? d.find("zone")->s : std::string();
+                if (const json::Value* v = d.find("level")) dl = v->i;
+                if (const json::Value* v = d.find("tick")) dt = v->i;
+            }
+            if (decide::level_cap(has, dz, dl, dt, f[2], std::strtoll(f[3].c_str(), nullptr, 10)) != std::strtoll(f[4].c_str(), nullptr, 10)) fail("level cap", line.substr(0, 100));
         } else if (f[0] == "due") {
             // due|tick|id,state,asleep;...|dead_next before|id,in dead,asleep,respawn_at,alive;...|dead_next after
             ++due_lines;
@@ -512,6 +643,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

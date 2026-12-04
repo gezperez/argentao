@@ -157,6 +157,8 @@ static func _build_interface(main) -> void:
 
 	main._friends = main.Friends.make(main)
 	main._layer.add_child(main._friends["panel"])
+	main._ptrade = main.PlayerTrade.make(main)
+	main._layer.add_child(main._ptrade["panel"])
 
 	# Quick slots along the bottom of the game view.
 	main._hot_row = HBoxContainer.new()

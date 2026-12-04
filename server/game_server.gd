@@ -122,6 +122,10 @@ func start(cfg: Dictionary) -> bool:
 	net.social = Social.new(data_dir + "/accounts_data/social")
 	net.penalties = Penalties.new(data_dir + "/penalties.json", data_dir + "/moderation.log")
 	net.reports = Reports.new(data_dir + "/reports.json")
+	net.trade.journal_path = data_dir + "/trade_pending.json"
+	net.trade.log_path = data_dir + "/trades.log"
+	if net.trade.recover():
+		log.warn("a trade was in flight when the server stopped: both characters were written from the journal (see trades.log)")
 	log.info("bans: %d on the list" % net.bans.count())
 	log.info("mail: %s" % net.mailer.describe())
 	_set_versions(cfg)
@@ -388,7 +392,7 @@ func command(line: String) -> String:
 	var arg: String = parts[1].strip_edges() if parts.size() > 1 else ""
 	match parts[0].to_lower():
 		"help":
-			return "who | status | stats [reset] | mailtest <address> | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | stop | quit"
+			return "who | status | stats [reset|prof] | mailtest <address> | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | trades [name] [n] | stop | quit"
 		"who":
 			var rows: Array = net.online()
 			if rows.is_empty():
@@ -454,6 +458,17 @@ func command(line: String) -> String:
 			return _moderation_command(parts[0].to_lower(), arg)
 		"ban", "unban":
 			return _ban_command(parts[0].to_lower() == "ban", arg)
+		"trades":
+			var tparts: PackedStringArray = arg.split(" ", false)
+			var who4: String = ""
+			var tn := 20
+			for w4 in tparts:
+				if w4.is_valid_int():
+					tn = clampi(int(w4), 1, 200)
+				else:
+					who4 = w4
+			var trows: Array = net.trade.recent(who4, tn)
+			return "no trades" if trows.is_empty() else "\n".join(trows)
 		"bans":
 			var rows: Array = net.bans.lines()
 			return "no bans" if rows.is_empty() else "\n".join(rows)

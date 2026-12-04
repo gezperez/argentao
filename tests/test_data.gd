@@ -13,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_data_maps",
 	"test_data_reachable",
 	"test_content_files",
+	"test_profiles_table",
 ]
 
 const SLOTS := ["weapon", "shield", "helmet", "armor", "ring", "amulet"]
@@ -384,7 +385,7 @@ func test_content_files() -> void:
 		var all_float: bool = name == "outline"
 		var text := FileAccess.get_file_as_string("res://content/%s.json" % name)
 		var v = Content.table(name, all_float)
-		var depth := 3 if name in ["npcs", "items", "classes", "spells", "recipes", "quests"] else (1 if name.begins_with("outline") else 2)
+		var depth := 3 if name in ["npcs", "items", "classes", "spells", "recipes", "quests", "profiles"] else (1 if name.begins_with("outline") else 2)
 		check(Content.encode(v, depth, all_float) == text, "content/%s.json is in canonical form (tools/export_content.gd's)" % name)
 		held += 1
 	var loaded: Array = [Data.NPCS, Data.ITEMS, Data.CLASSES, Data.SPELLS]
@@ -392,3 +393,33 @@ func test_content_files() -> void:
 	for i in range(loaded.size()):
 		check(Content.same(loaded[i], Content.table(names[i])), "Data.%s is its file" % names[i].to_upper())
 	check(Content.same(Data.NPCS["rat"]["gold"], [0, 2]) and typeof(Data.NPCS["rat"]["level"]) == TYPE_INT, "whole numbers load as integers, not floats")
+
+
+## content/profiles.json: every option names an action and inputs that exist, and the rest options carry the constants.
+func test_profiles_table() -> void:
+	var bad: Array = []
+	for profile in Profiles.PROFILES:
+		for package in Profiles.PROFILES[profile]:
+			for o in Profiles.PACKAGES[package]:
+				for c in o["why"]:
+					if not (_has_static(Inputs, c[0]) or _has_static(CreatureInputs, c[0])):
+						bad.append("%s.%s: input %s" % [package, o["name"], c[0]])
+	none(bad, "every consideration of the profiles names an input")
+	var rest: Dictionary = {}
+	for o in Profiles.PACKAGES["rest"]:
+		rest[o["name"]] = o
+	check(is_equal_approx(float(rest["rest"]["why"][0][2]), Profiles.REST_BELOW), "the rest option carries REST_BELOW")
+	check(is_equal_approx(float(rest["keep_resting"]["why"][1][2]), Profiles.REST_UNTIL), "keep_resting carries REST_UNTIL")
+	var reasoner = load("res://sim/ai/reasoner.gd")
+	var acts: Dictionary = Profiles._DOC["activities"]
+	for name in acts:
+		check(reasoner.ACTIONS[name].ACTIVITY == acts[name], "the activity of %s is %s" % [name, acts[name]])
+	check(acts.size() == reasoner.ACTIONS.size(), "profiles.json names every adventurer action's activity")
+	check(Profiles.SETTINGS["adventurer"]["inertia"] == 1.2 and Profiles.PROFILES["beast"] == ["creature"], "the adventurer keeps its inertia, the beast its package")
+
+
+func _has_static(script: GDScript, name: String) -> bool:
+	for m in script.get_script_method_list():
+		if m["name"] == name:
+			return true
+	return false

@@ -266,7 +266,7 @@ none is planned yet.
 ## 6. The owner's answers (2026-12-03)
 
 1. **Language:** C++ through Godot's extension. No C#.
-2. **Size:** built for about **50 people online at once**; the hardware is
+2. **Size:** *(changed 2026-12-04: now **1,000 players at once**, DECISIONS)* built for about **50 people online at once**; the hardware is
    a small machine. S10 is built only if SV3's measurement says 50 does not
    fit one core.
 3. **Characters per account: 10.** **An email address on the account**
@@ -1435,3 +1435,98 @@ words): `<data>/reports.json`, `<data>/penalties.json`, `<data>/moderation.log`.
   at most about 2 MB of it exist. Warnings and mutes stay on the account
   (penalties.json) until the owner removes them. Friend requests waiting in a
   list do not expire; a decline clears them (30 per account at most).
+
+## 19. Trading (Client line, POLISH PO11)
+
+**19.1 Packets.** Client to server `TRADE` 16 `{op, ...}`; server to client
+`TRADE_STATE` 42. `Wire.VERSION` stays 1. `HELLO_OK` carries `"trade": true`;
+a client sends TRADE only to a server that said so (`NetLink.trade`), so a new
+client on an older server is not kicked, and an older client never sends or
+sees them. Every field is type-checked before use. Every packet goes through
+`Limits.take_trade` (ten at once, then one every half second).
+
+| op | fields | meaning |
+|---|---|---|
+| `ask` | `name` | invite a character (any case) |
+| `accept` / `decline` | | answer an invitation / end it |
+| `offer` | `items {id: n}`, `gold` | replace this side's whole offer |
+| `confirm` | `rev` | agree to the offers as of `rev` |
+| `cancel` | | end an open trade |
+
+`TRADE_STATE`: `{state: "asking" | "open", partner, incoming, mine: {items,
+gold}, theirs, my_ok, their_ok, rev, settle}` (`settle`: ticks until a confirm
+is taken; the server sends the state again when it reaches 0, so a window
+enables Confirm only then), or `{state: "closed", reason, done?}` (`done` when it went through).
+It is sent when something changed, to the side concerned. Words (refusals,
+"Trade complete.") come as `info` console lines.
+
+**19.2 Rules** (`server/trade.gd`, one trade per player at a time):
+- *Asking:* within 3 tiles in one zone, both alive and not ghosts, neither in a
+  fight (`Data.CALM_TICKS`), not enemy sides (`World.enemies`), not yourself
+  nor your own other character (same account), the other not already trading.
+  Five asks a minute per account. A character who muted the asker (by account,
+  18.5) is told "Asked X to trade." and nothing starts. An invitation runs out
+  after 30 s.
+- *States:* `asking` then `open`. In `open` each side `offer`s: the offer
+  replaces that side's whole offer, **clears both confirmations and moves `rev`
+  on**. A `confirm` must name the current `rev` (a stale one only re-sends the
+  state) and is taken only 2 s (`SETTLE_TICKS`) after the last change, so an
+  offer changed an instant before a confirm cannot be clicked through. Nothing
+  can be confirmed with both offers empty.
+- *Offers:* at most 10 stacks, counts 1 to 100000, gold 0 to 10^9, all
+  integers; an item must exist and be tradable: **not** `no_sell`, `permanent`
+  (mounts, boats, ships) or `army` (rank gear). Equipped gear is not in the bag
+  and cannot be offered (take it off first); the carried Relic is not a bag item.
+  There are no quest-bound items in the content (quest rewards are ordinary
+  items). The player must hold what is offered when it is offered; that is
+  checked again at the swap.
+- *Keeping:* each step the trade ends if either side is gone (dropped,
+  logged out, kicked, lingering), changed zone, died or became a ghost, is
+  farther than 4 tiles, or a fight started.
+
+**19.3 The swap.** In the server's step, before the intents are applied, when
+both confirmed the same `rev`: everything is read again from the bodies. Both
+still here (see above); each side still holds every offered item in that count
+and the gold; each bag has room after giving and getting (`Data.MAX_STACKS`,
+new stacks counted); no purse past 10^9. Any failure: **nothing moves**, both
+confirmations are cleared, `rev` moves on, both are told why, the trade stays
+open, and a line `trade #N FAILED at the swap` goes in the log. Success: both
+bodies change together in that one step (no escrow: nothing was held back
+meanwhile), then:
+
+**19.4 Crash safety (journal, rolling forward).** At the swap the server first
+writes `<data>/trade_pending.json` = `{id, at, a: {account, char_id, content,
+done}, b: {...}}` with the two complete characters (`World.player_save`) and
+the time `at`. If that write fails, the bodies go back as they were, both
+confirmations are cleared, the trade stays open and both players are told "The
+trade did not go through" (logged, not counted). Then each character file is
+saved and the journal deleted. A side is written only if its file's `saved_at`
+is older than `at` (an autosave or logout after the swap is newer and must not
+be overwritten); written sides are marked `done`. A failed file write keeps the
+journal, the swap stands, no other swap runs, and it is retried every 20 steps
+(the first failure and then once a minute are logged). At start, before the net
+listens, `Trade.recover` validates the journal (a damaged one is logged and
+removed), writes the sides the same way and deletes it; the log says so. A
+healthy backup has no `trade_pending.json`; the backup names are unchanged
+(`trades.log`, `trades.log.1`).
+
+**19.5 Log.** `<data>/trades.log`, appended, one line per swap (time, trade
+id, each side's character and account, items and gold given) and per failed
+swap; moved to `trades.log.1` past 1 MB (the same rule as `moderation.log`,
+`Penalties.append_line`). Server-only, never sent to a client; it holds
+players' names, so it stays out of public places and goes in the backups with
+`moderation.log`. Admin command `trades [name] [n]` shows the last lines (of
+one player). Nothing is purged by date: the size rule keeps at most about 2 MB.
+
+**19.6 Tests** (`tests/test_trade.gd`, group `trade`): the offer rules;
+the whole trade over real sockets; the refusals (range, zone, ghost, fight,
+enemy sides, muted, same account, ask limit, junk); the exploits: changing an
+offer after the other side confirmed (stale rev ignored, no swap on an offer
+the other did not see, offer and confirm in one burst), two trades at once
+(busy, already trading, a second connection), the bag changing between confirm
+and swap (items, gold, full bag, gold cap, zone), disconnects before and after
+a confirm; the journal (failed second write, recovery with one, both or no old
+file); and a fuzz of 1200 random operations by four players (ask, accept,
+offer, confirm with right and wrong revs, cancel, drop a connection, move items
+out of and back into bags behind the trade's back) that checks after every
+operation that no item and no coin was made or lost and no bag broke its limit.

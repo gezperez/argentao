@@ -142,3 +142,26 @@ JSON holds no comments. When the tables moved to content/*.json (docs/ENGINE.md 
 - `hoarfell`: Phase W step 4 (docs/WORLD.md): the Mainland grows to 6x5.
 - `gullhaven_isle`: The Shoal Isles (docs/MAPS.md 13): two isles joined across a sand bar; Gullhaven's dock leads to the Strait. (Before the districts below, so their seeds stay as first built.)
 - `thornhold`: Thornhold's districts (MAPS 8), laid out by hand in sim/city_gen.gd. The High Square keeps the id "thornhold": the town's heart, where you wake.
+
+## profiles
+
+- `errands.keep_errand`: On its way to town or back, it keeps going (P3).
+- `team.team_cross`: A follower in a team (docs/AI.md T1): through the exit its leader
+- `team.team_cross`: took, back to its place when far behind, at the team's focus, and
+- `team.team_cross`: beside the leader.
+- `team.team_guard`: After the player died: guard the bag, then wait on safe ground (T4).
+- `team.team_fight_front`: The front engage first (T4): the same test as team_fight, above it.
+- `team.team_rest`: Hurt, with the leader standing still, or the team resting: it sits.
+- `team.team_hold`: Told to wait (FIXES F3): back to where it was told, and stays. Below
+- `team.team_hold`: defend and keep_fighting: it still fights what attacks it.
+- `team.team_stay`: Near its leader with nothing else to do, it stands still (FIXES F2):
+- `team.team_stay`: above roam, below loot, hunt and invite.
+- `team.assist`: Help a friend of its side attacked nearby; the roll comes last, so
+- `team.assist`: the dice are drawn only when there is someone to help.
+- `rest.meditate`: Casters low on mana sit and meditate (PLAN 7.9).
+- `courage.pick_fight`: Someone of the other side in reach, and the odds look good.
+- `social.invite`: A sociable one hunting alone asks someone near to team up (T3).
+- `creature.finish_ability`: Creatures and soldiers (the old World._ai and _use_abilities, A5).
+- `town_life.errand`: Townsfolk (the old Brain.townsfolk, A6): an errand while the place has
+- `town_life.errand`: a town, else nothing. Walked like the creatures' (inputs and actions
+- `town_life.errand`: take a target, always null here).
