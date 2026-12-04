@@ -7,6 +7,34 @@ const Data = preload("res://sim/data.gd")
 const Overlay = preload("res://view/overlay.gd")
 
 
+## A nine-patch box from assets/ui/<name>.png: `margin` is the corner piece's size, `content` the room kept inside;
+## `tile` repeats the edges and the middle instead of stretching them. Null when the picture is missing.
+static func _ui_box(main, name: String, margin: float, content: float, tile: bool = false, expand: float = 0.0) -> StyleBoxTexture:
+	var tex = main._art.texture("ui/" + name)
+	if tex == null:
+		return null
+	var box := StyleBoxTexture.new()
+	box.texture = tex
+	box.set_texture_margin_all(margin)
+	box.set_content_margin_all(content)
+	if expand > 0.0:
+		box.set_expand_margin_all(expand)
+	if tile:
+		box.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		box.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	return box
+
+
+## `panel`'s frame with its own content margins (left, top, right, bottom): for the panels that lay themselves out.
+static func _frame_margins(main, panel: PanelContainer, left: float, top: float, right: float, bottom: float) -> void:
+	var box: StyleBox = main._theme.get_stylebox("panel", "PanelContainer").duplicate()
+	box.content_margin_left = left
+	box.content_margin_top = top
+	box.content_margin_right = right
+	box.content_margin_bottom = bottom
+	panel.add_theme_stylebox_override("panel", box)
+
+
 ## One theme for every framed surface: dark panels edged in brass, parchment
 ## text, serif headings.
 static func _build_theme(main) -> void:
@@ -14,12 +42,23 @@ static func _build_theme(main) -> void:
 	main._serif.font_names = PackedStringArray(["Baskerville", "Cochin", "Georgia", "Times New Roman", "serif"])
 	main._serif.font_weight = 600
 	main._theme = Theme.new()
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = main.INK
-	frame.border_color = main.BRASS_DIM
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(3)
-	frame.set_content_margin_all(8)
+	# PO15 B: a bevelled brass frame on a wood ground, a nine-patch that grows with the panel
+	# (assets/ui/panel.png, tools/interface_art.py); the flat dark panel when the art is missing.
+	var frame: StyleBox = _ui_box(main, "panel", 16.0, 8.0, true)
+	if frame != null:
+		# Room inside: clear of the corner plates (the side panel and the console lay themselves out, below).
+		frame.content_margin_left = 17.0
+		frame.content_margin_top = 17.0
+		frame.content_margin_right = 12.0
+		frame.content_margin_bottom = 12.0
+	if frame == null:
+		var flat := StyleBoxFlat.new()
+		flat.bg_color = main.INK
+		flat.border_color = main.BRASS_DIM
+		flat.set_border_width_all(2)
+		flat.set_corner_radius_all(3)
+		flat.set_content_margin_all(8)
+		frame = flat
 	main._theme.set_stylebox("panel", "PanelContainer", frame)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var box := StyleBoxFlat.new()
@@ -120,6 +159,7 @@ static func _build_interface(main) -> void:
 
 	main._top = PanelContainer.new()
 	main._top.theme = main._theme
+	_frame_margins(main, main._top, 18.0, 10.0, 10.0, 10.0)
 	main._top.position = Vector2.ZERO
 	main._top.custom_minimum_size = Vector2(main.VIEW.size.x, main.TOP_H)
 	main._console = RichTextLabel.new()
@@ -174,6 +214,7 @@ static func _build_interface(main) -> void:
 
 	main._side = PanelContainer.new()
 	main._side.theme = main._theme
+	_frame_margins(main, main._side, 8.0, 8.0, 8.0, 8.0)
 	main._side.position = Vector2(main.VIEW.size.x, 0)
 	main._side.custom_minimum_size = Vector2(main.SIDE_W, main.SCREEN.y)
 	var side_root := Control.new()
@@ -193,10 +234,17 @@ static func _build_interface(main) -> void:
 		main._tab_buttons[id] = tab
 	side_root.add_child(tabs)
 
-	main._slot_box = StyleBoxFlat.new()
-	main._slot_box.bg_color = Color(0.045, 0.04, 0.036)
-	main._slot_box.border_color = Color(0.2, 0.17, 0.12)
-	main._slot_box.set_border_width_all(1)
+	main._slot_box = _ui_box(main, "slot", 4.0, 3.0)
+	if main._slot_box == null:
+		var plain := StyleBoxFlat.new()
+		plain.bg_color = Color(0.045, 0.04, 0.036)
+		plain.border_color = Color(0.2, 0.17, 0.12)
+		plain.set_border_width_all(1)
+		main._slot_box = plain
+	main._hot_box = _ui_box(main, "slot_hot", 6.0, 4.0)
+	if main._hot_box == null:
+		main._hot_box = main._slot_box
+	main._slot_lit = _ui_box(main, "slot_lit", 14.0, 4.0, false, 8.0)
 	main._lit_box = StyleBoxFlat.new()
 	main._lit_box.bg_color = Color(0.24, 0.19, 0.09)
 	main._lit_box.border_color = Color(1.0, 0.82, 0.3)

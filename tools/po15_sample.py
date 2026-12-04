@@ -13,10 +13,6 @@ import random
 import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-src_dir, out_path = sys.argv[1:3]
-shot = Image.open(glob.glob(os.path.join(src_dir, "*_ui_today.png"))[0]).convert("RGB")
-
-
 def lerp(a, b, t):
     t = max(0.0, min(1.0, t))
     return tuple(int(round(x + (y - x) * t)) for x, y in zip(a, b))
@@ -98,10 +94,9 @@ def corner_plate(im, x0, y0, n, rich):
     im.alpha_composite(plate, (x0, y0))
 
 
-def framed(panel, rich):
+def framed(panel, rich, t=None, gap=2, n=None):
     """The panel inside a brass frame with a thin dark gap between them; returns a new, larger picture."""
-    t = 9 if rich else 6
-    gap = 2
+    t = t or (9 if rich else 6)
     pad = t + gap
     out = Image.new("RGBA", (panel.width + pad * 2, panel.height + pad * 2), (14, 10, 6, 255))
     out.paste(panel.convert("RGBA"), (pad, pad))
@@ -109,7 +104,7 @@ def framed(panel, rich):
     d.rectangle((t, t, out.width - 1 - t, out.height - 1 - t), outline=(8, 6, 4, 255))      # the dark gap
     d.rectangle((t + 1, t + 1, out.width - 2 - t, out.height - 2 - t), outline=(18, 14, 10, 255))
     out.alpha_composite(bevel_frame(out.size, t, engraved=rich))
-    n = 13 if not rich else 19
+    n = n or (13 if not rich else 19)
     w, h = out.size
     for (x, y) in ((0, 0), (w - n, 0), (0, h - n), (w - n, h - n)):
         corner_plate(out, x, y, n, rich)
@@ -340,7 +335,7 @@ CHAT = (0, 0, 610, 132)
 SLOTS = (198, 659, 766, 716)
 SHOP = (657, 146, 945, 420)
 BAG = (968, 6, 1280, 457)
-parts_today = {"chat": shot.crop(CHAT), "slots": shot.crop(SLOTS), "shop": shot.crop(SHOP), "bag": shot.crop(BAG)}
+parts_today = {}
 
 
 def bag_slots():
@@ -375,7 +370,7 @@ def variant(rich):
     style_text(bag, (112, 8, 190, 34), GOLD_TOP, GOLD_BOTTOM, shadow=rich)
     for box in ((6, 108, 50, 124), (6, 188, 76, 206), (6, 425, 76, 442)):
         style_text(bag, box, GOLD_TOP, GOLD_BOTTOM, shadow=rich)
-    ornament(bag, bag.width // 2 - 2, 66, 62 if rich else 50, rich)
+    ornament(bag, bag.width // 2 - 2, 69, 62 if rich else 50, rich)
     out["bag"] = framed(bag, rich)
     # quick slots: brass rims, a glow on the selected one (the first), the two new icons in 2 and 3
     slots = parts_today["slots"]
@@ -406,78 +401,88 @@ def variant(rich):
     return out
 
 
-var_a, var_b = variant(False), variant(True)
+def main():
+    global parts_today
+    src_dir, out_path = sys.argv[1:3]
+    shot = Image.open(glob.glob(os.path.join(src_dir, "*_ui_today.png"))[0]).convert("RGB")
+    parts_today = {"chat": shot.crop(CHAT), "slots": shot.crop(SLOTS), "shop": shot.crop(SHOP), "bag": shot.crop(BAG)}
+    var_a, var_b = variant(False), variant(True)
 
-# --- the sheet --------------------------------------------------------------------------------------------------------
-M = 18
-cols = [("TODAY", parts_today), ("A  restrained", var_a), ("B  richer", var_b)]
-LABEL = (190, 180, 160)
-
-
-def col_height(p):
-    return p["chat"].height + p["slots"].height + max(p["bag"].height, p["shop"].height) + 3 * 30
-
-
-def col_width(p):
-    return max(p["chat"].width, p["slots"].width, p["bag"].width + p["shop"].width + 10)
+    # --- the sheet --------------------------------------------------------------------------------------------------------
+    M = 18
+    cols = [("TODAY", parts_today), ("A  restrained", var_a), ("B  richer", var_b)]
+    LABEL = (190, 180, 160)
 
 
-widths = [col_width(c[1]) for c in cols]
-body = max(col_height(c[1]) for c in cols)
-W = M + sum(widths) + M * len(cols)
-H = 120 + body + 330
-sheet = Image.new("RGB", (W, H), (22, 19, 16))
-sd = ImageDraw.Draw(sheet)
-sd.text((M, 14), "PO15 sample: the interface trim", font=font(28, True), fill=GOLD_TOP)
-sd.text((M, 52), "Today, then variant A (restrained) and variant B (richer): bevelled brass frames with corner plates, a texture behind the panels, "
-        "inset slots, gold headings over an ornament, brass slot rims with a glow, side-coloured names, icons for Release and Break Free.",
-        font=font(14), fill=(222, 212, 192))
-x = M
-for (title, p), cw in zip(cols, widths):
-    sd.text((x, 84), title, font=font(18, True), fill=GOLD_TOP if title != "TODAY" else LABEL)
-    y = 114
-    for label, key in (("Chat: names coloured by side", "chat"), ("Quick slots: Release (2) and Break Free (3), the first selected", "slots")):
-        sd.text((x, y), label if title != "TODAY" else label.replace(", the first selected", ""), font=font(12), fill=LABEL)
-        sheet.paste(p[key], (x, y + 18))
-        y += p[key].height + 30
-    sd.text((x, y), "Side panel (bag) and the trade window (a dialogue box)", font=font(12), fill=LABEL)
-    sheet.paste(p["bag"], (x, y + 18))
-    sheet.paste(p["shop"], (x + p["bag"].width + 10, y + 18))
-    x += cw + M
+    def col_height(p):
+        return p["chat"].height + p["slots"].height + max(p["bag"].height, p["shop"].height) + 3 * 30
 
-# the details, enlarged
-y = 120 + body
-sd.text((M, y), "Details, enlarged", font=font(18, True), fill=GOLD_TOP)
-y += 30
-dx = M
-for title, p in (("A corner", var_a["bag"]), ("B corner", var_b["bag"])):
-    sheet.paste(p.crop((0, 0, 64, 64)).resize((192, 192), Image.NEAREST), (dx, y + 18))
-    sd.text((dx, y), title, font=font(12), fill=LABEL)
-    dx += 210
-for title, p in (("A heading and rule", var_a["bag"]), ("B heading and rule", var_b["bag"])):
-    sheet.paste(p.crop((70, 14, 270, 76)).resize((400, 124), Image.NEAREST), (dx, y + 18))
-    sd.text((dx, y), title, font=font(12), fill=LABEL)
-    dx += 420
-for title, p in (("A selected slot", var_a["slots"]), ("B selected slot", var_b["slots"])):
-    sheet.paste(p.crop((0, 0, 90, 76)).resize((180, 152), Image.NEAREST), (dx, y + 18))
-    sd.text((dx, y), title, font=font(12), fill=LABEL)
-    dx += 200
-sd.text((dx, y), "Icons, 64 px (x2)", font=font(12), fill=LABEL)
-for k, ic in enumerate((icon("release"), icon("break"))):
-    big_ic = ic.resize((128, 128), Image.NEAREST)
-    sheet.paste(big_ic, (dx + k * 140, y + 18), big_ic)
-sd.text((dx + 30, y + 150), "Release", font=font(13, True), fill=GOLD_TOP)
-sd.text((dx + 160, y + 150), "Break Free", font=font(13, True), fill=GOLD_TOP)
-sx = M
-sd.text((sx, y + 210), "Side colours, softened:", font=font(14, True), fill=GOLD_TOP)
-sx += 190
-for name, col in SIDES.items():
-    tmp = Image.new("RGB", (110, 30), (24, 20, 16))
-    ImageDraw.Draw(tmp).text((6, 4), name + ":", font=font(16, True), fill=col)
-    style_text(tmp, (4, 2, 108, 28), lerp(col, (255, 255, 255), 0.25), lerp(col, (0, 0, 0), 0.2))
-    sheet.paste(tmp, (sx, y + 204))
-    sx += 130
-sheet = sheet.crop((0, 0, W, y + 250))
-os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-sheet.save(out_path)
-print("wrote", out_path, sheet.size)
+
+    def col_width(p):
+        return max(p["chat"].width, p["slots"].width, p["bag"].width + p["shop"].width + 10)
+
+
+    widths = [col_width(c[1]) for c in cols]
+    body = max(col_height(c[1]) for c in cols)
+    W = M + sum(widths) + M * len(cols)
+    H = 120 + body + 330
+    sheet = Image.new("RGB", (W, H), (22, 19, 16))
+    sd = ImageDraw.Draw(sheet)
+    sd.text((M, 14), "PO15 sample: the interface trim", font=font(28, True), fill=GOLD_TOP)
+    sd.text((M, 52), "Today, then variant A (restrained) and variant B (richer): bevelled brass frames with corner plates, a texture behind the panels, "
+            "inset slots, gold headings over an ornament, brass slot rims with a glow, side-coloured names, icons for Release and Break Free.",
+            font=font(14), fill=(222, 212, 192))
+    x = M
+    for (title, p), cw in zip(cols, widths):
+        sd.text((x, 84), title, font=font(18, True), fill=GOLD_TOP if title != "TODAY" else LABEL)
+        y = 114
+        for label, key in (("Chat: names coloured by side", "chat"), ("Quick slots: Release (2) and Break Free (3), the first selected", "slots")):
+            sd.text((x, y), label if title != "TODAY" else label.replace(", the first selected", ""), font=font(12), fill=LABEL)
+            sheet.paste(p[key], (x, y + 18))
+            y += p[key].height + 30
+        sd.text((x, y), "Side panel (bag) and the trade window (a dialogue box)", font=font(12), fill=LABEL)
+        sheet.paste(p["bag"], (x, y + 18))
+        sheet.paste(p["shop"], (x + p["bag"].width + 10, y + 18))
+        x += cw + M
+
+    # the details, enlarged
+    y = 120 + body
+    sd.text((M, y), "Details, enlarged", font=font(18, True), fill=GOLD_TOP)
+    y += 30
+    dx = M
+    for title, p in (("A corner", var_a["bag"]), ("B corner", var_b["bag"])):
+        sheet.paste(p.crop((0, 0, 64, 64)).resize((192, 192), Image.NEAREST), (dx, y + 18))
+        sd.text((dx, y), title, font=font(12), fill=LABEL)
+        dx += 210
+    for title, p in (("A heading and rule", var_a["bag"]), ("B heading and rule", var_b["bag"])):
+        sheet.paste(p.crop((70, 14, 270, 76)).resize((400, 124), Image.NEAREST), (dx, y + 18))
+        sd.text((dx, y), title, font=font(12), fill=LABEL)
+        dx += 420
+    for title, p in (("A selected slot", var_a["slots"]), ("B selected slot", var_b["slots"])):
+        sheet.paste(p.crop((0, 0, 90, 76)).resize((180, 152), Image.NEAREST), (dx, y + 18))
+        sd.text((dx, y), title, font=font(12), fill=LABEL)
+        dx += 200
+    sd.text((dx, y), "Icons, 64 px (x2)", font=font(12), fill=LABEL)
+    for k, ic in enumerate((icon("release"), icon("break"))):
+        big_ic = ic.resize((128, 128), Image.NEAREST)
+        sheet.paste(big_ic, (dx + k * 140, y + 18), big_ic)
+    sd.text((dx + 30, y + 150), "Release", font=font(13, True), fill=GOLD_TOP)
+    sd.text((dx + 160, y + 150), "Break Free", font=font(13, True), fill=GOLD_TOP)
+    sx = M
+    sd.text((sx, y + 210), "Side colours, softened:", font=font(14, True), fill=GOLD_TOP)
+    sx += 190
+    for name, col in SIDES.items():
+        tmp = Image.new("RGB", (190, 30), (24, 20, 16))
+        ImageDraw.Draw(tmp).text((6, 4), name + ":", font=font(16, True), fill=col)
+        ImageDraw.Draw(tmp).text((6 + 92, 4), ("Aldric", "Maren", "Thorn", "Porter")[list(SIDES).index(name)], font=font(16), fill=(240, 232, 214))
+        style_text(tmp, (4, 2, 92 + (len(name) - 4) * 4, 28), lerp(col, (255, 255, 255), 0.25), lerp(col, (0, 0, 0), 0.2))
+        sheet.paste(tmp, (sx, y + 204))
+        sx += 200
+    sheet = sheet.crop((0, 0, W, y + 250))
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    sheet.save(out_path)
+    print("wrote", out_path, sheet.size)
+
+
+if __name__ == "__main__":
+    main()

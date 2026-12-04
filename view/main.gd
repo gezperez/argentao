@@ -105,6 +105,11 @@ const INK := Color(0.075, 0.068, 0.062, 0.95)
 const INK_SOFT := Color(0.14, 0.125, 0.11, 1.0)
 const BRASS := Color("c9a24a")
 const BRASS_DIM := Color("6e5421")
+## PO15 B: gold headings: bright gold with a darker gold edge, outlined dark; and the side colours of names in chat.
+const GOLD_TOP := Color("ffee96")
+const GOLD_BOTTOM := Color("d6962c")
+const GOLD_OUTLINE := Color("0a0602")
+const SIDE_NAME_COLOURS := {"concord": Color("96c6f5"), "host": Color("ec9870"), "unsworn": Color("ccc8c2")}
 const PARCHMENT := Color("e9dfc7")
 const BAR_HEALTH := Color("b3262b")
 const BAR_MANA := Color("2f5fc4")
@@ -211,7 +216,10 @@ var _bag_grid: GridContainer
 var _spell_box: VBoxContainer
 var _tab_buttons := {}
 var _lit_box: StyleBoxFlat
-var _slot_box: StyleBoxFlat
+var _slot_box: StyleBox
+## PO15 B: the quick slots' brass rim, and the glowing rim of a chosen slot.
+var _hot_box: StyleBox
+var _slot_lit: StyleBox
 var _mini := {}
 var _mini_seen := {}
 var _hot_row: HBoxContainer
@@ -222,6 +230,8 @@ var _filter_buttons := {}
 ## Which kinds of message the console shows.
 var _filters := {"combat": true, "talk": true, "system": true}
 var _log_kinds: Array[String] = []
+## Per console line: [start, length, colour] of a name to colour by side, or [].
+var _log_marks: Array = []
 var _map_open := false
 ## Speech bubbles over adventurers: id -> {"text", "ttl"}; and the AI debug
 ## overlay (F3).
@@ -597,6 +607,7 @@ func _reset_view() -> void:
 	_log.clear()
 	_log_colours.clear()
 	_log_kinds.clear()
+	_log_marks.clear()
 	_map_open = false
 	_map_tab = "area"
 	_chosen_spell = ""
@@ -643,10 +654,25 @@ func _centre_creation() -> void:
 func _heading(text: String, size: int) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_color_override("font_color", BRASS)
+	_gold_label(label)
 	label.add_theme_font_override("font", _serif)
 	label.add_theme_font_size_override("font_size", size + 2)
 	return label
+
+
+## A gold heading: bright gold, a dark outline (PO15 B).
+func _gold_label(label: Label) -> void:
+	label.add_theme_color_override("font_color", GOLD_TOP)
+	label.add_theme_color_override("font_outline_color", GOLD_OUTLINE)
+	label.add_theme_constant_override("outline_size", 3)
+
+
+## Heading text painted on a layer: a dark outline, the darker gold, the bright gold a pixel higher (a gradient's
+## look at this size).
+func _gold_string(ci: CanvasItem, font: Font, at: Vector2, text: String, align: int, width: float, size: int) -> void:
+	ci.draw_string_outline(font, at, text, align, width, size, 4, GOLD_OUTLINE)
+	ci.draw_string(font, at, text, align, width, size, GOLD_BOTTOM)
+	ci.draw_string(font, at + Vector2(0, -1), text, align, width, size, GOLD_TOP)
 
 
 func _small_button(text: String, action: Callable) -> Button:
@@ -1487,7 +1513,7 @@ func _menu_highlight() -> void:
 			var chosen: bool = _menu and column == _menu_col and i == _menu_row
 			for state in ["normal", "hover"]:
 				if chosen:
-					button.add_theme_stylebox_override(state, _lit_box)
+					button.add_theme_stylebox_override(state, _slot_lit if button.has_meta("slot") and _slot_lit != null else _lit_box)
 				elif button.has_meta("slot"):
 					button.add_theme_stylebox_override(state, button.get_meta("box", _slot_box))
 				else:
@@ -1772,7 +1798,7 @@ func _drain_events() -> void:
 				var shown: Dictionary = Chat.show_line(ev, snap.me.display_name)
 				if str(ev.get("channel", "")) == "whisper" and str(ev.get("from", "")) != snap.me.display_name:
 					_last_whisper = str(ev["from"])
-				_say(shown["text"], shown["colour"], "talk")
+				_say(shown["text"], shown["colour"], "talk", _name_mark(shown))
 			"shrug":
 				_float(at + Vector2(0, -24), "resisted", Color("cfd3da"))
 			"event":
@@ -1875,14 +1901,37 @@ func _float(at: Vector2, text: String, col: Color) -> void:
 	_floaters.append({"pos": at + Vector2(0, -lift), "text": text, "color": col, "ttl": 0.9})
 
 
-func _say(text: String, colour: Color = PARCHMENT, kind: String = "system") -> void:
+## Where the sender's name is in a chat line and what colour its side gives it (the sides of people in view are
+## known; others keep the line's colour): [start, length, colour], or [].
+func _name_mark(shown: Dictionary) -> Array:
+	var from: String = str(shown.get("from", ""))
+	if from == "" or snap == null:
+		return []
+	var side := ""
+	if from == snap.me.display_name:
+		side = snap.me.side
+	else:
+		for id in snap.bodies:
+			var b = snap.bodies[id]
+			if b.kind == "player" and b.display_name == from:
+				side = b.side
+				break
+	if not SIDE_NAME_COLOURS.has(side):
+		return []
+	var at: int = str(shown["text"]).find(from)
+	return [] if at < 0 else [at, from.length(), SIDE_NAME_COLOURS[side]]
+
+
+func _say(text: String, colour: Color = PARCHMENT, kind: String = "system", mark: Array = []) -> void:
 	_log.append(text)
 	_log_colours.append(colour)
 	_log_kinds.append(kind)
+	_log_marks.append(mark)
 	while _log.size() > MAX_LOG:
 		_log.pop_front()
 		_log_colours.pop_front()
 		_log_kinds.pop_front()
+		_log_marks.pop_front()
 	_show_console()
 
 
@@ -1893,7 +1942,18 @@ func _show_console() -> void:
 	var lines: Array[String] = []
 	for i in range(_log.size()):
 		if _filters.get(_log_kinds[i], true):
-			lines.append("[color=#%s]%s[/color]" % [_log_colours[i].to_html(false), _log[i].replace("[", "[lb]")])
+			var base: String = _log_colours[i].to_html(false)
+			var mark: Array = _log_marks[i] if i < _log_marks.size() else []
+			if mark.is_empty():
+				lines.append("[color=#%s]%s[/color]" % [base, _log[i].replace("[", "[lb]")])
+			else:
+				# A name in its side's colour with a 1 px dark outline (PO15 B).
+				var text: String = _log[i]
+				var at: int = int(mark[0])
+				var length: int = int(mark[1])
+				lines.append("[color=#%s]%s[/color][outline_size=1][outline_color=#%s][color=#%s]%s[/color][/outline_color][/outline_size][color=#%s]%s[/color]" % [
+					base, text.substr(0, at).replace("[", "[lb]"), GOLD_OUTLINE.to_html(false), (mark[2] as Color).to_html(false),
+					text.substr(at, length).replace("[", "[lb]"), base, text.substr(at + length).replace("[", "[lb]")])
 	_console.text = "\n".join(lines)
 
 
@@ -2332,13 +2392,18 @@ func _item_line(item_id: String) -> Color:
 var _line_boxes := {}
 
 
-func _line_box(item_id: String) -> StyleBoxFlat:
+func _line_box(item_id: String) -> StyleBox:
 	var line: Color = _item_line(item_id) if item_id != "" else Color(0, 0, 0, 0)
 	if line.a == 0.0:
 		return _slot_box
 	if not _line_boxes.has(line):
-		var box: StyleBoxFlat = _slot_box.duplicate()
-		box.border_color = line
+		var box: StyleBox = _slot_box.duplicate()
+		if box is StyleBoxFlat:
+			box.border_color = line
+		else:
+			# The textured slot: its white ring tinted by the line's colour.
+			box.texture = _art.texture("ui/slot_line")
+			box.modulate_color = line
 		_line_boxes[line] = box
 	return _line_boxes[line]
 
@@ -2353,7 +2418,7 @@ func _add_slot(into: Container, label: String, item_id: String, count: int, acti
 	button.set_meta("slot", true)
 	button.set_meta("label", label)
 	button.tooltip_text = label
-	var box: StyleBoxFlat = _line_box(item_id)
+	var box: StyleBox = _line_box(item_id)
 	button.set_meta("box", box)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, box)
@@ -2400,7 +2465,7 @@ func _add_hot_slot(index: int) -> void:
 	button.focus_mode = Control.FOCUS_NONE
 	button.set_meta("slot", true)
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		button.add_theme_stylebox_override(state, _slot_box)
+		button.add_theme_stylebox_override(state, _hot_box)
 	var label: String = "Quick slot %d: empty" % ((index + 1) % 10)
 	if not entry.is_empty():
 		var is_item: bool = entry["kind"] == "item"
@@ -2459,10 +2524,19 @@ func _use_spell(id: String) -> void:
 func _panel_title(text: String) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_color_override("font_color", BRASS)
+	_gold_label(label)
 	label.add_theme_font_override("font", _serif)
 	label.add_theme_font_size_override("font_size", 17)
 	_panel_target.add_child(label)
+	# The jewelled rule under the title (PO15 B).
+	var rule = _art.texture("ui/rule")
+	if rule != null:
+		var line := TextureRect.new()
+		line.texture = rule
+		line.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		line.custom_minimum_size = Vector2(0, 13)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_panel_target.add_child(line)
 
 
 func _panel_button(text: String, action: Callable, icon_name: String = "") -> void:
@@ -3172,14 +3246,17 @@ func _paint_chrome(ci: Control) -> void:
 	var m = snap.zone
 	var x: float = VIEW.size.x + 12.0
 	var w: float = SIDE_W - 24.0
-	ci.draw_string(_serif, Vector2(x, 28.0), p.display_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, BRASS)
+	_gold_string(ci, _serif, Vector2(x, 26.0), p.display_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20)
+	var rule_small = _art.texture("ui/rule_small")
+	if rule_small != null:
+		ci.draw_texture(rule_small, Vector2(x + w * 0.5 - rule_small.get_width() * 0.5, 30.0))
 	ci.draw_string(_font, Vector2(x, 46.0), "Level %d %s %s" % [p.level, Data.RACES[p.race_id]["name"], Data.CLASSES[p.class_id]["name"]],
 		HORIZONTAL_ALIGNMENT_CENTER, w, 12, PARCHMENT)
 	_paint_bar(ci, Vector2(x, 52.0), Vector2(w, 14.0), p.xp, Combat.xp_for_level(p.level), BAR_XP, "Experience")
 	if _tab == "inventory":
-		ci.draw_string(_serif, Vector2(x, 124.0), "Worn", HORIZONTAL_ALIGNMENT_LEFT, w, 14, BRASS_DIM.lightened(0.3))
-		ci.draw_string(_serif, Vector2(x, 204.0), "Bag  %d / %d" % [p.inventory.size(), Data.MAX_STACKS], HORIZONTAL_ALIGNMENT_LEFT, w, 14, BRASS_DIM.lightened(0.3))
-	ci.draw_string(_serif, Vector2(x, 446.0), "Gold  %d" % p.gold, HORIZONTAL_ALIGNMENT_LEFT, w, 17, BRASS)
+		_gold_string(ci, _serif, Vector2(x, 124.0), "Worn", HORIZONTAL_ALIGNMENT_LEFT, w, 14)
+		_gold_string(ci, _serif, Vector2(x, 204.0), "Bag  %d / %d" % [p.inventory.size(), Data.MAX_STACKS], HORIZONTAL_ALIGNMENT_LEFT, w, 14)
+	_gold_string(ci, _serif, Vector2(x, 446.0), "Gold  %d" % p.gold, HORIZONTAL_ALIGNMENT_LEFT, w, 17)
 	_paint_status_badges(ci, Vector2(x + w, 432.0))
 	_paint_bar(ci, Vector2(x, 456.0), Vector2(w, 18.0), p.hp, p.max_hp, BAR_HEALTH, "Health")
 	if p.max_mana > 0:
