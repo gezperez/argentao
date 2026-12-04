@@ -1096,6 +1096,18 @@ spells::Body spell_body(Zone& z, Runtime& rt, const Env& env, const World& w, si
     return b;
 }
 
+// The skills a cast raised (and the practice) go back to a character's rows.
+void spell_skills_back(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row, const spells::Body& b) {
+    if (z.hot[row].kind == Kind::Npc) return;
+    CharState& cs = char_state(z, rt, env, w, row);
+    for (const auto& kv : b.cb.skills)
+        if (!cs.cb.skills.count(kv.first) || cs.cb.skills[kv.first] != kv.second) {
+            cs.cb.skills[kv.first] = kv.second;
+            z.warm[row].skills.set(nm(w.names.skills, kv.first), kv.second);
+        }
+    cs.ub.practice = b.cb.practice;
+}
+
 // What a cast changed of a body goes back to the rows: mana, the shared cooldown, a skill raised and its practice.
 void spell_write_back(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row, const spells::Body& b) {
     Hot& h = z.hot[row];
@@ -1117,13 +1129,31 @@ void spell_write_back(Zone& z, Runtime& rt, const Env& env, const World& w, size
             m.effect_source.erase(n);
         }
     }
-    CharState& cs = char_state(z, rt, env, w, row);
-    for (const auto& kv : b.cb.skills)
-        if (!cs.cb.skills.count(kv.first) || cs.cb.skills[kv.first] != kv.second) {
-            cs.cb.skills[kv.first] = kv.second;
-            z.warm[row].skills.set(nm(w.names.skills, kv.first), kv.second);
+    spell_skills_back(z, rt, env, w, row, b);
+    // The spells on a cooldown of their own (World._pay_spell writes e.spell_ready[id]).
+    if (json::Value* ch = const_cast<json::Value*>(z.cold[row].saved.find("character")); ch != nullptr && ch->type == json::Value::Type::Object) {
+        json::Value* sr = nullptr;
+        for (auto& kv : ch->o)
+            if (kv.first == "spell_ready") sr = &kv.second;
+        if (sr == nullptr) {
+            ch->o.emplace_back("spell_ready", json::Value());
+            sr = &ch->o.back().second;
         }
-    cs.ub.practice = b.cb.practice;
+        if (sr->type != json::Value::Type::Object) {
+            *sr = json::Value();
+            sr->type = json::Value::Type::Object;
+        }
+        for (const auto& want : b.spell_ready) {
+            json::Value* slot = nullptr;
+            for (auto& kv : sr->o)
+                if (kv.first == want.first) slot = &kv.second;
+            if (slot == nullptr) {
+                sr->o.emplace_back(want.first, json::Value());
+                slot = &sr->o.back().second;
+            }
+            *slot = json::Value::make_int(want.second);
+        }
+    }
 }
 
 // Combat.meets_gate: the Magic skill and level for a mana spell (a spell above the gate stays castable if grandfathered), the level for the rest.
@@ -1186,10 +1216,21 @@ std::string opener_char(Zone& z, Runtime& rt, const Env& env, const World& w, si
     for (const std::string& id : list) {
         const json::Value* sp = env.spells->find(true, id);
         const json::Value* kind = sp != nullptr ? sp->find("kind") : nullptr;
-        if (kind != nullptr && kind->s == "area" && can_cast_char(b, *sp, id, far, env.tick)) {
-            rt.stopped = "an area spell as an opener (" + id + ")";
-            return "";
+        if (kind == nullptr || kind->s != "area" || !can_cast_char(b, *sp, id, far, env.tick)) continue;
+        // _foes_near: the bodies within the radius of the target it may harm and that are no friends.
+        const senses::Area ar{&w, &z, &env, &rt, env.beginner};
+        const Hot& me = z.hot[row];
+        const std::string mine = me.side >= 0 ? w.sides.name(me.side) : std::string();
+        int64_t n = 0;
+        for (size_t k = 0; k < z.hot.size(); ++k) {
+            const Hot& c = z.hot[k];
+            if (!c.live || !c.alive || k == row || std::max(std::abs(c.x - z.hot[trow].x), std::abs(c.y - z.hot[trow].y)) > jint(sp->find("radius"))) continue;
+            if (!senses::can_harm(ar, row, k)) continue;
+            const std::string theirs = c.side >= 0 ? w.sides.name(c.side) : std::string();
+            const bool friend_ = !c.ghost && c.kind != Kind::Npc && (mine == theirs || ((mine == "host" || mine == "unsworn") && (theirs == "host" || theirs == "unsworn")));
+            if (!friend_) ++n;
         }
+        if (n >= 3) return id;
     }
     const Hot& t = z.hot[trow];
     const Warm& tm = z.warm[trow];
@@ -1211,8 +1252,8 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
     const json::Value* sp = env.spells->find(true, id);
     if (sp == nullptr) return false;
     const json::Value* kind = sp->find("kind");
-    const bool built = kind != nullptr && (kind->s == "bolt" || kind->s == "heal" || kind->s == "cure");
-    if (sp->find("sta") != nullptr || !built || sp->find("own_cooldown") != nullptr) {
+    const bool built = kind != nullptr && (kind->s == "bolt" || kind->s == "heal" || kind->s == "cure" || kind->s == "hold" || kind->s == "ward" || kind->s == "aura" || kind->s == "area");
+    if (sp->find("sta") != nullptr || !built) {
         // What stops a cast whatever its aim: the checks every spell shares fail before anything is done, so only a spell that would go off stops.
         spells::Body probe = spell_body(z, rt, env, w, si);
         const items::ClassInfo* kl = env.item_table->klass(probe.class_id);
@@ -1244,7 +1285,57 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
                       !senses::peaceful(ar, si, ti) && rt.space.has_los(1, {s.x, s.y}, {t.x, t.y});
     }
     spells::Body target;
-    if (kind->s != "bolt") {
+    const bool foe_aim = kind->s == "bolt" || kind->s == "hold";
+    const bool friend_aim = kind->s == "heal" || kind->s == "cure" || kind->s == "ward";
+    std::vector<spells::Body> struck_bodies;  // area: the bodies struck, in the world's order
+    std::vector<size_t> struck_rows;
+    if (!foe_aim && !friend_aim) have_target = false;
+    if (kind->s == "area") {
+        // World._cast_area: a point in reach and sight; every body the caster may harm within the radius, never friends or teammates.
+        if (std::max(std::abs(s.x - tx), std::abs(s.y - ty)) > jint(sp->find("range"))) return false;
+        if (!rt.space.has_los(1, {s.x, s.y}, {int(tx), int(ty)})) return false;
+        const senses::Area ar{&w, &z, &env, &rt, env.beginner};
+        const std::string mine = s.side >= 0 ? w.sides.name(s.side) : std::string();
+        for (size_t k = 0; k < z.hot.size(); ++k) {  // the rows are in the order GDScript walks `entities` (a respawned body stands last)
+            if (!z.hot[k].live || !z.hot[k].alive || k == si) continue;
+            const Hot& t = z.hot[k];
+            if (std::max(std::abs(t.x - tx), std::abs(t.y - ty)) > jint(sp->find("radius"))) continue;
+            if (!senses::can_harm(ar, si, k) || senses::peaceful(ar, si, k)) continue;
+            const std::string theirs = t.side >= 0 ? w.sides.name(t.side) : std::string();
+            const bool friend_ = !t.ghost && t.kind != Kind::Npc && (mine == theirs || ((mine == "host" || mine == "unsworn") && (theirs == "host" || theirs == "unsworn")));
+            if (friend_ || (s.group >= 0 && s.group == t.group)) continue;
+            if (t.kind == Kind::Player) {
+                rt.stopped = "an area spell striking a player";
+                return false;
+            }
+            if (t.kind != Kind::Npc && (t.hidden || z.warm[k].gate_at > 0)) {
+                rt.stopped = "an area spell striking a character who is hidden or in a gate";
+                return false;
+            }
+            struck_rows.push_back(k);
+        }
+        for (size_t k : struck_rows) struck_bodies.push_back(spell_body(z, rt, env, w, k));
+        ctx.aim = spells::Aim::Area;
+        for (spells::Body& b : struck_bodies) ctx.area.push_back(&b);
+    } else if (kind->s == "aura") {
+        // World._cast_aura: the caster, then the teammates alive within reach (the team must be in the zone).
+        ctx.touched.push_back(s.id);
+        if (s.group >= 0) {
+            auto tm = rt.teams.find(int32_t(s.group));
+            if (tm == rt.teams.end()) {
+                rt.stopped = "an aura with a team not in the zone";
+                return false;
+            }
+            for (int32_t mid : tm->second.members) {
+                auto mr = z.slot.find(mid);
+                if (mr == z.slot.end() || mid == s.id) continue;
+                const Hot& m = z.hot[size_t(mr->second)];
+                if (m.live && m.alive && std::max(std::abs(m.x - s.x), std::abs(m.y - s.y)) <= (sp->find("reach") != nullptr ? jint(sp->find("reach")) : 5))
+                    ctx.touched.push_back(mid);
+            }
+        }
+    }
+    if (friend_aim) {
         // World._friendly_target: a friend standing on the tile (not the caster), in reach and in sight; otherwise the caster itself.
         have_target = false;
         ctx.aim = spells::Aim::Self;
@@ -1267,7 +1358,7 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
                 ctx.aim = spells::Aim::Other;
             }
         }
-    } else if (have_target) {
+    } else if (foe_aim && have_target) {
         target = spell_body(z, rt, env, w, ti);
         if (z.hot[ti].kind != Kind::Npc && (z.hot[ti].hidden || z.warm[ti].gate_at > 0)) {
             rt.stopped = "a spell on a character who is hidden or in a gate";
@@ -1299,8 +1390,10 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
         const size_t row = size_t(z.slot.at(int32_t(std::stoll(parts[0]))));
         if (std::string(what) == "damage") {
             const int64_t dmg = std::stoll(parts[1]);
-            if (dmg > 0) land_blow_char(z, rt, env, w, dice, si, row, dmg);
-            else rt.stopped = "a blow-less hit of a spell";
+            for (size_t k = 0; k < struck_rows.size(); ++k)
+                if (struck_rows[k] == row) spell_skills_back(z, rt, env, w, row, struck_bodies[k]);  // the Resistance it raised comes first
+            land_blow_char(z, rt, env, w, dice, si, row, dmg);  // a hold's blow-less hit (no_hit) is the same with 0
+            caster.cb.level = char_state(z, rt, env, w, si).cb.level;  // a kill may have raised the level: the next target of an area spell is struck with it
             n.alive = z.hot[row].alive;
         } else {
             apply_effect_row(z, rt, env, w, dice, row, parts[1], std::stoll(parts[2]), std::stoll(parts[3]), s.id, 1, zone_step);
@@ -1311,7 +1404,35 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
     std::vector<std::string> reactions;
     const bool ok = spells::cast(*env.item_table, *env.spells, *env.combat, dice, ctx, caster, have_target ? &target : nullptr, id, reactions);
     if (ok) flush();
-    if (ok && have_target && kind->s != "bolt") {  // _mend on another: it is remembered, and the foes on the one healed turn to the healer
+    if (ok) ++rt.cast_kinds[kind->s + (flag_of(*sp, "own_cooldown") ? "*" : "")];
+    if (ok) {
+        for (const std::string& r : reactions) {
+            if (r.rfind("threat_add:", 0) == 0) {  // a hold: some threat for the caster on the one held
+                const std::string args = r.substr(11, r.find('@') - 11);
+                const size_t c1 = args.find(',');
+                const size_t c2 = args.find(',', c1 + 1);
+                const int64_t amount = std::stoll(args.substr(c2 + 1));
+                Warm& tw = z.warm[size_t(z.slot.at(int32_t(std::stoll(args.substr(0, c1)))))];
+                if (int64_t* th = tw.threat.find(s.id)) *th += amount;
+                else tw.threat.set(s.id, amount);
+            } else if (r.rfind("next_blow:", 0) == 0) {  // a ward: the next blow readied (id,what,until,ticks)
+                std::vector<std::string> a;
+                const std::string args = r.substr(10, r.find('@') - 10);
+                for (size_t at = 0; at <= args.size();) {
+                    const size_t c = args.find(',', at);
+                    a.push_back(args.substr(at, c == std::string::npos ? std::string::npos : c - at));
+                    if (c == std::string::npos) break;
+                    at = c + 1;
+                }
+                Warm::NextBlow& nb = z.warm[si].next_blow;
+                nb.what = nm(w.names.blows, a[1]);
+                nb.left = 1;
+                nb.until = std::stoll(a[2]);
+                nb.ticks = std::stoll(a[3]);
+            }
+        }
+    }
+    if (ok && have_target && friend_aim) {  // _mend on another: it is remembered, and the foes on the one healed turn to the healer
         for (const std::string& r : reactions) {
             if (r.rfind("memory_note:", 0) == 0) {
                 if (z.hot[ti].kind == Kind::Adventurer) memory_note(z, ti, s.id, 15);
@@ -1847,7 +1968,7 @@ void from_kill_char(Zone& z, Runtime& rt, const Env& env, const World& w, size_t
         cs.cb.skills["luck"] = k.luck;
         z.warm[r].skills.set(nm(w.names.skills, "luck"), k.luck);
     }
-    cs.ub.practice["luck"] = k.luck_practice;
+    if (cs.ub.practice.count("luck") || k.luck_practice != 0) cs.ub.practice["luck"] = k.luck_practice;  // a teammate sharing the experience raises no luck: no key
 }
 
 // Group.role: a character's place in a team, from its class: "front", "back", "mender".

@@ -95,6 +95,7 @@ struct Runtime {
     std::vector<int32_t> needy;                      // those hurt (under half health) or ailing when it was made
     std::map<int32_t, Team> teams;                   // the teams of the zone (World.groups), loaded from the save at the first step
     bool teams_made = false;
+    std::map<std::string, int64_t> cast_kinds;       // casts that went off, by kind (a count for the shadow's report, not state)
     int64_t next_group = 1;
     std::string stopped;                             // set by a rule that needs what is not built yet
 };
