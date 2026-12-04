@@ -747,3 +747,53 @@ static func memory_line(e, other_id: int, amount: int, before: String) -> void:
 ## `cap|died_at or -|zone|tick|result`: Memory.level_cap.
 static func cap_line(e, zone: String, tick: int, result: int) -> void:
 	lines.append("cap|%s|%s|%d|%d" % [JSON.stringify(e.mind["died_at"]) if e.mind.has("died_at") else "-", zone, tick, result])
+
+
+# --- the adventurer's reflexes (docs/ENGINE.md E6c) ------------------------------------
+
+static var reflexing := false
+static var all_reflex := false
+static var _reflex_reacts := PackedStringArray()
+
+
+## Every 4th adventurer when something is up (hurt, an effect on it, every 4th tick of a fight, a friend in need near) and a quiet sample; all in the small scenes.
+static func reflex_wanted(w, e, part: String) -> bool:
+	if all_reflex:
+		return true
+	if e.id % 4 != 0:
+		return false
+	if (w.ztick + e.id) % 24 == 0:
+		return true
+	if part == "drink":
+		return e.hp * 10 < e.max_hp * 5 or (e.max_mana > 0 and e.mana * 10 < e.max_mana * 4)
+	if e.hp * 10 < e.max_hp * 7 or not e.effects.is_empty() or (e.activity == "fight" and (w.ztick + e.id) % 4 == 0):
+		return true
+	return e.max_mana > 0 and (w.ztick + e.id) % 4 == 0 and not load("res://sim/ai/senses.gd").needy(w).is_empty()
+
+
+## What the reflexes read of the body.
+static func reflex_body(w, e) -> String:
+	var classes: Dictionary = Data.CLASSES.get(e.class_id, {})
+	return JSON.stringify({"id": e.id, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "item_at": e.item_at,
+		"cast_at": e.cast_at, "red": int(e.inventory.get("red_potion", 0)), "blue": int(e.inventory.get("blue_potion", 0)), "sta": e.sta,
+		"max_sta": e.max_sta, "level": e.level, "magic": int(e.skills.get("magic", 0)), "group": e.group, "target_id": e.target_id,
+		"pos": [e.pos.x, e.pos.y], "mender": str(classes.get("role", "front")) == "mender", "next_blow_empty": e.next_blow.is_empty(),
+		"loyal": _bits(e.loyal), "activity": e.activity, "effects": e.effects.keys(), "class_spells": classes.get("spells", []),
+		"learned": e.learned, "grandfathered": e.grandfathered, "spell_ready": e.spell_ready})
+
+
+static func reflex_start() -> void:
+	reflexing = true
+	_reflex_reacts = PackedStringArray()
+
+
+## A call of the world (or what it answered) inside a reflex: `kind:args=value@before@after`.
+static func reflex_react(kind: String, args: Array, value: String, before: int, after: int) -> void:
+	if reflexing:
+		_reflex_reacts.append("%s:%s=%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), value, before, after])
+
+
+## `reflex|part|dice before|tick|ztick|body|dice after|reactions`
+static func reflex_line(part: String, w, dice_before: int, before: String) -> void:
+	lines.append("reflex|%s|%d|%d|%d|%s|%d|%s" % [part, dice_before, w.tick, w.ztick, before, w.rng.state, ";".join(_reflex_reacts)])
+	reflexing = false

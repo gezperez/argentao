@@ -17,6 +17,7 @@
 #include "engine/steer.h"
 #include "engine/idle.h"
 #include "engine/decide.h"
+#include "engine/reflex.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
 #include "engine/items.h"
@@ -48,6 +49,7 @@ int main(int argc, char** argv) {
     items::Table item_table(argv[1]);
     spells::Table spell_table(argv[1]);
     decide::Table decide_table(argv[1]);
+    reflex::SpellTable reflex_spells(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -55,7 +57,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -528,6 +530,37 @@ int main(int argc, char** argv) {
             else if (!(e == want)) fail("decide body", line.substr(0, 100));
             else if (got != f[8]) fail("decide reactions " + got.substr(0, 200), f[8].substr(0, 200));
             else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("decide dice after", line.substr(0, 100));
+        } else if (f[0] == "reflex") {
+            // reflex|part|dice before|tick|ztick|body|dice after|reactions
+            ++reflexes;
+            reflex::Body e = reflex::body_from_json(json::parse(f[5]));
+            reflex::Consts k;
+            k.drink_at = decide_table.constant("drink_at");
+            k.mana_drink_at = decide_table.constant("mana_drink_at");
+            k.rest_below = decide_table.constant("rest_below");
+            reflex::Context c;
+            c.tick = std::strtoll(f[3].c_str(), nullptr, 10);
+            c.ztick = std::strtoll(f[4].c_str(), nullptr, 10);
+            for (const auto& re : split(f[7], ';')) {
+                if (re.empty()) continue;
+                auto kind_rest = split(re, ':', 2);
+                auto at = split(kind_rest[1], '@');
+                reflex::Nested nn;
+                nn.dice_after = std::strtoll(at[2].c_str(), nullptr, 10);
+                const size_t eq = at[0].find('=');
+                nn.value = eq == std::string::npos ? std::string() : at[0].substr(eq + 1);
+                c.nested.push_back(nn);
+            }
+            dice.set_state(uint64_t(std::strtoll(f[2].c_str(), nullptr, 10)));
+            std::vector<std::string> reactions;
+            if (f[1] == "drink") reflex::drink(k, dice, c, e, reactions);
+            else reflex::spells(k, reflex_spells, dice, c, e, reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (!c.errors.empty()) fail("reflex " + c.errors[0], line.substr(0, 100));
+            else if (c.next != c.nested.size()) fail("reflex left answers unused", line.substr(0, 100));
+            else if (got != f[7]) fail("reflex reactions " + got.substr(0, 200), f[7].substr(0, 200));
+            else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("reflex dice after", line.substr(0, 100));
         } else if (f[0] == "memory") {
             // memory|id|kind|other|amount|people before|people after
             ++memories;
@@ -592,6 +625,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }
