@@ -5,6 +5,7 @@
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
     python3 tools/world_art.py river-sample        a sample of the bridge and ford (docs/world-art/river-sample.png)
     python3 tools/world_art.py town-ground         paving, street and plank tiles into assets/world/, then docs/world-art/town-ground-sample.png
+    python3 tools/world_art.py ground-edges        soft edge overlays into assets/world/edges/, then docs/world-art/ground-edges-sample.png
     python3 tools/world_art.py river-pieces        every bridge and ford look into assets/world/props/, then the sample
     python3 tools/world_art.py props-extra [kind ...]   the Gear art line's props (tools/world_props.py) merged into props/
     python3 tools/world_art.py trees-props every tree (assets/world/<kind>_<v>.png, trees.json) and town prop (assets/world/props/)
@@ -5329,6 +5330,230 @@ def town_ground_sample(t=None):
     print("wrote docs/world-art/town-ground-sample.png", sheet.size)
 
 
+
+# --- soft edges between kinds of ground (DECISIONS 53, ART 6, GROUND-STUDY option F) -----------------
+#
+# `python3 tools/world_art.py ground-edges` draws see-through overlays, 64 by 64, into
+# assets/world/edges/ and the sample docs/world-art/ground-edges-sample.png.
+#
+# How the view uses them: a tile is drawn as it is now, then, for each kind in EDGE_ORDER that ranks
+# above the tile's own kind, the overlay of that kind picked by where that kind lies round the tile:
+#   <kind>_<mask>.png   mask = the sides where a neighbour is that kind: N=1, E=2, S=4, W=8 (1..15)
+#   <kind>_<corner>.png corner = ne, se, sw, nw: the diagonal neighbour is that kind and neither of
+#                       the two sides beside that corner is (drawn after the side piece)
+# The overlay is the higher kind's own ground spilling a ragged lip onto the lower tile, with a faint
+# shade under its rim. `shore_*` is the one exception: it is drawn on water (and lava is left hard)
+# wherever any land is beside it, whatever that land is: shallower water and a broken line of foam.
+# Every edge is exactly EDGE_DEPTH deep where it meets a tile's corner, so pieces line up across tiles.
+
+EDGE_ORDER = ["road", "dirt", "sand", "grass", "snow"]     # low to high: a higher kind spills onto a lower one
+EDGE_KINDS = {"grass": (hd_grass, 7.0), "snow": (hd_snow, 7.0), "sand": (hd_sand, 6.0), "dirt": (hd_dirt, 5.0)}
+EDGE_DEPTH = 7.0          # pixels (of 64) at the tile's corners
+CORNERS = {"ne": (64, 0), "se": (64, 64), "sw": (0, 64), "nw": (0, 0)}
+
+
+def _edge_wave(seed, t, amp):
+    """A ragged line along a side: zero at both ends of the tile, so neighbours meet at EDGE_DEPTH."""
+    rnd = random.Random(seed)
+    s = 0.0
+    for k in (2, 3, 5, 7):
+        s += rnd.uniform(-1, 1) / (k ** 0.6) * math.sin(math.pi * k * t / 64.0 + 0) * (1 if k % 2 else 1)
+    return amp * s
+
+
+def _smin(a, b, k):
+    h = max(k - abs(a - b), 0.0) / k
+    return min(a, b) - h * h * k * 0.25
+
+
+def _edge_field(mask, corner, wave_amp, seed):
+    """A signed field over the 64 by 64 tile: below 0 inside the spilled lip."""
+    def f(x, y):
+        best = 1e9
+        if corner:
+            cx, cy = CORNERS[corner]
+            r = math.hypot(x - cx, y - cy)
+            ang = math.atan2(abs(y - cy), abs(x - cx))            # 0..pi/2 from the corner's two sides
+            wob = wave_amp * 0.5 * math.sin(ang * 4) * random.Random(seed + 9).uniform(-1, 1)
+            return r - EDGE_DEPTH - wob
+        for bit, (d, t, sd) in ((1, (y, x, 1)), (2, (64 - x, y, 2)), (4, (64 - y, x, 3)), (8, (x, y, 4))):
+            if mask & bit:
+                v = d - EDGE_DEPTH - _edge_wave(seed * 10 + sd, t, wave_amp)
+                best = v if best > 1e8 else _smin(best, v, 10.0)
+        return best
+    return f
+
+
+def edge_piece(kind, mask=0, corner=None):
+    """One overlay: the kind's own ground inside the lip, its rim a tone darker, a soft shade beyond."""
+    rnd = random.Random(3500 + mask * 7 + len(corner or ""))
+    if kind == "shore":
+        return shore_piece(mask, corner)
+    fn, amp = EDGE_KINDS[kind]
+    src = at_res(fn, HD, (mask + (3 if corner else 0)) % 4)
+    field_ = _edge_field(mask, corner, amp * 0.5, 3600 + EDGE_ORDER.index(kind))
+    out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    for py in range(64):
+        for px in range(64):
+            v = field_(px + 0.5, py + 0.5) + rnd.uniform(-0.9, 0.9)
+            if v < -1.4:
+                out.putpixel((px, py), src.getpixel((px, py)))
+            elif v < 0:
+                out.putpixel((px, py), shift_tone(src.getpixel((px, py)), -1))
+            elif v < 3.0:                     # the shade the lip casts on the lower ground
+                out.putpixel((px, py), (0, 0, 0, int(70 * (1 - v / 3.0))))
+    if kind == "grass":                       # a few blades over the rim
+        for _ in range(10):
+            px, py = rnd.randrange(64), rnd.randrange(64)
+            v = field_(px + 0.5, py + 0.5)
+            if 0 < v < 2.5:
+                put(out, px, py, "g_grass", 3)
+    return out
+
+
+def shore_piece(mask=0, corner=None):
+    """On water, beside land: a band of shallower water and a broken line of foam against the bank."""
+    rnd = random.Random(3700 + mask + len(corner or ""))
+    field_ = _edge_field(mask, corner, 2.0, 3790)
+    out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    shallow = g.MAT["g_shallow_n"][0]
+    for py in range(64):
+        for px in range(64):
+            v = field_(px + 0.5, py + 0.5) - 7.0 + rnd.uniform(-1.2, 1.2)    # the shallows reach past the lip
+            d_in = field_(px + 0.5, py + 0.5)
+            if d_in < -EDGE_DEPTH + 2.2 and (px * 3 + py * 5) % 7 != 0:      # foam against the bank
+                out.putpixel((px, py), shallow[6] + (255,))
+            elif d_in < -EDGE_DEPTH + 3.4 and rnd.random() < 0.45:
+                out.putpixel((px, py), shallow[5] + (255,))
+            elif v < -2.0:
+                out.putpixel((px, py), shallow[3 if rnd.random() < 0.6 else 2] + (170,))
+            elif v < 2.0 and (px + py) % 2 == 0:                              # dithered into the deep
+                out.putpixel((px, py), shallow[2] + (120,))
+    return out
+
+
+def edge_names():
+    names = []
+    for kind in list(EDGE_KINDS) + ["shore"]:
+        for m in range(1, 16):
+            names.append((kind, m, None))
+        for c in CORNERS:
+            names.append((kind, 0, c))
+    return names
+
+
+def ground_edges():
+    """Every overlay into assets/world/edges/, its index, then the sample."""
+    import json
+    dest = os.path.join(ROOT, "assets", "world", "edges")
+    os.makedirs(dest, exist_ok=True)
+    out = {}
+    for (kind, m, c) in edge_names():
+        im = edge_piece(kind, m, c)
+        name = "%s_%s" % (kind, c or m)
+        im.save(os.path.join(dest, name + ".png"))
+        out[name] = im
+    index = {"order": EDGE_ORDER, "kinds": sorted(EDGE_KINDS), "shore_on": ["water"], "size": [64, 64],
+             "sides": {"n": 1, "e": 2, "s": 4, "w": 8}, "corners": sorted(CORNERS),
+             "how": "draw the tile, then for each kind in order above the tile's own: <kind>_<side mask>, "
+                    "then <kind>_<corner> for a diagonal neighbour of that kind with neither side beside it; "
+                    "on water, shore_* the same way for any land neighbour"}
+    with open(os.path.join(dest, "index.json"), "w") as fh:
+        json.dump(index, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    print("wrote %d edge overlays into assets/world/edges/" % len(out))
+    ground_edges_sample(out)
+    return out
+
+
+def edges_for(grid, x, y):
+    """The overlays a tile gets, in drawing order: the view's lookup, written here as its reference."""
+    own = grid.get((x, y))
+    got = []
+
+    def k_at(dx, dy):
+        return grid.get((x + dx, y + dy))
+    if own == "water":
+        land = lambda k: k is not None and k not in ("water", "lava")
+        m = (1 if land(k_at(0, -1)) else 0) | (2 if land(k_at(1, 0)) else 0) | (4 if land(k_at(0, 1)) else 0) | \
+            (8 if land(k_at(-1, 0)) else 0)
+        if m:
+            got.append("shore_%d" % m)
+        for c, (dx, dy, sa, sb) in (("ne", (1, -1, 1, 2)), ("se", (1, 1, 4, 2)), ("sw", (-1, 1, 4, 8)), ("nw", (-1, -1, 1, 8))):
+            if land(k_at(dx, dy)) and not (m & sa) and not (m & sb):
+                got.append("shore_" + c)
+        return got
+    if own not in EDGE_ORDER:
+        return got
+    for kind in EDGE_ORDER[EDGE_ORDER.index(own) + 1:]:
+        if kind not in EDGE_KINDS:
+            continue
+        m = (1 if k_at(0, -1) == kind else 0) | (2 if k_at(1, 0) == kind else 0) | (4 if k_at(0, 1) == kind else 0) | \
+            (8 if k_at(-1, 0) == kind else 0)
+        if m:
+            got.append("%s_%d" % (kind, m))
+        for c, (dx, dy, sa, sb) in (("ne", (1, -1, 1, 2)), ("se", (1, 1, 4, 2)), ("sw", (-1, 1, 4, 8)), ("nw", (-1, -1, 1, 8))):
+            if k_at(dx, dy) == kind and not (m & sa) and not (m & sb):
+                got.append("%s_%s" % (kind, c))
+    return got
+
+
+def ground_edges_sample(pieces=None):
+    """One patch of land drawn twice: hard square edges as now (left), and with the overlays (right)."""
+    pieces = pieces or {}
+    cols, rows = 12, 10
+    grid = {}
+    for y in range(rows):
+        for x in range(cols):
+            grid[(x, y)] = "grass"
+    for y in range(rows):                                       # a road with a bend
+        grid[(5 if y < 5 else 6, y)] = "road"
+    grid[(6, 4)] = "road"
+    for (x, y) in ((1, 1), (2, 1), (1, 2), (2, 2), (3, 2), (2, 3)):   # a patch of dirt
+        grid[(x, y)] = "dirt"
+    for y in range(rows):                                       # a beach and the sea on the right
+        for x in range(cols):
+            if x >= 10 - (y // 4) or (x == 9 and y in (2, 3)):
+                grid[(x, y)] = "water"
+            elif x >= 8 - (y // 4):
+                grid[(x, y)] = "sand"
+    for (x, y) in ((0, 7), (1, 7), (0, 8), (1, 8), (2, 8), (0, 9), (1, 9), (2, 9), (3, 9)):   # snow in a corner
+        grid[(x, y)] = "snow"
+    grid[(4, 6)] = "water"                                      # a pond
+    tiles = {}
+    for k, fn, n in (("grass", hd_grass, 4), ("road", hd_road, 4), ("dirt", hd_dirt, 4), ("sand", hd_sand, 4),
+                     ("snow", hd_snow, 4)):
+        tiles[k] = [at_res(fn, HD, v) for v in range(n)]
+    tiles["water"] = [at_res(hd_water, HD, 0, v) for v in range(2)]
+
+    def scene(soft):
+        sc = Image.new("RGBA", (cols * 64, rows * 64))
+        for (x, y), k in grid.items():
+            sc.paste(tiles[k][vary(x, y) % len(tiles[k])], (x * 64, y * 64))
+        if soft:
+            for (x, y) in sorted(grid):
+                for name in edges_for(grid, x, y):
+                    im = pieces.get(name)
+                    if im is None:
+                        kind, rest = name.split("_")
+                        im = edge_piece(kind, int(rest) if rest.isdigit() else 0, None if rest.isdigit() else rest)
+                    sc.alpha_composite(im, (x * 64, y * 64))
+        return sc
+    a, b = scene(False), scene(True)
+    _put_fig(b, character(), 5, 5)
+    _put_fig(a, character(), 5, 5)
+    sheet = Image.new("RGB", (a.width * 2 + 30, a.height + 60), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Soft edges between kinds of ground (DECISIONS 53): left, hard square edges as now; right, the same "
+                    "tiles with the edge overlays, picked by neighbours.", fill=(232, 220, 190))
+    d.text((10, 24), "Grass, snow, sand and dirt spill a ragged lip onto lower ground (road < dirt < sand < grass < snow); "
+                     "water gets shallows and foam beside any land.", fill=(210, 198, 170))
+    sheet.paste(a.convert("RGB"), (10, 46))
+    sheet.paste(b.convert("RGB"), (a.width + 20, 46))
+    sheet.save(os.path.join(OUT, "ground-edges-sample.png"))
+    print("wrote docs/world-art/ground-edges-sample.png", sheet.size)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
@@ -5342,6 +5567,8 @@ if __name__ == "__main__":
         capital_sheet(write=True)
     elif len(sys.argv) > 1 and sys.argv[1] == "loot":
         loot_sample()
+    elif len(sys.argv) > 1 and sys.argv[1] == "ground-edges":
+        ground_edges()
     elif len(sys.argv) > 1 and sys.argv[1] == "town-ground":
         town_ground()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-sample":

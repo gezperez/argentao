@@ -118,6 +118,23 @@ planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
 (Thornhold's squares and streets, MAPS 8; the harbour towns' quays) to
 place them.
 
+**53, soft edges** (`python3 tools/world_art.py ground-edges`; sample
+`docs/world-art/ground-edges-sample.png`, hard edges left, soft right).
+95 see-through overlays, 64 by 64, in `assets/world/edges/` with an
+`index.json`. Kinds rank road < dirt < sand < grass < snow; a higher kind
+spills a ragged lip onto a lower neighbour. For each tile the view draws
+the tile, then for every higher kind round it:
+- `<kind>_<mask>.png`, mask = the sides where that kind lies (N=1, E=2,
+  S=4, W=8; 1 to 15);
+- `<kind>_<ne|se|sw|nw>.png` for a diagonal neighbour of that kind when
+  neither side beside that corner is.
+Water instead gets `shore_*` the same way for any land beside it
+(shallows and foam); lava, walls, floors and the new paving keep hard
+edges. `edges_for()` in `tools/world_art.py` is the lookup written out as
+the reference. Needs: only the view (`view/main.gd`'s ground pass, line
+A's part of option F); no rules or map change. The overlays are static,
+so water's two frames still show under them.
+
 ---
 
 ## 1. What we have
