@@ -15,6 +15,7 @@ extends SceneTree
 ##                        loot and sounds near them; docs/SCALE.md 13)
 ##   --send-every <n>     a snapshot every n-th tick (default 2: 10 Hz; 1 is 20 Hz)
 ##   --max-connections <n>  the cap on connections (default 64)
+##   --wire2 <0|1>        whether a client may ask for the v2 body section (default 1)
 ##   --hash-jobs <n>      password hashes at once (default 2: set it to the free cores)
 ##   --hash-waiting <n>   sign-ins waiting for a hash before "server busy" (default 8;
 ##                        a restart wave wants about 64: a wait of seconds beats a refusal)
@@ -52,6 +53,7 @@ func _initialize() -> void:
 			"--profile": cfg["profile"] = value != "0"
 			"--send-every": cfg["send_every"] = int(value)
 			"--max-connections": cfg["max_connections"] = int(value)
+			"--wire2": cfg["wire2"] = value in ["1", "true", "on"]
 			"--hash-jobs": cfg["hash_jobs"] = int(value)
 			"--hash-waiting": cfg["hash_waiting"] = int(value)
 			"--interest": cfg["interest"] = value in ["1", "true", "on"]

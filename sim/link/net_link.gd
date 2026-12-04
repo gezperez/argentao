@@ -13,6 +13,7 @@ extends "res://sim/link/game_link.gd"
 ## it is, and `pump()` reads the socket when no game is running.
 
 const Wire = preload("res://sim/link/wire.gd")
+const Wire2 = preload("res://sim/link/wire2.gd")
 const Versions = preload("res://sim/link/versions.gd")
 const ZoneInfo = preload("res://sim/link/zone_info.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
@@ -37,6 +38,9 @@ var social := false
 var trade := false
 ## Whether HELLO tells the server this client reads chat packets (tests turn it off to play an old client).
 var announce_social := true
+## Whether HELLO asks for the v2 body section (docs/SCALE.md 15); `wire2` is what the server answered.
+var want_wire2 := false
+var wire2 := false
 ## What this client says it is; read from version.json at connect, replaceable.
 var app_version := -1
 var pack_version := -1
@@ -152,7 +156,7 @@ func pump() -> void:
 			if not _hello_sent:
 				_hello_sent = true
 				phase = "hello"
-				_send(Wire.HELLO, {"v": Wire.VERSION, "app": app_version, "pack": pack_version, "social": announce_social})
+				_send(Wire.HELLO, {"v": Wire.VERSION, "app": app_version, "pack": pack_version, "social": announce_social, "wire2": want_wire2})
 			while _ws.get_available_packet_count() > 0:
 				_receive(_ws.get_packet())
 		WebSocketPeer.STATE_CLOSED:
@@ -195,6 +199,7 @@ func _receive(bytes: PackedByteArray) -> void:
 			phase = "auth"
 			social = typeof(d) == TYPE_DICTIONARY and d.get("social", false) == true
 			trade = typeof(d) == TYPE_DICTIONARY and d.get("trade", false) == true
+			wire2 = want_wire2 and typeof(d) == TYPE_DICTIONARY and d.get("wire2", false) == true
 		Wire.RESULT:
 			if typeof(d) != TYPE_DICTIONARY:
 				return
@@ -267,6 +272,14 @@ func _snapshot_in(d) -> void:
 		resyncs += 1
 		_send(Wire.ACK, {"tick": -1})
 		return
+	if wire2:
+		# The bodies come as a section applied to the ones this state has (Wire2.apply).
+		var bodies: Dictionary = next.get("bodies", {}) if base_tick >= 0 else {}
+		if typeof(d.get("bb")) != TYPE_PACKED_BYTE_ARRAY or not Wire2.apply(d["bb"], bodies):
+			resyncs += 1
+			_send(Wire.ACK, {"tick": -1})
+			return
+		next["bodies"] = bodies
 	var tick: int = int(d["t"])
 	_state = next
 	_states[tick] = next

@@ -30,6 +30,9 @@ struct Fields {
 Fields body_fields(const World& w, const Zone& z, size_t row, const Look& look, int64_t tick);
 // The block of a body's fields: the bitset, then the values.
 void block_of(const Fields& f, std::vector<uint8_t>& out);
+// The fields of a block made elsewhere (the viewer's own body, with its private part, comes from GDScript as a block): splits the
+// values by walking Wire's Variant encoding. False when the bytes are not a whole block.
+bool fields_from_block(const std::vector<uint8_t>& block, Fields& out);
 // The bitset of field numbers (ascending), 7 bits a byte.
 void write_bitset(const std::vector<int>& idx, std::vector<uint8_t>& out);
 
