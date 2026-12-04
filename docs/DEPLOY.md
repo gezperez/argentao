@@ -158,6 +158,25 @@ and not retried; a network error, 5xx or 429 is tried three times. The reset
 screen answers the same either way (nobody learns who has an account); a failed
 mail only shows in the log.
 
+### The confirmation mail
+
+New accounts are mailed a code before they can log in (docs/SERVER.md 13.12), so
+**a server without `mail.json` cannot let anyone in**: its log warns at start.
+A server on your own machine with no mail service starts with `--no-confirm`
+(`tools/server_ctl.sh start --no-confirm`). The mail:
+
+```
+Subject: Confirm your IridiumAO account
+
+Welcome to IridiumAO, <name>!
+
+Your confirmation code: ABCD-EFGH-JKLM
+
+Enter it in the game to confirm your email address. It works once and for 30
+minutes; you can ask for a new one on the same screen. If you did not make this
+account, ignore this mail: it is deleted after 7 days.
+```
+
 ## Left for the owner
 
 - The domain, the machine and the account at the provider (not in this repo).

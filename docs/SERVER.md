@@ -1163,6 +1163,32 @@ WARN line says so in the log. An old one-player save brought in under a taken
 name is numbered the same way. So `find_playing(name)` and friends by name
 mean one character. Nothing renames a character later (no rename feature).
 
+**13.12 Email confirmation (owner decision, DECISIONS 37a96589).** A new
+account must confirm its address before it can log in. Same machinery as the
+reset code (13.8): a 12-letter code from the 32-letter alphabet, shown
+`ABCD-EFGH-JKLM`, only its salted SHA-256 hash is stored in the account file,
+it works once, for 30 minutes, with 5 tries; asking again is limited like
+resets (`limits.reset_allowed`), failed tries count like login failures.
+Flow and wire (`Wire.CONFIRM` 17, `Wire.RESEND` 18; client `confirm_account`,
+`resend_code`):
+- `REGISTER` stores the account unconfirmed and mails the code; the RESULT is
+  op `register`, ok, with `confirm: true` and a `message`. No session.
+- `LOGIN` of an unconfirmed account (right password) answers op `login`,
+  failure, `code: "unconfirmed"`, no session. A wrong password answers as before.
+- `CONFIRM {name, code}`: right code confirms and logs in; the RESULT is op
+  `confirm` with the character list, like a login (the connection is in the
+  lobby). A wrong, spent or expired code: "That code is wrong or has run out."
+- `RESEND {name}`: mails a new code (the old one stops working); the answer is
+  op `resend` with the same `message` whether or not the account exists or waits.
+- Unconfirmed accounts are deleted after 7 days (`UNCONFIRMED_DAYS`, checked
+  hourly); name and email are free again. Each deletion is in the server log
+  and counted in moderation (`net.penalties`) and the ops log.
+- Existing accounts load as confirmed. `--no-confirm` turns the requirement
+  off (local and test servers with no mail service; the real server defaults to
+  confirming and warns in its log when no mail is set up). Tests and robots use
+  `FakeMailer` and `last_code()`; `tests/test_hardening.gd` and the online
+  robot run the whole flow.
+
 **13.9 Open, and left.**
 
 - **The Resend account, key and sending domain** (the owner's: no sign-up, key
