@@ -31,6 +31,7 @@ func _init() -> void:
 		# tests/data/e6_small.rec: the adventurers' scenes (E6).
 		_decisions(w)
 		_decisions_extra()
+		_reflexes()
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -783,3 +784,82 @@ func _decisions_extra() -> void:
 			a.last_turn = w.tick
 			Reasoner.decide(w, a)
 	Recorder.all_decisions = false
+
+
+## The reflexes (E6c): potions (red and blue, the last one, a cooldown), a caster's
+## heal and cures of itself, a friend's heal or cure (the loyalty roll), a mender's ward,
+## a revive, and a warrior's techniques, over steps that move the clock.
+func _reflexes() -> void:
+	var Reflexes = load("res://sim/ai/reflexes.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(13, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	Recorder.all_reflex = true
+	var casters: Array = []
+	var fighters: Array = []
+	var k := 0
+	for cls in ["cleric", "mage", "paladin", "cleric", "wanderer"]:
+		for j in range(3):
+			var a = _adv_at(w, cls, "concord", 30 + j * 10, Vector2i(4 + k * 2, 10 + j * 2), 8000 + k)
+			a.skills["magic"] = 90
+			for sp in ["release", "purify", "cure_poison", "revive"]:
+				if not a.learned.has(sp):
+					a.learned.append(sp)
+			casters.append(a)
+			k += 1
+	for cls in ["warrior", "hunter", "gladiator"]:
+		for j in range(4):
+			var a = _adv_at(w, cls, "concord", 12 + j * 10, Vector2i(4 + k * 2, 20 + j), 8000 + k)
+			fighters.append(a)
+			k += 1
+	Group.form(w, casters[0], casters[1])
+	Group.join(w, casters[0].group, casters[2])
+	Group.form(w, casters[3], casters[4])
+	Group.join(w, casters[3].group, casters[5])
+	for i in range(casters.size()):
+		casters[i].loyal = [1.0, 0.2, 0.6][i % 3]
+	var wolf = w.spawn_npc("wolf", w._free_near(Vector2i(30, 30)))
+	for step in range(40):
+		w.tick += 7
+		w.ztick += 1
+		for i in [2, 5]:
+			casters[i].ghost = step % 10 in [3, 4]
+		for i in range(casters.size()):
+			var a = casters[i]
+			a.cast_at = 0
+			a.item_at = 0 if step % 5 != 4 else w.tick + 50
+			a.mana = a.max_mana if (step + i) % 6 != 0 else a.max_mana / 5
+			a.hp = maxi(1, a.max_hp * [10, 6, 3, 9, 4, 8, 2][(step * 3 + i) % 7] / 10)
+			a.effects.clear()
+			match (step + i) % 8:
+				1: a.effects["poisoned"] = w.tick + 200
+				2: a.effects["bleeding"] = w.tick + 200
+				3: a.effects["paralysed"] = w.tick + 200
+				5: a.effects["burning"] = w.tick + 200
+			a.inventory["red_potion"] = 0 if (step + i) % 9 == 0 else 1 + (step + i) % 3
+			a.inventory["blue_potion"] = 1
+			wolf.target_id = casters[(step / 6) % casters.size()].id
+			Reflexes.drink(w, a)
+			Reflexes.spells(w, a)
+		for i in [2, 5]:
+			casters[i].ghost = false
+		for i in range(fighters.size()):
+			var a = fighters[i]
+			a.effects.clear()
+			a.activity = "fight" if (step + i) % 3 != 0 else "roam"
+			a.target_id = wolf.id if a.activity == "fight" else -1
+			wolf.activity = "flee" if (step + i) % 4 == 0 else "fight"
+			wolf.hp = wolf.max_hp if (step + i) % 5 != 0 else wolf.max_hp / 3
+			a.hp = a.max_hp * (1 + (step + i) % 9) / 9
+			a.sta = a.max_sta if (step + i) % 4 != 1 else a.max_sta / 4
+			a.spell_ready.clear()
+			a.next_blow = {} if (step + i) % 6 != 2 else {"kind": "pierce"}
+			match (step + i) % 7:
+				1: a.effects["poisoned"] = w.tick + 200
+				2: a.effects["paralysed"] = w.tick + 200
+				4: a.effects["bleeding"] = w.tick + 200
+			a.inventory["red_potion"] = 1 + i % 2
+			wolf.target_id = a.id if (step + i) % 2 == 0 else -1
+			Reflexes.drink(w, a)
+			Reflexes.spells(w, a)
+	Recorder.all_reflex = false
