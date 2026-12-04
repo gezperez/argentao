@@ -595,6 +595,47 @@ func take_events() -> Array:
 	return out
 
 
+## The same as `take_events`, each event as bytes encoded once for every viewer in `cache` (`Wire.Raw`): an event with
+## no ids is one entry for all of them (keyed by content: equal events encode equally); one with ids has up to 8 readings (on_player, by_player, mine), each made once.
+func take_events_raw(cache: Dictionary) -> Array:
+	var p = _p()
+	if p == null:
+		return []
+	var shared: Dictionary = cache.get("ev", {})
+	cache["ev"] = shared
+	var out: Array = []
+	for ev in p.inbox:
+		var flags := 0
+		if ev.has("target_id") and int(ev["target_id"]) == p.id:
+			flags |= 1
+		if ev.has("source_id") and int(ev["source_id"]) == p.id:
+			flags |= 2
+		if ev.has("mine_id") and int(ev["mine_id"]) == p.id:
+			flags |= 4
+		var entry = shared.get(ev)
+		if entry == null:
+			entry = [ev, {}]
+			shared[ev] = entry
+		var r = entry[1].get(flags)
+		if r == null:
+			r = Wire.raw(_for_me(ev, p))
+			entry[1][flags] = r
+		out.append(r)
+	p.inbox.clear()
+	if world.player != null and p.id == world.player.id:
+		world.events.clear()
+	return out
+
+
+## What `take_events` would return for `evs` (a test's reference; leaves the inbox alone).
+func take_events_plain_for_test(evs: Array) -> Array:
+	var p = _p()
+	var out: Array = []
+	for ev in evs:
+		out.append(_for_me(ev, p))
+	return out
+
+
 ## An event as this player reads it: the ids that name them become flags.
 func _for_me(ev: Dictionary, p) -> Dictionary:
 	var has_target: bool = ev.has("target_id")

@@ -1052,6 +1052,20 @@ never refused: a gate always works, however many are on the other side.
    2,000 players, recording tick p99 and which ladder step they reached; the target is
    claimed only for the row that passed.
 
+#### 18.7b Level 0 rest built: events encoded once (2026-12-04)
+
+Of the three shared things, two were already shared: the loot (`_ground_frozen`: one copy per zone per tick, the same object
+while unchanged, so the diff is an identity test) and the effects on bodies (inside the shared body blocks). What was still
+made once per viewer is the **event list** (sounds, hits, effects, texts): the same dictionaries sat in every viewer's inbox and
+each viewer's packet encoded them again. `LocalLink.take_events_raw(cache)` now hands the server each event as `Wire.Raw`
+bytes made once per tick (keyed by content; an event naming the viewer, with `target_id`, `source_id` or `mine_id`, has up to 8
+readings, each made once). The packet is byte for byte the one it was (`Wire.Raw` writes the bytes `_write` would), so no
+client change. Test `test_events_encoded_once`: every viewer's packet equals the unshared one's and decodes to its own events.
+
+Bench (`BENCH_N=200 BENCH_SPREAD=30 BENCH_MOVE=1 BENCH_EVENTS=30 BENCH_MODES=v2+budget,v2+budget+raw`, ms for all 200 viewers,
+walking plaza, 30 events a tick every viewer hears): encode 95 -> 18 ms, tick **273 -> 186 ms**, 5,449 bytes a snapshot both.
+With no events the two are the same (175 against 177): nothing is lost when it is quiet.
+
 ### 18.8 Open for the owner
 
 - The classes' distances and periods in 18.3 are my first values; they are

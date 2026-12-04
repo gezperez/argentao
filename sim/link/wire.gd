@@ -112,6 +112,17 @@ static func _zig(n: int) -> int:
 	return (n << 1) ^ (n >> 63)
 
 
+## A value already encoded: written as it is. `Wire.raw(v)` makes one; a packet holding it is byte for byte the packet holding `v`.
+class Raw:
+	var bytes := PackedByteArray()
+
+
+static func raw(v) -> Raw:
+	var r := Raw.new()
+	_write(r.bytes, v, 0)
+	return r
+
+
 static func _write(out: PackedByteArray, v, depth: int) -> void:
 	if depth > MAX_DEPTH:
 		push_error("Wire.encode: too deep")
@@ -168,6 +179,13 @@ static func _write(out: PackedByteArray, v, depth: int) -> void:
 			_varint(out, v.size())
 			for n in v:
 				_varint(out, _zig(n))
+		TYPE_OBJECT:
+			if v is Raw:
+				# Encoded once for every viewer that is sent it (SCALE 18.7): the same bytes `_write` would make.
+				out.append_array(v.bytes)
+			else:
+				push_error("Wire.encode: cannot send an object")
+				out.append(T_NULL)
 		_:
 			push_error("Wire.encode: cannot send type %d" % typeof(v))
 			out.append(T_NULL)

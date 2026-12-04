@@ -1115,7 +1115,7 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 	else:
 		d = Wire.diff(base, state, true)
 	var t3: int = Time.get_ticks_usec()
-	var packet := {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()}
+	var packet := {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events_raw(shared)}
 	if c.wire2:
 		packet["bb"] = bb
 	_send(c, Wire.SNAPSHOT, packet)

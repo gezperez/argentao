@@ -18,7 +18,7 @@ const TESTS: Array[String] = [
 	"test_wire2_on_the_wire",
 	"test_send_budget",
 	"test_send_budget_fast_path_equals_comparing",
-	"test_relations_once_per_zone",
+	"test_relations_once_per_zone", "test_events_encoded_once",
 	"test_wire2_no_private_leak",
 	"test_wire2_cache_keeps_private_parts_out",
 	"test_frozen_ground_shared",
@@ -1068,6 +1068,45 @@ func test_relations_once_per_zone() -> void:
 				if bad < 4:
 					print("   differs: %s sees %s (%s): want %s got %s" % [pl.display_name, e.display_name, e.kind, want, got])
 	check(pairs > 200 and bad == 0, "%d pairs, %d differ" % [pairs, bad])
+
+
+## Events (sounds, effects) are encoded once for every viewer (`take_events_raw`, SCALE 18.7): each viewer's packet is byte
+## for byte the one made from its own events, decodes to them, and an event without ids is one shared object.
+func test_events_encoded_once() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var pls: Array = [w.player]
+	for i in range(3):
+		pls.append(w.add_player(here, at + Vector2i(i + 1, 2), "warrior", "human", "E%d" % i, "concord"))
+	var links: Array = []
+	for pl in pls:
+		links.append(LocalLink.new(w, pl.id))
+	var evs: Array = [
+		{"type": "hit", "zone": here, "tick": 1, "pos": at, "text": "ouch", "amount": 4},
+		{"type": "hit", "zone": here, "tick": 1, "pos": at, "target_id": pls[1].id, "source_id": pls[0].id, "amount": 2},
+		{"type": "ability", "zone": here, "tick": 1, "mine_id": pls[2].id, "name": "bash"},
+		{"type": "sound", "zone": here, "tick": 1, "name": "gong"},
+	]
+	var want: Array = []
+	for l in links:
+		l._p().inbox = evs.duplicate()
+		want.append(Wire.pack(Wire.SNAPSHOT, {"t": 1, "e": l.take_events()}))
+	var cache := {}
+	var raws: Array = []
+	var bad := 0
+	for i in links.size():
+		links[i]._p().inbox = evs.duplicate()
+		var got: Array = links[i].take_events_raw(cache)
+		raws.append(got)
+		var packet: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": 1, "e": got})
+		if packet != want[i]:
+			bad += 1
+		var back: Dictionary = Wire.unpack(packet)
+		check(back["ok"] and back["payload"]["e"] == links[i].take_events_plain_for_test(evs), "viewer %d decodes to its own events" % i)
+	check(bad == 0, "%d packets differ from the unshared ones" % bad)
+	check(raws[0][0] == raws[1][0] and raws[0][3] == raws[2][3], "an event without ids is one object for every viewer")
+	check(raws[0][1] != raws[1][1], "an event naming a viewer is read differently by that viewer")
 
 
 ## The budget's fast path (the kept bodies' "last change beyond motion" tick) holds exactly the bodies that
