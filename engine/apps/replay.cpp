@@ -15,6 +15,7 @@
 #include "engine/combat.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
+#include "engine/items.h"
 #include "engine/kill.h"
 
 using namespace engine;
@@ -38,6 +39,7 @@ int main(int argc, char** argv) {
     combat::Tables tables(argv[1]);
     effects::Table fx_table(argv[1]);
     kill::Speech speech(argv[1]);
+    items::Table item_table(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -45,7 +47,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, due_lines = 0, swept = 0, owned_checks = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -247,6 +249,16 @@ int main(int argc, char** argv) {
             Pile p = ground::pile_from_json(json::parse(f[3]));
             if (ground::owned_by_other(p, std::strtoll(f[1].c_str(), nullptr, 10), std::strtoll(f[2].c_str(), nullptr, 10)) != (f[4] == "1"))
                 fail("owned by other", line);
+        } else if (f[0] == "use") {
+            // use|dice before|tick|turns open|zone step|item|state before|dice after|result|state after
+            ++used;
+            items::UseBody e = items::usebody_from_json(json::parse(f[6]));
+            items::UseBody want = items::usebody_from_json(json::parse(f[9]));
+            bool ok = items::use_item(item_table, fx_table, dice, std::strtoll(f[2].c_str(), nullptr, 10), f[3] == "1",
+                                      std::strtoll(f[4].c_str(), nullptr, 10), e, f[5]);
+            if (ok != (f[8] == "1")) fail("use result", line);
+            else if (!(e == want)) fail("use state", line);
+            else if (int64_t(dice.state()) != std::strtoll(f[7].c_str(), nullptr, 10)) fail("use dice after", line);
         } else if (f[0] == "respawn") {
             // respawn|dice before|tick|mode|origin x|origin y|window|state before|dice after|state after|tiles:spots|reactions
             ++respawned;
@@ -317,6 +329,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

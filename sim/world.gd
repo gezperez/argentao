@@ -1974,6 +1974,16 @@ func _mend(e, t, amount: int) -> void:
 
 
 func use_item(e, item_id: String) -> bool:
+	if not Recorder.on:
+		return _use_item(e, item_id)
+	var dice_before: int = rng.state
+	var before: String = Recorder.use_state(self, e)
+	var ok: bool = _use_item(e, item_id)
+	Recorder.use_line(self, dice_before, item_id, before, ok, e)
+	return ok
+
+
+func _use_item(e, item_id: String) -> bool:
 	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0 or not Data.ITEMS.has(item_id):
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]

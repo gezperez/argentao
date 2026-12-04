@@ -50,6 +50,7 @@ func _init() -> void:
 	_effects(w)
 	_hits(w)
 	_kills(w)
+	_uses(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -218,3 +219,34 @@ func _kills(w) -> void:
 	w.tick += 2000
 	w._respawn_due(w.zones[w.map.name])
 	w.random_spawns = true
+
+
+## Potions, food (with an effect), and scrolls (taught, refused for class, for no mana, for the gate,
+## known already), a body that may not use items yet, a dead one, an item it does not hold; zone step 1 and 3.
+func _uses(w) -> void:
+	var foods: Array = ["red_potion", "blue_potion", "cooked_fish", "hunters_stew"]
+	var scrolls: Array = ["scroll_mend", "scroll_ember_lash", "scroll_glacial_maw", "scroll_immolate", "scroll_blessed_edge", "scroll_cure_poison"]
+	var k := 0
+	for cls in ["warrior", "mage", "paladin", "hunter"]:
+		for level in [3, 40]:
+			var e = _adv_at(w, cls, "concord", level, Vector2i(14 + k % 12, 30 + k / 12), 900 + k)
+			k += 1
+			e.hp = maxi(1, e.max_hp / 3)
+			e.mana = 0
+			e.sta = 0
+			e.skills["magic"] = 0 if level == 3 else 100
+			for id in foods + scrolls:
+				e.inventory[id] = 2
+			e.effects["poisoned"] = w.tick + 500
+			w._zone_step = 1 if level == 3 else 3
+			for id in foods + scrolls + ["bandage_none", "iron_sword"]:
+				w.tick += 5
+				w.use_item(e, id)
+				if id == "scroll_mend":
+					w.use_item(e, id)  # known now, or refused the first time
+				e.item_at = 0 if id != "red_potion" else e.item_at
+			w._zone_step = 1
+	var dead = _adv_at(w, "warrior", "concord", 5, Vector2i(30, 30), 990)
+	dead.inventory["red_potion"] = 1
+	dead.alive = false
+	w.use_item(dead, "red_potion")
