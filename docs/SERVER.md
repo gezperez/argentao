@@ -1494,15 +1494,21 @@ open, and a line `trade #N FAILED at the swap` goes in the log. Success: both
 bodies change together in that one step (no escrow: nothing was held back
 meanwhile), then:
 
-**19.4 Crash safety (journal, rolling forward).** After the bodies change the
-server writes `<data>/trade_pending.json` = `{id, a: {account, char_id,
-content}, b: {...}}` with the two complete characters (`World.player_save`),
-then saves each character file, then deletes the journal. A failed file write
-keeps the journal, the swap stands, no other swap runs, and the next step
-writes again. At start, before the net listens, `Trade.recover` writes both
-characters from a journal that is left (idempotent whichever files were old)
-and deletes it; the server's log says so. A healthy backup has no
-`trade_pending.json`.
+**19.4 Crash safety (journal, rolling forward).** At the swap the server first
+writes `<data>/trade_pending.json` = `{id, at, a: {account, char_id, content,
+done}, b: {...}}` with the two complete characters (`World.player_save`) and
+the time `at`. If that write fails, the bodies go back as they were, both
+confirmations are cleared, the trade stays open and both players are told "The
+trade did not go through" (logged, not counted). Then each character file is
+saved and the journal deleted. A side is written only if its file's `saved_at`
+is older than `at` (an autosave or logout after the swap is newer and must not
+be overwritten); written sides are marked `done`. A failed file write keeps the
+journal, the swap stands, no other swap runs, and it is retried every 20 steps
+(the first failure and then once a minute are logged). At start, before the net
+listens, `Trade.recover` validates the journal (a damaged one is logged and
+removed), writes the sides the same way and deletes it; the log says so. A
+healthy backup has no `trade_pending.json`; the backup names are unchanged
+(`trades.log`, `trades.log.1`).
 
 **19.5 Log.** `<data>/trades.log`, appended, one line per swap (time, trade
 id, each side's character and account, items and gold given) and per failed

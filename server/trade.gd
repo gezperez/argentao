@@ -40,6 +40,8 @@ const MAX_STACKS_OFFER := 10
 ## No body may hold more gold than this after a trade.
 const GOLD_MAX := 1000000000
 const ASKS_PER_MINUTE := 5
+## A journal whose file writes failed is tried again this many steps later.
+const RETRY_TICKS := 20
 
 ## The server holds this and this must not hold the server (a cycle): weak.
 var net:
@@ -57,6 +59,8 @@ var next_id := 1
 var journal: Dictionary = {}
 var _asks := {}               # account (lower) -> [unix-ish tick times]
 var lines: Array = []         # the last lines written to the log (memory, tests)
+var _retry_at := 0
+var _warned_at := -1
 var swaps := 0                # completed swaps (tests and the status line)
 
 
@@ -389,10 +393,35 @@ func _swap(t: Dictionary, pa, pb) -> void:
 		_push(t)
 		return
 	# Both bodies change together, in this one step.
+	var old_a: Dictionary = pa.inventory
+	var old_b: Dictionary = pb.inventory
+	var gold_a: int = int(pa.gold)
+	var gold_b: int = int(pb.gold)
 	pa.inventory = bag_a
 	pb.inventory = bag_b
-	pa.gold = int(pa.gold) - int(oa["gold"]) + int(ob["gold"])
-	pb.gold = int(pb.gold) - int(ob["gold"]) + int(oa["gold"])
+	pa.gold = gold_a - int(oa["gold"]) + int(ob["gold"])
+	pb.gold = gold_b - int(ob["gold"]) + int(oa["gold"])
+	# The journal first: both complete characters. No swap without a journal
+	# that is on disk (when there is a place for it): if it cannot be written,
+	# the bodies go back as they were and the trade does not go through.
+	journal = {"id": t["id"], "at": Time.get_unix_time_from_system(),
+		"a": {"account": t["a_acct"], "char_id": t["a"].char_id, "content": net.world.player_save(pa), "done": false},
+		"b": {"account": t["b_acct"], "char_id": t["b"].char_id, "content": net.world.player_save(pb), "done": false}}
+	if journal_path != "" and not Store.write_json(journal_path, journal):
+		pa.inventory = old_a
+		pb.inventory = old_b
+		pa.gold = gold_a
+		pb.gold = gold_b
+		journal = {}
+		t["ok_a"] = false
+		t["ok_b"] = false
+		t["rev"] = int(t["rev"]) + 1
+		t["changed"] = net.ticks
+		net._tell(t["a"], "The trade did not go through: the server could not save it. Try again later.")
+		net._tell(t["b"], "The trade did not go through: the server could not save it. Try again later.")
+		_log("trade #%d FAILED: the journal could not be written (disk?): %s / %s" % [t["id"], t["a_name"], t["b_name"]])
+		_push(t)
+		return
 	swaps += 1
 	_log("trade #%d: %s (%s) gave %s; %s (%s) gave %s" % [t["id"], t["a_name"], t["a_acct"], describe(oa), t["b_name"], t["b_acct"], describe(ob)])
 	var done := "Trade complete."
@@ -400,27 +429,38 @@ func _swap(t: Dictionary, pa, pb) -> void:
 	for c in [t["a"], t["b"]]:
 		net._tell(c, done)
 		net.deliver(c, Wire.TRADE_STATE, {"state": "closed", "reason": done, "done": true})
-	# The journal: both complete characters, then the two files.
-	journal = {"id": t["id"],
-		"a": {"account": t["a_acct"], "char_id": t["a"].char_id, "content": net.world.player_save(pa)},
-		"b": {"account": t["b_acct"], "char_id": t["b"].char_id, "content": net.world.player_save(pb)}}
-	if journal_path != "":
-		Store.write_json(journal_path, journal)
+	_retry_at = 0
 	_finish()
 
 
-## Writes both characters from the journal, then removes it. A failed write
-## keeps it, and the next step tries again (the swap is not undone).
+## Writes each character of the journal that is not written yet, then removes
+## it. A side is skipped when its file was saved after the journal was made
+## (an autosave, a logout): the swap-time copy must never overwrite newer
+## progress. A failed write keeps the journal (the swap stands); the next try is
+## 20 steps later, and the warning is logged once a minute.
 func _finish() -> void:
-	if journal.is_empty():
+	if journal.is_empty() or net.ticks < _retry_at:
 		return
 	var ok := true
 	for side in ["a", "b"]:
 		var e: Dictionary = journal[side]
-		if net.accounts != null and not net.accounts.save_character(str(e["account"]), str(e["char_id"]), e["content"]):
+		if e.get("done", false):
+			continue
+		if net.accounts == null:
+			continue
+		var cur: Dictionary = net.accounts.load_character(str(e["account"]), str(e["char_id"]))
+		if not cur.is_empty() and float(cur.get("saved_at", 0.0)) > float(journal.get("at", 0.0)):
+			e["done"] = true   # newer than the swap: leave it
+			continue
+		if net.accounts.save_character(str(e["account"]), str(e["char_id"]), e["content"]):
+			e["done"] = true
+		else:
 			ok = false
 	if not ok:
-		net._log("warn", "trade #%d: a character file could not be written; the journal stays and it is tried again" % int(journal["id"]))
+		_retry_at = net.ticks + RETRY_TICKS
+		if net.ticks - _warned_at >= 60 * World.TICKS_PER_SECOND or _warned_at < 0:
+			_warned_at = net.ticks
+			net._log("warn", "trade #%d: a character file could not be written; the journal stays and it is tried again" % int(journal["id"]))
 		return
 	journal = {}
 	if journal_path != "" and FileAccess.file_exists(journal_path):
@@ -428,16 +468,27 @@ func _finish() -> void:
 
 
 ## At start, before anyone logs in: a journal left by a crash is written out
-## (rolling forward: it holds the complete characters after the trade).
-## Returns true when there was one.
+## (rolling forward: it holds the complete characters after the trade), side
+## by side and only where the character's file is older than the journal.
+## Returns true when there was one and it was written. A damaged journal is
+## logged and removed.
 func recover() -> bool:
 	if journal_path == "" or not FileAccess.file_exists(journal_path):
 		return false
 	var j: Dictionary = Store.read_json(journal_path)
-	if typeof(j.get("a")) != TYPE_DICTIONARY or typeof(j.get("b")) != TYPE_DICTIONARY:
+	var good: bool = (typeof(j.get("at")) in [TYPE_INT, TYPE_FLOAT])
+	for side in ["a", "b"]:
+		var e = j.get(side)
+		if typeof(e) != TYPE_DICTIONARY or typeof(e.get("account")) != TYPE_STRING or typeof(e.get("char_id")) != TYPE_STRING or typeof(e.get("content")) != TYPE_DICTIONARY:
+			good = false
+	if not good:
+		net._log("warn", "the trade journal is damaged and was removed: %s" % journal_path)
 		DirAccess.remove_absolute(journal_path)
 		return false
+	for side in ["a", "b"]:
+		j[side]["done"] = false
 	journal = j
+	_retry_at = 0
 	_finish()
 	if journal.is_empty():
 		_log("trade #%s finished after a crash: both characters were written from the journal" % str(j.get("id", "?")))

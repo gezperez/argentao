@@ -22,7 +22,7 @@ const TESTS: Array[String] = [
 	"test_exploit_two_trades_at_once",
 	"test_exploit_bag_changes_before_the_swap",
 	"test_disconnects_end_the_trade",
-	"test_journal_roll_forward",
+	"test_journal_roll_forward", "test_journal_write_failure_undoes_the_swap",
 	"test_conservation_fuzz",
 ]
 
@@ -584,14 +584,16 @@ func test_journal_roll_forward() -> void:
 	check(not s.trade.journal.is_empty() and FileAccess.file_exists(s.trade.journal_path), "and the journal holds both characters, on disk")
 	check(flaky.saved.size() == 1, "one character was written, the other not yet")
 	# While the journal waits, no other swap runs, and the next step writes the rest.
-	_run(s, cl, 2)
-	check(s.trade.journal.is_empty() and not FileAccess.file_exists(s.trade.journal_path) and flaky.saved.size() >= 2, "the next step finishes the write and removes the journal")
+	_run(s, cl, 10)
+	check(not s.trade.journal.is_empty(), "the retry waits (not every step)")
+	_run(s, cl, 20)
+	check(s.trade.journal.is_empty() and not FileAccess.file_exists(s.trade.journal_path) and flaky.saved.size() >= 2, "a later step finishes the write and removes the journal")
 	var ca: Dictionary = real.load_character("Alice", _conn(s, "Alice").char_id)
 	var cb: Dictionary = real.load_character("Bob", _conn(s, "Bob").char_id)
 	check(int(ca["player"]["gold"]) == 30 and int(cb["player"]["gold"]) == 0, "both files hold the traded state")
 	check(s.trade.lines.size() == 1 and FileAccess.file_exists(dir + "/trades.log"), "the trade is in trades.log")
 	# Recovery after a crash: a journal on disk, one file old, one new; then both old; then both new.
-	var j := {"id": 99, "a": {"account": "Alice", "char_id": _conn(s, "Alice").char_id, "content": s.world.player_save(pa)},
+	var j := {"id": 99, "at": Time.get_unix_time_from_system() + 100.0, "a": {"account": "Alice", "char_id": _conn(s, "Alice").char_id, "content": s.world.player_save(pa)},
 		"b": {"account": "Bob", "char_id": _conn(s, "Bob").char_id, "content": s.world.player_save(pb)}}
 	var old_a: Dictionary = s.world.player_save(pa)
 	old_a["player"]["gold"] = 1
@@ -609,7 +611,45 @@ func test_journal_roll_forward() -> void:
 		check(int(real.load_character("Alice", j["a"]["char_id"])["player"]["gold"]) == 30 and int(real.load_character("Bob", j["b"]["char_id"])["player"]["gold"]) == 0, "both characters are the traded state after recovery (%s)" % str(case))
 		check(not FileAccess.file_exists(s.trade.journal_path), "and the journal is gone")
 	check(not Trade.new(s).recover(), "with no journal there is nothing to recover")
+	# A file saved after the journal (an autosave with more gold) is never overwritten.
+	var newer: Dictionary = s.world.player_save(pa)
+	newer["player"]["gold"] = 555
+	real.save_character("Alice", j["a"]["char_id"], newer)
+	real.save_character("Bob", j["b"]["char_id"], j["b"]["content"])
+	var j2: Dictionary = j.duplicate(true)
+	j2["at"] = Time.get_unix_time_from_system() - 50.0
+	Store_write(s.trade.journal_path, j2)
+	var fresh2 = Trade.new(s)
+	fresh2.journal_path = s.trade.journal_path
+	check(fresh2.recover(), "recovery runs with a journal older than the files")
+	check(int(real.load_character("Alice", j["a"]["char_id"])["player"]["gold"]) == 555, "a file newer than the journal is left alone")
+	# A damaged journal is removed, not trusted.
+	Store_write(s.trade.journal_path, {"id": 1, "a": 5})
+	var fresh3 = Trade.new(s)
+	fresh3.journal_path = s.trade.journal_path
+	check(not fresh3.recover() and not FileAccess.file_exists(s.trade.journal_path), "a damaged journal is dropped")
 	s.accounts = real
+	s.stop()
+	_cleanup()
+
+
+func test_journal_write_failure_undoes_the_swap() -> void:
+	var s = _server()
+	s.trade.journal_path = "/nonexistent_dir_for_test/sub/trade_pending.json"
+	var cl: Array = _players(s, ["Alice", "Bob"])
+	var pa = _body_of(s, "Alice")
+	var pb = _body_of(s, "Bob")
+	pa.inventory = {"red_potion": 4}
+	pb.gold = 30
+	var t = _open(s)
+	_handle(s, "Alice", {"op": "offer", "items": {"red_potion": 4}})
+	_handle(s, "Bob", {"op": "offer", "gold": 30})
+	_settle(s, cl)
+	_both_confirm(s, t, "Alice", "Bob")
+	s.step()
+	check(pa.inventory == {"red_potion": 4} and pb.gold == 30 and pb.inventory.is_empty(), "no journal on disk: the bodies are as they were")
+	check(s.trade.swaps == 0 and s.trade.journal.is_empty(), "the swap is not counted and no journal is kept")
+	check(s.trade.trade_of(_conn(s, "Alice")) != null, "the trade is still open, to try again")
 	s.stop()
 	_cleanup()
 
