@@ -8,6 +8,7 @@ const Rules = preload("res://sim/link/rules.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Online = preload("res://view/online.gd")
 const SettingsScreen = preload("res://view/settings_screen.gd")
+const Bindings = preload("res://view/bindings.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -146,8 +147,12 @@ var show_start := true
 var _online := {}
 ## The settings screen while it is open (view/settings_screen.gd), its controls.
 var _settings = null
+## Every key the game reads (view/bindings.gd), from settings.cfg [keys].
+var keys = Bindings.new()
 var _settings_ui := {}
 var _new_button: Button
+## The side-panel buttons that name a key (relabelled when the keys change).
+var _key_buttons: Array = []
 var _art = Art.new()
 var _acc := 0.0
 var _camera: Camera2D
@@ -352,6 +357,7 @@ func _ready() -> void:
 		sound_on = bool(settings.get_value("audio", "sound_on", false))
 	_apply_sound()
 	SettingsScreen.apply(self, SettingsScreen.read(settings_path))
+	keys = Bindings.new(settings_path)
 
 	_layer = CanvasLayer.new()
 	add_child(_layer)
@@ -379,6 +385,18 @@ func _ready() -> void:
 ## applies an app or content update, then returns here.
 func _on_update_needed(_info: Dictionary) -> void:
 	get_tree().change_scene_to_file("res://scenes/boot.tscn")
+
+
+## Relabels the buttons that show a key after the keys were changed.
+func refresh_key_labels() -> void:
+	for b in _key_buttons:
+		if is_instance_valid(b) and b != _sound_button:
+			b.text = "%s  %s" % [b.get_meta("name"), keys.text(b.get_meta("action"))]
+	_apply_sound()
+
+
+func open_keys() -> void:
+	SettingsScreen.open_keys(self)
 
 
 func open_settings() -> void:
@@ -446,8 +464,8 @@ func _reset_view() -> void:
 	_friend = null
 	_panel_sig = ""
 	_floaters.clear()
-	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - Shift+T friend - H Mend - F gather")
-	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/U tabs - F6 meditate - O hide - J ride - B bestiary - K skills - N map - F5 save - F9 new")
+	_say("%s move - %s attack - %s target, %s shoot or cast (or click) - Shift+%s friend - %s Mend - %s gather" % [keys.text("move_up").get_slice(" / ", 0) + keys.text("move_left").get_slice(" / ", 0) + keys.text("move_down").get_slice(" / ", 0) + keys.text("move_right").get_slice(" / ", 0), keys.text("attack"), keys.text("target"), keys.text("shoot"), keys.text("target"), keys.text("mend"), keys.text("gather")])
+	_say("%s-%s quick slots - %s menu - %s pick up - %s talk or trade - %s/%s tabs - %s meditate - %s hide - %s ride - %s bestiary - %s skills - %s map - %s save - %s new" % [keys.text("hot_1"), keys.text("hot_10"), keys.text("bag"), keys.text("pickup"), keys.text("talk"), keys.text("inventory"), keys.text("spells"), keys.text("meditate"), keys.text("hide"), keys.text("ride"), keys.text("bestiary"), keys.text("sheet"), keys.text("map"), keys.text("save"), keys.text("new_game")])
 
 
 func _show_creation() -> void:
@@ -700,10 +718,18 @@ func _show_tab(id: String) -> void:
 
 
 ## Runs a keyboard command from a button, so both do exactly the same thing.
-func _press_key(code: int) -> void:
+## A side-panel button standing for an action's key: the key itself when it
+## has one (so an open map or menu sees it as it would see the key), else
+## the action.
+func _press_action(act: String) -> void:
+	var codes: Array = keys.keys_of(act)
+	if codes.is_empty():
+		if snap != null:
+			_do_action(act, false)
+		return
 	var ev := InputEventKey.new()
-	ev.physical_keycode = code
-	ev.keycode = code
+	ev.physical_keycode = codes[0]
+	ev.keycode = codes[0]
 	ev.pressed = true
 	_unhandled_input(ev)
 
@@ -954,19 +980,19 @@ func _held_input() -> void:
 	if _menu or _map_open or _settings != null or not snap.question.is_empty():
 		return
 	var dir := Vector2i.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if keys.held("move_up"):
 		dir = Vector2i(0, -1)
-	elif Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	elif keys.held("move_down"):
 		dir = Vector2i(0, 1)
-	elif Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	elif keys.held("move_left"):
 		dir = Vector2i(-1, 0)
-	elif Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	elif keys.held("move_right"):
 		dir = Vector2i(1, 0)
 	if dir != Vector2i.ZERO:
 		link.move(dir)
-	if Input.is_physical_key_pressed(KEY_SPACE):
+	if keys.held("attack"):
 		link.attack()
-	elif Input.is_physical_key_pressed(KEY_F):
+	elif keys.held("gather"):
 		link.gather()
 
 
@@ -1044,84 +1070,96 @@ func _unhandled_input(event: InputEvent) -> void:
 		if chosen != "":
 			link.cast(chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
-				_use_hot(HOT_KEYS.find(event.physical_keycode))
-			KEY_N: open_map("area")
-			KEY_H: link.cast("mend", _friendly_tile("mend"))
-			KEY_I: _show_tab("inventory")
-			KEY_U: _show_tab("spells")
-			KEY_O: link.hide()
-			KEY_F6: link.meditate()
-			KEY_J: link.ride()
-			KEY_TAB:
-				_open_menu(1)
-			KEY_B:
-				_book_mode = "" if _book_mode == "bestiary" else "bestiary"
-				_book_sig = ""
-				_team_open = false
-			KEY_K:
-				_book_mode = "" if _book_mode == "sheet" else "sheet"
-				_book_sig = ""
-				_team_open = false
-			KEY_L:
-				_team_open = not _team_open
-				_team_sig = ""
-				if _team_open:
-					_book_mode = ""
-			KEY_T:
-				if event.shift_pressed:
-					_cycle_friend()
-				else:
-					_cycle_target()
-			KEY_ESCAPE:
-				if _friend != null:
-					_friend = null
-					_say("Friend cleared.")
-				else:
-					open_settings()
-			KEY_R: _fire_at_target()
-			KEY_E:
-				var was: String = _trade
-				# Nobody hears a ghost (a priest is right-clicked instead).
-				if p.ghost:
-					link.talk()
-				elif snap.facing["vendor"]:
-					_trade = "" if _trade == "shop" else "shop"
-				elif snap.facing["banker"]:
-					_trade = "" if _trade == "bank" else "bank"
-				elif snap.facing["crafter_free"]:
-					_trade = "" if _trade == "forge" else "forge"
-				else:
-					link.talk()
-				# Opening a shop, vault or forge hands the keys to its list.
-				if _trade != "" and was == "":
-					_open_menu(0)
-			KEY_G:
-				link.pickup()
-			KEY_F5: autosave()
-			KEY_F3:
-				_debug_ai = not _debug_ai
-				link.debug = _debug_ai
-				link.invalidate()
-			KEY_F7:
-				old_world_art = not old_world_art
-				_say("The older world art." if old_world_art else "The new world art.")
-			KEY_P: link.toggle_safe_mode()
-			KEY_Y: link.accept_invite()
-			KEY_M:
-				set_sound(not sound_on)
-				_say("Sound on." if sound_on else "Sound off.")
-			KEY_F9:
-				if not _online.is_empty():
-					Online.logout(self)
-					return
-				if FileAccess.file_exists(save_path):
-					_finish_save()
-					DirAccess.remove_absolute(save_path)
-					_remove_zone_files(save_path)
-				_save_id = ""
-				_show_creation()
+		var act: String = keys.action_for(event.physical_keycode)
+		if act == "" and event.physical_keycode == KEY_ESCAPE:
+			act = "escape"
+		if act != "":
+			_do_action(act, event.shift_pressed)
+
+
+## What a key (or a button standing for one) does. `act` is a name from
+## view/bindings.gd, or "escape".
+func _do_action(act: String, shift: bool) -> void:
+	var p = snap.me
+	if act.begins_with("hot_"):
+		_use_hot(int(act.trim_prefix("hot_")) - 1)
+		return
+	match act:
+		"map": open_map("area")
+		"mend": link.cast("mend", _friendly_tile("mend"))
+		"inventory": _show_tab("inventory")
+		"spells": _show_tab("spells")
+		"hide": link.hide()
+		"meditate": link.meditate()
+		"ride": link.ride()
+		"bag":
+			_open_menu(1)
+		"bestiary":
+			_book_mode = "" if _book_mode == "bestiary" else "bestiary"
+			_book_sig = ""
+			_team_open = false
+		"sheet":
+			_book_mode = "" if _book_mode == "sheet" else "sheet"
+			_book_sig = ""
+			_team_open = false
+		"team":
+			_team_open = not _team_open
+			_team_sig = ""
+			if _team_open:
+				_book_mode = ""
+		"target":
+			if shift:
+				_cycle_friend()
+			else:
+				_cycle_target()
+		"escape":
+			if _friend != null:
+				_friend = null
+				_say("Friend cleared.")
+			else:
+				open_settings()
+		"shoot": _fire_at_target()
+		"talk":
+			var was: String = _trade
+			# Nobody hears a ghost (a priest is right-clicked instead).
+			if p.ghost:
+				link.talk()
+			elif snap.facing["vendor"]:
+				_trade = "" if _trade == "shop" else "shop"
+			elif snap.facing["banker"]:
+				_trade = "" if _trade == "bank" else "bank"
+			elif snap.facing["crafter_free"]:
+				_trade = "" if _trade == "forge" else "forge"
+			else:
+				link.talk()
+			# Opening a shop, vault or forge hands the keys to its list.
+			if _trade != "" and was == "":
+				_open_menu(0)
+		"pickup":
+			link.pickup()
+		"save": autosave()
+		"debug":
+			_debug_ai = not _debug_ai
+			link.debug = _debug_ai
+			link.invalidate()
+		"old_art":
+			old_world_art = not old_world_art
+			_say("The older world art." if old_world_art else "The new world art.")
+		"safe": link.toggle_safe_mode()
+		"accept": link.accept_invite()
+		"sound":
+			set_sound(not sound_on)
+			_say("Sound on." if sound_on else "Sound off.")
+		"new_game":
+			if not _online.is_empty():
+				Online.logout(self)
+				return
+			if FileAccess.file_exists(save_path):
+				_finish_save()
+				DirAccess.remove_absolute(save_path)
+				_remove_zone_files(save_path)
+			_save_id = ""
+			_show_creation()
 
 
 # --- keyboard menu and targeting ---------------------------------------------
@@ -1140,6 +1178,11 @@ func _close_menu() -> void:
 
 
 func _menu_key(code: int) -> void:
+	# The bag and talk keys close the menu they opened (whatever they are bound to).
+	if code in keys.keys_of("bag") or code in keys.keys_of("talk"):
+		_close_menu()
+		_menu_highlight()
+		return
 	match code:
 		KEY_UP, KEY_W: _menu_row -= 1
 		KEY_DOWN, KEY_S: _menu_row += 1
@@ -1151,7 +1194,7 @@ func _menu_key(code: int) -> void:
 			var list: Array = _col_buttons[_menu_col]
 			if _menu_row >= 0 and _menu_row < list.size():
 				list[_menu_row].pressed.emit()
-		KEY_ESCAPE, KEY_TAB, KEY_E:
+		KEY_ESCAPE:
 			_close_menu()
 			return
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
@@ -1346,7 +1389,7 @@ func set_sound(on: bool) -> void:
 func _apply_sound() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
 	if _sound_button != null:
-		_sound_button.text = "Sound %s  M" % ("on" if sound_on else "off")
+		_sound_button.text = "Sound %s  %s" % ["on" if sound_on else "off", keys.text("sound")]
 
 
 func _play(sound_name: String) -> void:
@@ -2514,8 +2557,11 @@ func open_map(tab: String) -> void:
 
 
 func _map_key(code: int, shift: bool) -> void:
+	if code in keys.keys_of("map"):
+		_map_open = false
+		return
 	match code:
-		KEY_N, KEY_ESCAPE:
+		KEY_ESCAPE:
 			_map_open = false
 		KEY_TAB:
 			var i: int = MAP_TABS.find(_map_tab)

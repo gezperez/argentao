@@ -9,6 +9,7 @@ const AppUpdate = preload("res://view/app_update.gd")
 const UpdateInfo = preload("res://view/update_info.gd")
 const Title = preload("res://view/title.gd")
 const SettingsScreen = preload("res://view/settings_screen.gd")
+const Bindings = preload("res://view/bindings.gd")
 
 const TESTS: Array[String] = [
 	"test_no_server_files_in_the_client",
@@ -29,6 +30,9 @@ const TESTS: Array[String] = [
 	"test_own_user_folder",
 	"test_title_screen",
 	"test_settings_values",
+	"test_bindings_table",
+	"test_bindings_rebinding",
+	"test_readme_keys",
 ]
 
 
@@ -437,3 +441,68 @@ func test_settings_values() -> void:
 	for bus in SettingsScreen.BUSES:
 		check(v.has(bus), "a volume for " + bus)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## POLISH PO6: the table of actions.
+func test_bindings_table() -> void:
+	var seen := {}
+	var ids := {}
+	for row in Bindings.ACTIONS:
+		check(not ids.has(row[0]), "action %s is listed once" % row[0])
+		ids[row[0]] = true
+		check(row[2].size() >= 1 and row[2].size() <= Bindings.MAX_KEYS, "%s has one or two default keys" % row[0])
+		for code in row[2]:
+			check(not seen.has(code), "default key %s is on one action only" % Bindings.key_name(code))
+			seen[code] = row[0]
+			check(not code in Bindings.RESERVED, "%s is not a reserved key" % Bindings.key_name(code))
+	var main_text := FileAccess.get_file_as_string("res://view/main.gd")
+	for row in Bindings.ACTIONS:
+		var id: String = row[0]
+		if not id.begins_with("hot_"):
+			check(main_text.contains('"%s"' % id), "view/main.gd handles %s" % id)
+	var b = Bindings.new()
+	check(b.action_for(KEY_W) == "move_up" and b.action_for(KEY_UP) == "move_up", "W and Up are Move up")
+	check(b.action_for(KEY_1) == "hot_1" and b.action_for(KEY_0) == "hot_10", "1 and 0 are the first and last quick slots")
+	check(b.action_for(KEY_ESCAPE) == "", "Esc is no action's key")
+	check(b.text("move_up") == "W / Up", "the text of a binding")
+
+
+func test_bindings_rebinding() -> void:
+	var path := "user://test_bindings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var b = Bindings.new(path)
+	check(b.is_default(), "no file: the defaults")
+	check(b.try_set("map", 0, KEY_Z) == "", "a free key is taken")
+	check(b.action_for(KEY_Z) == "map" and b.action_for(KEY_N) == "", "the old key is let go")
+	check(b.try_set("ride", 0, KEY_Z).contains("already Map"), "a key another action has is refused, naming it")
+	check(b.action_for(KEY_J) == "ride" and b.keys_of("ride") == [KEY_J], "a refused key changes nothing")
+	check(b.try_set("ride", 0, KEY_ESCAPE) != "" and b.try_set("ride", 0, KEY_ENTER) != "", "Esc and Enter are refused")
+	check(b.try_set("sound", 1, KEY_X) == "" and b.keys_of("sound") == [KEY_M, KEY_X], "a second key can be added")
+	check(b.try_set("sound", 2, KEY_C) == "" and b.keys_of("sound").size() == 2, "never more than two keys")
+	b.clear_slot("hide", 0)
+	check(b.keys_of("hide").is_empty() and b.text("hide") == "unbound", "a slot can be emptied")
+	var again = Bindings.new(path)
+	check(again.keys_of("map") == [KEY_Z] and again.keys_of("sound") == [KEY_M, KEY_X] and again.keys_of("hide").is_empty(), "the choices are read back")
+	check(again.keys_of("attack") == [KEY_SPACE], "what was not changed stays the default")
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	check(not cfg.has_section_key("keys", "attack") and cfg.has_section_key("keys", "map"), "only changes are written")
+	cfg.set_value("keys", "save", "Z,Q")
+	cfg.set_value("keys", "bestiary", "Escape,Nonsense")
+	cfg.save(path)
+	var odd = Bindings.new(path)
+	check(odd.action_for(KEY_Z) == "map", "a key written twice by hand stays with the first action")
+	check(odd.keys_of("save") == [KEY_Q] and odd.keys_of("bestiary").is_empty(), "reserved and unknown keys in the file are dropped")
+	b.reset_all()
+	check(b.is_default() and Bindings.new(path).is_default(), "reset puts every default back, in the file too")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_readme_keys() -> void:
+	var text := FileAccess.get_file_as_string("res://README.md")
+	var a := text.find("<!-- keys:start")
+	var b := text.find("<!-- keys:end -->")
+	check(a >= 0 and b > a, "the README has the keys markers")
+	var inside: String = text.substr(a, b - a)
+	inside = inside.substr(inside.find("\n") + 1)
+	check(inside == Bindings.readme_table(), "the README's Controls table is the one the bindings make (run tools/readme_keys.gd)")

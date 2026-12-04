@@ -8,6 +8,7 @@ extends RefCounted
 ## and have no effect until then.
 
 const UpdateInfo = preload("res://view/update_info.gd")
+const Bindings = preload("res://view/bindings.gd")
 
 const BUSES: Array[String] = ["master", "music", "effects", "ambience", "interface"]
 const SCALES: Array[float] = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -152,6 +153,7 @@ static func open(main) -> void:
 		panel.set_meta("behind", behind)
 	main._layer.add_child(panel)
 	main._settings = panel
+	panel.set_meta("ui", ui)
 	main._settings_ui = ui
 	full.grab_focus.call_deferred()
 	_centre.call_deferred(main, panel)
@@ -160,6 +162,15 @@ static func open(main) -> void:
 static func close(main) -> void:
 	var panel = main._settings
 	if panel == null:
+		return
+	if panel.has_meta("parent"):
+		# The keys screen goes back to the settings.
+		var parent: Control = panel.get_meta("parent")
+		parent.visible = true
+		main._settings = parent
+		main._settings_ui = parent.get_meta("ui")
+		panel.queue_free()
+		main.refresh_key_labels()
 		return
 	if panel.has_meta("behind") and is_instance_valid(panel.get_meta("behind")):
 		panel.get_meta("behind").visible = true
@@ -185,3 +196,99 @@ static func _centre(main, panel: Control) -> void:
 		panel.reset_size()
 		var size: Vector2 = main.get_viewport_rect().size
 		panel.position = Vector2((size.x - panel.size.x) * 0.5, maxf(8.0, (size.y - panel.size.y) * 0.5))
+
+
+## Takes the next key press while a slot is waiting for one.
+class Catcher extends Node:
+	var active := false
+	var got: Callable
+
+	func _input(event: InputEvent) -> void:
+		if active and event is InputEventKey and event.pressed and not event.echo:
+			get_viewport().set_input_as_handled()
+			active = false
+			got.call(event.physical_keycode)
+
+
+## The Keys screen: every action with its two key slots. Click a slot, press
+## the new key (Esc cancels, Backspace or Delete empties the slot). A key an
+## action already has is refused in words; nothing is swapped silently.
+static func open_keys(main) -> void:
+	var parent = main._settings
+	if parent == null or parent.has_meta("parent"):
+		return
+	var keys = main.keys
+	var panel := PanelContainer.new()
+	panel.theme = main._theme
+	panel.set_meta("parent", parent)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	var heading: Label = main._heading("Keys", 24)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(520, clampf(main.get_viewport_rect().size.y - 230.0, 120.0, 430.0))
+	box.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	scroll.add_child(grid)
+	var status := Label.new()
+	status.text = "Click a key, then press the new one. Esc cancels; Backspace empties it."
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(520, 40)
+	box.add_child(status)
+	var catcher := Catcher.new()
+	panel.add_child(catcher)
+	var slots := {}
+	var refresh := func() -> void:
+		for id in slots:
+			for slot in range(Bindings.MAX_KEYS):
+				var codes: Array = keys.keys_of(id)
+				slots[id][slot].text = Bindings.key_name(codes[slot]) if slot < codes.size() else "-"
+	for row in Bindings.ACTIONS:
+		var id: String = row[0]
+		var label := Label.new()
+		label.text = row[1]
+		label.custom_minimum_size = Vector2(190, 0)
+		grid.add_child(label)
+		slots[id] = []
+		for slot in range(Bindings.MAX_KEYS):
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(130, 0)
+			b.focus_mode = Control.FOCUS_ALL
+			b.pressed.connect(func():
+				status.text = "Press a key for %s (Esc cancels, Backspace empties)." % row[1]
+				b.text = "..."
+				catcher.got = func(code: int):
+					if code == KEY_ESCAPE:
+						status.text = "Left as it was."
+					elif code == KEY_BACKSPACE or code == KEY_DELETE:
+						keys.clear_slot(id, slot)
+						status.text = "%s: slot %d emptied." % [row[1], slot + 1]
+					else:
+						var why: String = keys.try_set(id, slot, code)
+						status.text = why if why != "" else "%s is now %s." % [row[1], keys.text(id)]
+					refresh.call()
+				catcher.active = true)
+			grid.add_child(b)
+			slots[id].append(b)
+	var reset := Button.new()
+	reset.text = "Reset every key to its default"
+	reset.pressed.connect(func():
+		keys.reset_all()
+		status.text = "Every key is back to its default."
+		refresh.call())
+	box.add_child(reset)
+	var back := Button.new()
+	back.text = "Back"
+	back.pressed.connect(func(): close(main))
+	box.add_child(back)
+	refresh.call()
+	parent.visible = false
+	main._layer.add_child(panel)
+	main._settings = panel
+	main._settings_ui = {"slots": slots, "status": status, "reset": reset, "back": back, "catcher": catcher}
+	back.grab_focus.call_deferred()
+	_centre.call_deferred(main, panel)

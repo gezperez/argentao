@@ -30,39 +30,45 @@ TESTS=quick godot --headless --path . --script res://tests/run_tests.gd   # all 
 
 ## Controls
 
+Every key can be changed in the settings (Esc in the game, or Settings on the title screen, then Keys); this table shows the defaults.
+
+<!-- keys:start (made by tools/readme_keys.gd from view/bindings.gd; do not edit by hand) -->
 | Key | Action |
 |---|---|
-| WASD / arrows | Move one tile, or turn to face a blocked tile |
-| Space | Melee attack the tile you face |
-| Left click | Shoot a creature with a bow in hand; otherwise cast your attack spell at it |
-| Right click | Cast your attack spell, even with a bow in hand |
+| WASD / arrows | Move one tile, or turn to face a blocked tile (also down, left and right) |
+| Space | Melee attack the tile you face (hold) |
+| F | Gather from the tile you face (hold): chop a tree, mine a rock, fish in water, cut herbs from a patch (needs the tool: hatchet, pickaxe, rod, sickle) |
 | H | Cast Mend on your picked friend if they are within 6 tiles and in sight, otherwise on yourself |
-| 1 / 2 | Drink a red / blue potion |
-| I / U | Show the Inventory or the Spells tab of the side panel |
-| F6 | Meditate: sit and recover mana faster (more with the Meditation skill); press again, move, or be hit to stand up. The aura changes every 10 levels |
+| 1-0 | Use a quick slot (1 and 2 start with the red and blue potion) |
+| I | Show the Inventory tab of the side panel |
+| U | Show the Spells tab of the side panel |
+| F6 | Sit and recover mana faster (more with the Meditation skill); press again, move, or be hit to stand up. The aura changes every 10 levels |
 | J | Mount or dismount your best horse (bought from a stable master; kept when you die): faster, a little more damage and armour, growing with Riding. Not in towns or dungeons |
-| (walk into water) | With a rowboat in the bag (from a shipwright), walking into water boards it and you row; stepping onto land leaves it at the shore. Rowing trains Navigation |
 | O | Try to hide (a chance that grows with the Hiding skill; keep pressing). Hidden, creatures lose track of you and your next blow hits harder; moving, acting or being hit gives you away |
 | Tab | Open the bag as a keyboard menu: arrows move the highlight, Enter uses or equips, Esc closes |
 | B | Open the bestiary: creatures you have killed, their rank, feats and drops |
 | K | Show or hide your skills and attributes |
-| T | Target the nearest creature; press again for the next one |
-| Shift+T | Pick the nearest friend (a character of your side) for Mend, the cures and other friendly spells; press again for the next one. In safe mode a left click on a friend picks them too. Esc clears it |
-| E on an adventurer | Ask them to team up (they answer by how sociable they are, your levels and what they remember of you); on a teammate: Wait here or Follow me, Part ways |
-| Y | Accept an adventurer's invitation to team up (it shows above the quick slots for 10 seconds) |
-| L (or the Team button) | Open or close the team window: who is in your team with their health and mana, where they are; 1 Wait here / Follow me, 2 Leave the team, Esc or L closes |
+| T | Target the nearest creature; press again for the next one. With Shift: pick the nearest friend (a character of your side) for Mend, the cures and other friendly spells; press again for the next one. In safe mode a left click on a friend picks them too. Esc clears it |
 | R | Shoot, throw (knives or axes from the bag, when you have no bow) or cast at the target (picks the nearest creature if there is none) |
-| E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (forge), carpenter, tailor, alchemist, cook (each their own trade). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes |
+| E | Talk to whoever you face: merchant (buy, sell), banker (vault), warden (quests), smith (forge), carpenter, tailor, alchemist, cook (each their own trade). Shops open as a keyboard menu: arrows move, Left/Right switch between their goods and your bag, Enter chooses, Esc closes. On an adventurer: ask them to team up (they answer by how sociable they are, your levels and what they remember of you); on a teammate: Wait here or Follow me, Part ways |
+| Y | Accept an adventurer's invitation to team up (it shows above the quick slots for 10 seconds) |
+| L | Open or close the team window (or the Team button): who is in your team with their health and mana, where they are; 1 Wait here / Follow me, 2 Leave the team, Esc or L closes |
 | G | Pick up the loot on your tile |
-| F (hold) | Gather from the tile you face: chop a tree, mine a rock, fish in water, cut herbs from a patch (needs the tool: hatchet, pickaxe, rod, sickle) |
-| Right click (as a ghost) | Stand beside a priest or healer and right-click them to live again |
-| 1-9 / Esc | When someone asks you something (the harbour master, the Free Speaker, the Dawn Shrine): pick an answer, or close |
 | N | Open or close the map: Tab and Shift+Tab switch World / Area / Dungeon, arrows move the cursor or pick a floor, Enter opens the area under the cursor, Esc closes |
 | M | Sound on or off (all music and effects; off by default, remembered between sessions) |
 | P | Safe mode on or off: on (the default), you never strike your own faction; off, striking your own makes you a renegade |
+| F5 | Save the game now |
 | F3 | Show or hide what each adventurer nearby is doing (debug) |
+| F7 | Switch between the new and the older world art |
+| F9 | Delete the save and create a new character (online: log out) |
+| Left click | Shoot a creature with a bow in hand; otherwise cast your attack spell at it |
+| Right click | Cast your attack spell, even with a bow in hand |
+| Right click (as a ghost) | Stand beside a priest or healer and right-click them to live again |
+| (walk into water) | With a rowboat in the bag (from a shipwright), walking into water boards it and you row; stepping onto land leaves it at the shore. Rowing trains Navigation |
+| 1-9 / Esc | When someone asks you something (the harbour master, the Free Speaker, the Dawn Shrine): pick an answer, or close |
+| Esc | Clear the picked friend; otherwise open the settings (Settings: volumes, window, scale, and Keys, where each action's keys can be changed) |
 | (none) | The game saves itself: every 30 seconds, on changing zone, on losing focus and on closing. Time stops while it is closed |
-| F9 | Delete the save and create a new character |
+<!-- keys:end -->
 
 ## Layout
 
