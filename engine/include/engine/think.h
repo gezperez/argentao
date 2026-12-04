@@ -182,6 +182,7 @@ struct Live {
     std::function<int64_t(const std::string& head, decide::Context& ctx)> decide_call;
     // The context of the decision, before it runs: the percept from the senses, the team the body is in.
     std::function<void(decide::Context& ctx)> context;
+    std::string phase;    // "reflex" while the reflexes run, "act" after: the same call is answered in the form its recording has
     std::string stopped;  // set by the world when something is not built: the tick's result is then not to be used
 };
 

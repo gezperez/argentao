@@ -1146,13 +1146,29 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
                       !senses::peaceful(ar, si, ti) && rt.space.has_los(1, {s.x, s.y}, {t.x, t.y});
     }
     spells::Body target;
-    if (kind->s != "bolt") {  // a heal or a cure on the caster itself (the tile it stands on); on another body is not built
-        if (tx != s.x || ty != s.y) {
-            rt.stopped = "a " + kind->s + " on another body (" + id + ")";
-            return false;
-        }
+    if (kind->s != "bolt") {
+        // World._friendly_target: a friend standing on the tile (not the caster), in reach and in sight; otherwise the caster itself.
         have_target = false;
         ctx.aim = spells::Aim::Self;
+        auto at = rt.occupancy.find(int32_t(ty * env.width + tx));
+        if (at != rt.occupancy.end() && at->second != s.id && flag_of(*sp, "friendly")) {
+            ti = size_t(z.slot.at(at->second));
+            const Hot& t = z.hot[ti];
+            const std::string mine = s.side >= 0 ? w.sides.name(s.side) : std::string();
+            const std::string theirs = t.side >= 0 ? w.sides.name(t.side) : std::string();
+            const bool friend_ = t.alive && !t.ghost && t.kind != Kind::Npc && (mine == theirs || ((mine == "host" || mine == "unsworn") && (theirs == "host" || theirs == "unsworn")));
+            if (friend_) {
+                if (std::max(std::abs(s.x - t.x), std::abs(s.y - t.y)) > (sp->find("reach") != nullptr ? jint(sp->find("reach")) : 6)) return false;
+                if (!rt.space.has_los(1, {s.x, s.y}, {t.x, t.y})) return false;
+                if (t.kind == Kind::Player) {
+                    rt.stopped = "a " + kind->s + " on a player (" + id + ")";
+                    return false;
+                }
+                target = spell_body(z, rt, env, w, ti);
+                have_target = true;
+                ctx.aim = spells::Aim::Other;
+            }
+        }
     } else if (have_target) {
         target = spell_body(z, rt, env, w, ti);
         if (z.hot[ti].kind != Kind::Npc && (z.hot[ti].hidden || z.warm[ti].gate_at > 0)) {
@@ -1197,6 +1213,23 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
     std::vector<std::string> reactions;
     const bool ok = spells::cast(*env.item_table, *env.spells, *env.combat, dice, ctx, caster, have_target ? &target : nullptr, id, reactions);
     if (ok) flush();
+    if (ok && have_target && kind->s != "bolt") {  // _mend on another: it is remembered, and the foes on the one healed turn to the healer
+        for (const std::string& r : reactions) {
+            if (r.rfind("memory_note:", 0) == 0) {
+                if (z.hot[ti].kind == Kind::Adventurer) memory_note(z, ti, s.id, 15);
+            } else if (r.rfind("threat_drawn:", 0) == 0) {
+                const std::string args = r.substr(13, r.find('@') - 13);
+                const int64_t drawn = std::stoll(args.substr(args.rfind(',') + 1));
+                const int64_t healed = z.hot[ti].id;
+                for (size_t k = 0; k < z.hot.size(); ++k) {
+                    if (!z.hot[k].live || z.hot[k].kind != Kind::Npc || !z.hot[k].alive) continue;
+                    if (z.warm[k].threat.find(healed) == nullptr) continue;
+                    if (int64_t* th = z.warm[k].threat.find(s.id)) *th += drawn;
+                    else z.warm[k].threat.set(s.id, drawn);
+                }
+            }
+        }
+    }
     return ok;
 }
 
@@ -1704,7 +1737,8 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                 live.stopped = rt.stopped;
                 return "";
             }
-            resync();
+                resync();
+            if (live.phase == "reflex") return ok ? "1" : "0";  // Recorder.reflex_react("cast", ...): the bare answer
             return std::string(ok ? "1/" : "0/") + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
         }
         if (kind == "move") {

@@ -54,6 +54,7 @@ std::string result_name(int r) {
 std::string run(const Tables& tb, Chain& c, Dice& dice, int64_t tick, int64_t ztick, int64_t steps, int64_t session_end, Live& live) {
     std::vector<std::string> out;
     // The reflexes: a potion, then a spell.
+    live.phase = "reflex";
     for (const char* part : {"drink", "spells"}) {
         reflex::Context rc;
         rc.tick = tick;
@@ -68,6 +69,7 @@ std::string run(const Tables& tb, Chain& c, Dice& dice, int64_t tick, int64_t zt
         c.d.facts.red = c.r.red;
         c.a.mana = c.r.mana;
     }
+    live.phase = "act";
     bool ended = false;
     if (session_end >= 0 && tick >= session_end) {
         calls::Log log(dice, {});
