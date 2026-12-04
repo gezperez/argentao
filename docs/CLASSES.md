@@ -603,6 +603,8 @@ unarmed blow). Built after C5.
 Left for later: Swarm, Grave Flame, Raise the Fallen, Malison. Question: the skeleton's strength (a creature template; level and health
 by the necromancer's level) and whether it may follow into another zone (proposed: no, it ends).
 
+**Owner, 2026-12-04:** the skeleton does not follow into another zone; it ends there.
+
 **C6 Bard** (cleric-like mana and health; songs are kept up and cost mana each second; needs teams and instruments, ITEMS I9)
 
 | Spell | M | Cost | What it does |
