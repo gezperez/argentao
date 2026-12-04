@@ -240,6 +240,7 @@ World load_save(const std::string& root, const std::string& save_json) {
     w.tick = as_int(get(state, "tick"));
     w.rng = std::stoll(as_str(get(state, "rng"), "0"));
     w.next_id = as_int(get(state, "next_id"));
+    w.next_group = as_int(get(state, "next_group"), 1);
     w.player_id = as_int(get(state, "player_id"), -1);
     if (const Value* r = get(state, "roster")) w.roster = *r;
     if (const Value* r = get(state, "event")) w.event = *r;

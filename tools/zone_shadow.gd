@@ -105,6 +105,8 @@ func _init() -> void:
 				var sides: PackedStringArray = _env("ADV_SIDES", "").split(",", false)
 				if adv != null and not sides.is_empty():
 					adv.side = sides[k % sides.size()]
+				if adv != null and _env("SOCIABLE", "") != "":
+					adv.sociable = float(_env("SOCIABLE", "0.5"))  # SOCIABLE=0.9: it asks anyone to team up
 				if adv != null and _env("ADV_HP", "0") != "0":
 					adv.max_hp = int(_env("ADV_HP", "0"))
 					adv.hp = adv.max_hp
@@ -136,6 +138,7 @@ func _init() -> void:
 	spec.store_line("flags %s" % field.native_flags().hex_encode())
 	spec.store_line("side %s" % (field.side if field.side != "" else "-"))
 	spec.store_line("tier %d" % int(z.get("tier", 0)))
+	spec.store_line("levels %d %d" % [field.levels.x, field.levels.y])
 	spec.store_line("quiet %d" % (1 if int(z.get("watchers", 0)) == 0 else 0))
 	spec.store_line("player %d" % (1 if w._zone_has_player("z1") else 0))
 	spec.store_line("sleeping %d" % (1 if w.sleeping else 0))
@@ -218,11 +221,25 @@ func _init() -> void:
 		var fx := PackedStringArray()
 		for name in e.effects:
 			fx.append("%s:%d:%d:%d" % [name, int(e.effects[name]), int(e.effect_power.get(name, 0)), int(e.effect_source.get(name, -1))])
+		if e.kind == "adventurer":  # the team it is in and the notes of its mind that the team rules keep
+			var asked := PackedStringArray()
+			for k in e.mind.get("asked", {}):
+				asked.append("%s:%d" % [str(k), int(e.mind["asked"][k])])
+			who += " group %d tm %s/%s/%s/%s/%s asked %s asked_at %s" % [e.group, str(e.mind.get("gone_since", "-")), str(e.mind.get("band_since", "-")), "1" if e.mind.get("team_resting", false) else "0",
+				str(e.mind.get("short_since", "-")), str(e.mind.get("potions_said", "-")), ",".join(asked) if not asked.is_empty() else "-", str(e.mind.get("asked_at", "-"))]
 		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s faction %s decisions %d flank %d blocked %d threat %s steer %d/%d/%d,%d/%s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
 			e.faction if e.faction != "" else "-", e.decisions - int(decided.get(id, 0)), e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
 			e.path_wait, e.path_fails, e.path_goal.x, e.path_goal.y, ";".join(path) if not path.is_empty() else "-"]
 			+ " fx " + (",".join(fx) if not fx.is_empty() else "-") + who)
+	var gids: Array = w.groups.keys()
+	gids.sort()
+	for gid in gids:
+		var g: Dictionary = w.groups[gid]
+		var gd = g.get("guard")
+		lines.append("team %d leader %d members %s intent %s focus %d anchor %d,%d zone %s hold %d formed %d guard %s" % [int(g["id"]), int(g["leader"]),
+			",".join(PackedStringArray(g["members"].map(func(m): return str(m)))), str(g["intent"]), int(g["focus"]), int(g["anchor"][0]), int(g["anchor"][1]), str(g["anchor_zone"]),
+			1 if g["hold"] else 0, int(g["formed"]), "-" if gd == null else "%d,%d,%d,%d,%d,%s" % [int(gd["at"][0]), int(gd["at"][1]), int(gd["safe"][0]), int(gd["safe"][1]), int(gd["until"]), str(gd["zone"])]])
 	lines.append("dead %s" % ",".join(PackedStringArray(zg.get("dead", {}).keys().map(func(i): return str(i)))))
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)
 	d.store_string("\n".join(lines) + "\n")

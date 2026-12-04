@@ -107,6 +107,7 @@ struct World {
     int64_t tick = 0;
     int64_t rng = 0;
     int64_t next_id = 0, player_id = -1;
+    int64_t next_group = 1;  // the id the next team gets (World._next_group)
     std::map<std::string, Zone> zones;  // by name (the dump's order)
     std::vector<std::string> zone_order;  // the order GDScript walks zones in (the save's key order)
     Interner templates;                  // content/npcs.json key order
