@@ -14,6 +14,7 @@ const MapLoader = preload("res://sim/map_loader.gd")
 const Accounts = preload("res://server/accounts.gd")
 const NetServer = preload("res://server/net_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
+const Bans = preload("res://server/bans.gd")
 const WorldStore = preload("res://server/world_store.gd")
 const Admin = preload("res://server/admin.gd")
 const Password = preload("res://server/password.gd")
@@ -94,6 +95,8 @@ func start(cfg: Dictionary) -> bool:
 			log.warn(text)
 		else:
 			log.info(text)
+	net.bans = Bans.new(data_dir + "/bans.json")
+	log.info("bans: %d on the list" % net.bans.count())
 	log.info("mail: %s" % net.mailer.describe())
 	_set_versions(cfg)
 	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
@@ -315,7 +318,7 @@ func command(line: String) -> String:
 	var arg: String = parts[1].strip_edges() if parts.size() > 1 else ""
 	match parts[0].to_lower():
 		"help":
-			return "who | status | save | say <text> | kick <name> | stop | quit"
+			return "who | status | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | stop | quit"
 		"who":
 			var rows: Array = net.online()
 			if rows.is_empty():
@@ -352,11 +355,47 @@ func command(line: String) -> String:
 				return "kick whom?"
 			log.info("admin: kick %s" % arg)
 			return "kicked %s" % arg if net.kick(arg) else "nobody called %s" % arg
+		"ban", "unban":
+			return _ban_command(parts[0].to_lower() == "ban", arg)
+		"bans":
+			var rows: Array = net.bans.lines()
+			return "no bans" if rows.is_empty() else "\n".join(rows)
 		"stop":
 			log.info("admin: stop")
 			stopping = true
 			return "stopping"
 	return "unknown command (help)"
+
+
+## `ban account <name> [reason]`, `ban address <ip> [reason]` and the
+## `unban` of each. A ban takes effect at once: whoever it covers is removed.
+func _ban_command(adding: bool, arg: String) -> String:
+	var parts: PackedStringArray = arg.split(" ", false, 2)
+	var verb: String = "ban" if adding else "unban"
+	if parts.size() < 2 or not parts[0].to_lower() in ["account", "address"]:
+		return "usage: %s account <name> | %s address <ip>%s" % [verb, verb, " [reason]" if adding else ""]
+	var kind: String = parts[0].to_lower()
+	var target: String = parts[1]
+	var reason: String = parts[2].strip_edges() if parts.size() > 2 else "no reason given"
+	var now: int = int(Time.get_unix_time_from_system())
+	if kind == "address" and not target.is_valid_ip_address():
+		return "%s is not an internet address" % target
+	if not adding:
+		var had: bool = net.bans.remove_account(target) if kind == "account" else net.bans.remove_address(target)
+		log.info("admin: unban %s %s" % [kind, target])
+		return "unbanned %s %s" % [kind, target] if had else "%s %s was not banned" % [kind, target]
+	var fresh: bool = net.bans.add_account(target, reason, now) if kind == "account" else net.bans.add_address(target, reason, now)
+	var seen := ""
+	if kind == "account":
+		var addrs: Array = []
+		for c in net.conns:
+			if c.account.to_lower() == target.to_lower() and not addrs.has(c.addr):
+				addrs.append(c.addr)
+		if not addrs.is_empty():
+			seen = "; it is connected from %s (ban address <ip> to cover that too)" % ", ".join(addrs)
+	var out: int = net.enforce_bans()
+	log.info("admin: ban %s %s (%s), %d removed" % [kind, target, reason, out])
+	return "%s %s %s, %d connection%s closed%s" % ["banned" if fresh else "already banned:", kind, target, out, "" if out == 1 else "s", seen]
 
 
 # --- the end ----------------------------------------------------------------

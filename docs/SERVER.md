@@ -1163,3 +1163,40 @@ and verify, PBKDF2 to Argon2id at a login with a wrong password refused, the
 timing range, the fallback with the library switched off (`Password.native_off`),
 damaged hashes. They skip with a note, and pass, where the library is not
 built; `test_without_the_library` runs everywhere.
+
+## 17. Bans (owner, 2026-12-03)
+
+The owner bans **by account, by internet address, or both**, through the admin
+channel (`tools/server_admin.sh`, section 11). Code: `server/bans.gd` (the
+list), `NetServer.enforce_bans` and `GameServer._ban_command`.
+
+**Commands** (one line each, answers in plain words):
+- `ban account <name> [reason]`, `ban address <ip> [reason]`: a ban takes effect
+  at once; everyone it covers (a link from that address, any link logged into
+  that account, a body still lingering after a dropped link) is told, saved,
+  taken out of the world and disconnected. The answer says how many links were
+  closed, and for an online account, which address it came from, so the owner
+  can add `ban address` too. An address must be an IP (v4 or v6); an account
+  need not exist yet. Banning again keeps the first date and takes the new reason.
+- `unban account <name>`, `unban address <ip>`: removes it (says so if it was
+  not banned). `bans`: the list, with reason and day.
+
+**Refusals, in words the player sees.** A banned **address** is sent a
+`KICK` with reason `banned` as soon as it connects (the client shows "You are
+banned from this server."), so it cannot even try a login or make an account.
+A banned **account** that logs in from another address gets the answer "This
+account has been banned from the server." to its login, with no password
+check (no hashing is spent) and no failed try counted. An online player is
+sent the same `banned` kick. Account names compare without case; the account
+and its characters stay in the saves, so an unban gives it all back.
+
+**Where it lives.** `<data>/bans.json`, written whole through `Store`
+(a temporary file, then moved over the old one, like the accounts) at every
+change and read at start (the log says `bans: N on the list`). Not in
+the world saves, so it holds through a world reset. A damaged file reads as an
+empty list (as the other stores do): keep it in the backups (`docs/DEPLOY.md`).
+
+Tests (group `server`): `test_bans_file` (add, case, reload, remove, no
+file), `test_ban_account` (kick, out of the world, login refused, no failed
+try, unban), `test_ban_address` (kick, new link refused, bad address, unban),
+`test_bans_survive_restart`.

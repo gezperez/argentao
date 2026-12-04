@@ -6,6 +6,7 @@ extends "res://tests/base.gd"
 const GameServer = preload("res://server/game_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
 const WorldStore = preload("res://server/world_store.gd")
+const Bans = preload("res://server/bans.gd")
 const NetLink = preload("res://sim/link/net_link.gd")
 
 const TESTS: Array[String] = [
@@ -14,6 +15,10 @@ const TESTS: Array[String] = [
 	"test_clock_and_catch_up",
 	"test_admin_commands",
 	"test_admin_token",
+	"test_bans_file",
+	"test_ban_account",
+	"test_ban_address",
+	"test_bans_survive_restart",
 	"test_long_tick_alert",
 	"test_restart_keeps_world_and_character",
 	"test_signal_stop_and_restart",
@@ -256,6 +261,88 @@ func test_admin_commands() -> void:
 	check(_admin(g, "frobnicate").begins_with("unknown command"), "an unknown command is said so")
 	check(not g.stopping and _admin(g, "stop") == "stopping" and g.stopping, "stop asks for a clean stop")
 	g.shutdown()
+	_cleanup()
+
+
+func test_bans_file() -> void:
+	var dir: String = _root()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var b = Bans.new(dir + "/bans.json")
+	check(b.count() == 0 and not b.account_banned("Mallory"), "a new list is empty")
+	check(b.add_account("Mallory", "cheating", 1000) and b.add_address("10.0.0.9", "same", 1000), "bans are added")
+	check(not b.add_account("MALLORY", "again", 2000), "the same account again is not new")
+	check(b.account_banned("mallory") and b.address_banned("10.0.0.9") and not b.address_banned("10.0.0.8"), "an account by any case, an address exactly")
+	var again = Bans.new(dir + "/bans.json")
+	check(again.count() == 2 and again.account_banned("Mallory") and again.address_banned("10.0.0.9"), "the file brings them back")
+	check(again.lines().size() == 2 and again.lines()[0].contains("again"), "listed with the latest reason")
+	check(again.remove_account("mallory") and not again.remove_account("mallory") and again.remove_address("10.0.0.9"), "removed once each")
+	check(Bans.new(dir + "/bans.json").count() == 0, "and the removal is kept")
+	check(Bans.new().count() == 0, "with no file there is just memory")
+	_cleanup()
+
+
+func test_ban_account() -> void:
+	var g = _game(_root())
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_enter(g, c, "Alice", true), "a client plays")
+	check(_admin(g, "ban").begins_with("usage:") and _admin(g, "ban account").begins_with("usage:"), "a ban asks for what it needs")
+	var said: String = _admin(g, "ban account alice cheating at dice")
+	check(said.begins_with("banned account alice"), "the ban is made (%s)" % said)
+	check(_run(g, [c], func(): return c.phase == "closed") and c.kicked == "banned", "the player is told they are banned")
+	check(g.world.players.is_empty() and g.net.play.online.is_empty(), "and is out of the world, saved")
+	check(g.accounts.characters("Alice").size() == 1, "the account is kept, not deleted")
+	check(_admin(g, "bans").contains("account alice: cheating at dice"), "the list shows it with the reason")
+	var d = NetLink.new()
+	d.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	_run(g, [d], func(): return d.phase == "auth")
+	d.login("Alice", "correct horse")
+	check(_run(g, [d], func(): return not d.result.is_empty()) and not d.result["ok"] and str(d.result["error"]).contains("banned"), "a login to it is refused in words")
+	check(g.net.limits.login_wait("Alice", "127.0.0.1") == 0.0, "and counts as no failed try")
+	check(_admin(g, "unban account alice") == "unbanned account alice" and _admin(g, "unban account alice").contains("was not banned"), "unban works once")
+	d.login("Alice", "correct horse")
+	check(_run(g, [d], func(): return d.phase == "lobby"), "after it the account logs in again")
+	d.close()
+	g.shutdown()
+	_cleanup()
+
+
+func test_ban_address() -> void:
+	var g = _game(_root())
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_enter(g, c, "Bob", true), "a client plays")
+	check(_admin(g, "ban address not-an-ip").contains("not an internet address"), "a bad address is said so")
+	check(_admin(g, "ban address 127.0.0.1 spam").contains("1 connection closed"), "the address is banned and its link closed")
+	check(_run(g, [c], func(): return c.phase == "closed") and c.kicked == "banned" and g.world.players.is_empty(), "the player is out, told")
+	var d = NetLink.new()
+	d.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_run(g, [d], func(): return d.phase == "closed") and d.kicked == "banned", "a new connection from it is refused at once")
+	check(_admin(g, "unban address 127.0.0.1") == "unbanned address 127.0.0.1", "unbanned")
+	var e = NetLink.new()
+	e.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_run(g, [e], func(): return e.phase == "auth"), "and it may connect again")
+	e.close()
+	g.shutdown()
+	_cleanup()
+
+
+func test_bans_survive_restart() -> void:
+	var dir: String = _root()
+	var g = _game(dir)
+	_admin(g, "ban account Carol griefing")
+	_admin(g, "ban address 10.1.2.3")
+	g.shutdown()
+	var g2 = _game(dir)
+	check(_admin(g2, "bans").contains("account Carol: griefing") and _admin(g2, "bans").contains("address 10.1.2.3"), "the list is there after a restart")
+	g2.accounts.create_account("Carol", "correct horse", "c@example.com")
+	var c = NetLink.new()
+	c.connect_to("ws://127.0.0.1:%d" % g2.net.port)
+	_run(g2, [c], func(): return c.phase == "auth")
+	c.login("Carol", "correct horse")
+	check(_run(g2, [c], func(): return not c.result.is_empty()) and not c.result["ok"], "and Carol is still refused")
+	c.close()
+	g2.shutdown()
 	_cleanup()
 
 

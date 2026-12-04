@@ -256,6 +256,7 @@ static func _refused(net) -> String:
 	match net.kicked:
 		"full": return "The server is full. Try again in a little while."
 		"version": return "This game and the server are not the same version. Update the game, or ask for a matching server."
+		"banned": return "You are banned from this server."
 		"idle": return "The server closed the connection because nothing was heard from you."
 		"": return ""
 	return "The server ended the connection: %s." % net.kicked
