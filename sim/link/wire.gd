@@ -487,7 +487,11 @@ static func zone_from_dict(d: Dictionary):
 
 ## What changes `old` into `new`: {"s": set, "p": patches of dictionaries,
 ## "r": removed keys, "b": changed bytes of byte arrays}. Empty when equal.
-static func diff(old: Dictionary, new: Dictionary) -> Dictionary:
+##
+## With `share`, a dictionary or array in `new` that equals the one in `old`
+## is replaced by `old`'s own object, so a history of states keeps one copy
+## of everything that did not change (nobody mutates a state once made).
+static func diff(old: Dictionary, new: Dictionary, share: bool = false) -> Dictionary:
 	var set_ := {}
 	var patch := {}
 	var bytes := {}
@@ -499,9 +503,11 @@ static func diff(old: Dictionary, new: Dictionary) -> Dictionary:
 		var a = old[k]
 		var b = new[k]
 		if typeof(a) == typeof(b) and a == b:
+			if share and (typeof(a) == TYPE_DICTIONARY or typeof(a) == TYPE_ARRAY):
+				new[k] = a
 			continue
 		if typeof(a) == TYPE_DICTIONARY and typeof(b) == TYPE_DICTIONARY:
-			patch[k] = diff(a, b)
+			patch[k] = diff(a, b, share)
 		elif typeof(a) == TYPE_PACKED_BYTE_ARRAY and typeof(b) == TYPE_PACKED_BYTE_ARRAY and a.size() == b.size():
 			var changes: Array = []
 			for i in a.size():

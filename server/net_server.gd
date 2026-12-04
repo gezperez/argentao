@@ -38,7 +38,9 @@ const MAX_INTENTS_PER_PACKET := 32
 const MAX_QUEUE := 64
 ## Intents dropped for rate in a row before the connection is ended.
 const MAX_OVER := 300
-const HISTORY := 64
+## States kept per connection to diff against: 16 ticks is 0.8 s without an
+## acknowledgement before the client is sent a full state.
+const HISTORY := 16
 ## Password hashing (Argon2id: 64 MiB each) runs on worker threads, never in
 ## the tick: at most MAX_JOBS at once, the next ones wait in turn (first come,
 ## first served), and past MAX_WAITING waiting a new one is refused with
@@ -933,7 +935,7 @@ func _send_snapshot(c: Conn) -> void:
 		base_tick = c.acked
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
-	var d: Dictionary = Wire.diff(base, state)
+	var d: Dictionary = Wire.diff(base, state, true)
 	var t3: int = Time.get_ticks_usec()
 	_send(c, Wire.SNAPSHOT, {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()})
 	var t3b: int = Time.get_ticks_usec()
