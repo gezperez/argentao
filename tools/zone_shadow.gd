@@ -227,6 +227,12 @@ func _init() -> void:
 				asked.append("%s:%d" % [str(k), int(e.mind["asked"][k])])
 			who += " group %d tm %s/%s/%s/%s/%s asked %s asked_at %s" % [e.group, str(e.mind.get("gone_since", "-")), str(e.mind.get("band_since", "-")), "1" if e.mind.get("team_resting", false) else "0",
 				str(e.mind.get("short_since", "-")), str(e.mind.get("potions_said", "-")), ",".join(asked) if not asked.is_empty() else "-", str(e.mind.get("asked_at", "-"))]
+			var wk := PackedStringArray()
+			var wkeys: Array = e.war_kills.keys()
+			wkeys.sort()
+			for k in wkeys:
+				wk.append("%d:%d" % [int(k), int(e.war_kills[k])])
+			who += " war %d/%d/%d/%s" % [e.army_kills, e.ember_kills, e.concord_kills, ",".join(wk) if not wk.is_empty() else "-"]
 		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s faction %s decisions %d flank %d blocked %d threat %s steer %d/%d/%d,%d/%s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
 			e.faction if e.faction != "" else "-", e.decisions - int(decided.get(id, 0)), e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",

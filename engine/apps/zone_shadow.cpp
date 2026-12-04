@@ -207,6 +207,14 @@ int main(int argc, char** argv) {
                 extra += " group " + std::to_string(h->group) + " tm " + note("gone_since") + "/" + note("band_since") + "/" + (ch->d.team_resting ? "1" : "0") + "/" +
                          (ch->d.facts.has_short_since ? std::to_string(ch->d.facts.short_since) : std::string("-")) + "/" + note("potions_said") + " asked " + (asked.empty() ? "-" : asked) +
                          " asked_at " + (ch->a.has_asked_at ? std::to_string(ch->a.asked_at) : std::string("-"));
+                const json::Value* chr = z.cold[at].saved.find("character");
+                auto cint = [&](const char* key, int64_t def) { const json::Value* f = chr != nullptr ? chr->find(key) : nullptr; return f != nullptr && f->type == json::Value::Type::Int ? f->i : def; };
+                std::map<int64_t, int64_t> wars;
+                if (const json::Value* wk = chr != nullptr ? chr->find("war_kills") : nullptr)
+                    for (const auto& kv : wk->o) wars[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
+                std::string war;
+                for (const auto& kv : wars) war += (war.empty() ? "" : ",") + std::to_string(kv.first) + ":" + std::to_string(kv.second);
+                extra += " war " + std::to_string(cint("army_kills", 0)) + "/" + std::to_string(cint("ember_kills", 0)) + "/" + std::to_string(cint("concord_kills", 0)) + "/" + (war.empty() ? "-" : war);
             }
             std::puts((std::string(buf) + mv + extra).c_str());
         }

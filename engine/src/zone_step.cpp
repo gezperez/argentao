@@ -593,6 +593,59 @@ void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::
     z.warm[row].skills.set(nm(w.names.skills, skill), v);
 }
 
+// Armies._war_points: a character killed by a character counts in the killer's kill counters (the same victim again within WAR_REPEAT_TICKS does
+// not; a renegade killing the faction it left lengthens its pardon). A member of an army (its rank follows its kills) stops the step by name; the
+// world's count of such kills (`stats["pvp_kills"]`, for tests and the debug overlay) is not kept.
+void war_points(Zone& z, Runtime& rt, const World& w, const Env& env, size_t kr, size_t vr) {
+    const Hot& k = z.hot[kr];
+    const Hot& v = z.hot[vr];
+    json::Value* ch = const_cast<json::Value*>(z.cold[kr].saved.find("character"));
+    if (ch == nullptr || ch->type != json::Value::Type::Object) {
+        rt.stopped = "a killer without a character record";
+        return;
+    }
+    auto field = [&](const char* key) -> json::Value* {
+        for (auto& kv : ch->o)
+            if (kv.first == key) return &kv.second;
+        ch->o.emplace_back(key, json::Value());
+        return &ch->o.back().second;
+    };
+    json::Value* wk = field("war_kills");
+    if (wk->type != json::Value::Type::Object) {
+        *wk = json::Value();
+        wk->type = json::Value::Type::Object;
+    }
+    const std::string vkey = std::to_string(v.id);
+    json::Value* seen = nullptr;
+    for (auto& kv : wk->o)
+        if (kv.first == vkey) seen = &kv.second;
+    const int64_t last = seen != nullptr ? seen->i : -999999;
+    if (seen != nullptr) seen->i = env.tick;
+    else wk->o.emplace_back(vkey, json::Value::make_int(env.tick));
+    if (env.tick - last < 10 * 60 * env.clock.ticks_per_second) return;  // WAR_REPEAT_TICKS
+    const json::Value* army = ch->find("army");
+    if (army != nullptr && army->type == json::Value::Type::String && !army->s.empty()) {
+        rt.stopped = "a war point for a member of an army (its rank)";
+        return;
+    }
+    auto int_of = [&](const char* key, int64_t def) { const json::Value* f = ch->find(key); return f != nullptr && f->type == json::Value::Type::Int ? f->i : def; };
+    auto put = [&](const char* key, int64_t val) { *field(key) = json::Value::make_int(val); };
+    auto side_name = [&](const Hot& h) { return h.side >= 0 ? w.sides.name(h.side) : std::string(); };
+    const std::string ks = side_name(k), vs = side_name(v);
+    auto standing = [](const std::string& side) { return side == "concord" || side == "unsworn" || side == "host"; };
+    const json::Value* former = ch->find("former_side");
+    const std::string former_side = former != nullptr && former->type == json::Value::Type::String ? former->s : std::string();
+    auto grp = [](const std::string& side) { return side == "concord" ? std::string("concord") : std::string("ash"); };
+    if (ks == "unsworn" && !former_side.empty() && grp(vs) == grp(former_side)) {
+        put("concord_kills", int_of("concord_kills", 0) + 1);
+        const int64_t left = int_of("pardon_left", -1);
+        if (left > 0) put("pardon_left", std::min(kill::PARDON_MAX_TICKS, left + kill::PARDON_PER_KILL));
+    }
+    if (!standing(ks) || !standing(vs) || v.level <= k.level - 10) return;  // Rules.kill_counts (KILL_GAP)
+    if (vs == "unsworn" || vs == "host") put("army_kills", int_of("army_kills", 0) + 1);
+    put("ember_kills", int_of("ember_kills", 0) + 1);
+}
+
 // World._kill for an adventurer killed by a creature (_kill_rules, then _adventurer_dies): it joins the dead list, says a word, remembers where and
 // to what level it died, and out in the open drops what it carries in a bag. Its coming back and the other killers stop by name.
 void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, int32_t killer_id) {
@@ -601,7 +654,8 @@ void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     Cold& cd = z.cold[ti];
     auto ks = z.slot.find(killer_id);
     if (t.kind != Kind::Adventurer) { rt.stopped = "the death of a player"; return; }
-    if (ks == z.slot.end() || z.hot[size_t(ks->second)].kind != Kind::Npc) { rt.stopped = "the death of a character killed by a character (war points)"; return; }
+    if (ks == z.slot.end() || !z.hot[size_t(ks->second)].live) { rt.stopped = "the death of a character killed by a body that has left"; return; }
+    if (z.hot[size_t(ks->second)].kind == Kind::Player) { rt.stopped = "the death of a character killed by a player"; return; }
     const json::Value* ch = cd.saved.find("character");
     const json::Value* carry = ch != nullptr ? ch->find("carrying") : nullptr;
     if (carry != nullptr && carry->type == json::Value::Type::String && !carry->s.empty()) { rt.stopped = "the death of a carrier of the Relic"; return; }
@@ -614,6 +668,8 @@ void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     t.alive = false;
     rt.occupancy.erase(int32_t(t.y * env.width + t.x));
     file(rt, t);
+    if (killer.kind == Kind::Adventurer && killer.id != t.id) war_points(z, rt, w, env, size_t(ks->second), ti);  // Armies._war_points (_kill_rules, before the death)
+    if (!rt.stopped.empty()) return;
     // speak(e, "died")
     const int64_t lines = env.speech != nullptr ? env.speech->lines("died") : 0;
     if (env.tick >= cs.speak_ready && lines > 0) {
