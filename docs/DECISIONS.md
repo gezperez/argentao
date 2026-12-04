@@ -659,3 +659,11 @@ The owner approved the night look and asked for more torches and dressing in the
 ## 2026-12-04: Resend sends the password-reset mail
 
 The owner chose Resend's free plan (3,000 a month, 100 a day, no footer; paid from about $20 a month for 50,000) for the reset codes of SERVER.md 13.8. The Server line writes `server/resend_mailer.gd`, a `Mailer` subclass that POSTs to Resend's HTTPS API from a worker thread, with the API key and the sender address read from the server's config (never the repository) and tests against a fake endpoint. Signing up, the key and the domain's DNS records (SPF, DKIM) are the owner's, once the domain is bought with the hosting; until then the server keeps "no mail service".
+
+## 2026-12-04: new accounts must confirm their email first
+
+The owner chose that a new account cannot log in until its email address is confirmed. At sign-up the server mails a code (same form, hash-only storage, expiry and try limits as the reset code of SERVER.md 13.8, through the same Mailer, Resend); the account exists but is "unconfirmed" and login answers "confirm your email first" with the code form and a "send the code again" button (rate-limited). Entering the code confirms the account and logs in. Unconfirmed accounts are deleted after 7 days, freeing their name and email. Changing the email (if ever added) needs a new confirmation. With no mail service set up (local or test servers), the server is started with a flag that skips confirmation, so offline and test play keep working; the real host must run with mail. Existing accounts count as confirmed. Server line builds the server part; Client line the screens.
+
+## 2026-12-04: a more natural fire glow (PO22b)
+
+The owner approved the new flames (PO22, merged) and asked for the glow to look more natural and real. The Client line does PO22b with before and after pictures for the owner's yes.
