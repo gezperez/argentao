@@ -430,6 +430,8 @@ static func snapshot_to_state(s) -> Dictionary:
 	var bodies := {}
 	for id in s.bodies:
 		bodies[id] = to_sparse(s.bodies[id], Body)
+	for id in s.other_sparse:
+		bodies[id] = s.other_sparse[id]
 	return {
 		"tick": s.tick, "zone": s.zone.name, "me": s.me.id, "bodies": bodies,
 		"ground": s.ground.duplicate(true), "question": s.question.duplicate(true), "facing": s.facing.duplicate(true),

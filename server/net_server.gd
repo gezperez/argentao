@@ -226,12 +226,15 @@ func step() -> void:
 	world.step()
 	var t2: int = Time.get_ticks_usec()
 	ticks += 1
+	# One block of body dictionaries per zone, shared by every player in it
+	# (LocalLink.wire_snapshot); dropped with the tick.
+	var shared := {}
 	for c in conns:
 		if c.state == "playing" and c.link != null and not c.dead:
 			if send_every > 1 and (ticks + c.get_instance_id()) % send_every != 0:
 				continue
 			c.link.invalidate()
-			_send_snapshot(c)
+			_send_snapshot(c, shared)
 	var t3: int = Time.get_ticks_usec()
 	prof_intents_us += t1 - t0
 	prof_world_us += t2 - t1
@@ -727,7 +730,7 @@ func _enter(c: Conn, char_id: String) -> void:
 	c.zone_sent = ""
 	c.state = "playing"
 	_result(c, "enter", true, "", {"id": body.id, "tick": world.tick})
-	_send_snapshot(c)
+	_send_snapshot(c, {})
 
 
 ## The player leaves by their own choice: saved and out of the world now.
@@ -920,9 +923,9 @@ func wall_time() -> int:
 	return _unix()
 
 
-func _send_snapshot(c: Conn) -> void:
+func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 	var t0: int = Time.get_ticks_usec()
-	var snap = c.link.snapshot()
+	var snap = c.link.wire_snapshot(shared)
 	var t1: int = Time.get_ticks_usec()
 	var state: Dictionary = Wire.snapshot_to_state(snap)
 	var t2: int = Time.get_ticks_usec()
@@ -949,5 +952,5 @@ func _send_snapshot(c: Conn) -> void:
 	prof_diff_us += t3 - t2
 	prof_send_us += t3b - t3
 	prof_hist_us += t4 - t3b
-	prof_bodies += snap.bodies.size()
+	prof_bodies += snap.bodies.size() + snap.other_sparse.size()
 	prof_snaps += 1
