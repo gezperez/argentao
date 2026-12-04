@@ -405,6 +405,14 @@ func test_send_every_two_loses_no_event() -> void:
 	for i in range(20):
 		want.append("n%d" % i)
 	check(heard == want, "all 20 events arrive, in order (%d heard)" % heard.size())
+	var ticks_seen: Array = []
+	s.world._emit("info", {"text": "n99", "to_player": pa.id})
+	var at_tick: int = s.world.tick
+	_until(s, [a], func(): return false, 6)
+	for ev in a.take_events():
+		if str(ev.get("text", "")) == "n99":
+			ticks_seen.append(int(ev.get("tick", -1)))
+	check(ticks_seen == [at_tick], "each event carries the tick it happened on (%s, expected %d)" % [str(ticks_seen), at_tick])
 	check(s.sent_packets - before < 20 * 3 / 2 + 8, "and about half the ticks sent a snapshot (%d packets)" % (s.sent_packets - before))
 	a.close()
 	s.shutdown()
