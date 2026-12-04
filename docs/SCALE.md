@@ -465,3 +465,68 @@ for **tens of players** and stays as the launch machine; **do not size for
    need their own channel.
 3. A zone player cap, with copies, when a city holds a crowd: yes or no?
 4. Hosting latency against traffic cost (section 11).
+
+## 13. S4 design note: the interest grid (2026-12-04, Server line, for the Client line)
+
+Owner's answer (DECISIONS 54b3021d): a player gets what is within, or a
+little beyond, the view (about 28 × 17 tiles, margin so nothing pops in),
+plus party members, plus the minimap on its own channel.
+
+**Server (all in `wire_snapshot`; the offline game and the rules are not touched).**
+1. The zone block (S2) also keeps a hash of its bodies by 8 × 8 cell, built
+   once per zone per tick, O(bodies).
+2. A viewer's bodies are the cells under a box round them: **enters** inside
+   half-sizes 20 × 15 tiles (view half 14 × 8.5, margin 6; also covers the
+   minimap's 14-tile dot radius), **stays** until 24 × 18 (hysteresis, so an
+   edge walker does not flicker); the per-connection set of ids in view is
+   the one extra thing kept (a few dozen ids). Always in: the player, and
+   the player's teammates in the same zone (the `mate` bodies; team rows
+   carry no position).
+3. `ground` (loot piles) and `marked_ground` cut to the same box (today the
+   whole zone's piles are copied for each player every tick).
+4. Events with a position (hits, misses, shots, spells, sounds) reach only
+   players whose box holds it (today every player of the zone gets every
+   event); events with no position and `to_player` ones are unchanged.
+5. Behind a server option (`--interest 0|1`, default 0 until the client is
+   ready), so it can be merged and measured before it is switched on. The
+   wire format does not change: a body outside the box is simply not in the
+   state (the diff already sends removal), so old and new clients both work.
+
+**Client changes (Client line), none of them a new packet:**
+- *Out of view is not dead.* Anything that holds a body id (target,
+  friend, the friend's ghost, trade partner) must treat "not in
+  `snap.bodies`" as "gone from view", not as a death message. Target range
+  is at most a bow's range, inside the box, so a target never leaves it
+  while valid.
+- *Full map screen* draws non-hostile NPC labels from `snap.bodies`
+  (`view/map_screen.gd` about line 235): they would vanish beyond the box.
+  Proposal: the client remembers where it last saw each named NPC per zone
+  (a dictionary kept while the zone is open) and draws those; no protocol.
+- *Minimap* (`map_screen.gd` about line 326) draws dots within 14 tiles: the
+  box covers it, nothing to do. If the owner wants a wider minimap later it
+  needs its own channel: one compact zone list at 1 Hz built once per zone
+  and shared (about 6 bytes a body); not built now.
+- *Pop-in:* the 6-tile margin is 2 to 3 seconds of walking for a creature,
+  so figures are in before the screen edge; zoom-out beyond 28 × 17 needs
+  the box widened (one constant).
+- *Party markers:* teammates are always in, so on-screen markers need no
+  change; off-screen arrows can use their body position. Teammates in
+  other zones stay in the team rows as now.
+- *Tests and robots:* the online robot and the playtest that count bodies
+  in a snapshot must stand within the box.
+
+**Expected gain** [E, to be measured when built, 25 and 55 players and the
+200-in-one-city event]: after S2 the snapshot per player is about
+13 µs × bodies for build/state, 10 µs for diff, 8 µs for send. Spread play
+has 21 to 39 bodies a snapshot now, about 15 to 25 inside the box: **1.5 to
+2×** on the snapshot (diff and send fall with the body count, plus the
+ground and the events). In one crowded zone (the event) a snapshot goes
+from 200 to 1,000 bodies to **25 to 35 whatever the crowd: 8 to 35×** on
+the squared term, which is the part that makes an event impossible today.
+Players per core [E]: 40 to 45 spread → **100 to 150**, and an event of 200
+stays under one core.
+
+**Order.** 1 server box with `--interest` (3 days, I start now); 2 Client
+line's changes above (they can start from this note; the server can ship
+dark meanwhile); 3 measure, flip the default, update the robot.
+
