@@ -42,26 +42,6 @@ source, licence, and which files of it are in the game.
   loop, 1,693,463 bytes); in the game as `music/dungeon_dark_cavern.ogg`. It replaced
   "Dungeon Ambience" by yd (CC0), which the owner had approved earlier the same day.
 
-### "Treasure Hunter" by TAD (2021-06-24), wilds music
-- Source: https://opengameart.org/content/treasure-hunter
-- Licence: CC0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
-- Downloaded 2026-12-04 with the owner's approval (treasure_hunter.mp3, 2,086,369 bytes); in the
-  game as `music/wilds_treasure_hunter.mp3`. Not played at the moment (replaced
-  by "Evil Awaits" for unsafe zones); kept for a safe outdoor track.
-
-### "The Fire Dragon" by Umplix (2022-04-23), boss music
-- Source: https://opengameart.org/content/the-fire-dragon
-- Licence: CC0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
-- Downloaded 2026-12-04 with the owner's approval, who accepted the size
-  (the_fire_dragon_loop.wav, 29,523,278 bytes); in the game as
-  `music/boss_fire_dragon_loop.wav`, played while a boss fights you.
-
-### "Mysterious Winds" by A_Thor (2023-04-03), the Isle's music
-- Source: https://opengameart.org/content/mysterious-winds
-- Licence: CC0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
-- Downloaded 2026-12-04 with the owner's approval (mysteriouswinds.mp3, 2,109,984 bytes); in the
-  game as `music/isle_mysterious_winds.mp3`, played outside towns on the Isle of First Light.
-
 ### "Evil Awaits" by bosslevelaudio (2025-08-10), music for unsafe zones
 - Source: https://opengameart.org/content/evil-awaits
 - Licence: the page offers several licences; used here under CC0
