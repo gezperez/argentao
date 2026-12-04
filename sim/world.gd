@@ -2605,6 +2605,10 @@ func _can_harm(a, b) -> bool:
 		# Host strike anyone. Towns keep their law (`peaceful`).
 		if a.ghost or b.ghost or map.beginner():
 			return false
+		# A player under level 10 is safe from every character, on any map
+		# (FACTIONS 12.8, SERVER.md 6.7); creatures still strike.
+		if b.kind == "player" and b.level < Rules.PLAYER_FLOOR:
+			return false
 		# Safe mode off: you may strike anyone, your own included (and become
 		# a renegade for it, FACTIONS 11).
 		if a.kind == "player" and not a.safe_mode:
@@ -2669,6 +2673,9 @@ func enemy_town(e) -> bool:
 func peaceful(a, b) -> bool:
 	if not (map.is_safe(a.pos) or map.is_safe(b.pos)):
 		return false
+	# Inside a city nobody fights a person, whatever the side (FACTIONS 12.1).
+	if is_character(a) and is_character(b):
+		return true
 	if map.side in ["concord", "host"]:
 		return not enemies(a, b)
 	return true

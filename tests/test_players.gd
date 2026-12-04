@@ -198,6 +198,9 @@ func test_safe_mode_and_factions() -> void:
 	var a = w.player
 	var b = w.add_player("overworld", Vector2i(6, 5), "warrior", "human", "Bo", "host")
 	var c = w.add_player("overworld", Vector2i(5, 8), "warrior", "human", "Cy")
+	# Under level 10 nobody may be attacked by other characters (FACTIONS 12.8).
+	for pl in [a, b, c]:
+		pl.level = 10
 	check(World.side_group(a.side) == "concord" and World.side_group(b.side) == "host", "two sides")
 	check(World.enemies(a, b) and not World.enemies(a, c), "enemies are of another side")
 	check(a.safe_mode and c.safe_mode, "safe mode starts on for each")

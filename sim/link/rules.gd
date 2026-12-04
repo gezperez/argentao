@@ -48,12 +48,11 @@ static func enemies(a, b) -> bool:
 # Pure rules, not wired into the world yet (12.8 step 1): a character is
 # anything with `kind`, `side` ("concord", "unsworn", "host"), `army`, `level`.
 
-## A character under this level cannot be attacked by another player, on any
-## map (owner, SERVER.md 6.7).
+## A player under this level cannot be attacked by any character (players and
+## adventurers), on any map; creatures still can (owner, SERVER.md 6.7, 2026-12-03).
 const PLAYER_FLOOR := 10
 ## A kill of someone this many levels or more below does not count
-## (SERVER.md 6.7: "10 or more"; FACTIONS 12.3 says "more than 10": one of the
-## two texts is to be settled, change the constant's use in `kill_counts`).
+## (owner: "10 or more", SERVER.md 6.7).
 const KILL_GAP := 10
 const ARMY_START := {"dawn_guard": 300, "host": 500}
 const RANK_EVERY := 100
@@ -74,7 +73,7 @@ static func may_attack(a, b, in_city: bool) -> String:
 	var sb: String = standing(b)
 	if sa == "" or sb == "" or in_city:
 		return "no"
-	if a.kind == "player" and b.kind == "player" and int(b.level) < PLAYER_FLOOR:
+	if b.kind == "player" and int(b.level) < PLAYER_FLOOR:
 		return "no"
 	if sa == "concord" and sb == "concord":
 		return "no" if bool(a.safe_mode) else "unsworn"
