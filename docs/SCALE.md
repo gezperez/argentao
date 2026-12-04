@@ -1159,7 +1159,7 @@ when R and A are both at their top and the tick is still over; it is left first.
 | `tier` (exists) | 0 near, 1 far, 2 outline | zone order, `zone_step` |
 | `amb` (A1, A3) | 1 normal; 2 at A1; 4 at A3 | `decision_steps` of a zone **with no player** becomes `max(1, DECISION_TICKS * 2 * amb / zone_step)` (today `* 2 / zone_step`) |
 | `scap` (A2) | 8 normal (`Steer.SEARCHES_PER_TICK`); 2 from A2 | `searches_left` at the top of `_step_zone`, zones with no player only |
-| `envp` (A3) | 1 normal; 10 from A3 (seconds) | the once-a-second environment work (`_sweep_ground`, `_respawn_due`'s sweep) runs when a boundary of `TPS * envp` ticks was crossed since the zone last ran it (a new zone field `env_last`, saved with `last`), as `seconds` is worked out now |
+| `envp` (A3) | 1 normal; 10 from A3 (seconds) | the once-a-second environment work, which is the **ground sweep only** (`_sweep_ground`; `_respawn_due` is driven by its due list every step, not per second, so it is not environment) runs when a boundary of `TPS * envp` ticks was crossed since the zone last ran it (a new zone field `env_last`, saved with `last`), as `seconds` is worked out now |
 | `slow` (D) | 1; 2, 3 or 4 for one zone | the zone steps only on ticks where `(tick + i) % slow == 0`, `i` its place in `_far_order`; its `zone_step` becomes `max(tier step, slow)` |
 
 A zone with a player is **never** touched by A1 to A3 (a player must always see the full AI near them), and D leaves the players'
@@ -1212,6 +1212,15 @@ Things the design settles:
 4. The ladder table in the constants line (`ladder_k`): format and where C++ keeps it.
 5. Do `scap` and `amb` change any dice draw count (a skipped decision draws nothing)? I assume the replay is by schedule so it does not matter, but the shadow's dice comparison must run with the same schedule.
 6. Does the shadow (`zone_shadow`) run a zone alone: if so the slow input is just a step it does not run.
+
+**18.12.7b Agreed with the Engine line (2026-12-04, from their reading of the C++).**
+1. `slow` is the same mechanism as the far skip in `zoneclock::order`: one more per-zone input in `OrderIn`, the skip becomes `% max(tier step, slow)` and `zone_step = max(...)`; `steps`/`last` need nothing more. The far skip applies to tier 1 only today, so **a skip test is added for tier 0** (a near zone never skips now). Tier 2 ignores it.
+2. Environment work in C++ is `ground::sweep(z, tick)` on `clock.second_tick` (zone_step.cpp); `respawn_due` runs every step and stays as it is; upkeep and effects stay on `seconds`. `env_last` is a `Zone` field, saved, and in `StepIn`/`StepOut` so the replay checks it.
+3. No intent inbox in C++ yet (players are still a stop by name; E8). Applying a dilated zone's intents at its step costs nothing there and is the shape E8 will have: intents queued per zone, drained at the top of that zone's step. Agreed.
+4. The constants line is flat named ints: **`ladder_amb_1..3`, `ladder_scap_1..3`, `ladder_envp_1..3`** (level 1 to 3), added to `zoneclock::Consts` and checked by `check_consts` with the others.
+5. `amb` and `scap` change no dice draw by themselves (a decision that does not run draws nothing; a refused search changes `path_fails`/`path_wait`, not dice). The zone's dice are its own stream, so a thinned schedule moves the stream: the schedule must be an input, as designed. In C++ `rt.searches_left = steer::SEARCHES_PER_TICK` becomes `scap`.
+6. `zone_shadow` runs one zone alone with `run <ticks>`; a slow zone is a shorter run list. The Engine line drives it with `LADDER=level@tick,...` and `SLOW=zone@tick,...` once GDScript has `set_ladder`.
+The integer-division order of `decision_steps` (`DECISION_TICKS * 2 * amb / zone_step`, one expression) is copied exactly in C++. No disagreement of substance.
 
 **18.12.8 Where this differs from 18.4 and 18.5.** (a) Two ladders by phase instead of one list, with the reason in 18.12.1. (b) Step 4's replication parts are
 server-only and need no replay input. (c) Dilation also thins the sends of that zone, and a dilated zone's intents wait for its step.
