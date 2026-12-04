@@ -100,7 +100,7 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 				var nb: Dictionary = state["bodies"]
 				state.erase("bodies")
 				if mode == "v2+budget" and t > 0:
-					held += SendBudget.apply(nb, last_bodies[i], int(state["me"]), t, budget)
+					held += SendBudget.apply(nb, last_bodies[i], int(state["me"]), t, budget, snap.changes, w.tick - 1)
 				d = Wire.diff(last[i], state, true)
 				var s0 := Time.get_ticks_usec()
 				sec = Wire2.section(last_bodies[i], nb, wcache, int(state["me"]))

@@ -10,9 +10,10 @@ extends RefCounted
 ## and the v2 section make nothing of it, and the history keeps what the client
 ## believes. A held body is up to `far_period` sends late, never more.
 
-## The fields that change when a body only walks (cooldown counts down its steps). Anything else changing (hit
+const Wire2 = preload("res://sim/link/wire2.gd")
+
+## What counts as walking is `Wire2.MOTION`; anything else changing (hit
 ## points, death, effects, equipment, side, group, relations ...) sends the body now.
-const MOTION := {"pos": true, "prev_pos": true, "heading": true, "moved_tick": true, "activity": true, "cooldown": true}
 
 ## Defaults: full rate within `near` tiles, every `mid_period` send within `mid`,
 ## every `far_period` beyond; the budget only acts when the viewer has more than
@@ -28,7 +29,10 @@ static func settings(over: Dictionary = {}) -> Dictionary:
 
 ## Replaces the held bodies of `new_bodies` (id -> sparse body) with their `old_bodies`
 ## version; `sends` is the viewer's send counter. Returns how many were held.
-static func apply(new_bodies: Dictionary, old_bodies: Dictionary, me_id: int, sends: int, cfg: Dictionary) -> int:
+## `keep` (the zone's kept bodies, `Snapshot.changes`) and `base_tick` (the tick of `old_bodies`) make "only
+## its motion changed" one comparison of ticks instead of a walk over the two dictionaries; without them
+## the bodies are compared.
+static func apply(new_bodies: Dictionary, old_bodies: Dictionary, me_id: int, sends: int, cfg: Dictionary, keep = null, base_tick: int = -1) -> int:
 	if new_bodies.size() <= int(cfg["min_bodies"]):
 		return 0
 	var me = new_bodies.get(me_id)
@@ -41,9 +45,12 @@ static func apply(new_bodies: Dictionary, old_bodies: Dictionary, me_id: int, se
 	var mid: int = int(cfg["mid"])
 	var mid_period: int = int(cfg["mid_period"])
 	var far_period: int = int(cfg["far_period"])
+	# A body whose turn is now at every ring's period is sent whatever its distance.
+	var both: int = mid_period * far_period / _gcd(mid_period, far_period)
+	var fast: bool = keep != null and base_tick >= 0
 	var held := 0
-	for id in new_bodies.keys():
-		if id == me_id:
+	for id in new_bodies:
+		if id == me_id or (sends + id) % both == 0:
 			continue
 		var old = old_bodies.get(id)
 		if old == null:
@@ -64,20 +71,26 @@ static func apply(new_bodies: Dictionary, old_bodies: Dictionary, me_id: int, se
 		var period: int = mid_period if dist <= mid else far_period
 		if b.get("hostile", false) and dist <= mid:
 			continue
-		if (sends + int(id)) % period == 0:
+		if (sends + id) % period == 0:
 			continue
-		if not _only_motion(old, b):
+		if fast:
+			var entry = keep.get(id)
+			if entry == null or int(entry["nm"]) > base_tick:
+				continue
+			# The relation flags are in the dictionaries but not in "nm".
+			if old.has("friend") != b.has("friend") or old.has("enemy") != b.has("enemy") or old.has("mate") != b.has("mate") \
+					or old.has("ghost_friend") != b.has("ghost_friend") or old.has("ignores_me") != b.has("ignores_me"):
+				continue
+		elif not Wire2.only_motion(old, b):
 			continue
 		new_bodies[id] = old
 		held += 1
 	return held
 
 
-static func _only_motion(old: Dictionary, b: Dictionary) -> bool:
-	for k in b:
-		if not MOTION.has(k) and (not old.has(k) or typeof(old[k]) != typeof(b[k]) or old[k] != b[k]):
-			return false
-	for k in old:
-		if not MOTION.has(k) and not b.has(k):
-			return false
-	return true
+static func _gcd(a: int, b: int) -> int:
+	while b != 0:
+		var t: int = b
+		b = a % b
+		a = t
+	return a

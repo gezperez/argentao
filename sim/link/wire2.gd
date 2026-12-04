@@ -31,6 +31,21 @@ const Body = preload("res://sim/link/body.gd")
 
 const REL := ["friend", "enemy", "mate", "ghost_friend", "ignores_me"]
 
+## The fields that change when a body only walks (cooldown counts down its steps): the send budget may hold a body back
+## while only these changed.
+const MOTION := {"pos": true, "prev_pos": true, "heading": true, "moved_tick": true, "activity": true, "cooldown": true}
+
+## Whether `new` differs from `old` (sparse bodies) in motion fields only.
+static func only_motion(old: Dictionary, new: Dictionary) -> bool:
+	for k in new:
+		if not MOTION.has(k) and (not old.has(k) or typeof(old[k]) != typeof(new[k]) or old[k] != new[k]):
+			return false
+	for k in old:
+		if not MOTION.has(k) and not new.has(k):
+			return false
+	return true
+
+
 ## The fields only a viewer's OWN body carries (LocalLink._body with `mine`): no other body in what a viewer is
 ## sent may have one. Checked by `leaks`, in the order tool, the native section proof and the tests.
 const PRIVATE := ["private", "mana", "max_mana", "sta", "max_sta", "xp", "gold", "min_hit", "max_hit", "armor", "hp_gain", "mana_gain", "attrs", "skills",

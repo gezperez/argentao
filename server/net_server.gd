@@ -1084,7 +1084,7 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
 	if not budget.is_empty() and base_tick >= 0:
-		prof_held += SendBudget.apply(state["bodies"], base.get("bodies", {}), int(state["me"]), tick / maxi(1, send_every), budget)
+		prof_held += SendBudget.apply(state["bodies"], base.get("bodies", {}), int(state["me"]), tick / maxi(1, send_every), budget, snap.changes, base_tick)
 	var d: Dictionary
 	var bb := PackedByteArray()
 	if c.wire2:

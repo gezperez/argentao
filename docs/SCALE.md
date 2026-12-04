@@ -1200,6 +1200,14 @@ no private part seen by anyone else). Worth knowing: with the budget on the GDSc
 37% of the bytes (1,982 against 3,169 a snapshot) and the client's work, so it stays on; the native builder does the same pass
 over rows at a fraction of that.
 
+*The budget's pass made cheap (2026-12-04).* `SendBudget.apply` compared two dictionaries to see whether a far body only
+walked. The kept bodies now carry `nm`, the tick of their last change beyond motion (set once per zone when the body is built, by
+comparing with last tick's), and the pass holds a body when `nm` is not after the viewer's base tick, plus five flag checks
+for the relation flags; and a body whose turn is now at both rings' periods is skipped before anything else. Walking 200 plaza
+(ms a tick, all viewers): budget off 181, budget **on 161** (was 237), same 1,982 bytes a snapshot, packets identical
+(`phase_check` 2,339,228 bytes, 0 differ); `test_send_budget_fast_path_equals_comparing` holds the fast path to the comparing one
+over a walking crowd with fights and relation changes. The kept bodies are now per world (the id of the world is in the key).
+
 ### 18.11 Saves and the tick (2026-12-04, measured with `tools/save_bench.gd`)
 
 Rule (DECISIONS 670c0bab): a save never slows the tick. Two periodic saves run on the tick's thread:

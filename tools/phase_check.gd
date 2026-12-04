@@ -134,7 +134,7 @@ func _packet(w, v: Viewer, cache: Dictionary, wcache: Dictionary, budget: Dictio
 	var nb: Dictionary = state["bodies"]
 	state.erase("bodies")
 	if not budget.is_empty() and t > 0:
-		SendBudget.apply(nb, v.last_bodies, int(state["me"]), t, budget)
+		SendBudget.apply(nb, v.last_bodies, int(state["me"]), t, budget, snap.changes, w.tick - 1)
 	var d: Dictionary = Wire.diff(v.last, state, true)
 	var sec: PackedByteArray = Wire2.section(v.last_bodies, nb, wcache, int(state["me"]))
 	v.parts = [d, sec]
