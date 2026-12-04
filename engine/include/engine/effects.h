@@ -18,6 +18,8 @@ constexpr int64_t HIDE_REST_TICKS = 200;
 struct Info {
     bool harmful = false, dot = false;
     int64_t regen = 0;
+    double slow = 1.0, haste = 1.0;    // what the effect does to a cooldown (World._cooldown_scale)
+    std::vector<std::string> blocks;   // the actions it forbids (move, attack, cast, shoot, gather)
 };
 
 // content/effects.json.

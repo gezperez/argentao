@@ -66,6 +66,8 @@ func _init() -> void:
 		kinds = ["wolf", "rat", "skeleton", "beetle"]  # no abilities: a creature's own abilities and effects on a character are not built
 	elif scene == "adventurers":
 		kinds = ["wolf", "rat", "skeleton", "beetle", "spider", "bandit"]  # venom and a rending blow (bleeding) are built
+	if _env("KINDS", "") != "":
+		kinds = Array(_env("KINDS", "").split(","))  # kinds named by the run (the ones with effects on a body)
 	for i in range(int(_env("CREATURES", "30"))):
 		var at: Vector2i = w._free_near(Vector2i(8 + (i * 5) % 22, 6 + (i * 3) % 16))
 		if at.x >= 0:

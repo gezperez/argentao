@@ -60,10 +60,43 @@ Name nm(const Interner& table, const std::string& name) {
     return n;
 }
 
+// The effects a body carries, as the combat formulas read them (Combat.blinded, war_cry, warded, blessed).
+void cb_fx(combat::Body& b, const Warm& m, const World& w) {
+    b.effects.clear();
+    b.effect_power.clear();
+    for (size_t k = 0; k < m.effects.size(); ++k) b.effects.push_back(w.names.effects.name(m.effects.at(k).first));
+    for (size_t k = 0; k < m.effect_power.size(); ++k) b.effect_power[w.names.effects.name(m.effect_power.at(k).first)] = m.effect_power.at(k).second;
+}
+
+// World._blocked: an effect on the body forbids the action.
+bool fx_blocks(const Env& env, const World& w, const Warm& m, const char* action) {
+    if (env.fx == nullptr) return false;
+    for (size_t k = 0; k < m.effects.size(); ++k)
+        if (const effects::Info* in = env.fx->find(w.names.effects.name(m.effects.at(k).first)))
+            for (const std::string& b : in->blocks)
+                if (b == action) return true;
+    return false;
+}
+
+// World._cooldown_scale: slowed makes a cooldown longer, frenzy and fury shorter (for a blow or a shot).
+double fx_scale(const Env& env, const World& w, const Warm& m, bool attacking) {
+    double k = 1.0;
+    if (env.fx == nullptr) return k;
+    for (size_t i = 0; i < m.effects.size(); ++i)
+        if (const effects::Info* in = env.fx->find(w.names.effects.name(m.effects.at(i).first))) {
+            k *= in->slow;
+            if (attacking) k *= in->haste;
+        }
+    return k;
+}
+
 CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row) {
     Hot& h = z.hot[row];
     auto have = rt.chars.find(h.id);
-    if (have != rt.chars.end()) return have->second;
+    if (have != rt.chars.end()) {
+        cb_fx(have->second.cb, z.warm[row], w);
+        return have->second;
+    }
     const Warm& m = z.warm[row];
     // A player's record is the character itself; an adventurer's holds it under "character".
     const json::Value* inner = z.cold[row].saved.find("character");
@@ -105,6 +138,7 @@ CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size
         for (const auto& kv : sb->o) ub.skill_base[kv.first] = jint(&kv.second);
     if (const json::Value* tk = saved.find("tokens"))
         for (const auto& kv : tk->o) cs.tokens[std::strtoll(kv.first.c_str(), nullptr, 10)] = {jstr(kv.second.find("kind")), jint(kv.second.find("until"))};
+    cb_fx(cs.cb, m, w);
     return rt.chars.emplace(h.id, std::move(cs)).first->second;
 }
 
@@ -125,9 +159,10 @@ int64_t after(const Env& env, const Hot& h, int64_t old_at, int64_t n, int64_t z
 }
 
 // World.try_move for a creature (npc, not ghost, no effects, nothing carried or ridden).
-bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t dy, int64_t zone_step) {
+bool try_move(Zone& z, Runtime& rt, const Env& env, const World& w, Hot& h, int64_t dx, int64_t dy, int64_t zone_step) {
     if ((!h.alive && !h.ghost) || env.tick < h.move_at || h.move_delay <= 0) return false;
     const size_t row = size_t(&h - z.hot.data());
+    if (fx_blocks(env, w, z.warm[row], "move")) return false;
     if (h.kind != Kind::Npc) {  // a character: the branches of World.try_move that are not built stop the step by name
         if (h.ghost || h.mounted || h.sailing || z.warm[row].gate_at > 0) {
             rt.stopped = "a character that is a ghost, mounted, sailing or in a gate moving";
@@ -169,7 +204,7 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     h.y = int32_t(ty);
     rt.occupancy[int32_t(ty * env.width + tx)] = h.id;
     file(rt, h);
-    const int64_t step_ticks = int64_t(std::llround(double(h.move_delay) * 1.0));
+    const int64_t step_ticks = int64_t(std::llround(double(h.move_delay) * fx_scale(env, w, z.warm[row], false)));
     h.move_at = after(env, h, h.move_at, step_ticks, zone_step);
     h.moved_tick = env.tick;
     if (h.kind != Kind::Npc && h.meditating) h.meditating = false;  // _still_broken(e, "move"): it stands up
@@ -189,7 +224,7 @@ steer::Walker& walker_of(Zone& z, Runtime& rt, Hot& h, size_t i) {
     return wk;
 }
 
-steer::Context steer_context(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t zone_step) {
+steer::Context steer_context(Zone& z, Runtime& rt, const Env& env, const World& w, Hot& h, int64_t zone_step) {
     steer::Context sc;
     sc.tick = env.tick;
     sc.searches_left = rt.searches_left;
@@ -200,7 +235,7 @@ steer::Context steer_context(Zone& z, Runtime& rt, const Env& env, Hot& h, int64
         const uint8_t f = env.flags[size_t(ty * env.width + tx)];
         return (steer::Vec{tx, ty} != goal || on) && !(f & kBlocked) && !rt.occupancy.count(int32_t(ty * env.width + tx)) && !(f & kExit);
     };
-    sc.move_fn = [&, zone_step](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, zone_step); };
+    sc.move_fn = [&, zone_step](int64_t dx, int64_t dy) { return try_move(z, rt, env, w, h, dx, dy, zone_step); };
     sc.route_fn = [&](steer::Vec goal, int64_t rad) {  // World.find_path
         std::vector<int32_t> occupied;
         occupied.reserve(rt.occupancy.size());
@@ -428,9 +463,8 @@ std::string group_of(const World& w, const Hot& h) {
     return side_group(h.faction >= 0 ? w.factions.name(h.faction) : std::string());
 }
 
-// What a creature's effects may be here: the damage over time of a bite (bleeding, burning, poison); the rest (a slow, a ward, a veil, a
-// paralysis) change what a body may do and are not built.
-bool effect_built(const std::string& name) { return name == "bleeding" || name == "burning" || name == "poisoned"; }
+// What a body's effects may be here: every one of content/effects.json but the hide of a body (hidden, veiled: the world's stillness rules).
+bool effect_built(const std::string& name) { return name != "hidden" && name != "veiled"; }
 
 // World.apply_effect on a creature's row, through the engine's own rules (the shrug and the share of a boss come from its template).
 void apply_effect_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, const std::string& effect, int64_t ticks, int64_t power,
@@ -525,7 +559,9 @@ void tick_effects_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
             rt.stopped = "the effect " + effect;
             return;
         }
-        for (int64_t k = 0; k < seconds; ++k) {
+        const effects::Info* info = env.fx != nullptr ? env.fx->find(effect) : nullptr;
+        if (info != nullptr && info->regen > 0 && seconds > 0) h.hp = std::min(h.max_hp, h.hp + info->regen * seconds);  // the cook's stew mends each second
+        for (int64_t k = 0; info != nullptr && info->dot && k < seconds; ++k) {
             const int64_t* src = m.effect_source.find(key);
             const int64_t* pw = m.effect_power.find(key);
             damage_row(z, rt, env, w, dice, i, src != nullptr ? int32_t(*src) : h.id, std::max<int64_t>(1, pw != nullptr ? *pw : 1));
@@ -535,6 +571,12 @@ void tick_effects_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
         m.effects.erase(key);
         m.effect_power.erase(key);
         m.effect_source.erase(key);
+        if (effect == "paralysed") {  // a hold ends, and no new one for a while
+            effects::FxBody fb;
+            fb.id = h.id;
+            fb.last_turn = h.last_turn;
+            m.effects.set(nm(w.names.effects, "steadied"), effects::due(env.tick, env.turns_open, fb, effects::STEADIED_TICKS));
+        }
     }
 }
 
@@ -755,11 +797,12 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         const json::Value* f = v != nullptr ? v->find(k) : nullptr;
         return f != nullptr && f->type == json::Value::Type::Bool && f->b;
     };
+    if (fx_blocks(env, w, z.warm[si], "attack")) return;
     if (flag(wi, "ranged")) {  // "A bow is no use up close"
         s.attack_at = after(env, s, s.attack_at, ATTACK_DELAY / 2, zone_step, false);
         return;
     }
-    s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * 1.0)), zone_step, false);
+    s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (s.sta < 5) return;  // ATTACK_STAMINA
     s.sta -= 5;
     if (s.hidden || z.warm[si].gate_at > 0) {
@@ -851,6 +894,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
 bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t tx, int64_t ty, int64_t zone_step) {
     Hot& s = z.hot[si];
     if (!s.alive || env.tick < s.attack_at || env.combat == nullptr || env.items == nullptr) return false;
+    if (fx_blocks(env, w, z.warm[si], "shoot")) return false;
     CharState& cs = char_state(z, rt, env, w, si);
     const std::string* weapon = cs.cb.worn_in("weapon");
     const json::Value* bow = weapon != nullptr ? env.items->find(*weapon) : nullptr;
@@ -885,7 +929,7 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     }
     s.meditating = false;  // _act_breaks_stillness
     s.sta -= 5;
-    s.attack_at = after(env, s, s.attack_at, ATTACK_DELAY, zone_step, false);
+    s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(ATTACK_DELAY) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (*have > 1) cd.inventory.set(ammo, *have - 1);
     else cd.inventory.erase(ammo);
     const int64_t dx = tx - s.x, dy = ty - s.y;
@@ -1240,7 +1284,8 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
         rt.stopped = "no combat tables";
         return;
     }
-    s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * 1.0)), zone_step, false);
+    if (fx_blocks(env, w, z.warm[si], "attack")) return;
+    s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     auto occ = rt.occupancy.find(int32_t((s.y + s.heading_y) * env.width + s.x + s.heading_x));
     if (occ == rt.occupancy.end()) return;
     const size_t ti = size_t(z.slot.at(occ->second));
@@ -1257,14 +1302,9 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     // peaceful: where either stands on safe ground
     const bool safe = (env.flags[size_t(s.y) * size_t(env.width) + size_t(s.x)] & kSafe) || (env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)] & kSafe);
     if (safe && (env.side != "concord" && env.side != "host" ? true : !enemies)) return;
-    for (const Warm* body : {&z.warm[si], &tm})
-        for (size_t k = 0; k < body->effects.size(); ++k)
-            if (!effect_built(w.names.effects.name(body->effects.at(k).first))) {
-                rt.stopped = "the effect " + w.names.effects.name(body->effects.at(k).first);
-                return;
-            }
     auto body = [&](const Hot& h, const Warm& m) {
         combat::Body b;
+        cb_fx(b, m, w);
         for (size_t k = 0; k < m.skills.size(); ++k) b.skills[w.names.skills.name(m.skills.at(k).first)] = m.skills.at(k).second;  // a creature's melee and evasion
         b.is_char = false;
         b.family = h.family >= 0 ? w.families.name(h.family) : std::string();
@@ -1436,7 +1476,7 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     cx.zone_step = clock.zone_step;
     cx.turns_open = env.turns_open;
     cx.has_target = tr != nullptr;
-    cx.move_fn = [&](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
+    cx.move_fn = [&](int64_t dx, int64_t dy) { return try_move(z, rt, env, w, h, dx, dy, clock.zone_step); };
     cx.attack_fn = [&]() {
         h.heading_x = int32_t(b.heading_x);  // CreatureMelee turned it toward the target before the blow
         h.heading_y = int32_t(b.heading_y);
@@ -1444,7 +1484,7 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     };
     cx.steer_fn = [&](int64_t gx, int64_t gy, int64_t radius, bool onto) {
         steer::Walker& wk = walker_of(z, rt, h, i);
-        steer::Context sc = steer_context(z, rt, env, h, clock.zone_step);
+        steer::Context sc = steer_context(z, rt, env, w, h, clock.zone_step);
         std::vector<std::string> rx;
         const bool ok = steer::toward(sc, wk, steer::Vec{gx, gy}, radius, onto, rx);
         rt.searches_left = sc.searches_left;
@@ -1635,7 +1675,7 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             if (!toward && args.rfind("away,", 0) != 0) return stop();
             const std::vector<int64_t> n = numbers(args.substr(args.find(',') + 1));
             steer::Walker& wk = walker_of(z, rt, h, i);
-            steer::Context sc = steer_context(z, rt, env, h, clock.zone_step);
+            steer::Context sc = steer_context(z, rt, env, w, h, clock.zone_step);
             std::vector<std::string> rx;
             bool ok = false;
             if (toward) {
@@ -1743,7 +1783,7 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
         }
         if (kind == "move") {
             const std::vector<int64_t> n = numbers(args);
-            const bool ok = try_move(z, rt, env, h, n[1], n[2], clock.zone_step);
+            const bool ok = try_move(z, rt, env, w, h, n[1], n[2], clock.zone_step);
             if (!rt.stopped.empty()) return "";
             return std::string(ok ? "1/" : "0/") + std::to_string(h.x) + "/" + std::to_string(h.y) + "/" + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
         }
@@ -1933,7 +1973,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         c.ticks_per_second = env.clock.ticks_per_second;
         c.quiet = env.quiet;
         c.sleeping = env.sleeping;
-        c.mover = [&](int64_t, int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
+        c.mover = [&](int64_t, int64_t dx, int64_t dy) { return try_move(z, rt, env, w, h, dx, dy, clock.zone_step); };
         // Senses.anyone_near: a live body in the buckets round it (characters; for a soldier, the other soldiers too).
         c.near_fn = [&]() {
             std::vector<int32_t> ids;
