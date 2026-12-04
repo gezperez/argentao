@@ -67,10 +67,10 @@ else
 	status=1
 fi
 # E4a: the combat formulas of sim/combat.gd in C++ replay the small recording
-# (tests/data/e4_small.rec: melee, shots and shield tries of every class and
+# (tests/data/e4_small.rec.gz: melee, shots and shield tries of every class and
 # race): same chances, same results, same dice. tools/record_e4.sh replays the
 # big one.
-for rec in tests/data/e4_small.rec tests/data/e5_small.rec tests/data/e6_small.rec tests/data/e6f_small.rec tests/data/e6g_small.rec; do
+for rec in tests/data/e4_small.rec.gz tests/data/e5_small.rec.gz tests/data/e6_small.rec.gz tests/data/e6f_small.rec.gz tests/data/e6g_small.rec.gz tests/data/e7a_small.rec.gz tests/data/e7a_zones.rec.gz; do
 	if [ -x engine/build/replay ] && engine/build/replay . "$rec" > "$tmp/replay.txt"; then
 		echo "native: $rec: $(tail -1 "$tmp/replay.txt")"
 	else

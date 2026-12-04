@@ -165,6 +165,11 @@ var events: Array = []
 ## (docs/SPEED.md S1). The game sets it false: the view shows only the
 ## player's zone. Tests and tools keep it true.
 var far_events := true
+## The server's interest box for positioned events (docs/SCALE.md 13): half
+## sizes in tiles beyond which a player does not hear a `REACH_EVENTS` event.
+## (0, 0) delivers them to every player of the zone, as the offline game does.
+var event_reach := Vector2i.ZERO
+const REACH_EVENTS := ["hit", "miss", "block", "stab", "shot", "spell", "heal", "cure", "effect_end", "ability", "hide", "meditate", "mount", "boat", "gather", "technique"]
 var _next_id := 1
 var seed_value := 0
 ## Sessions (docs/PEOPLE.md 7.6): off in most tests, on in the game. The
@@ -885,10 +890,25 @@ func _emit(type: String, data: Dictionary = {}) -> void:
 		if target != null:
 			_hear_from(target, data)
 		return
+	var reach: bool = event_reach.x > 0 and not global and REACH_EVENTS.has(type)
 	for id in players:
 		var pl = players[id]
 		if global or pl.zone == zone:
+			if reach and not _event_reaches(pl, data):
+				continue
 			_hear_from(pl, data)
+
+
+## Whether a positioned event happened inside `pl`'s box (`event_reach`).
+func _event_reaches(pl, data: Dictionary) -> bool:
+	var seen := false
+	for key in ["pos", "from", "to"]:
+		var at = data.get(key)
+		if at is Vector2i:
+			seen = true
+			if absi(at.x - pl.pos.x) <= event_reach.x and absi(at.y - pl.pos.y) <= event_reach.y:
+				return true
+	return not seen
 
 
 ## Delivers an event to a player; during a tick, one for a player of another
@@ -3215,6 +3235,19 @@ func player_zones() -> Array:
 ## waits for no other zone. With nobody connected there are no first zones:
 ## every zone is far (and in outline, when that is on).
 func _zone_order() -> Array:
+	if not Recorder.on or not Recorder.zorder_wanted(tick):
+		return _zone_order_rules()
+	var before_key: String = _tier_key
+	var before_far := {}
+	for z in zones:
+		before_far[z] = int(zones[z].get("far_since", -1))
+	var inputs: String = Recorder.zorder_in(self)
+	var order: Array = _zone_order_rules()
+	Recorder.zorder_line(self, inputs, before_key, order, before_far)
+	return order
+
+
+func _zone_order_rules() -> Array:
 	var order: Array = []
 	if players.is_empty() and not zones.has(map.name):
 		return zones.keys()
@@ -3289,6 +3322,8 @@ func _work_tiers() -> void:
 			zones[z]["far_since"] = tick
 		# Into outline and out of it (S7); a zone's first tiers are no change.
 		if was != null and (int(was) == 2) != (tier == 2):
+			if Recorder.zo_on:
+				Recorder.zo_changes[z] = 1 if tier == 2 else 2
 			_use_zone(z)
 			if tier == 2:
 				Outline.enter(self)
@@ -3421,6 +3456,9 @@ func _step_zone() -> void:
 	searches_left = Steer.SEARCHES_PER_TICK
 	# The zone's own clock (docs/SPEED.md S5): one more step of it.
 	var zr: Dictionary = zones[map.name]
+	var zc_in := ""
+	if Recorder.on and Recorder.zclock_wanted(tick):
+		zc_in = Recorder.zclock_in(self, zr)
 	# It runs: it changes (S7c).
 	zr["dirty"] = true
 	zr["steps"] = int(zr.get("steps", tick - 1)) + 1
@@ -3455,6 +3493,8 @@ func _step_zone() -> void:
 	# The tick's timers, once (FIXES P2), not per body.
 	var sta_n: int = tick / (REGEN_INTERVAL / 4) - last / (REGEN_INTERVAL / 4)
 	var regen_n: int = tick / REGEN_INTERVAL - last / REGEN_INTERVAL
+	if zc_in != "":
+		Recorder.zclock_line(self, zc_in, last, seconds, second_tick, sta_n, regen_n)
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
@@ -3471,22 +3511,7 @@ func _step_zone() -> void:
 			continue
 		if not e.effects.is_empty():
 			_tick_effects(e, seconds)
-		for k in sta_n:
-			e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
-		for k in regen_n:
-			e.hp = mini(e.max_hp, e.hp + 1)
-			e.mana = mini(e.max_mana, e.mana + 2)
-			# Survival (PLAN 7.9): out of a fight, the body mends faster.
-			if is_character(e) and tick - e.last_fight >= Data.CALM_TICKS and (e.hp < e.max_hp or e.sta < e.max_sta):
-				e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
-				e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
-				Combat.try_raise(rng, e, "survival", true)
-		if e.meditating:
-			for k in seconds:
-				if e.meditating:
-					_meditate_second(e)
-		if e.regen > 0 and second_tick:
-			e.hp = mini(e.max_hp, e.hp + e.regen * seconds)
+		_upkeep(e, sta_n, regen_n, seconds, second_tick, last)
 		var t0: int = Time.get_ticks_usec() if profile else 0
 		var what := ""
 		if e.kind == "npc":
@@ -3507,6 +3532,36 @@ func _step_zone() -> void:
 			what = "adventurers"
 		if profile and what != "":
 			prof[what] = int(prof.get(what, 0)) + Time.get_ticks_usec() - t0
+
+
+## One body's regeneration, survival and meditation for this step (docs/ENGINE.md E7a). Recorded as an `upkeep` line.
+func _upkeep(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool, last: int) -> void:
+	if not Recorder.on or not Recorder.upkeep_wanted(e):
+		_upkeep_rules(e, sta_n, regen_n, seconds, second_tick)
+		return
+	var before: String = Recorder.upkeep_body(e)
+	Recorder.upkeep_start()
+	_upkeep_rules(e, sta_n, regen_n, seconds, second_tick)
+	Recorder.upkeep_line(self, last, before, e)
+
+
+func _upkeep_rules(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool) -> void:
+	for k in sta_n:
+		e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
+	for k in regen_n:
+		e.hp = mini(e.max_hp, e.hp + 1)
+		e.mana = mini(e.max_mana, e.mana + 2)
+		# Survival (PLAN 7.9): out of a fight, the body mends faster.
+		if is_character(e) and tick - e.last_fight >= Data.CALM_TICKS and (e.hp < e.max_hp or e.sta < e.max_sta):
+			e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
+			e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
+			Combat.try_raise(rng, e, "survival", true)
+	if e.meditating:
+		for k in seconds:
+			if e.meditating:
+				_meditate_second(e)
+	if e.regen > 0 and second_tick:
+		e.hp = mini(e.max_hp, e.hp + e.regen * seconds)
 
 
 ## A creature's or soldier's tick (docs/ENGINE.md E5e): asleep, idling or thinking.
