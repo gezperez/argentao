@@ -20,6 +20,8 @@ extends SceneTree
 ##   --budget <0|1>       the per-viewer send budget: far bodies that only walk are sent every
 ##                        2nd to 4th send in a crowd (default 1; 0 sends them all every time; SCALE 18.3)
 ##   --wire2 <0|1>        whether a client may ask for the v2 body section (default 1)
+##   --native-snap        the native snapshot builder (needs the native library, else the server refuses to start; it reads
+##                        the C++ world's rows, live from E9: until then the GDScript builder sends; off by default; SCALE 18.7e)
 ##   --hash-jobs <n>      password hashes at once (default 2: set it to the free cores)
 ##   --hash-waiting <n>   sign-ins waiting for a hash before "server busy" (default 8;
 ##                        a restart wave wants about 64: a wait of seconds beats a refusal)
@@ -48,6 +50,10 @@ func _initialize() -> void:
 		var key: String = args[i]
 		if key == "--no-confirm":
 			cfg["confirm"] = false
+			i += 1
+			continue
+		if key == "--native-snap":
+			cfg["native_snap"] = true
 			i += 1
 			continue
 		var value: String = args[i + 1] if i + 1 < args.size() else ""

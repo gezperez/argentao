@@ -15,10 +15,32 @@ struct Shown {
     int32_t id = 0;
     Fields fields;
     uint8_t flags = 0;
+    // The tick this body's fields last changed (SharedBlocks), or -1 when not known. Equal versions of one id mean equal fields, so
+    // a viewer's section need not compare the values.
+    int64_t ver = -1;
 };
 
 // What a viewer was last sent: id -> the same. A viewer keeps one per tick it may acknowledge (the server's history).
 using Sent = std::unordered_map<int32_t, Shown>;
+
+// The bodies' fields of one zone, made once a tick for every viewer of it (the per-viewer part is only who is shown and the
+// relation flags), with the tick each last changed (its version): the same fields as last tick keep their version, so a section
+// skips them by version. `begin(tick)` per tick; `get` per body, computed on the first ask.
+class SharedBlocks {
+public:
+    struct Entry {
+        Fields fields;
+        int64_t ver = 0;
+    };
+    void begin(int64_t tick);
+    const Entry& get(const World& w, const Zone& z, size_t row, int64_t tick);
+    // Counters since the last reset: fields built, and asks answered from this tick's.
+    uint64_t built = 0, reused = 0, kept = 0;  // kept: built, but equal to last tick's (its version kept)
+
+private:
+    int64_t tick_ = -1;
+    std::unordered_map<int32_t, Entry> prev_, cur_;
+};
 
 // The section for `now` against `base` (an empty base: everything full); `next` becomes the new base.
 std::vector<uint8_t> build_section(const Sent& base, const std::vector<Shown>& now, Sent& next);
@@ -37,7 +59,8 @@ struct ZoneCells {
 ZoneCells build_cells(const World& w, const Zone& z);
 
 // `view` is the ids shown last time (updated: the hysteresis of the outer box).
+// `shared` (optional): the zone's fields made once for all viewers and versioned.
 std::vector<Shown> visible_to(const World& w, const Zone& z, const ZoneCells& cells, size_t viewer_row, const Box& box,
-                              std::unordered_map<int32_t, bool>& view, int64_t tick);
+                              std::unordered_map<int32_t, bool>& view, int64_t tick, SharedBlocks* shared = nullptr);
 
 }  // namespace engine

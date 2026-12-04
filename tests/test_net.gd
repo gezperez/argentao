@@ -18,7 +18,7 @@ const TESTS: Array[String] = [
 	"test_wire2_on_the_wire",
 	"test_send_budget",
 	"test_send_budget_fast_path_equals_comparing",
-	"test_relations_once_per_zone", "test_events_encoded_once", "test_net_login_queue",
+	"test_relations_once_per_zone", "test_events_encoded_once", "test_sparse_body_direct", "test_net_login_queue",
 	"test_wire2_no_private_leak",
 	"test_wire2_cache_keeps_private_parts_out",
 	"test_frozen_ground_shared",
@@ -1103,6 +1103,40 @@ func test_net_login_queue() -> void:
 		x.close()
 	s.shutdown()
 	_cleanup()
+
+
+## `LocalLink._sparse_other` (a body made directly, no Body object) is what `Wire.to_sparse(_body(...))` makes: the same fields, and the
+## block of each the same bytes (so no field of another type), for creatures, townsfolk, adventurers, players, ghosts, the hurt, the
+## mounted, a fighter with effects and a threat list.
+func test_sparse_body_direct() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var pls: Array = []
+	for i in range(6):
+		pls.append(w.add_player(here, at + Vector2i(i + 1, 2), "warrior", "human", "S%d" % i, "concord"))
+	pls[1].ghost = true
+	pls[2].hp = 3
+	pls[3].mounted = "horse"
+	pls[4].hidden = true
+	for i in range(40):
+		w.step()
+	var link = LocalLink.new(w, w.player.id)
+	var n := 0
+	var bad := 0
+	for id in w.entities:
+		var e = w.entities[id]
+		var want: Dictionary = Wire.to_sparse(link._body(e, false), Wire.Body)
+		want.erase("townsfolk")
+		if w.is_townsfolk(e):
+			want["townsfolk"] = true
+		var got: Dictionary = link._sparse_other(e)
+		n += 1
+		if Wire2.block(got) != Wire2.block(want) or got.size() != want.size():
+			bad += 1
+			if bad < 4:
+				print("   differs: %s (%s): want %s got %s" % [e.display_name, e.kind, want, got])
+	check(n > 40 and bad == 0, "%d bodies, %d differ" % [n, bad])
 
 
 ## Events (sounds, effects) are encoded once for every viewer (`take_events_raw`, SCALE 18.7): each viewer's packet is byte

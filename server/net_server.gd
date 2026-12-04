@@ -40,6 +40,9 @@ var max_queue := 4096
 var waiting_room: Array = []
 ## Whether a client may ask for the v2 body section (--wire2 0 turns it off).
 var wire2_allowed := true
+## The native snapshot builder (`--native-snap`; an ArgentaoSnapshot, or null): the section of bodies for a viewer in C++, from E9's rows.
+## Not used yet: with the world still in GDScript there are no rows for it to read (SCALE 18.7e).
+var native_snap = null
 ## Whether a new account must confirm its address before it can log in (SERVER 13.12). The server program turns it on
 ## (--no-confirm turns it off); tests and local servers without mail leave it off.
 var confirm_required := false

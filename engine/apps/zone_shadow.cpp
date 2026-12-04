@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
                     for (const auto& kv : wk->o) wars[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
                 std::string war;
                 for (const auto& kv : wars) war += (war.empty() ? "" : ",") + std::to_string(kv.first) + ":" + std::to_string(kv.second);
-                extra += " war " + std::to_string(cint("army_kills", 0)) + "/" + std::to_string(cint("ember_kills", 0)) + "/" + std::to_string(cint("concord_kills", 0)) + "/" + (war.empty() ? "-" : war);
+                extra += " rank " + std::to_string(cint("rank", 0)) + " war " + std::to_string(cint("army_kills", 0)) + "/" + std::to_string(cint("ember_kills", 0)) + "/" + std::to_string(cint("concord_kills", 0)) + "/" + (war.empty() ? "-" : war);
                 std::map<std::string, int64_t> srm;
                 if (const json::Value* sr = chr != nullptr ? chr->find("spell_ready") : nullptr)
                     for (const auto& kv : sr->o) srm[kv.first] = kv.second.i;
