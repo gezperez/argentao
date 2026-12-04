@@ -655,3 +655,7 @@ The owner chose unique character names across the server, compared ignoring case
 ## 2026-12-04: city lights, dressing and paths (PO19)
 
 The owner approved the night look and asked for more torches and dressing in the cities and paths on the maps. The Client line does it as PO19, with already-drawn props, before and after screenshots per town.
+
+## 2026-12-04: Resend sends the password-reset mail
+
+The owner chose Resend's free plan (3,000 a month, 100 a day, no footer; paid from about $20 a month for 50,000) for the reset codes of SERVER.md 13.8. The Server line writes `server/resend_mailer.gd`, a `Mailer` subclass that POSTs to Resend's HTTPS API from a worker thread, with the API key and the sender address read from the server's config (never the repository) and tests against a fake endpoint. Signing up, the key and the domain's DNS records (SPF, DKIM) are the owner's, once the domain is bought with the hosting; until then the server keeps "no mail service".
