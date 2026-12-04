@@ -174,6 +174,15 @@ const AGGRO_LEVEL_GAP := 10
 ## (docs/AI.md H1; tunable).
 const THREAT_HEAL_PCT := 50
 const DECISION_TICKS := 10
+## The overload ladder A (docs/SCALE.md 18.12): by level 0 to 3, what a zone with no player does less of. `amb`: its bodies decide
+## every `amb` times as many steps apart (townsfolk, creatures, adventurers); `scap`: path searches a tick (8 normally);
+## `envp`: seconds between ground sweeps. A zone with a player, and a zone in outline, never use it. Level 0 is the rules as they were.
+const LADDER := [
+	{"amb": 1, "scap": 8, "envp": 1},
+	{"amb": 2, "scap": 8, "envp": 1},
+	{"amb": 2, "scap": 2, "envp": 1},
+	{"amb": 4, "scap": 2, "envp": 10},
+]
 ## Far zones (docs/SPEED.md S5): zones more than NEAR_EXITS exits from the
 ## player's run every FAR_EVERY ticks.
 const FAR_EVERY := 4

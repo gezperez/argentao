@@ -29,6 +29,7 @@ const Mailer = preload("res://server/mailer.gd")
 const Wire2 = preload("res://sim/link/wire2.gd")
 const Bans = preload("res://server/bans.gd")
 const Versions = preload("res://sim/link/versions.gd")
+const Ladder = preload("res://server/ladder.gd")
 
 ## After a dropped link the body stays this many ticks (5 seconds) before the
 ## character is saved and taken out, and the same character may come back.
@@ -162,6 +163,11 @@ var prof_hist_us := 0
 ## EXPERIMENT (docs/SCALE.md): a snapshot only every n-th tick per connection
 ## (1 = every tick, the rule). Clients are not yet written for less.
 var send_every := 1
+## The overload controller (server/ladder.gd, SCALE 18.12) or null: off by default. Its A level goes into the world as an input, its R
+## level thins the replication (R1 far bodies every 6th send, R2 events beyond the inner box dropped).
+var ladder = null
+var _ladder_budget_far := 0
+var _ladder_reach := Vector2i.ZERO
 ## The interest box (docs/SCALE.md 13): half sizes in tiles where a body
 ## enters a player's snapshot, and where it leaves. (0, 0) is the whole zone.
 var interest_in := Vector2i.ZERO
@@ -314,12 +320,30 @@ func step() -> void:
 	prof_intents_us += t1 - t0
 	prof_world_us += t2 - t1
 	prof_snap_us += t3 - t2
+	if ladder != null and ladder.observe(t2 - t1, t3 - t2, t3 - t0):
+		apply_ladder()
 	for char_id in lingering.keys():
 		if ticks >= int(lingering[char_id]["until"]):
 			lingering.erase(char_id)
 			play.logout(char_id)
 	play.after_tick()
 	_push_social()
+
+
+## Puts the controller's levels to work: A is an input of the world, R changes only what is sent.
+func apply_ladder() -> void:
+	if ladder == null:
+		return
+	world.set_ladder(ladder.a_level)
+	if not budget.is_empty():
+		if _ladder_budget_far == 0:
+			_ladder_budget_far = int(budget["far_period"])
+		budget["far_period"] = 6 if ladder.r_level >= 1 else _ladder_budget_far
+	if interest_in.x > 0:
+		if _ladder_reach == Vector2i.ZERO:
+			_ladder_reach = world.event_reach
+		world.event_reach = interest_in if ladder.r_level >= 2 else _ladder_reach
+	_log("warn", "%s at tick %d" % [ladder.describe(), world.tick])
 
 
 ## The clock: sockets, then as many ticks as `delta` seconds make.

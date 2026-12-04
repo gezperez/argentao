@@ -3422,6 +3422,13 @@ var _near: Array = []
 ## Path searches the zone in use may still make this tick (Steer.toward);
 ## reset at the top of each zone's tick.
 var searches_left: int = 0
+## The overload ladder's level (Data.LADDER; docs/SCALE.md 18.12): an INPUT, set by `set_ladder` between ticks by whoever measures
+## the load (the server's controller, a replay), never worked out inside a step. 0 is the rules as they were.
+var ladder_level := 0
+## Per zone, this step's `amb` (decision_steps reads it): zone name -> int. Not saved: worked out at the top of each step.
+var _amb := {}
+## Whether this step swept the ground (the recorder's `env_n` output; docs/SCALE.md 18.12).
+var _env_swept := false
 ## decision_steps() for the zone in use, worked out at the top of its step.
 var _zone_decision_steps: int = Data.DECISION_TICKS
 ## The zone in use has no watcher (FIXES P3), worked out at the top of its tick.
@@ -3459,9 +3466,28 @@ var sleeping := true
 var _turns_open := false
 
 
+## Sets the overload ladder's level (0 to 3) for the ticks that follow; written to the recording as an input when it changes.
+func set_ladder(level: int) -> void:
+	level = clampi(level, 0, Data.LADDER.size() - 1)
+	if level == ladder_level:
+		return
+	ladder_level = level
+	if Recorder.on:
+		Recorder.ladder_line(self, level)
+
+
+## The ladder's row for the zone in use: level 0's unless the zone has no player and is not in outline.
+func _ladder_row(tier: int) -> Dictionary:
+	if ladder_level == 0 or tier == 2 or _zone_has_player(map.name):
+		return Data.LADDER[0]
+	return Data.LADDER[ladder_level]
+
+
 ## One tick of the zone in use.
 func _step_zone() -> void:
-	searches_left = Steer.SEARCHES_PER_TICK
+	var lrow: Dictionary = _ladder_row(int(zones[map.name].get("tier", 0)))
+	_amb[map.name] = int(lrow["amb"])
+	searches_left = int(lrow["scap"])
 	# The zone's own clock (docs/SPEED.md S5): one more step of it.
 	var zr: Dictionary = zones[map.name]
 	var zc_in := ""
@@ -3492,8 +3518,20 @@ func _step_zone() -> void:
 	# zone can cover several ticks (S5); the work is done once per boundary.
 	var seconds: int = tick / TICKS_PER_SECOND - last / TICKS_PER_SECOND
 	var second_tick: bool = seconds > 0
+	_env_swept = false
 	if second_tick:
-		_sweep_ground()
+		var envp: int = int(lrow["envp"])
+		if envp <= 1:
+			z.erase("env_last")
+			_env_swept = true
+			_sweep_ground()
+		else:
+			# Ground sweeps once per `envp` seconds' boundary since the zone's last one (docs/SCALE.md 18.12).
+			var el: int = int(z.get("env_last", last))
+			if tick / (TICKS_PER_SECOND * envp) > el / (TICKS_PER_SECOND * envp):
+				z["env_last"] = tick
+				_env_swept = true
+				_sweep_ground()
 	var here: Dictionary = entities
 	# Sleeping bodies are skipped; the dead wait in their list until due (S3).
 	var asleep: Dictionary = _asleep_of(z)
@@ -3817,7 +3855,7 @@ func zone_part(zone_name: String) -> Dictionary:
 	var faces: Array = []
 	for at in z.get("worked", {}):
 		faces.append([at.x, at.y, int(z["worked"][at])])
-	return {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
+	var part := {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
 		# Who sleeps (S3), so a loaded world goes on exactly as the saved one.
 		# (sorted: only membership counts), and the dead in the order they
 		# are tried for respawning.
@@ -3833,6 +3871,10 @@ func zone_part(zone_name: String) -> Dictionary:
 		# The tick its timers (kept as ticks left) were written at: a zone
 		# file may be older than the rest of a folder save (S7c).
 		"saved_at": tick}
+	# The ground sweep's own clock, only while the overload ladder slowed it (docs/SCALE.md 18.12; absent: it ran at `last`).
+	if z.has("env_last"):
+		part["env_last"] = int(z["env_last"])
+	return part
 
 
 ## Whether a far zone may sleep (S7c): in outline for sleep_after ticks,
@@ -4119,7 +4161,7 @@ func ignores(creature, character) -> bool:
 func decision_steps() -> int:
 	if _zone_has_player(map.name):
 		return Data.DECISION_TICKS
-	return maxi(1, Data.DECISION_TICKS * 2 / _zone_step)
+	return maxi(1, Data.DECISION_TICKS * 2 * int(_amb.get(map.name, 1)) / _zone_step)
 
 
 func _set_target(e, t) -> void:
@@ -4304,6 +4346,8 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 	if int(part.get("steps", -1)) >= 0:
 		zones[zone_name]["steps"] = int(part["steps"])
 		zones[zone_name]["last"] = int(part.get("last", tick))
+		if int(part.get("env_last", -1)) >= 0:
+			zones[zone_name]["env_last"] = int(part["env_last"])
 	# The sleepers (S3), and the dead waiting in their list, in its order.
 	for raw in part.get("asleep", []):
 		var sid: int = int(_renamed.get(int(raw), int(raw)))

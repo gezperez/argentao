@@ -65,6 +65,7 @@ static func write_families(dir: String) -> Dictionary:
 static func clear() -> void:
 	lines = PackedStringArray()
 	_index = {}
+	_ladder_k_written = false
 
 
 ## What the combat formulas read of a body (everything in sim/combat.gd that
@@ -981,14 +982,25 @@ static func zclock_wanted(tick: int) -> bool:
 
 ## A zone step's inputs, before it changes the zone's record.
 static func zclock_in(w, zr: Dictionary) -> String:
+	if w.ladder_level > 0:
+		# The overload ladder's inputs for this step (docs/SCALE.md 18.12), only while it is on: a recording made at level 0 has none.
+		var row: Dictionary = w._ladder_row(int(zr.get("tier", 0)))
+		return JSON.stringify({"tick": w.tick, "steps": int(zr["steps"]) if zr.has("steps") else -1, "last": int(zr["last"]) if zr.has("last") else -1,
+			"tier": int(zr.get("tier", 0)), "player": w._zone_has_player(w.map.name), "amb": int(row["amb"]), "scap": int(row["scap"]), "envp": int(row["envp"]),
+			"env_last": int(zr.get("env_last", -1))})
 	return JSON.stringify({"tick": w.tick, "steps": int(zr["steps"]) if zr.has("steps") else -1, "last": int(zr["last"]) if zr.has("last") else -1,
 		"tier": int(zr.get("tier", 0)), "player": w._zone_has_player(w.map.name)})
 
 
 ## `zclock|tick|inputs|outputs`
 static func zclock_line(w, inputs: String, last: int, seconds: int, second_tick: bool, sta_n: int, regen_n: int) -> void:
-	lines.append("zclock|%d|%s|%s" % [w.tick, inputs, JSON.stringify({"steps": int(w.zones[w.map.name]["steps"]), "ztick": w.ztick, "zone_step": w._zone_step,
-		"decision_steps": w._zone_decision_steps, "last": int(w.zones[w.map.name]["last"]), "seconds": seconds, "second": second_tick, "sta_n": sta_n, "regen_n": regen_n})])
+	var out := {"steps": int(w.zones[w.map.name]["steps"]), "ztick": w.ztick, "zone_step": w._zone_step,
+		"decision_steps": w._zone_decision_steps, "last": int(w.zones[w.map.name]["last"]), "seconds": seconds, "second": second_tick, "sta_n": sta_n, "regen_n": regen_n}
+	if w.ladder_level > 0:
+		out["searches"] = w.searches_left
+		out["env_n"] = 1 if w._env_swept else 0
+		out["env_last"] = int(w.zones[w.map.name].get("env_last", -1))
+	lines.append("zclock|%d|%s|%s" % [w.tick, inputs, JSON.stringify(out)])
 
 
 ## Every 64th tick in the bench (a line carries the whole zone graph: 140 KB); every tick in the small scenes.
@@ -1031,6 +1043,27 @@ static func zorder_line(w, inputs: String, key_before: String, order: Array, bef
 				int(zr["tier"]) == 2 and int(zr.get("far_since", -1)) == w.tick and int(before_far_since.get(z, -1)) != w.tick, enter])
 	lines.append("zorder|%d|%s|%s" % [w.tick, inputs, JSON.stringify({"ran": ran, "changes": changes, "order": order, "far_order": w._far_order,
 		"zone_step": w._zone_step, "key": _zkey(w._tier_key)})])
+
+
+## The overload ladder (docs/SCALE.md 18.12): its level is an INPUT, written when it changes (and its table once, flattened as the
+## Engine line's constants check wants it: ladder_amb_1..3, ladder_scap_1..3, ladder_envp_1..3). `ladder|tick|level`.
+static var _ladder_k_written := false
+
+
+static func ladder_line(w, level: int) -> void:
+	if not _ladder_k_written:
+		_ladder_k_written = true
+		lines.append("ladder|k|%s" % ladder_k())
+	lines.append("ladder|%d|%d" % [w.tick, level])
+
+
+static func ladder_k() -> String:
+	var k := {}
+	for i in range(1, Data.LADDER.size()):
+		k["ladder_amb_%d" % i] = int(Data.LADDER[i]["amb"])
+		k["ladder_scap_%d" % i] = int(Data.LADDER[i]["scap"])
+		k["ladder_envp_%d" % i] = int(Data.LADDER[i]["envp"])
+	return JSON.stringify(k)
 
 
 static func zclock_k() -> String:
