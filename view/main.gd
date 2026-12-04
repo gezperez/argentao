@@ -1537,7 +1537,7 @@ func _drain_events() -> void:
 			saving = true
 		var where = ev.get("pos")
 		if ev["type"] == "hit":
-			_play("hurt" if ev["on_player"] else "hit", where)
+			_play(SoundLayer.hit_sound(str(ev.get("weapon", "")), ev["on_player"]), where)
 		elif ev["type"] == "shot":
 			_play("whoosh" if ev.has("spell") else "arrow", where)
 		elif EVENT_SOUNDS.has(ev["type"]):

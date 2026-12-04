@@ -497,6 +497,12 @@ func test_sound_layer() -> void:
 	for name in ["arrow", "whoosh", "click", "coin"]:
 		check(layer.tone(name).get_length() > 0.0, "a tone for " + name)
 	check(SoundLayer.music_kind("floor", false, false) == "dungeon" and SoundLayer.music_kind("area", true, false) == "town" and SoundLayer.music_kind("area", false, false) == "wilds" and SoundLayer.music_kind("floor", true, true) == "boss" and SoundLayer.music_kind("area", false, false, true) == "isle", "music by place, the boss track first")
+	check(SoundLayer.hit_sound("blade", false) == "hit_blade" and SoundLayer.hit_sound("blunt", false) == "hit_blunt" and SoundLayer.hit_sound("staff", false) == "hit_staff" and SoundLayer.hit_sound("bow", false) == "hit_bow" and SoundLayer.hit_sound("thrown", false) == "hit_thrown", "a blow sounds by its weapon")
+	check(SoundLayer.hit_sound("wolf", false) == "hit_creature" and SoundLayer.hit_sound("creature", false) == "hit_creature" and SoundLayer.hit_sound("undead", false) == "hit_creature", "a creature family or none sounds like a creature")
+	check(SoundLayer.hit_sound("", false) == "hit" and SoundLayer.hit_sound("fists", false) == "hurt" and SoundLayer.hit_sound("blade", true) == "hurt", "no weapon keeps the plain hit; being hit always hurts")
+	for w in ["blade", "blunt", "staff", "bow", "fists", "thrown", "", "beast", "creature"]:
+		var nm: String = SoundLayer.hit_sound(w, false)
+		check(SoundLayer.FILES.has(nm) or SoundLayer.TONES.has(nm), "hit sound for '%s' exists (%s)" % [w, nm])
 	for need in SoundLayer.MUSIC:
 		check(ResourceLoader.exists(SoundLayer.MUSIC[need]) and load(SoundLayer.MUSIC[need]).get_length() > 20.0, "the " + need + " track loads and is a real piece")
 	layer.stop_all()
