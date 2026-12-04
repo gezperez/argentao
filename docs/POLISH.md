@@ -143,6 +143,23 @@ Not features; small; each with a test:
     line is fixing it, 2026-12-03.
   - A fresh worktree needs `godot --headless --import` once: make
     `tools/robot_all.sh` do it.
+  - **Known flakes of the hunter window (2026-12-04, Client line; fixed in
+    d726ddf1, five runs 860/0 after):** the robot read the game "two frames"
+    after a click, but a click lands on the game's next tick, so a check could
+    see the old state. Log lines seen: `FAIL  buying took gold and gave a
+    potion  [gold 30]` (the note just after says `gold 30 -> 10 ... You buy a
+    Red potion`), `FAIL  the ring is back in the bag and its strength gone`,
+    `FAIL  the gold is carried again`, and in the hunt `note  the wolf lived:
+    hp 11/56 ... distance 1 ... arrows 63` (100 tries were too few; now 300).
+    `click_button` waits for two world ticks (`world_ticks`). "walked beside
+    Thornhold's healer" failed twice in full runs and in none of 11 hunter runs
+    afterwards: a ghost takes no tile and a passing body pushes it a step
+    (`world.gd _push_ghost`); the check now needs the stance to hold a frame
+    later, tries three rounds, prints positions for each failed round
+    (`note  beside healer N, round R of 3 failed: ...`) and still fails if
+    all three fail. Other checks that read state right after a plain key or
+    click (not through `click_button`) may still race; add `world_ticks(2)`
+    there when one flakes.
 - **PO19. Stale docs.** *(Done 2026-12-03 except SPLIT D1, the full
   rewrite of PLAN.md: PLAN section 8 and 7.1, SPELLS, PEOPLE, WORLD, FIXES,
   ART, MOUNTS and CLASSES no longer hold questions or numbers that

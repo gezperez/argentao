@@ -2123,6 +2123,8 @@ func walk_next_to(e) -> bool:
 				await frames(1)
 				if w.entity_at(p.pos + p.heading) == e:
 					return true
+		print("   note  beside %s %d, round %d of 3 failed: it is at %s, the character at %s facing %s (ghost %s), the tile faced holds %s" % [
+			e.template, e.id, round + 1, e.pos, p.pos, p.heading, p.ghost, str(w.entity_at(p.pos + p.heading))])
 		await frames(20)
 	print("   note  could not stand beside %s %d: it is at %s, the character at %s facing %s (ghost %s), the tile faced holds %s" % [
 		e.template, e.id, e.pos, p.pos, p.heading, p.ghost, str(w.entity_at(p.pos + p.heading))])
