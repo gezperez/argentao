@@ -21,6 +21,8 @@ extends RefCounted
 ## line that uses it, and a body that changed gets a new one. The lines of
 ## the other kinds (damage, effect, use, cast) come with E4b and E4c.
 
+const Data = preload("res://sim/data.gd")
+
 static var on := false
 static var lines := PackedStringArray()
 static var _index := {}
@@ -431,3 +433,119 @@ static func target_line(w, before: String, e, result) -> void:
 	lines.append("target|%d|%d|%d|%s|%s|%d|%s|%s" % [w.tick, _tt_ztick, _tt_steps, before, JSON.stringify(_tt), result.id if result != null else -1,
 		target_state(e), ";".join(_tt_reacts)])
 	targeting = false
+
+
+# --- creatures: the beast's turn (docs/ENGINE.md E5b) ------------------------------
+
+static var turning := false
+static var _turn_holders := {}
+static var _turn_reacts := PackedStringArray()
+static var _turn_marked := false
+static var _turn_mark_e := ""
+static var _turn_mark_t := ""
+static var _turn_has_target := false
+
+
+static func turn_body(e) -> String:
+	return JSON.stringify({"id": e.id, "pos": [e.pos.x, e.pos.y], "home": [e.home.x, e.home.y], "heading": [e.heading.x, e.heading.y],
+		"aggro_range": e.aggro_range, "move_at": e.move_at, "move_delay": e.move_delay, "flank_until": e.flank_until, "cast_at": e.cast_at,
+		"last_turn": e.last_turn, "hostile": e.hostile, "boss": e.boss, "guard_post": e.guard_post, "faction": e.faction,
+		"casts": str(Data.NPCS[e.template].get("casts", ""))})
+
+
+static func turn_target(w, t) -> String:
+	if t == null:
+		return "-"
+	var tokens := {}
+	for id in t.tokens:
+		tokens[str(id)] = [t.tokens[id]["kind"], t.tokens[id]["until"]]
+		var held = w.entities.get(id)
+		_turn_holders[str(id)] = held != null and held.alive
+	return JSON.stringify({"pos": [t.pos.x, t.pos.y], "is_char": w.is_character(t), "tokens": tokens})
+
+
+static func turn_start(w, e, t) -> void:
+	turning = true
+	_turn_holders = {}
+	_turn_reacts = PackedStringArray()
+	_turn_marked = false
+	_turn_has_target = t != null
+
+
+## The states after the turn's own work, before a nested call (blow, step, walk).
+static func turn_mark(w, e, t) -> void:
+	if not turning or _turn_marked:
+		return
+	_turn_marked = true
+	_turn_mark_e = turn_body(e)
+	_turn_mark_t = turn_target(w, t)
+
+
+static func turn_react(kind: String, args: Array, before: int, after: int) -> void:
+	if turning:
+		_turn_reacts.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## `turn|dice before|tick|zone step|turns open|has target|creature before|target before|context|dice after|creature after|target after|reactions`
+static func turn_line(w, dice_before: int, before_e: String, before_t: String, e, t) -> void:
+	turn_mark(w, e, t)
+	lines.append("turn|%d|%d|%d|%d|%d|%s|%s|%s|%d|%s|%s|%s" % [dice_before, w.tick, w._zone_step, 1 if w._turns_open else 0, 1 if _turn_has_target else 0,
+		before_e, before_t, JSON.stringify({"holders": _turn_holders}), w.rng.state, _turn_mark_e, _turn_mark_t, ";".join(_turn_reacts)])
+	turning = false
+
+
+# --- steering decisions (docs/ENGINE.md E5c) ------------------------------------------
+
+static var steering := false
+static var _steer_clear := []
+static var _steer_route = null
+static var _steer_free := []
+static var _steer_reacts := PackedStringArray()
+
+
+## Every creature's steer, and every 32nd body's (a walking crowd would drown the file).
+static func steer_wanted(e) -> bool:
+	return e.kind == "npc" or e.id % 32 == 0
+
+
+static func _walker(e) -> String:
+	var path := []
+	for p in e.path:
+		path.append([p.x, p.y])
+	return JSON.stringify({"id": e.id, "pos": [e.pos.x, e.pos.y], "move_at": e.move_at, "path_wait": e.path_wait, "path_fails": e.path_fails,
+		"blocked_ticks": e.blocked_ticks, "path_goal": [e.path_goal.x, e.path_goal.y], "path": path})
+
+
+static func steer_start(w, e, with_free: bool = false) -> String:
+	steering = true
+	_steer_clear = []
+	_steer_route = null
+	_steer_reacts = PackedStringArray()
+	_steer_free = []
+	if with_free:
+		for d in w.DIRS:
+			var to: Vector2i = e.pos + d
+			_steer_free.append(1 if (w.is_walkable(to) and not w.map.exits.has(to)) else 0)
+	return _walker(e)
+
+
+static func steer_clear(ok: bool) -> void:
+	_steer_clear.append(1 if ok else 0)
+
+
+static func steer_route(route: Array) -> void:
+	_steer_route = []
+	for p in route:
+		_steer_route.append([p.x, p.y])
+
+
+static func steer_react(kind: String, args: Array, before: int, after: int) -> void:
+	_steer_reacts.append("%s:%s@%d@%d" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a)))), before, after])
+
+
+## `steer|dice before|tick|searches before|searches after|mode|goal or from|radius|onto|walker before|context|result|walker after|reactions`
+static func steer_line(mode: String, w, e, dice_before: int, searches: int, before: String, goal: Vector2i, radius: int, onto: bool, ok: bool) -> void:
+	lines.append("steer|%d|%d|%d|%d|%s|%d,%d|%d|%d|%s|%s|%d|%s|%s" % [dice_before, w.tick, searches, w.searches_left, mode, goal.x, goal.y, radius,
+		1 if onto else 0, before, JSON.stringify({"clear": _steer_clear, "route": _steer_route, "free": _steer_free}), 1 if ok else 0,
+		_walker(e), ";".join(_steer_reacts)])
+	steering = false

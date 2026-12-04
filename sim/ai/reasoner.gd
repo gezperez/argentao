@@ -88,6 +88,8 @@ const TEAM_GATES := ["follower", "in_team"]
 
 ## Creatures and soldiers walk their profile by hand (S6), the same walk
 ## as the table's; off only for the test that proves the two agree.
+const Recorder = preload("res://sim/recorder.gd")
+
 static var hand_walk := true
 
 ## Compiled profiles by name (option rows, and the flat table), built on
@@ -146,7 +148,16 @@ static func think_creature(w, e) -> void:
 		w.prof["n:ai"] = int(w.prof.get("n:ai", 0)) + 1
 	var profile: String = str(Data.NPCS[e.template].get("ai", "beast"))
 	if hand_walk and profile == "beast":
-		_creature_turn(w, e, w._choose_target(e))
+		var target = w._choose_target(e)
+		if Recorder.on and e.abilities.is_empty():
+			var dice_before: int = w.rng.state
+			var before_e: String = Recorder.turn_body(e)
+			Recorder.turn_start(w, e, target)
+			var before_t: String = Recorder.turn_target(w, target)
+			_creature_turn(w, e, target)
+			Recorder.turn_line(w, dice_before, before_e, before_t, e, target)
+			return
+		_creature_turn(w, e, target)
 		return
 	_walk_profile(w, e, profile, w._choose_target(e))
 

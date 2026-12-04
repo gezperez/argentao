@@ -6,14 +6,9 @@
 		"Lieutenant",
 		"Captain",
 		"Vanguard",
-		"Warden of the Dawn",
 		"Knight",
-		"Knight-Errant",
-		"Crown Guard",
-		"Herald of Light",
 		"High Knight",
 		"Lord Protector",
-		"Paragon",
 		"Dawnbringer"
 	],
 	"ember_host": [
@@ -21,15 +16,10 @@
 		"Raider",
 		"Flamecaller",
 		"Reaver",
-		"Warlord's Hand",
 		"Scorcher",
 		"Ashbringer",
 		"Cinder Knight",
 		"Herald of Ash",
-		"Pyre Marshal",
-		"Soulburner",
-		"Harbinger",
-		"Lord of Embers",
 		"Prince of Ruin",
 		"Ashen Sovereign"
 	]

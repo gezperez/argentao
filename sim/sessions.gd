@@ -114,15 +114,21 @@ static func _new_character(w, rng: RandomNumberGenerator, player: int, level: in
 		var bracket: Array = _pick(rng, BRACKETS)
 		level = int(bracket[0]) + int(floor(pow(Dice.unit(rng), 1.4) * float(int(bracket[1]) - int(bracket[0]) + 1)))
 	var zones: Array = _zones_for(w, level)
+	# Nobody is born in the grounds of a city that is not a start (Cinderfall,
+	# FACTIONS 12.2): everyone starts Concord.
+	zones = zones.filter(func(z): var g: String = str(WorldSpec.AREAS[z].get("grounds_of", "")); return g == "" or Data.start_cities().has(g))
 	if zones.is_empty():
 		return
 	var zone: String = zones[Dice.between(rng, 0, zones.size() - 1)]
 	var spec: Dictionary = Adventurers.describe(rng, Vector2i(level, level), WorldSpec.AREAS[zone]["landmass"])
 	# Born in a city's grounds: of that city's faction.
 	var city: String = str(WorldSpec.AREAS[zone].get("grounds_of", ""))
-	if city != "" and Data.ORIGIN_CITIES.has(city):
-		spec["side"] = Data.ORIGIN_CITIES[city]["faction"]
+	if city != "" and Data.start_cities().has(city):
+		spec["side"] = "concord"
 		spec["former_side"] = ""
+		spec["army"] = ""
+		spec["rank"] = 0
+
 	w.roster["chars"].append({"id": -1, "player": player, "spec": spec, "zone": zone, "pos": [-1, -1],
 		"body": null, "online": false})
 

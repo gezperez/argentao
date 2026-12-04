@@ -18,6 +18,13 @@ func _init() -> void:
 	w.spawn_player(Vector2i(2, 2), "warrior")
 	Recorder.on = true
 	Recorder.clear()
+	if OS.get_environment("RECORD_SET") == "creatures":
+		# tests/data/e5_small.rec: the creatures' scenes alone (the E4 ones are in e4_small.rec).
+		_targets(w)
+		_turns(w)
+		_steers(w)
+		_write()
+		return
 	var races: Array = ["human", "dwarf", "halfling"]
 	var classes: Array = Data.CLASSES.keys()
 	var creatures: Array = ["wolf", "bandit", "bandit_archer"]
@@ -54,7 +61,10 @@ func _init() -> void:
 	_casts(w)
 	_casts_more(w)
 	_casts_last(w)
-	_targets(w)
+	_write()
+
+
+func _write() -> void:
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -529,3 +539,73 @@ func _targets(w) -> void:
 				b.hidden = false
 				d.alive = true
 				c.boss = false
+
+
+## The beast's turn: creatures around a character (beside, at a diagonal, in bow range, out of reach, none in
+## sight), taking melee and ranged tokens until they run out, walking, wandering, and soldiers off their post.
+func _turns(w) -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var k := 0
+	for template in ["wolf", "bandit_archer", "concord_soldier"]:
+		for scene in range(10):
+			var at := Vector2i(4 + (k % 7) * 5, 4 + (k / 7) * 6)
+			k += 1
+			var target = _adv_at(w, "warrior", "concord", 5, at, 3000 + k)
+			target.max_hp = 100000
+			target.hp = 100000
+			var crowd: Array = []
+			var offsets: Array = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1)]
+			var far: bool = scene % 5 == 4
+			for i in range(5):
+				var off: Vector2i = offsets[i] if scene % 5 == 0 else (Vector2i(1, 1) * (1 + i % 2) if scene % 5 == 1 else (Vector2i(4, i) if scene % 5 == 2 else (Vector2i(9, i) if scene % 5 == 3 else Vector2i(39 - 2 * at.x + i, 39 - 2 * at.y))))
+				var c = w.spawn_npc(template, w._free_near(at + off))
+				c.max_hp = 100000
+				c.hp = 100000
+				if template == "concord_soldier":
+					c.guard_post = scene % 2 == 0
+					c.home = c.pos + Vector2i(0, 5)
+				if not far:
+					c.threat[target.id] = 100 + i
+				crowd.append(c)
+			for step in range(10):
+				w._zone_step = 1 if scene < 5 else 4
+				w.tick += 7
+				w.ztick += 1
+				for c in crowd:
+					c.move_at = 0 if step % 3 == 0 else c.move_at
+					c.cast_at = 0 if step % 2 == 0 else c.cast_at
+					Reasoner.think_creature(w, c)
+
+
+## Walking round a wall, with the search budget short or not, a goal that moves, one walled in, and fleeing in a corner.
+func _steers(w) -> void:
+	var Steer = load("res://sim/ai/steer.gd")
+	for x in range(5, 31):
+		if x != 20:
+			w.map.set_tile(Vector2i(x, 34), 4)
+	# A walled-in goal.
+	for p in [Vector2i(34, 30), Vector2i(36, 30), Vector2i(35, 29), Vector2i(35, 31)]:
+		w.map.set_tile(p, 4)
+	var walkers: Array = []
+	for i in range(12):
+		var e = w.spawn_npc("wolf", w._free_near(Vector2i(6 + i * 2, 36)))
+		e.max_hp = 100000
+		e.hp = 100000
+		walkers.append(e)
+	for step in range(70):
+		w.tick += 3
+		for i in range(walkers.size()):
+			var e = walkers[i]
+			e.move_at = 0 if step % 4 == 0 else e.move_at
+			w.searches_left = 1 if (step + i) % 5 == 0 else 8
+			var goal := Vector2i(8 + i * 2, 30) if step < 35 else Vector2i(10 + i * 2, 31)
+			if i == 11:
+				goal = Vector2i(35, 30)
+			if i == 10 and step > 50:
+				goal = e.pos + Vector2i(1, 0)
+			Steer.toward(w, e, goal, 20, i % 3 == 0)
+	var runner = w.spawn_npc("wolf", Vector2i(1, 1))
+	for step in range(12):
+		w.tick += 4
+		runner.move_at = 0
+		Steer.away(w, runner, runner.pos + Vector2i(1, 1) if step % 2 == 0 else Vector2i(0, 0))

@@ -480,7 +480,8 @@ func _body(e, mine: bool):
 		b.skill_base = e.skill_base.duplicate()
 		b.worn_applied = e.worn_applied.duplicate()
 		b.bestiary = e.bestiary.duplicate(true)
-		b.points = e.points.duplicate()
+		b.army_kills = e.army_kills
+		b.ember_kills = e.ember_kills
 		b.quests = e.quests.duplicate(true)
 		b.home_zone = e.home_zone
 		b.origin = e.origin

@@ -1815,7 +1815,7 @@ func _refresh_book() -> void:
 		if p.side == "unsworn" and p.former_side != "":
 			follows = "A renegade of %s" % Data.SIDE_NAMES[p.former_side]
 		follows += "   Safe mode %s (P)" % ("on" if p.safe_mode else "off")
-		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
+		sheet.append("%s.   Kills: %d of the Unsworn and the Host, %d in all" % [follows, p.army_kills, p.ember_kills])
 		var rep_side: String = Rules.side_group(p.side)
 		if rep_side != "":
 			var rep: int = int(p.reputation.get(rep_side, 0))
@@ -1824,7 +1824,7 @@ func _refresh_book() -> void:
 		if p.pardon_left > 0:
 			sheet.append("Pardon in %s of play" % Rules.play_time(p.pardon_left))
 		if p.army != "":
-			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d points" % Armies.points_for_rank(p.army, p.rank + 1)
+			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d kills" % Armies.kills_for_rank(p.army, p.rank + 1)
 			sheet.append("%s (rank %d of %d, %s)" % [Armies.army_title(p), p.rank, Data.MAX_RANK, next_rank])
 		sheet.append("")
 		for key in Data.ATTRIBUTES:

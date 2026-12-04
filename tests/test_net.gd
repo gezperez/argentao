@@ -264,6 +264,7 @@ func test_net_blow_changes_health() -> void:
 	var pb = _body_of(s, "Bob")
 	pa.level = 10   # under level 10 nobody may be struck by another character
 	pb.level = 10
+	pb.side = "host"   # everyone is created Concord; Concord does not strike Concord
 	# Stand Bob next to Alice, on the field, facing each other.
 	s.world.occupancy.erase(pb.pos)
 	var at: Vector2i = pa.pos + Vector2i(1, 0)

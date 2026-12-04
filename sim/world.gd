@@ -2344,17 +2344,9 @@ static func rank_title(army_id: String, r: int) -> String:
 	return Armies.rank_title(army_id, r)
 
 
-## The rank a character's points would give in an army (0: not enough).
-static func rank_for_points(e, army_id: String) -> int:
-	var pts: int = int(e.points.get(side_group(Data.ARMIES[army_id]["side"]), 0))
-	var entry: int = int(Data.ARMIES[army_id]["points"])
-	if pts < entry:
-		return 0
-	return mini(Data.MAX_RANK, 1 + (pts - entry) / Data.RANK_STEP)
-
-
-func can_promote(e) -> bool:
-	return Armies.can_promote(self, e)
+## The rank a character's kills give in an army (0: not enough).
+static func rank_for_kills(e, army_id: String) -> int:
+	return Armies.rank_for_kills(e, army_id)
 
 
 ## Talking to an army's recruiter: join, ask for promotion, collect gear or leave.
@@ -2377,13 +2369,8 @@ func join_army(e, army_id: String) -> bool:
 	return Armies.join_army(self, e, army_id)
 
 
-## One rank per talk, when the points are there; new gear needs bag room.
-func promote(e) -> bool:
-	return Armies.promote(self, e)
-
-
-## Leaving an army is free (FACTIONS 11: each army sits inside its
-## faction); you stay in the faction. The gear is kept but cannot be worn.
+## Leaving the Dawn Guard is free; leaving the Ember Host costs the renounce
+## price and makes you Unsworn (FACTIONS 12.6). The gear cannot be worn.
 func leave_army(e) -> bool:
 	return Armies.leave_army(self, e)
 
@@ -2394,12 +2381,8 @@ static func pardon_wait(e) -> int:
 	return Armies.pardon_wait(e)
 
 
-## Leaving a side: the wallet left behind loses its share; the change counts.
+## Changing side: the change counts.
 static func _change_side(e, to: String) -> void:
-	var from_wallet: String = side_group(e.side)
-	var loss: float = Data.SIDE_CHANGE_LOSS[mini(e.side_changes, Data.SIDE_CHANGE_LOSS.size() - 1)]
-	if e.points.has(from_wallet):
-		e.points[from_wallet] = int(round(int(e.points[from_wallet]) * (1.0 - loss)))
 	e.side_changes += 1
 	e.side = to
 
@@ -2747,7 +2730,7 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 			if Recorder.on:
 				Recorder.react("renegade", [source.id], rng.state)
 			_turn_renegade(source)
-		elif is_character(source) and is_character(target) and source.side in ["concord", "host"] and target.side == source.side:
+		elif is_character(source) and is_character(target) and source.side == "concord" and target.side == "concord":
 			if Recorder.on:
 				Recorder.react("renegade", [source.id], rng.state)
 			_turn_renegade(source)
@@ -3079,36 +3062,13 @@ func _adventurer_dies(e, killer = null) -> void:
 	_emit("death", {"pos": e.pos, "text": "%s has died." % e.display_name})
 
 
-## Faction points for killing a soldier (docs/FACTIONS.md 5.1): kept in the
-## wallet of the killer's side.
-static func points_for(killer, victim) -> int:
-	if victim.faction == "" or victim.level < Data.POINTS_MIN_LEVEL or killer.level - victim.level > Data.POINTS_LEVEL_GAP:
-		return 0
-	# Captains and generals pay their own amount (FACTIONS 5.1).
-	var fixed: int = int(Data.NPCS.get(victim.template, {}).get("points", 0))
-	var base: int = fixed if fixed > 0 else mini(Data.SOLDIER_POINTS_MAX, Data.SOLDIER_POINTS_BASE + victim.level / 3)
-	if not enemies(killer, victim):
-		base = int(base * Data.POINTS_OWN_SIDE)
-	return base
-
-
+## A soldier's death pays no faction points since FACTIONS 12.
 func _faction_points(killer, victim) -> void:
 	Armies._faction_points(self, killer, victim)
 
 
-## Points for killing a character of the other side (PEOPLE 6.6, adapted
-## from FACTIONS 5.1): 5 plus a fifth of its level, 10 more for an army's
-## member, at most 25; a quarter for one of your own side (Unsworn on
-## Unsworn); nothing for one too low or killed again within ten minutes.
-static func war_points_for(killer, victim) -> int:
-	if victim.level < Data.POINTS_MIN_LEVEL or killer.level - victim.level > Data.POINTS_LEVEL_GAP:
-		return 0
-	var pts: int = mini(25, 5 + victim.level / 5 + (10 if victim.army != "" else 0))
-	if not enemies(killer, victim):
-		pts = int(pts * Data.POINTS_OWN_SIDE)
-	return pts
-
-
+## A character killed by a character counts in the killer's kill counters
+## (FACTIONS 12.3, `Rules.kill_counts`).
 func _war_points(killer, victim) -> void:
 	Armies._war_points(self, killer, victim)
 
@@ -4473,11 +4433,15 @@ func player_save(p) -> Dictionary:
 func character_new(zone_name: String, class_id: String, race_id: String, char_name: String, faction: String, gender: String, head: int, city: String = "") -> Dictionary:
 	if not zones.has(zone_name) or not Data.CLASSES.has(class_id) or not Data.RACES.has(race_id):
 		return {}
+	# Everyone starts Concord, in a start city (FACTIONS 12.2): the `faction`
+	# asked for is ignored (an old client may still send "host").
+	if city != "" and not Data.start_cities().has(city):
+		return {}
 	var home: String = map.name
 	_use_zone(zone_name)
 	var at: Vector2i = _free_near(map.spawn)
 	_use_zone(home)
-	var e = add_player(zone_name, at, class_id, race_id, char_name, faction)
+	var e = add_player(zone_name, at, class_id, race_id, char_name, "concord")
 	e.gender = gender
 	e.head = head
 	if city != "" and zones.has(city):

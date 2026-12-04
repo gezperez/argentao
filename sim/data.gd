@@ -201,15 +201,6 @@ static var TOWNSFOLK: Array[String] = Content.strings("townsfolk")
 ## A town errand: where townsfolk go, how likely, and how long they stay (s).
 static var ERRANDS: Dictionary = Content.table("errands")
 static var SIDE_WORDS: Dictionary = Content.table("side_words")
-## Faction points (docs/FACTIONS.md 5.1): a soldier pays SOLDIER_POINTS_BASE
-## plus a third of its level, at most SOLDIER_POINTS_MAX. Nothing for victims
-## below POINTS_MIN_LEVEL or more than POINTS_LEVEL_GAP levels below the
-## killer; a quarter for one of the killer's own side.
-const SOLDIER_POINTS_BASE := 10
-const SOLDIER_POINTS_MAX := 20
-const POINTS_MIN_LEVEL := 13
-const POINTS_LEVEL_GAP := 5
-const POINTS_OWN_SIDE := 0.25
 ## Owner's rule (2026-11-30), for you and adventurers alike: dying where
 ## things are lost drops all carried gold below this amount; a purse of
 ## this much or more is kept whole.
@@ -224,20 +215,18 @@ const LEGEND_REPUTATION := 1500
 ## RENOUNCE_LEVEL, for RENOUNCE_GOLD, at Eldergrove. The pardon back: a wait of
 ## PARDON_TICKS of play, PARDON_PER_KILL more for each Concord soldier killed
 ## since renouncing, at most PARDON_MAX_TICKS; or PARDON_GOLD_PER_HOUR per
-## hour left. The wallet left behind loses SIDE_CHANGE_LOSS[n] on the n-th
-## change (the last value for every change after).
+## hour left.
 const RENOUNCE_LEVEL := 25
 const RENOUNCE_GOLD := 3000
 const PARDON_TICKS := 2 * 3600 * 20
 const PARDON_PER_KILL := 5 * 60 * 20
 const PARDON_MAX_TICKS := 10 * 3600 * 20
 const PARDON_GOLD_PER_HOUR := 1000
-static var SIDE_CHANGE_LOSS: Array = Content.table("side_change_loss")
-## Armies (docs/FACTIONS.md 5): who may join, at what level and points, the
-## points each further rank asks, the experience they pay, and the titles.
+## Armies (docs/FACTIONS.md 12.4): who may join (`from`: the standing, `level`,
+## `kills` of the `counter`), the experience they pay, and the ten titles.
+## Rank follows the kill counter (`Rules.rank_from_kills`).
 static var ARMIES: Dictionary = Content.table("armies")
-const RANK_STEP := 350
-const MAX_RANK := 15
+const MAX_RANK := 10
 const JOIN_XP := 6000
 const RANK_XP := 2000
 ## Weapon tiers come at these ranks; armour at ranks 1 and 15.
@@ -258,6 +247,14 @@ static var SIDE_NAMES: Dictionary = Content.table("side_names")
 ## tint is laid over the sprite. Thornhold's grounds keep the plain ones.
 static var REGION_SKINS: Dictionary = Content.table("region_skins")
 static var ORIGIN_CITIES: Dictionary = Content.table("origin_cities")
+## The cities a new character may start from: everyone starts Concord, in
+## Thornhold or Saltmere (FACTIONS 12.2); Cinderfall is not a start.
+static func start_cities() -> Dictionary:
+	var out := {}
+	for id in ORIGIN_CITIES:
+		if bool(ORIGIN_CITIES[id].get("start", false)):
+			out[id] = ORIGIN_CITIES[id]
+	return out
 static var GENDERS: Dictionary = Content.table("genders")
 ## Heads to pick from per race and gender (art for them comes later).
 const HEADS := 4
