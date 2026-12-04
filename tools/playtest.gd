@@ -501,6 +501,11 @@ func part_save_and_reload() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	main._autosave_left = 0.05
 	await frames(10)
+	# The copy of the zones is taken a few a frame (view/main.gd _advance_save_job).
+	for i in range(200):
+		if main._save_job.is_empty():
+			break
+		await frames(1)
 	# The save is written on a thread: a new world's first one writes every
 	# zone's file before the head (S7c), so wait for it as closing does.
 	main._finish_save()
