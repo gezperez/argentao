@@ -42,6 +42,11 @@ const GROUND_STEPS := {0: "grass", 1: "dirt", 2: "water", 10: "snow", 12: "sand"
 const FILES := {
 	"click": "res://assets/audio/kenney_interface/click_001.ogg",
 	"error": "res://assets/audio/kenney_interface/error_001.ogg",
+	"coin": "res://assets/audio/kenney_rpg/handleCoins.ogg",
+	"gate": "res://assets/audio/kenney_rpg/doorClose_1.ogg",
+	"step_stone": "res://assets/audio/kenney_rpg/footstep00.ogg",
+	"hit": "res://assets/audio/kenney_rpg/knifeSlice.ogg",
+	"pickup": "res://assets/audio/kenney_rpg/handleSmallLeather.ogg",
 }
 
 var voices: Array[AudioStreamPlayer2D] = []
@@ -171,8 +176,10 @@ func play(sound_name: String, bus: String = "effects", offset: Vector2 = Vector2
 	if copies >= MAX_COPIES or free == -1:
 		refused += 1
 		return false
-	if stream == null:
-		stream = recorded(sound_name)
+	# A recorded sound of the credits list wins over a file of assets/sfx and the tone.
+	var rec = recorded(sound_name)
+	if rec != null:
+		stream = rec
 	if stream == null:
 		stream = tone(sound_name)
 	var v := voices[free]
