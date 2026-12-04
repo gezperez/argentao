@@ -132,7 +132,34 @@ Stop the server (announce first), update `/opt/argentao`, start it. Players on
 an older client are refused with "not the same version" (the wire's version,
 `sim/link/wire.gd`); raise it when a change breaks compatibility.
 
+## Mail for the reset code (Resend)
+
+The owner chose Resend (DECISIONS 106ad7c6). The server's code is written and
+tested against a local fake endpoint; nothing real has been sent. To turn it on:
+
+1. Make an account at resend.com and add your sending domain (it gives you DNS
+   records to add at your registrar: **SPF** and **DKIM**, and optionally DMARC).
+   Wait until Resend shows the domain as verified. Without a verified domain
+   mail from your address is refused (Resend's test sender only mails you).
+2. Make an API key limited to "sending access" for that domain.
+3. On the machine, create `<data folder>/mail.json` (mode 600, never committed,
+   never in a backup you share):
+
+   ```json
+   {"provider": "resend", "key": "re_...", "from": "no-reply@yourdomain", "from_name": "IridiumAO"}
+   ```
+4. Restart the server; the log says `mail: resend as no-reply@yourdomain`.
+5. Test it once: `tools/server_admin.sh "mailtest you@example.com"`. The answer
+   is "queued"; the outcome (sent, or HTTP code of the refusal) is in the log
+   with the address masked (`a***@example.com`). The key is never logged.
+
+Failures: a wrong key (401/403) or an unverified domain (403/422) is logged once
+and not retried; a network error, 5xx or 429 is tried three times. The reset
+screen answers the same either way (nobody learns who has an account); a failed
+mail only shows in the log.
+
 ## Left for the owner
 
 - The domain, the machine and the account at the provider (not in this repo).
-- The mail service for password reset (13.8): which one, and its key.
+- The Resend account, the verified sending domain (SPF, DKIM) and its key in
+  `mail.json`: "Mail for the reset code" above.
