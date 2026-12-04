@@ -381,6 +381,10 @@ int main(int argc, char** argv) {
             c.has_target = f[5] == "1";
             const json::Value turn_ctx = json::parse(f[8]);
             for (const auto& kv : turn_ctx.find("holders")->o) c.holders[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.b;
+            if (const json::Value* lo = turn_ctx.find("los"))
+                for (const auto& q : lo->a) c.los.push_back(q.i != 0);
+            if (const json::Value* ra = turn_ctx.find("rally"))
+                for (const auto& q : ra->a) c.rally.push_back(q.i);
             for (const auto& re : split(f[12], ';')) {
                 if (re.empty()) continue;
                 auto kind_rest = split(re, ':', 2);
@@ -388,7 +392,7 @@ int main(int argc, char** argv) {
                 creature::Nested nn;
                 nn.dice_after = std::strtoll(at[2].c_str(), nullptr, 10);
                 auto args = split(at[0], ',');
-                if (kind_rest[0] == "cast" || kind_rest[0] == "move") nn.ok = args.back() == "1";
+                if (kind_rest[0] == "cast" || kind_rest[0] == "move" || kind_rest[0] == "charge" || kind_rest[0] == "pounce") nn.ok = args.back() == "1";
                 c.nested.push_back(nn);
             }
             std::vector<std::string> reactions;
@@ -396,6 +400,7 @@ int main(int argc, char** argv) {
             std::string got;
             for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
             if (!(e == want)) fail("turn creature", line.substr(0, 100));
+            else if (!(e.ab == creature::abilities_from_json(json::parse(f[13])))) fail("turn abilities", line.substr(0, 100));
             else if (c.has_target && !(t == t_want)) { std::string tk; for (const auto& kv : t.tokens) tk += std::to_string(kv.first) + ":" + kv.second.kind + std::to_string(kv.second.until) + " "; fail("turn target got " + tk + " pos " + std::to_string(t.x) + "," + std::to_string(t.y), f[11] + " tick " + f[2] + " " + f[8]); }
             else if (got != f[12]) fail("turn reactions " + got, line.substr(0, 100));
             else if (int64_t(dice.state()) != std::strtoll(f[9].c_str(), nullptr, 10)) fail("turn dice after", line.substr(0, 100));
