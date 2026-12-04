@@ -244,7 +244,7 @@ func _init() -> void:
 			srk.sort()
 			for k in srk:
 				sr.append("%s:%d" % [str(k), int(e.spell_ready[k])])
-			who += " sr %s nb %s" % [",".join(sr) if not sr.is_empty() else "-", ("%s/%d/%d/%d" % [str(e.next_blow["what"]), int(e.next_blow["left"]), int(e.next_blow["until"]), int(e.next_blow["ticks"])]) if not e.next_blow.is_empty() else "-"]
+			who += " sr %s nb %s" % [",".join(sr) if not sr.is_empty() else "-", ("%s/%d/%d/%d" % [str(e.next_blow["what"]), int(e.next_blow["left"]), int(e.next_blow["until"]), int(e.next_blow.get("ticks", 0))]) if not e.next_blow.is_empty() else "-"]
 		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s faction %s decisions %d flank %d blocked %d threat %s steer %d/%d/%d,%d/%s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
 			e.faction if e.faction != "" else "-", e.decisions - int(decided.get(id, 0)), e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
