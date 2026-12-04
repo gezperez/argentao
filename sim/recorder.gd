@@ -290,6 +290,10 @@ static func cast_body(w, e, spell_id := "") -> String:
 	d["ward"] = e.ward
 	d["spell_ready"] = e.spell_ready
 	d["skill_base"] = {"magic": e.skill_base.get("magic", 0), "resistance": e.skill_base.get("resistance", 0)}
+	d["sta"] = e.sta
+	d["max_sta"] = e.max_sta
+	d["ghost"] = e.ghost
+	d["carries_relic"] = e.carrying == "relic"
 	d["learned"] = [spell_id] if e.learned.has(spell_id) else []
 	d["grandfathered"] = [spell_id] if e.grandfathered.has(spell_id) else []
 	return JSON.stringify(d)
@@ -298,7 +302,13 @@ static func cast_body(w, e, spell_id := "") -> String:
 static var _cast_spell := ""
 
 
+static var _area_before := PackedStringArray()
+static var _area_after := PackedStringArray()
+
+
 static func cast_start(spell_id: String) -> void:
+	_area_before = PackedStringArray()
+	_area_after = PackedStringArray()
 	casting = true
 	_cast_spell = spell_id
 	_cast_aim = "none"
@@ -318,6 +328,20 @@ static func cast_target(w, e, t) -> void:
 		_cast_target = cast_body(w, t, _cast_spell)
 
 
+## An area spell: the bodies it strikes, in order (their states before; each one's after is taken at its hit).
+static func cast_area(w, struck: Array) -> void:
+	if not casting:
+		return
+	_cast_aim = "area"
+	for t in struck:
+		_area_before.append(cast_body(w, t, _cast_spell))
+
+
+static func cast_mark_area(w, t) -> void:
+	if casting:
+		_area_after.append(cast_body(w, t, _cast_spell))
+
+
 ## The states after the cast's own work, taken just before the first nested call (damage, effect).
 static func cast_mark(w, e) -> void:
 	if not casting or _cast_marked:
@@ -335,7 +359,75 @@ static func cast_react(kind: String, args: Array, before: int, after: int) -> vo
 ## `cast|dice before|tick|turns open|zone step|spell|aim|caster before|target before|dice after|result|caster after|target after|reactions`
 static func cast_line(w, dice_before: int, spell_id: String, before: String, ok: bool, e) -> void:
 	cast_mark(w, e)
+	if _cast_aim == "area":
+		_cast_target = "[" + ",".join(_area_before) + "]"
+		_cast_mark_target = "[" + ",".join(_area_after) + "]"
 	lines.append("cast|%d|%d|%d|%d|%s|%s|%s|%s|%d|%d|%s|%s|%s" % [dice_before, w.tick, 1 if w._turns_open else 0, w._zone_step, spell_id,
 		_cast_aim, before, _cast_target, w.rng.state, 1 if ok else 0, _cast_mark_caster, _cast_mark_target, ";".join(_cast_reacts)])
 	casting = false
 	_cast_t = null
+
+
+# --- creatures: the choice of a target (docs/ENGINE.md E5a) ---------------------
+
+static var targeting := false
+static var _tt := {}
+static var _tt_reacts := PackedStringArray()
+
+
+static func target_state(e) -> String:
+	var threat: Array = []
+	for id in e.threat:
+		threat.append([int(id), int(e.threat[id])])
+	return JSON.stringify({"id": e.id, "level": e.level, "aggro_range": e.aggro_range, "target_id": e.target_id, "decisions": e.decisions,
+		"faction": e.faction, "boss": e.boss, "threat": threat})
+
+
+static func tt_start(ztick: int, steps: int) -> void:
+	targeting = true
+	_tt = {"exists": {}, "valid": {}, "dist": {}, "near": [], "cur_dist": 0}
+	_tt_ztick = ztick
+	_tt_steps = steps
+	_tt_reacts = PackedStringArray()
+
+
+static var _tt_ztick := 0
+static var _tt_steps := 1
+
+
+static func tt_exists(id: int, there: bool) -> void:
+	if targeting:
+		_tt["exists"][str(id)] = there
+
+
+static func tt_valid(id: int, ok: bool) -> void:
+	if targeting:
+		_tt["valid"][str(id)] = ok
+
+
+static func tt_dist(id: int, d: int) -> void:
+	if targeting:
+		_tt["dist"][str(id)] = d
+
+
+static func tt_near(list: Array, is_char: Callable) -> void:
+	if targeting:
+		for t in list:
+			_tt["near"].append([t.id, t.level, is_char.call(t)])
+
+
+static func tt_cur(d: int) -> void:
+	if targeting:
+		_tt["cur_dist"] = d
+
+
+static func tt_react(kind: String, args: Array) -> void:
+	if targeting:
+		_tt_reacts.append("%s:%s" % [kind, ",".join(PackedStringArray(args.map(func(a): return str(a))))])
+
+
+## `target|tick|ztick|steps|creature before|context|result id|creature after|reactions`
+static func target_line(w, before: String, e, result) -> void:
+	lines.append("target|%d|%d|%d|%s|%s|%d|%s|%s" % [w.tick, _tt_ztick, _tt_steps, before, JSON.stringify(_tt), result.id if result != null else -1,
+		target_state(e), ";".join(_tt_reacts)])
+	targeting = false

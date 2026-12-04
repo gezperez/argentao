@@ -1466,7 +1466,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return _try_cast(e, spell_id, target_pos)
 	var spell: Dictionary = book[spell_id]
 	var kind: String = str(spell.get("kind", "" if is_character(e) else "bolt"))
-	if not kind in ["bolt", "heal", "cure", "hold", "ward", "aura", "veil"] or spell.has("sta"):
+	if not kind in ["bolt", "heal", "cure", "hold", "ward", "aura", "veil", "area", "revive", "gate", "blow"]:
 		return _try_cast(e, spell_id, target_pos)
 	var dice_before: int = rng.state
 	var before: String = Recorder.cast_body(self, e, spell_id)
@@ -1682,6 +1682,7 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		if not _can_harm(e, t) or peaceful(e, t) or friend(e, t) or Group.mates(e, t):
 			continue
 		struck.append(t)
+	Recorder.cast_area(self, struck)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
@@ -1691,9 +1692,15 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
 		var raw: int = Dice.between(rng, power.x, power.y)
 		var dmg: int = Combat.resist(rng, t, raw) if is_character(t) else maxi(1, raw - Combat.absorb(rng, t) / 2 - t.ward)
+		Recorder.cast_mark(self, e)
+		Recorder.cast_mark_area(self, t)
+		var before_hit: int = rng.state
 		_damage(t, dmg, e)
+		Recorder.cast_react("damage", [t.id, dmg, 1 if t.alive else 0], before_hit, rng.state)
 		if spell.has("effect") and t.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
+			var before_fx: int = rng.state
 			apply_effect(t, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
+			Recorder.cast_react("effect", [t.id, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0))], before_fx, rng.state)
 	return true
 
 
@@ -1706,11 +1713,14 @@ func _cast_revive(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) 
 		if e.kind == "player":
 			_tell(e, "There is no ghost of a friend there.")
 		return false
+	Recorder.cast_target(self, e, ghost)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": ghost.pos, "spell": spell_id})
+	Recorder.cast_mark(self, e)
+	Recorder.cast_react("resurrect", [ghost.id, float(spell.get("share", 0.25))], rng.state, rng.state)
 	resurrect(ghost, float(spell.get("share", 0.25)))
 	if ghost.kind == "player" and e != ghost:
 		_emit("info", {"text": "%s brings you back." % e.display_name})
@@ -1908,6 +1918,7 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 		target = _foe_target(e, spell, target_pos)
 		if target == null:
 			return false
+		Recorder.cast_target(self, e, target)
 		if spell.get("creatures_only", false) and target.kind != "npc":
 			_tell(e, "%s works only on creatures." % spell["name"])
 			return false
@@ -1940,14 +1951,17 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 	if spell.has("cures"):
 		cure(e, spell["cures"])
 	if target != null:
-		apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+		_cast_effect(e, target, str(spell["effect"]), int(spell["ticks"]), 0)
+		var before_hit: int = rng.state
 		_damage(target, 0, e, true)
+		Recorder.cast_react("damage", [target.id, 0, 1 if target.alive else 0], before_hit, rng.state)
 	elif spell.has("effect"):
-		apply_effect(e, str(spell["effect"]), int(spell["ticks"]))
+		_cast_effect(e, e, str(spell["effect"]), int(spell["ticks"]), 0)
 	if spell.has("heal_pct"):
 		_mend(e, e, maxi(1, e.max_hp * int(spell["heal_pct"]) / 100))
 	if spell.has("next_blow"):
 		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"])}
+		Recorder.cast_react("next_blow", [e.id, str(spell["next_blow"]), tick + int(spell["ticks"])], rng.state, rng.state)
 	_emit("technique", {"pos": e.pos, "spell": spell_id, "hp": hp_cost})
 	return true
 
@@ -2605,6 +2619,10 @@ func _can_harm(a, b) -> bool:
 		# Host strike anyone. Towns keep their law (`peaceful`).
 		if a.ghost or b.ghost or map.beginner():
 			return false
+		# A player under level 10 is safe from every character, on any map
+		# (FACTIONS 12.8, SERVER.md 6.7); creatures still strike.
+		if b.kind == "player" and b.level < Rules.PLAYER_FLOOR:
+			return false
 		# Safe mode off: you may strike anyone, your own included (and become
 		# a renegade for it, FACTIONS 11).
 		if a.kind == "player" and not a.safe_mode:
@@ -2669,6 +2687,9 @@ func enemy_town(e) -> bool:
 func peaceful(a, b) -> bool:
 	if not (map.is_safe(a.pos) or map.is_safe(b.pos)):
 		return false
+	# Inside a city nobody fights a person, whatever the side (FACTIONS 12.1).
+	if is_character(a) and is_character(b):
+		return true
 	if map.side in ["concord", "host"]:
 		return not enemies(a, b)
 	return true
@@ -3920,14 +3941,15 @@ static func is_character(e) -> bool:
 ## Whether `t` may be fought by `e` here: alive, in this zone, an enemy of it,
 ## and not sheltered by a town (a side's soldiers fight in their own town).
 func _valid_target(e, t) -> bool:
-	if t == null or t == e or not t.alive or not entities.has(t.id):
+	if t == null:
 		return false
+	var ok := false
 	# Hidden: lost track of (PLAN 7.9).
-	if t.hidden:
-		return false
-	if not hostile_to(e, t):
-		return false
-	return not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+	if t != e and t.alive and entities.has(t.id) and not t.hidden and hostile_to(e, t):
+		ok = not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+	if Recorder.targeting:
+		Recorder.tt_valid(t.id, ok)
+	return ok
 
 
 ## The fighter's target, from its threat table (PEOPLE 6.2). Every
@@ -3935,7 +3957,19 @@ func _valid_target(e, t) -> bool:
 ## range, lets old threat fade, and switches only when another clearly
 ## passes the current target.
 func _choose_target(e: Entity):
+	if not Recorder.on:
+		return _choose_target_rules(e)
+	var before: String = Recorder.target_state(e)
+	Recorder.tt_start(ztick, decision_steps())
+	var t = _choose_target_rules(e)
+	Recorder.target_line(self, before, e, t)
+	return t
+
+
+func _choose_target_rules(e: Entity):
 	var current: Entity = entities.get(e.target_id) if e.target_id >= 0 else null
+	if e.target_id >= 0:
+		Recorder.tt_exists(e.target_id, current != null)
 	if current != null and not _valid_target(e, current):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
@@ -3946,6 +3980,9 @@ func _choose_target(e: Entity):
 	e.decisions += 1
 	for id in e.threat.keys():
 		var t: Entity = entities.get(id)
+		Recorder.tt_exists(id, t != null)
+		if t != null:
+			Recorder.tt_dist(id, distance(e.pos, t.pos))
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
 			e.threat.erase(id)
 		else:
@@ -3956,6 +3993,7 @@ func _choose_target(e: Entity):
 	# lower id.
 	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
 	_near.sort_custom(func(a, b): return a.id < b.id)
+	Recorder.tt_near(_near, is_character)
 	for t: Entity in _near:
 		if t != e and _valid_target(e, t) and not ignores(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
@@ -3969,6 +4007,7 @@ func _choose_target(e: Entity):
 		_set_target(e, null)
 		return null
 	if current != null and best != current:
+		Recorder.tt_cur(distance(e.pos, current.pos))
 		var margin: int = Data.THREAT_SWITCH_MELEE_PCT if distance(e.pos, current.pos) <= 1 else Data.THREAT_SWITCH_RANGED_PCT
 		if best_threat * 100 < int(e.threat.get(current.id, 0)) * margin:
 			best = current
@@ -4004,6 +4043,7 @@ func _set_target(e, t) -> void:
 	# Hand back any token held on the old target.
 	var old = entities.get(e.target_id) if e.target_id >= 0 else null
 	if old != null:
+		Recorder.tt_react("token_release", [e.target_id, e.id])
 		old.tokens.erase(e.id)
 	e.target_id = new_id
 

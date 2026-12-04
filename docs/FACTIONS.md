@@ -529,12 +529,13 @@ entry in section 2, and the creation choice in section 11. Not built yet.
 
 ### 12.3 Kills
 
-- **A kill is the death of an adventurer** (a computer-run character) by
-  your hand. Creatures, soldiers and guards do not count.
-- **An adventurer more than 10 levels below you does not count.**
+- **A kill is the death of a character** (an adventurer, or a real player:
+  owner, 2026-12-03) by your hand. Creatures, soldiers and guards do not count.
+- **A character 10 or more levels below you does not count** (owner,
+  2026-12-03; "10 or more", as SERVER.md 6.7).
 - Two counters, kept for life and saved:
-  - *Army kills:* adventurers of the Unsworn or the Ember Host.
-  - *Ember kills:* every adventurer: Unsworn, Concord, Dawn Guard or Ember
+  - *Army kills:* characters of the Unsworn or the Ember Host.
+  - *Ember kills:* every character: Unsworn, Concord, Dawn Guard or Ember
     (an Ember killing an Ember counts).
 - A Concord's kills of Concord cannot happen (you turn Unsworn first), so
   they never count towards the army. If you are pardoned back into the
@@ -602,7 +603,7 @@ entry in section 2, and the creation choice in section 11. Not built yet.
   Unsworn); `army` stays. The `points` wallets and `Data.RANKS` (15) go,
   replaced by two kill counters and ten ranks per army.
 - `sim/faction.gd`: who may attack whom; no fighting in a city for anyone;
-  the kill rule (adventurer, not more than 10 levels below).
+  the kill rule (a character, not 10 or more levels below).
 - Creation: Concord only. The Host's adventurers: today 42% of
   adventurers are Host; they now come from Unsworn adventurers with
   enough kills (PEOPLE, a follow-up).
@@ -629,7 +630,7 @@ tests with it:
    standing of an entity (`concord`/`unsworn`/`host`), `may_attack(a, b,
    in_city, safe_mode)`, the level floor (a character under level 10 cannot
    be attacked by another person on any map), `kill_counts(killer, victim)`
-   (adventurer, not more than 10 levels below), rank from a kill count for
+   (a character, not 10 or more levels below), rank from a kill count for
    both armies (600 gives rank 4). Tests: the whole 12.2 table, 12.3 and 12.4.
 2. **Fighting rules in the world**: no strike or spell on a person inside a
    city; the first strike with safe mode off against a Concord turns a
@@ -645,6 +646,23 @@ tests with it:
    follow-up; the 42% Host start goes away); view texts and the standing
    shown in the UI (Client line).
 
-**Open for the owner:** do kills of **real players** count as kills (the text
-says "an adventurer (a computer-run character)")? Proposed: yes, with the
-same 10-level rule, since 6.7 already speaks of killing people.
+**Answered (owner, 2026-12-03, DECISIONS eb6c1f29):** kills of real players
+count toward rank like adventurers, with the same 10-level rule. (12.3's
+"an adventurer (a computer-run character)" reads: any character.)
+
+**Step 1 done** (2026-12-03): `sim/link/rules.gd` has `standing`, `may_attack`
+(`"no"`, `"yes"` or `"unsworn"`), `kill_counts` and `rank_from_kills`, tested
+by group `standings` (`tests/test_standings.gd`); nothing in the world calls
+them yet. The kill gap is "10 or more" (`Rules.KILL_GAP`, owner's answer).
+The level floor covers computer-run adventurers too (owner, DECISIONS
+dd4131ec): neither players nor adventurers may attack a player under level 10;
+creatures still can.
+
+**Step 2 done** (2026-12-03): in `sim/world.gd`, `_can_harm` refuses any
+character's blow at a player under level 10 (adventurer AI never picks such a
+player as prey, since it targets only where `_can_harm` holds), and `peaceful`
+now holds between two characters whenever either stands in a city, whatever the
+side (guards and soldiers keep their old town law). The Concord-strikes-Concord
+turn to Unsworn, and the Dawn Guard member losing the army, already existed
+(`_turn_renegade`, FACTIONS 11). Fights between characters change, so
+`tests/data/e4_small.rec` and same_world may differ.

@@ -20,6 +20,7 @@ constexpr double SPELL_SCALE_PER_LEVEL = 0.03;
 constexpr int64_t THREAT_HEAL_PCT = 50;
 constexpr double RESIST_PER_SKILL = 0.005, RESIST_PER_LEVEL = 0.002, RESIST_CAP = 0.6;
 constexpr int64_t MEMORY_HEAL = 15;
+constexpr int64_t GATE_CALM_TICKS = 10 * 20;
 
 // content/spells.json, creature_spells.json and the effects that block casting.
 class Table {
@@ -37,7 +38,8 @@ struct Body {
     combat::Body cb;
     effects::FxBody fx;
     std::string class_id;
-    int64_t mana = 0, max_mana = 0, cast_at = 0, ward = 0;
+    int64_t mana = 0, max_mana = 0, cast_at = 0, ward = 0, sta = 0, max_sta = 0;
+    bool ghost = false, carries_relic = false;
     std::map<std::string, int64_t> spell_ready, skill_base;
     std::vector<std::string> learned, grandfathered;
     bool operator==(const Body& o) const;
@@ -46,7 +48,7 @@ struct Body {
 Body body_from_json(const json::Value& v);
 
 // Where the aim landed (World._foe_target, _friendly_target: range, sight, law), as the recording says.
-enum class Aim { None, Self, Other };
+enum class Aim { None, Self, Other, Area };
 
 // What came back of the nested calls (World._damage, apply_effect): the dice after each, and whether the
 // target was still alive after a damage.
@@ -60,6 +62,7 @@ struct Context {
     bool turns_open = false;
     Aim aim = Aim::None;
     std::vector<Nested> nested;
+    std::vector<Body*> area;       // area: the bodies the spell strikes, in order (the world's choice)
     std::vector<int64_t> touched;  // aura: the caster, then the teammates in reach (World._cast_aura), as the recording says
     size_t next = 0;
 };
