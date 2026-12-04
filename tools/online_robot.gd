@@ -110,8 +110,6 @@ func _run() -> void:
 	ui["code"].text = mail.last_code()
 	await click(ui["go"])
 	check("the right code logs in and the character list shows", await wait_for(func(): return main._online.get("step") == "lobby"), str(main._online.get("step")) + " " + status())
-	# Resending used the account's gap between mails: the lost-password section later asks for its own.
-	game.net.limits._reset_last.clear()
 	check("the list is empty", main._online["ui"]["rows"].is_empty())
 
 	print("\n-- Character")

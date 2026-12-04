@@ -12,9 +12,15 @@ const AUTOSAVE_TICKS := 1200
 var world
 var accounts
 var interval: int = AUTOSAVE_TICKS
-## character id → {"account": name, "player": body id}
+## character id → {"account": name, "player": body id, "slot": tick of the interval it is saved at}
 var online := {}
 var _last_save := 0
+## slot → character ids saved at that tick of every interval. A minute's saves all at once held the
+## tick for 20 ms at 25 players and 130 ms at 200 (tools/save_bench.gd, SCALE 18.11); one each at its own
+## tick costs about 0.7 ms a player-minute, spread. A player's slot is the tick they logged in at (so one
+## player's saves are a whole interval apart, as before), moved on while that slot already holds its share (online / interval + 1), so a restart
+## wave's logins do not pile up on a few ticks.
+var _slots := {}
 
 
 func _init(w, a, autosave_ticks: int = AUTOSAVE_TICKS) -> void:
@@ -34,7 +40,17 @@ func login(account_name: String, char_id: String) -> Dictionary:
 	var body = world.player_restore(content)
 	if body == null:
 		return {"ok": false, "error": "That character cannot be loaded.", "body": null}
-	online[char_id] = {"account": account_name, "player": body.id}
+	var span: int = maxi(1, interval)
+	var cap: int = online.size() / span + 1
+	var slot: int = world.tick % span
+	for i in span:
+		if _slots.get(slot, []).size() < cap:
+			break
+		slot = (slot + 1) % span
+	if not _slots.has(slot):
+		_slots[slot] = []
+	_slots[slot].append(char_id)
+	online[char_id] = {"account": account_name, "player": body.id, "slot": slot}
 	return {"ok": true, "error": "", "body": body}
 
 
@@ -48,6 +64,11 @@ func logout(char_id: String) -> bool:
 		if not accounts.save_character(str(online[char_id]["account"]), char_id, world.player_save(p)):
 			return false
 		world.remove_player(p.id)
+	var slot: int = int(online[char_id].get("slot", -1))
+	if _slots.has(slot):
+		_slots[slot].erase(char_id)
+		if _slots[slot].is_empty():
+			_slots.erase(slot)
 	online.erase(char_id)
 	return true
 
@@ -63,10 +84,18 @@ func save_all() -> int:
 	return n
 
 
-## Called after each tick: saves when the interval has passed.
+## Called after each tick: saves the characters whose slot this tick is (a few at most).
 func after_tick() -> void:
-	if world.tick - _last_save >= interval:
-		save_all()
+	var due = _slots.get(world.tick % maxi(1, interval))
+	if due == null:
+		return
+	for char_id in due:
+		var info = online.get(char_id)
+		if info == null:
+			continue
+		var p = world.players.get(int(info["player"]))
+		if p != null:
+			accounts.save_character(str(info["account"]), char_id, world.player_save(p))
 
 
 ## A clean shutdown: everyone out, saved.

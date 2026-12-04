@@ -10,6 +10,7 @@ const TESTS: Array[String] = [
 	"test_password_hash",
 	"test_account_rules",
 	"test_character_files",
+	"test_autosave_is_staggered",
 	"test_atomic_write",
 	"test_login_play_logout_login",
 	"test_killed_server_loses_one_interval",
@@ -302,4 +303,52 @@ func test_two_characters_one_world() -> void:
 		w.step()
 	check(pb.alive, "the world carries on")
 	check(a.load_character("alice", ia)["player"]["gold"] == 5 and a.load_character("bob", ib)["player"]["gold"] == 6, "each file has its own character")
+	after_each_cleanup()
+
+
+## The autosave writes each character at its own tick of the interval (SCALE 18.11): never more than a
+## few in one tick, and each one once an interval.
+func test_autosave_is_staggered() -> void:
+	var a = _accounts()
+	var w0 = linked_world()
+	var w = _world_at(0)
+	var interval := 60
+	var play = Play.new(w, a, interval)
+	var ids: Array = []
+	for i in range(12):
+		var an := "user%d" % i
+		_with_account(a, an)
+		var content: Dictionary = w0.player_save(w0.player)
+		content["player"]["display_name"] = "Hero%d" % i
+		var r: Dictionary = a.create_character(an, content)
+		check(r.get("ok", false), "character %d is made" % i)
+		w.tick = (i * 7) % 20
+		check(play.login(an, r["id"])["ok"], "character %d logs in at tick %d" % [i, w.tick])
+		ids.append(r["id"])
+	# Mark each character's body so a save shows (gold = tick-stamped), then run an interval and count what each tick wrote.
+	var per_tick := {}
+	var seen := {}
+	w.tick = 100
+	for t in range(interval * 2):
+		w.tick = 100 + t
+		for i in range(12):
+			var body = w.players[int(play.online[ids[i]]["player"])]
+			body.gold = 1000 + t
+		play.after_tick()
+		for i in range(12):
+			var g: int = int(a.load_character("user%d" % i, ids[i])["player"]["gold"])
+			if g == 1000 + t:
+				per_tick[t] = int(per_tick.get(t, 0)) + 1
+				seen[ids[i]] = int(seen.get(ids[i], 0)) + 1
+	var worst := 0
+	for t in per_tick:
+		worst = maxi(worst, per_tick[t])
+	check(worst <= 2, "at most 2 characters are written in one tick (%d)" % worst)
+	check(seen.size() == 12, "every character was saved (%d of 12)" % seen.size())
+	var once_each := true
+	for id in seen:
+		if seen[id] != 2:
+			once_each = false
+	check(once_each, "each was saved once an interval (twice in two)")
+	play.shutdown()
 	after_each_cleanup()

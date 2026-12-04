@@ -793,7 +793,7 @@ func _resend(c: Conn, d: Dictionary) -> void:
 	if typeof(name) != TYPE_STRING:
 		_kick(c, "bad packet")
 		return
-	if not limits.reset_allowed(c.addr, name):
+	if not limits.reset_allowed(c.addr, name, "confirm"):
 		_result(c, "resend", false, "Too many requests. Try again later.")
 		return
 	if accounts.has_account(name) and not accounts.is_confirmed(name):

@@ -1152,6 +1152,32 @@ equality tool; (c) the pool when E10 has it.
   After the fix: 0 of 2,400 packets differ (60 viewers, 40 ticks, chunks of 7) and 0 of 4,800 (120 viewers, chunks of 16).
   This tool is the equality proof for the pool: when threads exist, "N workers" replaces "chunks in turn".
 
+### 18.11 Saves and the tick (2026-12-04, measured with `tools/save_bench.gd`)
+
+Rule (DECISIONS 670c0bab): a save never slows the tick. Two periodic saves run on the tick's thread:
+
+| save | what it does on the tick | 25 players | 200 players |
+|---|---|---:|---:|
+| character autosave, **before** (all at once every minute) | `player_save` (0.05 ms each) plus one JSON file each (0.6 ms each: stringify, write, flush, rename) | **16 to 20 ms** | **130 to 200 ms** (3 to 4 ticks lost) |
+| character autosave, **now** (each character at its own tick of the minute) | the same work, a character or two a tick | worst tick 1.2 ms | worst tick 1.1 ms |
+| world save state (`World.save_state`, every 5 minutes; the files are written by a thread) | every changed zone copied into a dictionary | 3 ms (11 changed zones); 21 to 35 ms when all 96 are (the first save, or after a failed write) | the same: the bench's world is the same size, players are not in it |
+
+*Built:* `Play` now gives each logged-in character a slot (the tick of the interval they logged in at, moved on
+while that slot holds its share, `online / interval + 1`) and `after_tick` saves only the characters of this
+tick's slot: the same data lost at most an interval in a crash, the spike gone. The total work is the same
+(about 0.6 ms a character a minute, so 1,000 players are 0.6 ms a tick on average, 6,000 would be the tick's
+budget); beyond about 2,000 players the file writes themselves go to a worker with the copy still made on
+the tick (the copy is only 0.05 ms a character) - not needed for the one-machine milestone. `save_all`
+(shutdown, admin) still writes everyone at once, which is right there.
+
+*Not built, the plan for the world state:* 3 ms typical is fine; the 21 to 35 ms worst case (all zones changed) is
+inside the budget but not "never slows". Doing it a zone a tick does not work as it stands: bodies cross gates
+between zones (adventurers, creatures that follow), so zones copied on different ticks can hold one body twice or
+none. It becomes safe with S9's rules: a zone is saved at its own tick boundary and a body in transit is a queued
+message that the save journals (SCALE 19.2, 19.3), and with the per-zone world store (19.5 item 6), which also makes
+the files per zone. Until then the world save stays as it is; a server with many zones changed will show it in the
+log line "world save: N zones made in X ms".
+
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
 
 The long-term target is **10,000 human players in one world** (DECISIONS 670c0bab). One

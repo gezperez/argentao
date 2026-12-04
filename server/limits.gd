@@ -129,10 +129,13 @@ static func wait_words(seconds: float) -> String:
 	return "%d minutes" % int(ceil(s / 60.0))
 
 
-## Whether a reset mail may be asked for now by this address for this account
+## Whether a reset (or confirmation) mail may be asked for now by this address for this account
 ## name; counts it when it may. The same answer for a name that does not exist.
-func reset_allowed(address: String, account: String) -> bool:
-	var key: String = account.to_lower()
+## `kind` keeps the per-account gap of one sort of mail apart from another's ("reset" for a lost
+## password, "confirm" for a new code of the confirmation): a player who has just confirmed can
+## ask for a reset at once. The per-address hourly count is shared by both.
+func reset_allowed(address: String, account: String, kind: String = "reset") -> bool:
+	var key: String = kind + ":" + account.to_lower()
 	if _reset_last.has(key) and now - float(_reset_last[key]) < reset_account_gap:
 		return false
 	var times: Array = _resets.get(address, [])

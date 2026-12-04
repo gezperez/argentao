@@ -472,6 +472,8 @@ func test_email_confirmation() -> void:
 	var second: String = mail.last_code()
 	r = _ask(s, c, func(): c.resend_code("Newbie"))
 	check(not r["ok"] and r["error"].contains("Too many"), "and asking again at once is limited")
+	# The gap is the confirmation's own: a reset for the same account is not held by it.
+	check(s.limits.reset_allowed("10.9.9.9", "Newbie") and not s.limits.reset_allowed("10.9.9.9", "Newbie"), "a password reset is not held up by the resend's gap, and has its own")
 	r = _ask(s, c, func(): c.confirm_account("Newbie", code))
 	check(not r["ok"] and r["error"].contains("wrong or has run out"), "the first code was replaced by the second")
 	r = _ask(s, c, func(): c.confirm_account("Newbie", second))
