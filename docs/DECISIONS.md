@@ -592,3 +592,9 @@ Numbers only you can judge by playing.
 - Spells gate by level for now; the Magic gate comes with SPELLS S0.
 - Boss mounts: 1% a kill, the three chosen in MOUNTS 3.4.
 - No rogue; rogues in old saves become assassins.
+
+## Bans (owner, 2026-12-03)
+
+- The owner bans through the admin channel. A ban covers an account, an
+  internet address, or both. A banned player is kicked and refused at login.
+- Built by the Server line before FACTIONS 12 on the server.
