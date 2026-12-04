@@ -30,6 +30,7 @@ func _init() -> void:
 	if OS.get_environment("RECORD_SET") == "adventurers":
 		# tests/data/e6_small.rec: the adventurers' scenes (E6).
 		_decisions(w)
+		_decisions_extra()
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -702,7 +703,7 @@ func _decisions(w) -> void:
 	for i in range(14):
 		var c = w.spawn_npc(["wolf", "bandit", "rat", "skeleton"][i % 4], w._free_near(Vector2i(5 + (i % 7) * 4, 5 + (i / 7) * 9)))
 		c.threat[crowd[i].id] = 400
-	for step in range(220):
+	for step in range(110):
 		w.tick += 5
 		w.ztick += 1
 		for i in range(crowd.size()):
@@ -725,4 +726,60 @@ func _decisions(w) -> void:
 	Memory.level_cap(w, crowd[2])
 	crowd[2].mind["died_at"] = {"zone": "elsewhere", "level": 9, "tick": w.tick}
 	Memory.level_cap(w, crowd[2])
+	Recorder.all_decisions = false
+
+
+## The choices the first scene does not reach: flee (foes on it, low health, no
+## red potions), the event (an event is on, level 20 and up, not in a team) and
+## the town trip (a town with a merchant, short of potions with gold to buy).
+func _decisions_extra() -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(11, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	w.map.town = "Hollow"
+	w.map.side = "concord"
+	w.map.safe_rect = Rect2i(31, 31, 8, 8)
+	w.map.spawn = Vector2i(34, 34)
+	w.spawn_npc("merchant", Vector2i(34, 34))
+	w.event = {"kind": "border", "zone": w.map.name, "rect": [20, 20, 6, 6], "ends": w.tick + 100000,
+		"progress": {"concord": 0, "host": 0}, "contrib": {}, "squad": []}
+	Recorder.all_decisions = true
+	var classes: Array = Data.CLASSES.keys()
+	var crowd: Array = []
+	for i in range(24):
+		var side := "concord"
+		var level: int = 8 + i % 5 if i % 4 == 1 or i % 4 == 2 else 22 + i % 5
+		var a = _adv_at(w, classes[i % classes.size()], side, level, Vector2i(3 + (i % 8) * 3, (6 + (i / 8) * 4) if i % 4 == 0 else 26 + (i / 8) * 3), 7000 + i)
+		a.home = a.pos
+		crowd.append(a)
+	for i in range(0, 24, 6):
+		Group.form(w, crowd[i], crowd[i + 1])
+	for step in range(30):
+		w.tick += 5
+		w.ztick += 1
+		for i in range(crowd.size()):
+			var a = crowd[i]
+			if not a.alive:
+				continue
+			match i % 4:
+				0:  # pressed: a creature on it, hurt, out of potions
+					a.inventory.erase("red_potion")
+					a.hp = maxi(1, a.max_hp / 8)
+					if step % 15 == 0:
+						var c = w.spawn_npc("wolf", w._free_near(a.pos + Vector2i(1, 0)))
+						c.target_id = a.id
+				1:  # short of potions, with gold
+					a.inventory.erase("red_potion")
+					a.gold = 5000
+				2:  # a full pack
+					a.gold = 5000
+					for k in range(Data.MAX_STACKS):
+						a.inventory["junk%d" % k] = 1
+			if step % 10 == 0:
+				a.target_id = -1
+				a.mind.erase("why")
+			a.move_at = 0
+			a.last_turn = w.tick
+			Reasoner.decide(w, a)
 	Recorder.all_decisions = false

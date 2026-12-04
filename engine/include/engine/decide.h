@@ -42,15 +42,27 @@ class Table {
 public:
     explicit Table(const std::string& root);
     const std::vector<Option>& options(const std::string& profile) const;
+    double constant(const std::string& name) const { return constants_.at(name); }
     int slots(const std::string& profile) const;
 
 private:
     std::map<std::string, std::vector<Option>> options_;
     std::map<std::string, int> slots_;
+    std::map<std::string, double> constants_;
+};
+
+// What the inputs read of the body (E6b); the floats come as IEEE bits. Inputs only: not compared.
+struct Facts {
+    int64_t hp = 0, max_hp = 0, mana = 0, max_mana = 0, red = 0, level = 0, x = 0, y = 0, home_x = 0, home_y = 0, gold = 0;
+    int64_t asked_at = -3 * 60 * 20, short_since = 0;
+    bool has_short_since = false, rich = false, meditating = false;
+    double bold = 0.0, loyal = 0.0, greedy = 0.0, sociable = 0.0;
+    std::string side, errand;
 };
 
 struct Body {
     int64_t id = 0, group = -1, decisions = 0, target_id = -1;
+    Facts facts;
     std::vector<std::pair<int64_t, int64_t>> threat;  // insertion order
     std::string why, activity;
     bool operator==(const Body& o) const {
@@ -65,8 +77,29 @@ struct Nested {
     int64_t value = 0;  // an input's answer (the float's bits), or a chosen target's id
 };
 
+struct Enemy {
+    int64_t id = 0, level = 0, hp = 0, max_hp = 0;
+    bool enemies = false;  // World.enemies(e, c)
+};
+struct Team {
+    int64_t leader = -1, moved = 0, leader_x = 0, leader_y = 0;
+    bool leader_found = false, leader_here = false, hold = false, guard_here = false, leader_safe = false;
+    std::string intent, role;
+};
+// What Senses.look saw (recorded until the world is the engine's), and the answers of the world the inputs ask.
+struct Percept {
+    std::vector<int64_t> foes;
+    int64_t ally_foe = -1, prey = -1, pile_x = -1, allies = 0, hostiles = 0;
+    std::vector<Enemy> enemies;
+    bool has_team = false, banker = false;
+    Team team;
+};
+
 struct Context {
     int64_t tick = 0, g1 = -1, g2 = -1;  // the team id after check_leave, and when the options are scored
+    Percept p;
+    int64_t brave = -1;           // what the brave input chose (kept for who_brave)
+    std::vector<std::string> errors;  // an input that answered other than the recording
     std::vector<Nested> nested;
     size_t next = 0;
 };

@@ -483,6 +483,34 @@ int main(int argc, char** argv) {
             const json::Value dctx = json::parse(f[5]);
             if (const json::Value* g = dctx.find("g1")) c.g1 = g->i;
             if (const json::Value* g = dctx.find("g2")) c.g2 = g->i;
+            if (const json::Value* pj = dctx.find("percept")) {
+                auto num = [](const json::Value* v) { return v != nullptr ? v->i : int64_t(0); };
+                auto flag = [](const json::Value* v) { return v != nullptr && v->type == json::Value::Type::Bool && v->b; };
+                for (const auto& q : pj->find("foes")->a) c.p.foes.push_back(q.i);
+                c.p.ally_foe = num(pj->find("ally_foe"));
+                c.p.prey = num(pj->find("prey"));
+                c.p.pile_x = num(pj->find("pile_x"));
+                c.p.allies = num(pj->find("allies"));
+                c.p.hostiles = num(pj->find("hostiles"));
+                c.p.banker = flag(pj->find("banker"));
+                for (const auto& q : pj->find("enemies")->a) c.p.enemies.push_back({q.a[0].i, q.a[1].i, q.a[2].i, q.a[3].i, q.a[4].i != 0});
+                const json::Value* tm = pj->find("team");
+                if (tm != nullptr && tm->type == json::Value::Type::Object) {
+                    c.p.has_team = true;
+                    c.p.team.leader = num(tm->find("leader"));
+                    c.p.team.moved = num(tm->find("moved"));
+                    c.p.team.leader_found = flag(tm->find("leader_found"));
+                    c.p.team.leader_here = flag(tm->find("leader_here"));
+                    c.p.team.hold = flag(tm->find("hold"));
+                    c.p.team.guard_here = flag(tm->find("guard_here"));
+                    c.p.team.leader_safe = flag(tm->find("leader_safe"));
+                    c.p.team.intent = tm->find("intent")->s;
+                    c.p.team.role = tm->find("role")->s;
+                    const json::Value* lp = tm->find("leader_pos");
+                    c.p.team.leader_x = lp->a[0].i;
+                    c.p.team.leader_y = lp->a[1].i;
+                }
+            }
             for (const auto& re : split(f[8], ';')) {
                 if (re.empty()) continue;
                 auto kind_rest = split(re, ':', 2);
@@ -496,7 +524,8 @@ int main(int argc, char** argv) {
             decide::decide(decide_table, dice, c, f[3], e, reactions);
             std::string got;
             for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
-            if (!(e == want)) fail("decide body", line.substr(0, 100));
+            if (!c.errors.empty()) fail("decide " + c.errors[0], line.substr(0, 100));
+            else if (!(e == want)) fail("decide body", line.substr(0, 100));
             else if (got != f[8]) fail("decide reactions " + got.substr(0, 200), f[8].substr(0, 200));
             else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail("decide dice after", line.substr(0, 100));
         } else if (f[0] == "memory") {
