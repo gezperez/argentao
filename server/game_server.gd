@@ -150,6 +150,9 @@ func start(cfg: Dictionary) -> bool:
 		net.interest_in = Vector2i(20, 15)
 		net.interest_out = Vector2i(24, 18)
 		world.event_reach = net.interest_out
+	# The overload controller (SCALE 18.12): off unless asked for (--ladder).
+	if bool(cfg.get("ladder", false)):
+		net.ladder = net.Ladder.new()
 	if int(cfg.get("create_max", 0)) > 0:
 		net.limits.create_max = int(cfg["create_max"])
 	net.bans = Bans.new(data_dir + "/bans.json")

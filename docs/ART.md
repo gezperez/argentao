@@ -96,6 +96,84 @@ interface trim from a sample sheet (PO15).
    steps, lanterns, ivy, front gables): (a) redraw them with the same
    recipe so all towns match (a sample sheet first); (b) keep them.
 
+
+### Drawn for the Client line (DECISIONS 53 to 56, 2026-12-04)
+
+The owner said yes to all four; the art is drawn and in `assets/`. Each
+needs rules and map work before it shows in the game, which is the Client
+line's (it wires them in); nothing below is in `sim/` or the maps yet.
+
+**54, paving and planks** (`python3 tools/world_art.py town-ground`;
+sample `docs/world-art/town-ground-sample.png`). Three new ground kinds,
+64 by 64, four looks each, picked by the position hash like the rest:
+- `assets/world/paving_0..3.png`: flagstones for town squares.
+- `assets/world/street_0..3.png`: setts for streets.
+- `assets/world/planks_0..3.png`: boards for quays and piers. The boards
+  run east and west; a pier running north and south looks right as it is
+  (boards across a walker going north), so no turned set is drawn.
+Needs: three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
+sound and footsteps as FLOOR for paving and street, as the bridge for
+planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
+`["street", 4]`, `["planks", 4]`), the minimap colours, and the maps
+(Thornhold's squares and streets, MAPS 8; the harbour towns' quays) to
+place them.
+
+**53, soft edges** (`python3 tools/world_art.py ground-edges`; sample
+`docs/world-art/ground-edges-sample.png`, hard edges left, soft right).
+95 see-through overlays, 64 by 64, in `assets/world/edges/` with an
+`index.json`. Kinds rank road < dirt < sand < grass < snow; a higher kind
+spills a ragged lip onto a lower neighbour. For each tile the view draws
+the tile, then for every higher kind round it:
+- `<kind>_<mask>.png`, mask = the sides where that kind lies (N=1, E=2,
+  S=4, W=8; 1 to 15);
+- `<kind>_<ne|se|sw|nw>.png` for a diagonal neighbour of that kind when
+  neither side beside that corner is.
+Water instead gets `shore_*` the same way for any land beside it
+(shallows and foam); lava, walls, floors and the new paving keep hard
+edges. `edges_for()` in `tools/world_art.py` is the lookup written out as
+the reference. Needs: only the view (`view/main.gd`'s ground pass, line
+A's part of option F); no rules or map change. The overlays are static,
+so water's two frames still show under them.
+
+**55, town walls** (`python3 tools/world_art.py props-extra town_wall
+town_tower town_gate`, drawn in `tools/world_props.py`; sample
+`docs/world-art/town-walls-sample.png`, every piece in
+`docs/world-art/props-walls.png`). Three props of one tile each in
+`assets/world/props/` with their `index.json` entries, all `joins` and
+`joins_with` each other, picked by neighbour mask (N=1, E=2, S=4, W=8) as
+the fence and the bridge are:
+- `town_wall_0..15`: the curtain wall, a walk and battlements on top,
+  its arms toward each neighbour (a lone piece, mask 0, runs east-west).
+- `town_tower_0..15`: the same arms under a round tower with a slate cone
+  and a flag; for the ring's corners and every few tiles along a run.
+- `town_gate_0`: a gate in a wall running east-west; the way goes north
+  and south through its arch. `town_gate_1`: a gate in a wall running
+  north-south; the way goes east and west under the walk (the passage is
+  hidden under the wall, as walking through a gateway should look).
+  The view picks look 0 when the gate has an east or west wall neighbour,
+  else 1 (index key `gate`).
+The pictures are one tile wide and end at the tile's foot, so arms meet
+the next piece without a seam. Needs: a `town_wall` kind in the props
+rules (MAPS 8 table: 1 by 1, blocks all) with `town_tower` the same and
+`town_gate` blocking nothing (or only its two wall sides), the view's
+join lookup treating the three as one family (`joins_with`), and
+Thornhold's moor ring (about 30 by 22 tiles, four gates) placed on the
+map.
+
+**56, the first town buildings** (`python3 tools/world_art.py
+first-town`; sample `docs/world-art/first-town-sample.png`, each as it
+was beside the new). `house_s`, `house_m`, `temple`, `bank`, `smithy` and
+`inn` redrawn with Thornhold's recipe: the small house a front gable,
+dormers on the rest, timber framing and braces, shutters and flower
+boxes, lamps by the doors, steps, a round window and lancets on the
+temple, columns, pediment, barred windows and a coin sign on the bank, an
+awning, anvil, quench tub and hammer sign on the smithy, the mug sign and
+a barrel on the inn. Same footprints, the same file names; only their
+`index.json` entries changed (two pictures grew two units at the top, so
+their base point moved with the picture). Needs: nothing in the rules or
+maps; the robot's pixel shots of towns will differ and want new
+references (Client line).
+
 ---
 
 ## 1. What we have

@@ -239,6 +239,46 @@ is an ambush, x`AMBUSH_MULTIPLIER` 1.5). Veil (`_cast_veil`, effect
   (`tools/compare_classes.gd`) and in duels; report the change to the owner,
   no numbers changed without them.
 
+## R8. Survival trains by spending stamina, and speeds stamina back (added 2026-12-04)
+
+Today (PLAN 7.9, built 2026-11-30; `sim/world.gd` upkeep near line 3600,
+`Combat.survival_gain`, `Data.CALM_TICKS` / `SURVIVAL_BASE` /
+`SURVIVAL_PER_SKILL`): after `CALM_TICKS` (5 s) out of a fight, each
+regeneration step also brings back 0.4% of health and stamina, +0.02% per
+point, and **Survival trains only while mending** (`try_raise` in the upkeep).
+Spending stamina (attacks `ATTACK_STAMINA`, gathering `GATHER_STAMINA`,
+hiding `HIDE_STAMINA`, spells that cost stamina) trains nothing.
+
+- **Rule (owner, 2026-12-04):** Survival is the skill of enduring effort.
+  - **It trains when you spend stamina.** Every stamina-spending act (a blow,
+    a shot, a throw, a gathering stroke, a hide try, a stamina-cost spell)
+    is a practice of Survival through the usual `try_raise`, capped by level
+    like every skill. Training while mending stops (the skill is earned by
+    effort, not by resting); first value: one practice per act, whatever its
+    cost, to be tuned in BALANCE if it rises too fast for fighters.
+  - **More Survival, faster stamina back, in and out of a fight.** The base
+    stamina regeneration (`REGEN_INTERVAL / 4`, doubled when fed) grows with
+    the skill: first value +1% per point, so twice as fast at 100. The
+    out-of-fight bonus to health and stamina (`survival_gain`) stays as it
+    is.
+- **Who gets it:** everyone with skills: characters, adventurers (they
+  spend stamina the same way, so they train it too), the Relic carrier.
+  Creatures have no skills and are unchanged.
+- **Engine:** the upkeep is already ported to C++ (E7a, `engine::upkeep`),
+  and the practice on spending sits in the blow, shot, gather and hide
+  rules. So this is a rule change on both sides at once: the Engine line
+  makes it in GDScript and C++ in one commit, with the `upkeep|k` constants,
+  the recordings re-made and a new `tools/same_world.sh` reference (the dice
+  change: one more `try_raise` per act).
+- **Tests:** a blow, a gather and a hide try each give Survival practice; a
+  character resting out of a fight no longer gains Survival; stamina returns
+  twice as fast at Survival 100 as at 0, in a fight and out of it; the
+  out-of-fight bonus is unchanged; the C++ upkeep and zone shadow at 0
+  differ.
+- **Check after:** how fast a fighter's Survival rises over an hour of play
+  (`tools/compare_classes.gd` or a scene run), reported to the owner before
+  any number is tuned.
+
 ## Order and who
 
 **Owner, 2026-12-03: after SV2 (landed, `17901a60`), R1 to R5 are built
@@ -252,6 +292,10 @@ new robe's art) → R4 (spawns, the largest). Then R6 (blocking) and R7 (hiding)
 same day, by the Engine line after the R4 rework, one commit each. All before ENGINE E4 starts
 porting combat; the Engine line is told when each lands so its recordings
 (G3) are made after them.
+
+R8 (Survival, added 2026-12-04) comes after combat and the upkeep are
+already in C++, so the Engine line builds it in GDScript and C++ together,
+in one commit between two E7a slices. Owner, 2026-12-04: "Yes, build it now".
 
 The Server line is on SV2, which rewrites parts of `sim/world.gd`; R3 and R4
 touch `world.gd` too (`try_shoot`, `try_throw`, respawn and `populate`).

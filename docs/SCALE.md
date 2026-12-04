@@ -1125,6 +1125,15 @@ and the shared-block cache with a per-body version that the memos above stand in
   values; 328 versions kept, so the skip is exercised) and equal GDScript's decoded bodies; a second viewer on the same instance, sharing the
   zone's fields, gets the very bytes it gets alone; no private part in any other body. `phase_check` 7,084,890 bytes, 0 differ, 0 leaks.
   Tests: `test_native_snap_flag`.
+- **The send budget's held bodies in the class** (2026-12-04): `section(viewer, base_tick, own_block, held)`: `held` is a list of ids; each
+  is sent as the viewer already has it (fields and version from its base), so it makes no delta, and the history keeps what the client
+  believes; flags stay current; an id not in the base goes full. Proof (`section_check` `_held_check`): a viewer told to hold every other body
+  for 13 steps (70 held bodies) keeps each as it was, every other body equals an unheld viewer's, and at the last step it has caught up
+  exactly. **What E9 still has to add for the budget:** the decision "only its motion changed" cannot be made from `ver` alone. It needs a
+  second version per body, `mver`, the tick a non-motion field last changed (`Wire2.MOTION` is the list of motion fields), so the budget
+  runs in C++ over the rows (near 6 / mid 12 / far rings and the send counter, as `SendBudget.apply`) and hands its held ids to this
+  call; GDScript's `SendBudget` stays the reference and its byte-for-byte proof. Also E9's: the own block from the live row and the bind
+  replacing `load`. Until then `NetServer._send_snapshot` keeps the GDScript builder (no flag flips it).
 - **The per-body sparse dictionary in GDScript** (`LocalLink._sparse_other`): a body as nobody in particular sees it is made directly (no
   `Body` object, no walk over all its 90 fields, private ones left out), once per body per tick per zone. Same fields, same bytes
   (`test_sparse_body_direct`: the block of each equals the generic path's for creatures, townsfolk, adventurers, players, ghosts,

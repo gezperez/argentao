@@ -1,0 +1,35 @@
+{
+ "corners": [
+  "ne",
+  "nw",
+  "se",
+  "sw"
+ ],
+ "how": "draw the tile, then for each kind in order above the tile's own: <kind>_<side mask>, then <kind>_<corner> for a diagonal neighbour of that kind with neither side beside it; on water, shore_* the same way for any land neighbour",
+ "kinds": [
+  "dirt",
+  "grass",
+  "sand",
+  "snow"
+ ],
+ "order": [
+  "road",
+  "dirt",
+  "sand",
+  "grass",
+  "snow"
+ ],
+ "shore_on": [
+  "water"
+ ],
+ "sides": {
+  "e": 2,
+  "n": 1,
+  "s": 4,
+  "w": 8
+ },
+ "size": [
+  64,
+  64
+ ]
+}

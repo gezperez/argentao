@@ -1326,7 +1326,9 @@ and Hiding. Each is trained by use and capped by level like the rest:
   - Casting adventurers low on mana meditate too.
 - **Survival:** after 5 s without fighting, each regeneration step also
   brings back 0.4% of health and stamina, +0.02% per point. It trains
-  while mending.
+  while mending. *(To change, owner 2026-12-04: TWEAKS R8 — it trains by
+  spending stamina, and the skill speeds stamina back in and out of a
+  fight.)*
 - **Stabbing:** the deep wound's chance is a skill: 4% + 0.25% per point +
   0.1% per level, times the class's aptitude (rogue 1.6, hunter 1.0,
   others 0.6), capped at 45%. Every blow with a stabbing weapon trains it.

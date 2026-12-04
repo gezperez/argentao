@@ -165,9 +165,60 @@ func _class_check(lines: PackedStringArray, w) -> int:
 		if bs != ba or bs.is_empty():
 			bad += 1
 			print("class: step %d: a second viewer's section differs when the zone's fields are shared (%d against %d bytes)" % [step, bs.size(), ba.size()])
+	bad += _held_check(root, b_id)
 	var st: Dictionary = both.stats()
 	print("  class: %d steps, fields built %d, answered from the shared %d, versions kept %d" % [STEPS, st["built"], st["reused"], st["kept"]])
 	if int(st["reused"]) == 0 or int(st["kept"]) == 0:
 		bad += 1
 		print("class: nothing was shared, or no version was kept (%s)" % str(st))
+	return bad
+
+
+## The send budget's held ids (the `held` argument): a viewer Y that is told to hold every other body it has for steps 2 to 14, against
+## a viewer X on its own instance that holds nothing. Applied with Wire2.apply: a held body stays as Y had it; every other body is
+## what X has; at the last step nothing is held and Y has caught up with X exactly. Returns the number of differences.
+func _held_check(root: String, b_id: int) -> int:
+	var x = ClassDB.instantiate("ArgentaoSnapshot")
+	var y = ClassDB.instantiate("ArgentaoSnapshot")
+	var cx := {}
+	var cy := {}
+	var bad := 0
+	var held_total := 0
+	for step in STEPS:
+		var save := FileAccess.get_file_as_string("/tmp/section_save%d.json" % step)
+		if not x.load(root, save) or not y.load(root, save):
+			return bad + 1
+		var base: int = x.tick() - 1 if step > 0 else -1
+		var held := PackedInt32Array()
+		if step > 0 and step < STEPS - 1:
+			var n := 0
+			for id in cy:
+				n += 1
+				if n % 2 == 0:
+					held.append(int(id))
+		var before: Dictionary = cy.duplicate()
+		var sx: PackedByteArray = x.section(b_id, base, PackedByteArray())
+		var sy: PackedByteArray = y.section(b_id, base, PackedByteArray(), held)
+		if not Wire2.apply(sx, cx) or not Wire2.apply(sy, cy):
+			print("held: step %d: a section does not apply" % step)
+			return bad + 1
+		var hs := {}
+		for id in held:
+			hs[int(id)] = true
+		for id in cy:
+			if hs.has(id) and before.has(id) and x.tick() >= 0:
+				if cy[id] != before[id]:
+					bad += 1
+					print("held: step %d: held body %d changed" % [step, id])
+				held_total += 1
+			elif cy.get(id) != cx.get(id):
+				bad += 1
+				print("held: step %d: body %d differs from the unheld viewer's" % [step, id])
+		if step == STEPS - 1 and (cy.size() != cx.size() or cy != cx):
+			bad += 1
+			print("held: the last step did not catch up")
+	print("  held: %d held bodies kept as they were, the rest equal an unheld viewer's, caught up at the end" % held_total)
+	if held_total == 0:
+		bad += 1
+		print("held: nothing was held")
 	return bad

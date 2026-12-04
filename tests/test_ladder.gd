@@ -4,12 +4,17 @@ extends "res://tests/base.gd"
 
 const Dump = preload("res://sim/dump.gd")
 const Recorder = preload("res://sim/recorder.gd")
+const Ladder = preload("res://server/ladder.gd")
+const NetServer = preload("res://server/net_server.gd")
+const Accounts = preload("res://server/accounts.gd")
 
 const TESTS: Array[String] = [
 	"test_ladder_zero_is_unchanged",
 	"test_ladder_replay",
 	"test_ladder_leaves_player_zones_alone",
 	"test_ladder_env_clock_saves",
+	"test_ladder_controller",
+	"test_ladder_applies",
 ]
 
 ## The levels the scripted profile runs: tick -> level.
@@ -148,3 +153,72 @@ func test_ladder_env_clock_saves() -> void:
 	var da: Array = _run(a, 200, {})
 	var db: Array = _run(b, 200, {})
 	check(da == db, "a world saved and loaded mid-ladder runs on exactly as the one that did not stop")
+
+
+## Feeds the controller `n` ticks of the same times; returns how many changes it asked for.
+func _feed(c, n: int, world_us: int, snap_us: int, total_us: int) -> int:
+	var k := 0
+	for i in range(n):
+		if c.observe(world_us, snap_us, total_us):
+			k += 1
+	return k
+
+
+func test_ladder_controller() -> void:
+	var c = Ladder.new()
+	# A calm server never moves.
+	check(_feed(c, 1000, 5000, 5000, 20000) == 0 and c.a_level == 0 and c.r_level == 0, "a calm tick never moves the ladder")
+	# Over, but not for 2 s: nothing; one calm tick resets the run.
+	_feed(c, Ladder.UP_TICKS - 1, 30000, 5000, 45000)
+	_feed(c, 1, 5000, 5000, 20000)
+	_feed(c, Ladder.UP_TICKS - 1, 30000, 5000, 45000)
+	check(c.a_level == 0 and c.r_level == 0, "less than 2 s over, or a run broken by a calm tick, changes nothing")
+	# The world step is the big phase: ladder A climbs, one step per 2 s.
+	check(_feed(c, Ladder.UP_TICKS, 30000, 5000, 45000) == 1 and c.a_level == 1 and c.r_level == 0, "2 s over with the world step big: A1")
+	_feed(c, Ladder.UP_TICKS * 2, 30000, 5000, 45000)
+	check(c.a_level == 3 and c.r_level == 0, "and A to its top, one step at a time")
+	# At A's top the step passes to R, whichever phase is bigger.
+	_feed(c, Ladder.UP_TICKS, 30000, 5000, 45000)
+	check(c.a_level == 3 and c.r_level == 1, "A at its top: the next step is R1")
+	_feed(c, Ladder.UP_TICKS, 30000, 5000, 45000)
+	check(c.r_level == 2, "R2")
+	# Both at the top and still over: nothing more (dilation is not built); counted.
+	check(_feed(c, Ladder.UP_TICKS * 3, 30000, 5000, 45000) == 0 and c.a_level == 3 and c.r_level == 2 and c.capped >= 3, "both at the top: no further step, the cap is counted")
+	# Between the thresholds: nothing in either direction.
+	_feed(c, 2000, 5000, 5000, 40000)
+	check(c.a_level == 3 and c.r_level == 2, "between 60% and 85% it holds")
+	# Down: 10 s calm, one step, in the reverse order of the climb (R2, R1, then A3, A2, A1).
+	_feed(c, Ladder.DOWN_TICKS - 1, 5000, 5000, 20000)
+	check(c.r_level == 2, "just under 10 s calm: held")
+	_feed(c, 1, 5000, 5000, 20000)
+	check(c.r_level == 1 and c.a_level == 3, "10 s calm: R2 is left first")
+	_feed(c, Ladder.DOWN_TICKS * 4, 5000, 5000, 20000)
+	check(c.r_level == 0 and c.a_level == 0, "and on down, one step per 10 s, to 0")
+	# The snapshot phase big: R climbs first.
+	var d = Ladder.new()
+	_feed(d, Ladder.UP_TICKS, 5000, 40000, 47000)
+	check(d.r_level == 1 and d.a_level == 0, "snapshots the big phase: R1 first")
+
+
+func test_ladder_applies() -> void:
+	var w = linked_world()
+	w.remove_player(w.player.id)
+	var a = Accounts.new("%s/ladder_test_%d" % [OS.get_user_data_dir(), Time.get_ticks_usec()], 50)
+	var s = NetServer.new(w, a, 1200)
+	s.budget = s.SendBudget.settings({})
+	s.interest_in = Vector2i(20, 15)
+	s.interest_out = Vector2i(24, 18)
+	w.event_reach = s.interest_out
+	s.ladder = Ladder.new()
+	s.ladder.a_level = 2
+	s.ladder.r_level = 1
+	s.apply_ladder()
+	check(w.ladder_level == 2 and int(s.budget["far_period"]) == 6 and w.event_reach == Vector2i(24, 18), "A2 reaches the world, R1 slows the far bodies")
+	s.ladder.r_level = 2
+	s.apply_ladder()
+	check(w.event_reach == Vector2i(20, 15), "R2 shrinks the event reach to the inner box")
+	s.ladder.a_level = 0
+	s.ladder.r_level = 0
+	s.apply_ladder()
+	check(w.ladder_level == 0 and int(s.budget["far_period"]) == 4 and w.event_reach == Vector2i(24, 18), "back to 0: everything restored")
+	s.stop()
