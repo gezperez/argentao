@@ -46,6 +46,10 @@ Table::Table(const std::string& root) {
         if (const Value* h = kv.second.find("harmful")) i.harmful = h->type == Value::Type::Bool && h->b;
         if (const Value* d = kv.second.find("dot")) i.dot = d->type == Value::Type::Bool && d->b;
         i.regen = as_int(kv.second.find("regen"), 0);
+        if (const Value* sl = kv.second.find("slow")) i.slow = sl->type == Value::Type::Int ? double(sl->i) : sl->d;
+        if (const Value* ha = kv.second.find("haste")) i.haste = ha->type == Value::Type::Int ? double(ha->i) : ha->d;
+        if (const Value* bl = kv.second.find("blocks"))
+            for (const Value& x : bl->a) i.blocks.push_back(x.s);
         infos_[kv.first] = i;
     }
 }
