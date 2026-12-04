@@ -12,6 +12,7 @@ extends RefCounted
 const World = preload("res://sim/world.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const Accounts = preload("res://server/accounts.gd")
+const Social = preload("res://server/social.gd")
 const NetServer = preload("res://server/net_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
 const Bans = preload("res://server/bans.gd")
@@ -96,6 +97,7 @@ func start(cfg: Dictionary) -> bool:
 		else:
 			log.info(text)
 	net.bans = Bans.new(data_dir + "/bans.json")
+	net.social = Social.new(data_dir + "/accounts_data/social")
 	log.info("bans: %d on the list" % net.bans.count())
 	log.info("mail: %s" % net.mailer.describe())
 	_set_versions(cfg)

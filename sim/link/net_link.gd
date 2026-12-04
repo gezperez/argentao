@@ -223,12 +223,16 @@ func _receive(bytes: PackedByteArray) -> void:
 		Wire.CHAT_IN:
 			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("text")) == TYPE_STRING and typeof(d.get("from")) == TYPE_STRING:
 				_events.append({"type": "chat", "channel": str(d.get("channel", "zone")), "from": d["from"], "to": str(d.get("to", "")), "text": d["text"]})
+		Wire.SOCIAL_STATE:
+			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("friends")) == TYPE_ARRAY and typeof(d.get("incoming")) == TYPE_ARRAY and typeof(d.get("muted")) == TYPE_ARRAY:
+				social_state = d
 		Wire.KICK:
 			kicked = str(d.get("reason", "")) if typeof(d) == TYPE_DICTIONARY else ""
 			phase = "closed"
 
 
 func _reset_game() -> void:
+	social_state = {}
 	_states = {}
 	_state = {}
 	_last_tick = -1
@@ -323,6 +327,12 @@ func chat(channel: String, to: String, text: String) -> void:
 		_send(Wire.CHAT, {"channel": channel, "to": to, "text": text})
 	else:
 		say(text)
+
+
+## A friends or mute operation (SOCIAL, docs/SERVER.md 18).
+func social_op(op: String, name: String) -> void:
+	if social:
+		_send(Wire.SOCIAL, {"op": op, "name": name})
 
 
 func take_events() -> Array:

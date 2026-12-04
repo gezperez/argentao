@@ -15,6 +15,7 @@ extends RefCounted
 const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Chat = preload("res://server/chat.gd")
+const Social = preload("res://server/social.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Play = preload("res://server/play.gd")
 const World = preload("res://sim/world.gd")
@@ -90,7 +91,7 @@ var bans := Bans.new()
 ## Chat (server/chat.gd). `social` (friends and mutes, PO9) and `penalties`
 ## (admin mutes and warnings, PO10) are set by the game server, or stay null.
 var chat = Chat.new(self)
-var social = null
+var social = Social.new()
 var penalties = null
 ## What sends mail (docs/SERVER.md 13.8); the base class sends nothing.
 var mailer = Mailer.new()
@@ -99,6 +100,8 @@ var log_to := Callable()
 ## Unix time, replaceable by tests.
 var unix_now := Callable()
 var _conn_count := 0
+const SOCIAL_EVERY := 20
+var _social_sent := {}
 var _acc := 0.0
 ## Counted for the tests and the log: packets and bytes sent down.
 var sent_packets := 0
@@ -198,6 +201,8 @@ func step() -> void:
 			lingering.erase(char_id)
 			play.logout(char_id)
 	play.after_tick()
+	if ticks % SOCIAL_EVERY == 0:
+		_push_social()
 
 
 ## The clock: sockets, then as many ticks as `delta` seconds make.
@@ -410,6 +415,9 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 		Wire.CHAT:
 			if c.state == "playing" and c.link != null:
 				_chat(c, d)
+		Wire.SOCIAL:
+			if c.state == "playing" and c.link != null:
+				_social(c, d)
 		Wire.ACK:
 			if c.state == "playing":
 				var t: int = int(d.get("tick", -1)) if typeof(d.get("tick", -1)) == TYPE_INT else -1
@@ -650,6 +658,7 @@ static func _good_char_name(name: String) -> bool:
 
 
 func _enter(c: Conn, char_id: String) -> void:
+	_social_sent.erase(c.key)
 	var body = null
 	if lingering.has(char_id) and lingering[char_id]["account"] == c.account:
 		# Back within the grace period: the same body.
@@ -680,6 +689,7 @@ func _enter(c: Conn, char_id: String) -> void:
 
 ## The player leaves by their own choice: saved and out of the world now.
 func _leave(c: Conn) -> void:
+	_social_sent.erase(c.key)
 	play.logout(c.char_id)
 	c.link = null
 	c.char_id = ""
@@ -691,6 +701,7 @@ func _leave(c: Conn) -> void:
 func _dropped(c: Conn) -> void:
 	limits.forget(c.key)
 	chat.forget(c.key)
+	_social_sent.erase(c.key)
 	if c.job != null:
 		# Not waited for (that would hold the tick up for the whole hash):
 		# joined by _reap_orphans once it is done, and counted meanwhile.
@@ -748,6 +759,49 @@ func _tell(c: Conn, words: String) -> void:
 		var p = world.players.get(c.link.pid)
 		if p != null:
 			world._hear(p, {"type": "info", "text": words, "zone": p.zone})
+
+
+## A SOCIAL packet: {op, name}. The answer is a line in the player's console
+## and a fresh SOCIAL_STATE for both sides.
+func _social(c: Conn, d: Dictionary) -> void:
+	var op = d.get("op", "")
+	var name = d.get("name", "")
+	if typeof(op) != TYPE_STRING or typeof(name) != TYPE_STRING:
+		return
+	if not limits.take_social(c.key):
+		return
+	var p = world.players.get(c.link.pid)
+	if p == null:
+		return
+	var other: Dictionary = {}
+	var oc = find_playing(name)
+	if oc != null:
+		other = {"name": world.players[oc.link.pid].display_name, "account": oc.account}
+	var words: String = ""
+	if op != "list":
+		words = social.apply(c.account, p.display_name, op, name, other, _unix())
+	if words != "":
+		_tell(c, words)
+		if op == "friend_add" and words.begins_with("Asked") and oc != null:
+			_tell(oc, "%s wants to be your friend. Open the friends window (V) to answer." % p.display_name)
+	_push_social(c)
+	if oc != null:
+		_push_social(oc)
+
+
+## Sends the friends, requests and mutes to `only`, or to every playing
+## connection whose state changed (who is online changes it).
+func _push_social(only = null) -> void:
+	for c in playing():
+		if only != null and c != only:
+			continue
+		var st: Dictionary = social.state(c.account, func(n: String) -> String:
+			var fc = find_playing(n)
+			return world.players[fc.link.pid].zone if fc != null else "")
+		var sig: String = JSON.stringify(st)
+		if _social_sent.get(c.key, "") != sig:
+			_social_sent[c.key] = sig
+			_send(c, Wire.SOCIAL_STATE, st)
 
 
 ## Sends one packet to a connection (the chat and social code use this).

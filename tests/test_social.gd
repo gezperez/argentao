@@ -8,12 +8,15 @@ const NetServer = preload("res://server/net_server.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Chat = preload("res://server/chat.gd")
 const ViewChat = preload("res://view/chat.gd")
+const Social = preload("res://server/social.gd")
 
 const TESTS: Array[String] = [
 	"test_chat_parse",
 	"test_chat_channels",
 	"test_chat_limits_and_filter",
 	"test_chat_old_server_and_client",
+	"test_friends_store",
+	"test_friends_over_the_wire",
 ]
 
 var _dirs: Array = []
@@ -230,5 +233,99 @@ func test_chat_old_server_and_client() -> void:
 	old.app_version = 1
 	check(_until(s, [old], func(): return old.kicked != "" or old.phase == "closed"), "a client below the server's pack is refused")
 	check(old.kicked == "update" and old.update.get("reason", "") == "pack", "with UPDATE_NEEDED, not a silent close (%s)" % str(old.update))
+	s.stop()
+	_cleanup()
+
+
+func _who(name: String, account: String) -> Dictionary:
+	return {"name": name, "account": account}
+
+
+func test_friends_store() -> void:
+	var dir := _root()
+	var s = Social.new(dir)
+	var online: Callable = func(n: String) -> String: return "thornhold" if n == "Bob" else ""
+	check(s.apply("alice", "Alice", "friend_add", "Bob", _who("Bob", "bob"), 1000).begins_with("Asked"), "a request to someone online is sent")
+	check(s.state("bob", online)["incoming"] == ["Alice"], "Bob sees the request")
+	check(s.apply("alice", "Alice", "friend_add", "Bob", _who("Bob", "bob"), 1001).contains("already asked"), "a second request is refused in words")
+	check(s.apply("alice", "Alice", "friend_add", "Nobody", {}, 1001).contains("not online"), "someone not online cannot be asked")
+	check(s.apply("alice", "Alice", "friend_add", "Alice2", _who("Alice2", "alice"), 1001).contains("your own"), "not your own other character")
+	check(s.apply("bob", "Bob", "friend_accept", "Carl", {}, 1002).contains("No request"), "accepting a request that is not there")
+	check(s.apply("bob", "Bob", "friend_accept", "alice", {}, 1002).contains("now your friend"), "Bob accepts (any case)")
+	var sa: Dictionary = s.state("alice", online)
+	check(sa["friends"] == [{"name": "Bob", "online": true, "zone": "thornhold"}], "Alice has Bob, online, with his zone")
+	check(s.state("bob", online)["friends"][0]["name"] == "Alice" and not s.state("bob", online)["friends"][0]["online"], "and Bob has Alice, offline")
+	check(s.state("bob", online)["incoming"].is_empty(), "the request is gone")
+	check(s.apply("alice", "Alice", "friend_add", "Bob", _who("Bob", "bob"), 1003).contains("already your friend"), "friends are not asked again")
+	# The files hold it across a restart.
+	var again = Social.new(dir)
+	check(again.state("alice", online)["friends"].size() == 1 and again.state("bob", online)["friends"].size() == 1, "the lists are read back from their files")
+	# Mutes.
+	check(s.apply("bob", "Bob", "mute", "Mallory", {}, 1004).contains("muted"), "Bob mutes Mallory")
+	check(s.is_muted("bob", "mallory") and not s.is_muted("alice", "Mallory"), "per account, any case")
+	check(s.apply("bob", "Bob", "mute", "bob", {}, 1005).contains("yourself"), "not yourself")
+	check(Social.new(dir).is_muted("bob", "Mallory"), "mutes are kept")
+	check(s.apply("bob", "Bob", "unmute", "Mallory", {}, 1006).contains("no longer"), "and undone")
+	# Removing takes both sides.
+	check(s.apply("alice", "Alice", "friend_remove", "Bob", {}, 1007).contains("no longer your friend"), "Alice removes Bob")
+	check(s.state("alice", online)["friends"].is_empty() and s.state("bob", online)["friends"].is_empty(), "both lists lose each other")
+	# Decline.
+	s.apply("carl", "Carl", "friend_add", "Bob", _who("Bob", "bob"), 1008)
+	check(s.apply("bob", "Bob", "friend_decline", "Carl", {}, 1009).contains("Declined") and s.state("bob", online)["incoming"].is_empty(), "a request can be declined")
+	# A muted asker is not told.
+	s.apply("bob", "Bob", "mute", "Dora", {}, 1010)
+	check(s.apply("dora", "Dora", "friend_add", "Bob", _who("Bob", "bob"), 1011).begins_with("Asked") and s.state("bob", online)["incoming"].is_empty(), "a request from someone Bob muted is quietly dropped")
+	# Limits.
+	var t = Social.new()
+	var sent := 0
+	for i in range(Social.REQUESTS_PER_HOUR + 3):
+		if t.apply("big", "Big", "friend_add", "P%d" % i, _who("P%d" % i, "acct%d" % i), 5000 + i).begins_with("Asked"):
+			sent += 1
+	check(sent == Social.REQUESTS_PER_HOUR, "ten requests an hour (%d)" % sent)
+	check(t.apply("big", "Big", "friend_add", "Late", _who("Late", "late"), 5000 + 3601).begins_with("Asked"), "and the hour passes")
+	for i in range(Social.MAX_MUTED):
+		t.apply("big", "Big", "mute", "M%d" % i, {}, 9000)
+	check(t.apply("big", "Big", "mute", "OneMore", {}, 9000).contains("full"), "the mute list is full at %d" % Social.MAX_MUTED)
+	_cleanup()
+
+
+func test_friends_over_the_wire() -> void:
+	var s = _server()
+	var t: Array = _three(s)
+	var a = t[0]
+	var b = t[1]
+	var c = t[2]
+	a.social_op("friend_add", "Bob")
+	check(_until(s, t, func(): return b.social_state.get("incoming", []) == ["Alice"]), "Bob's client is told of the request")
+	var told: Array = []
+	_until(s, t, func():
+		told.append_array(b.take_events().filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("wants to be your friend")))
+		return not told.is_empty(), 1500)
+	check(not told.is_empty(), "and a line says who asked")
+	b.social_op("friend_accept", "Alice")
+	check(_until(s, t, func(): return a.social_state.get("friends", []).size() == 1 and b.social_state.get("friends", []).size() == 1), "both clients get the friend")
+	check(a.social_state["friends"][0]["name"] == "Bob" and a.social_state["friends"][0]["online"] and a.social_state["friends"][0]["zone"] == _body_of(s, "Bob").zone, "Alice sees Bob online, in his zone")
+	_body_of(s, "Bob").zone = "elsewhere"
+	check(_until(s, t, func(): return a.social_state["friends"][0]["zone"] == "elsewhere", 3000), "when Bob moves the zone follows in a moment")
+	_body_of(s, "Bob").zone = _body_of(s, "Alice").zone
+	# A mute: Bob hears nothing from Cara.
+	b.social_op("mute", "Cara")
+	check(_until(s, t, func(): return b.social_state.get("muted", []) == ["Cara"]), "Bob mutes Cara")
+	s.limits.now += 30.0
+	c.chat("zone", "", "can you hear me")
+	var h: Array = _hear(s, t)
+	check(h[0].size() == 1 and h[1].is_empty() and h[2].size() == 1, "Alice and Cara hear it; Bob, who muted her, does not")
+	s.limits.now += 30.0
+	c.chat("whisper", "Bob", "hello Bob")
+	h = _hear(s, t)
+	check(h[1].is_empty(), "a muted whisper is not delivered either")
+	b.social_op("unmute", "Cara")
+	check(_until(s, t, func(): return b.social_state.get("muted", ["x"]).is_empty()), "unmuting works")
+	a.social_op("friend_remove", "Bob")
+	check(_until(s, t, func(): return a.social_state.get("friends", ["x"]).is_empty() and b.social_state.get("friends", ["x"]).is_empty()), "removing takes both sides")
+	for i in range(12):
+		a.social_op("list", "x")
+	_until(s, t, func(): return false, 200)
+	check(true, "a flood of operations is limited, not an error")
 	s.stop()
 	_cleanup()

@@ -155,6 +155,9 @@ static func _build_interface(main) -> void:
 	main._chat_edit.position = Vector2(main.VIEW.position.x + 12.0, main.SCREEN.y - main.SLOT - 76.0)
 	main._layer.add_child(main._chat_edit)
 
+	main._friends = main.Friends.make(main)
+	main._layer.add_child(main._friends["panel"])
+
 	# Quick slots along the bottom of the game view.
 	main._hot_row = HBoxContainer.new()
 	main._hot_row.add_theme_constant_override("separation", 4)
