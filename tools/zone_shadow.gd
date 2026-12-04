@@ -97,6 +97,10 @@ func _init() -> void:
 					desc = Adventurers.describe(arng, Vector2i(1, int(_env("LEVEL", "5"))), "mainland")
 					tries += 1
 				var adv = w.spawn_adventurer(desc, spot)
+				# ADV_SIDES=concord,host gives the adventurers those sides in turn (a Host adventurer strikes a Concord one).
+				var sides: PackedStringArray = _env("ADV_SIDES", "").split(",", false)
+				if adv != null and not sides.is_empty():
+					adv.side = sides[k % sides.size()]
 				if adv != null and _env("ADV_HP", "0") != "0":
 					adv.max_hp = int(_env("ADV_HP", "0"))
 					adv.hp = adv.max_hp
@@ -191,12 +195,22 @@ func _init() -> void:
 				for k in keys:
 					items.append("%s:%d" % [str(k), int(d[k])])
 				return ",".join(items) if not items.is_empty() else "-"
+			var _people := func(ent) -> String:
+				var pp: Dictionary = ent.mind.get("people", {})
+				var ks: Array = []
+				for k in pp.keys():
+					ks.append(int(k))
+				ks.sort()
+				var parts := PackedStringArray()
+				for k in ks:
+					parts.append("%d:%d" % [k, int(pp[str(k)])])
+				return ",".join(parts) if not parts.is_empty() else "-"
 			var tk := PackedStringArray()
 			var tkeys: Array = e.tokens.keys()
 			tkeys.sort()
 			for k in tkeys:
 				tk.append("%d:%s:%d" % [k, e.tokens[k]["kind"], int(e.tokens[k]["until"])])
-			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d xp %d gold %d hit %d@%d" % [e.speak_ready, e.xp, e.gold, e.last_hit, e.last_hit_tick]) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
+			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d xp %d gold %d hit %d@%d people %s" % [e.speak_ready, e.xp, e.gold, e.last_hit, e.last_hit_tick, _people.call(e)]) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
 		var fx := PackedStringArray()
 		for name in e.effects:
 			fx.append("%s:%d:%d:%d" % [name, int(e.effects[name]), int(e.effect_power.get(name, 0)), int(e.effect_source.get(name, -1))])
