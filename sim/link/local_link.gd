@@ -326,7 +326,7 @@ func _build_here(cache = null):
 	var g = world.groups.get(p.group)
 	s.team = {"rows": world.team_rows(p), "hold": g != null and bool(g["hold"])}
 	s.world_event = _event()
-	s.marked_ground = world.marked_ground()
+	s.marked_ground = _block(cache)["marked"] if cache != null and not debug else world.marked_ground()
 	s.visited = p.visited
 	s.explored = p.explored
 	s.start_zone = world.start_zone
@@ -334,13 +334,22 @@ func _build_here(cache = null):
 	return s
 
 
-## Fills `s.other_sparse` for the player `p` from the zone's block in `cache`.
-func _share_bodies(s, p, cache: Dictionary) -> void:
+## The zone's block in `cache` for this tick: made by the first player who
+## asks. It holds what every player of the zone shares: the other bodies'
+## sparse dictionaries, the cells, the loot cells, the rain marks (one scan of
+## the zone's bodies instead of one per player).
+func _block(cache: Dictionary) -> Dictionary:
 	var zone: String = world.map.name
 	var block: Dictionary = cache.get(zone, {})
 	if block.is_empty() or block["tick"] != world.tick:
-		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null}
+		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground()}
 		cache[zone] = block
+	return block
+
+
+## Fills `s.other_sparse` for the player `p` from the zone's block in `cache`.
+func _share_bodies(s, p, cache: Dictionary) -> void:
+	var block: Dictionary = _block(cache)
 	var bodies: Dictionary = block["bodies"]
 	var ids: Array
 	if interest_in.x > 0:

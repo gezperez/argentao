@@ -279,8 +279,15 @@ func test_two_characters_one_world() -> void:
 	_with_account(a)
 	_with_account(a, "bob")
 	var w0 = linked_world()
-	var ia: String = a.create_character("alice", w0.player_save(w0.player))["id"]
-	var ib: String = a.create_character("bob", w0.player_save(w0.player))["id"]
+	var sa: Dictionary = w0.player_save(w0.player)
+	sa["player"]["display_name"] = "Alicia"
+	var sb: Dictionary = w0.player_save(w0.player)
+	sb["player"]["display_name"] = "Roberto"
+	var ra: Dictionary = a.create_character("alice", sa)
+	var rb: Dictionary = a.create_character("bob", sb)
+	check(ra.get("ok", false) and rb.get("ok", false), "both characters are made (names differ)")
+	var ia: String = ra["id"]
+	var ib: String = rb["id"]
 	var w = _world_at(0)
 	var play = Play.new(w, a)
 	var pa = play.login("alice", ia)["body"]
