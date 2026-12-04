@@ -131,8 +131,8 @@ func start(cfg: Dictionary) -> bool:
 		net.hash_waiting = int(cfg["hash_waiting"])
 	if int(cfg.get("max_connections", 0)) > 0:
 		net.max_connections = int(cfg["max_connections"])
-	# The per-viewer send budget (SCALE 18.3): off unless asked for, until measured in a real crowd.
-	if bool(cfg.get("budget", false)):
+	# The per-viewer send budget (SCALE 18.3): on (the Client line judged far walkers: jitter 0.52 against 0.23 without it); `budget: false` restores the old behaviour.
+	if bool(cfg.get("budget", true)):
 		net.budget = net.SendBudget.settings(cfg.get("budget_settings", {}))
 	if bool(cfg.get("interest", true)):
 		net.interest_in = Vector2i(20, 15)
