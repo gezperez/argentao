@@ -232,13 +232,16 @@ static func _paint_area_tab(main, ci: Control, inner: Rect2, m) -> String:
 		ci.draw_string_outline(main._font, pos, text, align, drawn.size.x - 6, 13, 4, Color.BLACK)
 		ci.draw_string(main._font, pos, text, align, drawn.size.x - 6, 13, main._label_colour(there))
 	if m == main.snap.zone:
-		for id in main.snap.bodies:
-			var e = main.snap.bodies[id]
-			if e.kind == "npc" and not e.hostile and e.alive and main.snap.is_explored(e.pos):
-				var spot: Vector2 = drawn.position + (Vector2(e.pos) + Vector2(0.5, 0.5)) * scale
+		# From what was last seen, not from this frame's bodies: the server may
+		# send only those near the player (docs/SCALE.md 13).
+		var remembered: Dictionary = main.npc_memory.of(str(m.name))
+		for id in remembered:
+			var npc: Dictionary = remembered[id]
+			if main.snap.is_explored(npc["pos"]):
+				var spot: Vector2 = drawn.position + (Vector2(npc["pos"]) + Vector2(0.5, 0.5)) * scale
 				ci.draw_rect(Rect2(spot - Vector2(3, 3), Vector2(6, 6)), Color("7fc4ff"))
-				ci.draw_string_outline(main._font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color.BLACK)
-				ci.draw_string(main._font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("bfe6ff"))
+				ci.draw_string_outline(main._font, spot + Vector2(6, -3), npc["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color.BLACK)
+				ci.draw_string(main._font, spot + Vector2(6, -3), npc["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("bfe6ff"))
 		var qid: String = str(main.snap.tracked.get("id", ""))
 		var goal: Dictionary = main.snap.tracked.get("goal", {})
 		if not goal.is_empty() and goal["zone"] == m.name:

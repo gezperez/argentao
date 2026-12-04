@@ -75,8 +75,10 @@ std::string dispatch(Dice& dice, Context& c, const Body& e, std::vector<std::str
         const int64_t k = dice.between(0, 3);
         if (std::max(std::llabs(e.x + DIRS[k][0] - e.home_x), std::llabs(e.y + DIRS[k][1] - e.home_y)) <= WANDER_RADIUS) {
             const uint64_t before = dice.state();
+            const bool ok = c.mover ? c.mover(e.id, DIRS[k][0], DIRS[k][1]) : c.move_ok;
+            if (c.mover) c.dice_after_move = int64_t(dice.state());
             reactions.push_back("move:" + std::to_string(e.id) + "," + std::to_string(DIRS[k][0]) + "," + std::to_string(DIRS[k][1]) + "," +
-                                (c.move_ok ? "1" : "0") + "@" + std::to_string((long long)before) + "@" + std::to_string((long long)c.dice_after_move));
+                                (ok ? "1" : "0") + "@" + std::to_string((long long)before) + "@" + std::to_string((long long)c.dice_after_move));
             dice.set_state(uint64_t(c.dice_after_move));
         }
     }

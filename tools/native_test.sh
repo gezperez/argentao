@@ -67,10 +67,10 @@ else
 	status=1
 fi
 # E4a: the combat formulas of sim/combat.gd in C++ replay the small recording
-# (tests/data/e4_small.rec: melee, shots and shield tries of every class and
+# (tests/data/e4_small.rec.gz: melee, shots and shield tries of every class and
 # race): same chances, same results, same dice. tools/record_e4.sh replays the
 # big one.
-for rec in tests/data/e4_small.rec tests/data/e5_small.rec tests/data/e6_small.rec tests/data/e6f_small.rec tests/data/e6g_small.rec; do
+for rec in tests/data/e4_small.rec.gz tests/data/e5_small.rec.gz tests/data/e6_small.rec.gz tests/data/e6f_small.rec.gz tests/data/e6g_small.rec.gz tests/data/e7a_small.rec.gz tests/data/e7a_zones.rec.gz; do
 	if [ -x engine/build/replay ] && engine/build/replay . "$rec" > "$tmp/replay.txt"; then
 		echo "native: $rec: $(tail -1 "$tmp/replay.txt")"
 	else
@@ -89,6 +89,21 @@ else
 	echo "native: the decision shadow differs:"
 	cat "$tmp/shadow.txt"
 	status=1
+fi
+# E7a: the zone shadow. A creature-only zone runs in GDScript; its save goes to the C++ zone step, which runs the same ticks over its
+# own rows; the dumps of the zone must be equal (tools/zone_shadow.gd: SCENE, SLEEP, WARM, TICKS).
+if [ -x engine/build/zone_shadow ]; then
+	for variant in "SLEEP=1" "SLEEP=0" "SLEEP=0 SCENE=far" "SLEEP=1 SCENE=far WARM=40" "KILLS=11 SLEEP=1 SCENE=far WARM=40 TICKS=1500" "KILLS=9 RANDOM=0 SLEEP=0 TICKS=1500" "KILLS=40 SLEEP=1 TICKS=7000"; do
+		zs="$tmp/zs"; rm -rf "$zs"; mkdir -p "$zs"
+		env $variant OUT="$zs" godot --headless --path . --script res://tools/zone_shadow.gd > "$zs/gd.log" 2>&1 < /dev/null
+		if engine/build/zone_shadow . "$zs" > "$zs/cpp.txt" 2> "$zs/err.txt" && [ -s "$zs/gd_dump.txt" ] && cmp -s "$zs/cpp.txt" "$zs/gd_dump.txt"; then
+			echo "native: zone shadow ($variant): $(grep '^zone shadow' "$zs/gd.log" | cut -c14-)"
+		else
+			echo "native: the zone shadow ($variant) differs:"
+			cat "$zs/err.txt"; diff "$zs/cpp.txt" "$zs/gd_dump.txt" | head -6
+			status=1
+		fi
+	done
 fi
 rm -rf "$tmp"
 exit $status

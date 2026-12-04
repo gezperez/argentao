@@ -643,3 +643,7 @@ Numbers only you can judge by playing.
   happen) a different, tenser track.
 - 10 Hz send (SCALE S3): not now; revisit after S4 with real numbers, only
   if movement stays as smooth (owner, 2026-12-04).
+
+## 2026-12-04: send at 10 Hz (SCALE S3)
+
+The owner chose to send snapshots 10 times a second now that S4 is built. The rules still tick at 20 Hz; only what is sent to players halves. The client smooths movement between updates. The Server line builds S3 (behind a flag at first, like S4); the Client line does the smoothing. Order: S3 alongside S5's planning; flip with S4's flip or right after, once the robots pass.

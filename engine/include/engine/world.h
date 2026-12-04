@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "engine/json.h"
+#include "engine/rows.h"
 #include "engine/small_map.h"
 
 namespace engine {
@@ -27,29 +28,6 @@ public:
 private:
     std::vector<std::string> names_;
     std::unordered_map<std::string, int32_t> ids_;
-};
-
-enum class Kind : uint8_t { Npc, Adventurer, Player };
-const char* kind_name(Kind k);
-
-// Hot: read in the decisions of every tick (docs/ENGINE.md E2 point 3).
-struct Hot {
-    int32_t id = 0;
-    bool live = true;  // false: a tombstone (the body left the zone)
-    Kind kind = Kind::Npc;
-    int32_t template_id = -1;  // index in World::templates, -1 for characters
-    int32_t faction = -1, side = -1, family = -1, activity = -1;  // interned
-    // flags
-    bool alive = true, hostile = false, vendor = false, banker = false, crafter = false, boss = false,
-         hidden = false, ghost = false, meditating = false, mounted = false, sailing = false, safe_mode = false,
-         rich = false, fight_seen = true, guard_post = false;
-    int32_t x = 0, y = 0, prev_x = 0, prev_y = 0, heading_x = 0, heading_y = 1, home_x = 0, home_y = 0,
-            goal_x = -1, goal_y = -1, loot_x = -1, loot_y = -1;
-    int64_t hp = 0, max_hp = 0, mana = 0, max_mana = 0, sta = 0, max_sta = 0, level = 1;
-    int64_t min_hit = 0, max_hit = 0, armor = 0, hp_gain = 0, mana_gain = 0, regen = 0, aggro_range = 0, attack_delay = 0, move_delay = 0;
-    int64_t move_at = 0, attack_at = 0, cast_at = 0, item_at = 0, wait_until = 0, flank_until = -1, last_turn = -1,
-            moved_tick = -1000, last_hit_tick = 0, respawn_at = 0, blocked_ticks = 0, decisions = 0;
-    int64_t target_id = -1, claimed_by = -1, group = -1, fight_seen_id = -1;
 };
 
 // Warm: fixed-size state read in fights.
@@ -83,6 +61,7 @@ struct Worked {
 struct Zone {
     std::string name;
     int64_t steps = -1, last = -1, as_of = -1, due = -1, saved_at = 0;
+    int64_t tier = 0, dead_next = int64_t(1) << 60;  // not saved: the tier is worked out by the zone clock, dead_next again at the first respawn pass
     bool has_rng = false;
     int64_t rng = 0;
     // The bodies, appended in the order GDScript's Dictionary keeps them;
@@ -96,6 +75,9 @@ struct Zone {
     std::vector<Worked> worked;  // tiles being worked on, in order
     size_t live_count() const { return slot.size(); }
 };
+
+// What the Server line reads of a zone (engine/include/engine/rows.h).
+inline ZoneView view(const Zone& z) { return {ROWS_VERSION, z.hot.data(), z.hot.size()}; }
 
 // Constants of the rules that are not in content/ (sim/world.gd ATTACK_DELAY
 // and CREATURE_MIN_MOVE_DELAY, sim/data.gd CREATURE_ATTACK_NORMAL); the

@@ -1,0 +1,45 @@
+#pragma once
+// The zone's step over the real rows (World._step_zone, docs/ENGINE.md E7a), first slice: the clock, the upkeep of every body, and
+// the creatures' sleep / idle / wander (the creature dispatch of E5e with its try_move done here, on the rows and the occupancy),
+// for a zone no character is near and where nobody dies. What it does not do yet stops it (`unsupported` says what), not guesses:
+// effects, creatures that think (threats, targets), characters, towns and travel.
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "engine/dice.h"
+#include "engine/kill.h"
+#include "engine/world.h"
+#include "engine/zoneclock.h"
+
+namespace engine::zone_step {
+
+// What the step needs of the world around the zone: its map's flags (GameMap.native_flags: blocked 1, sight 2, safe 4, exit 8)
+// and the switches of the tick.
+struct Env {
+    int64_t tick = 0;
+    int width = 0, height = 0;
+    std::vector<uint8_t> flags;
+    bool has_player = false, quiet = true, sleeping = true, turns_open = true, random_spawns = true;
+    zoneclock::Consts clock;
+    const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
+    const kill::Speech* speech = nullptr;
+};
+
+// The zone's runtime: the tiles bodies stand on (World.occupancy) kept beside the rows.
+struct Runtime {
+    std::unordered_map<int32_t, int32_t> occupancy;  // y * width + x -> id
+    std::vector<int32_t> spawn_tiles;                // World._spawn_tiles_of, in reading order (made on first use)
+    bool spawn_tiles_made = false;
+};
+Runtime make_runtime(const Zone& z, int width);
+
+// A creature's death by nothing a character did (killer = itself): World._kill for a creature, on the rows (the kill rules of E4b, the pile
+// on its tile, the dead list). `turns_open` is the Env's. Returns "" or what it cannot do.
+std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, int32_t id);
+
+// One tick of the zone. Returns "" or what it cannot do yet (the zone is then left as it was at the first such body).
+std::string step(Zone& z, Runtime& rt, const Env& env, const World& w);
+
+}  // namespace engine::zone_step

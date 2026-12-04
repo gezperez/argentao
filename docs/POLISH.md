@@ -87,11 +87,19 @@ The game has no sound today.
   the boss track while a boss fights you, then dungeon floors, towns, the Isle
   outside towns, and the wilds; a need with no file plays the game's own tune.
   Downloaded and approved one by one (all CC0, in `assets/audio/music/`, credits
-  in `assets/audio/CREDITS.md`): town *Celtic Loop*, wilds *Treasure Hunter*,
-  dungeon *Dungeon Ambience*, boss *The Fire Dragon* (29.5 MB wav, accepted by
+  in `assets/audio/CREDITS.md`): town *Celtic Loop*, wilds *Treasure Hunter* (later replaced),
+  dungeon *Dungeon Ambience* (later replaced, see below), boss *The Fire Dragon* (29.5 MB wav, accepted by
   the owner), the Isle *Mysterious Winds*. The mood was chosen by the owner on
   the pages; the tracks are pastoral or ambient rather than a full orchestral
   fantasy score, so a richer set (CC-BY, with credits) can replace any of them.
+
+  **Decision (owner, 2026-12-04): music by place.** Dungeons more mysterious,
+  cities (safe zones) their own calm music, unsafe zones (the wilds, where fights
+  happen) a different, tenser track; all in the same mood, picked by the zone's
+  safe flag and its kind, cross-fading on zone change; boss fights and the Isle as
+  planned. Done: dungeons *Dark Cavern Ambient* (replaced *Dungeon Ambience*),
+  unsafe outdoor zones *Evil Awaits* (used under CC0), cities keep *Celtic Loop*.
+  *Treasure Hunter* was removed again (unused, so it does not ride in update packs).
 
 ## 2. Shipping (owner: all four)
 
@@ -164,6 +172,13 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
   a blue tint at full night, everything still visible; torches, fires,
   lamps and spells give light around them. Dawn and dusk fade. A view-only
   change: the rules' day and night stay as they are.
+  *Built (Client line, 2026-12-04):* `view/daylight.gd` gives the tint by
+  the computer's hour (the hour `set_clock` already sends): dusk fades
+  18-21, full night 21-05, dawn fades 05-08; a `CanvasModulate` on the
+  world (the HUD is on its own layer, so it stays clear), and the glow
+  layer undoes the tint so torches, fires, lamps and spells keep their
+  strength. Dungeon floors have no sky and stay lit. Robots switch it off
+  (`main.night_enabled = false`) so pixel checks do not depend on the hour.
 - **PO13. Plain clothes.** About six items: shirt and trousers, dress,
   tunic, hood, apron, plus the Cloth robe from TWEAKS R5. The cheapest shop
   items and what townsfolk wear by role (smith's apron, merchant's tunic).
@@ -205,6 +220,11 @@ Not features; small; each with a test:
     time.
   - `test_net_acks_and_resync` under the full parallel suite: the Server
     line is fixing it, 2026-12-03.
+  - `test_social_push_at_fifty_players` (tests/test_social.gd) failed once
+    under 8 processes on its 20 ms wall-clock bound. *Fixed 2026-12-04
+    (Client line):* it now checks the work per tick (no tick pushes more
+    than 10 of the 50 connections; the keys hash to fixed ticks, so it is
+    exact) and keeps time only as a loose 200 ms guard.
   - A fresh worktree needs `godot --headless --import` once: make
     `tools/robot_all.sh` do it.
   - **Known flakes of the hunter window (2026-12-04, Client line; fixed in
@@ -224,6 +244,14 @@ Not features; small; each with a test:
     all three fail. Other checks that read state right after a plain key or
     click (not through `click_button`) may still race; add `world_ticks(2)`
     there when one flakes.
+  - **Cleric/gladiator window (2026-12-04, Client line):** two different
+    failures, each once, neither repeating: `FAIL  the spell on quick slot 6
+    casts at the nearest creature  [mana 58->89, prey alive false, target none,
+    a creature near was hit true]` (the creature died between the click and the
+    check) in a full run, and `FAIL  its blows paralysed a creature in the real
+    game` in one of five side-by-side copies (the other four passed 106/0).
+    Both depend on dice and timing in a fight; watch for a third before
+    changing the checks.
 - **PO19. Stale docs.** *(Done 2026-12-03 except SPLIT D1, the full
   rewrite of PLAN.md: PLAN section 8 and 7.1, SPELLS, PEOPLE, WORLD, FIXES,
   ART, MOUNTS and CLASSES no longer hold questions or numbers that

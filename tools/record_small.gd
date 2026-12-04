@@ -1,10 +1,10 @@
 extends SceneTree
-## The small recording of docs/ENGINE.md 4.4 (committed, tests/data/e4_small.rec):
+## The small recording of docs/ENGINE.md 4.4 (committed, tests/data/e4_small.rec.gz):
 ## fixed scenes that use every kind of line the recorder writes so far: every
 ## class and race at two levels, as attacker and as defender, against
 ## creatures and each other, melee and bow shots and the shield.
 ##
-##   RECORD_OUT=tests/data/e4_small.rec godot --headless --path . --script res://tools/record_small.gd
+##   RECORD_OUT=tests/data/e4_small.rec.gz godot --headless --path . --script res://tools/record_small.gd
 const World = preload("res://sim/world.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
@@ -19,7 +19,7 @@ func _init() -> void:
 	Recorder.on = true
 	Recorder.clear()
 	if OS.get_environment("RECORD_SET") == "creatures":
-		# tests/data/e5_small.rec: the creatures' scenes alone (the E4 ones are in e4_small.rec).
+		# tests/data/e5_small.rec.gz: the creatures' scenes alone (the E4 ones are in e4_small.rec).
 		_targets(w)
 		_turns(w)
 		_abilities(w)
@@ -28,7 +28,7 @@ func _init() -> void:
 		_write()
 		return
 	if OS.get_environment("RECORD_SET") == "adventurers":
-		# tests/data/e6_small.rec: the adventurers' scenes (E6).
+		# tests/data/e6_small.rec.gz: the adventurers' scenes (E6).
 		_decisions(w)
 		_decisions_extra()
 		_reflexes()
@@ -37,8 +37,18 @@ func _init() -> void:
 		_teams_player()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "upkeep":
+		# tests/data/e7a_small.rec.gz: the body upkeep of the zone's step (E7a).
+		_upkeep()
+		_write()
+		return
+	if OS.get_environment("RECORD_SET") == "zones":
+		# tests/data/e7a_zones.rec.gz: the zone clock and who runs (E7a).
+		_zones()
+		_write()
+		return
 	if OS.get_environment("RECORD_SET") == "thinks":
-		# tests/data/e6g_small.rec: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
+		# tests/data/e6g_small.rec.gz: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
 		think_mode = true
 		Recorder.think_every = 1
 		_actions()
@@ -47,7 +57,7 @@ func _init() -> void:
 		_write()
 		return
 	if OS.get_environment("RECORD_SET") == "actions":
-		# tests/data/e6f_small.rec: the actions' scenes (E6f).
+		# tests/data/e6f_small.rec.gz: the actions' scenes (E6f).
 		_actions()
 		_write()
 		return
@@ -105,12 +115,21 @@ func _run(Reasoner, w, a, whole := true) -> void:
 
 
 func _write() -> void:
-	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
+	# RECORD_OUT may end in .gz: written plain, then compressed (tests/data keeps the small recordings gzipped).
+	var out_path: String = OS.get_environment("RECORD_OUT")
+	var gz: bool = out_path.ends_with(".gz")
+	if gz:
+		out_path = out_path.trim_suffix(".gz")
+	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
-	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks"]:
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep", "zones"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
+		f.store_line("upkeep|k|%s" % Recorder.upkeep_k())
+		f.store_line("zclock|k|%s" % Recorder.zclock_k())
 	f.close()
+	if gz:
+		OS.execute("gzip", ["-9", "-n", "-f", out_path])
 	print("recorded %d lines" % Recorder.lines.size())
 	quit()
 
@@ -1305,6 +1324,96 @@ func _actions_town() -> void:
 				a.activity = "town"
 			if a.activity == "town":
 				_run(Reasoner, w, a)
+
+
+## The upkeep of bodies as the zone's step runs it (E7a): hurt, tired and drained characters and creatures, with and without survival and
+## meditation trained, resting and fighting, fed and regenerating; stepped over a few hundred ticks, the zone running every tick and
+## every few (the far zones' steps cover several ticks).
+func _upkeep() -> void:
+	var w = World.new(41, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	Recorder.all_upkeep = true
+	var classes: Array = Data.CLASSES.keys()
+	var folk: Array = []
+	for i in range(36):
+		var a = _adv_at(w, classes[i % classes.size()], "concord", 1 + (i * 7) % 50, Vector2i(3 + (i % 12) * 3, 3 + (i / 12) * 5), 7000 + i)
+		a.skills["survival"] = (i * 13) % 90
+		a.skills["meditation"] = (i * 17) % 95
+		a.practice["survival"] = maxi(0, int(round(200.0 * pow(1.05, a.skills["survival"]))) - 5 - (i * 37) % 60)
+		a.practice["meditation"] = maxi(0, int(round(200.0 * pow(1.05, a.skills["meditation"]))) - 40 + (i * 53) % 90)
+		folk.append(a)
+	for i in range(8):
+		folk.append(w.spawn_npc(["wolf", "rat", "bandit", "skeleton"][i % 4], w._free_near(Vector2i(5 + i * 4, 30))))
+	for step in range(160):
+		if step % 15 == 0:
+			for i in range(folk.size()):
+				var a = folk[i]
+				a.hp = a.max_hp * (1 + i % 5) / 6
+				a.mana = a.max_mana * (i % 4) / 5 if i % 6 != 0 else maxi(0, a.max_mana - 1 - i % 3)
+				a.sta = a.max_sta * (1 + i % 3) / 4
+				a.meditating = i % 3 == 0 and a.max_mana > 0
+				a.last_fight = w.tick - (i * 11) % 160
+				a.regen = 1 if i % 7 == 0 else 0
+				if i % 5 == 0:
+					a.effects["well_fed"] = w.tick + 100000
+		for i in range(folk.size()):
+			folk[i].activity = "stay"
+			folk[i].move_at = w.tick + 1000
+		w.events.clear()
+		w.step()
+	var kept := PackedStringArray()
+	for line in Recorder.lines:
+		if line.begins_with("upkeep|"):
+			kept.append(line)
+	Recorder.lines = kept
+	Recorder.all_upkeep = false
+
+
+## The zone clock and who runs (E7a): a chain of zones, the player moving along it, zones added, the far and outline switches turned.
+func _zones() -> void:
+	var home = GMap.new(12, 12)
+	home.name = "z0"
+	home.spawn = Vector2i(2, 2)
+	var w = World.new(43, home)
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	Recorder.all_zclock = true
+	var prev = home
+	for i in range(1, 9):
+		var m = GMap.new(10, 10)
+		m.name = "z%d" % i
+		m.spawn = Vector2i(2, 2)
+		prev.exits[Vector2i(8, 8)] = {"to": m.name, "at": m.spawn, "kind": "gate"}
+		m.exits[Vector2i(1, 1)] = {"to": prev.name, "at": prev.spawn, "kind": "gate"}
+		w.add_zone(m)
+		prev = m
+	for z in w.zones:
+		for k in range(3):
+			w._use_zone(z)
+			w.spawn_npc("rat", w._free_near(Vector2i(4 + k, 4)))
+	w._use_zone("z0")
+	for step in range(1400):
+		match step:
+			150: w.travel("z1", w.zones["z1"]["map"].spawn)
+			300: w.travel("z4", w.zones["z4"]["map"].spawn)
+			450:
+				var extra = GMap.new(10, 10)
+				extra.name = "z_extra"
+				extra.spawn = Vector2i(2, 2)
+				w.add_zone(extra)
+			600: w.far_zones = false
+			700: w.far_zones = true
+			800: w.outline_on = false
+			900: w.outline_on = true
+			1000: w.travel("z8", w.zones["z8"]["map"].spawn)
+			1200: w.travel("z0", w.zones["z0"]["map"].spawn)
+		w.events.clear()
+		w.step()
+	var kept := PackedStringArray()
+	for line in Recorder.lines:
+		if line.begins_with("zclock|") or line.begins_with("zorder|"):
+			kept.append(line)
+	Recorder.lines = kept
+	Recorder.all_zclock = false
 
 
 ## Logging out as part of the tick (E6g): in the field, in a fight, in a team, on a town trip, near a town and in it.

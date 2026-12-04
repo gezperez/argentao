@@ -46,6 +46,12 @@ const FILES := {
 	"gate": "res://assets/audio/kenney_rpg/doorClose_1.ogg",
 	"pickup": "res://assets/audio/kenney_rpg/handleSmallLeather.ogg",
 	"hit": ["res://assets/audio/kenney_impact/impactPlate_medium_000.ogg", "res://assets/audio/kenney_impact/impactPlate_medium_001.ogg", "res://assets/audio/kenney_impact/impactPlate_medium_002.ogg"],
+	"hit_blade": ["res://assets/audio/kenney_impact/impactMetal_medium_000.ogg", "res://assets/audio/kenney_impact/impactMetal_medium_001.ogg", "res://assets/audio/kenney_impact/impactMetal_medium_002.ogg"],
+	"hit_blunt": ["res://assets/audio/kenney_impact/impactWood_heavy_000.ogg", "res://assets/audio/kenney_impact/impactWood_heavy_001.ogg"],
+	"hit_staff": ["res://assets/audio/kenney_impact/impactWood_medium_000.ogg", "res://assets/audio/kenney_impact/impactWood_medium_001.ogg"],
+	"hit_bow": ["res://assets/audio/kenney_impact/impactWood_light_000.ogg", "res://assets/audio/kenney_impact/impactWood_light_001.ogg"],
+	"hit_creature": ["res://assets/audio/kenney_impact/impactSoft_heavy_000.ogg", "res://assets/audio/kenney_impact/impactSoft_heavy_001.ogg"],
+	"hit_thrown": ["res://assets/audio/kenney_impact/impactTin_medium_000.ogg"],
 	"hurt": ["res://assets/audio/kenney_impact/impactPunch_medium_000.ogg", "res://assets/audio/kenney_impact/impactPunch_medium_001.ogg", "res://assets/audio/kenney_impact/impactPunch_medium_002.ogg"],
 	"block": ["res://assets/audio/kenney_impact/impactMetal_heavy_000.ogg", "res://assets/audio/kenney_impact/impactMetal_heavy_001.ogg"],
 	"step_grass": ["res://assets/audio/kenney_impact/footstep_grass_000.ogg", "res://assets/audio/kenney_impact/footstep_grass_001.ogg", "res://assets/audio/kenney_impact/footstep_grass_002.ogg"],
@@ -57,8 +63,8 @@ const FILES := {
 ## here plays `fallback` (the game's own tune). Credits: assets/audio/CREDITS.md.
 const MUSIC := {
 	"town": "res://assets/audio/music/town_celtic_loop.mp3",
-	"dungeon": "res://assets/audio/music/dungeon_ambience.ogg",
-	"wilds": "res://assets/audio/music/wilds_treasure_hunter.mp3",
+	"dungeon": "res://assets/audio/music/dungeon_dark_cavern.ogg",
+	"wilds": "res://assets/audio/music/wilds_evil_awaits.mp3",
 	"boss": "res://assets/audio/music/boss_fire_dragon_loop.wav",
 	"isle": "res://assets/audio/music/isle_mysterious_winds.mp3",
 }
@@ -225,6 +231,24 @@ func play(sound_name: String, bus: String = "effects", offset: Vector2 = Vector2
 	_last_start[sound_name] = now
 	played += 1
 	return true
+
+
+## The sound of a blow by what the attacker struck with (the event's "weapon",
+## docs/SERVER.md 8.7): blades ring, blunt weapons and staves knock on wood,
+## arrows thud, fists punch, a creature's own blow (any bestiary family) is
+## soft and heavy; "" (a spell or poison) keeps the plain hit.
+static func hit_sound(weapon: String, on_player: bool) -> String:
+	if on_player:
+		return "hurt"
+	match weapon:
+		"blade": return "hit_blade"
+		"blunt": return "hit_blunt"
+		"staff": return "hit_staff"
+		"bow": return "hit_bow"
+		"fists": return "hurt"
+		"thrown": return "hit_thrown"
+		"": return "hit"
+	return "hit_creature"
 
 
 ## Which music a place wants: the boss track while a boss fights you, caves and
