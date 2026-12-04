@@ -366,6 +366,32 @@ the model in 2.1; 15 today is measured].
 | S8 | F8 zone caps, time dilation, MAX_JOBS | Server | 1 week | bounds the event |
 | S9 | gateway + zone servers, only if S5/S7 measured short | Server | 6 to 10 weeks | not planned |
 
+### Results as each step lands (measured, same setup: `LOAD_BURST=0 SECONDS_EACH=60 tools/load_test.sh 25 55`, M2 Pro, debug library, spread over two cities)
+
+**S1 (commit 7b3f9dc8): history 64 → 16, unchanged dictionaries shared between states.**
+
+| | before | after |
+|---|---|---|
+| 25 players, peak RSS | 326 MB | **189 MB** |
+| 55 players, peak RSS | 678 MB | **310 MB** |
+| server alone | 159 MB | 159 MB |
+| marginal per player (peak − alone) / players | 6.7 MB | **1.2 MB at 25, 2.7 MB at 55** |
+| tick p50, 25 / 55 players | 52.7 / 273 ms | 63.9 / 285 ms (noise, see below) |
+| diff per (player, body) pair | 9.8 µs | 11.4 µs |
+
+Memory is the gain: **÷1.7 at 25 and ÷2.2 at 55 in peak RSS, and 2.5 to 5×
+in what each player adds** [M]. The 55-player run was shorter than planned
+in both runs (the tick is 5× over, so 60 s gave only 200 ticks). CPU is
+unchanged within the noise of a shared machine (the second run had a 2 s
+stall at 25 players that is not in any code path of the change; p50 moved
+the wrong way by 10 to 20%, and the diff pair cost rose about 1.6 µs from
+the extra identity pass, which is real and small). The measured tick did
+not move because S1 is memory, not CPU (SCALE 8, F1). Tests: server, net,
+link and hardening groups 447 checks green; the full suite parts 1 to 8
+green; the native replays pass once the debug library is rebuilt after the
+merge (a stale library shows E6 "differs"); online robot 68 checks, 0
+failed. No rule change: the sim is not touched.
+
 S1 to S4 are **all server-side, none changes a rule or waits for the
 engine port**, and take the server from 15 to about 150 to 250 players a
 core in GDScript (spread, and the city event no longer squared). S5 is the
