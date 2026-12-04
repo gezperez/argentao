@@ -282,7 +282,9 @@ static func brave_enough(w, e, seen: Dictionary, share: float):
 		var theirs: float = float(c.level) * (float(c.hp) / float(maxi(1, c.max_hp))) * float(maxi(1, int(seen["hostiles"])))
 		var bar: float = need
 		if not w.enemies(e, c):
-			if e.greedy <= 0.5:
+			# Its own side: only a greedy one picks on it, and the Ember
+			# Host's members need no greed (their rank is kills of anyone).
+			if e.greedy <= 0.5 and e.side != "host":
 				continue
 			bar += 0.4
 		if mine / maxf(1.0, theirs) >= bar:

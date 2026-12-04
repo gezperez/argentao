@@ -2617,6 +2617,12 @@ func _can_harm(a, b) -> bool:
 		var gb: String = side_group(b.side)
 		if ga == "renegade":
 			return true
+		# The Ember Host's adventurers hunt each other too: its rank is built
+		# on kills of anyone (FACTIONS 12.3), so a Host adventurer strikes
+		# any character that is not a teammate. A Host player is still
+		# bound by safe mode, as before.
+		if ga == "host" and a.kind == "adventurer":
+			return gb != ""
 		return gb != "" and gb != ga
 	if not ca and not cb:
 		# Soldiers of opposite sides fight each other; creatures do not.
