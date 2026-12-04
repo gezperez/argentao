@@ -59,6 +59,13 @@ var social_state := {}
 ## "friend_remove", "mute", "unmute", "report" (with the reason in `_extra`)
 ## or "list", on a character `name`.
 func social_op(_op: String, _name: String, _extra: String = "") -> void: pass
+## The trade as the server last said (TRADE_STATE): {state: "asking" | "open"
+## | "closed", partner, incoming, mine: {items, gold}, theirs, my_ok, their_ok,
+## rev, settle}; "closed" has a `reason`.
+var trade_state := {}
+## A trade operation: "ask" (extra: name), "accept", "decline", "cancel",
+## "offer" (items, gold), "confirm" (rev). The offline game has nobody to trade with.
+func trade_op(_op: String, _extra: Dictionary = {}) -> void: pass
 ## On a channel: "say" (nearby), "zone", "team" or "whisper" to `to`.
 func chat(_channel: String, _to: String, _text: String) -> void: pass
 

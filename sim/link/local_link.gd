@@ -180,6 +180,11 @@ func social_op(_op: String, _name: String, _extra: String = "") -> void:
 	_note("Friends and mutes need the online game.")
 
 
+## Trading needs another player: the online game.
+func trade_op(_op: String, _extra: Dictionary = {}) -> void:
+	_note("Nobody to trade with: trading needs the online game.")
+
+
 ## The offline game has nobody to hear a chat line.
 func chat(_channel: String, _to: String, _text: String) -> void:
 	_note("Nobody hears you: chat needs the online game.")

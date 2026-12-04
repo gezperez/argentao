@@ -16,6 +16,7 @@ const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Chat = preload("res://server/chat.gd")
 const Social = preload("res://server/social.gd")
+const Trade = preload("res://server/trade.gd")
 const Penalties = preload("res://server/penalties.gd")
 const Reports = preload("res://server/reports.gd")
 const Accounts = preload("res://server/accounts.gd")
@@ -95,6 +96,8 @@ var bans := Bans.new()
 ## Chat (server/chat.gd). `social` (friends and mutes, PO9) and `penalties`
 ## (admin mutes and warnings, PO10) are set by the game server, or stay null.
 var chat = Chat.new(self)
+## Trading between two players (server/trade.gd, PO11).
+var trade = Trade.new(self)
 var social = Social.new()
 var penalties = Penalties.new()
 var reports = Reports.new()
@@ -140,6 +143,7 @@ func stop() -> void:
 		_close(c, "server stopping")
 	conns.clear()
 	chat.net = null   # the chat holds this, and this holds the chat
+	trade.net = null
 	tcp.stop()
 
 
@@ -192,6 +196,7 @@ func poll() -> void:
 ## sent their snapshot, links that dropped are given up when their time is
 ## out, and the autosave runs.
 func step() -> void:
+	trade.step()
 	for c in conns:
 		if c.state == "playing" and c.link != null:
 			c.link.flush()
@@ -384,7 +389,7 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 			return
 		c.state = "auth"
 		c.social = d.get("social", false) == true
-		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS, "social": true})
+		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS, "social": true, "trade": true})
 		return
 	if typeof(d) != TYPE_DICTIONARY:
 		d = {}
@@ -423,6 +428,9 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 		Wire.SOCIAL:
 			if c.state == "playing" and c.link != null:
 				_social(c, d)
+		Wire.TRADE:
+			if c.state == "playing" and c.link != null:
+				trade.handle(c, d)
 		Wire.ACK:
 			if c.state == "playing":
 				var t: int = int(d.get("tick", -1)) if typeof(d.get("tick", -1)) == TYPE_INT else -1
@@ -694,6 +702,7 @@ func _enter(c: Conn, char_id: String) -> void:
 
 ## The player leaves by their own choice: saved and out of the world now.
 func _leave(c: Conn) -> void:
+	trade.drop(c)
 	_social_sent.erase(c.key)
 	play.logout(c.char_id)
 	c.link = null
@@ -704,6 +713,7 @@ func _leave(c: Conn) -> void:
 ## A link that is gone: in the lobby nothing is held; in the game the body
 ## stays for the grace period.
 func _dropped(c: Conn) -> void:
+	trade.drop(c)
 	limits.forget(c.key)
 	chat.forget(c.key)
 	_social_sent.erase(c.key)

@@ -611,3 +611,12 @@ Numbers only you can judge by playing.
   level 10. Creatures still can.
 - The kill gap is "10 or more levels below" (SERVER.md 6.7); FACTIONS 12.3
   is read the same way.
+
+## Size: 1,000 players online at once (owner, 2026-12-04)
+
+- The server must hold about **1,000 real players at once**, not 50
+  (replaces SERVER 6 point 2). The first load measurement (Server line,
+  2026-12-04) held about 20 to 25 in one zone on one core.
+- A scalability study comes first (Server line, with the Engine line):
+  where the time and memory go, and what moves to C++ or to more cores or
+  machines to reach 1,000. Hosting waits for its answer.
