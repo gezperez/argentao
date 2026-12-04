@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation",
 }
 
 
@@ -1161,6 +1161,47 @@ func part_town_shots() -> void:
 			main._set_daylight(hour)
 			await frames(4)
 			await shot("%s_%s_%s" % [tag, zone, "day" if hour < 18.0 else "night"])
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## Fires close up (POLISH PO22): the torches and braziers of each town in
+## TOWNS (default valemoor), one of each kind, by day and at full night, four
+## pictures 0.15 s apart so the flicker shows. TOWN_TAG names the files. Run
+## by name: TOWNS=valemoor TOWN_TAG=before PLAYTEST_ONLY=fire_shots.
+func part_fire_shots() -> void:
+	section("Fire pictures")
+	await settle()
+	var w = main.world
+	var p = w.player
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var towns: String = OS.get_environment("TOWNS") if OS.get_environment("TOWNS") != "" else "valemoor"
+	main.night_enabled = true
+	for zone in towns.split(","):
+		w.travel(zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		await frames(10)
+		for kind in ["torch_stand", "brazier"]:
+			var at := Vector2i(-1, -1)
+			var best := 1 << 30
+			for q in w.zones[zone]["map"].props:
+				if str(w.zones[zone]["map"].props[q]) == kind:
+					var d: int = (q - w.zones[zone]["map"].spawn).length_squared()
+					if d < best:
+						best = d
+						at = q
+			check("%s has a %s" % [zone, kind], at.x >= 0)
+			if at.x < 0:
+				continue
+			var to := at + Vector2i(0, 3)
+			w.travel(zone, to)
+			await frames(12)
+			for hour in [12.0, 23.0]:
+				main.hour_override = hour
+				main._set_daylight(hour)
+				for k in range(4):
+					await frames(9)
+					await shot("%s_%s_%s_%s_%d" % [tag, zone, kind, "day" if hour < 18.0 else "night", k])
 	main.hour_override = -1.0
 	main.night_enabled = false
 	main._set_daylight(12.0)
