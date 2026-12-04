@@ -44,7 +44,18 @@ std::string check_consts(const Consts& c, const Value& k) {
     return "";
 }
 
+std::string check_ladder_consts(const Consts& c, const Value& k) {
+    for (int i = 1; i <= 3; ++i) {
+        const std::string n = std::to_string(i);
+        if (I(k.find("ladder_amb_" + n), -1) != c.ladder_amb[i]) return "ladder_amb_" + n;
+        if (I(k.find("ladder_scap_" + n), -1) != c.ladder_scap[i]) return "ladder_scap_" + n;
+        if (I(k.find("ladder_envp_" + n), -1) != c.ladder_envp[i]) return "ladder_envp_" + n;
+    }
+    return "";
+}
+
 bool StepOut::operator==(const StepOut& o) const {
+    if (ladder && o.ladder && !(searches == o.searches && env_n == o.env_n && env_last == o.env_last)) return false;
     return steps == o.steps && ztick == o.ztick && zone_step == o.zone_step && decision_steps == o.decision_steps && last == o.last &&
            seconds == o.seconds && sta_n == o.sta_n && regen_n == o.regen_n && second_tick == o.second_tick;
 }
@@ -54,13 +65,29 @@ StepOut step(const Consts& k, const StepIn& in) {
     o.steps = (in.steps >= 0 ? in.steps : in.tick - 1) + 1;
     o.ztick = o.steps;
     o.zone_step = in.tier == 1 ? k.far_every : 1;
-    o.decision_steps = in.has_player ? k.decision_ticks : std::max<int64_t>(1, k.decision_ticks * 2 / o.zone_step);
+    o.decision_steps = in.has_player ? k.decision_ticks : std::max<int64_t>(1, k.decision_ticks * 2 * in.amb / o.zone_step);
     const int64_t last = in.last >= 0 ? in.last : in.tick - 1;
     o.last = in.tick;
     o.seconds = div(in.tick, k.ticks_per_second) - div(last, k.ticks_per_second);
     o.second_tick = o.seconds > 0;
     o.sta_n = div(in.tick, k.regen_interval / 4) - div(last, k.regen_interval / 4);
     o.regen_n = div(in.tick, k.regen_interval) - div(last, k.regen_interval);
+    // The ladder (World._step_zone): `scap` path searches; the ground swept every second, or, with `envp` > 1, once per boundary of envp seconds since the zone's own last sweep.
+    o.ladder = in.ladder;
+    o.searches = in.scap;
+    o.env_last = in.env_last;
+    if (o.second_tick) {
+        if (in.envp <= 1) {
+            o.env_n = 1;
+            o.env_last = -1;
+        } else {
+            const int64_t el = in.env_last >= 0 ? in.env_last : last;
+            if (div(in.tick, k.ticks_per_second * in.envp) > div(el, k.ticks_per_second * in.envp)) {
+                o.env_last = in.tick;
+                o.env_n = 1;
+            }
+        }
+    }
     return o;
 }
 
@@ -71,6 +98,13 @@ StepIn step_in_from_json(const Value& v) {
     in.last = I(v.find("last"), -1);
     in.tier = I(v.find("tier"), 0);
     in.has_player = B(v.find("player"));
+    if (v.find("amb") != nullptr) {
+        in.ladder = true;
+        in.amb = I(v.find("amb"), 1);
+        in.scap = I(v.find("scap"), 8);
+        in.envp = I(v.find("envp"), 1);
+        in.env_last = I(v.find("env_last"), -1);
+    }
     return in;
 }
 StepOut step_out_from_json(const Value& v) {
@@ -84,6 +118,12 @@ StepOut step_out_from_json(const Value& v) {
     o.sta_n = I(v.find("sta_n"), 0);
     o.regen_n = I(v.find("regen_n"), 0);
     o.second_tick = B(v.find("second"));
+    if (v.find("searches") != nullptr) {
+        o.ladder = true;
+        o.searches = I(v.find("searches"), 8);
+        o.env_n = I(v.find("env_n"), 0);
+        o.env_last = I(v.find("env_last"), -1);
+    }
     return o;
 }
 

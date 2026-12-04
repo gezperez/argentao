@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
             else if (key == "random") { int q; ls >> q; env.random_spawns = q != 0; }
             else if (key == "sleeping") { int q; ls >> q; env.sleeping = q != 0; }
             else if (key == "kill") { int64_t t; int32_t id; ls >> t >> id; kills.push_back({t, id}); }
+            else if (key == "ladder") ls >> env.ladder_level;
             else if (key == "run") { int64_t t; while (ls >> t) run.push_back(t); }
         }
         Zone& z = w.zones.at(zone);

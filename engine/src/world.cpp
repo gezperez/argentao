@@ -257,6 +257,7 @@ World load_save(const std::string& root, const std::string& save_json) {
             z.saved_at = as_int(get(part, "saved_at"), w.tick);
             z.steps = as_int(get(part, "steps"), -1);
             z.last = as_int(get(part, "last"), -1);
+            z.env_last = as_int(get(part, "env_last"), -1);
             z.as_of = as_int(get(part, "as_of"), -1);
             z.due = as_int(get(part, "due"), -1);
             std::string rng = as_str(get(part, "rng"));

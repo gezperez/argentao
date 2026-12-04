@@ -77,7 +77,7 @@ struct Worked {
 
 struct Zone {
     std::string name;
-    int64_t steps = -1, last = -1, as_of = -1, due = -1, saved_at = 0;
+    int64_t steps = -1, last = -1, as_of = -1, due = -1, saved_at = 0, env_last = -1;  // env_last: the ground sweep's own clock, only while the overload ladder slowed it (SCALE 18.12)
     int64_t tier = 0, dead_next = int64_t(1) << 60;  // not saved: the tier is worked out by the zone clock, dead_next again at the first respawn pass
     bool has_rng = false;
     int64_t rng = 0;

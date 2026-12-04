@@ -123,7 +123,7 @@ func _init() -> void:
 					adv.max_hp = int(_env("ADV_HP", "0"))
 					adv.hp = adv.max_hp
 	w._use_zone("z0")
-	if scene == "watched" or scene == "soldiers" or scene == "adventurers":
+	if (scene == "watched" or scene == "soldiers" or scene == "adventurers") and _env("AWAY", "0") != "1":  # AWAY=1: the player stays at home, the zone has nobody to watch it
 		w.travel("z1", Vector2i(61, 37))
 	if scene == "hunted":
 		# The player stands among the creatures (PX, PY), tough enough to live through the run (hit points are saved, with max_hp).
@@ -153,7 +153,9 @@ func _init() -> void:
 	spec.store_line("levels %d %d" % [field.levels.x, field.levels.y])
 	spec.store_line("quiet %d" % (1 if int(z.get("watchers", 0)) == 0 else 0))
 	spec.store_line("player %d" % (1 if w._zone_has_player("z1") else 0))
+	w.set_ladder(int(_env("LADDER", "0")))  # LADDER=1..3: the overload ladder A (docs/SCALE.md 18.12) for the whole run: a zone with no player decides, searches and sweeps less
 	spec.store_line("sleeping %d" % (1 if w.sleeping else 0))
+	spec.store_line("ladder %d" % w.ladder_level)
 	spec.store_line("random %d" % (1 if w.random_spawns else 0))
 	var ran := PackedStringArray()
 	var kill_every: int = int(_env("KILLS", "0"))
