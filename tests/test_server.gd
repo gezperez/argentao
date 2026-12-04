@@ -221,11 +221,11 @@ func test_admin_token() -> void:
 
 
 ## A web server of a few lines: answers each request with the next status of
-## `script` (200 when it is empty) and keeps what it was sent.
+## `codes` (200 when it is empty) and keeps what it was sent.
 class FakeHttp:
 	var tcp := TCPServer.new()
 	var port := 0
-	var script: Array = []
+	var codes: Array = []
 	var requests: Array = []   # {"head", "body"}
 	var _conn: StreamPeerTCP = null
 	var _buf := PackedByteArray()
@@ -257,7 +257,7 @@ class FakeHttp:
 		if body_bytes.size() < want:
 			return
 		requests.append({"head": head, "body": body_bytes.get_string_from_utf8()})
-		var code: int = int(script.pop_front()) if not script.is_empty() else 200
+		var code: int = int(codes.pop_front()) if not codes.is_empty() else 200
 		_conn.put_data(("HTTP/1.1 %d X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}" % code).to_utf8_buffer())
 		_conn.disconnect_from_host()
 		_conn = null
@@ -326,15 +326,15 @@ func test_http_mailer_failures() -> void:
 	var m = _http_mailer("brevo", fake)
 	m.log_to = func(level: String, text: String) -> void: lines.append(level + " " + text)
 	# A wrong key (401) is not tried again; a server error (500) is, and works.
-	fake.script = [401]
-	m.send("a@example.com", "s", "b")
+	fake.codes = [401]
+	m.send("al@example.com", "s", "b")
 	check(_mail_until(fake, m, func(): return m.failed == 1), "a refused mail is a failure")
-	check(fake.requests.size() == 1 and "\n".join(lines).contains("warn mail to a***@example.com failed: HTTP 401"), "tried once, logged with the code")
-	fake.script = [500, 503, 200]
+	check(fake.requests.size() == 1 and "\n".join(lines).contains("warn mail to a***@example.com failed: HTTP 401"), "tried once, logged with the code, address masked")
+	fake.codes = [500, 503, 200]
 	m.send("b@example.com", "s", "b")
 	check(_mail_until(fake, m, func(): return m.delivered == 1), "after two server errors the third try is delivered")
 	check(fake.requests.size() == 4, "that was three tries (%d requests in all)" % fake.requests.size())
-	fake.script = [500, 500, 500]
+	fake.codes = [500, 500, 500]
 	m.send("c@example.com", "s", "b")
 	check(_mail_until(fake, m, func(): return m.failed == 2), "three server errors in a row give up")
 	m.shutdown()
