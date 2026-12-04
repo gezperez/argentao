@@ -2145,6 +2145,12 @@ func screen_image() -> Image:
 
 
 func shot(label: String) -> void:
+	# Never with the zone banner over the middle (SHOT_BANNER=1 keeps it).
+	if OS.get_environment("SHOT_BANNER") == "":
+		for i in range(900):
+			if main._banner.is_empty():
+				break
+			await process_frame
 	shots += 1
 	(await screen_image()).save_png("%s/%02d_%s.png" % [out_dir, shots, label])
 
