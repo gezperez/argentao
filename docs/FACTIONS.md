@@ -645,9 +645,9 @@ tests with it:
    follow-up; the 42% Host start goes away); view texts and the standing
    shown in the UI (Client line).
 
-**Open for the owner:** do kills of **real players** count as kills (the text
-says "an adventurer (a computer-run character)")? Proposed: yes, with the
-same 10-level rule, since 6.7 already speaks of killing people.
+**Answered (owner, 2026-12-03, DECISIONS eb6c1f29):** kills of real players
+count toward rank like adventurers, with the same 10-level rule. (12.3's
+"an adventurer (a computer-run character)" reads: any character.)
 
 **Step 1 done** (2026-12-03): `sim/link/rules.gd` has `standing`, `may_attack`
 (`"no"`, `"yes"` or `"unsworn"`), `kill_counts` and `rank_from_kills`, tested
