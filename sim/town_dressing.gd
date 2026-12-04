@@ -14,7 +14,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Props = preload("res://sim/props.gd")
 
 ## The towns dressed so far.
-const DRESSED: Array[String] = ["valemoor"]
+const DRESSED: Array[String] = ["valemoor", "thornhold"]
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 ## Torch posts along a road: every this many road tiles.
@@ -57,6 +57,8 @@ static func dress(m) -> Dictionary:
 	if walled:
 		lights.append_array(_wall_lights(m, r))
 		lights.append_array(_approach_lights(m, r))
+	else:
+		lights.append_array(_exit_lights(m))
 	for l in lights:
 		if _place(m, ctx, l[0], l[1]):
 			report["lights"] += 1
@@ -92,6 +94,12 @@ static func dress(m) -> Dictionary:
 			var far: Vector2i = _nearest_exit(m, out)
 			if far.x >= 0:
 				report["path_tiles"] += _path(m, out, far)
+	else:
+		# A district: to every door, and to the way out on each side.
+		for at in m.props.keys():
+			var kind: String = m.props[at]
+			if Props.KINDS[kind].has("door") and r.has_point(at):
+				report["path_tiles"] += _path(m, m.spawn, Props.door(kind, at))
 	return report
 
 
@@ -128,13 +136,20 @@ static func _held(m) -> Dictionary:
 
 static func _is_walled(m) -> bool:
 	var r: Rect2i = m.safe_rect
-	var wall := 0
-	var total := 0
+	var sides := [[], [], [], []]
 	for x in range(r.position.x, r.end.x):
-		for y in [r.position.y, r.end.y - 1]:
-			total += 1
-			wall += 1 if m.get_tile(Vector2i(x, y)) == Tiles.WALL else 0
-	return wall * 2 > total
+		sides[0].append(Vector2i(x, r.position.y))
+		sides[1].append(Vector2i(x, r.end.y - 1))
+	for y in range(r.position.y, r.end.y):
+		sides[2].append(Vector2i(r.position.x, y))
+		sides[3].append(Vector2i(r.end.x - 1, y))
+	for side in sides:
+		var wall := 0
+		for t in side:
+			wall += 1 if m.get_tile(t) == Tiles.WALL else 0
+		if wall * 10 < side.size() * 7:
+			return false
+	return true
 
 
 ## The openings in the wall ring: walkable tiles on the safe rect's border.
@@ -224,6 +239,29 @@ static func _approach_lights(m, r: Rect2i) -> Array:
 				continue
 			for k in [3, 9]:
 				out.append(["torch_stand", g + way * k + along * sgn * 2])
+	return out
+
+
+## A city district's ways out (its safe ground is the whole map): a torch
+## post a little inside, beside each run of exit tiles on the map's edge.
+static func _exit_lights(m) -> Array:
+	var out: Array = []
+	for e in m.exits:
+		var inward := Vector2i.ZERO
+		if e.x == 0:
+			inward = Vector2i(1, 0)
+		elif e.x == m.width - 1:
+			inward = Vector2i(-1, 0)
+		elif e.y == 0:
+			inward = Vector2i(0, 1)
+		elif e.y == m.height - 1:
+			inward = Vector2i(0, -1)
+		if inward == Vector2i.ZERO:
+			continue
+		var along := Vector2i(inward.y, inward.x)
+		for sgn in [-1, 1]:
+			if not m.exits.has(e + along * sgn):
+				out.append(["torch_stand", e + inward * 2 + along * sgn * 2])
 	return out
 
 
