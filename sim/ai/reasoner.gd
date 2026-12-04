@@ -273,6 +273,8 @@ static func _decide_rules(w, e: Entity, profile: String) -> void:
 			Group.member_notes(w, e, Profiles.REST_UNTIL)
 	var p: Dictionary = Senses.look(w, e)
 	Recorder.decide_set("g2", e.group)
+	if Recorder.deciding:
+		Recorder.decide_percept(w, e, p)
 	var running: String = str(e.mind.get("why", ""))
 	# The compiled table, flat and typed: walked by index, it costs about
 	# what the old chain of ifs did.
@@ -357,10 +359,9 @@ static func _apply(w, e, o: Array, p: Dictionary) -> void:
 			e.target_id = -1
 		e.activity = activity
 	if o[O_THEN] is Callable:
-		var b3: int = w.rng.state if Recorder.deciding else 0
 		o[O_THEN].call(w, e, p)
 		if Recorder.deciding:
-			Recorder.decide_react("then", [str(o[O_THEN].get_method())], b3, w.rng.state)
+			Recorder.decide_react("then", [str(o[O_THEN].get_method())], w.rng.state, w.rng.state)
 	e.mind["why"] = o[O_NAME]
 
 

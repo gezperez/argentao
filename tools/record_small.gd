@@ -30,6 +30,9 @@ func _init() -> void:
 	if OS.get_environment("RECORD_SET") == "adventurers":
 		# tests/data/e6_small.rec: the adventurers' scenes (E6).
 		_decisions(w)
+		_decisions_extra()
+		_reflexes()
+		_tasks_and_logouts()
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -702,7 +705,7 @@ func _decisions(w) -> void:
 	for i in range(14):
 		var c = w.spawn_npc(["wolf", "bandit", "rat", "skeleton"][i % 4], w._free_near(Vector2i(5 + (i % 7) * 4, 5 + (i / 7) * 9)))
 		c.threat[crowd[i].id] = 400
-	for step in range(220):
+	for step in range(80):
 		w.tick += 5
 		w.ztick += 1
 		for i in range(crowd.size()):
@@ -726,3 +729,209 @@ func _decisions(w) -> void:
 	crowd[2].mind["died_at"] = {"zone": "elsewhere", "level": 9, "tick": w.tick}
 	Memory.level_cap(w, crowd[2])
 	Recorder.all_decisions = false
+
+
+## The choices the first scene does not reach: flee (foes on it, low health, no
+## red potions), the event (an event is on, level 20 and up, not in a team) and
+## the town trip (a town with a merchant, short of potions with gold to buy).
+func _decisions_extra() -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(11, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	w.map.town = "Hollow"
+	w.map.side = "concord"
+	w.map.safe_rect = Rect2i(31, 31, 8, 8)
+	w.map.spawn = Vector2i(34, 34)
+	w.spawn_npc("merchant", Vector2i(34, 34))
+	w.event = {"kind": "border", "zone": w.map.name, "rect": [20, 20, 6, 6], "ends": w.tick + 100000,
+		"progress": {"concord": 0, "host": 0}, "contrib": {}, "squad": []}
+	Recorder.all_decisions = true
+	var classes: Array = Data.CLASSES.keys()
+	var crowd: Array = []
+	for i in range(24):
+		var side := "concord"
+		var level: int = 8 + i % 5 if i % 4 == 1 or i % 4 == 2 else 22 + i % 5
+		var a = _adv_at(w, classes[i % classes.size()], side, level, Vector2i(3 + (i % 8) * 3, (6 + (i / 8) * 4) if i % 4 == 0 else 26 + (i / 8) * 3), 7000 + i)
+		a.home = a.pos
+		crowd.append(a)
+	for i in range(0, 24, 6):
+		Group.form(w, crowd[i], crowd[i + 1])
+	for step in range(30):
+		w.tick += 5
+		w.ztick += 1
+		for i in range(crowd.size()):
+			var a = crowd[i]
+			if not a.alive:
+				continue
+			match i % 4:
+				0:  # pressed: a creature on it, hurt, out of potions
+					a.inventory.erase("red_potion")
+					a.hp = maxi(1, a.max_hp / 8)
+					if step % 15 == 0:
+						var c = w.spawn_npc("wolf", w._free_near(a.pos + Vector2i(1, 0)))
+						c.target_id = a.id
+				1:  # short of potions, with gold
+					a.inventory.erase("red_potion")
+					a.gold = 5000
+				2:  # a full pack
+					a.gold = 5000
+					for k in range(Data.MAX_STACKS):
+						a.inventory["junk%d" % k] = 1
+			if step % 10 == 0:
+				a.target_id = -1
+				a.mind.erase("why")
+			a.move_at = 0
+			a.last_turn = w.tick
+			Reasoner.decide(w, a)
+	Recorder.all_decisions = false
+
+
+## The reflexes (E6c): potions (red and blue, the last one, a cooldown), a caster's
+## heal and cures of itself, a friend's heal or cure (the loyalty roll), a mender's ward,
+## a revive, and a warrior's techniques, over steps that move the clock.
+func _reflexes() -> void:
+	var Reflexes = load("res://sim/ai/reflexes.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(13, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	Recorder.all_reflex = true
+	var casters: Array = []
+	var fighters: Array = []
+	var k := 0
+	for cls in ["cleric", "mage", "paladin", "cleric", "wanderer"]:
+		for j in range(3):
+			var a = _adv_at(w, cls, "concord", 30 + j * 10, Vector2i(4 + k * 2, 10 + j * 2), 8000 + k)
+			a.skills["magic"] = 90
+			for sp in ["release", "purify", "cure_poison", "revive"]:
+				if not a.learned.has(sp):
+					a.learned.append(sp)
+			casters.append(a)
+			k += 1
+	for cls in ["warrior", "hunter", "gladiator"]:
+		for j in range(4):
+			var a = _adv_at(w, cls, "concord", 12 + j * 10, Vector2i(4 + k * 2, 20 + j), 8000 + k)
+			fighters.append(a)
+			k += 1
+	Group.form(w, casters[0], casters[1])
+	Group.join(w, casters[0].group, casters[2])
+	Group.form(w, casters[3], casters[4])
+	Group.join(w, casters[3].group, casters[5])
+	for i in range(casters.size()):
+		casters[i].loyal = [1.0, 0.2, 0.6][i % 3]
+	var wolf = w.spawn_npc("wolf", w._free_near(Vector2i(30, 30)))
+	for step in range(30):
+		w.tick += 7
+		w.ztick += 1
+		for i in [2, 5]:
+			casters[i].ghost = step % 10 in [3, 4]
+		for i in range(casters.size()):
+			var a = casters[i]
+			a.cast_at = 0
+			a.item_at = 0 if step % 5 != 4 else w.tick + 50
+			a.mana = a.max_mana if (step + i) % 6 != 0 else a.max_mana / 5
+			a.hp = maxi(1, a.max_hp * [10, 6, 3, 9, 4, 8, 2][(step * 3 + i) % 7] / 10)
+			a.effects.clear()
+			match (step + i) % 8:
+				1: a.effects["poisoned"] = w.tick + 200
+				2: a.effects["bleeding"] = w.tick + 200
+				3: a.effects["paralysed"] = w.tick + 200
+				5: a.effects["burning"] = w.tick + 200
+			a.inventory["red_potion"] = 0 if (step + i) % 9 == 0 else 1 + (step + i) % 3
+			a.inventory["blue_potion"] = 1
+			wolf.target_id = casters[(step / 6) % casters.size()].id
+			Reflexes.drink(w, a)
+			Reflexes.spells(w, a)
+		for i in [2, 5]:
+			casters[i].ghost = false
+		for i in range(fighters.size()):
+			var a = fighters[i]
+			a.effects.clear()
+			a.activity = "fight" if (step + i) % 3 != 0 else "roam"
+			a.target_id = wolf.id if a.activity == "fight" else -1
+			wolf.activity = "flee" if (step + i) % 4 == 0 else "fight"
+			wolf.hp = wolf.max_hp if (step + i) % 5 != 0 else wolf.max_hp / 3
+			a.hp = a.max_hp * (1 + (step + i) % 9) / 9
+			a.sta = a.max_sta if (step + i) % 4 != 1 else a.max_sta / 4
+			a.spell_ready.clear()
+			a.next_blow = {} if (step + i) % 6 != 2 else {"kind": "pierce"}
+			match (step + i) % 7:
+				1: a.effects["poisoned"] = w.tick + 200
+				2: a.effects["paralysed"] = w.tick + 200
+				4: a.effects["bleeding"] = w.tick + 200
+			a.inventory["red_potion"] = 1 + i % 2
+			wolf.target_id = a.id if (step + i) % 2 == 0 else -1
+			Reflexes.drink(w, a)
+			Reflexes.spells(w, a)
+	Recorder.all_reflex = false
+
+
+## Town trips (E6d: queue at the merchant, trade, wait, the banker with gold to spare, home) and
+## logging out (in town, near it, in the field for ten seconds, with foes on it, fighting, in a team).
+func _tasks_and_logouts() -> void:
+	var Tasks = load("res://sim/ai/tasks.gd")
+	var Logout = load("res://sim/ai/actions/logout.gd")
+	var Towns = load("res://sim/towns.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(17, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	w.map.town = "Hollow"
+	w.map.side = "concord"
+	w.map.safe_rect = Rect2i(28, 28, 10, 10)
+	w.map.spawn = Vector2i(33, 33)
+	w.spawn_npc("merchant", Vector2i(31, 31))
+	w.spawn_npc("banker", Vector2i(35, 31))
+	Recorder.all_reflex = true
+	var folk: Array = []
+	for i in range(8):
+		var a = _adv_at(w, ["warrior", "cleric", "mage", "hunter"][i % 4], "concord", 20 + i, Vector2i(29 + i % 4, 29 + i / 4), 9000 + i)
+		a.home = a.pos
+		a.gold = 5000 if i % 2 == 0 else 100
+		a.rich = false
+		a.inventory["junk"] = 2
+		folk.append(a)
+	Group.form(w, folk[6], folk[7])
+	for a in folk:
+		a.errand = "merchant"
+		Towns.book(w, a, "merchant")
+		Tasks.start(a, "town_trip")
+		a.activity = "town"
+	for step in range(260):
+		w.tick += 5
+		w.ztick += 1
+		for a in folk:
+			a.move_at = 0
+			if a.mind.has("task"):
+				# the walk is slow and the room small: the first in line is put at the counter
+				var spot: Dictionary = Towns.town_spots(w).get(a.errand, {})
+				var q: Array = Towns.spot_queue(w, a.errand) if not spot.is_empty() else []
+				if not q.is_empty() and q[0] == a.id and a.pos != spot["tile"] and not w.occupancy.has(spot["tile"]):
+					w.occupancy.erase(a.pos)
+					a.pos = spot["tile"]
+					w.occupancy[a.pos] = a.id
+				Tasks.tick(w, a)
+			else:
+				w.try_move(a, Vector2i(-1, -1))  # done: out of the way of the next in line
+	# logging out
+	var field: Array = []
+	for i in range(10):
+		var a = _adv_at(w, ["warrior", "cleric"][i % 2], "concord", 15, Vector2i(5 + i * 2, 5), 9100 + i)
+		a.session_end = 0
+		field.append(a)
+	var wolf = w.spawn_npc("wolf", Vector2i(5, 8))
+	field[3].target_id = wolf.id
+	field[3].activity = "fight"
+	wolf.target_id = field[4].id
+	field[5].activity = "town"
+	field[5].errand = "merchant"
+	Group.form(w, field[6], field[7])
+	field[8].pos = Vector2i(30, 30)
+	field[9].pos = Vector2i(33, 22)
+	for step in range(70):
+		w.tick += 5
+		w.ztick += 1
+		for a in field:
+			if a.alive and a.session_end >= 0:
+				a.move_at = 0
+				Logout.run(w, a)
+	Recorder.all_reflex = false

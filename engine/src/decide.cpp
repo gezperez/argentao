@@ -77,11 +77,106 @@ double curve_value(int curve, double x, double a, double b) {
 
 }  // namespace
 
+
+namespace {
+
+constexpr int64_t ASK_EVERY_TICKS = 3 * 60 * 20, STILL_TICKS = 40, POTIONS_ALONE_TICKS = 2 * 60 * 20, TEAM_LEASH = 12;
+
+int64_t cheb(int64_t ax, int64_t ay, int64_t bx, int64_t by) { return std::max(std::llabs(ax - bx), std::llabs(ay - by)); }
+
+// The inputs that are plain rules over the body, the look and the team (sim/ai/inputs.gd). The ones that ask the world
+// (target_valid, event_here, needs_town, invite_candidate, focus_valid) are not here: their answers are recorded.
+bool eval(const Table& t, const std::string& name, Context& c, const Body& e, Dice& dice, double& out) {
+    const Facts& f = e.facts;
+    const Percept& p = c.p;
+    const double share = double(f.hp) / double(std::max<int64_t>(1, f.max_hp));
+    const Team* g = p.has_team ? &p.team : nullptr;
+    auto gap = [&]() -> int64_t {
+        if (g == nullptr || !g->leader_found || !g->leader_here) return 0;
+        return cheb(f.x, f.y, g->leader_x, g->leader_y);
+    };
+    if (name == "foes_on_me") out = double(p.foes.size());
+    else if (name == "hp_share") out = share;
+    else if (name == "red_potions") out = double(f.red);
+    else if (name == "flee_at") out = t.constant("flee_at") * (1.2 - f.bold);
+    else if (name == "in_team") out = e.group >= 0 ? 1.0 : 0.0;
+    else if (name == "follower") out = g != nullptr && g->leader != e.id ? 1.0 : 0.0;
+    else if (name == "holding") out = g != nullptr && g->hold ? 1.0 : 0.0;
+    else if (name == "guarding") out = g != nullptr && g->guard_here && g->leader != e.id ? 1.0 : 0.0;
+    else if (name == "leader_elsewhere") out = g != nullptr && g->leader_found && !g->leader_here ? 1.0 : 0.0;
+    else if (name == "beyond_leash") out = double(gap() - TEAM_LEASH);
+    else if (name == "off_leader") out = gap() >= 3 ? 1.0 : 0.0;
+    else if (name == "is_front") out = g != nullptr && g->role == "front" ? 1.0 : 0.0;  // Group.role needs no team, but is only asked of one
+    else if (name == "team_rest_due") {
+        if (g == nullptr) out = 0.0;
+        else if (g->intent == "rest") out = 1.0;
+        else if (!g->leader_found || g->leader == e.id) out = 0.0;
+        else out = double(f.hp) < double(f.max_hp) * t.constant("rest_below") && c.tick - g->moved >= STILL_TICKS ? 1.0 : 0.0;
+    } else if (name == "town_allowed") {
+        if (g == nullptr) out = 1.0;
+        else if (g->leader_found && g->leader == e.id) out = g->intent == "resupply" ? 1.0 : 0.0;
+        else if (g->leader_found && g->leader_here && g->leader_safe) out = 1.0;
+        else if (f.has_short_since && c.tick - f.short_since >= POTIONS_ALONE_TICKS) out = 1.0;
+        else out = 0.0;
+    } else if (name == "sociable") out = f.sociable;
+    else if (name == "may_invite") {
+        if ((e.why != "roam" && e.why != "hunt") || !p.foes.empty()) out = 0.0;
+        else out = c.tick - f.asked_at >= ASK_EVERY_TICKS ? 1.0 : 0.0;
+    } else if (name == "ally_foe") out = p.ally_foe >= 0 ? 1.0 : 0.0;
+    else if (name == "party_or_loyal") out = e.group >= 0 || dice.unit() < 0.4 + f.loyal * 0.6 ? 1.0 : 0.0;
+    else if (name == "fighting") out = e.activity == "fight" ? 1.0 : 0.0;
+    else if (name == "caster") out = f.max_mana > 0 ? 1.0 : 0.0;
+    else if (name == "mana_short") out = f.mana < f.max_mana / 3 ? 1.0 : 0.0;
+    else if (name == "meditating") out = f.meditating ? 1.0 : 0.0;
+    else if (name == "resting") out = e.activity == "rest" ? 1.0 : 0.0;
+    else if (name == "brave") {
+        c.brave = -1;
+        if (share >= t.constant("rest_below")) {
+            const double need = 1.3 - 0.6 * f.bold;
+            const double mine = double(f.level) * share * double(1 + p.allies);
+            for (const auto& en : p.enemies) {
+                const double theirs = double(en.level) * (double(en.hp) / double(std::max<int64_t>(1, en.max_hp))) * double(std::max<int64_t>(1, p.hostiles));
+                double bar = need;
+                if (!en.enemies) {
+                    if (f.greedy <= 0.5 && f.side != "host") continue;
+                    bar += 0.4;
+                }
+                if (mine / std::max(1.0, theirs) >= bar) {
+                    c.brave = en.id;
+                    break;
+                }
+            }
+        }
+        out = c.brave >= 0 ? 1.0 : 0.0;
+    } else if (name == "beyond_roam") out = double(cheb(f.x, f.y, f.home_x, f.home_y) - int64_t(t.constant("roam_radius")));
+    else if (name == "pile") out = p.pile_x >= 0 ? 1.0 : 0.0;
+    else if (name == "prey") out = p.prey >= 0 ? 1.0 : 0.0;
+    else if (name == "errand_under_way") {
+        if (e.activity == "town" && !f.errand.empty()) out = 1.0;
+        else out = e.activity == "return" && cheb(f.x, f.y, f.home_x, f.home_y) > int64_t(t.constant("roam_radius")) / 2 ? 1.0 : 0.0;
+    } else if (name == "gold_to_bank") out = f.gold > (f.rich ? 9000 : 800) && p.banker ? 1.0 : 0.0;
+    else return false;
+    return true;
+}
+
+// The targets an option names, where the look or the courage rule holds them.
+bool who(const Context& c, const std::string& name, int64_t& out) {
+    if (name == "who_first_foe") out = c.p.foes.empty() ? -1 : c.p.foes[0];
+    else if (name == "who_ally_foe") out = c.p.ally_foe;
+    else if (name == "who_prey") out = c.p.prey;
+    else if (name == "who_brave") out = c.brave;
+    else return false;
+    return true;
+}
+
+}  // namespace
+
 Table::Table(const std::string& root) {
     Value doc = content::load_table(root, "profiles");
     const Value* profiles = doc.find("profiles");
     const Value* packages = doc.find("packages");
     const Value* activities = doc.find("activities");
+    for (const auto& kv : doc.find("constants")->o) constants_[kv.first] = as_double(kv.second);
     for (const auto& pk : profiles->o) {
         struct Row { int64_t order; const Value* o; };
         std::vector<Row> rows;
@@ -139,6 +234,28 @@ int Table::slots(const std::string& profile) const { return slots_.at(profile); 
 
 Body body_from_json(const Value& v) {
     Body b;
+    Facts& f = b.facts;
+    f.hp = as_int(v.find("hp"), 0);
+    f.max_hp = as_int(v.find("max_hp"), 0);
+    f.mana = as_int(v.find("mana"), 0);
+    f.max_mana = as_int(v.find("max_mana"), 0);
+    f.red = as_int(v.find("red"), 0);
+    f.level = as_int(v.find("level"), 0);
+    f.gold = as_int(v.find("gold"), 0);
+    f.bold = bits_to_double(as_int(v.find("bold"), 0));
+    f.loyal = bits_to_double(as_int(v.find("loyal"), 0));
+    f.greedy = bits_to_double(as_int(v.find("greedy"), 0));
+    f.sociable = bits_to_double(as_int(v.find("sociable"), 0));
+    f.side = as_str(v.find("side"));
+    f.errand = as_str(v.find("errand"));
+    if (const Value* x = v.find("pos")) { f.x = as_int(&x->a.at(0), 0); f.y = as_int(&x->a.at(1), 0); }
+    if (const Value* x = v.find("home")) { f.home_x = as_int(&x->a.at(0), 0); f.home_y = as_int(&x->a.at(1), 0); }
+    const Value* rich = v.find("rich");
+    f.rich = rich != nullptr && rich->type == Value::Type::Bool && rich->b;
+    const Value* med = v.find("meditating");
+    f.meditating = med != nullptr && med->type == Value::Type::Bool && med->b;
+    if (const Value* a = v.find("asked_at")) if (a->type == Value::Type::Int) f.asked_at = a->i;
+    if (const Value* a = v.find("short_since")) if (a->type == Value::Type::Int) { f.short_since = a->i; f.has_short_since = true; }
     b.id = as_int(v.find("id"), 0);
     b.group = as_int(v.find("group"), -1);
     b.decisions = as_int(v.find("decisions"), 0);
@@ -147,6 +264,20 @@ Body body_from_json(const Value& v) {
     b.activity = as_str(v.find("activity"));
     if (const Value* t = v.find("threat"))
         for (const auto& p : t->a) b.threat.push_back({as_int(&p.a.at(0), 0), as_int(&p.a.at(1), 0)});
+    if (const Value* t = v.find("task"))
+        if (t->type == Value::Type::Array) {
+            b.has_task = true;
+            b.task_name = t->a.at(0).s;
+            b.task_at = as_int(&t->a.at(1), 0);
+        }
+    b.booked = as_int(v.find("booked"), -1);
+    b.wait_until = as_int(v.find("wait_until"), 0);
+    if (const Value* x = v.find("loot_at")) { b.loot_x = as_int(&x->a.at(0), -1); b.loot_y = as_int(&x->a.at(1), -1); }
+    const Value* tr = v.find("team_resting");
+    b.team_resting = tr != nullptr && tr->type == Value::Type::Bool && tr->b;
+    b.invitee = as_int(v.find("invitee"), -1);
+    if (const Value* a = v.find("asked"))
+        for (const auto& p : a->a) b.asked.push_back({as_int(&p.a.at(0), 0), as_int(&p.a.at(1), 0)});
     return b;
 }
 
@@ -170,7 +301,15 @@ void decide(const Table& table, Dice& dice, Context& ctx, const std::string& pro
     int best = -1;
     double best_score = 0.0;
     auto ask = [&](const std::string& input) {
-        return bits_to_double(nested(dice, ctx, reactions, "ask:" + input, true).value);
+        const uint64_t dice_before = dice.state();
+        double computed = 0.0;
+        const bool ported = eval(table, input, ctx, e, dice, computed);
+        const uint64_t dice_mid = dice.state();
+        if (ported) dice.set_state(dice_before);  // the draw is checked against the recording's, below
+        const Nested n = nested(dice, ctx, reactions, "ask:" + input, true);
+        if (ported && (std::memcmp(&computed, &n.value, sizeof computed) != 0 || int64_t(dice_mid) != n.dice_after))
+            ctx.errors.push_back("input " + input + " answered " + std::to_string(computed) + " against " + std::to_string(bits_to_double(n.value)));
+        return bits_to_double(n.value);
     };
     for (size_t i = 0; i < options.size(); ++i) {
         const Option& o = options[i];
@@ -211,11 +350,54 @@ void decide(const Table& table, Dice& dice, Context& ctx, const std::string& pro
     if (!o.say.empty()) nested(dice, ctx, reactions, "say:" + o.say, false);
     if (!o.say_change.empty() && e.activity != o.activity) nested(dice, ctx, reactions, "say:" + o.say_change, false);
     if (!o.activity.empty()) {
-        if (!o.target.empty()) e.target_id = nested(dice, ctx, reactions, "target:" + o.target, true).value;
+        if (!o.target.empty()) {
+            const Nested n = nested(dice, ctx, reactions, "target:" + o.target, true);
+            int64_t mine = 0;
+            if (who(ctx, o.target, mine) && mine != n.value) ctx.errors.push_back("target " + o.target + " is " + std::to_string(mine) + " against " + std::to_string(n.value));
+            e.target_id = n.value;
+        }
         else if (o.clear) e.target_id = -1;
         e.activity = o.activity;
     }
-    if (!o.then.empty()) nested(dice, ctx, reactions, "then:" + o.then, false);
+    if (!o.then.empty()) {
+        if (o.then == "greet") {
+            // Effects.greet: the players within three tiles come as an answer; the rolls are drawn here.
+            const Nested n = nested(dice, ctx, reactions, "ask:greet_players", true);
+            for (int64_t k = 0; k < n.value; ++k) {
+                if (dice.unit() < 0.25) {
+                    nested(dice, ctx, reactions, "say:greet", false);
+                    break;
+                }
+            }
+        }
+        nested(dice, ctx, reactions, "then:" + o.then, false);
+        if (o.then == "note_team_rest") {
+            e.team_resting = true;
+        } else if (o.then == "note_invitee") {
+            e.invitee = ctx.invitee;
+            e.facts.asked_at = ctx.tick;
+            bool found = false;
+            for (auto& kv : e.asked)
+                if (kv.first == ctx.invitee) { kv.second = ctx.tick; found = true; }
+            if (!found) e.asked.push_back({ctx.invitee, ctx.tick});
+            while (e.asked.size() > 8) {
+                size_t oldest = 0;
+                for (size_t k = 1; k < e.asked.size(); ++k)
+                    if (e.asked[k].second < e.asked[oldest].second) oldest = k;
+                e.asked.erase(e.asked.begin() + long(oldest));
+            }
+        } else if (o.then == "book_merchant") {
+            e.facts.errand = "merchant";
+            e.booked = ctx.tick;
+            e.has_task = true;
+            e.task_name = "town_trip";
+            e.task_at = 0;
+            e.wait_until = 0;
+        } else if (o.then == "set_loot_at") {
+            e.loot_x = ctx.p.pile_x;
+            e.loot_y = ctx.p.pile_y;
+        }
+    }
     e.why = o.name;
 }
 
