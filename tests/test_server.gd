@@ -8,6 +8,7 @@ const ServerLog = preload("res://server/server_log.gd")
 const WorldStore = preload("res://server/world_store.gd")
 const Bans = preload("res://server/bans.gd")
 const NetLink = preload("res://sim/link/net_link.gd")
+const HttpMailer = preload("res://server/http_mailer.gd")
 
 const TESTS: Array[String] = [
 	"test_log_rotation",
@@ -19,6 +20,9 @@ const TESTS: Array[String] = [
 	"test_ban_account",
 	"test_ban_address",
 	"test_bans_survive_restart",
+	"test_http_mailer_requests",
+	"test_http_mailer_failures",
+	"test_http_mailer_in_the_server",
 	"test_long_tick_alert",
 	"test_restart_keeps_world_and_character",
 	"test_signal_stop_and_restart",
@@ -212,6 +216,163 @@ func test_admin_token() -> void:
 	FileAccess.set_unix_permissions(path, 420)
 	var g2 = _game(dir)
 	check(FileAccess.get_unix_permissions(path) & 63 == 0 and g2.admin != null and g2.admin.token == token, "a token file readable by others is set back to 0600 and kept")
+	g2.shutdown()
+	_cleanup()
+
+
+## A web server of a few lines: answers each request with the next status of
+## `script` (200 when it is empty) and keeps what it was sent.
+class FakeHttp:
+	var tcp := TCPServer.new()
+	var port := 0
+	var script: Array = []
+	var requests: Array = []   # {"head", "body"}
+	var _conn: StreamPeerTCP = null
+	var _buf := PackedByteArray()
+
+	func _init() -> void:
+		tcp.listen(0, "127.0.0.1")
+		port = tcp.get_local_port()
+
+	func pump() -> void:
+		if _conn == null and tcp.is_connection_available():
+			_conn = tcp.take_connection()
+			_buf = PackedByteArray()
+		if _conn == null:
+			return
+		_conn.poll()
+		var n: int = _conn.get_available_bytes()
+		if n > 0:
+			_buf.append_array(_conn.get_data(n)[1])
+		var text: String = _buf.get_string_from_utf8()
+		var split: int = text.find("\r\n\r\n")
+		if split < 0:
+			return
+		var head: String = text.substr(0, split)
+		var want := 0
+		for line in head.split("\r\n"):
+			if line.to_lower().begins_with("content-length:"):
+				want = int(line.substr(15).strip_edges())
+		var body_bytes: PackedByteArray = _buf.slice(head.to_utf8_buffer().size() + 4)
+		if body_bytes.size() < want:
+			return
+		requests.append({"head": head, "body": body_bytes.get_string_from_utf8()})
+		var code: int = int(script.pop_front()) if not script.is_empty() else 200
+		_conn.put_data(("HTTP/1.1 %d X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}" % code).to_utf8_buffer())
+		_conn.disconnect_from_host()
+		_conn = null
+
+	func stop() -> void:
+		tcp.stop()
+
+
+## Runs the fake web server and the mailer's beat until `done` or the time is up.
+func _mail_until(fake, m, done: Callable, max_ms: int = 8000) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < max_ms:
+		fake.pump()
+		m.poll()
+		if done.call():
+			return true
+		OS.delay_msec(2)
+	return false
+
+
+func _http_mailer(provider: String, fake) -> Object:
+	var m = HttpMailer.new()
+	var why: String = m.configure({"provider": provider, "key": "secret-key-123", "from": "no-reply@example.org", "from_name": "IridiumAO", "base_url": "http://127.0.0.1:%d" % fake.port})
+	check(why == "", "the settings are accepted (%s)" % why)
+	m.retry_delay_ms = 0
+	return m
+
+
+func test_http_mailer_requests() -> void:
+	var lines: Array = []
+	var fake = FakeHttp.new()
+	var m = _http_mailer("brevo", fake)
+	m.log_to = func(level: String, text: String) -> void: lines.append(level + " " + text)
+	check(m.send("alice@example.com", "Your code", "code: ABCD-1234") and m.pending() >= 1, "a mail is queued, not waited for")
+	check(m.send("bob@example.com", "Second", "two"), "a second one waits its turn")
+	check(_mail_until(fake, m, func(): return m.delivered == 2), "both are delivered")
+	var r: Dictionary = fake.requests[0]
+	check(r["head"].begins_with("POST /v3/smtp/email HTTP/1.1") and r["head"].to_lower().contains("api-key: secret-key-123"), "Brevo: POST to its path with the api-key header")
+	var d = JSON.parse_string(r["body"])
+	check(typeof(d) == TYPE_DICTIONARY and d["sender"]["email"] == "no-reply@example.org" and d["to"][0]["email"] == "alice@example.com" and d["subject"] == "Your code" and d["textContent"] == "code: ABCD-1234", "with sender, recipient, subject and text")
+	check(JSON.parse_string(fake.requests[1]["body"])["to"][0]["email"] == "bob@example.com", "in the order they were sent")
+	var joined: String = "\n".join(lines)
+	check(not joined.contains("secret-key-123") and not joined.contains("alice@example.com") and joined.contains("a***@example.com"), "the log has neither the key nor the whole address")
+	check(not m.describe().contains("secret-key-123") and m.describe().contains("2 sent"), "nor does describe()")
+	m.shutdown()
+	fake.stop()
+	var fake2 = FakeHttp.new()
+	var m2 = _http_mailer("resend", fake2)
+	m2.send("carol@example.com", "Hi", "text body")
+	check(_mail_until(fake2, m2, func(): return m2.delivered == 1), "Resend delivers")
+	var r2: Dictionary = fake2.requests[0]
+	var d2 = JSON.parse_string(r2["body"])
+	check(r2["head"].begins_with("POST /emails HTTP/1.1") and r2["head"].to_lower().contains("authorization: bearer secret-key-123"), "Resend: its path and a bearer key")
+	check(d2["from"] == "IridiumAO <no-reply@example.org>" and d2["to"] == ["carol@example.com"] and d2["text"] == "text body", "with from, to and text")
+	m2.shutdown()
+	fake2.stop()
+	var bad = HttpMailer.new()
+	check(not bad.send("a@example.com", "s", "b"), "an unconfigured mailer sends nothing")
+	check(bad.configure({"provider": "nope", "key": "k", "from": "a@b.c"}) != "" and bad.configure({"provider": "brevo", "key": "", "from": "a@b.c"}) != "" and bad.configure({"provider": "brevo", "key": "k", "from": "not an address"}) != "", "bad settings are named")
+	check(not m.send("x@example.com\nBcc: y@example.com", "s", "b") and not m.send("", "s", "b") and not m.send("a b@example.com", "s", "b"), "an address with a line break or a space is refused")
+
+
+func test_http_mailer_failures() -> void:
+	var lines: Array = []
+	var fake = FakeHttp.new()
+	var m = _http_mailer("brevo", fake)
+	m.log_to = func(level: String, text: String) -> void: lines.append(level + " " + text)
+	# A wrong key (401) is not tried again; a server error (500) is, and works.
+	fake.script = [401]
+	m.send("a@example.com", "s", "b")
+	check(_mail_until(fake, m, func(): return m.failed == 1), "a refused mail is a failure")
+	check(fake.requests.size() == 1 and "\n".join(lines).contains("warn mail to a***@example.com failed: HTTP 401"), "tried once, logged with the code")
+	fake.script = [500, 503, 200]
+	m.send("b@example.com", "s", "b")
+	check(_mail_until(fake, m, func(): return m.delivered == 1), "after two server errors the third try is delivered")
+	check(fake.requests.size() == 4, "that was three tries (%d requests in all)" % fake.requests.size())
+	fake.script = [500, 500, 500]
+	m.send("c@example.com", "s", "b")
+	check(_mail_until(fake, m, func(): return m.failed == 2), "three server errors in a row give up")
+	m.shutdown()
+	fake.stop()
+	# Nothing listening: a failure, not a hang.
+	var dead = FakeHttp.new()
+	var m2 = _http_mailer("resend", dead)
+	dead.stop()
+	m2.send("d@example.com", "s", "b")
+	check(_mail_until(dead, m2, func(): return m2.failed == 1, 15000), "an unreachable service is a failure")
+	m2.shutdown()
+
+
+func test_http_mailer_in_the_server() -> void:
+	var dir: String = _root()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var fake = FakeHttp.new()
+	var f := FileAccess.open(dir + "/mail.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"provider": "brevo", "key": "k-live", "from": "no-reply@example.org", "base_url": "http://127.0.0.1:%d" % fake.port}))
+	f.close()
+	var g = _game(dir)
+	check(g.net.mailer.describe().begins_with("brevo as no-reply@example.org"), "the server uses mail.json")
+	check(_admin(g, "mailtest nobody").begins_with("usage"), "mailtest wants an address")
+	check(_admin(g, "mailtest me@example.com").begins_with("queued"), "mailtest queues a mail")
+	check(_run(g, [], func():
+		fake.pump()
+		return g.net.mailer.delivered == 1), "and the server's own beat sends it")
+	check(fake.requests.size() == 1, "one request reached the service")
+	g.shutdown()
+	fake.stop()
+	# A damaged file is said, and the server goes on without mail.
+	var dir2: String = _root()
+	DirAccess.make_dir_recursive_absolute(dir2)
+	var f2 := FileAccess.open(dir2 + "/mail.json", FileAccess.WRITE)
+	f2.store_string("{\"provider\": \"nowhere\"}")
+	f2.close()
+	var g2 = _game(dir2)
+	check(g2.net.mailer.describe() == "no mail service" and _admin(g2, "mailtest me@example.com").begins_with("no mail service"), "a bad mail.json leaves the server without mail")
 	g2.shutdown()
 	_cleanup()
 

@@ -110,6 +110,20 @@ var _social_sent := {}
 var _acc := 0.0
 ## Counted for the tests and the log: packets and bytes sent down.
 var sent_packets := 0
+## Where the step's time goes, in microseconds since the last reset (`stats`):
+## the clients' intents, the world's tick, and the snapshots sent.
+var prof_intents_us := 0
+var prof_world_us := 0
+var prof_snap_us := 0
+## Inside the snapshots: building the Snapshot, turning it into a state
+## dictionary, the difference against the acknowledged one, sending and keeping
+## the history, and how many bodies were in them.
+var prof_build_us := 0
+var prof_state_us := 0
+var prof_diff_us := 0
+var prof_send_us := 0
+var prof_bodies := 0
+var prof_snaps := 0
 var sent_bytes := 0
 
 
@@ -148,6 +162,7 @@ func stop() -> void:
 ## Reads every socket and handles what came in; accepts new clients.
 func poll() -> void:
 	_reap_orphans()
+	mailer.poll()
 	limits.now = float(ticks) / World.TICKS_PER_SECOND
 	while tcp.is_connection_available():
 		var stream: StreamPeerTCP = tcp.take_connection()
@@ -192,15 +207,22 @@ func poll() -> void:
 ## sent their snapshot, links that dropped are given up when their time is
 ## out, and the autosave runs.
 func step() -> void:
+	var t0: int = Time.get_ticks_usec()
 	for c in conns:
 		if c.state == "playing" and c.link != null:
 			c.link.flush()
+	var t1: int = Time.get_ticks_usec()
 	world.step()
+	var t2: int = Time.get_ticks_usec()
 	ticks += 1
 	for c in conns:
 		if c.state == "playing" and c.link != null and not c.dead:
 			c.link.invalidate()
 			_send_snapshot(c)
+	var t3: int = Time.get_ticks_usec()
+	prof_intents_us += t1 - t0
+	prof_world_us += t2 - t1
+	prof_snap_us += t3 - t2
 	for char_id in lingering.keys():
 		if ticks >= int(lingering[char_id]["until"]):
 			lingering.erase(char_id)
@@ -881,8 +903,11 @@ func wall_time() -> int:
 
 
 func _send_snapshot(c: Conn) -> void:
+	var t0: int = Time.get_ticks_usec()
 	var snap = c.link.snapshot()
+	var t1: int = Time.get_ticks_usec()
 	var state: Dictionary = Wire.snapshot_to_state(snap)
+	var t2: int = Time.get_ticks_usec()
 	if str(state["zone"]) != c.zone_sent:
 		_send(c, Wire.ZONE, Wire.zone_to_dict(snap.zone))
 		c.zone_sent = str(state["zone"])
@@ -892,8 +917,17 @@ func _send_snapshot(c: Conn) -> void:
 		base_tick = c.acked
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
-	_send(c, Wire.SNAPSHOT, {"t": tick, "base": base_tick, "d": Wire.diff(base, state), "e": c.link.take_events()})
+	var d: Dictionary = Wire.diff(base, state)
+	var t3: int = Time.get_ticks_usec()
+	_send(c, Wire.SNAPSHOT, {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()})
 	c.history[tick] = state
 	for t in c.history.keys():
 		if t < tick - HISTORY:
 			c.history.erase(t)
+	var t4: int = Time.get_ticks_usec()
+	prof_build_us += t1 - t0
+	prof_state_us += t2 - t1
+	prof_diff_us += t3 - t2
+	prof_send_us += t4 - t3
+	prof_bodies += snap.bodies.size()
+	prof_snaps += 1

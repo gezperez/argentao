@@ -13,3 +13,18 @@ func send(_to: String, _subject: String, _body: String) -> bool:
 
 func describe() -> String:
 	return "no mail service"
+
+
+## A Callable(level, text) for the server's log, set by the game server; a real
+## mailer reports what became of a mail through it.
+var log_to := Callable()
+
+
+## The server's beat (a mailer with a worker thread collects its results here)
+## and its end (the worker is joined). Nothing to do for this base class.
+func poll() -> void:
+	pass
+
+
+func shutdown() -> void:
+	pass

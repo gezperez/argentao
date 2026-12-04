@@ -35,8 +35,9 @@ const ARGON_MAX_M := 1048576
 const ARGON_MAX_T := 20
 const ARGON_MAX_P := 16
 
-## Tests: pretend the extension is not loaded.
-static var native_off := false
+## Tests: pretend the extension is not loaded. ARGENTAO_NATIVE=0 does it for a
+## whole process too (the load test, like the engine's own switch in World).
+static var native_off := OS.get_environment("ARGENTAO_NATIVE") == "0"
 
 
 ## Whether the Argon2id library is loaded.
