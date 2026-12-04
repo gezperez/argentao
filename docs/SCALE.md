@@ -943,7 +943,7 @@ after P1, S3 (10 Hz send) and S4 (interest box), `tools/snapshot_bench.gd`:
 |---|---:|---:|---|
 | 55 in a plaza | 34 | about 17 | yes |
 | 200 in a plaza | 230 | about 115 | no, 3x |
-| 200 spread over a big zone | about 65 | about 33 | yes |
+| 200 spread over a big zone (scaled from the 1,000 row) | about 65 [E] | about 33 [E] | yes |
 | 1,000 spread (whole server) | 323 | about 165 | no, 4x: needs S5/S7 |
 
 So on one core today: **about 100 players in a crowd** (a plaza, a town, an event),
