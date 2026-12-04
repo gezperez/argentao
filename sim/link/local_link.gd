@@ -349,7 +349,7 @@ func _block(cache: Dictionary) -> Dictionary:
 	var zone: String = world.map.name
 	var block: Dictionary = cache.get(zone, {})
 	if block.is_empty() or block["tick"] != world.tick:
-		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null}
+		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null, "rel": {}}
 		cache[zone] = block
 	return block
 
@@ -358,6 +358,8 @@ func _block(cache: Dictionary) -> Dictionary:
 func _share_bodies(s, p, cache: Dictionary) -> void:
 	var block: Dictionary = _block(cache)
 	var bodies: Dictionary = block["bodies"]
+	var rels: Dictionary = block["rel"]
+	var pv: Array = _viewer_rel(p)
 	var ids: Array
 	if interest_in.x > 0:
 		ids = _ids_in_box(p, block)
@@ -374,7 +376,11 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 			b.townsfolk = world.is_townsfolk(e)
 			base = Wire.to_sparse(b, Body)
 			bodies[id] = base
-		s.other_sparse[id] = _relate_sparse(base, e, p)
+		var rel = rels.get(id)
+		if rel == null:
+			rel = _body_rel(e)
+			rels[id] = rel
+		s.other_sparse[id] = _relate_fast(base, rel, pv)
 
 
 ## The zone's bodies by cell, built by the first player who looks in a tick.
@@ -480,6 +486,47 @@ func _ground_in_box(p, block: Dictionary) -> Dictionary:
 				if absi(at.x - c.x) <= interest_in.x and absi(at.y - c.y) <= interest_in.y:
 					out[at] = all[at]
 	return out
+
+
+## What about a body decides what it is to any viewer (friend, enemy, mate, ghost friend, ignores), worked
+## out once per body per tick for the whole zone: [a character that could be a friend (alive, not a ghost),
+## its side, whether the side is host or unsworn, its side-group, its team, a ghost character, the level
+## from which a creature ignores the viewer (a huge number when it never does)]. `_relate_sparse` is the
+## same rules asked of the bodies one pair at a time; the shared-equals-plain test holds this to them.
+func _body_rel(e) -> Array:
+	var is_char: bool = World.is_character(e)
+	var ign: int = 1 << 30
+	if e.kind == "npc" and e.hostile and e.faction == "" and not e.boss:
+		ign = e.level + Data.AGGRO_LEVEL_GAP
+	return [is_char and e.alive and not e.ghost, e.side, e.side in ["host", "unsworn"], World.Rules.group_of(e), e.group, e.ghost and is_char, ign]
+
+
+## What the viewer brings to a relation: [side, side is host or unsworn, side-group, team, level, a character].
+func _viewer_rel(p) -> Array:
+	return [p.side, p.side in ["host", "unsworn"], World.Rules.group_of(p), p.group, p.level, World.is_character(p)]
+
+
+## `_relate_sparse` from the two precomputed halves.
+func _relate_fast(base: Dictionary, rel: Array, pv: Array) -> Dictionary:
+	var friend: bool = rel[0] and (pv[0] == rel[1] or (pv[1] and rel[2]))
+	var enemy: bool = pv[2] != "" and rel[3] != "" and pv[2] != rel[3]
+	var mate: bool = pv[3] >= 0 and pv[3] == rel[4]
+	var ghost_friend: bool = rel[5] and (mate or not enemy)
+	var ignores_me: bool = pv[5] and pv[4] >= rel[6]
+	if not (friend or enemy or mate or ghost_friend or ignores_me):
+		return base
+	var d: Dictionary = base.duplicate()
+	if friend:
+		d["friend"] = true
+	if enemy:
+		d["enemy"] = true
+	if mate:
+		d["mate"] = true
+	if ghost_friend:
+		d["ghost_friend"] = true
+	if ignores_me:
+		d["ignores_me"] = true
+	return d
 
 
 ## `base` (a body as nobody in particular sees it) with what `e` is to `p`

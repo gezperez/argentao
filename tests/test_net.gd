@@ -17,6 +17,7 @@ const TESTS: Array[String] = [
 	"test_wire2_bodies_round_trip",
 	"test_wire2_on_the_wire",
 	"test_send_budget",
+	"test_relations_once_per_zone",
 	"test_wire2_no_private_leak",
 	"test_wire2_cache_keeps_private_parts_out",
 	"test_frozen_ground_shared",
@@ -1026,3 +1027,43 @@ func test_wire2_cache_keeps_private_parts_out() -> void:
 	check(got_b[1] == a_seen and not got_b[1].has("inventory") and not got_b[1].has("gold"), "B sees A without the private part (%s)" % [got_b[1]])
 	check(got_a[1] == a_own and got_b[2] == b_own, "each has their own private part")
 	check(got_a[2] == b_seen, "A sees B without the private part")
+
+
+## The relation flags are worked out once per body and once per viewer, then combined (LocalLink._relate_fast): the
+## same answer as asking the rules pair by pair, for every pair of bodies of a zone with every mix of sides, levels,
+## ghosts, teams and creatures.
+func test_relations_once_per_zone() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var sides := ["concord", "host", "unsworn", "concord", "host"]
+	var pls: Array = [w.player]
+	for i in range(5):
+		pls.append(w.add_player(here, at + Vector2i(i + 1, 2), "warrior", "human", "R%d" % i, sides[i]))
+	pls[1].level = 40
+	pls[2].level = 3
+	pls[3].ghost = true
+	pls[4].alive = false
+	pls[5].side = "host"
+	Group.form(w, pls[0], pls[2])
+	for i in range(1, 7):
+		w.step()
+	var link = LocalLink.new(w, w.player.id)
+	var pairs := 0
+	var bad := 0
+	for pl in pls:
+		var l = LocalLink.new(w, pl.id)
+		var pv: Array = l._viewer_rel(pl)
+		for id in w.entities:
+			var e = w.entities[id]
+			if e == pl:
+				continue
+			var base := {"pos": e.pos}
+			var want: Dictionary = l._relate_sparse(base, e, pl)
+			var got: Dictionary = l._relate_fast(base, l._body_rel(e), pv)
+			pairs += 1
+			if want != got:
+				bad += 1
+				if bad < 4:
+					print("   differs: %s sees %s (%s): want %s got %s" % [pl.display_name, e.display_name, e.kind, want, got])
+	check(pairs > 200 and bad == 0, "%d pairs, %d differ" % [pairs, bad])
