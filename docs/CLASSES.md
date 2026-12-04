@@ -575,6 +575,9 @@ class also gets the **common ladder** of its magic group (SPELLS 4.2) except whe
 
 Questions: is Brace (SPELLS 4.6, `warded` 15 s, warrior, gladiator, mercenary) left out as 4.7 says? Is Blood Price's cost right?
 
+**Owner, 2026-12-04: yes to C5 as drafted, and add Brace** (level 26, 30 stamina, `warded` 15 s). Brace is built for
+the three classes SPELLS 4.6 gives it to: warrior, gladiator and mercenary. Blood Price stays at 20% health.
+
 **C3 Monk** (half-fighter's mana, unarmed; its own spells are wards and a cure; common ladder of the half-fighters)
 
 | Spell | M | Cost | What it does |
