@@ -5,6 +5,7 @@
 // extra, why). What the inputs answer is recorded context for now (E6b ports them): each comes back as a reaction
 // `ask:input,bits@before@after` (the float's IEEE bits), the target choice as `target:input,id`.
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -103,6 +104,9 @@ struct Percept {
 };
 
 struct Context {
+    // Driven by the world's rows (E7a e1b): answers the head of a call ("ask:<input>", "target:<name>", "say:<situation>", ...) itself,
+    // drawing the dice as the world does; the value is an input's answer (the float's bits) or a chosen target's id.
+    std::function<int64_t(const std::string& head)> world;
     int64_t tick = 0, g1 = -1, g2 = -1, invitee = -1;  // the team id after check_leave, and when the options are scored
     Percept p;
     int64_t brave = -1;           // what the brave input chose (kept for who_brave)
