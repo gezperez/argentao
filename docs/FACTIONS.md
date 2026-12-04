@@ -616,3 +616,35 @@ entry in section 2, and the creation choice in section 11. Not built yet.
 2. Adventurers all start Concord; some turn Unsworn in play, and some of
    those reach the Ember Host by kills. The Host starts small and grows.
    (Today's 42% Host at the start goes away; PEOPLE follows.)
+
+### 12.8 Build steps (Server line, proposed 2026-12-03; GDScript rules, the Engine line ports later)
+
+Scope measured: `renegade` 32 places, `.points` 15, `RANKS` 10, `"host"` 28,
+`.army` 36, `faction` 101 across `sim/`, `server/`, `view/`; `tests/data/e4_small.rec`
+is a recording the C++ engine replays, so every step that changes what a
+fight does re-records it (the Engine line is told first). One commit each,
+tests with it:
+
+1. **Rules only, nothing wired** (`sim/link/rules.gd`, pure and testable):
+   standing of an entity (`concord`/`unsworn`/`host`), `may_attack(a, b,
+   in_city, safe_mode)`, the level floor (a character under level 10 cannot
+   be attacked by another person on any map), `kill_counts(killer, victim)`
+   (adventurer, not more than 10 levels below), rank from a kill count for
+   both armies (600 gives rank 4). Tests: the whole 12.2 table, 12.3 and 12.4.
+2. **Fighting rules in the world**: no strike or spell on a person inside a
+   city; the first strike with safe mode off against a Concord turns a
+   Concord Unsworn; a Dawn Guard member doing it loses the army. Re-record
+   `e4_small.rec` only if a recorded fight changes.
+3. **Counters and ranks**: two kill counters per character, saved (a save
+   migration: points and old ranks go, army kills start at 0), rank follows
+   the counter, joining at the Marshal (Concord, level 35, 300 army kills)
+   and the Warlord (Unsworn, level 35, 500 Ember kills), leaving, pardon
+   at the Dawn Shrine. Faction gear only from rank (12.5).
+4. **Creation and people**: Concord only at creation (no Cinderfall start,
+   no choice); adventurers all start Concord, some turn Unsworn in play (PEOPLE
+   follow-up; the 42% Host start goes away); view texts and the standing
+   shown in the UI (Client line).
+
+**Open for the owner:** do kills of **real players** count as kills (the text
+says "an adventurer (a computer-run character)")? Proposed: yes, with the
+same 10-level rule, since 6.7 already speaks of killing people.
