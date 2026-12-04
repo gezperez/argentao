@@ -84,8 +84,30 @@ func _run() -> void:
 	check("a bad account name is refused", status().contains("3 to 20"), status())
 	ui = main._online["ui"]
 	await fill(url, account, "robot@example.com", "secret-one", "secret-one")
+	# This account must confirm its email (SERVER 13.12): the screen, a new code, a wrong code, the right one.
+	game.net.confirm_required = true
+	var mails: int = mail.sent.size()
 	await click(ui["go"])
-	check("the account is made and the character list shows", await wait_for(func(): return main._online.get("step") == "lobby"), str(main._online.get("step")) + " " + status())
+	check("a new account is sent to the confirm screen", await wait_for(func(): return main._online.get("step") == "confirm"), str(main._online.get("step")) + " " + status())
+	game.net.confirm_required = false
+	ui = main._online["ui"]
+	check("the screen says where the code went, masked", find_labels("We sent a code to ro***@example.com").size() == 1)
+	check("it has a code field, send it again and back", ui["code"] != null and ui["again"] != null and ui["back"] != null)
+	check("a code was mailed to the address", mail.sent.size() == mails + 1 and mail.sent[-1]["to"] == "robot@example.com")
+	var first_code: String = mail.last_code()
+	await click(ui["again"])
+	check("send it again mails a new code", await wait_for(func(): return mail.sent.size() == mails + 2) and mail.last_code() != "", str(mail.sent.size()))
+	await frames(10)
+	ui = main._online["ui"]
+	ui["code"].text = "AAAA-AAAA-AAAA"
+	await click(ui["go"])
+	check("a wrong code is refused in plain words", await wait_for(func(): return status().contains("wrong or has run out")), status())
+	ui = main._online["ui"]
+	ui["code"].text = mail.last_code()
+	await click(ui["go"])
+	check("the right code logs in and the character list shows", await wait_for(func(): return main._online.get("step") == "lobby"), str(main._online.get("step")) + " " + status())
+	# Resending used the account's gap between mails: the lost-password section later asks for its own.
+	game.net.limits._reset_last.clear()
 	check("the list is empty", main._online["ui"]["rows"].is_empty())
 
 	print("\n-- Character")

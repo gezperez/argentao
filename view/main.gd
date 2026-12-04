@@ -238,6 +238,7 @@ var _tree_pics := {}
 ## The layers drawn before this node (show_behind_parent): the ground, then
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
+## The dungeons stay dimmed for now (owner, 2026-12-04: "dim for now on dungeons"); white here takes the dim away.
 const FLOOR_AMBIENT := Color(0.66, 0.68, 0.78)
 var _glow_layer: Node2D
 ## The lights in view this frame, for both glow passes.
@@ -2436,6 +2437,12 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 ## closes. The whole world is written to a temporary file first and then put
 ## in place, so a crash mid-write never spoils the save.
 func autosave(wait: bool = false) -> void:
+	var since: int = _prof_start()
+	_autosave(wait)
+	_prof_add("autosave", since)
+
+
+func _autosave(wait: bool) -> void:
 	# Online the server keeps the character.
 	if not _online.is_empty():
 		return
@@ -2526,11 +2533,13 @@ func _exit_tree() -> void:
 ## Waits for a save in progress, if any, and reports a failure.
 func _finish_save() -> void:
 	if _save_thread != null and _save_thread.is_started():
+		var since: int = _prof_start()
 		if not _save_thread.wait_to_finish():
 			_say("Could not save.")
 			# Every zone goes in the next save: nothing is lost (S7c).
 			if link != null:
 				link.mark_all_changed()
+		_prof_add("save_wait", since)
 	_save_thread = null
 
 

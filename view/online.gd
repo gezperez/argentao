@@ -211,6 +211,8 @@ static func _connect(main, url: String, then: String) -> void:
 static func _fail_form(main, message: String) -> void:
 	if str(main._online.get("then", "")) in ["reset_request", "reset"]:
 		show_reset(main, message)
+	elif str(main._online.get("then", "")) in ["confirm", "resend"]:
+		show_confirm(main, message)
 	else:
 		show_login(main, message, str(main._online.get("mode", "login")))
 
@@ -296,6 +298,12 @@ static func _connecting(main, o: Dictionary, net) -> void:
 			"reset":
 				_say(main, "Changing the password...")
 				net.reset_password(o["name"], o["code"], o["password"])
+			"confirm":
+				_say(main, "Checking the code...")
+				net.confirm_account(o["name"], o["code"])
+			"resend":
+				_say(main, "Asking for a new code...")
+				net.resend_code(o["name"])
 	elif net.phase == "closed":
 		var why: String = _refused(net)
 		_fail_form(main, why if why != "" else "Could not reach the server at %s. Is it running, and is the address right?" % str(o["url"]))
@@ -314,7 +322,9 @@ static func _waiting(main, o: Dictionary, net) -> void:
 			_fail_form(main, "The server did not answer.")
 		return
 	if r.get("op") == "register":
-		if r["ok"]:
+		if r["ok"] and r.get("confirm", false):
+			show_confirm(main, str(r.get("message", "")))
+		elif r["ok"]:
 			o["then"] = "login"
 			o["wait"] = 0.0
 			_say(main, "Account made. Logging in...")
@@ -324,8 +334,17 @@ static func _waiting(main, o: Dictionary, net) -> void:
 	elif r.get("op") == "login":
 		if r["ok"]:
 			show_characters(main, "")
+		elif str(r.get("code", "")) == "unconfirmed":
+			show_confirm(main, "This account has not been confirmed yet. Type the code from the mail, or ask for a new one.")
 		else:
 			_fail_form(main, _words(str(r["error"])))
+	elif r.get("op") == "confirm":
+		if r["ok"]:
+			show_characters(main, "")
+		else:
+			show_confirm(main, str(r.get("error", "That code is wrong or has run out.")))
+	elif r.get("op") == "resend":
+		show_confirm(main, str(r.get("message", "A new code is on its way.")))
 	elif r.get("op") == "reset_request":
 		show_reset(main, str(r["message"]) if r["ok"] else str(r["error"]))
 	elif r.get("op") == "reset":
@@ -341,6 +360,76 @@ static func _words(text: String) -> String:
 	if text == "Wrong name or password.":
 		return "Wrong account name or password."
 	return text
+
+
+# --- confirming an email address ---------------------------------------------
+
+## "abcdef@gmail.com" as "ab***@gmail.com": enough to know which address.
+static func masked(email: String) -> String:
+	var at: int = email.find("@")
+	if at <= 0:
+		return ""
+	return email.substr(0, mini(2, at)) + "***" + email.substr(at)
+
+
+## A new account waits for its code (SERVER 13.12): shown after signing up, and
+## when a login finds the account unconfirmed. A good code logs in.
+static func show_confirm(main, message: String) -> void:
+	_close_net(main)
+	_clear(main)
+	var keep: Dictionary = main._online if typeof(main._online) == TYPE_DICTIONARY else {}
+	main._online = {"step": "confirm", "mode": "login", "ui": {}, "message": message, "then": "confirm_form", "url": str(keep.get("url", DEFAULT_SERVER)),
+		"name": str(keep.get("name", "")), "email": str(keep.get("email", "")), "password": str(keep.get("password", ""))}
+	var o: Dictionary = main._online
+	var ui: Dictionary = o["ui"]
+	var box: VBoxContainer = _frame(main, "Confirm your email", 520)
+	var shown: String = masked(str(o["email"]))
+	var explain := Label.new()
+	explain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	explain.custom_minimum_size = Vector2(480, 0)
+	explain.text = ("We sent a code to %s." % shown) if shown != "" else "We sent a code to the address you gave when you made the account."
+	explain.text += " It works for 30 minutes."
+	box.add_child(explain)
+	var account: LineEdit = _field(main, box, "Account", str(o["name"]), false, "your account name")
+	var code: LineEdit = _field(main, box, "Code", "", false, "ABCD-EFGH-JKLM")
+	var status := Label.new()
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(480, 0)
+	status.add_theme_color_override("font_color", main.BRASS)
+	status.text = message
+	box.add_child(status)
+	var bottom := HBoxContainer.new()
+	var back: Button = _button(main, "Back", func(): show_login(main, ""))
+	var again: Button = _button(main, "Send it again", func(): _submit_confirm(main, "resend"))
+	var go: Button = _button(main, "Confirm", func(): _submit_confirm(main, "confirm"))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(back)
+	bottom.add_child(again)
+	bottom.add_child(gap)
+	bottom.add_child(go)
+	box.add_child(bottom)
+	ui.merge({"account": account, "code": code, "status": status, "go": go, "back": back, "again": again})
+	code.text_submitted.connect(func(_t): _submit_confirm(main, "confirm"))
+	code.grab_focus.call_deferred()
+	_place(main)
+
+
+static func _submit_confirm(main, which: String) -> void:
+	var o: Dictionary = main._online
+	if o.get("step") != "confirm":
+		return
+	var ui: Dictionary = o["ui"]
+	var name: String = ui["account"].text.strip_edges()
+	if name == "":
+		_say(main, "Type your account name.")
+		return
+	if which == "confirm" and ui["code"].text.strip_edges() == "":
+		_say(main, "Type the code from the mail.")
+		return
+	o["name"] = name
+	o["code"] = ui["code"].text.strip_edges()
+	_connect(main, _address(o["url"]), which)
 
 
 # --- a lost password --------------------------------------------------------
