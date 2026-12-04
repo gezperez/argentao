@@ -9,6 +9,7 @@ const TESTS: Array[String] = [
 	"test_armies",
 	"test_war",
 	"test_level_floor_and_cities",
+	"test_host_adventurers_hunt_each_other",
 	"test_old_save_points_become_kills",
 	"test_events",
 	"test_events_h2",
@@ -417,6 +418,44 @@ func test_level_floor_and_cities() -> void:
 	var q = t.add_player("thornhold", spot, "warrior", "human", "Rival", "host")
 	q.level = 20
 	check(t.map.is_safe(p.pos) and World.enemies(p, q) and t.peaceful(p, q), "in a city rivals of two sides are at peace")
+
+
+## FACTIONS 12.8 follow-up (PEOPLE): Host adventurers hunt each other, but not
+## in a city, not a teammate, and a player under level 10 is still safe.
+func test_host_adventurers_hunt_each_other() -> void:
+	var w = open_world()
+	var a = adventurer_at(w, Vector2i(8, 8), "warrior", 40, "host", {"bold": 0.5, "greedy": 0.2})
+	var b = adventurer_at(w, Vector2i(9, 8), "warrior", 20, "host")
+	check(w._can_harm(a, b) and w._can_harm(b, a), "one Host adventurer may strike another in the open")
+	var friend_of_a = adventurer_at(w, Vector2i(8, 9), "warrior", 20, "host")
+	Group.form(w, a, friend_of_a)
+	check(Group.mates(a, friend_of_a) and not w._can_harm(a, friend_of_a), "a teammate is never struck")
+	var young = w.add_player("overworld", Vector2i(10, 8), "warrior", "human", "Young", "host")
+	young.level = 9
+	check(not w._can_harm(a, young), "but never a player under level 10")
+	young.level = 10
+	check(w._can_harm(a, young), "at level 10 it may")
+	# The courage rule: a Host member needs no greed to pick on its own, but
+	# only when clearly the stronger.
+	var seen := {"allies": 0, "hostiles": 1, "enemies": [b]}
+	check(Inputs.brave_enough(w, a, seen, 1.0) == b, "a strong, not greedy Host adventurer goes for a weak Host one")
+	var peer = adventurer_at(w, Vector2i(11, 8), "warrior", 40, "host")
+	check(Inputs.brave_enough(w, a, {"allies": 0, "hostiles": 1, "enemies": [peer]}, 1.0) == null, "but not for an equal")
+	var kin = adventurer_at(w, Vector2i(12, 8), "warrior", 20, "concord")
+	var cw = adventurer_at(w, Vector2i(13, 8), "warrior", 40, "concord", {"greedy": 0.2})
+	check(Inputs.brave_enough(w, cw, {"allies": 0, "hostiles": 1, "enemies": [kin]}, 1.0) == null, "a Concord one has no one of its side to pick on")
+	# Not in a city.
+	var t = shipped_world()
+	t.travel("thornhold", t.zones["thornhold"]["map"].spawn)
+	var s1: Vector2i = t.zones["thornhold"]["map"].spawn
+	var h1 = adventurer_at(t, s1 + Vector2i(1, 0), "warrior", 40, "host")
+	var h2 = adventurer_at(t, s1 + Vector2i(2, 0), "warrior", 20, "host")
+	check(t.map.is_safe(h1.pos) and t.peaceful(h1, h2), "in a city they are at peace")
+	# A Host kill of a Host adventurer counts for the army and the Ember counter.
+	var killer = adventurer_at(w, Vector2i(3, 3), "warrior", 40, "host")
+	var prey = adventurer_at(w, Vector2i(4, 3), "warrior", 35, "host")
+	w._kill(prey, killer)
+	check(killer.army_kills == 1 and killer.ember_kills == 1 and killer.side == "host", "its kill counts and it does not turn renegade")
 
 
 ## FACTIONS 12 step 3: a save from before the kill counters (faction points, ranks

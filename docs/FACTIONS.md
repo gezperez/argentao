@@ -704,4 +704,21 @@ Cinderfall's. Tests that made a Host player at creation make a Concord and set
 the side by hand (`test_net_blow_changes_health`). Host adventurers still do
 not hunt each other (PEOPLE follow-up).
 
-**FACTIONS 12 is done** (steps 1 to 4, 2026-12-03). **Open (PEOPLE):** Host adventurers still do not hunt each other, so a Host adventurer meets only Concord and Unsworn players; whether they should is left for the People line.
+**FACTIONS 12 is done** (steps 1 to 4, 2026-12-03).
+
+**Host adventurers hunt each other** (done 2026-12-03, Server line, PEOPLE
+follow-up). `World._can_harm`: an adventurer of the Host may strike any
+character that is not a teammate (before: not its own side); the city law
+(`peaceful`), the Isle, ghosts and the level floor (a player under level 10)
+are unchanged. A Host *player* is still bound by safe mode. The courage rule
+(`Inputs.brave_enough`): an Ember Host member needs no greed to pick on its
+own side (others still do), and only goes for one it clearly outweighs (the
+same odds bar plus 0.4). Its kill counts as any Host victim does (army and
+Ember counters) and does not turn it renegade. Not changed: an adventurer
+under level 10 is not protected (the floor is for players, SERVER 6.7), and
+area spells still skip a friend (`friend`: Host and Unsworn count as friends
+for healing), so a Host mage's area spell does not hit another Host member
+while its bolts do. Tests: `test_host_adventurers_hunt_each_other`. same_world:
+identical at t=2400 (44,532 body checkpoints): the world starts without Host
+adventurers in range of each other; the full suite and the engine replays
+(`e4_small`, `e5_small`: 0 differ) are unchanged.

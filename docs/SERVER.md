@@ -381,8 +381,11 @@ The reset mail is one message per request: a few a day at 50 players.
 
 Whichever it is, the domain needs the sender's SPF and DKIM records or the
 mail lands in spam; each sender explains this in its dashboard. Resend's 100
-a day and Brevo's 300 a day are both far above what resets need, and Brevo's
-SMTP login works with a few lines in `server/mailer.gd`.
+a day and Brevo's 300 a day are both far above what resets need, and Godot
+has no SMTP client, so the real `Mailer` subclass would call the sender's HTTPS
+API (Brevo and Resend both have one: one POST with a key) from a worker thread,
+as the password hashing does; the key goes in the server's config, not the
+repository.
 
 ### Recommendation (the owner chooses)
 
