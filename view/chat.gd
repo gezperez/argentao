@@ -69,7 +69,7 @@ static func _line(channel: String, to: String, text: String) -> Dictionary:
 	return {"channel": channel, "to": to, "text": text.substr(0, MAX_LEN)}
 
 
-## How an incoming chat event reads in the console: {"text", "colour"}.
+## How an incoming chat event reads in the console: {"text", "colour", "from"} (the sender, "" when there is none).
 static func show_line(ev: Dictionary, my_name: String) -> Dictionary:
 	var channel: String = str(ev.get("channel", "zone"))
 	var from: String = str(ev.get("from", ""))
@@ -86,7 +86,7 @@ static func show_line(ev: Dictionary, my_name: String) -> Dictionary:
 			line = "[Server] %s" % text
 		_:
 			line = "%s: %s" % [from, text]
-	return {"text": line, "colour": Color(COLOURS.get(channel, "f2ead3"))}
+	return {"text": line, "colour": Color(COLOURS.get(channel, "f2ead3")), "from": from if channel != "server" and not (channel == "whisper" and from == my_name) else ""}
 
 
 ## The line to type in, over the bottom of the game view. `send` takes the

@@ -1510,6 +1510,17 @@ func part_ui_shots() -> void:
 	await frames(10)
 	await shot("ui_today")
 	await tap(KEY_E)
+	# And a conversation with the banker (a dialogue box).
+	for who in ["banker"]:
+		var target = npc(who)
+		if target == null:
+			continue
+		if await walk_next_to(target):
+			await tap(KEY_E)
+			await frames(10)
+			await shot("ui_" + who)
+			await tap(KEY_E)
+			await tap(KEY_ESCAPE)
 
 
 func part_ground_shots() -> void:
