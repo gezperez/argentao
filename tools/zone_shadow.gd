@@ -20,6 +20,7 @@ const GameMap = preload("res://sim/game_map.gd")
 const Dump = preload("res://sim/dump.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
+const Armies = preload("res://sim/armies.gd")
 
 
 func _env(name: String, fallback: String) -> String:
@@ -107,6 +108,11 @@ func _init() -> void:
 					adv.side = sides[k % sides.size()]
 				if adv != null and _env("SOCIABLE", "") != "":
 					adv.sociable = float(_env("SOCIABLE", "0.5"))  # SOCIABLE=0.9: it asks anyone to team up
+				if adv != null and _env("ARMY", "") != "":
+					adv.army = _env("ARMY", "")  # ARMY=dawn_guard ARMY_KILLS=295: a member of an army close to its next rank
+					adv.army_kills = int(_env("ARMY_KILLS", "0"))
+					adv.ember_kills = int(_env("ARMY_KILLS", "0"))
+					adv.rank = Armies.rank_for_kills(adv, adv.army)
 				if adv != null and _env("MAGIC", "") != "":
 					adv.skills["magic"] = int(_env("MAGIC", "0"))  # MAGIC=100: the gates of the high spells (an aura, a ward) are open
 				if adv != null and _env("LEARN", "") != "":
@@ -238,7 +244,7 @@ func _init() -> void:
 			wkeys.sort()
 			for k in wkeys:
 				wk.append("%d:%d" % [int(k), int(e.war_kills[k])])
-			who += " war %d/%d/%d/%s" % [e.army_kills, e.ember_kills, e.concord_kills, ",".join(wk) if not wk.is_empty() else "-"]
+			who += " rank %d war %d/%d/%d/%s" % [e.rank, e.army_kills, e.ember_kills, e.concord_kills, ",".join(wk) if not wk.is_empty() else "-"]
 			var sr := PackedStringArray()
 			var srk: Array = e.spell_ready.keys()
 			srk.sort()
