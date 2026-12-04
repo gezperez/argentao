@@ -37,6 +37,16 @@ The game has no sound today.
   tone made in code. Gaps for PO2: interface clicks, door sounds, footsteps,
   weapon families; ambience bus is empty until PO3. Test: `test_sound_layer`.
 
+  **PO2, made in code (2026-12-04).** Every button clicks (interface bus),
+  a refused action sounds an error, footsteps follow the ground under the
+  player (grass, dirt, sand, snow, stone, water), arrows and physical spell
+  shots have their own tones, and the ambience bus plays a loop made in code by
+  place: wind outdoors, sea within 5 tiles of water, cave drip on dungeon
+  floors (cross-faded). Recorded so far: Kenney Interface Sounds (CC0, owner
+  approved 2026-12-04): `click` and `error`, listed in `assets/audio/CREDITS.md`.
+  Still to come: the Kenney RPG Audio and Impact Sounds packs (each needs the
+  owner's yes), creature voices, doors, crowd ambience (PO3).
+
 - **PO2. Effects.** Hits by weapon family, blocks (shield), arrows and
   throws, each spell school, creature voices by family, footsteps by ground,
   interface clicks, coins. Source: free-licensed packs (CC0 first), each

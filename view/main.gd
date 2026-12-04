@@ -264,6 +264,9 @@ var _panel: PanelContainer
 var _layer: CanvasLayer
 var _overlay: Control
 var _sound: Node2D
+var _step_pos := Vector2i(-1, -1)
+var _step_zone := ""
+var _amb_check := 0.0
 var _music: AudioStreamPlayer
 ## All sound, music and effects alike. Off unless the player turns it on; the
 ## choice is kept in SETTINGS_PATH between sessions.
@@ -351,6 +354,10 @@ func _ready() -> void:
 	_camera.offset = (SCREEN * 0.5 - VIEW.get_center()) / ZOOM
 	_sound = SoundLayer.new()
 	add_child(_sound)
+	# Every button clicks, the ones made later too.
+	get_tree().node_added.connect(func(n: Node):
+		if n is BaseButton:
+			n.pressed.connect(func(): _play("click", null, "interface")))
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -14.0
 	_music.bus = "Music"
@@ -1014,6 +1021,7 @@ func _process(delta: float) -> void:
 	_refresh_picks()
 	_prof_add("simulation", since)
 	_drain_events()
+	_sound_scene(delta)
 	for bid in _bubbles.keys():
 		_bubbles[bid]["ttl"] = float(_bubbles[bid]["ttl"]) - delta
 		if float(_bubbles[bid]["ttl"]) <= 0.0:
@@ -1503,6 +1511,27 @@ func _play(sound_name: String, pos = null, bus := "effects") -> void:
 	_sound.play(sound_name, bus, offset, _art.sound(sound_name))
 
 
+## Footsteps (the player's own tile changed, by the ground) and the ambience
+## of the place, from the snapshot the view already has.
+func _sound_scene(delta: float) -> void:
+	var here: Vector2i = snap.me.pos
+	var zone_name: String = str(snap.zone.name)
+	if zone_name == _step_zone and here != _step_pos and snap.me.alive:
+		_play(SoundLayer.step_for(snap.zone.get_tile(here)), null)
+	_step_pos = here
+	_step_zone = zone_name
+	_amb_check -= delta
+	if _amb_check <= 0.0:
+		_amb_check = 1.0
+		var near_water := false
+		for dy in range(-5, 6):
+			for dx in range(-5, 6):
+				var q := here + Vector2i(dx, dy)
+				if snap.zone.in_bounds(q) and snap.zone.get_tile(q) == Tiles.WATER:
+					near_water = true
+		_sound.ambience(SoundLayer.ambience_for(str(snap.zone.kind), near_water))
+
+
 func _drain_events() -> void:
 	var saving := false
 	# The link hands over the events of the player's zone (and the global
@@ -1513,6 +1542,8 @@ func _drain_events() -> void:
 		var where = ev.get("pos")
 		if ev["type"] == "hit":
 			_play("hurt" if ev["on_player"] else "hit", where)
+		elif ev["type"] == "shot":
+			_play("whoosh" if ev.has("spell") else "arrow", where)
 		elif EVENT_SOUNDS.has(ev["type"]):
 			_play(EVENT_SOUNDS[ev["type"]], where)
 		elif ev["type"] == "info" and str(ev.get("text", "")).begins_with("You pick up"):
@@ -1614,6 +1645,7 @@ func _drain_events() -> void:
 					_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 				_last_zone = str(ev["zone"])
 			"refused":
+				_play("error", null, "interface")
 				_say(ev["text"], BAND_ABOVE)
 			"speech":
 				# Bubbles for everyone in sight; the console only for those near you.

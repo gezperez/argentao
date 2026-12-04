@@ -473,6 +473,26 @@ func test_sound_layer() -> void:
 	for i in range(30):
 		layer.play("n%d" % i, "effects", Vector2.ZERO, null, t + 4000)
 	check(layer.voices.size() == SoundLayer.VOICES, "the pool never grows")
+	# PO2: footsteps by ground, ambience by place, loops that close.
+	var Tiles = preload("res://sim/tiles.gd")
+	check(SoundLayer.step_for(Tiles.GRASS) == "step_grass" and SoundLayer.step_for(Tiles.SAND) == "step_sand" and SoundLayer.step_for(Tiles.SNOW) == "step_snow", "ground steps by tile")
+	check(SoundLayer.step_for(Tiles.FLOOR) == "step_stone" and SoundLayer.step_for(Tiles.ROAD) == "step_stone" and SoundLayer.step_for(Tiles.WATER) == "step_water", "stone, road and water too")
+	for ground in ["grass", "dirt", "sand", "snow", "stone", "water"]:
+		check(SoundLayer.TONES.has("step_" + ground), "a footstep tone for " + ground)
+	check(SoundLayer.ambience_for("floor", true) == "cave" and SoundLayer.ambience_for("area", true) == "sea" and SoundLayer.ambience_for("area", false) == "wind", "cave, sea and wind by place")
+	for kind in SoundLayer.AMBIENCE:
+		var lp: AudioStreamWAV = layer.loop(kind)
+		check(lp.loop_mode == AudioStreamWAV.LOOP_FORWARD and lp.loop_end == lp.data.size() / 2 and layer.loop(kind) == lp, "an ambience loop for " + kind + ", made once")
+		var first: int = lp.data.decode_s16(0)
+		var last: int = lp.data.decode_s16(lp.data.size() - 2)
+		check(absi(first - last) < 9000, "the " + kind + " loop closes without a jump")
+	layer.ambience("sea")
+	check(layer.ambience_kind() == "sea", "the ambience is set")
+	for name in SoundLayer.FILES:
+		check(layer.recorded(name) != null and layer.recorded(name).get_length() > 0.0, "the recorded sound for " + name + " loads")
+	check(FileAccess.file_exists("res://assets/audio/CREDITS.md") and "Kenney" in FileAccess.get_file_as_string("res://assets/audio/CREDITS.md"), "the credits file names the pack")
+	for name in ["arrow", "whoosh", "click", "coin"]:
+		check(layer.tone(name).get_length() > 0.0, "a tone for " + name)
 	layer.stop_all()
 	layer.free()
 

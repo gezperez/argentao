@@ -299,8 +299,7 @@ func finish() -> void:
 	_remove_dir(dir)
 	await frames(5)
 	main._music.stop()
-	for player in main._players:
-		player.stop()
+	main._sound.stop_all()
 	await frames(20)
 	quit(1 if failed > 0 else 0)
 

@@ -25,6 +25,23 @@ const TONES := {
 	"level": [500.0, 1000.0, 0.4, 0.0, 0.6], "death": [300.0, 60.0, 0.5, 0.3, 0.7],
 	"pickup": [700.0, 1100.0, 0.08, 0.0, 0.5], "gate": [150.0, 100.0, 0.3, 0.4, 0.6],
 	"gather": [400.0, 300.0, 0.1, 0.5, 0.5], "travel": [300.0, 600.0, 0.25, 0.1, 0.5],
+	"arrow": [900.0, 250.0, 0.12, 0.25, 0.4], "whoosh": [300.0, 150.0, 0.16, 0.9, 0.35],
+	"step_grass": [110.0, 80.0, 0.05, 0.9, 0.16], "step_dirt": [140.0, 90.0, 0.045, 0.8, 0.2],
+	"step_sand": [200.0, 160.0, 0.07, 1.0, 0.12], "step_snow": [260.0, 120.0, 0.06, 0.95, 0.2],
+	"step_stone": [700.0, 400.0, 0.03, 0.4, 0.25], "step_water": [180.0, 320.0, 0.09, 0.8, 0.22],
+}
+
+## Ambience loops made in code: [seconds, whole swells per loop, noise lowpass 0..1, drips].
+const AMBIENCE := {
+	"wind": [4.0, 2, 0.04, 0], "sea": [6.0, 3, 0.1, 0], "cave": [6.0, 1, 0.01, 4],
+}
+## The ground a tile sounds like underfoot (Tiles ids); anything else is "stone".
+const GROUND_STEPS := {0: "grass", 1: "dirt", 2: "water", 10: "snow", 12: "sand", 13: "dirt", 18: "grass"}
+
+## Recorded sounds in the game (assets/audio/CREDITS.md); a logical name -> file.
+const FILES := {
+	"click": "res://assets/audio/kenney_interface/click_001.ogg",
+	"error": "res://assets/audio/kenney_interface/error_001.ogg",
 }
 
 var voices: Array[AudioStreamPlayer2D] = []
@@ -34,6 +51,9 @@ var _until: Array[int] = []
 var _last_start := {}
 var _tones := {}
 ## Sounds played and refused since the start (tests, and the console).
+var _amb: AudioStreamPlayer
+var _amb_kind := ""
+var _loops := {}
 var played := 0
 var refused := 0
 
@@ -56,6 +76,10 @@ func setup() -> void:
 		_until.append(0)
 	# The player is the listener, always at the origin; voices sit at the
 	# offset of the event from the player.
+	_amb = AudioStreamPlayer.new()
+	_amb.bus = BUS_NAMES["ambience"]
+	_amb.volume_db = -40.0
+	add_child(_amb)
 	var ear := AudioListener2D.new()
 	add_child(ear)
 	if is_inside_tree():
@@ -88,6 +112,13 @@ static func apply_volumes(v: Dictionary) -> void:
 		# raised here for the other buses.
 		if key != "master":
 			AudioServer.set_bus_mute(i, x <= 0.0)
+
+
+## The recorded file of a sound, or null (then the placeholder tone is used).
+func recorded(sound_name: String):
+	if FILES.has(sound_name) and ResourceLoader.exists(FILES[sound_name]):
+		return load(FILES[sound_name])
+	return null
 
 
 ## A short placeholder tone, made once and kept.
@@ -141,6 +172,8 @@ func play(sound_name: String, bus: String = "effects", offset: Vector2 = Vector2
 		refused += 1
 		return false
 	if stream == null:
+		stream = recorded(sound_name)
+	if stream == null:
 		stream = tone(sound_name)
 	var v := voices[free]
 	v.stream = stream
@@ -160,3 +193,75 @@ func stop_all() -> void:
 		if voices[i].is_inside_tree():
 			voices[i].stop()
 		_until[i] = 0
+
+
+## The footstep sound for a tile id.
+static func step_for(tile: int) -> String:
+	return "step_" + str(GROUND_STEPS.get(tile, "stone"))
+
+
+## Which ambience belongs to a place: caves and dungeon floors drip, a shore
+## (water close by) has the sea, the rest has wind.
+static func ambience_for(zone_kind: String, water_near: bool) -> String:
+	if zone_kind == "floor":
+		return "cave"
+	return "sea" if water_near else "wind"
+
+
+## A seamless loop of filtered noise that swells, with optional drips.
+func loop(kind: String) -> AudioStreamWAV:
+	if _loops.has(kind):
+		return _loops[kind]
+	var spec: Array = AMBIENCE[kind]
+	var n := int(float(spec[0]) * MIX_RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	var drips: Array = []
+	for d in range(int(spec[3])):
+		drips.append(int(rng.randf_range(0.05, 0.95) * n))
+	var y := 0.0
+	for i in range(n):
+		var t := float(i) / float(n)
+		# A whole number of swells per loop, so the end meets the start.
+		var swell := 0.55 + 0.45 * sin(TAU * t * float(spec[1]))
+		y += float(spec[2]) * (rng.randf_range(-1.0, 1.0) - y)
+		var s := y * swell * 1.6 * (0.0 if kind == "cave" else 1.0)
+		for at in drips:
+			var k: int = i - int(at)
+			if k >= 0 and k < 2200:
+				s += sin(TAU * 1400.0 * float(k) / MIX_RATE) * exp(-float(k) / 400.0) * 0.4
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 24000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = MIX_RATE
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = n
+	_loops[kind] = w
+	return w
+
+
+## Sets the ambience ("wind", "sea", "cave" or "" for none): the old one fades
+## out and the new one in. Asking for the one already playing does nothing.
+func ambience(kind: String) -> void:
+	if kind == _amb_kind:
+		return
+	_amb_kind = kind
+	if not is_inside_tree():
+		return
+	var tw := create_tween()
+	tw.tween_property(_amb, "volume_db", -40.0, 0.6)
+	tw.tween_callback(func():
+		if kind == "":
+			_amb.stop()
+		else:
+			_amb.stream = loop(kind)
+			_amb.play())
+	if kind != "":
+		tw.tween_property(_amb, "volume_db", -18.0, 0.8)
+
+
+func ambience_kind() -> String:
+	return _amb_kind
