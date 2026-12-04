@@ -623,11 +623,6 @@ void war_points(Zone& z, Runtime& rt, const World& w, const Env& env, size_t kr,
     if (seen != nullptr) seen->i = env.tick;
     else wk->o.emplace_back(vkey, json::Value::make_int(env.tick));
     if (env.tick - last < 10 * 60 * env.clock.ticks_per_second) return;  // WAR_REPEAT_TICKS
-    const json::Value* army = ch->find("army");
-    if (army != nullptr && army->type == json::Value::Type::String && !army->s.empty()) {
-        rt.stopped = "a war point for a member of an army (its rank)";
-        return;
-    }
     auto int_of = [&](const char* key, int64_t def) { const json::Value* f = ch->find(key); return f != nullptr && f->type == json::Value::Type::Int ? f->i : def; };
     auto put = [&](const char* key, int64_t val) { *field(key) = json::Value::make_int(val); };
     auto side_name = [&](const Hot& h) { return h.side >= 0 ? w.sides.name(h.side) : std::string(); };
@@ -641,9 +636,19 @@ void war_points(Zone& z, Runtime& rt, const World& w, const Env& env, size_t kr,
         const int64_t left = int_of("pardon_left", -1);
         if (left > 0) put("pardon_left", std::min(kill::PARDON_MAX_TICKS, left + kill::PARDON_PER_KILL));
     }
-    if (!standing(ks) || !standing(vs) || v.level <= k.level - 10) return;  // Rules.kill_counts (KILL_GAP)
-    if (vs == "unsworn" || vs == "host") put("army_kills", int_of("army_kills", 0) + 1);
-    put("ember_kills", int_of("ember_kills", 0) + 1);
+    if (standing(ks) && standing(vs) && v.level > k.level - 10) {  // Rules.kill_counts (KILL_GAP)
+        if (vs == "unsworn" || vs == "host") put("army_kills", int_of("army_kills", 0) + 1);
+        put("ember_kills", int_of("ember_kills", 0) + 1);
+    }
+    // Armies.sync_rank: a member's rank catches up with its kills (the experience of a rank is a player's: a player's war point stops before this).
+    const json::Value* army = ch->find("army");
+    if (army != nullptr && army->type == json::Value::Type::String && !army->s.empty()) {
+        const bool dawn = army->s == "dawn_guard", ember = army->s == "ember_host";
+        const int64_t start = dawn ? 300 : (ember ? 500 : 0);  // Rules.ARMY_START
+        const int64_t counted = int_of(dawn ? "army_kills" : (ember ? "ember_kills" : "-"), 0);
+        const int64_t r = start == 0 || counted < start ? 0 : std::min<int64_t>(10, 1 + (counted - start) / 100);  // Rules.rank_from_kills (RANK_EVERY, MAX_RANK)
+        if (r > int_of("rank", 0)) put("rank", r);
+    }
 }
 
 // World._kill for an adventurer killed by a creature (_kill_rules, then _adventurer_dies): it joins the dead list, says a word, remembers where and
