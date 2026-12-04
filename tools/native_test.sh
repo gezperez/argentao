@@ -110,5 +110,17 @@ if [ -x engine/build/zone_shadow ]; then
 		fi
 	done
 fi
+# S5: the native snapshot builder's body blocks (wire v2, engine/src/body_block.cpp) read back equal to what GDScript shows of the
+# same bodies (tools/body_blocks.gd).
+if [ -x engine/build/body_blocks ]; then
+	bb=$(godot --headless --path . --script res://tools/body_blocks.gd 2>&1 | grep -E "^body blocks|differs:")
+	if echo "$bb" | grep -qE "^body blocks: ([0-9]+) bodies, \\1 equal" && ! echo "$bb" | grep -q "differs:"; then
+		echo "native: $(echo "$bb" | head -1 | sed 's/ (prev_pos.*//')"
+	else
+		echo "native: the native body blocks differ from GDScript's:"
+		echo "$bb" | head -8
+		status=1
+	fi
+fi
 rm -rf "$tmp"
 exit $status

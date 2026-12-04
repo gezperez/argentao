@@ -50,3 +50,7 @@ target_compile_options(intern_dump PRIVATE -Wall -Wextra -Werror)
 add_executable(zone_shadow apps/zone_shadow.cpp)
 target_link_libraries(zone_shadow PRIVATE argentao_engine)
 target_compile_options(zone_shadow PRIVATE -Wall -Wextra -Werror)
+
+add_executable(body_blocks apps/body_blocks.cpp)
+target_link_libraries(body_blocks PRIVATE argentao_engine)
+target_compile_options(body_blocks PRIVATE -Wall -Wextra -Werror)

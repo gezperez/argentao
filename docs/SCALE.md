@@ -859,3 +859,28 @@ waiting, the rest refused "server busy" (they retry).
 - **Not measured:** saves (a character save is a small file write on the tick,
   `stats` shows autosave ms), and intents (1.9 ms a tick at 25 players in the
   S1 table; it scales with players, not with this limit).
+
+
+## 17. S5 native builder: first slice (2026-12-04, Server line)
+
+`engine/src/body_block.cpp` (`body_block`, `look_of`) builds the public v2 block
+of one body from the rows (Hot, Warm, names) and a `Look`; `engine/apps/body_blocks`
+prints the blocks of a save and `tools/body_blocks.gd` (run by
+`tools/native_test.sh`) reads each back with `Wire2.read_block` and compares it
+field by field with what GDScript shows of the same body (`LocalLink._body`,
+`to_sparse`). On the bench world, with reputation, a gate, a readied blow and an
+effect added to adventurers: **58 of 58 bodies equal** (equipment, cooldowns,
+effects, next_blow, gate_at, reputation, activity, errand, class colour included).
+Not yet covered by the data of that world: gender, head, army, rank, mounted,
+carrying, booked, tint, sailing, ghost, hidden, meditating, threat, target_id
+(encoded the same way, nothing to compare). Facts found: a creature keeps the
+entity defaults class `wanderer`, race `human`, side `concord`; `zone` is shown
+only for characters; `townsfolk` is set by `LocalLink._build`, not `_body`; a
+character's colour is its class colour; `prev_pos` and `moved_tick` are not
+restored by the loader (live rows at E9 have them).
+Open for the Engine line: the `Look` fields (gender, head, army, rank, color,
+tint, carrying, errand, booked, mounted) are read from the save's record
+(`Cold.saved`) for now; E9 rows should carry them, and a per-body version so an
+unchanged body costs one compare. Next slices: the zone section builder
+(per-viewer removed / full / delta / relation bits, interest box and cells) and
+the viewer's private part, then the Godot class and the `wire2` switch.
