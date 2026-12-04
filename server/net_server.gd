@@ -742,7 +742,7 @@ func _create(c: Conn, d: Dictionary) -> void:
 		_result(c, "create", false, "That is not a character.")
 		return
 	var made: Dictionary = accounts.create_character(c.account, content)
-	_result(c, "create", made["ok"], made["error"], {"id": made.get("id", ""), "characters": accounts.characters(c.account)})
+	_result(c, "create", made["ok"], made["error"], {"id": made.get("id", ""), "code": made.get("code", ""), "characters": accounts.characters(c.account)})
 
 
 static func _good_char_name(name: String) -> bool:

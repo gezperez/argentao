@@ -220,10 +220,15 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
     const std::string me = std::to_string(e.id);
     if (ctx.has_target) {
         const int64_t dx = t.x - e.x, dy = t.y - e.y;
-        if (ctx.steer_fn && !e.abilities.empty()) {
-            ctx.unbuilt = "abilities";
-            return;
-        }
+        if (ctx.steer_fn)  // the on-hit abilities act on a blow (the world's try_attack); the others are the turn's own and not built
+            for (const std::string& ability : e.abilities) {
+                const Value* sp = spells.find(false, ability);
+                const Value* kind = sp != nullptr ? sp->find("kind") : nullptr;
+                if (kind == nullptr || kind->s != "on_hit") {
+                    ctx.unbuilt = "the ability " + ability;
+                    return;
+                }
+            }
         if (!e.abilities.empty() && (e.ab.has_rain || e.ab.has_gaze)) {
             hold(spells, dice, ctx, e, t, reactions);
             return;

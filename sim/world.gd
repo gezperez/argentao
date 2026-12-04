@@ -879,6 +879,10 @@ func _emit(type: String, data: Dictionary = {}) -> void:
 		return
 	data["type"] = type
 	data["zone"] = zone
+	# The tick it happened on: a 10 Hz send batches the events of two ticks
+	# (docs/SCALE.md S3) and the client spaces them by this.
+	if not data.has("tick"):
+		data["tick"] = tick
 	# During a tick the zone in use keeps its own list; the world's `events`
 	# is made from them, in zone order, once every zone has run (SERVER SV3).
 	if _ticking:

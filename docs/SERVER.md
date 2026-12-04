@@ -1141,6 +1141,22 @@ stay** (deleting an account does not lift one), as do the moderation and
 trade logs, which are records. There is no client button for deleting an
 account yet; it is the owner's command.
 
+**13.11 Character names are unique (owner decision 2026-12-04).** Compared
+without case and with the edges trimmed ("aria", " ARIA " and "Aria" are one
+name). `Accounts.create_character` refuses a taken name with
+`{"ok": false, "error": "That name is taken. Choose another.", "code":
+"name_taken"}`; the wire's create result carries the same `error` text and
+`code` (new key; old clients show the text). A name index
+(`Accounts._names`, lower-case name to character id) is built from the files
+at the first need and kept by create, delete character and delete account:
+**a deleted character frees its name** at once. Files from before the
+rule are fixed once at server start (`fix_duplicate_names`): the oldest
+account keeps the name, a later twin gets the first free number added ("Zed",
+"Zed2"), its friend entries are dropped (they pointed at the old name) and a
+WARN line says so in the log. An old one-player save brought in under a taken
+name is numbered the same way. So `find_playing(name)` and friends by name
+mean one character. Nothing renames a character later (no rename feature).
+
 **13.9 Open, and left.**
 
 - **Which mail service sends the reset code** (owner's choice; the interface

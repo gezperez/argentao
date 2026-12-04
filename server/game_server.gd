@@ -116,10 +116,10 @@ func start(cfg: Dictionary) -> bool:
 		elif not why.is_empty():
 			log.error("mail settings not used: %s" % why[0])
 	net.mailer.log_to = net.log_to
-	net.send_every = maxi(1, int(cfg.get("send_every", 1)))
+	net.send_every = maxi(1, int(cfg.get("send_every", 2)))
 	if int(cfg.get("max_connections", 0)) > 0:
 		net.max_connections = int(cfg["max_connections"])
-	if bool(cfg.get("interest", false)):
+	if bool(cfg.get("interest", true)):
 		net.interest_in = Vector2i(20, 15)
 		net.interest_out = Vector2i(24, 18)
 		world.event_reach = net.interest_out
@@ -127,6 +127,10 @@ func start(cfg: Dictionary) -> bool:
 		net.limits.create_max = int(cfg["create_max"])
 	net.bans = Bans.new(data_dir + "/bans.json")
 	net.social = Social.new(data_dir + "/accounts_data/social")
+	# Names are unique now; older files may hold twins: the later one gets a number.
+	for fix in accounts.fix_duplicate_names():
+		net.social.forget_character(fix["account"], fix["old"])
+		log.warn("character name %s was taken twice: %s's is now %s" % [fix["old"], fix["account"], fix["new"]])
 	net.penalties = Penalties.new(data_dir + "/penalties.json", data_dir + "/moderation.log")
 	net.reports = Reports.new(data_dir + "/reports.json")
 	net.trade.journal_path = data_dir + "/trade_pending.json"
