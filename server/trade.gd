@@ -448,6 +448,11 @@ func _finish() -> void:
 			continue
 		if net.accounts == null:
 			continue
+		if not net.accounts.has_character(str(e["account"]), str(e["char_id"])):
+			# Deleted while the journal waited: nothing to write, never block trades for it.
+			e["done"] = true
+			_log("trade #%d: %s's character was deleted before its file was written; skipped" % [int(journal.get("id", 0)), str(e["account"])])
+			continue
 		var cur: Dictionary = net.accounts.load_character(str(e["account"]), str(e["char_id"]))
 		if not cur.is_empty() and float(cur.get("saved_at", 0.0)) > float(journal.get("at", 0.0)):
 			e["done"] = true   # newer than the swap: leave it

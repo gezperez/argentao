@@ -556,6 +556,9 @@ class FlakyAccounts:
 	func load_character(name: String, id: String) -> Dictionary:
 		return inner.load_character(name, id)
 
+	func has_character(name: String, id: String) -> bool:
+		return inner.has_character(name, id)
+
 
 func test_journal_roll_forward() -> void:
 	var s = _server()
@@ -623,6 +626,15 @@ func test_journal_roll_forward() -> void:
 	fresh2.journal_path = s.trade.journal_path
 	check(fresh2.recover(), "recovery runs with a journal older than the files")
 	check(int(real.load_character("Alice", j["a"]["char_id"])["player"]["gold"]) == 555, "a file newer than the journal is left alone")
+	# A character deleted while the journal waits: that side is skipped, the journal clears.
+	real.save_character("Bob", j["b"]["char_id"], j["b"]["content"])
+	var j3: Dictionary = j.duplicate(true)
+	j3["at"] = Time.get_unix_time_from_system() + 100.0
+	j3["b"]["char_id"] = "no-such-character"
+	Store_write(s.trade.journal_path, j3)
+	var fresh4 = Trade.new(s)
+	fresh4.journal_path = s.trade.journal_path
+	check(fresh4.recover() and not FileAccess.file_exists(s.trade.journal_path), "a deleted character does not keep the journal")
 	# A damaged journal is removed, not trusted.
 	Store_write(s.trade.journal_path, {"id": 1, "a": 5})
 	var fresh3 = Trade.new(s)
