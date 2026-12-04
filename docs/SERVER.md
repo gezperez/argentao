@@ -544,6 +544,28 @@ only for now; SV4 turns them into login and logout.
 - **Changes only** is a later optimisation of the same type: a snapshot
   carries `full: bool`; the local link always sends full ones.
 
+### 8.7 The `weapon` field of hit, miss and block events (2026-12-04)
+
+Events `hit`, `miss` and `block` carry `weapon`: what the **attacker** struck
+with, so the client can pick a sound. The values:
+
+| value | when |
+|---|---|
+| `blade` | a character or adventurer wielding a sword, dagger, knife or axe |
+| `blunt` | a mace |
+| `bow` | a bow (a shot) |
+| `staff` | a staff |
+| `fists` | knuckles, or nothing in hand |
+| `thrown` | a thrown item |
+| a creature family | a creature's own blow: `beast`, `undead`, `serpent`, `arachnid`, `drake`, `crustacean`, `golem`, `spirit`, `vermin`, `feline`, `pirate`, `plant`, `insect`, `slime`, `wisp`, `giant`, `demon`, `sea folk`, `amphibian`, `troll`, `reptile`, `humanoid` (the bestiary's `family`), or `creature` when it has none |
+| `""` | damage that is no weapon: a spell bolt, poison and other effects (they have their own `spell` / `shot` events) |
+
+`weapon_kind(e)` in `sim/world.gd` makes it. It is read by nothing in the
+rules, and events are not in the `same_world` dump (checked: the proof is
+unchanged). The C++ engine does not emit these events, so its E9 reactions
+do not need the field; it only needs the `weapon` key kept if it ever builds
+the events itself.
+
 ### 8.5 What stays hard (decided in the open, not hidden)
 
 - **Pure helpers that read an `Entity`**: `Combat.is_ranged(p)`,
