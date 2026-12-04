@@ -14,6 +14,7 @@ extends RefCounted
 
 const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
+const SendBudget = preload("res://server/send_budget.gd")
 const Chat = preload("res://server/chat.gd")
 const Social = preload("res://server/social.gd")
 const Trade = preload("res://server/trade.gd")
@@ -147,6 +148,10 @@ var send_every := 1
 var interest_in := Vector2i.ZERO
 var interest_out := Vector2i.ZERO
 var prof_bodies := 0
+## Bodies the send budget held back this far (SCALE 18.3).
+var prof_held := 0
+## The per-viewer send budget (server/send_budget.gd): {} is off.
+var budget: Dictionary = {}
 var prof_snaps := 0
 var sent_bytes := 0
 
@@ -1078,6 +1083,8 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 		base_tick = c.acked
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
+	if not budget.is_empty() and base_tick >= 0:
+		prof_held += SendBudget.apply(state["bodies"], base.get("bodies", {}), int(state["me"]), tick / maxi(1, send_every), budget)
 	var d: Dictionary
 	var bb := PackedByteArray()
 	if c.wire2:

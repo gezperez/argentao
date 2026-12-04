@@ -8,6 +8,8 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/snapshot_bench.gd
 ##   BENCH_N=25,55,200,500 BENCH_TICKS=20 BENCH_SPREAD=30 BENCH_MODES=shared+box godot ...
 ##
+## BENCH_MOVE=1 makes every player walk a random step each tick (the default stands still, so nothing
+## changes); mode "v2+budget" is "v2" with the send budget (server/send_budget.gd, SCALE 18.3) on.
 ## BENCH_SPREAD is the half-width in tiles of the square the players stand in
 ## (30 = a plaza: most players see most others; 200 = a spread zone).
 ## Prints, per size and per mode, ms per tick for all N players, bodies a
@@ -18,6 +20,7 @@ const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Base = preload("res://tests/base.gd")
 const Wire2 = preload("res://sim/link/wire2.gd")
+const SendBudget = preload("res://server/send_budget.gd")
 
 func _init() -> void:
 	var sizes: Array = []
@@ -48,7 +51,7 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 		pids.append(pl.id)
 	for pid in pids:
 		var l = LocalLink.new(w, pid)
-		if mode == "shared+box" or mode == "v2":
+		if mode == "shared+box" or mode.begins_with("v2"):
 			l.interest_in = Vector2i(20, 15)
 			l.interest_out = Vector2i(24, 18)
 		links.append(l)
@@ -68,7 +71,13 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 	var bytes := 0
 	var sends := 0
 	var wall := 0
+	var held := 0
+	var move: bool = OS.get_environment("BENCH_MOVE") == "1"
+	var budget := SendBudget.settings()
 	for t in range(ticks):
+		if move:
+			for pid in pids:
+				w.try_move(w.entities[pid], [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][rng.randi() % 4])
 		w.step()
 		var cache := {}
 		var wcache := {}
@@ -83,9 +92,11 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			var c := Time.get_ticks_usec()
 			var d: Dictionary
 			var sec := PackedByteArray()
-			if mode == "v2":
+			if mode.begins_with("v2"):
 				var nb: Dictionary = state["bodies"]
 				state.erase("bodies")
+				if mode == "v2+budget" and t > 0:
+					held += SendBudget.apply(nb, last_bodies[i], int(state["me"]), t, budget)
 				d = Wire.diff(last[i], state, true)
 				var s0 := Time.get_ticks_usec()
 				sec = Wire2.section(last_bodies[i], nb, wcache)
@@ -94,7 +105,7 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			else:
 				d = Wire.diff(last[i], state, true)
 			var e := Time.get_ticks_usec()
-			var packed: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": w.tick, "base": 0, "d": d, "e": [], "bb": sec} if mode == "v2" else {"t": w.tick, "base": 0, "d": d, "e": []})
+			var packed: PackedByteArray = Wire.pack(Wire.SNAPSHOT, {"t": w.tick, "base": 0, "d": d, "e": [], "bb": sec} if mode.begins_with("v2") else {"t": w.tick, "base": 0, "d": d, "e": []})
 			var f := Time.get_ticks_usec()
 			last[i] = state
 			t_snap += b - a
@@ -106,5 +117,5 @@ func _run(n: int, mode: String, ticks: int, spread: int) -> void:
 			sends += 1
 		wall += Time.get_ticks_usec() - t0
 	print("%-6d %-26s %9.2f %9.2f %9.2f %9.2f %9.2f %8.1f %8d" % [n, mode, wall / 1000.0 / ticks, t_snap / 1000.0 / ticks, t_state / 1000.0 / ticks, t_diff / 1000.0 / ticks, t_enc / 1000.0 / ticks, float(bodies) / sends, bytes / sends])
-	if mode == "v2":
-		print("       v2 section alone: %.2f ms/tick" % [t_sec / 1000.0 / ticks])
+	if mode.begins_with("v2"):
+		print("       v2 section alone: %.2f ms/tick%s" % [t_sec / 1000.0 / ticks, ("; %.1f bodies held back a send" % (float(held) / sends)) if mode == "v2+budget" else ""])
