@@ -314,7 +314,7 @@ Not features; small; each with a test:
   dirt over grass only to a crossing near the middle of the map (about 17
   wild maps; the rest are snow, sand or ash, which stay as they are).
   Picture: `docs/towns/trails_before_after.png` (trails in yellow).
-- **PO22. Better torch and brazier fire** (owner, 2026-12-04: "I dont like
+- **PO22. Better torch and brazier fire** *(Done 2026-12-04, merged; owner said yes)* (owner, 2026-12-04: "I dont like
   the fire effect from the torchs, we need to improve that later"). Planned,
   not started; after PO21. The flame of `torch_wall`, `torch_stand` and
   `brazier` (tools/world_props.py frames, and the view's light glow) is
@@ -339,9 +339,9 @@ Not features; small; each with a test:
     already uses it (one change to the three kinds); the owner's yes decides
     whether it stays or the flame is tuned (size, colour, sparks).
 
-- **PO22b. A more natural glow** (owner, 2026-12-04, after the new fire:
+- **PO22b. A more natural glow** *(Done 2026-12-04, merged; owner said yes, dungeon dim included)* (owner, 2026-12-04, after the new fire:
   "not only the fire itself was not the best, but the glow, check how to make
-  it more natural or real"). In progress (Client line). Today's glow is one
+  it more natural or real"). Today's glow is one
   flat picture added over the *ground* only (`_glow_layer` sits behind the
   props and the bodies), centred on the flame, with a nearly flat core and a
   sharp-ish rim: characters, walls and props beside a fire stay dark, and the
