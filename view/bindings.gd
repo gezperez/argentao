@@ -49,7 +49,7 @@ const ACTIONS: Array = [
 	["pickup", "Pick up", [KEY_G], "Pick up the loot on your tile"],
 	["map", "Map", [KEY_N], "Open or close the map: Tab and Shift+Tab switch World / Area / Dungeon, arrows move the cursor or pick a floor, Enter opens the area under the cursor, Esc closes"],
 	["sound", "Sound", [KEY_M], "Sound on or off (all music and effects; off by default, remembered between sessions)"],
-	["safe", "Safe mode", [KEY_P], "Safe mode on or off: on (the default), you never strike your own faction; off, striking your own makes you a renegade"],
+	["safe", "Safe mode", [KEY_P], "Safe mode on or off: on (the default), you never strike your own faction; off, striking your own makes you Unsworn"],
 	["save", "Save now", [KEY_F5], "Save the game now"],
 	["debug", "AI debug", [KEY_F3], "Show or hide what each adventurer nearby is doing (debug)"],
 	["old_art", "Older world art", [KEY_F7], "Switch between the new and the older world art"],
