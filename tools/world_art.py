@@ -4,6 +4,8 @@
     python3 tools/world_art.py creatures-sample   one of each creature shape, docs/world-art/creatures-sample.png (B2)
     python3 tools/world_art.py creatures [id ...]  every creature's frames into assets/world/creatures/ (B2)
     python3 tools/world_art.py river-sample        a sample of the bridge and ford (docs/world-art/river-sample.png)
+    python3 tools/world_art.py town-ground         paving, street and plank tiles into assets/world/, then docs/world-art/town-ground-sample.png
+    python3 tools/world_art.py ground-edges        soft edge overlays into assets/world/edges/, then docs/world-art/ground-edges-sample.png
     python3 tools/world_art.py river-pieces        every bridge and ford look into assets/world/props/, then the sample
     python3 tools/world_art.py props-extra [kind ...]   the Gear art line's props (tools/world_props.py) merged into props/
     python3 tools/world_art.py trees-props every tree (assets/world/<kind>_<v>.png, trees.json) and town prop (assets/world/props/)
@@ -3023,7 +3025,7 @@ def sdf_box(dx, dy, hw, hh, r):
     return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
 
 
-def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_size=0.12, value_jitter=0.04):
+def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_size=0.12, value_jitter=0.04, round_k=0.45):
     """Set stones: each an even value, its joints only a shade darker, no highlight per stone."""
     rnd = random.Random(seed)
     stones = []
@@ -3034,7 +3036,7 @@ def hd_stones(seed, rows, cols, mats, base, joint, stagger=0.5, gap=1.0, rnd_siz
             cy = (r + 0.5) * ch + rnd.uniform(-0.4, 0.4) * HD
             hw = cw / 2 - gap * HD / 2 - rnd.uniform(0, rnd_size) * cw / 2
             hh = ch / 2 - gap * HD / 2 - rnd.uniform(0, rnd_size) * ch / 2
-            stones.append((cx, cy, hw, hh, min(hw, hh) * 0.45, rnd.choice(mats), base + rnd.uniform(-value_jitter, value_jitter)))
+            stones.append((cx, cy, hw, hh, min(hw, hh) * round_k, rnd.choice(mats), base + rnd.uniform(-value_jitter, value_jitter)))
     im = Image.new("RGBA", (T, T))
     for py in range(T):
         for px in range(T):
@@ -5117,6 +5119,441 @@ def capital_sheet(write=False):
     print("wrote docs/world-art/capital-sample.png", sheet.size)
 
 
+
+# --- town ground: paving, street setts and planks (DECISIONS 54, ART 7, MAPS 8) ----------------------
+#
+# `python3 tools/world_art.py town-ground` draws, at 64 pixels a tile like the rest of the ground:
+#   paving_0..3   flagstones for town squares: large, pale, even slabs, joints a shade darker
+#   street_0..3   setts for streets: small dressed stones in running bond, a little warmer and darker
+#   planks_0..3   boards for quays and piers: running east and west, butt joints and nails, weathered
+# and the sample docs/world-art/town-ground-sample.png. Only these twelve pictures are written; the
+# other tiles are untouched. The kinds need tile ids in sim/tiles.gd and an entry in view/main.gd's
+# tile table (Client line, ART.md 7).
+
+narrow("t_wstone", 2.8, 4.9, "g_pave")
+narrow("w_cobble2", 2.9, 5.0, "g_pave2")
+narrow("w_cobble2", 2.3, 4.5, "g_sett")
+narrow("w_stone", 2.4, 4.6, "g_sett2")
+narrow("t_timber", 2.6, 5.4, "g_plank")
+narrow("t_timber", 2.0, 4.6, "g_plank2")
+
+
+def _cracks(im, rnd, n, mat, tone, inside):
+    """A few fine cracks: short walks of one-pixel marks, kept inside the stones (`inside(x, y)`)."""
+    for _ in range(n):
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        dx, dy = rnd.choice(((1, 0), (0, 1), (1, 1), (1, -1)))
+        for _k in range(rnd.randint(4, 9)):
+            xx, yy = x % T, y % T
+            if not inside(xx, yy):
+                break
+            put(im, xx, yy, mat, tone)
+            x += dx + (rnd.random() < 0.3) * rnd.choice((-1, 1)) * (dx == 0)
+            y += dy + (rnd.random() < 0.3) * rnd.choice((-1, 1)) * (dy == 0)
+
+
+def hd_paving(v):
+    """Flagstones for a square: large oblong slabs in three courses, staggered by a half, pale and even."""
+    im = hd_stones(3200 + v, 3, 2, ("g_pave", "g_pave", "g_pave2"), 0.56, 0.26, stagger=0.5, gap=1.0,
+                   rnd_size=0.04, value_jitter=0.05, round_k=0.15)
+    rnd = random.Random(3250 + v)
+    joint = set(g.MAT["g_pave"][0][:3]) | set(g.MAT["g_pave2"][0][:3])
+    _cracks(im, rnd, 2, "g_pave", 2, lambda x, y: im.getpixel((x, y))[:3] not in joint)
+    for _ in range(3):         # a worn spot or a stain, a shade darker
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        for dx in range(rnd.randint(2, 4)):
+            c = im.getpixel(((x + dx) % T, y))
+            im.putpixel(((x + dx) % T, y), shift_tone(c, -1))
+    return im
+
+
+def hd_street(v):
+    """Setts for a street: small dressed stones, wider than tall, in running bond."""
+    return hd_stones(3300 + v, 5, 4, ("g_sett", "g_sett", "g_sett2"), 0.52, 0.22, stagger=0.5, gap=1.0,
+                     rnd_size=0.10, value_jitter=0.05)
+
+
+def hd_planks(v):
+    """Boards for a quay or pier, running east and west: five boards a tile, a butt joint in each at its
+    own place (wrapping), two nails at every joint, the grain a faint line along the board."""
+    rnd = random.Random(3400 + v)
+    n = 5
+    bh = T / n
+    boards = []
+    same = random.Random(3399)              # a board keeps its wood and shade from tile to tile: no seam
+    for b in range(n):
+        joint = rnd.uniform(0, T)
+        boards.append((joint, same.choice(("g_plank", "g_plank", "g_plank2")), 0.50 + same.uniform(-0.06, 0.06),
+                       same.uniform(0, 100)))
+    im = Image.new("RGBA", (T, T))
+    n1 = tile_noise(3400 + v, 4.0 * HD)
+    gap = 0.9 * HD
+    for py in range(T):
+        for px in range(T):
+            y = py + 0.5
+            b = int(y / bh) % n
+            joint, mat, val, ph = boards[b]
+            ry = y - b * bh
+            x = px + 0.5
+            dj = abs(wd(x, joint))
+            if ry < gap or dj < gap * 0.6:                 # the gap between boards: dark
+                im.putpixel((px, py), grain(mat, 0.08, rnd) + (255,))
+                continue
+            s = val
+            if ry < gap + 1.2:                             # the board's upper edge catches the light
+                s += 0.12
+            elif ry > bh - 1.5:                            # its lower edge in shade
+                s -= 0.12
+            s += 0.05 * math.sin(2 * math.pi * 3 * x / T + ph + 2.0 * math.sin(y * 0.9 + ph)) + 0.15 * n1(x, y)
+            im.putpixel((px, py), grain(mat, s, rnd) + (255,))
+    for b in range(n):                                     # nails beside each joint
+        joint = boards[b][0]
+        for side in (-1, 1):
+            nx = int(joint + side * 2.6 * HD) % T
+            for ny in (int(b * bh + bh * 0.35), int(b * bh + bh * 0.75)):
+                put(im, nx, ny, "w_pebble", 2)
+                put(im, nx, ny - 1 if ny > 0 else ny, "w_pebble", 4)
+    for _ in range(2 + v % 2):                             # a knot or a dark stain
+        x, y = rnd.randrange(T), rnd.randrange(T)
+        if im.getpixel((x, y))[:3] != tuple(g.MAT["g_plank"][0][0]):
+            put(im, x, y, "t_timber", 2)
+            put(im, (x + 1) % T, y, "t_timber", 3)
+    return im
+
+
+TOWN_GROUND = (("paving", hd_paving), ("street", hd_street), ("planks", hd_planks))
+
+
+def town_ground():
+    """The three town kinds, four looks each, into assets/world/; then the sample."""
+    dest = os.path.join(ROOT, "assets", "world")
+    out = {}
+    for kind, fn in TOWN_GROUND:
+        for v in range(4):
+            im = at_res(fn, HD, v)
+            assert im.size == (64, 64)
+            im.save(os.path.join(dest, "%s_%d.png" % (kind, v)))
+            out["%s_%d" % (kind, v)] = im
+    print("wrote %d town ground tiles into assets/world/" % len(out))
+    town_ground_sample(out)
+    return out
+
+
+def _load_world(name):
+    return Image.open(os.path.join(ROOT, "assets", "world", name + ".png")).convert("RGBA")
+
+
+def _put_prop(sc, kind, tx, ty, look=0, z=2):
+    """A prop from assets/world/props/ with its base point on tile (tx, ty)'s bottom middle, as the view does."""
+    import json
+    idx = json.load(open(os.path.join(ROOT, "assets", "world", "props", "index.json")))[kind]
+    im = Image.open(os.path.join(ROOT, "assets", "world", "props", "%s_%d.png" % (kind, look))).convert("RGBA")
+    ppu = idx.get("ppu", 2)
+    k = z / ppu
+    if k != 1:
+        im = im.resize((int(im.width * k), int(im.height * k)), Image.NEAREST)
+    bx, by = idx["base"]
+    sc.alpha_composite(im, (int((tx * 32 + 16) * z - bx * z), int((ty + 1) * 32 * z - by * z)))
+
+
+def _put_fig(sc, im, tx, ty, z=2):
+    bb = im.getbbox()
+    w_, h_ = im.width * z, im.height * z
+    shadow(sc, (tx * 32 + 16) * z, ((ty + 1) * 32 - 4.5) * z, max(8, (bb[2] - bb[0]) * 0.42) * z, 3.0 * z, 0.5)
+    sc.alpha_composite(im.resize((w_, h_), Image.NEAREST),
+                       (int((tx * 32 + 16) * z - w_ / 2), int(((ty + 1) * 32 - 4) * z - bb[3] * z)))
+
+
+def town_ground_sample(t=None):
+    """A corner of a harbour town: a paved square with a well, setts streets into it, a planked quay
+    along the water, grass beyond; each kind tiled by the game's position hash, people standing on it."""
+    t = t or {}
+    look = lambda k, v: t.get("%s_%d" % (k, v)) or _load_world("%s_%d" % (k, v))
+    cols, rows = 16, 11
+    grid = {}
+    for y in range(rows):
+        for x in range(cols):
+            grid[(x, y)] = "grass"
+    for y in range(2, 7):
+        for x in range(5, 11):
+            grid[(x, y)] = "paving"
+    for y in range(0, 8):
+        for x in (7, 8):
+            grid.setdefault((x, y), "street")
+            if grid[(x, y)] == "grass":
+                grid[(x, y)] = "street"
+    for x in range(0, 16):
+        for y in (4,):
+            if grid[(x, y)] == "grass":
+                grid[(x, y)] = "street"
+    for x in range(cols):
+        grid[(x, 8)] = "planks"
+        grid[(x, 9)] = "water"
+        grid[(x, 10)] = "water"
+    for (x, y) in ((6, 9), (7, 9), (6, 10), (7, 10)):      # a pier out from the quay
+        grid[(x, y)] = "planks"
+    sc = Image.new("RGBA", (cols * 64, rows * 64))
+    n_of = {"grass": 4, "paving": 4, "street": 4, "planks": 4, "water": 2}
+    for (x, y), k in grid.items():
+        v = vary(x, y) % n_of[k]
+        im = _load_world("water_0_%d" % v) if k == "water" else (look(k, v) if k in ("paving", "street", "planks")
+                                                                 else _load_world("%s_%d" % (k, v)))
+        sc.paste(im, (x * 64, y * 64))
+    _put_prop(sc, "well", 8, 3)
+    _put_prop(sc, "house_s", 2, 3)
+    _put_prop(sc, "house_m", 13, 3)
+    _put_prop(sc, "barrel", 11, 8)
+    _put_prop(sc, "crate", 12, 8)
+    _put_prop(sc, "lamp_post", 5, 6)
+    cre = os.path.join(ROOT, "assets", "world", "creatures")
+    figs = [(character(), 9, 5), (Image.open(os.path.join(cre, "porter", "d_0.png")), 7, 7),
+            (Image.open(os.path.join(cre, "porter", "u_0.png")), 6, 9)]
+    for (im, x, y) in sorted(figs, key=lambda q: q[2]):
+        _put_fig(sc, im.convert("RGBA"), x, y)
+    # the twelve tiles alone, at the game's size, under the scene
+    strip_h = 64 + 26
+    sheet = Image.new("RGB", (sc.width + 20, sc.height + 44 + strip_h + 10), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Town ground (DECISIONS 54): flagstone paving for squares, setts for streets, planks for quays "
+                    "and piers. 64 pixels a tile, four looks each, chosen by position.", fill=(232, 220, 190))
+    d.text((10, 24), "The layout is a sketch for the sample; the maps place the kinds (Client line).", fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 40))
+    y0 = 40 + sc.height + 10
+    x = 10
+    for kind, _fn in TOWN_GROUND:
+        d.text((x, y0), kind + " 0-3", fill=(210, 198, 170))
+        for v in range(4):
+            sheet.paste(look(kind, v).convert("RGB"), (x + v * 66, y0 + 16))
+        x += 4 * 66 + 24
+    os.makedirs(OUT, exist_ok=True)
+    sheet.save(os.path.join(OUT, "town-ground-sample.png"))
+    print("wrote docs/world-art/town-ground-sample.png", sheet.size)
+
+
+
+# --- soft edges between kinds of ground (DECISIONS 53, ART 6, GROUND-STUDY option F) -----------------
+#
+# `python3 tools/world_art.py ground-edges` draws see-through overlays, 64 by 64, into
+# assets/world/edges/ and the sample docs/world-art/ground-edges-sample.png.
+#
+# How the view uses them: a tile is drawn as it is now, then, for each kind in EDGE_ORDER that ranks
+# above the tile's own kind, the overlay of that kind picked by where that kind lies round the tile:
+#   <kind>_<mask>.png   mask = the sides where a neighbour is that kind: N=1, E=2, S=4, W=8 (1..15)
+#   <kind>_<corner>.png corner = ne, se, sw, nw: the diagonal neighbour is that kind and neither of
+#                       the two sides beside that corner is (drawn after the side piece)
+# The overlay is the higher kind's own ground spilling a ragged lip onto the lower tile, with a faint
+# shade under its rim. `shore_*` is the one exception: it is drawn on water (and lava is left hard)
+# wherever any land is beside it, whatever that land is: shallower water and a broken line of foam.
+# Every edge is exactly EDGE_DEPTH deep where it meets a tile's corner, so pieces line up across tiles.
+
+EDGE_ORDER = ["road", "dirt", "sand", "grass", "snow"]     # low to high: a higher kind spills onto a lower one
+EDGE_KINDS = {"grass": (hd_grass, 7.0), "snow": (hd_snow, 7.0), "sand": (hd_sand, 6.0), "dirt": (hd_dirt, 5.0)}
+EDGE_DEPTH = 7.0          # pixels (of 64) at the tile's corners
+CORNERS = {"ne": (64, 0), "se": (64, 64), "sw": (0, 64), "nw": (0, 0)}
+
+
+def _edge_wave(seed, t, amp):
+    """A ragged line along a side: zero at both ends of the tile, so neighbours meet at EDGE_DEPTH."""
+    rnd = random.Random(seed)
+    s = 0.0
+    for k in (2, 3, 5, 7):
+        s += rnd.uniform(-1, 1) / (k ** 0.6) * math.sin(math.pi * k * t / 64.0 + 0) * (1 if k % 2 else 1)
+    return amp * s
+
+
+def _smin(a, b, k):
+    h = max(k - abs(a - b), 0.0) / k
+    return min(a, b) - h * h * k * 0.25
+
+
+def _edge_field(mask, corner, wave_amp, seed):
+    """A signed field over the 64 by 64 tile: below 0 inside the spilled lip."""
+    def f(x, y):
+        best = 1e9
+        if corner:
+            cx, cy = CORNERS[corner]
+            r = math.hypot(x - cx, y - cy)
+            ang = math.atan2(abs(y - cy), abs(x - cx))            # 0..pi/2 from the corner's two sides
+            wob = wave_amp * 0.5 * math.sin(ang * 4) * random.Random(seed + 9).uniform(-1, 1)
+            return r - EDGE_DEPTH - wob
+        for bit, (d, t, sd) in ((1, (y, x, 1)), (2, (64 - x, y, 2)), (4, (64 - y, x, 3)), (8, (x, y, 4))):
+            if mask & bit:
+                v = d - EDGE_DEPTH - _edge_wave(seed * 10 + sd, t, wave_amp)
+                best = v if best > 1e8 else _smin(best, v, 10.0)
+        return best
+    return f
+
+
+def edge_piece(kind, mask=0, corner=None):
+    """One overlay: the kind's own ground inside the lip, its rim a tone darker, a soft shade beyond."""
+    rnd = random.Random(3500 + mask * 7 + len(corner or ""))
+    if kind == "shore":
+        return shore_piece(mask, corner)
+    fn, amp = EDGE_KINDS[kind]
+    src = at_res(fn, HD, (mask + (3 if corner else 0)) % 4)
+    field_ = _edge_field(mask, corner, amp * 0.5, 3600 + EDGE_ORDER.index(kind))
+    out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    for py in range(64):
+        for px in range(64):
+            v = field_(px + 0.5, py + 0.5) + rnd.uniform(-0.9, 0.9)
+            if v < -1.4:
+                out.putpixel((px, py), src.getpixel((px, py)))
+            elif v < 0:
+                out.putpixel((px, py), shift_tone(src.getpixel((px, py)), -1))
+            elif v < 3.0:                     # the shade the lip casts on the lower ground
+                out.putpixel((px, py), (0, 0, 0, int(70 * (1 - v / 3.0))))
+    if kind == "grass":                       # a few blades over the rim
+        for _ in range(10):
+            px, py = rnd.randrange(64), rnd.randrange(64)
+            v = field_(px + 0.5, py + 0.5)
+            if 0 < v < 2.5:
+                put(out, px, py, "g_grass", 3)
+    return out
+
+
+def shore_piece(mask=0, corner=None):
+    """On water, beside land: a band of shallower water and a broken line of foam against the bank."""
+    rnd = random.Random(3700 + mask + len(corner or ""))
+    field_ = _edge_field(mask, corner, 2.0, 3790)
+    out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    shallow = g.MAT["g_shallow_n"][0]
+    for py in range(64):
+        for px in range(64):
+            v = field_(px + 0.5, py + 0.5) - 7.0 + rnd.uniform(-1.2, 1.2)    # the shallows reach past the lip
+            d_in = field_(px + 0.5, py + 0.5)
+            if d_in < -EDGE_DEPTH + 2.2 and (px * 3 + py * 5) % 7 != 0:      # foam against the bank
+                out.putpixel((px, py), shallow[6] + (255,))
+            elif d_in < -EDGE_DEPTH + 3.4 and rnd.random() < 0.45:
+                out.putpixel((px, py), shallow[5] + (255,))
+            elif v < -2.0:
+                out.putpixel((px, py), shallow[3 if rnd.random() < 0.6 else 2] + (170,))
+            elif v < 2.0 and (px + py) % 2 == 0:                              # dithered into the deep
+                out.putpixel((px, py), shallow[2] + (120,))
+    return out
+
+
+def edge_names():
+    names = []
+    for kind in list(EDGE_KINDS) + ["shore"]:
+        for m in range(1, 16):
+            names.append((kind, m, None))
+        for c in CORNERS:
+            names.append((kind, 0, c))
+    return names
+
+
+def ground_edges():
+    """Every overlay into assets/world/edges/, its index, then the sample."""
+    import json
+    dest = os.path.join(ROOT, "assets", "world", "edges")
+    os.makedirs(dest, exist_ok=True)
+    out = {}
+    for (kind, m, c) in edge_names():
+        im = edge_piece(kind, m, c)
+        name = "%s_%s" % (kind, c or m)
+        im.save(os.path.join(dest, name + ".png"))
+        out[name] = im
+    index = {"order": EDGE_ORDER, "kinds": sorted(EDGE_KINDS), "shore_on": ["water"], "size": [64, 64],
+             "sides": {"n": 1, "e": 2, "s": 4, "w": 8}, "corners": sorted(CORNERS),
+             "how": "draw the tile, then for each kind in order above the tile's own: <kind>_<side mask>, "
+                    "then <kind>_<corner> for a diagonal neighbour of that kind with neither side beside it; "
+                    "on water, shore_* the same way for any land neighbour"}
+    with open(os.path.join(dest, "index.json"), "w") as fh:
+        json.dump(index, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    print("wrote %d edge overlays into assets/world/edges/" % len(out))
+    ground_edges_sample(out)
+    return out
+
+
+def edges_for(grid, x, y):
+    """The overlays a tile gets, in drawing order: the view's lookup, written here as its reference."""
+    own = grid.get((x, y))
+    got = []
+
+    def k_at(dx, dy):
+        return grid.get((x + dx, y + dy))
+    if own == "water":
+        land = lambda k: k is not None and k not in ("water", "lava")
+        m = (1 if land(k_at(0, -1)) else 0) | (2 if land(k_at(1, 0)) else 0) | (4 if land(k_at(0, 1)) else 0) | \
+            (8 if land(k_at(-1, 0)) else 0)
+        if m:
+            got.append("shore_%d" % m)
+        for c, (dx, dy, sa, sb) in (("ne", (1, -1, 1, 2)), ("se", (1, 1, 4, 2)), ("sw", (-1, 1, 4, 8)), ("nw", (-1, -1, 1, 8))):
+            if land(k_at(dx, dy)) and not (m & sa) and not (m & sb):
+                got.append("shore_" + c)
+        return got
+    if own not in EDGE_ORDER:
+        return got
+    for kind in EDGE_ORDER[EDGE_ORDER.index(own) + 1:]:
+        if kind not in EDGE_KINDS:
+            continue
+        m = (1 if k_at(0, -1) == kind else 0) | (2 if k_at(1, 0) == kind else 0) | (4 if k_at(0, 1) == kind else 0) | \
+            (8 if k_at(-1, 0) == kind else 0)
+        if m:
+            got.append("%s_%d" % (kind, m))
+        for c, (dx, dy, sa, sb) in (("ne", (1, -1, 1, 2)), ("se", (1, 1, 4, 2)), ("sw", (-1, 1, 4, 8)), ("nw", (-1, -1, 1, 8))):
+            if k_at(dx, dy) == kind and not (m & sa) and not (m & sb):
+                got.append("%s_%s" % (kind, c))
+    return got
+
+
+def ground_edges_sample(pieces=None):
+    """One patch of land drawn twice: hard square edges as now (left), and with the overlays (right)."""
+    pieces = pieces or {}
+    cols, rows = 12, 10
+    grid = {}
+    for y in range(rows):
+        for x in range(cols):
+            grid[(x, y)] = "grass"
+    for y in range(rows):                                       # a road with a bend
+        grid[(5 if y < 5 else 6, y)] = "road"
+    grid[(6, 4)] = "road"
+    for (x, y) in ((1, 1), (2, 1), (1, 2), (2, 2), (3, 2), (2, 3)):   # a patch of dirt
+        grid[(x, y)] = "dirt"
+    for y in range(rows):                                       # a beach and the sea on the right
+        for x in range(cols):
+            if x >= 10 - (y // 4) or (x == 9 and y in (2, 3)):
+                grid[(x, y)] = "water"
+            elif x >= 8 - (y // 4):
+                grid[(x, y)] = "sand"
+    for (x, y) in ((0, 7), (1, 7), (0, 8), (1, 8), (2, 8), (0, 9), (1, 9), (2, 9), (3, 9)):   # snow in a corner
+        grid[(x, y)] = "snow"
+    grid[(4, 6)] = "water"                                      # a pond
+    tiles = {}
+    for k, fn, n in (("grass", hd_grass, 4), ("road", hd_road, 4), ("dirt", hd_dirt, 4), ("sand", hd_sand, 4),
+                     ("snow", hd_snow, 4)):
+        tiles[k] = [at_res(fn, HD, v) for v in range(n)]
+    tiles["water"] = [at_res(hd_water, HD, 0, v) for v in range(2)]
+
+    def scene(soft):
+        sc = Image.new("RGBA", (cols * 64, rows * 64))
+        for (x, y), k in grid.items():
+            sc.paste(tiles[k][vary(x, y) % len(tiles[k])], (x * 64, y * 64))
+        if soft:
+            for (x, y) in sorted(grid):
+                for name in edges_for(grid, x, y):
+                    im = pieces.get(name)
+                    if im is None:
+                        kind, rest = name.split("_")
+                        im = edge_piece(kind, int(rest) if rest.isdigit() else 0, None if rest.isdigit() else rest)
+                    sc.alpha_composite(im, (x * 64, y * 64))
+        return sc
+    a, b = scene(False), scene(True)
+    _put_fig(b, character(), 5, 5)
+    _put_fig(a, character(), 5, 5)
+    sheet = Image.new("RGB", (a.width * 2 + 30, a.height + 60), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Soft edges between kinds of ground (DECISIONS 53): left, hard square edges as now; right, the same "
+                    "tiles with the edge overlays, picked by neighbours.", fill=(232, 220, 190))
+    d.text((10, 24), "Grass, snow, sand and dirt spill a ragged lip onto lower ground (road < dirt < sand < grass < snow); "
+                     "water gets shallows and foam beside any land.", fill=(210, 198, 170))
+    sheet.paste(a.convert("RGB"), (10, 46))
+    sheet.paste(b.convert("RGB"), (a.width + 20, 46))
+    sheet.save(os.path.join(OUT, "ground-edges-sample.png"))
+    print("wrote docs/world-art/ground-edges-sample.png", sheet.size)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "sample":
         sample()
@@ -5130,6 +5567,10 @@ if __name__ == "__main__":
         capital_sheet(write=True)
     elif len(sys.argv) > 1 and sys.argv[1] == "loot":
         loot_sample()
+    elif len(sys.argv) > 1 and sys.argv[1] == "ground-edges":
+        ground_edges()
+    elif len(sys.argv) > 1 and sys.argv[1] == "town-ground":
+        town_ground()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-sample":
         river_sample()
     elif len(sys.argv) > 1 and sys.argv[1] == "river-pieces":
