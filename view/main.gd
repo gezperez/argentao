@@ -7,6 +7,7 @@ const World = preload("res://sim/world.gd")
 const Rules = preload("res://sim/link/rules.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Online = preload("res://view/online.gd")
+const SettingsScreen = preload("res://view/settings_screen.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
 const MapScreen = preload("res://view/map_screen.gd")
@@ -143,6 +144,9 @@ var link
 var show_start := true
 ## The online part's state (view/online.gd); empty when playing offline.
 var _online := {}
+## The settings screen while it is open (view/settings_screen.gd), its controls.
+var _settings = null
+var _settings_ui := {}
 var _new_button: Button
 var _art = Art.new()
 var _acc := 0.0
@@ -347,6 +351,7 @@ func _ready() -> void:
 	if settings.load(settings_path) == OK:
 		sound_on = bool(settings.get_value("audio", "sound_on", false))
 	_apply_sound()
+	SettingsScreen.apply(self, SettingsScreen.read(settings_path))
 
 	_layer = CanvasLayer.new()
 	add_child(_layer)
@@ -374,6 +379,14 @@ func _ready() -> void:
 ## applies an app or content update, then returns here.
 func _on_update_needed(_info: Dictionary) -> void:
 	get_tree().change_scene_to_file("res://scenes/boot.tscn")
+
+
+func open_settings() -> void:
+	SettingsScreen.open(self)
+
+
+func close_settings() -> void:
+	SettingsScreen.close(self)
 
 
 ## The game as it was: the saved character, or the creation screen.
@@ -938,7 +951,7 @@ func _process(delta: float) -> void:
 
 func _held_input() -> void:
 	var p = snap.me
-	if _menu or _map_open or not snap.question.is_empty():
+	if _menu or _map_open or _settings != null or not snap.question.is_empty():
 		return
 	var dir := Vector2i.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -958,6 +971,12 @@ func _held_input() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _settings != null:
+		# The settings screen takes every key and click it does not use itself.
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			close_settings()
+		get_viewport().set_input_as_handled()
+		return
 	if snap == null:
 		return
 	var p = snap.me
@@ -1059,6 +1078,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _friend != null:
 					_friend = null
 					_say("Friend cleared.")
+				else:
+					open_settings()
 			KEY_R: _fire_at_target()
 			KEY_E:
 				var was: String = _trade
