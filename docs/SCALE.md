@@ -1076,6 +1076,20 @@ Bench (`BENCH_N=200 BENCH_SPREAD=30 BENCH_MOVE=1 BENCH_EVENTS=30 BENCH_MODES=v2+
 walking plaza, 30 events a tick every viewer hears): encode 95 -> 18 ms, tick **273 -> 186 ms**, 5,449 bytes a snapshot both.
 With no events the two are the same (175 against 177): nothing is lost when it is quiet.
 
+#### 18.7c Load rows (2026-12-04, M2 Pro with 10 cores shared with other lines, GDScript producer, v2 + budget, native library on)
+
+`LOAD_STAY=1 SECONDS_EACH=45 LOAD_BURST=0 tools/load_test.sh 200 500 1000` (bots in thornhold, 100 a process, 20 Hz sim, 10 Hz sends):
+
+| players | tick p50 | tick p99 | max | snapshots a tick | row |
+|---:|---:|---:|---:|---:|---|
+| 200 | 152 ms | 214 ms | 231 ms | 126 ms (build 49, diff 60, state 9) | **FAIL** (p99 over one tick, 50 ms; 142 ticks dropped) |
+| 500 | n/a | n/a | n/a | n/a | **FAIL**: setup did not finish (95 to 97 of each 100 bots in after 240 s: the server was already past its tick) |
+| 1,000 | n/a | n/a | n/a | n/a | **FAIL**: setup did not finish (55 to 69 of each 100) |
+
+Nothing is claimed: no row passes. The 200 row says the snapshot phase is the whole cost (126 of 152 ms; world step 4.7 ms) on the
+GDScript producer, as the plaza bench said (186 ms for 200 walking); the native producer (E9) and the pool (S7) are what move it.
+The machine was shared (load average 10 to 14), so the absolute numbers are pessimistic, but not by a factor of three.
+
 ### 18.8 Open for the owner
 
 - The classes' distances and periods in 18.3 are my first values; they are
