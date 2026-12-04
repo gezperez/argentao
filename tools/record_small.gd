@@ -37,6 +37,11 @@ func _init() -> void:
 		_teams_player()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "upkeep":
+		# tests/data/e7a_small.rec.gz: the body upkeep of the zone's step (E7a).
+		_upkeep()
+		_write()
+		return
 	if OS.get_environment("RECORD_SET") == "thinks":
 		# tests/data/e6g_small.rec.gz: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
 		think_mode = true
@@ -113,8 +118,9 @@ func _write() -> void:
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
-	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks"]:
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
+		f.store_line("upkeep|k|%s" % Recorder.upkeep_k())
 	f.close()
 	if gz:
 		OS.execute("gzip", ["-9", "-n", "-f", out_path])
@@ -1312,6 +1318,49 @@ func _actions_town() -> void:
 				a.activity = "town"
 			if a.activity == "town":
 				_run(Reasoner, w, a)
+
+
+## The upkeep of bodies as the zone's step runs it (E7a): hurt, tired and drained characters and creatures, with and without survival and
+## meditation trained, resting and fighting, fed and regenerating; stepped over a few hundred ticks, the zone running every tick and
+## every few (the far zones' steps cover several ticks).
+func _upkeep() -> void:
+	var w = World.new(41, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	Recorder.all_upkeep = true
+	var classes: Array = Data.CLASSES.keys()
+	var folk: Array = []
+	for i in range(36):
+		var a = _adv_at(w, classes[i % classes.size()], "concord", 1 + (i * 7) % 50, Vector2i(3 + (i % 12) * 3, 3 + (i / 12) * 5), 7000 + i)
+		a.skills["survival"] = (i * 13) % 90
+		a.skills["meditation"] = (i * 17) % 95
+		a.practice["survival"] = maxi(0, int(round(200.0 * pow(1.05, a.skills["survival"]))) - 5 - (i * 37) % 60)
+		a.practice["meditation"] = maxi(0, int(round(200.0 * pow(1.05, a.skills["meditation"]))) - 40 + (i * 53) % 90)
+		folk.append(a)
+	for i in range(8):
+		folk.append(w.spawn_npc(["wolf", "rat", "bandit", "skeleton"][i % 4], w._free_near(Vector2i(5 + i * 4, 30))))
+	for step in range(160):
+		if step % 15 == 0:
+			for i in range(folk.size()):
+				var a = folk[i]
+				a.hp = a.max_hp * (1 + i % 5) / 6
+				a.mana = a.max_mana * (i % 4) / 5 if i % 6 != 0 else maxi(0, a.max_mana - 1 - i % 3)
+				a.sta = a.max_sta * (1 + i % 3) / 4
+				a.meditating = i % 3 == 0 and a.max_mana > 0
+				a.last_fight = w.tick - (i * 11) % 160
+				a.regen = 1 if i % 7 == 0 else 0
+				if i % 5 == 0:
+					a.effects["well_fed"] = w.tick + 100000
+		for i in range(folk.size()):
+			folk[i].activity = "stay"
+			folk[i].move_at = w.tick + 1000
+		w.events.clear()
+		w.step()
+	var kept := PackedStringArray()
+	for line in Recorder.lines:
+		if line.begins_with("upkeep|"):
+			kept.append(line)
+	Recorder.lines = kept
+	Recorder.all_upkeep = false
 
 
 ## Logging out as part of the tick (E6g): in the field, in a fight, in a team, on a town trip, near a town and in it.
