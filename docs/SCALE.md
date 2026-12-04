@@ -1108,6 +1108,24 @@ Native section builder (S5) against saved rows: `tools/section_check.gd` 16 step
 percept shadow 0 differ; body blocks 58 equal. It is not switched on: it waits for E9 (rows live in C++), the Godot class,
 and the shared-block cache with a per-body version that the memos above stand in for in GDScript.
 
+#### 18.7e S5 pieces that do not wait for E9 (2026-12-04)
+
+- **Shared blocks with a per-body version** (`engine/snapshot.h` `SharedBlocks`): the fields of a body are made once a tick per zone, for
+  every viewer, and carry `ver`, the tick they last changed (equal to last tick's, the version is kept). A section skips a body
+  whose version is the one the viewer holds without comparing values; the relation flags are still checked. Before this each viewer made
+  the fields of every body it was shown.
+- **The Godot class** `ArgentaoSnapshot` (`native/src/argentao_snapshot.cpp`): `load(root, save_json)`, `section(viewer, base_tick, own_block)`,
+  `forget_before`, `forget`, `tick`, `stats`. It keeps per viewer what it built per tick (the server's acked history) and the
+  outer-box memory. Rows come from a save today; from E9 `load` becomes a bind to the live world.
+- **`--native-snap`** (off by default): without the native library the server refuses to start and says why; with it the server holds
+  the class (`NetServer.native_snap`) and logs that it sends with the GDScript builder until E9. **Switching on at E9 is then:** the
+  world's rows live, `NetServer._send_snapshot` taking `native_snap.section(...)` in place of `Wire2.section` when the flag is set
+  (with the send budget's held bodies handed in as the bodies not to refresh, which the per-body version makes a lookup).
+- Proof (`tools/section_check.gd`, 16 saved steps): the class's bytes for the viewer equal the standalone builder's (which compares
+  values; 328 versions kept, so the skip is exercised) and equal GDScript's decoded bodies; a second viewer on the same instance, sharing the
+  zone's fields, gets the very bytes it gets alone; no private part in any other body. `phase_check` 7,084,890 bytes, 0 differ, 0 leaks.
+  Tests: `test_native_snap_flag`.
+
 ### 18.8 Open for the owner
 
 - The classes' distances and periods in 18.3 are my first values; they are
