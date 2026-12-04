@@ -1,4 +1,5 @@
 extends "res://tests/base.gd"
+const Armies = preload("res://sim/armies.gd")
 ## The town's services and the rules around them: the bank, the merchant,
 ## the healer, the armies, the law, the harbour and quests (docs/PARALLEL.md
 ## 3.C). Each check says what it proves.
@@ -219,23 +220,23 @@ func test_town_armies() -> void:
 	p.quests["crypt"] = {"state": "done", "progress": 1}
 	p.side = "concord"
 	raise_to(p, 45)
-	# What joining needs: the side, the level and the points, each alone.
-	p.points = {"concord": 1999}
+	# What joining needs: the side, the level and the kills, each alone.
+	p.army_kills = 299
 	w.talk(p)
-	check(w.question().is_empty() and not w.join_army(p, "dawn_guard") and p.army == "", "1999 points are not enough")
-	p.points = {"concord": 2000}
+	check(w.question().is_empty() and not w.join_army(p, "dawn_guard") and p.army == "", "299 kills are not enough")
+	p.army_kills = 300
 	p.side = "host"
-	p.points = {"host": 5000, "concord": 2000}
+	p.ember_kills = 5000
 	w.talk(p)
 	check(w.question().is_empty() and not w.join_army(p, "dawn_guard") and p.army == "", "one of the Host cannot join the Dawn Guard")
 	p.side = "concord"
-	p.level = 44
-	check(not w.join_army(p, "dawn_guard") and p.army == "", "level 44 cannot join")
+	p.level = 34
+	check(not w.join_army(p, "dawn_guard") and p.army == "", "level 34 cannot join")
 	p.level = 45
-	# Points beyond the entry start you higher, with that rank's gear only.
-	p.points = {"concord": World.points_for_rank("dawn_guard", 4)}
+	# Kills beyond the entry start you higher, with that rank's gear only.
+	p.army_kills = Armies.kills_for_rank("dawn_guard", 4)
 	w.talk(p)
-	check(w.question().get("text", "").contains(World.rank_title("dawn_guard", 4)), "the Marshal offers rank 4 for rank 4's points")
+	check(w.question().get("text", "").contains(World.rank_title("dawn_guard", 4)), "the Marshal offers rank 4 for rank 4's kills")
 	check(w.answer("yes") and p.army == "dawn_guard" and p.rank == 4, "and joining starts at rank 4")
 	check(int(p.inventory.get("dawn_sword_2", 0)) == 1 and not p.inventory.has("dawn_sword_1") and int(p.inventory.get(armour, 0)) == 1,
 		"with the second-tier sword and the first armour, not the first sword (%s)" % str(p.inventory.keys()))
@@ -252,8 +253,8 @@ func test_town_armies() -> void:
 	check(not options.has("gear"), "and the Marshal does not offer to hand it out again (%s)" % str(options))
 	w.answer("later")
 	# Ranks stop at the last one.
-	p.points["concord"] = 1000000
-	check(World.rank_for_points(p, "dawn_guard") == Data.MAX_RANK, "a fortune of points is worth rank %d, no more" % Data.MAX_RANK)
+	p.army_kills = 1000000
+	check(World.rank_for_kills(p, "dawn_guard") == Data.MAX_RANK, "a fortune of kills is worth rank %d, no more" % Data.MAX_RANK)
 	# One army at a time.
 	var h = w.spawn_npc("warlord", p.pos + Vector2i(0, 1))
 	p.heading = Vector2i(0, 1)
@@ -262,30 +263,31 @@ func test_town_armies() -> void:
 	h.alive = false
 	p.heading = Vector2i(1, 0)
 	# Leaving with a full bag: the worn gear goes to the vault, never lost.
-	p.points["concord"] = World.points_for_rank("dawn_guard", 4)
+	p.army_kills = Armies.kills_for_rank("dawn_guard", 4)
 	p.bank.erase("dawn_sword_2")
 	fill_bag(p)
 	var xp_before: int = total_xp(p)
 	check(w.leave_army(p) and p.army == "" and p.rank == 0 and p.side == "concord", "leaving is allowed; still a citizen")
 	check(not p.equipment.values().has(armour) and int(p.bank.get(armour, 0)) == 1, "the worn armour, with no room in the bag, goes to the vault")
-	check(int(p.points["concord"]) == World.points_for_rank("dawn_guard", 4), "leaving costs no points")
-	# Rejoining: the rank comes from the points again; no joining experience twice.
+	check(p.army_kills == Armies.kills_for_rank("dawn_guard", 4), "leaving costs no kills")
+	# Rejoining: the rank comes from the kills again; no joining experience twice.
 	p.inventory.clear()
-	p.points["concord"] = World.points_for_rank("dawn_guard", 2)
-	check(w.join_army(p, "dawn_guard") and p.rank == 2, "rejoining starts at the rank the points give now (%d)" % p.rank)
+	p.army_kills = Armies.kills_for_rank("dawn_guard", 2)
+	check(w.join_army(p, "dawn_guard") and p.rank == 2, "rejoining starts at the rank the kills give now (%d)" % p.rank)
 	check(total_xp(p) == xp_before, "and grants no joining experience again (%d)" % (total_xp(p) - xp_before))
 	check(not p.inventory.has(armour), "the armour in the vault counts as held: no second one")
-	# The Ember Host's army is for the Host (FACTIONS 11).
+	# The Ember Host's army is for the Unsworn (FACTIONS 12.4).
 	var e = facing("warlord")
 	var c = e.player
 	raise_to(c, 45)
 	c.side = "concord"
-	c.points = {"concord": 5000, "host": 5000}
+	c.army_kills = 5000
+	c.ember_kills = 499
 	check(not e.join_army(c, "ember_host") and c.army == "", "a citizen of the Concord cannot join the Ember Host")
 	c.side = "unsworn"
-	check(not e.join_army(c, "ember_host") and c.army == "", "nor can a renegade")
-	c.side = "host"
-	check(e.join_army(c, "ember_host") and c.army == "ember_host", "one of the Host can")
+	check(not e.join_army(c, "ember_host") and c.army == "", "nor an Unsworn with 499 kills")
+	c.ember_kills = 500
+	check(e.join_army(c, "ember_host") and c.army == "ember_host" and c.side == "host", "an Unsworn with 500 can, and is of the Host")
 
 
 ## The law (world.gd "sides and the law"): striking your own side makes a
@@ -297,7 +299,6 @@ func test_town_law() -> void:
 	p.newcomer = false
 	raise_to(p, 30)
 	p.side = "concord"
-	p.points = {"concord": 500}
 	var friend = stand_in(w, p.pos + Vector2i(1, 0), "concord")
 	p.heading = Vector2i(1, 0)
 	var foe = stand_in(w, p.pos + Vector2i(0, 1), "host")
@@ -324,7 +325,7 @@ func test_town_law() -> void:
 		p.sta = p.max_sta
 		w.try_attack(p)
 	check(friend.hp < friend.max_hp and p.side == "unsworn" and p.former_side == "concord", "striking a Concord character with safe mode off makes a renegade of the Concord")
-	check(int(p.points.get("concord", 0)) == 500 and p.pardon_left == -1 and p.concord_kills == 0, "its wallet is left as it was, and no pardon is under way")
+	check(p.pardon_left == -1 and p.concord_kills == 0, "no pardon is under way")
 	# The pardon: the wait the Keeper names, and its price.
 	w.spawn_npc("pardoner", p.pos + Vector2i(-1, 0))
 	p.heading = Vector2i(-1, 0)
@@ -347,7 +348,7 @@ func test_town_law() -> void:
 	p.gold = price + 5
 	check(w.answer("pay") and p.gold == 5 and p.side == "concord" and p.former_side == "" and p.pardon_left == -1,
 		"paying the named price pardons at once and takes exactly that (%d left)" % p.gold)
-	check(int(p.points.get("concord", 0)) == 500 and p.home_zone == Data.SIDE_HOMES["concord"][0], "back to the old wallet and the Concord's home")
+	check(p.home_zone == Data.SIDE_HOMES["concord"][0], "back to the Concord's home")
 	# Waiting it out costs nothing.
 	p.side = "unsworn"
 	p.former_side = "concord"
@@ -500,10 +501,9 @@ func test_town_quests() -> void:
 	check(c.quests.has("fq_host_soldiers"), "then the repeatable one")
 	c.quests["fq_host_soldiers"]["progress"] = 5
 	var g0: int = c.gold
-	var pts0: int = int(c.points.get("host", 0))
 	f.talk(c)
 	var fq: Dictionary = Data.QUESTS["fq_host_soldiers"]
-	check(c.gold == g0 + int(fq["gold"]) and int(c.points.get("host", 0)) == pts0 + int(fq["points"]), "handed in, it pays its gold and points")
+	check(c.gold == g0 + int(fq["gold"]), "handed in, it pays its gold")
 	f.talk(c)
 	check(c.quests["fq_host_soldiers"]["state"] == "active" and int(c.quests["fq_host_soldiers"]["progress"]) == 0 and c.gold == g0 + int(fq["gold"]),
 		"talking again starts it afresh, paying nothing until done again")
@@ -570,4 +570,4 @@ func test_town_fixes() -> void:
 	var said := ""
 	for ev in g.events:
 		said += str(ev.get("text", ""))
-	check(said.contains("to follow the Ember Host") and not said.contains("Unsworn"), "the Warlord names the Ember Host (%s)" % said.left(120))
+	check(said.contains("The Ember Host takes only") and said.contains("to be Unsworn"), "the Warlord names the Ember Host and what it asks (%s)" % said.left(120))

@@ -1,6 +1,8 @@
 extends "res://tests/base.gd"
 ## Saving and loading, a world that goes on the same after a load, determinism.
 
+const LocalLink = preload("res://sim/link/local_link.gd")
+
 const TESTS: Array[String] = [
 	"test_save_round_trip",
 	"test_persistent_world",
@@ -8,9 +10,11 @@ const TESTS: Array[String] = [
 	"test_determinism",
 	"test_save_busy_world",
 	"test_save_old_and_odd",
+	"test_save_old_and_odd_rest",
 	"test_save_timers",
 	"test_save_changed_zones",
 	"test_dormant_same",
+	"test_save_in_pieces",
 ]
 
 ## Fields of sim/entity.gd that a save does not keep, on purpose: caches,
@@ -24,6 +28,7 @@ const NOT_SAVED := {
 	# Whose turn already came this tick (docs/SPEED.md S2): a save is made
 	# between ticks, when every body has had its turn.
 	"npc.last_turn": "only within a tick",
+	"player.inbox": "what a link has not yet taken (SERVER SV2): events, not state",
 	"adventurer.last_turn": "only within a tick",
 	"player.last_turn": "only within a tick",
 	"npc.decisions": "a count for a test (S5)",
@@ -319,10 +324,29 @@ func test_save_old_and_odd() -> void:
 	check(creatures > 0, "and the world around it is still there (%d in its zone)" % creatures)
 	run(w1, 200)
 	check(w1.player.alive or w1.player.ghost or w1.player.respawn_at > w1.tick, "and it runs on")
-	# 2. Each top-level part missing in turn: it still loads and runs.
+	# 2. Each top-level part missing in turn: it still loads and runs (half
+	# of the parts here, the other half in test_save_old_and_odd_rest).
+	_parts_missing(whole, 0)
+	# 3. A character with fields missing (an older version of the game).
+	var thin: Dictionary = whole.duplicate(true)
+	for key in ["skills", "quests", "hotbar", "equipment", "points", "reputation", "learned", "bestiary"]:
+		thin["player"].erase(key)
+	var wt = shipped_world()
+	check(wt.load_state(thin), "a character saved before some features existed loads")
+	run(wt, 40)
+	check(wt.player.hotbar.size() == Data.HOTBAR_SLOTS, "and has its quick slots")
+
+
+## Each top-level part of `whole` missing in turn (every second one, from
+## `from`): the save still loads and runs.
+func _parts_missing(whole: Dictionary, from: int) -> void:
 	var broke: Array = []
+	var n := 0
 	for key in whole.keys():
 		if key == "player":
+			continue
+		n += 1
+		if n % 2 != from:
 			continue
 		var partial: Dictionary = whole.duplicate(true)
 		partial.erase(key)
@@ -334,14 +358,17 @@ func test_save_old_and_odd() -> void:
 		if wp.player == null or wp.tick <= 0:
 			broke.append("%s: no world after" % key)
 	check(broke.is_empty(), "a save with any one part missing still loads and runs", ", ".join(broke))
-	# 3. A character with fields missing (an older version of the game).
-	var thin: Dictionary = whole.duplicate(true)
-	for key in ["skills", "quests", "hotbar", "equipment", "points", "reputation", "learned", "bestiary"]:
-		thin["player"].erase(key)
-	var wt = shipped_world()
-	check(wt.load_state(thin), "a character saved before some features existed loads")
-	run(wt, 40)
-	check(wt.player.hotbar.size() == Data.HOTBAR_SLOTS, "and has its quick slots")
+
+
+## The other half of test_save_old_and_odd's missing parts.
+func test_save_old_and_odd_rest() -> void:
+	var w = shipped_world()
+	var p = w.player
+	p.gold = 321
+	p.level = 7
+	p.inventory["red_potion"] = 4
+	run(w, 100)
+	_parts_missing(JSON.parse_string(JSON.stringify(w.save_state())), 1)
 
 
 ## docs/SPEED.md S2 (written before the change): saved mid-cooldown, a
@@ -466,3 +493,46 @@ func test_dormant_same() -> void:
 		save_diff(b.save_state(), pair[0].save_state(), "save", lines)
 		var changed: Array = lines.filter(func(line): return not str(line).contains(": type int became float"))
 		check(changed.is_empty(), "the world with %s is the whole one" % pair[1], "; ".join(kinds_of(changed).slice(0, 8)))
+
+
+## The offline autosave in pieces (a few zones a frame): with no tick between
+## the pieces it makes the very state `save_state(true)` makes, so the files are
+## the same bytes; a body that changes zone meanwhile spoils it ({}), so the
+## caller begins again; and what it copies is marked clean like the rest.
+func test_save_in_pieces() -> void:
+	var w = shipped_world()
+	for i in range(30):
+		w.step()
+	var link = LocalLink.new(w)
+	w.mark_all_changed()
+	var whole: Dictionary = w.save_state(true)
+	w.mark_all_changed()
+	var job: Dictionary = link.save_begin()
+	check(job["names"].size() == whole["zones"].size(), "the pieces cover the zones the whole save does (%d)" % job["names"].size())
+	var slices := 0
+	while not link.save_step(job, 2):
+		slices += 1
+	var state: Dictionary = link.save_end(job)
+	check(slices >= 2, "it takes several slices (%d)" % slices)
+	check(JSON.stringify(state) == JSON.stringify(whole), "pieces and whole make the same bytes")
+	check(w.save_zone_names(true).is_empty(), "every copied zone is clean")
+	# A body crossing zones between the pieces: no state.
+	w.mark_all_changed()
+	job = link.save_begin()
+	link.save_step(job, 2)
+	var moved = null
+	for id in w.entities:
+		if w.entities[id].kind != "player":
+			moved = w.entities[id]
+			break
+	check(moved != null, "there is a body to move")
+	if moved != null:
+		var other: String = ""
+		for name in w.zones:
+			if name != w.map.name:
+				other = name
+				break
+		w.move_to_zone(moved, other, w.zones[other]["map"].spawn)
+		while not link.save_step(job, 2):
+			pass
+		check(link.save_end(job).is_empty(), "a body that changed zone spoils a save in pieces")

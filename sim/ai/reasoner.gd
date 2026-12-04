@@ -45,6 +45,7 @@ const TownTrip = preload("res://sim/ai/actions/town_trip.gd")
 const ReturnHome = preload("res://sim/ai/actions/return_home.gd")
 const EventAction = preload("res://sim/ai/actions/event.gd")
 const Logout = preload("res://sim/ai/actions/logout.gd")
+const Towns = preload("res://sim/towns.gd")
 
 ## What an action's tick returns (sim/ai/act.gd).
 const RUNNING := Act.RUNNING
@@ -87,6 +88,8 @@ const TEAM_GATES := ["follower", "in_team"]
 
 ## Creatures and soldiers walk their profile by hand (S6), the same walk
 ## as the table's; off only for the test that proves the two agree.
+const Recorder = preload("res://sim/recorder.gd")
+
 static var hand_walk := true
 
 ## Compiled profiles by name (option rows, and the flat table), built on
@@ -101,7 +104,7 @@ static var _tables := {}
 static func think(w, e) -> void:
 	if e.kind == "adventurer":
 		_think_adventurer(w, e)
-	elif w.is_townsfolk(e):
+	elif Towns.is_townsfolk(w, e):
 		_walk_profile(w, e, "townsfolk", null)
 	else:
 		think_creature(w, e)
@@ -112,6 +115,18 @@ static func think(w, e) -> void:
 static func _think_adventurer(w, e) -> void:
 	if not e.alive:
 		return
+	# One line for the whole tick (docs/ENGINE.md E6g): the phases write into it.
+	if Recorder.on and Recorder.think_wanted(e):
+		var session_end: int = e.session_end
+		var dice_before: int = w.rng.state
+		Recorder.think_start(w)
+		_think_rules(w, e)
+		Recorder.think_line(w, dice_before, session_end, e)
+		return
+	_think_rules(w, e)
+
+
+static func _think_rules(w, e) -> void:
 	var t_reflex: int = Time.get_ticks_usec() if w.profile else 0
 	Reflexes.drink(w, e)
 	Reflexes.spells(w, e)
@@ -145,7 +160,16 @@ static func think_creature(w, e) -> void:
 		w.prof["n:ai"] = int(w.prof.get("n:ai", 0)) + 1
 	var profile: String = str(Data.NPCS[e.template].get("ai", "beast"))
 	if hand_walk and profile == "beast":
-		_creature_turn(w, e, w._choose_target(e))
+		var target = w._choose_target(e)
+		if Recorder.on:
+			var dice_before: int = w.rng.state
+			var before_e: String = Recorder.turn_body(e)
+			Recorder.turn_start(w, e, target)
+			var before_t: String = Recorder.turn_target(w, target)
+			_creature_turn(w, e, target)
+			Recorder.turn_line(w, dice_before, before_e, before_t, e, target)
+			return
+		_creature_turn(w, e, target)
 		return
 	_walk_profile(w, e, profile, w._choose_target(e))
 
@@ -224,6 +248,17 @@ static func _creature_table(profile: String) -> Array:
 ## Grudges fade, then the options are scored, highest rank first, and the
 ## winner applied.
 static func decide(w, e: Entity, profile: String = "adventurer") -> void:
+	if not Recorder.on or not Recorder.decide_wanted(e):
+		_decide_rules(w, e, profile)
+		return
+	var dice_before: int = w.rng.state
+	var before: String = Recorder.decide_body(e)
+	Recorder.decide_start()
+	_decide_rules(w, e, profile)
+	Recorder.decide_line(w, dice_before, profile, before, e)
+
+
+static func _decide_rules(w, e: Entity, profile: String) -> void:
 	e.decisions += 1
 	if w.profile:
 		w.prof["n:decide"] = int(w.prof.get("n:decide", 0)) + 1
@@ -234,10 +269,24 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 			e.threat.erase(id)
 	# A member's reasons to leave its team (docs/AI.md T1).
 	if e.group >= 0:
-		Group.check_leave(w, e)
+		if Recorder.deciding:
+			var b0: int = w.rng.state
+			Group.check_leave(w, e)
+			Recorder.decide_react("check_leave", [e.id], b0, w.rng.state)
+		else:
+			Group.check_leave(w, e)
+	Recorder.decide_set("g1", e.group)
 	if e.group >= 0:
-		Group.member_notes(w, e, Profiles.REST_UNTIL)
+		if Recorder.deciding:
+			var b1: int = w.rng.state
+			Group.member_notes(w, e, Profiles.REST_UNTIL)
+			Recorder.decide_react("member_notes", [e.id], b1, w.rng.state)
+		else:
+			Group.member_notes(w, e, Profiles.REST_UNTIL)
 	var p: Dictionary = Senses.look(w, e)
+	Recorder.decide_set("g2", e.group)
+	if Recorder.deciding:
+		Recorder.decide_percept(w, e, p)
 	var running: String = str(e.mind.get("why", ""))
 	# The compiled table, flat and typed: walked by index, it costs about
 	# what the old chain of ifs did.
@@ -266,13 +315,18 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 		for j in range(starts[i], starts[i + 1]):
 			var x: float
 			var slot: int = slots[j]
+			var b2: int = w.rng.state if Recorder.deciding else 0
 			if slot >= 0:
 				x = cache[slot]
 				if is_nan(x):
 					x = inputs[j].call(w, e, p)
 					cache[slot] = x
+					if Recorder.deciding:
+						Recorder.decide_ask(inputs[j], x, b2, w.rng.state)
 			else:
 				x = inputs[j].call(w, e, p)
+				if Recorder.deciding:
+					Recorder.decide_ask(inputs[j], x, b2, w.rng.state)
 			# On and off, the common case, without a call.
 			var curve: int = curves[j]
 			if curve == C_SWITCH:
@@ -303,25 +357,38 @@ static func decide(w, e: Entity, profile: String = "adventurer") -> void:
 static func _apply(w, e, o: Array, p: Dictionary) -> void:
 	var activity: String = o[O_ACTIVITY]
 	if o[O_SAY] != "":
-		w.speak(e, o[O_SAY])
+		_say(w, e, o[O_SAY])
 	if o[O_SAY_CHANGE] != "" and e.activity != activity:
-		w.speak(e, o[O_SAY_CHANGE])
+		_say(w, e, o[O_SAY_CHANGE])
 	if activity != "":
 		if o[O_TARGET] is Callable:
-			e.target_id = o[O_TARGET].call(w, e, p).id
+			var b: int = w.rng.state if Recorder.deciding else 0
+			var chosen = o[O_TARGET].call(w, e, p)
+			if Recorder.deciding:
+				Recorder.decide_ask(o[O_TARGET], chosen, b, w.rng.state)
+			e.target_id = chosen.id
 		elif o[O_CLEAR]:
 			e.target_id = -1
 		e.activity = activity
 	if o[O_THEN] is Callable:
 		o[O_THEN].call(w, e, p)
+		if Recorder.deciding:
+			Recorder.decide_react("then", [str(o[O_THEN].get_method())], w.rng.state, w.rng.state)
 	e.mind["why"] = o[O_NAME]
+
+
+static func _say(w, e, situation: String) -> void:
+	var b: int = w.rng.state if Recorder.deciding else 0
+	w.speak(e, situation)
+	if Recorder.deciding:
+		Recorder.decide_react("say", [situation], b, w.rng.state)
 
 
 ## A consideration's curve at x, for the curves with parameters (on and
 ## off are worked out in decide).
 static func _curve(params: Array, curve: int, x: float, w, e, p: Dictionary) -> float:
-	var a: float = params[0].call(w, e, p) if params[0] is Callable else params[0]
-	var b: float = params[1].call(w, e, p) if params[1] is Callable else params[1]
+	var a: float = _param_value(params[0], w, e, p)
+	var b: float = _param_value(params[1], w, e, p)
 	match curve:
 		C_BELOW:
 			return Curves.below(x, a, b)
@@ -334,8 +401,49 @@ static func _curve(params: Array, curve: int, x: float, w, e, p: Dictionary) -> 
 	return Curves.bell(x, a, b)
 
 
+static func _param_value(param, w, e, p: Dictionary) -> float:
+	if not (param is Callable):
+		return param
+	var before: int = w.rng.state if Recorder.deciding else 0
+	var x: float = param.call(w, e, p)
+	if Recorder.deciding:
+		Recorder.decide_ask(param, x, before, w.rng.state)
+	return x
+
+
 ## Runs the action of e.activity for one tick and applies its result.
 static func act(w, e) -> void:
+	# Recorded for the C++ port (docs/ENGINE.md E6f): one line a tick, the calls of the world as reactions. A town trip with
+	# its list running writes its own `task` line (and a short `act` line from TownTrip).
+	if not Recorder.on or e.kind != "adventurer" or not Recorder.act_wanted(e) or (e.activity == "town" and e.errand != ""):
+		_act(w, e)
+		return
+	var name: String = _action_name(e.activity)
+	var dice_before: int = w.rng.state
+	var before: String = Recorder.act_body(w, e)
+	Recorder.act_start()
+	var result: int = _act(w, e)
+	Recorder.act_line(name, w, dice_before, before, e, result)
+
+
+static func _action_name(activity: String) -> String:
+	match activity:
+		"fight", "flee", "loot", "rest", "event", "invite", "guard", "stay":
+			return activity
+		"town":
+			return "town_trip"
+		"return":
+			return "return_home"
+		"follow":
+			return "follow_slot"
+		"cross":
+			return "follow_out"
+		"hold":
+			return "hold_here"
+	return "roam"
+
+
+static func _act(w, e) -> int:
 	var result: int
 	match e.activity:
 		"fight":
@@ -372,6 +480,7 @@ static func act(w, e) -> void:
 		var next: String = str(e.mind.get("next", ""))
 		e.mind.erase("next")
 		e.activity = ACTIONS[next].ACTIVITY
+	return result
 
 
 ## One step toward `goal` (sim/ai/act.gd).

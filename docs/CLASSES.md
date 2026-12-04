@@ -20,6 +20,12 @@ each class may wear) and 3.9 (spells are bought from a magician), and
 
 ## 1. Where it stands (2026-12-03)
 
+**Planned (owner, 2026-12-03, `docs/TWEAKS.md`):** R5 a starting kit per class
+(the table in TWEAKS R5; new classes get theirs in their own step); R2 the
+race scales the shield block (dwarf 1.10, orc 1.05, human 1.00, elf 0.95,
+halfling 0.90); R3 shields block arrows and thrown weapons. Hunters and
+throwers are measured after R3.
+
 **Done:**
 
 - C0 One entry per class: `7c432b41`, in `main`. Its "choices to
@@ -63,9 +69,9 @@ time goes on shop items.
 3. C0d: what class does an old saved wanderer become: the warrior
    (proposed)?
 
-**We have nine classes** (`Data.CLASSES`): wanderer, warrior, mage,
-rogue, assassin, cleric, paladin, hunter, gladiator. The rogue is to be
-removed (2.4), leaving eight: done in C0c.
+**We have eight classes** (`Data.CLASSES`): wanderer, warrior, mage,
+assassin, cleric, paladin, hunter, gladiator. The rogue is removed (C0c);
+the wanderer goes in C0d (DECISIONS: the wanderer is removed).
 
 **ImperiumAO has fifteen.** Eight match ours; its thief (not playable
 there yet) is our rogue; our wanderer is our own. **Seven are missing
@@ -371,7 +377,7 @@ classes do today.
 `World` (search `"robe" if e.class_id in`), the creation screen in
 `view/main.gd`, both balance tools.
 
-- Add the keys of 2.1 to each of the nine entries with **today's
+- Add the keys of 2.1 to each entry of the table with **today's
   values**, read from the tables and `if` lines they replace.
 - Change each reader to use the entry. Then delete the old tables.
 - Search `sim/`, `view/` and `tools/` for every class id in quotes

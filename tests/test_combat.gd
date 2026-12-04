@@ -2,6 +2,8 @@ extends "res://tests/base.gd"
 ## Moving, fighting, spells, classes, creatures' abilities, skills and effects.
 
 const TESTS: Array[String] = [
+	"test_event_weapon_kind",
+	"test_hiding_moves",
 	"test_move_and_cooldown",
 	"test_wall_blocks_but_turns",
 	"test_occupancy_blocks",
@@ -27,6 +29,7 @@ const TESTS: Array[String] = [
 	"test_rogue_removed",
 	"test_races_and_attributes",
 	"test_combat_rules",
+	"test_shield_blocks_missiles",
 	"test_stamina",
 	"test_creation",
 	"test_archery",
@@ -38,7 +41,40 @@ const TESTS: Array[String] = [
 	"test_effects",
 	"test_skill_caps",
 	"test_practice",
+	"test_dump_and_recording",
 ]
+
+const Dump = preload("res://sim/dump.gd")
+const Recorder = preload("res://sim/recorder.gd")
+
+
+## Hit, miss and block events say what struck (docs/SERVER.md 8.7).
+func test_event_weapon_kind() -> void:
+	var w = open_world()
+	var p = w.player
+	p.equipment.erase("weapon")
+	check(w.weapon_kind(p) == "fists", "nothing in hand: fists")
+	for pair in [["dawn_sword_1", "blade"], ["war_axe", "blade"], ["blessed_mace", "blunt"], ["dawn_staff_1", "staff"], ["dawn_bow_1", "bow"], ["dawn_knuckles_1", "fists"]]:
+		p.equipment["weapon"] = pair[0]
+		check(w.weapon_kind(p) == pair[1], "%s is %s" % [pair[0], pair[1]])
+	var adder = w.spawn_npc("adder", Vector2i(6, 5))
+	check(w.weapon_kind(adder) == "serpent", "an adder strikes as a serpent")
+	# The events carry it.
+	p.equipment["weapon"] = "dawn_sword_1"
+	p.pos = Vector2i(5, 5)
+	p.heading = Vector2i(1, 0)
+	adder.hp = 100000
+	adder.max_hp = 100000
+	w.events.clear()
+	var seen := {}
+	for i in range(200):
+		w.try_attack(p)
+		w.step()
+		for ev in w.events:
+			if ev["type"] in ["hit", "miss", "block"] and ev.has("weapon"):
+				seen[ev["type"] + ":" + ev["weapon"]] = true
+		w.events.clear()
+	check(seen.has("hit:blade") or seen.has("miss:blade"), "the player's blows say blade (%s)" % str(seen.keys()))
 
 
 func test_move_and_cooldown() -> void:
@@ -1034,9 +1070,10 @@ func test_new_skills() -> void:
 	h._damage(prey2, 10, hider)
 	check(prey2.hp == 1000 - 15 and not hider.ambush, "the first blow from hiding hits harder (%d)" % (1000 - prey2.hp))
 	hider.hidden = true
+	hider.effects["hidden"] = h._due(hider, 100)
 	hider.move_at = 0
 	h.try_move(hider, Vector2i(-1, 0))
-	check(not hider.hidden, "moving gives you away")
+	check(hider.hidden, "moving no longer gives you away (TWEAKS R7)")
 
 
 ## CLASSES C0c: the rogue is removed; a saved rogue comes back an assassin
@@ -1284,6 +1321,22 @@ func test_combat_rules() -> void:
 	glad.level = 21
 	check(Combat.block_chance(glad) < 0.19 * 0.5, "a class with little shield aptitude blocks far less with the same skill")
 	check(Combat.block_chance(w.spawn_npc("wolf", Vector2i(13, 13))) == 0.0, "creatures never block")
+	# Race joins the chance (TWEAKS R2): dwarf > orc > human > elf > halfling.
+	p.equipment["shield"] = "wooden_shield"
+	p.skills["defense"] = 50
+	p.level = 21
+	var by_race := {}
+	for race in ["dwarf", "orc", "human", "elf", "halfling"]:
+		p.race_id = race
+		by_race[race] = Combat.block_chance(p)
+	check(by_race["dwarf"] > by_race["orc"] and by_race["orc"] > by_race["human"] and by_race["human"] > by_race["elf"] and by_race["elf"] > by_race["halfling"], "a dwarf blocks more than an orc, an orc than a human, a human than an elf, an elf than a halfling")
+	check(is_equal_approx(by_race["human"], 0.19) and is_equal_approx(by_race["dwarf"], 0.19 * 1.1) and is_equal_approx(by_race["halfling"], 0.19 * 0.9), "the factors are 1.10, 1.00 and 0.90 of the human's chance")
+	p.race_id = "dwarf"
+	p.skills["defense"] = 100
+	p.level = 200
+	check(is_equal_approx(Combat.block_chance(p), Data.BLOCK_CAP), "the cap holds for a dwarf too")
+	p.race_id = "human"
+	p.equipment.erase("shield")
 	# Measured in the world: blocks stop blows that would have landed.
 	var bw = new_char("warrior")
 	var guard = bw.player
@@ -1315,6 +1368,75 @@ func test_combat_rules() -> void:
 	caster.level = 10
 	check(plain.y > bare.y, "a staff strengthens spells")
 	check(Combat.spell_range(caster, Data.SPELLS["spark"], "min", "max").y > bare.y, "and so does level")
+
+
+## TWEAKS R3: a shield stops arrows and thrown weapons like blows; spells pass.
+func test_shield_blocks_missiles() -> void:
+	var w = new_char("hunter")
+	var p = w.player
+	p.safe_mode = false
+	p.skills["archery"] = 1000
+	p.skills["throwing"] = 1000
+	var guard = adventurer_at(w, Vector2i(8, 5), "warrior", 20)
+	guard.max_hp = 1000000
+	guard.hp = guard.max_hp
+	guard.equipment["shield"] = "wooden_shield"
+	guard.skills["defense"] = 100
+	guard.skills["evasion"] = 0
+	guard.level = 20
+	var want: float = Combat.block_chance(guard)
+	check(want > 0.2, "the guard has a real chance to block (%.2f)" % want)
+	var blocked := 0
+	var landed := 0
+	for i in range(1500):
+		p.attack_at = 0
+		p.sta = p.max_sta
+		p.inventory["arrow"] = 10
+		w.events.clear()
+		w.try_shoot(p, guard.pos)
+		for ev in w.events:
+			if ev["type"] == "block":
+				blocked += 1
+			elif ev["type"] == "hit":
+				landed += 1
+	var rate: float = float(blocked) / float(maxi(1, blocked + landed))
+	check(blocked > 0 and absf(rate - want) < 0.05, "arrows: %.3f of the hits were blocked, expected %.3f" % [rate, want])
+	blocked = 0
+	landed = 0
+	for i in range(1500):
+		p.attack_at = 0
+		p.sta = p.max_sta
+		p.inventory["throwing_knife"] = 5
+		p.level = maxi(p.level, 10)
+		w.events.clear()
+		w.try_throw(p, "throwing_knife", guard.pos)
+		for ev in w.events:
+			if ev["type"] == "block":
+				blocked += 1
+			elif ev["type"] == "hit":
+				landed += 1
+	rate = float(blocked) / float(maxi(1, blocked + landed))
+	check(blocked > 0 and absf(rate - want) < 0.05, "thrown knives: %.3f of the hits were blocked, expected %.3f" % [rate, want])
+	# Spells pass a shield.
+	var mage = new_char("mage")
+	mage.player.safe_mode = false
+	var shielded = adventurer_at(mage, Vector2i(7, 5), "warrior", 20)
+	shielded.max_hp = 1000000
+	shielded.hp = shielded.max_hp
+	shielded.equipment["shield"] = "wooden_shield"
+	shielded.skills["defense"] = 100
+	shielded.level = 20
+	var seen_block := false
+	var seen_hit := false
+	for i in range(200):
+		mage.player.cast_at = 0
+		mage.player.mana = mage.player.max_mana
+		mage.events.clear()
+		mage.try_cast(mage.player, "spark", shielded.pos)
+		for ev in mage.events:
+			seen_block = seen_block or ev["type"] == "block"
+			seen_hit = seen_hit or ev["type"] == "hit"
+	check(seen_hit and not seen_block, "a spell lands on a shield and is never blocked")
 
 
 func test_stamina() -> void:
@@ -1367,6 +1489,7 @@ func test_archery() -> void:
 	var w = new_char("hunter")
 	var p = w.player
 	var arrows: int = p.inventory["arrow"]
+	w.random_spawns = false  # the boar comes back at its own spot here (TWEAKS R4)
 	check(Combat.is_ranged(p), "a hunter starts with a bow in hand")
 	var boar = w.spawn_npc("boar", Vector2i(9, 5))
 	boar.aggro_range = 0
@@ -1824,3 +1947,155 @@ func test_practice() -> void:
 		sw.step()
 	check(holder.skills["defense"] > 0, "holding a shield while hit trains Shields (%d, practice %d)" % [holder.skills["defense"], int(holder.practice.get("defense", 0))])
 	check(fighter.skills["archery"] == 0 and fighter.skills["magic"] == 0, "and nothing that was not used")
+
+
+## The dump of docs/ENGINE.md 4.3 and the recording of 4.4: recording changes
+## nothing in the world, the dump is the same run to run, and each recorded
+## blow has the format's seven fields.
+func test_dump_and_recording() -> void:
+	var runs: Array = []
+	for record in [true, false]:
+		Recorder.on = record
+		Recorder.clear()
+		var w = session_world(60, 20.0)
+		var text := PackedStringArray()
+		for i in range(240):
+			w.events.clear()
+			w.step()
+		text = Dump.tick_lines(w)
+		runs.append([text, Recorder.lines.duplicate()])
+	Recorder.on = false
+	Recorder.clear()
+	check(runs[0][0] == runs[1][0], "recording changes nothing in the world's dump")
+	check(runs[0][0].size() > 100 and runs[0][0][0].begins_with("tick 240 rng "), "the dump starts with its tick and dice state")
+	check(runs[1][1].is_empty(), "nothing is recorded while recording is off")
+	var whole := true
+	var blows := 0
+	var seen := {}
+	for line in runs[0][1]:
+		var f: PackedStringArray = line.split("|", true, 2)
+		if f[0] == "S":
+			whole = whole and f.size() == 3 and JSON.parse_string(f[2]) is Dictionary
+			seen[int(f[1])] = true
+			continue
+		f = line.split("|")
+		blows += 1
+		var bodies: Array = [] if f[0] in ["effect", "expire", "damage", "kill", "respawn", "due", "sweep", "owned", "use", "cast", "target", "turn", "steer", "idle", "decide", "memory", "cap", "reflex", "task", "logout", "group", "act", "upkeep", "zclock", "zorder"] else ([int(f[2]), int(f[3])] if f[0] in ["melee", "shot"] else [int(f[2])])
+		for n in bodies:
+			whole = whole and seen.has(n)
+		if f[0] in ["effect", "expire"]:
+			whole = whole and f.size() == 11 and JSON.parse_string(f[7]) is Dictionary and JSON.parse_string(f[8]) is Dictionary
+			continue
+		if f[0] in ["respawn", "due", "sweep", "owned", "use"]:
+			continue
+		if f[0] == "target":
+			whole = whole and f.size() == 9 and JSON.parse_string(f[4]) is Dictionary and JSON.parse_string(f[5]) is Dictionary
+			continue
+		if f[0] == "decide":
+			whole = whole and f.size() == 9 and JSON.parse_string(f[4]) is Dictionary and JSON.parse_string(f[5]) is Dictionary
+			continue
+		if f[0] in ["memory", "cap"]:
+			continue
+		if f[0] == "act":
+			whole = whole and (f[1] == "k" or (f.size() == 9 and JSON.parse_string(f[4]) is Dictionary and JSON.parse_string(f[5]) is Dictionary))
+			continue
+		if f[0] in ["task", "logout", "group"]:
+			continue
+		if f[0] == "upkeep":
+			whole = whole and (f[1] == "k" or (f.size() == 5 and JSON.parse_string(f[3]) is Dictionary and JSON.parse_string(f[4]) is Dictionary))
+			continue
+		if f[0] in ["zclock", "zorder"]:
+			whole = whole and (f[1] == "k" or (f.size() == 4 and JSON.parse_string(f[2]) is Dictionary and JSON.parse_string(f[3]) is Dictionary))
+			continue
+		if f[0] == "reflex":
+			whole = whole and f.size() == 8 and JSON.parse_string(f[5]) is Dictionary
+			continue
+		if f[0] == "idle":
+			whole = whole and f.size() == 14 and JSON.parse_string(f[9]) is Dictionary and JSON.parse_string(f[10]) is Array
+			continue
+		if f[0] == "steer":
+			whole = whole and f.size() == 14 and JSON.parse_string(f[9]) is Dictionary and JSON.parse_string(f[10]) is Dictionary
+			continue
+		if f[0] == "turn":
+			whole = whole and f.size() == 14 and JSON.parse_string(f[6]) is Dictionary and JSON.parse_string(f[8]) is Dictionary
+			continue
+		if f[0] == "cast":
+			whole = whole and f.size() == 14 and JSON.parse_string(f[7]) is Dictionary
+			continue
+		if f[0] == "kill":
+			whole = whole and f.size() == 19 and JSON.parse_string(f[4]) is Dictionary and JSON.parse_string(f[7]) is Array
+			continue
+		if f[0] == "damage":
+			whole = whole and f.size() == 12 and JSON.parse_string(f[6]) is Dictionary
+			continue
+		whole = whole and f[0] in ["melee", "shot", "shield"] and f.size() == (7 if f[0] == "melee" else (9 if f[0] == "shot" else 6))
+	check(whole and blows > 0, "every recorded line has its fields and its snapshots come first", "%d blow lines" % blows)
+
+
+## docs/TWEAKS.md R7: hiding lets you move. It lasts 5 s at Hiding 0 up to 15 s
+## at the cap, walking is slower, an attack or a hit ends it, a potion does not,
+## and there is a rest of 10 s before hiding again.
+func _hide_now(w, p) -> bool:
+	p.hide_ready = 0
+	p.sta = p.max_sta
+	for i in range(200):
+		p.hide_ready = 0
+		if w.try_hide(p):
+			return true
+	return false
+
+
+func test_hiding_moves() -> void:
+	var w = open_world()
+	var p = w.player
+	p.skills["hiding"] = 0
+	check(_hide_now(w, p) and p.hidden and p.effects.has("hidden"), "a hide is an effect with its own time")
+	var left: int = int(p.effects["hidden"]) - w.tick
+	check(left == Data.HIDE_MIN_TICKS, "5 seconds at Hiding 0 (%d ticks)" % left)
+	# Walking: still hidden, and slower than a plain step.
+	var plain: int = int(round(p.move_delay * w._cooldown_scale(p, false)))
+	p.move_at = 0
+	check(w.try_move(p, Vector2i(1, 0)) and p.hidden, "walking does not end it")
+	var slow: int = p.move_at - w.tick
+	check(slow >= int(round(plain / Data.HIDE_SPEED)) - 1 and slow > plain, "walking hidden is slower (%d against %d)" % [slow, plain])
+	# A potion does not end it.
+	p.inventory["red_potion"] = 1
+	w.use_item(p, "red_potion")
+	check(p.hidden, "a potion does not end it")
+	# The time running out ends it and starts the rest.
+	run(w, Data.HIDE_MIN_TICKS + 2)
+	check(not p.hidden and not p.effects.has("hidden"), "after 5 seconds it ends")
+	p.sta = p.max_sta
+	check(not w.try_hide(p), "no hiding during the rest")
+	run(w, Data.HIDE_REST_TICKS + 1)
+	check(_hide_now(w, p), "and hiding again after the rest")
+	# At the cap: 15 seconds.
+	p.hidden = false
+	p.effects.erase("hidden")
+	p.skills["hiding"] = Combat.SKILL_CAP
+	check(_hide_now(w, p), "hidden at the cap")
+	left = int(p.effects["hidden"]) - w.tick
+	check(left == Data.HIDE_MAX_TICKS, "15 seconds at the cap (%d ticks)" % left)
+	# An attack ends it, as an ambush; the rest starts.
+	var prey = w.spawn_npc("wolf", p.pos + Vector2i(1, 0))
+	prey.max_hp = 1000
+	prey.hp = 1000
+	p.heading = Vector2i(1, 0)
+	p.attack_at = 0
+	w.try_attack(p)
+	check(not p.hidden and not p.effects.has("hidden"), "an attack ends it")
+	p.sta = p.max_sta
+	check(not w.try_hide(p) and p.hide_ready - w.tick > Data.HIDE_TRY_TICKS, "and starts the rest")
+	# Being hit ends it.
+	p.hide_ready = 0
+	p.hidden = false
+	check(_hide_now(w, p), "hidden again")
+	w._damage(p, 1, prey)
+	check(not p.hidden and not p.effects.has("hidden"), "being hit ends it")
+	# Veil is unchanged: a hit does not end it.
+	p.hide_ready = 0
+	p.mana = p.max_mana
+	w.apply_effect(p, "veiled", 100, 0, p)
+	p.hidden = true
+	w._damage(p, 1, prey)
+	check(p.hidden, "Veil survives a hit")

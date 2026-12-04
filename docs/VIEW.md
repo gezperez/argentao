@@ -67,6 +67,35 @@ percentile, 15.6 ms at worst.
 | Frames longer than 17.5 ms (a visible hitch) | 9 of 721 (1.2%) |
 | The most simulation done in one frame | 15 ms |
 
+### 1.3 Measured again, 2026-12-04 (Client line, PO16)
+
+After the new art, layered gear, big trees, animated props, night (PO12),
+the fire in code and the glow (PO22, PO22b), sound. `tools/frame_probe.gd`
+with `FRAME_PROF=1`, no frame limit, five seconds to settle and ten measured,
+a new warrior; `PROBE_ZONE`, `PROBE_HOUR`. Milliseconds a frame; "view" is
+everything but the simulation.
+
+| Where | Frames a second | Median frame | 95th | Ground | Lights (two passes) | `_draw` | Chrome | Overlay | HUD and panel | **View** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Valemoor, noon, 22 bodies | 126 | 7.14 | 11.8 | 1.04 | 0.39 | 2.38 | 0.40 | 0.33 | 0.08 | **4.6** |
+| Valemoor, 11 pm, 22 bodies | 128 | 7.23 | 11.6 | 1.05 | 0.40 | 2.39 | 0.41 | 0.34 | 0.08 | **4.7** |
+| Thornhold, 11 pm, 10 bodies | 144 | 6.89 | 10.1 | 1.05 | 0.21 | 1.78 | 0.33 | 0.20 | 0.07 | **3.6** |
+| Undercroft floor 1, 2 bodies | 145 | 6.90 | 7.3 | 0.98 | 0.10 | 0.98 | 0.23 | 0.10 | 0.04 | **2.4** |
+| Thornhold fields, noon, 12 bodies | 129 | 7.07 | 10.6 | 1.00 | 0.37 | 2.72 | 0.27 | 0.26 | 0.04 | **4.7** |
+
+The simulation's share is 2.4 to 2.6 ms where the zone is busy (Valemoor,
+the fields), 0.8 to 1.2 ms elsewhere. Twenty braziers in view at night cost
+0.37 ms more than none (median 6.84 against 6.63 ms).
+
+What it says: the view's script is now 4.6 to 4.7 ms in the busy zones,
+over the 3 ms that the rule of step 3 sets for building V1 (the ground now
+draws on its own layer, 1.0 ms, and `_draw` doubled to 2.4 ms with the
+bodies and props). The frame is still 7 ms (126 frames a second) and 60 a
+second needs 16.7 ms, so nothing is slow today; the rule says V1 (tiles drawn
+once) is the first thing to build when mounts add a large picture per body,
+or when a slow machine is found. `_draw` is the part to look at first:
+props (`_draw_prop_row`, a fire per torch) and bodies.
+
 ## 2. What it means
 
 1. **The view's own script is under 2 ms a frame.** Redrawing every tile

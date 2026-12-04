@@ -12,7 +12,8 @@ extends SceneTree
 ## Optional: PROBE_FPS=60 caps the frame rate (default: no cap). PROBE_ITEMS
 ## puts items on the character (a comma list), PROBE_AURAS tries glows on
 ## them as tools/gear_preview.gd's GEAR_AURAS does (item:shape:rrggbb).
-## PROBE_WAIT and PROBE_SECONDS change the fifteen and twelve.
+## PROBE_WAIT and PROBE_SECONDS change the fifteen and twelve. PROBE_HOUR=23
+## shows that hour with night on; PROBE_LIGHTS=20 puts that many braziers in view.
 ## For judging the world art (docs/world-art B3): PROBE_NEAR=lava (a tile name
 ## of sim/tiles.gd) stands the character beside the nearest such tile,
 ## PROBE_OLD_ART=1 draws the world in the older art (the view's F7), and
@@ -24,7 +25,7 @@ const Data = preload("res://sim/data.gd")
 const Tiles = preload("res://sim/tiles.gd")
 
 const SAVE := "user://frame_probe_save.json"
-const PARTS := ["simulation", "_paint_ground", "_paint_glows", "_draw", "_paint_chrome", "_paint_overlay", "_update_hud", "_refresh_panel"]
+const PARTS := ["simulation", "_paint_ground", "_paint_glows", "_paint_light_top", "_draw", "_paint_chrome", "_paint_overlay", "_update_hud", "_refresh_panel"]
 
 var main
 
@@ -41,6 +42,7 @@ func _initialize() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if fps == 0 else DisplayServer.VSYNC_ENABLED)
 	main = MainScene.instantiate()
 	main.save_path = SAVE
+	main.show_start = false
 	root.add_child(main)
 	_run()
 
@@ -82,6 +84,24 @@ func _run() -> void:
 			print("FAIL  no %s in %s" % [beside, zone])
 		else:
 			w.travel(zone, _near_spot(w.map, found.pos + Vector2i(0, 2)))
+	var lights: int = int(_env("PROBE_LIGHTS", "0"))
+	if lights > 0:
+		# PROBE_LIGHTS=20: that many braziers in view round the character, at night.
+		var m = w.map
+		var put := 0
+		for d in range(1, 12):
+			for off in [Vector2i(d, -d), Vector2i(-d, -d), Vector2i(d, d), Vector2i(-d, d), Vector2i(d * 2, 0), Vector2i(-d * 2, 0)]:
+				if put < lights and m.add_prop("brazier", p.pos + off):
+					put += 1
+		print("%d braziers put in view" % put)
+		main.night_enabled = true
+		main.hour_override = 23.0
+		main._set_daylight(23.0)
+	if _env("PROBE_HOUR", "") != "":
+		# PROBE_HOUR=23: night (or any hour) without the lights above.
+		main.night_enabled = true
+		main.hour_override = float(_env("PROBE_HOUR", "12"))
+		main._set_daylight(main.hour_override)
 	for raw in _env("PROBE_ITEMS", "").split(",", false):
 		var id: String = raw.strip_edges()
 		if Data.ITEMS.has(id) and Data.ITEMS[id].has("slot"):
@@ -95,19 +115,60 @@ func _run() -> void:
 	var glowing: bool = not main._auras_of(p).is_empty() and main._draw_gear_check(p)
 	var wait: float = float(_env("PROBE_WAIT", "15"))
 	var seconds: float = float(_env("PROBE_SECONDS", "12"))
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var start: int = Time.get_ticks_usec()
 	while Time.get_ticks_usec() - start < int(wait * 1000000.0):
 		p.hp = p.max_hp
 		await process_frame
+	if _env("PROBE_SAVE", "") != "":
+		# PROBE_SAVE=1: ten autosaves, two seconds apart, the main thread's time of each in ms.
+		var spent: Array[float] = []
+		for k in range(10):
+			for f in range(120):
+				p.hp = p.max_hp
+				await process_frame
+			if k == 0:
+				var tt: int = Time.get_ticks_usec()
+				var st: Dictionary = main.link.save_state(true)
+				var parts := []
+				for zn in st["zones"]:
+					parts.append(zn)
+				var first: float = (Time.get_ticks_usec() - tt) / 1000.0
+				tt = Time.get_ticks_usec()
+				main.link.save_state(false)
+				print("save_state(true): %.1f ms, zones %s; save_state(false), every zone: %.1f ms" % [first, str(parts), (Time.get_ticks_usec() - tt) / 1000.0])
+				main.link.mark_all_changed()
+			var t0: int = Time.get_ticks_usec()
+			main.autosave()
+			spent.append((Time.get_ticks_usec() - t0) / 1000.0)
+		var sorted_spent := spent.duplicate()
+		sorted_spent.sort()
+		print("autosave on the main thread in %s: median %.1f ms, worst %.1f ms, best %.1f ms; all %s" % [zone, sorted_spent[5], sorted_spent[9], sorted_spent[0], str(spent)])
 	var before: Dictionary = main.frame_prof.duplicate()
 	var times: Array[int] = []
 	start = Time.get_ticks_usec()
 	var last: int = start
 	while last - start < int(seconds * 1000000.0):
 		p.hp = p.max_hp
+		var prof_before: Dictionary = main.frame_prof.duplicate()
+		var mem_before: float = Performance.get_monitor(Performance.MEMORY_STATIC)
+		var objs_before: float = Performance.get_monitor(Performance.OBJECT_COUNT)
+		var res_before: float = Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)
 		await process_frame
 		var now: int = Time.get_ticks_usec()
 		times.append(now - last)
+		# PROBE_SLOW=50: every frame over that many ms, with what the timers saw in it.
+		if now - last > int(_env("PROBE_SLOW", "50")) * 1000 and _env("PROBE_SLOW", "50") != "0":
+			var parts := []
+			for part in main.frame_prof:
+				var d: int = int(main.frame_prof[part]) - int(prof_before.get(part, 0))
+				if d > 1000:
+					parts.append("%s %.1f ms" % [part, d / 1000.0])
+			print("SLOW frame %.1f ms at %.1f s (unix %.2f): %s | static memory %+.1f MB, objects %+d, resources %+d | render cpu %.1f ms, gpu %.1f ms, script process %.1f ms | zone %s" % [
+				(now - last) / 1000.0, (now - start) / 1000000.0, Time.get_unix_time_from_system(), ", ".join(parts), (Performance.get_monitor(Performance.MEMORY_STATIC) - mem_before) / 1048576.0,
+				int(Performance.get_monitor(Performance.OBJECT_COUNT) - objs_before), int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT) - res_before),
+				RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
+				RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, p.zone])
 		last = now
 	var n: int = times.size()
 	var on_screen := 0

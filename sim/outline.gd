@@ -31,6 +31,8 @@ const Group = preload("res://sim/ai/group.gd")
 const Table = preload("res://sim/outline_table.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Reflexes = preload("res://sim/ai/reflexes.gd")
+const Towns = preload("res://sim/towns.gd")
+const Dice = preload("res://sim/dice.gd")
 
 ## Kept equal to Senses.ROAM_RADIUS (test_outline checks).
 const ROAM_RADIUS := 22
@@ -159,8 +161,8 @@ static func _advance(w, e, busy: Dictionary) -> void:
 		# What the full rules' trip does there: sell the loot, buy potions
 		# back to its kit, bank what it does not carry; then home.
 		m.erase("ol_town")
-		w.adventurer_shop(e)
-		w.adventurer_bank(e)
+		Towns.adventurer_shop(w, e)
+		Towns.adventurer_bank(w, e)
 		_place(w, e, e.home)
 	# Below REST_BELOW its reflexes act as the full rules' do: its best heal
 	# on itself, else red potions below DRINK_AT; then it rests to REST_BELOW
@@ -193,7 +195,7 @@ static func _advance(w, e, busy: Dictionary) -> void:
 		elif Group.needs_town(w, e):
 			# A town trip when the full rules would make one: away for the
 			# walk to the merchant and back and the waits there.
-			var spot: Dictionary = w.town_spots().get("merchant", {})
+			var spot: Dictionary = Towns.town_spots(w).get("merchant", {})
 			var at: Vector2i = spot.get("tile", e.home)
 			m["ol_town"] = w.tick + 2 * w.distance(e.pos, at) * maxi(1, e.move_delay) + TOWN_WAIT_TICKS
 			next = int(m["ol_town"])
@@ -261,12 +263,12 @@ static func _prey(w, e, busy: Dictionary):
 ## the time it lasts and the health it costs.
 static func start_fight(w, e, c, busy: Dictionary, share: float) -> void:
 	var t: Array = entry(e, c)
-	var ticks: int = maxi(10, int(round(w.rng.randfn(float(t[0]), float(t[1])) * share)))
-	var dies: bool = w.rng.randf() < float(t[5]) * share
-	var lost: float = clampf(w.rng.randfn(float(t[2]), float(t[3])) * share, 0.0, 0.95)
+	var ticks: int = maxi(10, int(round(Dice.normal(w.rng, float(t[0]), float(t[1])) * share)))
+	var dies: bool = Dice.unit(w.rng) < float(t[5]) * share
+	var lost: float = clampf(Dice.normal(w.rng, float(t[2]), float(t[3])) * share, 0.0, 0.95)
 	var end_hp: int = 0 if dies else maxi(1, e.hp - int(round(lost * e.max_hp)))
 	var drink: int = int(float(t[4]) * share)
-	if w.rng.randf() < float(t[4]) * share - drink:
+	if Dice.unit(w.rng) < float(t[4]) * share - drink:
 		drink += 1
 	_place(w, e, w._free_near(c.pos) if w.distance(e.pos, c.pos) > 1 else e.pos)
 	e.target_id = c.id
@@ -391,7 +393,7 @@ static func leave(w) -> void:
 			else:
 				e.target_id = -1
 		elif m.has("ol_town"):
-			var spots: Dictionary = w.town_spots()
+			var spots: Dictionary = Towns.town_spots(w)
 			_place(w, e, spots["merchant"]["tile"] if spots.has("merchant") else e.home)
 		m.erase("ol_fight")
 		m.erase("ol_town")

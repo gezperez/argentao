@@ -2,6 +2,7 @@ extends RefCounted
 ## One actor in the world: the player or a creature.
 
 const Data = preload("res://sim/data.gd")
+const Rules = preload("res://sim/link/rules.gd")
 const Combat = preload("res://sim/combat.gd")
 ## Tiles per side of a senses bucket: equal to Senses.CELL (test_senses checks).
 const CELL_TILES := 8
@@ -28,6 +29,17 @@ var grandfathered: Array = []
 var spill: Array = []
 ## The tick a Homeward Gate opens (SPELLS S3), 0 when none is opening.
 var gate_at := 0
+## What a player has seen and is asked (SERVER SV2): the maps stood on (name
+## -> true), the tiles seen (map name -> flags), an open question from a
+## townsperson or the harbour master, and a team invitation ({"from",
+## "until"}). Empty on creatures.
+var visited := {}
+var explored := {}
+var ask := {}
+var harbour_ask := {}
+var invite := {}
+## Events this player has heard and not yet been given (their link takes them).
+var inbox: Array = []
 ## The next blow or shot readied by a warrior spell (SPELLS S4): "what"
 ## (eclipse, pierce), "left" blows, "until" the tick it lapses; {} when none.
 var next_blow := {}
@@ -47,8 +59,10 @@ var ghost := false
 var side := "concord"
 ## A creature's side ("concord", "host"), from its template; "" for most.
 var faction := ""
-## Faction points earned, kept per side (FACTIONS 5.1): {"concord": n, "host": n}.
-var points := {}
+## Kills for life (FACTIONS 12.3): of characters of the Unsworn or the Host
+## (the Dawn Guard's count), and of every character (the Ember Host's).
+var army_kills := 0
+var ember_kills := 0
 ## Changes of side so far, play ticks left before the pardon (-1: none asked),
 ## and Concord soldiers killed since renouncing (each lengthens the wait).
 var side_changes := 0
@@ -271,8 +285,7 @@ var flank_until := -1
 var attack_at := 0
 var cast_at := 0
 var item_at := 0
-## The last tick this body's turn came in its zone's loop (World._due and
-## _extra_turn). Not saved.
+## The last tick this body's turn came in its zone's loop (World._due). Not saved.
 var last_turn := -1
 ## How many decisions it has made (docs/SPEED.md S5's test that nobody
 ## starves). Not saved.
@@ -295,7 +308,7 @@ func _effects_left(now: int) -> Dictionary:
 ## `now`: the world's tick, for the timers kept as ticks left.
 func to_dict(now: int = 0) -> Dictionary:
 	return {
-		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "points": points.duplicate(), "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "sailing": sailing, "gender": gender, "head": head, "origin": origin,
+		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "army_kills": army_kills, "ember_kills": ember_kills, "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "sailing": sailing, "gender": gender, "head": head, "origin": origin,
 		"group": group, "last_hit": last_hit, "last_hit_tick": last_hit_tick,
 		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
@@ -513,7 +526,7 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	side = str(d.get("side", "concord"))
 	side_changes = int(d.get("side_changes", 0))
 	army = str(d.get("army", ""))
-	rank = int(d.get("rank", 0))
+	rank = mini(int(d.get("rank", 0)), Data.MAX_RANK)
 	armies_joined = {}
 	var joined = d.get("armies_joined", {})
 	if typeof(joined) == TYPE_DICTIONARY:
@@ -546,11 +559,17 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 	if typeof(wk) == TYPE_DICTIONARY:
 		for k in wk:
 			war_kills[int(k)] = int(wk[k])
-	points = {}
-	var pts = d.get("points", {})
-	if typeof(pts) == TYPE_DICTIONARY:
-		for key in pts:
-			points[str(key)] = int(pts[key])
+	# FACTIONS 12 replaced the faction points by two kill counters. An older
+	# save has neither: a member keeps its rank (the counter is set to what
+	# that rank asks), anyone else starts at 0; the old points are dropped.
+	army_kills = int(d.get("army_kills", 0))
+	ember_kills = int(d.get("ember_kills", 0))
+	if not d.has("army_kills") and not d.has("ember_kills") and army != "" and Data.ARMIES.has(army):
+		var from_rank: int = Rules.ARMY_START[army] + (maxi(rank, 1) - 1) * Rules.RANK_EVERY
+		if str(Data.ARMIES[army]["counter"]) == "army_kills":
+			army_kills = from_rank
+		else:
+			ember_kills = from_rank
 	hp_gain = int(d.get("hp_gain", hp_gain))
 	mana_gain = int(d.get("mana_gain", mana_gain))
 	var p = d.get("pos", [pos.x, pos.y])
@@ -728,6 +747,7 @@ func _regrid() -> void:
 	var g: Dictionary = holder.g
 	var cells: Array = g["cells"]
 	var i := -1
+	var plane := -1
 	if g["entities"].get(id) != self:
 		_grid_ref = null
 	elif alive:
@@ -736,8 +756,11 @@ func _regrid() -> void:
 		var slot := 0
 		if kind == "npc":
 			slot = 1 if faction != "" else (2 if hostile else 3)
+		plane = slot
 		i = slot * cols * rows + clampi(pos.y / CELL_TILES if pos.y >= 0 else 0, 0, rows - 1) * cols \
 			+ clampi(pos.x / CELL_TILES if pos.x >= 0 else 0, 0, cols - 1)
+	if (i >= 0 or cell >= 0) and g.has("ns"):
+		g["ns"].grid_file(g["gid"], id, plane, pos.x, pos.y)
 	if i == cell:
 		return
 	if cell >= 0 and cell < cells.size():

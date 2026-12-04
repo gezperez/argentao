@@ -1,0 +1,118 @@
+{
+	"paralysed": {
+		"name": "Paralysed",
+		"blocks": ["move", "attack", "cast", "shoot", "gather"],
+		"harmful": true,
+		"icon": "e6d24a"
+	},
+	"steadied": {
+		"name": "Steadied",
+		"blocks": []
+	},
+	"well_fed": {
+		"name": "Well fed",
+		"blocks": [],
+		"regen": 1,
+		"icon": "e0b050"
+	},
+	"poisoned": {
+		"name": "Poisoned",
+		"blocks": [],
+		"harmful": true,
+		"dot": true,
+		"icon": "6fcf4a"
+	},
+	"bleeding": {
+		"name": "Bleeding",
+		"blocks": [],
+		"harmful": true,
+		"dot": true,
+		"icon": "d8423a"
+	},
+	"slowed": {
+		"name": "Slowed",
+		"blocks": [],
+		"harmful": true,
+		"slow": 1.5,
+		"icon": "7ab8f0"
+	},
+	"stone": {
+		"name": "Turned to stone",
+		"blocks": ["move", "attack", "cast", "shoot", "gather"],
+		"harmful": true,
+		"icon": "a8a39a"
+	},
+	"dread": {
+		"name": "Dread",
+		"blocks": ["attack", "cast", "shoot"],
+		"harmful": true,
+		"icon": "9a5ad0"
+	},
+	"blinded": {
+		"name": "Blinded",
+		"blocks": [],
+		"harmful": true,
+		"icon": "9a9aa8"
+	},
+	"warded": {
+		"name": "Warded",
+		"blocks": [],
+		"icon": "c8b060"
+	},
+	"hidden": {
+		"name": "Hidden",
+		"blocks": [],
+		"icon": "5a7a5a"
+	},
+	"veiled": {
+		"name": "Veiled",
+		"blocks": [],
+		"icon": "7a7aa8"
+	},
+	"war_cry": {
+		"name": "War Cry",
+		"blocks": [],
+		"icon": "d06030"
+	},
+	"blessed": {
+		"name": "Blessed",
+		"blocks": [],
+		"icon": "f0e0a0"
+	},
+	"disarmed": {
+		"name": "Disarmed",
+		"blocks": ["attack", "shoot"],
+		"harmful": true,
+		"icon": "a07050"
+	},
+	"rooted": {
+		"name": "Rooted",
+		"blocks": ["move"],
+		"harmful": true,
+		"icon": "8a6a3a"
+	},
+	"dazed": {
+		"name": "Dazed",
+		"blocks": ["move", "attack", "cast", "shoot", "gather"],
+		"harmful": true,
+		"icon": "f0f0f0"
+	},
+	"fury": {
+		"name": "Fury",
+		"blocks": [],
+		"haste": 0.7
+	},
+	"frenzy": {
+		"name": "Frenzy",
+		"blocks": [],
+		"haste": 0.67,
+		"icon": "e04a3a"
+	},
+	"burning": {
+		"name": "Burning",
+		"blocks": [],
+		"harmful": true,
+		"dot": true,
+		"icon": "f08a3a"
+	}
+}

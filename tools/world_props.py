@@ -12,6 +12,7 @@ into assets/world/props/index.json; PROPS_EXTRA_META says what else a kind needs
 animation frames and their speed). This file imports world_art, never the reverse.
 
     python3 tools/world_props.py sheet <set>     a sheet of one set to look at: docs/world-art/props-<set>.png
+    python3 tools/world_props.py walls-sample    Thornhold's walls in a ring: docs/world-art/town-walls-sample.png
 """
 import math
 import os
@@ -216,16 +217,8 @@ def ship():
 
 # --- set 2: the dungeon dressing ----------------------------------------------------------------------------
 
-def _flame(p, x, y, frame, size=1.0):
-    """A flame standing on (x, y): its tongues sway and lick up a little differently each frame."""
-    sway = (-1.0, 0.5, 1.0, -0.4)[frame % 4] * size
-    lick = (0.0, 1.5, 0.5, 2.0)[frame % 4] * size
-    p.add("flame", "ember", path([(x, y), (x + sway * 0.5, y - 5 * size), (x + sway, y - 9 * size - lick)], 3.0 * size, 2.2, 0.85),
-          lambda xx, yy, hh: "w_gold" if hh > 1.6 else None)
-    p.add("core", "w_gold", ell(x + sway * 0.2, y - 2.5 * size, 1.4 * size, 2.2 * size, 1.8))
-    for k in range(2):                          # sparks rising
-        p.px(x + (-1.5 + k * 3) * size + sway * 0.6, y - (12 + (frame * 3 + k * 5) % 8) * size, "ember", 6 - k)
-
+# The flames are not in the pictures: the view draws them in code (view/fire.gd), where PROPS_EXTRA_META's
+# "fire" says where: a list of {"x", "y", "s"}, the flame's base from the prop's base point, in units.
 
 def torch_wall(frame=0):
     """A torch in an iron bracket on a wall's face."""
@@ -235,7 +228,6 @@ def torch_wall(frame=0):
     p.add("arm", "iron", bar(bx, y0 + 4, bx, y0 - 6, 1.0, 1.2))
     p.add("ring", "iron", cut(ell(bx, y0 - 6, 3.4, 1.6, 1.2), ell(bx, y0 - 6, 2.2, 0.8)))
     p.add("stick", "wood", bar(bx, y0 + 2, bx, y0 - 14, 1.5, 1.2), lambda x, y, h: "t_timber" if y < y0 - 11 else None)
-    _flame(p, bx, y0 - 15, frame)
     return p, size, (bx, by)
 
 
@@ -247,7 +239,6 @@ def torch_stand(frame=0):
     p.add("pole", "iron", bar(bx, by - 14, bx, by - 38, 1.2, 1.2))
     p.add("cup", "iron", tube(bx, bx, by - 44, by - 38, 3.6, 2.4, 1.3))
     p.add("stick", "wood", bar(bx, by - 40, bx, by - 48, 1.6, 1.2), lambda x, y, h: "t_timber" if y < by - 46 else None)
-    _flame(p, bx, by - 49, frame)
     return p, size, (bx, by)
 
 
@@ -260,8 +251,6 @@ def brazier(frame=0):
           lambda x, y, h: "w_rust" if wa._patch(x, y, 2.0) > 1.4 else None)
     p.add("coals", "t_glow", ell(bx, by - 20, 9.6, 2.8, 0.8), lambda x, y, h: "ember" if (int(x) + int(y) + frame) % 3 == 0 else None)
     p.add("lip", "iron", cut(ell(bx, by - 20, 11.0, 3.2, 1.2), ell(bx, by - 20, 9.6, 2.4)))
-    for dx in (-4, 0, 4):
-        _flame(p, bx + dx, by - 21, (frame + dx // 4 + 1) % 4, size=0.75 if dx else 1.0)
     return p, size, (bx, by)
 
 
@@ -705,6 +694,419 @@ def hut():
 
 # --- the index's view of these kinds ------------------------------------------------------------------------
 
+# --- set 5: the Wreckers' Cave and the Coiled Temple (docs/MAPS.md 13) ---------------------------------------
+
+def _barnacles(p, pts, rnd):
+    for (x, y) in pts:
+        p.px(x + rnd.uniform(-0.6, 0.6), y, "w_shell", rnd.choice((3, 4, 5)))
+
+
+def _curve(pts, n=12):
+    """A smooth bent line through a quadratic Bezier's control points (three or four of them)."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        if len(pts) == 3:
+            (x0, y0), (x1, y1), (x2, y2) = pts
+            out.append(((1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t * t * x2, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t * t * y2))
+        else:
+            (x0, y0), (x1, y1), (x2, y2), (x3, y3) = pts
+            a, b, c, d = (1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3
+            out.append((a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3))
+    return out
+
+
+def wreckage(look=0):
+    """What the sea left of a ship, two tiles wide. Look 0: a hulk's ribs rising from the keel, a few
+    planks still nailed on, weed and barnacles at the foot. Look 1: a stove-in bow on its side, a
+    snapped mast, a block and tackle and a cask in the spill."""
+    W, H, bx, by = prop_canvas([-1, 0, 2, 1], 50, margin=4)          # base as in sim/props.gd
+    p = Part()
+    rnd = random.Random(31 + look)
+    weed = lambda x, y, h: "t_moss" if wa._patch(x, y, 1.6) > 1.3 and y > by - 14 else None
+    cx = bx - 16.0                                                      # the middle of the two tiles
+    if look == 0:
+        p.add("sand", "w_sand", ell(cx, by - 4, 30.0, 5.0, 0.6))
+        # the hulk lies along the two tiles: its ribs curve up and in like a cage, the far side's
+        # ribs showing between the near ones; the stem and sternpost stand at the ends
+        for i, x in enumerate((cx - 18, cx - 6, cx + 6, cx + 18)):
+            hgt = 34 - abs(i - 1.5) * 4
+            p.add("rib_far", "t_hull", path(_curve([(x + 4, by - 8), (x + 11, by - 8 - hgt * 0.6), (x + 5, by - 8 - hgt)]), 1.6, 1.1, 0.4), weed)
+        p.add("keel", "t_hull", bar(cx - 30, by - 6, cx + 30, by - 8, 2.6, 1.2), weed)
+        p.add("stem", "t_timber", path(_curve([(cx - 29, by - 6), (cx - 36, by - 24), (cx - 30, by - 40)]), 2.4, 1.3, 0.35), weed)
+        p.add("sternpost", "t_timber", bar(cx + 30, by - 8, cx + 31, by - 30, 2.2, 1.3, 0.3), weed)
+        for i, x in enumerate((cx - 20, cx - 8, cx + 4, cx + 16)):
+            hgt = 40 - abs(i - 1.5) * 5
+            p.add("rib", "t_timber", path(_curve([(x, by - 6), (x - 10, by - 6 - hgt * 0.4), (x - 5, by - 6 - hgt * 0.9), (x + 2, by - 6 - hgt)]),
+                                          2.3, 1.3, 0.5),
+                  lambda xx, yy, h: "t_hull" if h < 0.5 else weed(xx, yy, h))
+        for (x0, x1, y) in ((cx - 29, cx - 6, by - 13), (cx - 28, cx - 14, by - 20), (cx + 2, cx + 24, by - 12)):
+            p.add("plank", "t_hull", bar(x0, y, x1, y - 2, 2.0, 1.0), lambda x, y_, h: "t_timber" if h > 0.9 else None)
+            p.px(x0 + 2, y - 0.2, "iron", 2)
+            p.px(x1 - 2, y - 1.8, "iron", 2)
+        _barnacles(p, [(cx + rnd.uniform(-28, 28), by - 7 - rnd.uniform(0, 3)) for _ in range(14)], rnd)
+        for x in (cx - 20, cx + 6, cx + 16):                          # weed hanging from the ribs
+            p.add("weed", "t_moss", bar(x - 3, by - 20, x - 4, by - 10, 0.8, 1.0, 0.5))
+    else:
+        p.add("sand", "w_sand", ell(cx, by - 4, 30.0, 5.0, 0.6))
+        # the bow on its side: a curved shell of planks, its stem post up
+        def bow(x, y):
+            if y > by - 4 or y < by - 34:
+                return -1
+            t = (by - 4 - y) / 30.0
+            left, right = cx - 26 + 10 * t * t, cx + 12 - 2 * t
+            if x < left or x > right:
+                return -1
+            e = min(x - left, right - x, (y - (by - 34)) * 0.8)
+            return 0.6 + 0.6 * min(1.0, e / 5.0)
+        p.add("hull", "t_hull", bow, lambda x, y, h: "t_timber" if int(y) % 4 == 0 else
+              ("t_moss" if wa._patch(x, y, 1.4) > 1.2 and y > by - 16 else None))
+        p.add("hole", "t_ashrock", lambda x, y: 0.1 if ((x - (cx - 7)) / 6.0) ** 2 + ((y - (by - 16)) / 5.0) ** 2 + 0.25 * math.sin(x * 1.7 + y) < 1 else -1)
+        for a in range(0, 360, 45):                                     # splintered planks round the hole
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            p.add("splinter", "t_timber", bar(cx - 7 + ca * 7.5, by - 16 + sa * 6.2, cx - 7 + ca * 4.0, by - 16 + sa * 3.4, 0.8, 1.2, 0.9))
+        p.add("stem", "t_timber", path(_curve([(cx - 26, by - 6), (cx - 33, by - 22), (cx - 26, by - 38)]), 2.2, 1.3, 0.3))
+        p.add("mast", "t_timber", bar(cx + 4, by - 8, cx + 28, by - 30, 2.2, 1.2),
+              lambda x, y, h: "t_hull" if x > cx + 25 else None)
+        for k in range(3):                                              # the snapped top
+            p.add("snap", "t_timber", bar(cx + 27, by - 29, cx + 30 + k, by - 33 + k * 2, 0.7, 1.2, 0.8))
+        p.add("shroud", "t_rope", path([(cx + 16, by - 19), (cx + 22, by - 10), (cx + 30, by - 6)], 0.5, 1.0))
+        p.add("block", "wood", ell(cx + 22, by - 8, 2.4, 3.2, 1.3), lambda x, y, h: "iron" if abs(y - (by - 8)) < 0.6 else None)
+        p.add("cask", "wood", tube(cx + 30, cx + 30, by - 11, by - 2, 4.0, 4.0, 1.3),
+              lambda x, y, h: "iron" if abs(y - (by - 3.5)) < 0.8 or abs(y - (by - 9.5)) < 0.8 else None)
+        _barnacles(p, [(cx + rnd.uniform(-24, 10), by - 5 - rnd.uniform(0, 8)) for _ in range(12)], rnd)
+    return p, (W, H), (bx, by)
+
+
+def lantern(frame=0):
+    """The wreckers' false light: a ship's lantern hung from a crossarm on a post driven into a cairn,
+    swaying a little; a red rag tied below to look like a harbour light."""
+    p, size, (bx, by) = one_tile(66)
+    sway = (0.0, 1.0, 0.0, -1.0)[frame % 4]
+    for (dx, dy, r) in ((-6, -3, 4.2), (5, -3, 4.0), (0, -6, 4.4), (-3, -9, 3.4), (3, -10, 3.2)):
+        p.add("stone", "t_wstone", ell(bx + dx, by + dy, r, r * 0.8, 1.2), lambda x, y, h: "t_moss" if h < 0.4 and y > by - 6 else None)
+    p.add("post", "t_timber", bar(bx - 1, by - 8, bx - 1, by - 58, 1.7, 1.2), lambda x, y, h: "t_hull" if int(y) % 7 == 0 else None)
+    p.add("arm", "t_timber", bar(bx - 2, by - 54, bx + 12, by - 54, 1.2, 1.2))
+    p.add("brace", "t_timber", bar(bx - 1, by - 46, bx + 7, by - 54, 0.8, 1.2))
+    hx = bx + 10 + sway
+    p.add("chain", "iron", bar(bx + 10, by - 54, hx, by - 48, 0.5, 1.2))
+    p.add("cap", "iron", tube(hx, hx, by - 49, by - 46, 1.6, 3.6, 1.3))
+    p.add("glass", "t_glow", block(hx - 3.2, by - 46, hx + 3.2, by - 37, 0.9, 1.0),
+          lambda x, y, h: "w_gold" if h > 0.85 and abs(x - hx) < 1.2 else None)
+    for dx in (-3.2, 0, 3.2):
+        p.add("bar", "iron", bar(hx + dx, by - 46, hx + dx, by - 37, 0.45, 1.3))
+    p.add("foot", "iron", tube(hx, hx, by - 37, by - 35, 3.6, 2.6, 1.3))
+    p.add("rag", "t_awn_red", path([(bx - 1, by - 30), (bx + 3 + sway * 0.6, by - 27), (bx + 4 + sway, by - 22)], 1.4, 1.2, 0.5))
+    p.px(hx, by - 42, "w_gold", 6)
+    return p, size, (bx, by)
+
+
+def serpent_pillar(look=0):
+    """The Coiled Temple's pillars, stone gone green with the sea. Look 0: a great serpent coiled up
+    the shaft, its head rearing over the capital. Look 1: scales carved down the shaft and two
+    serpent heads holding up the capital, gems for eyes."""
+    p, size, (bx, by) = one_tile(96)
+    stone, low = "t_wstone", "t_wstone_lo"
+    weath = lambda x, y, h: ("t_seaglass" if wa._patch(x, y, 1.8) > 1.6 else
+                             ("t_moss" if y > by - 22 and wa._patch(x + 7, y, 2.2) > 1.3 else None))
+    p.add("base", stone, block(bx - 12, by - 9, bx + 12, by - 1, 0.9, 1.0), weath)
+    p.add("plinth", stone, block(bx - 10, by - 13, bx + 10, by - 8, 0.9, 1.0), weath)
+    if look == 0:
+        p.add("shaft", stone, tube(bx, bx, by - 80, by - 12, 7.4, 8.0, 1.2),
+              lambda x, y, h: low if (x - bx + 9) % 4.5 < 0.8 else weath(x, y, h))
+        p.add("capital", stone, block(bx - 12, by - 88, bx + 12, by - 79, 0.9, 1.0), weath)
+        # the coil: a fat band winding round the shaft, the near turns over it, scales on its back
+        turns = 3.2
+        n = 60
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            a = t * turns * 2 * math.pi
+            pts.append((bx + 9.5 * math.sin(a), by - 16 - 60 * t, math.cos(a)))
+        for i in range(n):
+            (x0, y0, z0), (x1, y1, z1) = pts[i], pts[i + 1]
+            if z0 > -0.15:                                          # only the turns in front show
+                p.add("coil", "t_verdigris", bar(x0, y0, x1, y1, 3.8 - 1.4 * (i / n), 1.6),
+                      lambda x, y, h: "t_seaglass" if h < 0.6 else (low if (int(x * 1.3) + int(y)) % 3 == 0 else None))
+        # the head rears over the capital, jaws open, a forked tongue
+        hx, hy = bx + 4, by - 92
+        p.add("neck", "t_verdigris", path([(pts[-1][0], pts[-1][1]), (bx + 10, by - 84), (hx, hy + 2)], 3.0, 1.6, 0.1))
+        p.add("head", "t_verdigris", ell(hx, hy, 6.4, 4.0, 1.6), lambda x, y, h: "t_seaglass" if h < 0.6 else None)
+        p.add("jaw", "t_verdigris", bar(hx - 2, hy + 3, hx - 9, hy + 5, 1.5, 1.4, 0.4))
+        p.add("snout", "t_verdigris", bar(hx - 2, hy - 1, hx - 10, hy, 2.4, 1.6, 0.4))
+        p.add("tongue", "t_awn_red", bar(hx - 10, hy + 2.5, hx - 15, hy + 3.5, 0.5, 1.2))
+        p.px(hx - 15, hy + 2.6, "t_awn_red", 4)
+        p.px(hx - 15, hy + 4.4, "t_awn_red", 4)
+        p.add("eye", "gem_red", ell(hx - 3, hy - 1.6, 1.1, 0.9, 2.0))
+        p.add("fang", "bone", bar(hx - 8, hy + 1.2, hx - 8, hy + 3.4, 0.5, 1.2, 0.8))
+    else:
+        scale = lambda x, y, h: (low if ((int((x - bx) / 3.0) + (int(y / 2.5) % 2) * 0.5) % 1.0 == 0 and
+                                         abs(((x - bx) + (int(y / 2.5) % 2) * 1.5) % 3.0 - 1.5) > 1.0) else weath(x, y, h))
+        p.add("shaft", stone, tube(bx, bx, by - 80, by - 12, 7.6, 8.2, 1.2), scale)
+        p.add("band", "t_verdigris", tube(bx, bx, by - 50, by - 46, 8.6, 8.6, 1.3))
+        p.add("capital", stone, block(bx - 14, by - 90, bx + 14, by - 81, 0.9, 1.0), weath)
+        for sg in (-1, 1):                                          # two heads hold up the capital
+            x0 = bx + sg * 6
+            p.add("neck", "t_verdigris", path([(bx + sg * 4, by - 70), (x0 + sg * 6, by - 76), (x0 + sg * 8, by - 80)], 3.2, 1.6, 0.2))
+            p.add("head", "t_verdigris", ell(x0 + sg * 9, by - 79, 4.6, 3.4, 1.6), lambda x, y, h: "t_seaglass" if h < 0.6 else None)
+            p.add("snout", "t_verdigris", bar(x0 + sg * 11, by - 79, x0 + sg * 16, by - 77, 2.0, 1.6, 0.4))
+            p.add("eye", "gem_red", ell(x0 + sg * 10, by - 80.5, 1.0, 0.8, 2.0))
+            p.add("fang", "bone", bar(x0 + sg * 14, by - 76, x0 + sg * 14, by - 74, 0.5, 1.2, 0.8))
+        p.add("abacus", stone, block(bx - 15, by - 95, bx + 15, by - 89, 0.9, 1.0), weath)
+    return p, size, (bx, by)
+
+
+def nets(look=0):
+    """A fishing net left on the floor, with its cork floats and rope. Look 0: heaped; look 1:
+    spread out to dry, a float and a lead weight at its edge."""
+    p, size, (bx, by) = one_tile(4)
+    cy = by - 15
+    rnd = random.Random(17 + look)
+    holes = lambda x, y: -1 if (abs((x + y) % 4.0 - 2.0) < 0.7 or abs((x - y) % 4.0 - 2.0) < 0.7) else 1
+    if look == 0:
+        for (dx, dy, rx, ry) in ((-5, 2, 10.0, 6.0), (6, 0, 9.0, 6.0), (0, -4, 8.0, 5.0)):
+            p.add("heap", "t_rope", cut(ell(bx + dx, cy + dy, rx, ry, 1.0), holes))
+        p.add("rope", "t_rope", path([(bx - 12, cy + 6), (bx - 4, cy + 9), (bx + 6, cy + 8), (bx + 13, cy + 3)], 0.8, 1.2))
+        for (dx, dy) in ((-9, -1), (-2, -5), (7, -3), (11, 3), (-6, 5)):
+            p.add("float", "t_clay", ell(bx + dx, cy + dy, 2.0, 1.4, 1.4), lambda x, y, h: "t_straw" if h > 1.0 else None)
+    else:
+        p.add("spread", "t_rope", cut(ell(bx, cy, 14.0, 9.0, 0.5), holes))
+        p.add("edge", "t_rope", cut(ell(bx, cy, 14.5, 9.4, 0.8), ell(bx, cy, 13.2, 8.2)))
+        for a in range(0, 360, 60):
+            x, y = bx + 14 * math.cos(math.radians(a)), cy + 9 * math.sin(math.radians(a))
+            p.add("float", "t_clay" if a % 120 else "iron", ell(x, y, 1.8, 1.3, 1.4))
+        p.add("weed", "t_moss", bar(bx - 4, cy - 2, bx + 3, cy + 3, 0.9, 1.0, 0.5))
+        p.add("fish", "w_ice", ell(bx + 5, cy - 3, 2.6, 1.0, 1.2))
+    return p, size, (bx, by)
+
+
+
+# --- Thornhold's town walls (DECISIONS 55, ART 8, MAPS 8 town_wall) -------------------------------
+#
+# Three joining kinds, one tile each, picked by neighbour mask (N=1, E=2, S=4, W=8) as the fence and
+# the bridge are; each joins any of the three:
+#   town_wall_<mask>   a curtain wall with a walk and battlements, its arms toward each neighbour
+#   town_tower_<mask>  the same arms under a round tower with a slate cone and a flag (corners and
+#                      every few tiles along a run)
+#   town_gate_0        a gate in a wall running east and west: an arch through it, the passage going
+#                      north and south, a raised portcullis, a banner over it
+#   town_gate_1        a gate in a wall running north and south: the walk bridges the passage, which
+#                      goes east and west under a small slate roof, the gate leaves open on both sides
+# The canvas is exactly one tile wide and ends at the tile's foot, so arms run off its edges and
+# meet the next piece without an outline; the wall rises WALL_H units above its footprint.
+
+WALL_H = 34.0             # units the wall rises
+WALL_T = 7.0              # half its thickness
+wa._shifted("t_wstone", "t_wstone_hi", 1, 0.3)
+
+
+def _wall_canvas(up):
+    W, H = 32, 32 + up
+    return Part(), (W, H), (16, H)
+
+
+def _union(*forms):
+    def f(x, y):
+        return max(fn(x, y) for fn in forms)
+    return f
+
+
+def _blotch(x, y):
+    """Soft patches that repeat every tile, so grime and moss meet across pieces."""
+    k = 2 * math.pi / 32.0
+    return math.sin(x * k * 2 + 0.7) + math.sin(y * k * 3 + x * k) + math.sin((x - y) * k + 2.1)
+
+
+def _wall_boxes(mask, cx, cy):
+    t = WALL_T
+    boxes = [(cx - t, cy - t, cx + t, cy + t)]
+    if mask & 1:
+        boxes.append((cx - t, cy - 18, cx + t, cy - t))
+    if mask & 4:
+        boxes.append((cx - t, cy + t, cx + t, cy + 18))
+    if mask & 2:
+        boxes.append((cx + t, cy - t, cx + 18, cy + t))
+    if mask & 8:
+        boxes.append((cx - 18, cy - t, cx - t, cy + t))
+    return boxes
+
+
+def _face_trim(foot):
+    """Courses of dressed stone, every other a joint staggered, grime and moss at the foot."""
+    def t(x, y, h):
+        up = foot - y                         # height above the ground
+        if up < 7 + 2 * math.sin(x * 0.5) and _blotch(x, y) > -0.6:
+            return "t_moss" if _blotch(x * 1.3, y) > 1.4 else "t_wstone_lo"
+        r = int(up / 5.5)
+        if up % 5.5 < 0.7:
+            return "t_wstone_lo"
+        if (x + (r % 2) * 8) % 16 < 0.7:
+            return "t_wstone_lo"
+        if _blotch(x, y * 0.7) > 2.2:
+            return "t_wstone_lo"
+        return None
+    return t
+
+
+def _top_trim(x, y, h):
+    """The wall-walk: large flags, a joint every 8 units both ways, moss in the cracks here and there."""
+    if (x % 8) < 0.6 or (y % 8) < 0.6:
+        return "t_moss" if _blotch(x, y) > 1.9 else "t_wstone"
+    return None
+
+
+def _wall_body(p, mask, cx, cy, hole=None):
+    """The faces of every box (one form), then the tops (one form), then the battlements."""
+    H = WALL_H
+    boxes = _wall_boxes(mask, cx, cy)
+    faces = [block(x0, y1 - H, x1, y1 + 2, 0.7, 0.8) for (x0, y0, x1, y1) in boxes]
+    face = _union(*faces)
+    if hole:
+        face = cut(face, hole)
+    foot = cy + WALL_T
+    p.add("wallface", "t_wstone", face, _face_trim(foot))
+    tops = [block(x0, y0 - H, x1, y1 - H, 0.9, 0.6) for (x0, y0, x1, y1) in boxes]
+    p.add("walltop", "t_wstone_hi", _union(*tops), _top_trim)
+    # battlements: a low parapet and merlons along every outer edge of the walk
+    t = WALL_T
+    segs = []                                       # (axis, fixed, a, b): footprint lines
+    for (sg, bit_out, bit_a, bit_b) in ((-1, 1, 8, 2), (1, 4, 8, 2)):      # north and south edges
+        y = cy + sg * t
+        if not mask & bit_out:
+            segs.append(("h", y, cx - t, cx + t))
+        for bit, (a, b) in ((8, (cx - 18, cx - t)), (2, (cx + t, cx + 18))):
+            if mask & bit:
+                segs.append(("h", y, a, b))
+    for (sg, bit_out) in ((-1, 8), (1, 2)):                                   # west and east edges
+        x = cx + sg * t
+        if not mask & bit_out:
+            segs.append(("v", x, cy - t, cy + t))
+        for bit, (a, b) in ((1, (cy - 18, cy - t)), (4, (cy + t, cy + 18))):
+            if mask & bit:
+                segs.append(("v", x, a, b))
+    for (ax, fixed, a, b) in segs:
+        if ax == "h":
+            yy = fixed - H + (-1.2 if fixed < cy else 1.2)
+            p.add("parapet", "t_wstone", block(a, yy - 3.2, b, yy + 1.2, 0.8, 0.5),
+                  lambda x, y, h: "t_wstone_lo" if y > yy - 0.2 else None)
+            x = a - (a % 8) + 1.5
+            while x < b:
+                if x + 4.5 > a and x < b:
+                    p.add("merlon", "t_wstone", block(max(a, x), yy - 6.5, min(b, x + 4.5), yy + 1.2, 1.0, 0.5),
+                          lambda xx, y, h: "t_wstone_lo" if y > yy - 0.2 else None)
+                x += 8
+        else:
+            xx_ = fixed + (-1.2 if fixed < cx else 1.2)
+            p.add("parapet", "t_wstone", block(xx_ - 1.4, a - H - 2.0, xx_ + 1.4, b - H, 0.8, 0.5))
+            y = a - (a % 8) + 1.5
+            while y < b:
+                if y + 4.0 > a:
+                    p.add("merlon", "t_wstone", block(xx_ - 1.8, max(a, y) - H - 4.5, xx_ + 1.8, min(b, y + 4.0) - H, 1.0, 0.5))
+                y += 8
+
+
+def _seam_fix(im, mask, cx, cy):
+    """Where an arm runs into the next piece north or south, the walk carries on: no outline across it."""
+    px = im.load()
+    k = wa.PROP_RES
+    x0, x1 = int((cx - WALL_T - 3) * k), int((cx + WALL_T + 3) * k)
+    if mask & 1:
+        r = int(round((cy - 18 - WALL_H) * k))
+        for y in range(max(0, r - 2), r + 3):
+            for x in range(x0, x1):
+                if 0 <= x < im.width and px[x, y][3]:
+                    px[x, y] = px[x, r + 4]
+    if mask & 4:
+        r = int(round((cy + 16 - WALL_H) * k))
+        for y in range(r - 3, r + 3):
+            for x in range(x0, x1):
+                if 0 <= x < im.width and px[x, y][3] and px[x, r - 5][3]:
+                    px[x, y] = px[x, r - 5]
+    return im
+
+
+def town_wall(mask):
+    """A curtain wall piece by its neighbours (any of town_wall, town_tower, town_gate)."""
+    p, size, (bx, by) = _wall_canvas(int(WALL_H) + 10)
+    cx, cy = bx, by - 16
+    if mask == 0:
+        mask = 2 | 8                                 # a lone piece runs east and west
+    _wall_body(p, mask, cx, cy)
+    return p, size, (bx, by), lambda im: _seam_fix(im, mask, cx, cy)
+
+
+def town_tower(mask):
+    """The wall's arms toward each neighbour, and a round tower over the joint."""
+    up = int(WALL_H) + 26 + 30 + 20
+    p, size, (bx, by) = _wall_canvas(up)
+    cx, cy = bx, by - 16
+    _wall_body(p, mask, cx, cy)
+    r = 11.5
+    yb = cy + r * 0.55 + 2
+    yt = yb - WALL_H - 14
+    wa.tower(p, cx, yb, yt, r, cone=20.0, window_y=yt + 12)
+    p.add("towerfoot", "t_wstone_lo", ell(cx, yb - 1.0, r + 0.4, 2.6, 0.4))
+    return p, size, (bx, by), lambda im: _seam_fix(im, mask, cx, cy)
+
+
+def town_gate(look):
+    """0: a gate in a wall running east and west (the way goes north and south through an arch).
+    1: a gate in a wall running north and south (the way goes east and west under the walk)."""
+    if look == 0:
+        p, size, (bx, by) = _wall_canvas(int(WALL_H) + 14)
+        cx, cy = bx, by - 16
+        foot = cy + WALL_T
+        aw, ah = 9.0, 25.0                           # half the arch's width, its height
+        ay = foot - ah + aw
+
+        def hole(x, y):
+            if abs(x - cx) > aw or y < foot - ah:
+                return -1
+            if y < ay and ((x - cx) / aw) ** 2 + ((y - ay) / aw) ** 2 > 1:
+                return -1
+            return 1
+        _wall_body(p, 2 | 8, cx, cy, hole)
+        # the passage seen through the arch: dark, the far end's light on the floor, the portcullis up
+        p.add("passage", "w_mortar", cut(block(cx - aw, foot - ah, cx + aw, foot + 2, 0.4, 0.4), lambda x, y: -hole(x, y)),
+              lambda x, y, h: "t_wstone_lo" if y > foot - 5 else None)
+        for k in range(-3, 4):
+            gx = cx + k * 2.6
+            p.add("portcullis", "iron", bar(gx, foot - ah + 1, gx, foot - ah + 8 - abs(k) * 0.6, 0.55, 1.0))
+        p.add("pbar", "iron", bar(cx - aw + 1, foot - ah + 5, cx + aw - 1, foot - ah + 5, 0.55, 1.0))
+        p.add("voussoir", "t_wstone_hi", cut(ell(cx, ay, aw + 2.6, aw + 2.6, 0.9), lambda x, y: 1 if y > ay or (((x - cx) / aw) ** 2 + ((y - ay) / aw) ** 2) < 1 else -1))
+        p.add("keystone", "t_wstone_hi", block(cx - 1.8, ay - aw - 3.2, cx + 1.8, ay - aw + 1.0, 1.1, 0.5))
+        for sg in (-1, 1):                           # lanterns either side of the arch
+            wa.lantern(p, cx + sg * (aw + 6) + (4 if sg < 0 else 0), foot - ah + 4)
+        for sg in (-1, 1):                           # the gate leaves, swung open against the passage walls
+            p.add("leaf", "t_timber", block(cx + sg * aw - (2.2 if sg > 0 else 0), foot - ah + aw * 0.6, cx + sg * aw + (0 if sg > 0 else 2.2), foot, 0.7, 0.5),
+                  lambda x, y, h: "iron" if abs(y - (foot - 6)) < 0.6 or abs(y - (foot - 15)) < 0.6 else None)
+        return p, size, (bx, by)
+    up = int(WALL_H) + 30
+    p, size, (bx, by) = _wall_canvas(up)
+    cx, cy = bx, by - 16
+    _wall_body(p, 1 | 4, cx, cy)
+    # the gatehouse roof over the walk, wider than the wall
+    rt, rb = cy - WALL_T - WALL_H - 14, cy + WALL_T - WALL_H + 3
+    ridge = rt + (rb - rt) * 0.42
+    p.add("gfront", "t_wstone", block(cx - 12, rb - 3, cx + 12, rb + 7, 0.8, 0.8), _face_trim(rb + 7))
+    p.add("gwin", "t_glass", block(cx - 1.4, rb + 0.5, cx + 1.4, rb + 5, 0.4, 0.5))
+    p.add("groof", "t_slate", wa.gable_roof(cx - 14.5, cx + 14.5, rt, rb, ridge), wa.shingles("t_slate", "t_slate_lo", rt, 4.0, 6.0))
+    p.add("gridge", "t_slate_lo", bar(cx - 14.5, ridge, cx + 14.5, ridge, 1.3, 1.3))
+    p.add("geaves", "t_timber", bar(cx - 14.5, rb - 1, cx + 14.5, rb - 1, 1.2, 1.1))
+    wa.flag(p, cx, ridge)
+    # the passage's mouths and the open leaves either side of the wall, on the ground
+    for sg in (-1, 1):
+        x = cx + sg * (WALL_T + 1.5)
+        p.add("mouth", "w_mortar", block(x - 1.5, cy - WALL_T - 4, x + 1.5, cy + WALL_T, 0.4, 0.5))
+        p.add("leaf", "t_timber", block(x + sg * 1.5 - 1.2, cy - WALL_T - 6, x + sg * 1.5 + 1.2, cy - WALL_T + 2, 0.8, 0.5),
+              lambda xx, y, h: "iron" if int(y) % 4 == 0 else None)
+    return p, size, (bx, by), lambda im: _seam_fix(im, 1 | 4, cx, cy)
+
+
+WALL_KINDS = ("town_wall", "town_tower", "town_gate")
+WALL_JOIN = {"joins": True, "joins_with": list(WALL_KINDS), "shadow": None}
+
+
 PROPS_EXTRA = {
     "training_dummy": lambda look=0: training_dummy(),
     "weapon_rack": lambda look=0: weapon_rack(),
@@ -735,6 +1137,13 @@ PROPS_EXTRA = {
     "reeds": lambda look=0: reeds(),
     "drying_rack": lambda look=0: drying_rack(),
     "hut": lambda look=0: hut(),
+    "wreckage": lambda look=0: wreckage(look),
+    "lantern": lambda look=0: lantern(look),
+    "serpent_pillar": lambda look=0: serpent_pillar(look),
+    "nets": lambda look=0: nets(look),
+    "town_wall": lambda look=0: town_wall(look),
+    "town_tower": lambda look=0: town_tower(look),
+    "town_gate": lambda look=0: town_gate(look),
 }
 
 # What else a kind's index entry needs (line B's writer reads it): "looks" pictures (default 1); for
@@ -744,9 +1153,10 @@ PROPS_EXTRA = {
 # None for no shadow.
 PROPS_EXTRA_META = {
     "fountain": {"looks": 4, "frames": 4, "fps": 6},
-    "torch_wall": {"looks": 4, "frames": 4, "fps": 8, "light": {"radius": 64, "colour": "ffa040"}, "shadow": None},
-    "torch_stand": {"looks": 4, "frames": 4, "fps": 8, "light": {"radius": 64, "colour": "ffa040"}},
-    "brazier": {"looks": 4, "frames": 4, "fps": 8, "light": {"radius": 88, "colour": "ff8a30"}},
+    "torch_wall": {"looks": 1, "fire": [{"x": 0, "y": -41, "s": 1.4}], "light": {"radius": 64, "colour": "ffa040"}, "shadow": None},
+    "torch_stand": {"looks": 1, "fire": [{"x": 0, "y": -49, "s": 1.4}], "light": {"radius": 64, "colour": "ffa040"}},
+    "brazier": {"looks": 1, "fire": [{"x": -4, "y": -21, "s": 0.8}, {"x": 0, "y": -21, "s": 1.1}, {"x": 4, "y": -21, "s": 0.8}],
+                "light": {"radius": 88, "colour": "ff8a30"}},
     "crystal": {"looks": 3, "light": {"radius": 40, "colour": ["5cacec", "8a5cc8", "62c4b0"]}},
     "rails": {"looks": 16, "joins": True, "flat": True, "shadow": None},
     "bones": {"flat": True, "shadow": None},
@@ -760,6 +1170,13 @@ PROPS_EXTRA_META = {
     "nest": {"flat": True, "shadow": None},
     "boardwalk": {"looks": 16, "joins": True, "flat": True, "shadow": None},
     "lily_pad": {"looks": 2, "flat": True, "shadow": None},
+    "wreckage": {"looks": 2},
+    "lantern": {"looks": 4, "frames": 4, "fps": 3, "light": {"radius": 72, "colour": "ffa850", "at": {"x": 10, "y": -41}}},
+    "serpent_pillar": {"looks": 2},
+    "nets": {"looks": 2, "flat": True, "shadow": None},
+    "town_wall": dict(WALL_JOIN, looks=16),
+    "town_tower": dict(WALL_JOIN, looks=16),
+    "town_gate": dict(WALL_JOIN, looks=2, gate=["north-south", "east-west"]),
 }
 
 SETS = {
@@ -768,6 +1185,8 @@ SETS = {
                 "mine_cart", "rails", "fungi"),
     "land": ("boulder", "bush", "palm", "cactus", "standing_stone"),
     "warrens": ("grate", "nest", "boardwalk", "lily_pad", "reeds", "drying_rack", "hut"),
+    "shoals": ("wreckage", "lantern", "serpent_pillar", "nets"),
+    "walls": WALL_KINDS,
 }
 
 
@@ -793,7 +1212,7 @@ def sheet(name):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (24, 52, 64, 255)))
             elif name == "warrens" and kind in ("lily_pad", "reeds", "boardwalk"):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (24, 46, 44, 255)))
-            elif name in ("dungeon", "warrens"):
+            elif name in ("dungeon", "warrens", "shoals"):
                 bg.alpha_composite(Image.new("RGBA", (cw, ch), (36, 34, 33, 255)))
             else:
                 for ty in range(0, ch, 64):
@@ -822,8 +1241,88 @@ def sheet(name):
     return out
 
 
+
+def walls_sample(cache=None):
+    """docs/world-art/town-walls-sample.png: a walled town's corner at the game's zoom: a ring of wall
+    with towers at its corners and along it, a gate in its south side and one in its east side, a
+    road through each, paving and houses inside, people at the south gate."""
+    cache = {} if cache is None else cache
+    z = 2
+    cols, rows = 16, 12
+    x0, y0, x1, y1 = 1, 2, 13, 9                  # the ring's tiles
+    ring = {}
+    for x in range(x0, x1 + 1):
+        ring[(x, y0)] = "town_wall"
+        ring[(x, y1)] = "town_wall"
+    for y in range(y0, y1 + 1):
+        ring[(x0, y)] = "town_wall"
+        ring[(x1, y)] = "town_wall"
+    for at in ((x0, y0), (x1, y0), (x0, y1), (x1, y1), (7, y0), (x0, 5), (4, y1), (10, y1)):
+        ring[at] = "town_tower"
+    ring[(7, y1)] = "town_gate"
+    ring[(x1, 5)] = "town_gate"
+    grass = [wa.at_res(wa.hd_grass, wa.HD, v) for v in range(4)]
+    road = [wa.at_res(wa.hd_road, wa.HD, v) for v in range(4)]
+    pave = [wa.at_res(wa.hd_paving, wa.HD, v) for v in range(4)]
+    street = [wa.at_res(wa.hd_street, wa.HD, v) for v in range(4)]
+    sc = Image.new("RGBA", (cols * 64, rows * 64))
+    for y in range(rows):
+        for x in range(cols):
+            if x0 < x < x1 and y0 < y < y1:
+                t = pave if (5 <= x <= 9 and 4 <= y <= 6) else (street if x == 7 or y == 5 else grass)
+            elif x == 7 and y > y1 or y == 5 and x > x1:
+                t = road
+            elif (x, y) in ring and ring[(x, y)] == "town_gate":
+                t = street
+            else:
+                t = grass
+            sc.paste(t[wa.vary(x, y) % 4], (x * 64, y * 64))
+
+    def piece(kind, look):
+        if (kind, look) not in cache:
+            cache[(kind, look)] = wa.draw_prop(PROPS_EXTRA[kind](look))
+        return cache[(kind, look)]
+
+    def mask_of(x, y):
+        return (1 if (x, y - 1) in ring else 0) | (2 if (x + 1, y) in ring else 0) | \
+               (4 if (x, y + 1) in ring else 0) | (8 if (x - 1, y) in ring else 0)
+    things = []
+    for (x, y), kind in ring.items():
+        m = mask_of(x, y)
+        look = (0 if m & 10 else 1) if kind == "town_gate" else m
+        im, (bx, by) = piece(kind, look)
+        things.append((y, 0, x, im, bx, by))
+    for (kind, x, y) in (("house_s", 4, 4), ("house_m", 11, 4), ("well", 8, 6), ("house_s", 4, 7), ("lamp_post", 9, 7)):
+        im = Image.open(os.path.join(wa.ROOT, "assets", "world", "props", "%s_0.png" % kind)).convert("RGBA")
+        import json
+        base = json.load(open(os.path.join(wa.ROOT, "assets", "world", "props", "index.json")))[kind]["base"]
+        things.append((y, 0, x, im, base[0] * 2, base[1] * 2))
+    cre = os.path.join(wa.ROOT, "assets", "world", "creatures")
+    figs = [(wa.character(), 8, 11), (Image.open(os.path.join(cre, "porter", "l_0.png")), 15, 5)]
+    for (im, x, y) in figs:
+        things.append((y, 1, x, im.convert("RGBA"), None, None))
+    for (y, fig, x, im, bx, by) in sorted(things, key=lambda q: (q[0], q[1])):
+        if fig:
+            wa._put_fig(sc, im, x, y)
+        else:
+            sc.alpha_composite(im, (int((x * 32 + 16) * z - bx), int((y + 1) * 32 * z - by)))
+    sheet = Image.new("RGB", (sc.width + 20, sc.height + 60), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Town walls (DECISIONS 55): town_wall, town_tower and town_gate, one tile each, joined by neighbour mask "
+                    "like the fence and the bridge. At the game's zoom.", fill=(232, 220, 190))
+    d.text((10, 24), "A gate in the south wall (the way runs north and south through the arch) and one in the east wall "
+                     "(the way runs east and west under the walk). The layout is a sketch.", fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 46))
+    out = os.path.join(wa.OUT, "town-walls-sample.png")
+    sheet.save(out)
+    print("wrote", os.path.relpath(out, wa.ROOT), sheet.size)
+    return out
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "sheet":
         sheet(sys.argv[2])
+    elif len(sys.argv) > 1 and sys.argv[1] == "walls-sample":
+        walls_sample()
     else:
         print(__doc__)

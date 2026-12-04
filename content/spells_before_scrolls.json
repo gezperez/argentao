@@ -1,0 +1,20 @@
+{
+	"wanderer": [
+		"spark",
+		"mend"
+	],
+	"mage": [
+		"spark",
+		"mend",
+		"firebolt"
+	],
+	"cleric": [
+		"spark",
+		"mend",
+		"greater_mend",
+		"purify"
+	],
+	"paladin": [
+		"mend"
+	]
+}

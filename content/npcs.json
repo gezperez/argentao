@@ -1,0 +1,3881 @@
+{
+	"rat": {
+		"level": 1,
+		"family": "beast",
+		"name": "Field Rat",
+		"hp": 16,
+		"min_hit": 1,
+		"max_hit": 3,
+		"armor": 0,
+		"melee": 3,
+		"evasion": 3,
+		"move_delay": 7,
+		"aggro": 4,
+		"xp": 8,
+		"gold": [
+			0,
+			2
+		],
+		"hostile": true,
+		"color": "7a6a5a",
+		"drops": [
+			["red_potion", 0.08],
+			["greypelt_jerkin", 0.005]
+		]
+	},
+	"giant_rat": {
+		"level": 5,
+		"family": "beast",
+		"name": "Giant Rat",
+		"hp": 69,
+		"min_hit": 4,
+		"max_hit": 8,
+		"armor": 0,
+		"melee": 13,
+		"evasion": 13,
+		"move_delay": 6,
+		"aggro": 5,
+		"xp": 45,
+		"gold": [
+			2,
+			8
+		],
+		"hostile": true,
+		"color": "5e5048",
+		"drops": [
+			["hide", 0.2],
+			["red_potion", 0.1],
+			["greypelt_jerkin", 0.005]
+		]
+	},
+	"cellar_spider": {
+		"level": 6,
+		"family": "arachnid",
+		"name": "Cellar Spider",
+		"hp": 70,
+		"min_hit": 5,
+		"max_hit": 10,
+		"armor": 0,
+		"melee": 16,
+		"evasion": 17,
+		"move_delay": 6,
+		"aggro": 5,
+		"xp": 56,
+		"gold": [
+			0,
+			6
+		],
+		"hostile": true,
+		"color": "8c7e6a",
+		"drops": [
+			["silk", 0.3]
+		],
+		"abilities": [
+			"venom_1"
+		]
+	},
+	"rat_matron": {
+		"level": 9,
+		"family": "beast",
+		"boss": true,
+		"name": "Rat Matron",
+		"hp": 426,
+		"min_hit": 8,
+		"max_hit": 16,
+		"armor": 2,
+		"melee": 25,
+		"evasion": 21,
+		"move_delay": 7,
+		"aggro": 6,
+		"xp": 448,
+		"gold": [
+			48,
+			96
+		],
+		"hostile": true,
+		"color": "4a3e38",
+		"drops": [
+			["red_potion", {"$f": 1}],
+			["hide", 0.6],
+			["greypelt_jerkin", 0.03]
+		],
+		"abilities": [
+			"fury"
+		],
+		"control": 0.5
+	},
+	"web_lurker": {
+		"level": 12,
+		"family": "arachnid",
+		"name": "Web Lurker",
+		"hp": 169,
+		"min_hit": 10,
+		"max_hit": 18,
+		"armor": 2,
+		"melee": 33,
+		"evasion": 32,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 155,
+		"gold": [
+			7,
+			28
+		],
+		"hostile": true,
+		"color": "4a3a5a",
+		"drops": [
+			["silk", 0.5],
+			["blue_potion", 0.15],
+			["broodfang", 0.005]
+		],
+		"abilities": [
+			"root"
+		]
+	},
+	"rootwarden": {
+		"level": 30,
+		"family": "plant",
+		"boss": true,
+		"name": "Rootwarden",
+		"hp": 1250,
+		"min_hit": 28,
+		"max_hit": 48,
+		"armor": 10,
+		"melee": 74,
+		"evasion": 60,
+		"move_delay": 9,
+		"aggro": 7,
+		"xp": 2600,
+		"gold": [
+			150,
+			300
+		],
+		"hostile": true,
+		"color": "4a6a2a",
+		"regen": 6,
+		"drops": [
+			["sunroot", {"$f": 1}],
+			["thornwood_bow", 0.03]
+		],
+		"abilities": [
+			"root",
+			"crush",
+			"venom_2"
+		],
+		"attack_delay": 21,
+		"control": 0.5
+	},
+	"stone_foreman": {
+		"level": 34,
+		"family": "golem",
+		"boss": true,
+		"name": "Stone Foreman",
+		"hp": 1450,
+		"min_hit": 34,
+		"max_hit": 58,
+		"armor": 14,
+		"melee": 82,
+		"evasion": 64,
+		"move_delay": 9,
+		"aggro": 7,
+		"xp": 3000,
+		"gold": [
+			180,
+			360
+		],
+		"hostile": true,
+		"color": "8a8478",
+		"drops": [
+			["silver_ore", {"$f": 1}],
+			["golemheart_plate", 0.03]
+		],
+		"abilities": [
+			"stone_gaze",
+			"crush",
+			"charge"
+		],
+		"attack_delay": 21,
+		"control": 0.4
+	},
+	"sand_king": {
+		"level": 40,
+		"family": "undead",
+		"boss": true,
+		"name": "Sand King",
+		"hp": 1650,
+		"min_hit": 34,
+		"max_hit": 58,
+		"armor": 12,
+		"melee": 88,
+		"evasion": 95,
+		"move_delay": 8,
+		"aggro": 8,
+		"xp": 3600,
+		"gold": [
+			220,
+			440
+		],
+		"hostile": true,
+		"color": "c8a860",
+		"drops": [
+			["gold_ore", {"$f": 1}],
+			["sand_king_crown", 0.04],
+			["sceptre_of_dunes", 0.04],
+			["grave_salt", {"$f": 1}],
+			["sun_kings_medallion", 0.04]
+		],
+		"abilities": [
+			"dread_touch",
+			"rend",
+			"stone_gaze"
+		],
+		"attack_delay": 21,
+		"control": 0.4,
+		"shrug": 0.5
+	},
+	"obsidian_matriarch": {
+		"level": 50,
+		"family": "drake",
+		"boss": true,
+		"name": "Obsidian Matriarch",
+		"hp": 2050,
+		"min_hit": 28,
+		"max_hit": 50,
+		"armor": 14,
+		"melee": 100,
+		"evasion": 120,
+		"move_delay": 7,
+		"aggro": 9,
+		"xp": 4400,
+		"gold": [
+			320,
+			640
+		],
+		"hostile": true,
+		"color": "2a1a30",
+		"drops": [
+			["gold_ore", {"$f": 1}],
+			["obsidian_fang", 0.04],
+			["obsidian_aegis", 0.04],
+			["obsidian_shard", {"$f": 1}]
+		],
+		"abilities": [
+			"fire_rain",
+			"charge",
+			"burn"
+		],
+		"attack_delay": 21,
+		"control": 0.4,
+		"shrug": 0.65
+	},
+	"broodmother": {
+		"level": 15,
+		"family": "arachnid",
+		"boss": true,
+		"name": "Broodmother",
+		"hp": 472,
+		"min_hit": 12,
+		"max_hit": 20,
+		"armor": 3,
+		"melee": 41,
+		"evasion": 35,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 891,
+		"gold": [
+			90,
+			181
+		],
+		"hostile": true,
+		"color": "2e2234",
+		"drops": [
+			["silk", {"$f": 1}],
+			["broodfang", 0.03]
+		],
+		"abilities": [
+			"venom_2"
+		],
+		"control": 0.5
+	},
+	"beetle": {
+		"level": 2,
+		"family": "insect",
+		"name": "Ground Beetle",
+		"hp": 43,
+		"min_hit": 3,
+		"max_hit": 6,
+		"armor": 1,
+		"melee": 7,
+		"evasion": 4,
+		"move_delay": 9,
+		"aggro": 3,
+		"xp": 25,
+		"gold": [
+			0,
+			5
+		],
+		"hostile": true,
+		"color": "3c4a2a",
+		"drops": [
+			["red_potion", 0.06],
+			["hide", 0.1]
+		],
+		"attack_delay": 21
+	},
+	"wolf": {
+		"level": 3,
+		"family": "beast",
+		"name": "Wolf",
+		"hp": 56,
+		"min_hit": 4,
+		"max_hit": 9,
+		"armor": 0,
+		"melee": 12,
+		"evasion": 12,
+		"move_delay": 7,
+		"aggro": 6,
+		"xp": 29,
+		"gold": [
+			0,
+			6
+		],
+		"hostile": true,
+		"color": "8a8f98",
+		"drops": [
+			["raw_meat", 0.35],
+			["red_potion", 0.15],
+			["hide", 0.4],
+			["greypelt_jerkin", 0.005]
+		]
+	},
+	"bandit": {
+		"level": 8,
+		"family": "humanoid",
+		"name": "Bandit",
+		"hp": 104,
+		"min_hit": 7,
+		"max_hit": 15,
+		"armor": 1,
+		"melee": 23,
+		"evasion": 22,
+		"move_delay": 8,
+		"aggro": 6,
+		"xp": 71,
+		"gold": [
+			7,
+			29
+		],
+		"hostile": true,
+		"color": "a8543a",
+		"drops": [
+			["red_potion", 0.2],
+			["iron_ore", 0.2]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"skeleton": {
+		"level": 22,
+		"family": "undead",
+		"name": "Skeleton",
+		"hp": 318,
+		"min_hit": 17,
+		"max_hit": 30,
+		"armor": 5,
+		"melee": 56,
+		"evasion": 44,
+		"move_delay": 10,
+		"aggro": 5,
+		"xp": 324,
+		"gold": [
+			16,
+			61
+		],
+		"hostile": true,
+		"color": "e4e0cf",
+		"drops": [
+			["blue_potion", 0.2],
+			["iron_ore", 0.2]
+		],
+		"attack_delay": 21
+	},
+	"boar": {
+		"level": 6,
+		"family": "beast",
+		"name": "Boar",
+		"hp": 98,
+		"min_hit": 6,
+		"max_hit": 14,
+		"armor": 1,
+		"melee": 22,
+		"evasion": 13,
+		"move_delay": 6,
+		"aggro": 4,
+		"xp": 60,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "7a563a",
+		"drops": [
+			["raw_meat", 0.35],
+			["hide", 0.6],
+			["greypelt_jerkin", 0.005]
+		],
+		"abilities": [
+			"charge"
+		]
+	},
+	"spider": {
+		"level": 9,
+		"family": "arachnid",
+		"name": "Spider",
+		"hp": 84,
+		"min_hit": 8,
+		"max_hit": 13,
+		"armor": 0,
+		"melee": 23,
+		"evasion": 26,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 78,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "3a3340",
+		"drops": [
+			["silk", 0.5],
+			["broodfang", 0.005]
+		],
+		"abilities": [
+			"venom_1"
+		]
+	},
+	"bandit_archer": {
+		"level": 10,
+		"family": "humanoid",
+		"name": "Bandit Archer",
+		"hp": 84,
+		"min_hit": 4,
+		"max_hit": 9,
+		"armor": 0,
+		"melee": 18,
+		"evasion": 24,
+		"move_delay": 8,
+		"aggro": 8,
+		"xp": 102,
+		"gold": [
+			9,
+			36
+		],
+		"hostile": true,
+		"color": "8a6a3a",
+		"casts": "arrow_shot",
+		"drops": [
+			["arrow", 0.6],
+			["red_potion", 0.15],
+			["highwayman_sabre", 0.005]
+		]
+	},
+	"hedge_mage": {
+		"level": 17,
+		"family": "humanoid",
+		"name": "Hedge Mage",
+		"hp": 154,
+		"min_hit": 3,
+		"max_hit": 7,
+		"armor": 0,
+		"melee": 15,
+		"evasion": 34,
+		"move_delay": 9,
+		"aggro": 7,
+		"xp": 259,
+		"gold": [
+			25,
+			75
+		],
+		"hostile": true,
+		"color": "6a3a8a",
+		"casts": "hex",
+		"drops": [
+			["blue_potion", 0.35],
+			["bluebell", 0.3],
+			["highwayman_sabre", 0.005]
+		]
+	},
+	"wraith": {
+		"level": 26,
+		"family": "spirit",
+		"name": "Wraith",
+		"hp": 317,
+		"min_hit": 17,
+		"max_hit": 28,
+		"armor": 6,
+		"melee": 52,
+		"evasion": 60,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 506,
+		"gold": [
+			31,
+			78
+		],
+		"hostile": true,
+		"color": "9ad0e0",
+		"casts": "chill",
+		"drops": [
+			["blue_potion", 0.3]
+		],
+		"control": 0.8
+	},
+	"ghoul": {
+		"level": 24,
+		"family": "undead",
+		"name": "Ghoul",
+		"hp": 402,
+		"min_hit": 22,
+		"max_hit": 37,
+		"armor": 6,
+		"melee": 59,
+		"evasion": 50,
+		"move_delay": 8,
+		"aggro": 6,
+		"xp": 462,
+		"gold": [
+			20,
+			65
+		],
+		"hostile": true,
+		"color": "6f8f6a",
+		"drops": [
+			["red_potion", 0.25],
+			["iron_ore", 0.2],
+			["gravewarden_bulwark", 0.005]
+		],
+		"abilities": [
+			"venom_2"
+		],
+		"attack_delay": 21
+	},
+	"bone_knight": {
+		"level": 34,
+		"family": "undead",
+		"boss": true,
+		"name": "Bone Knight",
+		"hp": 1405,
+		"min_hit": 36,
+		"max_hit": 60,
+		"armor": 11,
+		"melee": 83,
+		"evasion": 72,
+		"move_delay": 9,
+		"aggro": 7,
+		"xp": 2851,
+		"gold": [
+			122,
+			245
+		],
+		"hostile": true,
+		"color": "c9c2a3",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["silver_ore", 0.5],
+			["gravewarden_bulwark", 0.03]
+		],
+		"abilities": [
+			"charge",
+			"rend"
+		],
+		"attack_delay": 21,
+		"control": 0.4
+	},
+	"shore_crab": {
+		"level": 1,
+		"family": "crustacean",
+		"name": "Shore Crab",
+		"hp": 22,
+		"min_hit": 1,
+		"max_hit": 3,
+		"armor": 2,
+		"melee": 3,
+		"evasion": 2,
+		"move_delay": 9,
+		"aggro": 3,
+		"xp": 9,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "c45438",
+		"drops": [
+			["raw_fish", 0.25]
+		],
+		"attack_delay": 21
+	},
+	"adder": {
+		"level": 5,
+		"family": "serpent",
+		"name": "Adder",
+		"hp": 58,
+		"min_hit": 4,
+		"max_hit": 8,
+		"armor": 0,
+		"melee": 17,
+		"evasion": 17,
+		"move_delay": 7,
+		"aggro": 4,
+		"xp": 54,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "60763c",
+		"drops": [
+			["red_potion", 0.1]
+		],
+		"abilities": [
+			"venom_1"
+		]
+	},
+	"greymane": {
+		"level": 5,
+		"family": "beast",
+		"boss": true,
+		"name": "Greymane",
+		"hp": 297,
+		"min_hit": 6,
+		"max_hit": 12,
+		"armor": 2,
+		"melee": 13,
+		"evasion": 14,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 260,
+		"gold": [
+			10,
+			30
+		],
+		"hostile": true,
+		"color": "b0b2ba",
+		"drops": [
+			["hide", {"$f": 1}],
+			["red_potion", 0.5],
+			["greypelt_jerkin", 0.03]
+		],
+		"abilities": [
+			"fury"
+		],
+		"attack_delay": 12,
+		"control": 0.8
+	},
+	"grey_wolf": {
+		"level": 15,
+		"family": "beast",
+		"name": "Grey Wolf",
+		"hp": 180,
+		"min_hit": 10,
+		"max_hit": 18,
+		"armor": 1,
+		"melee": 32,
+		"evasion": 36,
+		"move_delay": 7,
+		"aggro": 6,
+		"xp": 199,
+		"gold": [
+			0,
+			8
+		],
+		"hostile": true,
+		"color": "7c808a",
+		"drops": [
+			["raw_meat", 0.35],
+			["hide", 0.5],
+			["red_potion", 0.12]
+		],
+		"abilities": [
+			"fury"
+		]
+	},
+	"hermit_crab": {
+		"level": 16,
+		"family": "crustacean",
+		"name": "Hermit Crab",
+		"hp": 266,
+		"min_hit": 9,
+		"max_hit": 17,
+		"armor": 6,
+		"melee": 30,
+		"evasion": 23,
+		"move_delay": 9,
+		"aggro": 3,
+		"xp": 258,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "b0603a",
+		"drops": [
+			["raw_fish", 0.3],
+			["hermit_shell_helm", 0.005]
+		],
+		"attack_delay": 21
+	},
+	"smuggler": {
+		"level": 18,
+		"family": "humanoid",
+		"name": "Smuggler",
+		"hp": 210,
+		"min_hit": 11,
+		"max_hit": 20,
+		"armor": 3,
+		"melee": 37,
+		"evasion": 43,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 248,
+		"gold": [
+			18,
+			50
+		],
+		"hostile": true,
+		"color": "5a4a3a",
+		"drops": [
+			["red_potion", 0.25],
+			["silk", 0.2],
+			["highwayman_sabre", 0.005]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"marsh_viper": {
+		"level": 18,
+		"family": "serpent",
+		"name": "Marsh Viper",
+		"hp": 178,
+		"min_hit": 11,
+		"max_hit": 20,
+		"armor": 1,
+		"melee": 41,
+		"evasion": 60,
+		"move_delay": 7,
+		"aggro": 5,
+		"xp": 272,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "4a6a3a",
+		"drops": [
+			["red_potion", 0.1]
+		],
+		"abilities": [
+			"venom_2"
+		]
+	},
+	"bog_slime": {
+		"level": 18,
+		"family": "slime",
+		"name": "Bog Slime",
+		"hp": 545,
+		"min_hit": 5,
+		"max_hit": 9,
+		"armor": 2,
+		"melee": 30,
+		"evasion": 77,
+		"move_delay": 10,
+		"aggro": 4,
+		"xp": 347,
+		"gold": [
+			0,
+			6
+		],
+		"hostile": true,
+		"color": "5a7a3a",
+		"drops": [
+			["blue_potion", 0.15]
+		],
+		"attack_delay": 21
+	},
+	"bone_rat": {
+		"level": 18,
+		"family": "vermin",
+		"name": "Bone Rat",
+		"hp": 147,
+		"min_hit": 9,
+		"max_hit": 16,
+		"armor": 1,
+		"melee": 33,
+		"evasion": 43,
+		"move_delay": 6,
+		"aggro": 5,
+		"xp": 173,
+		"gold": [
+			0,
+			4
+		],
+		"hostile": true,
+		"color": "d8d0b8",
+		"drops": [
+			["red_potion", 0.08],
+			["gnawbone_knuckles", 0.005]
+		]
+	},
+	"sewer_rat": {
+		"level": 15,
+		"family": "vermin",
+		"name": "Sewer Rat",
+		"hp": 130,
+		"min_hit": 8,
+		"max_hit": 14,
+		"armor": 1,
+		"melee": 30,
+		"evasion": 36,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 150,
+		"gold": [
+			0,
+			3
+		],
+		"hostile": true,
+		"color": "6a5a4a",
+		"drops": [
+			["hide", 0.3],
+			["red_potion", 0.06]
+		]
+	},
+	"vault_guard": {
+		"level": 22,
+		"family": "undead",
+		"name": "Vault Guard",
+		"hp": 760,
+		"min_hit": 18,
+		"max_hit": 32,
+		"armor": 7,
+		"melee": 58,
+		"evasion": 46,
+		"move_delay": 10,
+		"aggro": 6,
+		"xp": 900,
+		"gold": [
+			40,
+			120
+		],
+		"hostile": true,
+		"color": "a8a49a",
+		"drops": [
+			["blue_potion", 0.6],
+			["iron_ore", 0.5]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21,
+		"control": 0.6,
+		"lair": true
+	},
+	"gutter_king": {
+		"level": 23,
+		"family": "vermin",
+		"boss": true,
+		"name": "the Gutter King",
+		"hp": 1000,
+		"min_hit": 16,
+		"max_hit": 28,
+		"armor": 6,
+		"melee": 54,
+		"evasion": 58,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 1700,
+		"gold": [
+			80,
+			160
+		],
+		"hostile": true,
+		"color": "5a4636",
+		"drops": [
+			["red_potion", {"$f": 1}],
+			["hide", {"$f": 1}]
+		],
+		"abilities": [
+			"rend",
+			"rally",
+			"venom_1"
+		],
+		"control": 0.5
+	},
+	"bog_hag": {
+		"level": 26,
+		"family": "humanoid",
+		"name": "Bog Hag",
+		"hp": 330,
+		"min_hit": 16,
+		"max_hit": 27,
+		"armor": 5,
+		"melee": 50,
+		"evasion": 55,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 480,
+		"gold": [
+			25,
+			70
+		],
+		"hostile": true,
+		"color": "5e6a44",
+		"casts": "hex",
+		"drops": [
+			["blue_potion", 0.25]
+		],
+		"abilities": [
+			"root"
+		],
+		"control": 0.8
+	},
+	"old_nettle": {
+		"level": 29,
+		"family": "humanoid",
+		"boss": true,
+		"name": "Old Nettle",
+		"hp": 1200,
+		"min_hit": 24,
+		"max_hit": 42,
+		"armor": 8,
+		"melee": 66,
+		"evasion": 62,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 2300,
+		"gold": [
+			120,
+			240
+		],
+		"hostile": true,
+		"color": "4e5a3a",
+		"casts": "hex",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["red_potion", {"$f": 1}]
+		],
+		"abilities": [
+			"root",
+			"venom_2",
+			"dread_touch"
+		],
+		"control": 0.5
+	},
+	"tide_crab": {
+		"level": 24,
+		"family": "crustacean",
+		"name": "Tide Crab",
+		"hp": 380,
+		"min_hit": 15,
+		"max_hit": 21,
+		"armor": 9,
+		"melee": 42,
+		"evasion": 32,
+		"move_delay": 9,
+		"aggro": 4,
+		"xp": 430,
+		"gold": [
+			0,
+			10
+		],
+		"hostile": true,
+		"color": "8a5a3a",
+		"drops": [
+			["raw_meat", 0.3],
+			["red_potion", 0.1]
+		],
+		"abilities": [
+			"crush"
+		]
+	},
+	"wreck_looter": {
+		"level": 22,
+		"family": "humanoid",
+		"name": "Wreck Looter",
+		"hp": 280,
+		"min_hit": 13,
+		"max_hit": 24,
+		"armor": 4,
+		"melee": 48,
+		"evasion": 50,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 330,
+		"gold": [
+			20,
+			60
+		],
+		"hostile": true,
+		"color": "6a5a48",
+		"drops": [
+			["red_potion", 0.15],
+			["iron_ore", 0.15]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"drowned_sailor": {
+		"level": 26,
+		"family": "undead",
+		"name": "Drowned Sailor",
+		"hp": 400,
+		"min_hit": 18,
+		"max_hit": 27,
+		"armor": 6,
+		"melee": 56,
+		"evasion": 48,
+		"move_delay": 9,
+		"aggro": 6,
+		"xp": 480,
+		"gold": [
+			10,
+			40
+		],
+		"hostile": true,
+		"color": "5a7a7a",
+		"drops": [
+			["blue_potion", 0.2]
+		],
+		"abilities": [
+			"venom_1"
+		],
+		"attack_delay": 21
+	},
+	"lamplighter": {
+		"level": 30,
+		"family": "humanoid",
+		"boss": true,
+		"name": "the Lamplighter",
+		"hp": 1170,
+		"min_hit": 24,
+		"max_hit": 42,
+		"armor": 8,
+		"melee": 68,
+		"evasion": 70,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 2400,
+		"gold": [
+			140,
+			280
+		],
+		"hostile": true,
+		"color": "c09040",
+		"casts": "powder_shot",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["red_potion", {"$f": 1}]
+		],
+		"abilities": [
+			"rally",
+			"rend"
+		],
+		"control": 0.5
+	},
+	"shoal_crab": {
+		"level": 26,
+		"family": "crustacean",
+		"name": "Shoal Crab",
+		"hp": 400,
+		"min_hit": 16,
+		"max_hit": 22,
+		"armor": 10,
+		"melee": 44,
+		"evasion": 34,
+		"move_delay": 9,
+		"aggro": 4,
+		"xp": 470,
+		"gold": [
+			0,
+			12
+		],
+		"hostile": true,
+		"color": "b07850",
+		"drops": [
+			["raw_meat", 0.3]
+		],
+		"abilities": [
+			"crush"
+		]
+	},
+	"gull_harpy": {
+		"level": 28,
+		"family": "beast",
+		"name": "Gull Harpy",
+		"hp": 300,
+		"min_hit": 14,
+		"max_hit": 26,
+		"armor": 3,
+		"melee": 54,
+		"evasion": 72,
+		"move_delay": 5,
+		"aggro": 7,
+		"xp": 440,
+		"gold": [
+			10,
+			40
+		],
+		"hostile": true,
+		"color": "c8c0b0",
+		"drops": [
+			["red_potion", 0.15]
+		],
+		"abilities": [
+			"pounce"
+		]
+	},
+	"coilkin": {
+		"level": 28,
+		"family": "serpent",
+		"name": "Coilkin",
+		"hp": 360,
+		"min_hit": 17,
+		"max_hit": 30,
+		"armor": 6,
+		"melee": 58,
+		"evasion": 64,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 470,
+		"gold": [
+			20,
+			60
+		],
+		"hostile": true,
+		"color": "4a7a5a",
+		"drops": [
+			["blue_potion", 0.2]
+		],
+		"abilities": [
+			"venom_2"
+		]
+	},
+	"coil_priestess": {
+		"level": 32,
+		"family": "serpent",
+		"name": "Coil Priestess",
+		"hp": 320,
+		"min_hit": 14,
+		"max_hit": 24,
+		"armor": 5,
+		"melee": 50,
+		"evasion": 70,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 560,
+		"gold": [
+			30,
+			80
+		],
+		"hostile": true,
+		"color": "6a4a8a",
+		"casts": "hex",
+		"drops": [
+			["blue_potion", 0.3]
+		],
+		"control": 0.8
+	},
+	"coiled_queen": {
+		"level": 36,
+		"family": "serpent",
+		"boss": true,
+		"name": "the Coiled Queen",
+		"hp": 1500,
+		"min_hit": 32,
+		"max_hit": 54,
+		"armor": 10,
+		"melee": 80,
+		"evasion": 84,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 3300,
+		"gold": [
+			200,
+			400
+		],
+		"hostile": true,
+		"color": "3a6a4a",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["red_potion", {"$f": 1}]
+		],
+		"abilities": [
+			"stone_gaze",
+			"venom_3",
+			"rend"
+		],
+		"control": 0.4
+	},
+	"highwayman": {
+		"level": 20,
+		"family": "humanoid",
+		"name": "Highwayman",
+		"hp": 229,
+		"min_hit": 12,
+		"max_hit": 21,
+		"armor": 4,
+		"melee": 40,
+		"evasion": 47,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 281,
+		"gold": [
+			25,
+			70
+		],
+		"hostile": true,
+		"color": "7a3a2a",
+		"drops": [
+			["red_potion", 0.25],
+			["iron_ore", 0.2],
+			["highwayman_sabre", 0.005]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"lynx": {
+		"level": 20,
+		"family": "feline",
+		"name": "Lynx",
+		"hp": 195,
+		"min_hit": 12,
+		"max_hit": 21,
+		"armor": 1,
+		"melee": 44,
+		"evasion": 66,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 310,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "b89a6a",
+		"drops": [
+			["hide", 0.6]
+		],
+		"abilities": [
+			"pounce"
+		],
+		"attack_delay": 12
+	},
+	"carapace_beetle": {
+		"level": 20,
+		"family": "insect",
+		"name": "Carapace Beetle",
+		"hp": 321,
+		"min_hit": 10,
+		"max_hit": 19,
+		"armor": 7,
+		"melee": 36,
+		"evasion": 28,
+		"move_delay": 9,
+		"aggro": 4,
+		"xp": 338,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "6a5a2a",
+		"drops": [
+			["iron_ore", 0.3],
+			["carapace_buckler", 0.005]
+		],
+		"attack_delay": 21
+	},
+	"marsh_wisp": {
+		"level": 20,
+		"family": "wisp",
+		"name": "Marsh Wisp",
+		"hp": 183,
+		"min_hit": 5,
+		"max_hit": 8,
+		"armor": 0,
+		"melee": 20,
+		"evasion": 52,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 338,
+		"gold": [
+			0,
+			12
+		],
+		"hostile": true,
+		"color": "9ae0a0",
+		"casts": "wisp_bolt",
+		"drops": [
+			["blue_potion", 0.3],
+			["wisplight_staff", 0.005]
+		],
+		"control": 0.8,
+		"ward": 30
+	},
+	"bull_toad": {
+		"level": 22,
+		"family": "amphibian",
+		"name": "Bull Toad",
+		"hp": 447,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 2,
+		"melee": 43,
+		"evasion": 36,
+		"move_delay": 8,
+		"aggro": 4,
+		"xp": 474,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "6a7a3a",
+		"drops": [
+			["red_potion", 0.12],
+			["toadskin_cap", 0.005]
+		],
+		"abilities": [
+			"venom_1"
+		]
+	},
+	"brown_bear": {
+		"level": 22,
+		"family": "beast",
+		"name": "Brown Bear",
+		"hp": 447,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 4,
+		"melee": 43,
+		"evasion": 36,
+		"move_delay": 7,
+		"aggro": 5,
+		"xp": 474,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "6a4a2a",
+		"drops": [
+			["raw_meat", 0.35],
+			["hide", 0.9],
+			["red_potion", 0.15]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"thornback": {
+		"level": 24,
+		"family": "plant",
+		"name": "Thornback",
+		"hp": 374,
+		"min_hit": 12,
+		"max_hit": 21,
+		"armor": 5,
+		"melee": 42,
+		"evasion": 33,
+		"move_delay": 10,
+		"aggro": 4,
+		"xp": 421,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "4a6a2a",
+		"drops": [
+			["wood", 0.5],
+			["thornwood_bow", 0.005]
+		],
+		"abilities": [
+			"root",
+			"venom_1"
+		],
+		"attack_delay": 21
+	},
+	"cave_weaver": {
+		"level": 24,
+		"family": "arachnid",
+		"name": "Cave Weaver",
+		"hp": 267,
+		"min_hit": 13,
+		"max_hit": 23,
+		"armor": 2,
+		"melee": 46,
+		"evasion": 56,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 351,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "8a8070",
+		"drops": [
+			["silk", 0.6]
+		],
+		"abilities": [
+			"venom_2"
+		]
+	},
+	"catacomb_warden": {
+		"level": 26,
+		"family": "undead",
+		"boss": true,
+		"name": "Catacomb Warden",
+		"hp": 1142,
+		"min_hit": 18,
+		"max_hit": 32,
+		"armor": 8,
+		"melee": 59,
+		"evasion": 66,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 1933,
+		"gold": [
+			90,
+			180
+		],
+		"hostile": true,
+		"color": "b8b098",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["bronze_ore", {"$f": 1}],
+			["gravewarden_bulwark", 0.03]
+		],
+		"abilities": [
+			"charge",
+			"rend"
+		],
+		"attack_delay": 21,
+		"control": 0.5
+	},
+	"mountain_goat": {
+		"level": 26,
+		"family": "beast",
+		"name": "Mountain Goat",
+		"hp": 286,
+		"min_hit": 14,
+		"max_hit": 25,
+		"armor": 3,
+		"melee": 49,
+		"evasion": 60,
+		"move_delay": 6,
+		"aggro": 5,
+		"xp": 387,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "d8d4c8",
+		"drops": [
+			["raw_meat", 0.35],
+			["hide", 0.7]
+		],
+		"abilities": [
+			"charge"
+		]
+	},
+	"rock_golem": {
+		"level": 28,
+		"family": "golem",
+		"name": "Rock Golem",
+		"hp": 547,
+		"min_hit": 17,
+		"max_hit": 31,
+		"armor": 10,
+		"melee": 52,
+		"evasion": 45,
+		"move_delay": 10,
+		"aggro": 5,
+		"xp": 634,
+		"gold": [
+			0,
+			20
+		],
+		"hostile": true,
+		"color": "8a8478",
+		"drops": [
+			["iron_ore", 0.8]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21,
+		"control": 0.6
+	},
+	"bone_guard": {
+		"level": 30,
+		"family": "undead",
+		"name": "Bone Guard",
+		"hp": 451,
+		"min_hit": 13,
+		"max_hit": 24,
+		"armor": 9,
+		"melee": 49,
+		"evasion": 41,
+		"move_delay": 9,
+		"aggro": 6,
+		"xp": 552,
+		"gold": [
+			20,
+			60
+		],
+		"hostile": true,
+		"color": "d0c8b0",
+		"drops": [
+			["blue_potion", 0.2],
+			["iron_ore", 0.2],
+			["gravewarden_bulwark", 0.005]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21
+	},
+	"barrow_wight": {
+		"level": 30,
+		"family": "spirit",
+		"name": "Barrow Wight",
+		"hp": 322,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 4,
+		"melee": 55,
+		"evasion": 69,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 460,
+		"gold": [
+			25,
+			70
+		],
+		"hostile": true,
+		"color": "a0b8c8",
+		"casts": "chill",
+		"drops": [
+			["blue_potion", 0.35]
+		],
+		"abilities": [
+			"dread_touch"
+		],
+		"control": 0.8
+	},
+	"frost_wolf": {
+		"level": 26,
+		"family": "beast",
+		"name": "Frost Wolf",
+		"hp": 286,
+		"min_hit": 14,
+		"max_hit": 25,
+		"armor": 2,
+		"melee": 49,
+		"evasion": 60,
+		"move_delay": 7,
+		"aggro": 6,
+		"xp": 387,
+		"gold": [
+			0,
+			10
+		],
+		"hostile": true,
+		"color": "c8d4e0",
+		"drops": [
+			["raw_meat", 0.35],
+			["hide", 0.6],
+			["red_potion", 0.12]
+		],
+		"abilities": [
+			"fury",
+			"frost_bite"
+		]
+	},
+	"snow_troll": {
+		"level": 30,
+		"family": "troll",
+		"name": "Snow Troll",
+		"hp": 580,
+		"min_hit": 18,
+		"max_hit": 32,
+		"armor": 5,
+		"melee": 55,
+		"evasion": 48,
+		"move_delay": 8,
+		"aggro": 5,
+		"xp": 689,
+		"gold": [
+			10,
+			40
+		],
+		"hostile": true,
+		"color": "8a9aa8",
+		"drops": [
+			["red_potion", 0.3],
+			["hide", 0.4],
+			["trollbone_club", 0.005],
+			["troll_heart_amulet", 0.005]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21,
+		"regen": 6
+	},
+	"frost_slime": {
+		"level": 30,
+		"family": "slime",
+		"name": "Frost Slime",
+		"hp": 837,
+		"min_hit": 7,
+		"max_hit": 12,
+		"armor": 3,
+		"melee": 44,
+		"evasion": 123,
+		"move_delay": 10,
+		"aggro": 4,
+		"xp": 643,
+		"gold": [
+			0,
+			10
+		],
+		"hostile": true,
+		"color": "a8d8f0",
+		"drops": [
+			["blue_potion", 0.2],
+			["gelshield", 0.005]
+		],
+		"abilities": [
+			"frost_bite"
+		],
+		"attack_delay": 21
+	},
+	"frost_wisp": {
+		"level": 30,
+		"family": "wisp",
+		"name": "Frost Wisp",
+		"hp": 258,
+		"min_hit": 6,
+		"max_hit": 11,
+		"armor": 0,
+		"melee": 27,
+		"evasion": 75,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 552,
+		"gold": [
+			0,
+			16
+		],
+		"hostile": true,
+		"color": "b8e0ff",
+		"casts": "frost_bolt",
+		"drops": [
+			["blue_potion", 0.35],
+			["wisplight_staff", 0.005]
+		],
+		"control": 0.8,
+		"ward": 30
+	},
+	"walrus": {
+		"level": 32,
+		"family": "beast",
+		"name": "Walrus",
+		"hp": 476,
+		"min_hit": 14,
+		"max_hit": 25,
+		"armor": 6,
+		"melee": 52,
+		"evasion": 44,
+		"move_delay": 10,
+		"aggro": 4,
+		"xp": 596,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "8a6a54",
+		"drops": [
+			["hide", 0.8],
+			["raw_fish", 0.5]
+		],
+		"abilities": [
+			"charge"
+		],
+		"attack_delay": 21
+	},
+	"snow_leopard": {
+		"level": 32,
+		"family": "feline",
+		"name": "Snow Leopard",
+		"hp": 289,
+		"min_hit": 15,
+		"max_hit": 28,
+		"armor": 2,
+		"melee": 63,
+		"evasion": 102,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 547,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "e0e0d8",
+		"drops": [
+			["hide", 0.7],
+			["stalker_claws", 0.005]
+		],
+		"abilities": [
+			"pounce",
+			"rend"
+		],
+		"attack_delay": 12
+	},
+	"rime_skeleton": {
+		"level": 33,
+		"family": "undead",
+		"name": "Rime Skeleton",
+		"hp": 349,
+		"min_hit": 16,
+		"max_hit": 28,
+		"armor": 7,
+		"melee": 59,
+		"evasion": 75,
+		"move_delay": 9,
+		"aggro": 6,
+		"xp": 516,
+		"gold": [
+			15,
+			50
+		],
+		"hostile": true,
+		"color": "cfe0ec",
+		"drops": [
+			["blue_potion", 0.2],
+			["iron_ore", 0.2],
+			["gravewarden_bulwark", 0.005]
+		],
+		"abilities": [
+			"frost_bite"
+		],
+		"attack_delay": 21
+	},
+	"snow_warg": {
+		"level": 34,
+		"family": "beast",
+		"name": "Snow Warg",
+		"hp": 358,
+		"min_hit": 16,
+		"max_hit": 29,
+		"armor": 3,
+		"melee": 60,
+		"evasion": 77,
+		"move_delay": 6,
+		"aggro": 7,
+		"xp": 535,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "e8ecf0",
+		"drops": [
+			["hide", 0.8]
+		],
+		"abilities": [
+			"fury",
+			"frost_bite"
+		]
+	},
+	"rime_crawler": {
+		"level": 37,
+		"family": "arachnid",
+		"name": "Rime Crawler",
+		"hp": 384,
+		"min_hit": 17,
+		"max_hit": 30,
+		"armor": 4,
+		"melee": 65,
+		"evasion": 83,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 592,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "9ab8c8",
+		"drops": [
+			["silk", 0.6]
+		],
+		"abilities": [
+			"venom_2",
+			"frost_bite"
+		]
+	},
+	"polar_bear": {
+		"level": 40,
+		"family": "beast",
+		"name": "Polar Bear",
+		"hp": 738,
+		"min_hit": 21,
+		"max_hit": 38,
+		"armor": 8,
+		"melee": 68,
+		"evasion": 63,
+		"move_delay": 7,
+		"aggro": 5,
+		"xp": 976,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "f0f0ec",
+		"drops": [
+			["hide", {"$f": 1}],
+			["red_potion", 0.2]
+		],
+		"abilities": [
+			"rend",
+			"charge"
+		]
+	},
+	"frost_giant": {
+		"level": 40,
+		"family": "giant",
+		"name": "Frost Giant",
+		"hp": 738,
+		"min_hit": 21,
+		"max_hit": 38,
+		"armor": 9,
+		"melee": 68,
+		"evasion": 63,
+		"move_delay": 9,
+		"aggro": 7,
+		"xp": 976,
+		"gold": [
+			40,
+			110
+		],
+		"hostile": true,
+		"color": "a0c0d8",
+		"casts": "thrown_rock",
+		"drops": [
+			["blue_potion", 0.3],
+			["iron_ore", 0.5],
+			["rime_heart", 0.1],
+			["giantsplitter", 0.005]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21,
+		"control": 0.6
+	},
+	"ice_golem": {
+		"level": 42,
+		"family": "golem",
+		"name": "Ice Golem",
+		"hp": 769,
+		"min_hit": 22,
+		"max_hit": 39,
+		"armor": 14,
+		"melee": 71,
+		"evasion": 66,
+		"move_delay": 10,
+		"aggro": 5,
+		"xp": 1036,
+		"gold": [
+			0,
+			30
+		],
+		"hostile": true,
+		"color": "b0d8f0",
+		"drops": [
+			["iron_ore", {"$f": 1}],
+			["rime_heart", 0.15],
+			["golemheart_plate", 0.005]
+		],
+		"abilities": [
+			"crush",
+			"frost_bite"
+		],
+		"attack_delay": 21,
+		"control": 0.6
+	},
+	"winter_shaman": {
+		"level": 42,
+		"family": "humanoid",
+		"name": "Winter Shaman",
+		"hp": 342,
+		"min_hit": 7,
+		"max_hit": 13,
+		"armor": 3,
+		"melee": 36,
+		"evasion": 103,
+		"move_delay": 8,
+		"aggro": 8,
+		"xp": 829,
+		"gold": [
+			40,
+			120
+		],
+		"hostile": true,
+		"color": "d8e8f8",
+		"casts": "frost_bolt",
+		"drops": [
+			["blue_potion", 0.4],
+			["bluebell", 0.3]
+		],
+		"abilities": [
+			"frost_rain"
+		],
+		"control": 0.8,
+		"ward": 20
+	},
+	"rime_hound": {
+		"level": 44,
+		"family": "beast",
+		"name": "Rime Hound",
+		"hp": 444,
+		"min_hit": 18,
+		"max_hit": 34,
+		"armor": 5,
+		"melee": 74,
+		"evasion": 98,
+		"move_delay": 6,
+		"aggro": 7,
+		"xp": 731,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "9ad0f0",
+		"drops": [
+			["hide", 0.8]
+		],
+		"abilities": [
+			"fury",
+			"frost_bite"
+		],
+		"attack_delay": 12
+	},
+	"ice_wyvern": {
+		"level": 44,
+		"family": "drake",
+		"name": "Ice Wyvern",
+		"hp": 444,
+		"min_hit": 18,
+		"max_hit": 34,
+		"armor": 6,
+		"melee": 74,
+		"evasion": 98,
+		"move_delay": 6,
+		"aggro": 8,
+		"xp": 731,
+		"gold": [
+			30,
+			90
+		],
+		"hostile": true,
+		"color": "a0d8f8",
+		"drops": [
+			["blue_potion", 0.4],
+			["red_potion", 0.4],
+			["drakescale_mail", 0.005]
+		],
+		"abilities": [
+			"frost_rain"
+		],
+		"control": 0.4,
+		"shrug": 0.65
+	},
+	"banshee": {
+		"level": 45,
+		"family": "spirit",
+		"name": "Banshee",
+		"hp": 453,
+		"min_hit": 19,
+		"max_hit": 34,
+		"armor": 4,
+		"melee": 75,
+		"evasion": 100,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 751,
+		"gold": [
+			30,
+			90
+		],
+		"hostile": true,
+		"color": "e0e8f0",
+		"casts": "chill",
+		"drops": [
+			["blue_potion", 0.4],
+			["wailing_shroud", 0.005],
+			["wailing_lantern", 0.005]
+		],
+		"abilities": [
+			"dread_touch",
+			"venom_3"
+		],
+		"control": 0.8
+	},
+	"rime_wyrm": {
+		"level": 50,
+		"family": "drake",
+		"boss": true,
+		"name": "Rime Wyrm",
+		"hp": 1979,
+		"min_hit": 26,
+		"max_hit": 47,
+		"armor": 14,
+		"melee": 98,
+		"evasion": 121,
+		"move_delay": 7,
+		"aggro": 9,
+		"xp": 4264,
+		"gold": [
+			300,
+			600
+		],
+		"hostile": true,
+		"color": "80c0f0",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["wyrmbone_bow", 0.04],
+			["wyrmscale_hauberk", 0.04],
+			["rime_heart", {"$f": 1}]
+		],
+		"abilities": [
+			"frost_rain",
+			"charge",
+			"frost_bite"
+		],
+		"attack_delay": 21,
+		"control": 0.4,
+		"shrug": 0.65
+	},
+	"war_hound": {
+		"level": 28,
+		"family": "beast",
+		"name": "War Hound",
+		"hp": 304,
+		"min_hit": 14,
+		"max_hit": 26,
+		"armor": 3,
+		"melee": 52,
+		"evasion": 64,
+		"move_delay": 6,
+		"aggro": 7,
+		"xp": 423,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "6a5a4a",
+		"drops": [
+			["hide", 0.6]
+		],
+		"abilities": [
+			"fury"
+		]
+	},
+	"deserter": {
+		"level": 31,
+		"family": "humanoid",
+		"name": "Deserter",
+		"hp": 331,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 6,
+		"melee": 56,
+		"evasion": 71,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 478,
+		"gold": [
+			25,
+			70
+		],
+		"hostile": true,
+		"color": "7a6a5a",
+		"drops": [
+			["red_potion", 0.3],
+			["iron_ore", 0.2]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"sand_cobra": {
+		"level": 30,
+		"family": "serpent",
+		"name": "Sand Cobra",
+		"hp": 274,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 2,
+		"melee": 60,
+		"evasion": 96,
+		"move_delay": 6,
+		"aggro": 6,
+		"xp": 506,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "c8a060",
+		"drops": [
+			["red_potion", 0.12],
+			["basilisk_eye_circlet", 0.005]
+		],
+		"abilities": [
+			"venom_2"
+		]
+	},
+	"giant_scorpion": {
+		"level": 32,
+		"family": "arachnid",
+		"name": "Giant Scorpion",
+		"hp": 476,
+		"min_hit": 14,
+		"max_hit": 25,
+		"armor": 9,
+		"melee": 52,
+		"evasion": 44,
+		"move_delay": 8,
+		"aggro": 5,
+		"xp": 596,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "8a5a2a",
+		"drops": [
+			["red_potion", 0.15]
+		],
+		"abilities": [
+			"venom_2",
+			"crush"
+		],
+		"attack_delay": 21
+	},
+	"cinder_hound": {
+		"level": 35,
+		"family": "beast",
+		"name": "Cinder Hound",
+		"hp": 367,
+		"min_hit": 16,
+		"max_hit": 29,
+		"armor": 4,
+		"melee": 62,
+		"evasion": 79,
+		"move_delay": 6,
+		"aggro": 7,
+		"xp": 554,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "8a3a2a",
+		"drops": [
+			["hide", 0.6]
+		],
+		"abilities": [
+			"fury",
+			"burn"
+		]
+	},
+	"dune_stalker": {
+		"level": 35,
+		"family": "feline",
+		"name": "Dune Stalker",
+		"hp": 312,
+		"min_hit": 16,
+		"max_hit": 29,
+		"armor": 3,
+		"melee": 68,
+		"evasion": 111,
+		"move_delay": 6,
+		"aggro": 7,
+		"xp": 609,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "d0a860",
+		"drops": [
+			["hide", 0.8],
+			["stalker_claws", 0.005]
+		],
+		"abilities": [
+			"pounce",
+			"rend"
+		],
+		"attack_delay": 12
+	},
+	"basilisk": {
+		"level": 36,
+		"family": "serpent",
+		"name": "Basilisk",
+		"hp": 375,
+		"min_hit": 16,
+		"max_hit": 30,
+		"armor": 6,
+		"melee": 63,
+		"evasion": 81,
+		"move_delay": 8,
+		"aggro": 6,
+		"xp": 573,
+		"gold": [
+			0,
+			30
+		],
+		"hostile": true,
+		"color": "6a8a4a",
+		"drops": [
+			["red_potion", 0.2],
+			["hide", 0.5],
+			["basilisk_eye_circlet", 0.005]
+		],
+		"abilities": [
+			"venom_2",
+			"stone_gaze"
+		]
+	},
+	"dune_rhino": {
+		"level": 36,
+		"family": "beast",
+		"name": "Dune Rhino",
+		"hp": 676,
+		"min_hit": 20,
+		"max_hit": 36,
+		"armor": 10,
+		"melee": 63,
+		"evasion": 57,
+		"move_delay": 7,
+		"aggro": 5,
+		"xp": 860,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "9a8a7a",
+		"drops": [
+			["raw_meat", 0.35],
+			["hide", {"$f": 1}]
+		],
+		"abilities": [
+			"charge"
+		]
+	},
+	"tomb_mummy": {
+		"level": 37,
+		"family": "undead",
+		"name": "Tomb Mummy",
+		"hp": 538,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 6,
+		"melee": 58,
+		"evasion": 50,
+		"move_delay": 10,
+		"aggro": 6,
+		"xp": 711,
+		"gold": [
+			30,
+			90
+		],
+		"hostile": true,
+		"color": "c8b890",
+		"drops": [
+			["blue_potion", 0.3],
+			["silk", 0.3],
+			["grave_salt", 0.15]
+		],
+		"abilities": [
+			"dread_touch"
+		],
+		"attack_delay": 21,
+		"control": 0.8
+	},
+	"salamander": {
+		"level": 38,
+		"family": "reptile",
+		"name": "Salamander",
+		"hp": 393,
+		"min_hit": 17,
+		"max_hit": 31,
+		"armor": 5,
+		"melee": 66,
+		"evasion": 85,
+		"move_delay": 7,
+		"aggro": 6,
+		"xp": 612,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "d0602a",
+		"drops": [
+			["red_potion", 0.2],
+			["salamander_helm", 0.005]
+		],
+		"abilities": [
+			"burn"
+		]
+	},
+	"fire_imp": {
+		"level": 40,
+		"family": "demon",
+		"name": "Fire Imp",
+		"hp": 349,
+		"min_hit": 17,
+		"max_hit": 32,
+		"armor": 4,
+		"melee": 75,
+		"evasion": 125,
+		"move_delay": 6,
+		"aggro": 8,
+		"xp": 716,
+		"gold": [
+			20,
+			60
+		],
+		"hostile": true,
+		"color": "e04a2a",
+		"casts": "fire_bolt",
+		"drops": [
+			["blue_potion", 0.3],
+			["infernal_brand", 0.005]
+		],
+		"attack_delay": 12,
+		"control": 0.8,
+		"shrug": 0.2
+	},
+	"magma_golem": {
+		"level": 42,
+		"family": "golem",
+		"name": "Magma Golem",
+		"hp": 769,
+		"min_hit": 22,
+		"max_hit": 39,
+		"armor": 13,
+		"melee": 71,
+		"evasion": 66,
+		"move_delay": 10,
+		"aggro": 5,
+		"xp": 1036,
+		"gold": [
+			0,
+			40
+		],
+		"hostile": true,
+		"color": "a03a1a",
+		"drops": [
+			["iron_ore", {"$f": 1}],
+			["obsidian_shard", 0.15],
+			["golemheart_plate", 0.005]
+		],
+		"abilities": [
+			"crush",
+			"burn"
+		],
+		"attack_delay": 21,
+		"control": 0.6
+	},
+	"ash_giant": {
+		"level": 44,
+		"family": "giant",
+		"name": "Ash Giant",
+		"hp": 800,
+		"min_hit": 22,
+		"max_hit": 40,
+		"armor": 10,
+		"melee": 74,
+		"evasion": 69,
+		"move_delay": 9,
+		"aggro": 7,
+		"xp": 1096,
+		"gold": [
+			50,
+			140
+		],
+		"hostile": true,
+		"color": "6a6a6a",
+		"casts": "thrown_rock",
+		"drops": [
+			["blue_potion", 0.3],
+			["iron_ore", 0.5],
+			["giantsplitter", 0.005]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21,
+		"control": 0.6
+	},
+	"drake": {
+		"level": 44,
+		"family": "drake",
+		"name": "Drake",
+		"hp": 444,
+		"min_hit": 18,
+		"max_hit": 34,
+		"armor": 7,
+		"melee": 74,
+		"evasion": 98,
+		"move_delay": 6,
+		"aggro": 8,
+		"xp": 731,
+		"gold": [
+			40,
+			110
+		],
+		"hostile": true,
+		"color": "c04a2a",
+		"drops": [
+			["blue_potion", 0.4],
+			["red_potion", 0.4],
+			["dragon_scale", 0.15],
+			["drakescale_mail", 0.005]
+		],
+		"abilities": [
+			"fire_rain",
+			"burn"
+		],
+		"control": 0.4,
+		"shrug": 0.65
+	},
+	"flame_wraith": {
+		"level": 46,
+		"family": "spirit",
+		"name": "Flame Wraith",
+		"hp": 461,
+		"min_hit": 19,
+		"max_hit": 34,
+		"armor": 5,
+		"melee": 76,
+		"evasion": 102,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 771,
+		"gold": [
+			40,
+			110
+		],
+		"hostile": true,
+		"color": "f0a040",
+		"casts": "fire_bolt",
+		"drops": [
+			["blue_potion", 0.4],
+			["wailing_shroud", 0.005]
+		],
+		"abilities": [
+			"dread_touch",
+			"burn"
+		],
+		"control": 0.8
+	},
+	"elder_drake": {
+		"level": 48,
+		"family": "drake",
+		"name": "Elder Drake",
+		"hp": 1052,
+		"min_hit": 23,
+		"max_hit": 42,
+		"armor": 10,
+		"melee": 91,
+		"evasion": 117,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 2029,
+		"gold": [
+			80,
+			200
+		],
+		"hostile": true,
+		"color": "a02a1a",
+		"drops": [
+			["blue_potion", 0.6],
+			["hide", 0.5],
+			["dragon_scale", 0.15],
+			["drakescale_mail", 0.005]
+		],
+		"abilities": [
+			"fire_rain",
+			"charge",
+			"burn"
+		],
+		"control": 0.4,
+		"shrug": 0.65
+	},
+	"infernal": {
+		"level": 49,
+		"family": "demon",
+		"name": "Infernal",
+		"hp": 486,
+		"min_hit": 20,
+		"max_hit": 36,
+		"armor": 9,
+		"melee": 80,
+		"evasion": 108,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 832,
+		"gold": [
+			60,
+			160
+		],
+		"hostile": true,
+		"color": "701a1a",
+		"casts": "fire_bolt",
+		"drops": [
+			["blue_potion", 0.5],
+			["infernal_brand", 0.005],
+			["ember_seal", 0.005]
+		],
+		"abilities": [
+			"burn",
+			"dread_touch"
+		],
+		"control": 0.6,
+		"shrug": 0.4
+	},
+	"ashen_dragon": {
+		"level": 54,
+		"family": "drake",
+		"boss": true,
+		"name": "Ashen Dragon",
+		"hp": 2111,
+		"min_hit": 27,
+		"max_hit": 49,
+		"armor": 16,
+		"melee": 104,
+		"evasion": 130,
+		"move_delay": 7,
+		"aggro": 9,
+		"xp": 4680,
+		"gold": [
+			500,
+			900
+		],
+		"hostile": true,
+		"color": "5a4a4a",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["ashen_dragonplate", 0.04],
+			["cinderwing_axe", 0.04],
+			["dragon_scale", {"$f": 1}]
+		],
+		"abilities": [
+			"fire_rain",
+			"charge",
+			"burn"
+		],
+		"attack_delay": 21,
+		"control": 0.4,
+		"shrug": 0.8
+	},
+	"cutthroat": {
+		"level": 44,
+		"family": "pirate",
+		"name": "Cutthroat",
+		"hp": 444,
+		"min_hit": 18,
+		"max_hit": 34,
+		"armor": 6,
+		"melee": 74,
+		"evasion": 98,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 731,
+		"gold": [
+			50,
+			130
+		],
+		"hostile": true,
+		"color": "7a2a3a",
+		"drops": [
+			["red_potion", 0.4],
+			["silk", 0.2],
+			["corsair_cutlass", 0.005]
+		],
+		"abilities": [
+			"rend"
+		]
+	},
+	"reef_crab": {
+		"level": 44,
+		"family": "crustacean",
+		"name": "Reef Crab",
+		"hp": 622,
+		"min_hit": 17,
+		"max_hit": 30,
+		"armor": 14,
+		"melee": 66,
+		"evasion": 59,
+		"move_delay": 9,
+		"aggro": 4,
+		"xp": 877,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "d06a4a",
+		"drops": [
+			["raw_fish", 0.5]
+		],
+		"abilities": [
+			"crush"
+		],
+		"attack_delay": 21
+	},
+	"powder_gunner": {
+		"level": 45,
+		"family": "pirate",
+		"name": "Powder Gunner",
+		"hp": 362,
+		"min_hit": 7,
+		"max_hit": 14,
+		"armor": 4,
+		"melee": 37,
+		"evasion": 110,
+		"move_delay": 8,
+		"aggro": 8,
+		"xp": 901,
+		"gold": [
+			60,
+			150
+		],
+		"hostile": true,
+		"color": "4a3a3a",
+		"casts": "powder_shot",
+		"drops": [
+			["arrow", 0.5],
+			["blue_potion", 0.3],
+			["corsair_cutlass", 0.005]
+		]
+	},
+	"siren": {
+		"level": 46,
+		"family": "sea folk",
+		"name": "Siren",
+		"hp": 461,
+		"min_hit": 19,
+		"max_hit": 34,
+		"armor": 4,
+		"melee": 76,
+		"evasion": 102,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 771,
+		"gold": [
+			50,
+			150
+		],
+		"hostile": true,
+		"color": "70c0c0",
+		"casts": "chill",
+		"drops": [
+			["blue_potion", 0.5],
+			["raw_fish", 0.4],
+			["abyssal_pearl", 0.15],
+			["sirenscale_leathers", 0.005],
+			["tideglass_ring", 0.005]
+		],
+		"abilities": [
+			"siren_song"
+		],
+		"control": 0.6,
+		"shrug": 0.4
+	},
+	"sea_serpent": {
+		"level": 47,
+		"family": "serpent",
+		"name": "Sea Serpent",
+		"hp": 845,
+		"min_hit": 23,
+		"max_hit": 42,
+		"armor": 8,
+		"melee": 78,
+		"evasion": 73,
+		"move_delay": 7,
+		"aggro": 6,
+		"xp": 1187,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": true,
+		"color": "3a7a8a",
+		"drops": [
+			["red_potion", 0.4],
+			["abyssal_pearl", 0.1]
+		],
+		"abilities": [
+			"venom_3",
+			"frost_bite"
+		]
+	},
+	"corsair_captain": {
+		"level": 48,
+		"family": "pirate",
+		"name": "Corsair Captain",
+		"hp": 1052,
+		"min_hit": 23,
+		"max_hit": 42,
+		"armor": 10,
+		"melee": 91,
+		"evasion": 117,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 2029,
+		"gold": [
+			150,
+			400
+		],
+		"hostile": true,
+		"color": "5a1a2a",
+		"drops": [
+			["blue_potion", 0.6],
+			["gold_ore", 0.5],
+			["corsair_cutlass", 0.03],
+			["captain_sabre", 0.04],
+			["corsair_buckler", 0.04],
+			["banner_thread", {"$f": 1}]
+		],
+		"abilities": [
+			"rally",
+			"rend"
+		],
+		"control": 0.6
+	},
+	"drowned_one": {
+		"level": 50,
+		"family": "undead",
+		"name": "Drowned One",
+		"hp": 693,
+		"min_hit": 18,
+		"max_hit": 33,
+		"armor": 10,
+		"melee": 73,
+		"evasion": 66,
+		"move_delay": 8,
+		"aggro": 7,
+		"xp": 1023,
+		"gold": [
+			60,
+			160
+		],
+		"hostile": true,
+		"color": "4a6a7a",
+		"drops": [
+			["blue_potion", 0.4],
+			["grave_salt", 0.15]
+		],
+		"abilities": [
+			"dread_touch",
+			"frost_bite"
+		],
+		"attack_delay": 21,
+		"control": 0.6
+	},
+	"leviathan": {
+		"level": 55,
+		"family": "sea folk",
+		"boss": true,
+		"name": "Leviathan",
+		"hp": 2144,
+		"min_hit": 27,
+		"max_hit": 50,
+		"armor": 18,
+		"melee": 105,
+		"evasion": 133,
+		"move_delay": 8,
+		"aggro": 9,
+		"xp": 4785,
+		"gold": [
+			600,
+			1100
+		],
+		"hostile": true,
+		"color": "2a4a6a",
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["leviathan_hide", 0.04],
+			["abyssal_cowl", 0.04],
+			["abyssal_pearl", {"$f": 1}]
+		],
+		"abilities": [
+			"frost_rain",
+			"crush",
+			"siren_song"
+		],
+		"attack_delay": 21,
+		"control": 0.4,
+		"shrug": 0.8
+	},
+	"concord_guard": {
+		"level": 40,
+		"family": "humanoid",
+		"side": "concord",
+		"name": "Concord Guard",
+		"hp": 2400,
+		"min_hit": 30,
+		"max_hit": 48,
+		"armor": 12,
+		"melee": 120,
+		"evasion": 90,
+		"move_delay": 6,
+		"aggro": 8,
+		"xp": 600,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "3a5aa8",
+		"drops": [],
+		"idle": "Move along, citizen."
+	},
+	"concord_patrol": {
+		"level": 18,
+		"family": "humanoid",
+		"side": "concord",
+		"name": "Concord Patrol",
+		"hp": 240,
+		"min_hit": 9,
+		"max_hit": 17,
+		"armor": 6,
+		"melee": 38,
+		"evasion": 34,
+		"move_delay": 7,
+		"aggro": 7,
+		"xp": 160,
+		"gold": [
+			10,
+			30
+		],
+		"hostile": false,
+		"color": "4a6ab0",
+		"drops": [
+			["red_potion", 0.3],
+			["iron_ore", 0.15],
+			["highwayman_sabre", 0.005]
+		],
+		"idle": "The roads are watched. Travel safe."
+	},
+	"ember_raider": {
+		"level": 26,
+		"family": "humanoid",
+		"side": "host",
+		"name": "Ember Raider",
+		"hp": 420,
+		"min_hit": 13,
+		"max_hit": 24,
+		"armor": 7,
+		"melee": 52,
+		"evasion": 48,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 260,
+		"gold": [
+			20,
+			60
+		],
+		"hostile": false,
+		"color": "a03a2a",
+		"drops": [
+			["red_potion", 0.3],
+			["iron_ore", 0.15]
+		],
+		"abilities": [
+			"rend"
+		],
+		"idle": "The Host remembers who stands aside."
+	},
+	"concord_soldier": {
+		"level": 30,
+		"family": "humanoid",
+		"side": "concord",
+		"name": "Concord Soldier",
+		"hp": 520,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 9,
+		"melee": 58,
+		"evasion": 54,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 300,
+		"gold": [
+			30,
+			70
+		],
+		"hostile": false,
+		"color": "3a5ab0",
+		"drops": [
+			["red_potion", 0.3],
+			["iron_ore", 0.15]
+		],
+		"abilities": [
+			"rend"
+		],
+		"idle": "Hold the line."
+	},
+	"ember_soldier": {
+		"level": 30,
+		"family": "humanoid",
+		"side": "host",
+		"name": "Ember Soldier",
+		"hp": 520,
+		"min_hit": 15,
+		"max_hit": 27,
+		"armor": 9,
+		"melee": 58,
+		"evasion": 54,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 300,
+		"gold": [
+			30,
+			70
+		],
+		"hostile": false,
+		"color": "a02a1a",
+		"drops": [
+			["red_potion", 0.3],
+			["iron_ore", 0.15]
+		],
+		"abilities": [
+			"burn"
+		],
+		"idle": "Ash to ash."
+	},
+	"warlord": {
+		"name": "Warlord",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"recruiter": "ember_host",
+		"color": "8a1a1a",
+		"idle": "The Host takes only those who have bled for it."
+	},
+	"concord_captain": {
+		"level": 36,
+		"family": "humanoid",
+		"side": "concord",
+		"name": "Concord Captain",
+		"hp": 1300,
+		"min_hit": 20,
+		"max_hit": 36,
+		"armor": 11,
+		"melee": 75,
+		"evasion": 66,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 900,
+		"gold": [
+			80,
+			200
+		],
+		"hostile": false,
+		"color": "2a4aa0",
+		"points": 100,
+		"drops": [
+			["blue_potion", 0.5],
+			["bronze_ore", 0.3],
+			["banner_thread", 0.1]
+		],
+		"abilities": [
+			"rally",
+			"rend"
+		],
+		"control": 0.6,
+		"idle": "Report to the fort, soldier."
+	},
+	"ember_captain": {
+		"level": 36,
+		"family": "humanoid",
+		"side": "host",
+		"name": "Ember Captain",
+		"hp": 1300,
+		"min_hit": 20,
+		"max_hit": 36,
+		"armor": 11,
+		"melee": 75,
+		"evasion": 66,
+		"move_delay": 7,
+		"aggro": 8,
+		"xp": 900,
+		"gold": [
+			80,
+			200
+		],
+		"hostile": false,
+		"color": "901a10",
+		"points": 100,
+		"drops": [
+			["blue_potion", 0.5],
+			["bronze_ore", 0.3],
+			["banner_thread", 0.1]
+		],
+		"abilities": [
+			"rally",
+			"burn"
+		],
+		"control": 0.6,
+		"idle": "Burn bright, die young."
+	},
+	"concord_general": {
+		"level": 48,
+		"family": "humanoid",
+		"side": "concord",
+		"name": "General Varrow",
+		"hp": 5200,
+		"min_hit": 34,
+		"max_hit": 58,
+		"armor": 15,
+		"melee": 110,
+		"evasion": 90,
+		"move_delay": 7,
+		"aggro": 9,
+		"xp": 6000,
+		"gold": [
+			400,
+			800
+		],
+		"hostile": false,
+		"color": "1a3a90",
+		"points": 300,
+		"respawn": 24000,
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["silver_ore", {"$f": 1}],
+			["lightbringer_maul", 0.04],
+			["marshal_greathelm", 0.04],
+			["banner_thread", {"$f": 1}]
+		],
+		"abilities": [
+			"rally",
+			"charge",
+			"rend"
+		],
+		"control": 0.4,
+		"shrug": 0.5,
+		"idle": "The Concord endures."
+	},
+	"ember_general": {
+		"level": 48,
+		"family": "humanoid",
+		"side": "host",
+		"name": "Pyre-General Sorn",
+		"hp": 5200,
+		"min_hit": 34,
+		"max_hit": 58,
+		"armor": 15,
+		"melee": 110,
+		"evasion": 90,
+		"move_delay": 7,
+		"aggro": 9,
+		"xp": 6000,
+		"gold": [
+			400,
+			800
+		],
+		"hostile": false,
+		"color": "701010",
+		"points": 300,
+		"respawn": 24000,
+		"drops": [
+			["blue_potion", {"$f": 1}],
+			["silver_ore", {"$f": 1}],
+			["pyre_vestments", 0.04],
+			["cinderfists", 0.04],
+			["banner_thread", {"$f": 1}]
+		],
+		"abilities": [
+			"rally",
+			"fire_rain",
+			"burn"
+		],
+		"control": 0.4,
+		"shrug": 0.5,
+		"idle": "Everything burns in the end."
+	},
+	"host_guard": {
+		"level": 40,
+		"family": "humanoid",
+		"side": "host",
+		"name": "Host Guard",
+		"hp": 2400,
+		"min_hit": 30,
+		"max_hit": 48,
+		"armor": 12,
+		"melee": 120,
+		"evasion": 90,
+		"move_delay": 6,
+		"aggro": 8,
+		"xp": 600,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "8a1a1a",
+		"drops": [],
+		"idle": "Cinderfall burns for no one."
+	},
+	"merchant": {
+		"name": "Merchant",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"vendor": true,
+		"color": "d9b23c"
+	},
+	"warden": {
+		"name": "Warden",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "2f6b4f",
+		"quests": [
+			"wolves",
+			"pack",
+			"smithy",
+			"bandits",
+			"brood",
+			"set_sail"
+		],
+		"idle": "Valemoor sleeps easier because of you."
+	},
+	"smith": {
+		"name": "Smith",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"crafter": true,
+		"color": "5a5148",
+		"quests": [
+			"ore"
+		],
+		"idle": "The forge is yours."
+	},
+	"carpenter": {
+		"name": "Carpenter",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"crafter": true,
+		"trade": "carpentry",
+		"color": "8a6a40",
+		"idle": "Good wood, straight grain. That is the whole secret."
+	},
+	"tailor": {
+		"name": "Tailor",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"crafter": true,
+		"trade": "tailoring",
+		"color": "9a5a7a",
+		"idle": "Hides and silk, and I will dress you for the road."
+	},
+	"alchemist": {
+		"name": "Alchemist",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"crafter": true,
+		"trade": "alchemy",
+		"color": "5a8a7a",
+		"idle": "Redleaf for the blood, bluebell for the mind."
+	},
+	"cook": {
+		"name": "Cook",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"crafter": true,
+		"trade": "cooking",
+		"color": "b08050",
+		"idle": "Nobody fights well on an empty stomach."
+	},
+	"ranger": {
+		"name": "Ranger",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "4a6a3a",
+		"quests": [
+			"sw_weavers",
+			"sw_wraiths",
+			"sw_rootwarden",
+			"sw_foreman"
+		],
+		"idle": "Southwood keeps its secrets. Fewer of them now."
+	},
+	"steward": {
+		"name": "Steward",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "3a3040",
+		"quests": [
+			"br_drakes",
+			"br_infernals",
+			"br_sand_king",
+			"br_matriarch"
+		],
+		"idle": "Blackreach stands because people like you go out there."
+	},
+	"concord_quartermaster": {
+		"name": "Quartermaster",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "3a5a9a",
+		"quests": [
+			"fq_concord_captain",
+			"fq_concord_soldiers"
+		],
+		"idle": "The Dawn Guard thanks you. There is always more to do."
+	},
+	"host_quartermaster": {
+		"name": "Quartermaster",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "8a2a1a",
+		"quests": [
+			"fq_host_captain",
+			"fq_host_soldiers"
+		],
+		"idle": "Ash to ash. Come back when your blade is thirsty."
+	},
+	"stable_master": {
+		"name": "Stable Master",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"vendor": true,
+		"color": "8a6a3a",
+		"sells": [
+			"riding_horse",
+			"war_horse",
+			"destrier"
+		],
+		"idle": "A good horse gets you there and back. Not into town, mind."
+	},
+	"magician": {
+		"name": "Magician",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"vendor": true,
+		"mage_shop": true,
+		"color": "5b4fd0",
+		"sells": [
+			"scroll_mend",
+			"scroll_firebolt",
+			"scroll_greater_mend",
+			"scroll_purify",
+			"scroll_cure_poison",
+			"scroll_release",
+			"scroll_frost_shard",
+			"scroll_arc_bolt",
+			"scroll_snare",
+			"scroll_bind",
+			"scroll_thunderclap",
+			"scroll_ember_lash",
+			"scroll_second_skin",
+			"scroll_envenom",
+			"scroll_blind",
+			"scroll_hailfall",
+			"scroll_sunwrath",
+			"scroll_glacial_maw",
+			"scroll_revive",
+			"scroll_veil",
+			"scroll_homeward_gate",
+			"scroll_immolate",
+			"scroll_cataclysm",
+			"scroll_restore",
+			"scroll_hallowed_ground",
+			"scroll_blessed_edge",
+			"scroll_font_of_life",
+			"scroll_oathguard",
+			"warding_knot"
+		],
+		"idle": "Every spell worth knowing was written down once. Read it, and it is yours."
+	},
+	"shipwright": {
+		"name": "Shipwright",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"vendor": true,
+		"color": "4a6a8a",
+		"sells": [
+			"rowboat",
+			"sloop",
+			"galleon"
+		],
+		"idle": "Coasts and lakes in a rowboat. The open sea wants a real ship, one day."
+	},
+	"trainer": {
+		"name": "Trainer",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "4f6b2f",
+		"quests": [
+			"g_wolves",
+			"g_pack",
+			"g_bandits",
+			"g_brood"
+		],
+		"idle": "You are ready for the world beyond the grounds. Go well."
+	},
+	"castaway_elder": {
+		"name": "Old Corrin",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "8a7a5a",
+		"quests": [
+			"shore",
+			"to_valemoor"
+		],
+		"idle": "The sea gives, the sea takes. Mind the crabs."
+	},
+	"marshal": {
+		"name": "Marshal",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "3a5a9a",
+		"quests": [
+			"crypt"
+		],
+		"recruiter": "dawn_guard",
+		"idle": "Thornhold stands. For now."
+	},
+	"north_smith": {
+		"name": "Smith",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"crafter": true,
+		"color": "6a6a74",
+		"idle": "Cold iron rings truest."
+	},
+	"free_speaker": {
+		"name": "Free Speaker",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"renounce": true,
+		"color": "9a9aa6",
+		"idle": "No crown, no host. Only the road."
+	},
+	"pardoner": {
+		"name": "Keeper of the Dawn Shrine",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"pardon": true,
+		"color": "e8d890",
+		"idle": "The Dawn keeps no grudges against those who keep faith."
+	},
+	"ember_confessor": {
+		"name": "Ember Confessor",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"pardon": true,
+		"pardons": "host",
+		"color": "b0402a",
+		"idle": "The fire forgives those who return to it."
+	},
+	"priest": {
+		"name": "Priest",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"healer": true,
+		"color": "f0e8c8",
+		"idle": "Walk in the light."
+	},
+	"healer": {
+		"name": "Healer",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"healer": true,
+		"color": "e0d8b0",
+		"idle": "Rest easy. You are whole."
+	},
+	"harbour_master": {
+		"name": "Harbour Master",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"harbour": true,
+		"color": "28467a",
+		"idle": "Ships sail to the Mainland from here."
+	},
+	"caravan": {
+		"level": 30,
+		"family": "humanoid",
+		"side": "concord",
+		"name": "Supply Caravan",
+		"hp": 2500,
+		"min_hit": 0,
+		"max_hit": 0,
+		"armor": 12,
+		"melee": 0,
+		"evasion": 10,
+		"move_delay": 8,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "8a6a3a",
+		"drops": [],
+		"respawn": 99999999,
+		"event_only": true
+	},
+	"host_caravan": {
+		"level": 30,
+		"family": "humanoid",
+		"side": "host",
+		"name": "Host Supply Wagon",
+		"hp": 2500,
+		"min_hit": 0,
+		"max_hit": 0,
+		"armor": 12,
+		"melee": 0,
+		"evasion": 10,
+		"move_delay": 8,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"color": "6a3a2a",
+		"drops": [],
+		"respawn": 99999999,
+		"event_only": true
+	},
+	"citizen": {
+		"name": "Citizen",
+		"hp": 30,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 8,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"townsfolk": true,
+		"color": "a08a6a"
+	},
+	"porter": {
+		"name": "Porter",
+		"hp": 40,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 9,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"townsfolk": true,
+		"color": "7a6040"
+	},
+	"fisher": {
+		"name": "Fisher",
+		"hp": 30,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 8,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"townsfolk": true,
+		"color": "4a7a8a"
+	},
+	"child": {
+		"name": "Child",
+		"hp": 15,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 7,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"townsfolk": true,
+		"color": "c0a080"
+	},
+	"banker": {
+		"name": "Banker",
+		"hp": 100,
+		"min_hit": 1,
+		"max_hit": 1,
+		"armor": 0,
+		"melee": 0,
+		"evasion": 0,
+		"move_delay": 0,
+		"aggro": 0,
+		"xp": 0,
+		"gold": [
+			0,
+			0
+		],
+		"hostile": false,
+		"banker": true,
+		"color": "7a4fb5"
+	}
+}

@@ -13,8 +13,54 @@ Read `docs/PLAN.md` sections 3.3 and 4 first.
 
 ## Where it stands (2026-12-03)
 
-**Done:** nothing yet. The plan was written in `b4c991d8`; no step has a
-commit.
+**Done (branch `server-round`, 2026-12-03):** W1 to W7, one commit each
+(`d79c3c68`, `a98096a0`, `4c5ef712`, `8eb4c12d`, `41b1a407`, `f65e607a`,
+`dc39a997`). Each passed the full suite, `same_world.sh` (33,204
+body-checkpoints identical) and the bench (no part slower). `sim/world.gd`
+went from 5,512 to 4,282 lines; it did not reach the plan's 2,900 because of
+four things the steps found:
+
+- A **static** function cannot call the world's statics from another file
+  (it has no `w`). Four armies statics that read `side_group` or `enemies`
+  (`rank_for_points`, `points_for`, `war_points_for`, `_change_side`) and
+  `_play_time` (reads `TICKS_PER_SECOND`) stayed in the world.
+- The `GATHER` table stayed: tests and `sim/events.gd` read it.
+- Every moved function that a caller outside the new file uses keeps a
+  one-line forward in the world (about 80 of them): the view, tests and
+  tools call `World.x` and `w.x`. W6's callers in `sim/ai/`, `sim/events.gd`,
+  `sim/outline.gd` and the world itself call `Towns` directly.
+- The sections "sides and the law", "who fights whom", "tick" and
+  "persistence" are the world's own and stay.
+
+**M1 to M5 (the view) are done too**, one commit each (`84c05a44`,
+`519eda5c`, `66648824`, `cf0bd50f`, and M5 after them): `view/map_screen.gd`,
+`actors.gd`, `ground.gd`, `creation.gd`, `interface.gd`. `view/main.gd` went
+from 5,074 to 3,850 lines. What the view steps found:
+
+- The proof of rule 5, a byte-for-byte equal preview picture, **cannot hold**:
+  `tools/gear_preview.gd` writes a different picture each run, even on the
+  same code (the ground under the figure differs, and the colour of fully
+  transparent pixels). The proof used instead is `tools/robot_all.sh` and a
+  look at the robot's screenshots.
+- The receiver is called `main`, not `m`: `_paint_area_tab` has a parameter
+  named `m`. Constants other functions read (`GEAR_ORDER`, `GEAR_FRAME`,
+  `GEAR_SHORT`) stayed in `view/main.gd`; the new files read them as
+  `main.GEAR_*`. Functions used as Callables (`_pick`, `_fit_rows`,
+  `_centre_creation`) kept their forwards.
+- `var x := main.something` does not compile (untyped); those became
+  `var x: Type =` or `var x =`.
+- A **robot flake that is not from the split**: window 3 of
+  `tools/robot_all.sh` (cleric, gladiator) fails "walked up to the teammate"
+  and its neighbours about half the time, on `main` before the split too
+  (checked at `ce280f7c`: 2 of 4 runs). The cleric and the gladiator pass
+  alone. Not investigated.
+
+Not done: D1, D2. The mover used for W2 to W7 is
+`tools/split_move.py` (usage in its header): it rewrites the bodies by the
+rules of 1.1, writes the new file and leaves the forwards. It stops when a
+static function reads a world member. Review each result and run the three
+proofs; two things it does not see are a local variable named `w` (W6's
+`spot_queue` had two) and a default value with a comma.
 
 Since the plan, both files grew: `sim/world.gd` is 5,501 lines with 229
 functions (was 4,707 and 198), `view/main.gd` 5,074 with 206 (was 3,498
@@ -29,15 +75,11 @@ M5), M3 moves the ground code as it is, and `tools/make_art.py` may go at
 D2.
 
 **Next steps, in order:**
-1. The owner says when (answered: now, first in the round). Both files are edited by most lines of work, and
-   the project is in a wrap-up round: the start of the next round, before
-   other sessions begin, is the quiet moment this plan needs.
-2. W1 the bank, then W2 to W7, one commit each, merged at once.
-3. M1 the map screen, then M2 to M5. M2 needs the gear batches done; M3
-   needs `docs/VIEW.md` V1 decided.
-4. D1 (any time): PLAN problems 2 and 3 still say sprites are simple and
-   armour is not shown; check them against `docs/GEAR_ART.md` and point
-   at it. D2 waits on the gear art list being empty and the owner's yes.
+1. (Done: the owner said now, first in the round.)
+2. (Done: W1 to W7, one commit each.)
+3. (Done: M1 to M5.)
+4. D1 (done 2026-12-03, Server line: PLAN.md brought up to date, problems 2
+   and 3 already point at `docs/GEAR_ART.md`). D2 waits on the gear art list being empty and the owner's yes.
 
 **Open questions for the owner:**
 1. Build the split at the start of the next round, with the other lines

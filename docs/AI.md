@@ -70,8 +70,8 @@ Three separate AIs, each written by hand:
 - Decisions every `DECISION_TICKS` (10), staggered by id; acting every tick.
 - Threat tables with switch margins, attack tokens, claims: sound, standard
   practice, working.
-- Shared distance fields for town goals (`World.flow`) and the swap/yield
-  rules that make queues work.
+- Shared distance fields for town goals (`World.flow`) and the queues and
+  detours that keep walkers apart (nobody swaps places since TWEAKS R6).
 - Same rules as the player: agents go through `try_move`, `try_attack`,
   `try_cast`, `use_item`.
 
@@ -1843,7 +1843,7 @@ static func update(w, g: Dictionary) -> void        # refreshes focus and anchor
 - `Senses.look`: a teammate is never in `foes` or `enemies`, always
   counts in `allies`; a creature on a teammate is always `ally_foe`
   material.
-- `World.yields`: teammates let each other past.
+- ~~`World.yields`: teammates let each other past~~ removed by TWEAKS R6 (nobody swaps places).
 
 **Asking.** In `World.talk`, when the faced entity is an adventurer:
 `ask = {"kind": "team", "who": npc.id}` and return true. Put this branch
@@ -2293,6 +2293,43 @@ something: fix the engine, not the creature.
   then heals `heal_pct` of its maximum health.
 - Test: the creature heals once under 40%, not again before the
   cooldown; killing it during the warning prevents the heal.
+
+### A10. Adventurers live like players (after the whole C++ port)
+
+Owner (2026-12-04), looking at a town square of only townsfolk: AI
+adventurers should live like real players. **Planned, not started: built
+after the whole C++ refactor (ENGINE E7 to E11 done), in C++ only**
+(ENGINE 7.6: before E9 every AI change is made twice). It changes how the
+world plays, so `same_world` and the recordings differ: new baselines, and
+the owner sees towns and a death before it goes in.
+
+Today (checked 2026-12-04): a town trip walks to the merchant, sells loot,
+buys back only the kit (red and blue potions, arrows), banks gold above 800
+(9,000 if rich) and walks home; a death drops the bag and 30 s later the
+adventurer is back home restocked from its bank (a stand-in for the ghost's
+walk to a priest); only a player's teammate near a reviver stays a ghost.
+Adventurers spend almost all their time in the wilds, so town squares show
+townsfolk only.
+
+What A10 adds, each its own slice, data-driven where it can be:
+1. **Time in town.** Between hunts an adventurer rests, chats, walks between
+   shops, waits for friends: town squares hold adventurers like players.
+2. **Death as a player.** A ghost walks to the nearest priest and is raised
+   (or by a teammate's Revive), then goes back for its bag if it is worth it.
+3. **Real shopping.** Buys gear upgrades for its class by level and budget,
+   from the same shop list, prices and rules as a player; sells what it
+   cannot use; repairs.
+4. **The bank as a player.** Withdraws when it needs gold for an upgrade or
+   a restock, keeps savings otherwise.
+5. **Meeting up.** Forms or joins a team in town before heading out (T3's
+   asks), and regroups there after a wipe.
+6. Quests and crafting, as far as adventurers do not already (to check
+   against ENGINE E7c and E7d first).
+
+Rules: every action goes through the same world calls a player's input
+uses (no shortcuts), the E10 rules of ENGINE 7.6 hold (own zone, read-only
+percept, intents applied in order, zone dice), and town load stays inside
+the SCALE 18 budget.
 
 ---
 

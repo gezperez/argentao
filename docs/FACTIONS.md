@@ -2,7 +2,7 @@
 
 Owner's direction (2026-11-30): design the factions and the faction towns,
 following ImperiumAO's structure. IAO's factions are built around players
-fighting players; Argentao is single player, so every rival is a computer
+fighting players; IridiumAO began single player, so every rival is a computer
 side (soldiers, patrols, caravans, squads). Names, titles, items and numbers
 here are ours. Read with `docs/WORLD.md` (where the towns are) and
 `docs/PLAN.md` (rules, tests).
@@ -529,12 +529,13 @@ entry in section 2, and the creation choice in section 11. Not built yet.
 
 ### 12.3 Kills
 
-- **A kill is the death of an adventurer** (a computer-run character) by
-  your hand. Creatures, soldiers and guards do not count.
-- **An adventurer more than 10 levels below you does not count.**
+- **A kill is the death of a character** (an adventurer, or a real player:
+  owner, 2026-12-03) by your hand. Creatures, soldiers and guards do not count.
+- **A character 10 or more levels below you does not count** (owner,
+  2026-12-03; "10 or more", as SERVER.md 6.7).
 - Two counters, kept for life and saved:
-  - *Army kills:* adventurers of the Unsworn or the Ember Host.
-  - *Ember kills:* every adventurer: Unsworn, Concord, Dawn Guard or Ember
+  - *Army kills:* characters of the Unsworn or the Ember Host.
+  - *Ember kills:* every character: Unsworn, Concord, Dawn Guard or Ember
     (an Ember killing an Ember counts).
 - A Concord's kills of Concord cannot happen (you turn Unsworn first), so
   they never count towards the army. If you are pardoned back into the
@@ -602,7 +603,7 @@ entry in section 2, and the creation choice in section 11. Not built yet.
   Unsworn); `army` stays. The `points` wallets and `Data.RANKS` (15) go,
   replaced by two kill counters and ten ranks per army.
 - `sim/faction.gd`: who may attack whom; no fighting in a city for anyone;
-  the kill rule (adventurer, not more than 10 levels below).
+  the kill rule (a character, not 10 or more levels below).
 - Creation: Concord only. The Host's adventurers: today 42% of
   adventurers are Host; they now come from Unsworn adventurers with
   enough kills (PEOPLE, a follow-up).
@@ -616,3 +617,108 @@ entry in section 2, and the creation choice in section 11. Not built yet.
 2. Adventurers all start Concord; some turn Unsworn in play, and some of
    those reach the Ember Host by kills. The Host starts small and grows.
    (Today's 42% Host at the start goes away; PEOPLE follows.)
+
+### 12.8 Build steps (Server line, proposed 2026-12-03; GDScript rules, the Engine line ports later)
+
+Scope measured: `renegade` 32 places, `.points` 15, `RANKS` 10, `"host"` 28,
+`.army` 36, `faction` 101 across `sim/`, `server/`, `view/`; `tests/data/e4_small.rec`
+is a recording the C++ engine replays, so every step that changes what a
+fight does re-records it (the Engine line is told first). One commit each,
+tests with it:
+
+1. **Rules only, nothing wired** (`sim/link/rules.gd`, pure and testable):
+   standing of an entity (`concord`/`unsworn`/`host`), `may_attack(a, b,
+   in_city, safe_mode)`, the level floor (a character under level 10 cannot
+   be attacked by another person on any map), `kill_counts(killer, victim)`
+   (a character, not 10 or more levels below), rank from a kill count for
+   both armies (600 gives rank 4). Tests: the whole 12.2 table, 12.3 and 12.4.
+2. **Fighting rules in the world**: no strike or spell on a person inside a
+   city; the first strike with safe mode off against a Concord turns a
+   Concord Unsworn; a Dawn Guard member doing it loses the army. Re-record
+   `e4_small.rec` only if a recorded fight changes.
+3. **Counters and ranks**: two kill counters per character, saved (a save
+   migration: points and old ranks go, army kills start at 0), rank follows
+   the counter, joining at the Marshal (Concord, level 35, 300 army kills)
+   and the Warlord (Unsworn, level 35, 500 Ember kills), leaving, pardon
+   at the Dawn Shrine. Faction gear only from rank (12.5).
+4. **Creation and people**: Concord only at creation (no Cinderfall start,
+   no choice); adventurers all start Concord, some turn Unsworn in play (PEOPLE
+   follow-up; the 42% Host start goes away); view texts and the standing
+   shown in the UI (Client line).
+
+**Answered (owner, 2026-12-03, DECISIONS eb6c1f29):** kills of real players
+count toward rank like adventurers, with the same 10-level rule. (12.3's
+"an adventurer (a computer-run character)" reads: any character.)
+
+**Step 1 done** (2026-12-03): `sim/link/rules.gd` has `standing`, `may_attack`
+(`"no"`, `"yes"` or `"unsworn"`), `kill_counts` and `rank_from_kills`, tested
+by group `standings` (`tests/test_standings.gd`); nothing in the world calls
+them yet. The kill gap is "10 or more" (`Rules.KILL_GAP`, owner's answer).
+The level floor covers computer-run adventurers too (owner, DECISIONS
+dd4131ec): neither players nor adventurers may attack a player under level 10;
+creatures still can.
+
+**Step 2 done** (2026-12-03): in `sim/world.gd`, `_can_harm` refuses any
+character's blow at a player under level 10 (adventurer AI never picks such a
+player as prey, since it targets only where `_can_harm` holds), and `peaceful`
+now holds between two characters whenever either stands in a city, whatever the
+side (guards and soldiers keep their old town law). The Concord-strikes-Concord
+turn to Unsworn, and the Dawn Guard member losing the army, already existed
+(`_turn_renegade`, FACTIONS 11). Fights between characters change, so
+`tests/data/e4_small.rec` and same_world may differ.
+
+**Step 3 done** (2026-12-03): faction points are gone; two kill counters per
+character (`army_kills`: victims of the Unsworn or the Host; `ember_kills`: every
+character; both for life, saved). Rank follows the counter by itself
+(`Armies.sync_rank` after each counted kill; `Rules.rank_from_kills`, 10 ranks, the
+titles of 12.4 in `content/ranks.json`); the new rank's gear is collected at the
+recruiter ("Collect your gear"; weapon tiers at ranks 1, 3, 5, 7, 10, armour at 1
+and 10, the items' `rank` remapped 1/4/8/11/15 to 1/3/5/7/10). Joining: the Dawn
+Guard needs a Concord, level 35 and 300 army kills; the Ember Host an Unsworn (or
+a Host-side body without army), level 35 and 500 Ember kills, and joining makes the
+side `host`. Leaving the Dawn Guard is free; leaving the Host costs the renounce
+price (3,000 gold) and makes you Unsworn with the Concord as `former_side`, so the
+Dawn Shrine's pardon is the way back. Kills stay. Soldiers' deaths pay nothing
+(the engine's `faction_points` reaction is kept as a no-op); events and faction
+quests pay reputation only. Kills of the same victim within `WAR_REPEAT_TICKS` do
+not count twice. A Host body striking a Host body is no longer a renegade
+(`_turn_renegade` is for the Concord only); Host adventurers do not hunt each
+other yet (a PEOPLE follow-up).
+**Save migration** (`Entity.from_dict`): a save with neither counter: a member
+keeps its rank (counter set to entry + (rank - 1) * 100, rank clamped to 10),
+anyone else starts at 0; `points` is ignored and no longer written. Tested by
+`test_old_save_points_become_kills`.
+
+**Step 4 done** (2026-12-03): creation is Concord only. `World.character_new`
+ignores the faction asked for (an old client may still send "host") and
+refuses a city that is not a start (`content/origin_cities.json` gets
+`"start": true/false`; Cinderfall is false; `Data.start_cities()`); the creation
+screen (`view/creation.gd`) lists only the start cities and says everyone starts
+in the Concord. Adventurers are all born Concord (the old 58/42 draw is kept
+as a discarded draw so every later draw of a world keeps its place); 6% of
+those not on the Isle or the grounds are Unsworn; at level 35 a Concord may
+serve in the Dawn Guard and an Unsworn in the Ember Host (so the Host starts
+small and grows with the Unsworn; a Host member's side is `host`). Roster
+characters born in a city's grounds are Concord, and none is born in
+Cinderfall's. Tests that made a Host player at creation make a Concord and set
+the side by hand (`test_net_blow_changes_health`). Host adventurers still do
+not hunt each other (PEOPLE follow-up).
+
+**FACTIONS 12 is done** (steps 1 to 4, 2026-12-03).
+
+**Host adventurers hunt each other** (done 2026-12-03, Server line, PEOPLE
+follow-up). `World._can_harm`: an adventurer of the Host may strike any
+character that is not a teammate (before: not its own side); the city law
+(`peaceful`), the Isle, ghosts and the level floor (a player under level 10)
+are unchanged. A Host *player* is still bound by safe mode. The courage rule
+(`Inputs.brave_enough`): an Ember Host member needs no greed to pick on its
+own side (others still do), and only goes for one it clearly outweighs (the
+same odds bar plus 0.4). Its kill counts as any Host victim does (army and
+Ember counters) and does not turn it renegade. Not changed: an adventurer
+under level 10 is not protected (the floor is for players, SERVER 6.7), and
+area spells still skip a friend (`friend`: Host and Unsworn count as friends
+for healing), so a Host mage's area spell does not hit another Host member
+while its bolts do. Tests: `test_host_adventurers_hunt_each_other`. same_world:
+identical at t=2400 (44,532 body checkpoints): the world starts without Host
+adventurers in range of each other; the full suite and the engine replays
+(`e4_small`, `e5_small`: 0 differ) are unchanged.

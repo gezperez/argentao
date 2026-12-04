@@ -1,6 +1,6 @@
 # Creatures design
 
-How Argentao's creatures are built, from a study of ImperiumAO's bestiary
+How IridiumAO's creatures are built, from a study of ImperiumAO's bestiary
 (182 creatures with level, health, hit, defence, attack power, evasion,
 attack speed, special attacks, resistances, drops and home zones, from
 manual.imperiumao.com.ar, 2026-11-30). As always: we take the **shape**;
@@ -8,6 +8,11 @@ names, numbers, art and abilities are ours. Read with `docs/WORLD.md`
 (where creatures live) and `docs/PLAN.md` 5.4 (the stat scale).
 
 ## Where it stands (2026-12-03)
+
+**Planned (owner, 2026-12-03, `docs/TWEAKS.md`):** R4, creatures appear on a
+random free tile of their map at every (re)spawn, never on a safe tile or
+near a player or exit; **bosses keep their lair**; counts and kinds per map
+unchanged. R1, no creature glows, bosses included.
 
 **Done:**
 - Step 1, model and abilities (World Phase C, 13cbc0c8): creature spells

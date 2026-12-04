@@ -3,7 +3,9 @@ extends RefCounted
 ## the game. Node-free and seeded, like the rest of sim/.
 
 const Data = preload("res://sim/data.gd")
+const Armies = preload("res://sim/armies.gd")
 const Combat = preload("res://sim/combat.gd")
+const Dice = preload("res://sim/dice.gd")
 
 ## Name parts by race, our own (no names from IAO or AO).
 const NAME_PARTS := {
@@ -39,7 +41,7 @@ static func _pick_weighted(rng: RandomNumberGenerator, weights: Dictionary) -> S
 	var total := 0
 	for k in weights:
 		total += int(weights[k])
-	var roll: int = rng.randi_range(1, total)
+	var roll: int = Dice.between(rng, 1, total)
 	for k in weights:
 		roll -= int(weights[k])
 		if roll <= 0:
@@ -49,7 +51,7 @@ static func _pick_weighted(rng: RandomNumberGenerator, weights: Dictionary) -> S
 
 static func make_name(rng: RandomNumberGenerator, race: String) -> String:
 	var parts: Array = NAME_PARTS.get(race, NAME_PARTS["human"])
-	return str(parts[0][rng.randi_range(0, parts[0].size() - 1)]) + str(parts[1][rng.randi_range(0, parts[1].size() - 1)])
+	return str(parts[0][Dice.between(rng, 0, parts[0].size() - 1)]) + str(parts[1][Dice.between(rng, 0, parts[1].size() - 1)])
 
 
 ## A description of a new adventurer for a place with this level band: class,
@@ -58,33 +60,39 @@ static func make_name(rng: RandomNumberGenerator, race: String) -> String:
 static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: String) -> Dictionary:
 	var cls: String = _pick_weighted(rng, class_weights())
 	var races: Array = Data.RACES.keys()
-	var race: String = races[rng.randi_range(0, races.size() - 1)]
+	var race: String = races[Dice.between(rng, 0, races.size() - 1)]
 	var lo: int = maxi(1, band.x)
 	var hi: int = maxi(lo, band.y)
 	# Squaring a fair roll leans toward the bottom of the band.
-	var level: int = lo + int(floor(pow(rng.randf(), 1.6) * float(hi - lo + 1)))
+	var level: int = lo + int(floor(pow(Dice.unit(rng), 1.6) * float(hi - lo + 1)))
 	level = clampi(level, lo, hi)
-	# Concord or Host by birth (FACTIONS 11); a few have turned renegade.
-	var side: String = "concord" if rng.randf() < 0.58 else "host"
+	# Everyone is born Concord (FACTIONS 12.2); a few have turned Unsworn.
+	# This draw was the Host's share by birth (FACTIONS 11); it stays so every
+	# later draw of a world keeps its place (the calibrations hang on them).
+	Dice.unit(rng)
+	var side := "concord"
 	var former := ""
 	var beginner: bool = landmass == "isle" or landmass.begins_with("grounds_")
-	if not beginner and rng.randf() < 0.06:
+	if not beginner and Dice.unit(rng) < 0.06:
 		former = side
 		side = "unsworn"
 	# Army members among them (P5): some Concord veterans serve in the Dawn
-	# Guard, some Unsworn at the top in the Ember Host, at a rank of their own.
+	# Guard, some Unsworn at level 35 and up in the Ember Host (so the Host
+	# starts small), at a rank of their own.
 	var army := ""
 	var rank := 0
 	for army_id in Data.ARMIES:
 		var a: Dictionary = Data.ARMIES[army_id]
-		if side == str(a["side"]) and level >= int(a["level"]) and rng.randf() < 0.4:
+		if side == str(a["from"]) and level >= int(a["level"]) and Dice.unit(rng) < 0.4:
 			army = army_id
-			rank = clampi(1 + (level - int(a["level"])) * 2 + rng.randi_range(0, 3), 1, Data.MAX_RANK)
+			rank = clampi(1 + (level - int(a["level"])) * 2 + Dice.between(rng, 0, 3), 1, Data.MAX_RANK)
+	if army != "":
+		side = str(Data.ARMIES[army]["side"])
 	var spec := {
 		"army": army, "rank": rank, "former_side": former,
 		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,
-		"bold": rng.randf(), "greedy": rng.randf(), "loyal": rng.randf(),
-		"rich": rng.randi_range(1, RICH_ONE_IN) == 1,
+		"bold": Dice.unit(rng), "greedy": Dice.unit(rng), "loyal": Dice.unit(rng),
+		"rich": Dice.between(rng, 1, RICH_ONE_IN) == 1,
 		"newcomer": beginner,
 	}
 	# How willing to team up (docs/AI.md T1), from its name and level and not
@@ -108,17 +116,17 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	e.army = str(spec.get("army", ""))
 	e.rank = int(spec.get("rank", 0))
 	if e.army != "":
-		var wallet: String = "concord" if e.side == "concord" else "host"
-		e.points[wallet] = int(Data.ARMIES[e.army]["points"]) + (e.rank - 1) * Data.RANK_STEP
+		e.rank = clampi(e.rank, 1, Data.MAX_RANK)
+		e.set(str(Data.ARMIES[e.army]["counter"]), Armies.kills_for_rank(e.army, e.rank))
 	var target: int = int(spec["level"])
 	if e.newcomer:
 		target = mini(target, Data.ISLE_LEVEL_CAP)
 	for i in range(target - 1):
 		Combat.grant_xp(e, Combat.xp_for_level(e.level))
-	e.xp = rng.randi_range(0, maxi(0, Combat.xp_for_level(e.level) / 2))
+	e.xp = Dice.between(rng, 0, maxi(0, Combat.xp_for_level(e.level) / 2))
 	# Skills as practised by someone of this level: most of the way to the cap.
 	for key in Data.CLASSES[e.class_id]["practises"]:
-		e.skills[key] = int(Combat.skill_cap(e, key) * rng.randf_range(0.55, 0.85))
+		e.skills[key] = int(Combat.skill_cap(e, key) * Dice.unit_between(rng, 0.55, 0.85))
 	# Spells from scrolls (docs/ITEMS.md I7): an adventurer knows every spell
 	# its class may learn whose gate it meets (SPELLS S0: its Magic, set
 	# above); it does not shop for them.
@@ -136,13 +144,13 @@ static func outfit(e, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	_carry_signature(e, str(spec.get("name", e.display_name)))
 	# Worn attributes (a signature ring or amulet's) count from the start.
 	Combat.refresh_worn(e)
-	var reds: int = rng.randi_range(4, 9) + (10 if e.rich else 0)
+	var reds: int = Dice.between(rng, 4, 9) + (10 if e.rich else 0)
 	e.inventory["red_potion"] = reds
 	if e.max_mana > 0:
-		e.inventory["blue_potion"] = rng.randi_range(2, 5) + (6 if e.rich else 0)
+		e.inventory["blue_potion"] = Dice.between(rng, 2, 5) + (6 if e.rich else 0)
 	if Combat.is_ranged(e):
 		e.inventory["arrow"] = 200 + (200 if e.rich else 0)
-	e.gold = (rng.randi_range(5000, 15000) if e.rich else rng.randi_range(10, 30) * e.level)
+	e.gold = (Dice.between(rng, 5000, 15000) if e.rich else Dice.between(rng, 10, 30) * e.level)
 	e.hp = e.max_hp
 	e.mana = e.max_mana
 	e.sta = e.max_sta
@@ -175,12 +183,19 @@ static func _choose_gear(e, slot: String, rng: RandomNumberGenerator) -> String:
 			if family != prefers and (prefers != "" or family == "bow"):
 				continue
 		options.append(id)
+	# Nothing fits its level: the piece of its class's kit (TWEAKS R5), so
+	# nobody goes without a body piece.
 	if options.is_empty():
-		return ""
-	options.sort_custom(func(a, b): return int(Data.ITEMS[a]["price"]) < int(Data.ITEMS[b]["price"]))
+		return str(Data.CLASSES[e.class_id].get("equipment", {}).get(slot, ""))
+	# Price, then id: a full order, so ties cannot fall either way (the
+	# engine port, docs/ENGINE.md G1; Godot's sort is not stable).
+	options.sort_custom(func(a, b):
+		var pa: int = int(Data.ITEMS[a]["price"])
+		var pb: int = int(Data.ITEMS[b]["price"])
+		return pa < pb or (pa == pb and str(a) < str(b)))
 	if e.rich:
 		return options[-1]
-	var at: int = clampi(int(options.size() * rng.randf_range(0.35, 0.8)), 0, options.size() - 1)
+	var at: int = clampi(int(options.size() * Dice.unit_between(rng, 0.35, 0.8)), 0, options.size() - 1)
 	return options[at]
 
 

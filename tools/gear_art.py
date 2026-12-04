@@ -440,29 +440,24 @@ def listing():
 
 
 def items():
-    """Every worn item of sim/data.gd, with the look it names and whether that look is drawn."""
-    import re
-    text = open(os.path.join(ROOT, "sim", "data.gd"), encoding="utf-8").read()
-    start = text.index("const ITEMS := {")
-    block = text[start:text.index("\n}\n", start)]
+    """Every worn item of content/items.json (since ENGINE E1 the tables are there, not in sim/data.gd), with the look it names and whether that look is drawn."""
+    import json
+    table = json.load(open(os.path.join(ROOT, "content", "items.json"), encoding="utf-8"))
     rows = []
-    for m in re.finditer(r'^\t"([a-z0-9_]+)": \{(.*)$', block, re.M):
-        item, rest = m.group(1), m.group(2)
-        slot = re.search(r'"slot": "([a-z]+)"', rest)
-        if not slot or slot.group(1) not in ("armor", "helmet", "shield", "weapon"):
+    for item, spec in table.items():
+        slot = spec.get("slot")
+        if slot not in ("armor", "helmet", "shield", "weapon"):
             continue
-        look = re.search(r'"gear": "([a-z0-9_]+)"', rest)
-        name = re.search(r'"name": "([^"]+)"', rest)
-        level = re.search(r'"level": (\d+)', rest)
+        look = spec.get("gear")
         if look is None:
             state = "TO DO"
-        elif look.group(1) not in LOOKS.get(slot.group(1), {}):
-            state = "names %s, which has no recipe" % look.group(1)
-        elif not os.path.exists(frame_path(slot.group(1), look.group(1), "tall", "d", 0)):
-            state = "%s: recipe written, frames not rendered" % look.group(1)
+        elif look not in LOOKS.get(slot, {}):
+            state = "names %s, which has no recipe" % look
+        elif not os.path.exists(frame_path(slot, look, "tall", "d", 0)):
+            state = "%s: recipe written, frames not rendered" % look
         else:
-            state = "done (%s)" % look.group(1)
-        rows.append((slot.group(1), int(level.group(1)) if level else 1, item, name.group(1) if name else "?", state))
+            state = "done (%s)" % look
+        rows.append((slot, int(spec.get("level", 1)), item, spec.get("name", "?"), state))
     rows.sort()
     todo = 0
     for slot, level, item, name, state in rows:

@@ -1,0 +1,53 @@
+# Names and words the server refuses (docs/SERVER.md section 13). Edit freely;
+# the server reads this file when it starts. A copy named blocked_names.txt in
+# the server's data folder is read as well, so a local list survives updates.
+#
+#   =word   a reserved name: refused only when a name is exactly this
+#           (spaces, digits that stand for letters and capitals are ignored)
+#   word    refused anywhere inside a name, and masked (***) in chat
+#
+# Letters are compared in lower case with 0 as o, 1 as i, 3 as e, 4 as a,
+# 5 as s, 7 as t, @ as a and $ as s; spaces, underscores and dots are dropped.
+
+=admin
+=administrator
+=moderator
+=mod
+=gm
+=gamemaster
+=server
+=system
+=support
+=staff
+=owner
+=argentao
+=root
+=null
+=undefined
+=guard
+=trainer
+
+# A starting list of plain insults, in English and Spanish; the owner's to extend.
+fuck
+shit
+bitch
+cunt
+nigger
+nigga
+faggot
+retard
+whore
+slut
+rapist
+nazi
+hitler
+puta
+puto
+mierda
+pendejo
+boludo
+forro
+concha
+verga
+culo
+negro de mierda

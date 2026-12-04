@@ -6,19 +6,28 @@ const Entity = preload("res://sim/entity.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Outline = preload("res://sim/outline.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const Recorder = preload("res://sim/recorder.gd")
 const Data = preload("res://sim/data.gd")
 const Combat = preload("res://sim/combat.gd")
 const Adventurers = preload("res://sim/adventurers.gd")
 const Sessions = preload("res://sim/sessions.gd")
 const Events = preload("res://sim/events.gd")
+const Bank = preload("res://sim/bank.gd")
+const Armies = preload("res://sim/armies.gd")
+const Quests = preload("res://sim/quests.gd")
+const Travel = preload("res://sim/travel.gd")
+const Crafts = preload("res://sim/crafts.gd")
+const Towns = preload("res://sim/towns.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const Memory = preload("res://sim/ai/memory.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Reasoner = preload("res://sim/ai/reasoner.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
+const Dice = preload("res://sim/dice.gd")
+const Rules = preload("res://sim/link/rules.gd")
 
-const TICKS_PER_SECOND := 20
+const TICKS_PER_SECOND := Rules.TICKS_PER_SECOND
 const ATTACK_DELAY := 16
 const REGEN_INTERVAL := 40
 const NPC_RESPAWN_TICKS := 20 * TICKS_PER_SECOND
@@ -45,7 +54,7 @@ const ATTACK_STAMINA := 5
 ## IAO-style dungeon level requirement (WORLD.md 4.5): a dungeon floor can
 ## be entered from this many levels below its lowest creature level. Below
 ## that, the way down refuses with a message. Open edges never refuse.
-const ENTRY_GAP := 5
+const ENTRY_GAP := Rules.ENTRY_GAP
 ## Ticks between two "you need level N" messages while pushing at a door.
 const REFUSE_MESSAGE_TICKS := TICKS_PER_SECOND * 2
 ## Creatures walk at least this slowly (ticks per tile). Characters take 3
@@ -73,15 +82,29 @@ var map
 ## `map`, `entities`, `occupancy` and `ground` always point at that zone.
 var zones := {}
 var start_zone := ""
-## The maps the character has set foot on (map name -> true). The world map
-## shows these in full.
-var visited := {}
+## The first player's records, kept as world fields for the offline game and
+## the tests; each player holds their own on their body (Entity.visited,
+## explored, ask, harbour_ask, invite: SERVER SV2).
+var visited: Dictionary:
+	get: return player.visited if player != null else _no_record
+	set(v):
+		if player != null:
+			player.visited = v
+var _no_record := {}
 var _refused_tick := -1000
 ## The Isle harbour master's open question: {"step": "side"} or
 ## {"step": "town", "side": ...}, or empty.
-var harbour_ask := {}
+var harbour_ask: Dictionary:
+	get: return player.harbour_ask if player != null else _no_record
+	set(v):
+		if player != null:
+			player.harbour_ask = v
 ## Another open question from a townsperson: {"kind": "renounce" | "pardon"}.
-var ask := {}
+var ask: Dictionary:
+	get: return player.ask if player != null else _no_record
+	set(v):
+		if player != null:
+			player.ask = v
 ## Teams (docs/AI.md T1): records by id (sim/ai/group.gd), the next id, and
 ## which zone each entity is in (entity id -> zone name), to find a member
 ## anywhere: w.entities only holds the zone in use.
@@ -90,10 +113,37 @@ var _next_group := 1
 var where := {}
 ## An adventurer's invitation to the player (docs/AI.md T3): {"from": id,
 ## "until": tick}, or empty. Y accepts (accept_invite); it lapses by itself.
-var invite := {}
+var invite: Dictionary:
+	get: return player.invite if player != null else _no_record
+	set(v):
+		if player != null:
+			player.invite = v
 ## Ids a load renumbered (saved id -> new id), for the teams' records.
 var _renamed := {}
+## The dice in use: the zone in use's own (SERVER SV3), the world's own for
+## what is not in a zone (the finish phase: sessions, events). A zone's dice
+## is made from the world's seed and the zone's name, kept on its record and
+## saved with it, so what happens in a zone does not depend on the order the
+## zones ran in.
 var rng := RandomNumberGenerator.new()
+var world_dice := RandomNumberGenerator.new()
+## The C++ Space (docs/ENGINE.md E3): find_path, has_los and the towns' flow
+## fields run there when the extension is built (tools/build_native.sh) and
+## ARGENTAO_NATIVE is not "0"; otherwise null, and GDScript does them, to the
+## same answers (tests, tools/native_test.sh).
+static var native_on: bool = ClassDB.class_exists("ArgentaoSpace") and OS.get_environment("ARGENTAO_NATIVE") != "0"
+## The senses grid in C++ too (docs/ENGINE.md E3), when ARGENTAO_NATIVE_GRID=1.
+## Off by default: while bodies live in GDScript every move is mirrored across
+## the boundary, and the bench shows no gain; it pays once bodies live in C++ (E2).
+static var native_grid: bool = native_on and OS.get_environment("ARGENTAO_NATIVE_GRID") == "1"
+var _space = ClassDB.instantiate("ArgentaoSpace") if native_on else null
+var _grid_ids := 0
+## Per map name: [the map, its rev, exits, safe_rect, native id] as last handed to _space.
+var _space_maps := {}
+var _space_last_map = null
+var _space_last_rev := -1
+var _space_last_exits := -1
+var _space_last_id := 0
 var tick := 0
 var entities := {}
 var occupancy := {}
@@ -101,14 +151,25 @@ var occupancy := {}
 var ground := {}
 ## Which tiles of each map the character has seen: map name -> PackedByteArray
 ## of width * height flags. Drives the minimap and the map screen.
-var explored := {}
+var explored: Dictionary:
+	get: return player.explored if player != null else _no_record
+	set(v):
+		if player != null:
+			player.explored = v
+## The first player (the offline game's one), and every player by id.
 var player = null
+var players := {}
 ## Drained by the view each frame. Each event is a Dictionary with a "type".
 var events: Array = []
 ## Whether events of zones other than the player's are built at all
 ## (docs/SPEED.md S1). The game sets it false: the view shows only the
 ## player's zone. Tests and tools keep it true.
 var far_events := true
+## The server's interest box for positioned events (docs/SCALE.md 13): half
+## sizes in tiles beyond which a player does not hear a `REACH_EVENTS` event.
+## (0, 0) delivers them to every player of the zone, as the offline game does.
+var event_reach := Vector2i.ZERO
+const REACH_EVENTS := ["hit", "miss", "block", "stab", "shot", "spell", "heal", "cure", "effect_end", "ability", "hide", "meditate", "mount", "boat", "gather", "technique"]
 var _next_id := 1
 var seed_value := 0
 ## Sessions (docs/PEOPLE.md 7.6): off in most tests, on in the game. The
@@ -137,10 +198,16 @@ var prof := {}
 
 func _init(seed_in: int, game_map) -> void:
 	seed_value = seed_in
-	rng.seed = seed_in
+	world_dice.seed = hash("world|%d" % seed_in)
 	map = game_map
 	start_zone = game_map.name
-	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground}
+	zones[game_map.name] = {"map": map, "entities": entities, "occupancy": occupancy, "ground": ground, "events": [], "outbox": []}
+	# The first zone keeps the plain seed: a world of one zone rolls as it
+	# always did (tests seed `rng` after construction).
+	var first := RandomNumberGenerator.new()
+	first.seed = seed_in
+	zones[game_map.name]["rng"] = first
+	rng = first
 
 
 # --- zones -----------------------------------------------------------------
@@ -148,7 +215,7 @@ func _init(seed_in: int, game_map) -> void:
 ## Registers another map and fills it with its creatures.
 func add_zone(game_map) -> void:
 	var current: String = map.name
-	zones[game_map.name] = {"map": game_map, "entities": {}, "occupancy": {}, "ground": {}}
+	zones[game_map.name] = {"map": game_map, "entities": {}, "occupancy": {}, "ground": {}, "events": [], "outbox": []}
 	_use_zone(game_map.name)
 	populate()
 	_use_zone(current)
@@ -160,6 +227,10 @@ func _use_zone(zone_name: String) -> void:
 	entities = z["entities"]
 	occupancy = z["occupancy"]
 	ground = z["ground"]
+	rng = Outline.zone_rng(self, z)
+	if not z.has("outbox"):
+		z["events"] = []
+		z["outbox"] = []
 	# The zone's own clock and step (docs/SPEED.md S5): "whose turn is it"
 	# goes by ztick; durations stay on tick.
 	ztick = int(z.get("steps", tick))
@@ -171,44 +242,62 @@ func _use_zone(zone_name: String) -> void:
 		ztick = int(z.get("steps", tick))
 
 
-## Moves the player's registration to another zone without placing them.
-func _switch_zone(zone_name: String) -> void:
-	if occupancy.get(player.pos, -1) == player.id:
-		occupancy.erase(player.pos)
-	if entities.get(player.id) == player:
-		_watch(zones[map.name], player, -1)
-	entities.erase(player.id)
+## Moves a player's registration (the first by default) to another zone
+## without placing them. Leaves that zone in use.
+func _switch_zone(zone_name: String, who = null) -> void:
+	var p = who if who != null else player
+	# The zone the player is in is the one in use when they move.
+	if p.zone != map.name and zones.has(p.zone):
+		_use_zone(p.zone)
+	if occupancy.get(p.pos, -1) == p.id:
+		occupancy.erase(p.pos)
+	if entities.get(p.id) == p:
+		_watch(zones[map.name], p, -1)
+	entities.erase(p.id)
 	_use_zone(zone_name)
-	if entities.get(player.id) != player:
-		_watch(zones[map.name], player, 1)
-	entities[player.id] = player
-	player.zone = zone_name
-	where[player.id] = zone_name
+	if entities.get(p.id) != p:
+		_watch(zones[map.name], p, 1)
+	entities[p.id] = p
+	p.zone = zone_name
+	_pz_dirty = true
+	where[p.id] = zone_name
 
 
-## Sends the player to a tile on another map (or the nearest free one).
-func travel(zone_name: String, at: Vector2i) -> bool:
-	if player == null or not zones.has(zone_name):
+## Sends a player (the first by default) to a tile on another map (or the
+## nearest free one). Leaves the zone they arrive in in use.
+func travel(zone_name: String, at: Vector2i, who = null) -> bool:
+	var p = who if who != null else player
+	if p == null or not zones.has(zone_name):
 		return false
-	if player.mounted != "" and zones[zone_name]["map"].kind == "floor":
-		dismount(player, "You leave your horse at the entrance.")
-	_switch_zone(zone_name)
+	# In the middle of a tick the body stays where it is until every zone has
+	# run, then it arrives (in the zone order): it never acts twice in a tick
+	# (ENGINE 7.4 T2), and no zone changes another's bodies.
+	if _ticking:
+		zones[p.zone]["outbox"].append({"k": "travel", "body": p, "zone": zone_name, "at": at})
+		return true
+	return _travel_now(zone_name, at, p)
+
+
+func _travel_now(zone_name: String, at: Vector2i, p) -> bool:
+	if p.mounted != "" and zones[zone_name]["map"].kind == "floor":
+		dismount(p, "You leave your horse at the entrance.")
+	_switch_zone(zone_name, p)
 	var dest: Vector2i = at
 	# Arriving on water (out to sea, or along the sea): aboard your ship.
-	var afloat: bool = map.get_tile(at) == Tiles.WATER and not occupancy.has(at) and _boat_of(player, map.biome == "sea") != ""
-	player.sailing = afloat
+	var afloat: bool = map.get_tile(at) == Tiles.WATER and not occupancy.has(at) and _boat_of(p, map.biome == "sea") != ""
+	p.sailing = afloat
 	if not is_walkable(dest) and not afloat:
 		dest = _free_near(at)
 		if dest.x < 0:
 			dest = at
-	player.pos = dest
-	player.prev_pos = dest
-	if not player.ghost:
-		occupancy[dest] = player.id
-	Senses.touch(self, player, true)
-	reveal()
-	var first: bool = not visited.has(map.name)
-	visited[map.name] = true
+	p.pos = dest
+	p.prev_pos = dest
+	if not p.ghost:
+		occupancy[dest] = p.id
+	Senses.touch(self, p, true)
+	reveal(p)
+	var first: bool = not p.visited.has(map.name)
+	p.visited[map.name] = true
 	_emit("travel", {"text": "You enter %s." % place_name(map), "zone": map.name, "first": first})
 	return true
 
@@ -216,7 +305,7 @@ func travel(zone_name: String, at: Vector2i) -> bool:
 ## The level a dungeon floor asks for: its lowest creature level less
 ## ENTRY_GAP, never below 1.
 static func entry_level(m) -> int:
-	return maxi(1, m.levels.x - ENTRY_GAP)
+	return Rules.entry_level(m)
 
 
 ## Refuses a way down into a dungeon floor the character is too low for,
@@ -304,9 +393,71 @@ func spawn_player(at: Vector2i, class_id: String = "wanderer", race_id: String =
 		next_slot += 1
 	_place(e, at)
 	player = e
-	visited[map.name] = true
-	reveal()
+	players[e.id] = e
+	_pz_dirty = true
+	e.visited[map.name] = true
+	reveal(e)
 	return e
+
+
+## Adds another player on a tile of any zone: the same character the first
+## one is (SERVER SV2). The zone in use is left as it was.
+func add_player(zone_name: String, at: Vector2i, class_id: String = "wanderer", race_id: String = "human", char_name: String = "", faction: String = "concord"):
+	var home: String = map.name
+	_use_zone(zone_name)
+	var e = _new_character("player", class_id, race_id, char_name)
+	e.side = faction if Data.SIDE_HOMES.has(faction) else "concord"
+	e.newcomer = true
+	e.home = at
+	var next_slot := 0
+	for item_id in ["red_potion", "blue_potion"]:
+		if e.inventory.has(item_id):
+			e.hotbar[next_slot] = {"kind": "item", "id": item_id}
+		next_slot += 1
+	_place(e, at)
+	players[e.id] = e
+	_pz_dirty = true
+	if player == null:
+		player = e
+	e.visited[map.name] = true
+	reveal(e)
+	_use_zone(home)
+	return e
+
+
+## A player leaves (logs out): the body goes from its zone, the world carries
+## on. Returns the character as saved data. `player` becomes the next one by
+## id, or null when nobody is left.
+func remove_player(id: int) -> Dictionary:
+	var e = players.get(id)
+	if e == null:
+		return {}
+	if e.group >= 0 and groups.has(e.group):
+		Group.leave(self, e, "left")
+	var saved: Dictionary = e.to_dict(tick)
+	_use_zone(e.zone)
+	if occupancy.get(e.pos, -1) == e.id:
+		occupancy.erase(e.pos)
+	if entities.get(e.id) == e:
+		_watch(zones[map.name], e, -1)
+	entities.erase(e.id)
+	where.erase(e.id)
+	players.erase(id)
+	_pz_dirty = true
+	if player == e:
+		player = null
+		var ids: Array = players.keys()
+		ids.sort()
+		if not ids.is_empty():
+			player = players[ids[0]]
+	_settle_zone()
+	return saved
+
+
+## The zone in use goes back to the first player's (or the start's): where a
+## step leaves it.
+func _settle_zone() -> void:
+	_use_zone(player.zone if player != null and zones.has(player.zone) else map.name)
 
 
 ## Creates an adventurer from a description made by Adventurers.describe
@@ -362,7 +513,13 @@ func spawn_npc(template: String, at: Vector2i):
 
 
 func populate() -> void:
+	# What keeps its spot first (bosses, people, soldiers), then the creatures
+	# that take random spots (TWEAKS R4), so none stands on a lair or a post.
+	var random_ones: Array = []
 	for s in map.spawns:
+		if s["template"] != "adventurer" and random_spawns and spawns_anywhere(s["template"]):
+			random_ones.append(s)
+			continue
 		if not is_walkable(s["pos"]):
 			continue
 		if s["template"] == "adventurer":
@@ -374,6 +531,147 @@ func populate() -> void:
 			spawn_adventurer(Adventurers.describe(rng, map.levels, map.landmass), s["pos"])
 		else:
 			spawn_npc(s["template"], s["pos"])
+	# The same kinds in the same shares, creature_factor times as many, rounded
+	# up per kind: a kind with n spots in the file is made ceil(n * f) times,
+	# spread over its spots (the j-th is made (j+1)*total/n - j*total/n times).
+	var spots_of := {}
+	for s in random_ones:
+		if not map.is_blocked(s["pos"]):
+			spots_of[s["template"]] = int(spots_of.get(s["template"], 0)) + 1
+	var seen_of := {}
+	for s in random_ones:
+		# The file's spot only has to be a real one; another creature may well
+		# stand on it by now.
+		if map.is_blocked(s["pos"]):
+			continue
+		var n: int = spots_of[s["template"]]
+		var total: int = int(ceil(float(n) * creature_factor - 0.000001))
+		var j: int = int(seen_of.get(s["template"], 0))
+		seen_of[s["template"]] = j + 1
+		for k in range(((j + 1) * total) / n - (j * total) / n):
+			var drawn: Vector2i = _random_spot()
+			if drawn.x < 0:
+				drawn = _free_near(s["pos"])
+			if drawn.x >= 0:
+				spawn_npc(s["template"], drawn)
+
+
+# --- random creature spots (docs/TWEAKS.md R4) -------------------------------
+
+## Whether creatures appear at random spots (when a map is filled and when
+## one comes back); off, they keep the spots of the map file.
+var random_spawns := true
+## How many creatures a map gets for each one its file lists (owner,
+## 2026-12-03: spread over the whole map, so more of them, at most 1.5;
+## TWEAKS R4), rounded up per kind. Bosses stay one, on their lair. Only
+## with random_spawns.
+var creature_factor := 1.5
+## No random spot this close (Chebyshev) to a player or to a way out.
+const RANDOM_SPAWN_CLEARANCE := 6
+## Draws tried for a free spot before giving up (a respawn tries again in a second).
+const RANDOM_SPAWN_TRIES := 12
+## Per map name: [map, rev, exits, safe_rect, tiles] (see _spawn_tiles_of).
+var _spawn_tiles := {}
+
+
+## A creature that takes a random spot: a hostile one that is neither a
+## boss (bosses keep their lair) nor a mini-boss ("lair"), nor a soldier.
+## Townsfolk, vendors, guards and caravans are not hostile creatures.
+static func spawns_anywhere(template: String) -> bool:
+	var t: Dictionary = Data.NPCS.get(template, {})
+	return bool(t.get("hostile", false)) and not bool(t.get("boss", false)) and not bool(t.get("lair", false)) \
+		and str(t.get("side", "")) == "" and not bool(t.get("townsfolk", false))
+
+
+## The tiles of a map where a creature may appear, in reading order: not
+## blocked (water, trees, rock, props), not safe ground, not within
+## RANDOM_SPAWN_CLEARANCE of an exit, and in the largest walkable area (4-way
+## connected, safe ground closed to creatures), so nothing appears inside a
+## closed pocket.
+func _spawn_tiles_of(m) -> Array:
+	var entry: Array = _spawn_tiles.get(m.name, [])
+	if not entry.is_empty() and entry[0] == m and entry[1] == m.rev and entry[2] == m.exits.size() and entry[3] == m.safe_rect:
+		return entry[4]
+	var w: int = m.width
+	var h: int = m.height
+	var open := PackedByteArray()
+	open.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var p := Vector2i(x, y)
+			open[y * w + x] = 0 if m.is_blocked(p) or m.is_safe(p) else 1
+	var label := PackedInt32Array()
+	label.resize(w * h)
+	var best := 0
+	var best_size := 0
+	var next_label := 0
+	for start in range(w * h):
+		if open[start] == 0 or label[start] != 0:
+			continue
+		next_label += 1
+		var size := 0
+		var stack: Array[int] = [start]
+		label[start] = next_label
+		while not stack.is_empty():
+			var i: int = stack.pop_back()
+			size += 1
+			var x: int = i % w
+			var y: int = i / w
+			if x > 0 and open[i - 1] == 1 and label[i - 1] == 0:
+				label[i - 1] = next_label
+				stack.append(i - 1)
+			if x < w - 1 and open[i + 1] == 1 and label[i + 1] == 0:
+				label[i + 1] = next_label
+				stack.append(i + 1)
+			if y > 0 and open[i - w] == 1 and label[i - w] == 0:
+				label[i - w] = next_label
+				stack.append(i - w)
+			if y < h - 1 and open[i + w] == 1 and label[i + w] == 0:
+				label[i + w] = next_label
+				stack.append(i + w)
+		if size > best_size:
+			best_size = size
+			best = next_label
+	var tiles: Array = []
+	if best > 0:
+		var near_exit := PackedByteArray()
+		near_exit.resize(w * h)
+		for at in m.exits:
+			for y in range(maxi(0, at.y - RANDOM_SPAWN_CLEARANCE), mini(h, at.y + RANDOM_SPAWN_CLEARANCE + 1)):
+				for x in range(maxi(0, at.x - RANDOM_SPAWN_CLEARANCE), mini(w, at.x + RANDOM_SPAWN_CLEARANCE + 1)):
+					near_exit[y * w + x] = 1
+		for i in range(w * h):
+			if label[i] == best and near_exit[i] == 0:
+				tiles.append(Vector2i(i % w, i / w))
+	_spawn_tiles[m.name] = [m, m.rev, m.exits.size(), m.safe_rect, tiles]
+	return tiles
+
+
+## A free random spot for a creature of the zone in use, or (-1, -1) when
+## RANDOM_SPAWN_TRIES draws all land on someone or near a player. One draw
+## of the world's dice (the zone's own, in outline) per try.
+func _random_spot() -> Vector2i:
+	var tiles: Array = _spawn_tiles_of(map)
+	if tiles.is_empty():
+		return Vector2i(-1, -1)
+	if Recorder.respawning:
+		Recorder.spot_tiles = tiles.size()
+	for i in range(RANDOM_SPAWN_TRIES):
+		var at: Vector2i = tiles[Dice.between(rng, 0, tiles.size() - 1)]
+		if occupancy.has(at):
+			if Recorder.respawning:
+				Recorder.spots.append("%d,%d,1,0" % [at.x, at.y])
+			continue
+		var near := false
+		for e in entities.values():
+			if e.kind == "player" and distance(e.pos, at) <= RANDOM_SPAWN_CLEARANCE:
+				near = true
+				break
+		if Recorder.respawning:
+			Recorder.spots.append("%d,%d,0,%d" % [at.x, at.y, 1 if near else 0])
+		if not near:
+			return at
+	return Vector2i(-1, -1)
 
 
 func _place(e, at: Vector2i) -> void:
@@ -433,38 +731,40 @@ func body_by_id(id: int):
 
 # --- exploration -----------------------------------------------------------
 
-func _seen() -> PackedByteArray:
-	if not explored.has(map.name) or explored[map.name].size() != map.width * map.height:
+func _seen(who = null) -> PackedByteArray:
+	var p = who if who != null else player
+	if not p.explored.has(map.name) or p.explored[map.name].size() != map.width * map.height:
 		var blank := PackedByteArray()
 		blank.resize(map.width * map.height)
-		explored[map.name] = blank
-	return explored[map.name]
+		p.explored[map.name] = blank
+	return p.explored[map.name]
 
 
-## Marks everything within sight of the player as seen. Returns how many
-## tiles were new.
-func reveal() -> int:
-	if player == null:
+## Marks everything within sight of a player (the first by default, in the
+## zone in use) as seen. Returns how many tiles were new.
+func reveal(who = null) -> int:
+	var p = who if who != null else player
+	if p == null:
 		return 0
-	var seen: PackedByteArray = _seen()
+	var seen: PackedByteArray = _seen(p)
 	var fresh := 0
-	for y in range(maxi(0, player.pos.y - Data.SIGHT), mini(map.height, player.pos.y + Data.SIGHT + 1)):
-		for x in range(maxi(0, player.pos.x - Data.SIGHT), mini(map.width, player.pos.x + Data.SIGHT + 1)):
+	for y in range(maxi(0, p.pos.y - Data.SIGHT), mini(map.height, p.pos.y + Data.SIGHT + 1)):
+		for x in range(maxi(0, p.pos.x - Data.SIGHT), mini(map.width, p.pos.x + Data.SIGHT + 1)):
 			var i: int = y * map.width + x
 			if seen[i] == 0:
 				seen[i] = 1
 				fresh += 1
-	explored[map.name] = seen
+	p.explored[map.name] = seen
 	return fresh
 
 
-func is_explored(p: Vector2i) -> bool:
-	return map.in_bounds(p) and _seen()[p.y * map.width + p.x] == 1
+func is_explored(p: Vector2i, who = null) -> bool:
+	return map.in_bounds(p) and _seen(who)[p.y * map.width + p.x] == 1
 
 
 ## How much of the current map has been seen, from 0 to 1.
-func explored_share() -> float:
-	return float(_seen().count(1)) / float(maxi(1, map.width * map.height))
+func explored_share(who = null) -> float:
+	return float(_seen(who).count(1)) / float(maxi(1, map.width * map.height))
 
 
 # --- quick slots -----------------------------------------------------------
@@ -514,16 +814,20 @@ func is_walkable(p: Vector2i) -> bool:
 
 
 static func distance(a: Vector2i, b: Vector2i) -> int:
-	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+	return Rules.distance(a, b)
 
 
 ## An adventurer says something fitting (docs/PEOPLE.md 4.3), at most once
 ## every Data.SPEAK_EVERY ticks.
 func speak(e, situation: String) -> void:
-	if (e.kind != "adventurer" and not is_townsfolk(e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
+	if (e.kind != "adventurer" and not Towns.is_townsfolk(self, e)) or tick < e.speak_ready or not Data.SPEECH.has(situation):
 		return
 	var lines: Array = Data.SPEECH[situation]
-	var line: String = str(lines[rng.randi_range(0, lines.size() - 1)]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
+	var dice_before: int = rng.state
+	var pick: int = Dice.between(rng, 0, lines.size() - 1)
+	if Recorder.collecting:
+		Recorder.react_full("speak", [e.id, 0 if situation == "level" else 1, pick], dice_before, rng.state)
+	var line: String = str(lines[pick]).replace("{side}", str(Data.SIDE_WORDS.get(e.side, "Luck")))
 	e.speak_ready = tick + Data.SPEAK_EVERY
 	_emit("speech", {"pos": e.pos, "id": e.id, "name": e.display_name, "text": line})
 
@@ -532,24 +836,119 @@ func speak(e, situation: String) -> void:
 ## not fill the console with "You..." lines.
 func _tell(e, text: String) -> void:
 	if e.kind == "player":
-		_emit("info", {"text": text})
+		_emit("info", {"text": text, "to_player": e.id})
+
+
+## What an attacker strikes with, for the "weapon" field of hit, miss and
+## block events (docs/SERVER.md 8.7): a character or adventurer by the family
+## of the wielded weapon, "blade" (sword, dagger, knife, axe), "blunt" (mace),
+## "bow", "staff", "fists" (knuckles or nothing in hand); a creature by its
+## bestiary family ("beast", "undead", "serpent"...) or "creature" when it has
+## none. Not part of any rule: only the events read it.
+func weapon_kind(e) -> String:
+	if e == null:
+		return ""
+	if not is_character(e):
+		return e.family if e.family != "" else "creature"
+	if not e.equipment.has("weapon"):
+		return "fists"
+	match str(Data.ITEMS[e.equipment["weapon"]].get("family", "")):
+		"sword", "dagger", "knife", "axe":
+			return "blade"
+		"mace":
+			return "blunt"
+		"bow":
+			return "bow"
+		"staff":
+			return "staff"
+		"knuckles":
+			return "fists"
+	return "blade"
 
 
 ## Every event carries the zone it happened in; the view shows only those
 ## from the player's zone (the rest of the world runs on regardless).
+## Events (SERVER SV2): an event goes to the players who can hear it, each
+## into their own `inbox` (what a link hands to its screen): the players in
+## the zone it happened in, everyone for a global one, or only the player
+## named in "to_player". `events` keeps what the first player hears, as before.
 func _emit(type: String, data: Dictionary = {}) -> void:
-	if not far_events and player != null and str(data.get("zone", map.name)) != player.zone and not data.get("global", false):
+	var zone: String = str(data.get("zone", map.name))
+	var global: bool = data.get("global", false)
+	if not far_events and not players.is_empty() and not global and not _zone_has_player(zone):
 		return
 	data["type"] = type
-	data["zone"] = data.get("zone", map.name)
-	events.append(data)
+	data["zone"] = zone
+	# The tick it happened on: a 10 Hz send batches the events of two ticks
+	# (docs/SCALE.md S3) and the client spaces them by this.
+	if not data.has("tick"):
+		data["tick"] = tick
+	# During a tick the zone in use keeps its own list; the world's `events`
+	# is made from them, in zone order, once every zone has run (SERVER SV3).
+	if _ticking:
+		zones[map.name]["events"].append(data)
+	else:
+		events.append(data)
+	if data.has("to_player"):
+		var target = players.get(int(data["to_player"]))
+		if target != null:
+			_hear_from(target, data)
+		return
+	var reach: bool = event_reach.x > 0 and not global and REACH_EVENTS.has(type)
+	for id in players:
+		var pl = players[id]
+		if global or pl.zone == zone:
+			if reach and not _event_reaches(pl, data):
+				continue
+			_hear_from(pl, data)
+
+
+## Whether a positioned event happened inside `pl`'s box (`event_reach`).
+func _event_reaches(pl, data: Dictionary) -> bool:
+	var seen := false
+	for key in ["pos", "from", "to"]:
+		var at = data.get(key)
+		if at is Vector2i:
+			seen = true
+			if absi(at.x - pl.pos.x) <= event_reach.x and absi(at.y - pl.pos.y) <= event_reach.y:
+				return true
+	return not seen
+
+
+## Delivers an event to a player; during a tick, one for a player of another
+## zone waits in the zone's outbox (a zone writes to its own things only).
+func _hear_from(pl, data: Dictionary) -> void:
+	if _ticking and pl.zone != map.name:
+		zones[map.name]["outbox"].append({"k": "hear", "player": pl.id, "data": data})
+	else:
+		_hear(pl, data)
+
+
+func _hear(pl, data: Dictionary) -> void:
+	pl.inbox.append(data)
+	if pl.inbox.size() > 400:
+		pl.inbox.pop_front()
+
+
+## Players per zone, worked out again when one moves (SERVER SV2).
+var _pz := {}
+var _pz_dirty := true
+
+
+func _zone_has_player(zone_name: String) -> bool:
+	if _pz_dirty:
+		_pz = {}
+		for id in players:
+			_pz[players[id].zone] = true
+		_pz_dirty = false
+	return _pz.has(zone_name)
 
 
 ## Whether an event of the zone in use would be kept (docs/SPEED.md S1):
 ## lets the busiest emits (hits, misses, heals, shots, spells, effects)
 ## skip building their dictionary and text when nobody will read them.
 func _heard() -> bool:
-	return far_events or player == null or map.name == player.zone
+	return far_events or players.is_empty() or _zone_has_player(map.name)
 
 
 # --- status effects --------------------------------------------------------
@@ -573,6 +972,16 @@ func _blocked(e, action: String) -> bool:
 ## power (damage per second) that adds up to `stacks` times. Returns whether
 ## it took hold.
 func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, stacks: int = 1) -> bool:
+	if not Recorder.on:
+		return _apply_effect(e, effect, ticks, power, source, stacks)
+	var before: String = Recorder.effect_state(self, e)
+	var dice: int = rng.state
+	var ok: bool = _apply_effect(e, effect, ticks, power, source, stacks)
+	Recorder.effect_line("effect", dice, self, e, before, "%s,%d,%d,%d,%d" % [effect, ticks, power, source.id if source != null else -1, stacks], "1" if ok else "0")
+	return ok
+
+
+func _apply_effect(e, effect: String, ticks: int, power: int, source, stacks: int) -> bool:
 	if not e.alive or not Data.EFFECTS.has(effect):
 		return false
 	wake(e)
@@ -581,8 +990,8 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	var info: Dictionary = Data.EFFECTS[effect]
 	var lasts: int = ticks
 	if info.get("harmful", false):
-		if e.shrug > 0.0 and rng.randf() < e.shrug:
-			_emit("shrug", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+		if e.shrug > 0.0 and Dice.unit(rng) < e.shrug:
+			_emit("shrug", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player", "target_id": e.id})
 			return false
 		lasts = maxi(1, int(ticks * e.control))
 	if info.get("dot", false):
@@ -602,13 +1011,24 @@ func apply_effect(e, effect: String, ticks: int, power: int = 0, source = null, 
 	if _heard():
 		_emit("effect", {
 			"pos": e.pos, "effect": effect, "ticks": lasts,
-			"target": e.display_name, "on_player": e.kind == "player",
-			"by_player": source != null and source.kind == "player",
+			"target": e.display_name, "on_player": e.kind == "player", "target_id": e.id,
+			"by_player": source != null and source.kind == "player", "source_id": source.id if source != null else -1,
 		})
 	return true
 
 
 func _tick_effects(e, seconds: int) -> void:
+	if not Recorder.on:
+		_tick_effects_rules(e, seconds)
+		return
+	var before: String = Recorder.effect_state(self, e)
+	var srcs: String = Recorder.sources_state(self, e)
+	var dice: int = rng.state
+	_tick_effects_rules(e, seconds)
+	Recorder.effect_line("expire", dice, self, e, before, "%d" % seconds, "", srcs)
+
+
+func _tick_effects_rules(e, seconds: int) -> void:
 	for effect in e.effects.keys():
 		if not e.alive:
 			return
@@ -630,12 +1050,17 @@ func _tick_effects(e, seconds: int) -> void:
 		e.effect_power.erase(effect)
 		e.effect_source.erase(effect)
 		if _heard():
-			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player"})
+			_emit("effect_end", {"pos": e.pos, "effect": effect, "target": e.display_name, "on_player": e.kind == "player", "target_id": e.id})
 		if effect == "paralysed":
 			e.effects["steadied"] = _due(e, Data.STEADIED_TICKS)
 		# A Veil's time out: seen again (SPELLS S3).
 		if effect == "veiled" and e.hidden:
 			e.hidden = false
+			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+		# A hide's time out (TWEAKS R7): seen again, then the rest.
+		if effect == "hidden" and e.hidden:
+			e.hidden = false
+			e.hide_ready = maxi(e.hide_ready, tick + Data.HIDE_REST_TICKS)
 			_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
 
 
@@ -673,20 +1098,6 @@ func _after(e, old_at: int, n: int, step: bool = false) -> int:
 	if step:
 		return tick - (_zone_step - 1) / 2 + n
 	return tick - _zone_step + 1 + n
-
-
-## A body stepped a second time in one tick (it changed zone into one not
-## yet stepped): its countdowns once ran twice, so every timer comes a tick
-## sooner.
-func _extra_turn(e) -> void:
-	e.move_at -= 1
-	e.attack_at -= 1
-	e.cast_at -= 1
-	e.item_at -= 1
-	if not e.alive and e.kind != "player":
-		e.respawn_at -= 1
-	for effect in e.effects:
-		e.effects[effect] = int(e.effects[effect]) - 1
 
 
 ## Ticks left before `e` may "move", "attack", "cast" or "item" again (for
@@ -755,18 +1166,15 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 		e.moved_tick = tick
 		Combat.try_raise(rng, e, "navigation", true)
 		if e.kind == "player":
-			reveal()
+			reveal(e)
 			# Sailing over an edge or onto a dock (PLAN 7.10 M3).
 			if map.exits.has(target):
 				var by_sea: Dictionary = map.exits[target]
-				travel(by_sea["to"], by_sea["at"])
+				travel(by_sea["to"], by_sea["at"], e)
 		return true
+	# Everyone blocks everyone (TWEAKS R6): nobody swaps places, towns and
+	# teammates included; ghosts alone pass through.
 	if not is_walkable(target):
-		# Townsfolk and friendly adventurers step aside for you (PEOPLE 5).
-		if e.kind == "player" and occupancy.has(target) and not map.is_blocked(target) and yields(entities.get(occupancy[target]), e):
-			_swap(e, entities[occupancy[target]])
-			reveal()
-			return true
 		return false
 	if e.kind == "player" and map.exits.has(target) and _refuse_entry(map.exits[target]):
 		return false
@@ -794,18 +1202,21 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
 	if e.mounted != "":
 		step_ticks = maxi(1, int(round(step_ticks * float(Data.ITEMS[e.mounted].get("speed", 1.0)))))
+	# Walking hidden is slower (TWEAKS R7).
+	if e.hidden and e.effects.has("hidden"):
+		step_ticks = maxi(1, int(round(step_ticks / Data.HIDE_SPEED)))
 	e.move_at = _after(e, e.move_at, step_ticks, true)
 	if e.mounted != "":
 		Combat.try_raise(rng, e, "riding", true)
 		# Nobody rides into a town (PLAN 7.10).
 		if map.is_safe(target):
 			dismount(e, "You dismount at the edge of town.")
-	if e.meditating or (e.hidden and not e.effects.has("veiled")) or e.gate_at > 0:
+	if e.meditating or e.gate_at > 0:
 		_still_broken(e, "move")
 	e.moved_tick = tick
 	_push_ghost(e)
 	if e.kind == "player":
-		reveal()
+		reveal(e)
 		# A newcomer walking out of town into the world beyond the training
 		# grounds leaves its beginner days behind (PLAN 7.3a).
 		if e.newcomer and not map.beginner() and not map.is_safe(target) and map.kind == "area":
@@ -817,7 +1228,7 @@ func try_move(e: Entity, dir: Vector2i) -> bool:
 			e.home_zone = map.name
 		if map.exits.has(target):
 			var exit: Dictionary = map.exits[target]
-			travel(exit["to"], exit["at"])
+			travel(exit["to"], exit["at"], e)
 	return true
 
 
@@ -834,10 +1245,10 @@ func _ghost_move(e, dir: Vector2i) -> bool:
 	e.pos = target
 	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	e.moved_tick = tick
-	reveal()
+	reveal(e)
 	if map.exits.has(target):
 		var exit: Dictionary = map.exits[target]
-		travel(exit["to"], exit["at"])
+		travel(exit["to"], exit["at"], e)
 	return true
 
 
@@ -939,27 +1350,27 @@ func try_attack(e) -> bool:
 		Combat.try_raise(rng, target, "evasion", dmg < 0)
 	if dmg < 0:
 		if _heard():
-			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name, "weapon": weapon_kind(e)})
 		return true
 	# A blow that would land can still be stopped on a shield. Every blow
 	# taken with a shield up trains the Shields skill.
 	var guard: float = 0.0 if e.sure_blow else Combat.block_chance(target)
 	e.sure_blow = false
 	if guard > 0.0:
-		var stopped: bool = rng.randf() < guard
+		var stopped: bool = Dice.unit(rng) < guard
 		Combat.try_raise(rng, target, "defense", stopped)
 		if stopped:
-			_emit("block", {"pos": target.pos})
+			_emit("block", {"pos": target.pos, "weapon": weapon_kind(e)})
 			return true
 	var deep: float = Combat.stab_chance(e)
 	if deep > 0.0:
-		var stabbed: bool = rng.randf() < deep
+		var stabbed: bool = Dice.unit(rng) < deep
 		# Every blow with a stabbing weapon trains Stabbing (PLAN 7.9).
 		Combat.try_raise(rng, e, "stabbing", stabbed)
 		if stabbed:
 			dmg = int(dmg * Data.STAB_MULTIPLIER * float(Data.CLASSES.get(e.class_id, {}).get("mods", {}).get("stab_damage", 1.0)))
 			_emit("stab", {"pos": target.pos})
-	_damage(target, dmg, e)
+	_damage(target, dmg, e, false, weapon_kind(e))
 	var stun: float = Combat.paralyse_chance(e)
 	# Blessed Edge (SPELLS S5): the next blow that lands disarms its target.
 	if is_character(e) and next_blow_is(e, "disarm") and target.alive:
@@ -970,19 +1381,46 @@ func try_attack(e) -> bool:
 	if is_character(e) and Combat.is_unarmed(e) and next_blow_is(e, "eclipse"):
 		_spend_next_blow(e)
 		stun = 1.0
-	if stun > 0.0 and target.alive and rng.randf() < stun:
+	if stun > 0.0 and target.alive and Dice.unit(rng) < stun:
 		apply_effect(target, "paralysed", Data.PARALYSE_TICKS, 0, e)
 	# A creature's on-hit abilities: venom, rending, rooting.
 	if e.kind == "npc" and target.alive:
 		for ability in e.abilities:
 			var sp: Dictionary = Data.CREATURE_SPELLS[ability]
-			if sp["kind"] == "on_hit" and rng.randf() < float(sp["chance"]):
+			if sp["kind"] == "on_hit" and Dice.unit(rng) < float(sp["chance"]):
 				apply_effect(target, sp["effect"], int(sp["ticks"]), int(sp.get("power", 0)), e, int(sp.get("stacks", 1)))
 	return true
 
 
+## A fresh id for a zone's native grid.
+func next_grid_id() -> int:
+	_grid_ids += 1
+	return _grid_ids
+
+
+## The native id of the zone in use, its map handed to the C++ Space first
+## when it is new or changed (rev, exits, safe ground).
+func _space_zone() -> int:
+	var m = map
+	if m == _space_last_map and m.rev == _space_last_rev and m.exits.size() == _space_last_exits:
+		return _space_last_id
+	var entry: Array = _space_maps.get(m.name, [])
+	if entry.is_empty() or entry[0] != m or entry[1] != m.rev or entry[2] != m.exits.size() or entry[3] != m.safe_rect:
+		var id: int = entry[4] if not entry.is_empty() else _space_maps.size() + 1
+		_space.set_map(id, m.width, m.height, m.native_flags())
+		entry = [m, m.rev, m.exits.size(), m.safe_rect, id]
+		_space_maps[m.name] = entry
+	_space_last_map = m
+	_space_last_rev = m.rev
+	_space_last_exits = m.exits.size()
+	_space_last_id = entry[4]
+	return _space_last_id
+
+
 ## True when nothing solid stands on the straight line between two tiles.
 func has_los(a: Vector2i, b: Vector2i) -> bool:
+	if _space != null:
+		return _space.has_los(_space_zone(), a, b)
 	var steps: int = maxi(absi(b.x - a.x), absi(b.y - a.y))
 	for i in range(1, steps):
 		var t: float = float(i) / float(steps)
@@ -1035,10 +1473,30 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 	Combat.try_raise(rng, e, "archery", dmg >= 0)
 	if dmg < 0:
 		if _heard():
-			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
+			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name, "weapon": weapon_kind(e)})
 		return true
-	_damage(target, dmg, e)
+	if _shield_stops(target, e):
+		return true
+	_damage(target, dmg, e, false, weapon_kind(e))
 	return true
+
+
+## A shot or a throw that would land can be stopped on a shield too (TWEAKS
+## R3): the same chance, the same training of Shields and the same "block"
+## event as a melee blow. Spells pass a shield. Rolls the dice only when the
+## target has a shield up.
+func _shield_stops(target, attacker = null) -> bool:
+	var guard: float = Combat.block_chance(target)
+	if guard <= 0.0:
+		return false
+	var before: int = rng.state
+	var stopped: bool = Dice.unit(rng) < guard
+	if Recorder.on:
+		Recorder.shield(before, rng, target, guard, stopped)
+	Combat.try_raise(rng, target, "defense", stopped)
+	if stopped:
+		_emit("block", {"pos": target.pos, "weapon": weapon_kind(attacker)})
+	return stopped
 
 
 ## Characters cast from Data.SPELLS, creatures from Data.CREATURE_SPELLS;
@@ -1052,6 +1510,24 @@ const SPELL_KINDS: Array[String] = ["bolt", "heal", "cure", "ward", "hold", "are
 ## known, gate, hold rule, cooldown, price), then its kind's own work, which
 ## checks its target and spends the price.
 func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
+	if not Recorder.on:
+		return _try_cast(e, spell_id, target_pos)
+	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
+	if not book.has(spell_id):
+		return _try_cast(e, spell_id, target_pos)
+	var spell: Dictionary = book[spell_id]
+	var kind: String = str(spell.get("kind", "" if is_character(e) else "bolt"))
+	if not kind in ["bolt", "heal", "cure", "hold", "ward", "aura", "veil", "area", "revive", "gate", "blow"]:
+		return _try_cast(e, spell_id, target_pos)
+	var dice_before: int = rng.state
+	var before: String = Recorder.cast_body(self, e, spell_id)
+	Recorder.cast_start(spell_id)
+	var ok: bool = _try_cast(e, spell_id, target_pos)
+	Recorder.cast_line(self, dice_before, spell_id, before, ok, e)
+	return ok
+
+
+func _try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 	var book: Dictionary = Data.SPELLS if is_character(e) else Data.CREATURE_SPELLS
 	if not e.alive or not book.has(spell_id):
 		return false
@@ -1123,13 +1599,14 @@ func _cast_heal(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var mended = _friendly_target(e, spell, target_pos)
 	if mended == null:
 		return false
+	Recorder.cast_target(self, e, mended)
 	var amount: int
 	if spell.has("heal_pct"):
 		# A share of the one healed's health (Font of Life, SPELLS S5).
 		amount = maxi(1, int(mended.max_hp) * int(spell["heal_pct"]) / 100)
 	else:
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-		amount = rng.randi_range(heal.x, heal.y)
+		amount = Dice.between(rng, heal.x, heal.y)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	_mend(e, mended, amount)
@@ -1158,6 +1635,17 @@ func _foe_target(e, spell: Dictionary, target_pos: Vector2i):
 	return target
 
 
+## A cast's effect on `t`: the nested apply_effect, written down as a reaction while recording.
+func _cast_effect(e, t, effect: String, ticks: int, power: int) -> void:
+	if not Recorder.on:
+		apply_effect(t, effect, ticks, power, e)
+		return
+	Recorder.cast_mark(self, e)
+	var before_fx: int = rng.state
+	apply_effect(t, effect, ticks, power, e)
+	Recorder.cast_react("effect", [t.id, effect, ticks, power], before_fx, rng.state)
+
+
 ## "hold" (SPELLS S1): a control effect on one foe, through apply_effect,
 ## so creatures' control shares, bosses' shorter holds and the paralysis
 ## rule (no new paralysis while steadied) apply as for every other.
@@ -1165,16 +1653,20 @@ func _cast_hold(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var target = _foe_target(e, spell, target_pos)
 	if target == null:
 		return false
+	Recorder.cast_target(self, e, target)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
-	apply_effect(target, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	_cast_effect(e, target, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)))
 	# A hold is a hostile act: struck with no blow, and some threat.
+	var before_hit: int = rng.state
 	_damage(target, 0, e, true)
+	Recorder.cast_react("damage", [target.id, 0, 1 if target.alive else 0], before_hit, rng.state)
 	if target.kind == "npc" or (target.kind == "adventurer" and is_character(e)):
 		target.threat[e.id] = int(target.threat.get(e.id, 0)) + int(spell.get("mana", 0)) * 100
+		Recorder.cast_react("threat_add", [target.id, e.id, int(spell.get("mana", 0)) * 100], rng.state, rng.state)
 	return true
 
 
@@ -1184,19 +1676,21 @@ func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var t = _friendly_target(e, spell, target_pos)
 	if t == null:
 		return false
+	Recorder.cast_target(self, e, t)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
 	if spell.has("effect"):
-		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+		_cast_effect(e, t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)))
 	# Several at once (Oathguard, SPELLS S5): [effect, ticks, power] each.
 	for each in spell.get("effects", []):
-		apply_effect(t, str(each[0]), int(each[1]), int(each[2]), e)
+		_cast_effect(e, t, str(each[0]), int(each[1]), int(each[2]))
 	# The next blow readied (Blessed Edge, SPELLS S5).
 	if spell.has("next_blow"):
 		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"]), "ticks": int(spell.get("blow_ticks", 0))}
+		Recorder.cast_react("next_blow", [e.id, str(spell["next_blow"]), tick + int(spell["ticks"]), int(spell.get("blow_ticks", 0))], rng.state, rng.state)
 	return true
 
 
@@ -1215,7 +1709,7 @@ func _cast_aura(e, spell_id: String, spell: Dictionary) -> bool:
 			if m != null and m != e and m.alive and m.zone == e.zone and distance(m.pos, e.pos) <= int(spell.get("reach", 5)):
 				touched.append(m)
 	for t in touched:
-		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+		_cast_effect(e, t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)))
 	return true
 
 
@@ -1239,6 +1733,7 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		if not _can_harm(e, t) or peaceful(e, t) or friend(e, t) or Group.mates(e, t):
 			continue
 		struck.append(t)
+	Recorder.cast_area(self, struck)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
@@ -1246,11 +1741,17 @@ func _cast_area(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 		_emit("spell", {"from": e.pos, "pos": target_pos, "spell": spell_id})
 	for t in struck:
 		var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
-		var raw: int = rng.randi_range(power.x, power.y)
+		var raw: int = Dice.between(rng, power.x, power.y)
 		var dmg: int = Combat.resist(rng, t, raw) if is_character(t) else maxi(1, raw - Combat.absorb(rng, t) / 2 - t.ward)
+		Recorder.cast_mark(self, e)
+		Recorder.cast_mark_area(self, t)
+		var before_hit: int = rng.state
 		_damage(t, dmg, e)
-		if spell.has("effect") and t.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+		Recorder.cast_react("damage", [t.id, dmg, 1 if t.alive else 0], before_hit, rng.state)
+		if spell.has("effect") and t.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
+			var before_fx: int = rng.state
 			apply_effect(t, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
+			Recorder.cast_react("effect", [t.id, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0))], before_fx, rng.state)
 	return true
 
 
@@ -1263,11 +1764,14 @@ func _cast_revive(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) 
 		if e.kind == "player":
 			_tell(e, "There is no ghost of a friend there.")
 		return false
+	Recorder.cast_target(self, e, ghost)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": ghost.pos, "spell": spell_id})
+	Recorder.cast_mark(self, e)
+	Recorder.cast_react("resurrect", [ghost.id, float(spell.get("share", 0.25))], rng.state, rng.state)
 	resurrect(ghost, float(spell.get("share", 0.25)))
 	if ghost.kind == "player" and e != ghost:
 		_emit("info", {"text": "%s brings you back." % e.display_name})
@@ -1294,7 +1798,7 @@ func _ghost_near(e, at: Vector2i, reach: int):
 ## A living teammate within RAISER_REACH of a dying adventurer who knows
 ## Revive and could cast it, when the adventurer is the player's teammate.
 func _raiser_near(e):
-	if e.group < 0 or not groups.has(e.group) or player == null or not groups[e.group]["members"].has(player.id):
+	if e.group < 0 or not groups.has(e.group) or Group.players_in(self, groups[e.group]).is_empty():
 		return null
 	for mid in groups[e.group]["members"]:
 		var m = body_by_id(int(mid))
@@ -1312,8 +1816,9 @@ func _cast_veil(e, spell_id: String, spell: Dictionary) -> bool:
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
-	apply_effect(e, str(spell["effect"]), int(spell["ticks"]), 0, e)
+	_cast_effect(e, e, str(spell["effect"]), int(spell["ticks"]), 0)
 	e.hidden = true
+	Recorder.cast_react("hide", [e.id], rng.state, rng.state)
 	_emit("hide", {"pos": e.pos, "id": e.id, "on": true})
 	_tell(e, "You fade from sight.")
 	return true
@@ -1349,7 +1854,7 @@ func _gate_closes(e) -> void:
 func _gate_home(e) -> void:
 	e.gate_at = 0
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
-	travel(home, zones[home]["map"].spawn)
+	travel(home, zones[home]["map"].spawn, e)
 
 
 ## "bolt": damage to one target the caster may harm, in range and sight;
@@ -1358,10 +1863,11 @@ func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var target = _foe_target(e, spell, target_pos)
 	if target == null:
 		return false
+	Recorder.cast_target(self, e, target)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	var power: Vector2i = Combat.spell_range(e, spell, "min", "max")
-	var raw: int = rng.randi_range(power.x, power.y)
+	var raw: int = Dice.between(rng, power.x, power.y)
 	var dmg: int
 	if spell.get("physical", false):
 		dmg = maxi(1, raw - Combat.absorb(rng, target))
@@ -1372,10 +1878,15 @@ func _cast_bolt(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("shot" if spell.get("physical", false) else "spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
+	Recorder.cast_mark(self, e)
+	var before_hit: int = rng.state
 	_damage(target, dmg, e)
+	Recorder.cast_react("damage", [target.id, dmg, 1 if target.alive else 0], before_hit, rng.state)
 	# Some creature bolts also chill or stun.
-	if spell.has("effect") and target.alive and rng.randf() < float(spell.get("effect_chance", 1.0)):
+	if spell.has("effect") and target.alive and Dice.unit(rng) < float(spell.get("effect_chance", 1.0)):
+		var before_fx: int = rng.state
 		apply_effect(target, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0)), e)
+		Recorder.cast_react("effect", [target.id, spell["effect"], int(spell["effect_ticks"]), int(spell.get("effect_power", 0))], before_fx, rng.state)
 	return true
 
 
@@ -1415,7 +1926,7 @@ func cure(target, effects: Array) -> int:
 		target.effect_power.erase(effect)
 		target.effect_source.erase(effect)
 		if _heard():
-			_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player"})
+			_emit("effect_end", {"pos": target.pos, "effect": effect, "target": target.display_name, "on_player": target.kind == "player", "target_id": target.id})
 		if effect == "paralysed":
 			target.effects["steadied"] = _due(target, Data.STEADIED_TICKS)
 		ended += 1
@@ -1429,6 +1940,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var t = _friendly_target(e, spell, target_pos)
 	if t == null:
 		return false
+	Recorder.cast_target(self, e, t)
 	var cures: Array = spell["cures"]
 	var ails := false
 	for effect in cures:
@@ -1442,7 +1954,7 @@ func _cast_cure(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	cure(t, cures)
 	if spell.has("heal_min"):
 		var heal: Vector2i = Combat.spell_range(e, spell, "heal_min", "heal_max")
-		_mend(e, t, rng.randi_range(heal.x, heal.y))
+		_mend(e, t, Dice.between(rng, heal.x, heal.y))
 	Combat.try_raise(rng, e, "magic")
 	_emit("cure", {"pos": t.pos, "from": e.pos, "spell": spell_id})
 	return true
@@ -1457,6 +1969,7 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 		target = _foe_target(e, spell, target_pos)
 		if target == null:
 			return false
+		Recorder.cast_target(self, e, target)
 		if spell.get("creatures_only", false) and target.kind != "npc":
 			_tell(e, "%s works only on creatures." % spell["name"])
 			return false
@@ -1489,14 +2002,17 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 	if spell.has("cures"):
 		cure(e, spell["cures"])
 	if target != null:
-		apply_effect(target, str(spell["effect"]), int(spell["ticks"]), 0, e)
+		_cast_effect(e, target, str(spell["effect"]), int(spell["ticks"]), 0)
+		var before_hit: int = rng.state
 		_damage(target, 0, e, true)
+		Recorder.cast_react("damage", [target.id, 0, 1 if target.alive else 0], before_hit, rng.state)
 	elif spell.has("effect"):
-		apply_effect(e, str(spell["effect"]), int(spell["ticks"]))
+		_cast_effect(e, e, str(spell["effect"]), int(spell["ticks"]), 0)
 	if spell.has("heal_pct"):
 		_mend(e, e, maxi(1, e.max_hp * int(spell["heal_pct"]) / 100))
 	if spell.has("next_blow"):
 		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"])}
+		Recorder.cast_react("next_blow", [e.id, str(spell["next_blow"]), tick + int(spell["ticks"])], rng.state, rng.state)
 	_emit("technique", {"pos": e.pos, "spell": spell_id, "hp": hp_cost})
 	return true
 
@@ -1558,6 +2074,8 @@ func _mend(e, t, amount: int) -> void:
 		return
 	Memory.note(t, e.id, 15)
 	var drawn: int = amount * 100 * Data.THREAT_HEAL_PCT / 100
+	Recorder.cast_react("memory_note", [t.id, e.id, 15], rng.state, rng.state)
+	Recorder.cast_react("threat_drawn", [e.id, t.id, drawn], rng.state, rng.state)
 	for id in entities:
 		var c = entities[id]
 		if c.kind == "npc" and c.alive and c.threat.has(t.id):
@@ -1567,6 +2085,16 @@ func _mend(e, t, amount: int) -> void:
 
 
 func use_item(e, item_id: String) -> bool:
+	if not Recorder.on:
+		return _use_item(e, item_id)
+	var dice_before: int = rng.state
+	var before: String = Recorder.use_state(self, e)
+	var ok: bool = _use_item(e, item_id)
+	Recorder.use_line(self, dice_before, item_id, before, ok, e)
+	return ok
+
+
+func _use_item(e, item_id: String) -> bool:
 	if not e.alive or int(e.inventory.get(item_id, 0)) <= 0 or not Data.ITEMS.has(item_id):
 		return false
 	var item: Dictionary = Data.ITEMS[item_id]
@@ -1689,310 +2217,55 @@ func _take(e, item_id: String) -> void:
 
 ## Works the tile the entity faces: chops a tree, mines a rock or fishes.
 func try_gather(e) -> bool:
-	if not e.alive or tick < e.attack_at:
-		return false
-	if _blocked(e, "gather"):
-		return false
-	# Digging up an event's Relic (FACTIONS 7) is gathering too.
-	if Events.try_dig(self, e):
-		return true
-	var tile: int = map.get_tile(e.pos + e.heading)
-	if not GATHER.has(tile) or not map.in_bounds(e.pos + e.heading):
-		return false
-	var g: Dictionary = GATHER[tile]
-	e.attack_at = _after(e, e.attack_at, GATHER_DELAY)
-	if e.sta < GATHER_STAMINA:
-		_tell(e, "You are too tired to work.")
-		return false
-	if int(e.inventory.get(g["tool"], 0)) <= 0:
-		_tell(e, "You need a %s for that." % Data.ITEMS[g["tool"]]["name"].to_lower())
-		return false
-	var skill: int = int(e.skills.get(g["skill"], 0))
-	var face: Vector2i = e.pos + e.heading
-	if skill < int(g.get("min", 0)):
-		_tell(e, "This rock is too hard for you: it needs Mining %d." % int(g["min"]))
-		return false
-	var worked: Dictionary = zones[map.name].get("worked", {})
-	if tick < int(worked.get(face, 0)):
-		_tell(e, "This face is worked out for now. Try another, or come back later.")
-		return false
-	var cost: int = int(g.get("stamina", GATHER_STAMINA))
-	if e.sta < cost:
-		_tell(e, "You are too tired to work.")
-		return false
-	e.sta -= cost
-	e.skills[g["skill"]] = skill
-	var base: float = float(g.get("chance", 0.35))
-	var found: bool = rng.randf() < clampf(base + skill * 0.006, 0.0, 0.95)
-	if found and g.has("rest"):
-		worked[face] = tick + int(g["rest"])
-		zones[map.name]["worked"] = worked
-	Combat.try_raise(rng, e, g["skill"], found)
-	if not found:
-		_emit("gather", {"pos": e.pos + e.heading, "text": "..."})
-		return true
-	var got_item: String = g["item"]
-	if got_item == "herb":
-		got_item = _pick_herb(e)
-	if not add_item(e, got_item):
-		_tell(e, "Your bag is full.")
-		return true
-	var extra := 0
-	if rng.randf() < mini(int(e.skills.get("luck", 0)), Combat.SKILL_CAP) * 0.002:
-		if add_item(e, got_item):
-			extra = 1
-	Combat.try_raise(rng, e, "luck", extra > 0)
-	_emit("gather", {"pos": e.pos + e.heading, "text": "+%d %s" % [1 + extra, Data.ITEMS[got_item]["name"]]})
-	return true
+	return Crafts.try_gather(self, e)
 
 
 func facing_crafter(e) -> bool:
-	var target = entity_at(e.pos + e.heading)
-	return target != null and target.alive and target.crafter
+	return Crafts.facing_crafter(self, e)
 
 
 ## Forges an item at the smith the entity is facing.
 func craft(e, item_id: String) -> bool:
-	if not serves(e):
-		return false
-	if not facing_crafter(e) or not Data.RECIPES.has(item_id):
-		return false
-	var recipe: Dictionary = Data.RECIPES[item_id]
-	# Each artisan works one trade (PLAN 7.3), trained by its own skill.
-	var trade: String = crafter_trade(e)
-	if str(recipe.get("trade", "smithing")) != trade:
-		return false
-	var verb: String = str(Data.TRADES[trade]["verb"])
-	var label: String = Data.ITEMS[item_id]["name"]
-	if int(e.skills.get(trade, 0)) < int(recipe["skill"]):
-		_emit("info", {"text": "You need %s %d to %s a %s." % [Data.SKILL_LABELS[trade], int(recipe["skill"]), verb, label]})
-		return false
-	for need in recipe["needs"]:
-		if int(e.inventory.get(need, 0)) < int(recipe["needs"][need]):
-			_emit("info", {"text": "You lack the materials for a %s." % label})
-			return false
-	for need in recipe["needs"]:
-		for i in range(int(recipe["needs"][need])):
-			_take(e, need)
-	var made: int = int(recipe.get("makes", 1))
-	if not add_item(e, item_id, made):
-		drop_on_ground(e.pos, item_id, made, 0)
-	Combat.try_raise(rng, e, trade, true)
-	if made > 1:
-		_emit("info", {"text": "You %s %d %ss." % [verb, made, label.to_lower()]})
-	else:
-		_emit("info", {"text": "You %s a %s." % [verb, label.to_lower()]})
-	return true
+	return Crafts.craft(self, e, item_id)
 
 
 ## The trade of the artisan the character faces ("" when none).
 func crafter_trade(e) -> String:
-	var target = entity_at(e.pos + e.heading)
-	if target == null or not target.alive or not target.crafter:
-		return ""
-	return str(Data.NPCS.get(target.template, {}).get("trade", "smithing"))
+	return Crafts.crafter_trade(self, e)
 
 
 # --- bestiary --------------------------------------------------------------
 
-## Notes a kill in the player's bestiary, pays out ranks and feats reached,
-## and returns any bonus experience earned.
-## The kills needed for each bestiary mark of a kind of creature.
-static func marks_for(template: String) -> Array:
-	var n: Dictionary = Data.NPCS.get(template, {})
-	if n.has("marks"):
-		return n["marks"]
-	if n.get("boss", false):
-		return Data.BOSS_MARKS
-	return Data.BESTIARY_TIERS.map(func(t): return int(t[0]))
-
-
-## How the bestiary names a creature's drop for `e`: found gear (a
-## signature or boss piece, docs/ITEMS.md I5) is "???" until it has first
-## dropped for `e` from that creature, then by name; the rest by name.
-static func drop_label(e, template: String, item_id: String) -> String:
-	var item: Dictionary = Data.ITEMS[item_id]
-	if str(item.get("line", "")) in ["signature", "boss"]:
-		var entry: Dictionary = e.bestiary.get(template, {})
-		if not entry.get("found", []).has(item_id):
-			return "???"
-	return str(item["name"]).to_lower()
-
-
 func _record_kill(killer, creature) -> int:
-	var id: String = creature.template
-	if not killer.bestiary.has(id):
-		killer.bestiary[id] = {"kills": 0, "rank": 0, "fast": false, "clean": false, "spree": false, "recent": []}
-	var entry: Dictionary = killer.bestiary[id]
-	entry["kills"] = int(entry["kills"]) + 1
-	var bonus := 0
-	var marks: Array = marks_for(id)
-	while int(entry["rank"]) < Data.BESTIARY_TIERS.size() and int(entry["kills"]) >= int(marks[int(entry["rank"])]):
-		var tier: Array = Data.BESTIARY_TIERS[int(entry["rank"])]
-		var gold: int = int(tier[2]) * maxi(1, int(creature.level))
-		entry["rank"] = int(entry["rank"]) + 1
-		killer.gold += gold
-		_emit("info", {"text": "Bestiary: %s rank for the %s (+%d gold)." % [tier[1], creature.display_name, gold]})
-	var feats: Array[String] = []
-	if creature.first_blow_tick >= 0 and tick - creature.first_blow_tick <= Data.FEAT_FAST_TICKS:
-		feats.append("fast")
-	if not creature.hurt_player:
-		feats.append("clean")
-	entry["recent"].append(tick)
-	while entry["recent"].size() > Data.FEAT_SPREE_KILLS:
-		entry["recent"].pop_front()
-	if entry["recent"].size() == Data.FEAT_SPREE_KILLS and tick - int(entry["recent"][0]) <= Data.FEAT_SPREE_TICKS and not creature.boss:
-		feats.append("spree")
-	for feat in feats:
-		if not entry[feat]:
-			entry[feat] = true
-			bonus += int(creature.xp_reward)
-			_emit("info", {"text": "Feat: %s, %s (+%d xp)." % [creature.display_name, Data.FEATS[feat], int(creature.xp_reward)]})
-	return bonus
+	return Quests._record_kill(self, killer, creature)
 
 
 # --- quests ----------------------------------------------------------------
 
 ## True when the character the entity faces still has a quest to give or collect.
 func has_quest_for(e) -> bool:
-	var npc = entity_at(e.pos + e.heading)
-	if npc == null or not npc.alive or npc.kind != "npc":
-		return false
-	for qid in Data.NPCS[npc.template].get("quests", []):
-		if not e.quests.has(qid) or e.quests[qid]["state"] != "done":
-			return true
-	return false
+	return Quests.has_quest_for(self, e)
 
 
 func quest_progress(e, qid: String) -> int:
-	var q: Dictionary = Data.QUESTS[qid]
-	if q["kind"] == "visit":
-		return 1 if e.quests[qid]["state"] == "done" else 0
-	if q["kind"] == "fetch":
-		return mini(int(e.inventory.get(q["target"], 0)), int(q["count"]))
-	return int(e.quests[qid]["progress"])
+	return Quests.quest_progress(self, e, qid)
 
 
 ## Talks to the character the entity faces: takes, checks or hands in a quest.
 func talk(e) -> bool:
-	var npc = entity_at(e.pos + e.heading)
-	# Nobody in front: the adventurer beside you, if any (teammate first,
-	# then the lower id). A friendly adventurer makes way when you press
-	# toward it, so you could never face it to talk (docs/FIXES.md F2).
-	if (npc == null or not npc.alive) and e.kind == "player":
-		var beside = _adventurer_beside(e)
-		if beside != null:
-			e.heading = beside.pos - e.pos
-			npc = beside
-	# An adventurer: team up, or a word to a teammate (docs/AI.md T1).
-	if npc != null and npc.alive and npc.kind == "adventurer" and e.kind == "player":
-		if e.ghost:
-			_emit("info", {"text": "The living cannot hear you. Stand beside a priest and right-click them."})
-			return true
-		ask = {"kind": "team", "who": npc.id}
-		var q: Dictionary = question()
-		_emit("question", {"text": "%s: %s" % [q["speaker"], q["text"]]})
-		return true
-	if npc == null or not npc.alive or npc.kind != "npc":
-		return false
-	var info: Dictionary = Data.NPCS[npc.template]
-	# A ghost is heard by nobody; a priest raises it with a right click
-	# from beside it (IAO), not by talk (`touch_priest`).
-	if e.ghost:
-		_emit("info", {"text": "The living cannot hear you. Stand beside a priest and right-click them."})
-		return true
-	# A "visit" quest is handed in to the person it sends you to.
-	for qid in e.quests:
-		var vq: Dictionary = Data.QUESTS[qid]
-		if vq["kind"] == "visit" and vq["target"] == npc.template and e.quests[qid]["state"] == "active":
-			_finish_quest(e, qid, npc)
-			return true
-	if info.get("harbour", false):
-		return _harbour(e, npc)
-	if info.get("healer", false):
-		return _heal_for_gold(e, npc)
-	if info.has("recruiter") and info.get("quests", []).all(func(qid): return e.quests.has(qid) and e.quests[qid]["state"] == "done"):
-		return _recruiter(e, npc, str(info["recruiter"]))
-	if info.get("renounce", false):
-		return _offer_renounce(e, npc)
-	if info.get("pardon", false):
-		return _offer_pardon(e, npc)
-	if not info.has("quests"):
-		return false
-	for qid in info["quests"]:
-		var q: Dictionary = Data.QUESTS[qid]
-		# A faction's quests are for its own people.
-		if q.has("side") and str(q["side"]) != e.side:
-			continue
-		# A repeatable one is offered again once done.
-		if e.quests.has(qid) and e.quests[qid]["state"] == "done" and q.get("repeat", false):
-			e.quests.erase(qid)
-		if not e.quests.has(qid):
-			e.quests[qid] = {"state": "active", "progress": 0}
-			if q.has("gives") and not add_item(e, q["gives"]):
-				drop_on_ground(e.pos, q["gives"], 1, 0)
-			_emit("talk", {"text": "%s: %s" % [npc.display_name, q["offer"]]})
-			return true
-		if e.quests[qid]["state"] == "done":
-			continue
-		if quest_progress(e, qid) >= int(q["count"]):
-			_finish_quest(e, qid, npc)
-		else:
-			_emit("talk", {"text": "%s: %s (%d/%d)" % [
-				npc.display_name, q["remind"], quest_progress(e, qid), int(q["count"]),
-			]})
-		return true
-	var only_for_others: bool = info["quests"].all(func(qid): return Data.QUESTS[qid].has("side") and str(Data.QUESTS[qid]["side"]) != e.side)
-	if only_for_others:
-		_emit("talk", {"text": "%s: I have no work for your kind." % npc.display_name})
-		return true
-	_emit("talk", {"text": "%s: %s" % [npc.display_name, info.get("idle", "Safe travels.")]})
-	return true
+	return Quests.talk(self, e)
 
 
 ## Gold the healer asks to mend a character: one per two points of health
 ## missing (docs/WORLD.md 2.4).
 static func heal_price(e) -> int:
-	return ceili(float(e.max_hp - e.hp) / 2.0)
-
-
-func _heal_for_gold(e, npc) -> bool:
-	if not serves(e):
-		return true
-	var price: int = heal_price(e)
-	if price <= 0:
-		_emit("talk", {"text": "%s: %s" % [npc.display_name, Data.NPCS[npc.template]["idle"]]})
-		return true
-	if e.gold < price:
-		_emit("talk", {"text": "%s: Healing you would cost %d gold. Come back with it." % [npc.display_name, price]})
-		return true
-	e.gold -= price
-	e.hp = e.max_hp
-	# Every wound that bites over time goes (poison, bleeding, burning), its
-	# strength and source with it; anything else is left as it is.
-	for effect in e.effects.keys():
-		if Data.EFFECTS[effect].get("dot", false):
-			e.effects.erase(effect)
-			e.effect_power.erase(effect)
-			e.effect_source.erase(effect)
-	if _heard():
-		_emit("heal", {"pos": e.pos, "amount": price})
-	_emit("talk", {"text": "%s: There. That will be %d gold." % [npc.display_name, price]})
-	return true
+	return Quests.heal_price(e)
 
 
 ## What the vendor the character faces sells: its own list (a stable
 ## master's horses), or this town's merchant list.
 func shop_list(e = null) -> Array:
-	var who = e if e != null else player
-	if who != null:
-		var v = entity_at(who.pos + who.heading)
-		if v != null and v.kind == "npc" and Data.NPCS.get(v.template, {}).has("sells"):
-			# The magician shows each class only the scrolls it may learn (ITEMS I7).
-			if Data.NPCS[v.template].get("mage_shop", false):
-				return Data.NPCS[v.template]["sells"].filter(func(id): return not Data.ITEMS[id].has("teaches") or Combat.spell_classes(Data.ITEMS[id]["teaches"]).has(who.class_id))
-			return Data.NPCS[v.template]["sells"]
-	return Data.SHOPS.get(map.name, Data.SHOP)
+	return Quests.shop_list(self, e)
 
 
 ## The land ships go by (docs/MAPS.md 8): a walled city's districts lie on
@@ -2012,253 +2285,54 @@ static func sea_land(landmass: String) -> String:
 	return str(_sea_lands[landmass])
 
 
+# --- harbours and ships (sim/travel.gd) -------------------------------------
+
 ## Harbours on the other landmass, in the order of the world spec.
 func harbours_abroad() -> Array:
-	var found: Array = []
-	for zone_name in zones:
-		var m = zones[zone_name]["map"]
-		if m.harbour and sea_land(m.landmass) != sea_land(map.landmass):
-			found.append(zone_name)
-	return found
+	return Travel.harbours_abroad(self)
 
 
 ## Sails to `zone_name` (a harbour town on another landmass), landing at its
 ## town centre. The first voyage from the Isle ends the newcomer's cap.
-func sail(zone_name: String) -> bool:
-	if player == null or not zones.has(zone_name):
-		return false
-	if player.carrying != "":
-		_emit("info", {"text": "No ship will take the Relic aboard."})
-		return false
-	var there = zones[zone_name]["map"]
-	# Ships put in at harbours; leaving the Isle, the captain lands you at the
-	# town you chose, harbour or not (as IAO's ship does). Checked before the
-	# fare is taken (a refused trip costs nothing).
-	if there.town == "" or sea_land(there.landmass) == sea_land(map.landmass):
-		return false
-	# A ticket (PLAN 7.10); a newcomer's first passage off the Isle is free.
-	var fare: int = ticket_price(sea_land(map.landmass), sea_land(there.landmass), player)
-	if not (map.landmass == "isle" and player.newcomer):
-		if player.gold < fare:
-			_emit("talk", {"text": "Harbour Master: A ticket is %d gold. Come back when you have it." % fare})
-			return false
-		player.gold -= fare
-		if fare > 0:
-			_emit("info", {"text": "You pay %d gold for the passage." % fare})
-	var from_isle: bool = map.landmass == "isle"
-	travel(zone_name, there.spawn)
-	if from_isle and player.newcomer:
-		player.newcomer = false
-		_emit("info", {"text": "You leave the Isle of First Light behind. From here on, dying costs you."})
-	player.home_zone = zone_name
-	return true
+func sail(zone_name: String, who = null) -> bool:
+	return Travel.sail(self, zone_name, who)
 
 
 ## The harbour master: takes the character to the other landmass. (The
 ## Isle's harbour master asks for a side and a home town first: Phase C,
 ## docs/FACTIONS.md 4.)
 func _harbour(e, npc) -> bool:
-	# A town that will not serve you will not sell you passage either, like
-	# its merchant, banker and healer (owner, 2026-12-01).
-	if not serves(e):
-		return true
-	var abroad: Array = harbours_abroad()
-	if abroad.is_empty():
-		_emit("talk", {"text": "%s: No ship sails from here today." % npc.display_name})
-		return true
-	# A newcomer leaving the Isle answers two questions first (FACTIONS 4).
-	if map.landmass == "isle" and e.newcomer:
-		harbour_ask = {"step": "town", "side": e.side}
-		_emit("question", {"text": "%s: %s" % [npc.display_name, harbour_question()["text"]]})
-		return true
-	if abroad.size() > 1:
-		ask = {"kind": "sail"}
-		_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
-		return true
-	var to: String = abroad[0]
-	_emit("talk", {"text": "%s: All aboard for %s!" % [npc.display_name, zones[to]["map"].town]})
-	sail(to)
-	return true
+	return Travel._harbour(self, e, npc)
 
 
 ## The harbour master's open question: {"text", "options": [[id, label]]},
 ## or empty when none is open.
-func harbour_question() -> Dictionary:
-	if harbour_ask.is_empty():
-		return {}
-	if harbour_ask["step"] == "side":
-		return {"text": "Whom do you follow?", "options": [
-			["concord", "The Concord"], ["unsworn", "No one: Unsworn"], ["later", "Not yet"]]}
-	var options: Array = []
-	for zone_name in sail_options(str(harbour_ask["side"])):
-		options.append([zone_name, zones[zone_name]["map"].town])
-	options.append(["later", "Not yet"])
-	return {"text": "Where do you sail?", "options": options}
-
-
-## The Mainland harbours a side may sail to from the Isle (a newcomer with
-## a city of origin: that city).
-func sail_options(side_id: String) -> Array:
-	var found: Array = []
-	if player != null and player.newcomer and player.origin != "" and zones.has(player.origin) and Data.ORIGIN_CITIES.get(player.origin, {}).get("faction", "") == side_id:
-		return [player.origin]
-	for zone_name in Data.SIDE_HOMES.get(side_id, []):
-		if zones.has(zone_name) and zones[zone_name]["map"].town != "":
-			found.append(zone_name)
-	if found.is_empty():
-		for zone_name in zones:
-			var m = zones[zone_name]["map"]
-			if m.harbour and sea_land(m.landmass) == "mainland":
-				found.append(zone_name)
-	return found
+func harbour_question(e = null) -> Dictionary:
+	return Travel.harbour_question(self, e)
 
 
 ## Answers the open harbour question with an option id. Choosing a side
 ## leads to the town question; choosing a town sets the side and sails.
 ## "later" closes it; the question is asked again next time.
-func answer_harbour(option: String) -> bool:
-	if harbour_ask.is_empty():
-		return false
-	if option == "later":
-		harbour_ask = {}
-		_emit("talk", {"text": "Harbour Master: Come back when you are ready."})
-		return true
-	if harbour_ask["step"] == "side":
-		if not Data.SIDE_HOMES.has(option):
-			return false
-		harbour_ask = {"step": "town", "side": option}
-		_emit("question", {"text": "Harbour Master: %s" % harbour_question()["text"]})
-		return true
-	if not sail_options(str(harbour_ask["side"])).has(option):
-		return false
-	player.side = str(harbour_ask["side"])
-	harbour_ask = {}
-	_emit("talk", {"text": "Harbour Master: %s it is. You sail as one who follows %s." % [zones[option]["map"].town, Data.SIDE_NAMES[player.side]]})
-	sail(option)
-	return true
+func answer_harbour(option: String, e = null) -> bool:
+	return Travel.answer_harbour(self, option, e)
 
+
+# --- talk, questions and answers (sim/quests.gd) -----------------------------
 
 ## Whatever question is open, from the harbour master or anyone else:
 ## {"speaker", "text", "options": [[id, label]]}, or empty.
-func question() -> Dictionary:
-	if not harbour_ask.is_empty():
-		var hq: Dictionary = harbour_question()
-		hq["speaker"] = "Harbour Master"
-		return hq
-	match ask.get("kind", ""):
-		"renounce":
-			return {"speaker": "Free Speaker", "text": "Renounce the Concord for %d gold? You lose part of your Concord points." % Data.RENOUNCE_GOLD,
-				"options": [["yes", "Renounce (%d gold)" % Data.RENOUNCE_GOLD], ["later", "Not now"]]}
-		"pardon_wait":
-			var hours: int = ceili(float(player.pardon_left) / (3600.0 * TICKS_PER_SECOND))
-			return {"speaker": "Keeper", "text": "Your pardon needs %s more of faith. Or pay to hasten it." % _play_time(player.pardon_left),
-				"options": [["pay", "Pay %d gold" % (hours * Data.PARDON_GOLD_PER_HOUR)], ["later", "Wait"]]}
-		"join":
-			var a: Dictionary = Data.ARMIES[ask["army"]]
-			return {"speaker": npc_name_for(ask["army"]), "text": "Will you join %s? You would start as %s." % [a["name"], rank_title(ask["army"], rank_for_points(player, ask["army"]))],
-				"options": [["yes", "Join %s" % a["name"]], ["later", "Not now"]]}
-		"army":
-			var options_a: Array = []
-			if can_promote(player):
-				options_a.append(["promote", "Ask for promotion to %s" % rank_title(player.army, player.rank + 1)])
-			var gear: Array = gear_due(player)
-			if not gear.is_empty():
-				options_a.append(["gear", "Collect your gear"])
-			var cost := ""
-			options_a.append(["leave", "Leave %s%s" % [Data.ARMIES[player.army]["name"], cost]])
-			options_a.append(["later", "Nothing"])
-			return {"speaker": npc_name_for(player.army), "text": "%s, %d points. Next rank at %d." % [
-				army_title(player), int(player.points.get(side_group(player.side), 0)), points_for_rank(player.army, player.rank + 1)],
-				"options": options_a}
-		"sail":
-			var options: Array = []
-			for zone_name in harbours_abroad():
-				options.append([zone_name, "%s (%d gold)" % [zones[zone_name]["map"].town, ticket_price(map.landmass, zones[zone_name]["map"].landmass, player)]])
-			options.append(["later", "Not now"])
-			return {"speaker": "Harbour Master", "text": "Where to?", "options": options}
-		"pardon":
-			return {"speaker": pardon_keeper(player.former_side), "text": "Ask %s's pardon? It takes %s of play." % [Data.SIDE_NAMES.get(player.former_side, "the Concord"), _play_time(pardon_wait(player))],
-				"options": [["yes", "Ask for pardon"], ["later", "Not now"]]}
-		"team":
-			var who = entities.get(int(ask.get("who", -1)))
-			if who == null:
-				return {}
-			var text: String = "%s, level %d." % [Data.CLASSES[who.class_id]["name"], who.level]
-			if Group.mates(player, who):
-				var g: Dictionary = groups[player.group]
-				var stay: Array = ["follow", "Follow me"] if g["hold"] else ["hold", "Wait here"]
-				return {"speaker": who.display_name, "text": text, "options": [stay, ["dismiss", "Part ways"], ["later", "Nothing"]]}
-			return {"speaker": who.display_name, "text": text, "options": [["team", "Team up"], ["later", "Never mind"]]}
-	return {}
+func question(e = null) -> Dictionary:
+	return Quests.question(self, e)
 
 
 ## Answers the open question. "later" always closes it.
-func answer(option: String) -> bool:
-	if not harbour_ask.is_empty():
-		return answer_harbour(option)
-	var kind: String = ask.get("kind", "")
-	if kind == "":
-		return false
-	var ask_army: String = ask.get("army", "")
-	var ask_who: int = int(ask.get("who", -1))
-	ask = {}
-	if option == "later":
-		return true
-	match kind:
-		"renounce":
-			return option == "yes" and renounce(player)
-		"pardon":
-			if option == "yes":
-				player.pardon_left = pardon_wait(player)
-				_emit("talk", {"text": "%s: Then keep faith for %s, and come back." % [pardon_keeper(player.former_side), _play_time(player.pardon_left)]})
-				return true
-		"pardon_wait":
-			if option == "pay":
-				return pay_pardon(player)
-		"join":
-			return option == "yes" and join_army(player, ask_army)
-		"army":
-			match option:
-				"promote": return promote(player)
-				"gear": return hand_gear(player)
-				"leave": return leave_army(player)
-			return false
-		"team":
-			var them = entities.get(ask_who)
-			if them == null or not them.alive:
-				return false
-			match option:
-				"team":
-					return Group.ask(self, player, them)
-				"hold", "follow":
-					if not Group.mates(player, them):
-						return false
-					groups[player.group]["hold"] = option == "hold"
-					_mark_hold(groups[player.group], option == "hold")
-					Group.say(self, them, "team_" + option)
-					return true
-				"dismiss":
-					if not Group.mates(player, them):
-						return false
-					Group.leave(self, them, "dismissed")
-					return true
-			return false
-		"sail":
-			if harbours_abroad().has(option):
-				_emit("talk", {"text": "Harbour Master: All aboard for %s!" % zones[option]["map"].town})
-				return sail(option)
-	return false
+func answer(option: String, e = null) -> bool:
+	return Quests.answer(self, option, e)
 
 
 static func _play_time(ticks: int) -> String:
-	var minutes: int = ceili(float(ticks) / (60.0 * TICKS_PER_SECOND))
-	return "%dh %02dm" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d minutes" % minutes
-
-
-func _offer_renounce(e, npc) -> bool:
-	# Renegades are made by deeds now, not by paying (FACTIONS 11).
-	_emit("talk", {"text": "%s: Nobody buys their way out of a faction. Turn your blade on your own, and you will be one of us." % npc.display_name})
-	return true
+	return Rules.play_time(ticks)
 
 
 ## Where a renegade who left `side` asks its pardon (the keeper that
@@ -2272,436 +2346,137 @@ static func pardon_keeper(side: String) -> String:
 	return "Ember Confessor" if side == "host" else "Keeper"
 
 
-func _offer_pardon(e, npc) -> bool:
-	if e.side == "concord":
-		_emit("talk", {"text": "%s: %s" % [npc.display_name, Data.NPCS[npc.template]["idle"]]})
-		return true
-	var keeps: String = str(Data.NPCS[npc.template].get("pardons", "concord"))
-	if e.side != "unsworn" or e.former_side != keeps:
-		_emit("talk", {"text": "%s: Only those who left %s may ask its pardon here." % [npc.display_name, Data.SIDE_NAMES[keeps]]})
-		return true
-	if e.pardon_left == 0:
-		pardon(e)
-		return true
-	ask = {"kind": "pardon_wait" if e.pardon_left > 0 else "pardon"}
-	_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
-	return true
-
-
-# --- the player's team (docs/AI.md T5) -----------------------------------------
+# --- the player's team (docs/AI.md T5; the rules are in sim/ai/group.gd) ---
 
 ## Wait here (true) or Follow me (false) for the whole team. False when the
 ## player is in no team.
-func set_team_hold(on: bool) -> bool:
-	var g = groups.get(player.group)
-	if g == null:
-		return false
-	g["hold"] = on
-	_mark_hold(g, on)
-	for id in g["members"]:
-		var m = body_by_id(int(id))
-		if m != null and m != player:
-			Group.say(self, m, "team_hold" if on else "team_follow")
-			break
-	return true
+func set_team_hold(on: bool, e = null) -> bool:
+	return Group.set_team_hold(self, on, e)
 
 
 ## Where each member in the player's zone was told to wait (FIXES F3), or
 ## forgotten on Follow me: e.mind["hold_at"].
 func _mark_hold(g: Dictionary, on: bool) -> void:
-	for id in g["members"]:
-		var m = entities.get(int(id))
-		if m == null or m == player:
-			continue
-		if on:
-			m.mind["hold_at"] = [m.pos.x, m.pos.y]
-		else:
-			m.mind.erase("hold_at")
+	Group._mark_hold(self, g, on)
 
 
 ## Leave the team. The rest stay together if two or more are left.
-func leave_team() -> bool:
-	if player.group < 0:
-		return false
-	Group.leave(self, player, "dismissed")
-	_emit("talk", {"text": "You leave the team."})
-	return true
+func leave_team(e = null) -> bool:
+	return Group.leave_team(self, e)
 
 
 ## The player's team for the team window, leader first: one Dictionary per
 ## member (name, level, class, health, mana, zone when elsewhere, leader,
 ## is the player). Empty when the player is in no team.
-func team_rows() -> Array:
-	var rows: Array = []
-	var g = groups.get(player.group)
-	if g == null:
-		return rows
-	var ids: Array = [int(g["leader"])]
-	for id in g["members"]:
-		if int(id) != int(g["leader"]):
-			ids.append(int(id))
-	for id in ids:
-		var m = body_by_id(id)
-		if m == null:
-			continue
-		var there: String = zone_of(id)
-		rows.append({
-			"id": id, "name": m.display_name, "level": m.level, "class": Data.CLASSES[m.class_id]["name"],
-			"hp": m.hp, "max_hp": m.max_hp, "mana": m.mana, "max_mana": m.max_mana, "alive": m.alive,
-			"zone": place_name(zones[there]["map"]) if there != map.name and zones.has(there) else "",
-			"leader": id == int(g["leader"]), "you": m == player,
-		})
-	return rows
+func team_rows(e = null) -> Array:
+	return Group.team_rows(self, e)
 
 
 ## The living adventurer on a tile next to `e` (not at a diagonal), a
 ## teammate first, then the lower id; null if none.
 func _adventurer_beside(e):
-	var best = null
-	for d in DIRS:
-		var o = entity_at(e.pos + d)
-		if o == null or not o.alive or o.kind != "adventurer":
-			continue
-		var better: bool = best == null or (Group.mates(o, e) and not Group.mates(best, e)) \
-				or (Group.mates(o, e) == Group.mates(best, e) and o.id < best.id)
-		if better:
-			best = o
-	return best
+	return Group._adventurer_beside(self, e)
 
 
 ## Y: takes up an adventurer's invitation (docs/AI.md T3): the player leads
 ## a new team, or the adventurer joins the player's. False when there is
 ## none, it lapsed, or the one who asked is gone or taken.
-func accept_invite() -> bool:
-	if invite.is_empty() or tick >= int(invite["until"]):
-		invite = {}
-		return false
-	var them = entities.get(int(invite["from"]))
-	invite = {}
-	if them == null or not them.alive or them.group >= 0 or not Group.can_team(self, player, them):
-		_emit("info", {"text": "Too late: they have gone their own way."})
-		return false
-	var ok := false
-	if player.group >= 0:
-		ok = Group.join(self, player.group, them)
-	else:
-		Group.form(self, player, them)
-		ok = true
-	if ok:
-		Group.say(self, them, "team_yes")
-	return ok
+func accept_invite(e = null) -> bool:
+	return Group.accept_invite(self, e)
 
 
 # --- armies (docs/FACTIONS.md 5) ---------------------------------------------
 
 static func npc_name_for(army_id: String) -> String:
-	return "Marshal" if army_id == "dawn_guard" else "Warlord"
+	return Armies.npc_name_for(army_id)
 
 
 static func rank_title(army_id: String, r: int) -> String:
-	return Data.RANKS[army_id][clampi(r, 1, Data.MAX_RANK) - 1]
+	return Armies.rank_title(army_id, r)
 
 
-## "Knight of the Dawn Guard", or "" outside an army.
-static func army_title(e) -> String:
-	if e.army == "":
-		return ""
-	return "%s of %s" % [rank_title(e.army, e.rank), Data.ARMIES[e.army]["name"]]
-
-
-static func points_for_rank(army_id: String, r: int) -> int:
-	return int(Data.ARMIES[army_id]["points"]) + (r - 1) * Data.RANK_STEP
-
-
-## The rank a character's points would give in an army (0: not enough).
-static func rank_for_points(e, army_id: String) -> int:
-	var pts: int = int(e.points.get(side_group(Data.ARMIES[army_id]["side"]), 0))
-	var entry: int = int(Data.ARMIES[army_id]["points"])
-	if pts < entry:
-		return 0
-	return mini(Data.MAX_RANK, 1 + (pts - entry) / Data.RANK_STEP)
-
-
-func can_promote(e) -> bool:
-	return e.army != "" and e.rank < Data.MAX_RANK and rank_for_points(e, e.army) > e.rank
+## The rank a character's kills give in an army (0: not enough).
+static func rank_for_kills(e, army_id: String) -> int:
+	return Armies.rank_for_kills(e, army_id)
 
 
 ## Talking to an army's recruiter: join, ask for promotion, collect gear or leave.
 func _recruiter(e, npc, army_id: String) -> bool:
-	var a: Dictionary = Data.ARMIES[army_id]
-	if e.army == army_id:
-		ask = {"kind": "army"}
-		_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
-		return true
-	if e.army != "":
-		_emit("talk", {"text": "%s: You already serve %s." % [npc.display_name, Data.ARMIES[e.army]["name"]]})
-		return true
-	var needs: Array[String] = []
-	if e.side != a["side"]:
-		needs.append("to follow %s" % Data.SIDE_NAMES.get(a["side"], a["side"]))
-	if e.level < int(a["level"]):
-		needs.append("level %d" % int(a["level"]))
-	if rank_for_points(e, army_id) == 0:
-		needs.append("%d faction points" % int(a["points"]))
-	if not needs.is_empty():
-		_emit("talk", {"text": "%s: %s takes only those with %s." % [npc.display_name, str(a["name"]).capitalize(), ", ".join(needs)]})
-		return true
-	ask = {"kind": "join", "army": army_id}
-	_emit("question", {"text": "%s: %s" % [npc.display_name, question()["text"]]})
-	return true
+	return Armies._recruiter(self, e, npc, army_id)
 
 
 ## The faction gear a member is owed and does not hold: the armour and the
 ## weapon of the highest tier its rank allows.
 static func gear_due(e) -> Array:
-	if e.army == "":
-		return []
-	var prefix: String = Data.ARMIES[e.army]["prefix"]
-	var due: Array = []
-	var tier := 0
-	for i in range(Data.WEAPON_TIER_RANKS.size()):
-		if e.rank >= Data.WEAPON_TIER_RANKS[i]:
-			tier = i + 1
-	var weapon: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_weapon"], tier]
-	var atier := 2 if e.rank >= Data.ARMOUR_TIER_RANKS[1] else 1
-	var body: String = "%s_%s_%d" % [prefix, Data.CLASSES[e.class_id]["army_body"], atier]
-	for item_id in [weapon, body]:
-		if tier > 0 and not _holds(e, item_id):
-			due.append(item_id)
-	return due
-
-
-static func _holds(e, item_id: String) -> bool:
-	return int(e.inventory.get(item_id, 0)) > 0 or e.equipment.values().has(item_id) or int(e.bank.get(item_id, 0)) > 0
+	return Armies.gear_due(e)
 
 
 ## Hands over owed gear; a new tier replaces the old one. Needs bag room.
 func hand_gear(e) -> bool:
-	var due: Array = gear_due(e)
-	if due.is_empty():
-		return false
-	var free: int = Data.MAX_STACKS - e.inventory.size()
-	if free < due.size():
-		_emit("talk", {"text": "%s: Make room in your bag first (%d free slots needed)." % [npc_name_for(e.army), due.size()]})
-		return false
-	for item_id in due:
-		var item: Dictionary = Data.ITEMS[item_id]
-		# Take back the older tiers of the same piece.
-		var stem: String = item_id.substr(0, item_id.rfind("_"))
-		for old in e.inventory.keys():
-			if old.begins_with(stem + "_") and old != item_id:
-				e.inventory.erase(old)
-		for slot in e.equipment.keys():
-			if e.equipment[slot].begins_with(stem + "_") and e.equipment[slot] != item_id:
-				e.equipment.erase(slot)
-		add_item(e, item_id)
-		_emit("info", {"text": "You receive the %s." % item["name"]})
-	return true
+	return Armies.hand_gear(self, e)
 
 
 func join_army(e, army_id: String) -> bool:
-	if e.army != "" or rank_for_points(e, army_id) == 0:
-		return false
-	var a: Dictionary = Data.ARMIES[army_id]
-	if e.side != a["side"] or e.level < int(a["level"]):
-		return false
-	e.army = army_id
-	e.rank = rank_for_points(e, army_id)
-	if not gear_due(e).is_empty() and not hand_gear(e):
-		# No room: no joining yet, nothing lost.
-		e.army = ""
-		e.rank = 0
-		return false
-	_emit("talk", {"text": "%s: Welcome, %s." % [npc_name_for(army_id), army_title(e)]})
-	if not e.armies_joined.has(army_id):
-		e.armies_joined[army_id] = true
-		if Combat.grant_xp(e, Data.JOIN_XP) > 0:
-			_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
-	return true
+	return Armies.join_army(self, e, army_id)
 
 
-## One rank per talk, when the points are there; new gear needs bag room.
-func promote(e) -> bool:
-	if not can_promote(e):
-		_emit("talk", {"text": "%s: You need %d points for %s." % [npc_name_for(e.army), points_for_rank(e.army, e.rank + 1), rank_title(e.army, e.rank + 1)]})
-		return false
-	e.rank += 1
-	if not gear_due(e).is_empty() and not hand_gear(e):
-		e.rank -= 1
-		return false
-	_emit("talk", {"text": "%s: Rise, %s." % [npc_name_for(e.army), army_title(e)]})
-	if Combat.grant_xp(e, Data.RANK_XP) > 0:
-		_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
-	return true
-
-
-## Leaving an army is free (FACTIONS 11: each army sits inside its
-## faction); you stay in the faction. The gear is kept but cannot be worn.
+## Leaving the Dawn Guard is free; leaving the Ember Host costs the renounce
+## price and makes you Unsworn (FACTIONS 12.6). The gear cannot be worn.
 func leave_army(e) -> bool:
-	if e.army == "":
-		return false
-	var was: String = Data.ARMIES[e.army]["name"]
-	_drop_army(e)
-	_emit("talk", {"text": "You leave %s." % was})
-	return true
-
-
-## Out of an army: its gear comes off (into the bag, or the vault if full).
-func _drop_army(e) -> void:
-	for slot in e.equipment.keys():
-		var worn: String = e.equipment[slot]
-		if Data.ITEMS[worn].has("army"):
-			e.equipment.erase(slot)
-			if not add_item(e, worn):
-				e.bank[worn] = int(e.bank.get(worn, 0)) + 1
-	e.army = ""
-	e.rank = 0
+	return Armies.leave_army(self, e)
 
 
 ## The wait for a pardon: PARDON_TICKS, plus PARDON_PER_KILL for each Concord
 ## soldier killed since renouncing, capped.
 static func pardon_wait(e) -> int:
-	return mini(Data.PARDON_MAX_TICKS, Data.PARDON_TICKS + Data.PARDON_PER_KILL * int(e.concord_kills))
+	return Armies.pardon_wait(e)
 
 
-## Leaving a side: the wallet left behind loses its share; the change counts.
+## Changing side: the change counts.
 static func _change_side(e, to: String) -> void:
-	var from_wallet: String = side_group(e.side)
-	var loss: float = Data.SIDE_CHANGE_LOSS[mini(e.side_changes, Data.SIDE_CHANGE_LOSS.size() - 1)]
-	if e.points.has(from_wallet):
-		e.points[from_wallet] = int(round(int(e.points[from_wallet]) * (1.0 - loss)))
 	e.side_changes += 1
 	e.side = to
 
 
 ## Concord to Unsworn, at the Free Speaker in Eldergrove.
 func renounce(e) -> bool:
-	if e.side != "concord" or e.level < Data.RENOUNCE_LEVEL:
-		return false
-	if e.gold < Data.RENOUNCE_GOLD:
-		_emit("talk", {"text": "Free Speaker: Freedom costs %d gold. You have %d." % [Data.RENOUNCE_GOLD, e.gold]})
-		return false
-	e.gold -= Data.RENOUNCE_GOLD
-	if e.army == "dawn_guard":
-		_drop_army(e)
-	_change_side(e, "unsworn")
-	e.concord_kills = 0
-	e.pardon_left = -1
-	e.home_zone = "elderwood"
-	_emit("talk", {"text": "Free Speaker: Then you follow no one. Eldergrove is your home now."})
-	return true
+	return Armies.renounce(self, e)
 
 
 func pay_pardon(e) -> bool:
-	var hours: int = ceili(float(e.pardon_left) / (3600.0 * TICKS_PER_SECOND))
-	var price: int = hours * Data.PARDON_GOLD_PER_HOUR
-	if e.pardon_left <= 0 or e.gold < price:
-		_emit("talk", {"text": "Keeper: That would be %d gold." % price})
-		return false
-	e.gold -= price
-	e.pardon_left = 0
-	return pardon(e)
+	return Armies.pay_pardon(self, e)
 
 
 ## A renegade back to the faction it left, once the wait is over (FACTIONS
 ## 11): its old wallet is still there; its army rank is not.
 func pardon(e) -> bool:
-	if e.side != "unsworn" or e.pardon_left != 0 or e.former_side == "":
-		return false
-	e.side = e.former_side
-	e.former_side = ""
-	e.pardon_left = -1
-	e.home_zone = Data.SIDE_HOMES[e.side][0]
-	_emit("talk", {"text": "Keeper: %s takes you back. %s is your home again." % [str(Data.SIDE_NAMES[e.side]).capitalize(), zones[e.home_zone]["map"].town if zones.has(e.home_zone) else "Your town"]})
-	return true
+	return Armies.pardon(self, e)
 
 
 ## Striking your own faction turns you renegade (FACTIONS 11): out of the
 ## faction and its army, its wallet left behind; its guards turn on you and
 ## its towns will not serve you. The way back is a pardon.
 func _turn_renegade(e) -> void:
-	if not (e.side in ["concord", "host"]):
-		return
-	if e.army != "":
-		_drop_army(e)
-	e.former_side = e.side
-	e.side = "unsworn"
-	e.concord_kills = 0
-	e.pardon_left = -1
-	e.safe_mode = false
-	if e.kind == "player":
-		_emit("info", {"text": "You struck your own: you are a renegade now. %s will hunt you." % str(Data.SIDE_NAMES[e.former_side]).capitalize()})
-		_emit("renegade", {"text": "Renegade", "global": true})
+	Armies._turn_renegade(self, e)
 
+
+# --- the quest tracker and the bestiary (sim/quests.gd) ---------------------
 
 ## The nearest priest or healer: in this zone if there is one, otherwise
 ## the first zone on this landmass that has one. {"zone", "pos"} or empty.
-func nearest_priest() -> Dictionary:
-	var best := {}
-	for template in ["priest", "healer"]:
-		var found: Dictionary = locate(template)
-		if found.is_empty():
-			continue
-		if found["zone"] == map.name and (best.is_empty() or best["zone"] != map.name or distance(found["pos"], player.pos) < distance(best["pos"], player.pos)):
-			best = found
-		elif best.is_empty():
-			best = found
-	return best
+func nearest_priest(e = null) -> Dictionary:
+	return Quests.nearest_priest(self, e)
 
 
 ## The quest the card follows: the last one taken that is still open.
 func tracked_quest(e) -> String:
-	var last := ""
-	for qid in e.quests:
-		if e.quests[qid]["state"] == "active":
-			last = qid
-	return last
-
-
-## Where to find someone or something: in the current zone the nearest
-## living one, otherwise the first zone (this landmass first) whose map
-## places it. Returns {"zone", "pos"} or empty.
-func locate(template: String) -> Dictionary:
-	var best = null
-	for id in entities:
-		var n = entities[id]
-		if n.kind == "npc" and n.alive and n.template == template:
-			if best == null or distance(n.pos, player.pos) < distance(best.pos, player.pos):
-				best = n
-	if best != null:
-		return {"zone": map.name, "pos": best.pos}
-	for pass_ in [true, false]:
-		for zone_name in zones:
-			var m = zones[zone_name]["map"]
-			if (sea_land(m.landmass) == sea_land(map.landmass)) != pass_:
-				continue
-			for s in m.spawns:
-				if s["template"] == template:
-					return {"zone": zone_name, "pos": s["pos"]}
-	return {}
+	return Quests.tracked_quest(self, e)
 
 
 ## Where a quest sends the character next: the creature or person it
 ## names, the ore for a fetch, or back to whoever gave it once done.
 func quest_goal(e, qid: String) -> Dictionary:
-	var q: Dictionary = Data.QUESTS[qid]
-	if q["kind"] == "visit":
-		return locate(q["target"])
-	if quest_progress(e, qid) < int(q["count"]):
-		if q["kind"] == "kill":
-			return locate(q["target"])
-		var best := Vector2i(-1, -1)
-		for y in range(map.height):
-			for x in range(map.width):
-				var t := Vector2i(x, y)
-				if map.get_tile(t) == Tiles.ORE and (best.x < 0 or distance(t, e.pos) < distance(best, e.pos)):
-					best = t
-		if best.x >= 0:
-			return {"zone": map.name, "pos": best}
-	for template in Data.NPCS:
-		if Data.NPCS[template].get("quests", []).has(qid):
-			return locate(template)
-	return {}
+	return Quests.quest_goal(self, e, qid)
 
 
 ## The tile in the current map to head for to reach zone `goal`: the nearest
@@ -2709,74 +2484,11 @@ func quest_goal(e, qid: String) -> Dictionary:
 ## ship gets there. (-1, -1) when there is no way.
 ## `from`: where to measure from (the player's tile unless given).
 func way_toward(goal: String, from: Vector2i = Vector2i(-99999, -99999)) -> Vector2i:
-	if from.x == -99999:
-		from = player.pos
-	if goal == map.name or not zones.has(goal):
-		return Vector2i(-1, -1)
-	var prev := {map.name: ""}
-	var queue: Array = [map.name]
-	while not queue.is_empty():
-		var here: String = queue.pop_front()
-		if here == goal:
-			break
-		for at in zones[here]["map"].exits:
-			var to: String = zones[here]["map"].exits[at]["to"]
-			if not prev.has(to) and zones.has(to):
-				prev[to] = here
-				queue.append(to)
-	if not prev.has(goal):
-		var master: Dictionary = locate("harbour_master")
-		return master["pos"] if not master.is_empty() and master["zone"] == map.name else Vector2i(-1, -1)
-	var hop: String = goal
-	while prev[hop] != map.name:
-		hop = prev[hop]
-	# Along an open edge, the road crossing; otherwise the closest by
-	# straight-line distance (tile steps would tie along a whole edge).
-	var best := Vector2i(-1, -1)
-	var best_road := false
-	for at in map.exits:
-		if map.exits[at]["to"] != hop:
-			continue
-		var road: bool = map.get_tile(at) == Tiles.ROAD
-		var closer: bool = best.x < 0 or Vector2(at - from).length_squared() < Vector2(best - from).length_squared()
-		if (road and not best_road) or (road == best_road and closer):
-			best = at
-			best_road = road
-	return best
-
-
-func _finish_quest(e, qid: String, npc) -> void:
-	var q: Dictionary = Data.QUESTS[qid]
-	if q["kind"] == "fetch":
-		for i in range(int(q["count"])):
-			_take(e, q["target"])
-	if q["kind"] == "visit":
-		e.quests[qid]["progress"] = 1
-	e.quests[qid]["state"] = "done"
-	e.gold += int(q.get("gold", 0))
-	var reward: String = "+%d xp, +%d gold" % [int(q.get("xp", 0)), int(q.get("gold", 0))]
-	if q.has("item"):
-		if not add_item(e, q["item"]):
-			drop_on_ground(e.pos, q["item"], 1, 0)
-		reward += ", %s" % Data.ITEMS[q["item"]]["name"]
-	# The factions' quests pay in their coin too: points and reputation.
-	if int(q.get("points", 0)) > 0 or int(q.get("reputation", 0)) > 0:
-		var wallet: String = side_group(e.side)
-		e.points[wallet] = int(e.points.get(wallet, 0)) + int(q.get("points", 0))
-		Events.change_reputation(self, e, int(q.get("reputation", 0)))
-		reward += ", +%d points, +%d reputation" % [int(q.get("points", 0)), int(q.get("reputation", 0))]
-	_emit("talk", {"text": "%s: %s (%s)" % [npc.display_name, q["done"], reward]})
-	if Combat.grant_xp(e, int(q.get("xp", 0))) > 0:
-		_emit("level", {"pos": e.pos, "text": "You reached level %d!" % e.level})
+	return Quests.way_toward(self, goal, from)
 
 
 func _count_kill(e, template: String) -> void:
-	for qid in e.quests:
-		var q: Dictionary = Data.QUESTS[qid]
-		var st: Dictionary = e.quests[qid]
-		if st["state"] == "active" and q["kind"] == "kill" and q["target"] == template and int(st["progress"]) < int(q["count"]):
-			st["progress"] = int(st["progress"]) + 1
-			_emit("info", {"text": "%s: %d/%d" % [q["name"], int(st["progress"]), int(q["count"])]})
+	Quests._count_kill(self, e, template)
 
 
 # --- ground loot -----------------------------------------------------------
@@ -2785,6 +2497,8 @@ func _count_kill(e, template: String) -> void:
 func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> void:
 	if (item_id == "" or count <= 0) and gold <= 0:
 		return
+	if Recorder.collecting:
+		Recorder.deposits.append("%s,%d,%d" % [item_id if count > 0 else "", count if item_id != "" else 0, maxi(gold, 0)])
 	if not ground.has(at):
 		Senses.piles_changed(self)
 	var pile: Dictionary = ground.get(at, {"items": {}, "gold": 0})
@@ -2796,10 +2510,25 @@ func drop_on_ground(at: Vector2i, item_id: String, count: int, gold: int) -> voi
 	ground[at] = pile
 
 
+## The piles whose time is up are gone.
+func _sweep_ground() -> void:
+	var before: String = Recorder.ground_state(self) if Recorder.on else ""
+	var changed := false
+	for at in ground.keys():
+		if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
+			ground.erase(at)
+			changed = true
+	if changed and Recorder.on:
+		Recorder.sweep_line(self, before)
+
+
 ## True when the pile at `at` is still someone else's kill.
 func loot_owned_by_other(e, at: Vector2i) -> bool:
 	var pile: Dictionary = ground.get(at, {})
-	return int(pile.get("owner", -1)) >= 0 and int(pile["owner"]) != e.id and tick < int(pile.get("owned_until", 0))
+	var other: bool = int(pile.get("owner", -1)) >= 0 and int(pile["owner"]) != e.id and tick < int(pile.get("owned_until", 0))
+	if Recorder.on and pile.has("owner"):
+		Recorder.owned_line(self, e, at, other)
+	return other
 
 
 ## Picks up everything on the entity's own tile. Items that do not fit stay.
@@ -2834,64 +2563,31 @@ func try_pickup(e) -> bool:
 
 
 # --- bank ------------------------------------------------------------------
+## The rules are in sim/bank.gd; these forward to it (docs/SPLIT.md W1).
 
 func facing_banker(e) -> bool:
-	var target = entity_at(e.pos + e.heading)
-	return target != null and target.alive and target.banker
+	return Bank.facing_banker(self, e)
 
 
 ## Moves one item from the bag into the vault.
 func deposit(e, item_id: String) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or int(e.inventory.get(item_id, 0)) <= 0:
-		return false
-	if not e.bank.has(item_id) and e.bank.size() >= Data.BANK_STACKS:
-		_emit("info", {"text": "Your vault is full."})
-		return false
-	_take(e, item_id)
-	e.bank[item_id] = int(e.bank.get(item_id, 0)) + 1
-	return true
+	return Bank.deposit(self, e, item_id)
 
 
 ## Moves one item from the vault into the bag.
 func withdraw(e, item_id: String) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or int(e.bank.get(item_id, 0)) <= 0:
-		return false
-	if not add_item(e, item_id):
-		_emit("info", {"text": "Your bag is full."})
-		return false
-	var left: int = int(e.bank[item_id]) - 1
-	if left > 0:
-		e.bank[item_id] = left
-	else:
-		e.bank.erase(item_id)
-	return true
+	return Bank.withdraw(self, e, item_id)
 
 
 func deposit_gold(e, amount: int) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or amount <= 0 or amount > e.gold:
-		return false
-	e.gold -= amount
-	e.bank_gold += amount
-	_emit("info", {"text": "You deposit %d gold." % amount})
-	return true
+	return Bank.deposit_gold(self, e, amount)
 
 
 func withdraw_gold(e, amount: int) -> bool:
-	if not serves(e):
-		return false
-	if not facing_banker(e) or amount <= 0 or amount > e.bank_gold:
-		return false
-	e.bank_gold -= amount
-	e.gold += amount
-	_emit("info", {"text": "You withdraw %d gold." % amount})
-	return true
+	return Bank.withdraw_gold(self, e, amount)
 
+
+# --- items worn and used ---------------------------------------------------
 
 ## Uses a consumable or equips a piece of gear, whichever the item is.
 func activate_item(e, item_id: String) -> bool:
@@ -2944,6 +2640,8 @@ func unequip(e, slot: String) -> bool:
 	return true
 
 
+# --- who may harm whom (the law, below) ------------------------------------
+
 func _can_harm(a, b) -> bool:
 	if a.id == b.id:
 		return false
@@ -2954,6 +2652,10 @@ func _can_harm(a, b) -> bool:
 		# ghost; the Concord only strikes the other side; the Unsworn and the
 		# Host strike anyone. Towns keep their law (`peaceful`).
 		if a.ghost or b.ghost or map.beginner():
+			return false
+		# A player under level 10 is safe from every character, on any map
+		# (FACTIONS 12.8, SERVER.md 6.7); creatures still strike.
+		if b.kind == "player" and b.level < Rules.PLAYER_FLOOR:
 			return false
 		# Safe mode off: you may strike anyone, your own included (and become
 		# a renegade for it, FACTIONS 11).
@@ -2966,6 +2668,12 @@ func _can_harm(a, b) -> bool:
 		var gb: String = side_group(b.side)
 		if ga == "renegade":
 			return true
+		# The Ember Host's adventurers hunt each other too: its rank is built
+		# on kills of anyone (FACTIONS 12.3), so a Host adventurer strikes
+		# any character that is not a teammate. A Host player is still
+		# bound by safe mode, as before.
+		if ga == "host" and a.kind == "adventurer":
+			return gb != ""
 		return gb != "" and gb != ga
 	if not ca and not cb:
 		# Soldiers of opposite sides fight each other; creatures do not.
@@ -2986,24 +2694,16 @@ func _can_harm(a, b) -> bool:
 
 ## "concord" or "host" (the Unsworn count with the Host), or "".
 static func side_group(side_id: String) -> String:
-	if side_id == "concord":
-		return "concord"
-	if side_id == "host":
-		return "host"
-	if side_id == "unsworn":
-		return "renegade"
-	return ""
+	return Rules.side_group(side_id)
 
 
 static func _group_of(e) -> String:
-	return side_group(e.side) if is_character(e) else side_group(e.faction)
+	return Rules.group_of(e)
 
 
 ## Whether two entities are on opposite sides.
 static func enemies(a, b) -> bool:
-	var ga: String = _group_of(a)
-	var gb: String = _group_of(b)
-	return ga != "" and gb != "" and ga != gb
+	return Rules.enemies(a, b)
 
 
 ## Whether a creature means to attack `target`: beasts always, soldiers
@@ -3027,6 +2727,9 @@ func enemy_town(e) -> bool:
 func peaceful(a, b) -> bool:
 	if not (map.is_safe(a.pos) or map.is_safe(b.pos)):
 		return false
+	# Inside a city nobody fights a person, whatever the side (FACTIONS 12.1).
+	if is_character(a) and is_character(b):
+		return true
 	if map.side in ["concord", "host"]:
 		return not enemies(a, b)
 	return true
@@ -3045,7 +2748,18 @@ func serves(e) -> bool:
 
 ## `no_hit`: a hostile act with no blow (a hold, SPELLS S1): every rule of
 ## being struck applies, but no hit is shown.
-func _damage(target, dmg: int, source, no_hit := false) -> void:
+func _damage(target, dmg: int, source, no_hit := false, weapon := "") -> void:
+	var rec_t := ""
+	var rec_s := ""
+	var rec_dice := 0
+	var rec_dmg := dmg
+	var rec_owner := false
+	if Recorder.on:
+		rec_t = Recorder.effect_state(self, target)
+		rec_s = Recorder.effect_state(self, source) if source != target else ""
+		rec_dice = rng.state
+		var claimant = entities.get(target.claimed_by)
+		rec_owner = claimant != null and claimant.alive
 	wake(target)
 	if source != target:
 		# The first blow from hiding hits harder (PLAN 7.9).
@@ -3067,13 +2781,21 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 		# Striking a soldier of your own side costs reputation (FACTIONS 8)
 		# and, for one of a faction, makes a renegade (FACTIONS 11).
 		if is_character(source) and target.faction != "" and side_group(target.faction) == side_group(source.side):
+			if Recorder.on:
+				Recorder.react("reputation", [source.id, -5], rng.state)
 			Events.change_reputation(self, source, -5)
+			if Recorder.on:
+				Recorder.react("renegade", [source.id], rng.state)
 			_turn_renegade(source)
-		elif is_character(source) and is_character(target) and source.side in ["concord", "host"] and target.side == source.side:
+		elif is_character(source) and is_character(target) and source.side == "concord" and target.side == "concord":
+			if Recorder.on:
+				Recorder.react("renegade", [source.id], rng.state)
 			_turn_renegade(source)
 		# Striking a teammate (the player, safe mode off): put out of the
 		# team, and every member remembers it (docs/AI.md T1).
 		if is_character(source) and Group.mates(source, target):
+			if Recorder.on:
+				Recorder.react("betrayal", [source.id, target.id], rng.state)
 			var g = groups.get(source.group)
 			Group.leave(self, source, "betrayal")
 			if g != null:
@@ -3089,6 +2811,8 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 			target.threat[source.id] = int(target.threat.get(source.id, 0)) + dmg * 100
 		# A character striking an adventurer is remembered (AI A4b).
 		if target.kind == "adventurer" and is_character(source):
+			if Recorder.on:
+				Recorder.react("memory_note", [target.id, source.id, -60], rng.state)
 			Memory.note(target, source.id, -60)
 		if is_character(source) and target.kind == "npc" and target.faction == "":
 			var owner = entities.get(target.claimed_by)
@@ -3099,13 +2823,58 @@ func _damage(target, dmg: int, source, no_hit := false) -> void:
 		_emit("hit", {
 			"pos": target.pos, "amount": dmg,
 			"attacker": source.display_name, "target": target.display_name,
-			"on_player": target.kind == "player",
+			"on_player": target.kind == "player", "target_id": target.id,
+			"weapon": weapon,
 		})
+	if Recorder.on:
+		Recorder.damage_line(self, rec_t, rec_s, rec_dice, rec_dmg, no_hit, rec_owner, target, source)
 	if target.hp <= 0:
 		_kill(target, source)
 
 
 func _kill(target, killer) -> void:
+	if not Recorder.on or target.kind != "npc" or Recorder.collecting:
+		_kill_rules(target, killer)
+		return
+	# A creature's death is recorded whole (docs/ENGINE.md E4b): the bodies
+	# before and after, the ground it left and the reactions in order.
+	Recorder.collecting = true
+	Recorder.deposits = PackedStringArray()
+	Recorder.found = PackedStringArray()
+	Recorder.pile_owner = -1
+	Recorder.owned_until = 0
+	var dice_before: int = rng.state
+	var pile_before: String = Recorder.pile_state(self, target.pos)
+	var dz: Dictionary = zones[map.name]
+	var dead_before := "%d,%d" % [dz.get("dead", {}).size(), int(dz.get("dead_next", 1 << 60))]
+	var before_t: String = Recorder.effect_state(self, target)
+	var same: bool = killer == target
+	var before_k: String = "-" if same else Recorder.kill_state(killer)
+	var team: Array = []
+	if is_character(killer) and killer.group >= 0 and groups.has(killer.group):
+		for mid in groups[killer.group]["members"]:
+			var m = entities.get(int(mid))
+			if m != null and m != killer and m.alive and distance(m.pos, target.pos) <= Data.TEAM_XP_RANGE:
+				team.append(m)
+	var before_team: Array = []
+	for m in team:
+		before_team.append(Recorder.kill_state(m))
+	var drops: Array = []
+	for drop in Data.NPCS[target.template].get("drops", []):
+		drops.append([drop[0], drop[1], 1 if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"] else 0])
+	var creature := JSON.stringify({"respawn": int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)),
+		"gold_min": target.gold_min, "gold_max": target.gold_max, "xp": int(target.xp_reward), "drops": drops,
+		"bag": ground.has(target.pos) and ground[target.pos].get("bag", false), "faction": target.faction})
+	_kill_rules(target, killer)
+	Recorder.collecting = false
+	var after_team: Array = []
+	for m in team:
+		after_team.append(Recorder.kill_state(m))
+	Recorder.kill_line(self, dice_before, creature, before_t, before_k, "[" + ",".join(PackedStringArray(before_team)) + "]",
+		target, "-" if same else Recorder.kill_state(killer), "[" + ",".join(PackedStringArray(after_team)) + "]", pile_before, dead_before)
+
+
+func _kill_rules(target, killer) -> void:
 	target.effects.clear()
 	target.effect_power.clear()
 	target.effect_source.clear()
@@ -3182,11 +2951,13 @@ func _kill(target, killer) -> void:
 		return
 	target.respawn_at = _due(target, int(Data.NPCS[target.template].get("respawn", NPC_RESPAWN_TICKS)))
 	_rest_dead(target)
-	var gold: int = rng.randi_range(target.gold_min, target.gold_max)
+	var gold: int = Dice.between(rng, target.gold_min, target.gold_max)
 	# Luck (PLAN 7.9): a little more gold and likelier drops for the killer.
 	var luck: int = mini(int(killer.skills.get("luck", 0)), Combat.SKILL_CAP) if is_character(killer) else 0
 	gold = int(round(gold * (1.0 + luck * Data.LUCK_GOLD)))
 	# Read before the lines below clear them.
+	if Recorder.collecting:
+		Recorder.note("remember_kill", [target.id, killer.id], rng.state)
 	_remember_kill(target, killer)
 	target.threat.clear()
 	target.target_id = -1
@@ -3204,26 +2975,35 @@ func _kill(target, killer) -> void:
 				sharers.append(m)
 	var share: int = earned / sharers.size()
 	earned = share + earned % sharers.size()
+	var rec_earned: int = earned
 	var text: String = "You killed the %s (+%d xp)." % [target.display_name, earned] if killer.kind == "player" \
 		else "The %s falls to %s." % [target.display_name, killer.display_name if is_character(killer) else "the " + killer.display_name]
 	var dropped: bool = gold > 0
 	drop_on_ground(target.pos, "", 0, gold)
 	var found: Array = []
 	for drop in Data.NPCS[target.template].get("drops", []):
-		if rng.randf() < float(drop[1]) * (1.0 + luck * Data.LUCK_DROPS):
+		if Dice.unit(rng) < float(drop[1]) * (1.0 + luck * Data.LUCK_DROPS):
 			drop_on_ground(target.pos, drop[0], 1, 0)
 			dropped = true
 			if str(Data.ITEMS[drop[0]].get("line", "")) in ["signature", "boss"]:
 				found.append(drop[0])
+				if Recorder.collecting:
+					Recorder.found.append(drop[0])
 	if is_character(killer):
 		Combat.try_raise(rng, killer, "luck", dropped)
 	if dropped:
 		text += " It left something on the ground."
 		if ground.has(target.pos) and not ground[target.pos].get("bag", false):
+			if Recorder.collecting:
+				Recorder.pile_owner = killer.id
+				Recorder.owned_until = tick + LOOT_OWNED_TICKS
 			ground[target.pos]["owner"] = killer.id
 			ground[target.pos]["owned_until"] = tick + LOOT_OWNED_TICKS
 	_emit("death", {"pos": target.pos, "text": text})
 	if killer.kind == "player":
+		if Recorder.collecting:
+			Recorder.note("count_kill", [killer.id, target.id], rng.state)
+			Recorder.note("record_kill", [killer.id, target.id], rng.state)
 		_count_kill(killer, target.template)
 		earned += _record_kill(killer, target)
 		# Found gear is named in the bestiary from its first drop (ITEMS I5).
@@ -3234,8 +3014,12 @@ func _kill(target, killer) -> void:
 			if not entry["found"].has(item_id):
 				entry["found"].append(item_id)
 		if target.faction != "":
+			if Recorder.collecting:
+				Recorder.note("faction_points", [killer.id, target.id], rng.state)
 			_faction_points(killer, target)
 			if side_group(target.faction) == side_group(killer.side):
+				if Recorder.collecting:
+					Recorder.note("reputation", [killer.id, -25], rng.state)
 				Events.change_reputation(self, killer, -25)
 			if killer.side == "unsworn" and killer.former_side != "" and side_group(target.faction) == side_group(killer.former_side):
 				killer.concord_kills += 1
@@ -3243,6 +3027,8 @@ func _kill(target, killer) -> void:
 					killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
 	if not is_character(killer):
 		return
+	if Recorder.collecting and killer.kind == "player":
+		Recorder.note("grant_xp", [killer.id, rec_earned], rng.state)
 	var levels: int = Combat.grant_xp(killer, earned)
 	# The teammates' shares: the level line for whoever levels, and for the
 	# player a word of the kill and its quest (no extra dice: no kill line).
@@ -3251,6 +3037,8 @@ func _kill(target, killer) -> void:
 		var up: int = Combat.grant_xp(m, share)
 		if m.kind == "player":
 			_emit("info", {"text": "%s killed the %s (+%d xp)." % [killer.display_name, target.display_name, share]})
+			if Recorder.collecting:
+				Recorder.note("count_kill", [m.id, target.id], rng.state)
 			_count_kill(m, target.template)
 			if up > 0:
 				_emit("level", {"pos": m.pos, "text": "You reached level %d!" % m.level})
@@ -3259,7 +3047,7 @@ func _kill(target, killer) -> void:
 	if killer.kind == "adventurer":
 		if levels > 0:
 			speak(killer, "level")
-		elif rng.randf() < 0.15:
+		elif Dice.unit(rng) < 0.15:
 			speak(killer, "kill")
 		return
 	if levels > 0:
@@ -3332,57 +3120,15 @@ func _adventurer_dies(e, killer = null) -> void:
 	_emit("death", {"pos": e.pos, "text": "%s has died." % e.display_name})
 
 
-## Faction points for killing a soldier (docs/FACTIONS.md 5.1): kept in the
-## wallet of the killer's side.
-static func points_for(killer, victim) -> int:
-	if victim.faction == "" or victim.level < Data.POINTS_MIN_LEVEL or killer.level - victim.level > Data.POINTS_LEVEL_GAP:
-		return 0
-	# Captains and generals pay their own amount (FACTIONS 5.1).
-	var fixed: int = int(Data.NPCS.get(victim.template, {}).get("points", 0))
-	var base: int = fixed if fixed > 0 else mini(Data.SOLDIER_POINTS_MAX, Data.SOLDIER_POINTS_BASE + victim.level / 3)
-	if not enemies(killer, victim):
-		base = int(base * Data.POINTS_OWN_SIDE)
-	return base
-
-
+## A soldier's death pays no faction points since FACTIONS 12.
 func _faction_points(killer, victim) -> void:
-	var pts: int = points_for(killer, victim)
-	if pts <= 0:
-		return
-	var wallet: String = side_group(killer.side)
-	killer.points[wallet] = int(killer.points.get(wallet, 0)) + pts
-	_emit("info", {"text": "+%d faction points (%d)." % [pts, killer.points[wallet]]})
+	Armies._faction_points(self, killer, victim)
 
 
-## Points for killing a character of the other side (PEOPLE 6.6, adapted
-## from FACTIONS 5.1): 5 plus a fifth of its level, 10 more for an army's
-## member, at most 25; a quarter for one of your own side (Unsworn on
-## Unsworn); nothing for one too low or killed again within ten minutes.
-static func war_points_for(killer, victim) -> int:
-	if victim.level < Data.POINTS_MIN_LEVEL or killer.level - victim.level > Data.POINTS_LEVEL_GAP:
-		return 0
-	var pts: int = mini(25, 5 + victim.level / 5 + (10 if victim.army != "" else 0))
-	if not enemies(killer, victim):
-		pts = int(pts * Data.POINTS_OWN_SIDE)
-	return pts
-
-
+## A character killed by a character counts in the killer's kill counters
+## (FACTIONS 12.3, `Rules.kill_counts`).
 func _war_points(killer, victim) -> void:
-	stats["pvp_kills"] = int(stats.get("pvp_kills", 0)) + 1
-	var last: int = int(killer.war_kills.get(victim.id, -999999))
-	killer.war_kills[victim.id] = tick
-	if tick - last < WAR_REPEAT_TICKS:
-		return
-	var pts: int = war_points_for(killer, victim)
-	if killer.side == "unsworn" and killer.former_side != "" and side_group(victim.side) == side_group(killer.former_side):
-		killer.concord_kills += 1
-		if killer.pardon_left > 0:
-			killer.pardon_left = mini(Data.PARDON_MAX_TICKS, killer.pardon_left + Data.PARDON_PER_KILL)
-	if pts <= 0:
-		return
-	var wallet: String = side_group(killer.side)
-	killer.points[wallet] = int(killer.points.get(wallet, 0)) + pts
-	_tell(killer, "+%d faction points (%d)." % [pts, killer.points[wallet]])
+	Armies._war_points(self, killer, victim)
 
 
 # --- tick ------------------------------------------------------------------
@@ -3408,6 +3154,38 @@ func _step() -> void:
 ## the next, so no frame carries the whole world). Tests use step(), which
 ## runs the same parts in the same order at once.
 var _pending: Array = []
+## Zone name -> microseconds one step of it takes, a running average (a far zone steps every few ticks).
+var zone_us := {}
+## A tick is running between step_begin and the end of its zones: what a zone
+## does to the world beyond itself waits in its `outbox` (SERVER SV3).
+var _ticking := false
+## The zones that ran in this tick, in order.
+var _ran: Array = []
+
+
+## What the zones that ran this tick left for the world, applied in the order
+## they ran: their events join `events`, events for players of other zones are
+## delivered, bodies that crossed an exit arrive (SERVER SV3).
+func _apply_outboxes() -> void:
+	for zone_name in _ran:
+		var z = zones.get(zone_name)
+		if z == null:
+			continue
+		events.append_array(z["events"])
+		z["events"] = []
+		var box: Array = z["outbox"]
+		z["outbox"] = []
+		for it in box:
+			match str(it["k"]):
+				"hear":
+					var pl = players.get(int(it["player"]))
+					if pl != null:
+						_hear(pl, it["data"])
+				"travel":
+					var body = it["body"]
+					if body.alive or body.ghost:
+						_travel_now(str(it["zone"]), it["at"], body)
+	_ran = []
 
 
 func mid_tick() -> bool:
@@ -3419,36 +3197,78 @@ func step_begin() -> void:
 		step_some(-1)
 	tick += 1
 	_turns_open = true
-	# The pardon's wait counts play time.
-	if player != null and player.pardon_left > 0:
-		player.pardon_left -= 1
-		if player.pardon_left == 0:
-			_emit("info", {"text": "Your pardon is ready %s." % pardon_place(player.former_side)})
-	# The player's respawn can change zone, so it is settled before the loop.
-	# A ghost has no timer: it waits for a priest.
-	if player != null and not player.alive and not player.ghost:
-		_tick_respawn(player)
-	# Homeward Gate (SPELLS S3): home when the count is out.
-	if player != null and player.gate_at > 0 and tick >= player.gate_at:
-		_gate_home(player)
+	# Each player's own settling, in order of id (SERVER SV2): the pardon's
+	# wait counts play time, a respawn can change zone so it is settled before
+	# the loop (a zone step cannot move a body to a zone the order was worked
+	# out without: that waits for SV3's queue), a ghost waits for a priest,
+	# and the Homeward Gate takes its caster home when the count is out.
+	var ids: Array = players.keys()
+	ids.sort()
+	for id in ids:
+		var pl = players[id]
+		if pl.pardon_left > 0:
+			pl.pardon_left -= 1
+			if pl.pardon_left == 0:
+				_emit("info", {"text": "Your pardon is ready %s." % pardon_place(pl.former_side), "to": pl.id})
+		if not pl.alive and not pl.ghost:
+			if map.name != pl.zone:
+				_use_zone(pl.zone)
+			_tick_respawn(pl)
+		if pl.gate_at > 0 and tick >= pl.gate_at:
+			if map.name != pl.zone:
+				_use_zone(pl.zone)
+			_gate_home(pl)
+	_settle_zone()
+	_ran = []
 	_pending = _zone_order()
+	_ticking = true
 
 
-## The tick's zones, the player's first, then the zones its exits lead
+## The zones the players are in, in order of player id, each once.
+func player_zones() -> Array:
+	var out: Array = []
+	var ids: Array = players.keys()
+	ids.sort()
+	for id in ids:
+		var z: String = players[id].zone
+		if zones.has(z) and not out.has(z):
+			out.append(z)
+	return out
+
+
+## The tick's zones, the players' first, then the zones their exits lead
 ## to, then the rest in their usual order (docs/SPEED.md S1): a key press
-## waits for no other zone.
+## waits for no other zone. With nobody connected there are no first zones:
+## every zone is far (and in outline, when that is on).
 func _zone_order() -> Array:
+	if not Recorder.on or not Recorder.zorder_wanted(tick):
+		return _zone_order_rules()
+	var before_key: String = _tier_key
+	var before_far := {}
+	for z in zones:
+		before_far[z] = int(zones[z].get("far_since", -1))
+	var inputs: String = Recorder.zorder_in(self)
+	var order: Array = _zone_order_rules()
+	Recorder.zorder_line(self, inputs, before_key, order, before_far)
+	return order
+
+
+func _zone_order_rules() -> Array:
 	var order: Array = []
-	if player == null or not zones.has(player.zone):
+	if players.is_empty() and not zones.has(map.name):
 		return zones.keys()
 	_work_tiers()
-	order.append(player.zone)
-	var seen := {player.zone: true}
-	for at in zones[player.zone]["map"].exits:
-		var to: String = str(zones[player.zone]["map"].exits[at]["to"])
-		if zones.has(to) and not seen.has(to):
-			seen[to] = true
-			order.append(to)
+	var seen := {}
+	var homes: Array = player_zones()
+	for z in homes:
+		seen[z] = true
+		order.append(z)
+	for z in homes:
+		for at in zones[z]["map"].exits:
+			var to: String = str(zones[z]["map"].exits[at]["to"])
+			if zones.has(to) and not seen.has(to):
+				seen[to] = true
+				order.append(to)
 	# The rest: near ones every tick, far ones (tier 1) every FAR_EVERY ticks,
 	# a quarter of them each tick, by their place in a fixed list (S5).
 	for i in _far_order.size():
@@ -3462,22 +3282,24 @@ func _zone_order() -> Array:
 	return order
 
 
-## Each zone's tier (docs/SPEED.md S5): 0 within NEAR_EXITS exits of the
-## player's zone, 1 for the rest. Worked out again when the player changes
+## Each zone's tier (docs/SPEED.md S5): 0 within NEAR_EXITS exits of any
+## player's zone, 1 for the rest. Worked out again when a player changes
 ## zone or zones are added. With `far` off, every zone is tier 0.
 func _work_tiers() -> void:
-	if player == null:
-		return
+	var homes: Array = player_zones()
 	var held: Array = Events.zones_of(self) if events_on else []
-	var key: String = "%s|%d|%s|%s|%s" % [player.zone, zones.size(), ",".join(held), far_zones, outline_on]
+	var key: String = "%s|%d|%s|%s|%s" % [",".join(homes), zones.size(), ",".join(held), far_zones, outline_on]
 	if key == _tier_key:
 		return
 	_tier_key = key
-	_tier_zone = player.zone
+	_tier_zone = homes[0] if not homes.is_empty() else ""
 	_tier_n = zones.size()
 	_far_order = zones.keys()
-	var dist := {player.zone: 0}
-	var frontier: Array = [player.zone]
+	var dist := {}
+	var frontier: Array = []
+	for hz in homes:
+		dist[hz] = 0
+		frontier.append(hz)
 	while not frontier.is_empty():
 		var z: String = frontier.pop_front()
 		if int(dist[z]) >= Data.OUTLINE_EXITS:
@@ -3506,6 +3328,8 @@ func _work_tiers() -> void:
 			zones[z]["far_since"] = tick
 		# Into outline and out of it (S7); a zone's first tiers are no change.
 		if was != null and (int(was) == 2) != (tier == 2):
+			if Recorder.zo_on:
+				Recorder.zo_changes[z] = 1 if tier == 2 else 2
 			_use_zone(z)
 			if tier == 2:
 				Outline.enter(self)
@@ -3526,14 +3350,17 @@ func step_some(budget_us: int) -> bool:
 	while not _pending.is_empty():
 		var zone_name: String = _pending.pop_front()
 		if zones.has(zone_name):
-			var tz: int = Time.get_ticks_usec() if profile else 0
+			var tz: int = Time.get_ticks_usec()
 			_use_zone(zone_name)
+			_ran.append(zone_name)
 			_step_zone()
+			var dz: int = Time.get_ticks_usec() - tz
+			# Always kept (two clock reads a zone step): what the server's load line shows per zone, a running average of its steps.
+			zone_us[zone_name] = (int(zone_us[zone_name]) * 7 + dz) / 8 if zone_us.has(zone_name) else dz
 			if profile:
-				var dz: int = Time.get_ticks_usec() - tz
 				# The player's zone on its own line (docs/SPEED.md S0): it must
 				# stay under 2 ms a tick.
-				if player != null and zone_name == player.zone:
+				if _zone_has_player(zone_name):
 					prof["zone_player"] = int(prof.get("zone_player", 0)) + dz
 				if dz > int(prof.get("zone_max", 0)):
 					prof["zone_max"] = dz
@@ -3543,8 +3370,11 @@ func step_some(budget_us: int) -> bool:
 	if _pending.is_empty():
 		# Every body has had its turn: what follows runs "after" them all.
 		_turns_open = false
+		_ticking = false
+		_apply_outboxes()
 		# Zones in outline do not run (S7b): each is caught up when due (a
 		# session there ends, or it has waited MAX_STALE).
+		rng = world_dice
 		var t_outline: int = Time.get_ticks_usec() if profile else 0
 		for oz in _far_order:
 			if zones.has(oz) and int(zones[oz].get("tier", 0)) == 2 and tick >= int(zones[oz].get("due", 0)):
@@ -3563,8 +3393,9 @@ func step_some(budget_us: int) -> bool:
 		if events_on and tick % TICKS_PER_SECOND == 0:
 			Events.tick(self)
 		# An unanswered invitation lapses: a no, not held against anyone (T3).
-		if not invite.is_empty() and tick >= int(invite["until"]):
-			invite = {}
+		for pl in players.values():
+			if not pl.invite.is_empty() and tick >= int(pl.invite["until"]):
+				pl.invite = {}
 		# Each team's blackboard, in its leader's zone (docs/AI.md T1).
 		var t_teams: int = Time.get_ticks_usec() if profile else 0
 		for gid in groups.keys():
@@ -3591,6 +3422,13 @@ var _near: Array = []
 ## Path searches the zone in use may still make this tick (Steer.toward);
 ## reset at the top of each zone's tick.
 var searches_left: int = 0
+## The overload ladder's level (Data.LADDER; docs/SCALE.md 18.12): an INPUT, set by `set_ladder` between ticks by whoever measures
+## the load (the server's controller, a replay), never worked out inside a step. 0 is the rules as they were.
+var ladder_level := 0
+## Per zone, this step's `amb` (decision_steps reads it): zone name -> int. Not saved: worked out at the top of each step.
+var _amb := {}
+## Whether this step swept the ground (the recorder's `env_n` output; docs/SCALE.md 18.12).
+var _env_swept := false
 ## decision_steps() for the zone in use, worked out at the top of its step.
 var _zone_decision_steps: int = Data.DECISION_TICKS
 ## The zone in use has no watcher (FIXES P3), worked out at the top of its tick.
@@ -3628,11 +3466,33 @@ var sleeping := true
 var _turns_open := false
 
 
+## Sets the overload ladder's level (0 to 3) for the ticks that follow; written to the recording as an input when it changes.
+func set_ladder(level: int) -> void:
+	level = clampi(level, 0, Data.LADDER.size() - 1)
+	if level == ladder_level:
+		return
+	ladder_level = level
+	if Recorder.on:
+		Recorder.ladder_line(self, level)
+
+
+## The ladder's row for the zone in use: level 0's unless the zone has no player and is not in outline.
+func _ladder_row(tier: int) -> Dictionary:
+	if ladder_level == 0 or tier == 2 or _zone_has_player(map.name):
+		return Data.LADDER[0]
+	return Data.LADDER[ladder_level]
+
+
 ## One tick of the zone in use.
 func _step_zone() -> void:
-	searches_left = Steer.SEARCHES_PER_TICK
+	var lrow: Dictionary = _ladder_row(int(zones[map.name].get("tier", 0)))
+	_amb[map.name] = int(lrow["amb"])
+	searches_left = int(lrow["scap"])
 	# The zone's own clock (docs/SPEED.md S5): one more step of it.
 	var zr: Dictionary = zones[map.name]
+	var zc_in := ""
+	if Recorder.on and Recorder.zclock_wanted(tick):
+		zc_in = Recorder.zclock_in(self, zr)
 	# It runs: it changes (S7c).
 	zr["dirty"] = true
 	zr["steps"] = int(zr.get("steps", tick - 1)) + 1
@@ -3658,10 +3518,20 @@ func _step_zone() -> void:
 	# zone can cover several ticks (S5); the work is done once per boundary.
 	var seconds: int = tick / TICKS_PER_SECOND - last / TICKS_PER_SECOND
 	var second_tick: bool = seconds > 0
+	_env_swept = false
 	if second_tick:
-		for at in ground.keys():
-			if int(ground[at]["expires"]) >= 0 and int(ground[at]["expires"]) <= tick:
-				ground.erase(at)
+		var envp: int = int(lrow["envp"])
+		if envp <= 1:
+			z.erase("env_last")
+			_env_swept = true
+			_sweep_ground()
+		else:
+			# Ground sweeps once per `envp` seconds' boundary since the zone's last one (docs/SCALE.md 18.12).
+			var el: int = int(z.get("env_last", last))
+			if tick / (TICKS_PER_SECOND * envp) > el / (TICKS_PER_SECOND * envp):
+				z["env_last"] = tick
+				_env_swept = true
+				_sweep_ground()
 	var here: Dictionary = entities
 	# Sleeping bodies are skipped; the dead wait in their list until due (S3).
 	var asleep: Dictionary = _asleep_of(z)
@@ -3669,6 +3539,8 @@ func _step_zone() -> void:
 	# The tick's timers, once (FIXES P2), not per body.
 	var sta_n: int = tick / (REGEN_INTERVAL / 4) - last / (REGEN_INTERVAL / 4)
 	var regen_n: int = tick / REGEN_INTERVAL - last / REGEN_INTERVAL
+	if zc_in != "":
+		Recorder.zclock_line(self, zc_in, last, seconds, second_tick, sta_n, regen_n)
 	# values() is a copy, like keys(): bodies that leave during the loop
 	# (a logout, a zone change, the player's respawn at home) are only ever
 	# the one being stepped; events that remove others run after the zones.
@@ -3676,10 +3548,8 @@ func _step_zone() -> void:
 		if asleep.has(e.id):
 			continue
 		# Timers are "ready at tick N" (docs/SPEED.md S2): nothing counts down
-		# here. A body stepped twice in one tick (it changed zone into one not
-		# yet stepped) once had every countdown run twice: _extra_turn keeps that.
-		if e.last_turn == tick:
-			_extra_turn(e)
+		# here. A body acts once a tick: a change of zone waits for the end of
+		# the tick (the outbox), so none is stepped twice (ENGINE 7.4 T2).
 		e.last_turn = tick
 		if not e.alive:
 			if e.kind != "player":
@@ -3687,47 +3557,21 @@ func _step_zone() -> void:
 			continue
 		if not e.effects.is_empty():
 			_tick_effects(e, seconds)
-		for k in sta_n:
-			e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
-		for k in regen_n:
-			e.hp = mini(e.max_hp, e.hp + 1)
-			e.mana = mini(e.max_mana, e.mana + 2)
-			# Survival (PLAN 7.9): out of a fight, the body mends faster.
-			if is_character(e) and tick - e.last_fight >= Data.CALM_TICKS and (e.hp < e.max_hp or e.sta < e.max_sta):
-				e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
-				e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
-				Combat.try_raise(rng, e, "survival", true)
-		if e.meditating:
-			for k in seconds:
-				if e.meditating:
-					_meditate_second(e)
-		if e.regen > 0 and second_tick:
-			e.hp = mini(e.max_hp, e.hp + e.regen * seconds)
+		_upkeep(e, sta_n, regen_n, seconds, second_tick, last)
 		var t0: int = Time.get_ticks_usec() if profile else 0
 		var what := ""
 		if e.kind == "npc":
 			# Its kind, worked out once and kept on the body (FIXES P2):
 			# 1 townsfolk, 2 a caravan (Events moves it), 3 a creature or soldier.
 			if e.npc_role == 0:
-				e.npc_role = 1 if is_townsfolk(e) else (2 if e.template in ["caravan", "host_caravan"] else 3)
+				e.npc_role = 1 if Towns.is_townsfolk(self, e) else (2 if e.template in ["caravan", "host_caravan"] else 3)
 			if e.npc_role == 1:
 				Reasoner.think(self, e)
 				what = "townsfolk"
 			elif e.npc_role == 2:
 				pass
-			elif sleeping and e.faction == "" and not e.guard_post and (ztick + e.id) % _zone_decision_steps == 0 \
-					and _may_sleep(e) and (_zone_quiet or not Senses.anyone_near(self, e)):
-				# Nothing to do and nobody near: asleep until something wakes it
-				# (S3). It stands where it is.
-				asleep[e.id] = true
-				what = "creatures"
-			elif _dormant(e):
-				_idle(e)
-				what = "creatures"
 			else:
-				# Straight to the creatures' walk: this branch already knows the
-				# kind (Reasoner.think would ask again, every creature, every tick).
-				Reasoner.think_creature(self, e)
+				_creature_dispatch(e, asleep)
 				what = "creatures"
 		elif e.kind == "adventurer":
 			Reasoner.think(self, e)
@@ -3736,13 +3580,106 @@ func _step_zone() -> void:
 			prof[what] = int(prof.get(what, 0)) + Time.get_ticks_usec() - t0
 
 
+## One body's regeneration, survival and meditation for this step (docs/ENGINE.md E7a). Recorded as an `upkeep` line.
+func _upkeep(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool, last: int) -> void:
+	if not Recorder.on or not Recorder.upkeep_wanted(e):
+		_upkeep_rules(e, sta_n, regen_n, seconds, second_tick)
+		return
+	var before: String = Recorder.upkeep_body(e)
+	Recorder.upkeep_start()
+	_upkeep_rules(e, sta_n, regen_n, seconds, second_tick)
+	Recorder.upkeep_line(self, last, before, e)
+
+
+func _upkeep_rules(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool) -> void:
+	for k in sta_n:
+		e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
+	for k in regen_n:
+		e.hp = mini(e.max_hp, e.hp + 1)
+		e.mana = mini(e.max_mana, e.mana + 2)
+		# Survival (PLAN 7.9): out of a fight, the body mends faster.
+		if is_character(e) and tick - e.last_fight >= Data.CALM_TICKS and (e.hp < e.max_hp or e.sta < e.max_sta):
+			e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
+			e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
+			Combat.try_raise(rng, e, "survival", true)
+	if e.meditating:
+		for k in seconds:
+			if e.meditating:
+				_meditate_second(e)
+	if e.regen > 0 and second_tick:
+		e.hp = mini(e.max_hp, e.hp + e.regen * seconds)
+
+
+## A creature's or soldier's tick (docs/ENGINE.md E5e): asleep, idling or thinking.
+func _creature_dispatch(e, asleep: Dictionary) -> void:
+	if not Recorder.on or not Recorder.idle_wanted(e):
+		_creature_dispatch_rules(e, asleep)
+		return
+	var dice_before: int = rng.state
+	var before: String = Recorder.idle_body(self, e)
+	Recorder.idle_start()
+	var outcome: String = _creature_dispatch_rules(e, asleep)
+	Recorder.idle_line(self, dice_before, before, outcome)
+
+
+func _creature_dispatch_rules(e, asleep: Dictionary) -> String:
+	if sleeping and e.faction == "" and not e.guard_post and (ztick + e.id) % _zone_decision_steps == 0 \
+			and _may_sleep(e) and (_zone_quiet or not _anyone_near(e)):
+		# Nothing to do and nobody near: asleep until something wakes it
+		# (S3). It stands where it is.
+		asleep[e.id] = true
+		return "sleep"
+	if _dormant(e):
+		_idle(e)
+		return "idle"
+	# Straight to the creatures' walk: this branch already knows the kind
+	# (Reasoner.think would ask again, every creature, every tick).
+	Reasoner.think_creature(self, e)
+	return "think"
+
+
+## Senses.anyone_near, its answer written down when an idle line is recorded.
+func _anyone_near(e) -> bool:
+	var near: bool = Senses.anyone_near(self, e)
+	Recorder.idle_near(near)
+	return near
+
+
 func _tick_respawn(e) -> void:
+	if not Recorder.on or tick < e.respawn_at:
+		_tick_respawn_rules(e)
+		return
+	var origin: Vector2i = map.spawn if e.kind == "player" else e.home
+	var mode: int = (1 if e.kind == "npc" and random_spawns and spawns_anywhere(e.template) else 0) \
+		| (2 if e.kind == "player" and map.name != (e.home_zone if zones.has(e.home_zone) else start_zone) else 0)
+	var dice_before: int = rng.state
+	var before: String = Recorder.respawn_state(e)
+	var win: String = Recorder.window(self, origin)
+	Recorder.respawning = true
+	Recorder.spots = PackedStringArray()
+	Recorder.spot_tiles = 0
+	Recorder.rreact = PackedStringArray()
+	_tick_respawn_rules(e)
+	Recorder.respawning = false
+	Recorder.respawn_line(self, dice_before, mode, origin, win, before, e, ";".join(Recorder.rreact))
+
+
+func _tick_respawn_rules(e) -> void:
 	if tick < e.respawn_at:
 		return
 	var home: String = e.home_zone if zones.has(e.home_zone) else start_zone
 	if e.kind == "player" and map.name != home:
-		_switch_zone(home)
-	var at: Vector2i = _free_near(map.spawn if e.kind == "player" else e.home)
+		if Recorder.respawning:
+			Recorder.rreact.append("switch_zone:%d" % e.id)
+		_switch_zone(home, e)
+	var at: Vector2i
+	if e.kind == "npc" and random_spawns and spawns_anywhere(e.template):
+		# TWEAKS R4: back at a random spot, which becomes its home.
+		at = _random_spot()
+		if at.x >= 0:
+			e.home = at
+	else:
+		at = _free_near(map.spawn if e.kind == "player" else e.home)
 	if at.x < 0:
 		e.respawn_at = tick + TICKS_PER_SECOND
 		return
@@ -3762,12 +3699,16 @@ func _tick_respawn(e) -> void:
 	e.attack_at = 0
 	e.cast_at = 0
 	occupancy[at] = e.id
+	if Recorder.respawning:
+		Recorder.rreact.append("senses_touch:%d" % e.id)
 	Senses.touch(self, e, true)
 	if e.kind == "adventurer":
+		if Recorder.respawning:
+			Recorder.rreact.append("restock:%d" % e.id)
 		Adventurers.restock(e)
 	if e.kind == "player":
 		var where: String = map.town if map.town != "" else map.title
-		_emit("info", {"text": "You wake up in %s." % where})
+		_emit("info", {"text": "You wake up in %s." % where, "to": e.id})
 
 
 ## Nearest walkable tile to `origin`, or (-1, -1) if none within 5 tiles.
@@ -3798,7 +3739,7 @@ func _dormant(e) -> bool:
 	# wanders: no need to look at the grid either.
 	if (ztick + e.id) % _zone_decision_steps != 0:
 		return true
-	return not Senses.anyone_near(self, e)
+	return not _anyone_near(e)
 
 
 ## Wakes `e` if it sleeps (docs/SPEED.md S3). `e` is of the zone in use.
@@ -3832,6 +3773,27 @@ func _respawn_due(z: Dictionary) -> void:
 	var dead: Dictionary = z.get("dead", {})
 	if dead.is_empty() or tick < int(z.get("dead_next", 0)):
 		return
+	if not Recorder.on:
+		_respawn_due_rules(z)
+		return
+	# Recorded whole: the list and each body's outcome (its respawn is a line of its own).
+	var ids: Array = dead.keys()
+	var asleep_b: Dictionary = _asleep_of(z)
+	var before: Array = []
+	for id in ids:
+		var b = entities.get(id)
+		before.append("%d,%d,%d" % [id, 0 if b == null else (2 if b.alive else 1), 1 if asleep_b.has(id) else 0])
+	var next_before: int = int(z.get("dead_next", 0))
+	_respawn_due_rules(z)
+	var after: Array = []
+	for id in ids:
+		var b = entities.get(id)
+		after.append("%d,%d,%d,%d,%d" % [id, 1 if dead.has(id) else 0, 1 if asleep_b.has(id) else 0, 0 if b == null else b.respawn_at, 1 if b != null and b.alive else 0])
+	Recorder.lines.append("due|%d|%s|%d|%s|%d" % [tick, ";".join(PackedStringArray(before)), next_before, ";".join(PackedStringArray(after)), int(z.get("dead_next", 0))])
+
+
+func _respawn_due_rules(z: Dictionary) -> void:
+	var dead: Dictionary = z.get("dead", {})
 	var asleep: Dictionary = _asleep_of(z)
 	var next := 1 << 60
 	for id in dead.keys():
@@ -3893,7 +3855,7 @@ func zone_part(zone_name: String) -> Dictionary:
 	var faces: Array = []
 	for at in z.get("worked", {}):
 		faces.append([at.x, at.y, int(z["worked"][at])])
-	return {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
+	var part := {"entities": dump, "ground": piles, "order": z["entities"].keys(), "worked": faces,
 		# Who sleeps (S3), so a loaded world goes on exactly as the saved one.
 		# (sorted: only membership counts), and the dead in the order they
 		# are tried for respawning.
@@ -3909,6 +3871,10 @@ func zone_part(zone_name: String) -> Dictionary:
 		# The tick its timers (kept as ticks left) were written at: a zone
 		# file may be older than the rest of a folder save (S7c).
 		"saved_at": tick}
+	# The ground sweep's own clock, only while the overload ladder slowed it (docs/SCALE.md 18.12; absent: it ran at `last`).
+	if z.has("env_last"):
+		part["env_last"] = int(z["env_last"])
+	return part
 
 
 ## Whether a far zone may sleep (S7c): in outline for sleep_after ticks,
@@ -3919,7 +3885,7 @@ func _may_sleep_zone(zn: String) -> bool:
 	var z: Dictionary = zones[zn]
 	if z.has("dormant") or int(z.get("tier", 0)) != 2 or zn == map.name:
 		return false
-	if player != null and player.zone == zn:
+	if _zone_has_player(zn):
 		return false
 	if tick - int(z.get("far_since", tick)) < sleep_after or tick - int(z.get("used_at", -SLEEP_IDLE)) < SLEEP_IDLE:
 		return false
@@ -3956,6 +3922,7 @@ func _sleep_zone(zn: String) -> void:
 	m.props = {}
 	m._prop_solid = {}
 	m._prop_tiles = {}
+	m.rev += 1
 
 
 ## A zone's bodies, waking it first if it sleeps (S7c); the zone in use
@@ -3991,6 +3958,7 @@ func _wake_zone(zn: String) -> void:
 	map.props = f.props
 	map._prop_solid = f._prop_solid
 	map._prop_tiles = f._prop_tiles
+	map.rev += 1
 	var dirty: bool = z.get("dirty", true)
 	var first_free: int = _next_id
 	var renamed: Dictionary = _renamed
@@ -4066,10 +4034,15 @@ func check_awake() -> Array:
 func _idle(e) -> void:
 	if (ztick + e.id) % maxi(1, TICKS_PER_SECOND / _zone_step) != 0 or tick < e.move_at or not (e.hostile or e.faction != ""):
 		return
-	if rng.randf() < 0.45:
-		var wander: Vector2i = DIRS[rng.randi_range(0, 3)]
+	if Dice.unit(rng) < 0.45:
+		var wander: Vector2i = DIRS[Dice.between(rng, 0, 3)]
 		if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
-			try_move(e, wander)
+			if Recorder.idling:
+				var before: int = rng.state
+				var ok: bool = try_move(e, wander)
+				Recorder.idle_react("move", [e.id, wander.x, wander.y, 1 if ok else 0], before, rng.state)
+			else:
+				try_move(e, wander)
 
 
 # --- who fights whom (docs/PEOPLE.md 6) ----------------------------------------
@@ -4090,20 +4063,21 @@ func _claimed_by_other(creature, pc) -> bool:
 
 ## A player, or (later) an adventurer: someone with a side, skills and gear.
 static func is_character(e) -> bool:
-	return e.kind == "player" or e.kind == "adventurer"
+	return Rules.is_character(e)
 
 
 ## Whether `t` may be fought by `e` here: alive, in this zone, an enemy of it,
 ## and not sheltered by a town (a side's soldiers fight in their own town).
 func _valid_target(e, t) -> bool:
-	if t == null or t == e or not t.alive or not entities.has(t.id):
+	if t == null:
 		return false
+	var ok := false
 	# Hidden: lost track of (PLAN 7.9).
-	if t.hidden:
-		return false
-	if not hostile_to(e, t):
-		return false
-	return not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+	if t != e and t.alive and entities.has(t.id) and not t.hidden and hostile_to(e, t):
+		ok = not map.is_safe(t.pos) or (e.faction != "" and map.side == e.faction)
+	if Recorder.targeting:
+		Recorder.tt_valid(t.id, ok)
+	return ok
 
 
 ## The fighter's target, from its threat table (PEOPLE 6.2). Every
@@ -4111,7 +4085,19 @@ func _valid_target(e, t) -> bool:
 ## range, lets old threat fade, and switches only when another clearly
 ## passes the current target.
 func _choose_target(e: Entity):
+	if not Recorder.on:
+		return _choose_target_rules(e)
+	var before: String = Recorder.target_state(e)
+	Recorder.tt_start(ztick, decision_steps())
+	var t = _choose_target_rules(e)
+	Recorder.target_line(self, before, e, t)
+	return t
+
+
+func _choose_target_rules(e: Entity):
 	var current: Entity = entities.get(e.target_id) if e.target_id >= 0 else null
+	if e.target_id >= 0:
+		Recorder.tt_exists(e.target_id, current != null)
 	if current != null and not _valid_target(e, current):
 		current = null
 	# Decide only every DECISION_TICKS (staggered by id), or at once when hit
@@ -4122,6 +4108,9 @@ func _choose_target(e: Entity):
 	e.decisions += 1
 	for id in e.threat.keys():
 		var t: Entity = entities.get(id)
+		Recorder.tt_exists(id, t != null)
+		if t != null:
+			Recorder.tt_dist(id, distance(e.pos, t.pos))
 		if t == null or not _valid_target(e, t) or distance(e.pos, t.pos) > e.aggro_range + 6:
 			e.threat.erase(id)
 		else:
@@ -4132,6 +4121,7 @@ func _choose_target(e: Entity):
 	# lower id.
 	Senses.near(self, e.pos, e.aggro_range, Senses.CHARS | Senses.SOLDIERS, _near, false)
 	_near.sort_custom(func(a, b): return a.id < b.id)
+	Recorder.tt_near(_near, is_character)
 	for t: Entity in _near:
 		if t != e and _valid_target(e, t) and not ignores(e, t):
 			e.threat[t.id] = int(e.threat.get(t.id, 0)) + Data.THREAT_NEAR
@@ -4145,6 +4135,7 @@ func _choose_target(e: Entity):
 		_set_target(e, null)
 		return null
 	if current != null and best != current:
+		Recorder.tt_cur(distance(e.pos, current.pos))
 		var margin: int = Data.THREAT_SWITCH_MELEE_PCT if distance(e.pos, current.pos) <= 1 else Data.THREAT_SWITCH_RANGED_PCT
 		if best_threat * 100 < int(e.threat.get(current.id, 0)) * margin:
 			best = current
@@ -4168,9 +4159,9 @@ func ignores(creature, character) -> bool:
 ## (docs/SPEED.md S5): 10 in the player's zone, 20 in the others; a far
 ## zone's step covers FAR_EVERY ticks, so 5 of them make the same 20 ticks.
 func decision_steps() -> int:
-	if player != null and map.name == player.zone:
+	if _zone_has_player(map.name):
 		return Data.DECISION_TICKS
-	return maxi(1, Data.DECISION_TICKS * 2 / _zone_step)
+	return maxi(1, Data.DECISION_TICKS * 2 * int(_amb.get(map.name, 1)) / _zone_step)
 
 
 func _set_target(e, t) -> void:
@@ -4180,6 +4171,7 @@ func _set_target(e, t) -> void:
 	# Hand back any token held on the old target.
 	var old = entities.get(e.target_id) if e.target_id >= 0 else null
 	if old != null:
+		Recorder.tt_react("token_release", [e.target_id, e.id])
 		old.tokens.erase(e.id)
 	e.target_id = new_id
 
@@ -4251,7 +4243,7 @@ func _load_world(state: Dictionary) -> void:
 		_asleep_of(zones[zn]).clear()
 		zones[zn].erase("dead")
 		zones[zn].erase("dead_next")
-	var top_id: int = player.id
+	var top_id: int = player.id if player != null else -1
 	for zone_name in state["zones"]:
 		if not zones.has(zone_name):
 			continue
@@ -4274,7 +4266,7 @@ func _load_world(state: Dictionary) -> void:
 			p["online"] = int(p["online"])
 		roster["online"] = int(roster.get("online", 0))
 	if state.has("rng"):
-		rng.state = str(state["rng"]).to_int()
+		world_dice.state = str(state["rng"]).to_int()
 	_use_zone(current)
 
 
@@ -4310,7 +4302,7 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 			continue
 		e.from_npc_dict(d, base)
 		e.id = int(d.get("id", e.id))
-		if e.id == player.id:
+		if player != null and e.id == player.id:
 			_renamed[e.id] = _next_id
 			e.id = _next_id
 			_next_id += 1
@@ -4334,7 +4326,7 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 		var sorted := {}
 		for raw in order:
 			var id: int = int(raw)
-			if id == player_id and entities.has(player.id):
+			if player != null and id == player_id and entities.has(player.id):
 				sorted[player.id] = player
 			elif entities.has(id):
 				sorted[id] = entities[id]
@@ -4354,6 +4346,8 @@ func _load_zone_part(zone_name: String, part: Dictionary, player_id: int) -> int
 	if int(part.get("steps", -1)) >= 0:
 		zones[zone_name]["steps"] = int(part["steps"])
 		zones[zone_name]["last"] = int(part.get("last", tick))
+		if int(part.get("env_last", -1)) >= 0:
+			zones[zone_name]["env_last"] = int(part["env_last"])
 	# The sleepers (S3), and the dead waiting in their list, in its order.
 	for raw in part.get("asleep", []):
 		var sid: int = int(_renamed.get(int(raw), int(raw)))
@@ -4403,7 +4397,7 @@ func _rain_falls(e) -> void:
 		var far: int = distance(p.pos, centre)
 		if far > int(sp["radius"]):
 			continue
-		var raw: int = int(rng.randi_range(int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
+		var raw: int = int(Dice.between(rng, int(sp["min"]), int(sp["max"])) * Combat.spell_scale(e) * (1.0 - float(sp["falloff"]) * far))
 		var dmg: int = Combat.resist(rng, p, maxi(1, raw)) if is_character(p) else maxi(1, raw)
 		_damage(p, dmg, e)
 		if p.alive:
@@ -4432,7 +4426,7 @@ func _pounce(e, target, sp: Dictionary) -> bool:
 	e.moved_tick = tick
 	e.move_at = _after(e, e.move_at, e.move_delay, true)
 	e.sure_blow = true
-	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
+	_emit("ability", {"mine": player != null and e.target_id == player.id, "mine_id": e.target_id, "pos": e.pos, "ability": "pounce", "text": "The %s pounces!" % e.display_name})
 	return true
 
 
@@ -4472,7 +4466,7 @@ func _charge(e, target, sp: Dictionary) -> bool:
 	e.heading = step
 	e.moved_tick = tick
 	e.move_at = _after(e, e.move_at, e.move_delay, true)
-	_emit("ability", {"mine": player != null and e.target_id == player.id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
+	_emit("ability", {"mine": player != null and e.target_id == player.id, "mine_id": e.target_id, "pos": e.pos, "ability": "charge", "text": "The %s charges!" % e.display_name})
 	apply_effect(target, sp["effect"], int(sp["ticks"]), 0, e)
 	return true
 
@@ -4498,6 +4492,12 @@ func path_step(e, goal: Vector2i, radius: int) -> Vector2i:
 func find_path(e: Entity, goal: Vector2i, radius: int) -> Array[Vector2i]:
 	if profile:
 		prof["n:path"] = int(prof.get("n:path", 0)) + 1
+	if _space != null:
+		var npc_walker: bool = e.kind == "npc"
+		var found: Array[Vector2i] = _space.find_path(_space_zone(), e.pos, goal, radius, npc_walker and (e.hostile or (e.faction != "" and map.side != e.faction)), npc_walker, occupancy)
+		if profile and found.is_empty() and map.in_bounds(e.pos):
+			prof["n:path_failed"] = int(prof.get("n:path_failed", 0)) + 1
+		return found
 	var z: Dictionary = zones[map.name]
 	var width: int = map.width
 	var size: int = width * map.height
@@ -4566,11 +4566,6 @@ func save_state(changed_only: bool = false) -> Dictionary:
 	# Never half a tick in a save.
 	if mid_tick():
 		step_some(-1)
-	var seen := {}
-	for zone_name in explored:
-		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
-	# The whole world as it stands (Phase M): every creature and person in
-	# every zone, every pile on the ground, the clock and the dice.
 	var world_zones := {}
 	for zone_name in zones:
 		var z: Dictionary = zones[zone_name]
@@ -4578,11 +4573,170 @@ func save_state(changed_only: bool = false) -> Dictionary:
 			continue
 		z["dirty"] = false
 		world_zones[zone_name] = zone_part(zone_name)
+	return _save_head(world_zones)
+
+
+## Bodies that moved between zones, counted: a save taken in pieces
+## (`save_pieces_*`) is only whole if none did meanwhile.
+var zone_moves := 0
+
+
+## The zones a save in pieces will copy: the changed ones, as `save_state`.
+func save_zone_names(changed_only: bool = true) -> Array:
+	var out: Array = []
+	for zone_name in zones:
+		if not changed_only or zones[zone_name].get("dirty", true):
+			out.append(zone_name)
+	return out
+
+
+## One zone of a save in pieces, marked clean: what `save_state` makes of it.
+func save_one_zone(zone_name: String) -> Dictionary:
+	zones[zone_name]["dirty"] = false
+	return zone_part(zone_name)
+
+
+## The rest of a save: everything but the zones, as the world stands now.
+## A save in pieces takes its zones first, a few at a time over frames, and
+## this last, so the zone parts are the older ones a folder save already
+## allows (S7c: each says when it was saved).
+func save_head(world_zones: Dictionary) -> Dictionary:
+	if mid_tick():
+		step_some(-1)
+	return _save_head(world_zones)
+
+
+func _save_head(world_zones: Dictionary) -> Dictionary:
+	var seen := {}
+	for zone_name in explored:
+		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
+	# The whole world as it stands (Phase M): every creature and person in
+	# every zone, every pile on the ground, the clock and the dice.
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
-	return {"version": 2, "player": player.to_dict(tick), "explored": seen, "visited": visited.keys(),
-		"tick": tick, "rng": str(rng.state), "next_id": _next_id, "player_id": player.id, "zones": world_zones,
+	# A server's world has no first player at times (SV6): its players are in
+	# their character files, and the world file keeps none of them.
+	return {"version": 2, "player": player.to_dict(tick) if player != null else {}, "explored": seen, "visited": visited.keys(),
+		"tick": tick, "rng": str(world_dice.state), "next_id": _next_id, "player_id": player.id if player != null else -1, "zones": world_zones,
 		"roster": roster.duplicate(true), "event": event.duplicate(true), "next_event": next_event,
 		"groups": groups.duplicate(true), "next_group": _next_group, "invite": invite.duplicate()}
+
+
+## One player as a character file keeps them (SERVER SV4): the body, the
+## tiles they have seen and the zones they have visited. Timers are ticks
+## left, so the file reads the same on a world whose clock is elsewhere.
+func player_save(p) -> Dictionary:
+	var seen := {}
+	for zone_name in p.explored:
+		seen[zone_name] = Marshalls.raw_to_base64(p.explored[zone_name])
+	return {"player": p.to_dict(tick), "explored": seen, "visited": p.visited.keys()}
+
+
+## A new character as a file keeps them (SERVER SV5, the creation screen over
+## the network): made in a zone, saved, and taken out again, so no body is
+## left behind. Empty when the class, race or zone is unknown.
+func character_new(zone_name: String, class_id: String, race_id: String, char_name: String, faction: String, gender: String, head: int, city: String = "") -> Dictionary:
+	if not zones.has(zone_name) or not Data.CLASSES.has(class_id) or not Data.RACES.has(race_id):
+		return {}
+	# Everyone starts Concord, in a start city (FACTIONS 12.2): the `faction`
+	# asked for is ignored (an old client may still send "host").
+	if city != "" and not Data.start_cities().has(city):
+		return {}
+	var home: String = map.name
+	_use_zone(zone_name)
+	var at: Vector2i = _free_near(map.spawn)
+	_use_zone(home)
+	var e = add_player(zone_name, at, class_id, race_id, char_name, "concord")
+	e.gender = gender
+	e.head = head
+	if city != "" and zones.has(city):
+		e.origin = city
+		travel(city, zones[city]["map"].spawn, e)
+		e.home_zone = city
+	var saved: Dictionary = player_save(e)
+	remove_player(e.id)
+	return saved
+
+
+## A saved character comes into the world (a login): put back where they
+## were, or at their zone's spawn when that tile is now blocked, or in the
+## start zone when their zone is gone. A team they were in is gone. Returns
+## the body, or null when the data is not a character.
+func player_restore(data: Dictionary):
+	var d = data.get("player")
+	if typeof(d) != TYPE_DICTIONARY or not d.has("class_id"):
+		return null
+	var zone_name: String = str(d.get("zone", start_zone))
+	if not zones.has(zone_name):
+		zone_name = start_zone
+	var at := Vector2i(2, 2)
+	if d.has("pos"):
+		at = Vector2i(int(d["pos"][0]), int(d["pos"][1]))
+	var home: String = map.name
+	_use_zone(zone_name)
+	if not is_walkable(at) or occupancy.has(at):
+		at = _free_near(at if is_walkable(at) else map.spawn)
+	_use_zone(home)
+	var e = add_player(zone_name, at, str(d["class_id"]), str(d.get("race_id", "human")), str(d.get("display_name", "")), str(d.get("side", "concord")))
+	_use_zone(zone_name)
+	e.from_dict(d, tick)
+	e.group = -1
+	e.zone = zone_name
+	e.pos = at
+	e.prev_pos = at
+	occupancy[at] = e.id
+	e.alive = e.hp > 0 and not e.ghost
+	if not e.alive and not e.ghost:
+		e.hp = e.max_hp
+		e.alive = true
+	while e.hotbar.size() < Data.HOTBAR_SLOTS:
+		e.hotbar.append({})
+	e.visited = {}
+	for zn in data.get("visited", []):
+		if zones.has(str(zn)):
+			e.visited[str(zn)] = true
+	e.visited[zone_name] = true
+	var seen = data.get("explored", {})
+	if typeof(seen) == TYPE_DICTIONARY:
+		for zn in seen:
+			if zones.has(str(zn)):
+				var flags: PackedByteArray = Marshalls.base64_to_raw(str(seen[zn]))
+				var m = zones[str(zn)]["map"]
+				if flags.size() == m.width * m.height:
+					e.explored[str(zn)] = flags
+	reveal(e)
+	_pz_dirty = true
+	_use_zone(home)
+	return e
+
+
+## A server's world file back in (SV6): the same as `load_state` for the
+## world and its teams, with no player in it.
+func load_world_state(state: Dictionary) -> bool:
+	if typeof(state.get("zones")) != TYPE_DICTIONARY:
+		return false
+	tick = int(state.get("tick", tick))
+	_load_world(state)
+	_off_walls()
+	_load_teams(state)
+	# A team that had a player in it lost them (they come back by their
+	# character files, alone): what is left of it stands only if two remain.
+	for gid in groups.keys():
+		var g: Dictionary = groups[gid]
+		var members: Array = []
+		for id in g["members"]:
+			if body_by_id(int(id)) != null:
+				members.append(int(id))
+		if members.size() < 2:
+			for id in members:
+				body_by_id(id).group = -1
+			groups.erase(gid)
+		else:
+			g["members"] = members
+			if not members.has(int(g["leader"])):
+				g["leader"] = members[0]
+	_pz_dirty = true
+	_settle_zone()
+	return true
 
 
 func load_state(state: Dictionary) -> bool:
@@ -4595,6 +4749,7 @@ func load_state(state: Dictionary) -> bool:
 	if zones.has(player.zone) and player.zone != map.name:
 		_switch_zone(player.zone)
 	player.zone = map.name
+	_pz_dirty = true
 	if not is_walkable(player.pos):
 		var at: Vector2i = _free_near(map.spawn)
 		player.pos = at
@@ -4690,7 +4845,7 @@ func _load_teams(state: Dictionary) -> void:
 	var old_pid: int = int(state.get("player_id", -1))
 	var now_id := func(raw) -> int:
 		var id: int = int(raw)
-		if id == old_pid:
+		if id == old_pid and player != null:
 			return player.id
 		return int(_renamed.get(id, id))
 	groups = {}
@@ -4715,13 +4870,13 @@ func _load_teams(state: Dictionary) -> void:
 			var e = zones[zone_name]["entities"][id]
 			if e.group >= 0 and not groups.has(e.group):
 				e.group = -1
-			if e.kind == "adventurer" and old_pid >= 0 and old_pid != player.id:
+			if e.kind == "adventurer" and old_pid >= 0 and player != null and old_pid != player.id:
 				for key in ["people", "asked"]:
 					var known: Dictionary = e.mind.get(key, {})
 					if known.has(str(old_pid)):
 						known[str(player.id)] = known[str(old_pid)]
 						known.erase(str(old_pid))
-	if player.group >= 0 and not groups.has(player.group):
+	if player != null and player.group >= 0 and not groups.has(player.group):
 		player.group = -1
 	invite = {}
 	var inv = state.get("invite", {})
@@ -4749,7 +4904,7 @@ func _load_teams(state: Dictionary) -> void:
 # --- living towns (docs/PEOPLE.md 5, P3) ------------------------------------
 
 func is_townsfolk(e) -> bool:
-	return e.kind == "npc" and Data.NPCS.has(e.template) and Data.NPCS[e.template].get("townsfolk", false)
+	return Towns.is_townsfolk(self, e)
 
 
 ## The town's spots in the zone in use, worked out once from where its folk
@@ -4757,311 +4912,56 @@ func is_townsfolk(e) -> bool:
 ## front of each, toward the square), "fountain", and lists of "gate" and
 ## "bench" tiles. Empty when the zone has no town.
 func town_spots() -> Dictionary:
-	var z: Dictionary = zones[map.name]
-	if z.has("spots"):
-		return z["spots"]
-	var spots := {}
-	if map.town != "":
-		var ids: Array = entities.keys()
-		ids.sort()
-		for id in ids:
-			var f = entities[id]
-			if f.kind != "npc" or f.move_delay > 0 or not map.is_safe(f.pos):
-				continue
-			var kind := ""
-			if f.vendor:
-				kind = "merchant"
-			elif f.banker:
-				kind = "banker"
-			elif Data.NPCS.get(f.template, {}).get("healer", false):
-				kind = "healer"
-			if kind == "" or spots.has(kind):
-				continue
-			var best := Vector2i(-1, -1)
-			for d in DIRS:
-				var t: Vector2i = f.pos + d
-				if map.is_safe(t) and not map.is_blocked(t) and (best.x < 0 or distance(t, map.spawn) < distance(best, map.spawn)):
-					best = t
-			if best.x >= 0:
-				spots[kind] = {"tile": best, "folk": f.id}
-		spots["fountain"] = map.spawn
-		var r: Rect2i = map.safe_rect
-		var cx: int = r.position.x + r.size.x / 2
-		var cy: int = r.position.y + r.size.y / 2
-		var gates: Array = []
-		for t in [Vector2i(cx, r.position.y + 1), Vector2i(cx, r.end.y - 2), Vector2i(r.position.x + 1, cy), Vector2i(r.end.x - 2, cy)]:
-			if not map.is_blocked(t):
-				gates.append(t)
-		spots["gate"] = gates
-		var benches: Array = []
-		for t in [Vector2i(r.position.x + 2, r.position.y + 2), Vector2i(r.end.x - 3, r.position.y + 2),
-				Vector2i(r.position.x + 2, r.end.y - 3), Vector2i(r.end.x - 3, r.end.y - 3),
-				map.spawn + Vector2i(-3, 2), map.spawn + Vector2i(3, 2)]:
-			# Never on a way out (a dock or the road to the training grounds).
-			if map.is_safe(t) and not map.is_blocked(t) and not map.exits.has(t):
-				benches.append(t)
-		spots["bench"] = benches
-	z["spots"] = spots
-	return spots
+	return Towns.town_spots(self)
 
 
 ## Steps to `goal` over the whole map, worked out once per goal and zone (a
 ## breadth-first distance field ignoring who stands where), so many walkers
 ## share one search (docs/PEOPLE.md 4.2).
 func flow(goal: Vector2i) -> PackedInt32Array:
-	var z: Dictionary = zones[map.name]
-	if not z.has("flows"):
-		z["flows"] = {}
-	if z["flows"].has(goal):
-		return z["flows"][goal]
-	var field := PackedInt32Array()
-	field.resize(map.width * map.height)
-	field.fill(-1)
-	# A goal in town needs routes only in and around the town: walkers from
-	# further off search their own way in (walk_to). Much cheaper to build.
-	var bounds := Rect2i(0, 0, map.width, map.height)
-	if map.town != "" and map.is_safe(goal):
-		bounds = map.safe_rect.grow(6).intersection(bounds)
-	# Folk who never move (merchant, banker...) are walls to walk around.
-	var still := {}
-	for id in entities:
-		if entities[id].alive and entities[id].move_delay <= 0 and entities[id].kind == "npc":
-			still[entities[id].pos] = true
-	if map.in_bounds(goal):
-		field[goal.y * map.width + goal.x] = 0
-		var queue: Array[Vector2i] = [goal]
-		var head := 0
-		while head < queue.size():
-			var p: Vector2i = queue[head]
-			head += 1
-			var next: int = field[p.y * map.width + p.x] + 1
-			for d in DIRS:
-				var n: Vector2i = p + d
-				if not bounds.has_point(n) or map.is_blocked(n) or map.exits.has(n) or still.has(n) or field[n.y * map.width + n.x] >= 0:
-					continue
-				field[n.y * map.width + n.x] = next
-				queue.append(n)
-	z["flows"][goal] = field
-	return field
+	return Towns.flow(self, goal)
 
 
 ## How many steps from `p` to `goal` (-1: no way).
 func steps_to(p: Vector2i, goal: Vector2i) -> int:
-	if not map.in_bounds(p):
-		return -1
-	return flow(goal)[p.y * map.width + p.x]
+	return Towns.steps_to(self, p, goal)
 
 
-## Whether `other` steps aside for `e`: townsfolk, and adventurers of a
-## friendly side not fighting or fleeing. You are always let past. Otherwise
-## someone walking only gives way when it costs it no ground, and in a queue
-## the later ones make way for the earlier.
-func yields(other, e) -> bool:
-	if other == null or not other.alive or other == e or other.move_delay <= 0:
-		return false
-	# Teammates let each other past (docs/AI.md T1).
-	if Group.mates(other, e):
-		return true
-	# A caravan's escort makes way for its wagon (FACTIONS 7).
-	if e.template in ["caravan", "host_caravan"] and other.guard_post and other.faction == e.faction:
-		return true
-	var willing: bool = is_townsfolk(other) or (other.kind == "adventurer" and is_character(e) and not enemies(other, e) and not (other.activity in ["fight", "flee"]))
-	# In the same queue the later one makes way for the earlier, whoever
-	# that is: a townsman first in line behind a waiting adventurer would
-	# otherwise wait for ever (and the adventurer with him).
-	if willing and e.kind == "player":
-		return true
-	var queued: bool = other.booked >= 0 and e.booked >= 0 and other.errand == e.errand
-	if queued and (willing or (other.kind == "adventurer" and is_townsfolk(e))):
-		return e.booked < other.booked or (e.booked == other.booked and e.id < other.id)
-	if not willing:
-		return false
-	var going: Vector2i = _walk_goal(other)
-	if going.x < 0:
-		return true
-	return steps_to(e.pos, going) <= steps_to(other.pos, going)
-
-
-## Where a walker is headed, or (-1, -1) when it is staying put.
-func _walk_goal(e) -> Vector2i:
-	if e.wait_until > tick:
-		return Vector2i(-1, -1)
-	if e.booked >= 0 and town_spots().has(e.errand):
-		var tile: Vector2i = town_spots()[e.errand]["tile"]
-		# Waiting its turn a couple of tiles off: it is staying put.
-		var q: Array = spot_queue(e.errand)
-		if (q.is_empty() or q[0] != e.id) and distance(e.pos, tile) <= 2:
-			return Vector2i(-1, -1)
-		return tile
-	if is_townsfolk(e) and e.errand != "":
-		return e.goal
-	return Vector2i(-1, -1)
-
-
-## Swaps two neighbours' places: the one walking and the one in the way.
-func _swap(e, other) -> void:
-	var a: Vector2i = e.pos
-	var b: Vector2i = other.pos
-	e.heading = b - a
-	e.prev_pos = a
-	other.prev_pos = b
-	e.pos = b
-	other.pos = a
-	occupancy[b] = e.id
-	occupancy[a] = other.id
-	var step_ticks: int = int(round(e.move_delay * _cooldown_scale(e, false)))
-	e.move_at = _after(e, e.move_at, step_ticks, true)
-	# The one swapped with waits as long (set before its own turn, it would
-	# have counted one tick less: _due keeps that).
-	other.move_at = maxi(other.move_at, _due(other, step_ticks))
-	e.moved_tick = tick
-	other.moved_tick = tick
-
-
-## One step along the flow toward `goal`. Friendly walkers in the way swap
-## places; blocked for a second, it steps around. True when it moved.
+## One step along the flow toward `goal`. Blocked for a second, it steps
+## around (nobody swaps places, TWEAKS R6). True when it moved.
 func walk_to(e, goal: Vector2i) -> bool:
-	if tick < e.move_at or e.pos == goal:
-		return false
-	var field: PackedInt32Array = flow(goal)
-	var here: int = field[e.pos.y * map.width + e.pos.x] if map.in_bounds(e.pos) else -1
-	if here < 0:
-		# Outside the routes (far from town): steered like anywhere else
-		# (docs/AI.md A2), searching as far as the goal is. The old capped
-		# search (24 tiles) could never reach a goal further off, and its
-		# blind step then stood the walker still for good; at the head of a
-		# queue that froze the whole line.
-		return Steer.toward(self, e, goal, distance(e.pos, goal) + 6, true)
-	for d in DIRS:
-		var n: Vector2i = e.pos + d
-		if not map.in_bounds(n) or field[n.y * map.width + n.x] != here - 1:
-			continue
-		if not occupancy.has(n):
-			if try_move(e, d):
-				e.blocked_ticks = 0
-				return true
-			continue
-		var other = entities.get(occupancy[n])
-		if yields(other, e) and not _blocked(e, "move"):
-			_swap(e, other)
-			e.blocked_ticks = 0
-			return true
-	e.blocked_ticks += 1
-	# Stuck behind someone who will not move: a short way round them (the
-	# search sees who stands where), else a free tile no further away.
-	if e.blocked_ticks >= TICKS_PER_SECOND:
-		var around: Vector2i = path_step(e, goal, 8)
-		if around != Vector2i.ZERO and try_move(e, around):
-			e.blocked_ticks = 0
-			return true
-		for d in DIRS:
-			var n: Vector2i = e.pos + d
-			if map.in_bounds(n) and field[n.y * map.width + n.x] >= 0 and field[n.y * map.width + n.x] <= here + 1 and is_walkable(n):
-				if try_move(e, d):
-					e.blocked_ticks = 0
-					return true
-	return false
+	return Towns.walk_to(self, e, goal)
 
 
 ## The queue at a spot (merchant, banker, healer): ids in the order they
 ## joined. Rebuilt from the walkers themselves, so it needs no saving.
 func spot_queue(kind: String) -> Array:
-	var z: Dictionary = zones[map.name]
-	if not z.has("queues"):
-		z["queues"] = {}
-		var waiting: Array = []
-		for id in entities:
-			var w = entities[id]
-			if w.alive and w.booked >= 0 and w.errand != "":
-				waiting.append(w)
-		waiting.sort_custom(func(a, b): return a.booked < b.booked or (a.booked == b.booked and a.id < b.id))
-		for w in waiting:
-			if not z["queues"].has(w.errand):
-				z["queues"][w.errand] = []
-			z["queues"][w.errand].append(w.id)
-	if not z["queues"].has(kind):
-		z["queues"][kind] = []
-	var q: Array = z["queues"][kind]
-	# Drop whoever left the queue (died, gave up, went elsewhere).
-	for i in range(q.size() - 1, -1, -1):
-		var w = entities.get(q[i])
-		if w == null or not w.alive or w.errand != kind or w.booked < 0:
-			q.remove_at(i)
-	return q
+	return Towns.spot_queue(self, kind)
 
 
 func book(e, kind: String) -> void:
-	e.errand = kind
-	e.booked = tick
-	var q: Array = spot_queue(kind)
-	# Kept in the order a loaded world rebuilds it: by when, then by id
-	# (rejoining takes a new place, not the old one).
-	q.erase(e.id)
-	var at: int = q.size()
-	for i in range(q.size()):
-		var o = entities.get(q[i])
-		if o != null and (o.booked > e.booked or (o.booked == e.booked and o.id > e.id)):
-			at = i
-			break
-	q.insert(at, e.id)
+	Towns.book(self, e, kind)
 
 
 func unbook(e) -> void:
-	if e.booked >= 0 and e.errand != "":
-		spot_queue(e.errand).erase(e.id)
-	e.booked = -1
+	Towns.unbook(self, e)
 
 
 ## Walks a queued errand: the first in line goes to the counter, the rest
 ## wait a couple of tiles off. True once it stands at the counter.
 func walk_queue(e) -> bool:
-	var spot: Dictionary = town_spots().get(e.errand, {})
-	if spot.is_empty():
-		return false
-	var tile: Vector2i = spot["tile"]
-	if e.pos == tile:
-		return true
-	var q: Array = spot_queue(e.errand)
-	if not q.is_empty() and q[0] == e.id:
-		walk_to(e, tile)
-	elif distance(e.pos, tile) > 2:
-		walk_to(e, tile)
-	return e.pos == tile
+	return Towns.walk_queue(self, e)
 
 
 ## An adventurer at the merchant's counter: sells what it picked up, buys
 ## potions and arrows back to what it carries out. Quiet: no "You..." lines.
 func adventurer_shop(e) -> void:
-	var spot: Dictionary = town_spots().get("merchant", {})
-	var folk = entities.get(spot.get("folk", -1))
-	if folk == null or enemy_town(e):
-		return
-	e.heading = folk.pos - e.pos
-	for item_id in e.inventory.keys():
-		var item: Dictionary = Data.ITEMS.get(item_id, {})
-		if item.is_empty() or item.get("no_sell", false) or item_id in ["red_potion", "blue_potion", "arrow"]:
-			continue
-		var n: int = int(e.inventory[item_id])
-		e.gold += Combat.sell_price(e, item_id) * n
-		e.inventory.erase(item_id)
-	var want := {"red_potion": int(e.kit.get("red", 6)), "blue_potion": int(e.kit.get("blue", 0)), "arrow": int(e.kit.get("arrows", 0))}
-	for item_id in want:
-		if not Data.ITEMS.has(item_id) or not shop_list().has(item_id):
-			continue
-		var bundle: int = int(Data.ITEMS[item_id].get("bundle", 1))
-		var price: int = Combat.buy_price(e, item_id) * bundle
-		while int(e.inventory.get(item_id, 0)) < int(want[item_id]) and e.gold >= price:
-			if not add_item(e, item_id, bundle):
-				break
-			e.gold -= price
+	Towns.adventurer_shop(self, e)
 
 
 ## Gold above what it likes to carry goes to the bank.
 func adventurer_bank(e) -> void:
-	var keep: int = 9000 if e.rich else 800
-	if e.gold > keep:
-		e.bank_gold += e.gold - keep
-		e.gold = keep
+	Towns.adventurer_bank(self, e)
 
 
 # --- sessions (docs/PEOPLE.md 7.6, P4) ------------------------------------------
@@ -5095,7 +4995,7 @@ func _adventurers_in_zone() -> int:
 ## from the town, its gates and its ways out.
 func _field_tile(r: RandomNumberGenerator) -> Vector2i:
 	for t in range(60):
-		var at := Vector2i(r.randi_range(3, map.width - 4), r.randi_range(3, map.height - 4))
+		var at := Vector2i(Dice.between(r, 3, map.width - 4), Dice.between(r, 3, map.height - 4))
 		if is_walkable(at) and not map.is_safe(at) and not map.exits.has(at) and distance(at, map.spawn) >= 14:
 			return at
 	return _free_near(map.spawn)
@@ -5179,7 +5079,7 @@ func log_out(e) -> void:
 	var go_home: bool = bool(e.mind.get("go_home", false))
 	var came_from = e.mind.get("from")
 	e.mind.erase("go_home")
-	unbook(e)
+	Towns.unbook(self, e)
 	e.session_end = -1
 	e.logout_at = -1
 	e.activity = ""
@@ -5244,6 +5144,7 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 			from["occupancy"].erase(e.pos)
 		_watch(from, e, -1)
 		from["entities"].erase(e.id)
+		zone_moves += 1
 	_use_zone(zone_name)
 	var spot: Vector2i = _free_near(at)
 	if spot.x < 0:
@@ -5282,161 +5183,36 @@ func toggle_safe_mode(e) -> void:
 ## F6: sit and meditate, or stand up. Only with mana to recover and no fight
 ## in the last few seconds.
 func try_meditate(e) -> bool:
-	if not e.alive or e.ghost:
-		return false
-	if e.mounted != "":
-		_tell(e, "Not on horseback.")
-		return false
-	if e.meditating:
-		e.meditating = false
-		_tell(e, "You stop meditating.")
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-		return true
-	if e.max_mana <= 0:
-		_tell(e, "You have no mana to gather.")
-		return false
-	if e.mana >= e.max_mana:
-		_tell(e, "Your mana is already full.")
-		return false
-	if tick - e.last_fight < Data.CALM_TICKS / 2:
-		_tell(e, "Not in the middle of a fight.")
-		return false
-	e.meditating = true
-	e.hidden = false
-	_tell(e, "You sit down and meditate (+%d mana a second)." % Combat.meditation_gain(e))
-	_emit("meditate", {"pos": e.pos, "id": e.id, "on": true})
-	return true
+	return Crafts.try_meditate(self, e)
 
 
 func _meditate_second(e) -> void:
-	e.mana = mini(e.max_mana, e.mana + Combat.meditation_gain(e))
-	Combat.try_raise(rng, e, "meditation", true)
-	if e.mana >= e.max_mana:
-		e.meditating = false
-		_tell(e, "Your mana is full. You stand up.")
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
+	Crafts._meditate_second(self, e)
 
 
 ## O: one try at hiding. It may fail; every try trains the skill. Not in a
 ## fight's thick, not while carrying the Relic, and not too fast.
 func try_hide(e) -> bool:
-	if not e.alive or e.ghost or e.hidden or e.mounted != "":
-		return false
-	if tick < e.hide_ready:
-		return false
-	e.hide_ready = tick + Data.HIDE_TRY_TICKS
-	if e.carrying != "":
-		_tell(e, "Not with the Relic.")
-		return false
-	if e.sta < Data.HIDE_STAMINA:
-		_tell(e, "You are too tired to hide.")
-		return false
-	e.sta -= Data.HIDE_STAMINA
-	var ok: bool = rng.randf() < Combat.hide_chance(e)
-	Combat.try_raise(rng, e, "hiding", ok)
-	if not ok:
-		_tell(e, "You fail to hide.")
-		return false
-	e.hidden = true
-	e.meditating = false
-	# Whatever was after it loses track.
-	for id in entities:
-		var c = entities[id]
-		if c.target_id == e.id:
-			c.target_id = -1
-			c.threat.erase(e.id)
-	_tell(e, "You are hidden. Moving, acting or being hit gives you away.")
-	_emit("hide", {"pos": e.pos, "id": e.id, "on": true})
-	return true
+	return Crafts.try_hide(self, e)
 
 
 ## Attacking, shooting or casting: meditation ends; from hiding, the blow is
 ## an ambush (it hits harder) and gives you away.
 func _act_breaks_stillness(e) -> void:
-	if e.meditating:
-		e.meditating = false
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-	if e.hidden:
-		e.hidden = false
-		e.ambush = true
-		# The caster's own act ends a Veil (SPELLS S3).
-		e.effects.erase("veiled")
-		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
-	_gate_closes(e)
+	Crafts._act_breaks_stillness(self, e)
 
 
 func _still_broken(e, why: String) -> void:
-	_gate_closes(e)
-	if e.meditating:
-		e.meditating = false
-		_tell(e, "Your meditation is broken." if why == "hit" else "You stop meditating.")
-		_emit("meditate", {"pos": e.pos, "id": e.id, "on": false})
-	if e.hidden and not e.effects.has("veiled"):
-		e.hidden = false
-		_tell(e, "You are seen!" if why == "hit" else "You leave your hiding place.")
-		_emit("hide", {"pos": e.pos, "id": e.id, "on": false})
+	Crafts._still_broken(self, e, why)
 
 
 # --- herbs and thrown weapons (PLAN 7.3, 7.9) ----------------------------------
-
-## Which herb a patch gives: mostly redleaf, often bluebell, rarely sunroot
-## (a little likelier with Herbalism).
-func _pick_herb(e) -> String:
-	var skill: int = mini(int(e.skills.get("herbalism", 0)), Combat.SKILL_CAP)
-	var roll: float = rng.randf() * 100.0
-	var rare: float = 5.0 + skill * 0.05
-	if roll < rare:
-		return "sunroot"
-	if roll < rare + 35.0:
-		return "bluebell"
-	return "redleaf"
 
 
 ## Throws a knife or an axe from the bag at whoever stands on `target_pos`:
 ## no bow needed, short range, its own skill (Throwing).
 func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
-	if not e.alive or tick < e.attack_at or _blocked(e, "shoot"):
-		return false
-	var item: Dictionary = Data.ITEMS.get(item_id, {})
-	if not item.get("throw", false) or int(e.inventory.get(item_id, 0)) <= 0:
-		return false
-	if e.level < int(item.get("level", 1)):
-		_tell(e, "You need level %d to throw that well." % int(item["level"]))
-		return false
-	var target = entity_at(target_pos)
-	if target == null or not target.alive or not _can_harm(e, target):
-		return false
-	if distance(e.pos, target.pos) > int(item.get("range", 4)):
-		_tell(e, "Too far to throw.")
-		return false
-	if not has_los(e.pos, target.pos):
-		_tell(e, "You cannot see the target.")
-		return false
-	if peaceful(e, target):
-		_tell(e, "You cannot fight inside the town.")
-		return false
-	if e.sta < ATTACK_STAMINA:
-		_tell(e, "You are too tired to fight.")
-		return false
-	e.sta -= ATTACK_STAMINA
-	e.attack_at = _after(e, e.attack_at, ATTACK_DELAY)
-	_act_breaks_stillness(e)
-	_take(e, item_id)
-	var d: Vector2i = target.pos - e.pos
-	e.heading = Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	if _heard():
-		_emit("shot", {"from": e.pos, "to": target.pos})
-	var skill: int = mini(int(e.skills.get("throwing", 0)), Combat.SKILL_CAP)
-	var chance: float = clampf(Data.THROW_BASE + skill * Data.THROW_PER_SKILL + float(Data.CLASSES.get(e.class_id, {}).get("throw", 0.0)) - Combat.evasion_power(target) * 0.002, 0.1, 0.95)
-	var hit: bool = rng.randf() < chance
-	Combat.try_raise(rng, e, "throwing", hit)
-	if not hit:
-		if _heard():
-			_emit("miss", {"pos": target.pos, "attacker": e.display_name, "target": target.display_name})
-		return true
-	var dmg: int = rng.randi_range(int(item["min_hit"]), int(item["max_hit"])) + skill / 10 + e.level / 4
-	_damage(target, maxi(1, dmg), e)
-	return true
+	return Crafts.try_throw(self, e, item_id, target_pos)
 
 
 # --- horses and tickets (PLAN 7.10) -------------------------------------------
@@ -5444,69 +5220,20 @@ func try_throw(e, item_id: String, target_pos: Vector2i) -> bool:
 ## J: mount the best horse in the bag your level allows, or dismount. Not in
 ## a town, a dungeon, as a ghost, mid-fight, or while meditating or hidden.
 func try_ride(e) -> bool:
-	if e.mounted != "":
-		dismount(e, "You dismount.")
-		return true
-	if e.sailing:
-		_tell(e, "Not in a boat.")
-		return false
-	if not e.alive or e.ghost:
-		return false
-	var best := ""
-	for id in e.inventory:
-		var item: Dictionary = Data.ITEMS.get(id, {})
-		if item.get("mount", false) and e.level >= int(item.get("level", 1)):
-			if best == "" or int(item["price"]) > int(Data.ITEMS[best]["price"]):
-				best = id
-	if best == "":
-		_tell(e, "You have no horse you can ride.")
-		return false
-	if map.is_safe(e.pos):
-		_tell(e, "Not in town: lead your horse out first.")
-		return false
-	if map.kind == "floor":
-		_tell(e, "No horse goes down there.")
-		return false
-	if tick - e.last_fight < Data.CALM_TICKS / 2:
-		_tell(e, "Not in the middle of a fight.")
-		return false
-	e.meditating = false
-	e.hidden = false
-	e.mounted = best
-	_tell(e, "You mount your %s." % str(Data.ITEMS[best]["name"]).to_lower())
-	_emit("mount", {"pos": e.pos, "id": e.id, "on": true})
-	return true
+	return Travel.try_ride(self, e)
 
 
 func dismount(e, why: String) -> void:
-	if e.mounted == "":
-		return
-	e.mounted = ""
-	_tell(e, why)
-	_emit("mount", {"pos": e.pos, "id": e.id, "on": false})
+	Travel.dismount(self, e, why)
 
 
 ## A passage's price between two landmasses, less your faction's reputation
 ## discount in its own towns.
 func ticket_price(from_land: String, to_land: String, e) -> int:
-	var key_pair: Array = [sea_land(from_land), sea_land(to_land)]
-	key_pair.sort()
-	var price: int = int(Data.TICKET_PRICES.get("%s|%s" % key_pair, 500))
-	if e != null and map.side in ["concord", "host"] and side_group(e.side) == map.side:
-		price = int(round(price * (1.0 - Data.TICKET_REPUTATION * Combat.reputation_share(e))))
-	return price
+	return Travel.ticket_price(self, from_land, to_land, e)
 
 
 ## The best boat a character carries and can handle (its level and
 ## Navigation), or ""; `ship_only` for the open sea (PLAN 7.10).
 func _boat_of(e, ship_only: bool = false) -> String:
-	var best := ""
-	for id in e.inventory:
-		var item: Dictionary = Data.ITEMS.get(id, {})
-		if not item.get("boat", false) or (ship_only and not item.get("ship", false)):
-			continue
-		if e.level < int(item.get("level", 1)) or int(e.skills.get("navigation", 0)) < int(item.get("nav", 0)):
-			continue
-		if best == "" or float(item.get("speed", 1.0)) < float(Data.ITEMS[best].get("speed", 1.0)):
-			best = id
-	return best
+	return Travel._boat_of(self, e, ship_only)

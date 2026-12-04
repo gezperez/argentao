@@ -38,6 +38,12 @@ round; the owner plans the next one.
 - The tick on the evening world: about 1.5 to 2.7 ms with the outline on
   (target was under 2 ms; the range is machine load).
 
+**Superseded 2026-12-03 by `docs/ENGINE.md`** (the whole simulation in
+C++): S8 is dropped (the port replaces that code), S9 is ENGINE E3, S10 is
+ENGINE E0 to E11. S5 and S7 (the quarter rate and the outline) may be
+retired once the compiled engine is measured (ENGINE 7.3). The list below
+is kept for the history.
+
 **Next steps, in order:**
 1. Rebuild the outline table: done (`b81aea9b`, 2,360 entries, its hash
    matches `sim/data.gd` and `sim/combat.gd`), in `main` since 92802928.

@@ -8,21 +8,70 @@ const Combat = preload("res://sim/combat.gd")
 const Senses = preload("res://sim/ai/senses.gd")
 const Profiles = preload("res://sim/ai/profiles.gd")
 const Group = preload("res://sim/ai/group.gd")
+const Dice = preload("res://sim/dice.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 ## How often a caster looks for a friend to heal or cure (FIXES P5).
 const FRIEND_EVERY := 4
 
 
-## Potions with the same item cooldown as yours.
+## Potions with the same item cooldown as yours. Recorded for the C++ port
+## (docs/ENGINE.md E6c): the world's calls come back as reactions.
 static func drink(w, e) -> void:
+	if not Recorder.on or not Recorder.reflex_wanted(w, e, "drink"):
+		_drink_rules(w, e)
+		return
+	var before: String = Recorder.reflex_body(w, e)
+	var dice_before: int = w.rng.state
+	Recorder.reflex_start()
+	_drink_rules(w, e)
+	Recorder.reflex_line("drink", w, dice_before, before)
+
+
+static func _drink_rules(w, e) -> void:
 	if w.tick < e.item_at:
 		return
 	if e.hp < e.max_hp * Profiles.DRINK_AT and int(e.inventory.get("red_potion", 0)) > 0:
-		w.use_item(e, "red_potion")
+		_use(w, e, "red_potion")
 		if int(e.inventory.get("red_potion", 0)) == 0:
-			w.speak(e, "out_of_potions")
+			_say(w, e, "out_of_potions")
 	elif e.max_mana > 0 and e.mana < e.max_mana * Profiles.MANA_DRINK_AT and int(e.inventory.get("blue_potion", 0)) > 0:
-		w.use_item(e, "blue_potion")
+		_use(w, e, "blue_potion")
+
+
+## The world's calls, as reactions of the reflex line.
+static func _use(w, e, item: String) -> void:
+	var before: int = w.rng.state
+	w.use_item(e, item)
+	Recorder.reflex_react("use", [item], str(int(e.inventory.get(item, 0))), before, w.rng.state)
+
+
+static func _say(w, e, situation: String) -> void:
+	var before: int = w.rng.state
+	w.speak(e, situation)
+	Recorder.reflex_react("say", [situation], "", before, w.rng.state)
+
+
+static func _cast(w, e, spell: String, at: Vector2i) -> bool:
+	var before: int = w.rng.state
+	var ok: bool = w.try_cast(e, spell, at)
+	Recorder.reflex_react("cast", [spell, at.x, at.y], "1" if ok else "0", before, w.rng.state)
+	return ok
+
+
+static func _foes_on(w, t) -> bool:
+	var any: bool = not Senses.foes_on(w, t).is_empty()
+	Recorder.reflex_react("ask", ["foes_on", t.id], "1" if any else "0", w.rng.state, w.rng.state)
+	return any
+
+
+## What the world says of the entity `id` (or `-`), recorded as an answer.
+static func _entity(w, id: int):
+	var t = w.entities.get(id)
+	if Recorder.reflexing:
+		Recorder.reflex_react("ask", ["entity", id], "-" if t == null else "%d/%d/%d/%d/%d/%d/%d" % [1 if t.alive else 0, 1 if t.kind == "npc" else 0,
+				1 if t.activity == "flee" else 0, t.hp, t.max_hp, t.pos.x, t.pos.y], w.rng.state, w.rng.state)
+	return t
 
 
 # --- spells as reflexes (docs/AI.md H1-H3) -----------------------------------
@@ -31,6 +80,17 @@ static func drink(w, e) -> void:
 ## one cast a tick, itself first, then a friend. Dice only when a friend in
 ## need was found (the loyalty roll).
 static func spells(w, e) -> void:
+	if not Recorder.on or not Recorder.reflex_wanted(w, e, "spells"):
+		_spells_rules(w, e)
+		return
+	var before: String = Recorder.reflex_body(w, e)
+	var dice_before: int = w.rng.state
+	Recorder.reflex_start()
+	_spells_rules(w, e)
+	Recorder.reflex_line("spells", w, dice_before, before)
+
+
+static func _spells_rules(w, e) -> void:
 	if e.max_mana > 0:
 		if w.tick < e.cast_at:
 			return
@@ -51,14 +111,26 @@ static func spells(w, e) -> void:
 static func _revive_reflex(w, e) -> bool:
 	if e.group < 0 or not _can(w, e, "revive"):
 		return false
+	var pressed := false
 	for id in w.entities:
 		var c = w.entities[id]
 		if c.alive and c.target_id == e.id and c.kind == "npc":
-			return false
+			pressed = true
+			break
+	Recorder.reflex_react("ask", ["npc_on_me"], "1" if pressed else "0", w.rng.state, w.rng.state)
+	if pressed:
+		return false
+	var reach: int = int(Data.SPELLS["revive"].get("reach", 6))
+	var ghost = null
 	for id in w.entities:
 		var g = w.entities[id]
-		if g.ghost and g != e and Group.mates(e, g) and w.distance(e.pos, g.pos) <= int(Data.SPELLS["revive"].get("reach", 6)):
-			return w.try_cast(e, "revive", g.pos)
+		if g.ghost and g != e and Group.mates(e, g) and w.distance(e.pos, g.pos) <= reach:
+			ghost = g
+			break
+	if Recorder.reflexing:
+		Recorder.reflex_react("ask", ["ghost_mate", reach], "-" if ghost == null else "%d/%d" % [ghost.pos.x, ghost.pos.y], w.rng.state, w.rng.state)
+	if ghost != null:
+		return _cast(w, e, "revive", ghost.pos)
 	return false
 
 
@@ -84,7 +156,7 @@ static func _can(w, e, id: String) -> bool:
 ## Purify) when poisoned under 70%.
 static func _cure_for(w, e, t) -> String:
 	var share: float = float(t.hp) / float(maxi(1, t.max_hp))
-	if (t.effects.has("paralysed") or t.effects.has("rooted")) and _can(w, e, "release") and not Senses.foes_on(w, t).is_empty():
+	if (t.effects.has("paralysed") or t.effects.has("rooted")) and _can(w, e, "release") and _foes_on(w, t):
 		return "release"
 	if (t.effects.has("bleeding") or t.effects.has("burning")) and share < 0.6 and _can(w, e, "purify"):
 		return "purify"
@@ -102,10 +174,10 @@ static func _mana_self(w, e) -> bool:
 		return false
 	if e.hp < e.max_hp * Profiles.REST_BELOW:
 		var heal: String = _best_heal(w, e)
-		if heal != "" and w.try_cast(e, heal, e.pos):
+		if heal != "" and _cast(w, e, heal, e.pos):
 			return true
 	var cure: String = _cure_for(w, e, e)
-	return cure != "" and w.try_cast(e, cure, e.pos)
+	return cure != "" and _cast(w, e, cure, e.pos)
 
 
 ## The nearest friend in reach and sight below half health (a heal) or in
@@ -117,7 +189,9 @@ static func _mana_friend(w, e) -> void:
 		var heal_t: String = _best_heal(w, e)
 		if heal_t != "":
 			var ward = Group.ward_of(w, e, 6)
-			if ward != null and w.try_cast(e, heal_t, ward.pos):
+			if Recorder.reflexing:
+				Recorder.reflex_react("ask", ["ward", 6], "-" if ward == null else "%d/%d" % [ward.pos.x, ward.pos.y], w.rng.state, w.rng.state)
+			if ward != null and _cast(w, e, heal_t, ward.pos):
 				return
 	# Nobody in need within reach (the common case): nothing to work out.
 	var anyone := false
@@ -125,6 +199,8 @@ static func _mana_friend(w, e) -> void:
 		if f != e and w.distance(f.pos, e.pos) <= 6:
 			anyone = true
 			break
+	if Recorder.reflexing:
+		Recorder.reflex_react("ask", ["needy", 6], _needy_value(w, e) if anyone else "-", w.rng.state, w.rng.state)
 	if not anyone:
 		return
 	var heal: String = _best_heal(w, e)
@@ -145,8 +221,22 @@ static func _mana_friend(w, e) -> void:
 		if want != "" and w.has_los(e.pos, f.pos):
 			best = f
 			spell = want
-	if best != null and w.rng.randf() < 0.3 + 0.7 * e.loyal:
-		w.try_cast(e, spell, best.pos)
+	if best != null and Dice.unit(w.rng) < 0.3 + 0.7 * e.loyal:
+		_cast(w, e, spell, best.pos)
+
+
+## The needy within 6 tiles, in the world's order, for the recording:
+## `id/distance/hp/max_hp/in world/friend/sight/x/y/effects` joined by +.
+static func _needy_value(w, e) -> String:
+	var parts := PackedStringArray()
+	for f in Senses.needy(w):
+		var d: int = w.distance(f.pos, e.pos)
+		if f == e or d > 6:
+			continue
+		var in_world: bool = w.entities.has(f.id)
+		parts.append("%d/%d/%d/%d/%d/%d/%d/%d/%d/%s" % [f.id, d, f.hp, f.max_hp, 1 if in_world else 0, 1 if in_world and w.friend(e, f) else 0,
+				1 if w.has_los(e.pos, f.pos) else 0, f.pos.x, f.pos.y, "~".join(PackedStringArray(f.effects.keys())) if not f.effects.is_empty() else "-"])
+	return "+".join(parts) if not parts.is_empty() else "-"
 
 
 ## A warrior's techniques (H3), no dice: Break Free when held with a foe on
@@ -160,28 +250,28 @@ static func _technique_reflex(w, e) -> void:
 		var held: bool = e.effects.has("paralysed") or e.effects.has("rooted")
 		var hurt: bool = e.effects.has("poisoned") or e.effects.has("bleeding") or e.effects.has("burning")
 		var price: int = maxi(1, e.max_hp * int(Data.SPELLS["break_free"]["hp_pct"]) / 100)
-		if (held and not Senses.foes_on(w, e).is_empty()) or (hurt and e.hp < e.max_hp / 2 and e.hp > price * 2):
-			if w.try_cast(e, "break_free", e.pos):
+		if (held and _foes_on(w, e)) or (hurt and e.hp < e.max_hp / 2 and e.hp > price * 2):
+			if _cast(w, e, "break_free", e.pos):
 				return
 	# SPELLS S4: Second Wind under half health; War Cry, Eclipse Fist or
 	# Piercing Shot when a fight starts; Pin on a creature running away.
 	if e.hp * 2 < e.max_hp and _ready(w, e, "second_wind") and e.sta >= int(Data.SPELLS["second_wind"]["sta"]):
-		if w.try_cast(e, "second_wind", e.pos):
+		if _cast(w, e, "second_wind", e.pos):
 			return
 	if e.activity == "fight":
-		var foe = w.entities.get(e.target_id) if e.target_id >= 0 else null
+		var foe = _entity(w, e.target_id) if e.target_id >= 0 else null
 		if foe != null and foe.alive and foe.kind == "npc" and foe.activity == "flee" and _ready(w, e, "pin"):
-			if w.try_cast(e, "pin", foe.pos):
+			if _cast(w, e, "pin", foe.pos):
 				return
 		for id in ["war_cry", "eclipse_fist", "piercing_shot"]:
 			if _ready(w, e, id) and not e.effects.has("war_cry") and e.next_blow.is_empty() and e.hp * 10 > e.max_hp * 6:
-				if w.try_cast(e, id, e.pos):
+				if _cast(w, e, id, e.pos):
 					return
 	if e.activity == "fight" and _ready(w, e, "frenzy") and not e.effects.has("frenzy") \
 			and e.hp * 10 > e.max_hp * 7 and e.sta * 10 > e.max_sta * 6:
-		var t = w.entities.get(e.target_id) if e.target_id >= 0 else null
+		var t = _entity(w, e.target_id) if e.target_id >= 0 else null
 		if t != null and t.alive and t.hp * 2 > t.max_hp:
-			w.try_cast(e, "frenzy", e.pos)
+			_cast(w, e, "frenzy", e.pos)
 
 
 static func _ready(w, e, id: String) -> bool:

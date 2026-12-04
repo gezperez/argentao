@@ -1,0 +1,26 @@
+{
+	"grounds_saltmere": {
+		"rat": {"name": "Dock Rat", "tint": "c9b89a"},
+		"giant_rat": {"name": "Wharf Rat", "tint": "c9b89a"},
+		"beetle": {"name": "Sand Beetle", "tint": "e6d29a"},
+		"wolf": {"name": "Marsh Wolf", "tint": "9fb89a"},
+		"greymane": {"name": "Brinefang", "tint": "9fc0c9"},
+		"adder": {"name": "Mud Adder", "tint": "a89a7a"},
+		"boar": {"name": "Bog Boar", "tint": "9fa88a"},
+		"bandit": {"name": "Wrecker", "tint": "a0b4c8"},
+		"bandit_archer": {"name": "Wrecker Archer", "tint": "a0b4c8"},
+		"spider": {"name": "Marsh Spider", "tint": "9fb89a"}
+	},
+	"grounds_cinderfall": {
+		"rat": {"name": "Ash Rat", "tint": "a89a9a"},
+		"giant_rat": {"name": "Soot Rat", "tint": "8a8080"},
+		"beetle": {"name": "Coal Beetle", "tint": "7a6a6a"},
+		"wolf": {"name": "Ember Wolf", "tint": "e0a080"},
+		"greymane": {"name": "Blackmane", "tint": "8a6a60"},
+		"adder": {"name": "Ash Adder", "tint": "c8a090"},
+		"boar": {"name": "Cinder Boar", "tint": "c89a80"},
+		"bandit": {"name": "Scavenger", "tint": "d0a890"},
+		"bandit_archer": {"name": "Scavenger Archer", "tint": "d0a890"},
+		"spider": {"name": "Ash Spider", "tint": "b09088"}
+	}
+}

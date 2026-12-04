@@ -4,6 +4,9 @@ extends RefCounted
 ## Border; the Relic and the Caravan come in H2. Static and node-free.
 
 const Data = preload("res://sim/data.gd")
+const Towns = preload("res://sim/towns.gd")
+const Steer = preload("res://sim/ai/steer.gd")
+const Dice = preload("res://sim/dice.gd")
 
 const EVERY_MIN := 20 * 60 * 20
 const EVERY_MAX := 30 * 60 * 20
@@ -22,11 +25,11 @@ const ANSWER_LEVEL := 20
 ## Called once a second by the world.
 static func tick(w) -> void:
 	if w.next_event < 0:
-		w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
+		w.next_event = w.tick + Dice.between(w.rng, EVERY_MIN, EVERY_MAX)
 	if w.event.is_empty():
 		if w.tick >= w.next_event:
 			var kinds: Array = ["border", "relic", "caravan"]
-			if not start(w, kinds[w.rng.randi_range(0, kinds.size() - 1)]):
+			if not start(w, kinds[Dice.between(w.rng, 0, kinds.size() - 1)]):
 				w.next_event = w.tick + EVERY_MIN
 		return
 	match str(w.event["kind"]):
@@ -115,7 +118,9 @@ static func _border_second(w) -> void:
 		if not e.alive or e.ghost or not rect.has_point(e.pos):
 			continue
 		var g: String = w._group_of(e)
-		if g == "":
+		# The Border is one army against the other: an Unsworn ("renegade")
+		# cannot take part and counts for nobody (DECISIONS 48).
+		if g != "concord" and g != "host":
 			continue
 		present[g] = true
 		if w.is_character(e):
@@ -153,13 +158,11 @@ static func _end_border(w, winner: String) -> void:
 	_end(w)
 
 
-static func reward(w, e, points: int, rep: int) -> void:
-	var wallet: String = w.side_group(e.side)
-	if wallet == "":
+static func reward(w, e, _points: int, rep: int) -> void:
+	if w.side_group(e.side) == "":
 		return
-	e.points[wallet] = int(e.points.get(wallet, 0)) + points
 	change_reputation(w, e, rep)
-	w._tell(e, "+%d faction points and +%d reputation." % [points, rep])
+	w._tell(e, "+%d reputation." % rep)
 
 
 ## Reputation with one's own side (FACTIONS 8): only events raise it, at
@@ -295,7 +298,7 @@ static func start_relic(w) -> bool:
 			areas.append(a)
 	if areas.is_empty():
 		return false
-	var zone: String = areas[w.rng.randi_range(0, areas.size() - 1)]
+	var zone: String = areas[Dice.between(w.rng, 0, areas.size() - 1)]
 	var current: String = w.map.name
 	w._use_zone(zone)
 	var at: Vector2i = w._field_tile(w.rng)
@@ -428,7 +431,7 @@ static func _end(w) -> void:
 			ents.erase(s.id)
 			w.where.erase(s.id)
 	w.event = {}
-	w.next_event = w.tick + w.rng.randi_range(EVERY_MIN, EVERY_MAX)
+	w.next_event = w.tick + Dice.between(w.rng, EVERY_MIN, EVERY_MAX)
 
 
 ## The Caravan's two roads (FACTIONS 7): each side's supplies to a town of
@@ -455,7 +458,7 @@ static func start_caravan(w, side: String = "") -> bool:
 	if sides.is_empty():
 		return false
 	if side == "" or not sides.has(side):
-		side = sides[w.rng.randi_range(0, sides.size() - 1)]
+		side = sides[Dice.between(w.rng, 0, sides.size() - 1)]
 	var route: Dictionary = CARAVAN_ROUTES[side]
 	var current: String = w.map.name
 	w._use_zone(route["from"])
@@ -526,11 +529,11 @@ static func _caravan_second(w) -> void:
 			ev["contrib"][str(e.id)] = int(ev["contrib"].get(str(e.id), 0)) + 1
 	# It rolls on, slower the more it is hurt.
 	var share: float = float(cv.hp) / float(maxi(1, cv.max_hp))
-	if w.rng.randf() < 0.4 + 0.6 * share:
+	if Dice.unit(w.rng) < 0.4 + 0.6 * share:
 		cv.move_at = 0
 		if zone == route["from"]:
 			var exit_at: Vector2i = _caravan_exit(w, route["to"])
-			if w.steps_to(cv.pos, exit_at) >= 0 and w.steps_to(cv.pos, exit_at) <= 1:
+			if Towns.steps_to(w, cv.pos, exit_at) >= 0 and Towns.steps_to(w, cv.pos, exit_at) <= 1:
 				var to: Vector2i = w.map.exits[exit_at]["at"]
 				var moved: Array = [cv]
 				for id in ev["escort"]:
@@ -550,7 +553,8 @@ static func _caravan_second(w) -> void:
 				ev["gate"] = [g.x, g.y]
 				w._use_zone(current)
 				return
-			w.walk_to(cv, exit_at)
+			_escort_makes_way(w, cv, exit_at, ev)
+			Towns.walk_to(w, cv, exit_at)
 		else:
 			# To a walled city's gate: there, it has arrived.
 			if ev.get("walled", false):
@@ -559,7 +563,8 @@ static func _caravan_second(w) -> void:
 					w._use_zone(current)
 					_end_caravan(w, side)
 					return
-				w.walk_to(cv, city_gate)
+				_escort_makes_way(w, cv, city_gate, ev)
+				Towns.walk_to(w, cv, city_gate)
 				for id in ev["escort"]:
 					var s = w.entities.get(int(id))
 					if s != null:
@@ -580,10 +585,9 @@ static func _caravan_second(w) -> void:
 				_end_caravan(w, side)
 				return
 			# Make for the spot outside the gate while further than it, then in.
-			if w.distance(cv.pos, gate) > w.distance(outside, gate):
-				w.walk_to(cv, outside)
-			else:
-				w.walk_to(cv, gate)
+			var way_to: Vector2i = outside if w.distance(cv.pos, gate) > w.distance(outside, gate) else gate
+			_escort_makes_way(w, cv, way_to, ev)
+			Towns.walk_to(w, cv, way_to)
 	for id in ev["escort"]:
 		var s = w.entities.get(int(id))
 		if s != null:
@@ -591,6 +595,25 @@ static func _caravan_second(w) -> void:
 	w._use_zone(current)
 	if w.tick >= int(ev["ends"]):
 		_end_caravan(w, "")
+
+
+## The escort goes ahead of a blocked wagon (TWEAKS R6: nobody swaps places):
+## an escort beside the wagon and nearer the goal takes a step toward the goal
+## itself, clearing the tile; the wagon follows on its next try.
+static func _manhattan(a: Vector2i, b: Vector2i) -> int:
+	return absi(a.x - b.x) + absi(a.y - b.y)
+
+
+static func _escort_makes_way(w, cv, goal: Vector2i, ev: Dictionary) -> void:
+	if cv.blocked_ticks < 2:
+		return
+	for id in ev["escort"]:
+		var s = w.entities.get(int(id))
+		if s == null or not s.alive or w.distance(s.pos, cv.pos) > 1 or _manhattan(s.pos, goal) >= _manhattan(cv.pos, goal):
+			continue
+		s.move_at = 0
+		if Steer.toward(w, s, goal, w.distance(s.pos, goal) + 6, true):
+			return
 
 
 static func _end_caravan(w, winner: String) -> void:

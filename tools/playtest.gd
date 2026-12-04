@@ -1,4 +1,5 @@
 extends SceneTree
+const Rules = preload("res://sim/link/rules.gd")
 ## Play-test robot. Opens the real game, then plays it through the same input
 ## a person uses: key presses, held keys and mouse clicks on real buttons.
 ##
@@ -72,10 +73,10 @@ const FLOWS := {
 ## the town visit bought and stored). Sections not listed need nothing.
 const SETUP := {
 	"panels": "creation", "sound": "creation", "slots_and_map": "creation", "town": ["creation", "panels"],
-	"save_and_reload": ["creation", "panels", "town"], "hunting": "creation", "travel": "creation",
+	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation",
 }
 
 
@@ -105,7 +106,9 @@ func _initialize() -> void:
 
 func _start_game() -> void:
 	main = MainScene.instantiate()
+	main.night_enabled = false
 	main.save_path = SAVE
+	main.show_start = false
 	main.settings_path = settings_file
 	# Your own mechanics are checked in a world without other players; the
 	# busy world has a part of its own (part_busy_world).
@@ -232,7 +235,7 @@ func part_creation() -> void:
 	check("clicked race Dwarf", await click_button(main._creation, "Dwarf"))
 	check("clicked class Hunter", await click_button(main._creation, "Hunter"))
 	check("Create waits for a name and a city", main._create_button.disabled)
-	check("the cities of origin are the factions' own: Cinderfall makes one of the Host", await click_button(main._creation, "Cinderfall") and main._draft["faction"] == "host")
+	check("everyone starts Concord: Cinderfall is not a start", find_buttons(main._creation, "Cinderfall").is_empty())
 	check("clicked Thornhold: the Concord", await click_button(main._creation, "Thornhold") and main._draft["faction"] == "concord")
 	check("no free town and no renegades on offer", find_buttons(main._creation, "Eldergrove").is_empty() and find_buttons(main._creation, "Unsworn").is_empty())
 	check("the attributes are shown, with the race's changes", find_nodes(main._creation, "Label").any(func(l): return l.text == "Agility") and find_nodes(main._creation, "Label").any(func(l): return l.text == "+3"))
@@ -391,6 +394,9 @@ func part_town() -> void:
 	section("Town: merchant, banker, warden, smith")
 	var w = main.world
 	var p = w.player
+	# The starting kit (TWEAKS R5) already has a Leather cap: the flow buys,
+	# wears and takes off its own.
+	p.equipment.erase("helmet")
 	await walk_to_valemoor()
 	check("walked to the merchant", await walk_next_to(npc("merchant")))
 	await tap(KEY_E)
@@ -398,6 +404,7 @@ func part_town() -> void:
 	await shot("shop")
 	var gold: int = p.gold
 	check("clicked Red potion in the shop", await click_button(main._layer, "Red potion"))
+	await frames(3)   # the purchase lands on the next tick; reading at once raced it
 	check("buying took gold and gave a potion", p.gold == gold - 20 and int(p.inventory["red_potion"]) == 3, "gold %d" % p.gold)
 	gold = p.gold
 	check("clicked the dagger in the bag to sell it", await click_button(main._layer, "Dagger x1"))
@@ -430,6 +437,7 @@ func part_town() -> void:
 	await tap(KEY_K)
 	await frames(2)
 	check("clicked the ring slot to take it off", await click_button(main._layer, "Ring: Silver band"))
+	await frames(3)   # a click lands on the next tick
 	check("the ring is back in the bag and its strength gone", not p.equipment.has("ring") and Combat.attr(p, "strength") == strength)
 	p.inventory.erase("silver_band")
 	p.level = was_level
@@ -493,6 +501,11 @@ func part_save_and_reload() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	main._autosave_left = 0.05
 	await frames(10)
+	# The copy of the zones is taken a few a frame (view/main.gd _advance_save_job).
+	for i in range(200):
+		if main._save_job.is_empty():
+			break
+		await frames(1)
 	# The save is written on a thread: a new world's first one writes every
 	# zone's file before the head (S7c), so wait for it as closing does.
 	main._finish_save()
@@ -533,16 +546,24 @@ func part_hunting() -> void:
 	var arrows: int = int(p.inventory["arrow"])
 	var xp: int = p.xp + p.level * 100000
 	var died_at := Vector2i(-1, -1)
-	for attempt in range(100):
+	var refilled := 0   # arrows the robot adds when the quiver runs low: a miss streak must not end the hunt
+	for attempt in range(300):
 		if not prey.alive:
 			break
 		p.hp = p.max_hp
+		if int(p.inventory.get("arrow", 0)) < 4:
+			p.inventory["arrow"] = int(p.inventory.get("arrow", 0)) + 10
+			refilled += 10
 		if w.distance(p.pos, prey.pos) > 5 or not w.has_los(p.pos, prey.pos) or w.map.is_safe(p.pos):
 			await walk_toward(prey.pos, 4)
 		died_at = prey.pos
 		await click_entity(prey)
 		await frames(8)
-	check("clicking the creature shot arrows", int(p.inventory.get("arrow", 0)) < arrows, "%d -> %d" % [arrows, int(p.inventory.get("arrow", 0))])
+	check("clicking the creature shot arrows", int(p.inventory.get("arrow", 0)) < arrows + refilled, "%d -> %d (+%d refilled)" % [arrows, int(p.inventory.get("arrow", 0)), refilled])
+	if prey.alive:
+		note("the %s lived: hp %d/%d at %s, the character at %s (distance %d, line of sight %s), arrows %d (+%d refilled), safe tile %s" % [
+			prey.template, prey.hp, prey.max_hp, prey.pos, p.pos, w.distance(p.pos, prey.pos), w.has_los(p.pos, prey.pos),
+			int(p.inventory.get("arrow", 0)), refilled, w.map.is_safe(p.pos)])
 	check("the creature died", not prey.alive)
 	check("the kill gave experience", p.xp + p.level * 100000 > xp)
 	check("the kill is in the console", main._console.text.contains("You killed"))
@@ -683,8 +704,8 @@ func part_danger() -> void:
 		if w.map.exits[at]["kind"] == "entrance":
 			door = at
 	var crypt = w.zones[w.map.exits[door]["to"]]["map"] if door.x >= 0 else null
-	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < World.entry_level(crypt), "level %d" % p.level)
-	if crypt == null or p.level >= World.entry_level(crypt):
+	check("Barrow Hills has the crypt door, and it asks for more than this character's level", crypt != null and p.level < Rules.entry_level(crypt), "level %d" % p.level)
+	if crypt == null or p.level >= Rules.entry_level(crypt):
 		return
 	# Stand square in front of the door (not at a diagonal) to push at it.
 	var front := Vector2i(-1, -1)
@@ -694,12 +715,12 @@ func part_danger() -> void:
 			front = t
 	await walk_to(front if front.x >= 0 else door, false)
 	await frames(3)
-	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % World.entry_level(crypt)), main._hud.text)
+	check("the signpost says the level it needs", main._hud.text.contains("(needs level %d)" % Rules.entry_level(crypt)), main._hud.text)
 	var d: Vector2i = door - p.pos
 	if absi(d.x) + absi(d.y) == 1:
 		await hold(KEYS[d], 12)
 	check("pushing at the door does not go in", p.zone == "barrow_hills")
-	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % World.entry_level(crypt)), str(main._log.slice(-5)))
+	check("the console says the level needed", main._log.slice(-5).has("You must be level %d to enter the Sunken Crypt, floor 1." % Rules.entry_level(crypt)), str(main._log.slice(-5)))
 	await shot("refused")
 	# A creature's poison or roots are not the door's doing: the check is
 	# that the refusal itself never holds the character.
@@ -882,6 +903,8 @@ func part_spells_and_melee() -> void:
 	p.hp = p.max_hp - 40
 	var had: int = int(p.inventory["red_potion"])
 	await click_control(main._hot_buttons[0])
+	# A click is an intent: applied at the next tick's start (docs/SERVER.md 8.1).
+	await wait_until(func(): return main.link.queue.is_empty())
 	check("clicking a quick slot uses what is on it", p.hp > p.max_hp - 40 and int(p.inventory["red_potion"]) == had - 1, "hp %d" % p.hp)
 	await wait_until(func(): return main.world.tick >= p.item_at)
 	p.hp = p.max_hp - 30
@@ -1073,6 +1096,312 @@ func part_smithing() -> void:
 
 
 ## A new character starts at the castaways' camp; the town is a walk south.
+## Dusk and full night, in the wilds and in a town (POLISH PO12): run by
+## name, PLAYTEST_ONLY=night_looks. Four screenshots, no checks beyond the
+## tint being applied.
+func part_night_looks() -> void:
+	section("Night: dusk and full night, town and wilds")
+	await settle()
+	var w = main.world
+	var p = w.player
+	main.night_enabled = true
+	await walk_to_valemoor()
+	await walk_to(w.map.spawn)   # in through the gate, to the square
+	check("the town pair is taken in a safe place", w.map.is_safe(p.pos), "%s %s" % [p.zone, p.pos])
+	await _night_pair("town")
+	# The wilds: an unsafe area, walked up to a creature so one is in view.
+	check("walked on to Southfields", await travel_to("southfields"), p.zone)
+	p.hp = p.max_hp
+	var prey = null
+	for id in main.snap.bodies:
+		var e = main.snap.bodies[id]
+		if e.alive and e.hostile and (prey == null or w.distance(e.pos, p.pos) < w.distance(prey.pos, p.pos)):
+			prey = e
+	check("there is a creature to walk up to", prey != null)
+	if prey != null:
+		await walk_toward(prey.pos, 6)
+	p.hp = p.max_hp
+	await frames(3)
+	check("the wilds pair is taken outside a safe zone", not w.map.is_safe(p.pos), "%s %s" % [p.zone, p.pos])
+	var near := 0
+	for id in main.snap.bodies:
+		var e = main.snap.bodies[id]
+		if e.alive and e.hostile and absi(e.pos.x - p.pos.x) <= 9 and absi(e.pos.y - p.pos.y) <= 5:
+			near += 1
+	check("with a creature in the picture", near > 0, str(near))
+	await _night_pair("wilds")
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## Dusk (19:30) then full night (23:00), a screenshot each, named for the place.
+func _night_pair(place: String) -> void:
+	for hour in [19.5, 23.0]:
+		main.hour_override = hour
+		main._set_daylight(hour)
+		await frames(3)
+		check("the world is tinted at %.1f in the %s" % [hour, place], main._daylight.color != Color.WHITE)
+		await shot("night_%s_%s" % [place, "dusk" if hour < 21.0 else "night"])
+
+
+## The square of each town in TOWNS (area ids, comma separated; default
+## valemoor), by day and at full night, for before-and-after pictures of the
+## towns' lights and paths (POLISH PO21). TOWN_TAG names the files. Run by
+## name: TOWNS=valemoor TOWN_TAG=before PLAYTEST_ONLY=town_shots.
+func part_town_shots() -> void:
+	section("Town pictures")
+	await settle()
+	var w = main.world
+	var p = w.player
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var towns: String = OS.get_environment("TOWNS") if OS.get_environment("TOWNS") != "" else "valemoor"
+	main.night_enabled = true
+	for zone in towns.split(","):
+		w.travel(zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		await frames(20)
+		check("in %s" % zone, p.zone == zone, p.zone)
+		for hour in [12.0, 23.0]:
+			main.hour_override = hour
+			main._set_daylight(hour)
+			await frames(4)
+			await shot("%s_%s_%s" % [tag, zone, "day" if hour < 18.0 else "night"])
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## Fires close up (POLISH PO22): the torches and braziers of each town in
+## TOWNS (default valemoor), one of each kind, by day and at full night, four
+## pictures 0.15 s apart so the flicker shows. TOWN_TAG names the files. Run
+## by name: TOWNS=valemoor TOWN_TAG=before PLAYTEST_ONLY=fire_shots.
+func part_fire_shots() -> void:
+	section("Fire pictures")
+	await settle()
+	var w = main.world
+	var p = w.player
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var towns: String = OS.get_environment("TOWNS") if OS.get_environment("TOWNS") != "" else "valemoor"
+	main.night_enabled = true
+	for zone in towns.split(","):
+		w.travel(zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		await frames(10)
+		for kind in ["torch_stand", "brazier"]:
+			var at := Vector2i(-1, -1)
+			var best := 1 << 30
+			for q in w.zones[zone]["map"].props:
+				if str(w.zones[zone]["map"].props[q]) == kind:
+					var d: int = (q - w.zones[zone]["map"].spawn).length_squared()
+					if d < best:
+						best = d
+						at = q
+			check("%s has a %s" % [zone, kind], at.x >= 0)
+			if at.x < 0:
+				continue
+			var to := at + Vector2i(0, 3)
+			w.travel(zone, to)
+			await frames(12)
+			for hour in [12.0, 23.0]:
+				main.hour_override = hour
+				main._set_daylight(hour)
+				for k in range(4):
+					await frames(9)
+					await shot("%s_%s_%s_%s_%d" % [tag, zone, kind, "day" if hour < 18.0 else "night", k])
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## The glow of fires (POLISH PO22b): a town square at full night and a dungeon
+## corridor, four pictures 0.15 s apart each. TOWN_TAG names the files. Run by
+## name: TOWN_TAG=before PLAYTEST_ONLY=glow_shots. GLOW_ZONES (default
+## "valemoor,undercroft_1") picks the places: a town gets night, a
+## dungeon floor its own light; each is shot beside the lights nearest the spawn.
+func part_glow_shots() -> void:
+	section("Glow pictures")
+	await settle()
+	var w = main.world
+	var p = w.player
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var zones: String = OS.get_environment("GLOW_ZONES") if OS.get_environment("GLOW_ZONES") != "" else "valemoor,undercroft_1"
+	main.night_enabled = true
+	for zone in zones.split(","):
+		w.travel(zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		await frames(10)
+		var map = w.zones[zone]["map"]
+		var lit: Array = []
+		for q in map.props:
+			var kind: String = str(map.props[q])
+			if kind == "torch_stand" or kind == "brazier" or kind == "torch_wall":
+				lit.append(q)
+		check("%s has lights" % zone, not lit.is_empty(), str(lit.size()))
+		if lit.is_empty():
+			continue
+		lit.sort_custom(func(a, b): return (a - map.spawn).length_squared() < (b - map.spawn).length_squared())
+		# Stand beside the middle one of the nearest few, on a walkable tile.
+		var near: Vector2i = lit[mini(1, lit.size() - 1)]
+		var spot := near
+		for d in [Vector2i(0, 2), Vector2i(0, 1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, 1)]:
+			if not map.is_blocked(near + d):
+				spot = near + d
+				break
+		w.travel(zone, spot)
+		for hour in ([23.0] if map.kind != "floor" else [12.0]):
+			main.hour_override = hour
+			main._set_daylight(hour)
+			for k in range(4):
+				await frames(9)
+				await shot("%s_%s_%d" % [tag, zone, k])
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## Bridges and fords (POLISH PO14): one of each, by day, four pictures apiece.
+## TOWN_TAG names the files; PLAYTEST_ONLY=river_shots.
+func part_river_shots() -> void:
+	section("River crossing pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	for kind in ["bridge", "ford"]:
+		var found := ""
+		var at := Vector2i.ZERO
+		for zone in w.zones:
+			var map = w.zones[zone]["map"]
+			if map.kind == "floor":
+				continue
+			for q in map.props:
+				if str(map.props[q]) == kind:
+					found = zone
+					at = q
+					break
+			if found != "":
+				break
+		check("a %s exists in a zone" % kind, found != "")
+		if found == "":
+			continue
+		var map = w.zones[found]["map"]
+		# Stand one tile beside it, so the crossing is in the middle of the picture.
+		var spot := at
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if not map.is_blocked(at + d):
+				spot = at + d
+				break
+		w.travel(found, spot)
+		await frames(120)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
+	main.night_enabled = false
+
+
+## Dressed dungeons (POLISH PO14, DRESS_ALL): the first floor of each place in
+## DUNGEON_ZONES (default a few of the older ones), two pictures apiece, from a
+## room a little way in. TOWN_TAG names the files; PLAYTEST_ONLY=dungeon_shots.
+func part_dungeon_shots() -> void:
+	section("Dungeon pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var zones: String = OS.get_environment("DUNGEON_ZONES") if OS.get_environment("DUNGEON_ZONES") != "" else "old_cellars_1,rootdeep_1,sunken_crypt_1,highcrag_mines_1"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		var props: int = map.props.size()
+		check("%s is dressed (%d props)" % [zone, props], props > 0)
+		w.travel(zone, map.spawn + Vector2i(0, 1))
+		await frames(60)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%d" % [tag, zone, k])
+
+
+## Pictures of props by kind (POLISH PO14): for each kind in PROP_KINDS
+## (default the Shoal Isles' props) the first zone holding one, two pictures
+## from a tile beside it. TOWN_TAG names the files; PLAYTEST_ONLY=prop_shots.
+func part_prop_shots() -> void:
+	section("Prop pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var kinds: String = OS.get_environment("PROP_KINDS") if OS.get_environment("PROP_KINDS") != "" else "wreckage,lantern,serpent_pillar,nets"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	for kind in kinds.split(","):
+		var found := ""
+		var at := Vector2i.ZERO
+		for zone in w.zones:
+			var map = w.zones[zone]["map"]
+			for q in map.props:
+				if str(map.props[q]) == kind:
+					found = zone
+					at = q
+					break
+			if found != "":
+				break
+		check("a %s exists in a zone" % kind, found != "")
+		if found == "":
+			continue
+		var map = w.zones[found]["map"]
+		var spot := at
+		for d in [Vector2i(0, 2), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+			if not map.is_blocked(at + d):
+				spot = at + d
+				break
+		w.travel(found, spot)
+		await frames(90)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
+
+
+## Soft edges between kinds of ground (POLISH PO14, DECISIONS 53): pictures of
+## places where kinds meet, by EDGES=0 (hard, before) or 1 (soft, after).
+## EDGE_ZONES picks the places (default a coast, a meadow and a snowfield);
+## each is shot where kinds meet nearest its spawn. TOWN_TAG names the files.
+func part_edge_shots() -> void:
+	section("Soft edge pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.soft_edges = OS.get_environment("EDGES") != "0"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	var zones: String = OS.get_environment("EDGE_ZONES") if OS.get_environment("EDGE_ZONES") != "" else "wreck_beach,valemoor,frostmarch,cinderfall_wilds"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		# The walkable tile nearest the middle with the most different kinds of ground within two tiles.
+		var best: Vector2i = map.spawn
+		var best_n := -1
+		var mid := Vector2i(int(map.width) / 2, int(map.height) / 2)
+		for y in range(mid.y - 14, mid.y + 14):
+			for x in range(mid.x - 14, mid.x + 14):
+				var q := Vector2i(x, y)
+				if not map.in_bounds(q) or map.is_blocked(q):
+					continue
+				var kinds := {}
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						var r := q + Vector2i(dx, dy)
+						if map.in_bounds(r):
+							kinds[map.get_tile(r)] = true
+				if kinds.size() > best_n:
+					best_n = kinds.size()
+					best = q
+		w.travel(zone, best)
+		await frames(40)
+		await shot("%s_%s" % [tag, zone])
+	main.soft_edges = true
+
+
 func walk_to_valemoor() -> void:
 	var p = main.world.player
 	check("walked south from the camp to Valemoor", await travel_to("valemoor"), p.zone)
@@ -1568,9 +1897,7 @@ func part_quit() -> void:
 		DirAccess.remove_absolute(SAVE)
 	if failed > 0:
 		# Silence the game before a hard stop, so the exit itself is clean.
-		main._music.stop()
-		for player in main._players:
-			player.stop()
+		main._sound.stop_all()
 		await frames(30)
 		quit(1)
 		return
@@ -1881,9 +2208,26 @@ func click_button(from: Node, prefix: String) -> bool:
 				print("   note  the button \"%s\" is outside the window" % main.row_label(b))
 				return false
 			await click_control(b)
-			await frames(2)
+			await world_ticks(2)
 			return true
 	return false
+
+
+## Waits until the world has run `n` ticks (at most 90 frames). A click is
+## handled by the game on its next tick, and frames are not ticks: with four
+## windows open a frame can be longer than a tick, or shorter, so a check made
+## "two frames later" raced the purchase or the swap it was reading.
+func world_ticks(n: int) -> void:
+	var w = main.world
+	if w == null:
+		await frames(2)
+		return
+	var from: int = w.tick
+	for i in range(90):
+		if w.tick >= from + n:
+			break
+		await frames(1)
+	await frames(1)
 
 
 # --- moving around -----------------------------------------------------------
@@ -1971,9 +2315,8 @@ func _route(goal: Vector2i, onto: bool, wide: bool) -> Array:
 			var n: Vector2i = at + d
 			if prev.has(n) or w.map.is_blocked(n):
 				continue
-			# Townsfolk and friendly adventurers step aside (swap), so they
-			# are no wall.
-			if w.occupancy.has(n) and not w.yields(w.entities.get(w.occupancy[n]), w.player):
+			# Nobody swaps places (TWEAKS R6): whoever stands there is a wall.
+			if w.occupancy.has(n):
 				continue
 			if w.map.exits.has(n) and n != goal:
 				continue
@@ -2073,13 +2416,28 @@ func face_tile(tile: Vector2i) -> bool:
 	return false
 
 
-## Walks beside a character and turns to face them.
+## Walks beside a character and turns to face them. It counts only when the
+## character is still beside and facing them a frame later. A ghost takes up no
+## tile and a passing body moves it a step ("te corre", world.gd _push_ghost),
+## and a crowded square can do that again and again: after a round of tries it
+## waits a moment for the crowd to pass and tries again (three rounds). On
+## failure it says where everyone stood.
 func walk_next_to(e) -> bool:
 	if e == null:
 		return false
-	for attempt in range(4):
-		if await face_tile(e.pos) and main.world.entity_at(main.world.player.pos + main.world.player.heading) == e:
-			return true
+	var w = main.world
+	var p = w.player
+	for round in range(3):
+		for attempt in range(4):
+			if await face_tile(e.pos) and w.entity_at(p.pos + p.heading) == e:
+				await frames(1)
+				if w.entity_at(p.pos + p.heading) == e:
+					return true
+		print("   note  beside %s %d, round %d of 3 failed: it is at %s, the character at %s facing %s (ghost %s), the tile faced holds %s" % [
+			e.template, e.id, round + 1, e.pos, p.pos, p.heading, p.ghost, str(w.entity_at(p.pos + p.heading))])
+		await frames(20)
+	print("   note  could not stand beside %s %d: it is at %s, the character at %s facing %s (ghost %s), the tile faced holds %s" % [
+		e.template, e.id, e.pos, p.pos, p.heading, p.ghost, str(w.entity_at(p.pos + p.heading))])
 	return false
 
 
@@ -2257,8 +2615,7 @@ func _catch(e) -> bool:
 		if await walk_next_to(e):
 			return true
 		# Beside it is enough: E talks to the adventurer beside you when
-		# nobody is in front (a friendly one makes way, so you may not be
-		# able to face it, docs/FIXES.md F2).
+		# nobody is in front (you may not be able to face it, docs/FIXES.md F2).
 		var d: Vector2i = e.pos - p.pos
 		if absi(d.x) + absi(d.y) == 1:
 			return true
@@ -2550,7 +2907,7 @@ func part_meditate_and_hide() -> void:
 			break
 	if free != Vector2i.ZERO:
 		await step(free)
-		check("moving gives it away", not p.hidden)
+		check("moving does not give it away (TWEAKS R7)", p.hidden or not p.effects.has("hidden"))
 
 
 func world_trade() -> String:

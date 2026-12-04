@@ -1,0 +1,26 @@
+{
+	"dawn_guard": [
+		"Sworn Blade",
+		"Shieldbearer",
+		"Sergeant",
+		"Lieutenant",
+		"Captain",
+		"Vanguard",
+		"Knight",
+		"High Knight",
+		"Lord Protector",
+		"Dawnbringer"
+	],
+	"ember_host": [
+		"Cinderborn",
+		"Raider",
+		"Flamecaller",
+		"Reaver",
+		"Scorcher",
+		"Ashbringer",
+		"Cinder Knight",
+		"Herald of Ash",
+		"Prince of Ruin",
+		"Ashen Sovereign"
+	]
+}

@@ -33,9 +33,8 @@ owner plans the next one.
 
 **Next steps:** no step of this plan is left. What is still open lives in
 `docs/PLAN.md` section 6:
-1. Problem 27, the Border event errors when only renegades hold the
-   crossing. Still in the code (`Events._border_second`). Waits on the
-   owner's ruling (question 1 below), then a small fix and a test.
+1. (Done: problem 27, the Border event with only renegades at the
+   crossing: they count for nobody, DECISIONS 48, `test_events`.)
 2. Problem 28, a robot flake not root-caused: the cleric sometimes stays
    on the wreck beach with "route 0 steps". Next time it shows, print what
    stands on the tiles round it.
@@ -44,11 +43,9 @@ owner plans the next one.
    `assets/`, and roles outside the player's zone.
 
 **Open questions for the owner:**
-1. Problem 27: a lone renegade holding the Border crossing counts for the
-   Host, or for nobody?
-2. Problem 7: is `assets/` in git (about 1,900 files with imports) fine, or
+1. Problem 7: is `assets/` in git (about 1,900 files with imports) fine, or
    should large files move out (Git LFS, or built at export)?
-3. Problem 24: should team roles (back members' spacing, front first) run
+2. Problem 24: should team roles (back members' spacing, front first) run
    outside the player's zone too, now that far zones run in outline? And
    in a zone with no town, where does the bag guard wait?
 

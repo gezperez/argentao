@@ -2,12 +2,33 @@ extends Node2D
 ## Renderer, camera, input and HUD. Owns no game rules: it feeds intents into
 ## the simulation and draws whatever state the simulation holds.
 
+const SoundLayer = preload("res://view/sound.gd")
+const Daylight = preload("res://view/daylight.gd")
+const Fire = preload("res://view/fire.gd")
+const Glow = preload("res://view/glow.gd")
+const NpcMemory = preload("res://view/npc_memory.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
+const Rules = preload("res://sim/link/rules.gd")
+const LocalLink = preload("res://sim/link/local_link.gd")
+const Online = preload("res://view/online.gd")
+const SettingsScreen = preload("res://view/settings_screen.gd")
+const Bindings = preload("res://view/bindings.gd")
+const Chat = preload("res://view/chat.gd")
+const Friends = preload("res://view/friends.gd")
+const PlayerTrade = preload("res://view/trade.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const Art = preload("res://view/art.gd")
+const MapScreen = preload("res://view/map_screen.gd")
+const Actors = preload("res://view/actors.gd")
+const Ground = preload("res://view/ground.gd")
+const Creation = preload("res://view/creation.gd")
+const Interface = preload("res://view/interface.gd")
 const Combat = preload("res://sim/combat.gd")
 const Data = preload("res://sim/data.gd")
+const Quests = preload("res://sim/quests.gd")
+const Armies = preload("res://sim/armies.gd")
+const Group = preload("res://sim/ai/group.gd")
 const Props = preload("res://sim/props.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 
@@ -56,7 +77,7 @@ const TREE_PROPS := {Tiles.TREE: "tree", Tiles.PINE: "pine"}
 ## Their shadows' half widths (a tree's crown is wider than a pine's).
 const TREE_SHADOWS := {Tiles.TREE: 15.0, Tiles.PINE: 10.0}
 const EVENT_SOUNDS := {
-	"miss": "miss", "block": "gather", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
+	"miss": "miss", "block": "block", "effect": "spell", "shot": "miss", "heal": "heal", "level": "level", "death": "death",
 	"gather": "gather", "spell": "spell", "travel": "travel", "cure": "heal", "technique": "level",
 }
 const SAVE_PATH := "user://save.json"
@@ -120,9 +141,59 @@ const BAND_BELOW := Color("7fc46a")
 const BAND_NEAR := Color("e0c050")
 const BAND_ABOVE := Color("e05a4a")
 
-var world
+var snap
+## The link's world, for tools/playtest.gd only: the robot reaches into the
+## game to set up and check. Nothing in view/ reads it.
+var world:
+	get: return link.world if link != null else null
+## The seam to the game (sim/link): every action goes up through `link`,
+## everything seen comes down in `snap`, this frame's snapshot of it.
+var link
+## The start menu comes first; the robot and the tools turn it off.
+var show_start := true
+## The online part's state (view/online.gd); empty when playing offline.
+var _online := {}
+## The settings screen while it is open (view/settings_screen.gd), its controls.
+var _settings = null
+## Every key the game reads (view/bindings.gd), from settings.cfg [keys].
+var keys = Bindings.new()
+var _settings_ui := {}
+var _new_button: Button
+## The side-panel buttons that name a key (relabelled when the keys change).
+var _key_buttons: Array = []
+## The chat line (view/chat.gd) and who whispered last, for /r.
+var _chat_edit: LineEdit = null
+var _last_whisper := ""
+## The friends window (view/friends.gd): {"panel", "rows", "name", "sig"}.
+var _friends: Dictionary = {}
+## The player-to-player trade window (view/trade.gd).
+var _ptrade: Dictionary = {}
 var _art = Art.new()
 var _acc := 0.0
+## Seconds since the snapshot last changed tick: a body's step blends on this
+## clock, not on the client's own beat, so it stays smooth when snapshots come
+## every 100 ms instead of 50 (SCALE S3). Capped, so a late one does not
+## carry bodies on past their tile.
+var _view_acc := 0.0
+var _view_tick := -1
+const VIEW_ACC_MAX := 0.25
+## Ticks between the last two snapshots: 1 at 20 Hz, 2 when the server sends
+## every second tick (SCALE S3).
+var _view_gap := 1
+## Per body, when snapshots are sparse: where it was drawn when the snapshot
+## came, and where it is now (tiles); it is drawn sliding between them over
+## the gap, because a body can have moved two tiles in between and `prev_pos`
+## remembers only the last.
+var _blend := {}
+var _blend_zone := ""
+## Seconds of view time, never reset: a body's own blend starts at one point of it.
+var _view_clock := 0.0
+## Per body, where and when the view last saw it change place.
+var _last_move := {}
+## A body that changed after this many ticks still is one the server held back.
+const HELD_GAP_MAX := 10
+## Farther than this (tiles) it is a jump (a gate, a teleport), not a walk.
+const BLEND_JUMP := 4.0
 var _camera: Camera2D
 var _hud: Label
 var _log: Array[String] = []
@@ -166,6 +237,10 @@ var test_auras := {}
 ## F7, while the new world art is judged (docs/world-art B3; removed in
 ## B3.5): draw the world in the older art again.
 var old_world_art := false
+## Soft edges between kinds of ground (view/ground.gd); the tiles' edge overlays are cached a few seconds.
+var soft_edges := true
+var _edge_cache := {}
+var _edge_zone := ""
 ## Each tile kind's new pictures (WORLD_TILES), [] when one is missing.
 var _world_tiles := {}
 ## Each tree kind's pictures (TREE_PROPS), [] when one is missing.
@@ -173,7 +248,19 @@ var _tree_pics := {}
 ## The layers drawn before this node (show_behind_parent): the ground, then
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
+## The dungeons stay dimmed for now (owner, 2026-12-04: "dim for now on dungeons"); white here takes the dim away.
+const FLOOR_AMBIENT := Color(0.66, 0.68, 0.78)
 var _glow_layer: Node2D
+## The lights in view this frame, for both glow passes.
+var _lights: Array = []
+var _light_top: Node2D
+## Multiplies a flame's colours so the night's tint does not dim it.
+var _fire_bright := Color.WHITE
+var _daylight: CanvasModulate
+## Off in the robots' pixel checks, which must not depend on the hour.
+var night_enabled := true
+## A fixed hour for the tint (screenshots); negative: the computer's clock.
+var hour_override := -1.0
 ## The character sheet's skill groups.
 const SKILL_GROUPS := [
 	["Combat", ["melee", "brawling", "stabbing", "evasion", "defense", "archery", "throwing", "magic", "resistance"]],
@@ -182,6 +269,11 @@ const SKILL_GROUPS := [
 	["Trades", ["smithing", "carpentry", "tailoring", "alchemy", "cooking"]],
 ]
 var _save_thread: Thread = null
+## A save being copied a few zones a frame, and how many times it began again.
+var _save_job := {}
+var _save_tries := 0
+## Zones copied a frame.
+const SAVE_PIECE := 2
 ## Time given each frame to the world's tick in progress (microseconds).
 const FRAME_SLICE_US := 6000
 const BUBBLE_SECONDS := 3.0
@@ -220,8 +312,12 @@ var _font: Font
 var _panel: PanelContainer
 var _layer: CanvasLayer
 var _overlay: Control
-var _players: Array[AudioStreamPlayer] = []
-var _music: AudioStreamPlayer
+var _sound: Node2D
+## Where each friendly NPC was last seen (the map screen; near-only updates).
+var npc_memory = NpcMemory.new()
+var _step_pos := Vector2i(-1, -1)
+var _step_zone := ""
+var _amb_check := 0.0
 ## All sound, music and effects alike. Off unless the player turns it on; the
 ## choice is kept in SETTINGS_PATH between sessions.
 var sound_on := false
@@ -232,7 +328,6 @@ const SETTINGS_PATH := "user://settings.cfg"
 ## own settings never meet).
 var settings_path := SETTINGS_PATH
 var _portrait: TextureRect
-var _next_player := 0
 var _creation: PanelContainer
 ## The character being built on the creation screen.
 var _draft := {"name": "", "race": "human", "class": "warrior"}
@@ -303,27 +398,37 @@ func _ready() -> void:
 	# Soft light, also when the burst turns: filtered, not pixel-sharp.
 	_glow_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_glow_layer)
+	# The halo over the props and bodies: after the world, added too.
+	_light_top = Painter.new()
+	_light_top.painter = _paint_light_top
+	_light_top.material = add_light
+	_light_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_light_top)
+	# Night (PO12): the world's tint by the clock; the HUD is on its own layer.
+	_daylight = CanvasModulate.new()
+	add_child(_daylight)
 	_camera.zoom = Vector2(ZOOM, ZOOM)
 	# The game view is not the whole window, so the camera is shifted to keep
 	# the character in the middle of the view, not of the screen.
 	_camera.offset = (SCREEN * 0.5 - VIEW.get_center()) / ZOOM
-	for i in range(6):
-		var player := AudioStreamPlayer.new()
-		add_child(player)
-		_players.append(player)
-	_music = AudioStreamPlayer.new()
-	_music.volume_db = -14.0
-	add_child(_music)
+	_sound = SoundLayer.new()
+	add_child(_sound)
+	# Every button clicks, the ones made later too.
+	get_tree().node_added.connect(func(n: Node):
+		if n is BaseButton:
+			n.pressed.connect(func(): _play("click", null, "interface")))
 	var tune = _art.sound("music")
 	if tune is AudioStreamWAV:
 		tune.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		tune.loop_end = int(tune.get_length() * tune.mix_rate)
-		_music.stream = tune
-		_music.play()
+		_sound.fallback = tune
+		_sound.music("wilds")
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
 		sound_on = bool(settings.get_value("audio", "sound_on", false))
 	_apply_sound()
+	SettingsScreen.apply(self, SettingsScreen.read(settings_path))
+	keys = Bindings.new(settings_path)
 
 	_layer = CanvasLayer.new()
 	add_child(_layer)
@@ -337,11 +442,120 @@ func _ready() -> void:
 	_build_theme()
 	_build_interface()
 
+	if show_start:
+		Online.show_start(self)
+	else:
+		_start_offline()
+
+
+## Called when a server says this game is too old to play on it (docs/SERVER.md
+## 15). `info`: {"reason": "app" | "pack" | "wire", "app", "pack", "min_app",
+## "min_pack", "wire"} (the server's numbers). The login screen already shows
+## "A new version is needed"; the Client line's update screen (docs/CLIENT.md
+## CL6) fills this in: back to the boot scene, which checks the manifest and
+## applies an app or content update, then returns here.
+func _on_update_needed(_info: Dictionary) -> void:
+	get_tree().change_scene_to_file("res://scenes/boot.tscn")
+
+
+## Relabels the buttons that show a key after the keys were changed.
+func refresh_key_labels() -> void:
+	for b in _key_buttons:
+		if is_instance_valid(b) and b != _sound_button:
+			b.text = "%s  %s" % [b.get_meta("name"), keys.text(b.get_meta("action"))]
+	_apply_sound()
+
+
+## Is a text field being typed in? Then the game's own keys wait.
+func _chat_typing() -> bool:
+	return get_viewport().gui_get_focus_owner() is LineEdit
+
+
+func open_friends() -> void:
+	if _friends.is_empty() or snap == null:
+		return
+	_friends["panel"].visible = true
+	_friends["sig"] = ""
+	Friends.refresh(self, _friends)
+
+
+## The trade key or button: ask someone, or leave the trade (which cancels it).
+func toggle_trade() -> void:
+	if not _ptrade.is_empty():
+		PlayerTrade.toggle(self, _ptrade)
+
+
+func close_trade() -> void:
+	if not _ptrade.is_empty() and _ptrade["panel"].visible:
+		PlayerTrade.close(self, _ptrade)
+
+
+func close_friends() -> void:
+	if not _friends.is_empty():
+		_friends["panel"].visible = false
+		_friends["name"].release_focus()
+
+
+## The chat line, ready to whisper to `name`.
+func whisper_to(name: String) -> void:
+	_chat_open()
+	if _chat_edit != null and _chat_edit.visible:
+		_chat_edit.text = "/w \"%s\" " % name
+		_chat_edit.caret_column = _chat_edit.text.length()
+
+
+func _chat_open() -> void:
+	if _chat_edit == null or _chat_edit.visible or _creation != null or snap == null:
+		return
+	_chat_edit.text = ""
+	_chat_edit.visible = true
+	_chat_edit.grab_focus.call_deferred()
+
+
+func _chat_close() -> void:
+	if _chat_edit != null:
+		_chat_edit.visible = false
+		_chat_edit.release_focus()
+
+
+func _chat_send(line: String) -> void:
+	var m: Dictionary = Chat.parse(line, _last_whisper)
+	if m.has("error"):
+		if str(m["error"]) != "":
+			_say(str(m["error"]))
+			return
+	elif m.has("report"):
+		link.social_op("report", str(m["report"]), str(m["reason"]))
+	elif m.has("trade"):
+		if _online.is_empty():
+			_say("Nobody to trade with: trading needs the online game.")
+		else:
+			link.trade_op("ask", {"name": str(m["trade"])})
+	else:
+		link.chat(str(m["channel"]), str(m["to"]), str(m["text"]))
+	_chat_close()
+
+
+func open_keys() -> void:
+	SettingsScreen.open_keys(self)
+
+
+func open_settings() -> void:
+	SettingsScreen.open(self)
+
+
+func close_settings() -> void:
+	SettingsScreen.close(self)
+
+
+## The game as it was: the saved character, or the creation screen.
+func _start_offline() -> void:
 	if FileAccess.file_exists(save_path):
 		var data = _read_save(save_path)
 		if typeof(data) == TYPE_DICTIONARY and typeof(data.get("player")) == TYPE_DICTIONARY:
 			_start_world(str(data["player"].get("class_id", "wanderer")), str(data["player"].get("race_id", "human")))
-			if world.load_state(data):
+			if link.load_state(data):
+				snap = link.snapshot()
 				_say("Welcome back.")
 			return
 	_show_creation()
@@ -357,22 +571,24 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 		world_index = JSON.parse_string(FileAccess.get_file_as_string(WORLD_INDEX))
 	var start: String = world_index["start"]
 	var first = MapLoader.load_file(MAP_DIR + start + ".json")
-	world = World.new(WORLD_SEED, first)
+	var others: Array = []
+	for zone_name in world_index["maps"]:
+		if zone_name != start:
+			others.append(MapLoader.load_file(MAP_DIR + str(zone_name) + ".json"))
 	# A new world's save gets its own name (S7c); a loaded one keeps its.
 	if _save_id == "":
 		_save_id = "%d-%d" % [Time.get_unix_time_from_system(), randi()]
-	# Other players come and go by the hour of this computer's clock (P4).
-	world.sessions = not quiet_world
-	world.events_on = not quiet_world
-	# Only the player's zone is shown: the rest need not build events (S1).
-	world.far_events = false
-	world.no_adventurers = quiet_world
-	_sync_clock()
-	world.spawn_player(first.spawn, class_id, race_id, char_name, faction)
-	world.populate()
-	for zone_name in world_index["maps"]:
-		if zone_name != start:
-			world.add_zone(MapLoader.load_file(MAP_DIR + str(zone_name) + ".json"))
+	var now: Dictionary = Time.get_datetime_dict_from_system()
+	link = LocalLink.create(WORLD_SEED, first, others, class_id, race_id, char_name, faction, quiet_world,
+		float(now["hour"]) + float(now["minute"]) / 60.0, int(now["weekday"]) == 0 or int(now["weekday"]) == 6)
+	link.slice_us = FRAME_SLICE_US
+	_reset_view()
+
+
+## A new link is the picture's: the screen starts afresh on its snapshot.
+func _reset_view() -> void:
+	link.before_tick = _held_input
+	snap = link.snapshot()
 	_banner = {}
 	_set_interface_visible(true)
 	_log.clear()
@@ -389,132 +605,22 @@ func _start_world(class_id: String, race_id: String = "human", char_name: String
 	_friend = null
 	_panel_sig = ""
 	_floaters.clear()
-	_say("WASD/arrows move - Space attack - T target, R shoot or cast (or click) - Shift+T friend - H Mend - F gather")
-	_say("1-0 quick slots - Tab menu - G pick up - E talk or trade - I/U tabs - F6 meditate - O hide - J ride - B bestiary - K skills - N map - F5 save - F9 new")
+	_say("%s move - %s attack - %s target, %s shoot or cast (or click) - Shift+%s friend - %s Mend - %s gather" % [keys.text("move_up").get_slice(" / ", 0) + keys.text("move_left").get_slice(" / ", 0) + keys.text("move_down").get_slice(" / ", 0) + keys.text("move_right").get_slice(" / ", 0), keys.text("attack"), keys.text("target"), keys.text("shoot"), keys.text("target"), keys.text("mend"), keys.text("gather")])
+	_say("%s-%s quick slots - %s menu - %s pick up - %s talk or trade - %s/%s tabs - %s meditate - %s hide - %s ride - %s bestiary - %s skills - %s map - %s save - %s new" % [keys.text("hot_1"), keys.text("hot_10"), keys.text("bag"), keys.text("pickup"), keys.text("talk"), keys.text("inventory"), keys.text("spells"), keys.text("meditate"), keys.text("hide"), keys.text("ride"), keys.text("bestiary"), keys.text("sheet"), keys.text("map"), keys.text("save"), keys.text("new_game")])
 
 
-func _show_creation() -> void:
-	world = null
-	_hud.text = ""
-	_set_interface_visible(false)
-	_draft = {"name": "", "race": "human", "class": "warrior", "faction": "", "city": "", "gender": "male", "head": 0}
-	_creation = PanelContainer.new()
-	_creation.theme = _theme
-	_creation.position = Vector2(120, 30)
-	_creation.custom_minimum_size = Vector2(1040, 0)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	_creation.add_child(box)
-	# IAO's creation window, in our words (PLAN 7.3a): name on top, then
-	# characteristics and attributes, the portrait and city, and advice.
-	var title := _heading("Character", 26)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var name_row := HBoxContainer.new()
-	name_row.add_child(_heading("Name", 16))
-	var name_edit := LineEdit.new()
-	name_edit.max_length = 16
-	name_edit.placeholder_text = "your character's name"
-	name_edit.custom_minimum_size = Vector2(420, 0)
-	name_edit.text_changed.connect(func(text): _draft["name"] = text.strip_edges(); _update_draft())
-	name_row.add_child(name_edit)
-	box.add_child(name_row)
+func _show_creation(notice: String = "", name: String = "") -> void:
+	Creation._show_creation(self, notice, name)
 
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 18)
-	box.add_child(columns)
 
-	# Left: characteristics and attributes.
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(360, 0)
-	columns.add_child(left)
-	left.add_child(_heading("Characteristics", 18))
-	left.add_child(_heading("Class", 15))
-	# Every class in the table: CLASS_ROWS rows show, more scroll; moving the
-	# focus with the keyboard scrolls to it (docs/CLASSES.md C0).
-	var class_grid := _choice_row(Data.CLASSES, "class", 4)
-	var class_scroll := ScrollContainer.new()
-	class_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	class_scroll.follow_focus = true
-	class_scroll.add_child(class_grid)
-	left.add_child(class_scroll)
-	_fit_rows.call_deferred(class_scroll, class_grid, CLASS_ROWS)
-	left.add_child(_heading("Gender", 15))
-	left.add_child(_choice_row(Data.GENDERS, "gender", 2))
-	left.add_child(_heading("Race", 15))
-	left.add_child(_choice_row(Data.RACES, "race", 3))
-	var head_row := HBoxContainer.new()
-	head_row.add_child(_heading("Head", 15))
-	head_row.add_child(_small_button("<", func(): _draft["head"] = posmod(int(_draft["head"]) - 1, Data.HEADS); _update_draft()))
-	_head_label = Label.new()
-	head_row.add_child(_head_label)
-	head_row.add_child(_small_button(">", func(): _draft["head"] = posmod(int(_draft["head"]) + 1, Data.HEADS); _update_draft()))
-	left.add_child(head_row)
-	left.add_child(_heading("Attributes", 18))
-	_attr_box = GridContainer.new()
-	_attr_box.columns = 3
-	left.add_child(_attr_box)
-	_advice = Label.new()
-	_advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_advice.custom_minimum_size = Vector2(340, 0)
-	left.add_child(_advice)
-
-	# Middle: the portrait, and the city of origin (which is the faction).
-	var middle := VBoxContainer.new()
-	middle.custom_minimum_size = Vector2(300, 0)
-	columns.add_child(middle)
-	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(140, 190)
-	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	middle.add_child(_portrait)
-	_class_about = Label.new()
-	_class_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_class_about.custom_minimum_size = Vector2(290, 0)
-	middle.add_child(_class_about)
-	middle.add_child(_heading("City of origin", 18))
-	middle.add_child(_choice_row(Data.ORIGIN_CITIES, "city", 3))
-	_city_line = Label.new()
-	_city_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_city_line.custom_minimum_size = Vector2(290, 0)
-	middle.add_child(_city_line)
-
-	# Right: a word on names, and what the character starts with.
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(320, 0)
-	columns.add_child(right)
-	var note := Label.new()
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(310, 0)
-	note.text = "Choose your name with care: this is a world of magic and adventure. Every skill starts at 0 and grows as you use it: fighting, being hit, casting, working."
-	right.add_child(note)
-	_draft_summary = Label.new()
-	_draft_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_draft_summary.custom_minimum_size = Vector2(310, 0)
-	right.add_child(_draft_summary)
-
-	var bottom := HBoxContainer.new()
-	var back := Button.new()
-	back.text = "Back"
-	back.focus_mode = Control.FOCUS_ALL
-	back.pressed.connect(func(): _creation.queue_free(); _creation = null; _show_creation())
-	bottom.add_child(back)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom.add_child(spacer)
-	_create_button = Button.new()
-	_create_button.text = "Create"
-	_create_button.focus_mode = Control.FOCUS_ALL
-	_create_button.pressed.connect(_begin)
-	bottom.add_child(_create_button)
-	box.add_child(bottom)
-	box.add_child(_heading("Keyboard: Tab and the arrow keys move, Enter or Space chooses. Create needs a name and a city.", 13))
-	_layer.add_child(_creation)
-	name_edit.grab_focus.call_deferred()
-	_centre_creation.call_deferred()
-	_update_draft()
-	queue_redraw()
+## The creation screen's Back: online the character list, offline a fresh draft.
+func _creation_back() -> void:
+	_creation.queue_free()
+	_creation = null
+	if _online.is_empty():
+		_show_creation()
+	else:
+		Online.creation_back(self)
 
 
 ## Rows of classes the creation screen shows before it scrolls.
@@ -524,20 +630,11 @@ const CLASS_ROWS := 3
 ## Makes a scroll as tall as `rows` rows of its grid, or the whole grid when
 ## it has fewer; the rest is reached by scrolling.
 func _fit_rows(scroll: ScrollContainer, grid: GridContainer, rows: int) -> void:
-	if not is_instance_valid(scroll):
-		return
-	var count: int = ceili(grid.get_child_count() / float(grid.columns))
-	var row_height := 0.0
-	for child in grid.get_children():
-		row_height = maxf(row_height, child.get_combined_minimum_size().y)
-	var shown: int = mini(count, rows)
-	scroll.custom_minimum_size.y = shown * row_height + maxi(0, shown - 1) * grid.get_theme_constant("v_separation")
+	Creation._fit_rows(self, scroll, grid, rows)
 
 
 func _centre_creation() -> void:
-	if _creation != null:
-		_creation.reset_size()
-		_creation.position = Vector2((get_viewport_rect().size.x - _creation.size.x) * 0.5, maxf(8.0, (get_viewport_rect().size.y - _creation.size.y) * 0.5))
+	Creation._centre_creation(self)
 
 
 func _heading(text: String, size: int) -> Label:
@@ -550,125 +647,43 @@ func _heading(text: String, size: int) -> Label:
 
 
 func _small_button(text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_ALL
-	button.custom_minimum_size = Vector2(28, 0)
-	button.pressed.connect(action)
-	return button
+	return Creation._small_button(self, text, action)
 
 
 ## Mutually exclusive buttons, one per entry of a data table, in a grid.
 func _choice_row(table: Dictionary, field: String, columns: int = 8) -> GridContainer:
-	var row := GridContainer.new()
-	row.columns = columns
-	var group := ButtonGroup.new()
-	for id in table:
-		var button := Button.new()
-		button.text = table[id]["name"]
-		button.toggle_mode = true
-		button.button_group = group
-		button.focus_mode = Control.FOCUS_ALL
-		button.button_pressed = str(_draft.get(field, "")) == id
-		button.pressed.connect(_pick.bind(field, id))
-		row.add_child(button)
-	return row
+	return Creation._choice_row(self, table, field, columns)
 
 
 func _pick(field: String, id: String) -> void:
-	_draft[field] = id
-	_update_draft()
+	Creation._pick(self, field, id)
 
 
 ## Builds the drafted character in a scratch world so the screen shows the
 ## real numbers the rules produce, not a copy of the formulas.
 func _update_draft() -> void:
-	if _creation == null or _portrait == null:
-		return
-	if _draft.get("city", "") != "":
-		_draft["faction"] = Data.ORIGIN_CITIES[_draft["city"]]["faction"]
-	var scratch = World.new(0, MapLoader.GameMap.new(3, 3))
-	var p = scratch.spawn_player(Vector2i(1, 1), _draft["class"], _draft["race"], "")
-	# The figure as it will walk out: its race, gender and face, and the
-	# class's starting kit, from the gear frames; the older sprite only
-	# when a piece has none.
-	p.gender = _draft["gender"]
-	p.head = int(_draft["head"])
-	var figure = _figure_texture(p)
-	_portrait.texture = figure if figure != null else _art.texture("actor_%s_%s_d_0" % [str(Data.CLASSES[_draft["class"]].get("art", _draft["class"])), _draft["race"]])
-	var race: Dictionary = Data.RACES[_draft["race"]]
-	var cls: Dictionary = Data.CLASSES[_draft["class"]]
-	_head_label.text = "  %s %d of %d  " % [Data.GENDERS[_draft["gender"]]["name"], int(_draft["head"]) + 1, Data.HEADS]
-	# Attributes: shown, not assigned (owner): the race's change and the value.
-	for child in _attr_box.get_children():
-		child.queue_free()
-	var leans: Array = Data.CLASSES[_draft["class"]]["attributes"]
-	for key in Data.ATTRIBUTES:
-		var name_label := Label.new()
-		name_label.text = key.capitalize()
-		if leans.has(key):
-			name_label.add_theme_color_override("font_color", BRASS)
-		_attr_box.add_child(name_label)
-		var mod: int = int(race.get("mods", {}).get(key, 0))
-		var mod_label := Label.new()
-		mod_label.text = ("%+d" % mod) if mod != 0 else "0"
-		mod_label.add_theme_color_override("font_color", Color("8fd18f") if mod > 0 else (Color("e08a7a") if mod < 0 else Color("b0b0b0")))
-		_attr_box.add_child(mod_label)
-		var value := Label.new()
-		value.text = str(int(p.attrs[key]))
-		_attr_box.add_child(value)
-	# Which races suit the class best: the most on what it leans on.
-	var ranked: Array = Data.RACES.keys()
-	ranked.sort_custom(func(a, b): return _lean_score(a, leans) > _lean_score(b, leans))
-	_advice.text = "The %s leans on %s. Best races for it: %s, %s." % [cls["name"], " and ".join(leans.map(func(k): return str(k).capitalize())),
-		Data.RACES[ranked[0]]["name"], Data.RACES[ranked[1]]["name"]]
-	_class_about.text = "%s: %s\n%s: %s" % [cls["name"], cls["about"], race["name"], race["about"]]
-	if _draft["city"] == "":
-		_city_line.text = "Choose a city: it is also your faction. The Concord starts in Thornhold or Saltmere, the Ember Host in Cinderfall."
-	else:
-		var city: Dictionary = Data.ORIGIN_CITIES[_draft["city"]]
-		_city_line.text = "%s %s" % [city["about"], Data.FACTIONS[city["faction"]]["about"]]
-	var gear: Array[String] = []
-	for slot in p.equipment:
-		gear.append(Data.ITEMS[p.equipment[slot]]["name"])
-	var spells: Array[String] = []
-	for id in cls["spells"]:
-		spells.append(Data.SPELLS[id]["name"])
-	_draft_summary.text = "\n".join([
-		"",
-		"Health %d (+%d per level)   Mana %d (+%d per level)   Stamina %d" % [p.max_hp, p.hp_gain, p.max_mana, p.mana_gain, p.max_sta],
-		"Damage %d-%d   Attack power %d   Evasion power %d" % [
-			Combat.attack_min(p), Combat.attack_max(p), int(Combat.attack_power(p)), int(Combat.evasion_power(p)),
-		],
-		"Starts with: %s" % ", ".join(gear),
-		"Spells: %s" % (", ".join(spells) if not spells.is_empty() else "none"),
-	])
-	_create_button.disabled = _draft["name"] == "" or _draft["city"] == ""
+	Creation._update_draft(self)
 
 
 func _lean_score(race_id: String, leans: Array) -> int:
-	var total := 0
-	for key in leans:
-		total += int(Data.RACES[race_id].get("mods", {}).get(key, 0))
-	return total
+	return Creation._lean_score(self, race_id, leans)
 
 
 func _begin() -> void:
 	if _draft["name"] == "" or _draft["city"] == "":
 		return
+	if not _online.is_empty():
+		Online.create_character(self)
+		return
 	_creation.queue_free()
 	_creation = null
 	_start_world(_draft["class"], _draft["race"], _draft["name"], _draft.get("faction", "concord"))
-	world.player.gender = _draft["gender"]
-	world.player.head = int(_draft["head"])
-	world.player.origin = _draft["city"]
 	# You start in your city (PLAN 7.3a), its training grounds a road away.
-	if world.zones.has(_draft["city"]):
-		world.travel(_draft["city"], world.zones[_draft["city"]]["map"].spawn)
-		world.player.home_zone = _draft["city"]
+	if link.set_origin(_draft["gender"], int(_draft["head"]), _draft["city"]):
 		_say("Welcome to %s. A road inside the walls leads to its training grounds, where a trainer waits." % Data.ORIGIN_CITIES[_draft["city"]]["name"])
 	if not quiet_world:
-		world.start_sessions()
+		link.start_sessions()
+	snap = link.snapshot()
 
 
 ## Which tile a click in the world means. A walking creature already stands
@@ -678,9 +693,9 @@ func _begin() -> void:
 func _target_tile(world_pos: Vector2) -> Vector2i:
 	var best = null
 	var best_d := INF
-	for id in world.entities:
-		var e = world.entities[id]
-		if not e.alive or e == world.player:
+	for id in snap.bodies:
+		var e = snap.bodies[id]
+		if not e.alive or e == snap.me:
 			continue
 		var origin: Vector2 = _visual_pos(e)
 		var body := Rect2(origin + Vector2(-3, -TILE * 0.5), Vector2(TILE + 6, TILE * 1.5 + 3))
@@ -703,9 +718,26 @@ func _target_tile(world_pos: Vector2) -> Vector2i:
 	return Vector2i(floori(world_pos.x / TILE), floori(world_pos.y / TILE))
 
 
+## The first empty quick slot, or -1.
+func _first_free_hot() -> int:
+	for i in range(snap.me.hotbar.size()):
+		if snap.me.hotbar[i].is_empty():
+			return i
+	return -1
+
+
+## The picked target and friend are bodies of the snapshot they were picked
+## in: found again by id in this frame's, so they stay current.
+func _refresh_picks() -> void:
+	if _target != null:
+		_target = snap.bodies.get(_target.id)
+	if _friend != null:
+		_friend = snap.bodies.get(_friend.id)
+
+
 ## The strongest attack spell this character can cast right now, or "".
 func _attack_spell(p) -> String:
-	var known: Array = world.spells_of(p)
+	var known: Array = snap.spells
 	if known.has(_chosen_spell) and Data.SPELLS[_chosen_spell].has("range") and Combat.meets_gate(p, _chosen_spell):
 		return _chosen_spell
 	var best := ""
@@ -725,9 +757,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		# Time stops while the game is closed; the world is kept just as it is.
 		autosave(true)
-		_music.stop()
-		for player in _players:
-			player.stop()
+		_sound.stop_all()
 		# Real time, whatever the game speed: the audio thread needs it.
 		await get_tree().create_timer(0.3, true, false, true).timeout
 		get_tree().quit()
@@ -736,228 +766,13 @@ func _notification(what: int) -> void:
 ## One theme for every framed surface: dark panels edged in brass, parchment
 ## text, serif headings.
 func _build_theme() -> void:
-	_serif = SystemFont.new()
-	_serif.font_names = PackedStringArray(["Baskerville", "Cochin", "Georgia", "Times New Roman", "serif"])
-	_serif.font_weight = 600
-	_theme = Theme.new()
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = INK
-	frame.border_color = BRASS_DIM
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(3)
-	frame.set_content_margin_all(8)
-	_theme.set_stylebox("panel", "PanelContainer", frame)
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = INK_SOFT if state == "normal" else (Color(0.22, 0.19, 0.15) if state != "disabled" else INK_SOFT)
-		box.set_corner_radius_all(2)
-		box.content_margin_left = 6
-		box.content_margin_right = 6
-		box.content_margin_top = 4
-		box.content_margin_bottom = 4
-		if state == "pressed" or state == "focus":
-			box.border_color = BRASS
-			box.set_border_width_all(1)
-		_theme.set_stylebox(state, "Button", box)
-	for colour_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		_theme.set_color(colour_name, "Button", PARCHMENT)
-	_theme.set_color("font_color", "Label", PARCHMENT)
-	var field := StyleBoxFlat.new()
-	field.bg_color = Color(0.04, 0.036, 0.032)
-	field.border_color = BRASS_DIM
-	field.set_border_width_all(1)
-	field.set_content_margin_all(5)
-	_theme.set_stylebox("normal", "LineEdit", field)
-	_theme.set_stylebox("focus", "LineEdit", field)
-	_theme.set_color("font_color", "LineEdit", PARCHMENT)
+	Interface._build_theme(self)
 
 
 ## Lays out the screen. Framed panels hold the controls; everything that is
 ## simply drawn (minimap, bars, names, numbers) is painted on a layer on top.
 func _build_interface() -> void:
-	_hud = _make_label(VIEW.position + Vector2(12, 8))
-	_layer.add_child(_hud)
-
-	_book = PanelContainer.new()
-	_book.theme = _theme
-	_book.position = VIEW.position + Vector2(12, 70)
-	_book.visible = false
-	var book_box := VBoxContainer.new()
-	_book.add_child(book_box)
-	_book_title = _heading("Bestiary", 18)
-	book_box.add_child(_book_title)
-	# Narrow enough that it never covers the character in the middle of the view.
-	var book_scroll := ScrollContainer.new()
-	book_scroll.custom_minimum_size = Vector2(390, 300)
-	book_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var book_list := VBoxContainer.new()
-	book_scroll.add_child(book_list)
-	# The bestiary's entries with each creature's picture (built in
-	# _refresh_book); the label holds the text (the sheet's, and the
-	# bestiary's too, which the robot reads).
-	_book_rows = VBoxContainer.new()
-	book_list.add_child(_book_rows)
-	_book_label = Label.new()
-	_book_label.custom_minimum_size = Vector2(376, 0)
-	_book_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	book_list.add_child(_book_label)
-	book_box.add_child(book_scroll)
-	_layer.add_child(_book)
-
-	# The team window (L): who is in your team, their health, and the orders.
-	_team_win = PanelContainer.new()
-	_team_win.theme = _theme
-	_team_win.position = VIEW.position + Vector2(12, 70)
-	_team_win.visible = false
-	var team_box := VBoxContainer.new()
-	team_box.custom_minimum_size = Vector2(360, 0)
-	team_box.add_theme_constant_override("separation", 6)
-	_team_win.add_child(team_box)
-	team_box.add_child(_heading("Team", 18))
-	_team_info = Label.new()
-	_team_info.custom_minimum_size = Vector2(360, 0)
-	_team_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	team_box.add_child(_team_info)
-	_team_rows = VBoxContainer.new()
-	_team_rows.add_theme_constant_override("separation", 8)
-	team_box.add_child(_team_rows)
-	var team_buttons := HBoxContainer.new()
-	team_buttons.add_theme_constant_override("separation", 6)
-	_team_hold_button = _team_button("Wait here  1", _team_toggle_hold)
-	_team_leave_button = _team_button("Leave the team  2", _team_leave)
-	team_buttons.add_child(_team_hold_button)
-	team_buttons.add_child(_team_leave_button)
-	team_buttons.add_child(_team_button("Close  L", _team_close))
-	team_box.add_child(team_buttons)
-	_layer.add_child(_team_win)
-
-	# What a merchant, vault or forge offers: a window inside the game view.
-	_trade_win = PanelContainer.new()
-	_trade_win.theme = _theme
-	_trade_win.visible = false
-	_offer_scroll = _make_column()
-	_trade_win.add_child(_offer_scroll)
-	_offer_box = _offer_scroll.get_child(0)
-	_layer.add_child(_trade_win)
-
-	_top = PanelContainer.new()
-	_top.theme = _theme
-	_top.position = Vector2.ZERO
-	_top.custom_minimum_size = Vector2(VIEW.size.x, TOP_H)
-	_console = RichTextLabel.new()
-	_console.bbcode_enabled = true
-	_console.scroll_following = true
-	_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_console.add_theme_font_size_override("normal_font_size", 13)
-	_console.add_theme_constant_override("line_separation", 1)
-	var console_pad := MarginContainer.new()
-	console_pad.add_theme_constant_override("margin_right", 8)
-	var console_box := VBoxContainer.new()
-	_console.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	console_box.add_child(_console)
-	var filters := HBoxContainer.new()
-	for kind in ["combat", "talk", "system"]:
-		var toggle := Button.new()
-		toggle.text = kind.capitalize()
-		toggle.toggle_mode = true
-		toggle.button_pressed = true
-		toggle.focus_mode = Control.FOCUS_NONE
-		toggle.add_theme_font_size_override("font_size", 12)
-		toggle.custom_minimum_size = Vector2(72, 20)
-		toggle.pressed.connect(_toggle_filter.bind(kind))
-		filters.add_child(toggle)
-		_filter_buttons[kind] = toggle
-	console_box.add_child(filters)
-	console_pad.add_child(console_box)
-	_top.add_child(console_pad)
-	_layer.add_child(_top)
-
-	# Quick slots along the bottom of the game view.
-	_hot_row = HBoxContainer.new()
-	_hot_row.add_theme_constant_override("separation", 4)
-	_hot_row.position = Vector2(VIEW.get_center().x - (Data.HOTBAR_SLOTS * (SLOT + 4.0) - 4.0) * 0.5, SCREEN.y - SLOT - 8.0)
-	_layer.add_child(_hot_row)
-	_invite_line = _make_label(Vector2(VIEW.get_center().x - 260.0, SCREEN.y - SLOT - 36.0))
-	_invite_line.custom_minimum_size = Vector2(520, 0)
-	_invite_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_invite_line.add_theme_color_override("font_color", Color("9fd8ff"))
-	_invite_line.visible = false
-	_layer.add_child(_invite_line)
-
-	_side = PanelContainer.new()
-	_side.theme = _theme
-	_side.position = Vector2(VIEW.size.x, 0)
-	_side.custom_minimum_size = Vector2(SIDE_W, SCREEN.y)
-	var side_root := Control.new()
-	_side.add_child(side_root)
-	_layer.add_child(_side)
-
-	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(4, 70)
-	for id in ["inventory", "spells"]:
-		var tab := Button.new()
-		tab.text = id.capitalize()
-		tab.toggle_mode = true
-		tab.focus_mode = Control.FOCUS_NONE
-		tab.custom_minimum_size = Vector2(144, 28)
-		tab.pressed.connect(_show_tab.bind(id))
-		tabs.add_child(tab)
-		_tab_buttons[id] = tab
-	side_root.add_child(tabs)
-
-	_slot_box = StyleBoxFlat.new()
-	_slot_box.bg_color = Color(0.045, 0.04, 0.036)
-	_slot_box.border_color = Color(0.2, 0.17, 0.12)
-	_slot_box.set_border_width_all(1)
-	_lit_box = StyleBoxFlat.new()
-	_lit_box.bg_color = Color(0.24, 0.19, 0.09)
-	_lit_box.border_color = Color(1.0, 0.82, 0.3)
-	_lit_box.set_border_width_all(2)
-
-	_gear_row = HBoxContainer.new()
-	_gear_row.position = Vector2(4, 124)
-	_gear_row.add_theme_constant_override("separation", 4)
-	side_root.add_child(_gear_row)
-	_bag_grid = GridContainer.new()
-	_bag_grid.columns = 5
-	_bag_grid.position = Vector2(4, 204)
-	_bag_grid.add_theme_constant_override("h_separation", 4)
-	_bag_grid.add_theme_constant_override("v_separation", 4)
-	side_root.add_child(_bag_grid)
-	_spell_box = VBoxContainer.new()
-	_spell_box.position = Vector2(4, 106)
-	_spell_box.custom_minimum_size = Vector2(292, 0)
-	_spell_box.visible = false
-	side_root.add_child(_spell_box)
-	_panel_target = _offer_box
-	_panel = _side
-
-	var menu := GridContainer.new()
-	menu.columns = 3
-	menu.position = Vector2(4, 524)
-	menu.add_theme_constant_override("h_separation", 4)
-	menu.add_theme_constant_override("v_separation", 4)
-	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Sound  M", KEY_M], ["New  F9", KEY_F9], ["Team  L", KEY_L]]:
-		var item := Button.new()
-		item.text = entry[0]
-		item.focus_mode = Control.FOCUS_NONE
-		item.custom_minimum_size = Vector2(94, 24)
-		item.add_theme_font_size_override("font_size", 12)
-		item.pressed.connect(_press_key.bind(entry[1]))
-		menu.add_child(item)
-		if entry[1] == KEY_M:
-			_sound_button = item
-	_apply_sound()
-	side_root.add_child(menu)
-
-	_chrome = Overlay.new()
-	_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chrome.painter = func(ci: Control) -> void:
-		var since: int = _prof_start()
-		_paint_chrome(ci)
-		_prof_add("_paint_chrome", since)
-	_layer.add_child(_chrome)
-	_set_interface_visible(false)
+	Interface._build_interface(self)
 
 
 func _set_interface_visible(on: bool) -> void:
@@ -968,6 +783,10 @@ func _set_interface_visible(on: bool) -> void:
 		_book.visible = false
 		_team_open = false
 		_team_win.visible = false
+		if not _friends.is_empty():
+			_friends["panel"].visible = false
+		if not _ptrade.is_empty():
+			_ptrade["panel"].visible = false
 
 
 func _toggle_filter(kind: String) -> void:
@@ -980,7 +799,7 @@ func _toggle_filter(kind: String) -> void:
 func _technique_waits(p) -> String:
 	var out: Array = []
 	for id in p.spell_ready:
-		out.append(maxi(0, ceili((int(p.spell_ready[id]) - world.tick) / 20.0)))
+		out.append(maxi(0, ceili((int(p.spell_ready[id]) - snap.tick) / 20.0)))
 	return str(out)
 
 
@@ -988,7 +807,7 @@ func _technique_waits(p) -> String:
 ## yourself, or casts an attack spell at the target (the nearest creature if
 ## none is picked).
 func _use_hot(index: int) -> void:
-	var p = world.player
+	var p = snap.me
 	if index < 0 or index >= p.hotbar.size() or p.hotbar[index].is_empty():
 		return
 	var entry: Dictionary = p.hotbar[index]
@@ -996,11 +815,11 @@ func _use_hot(index: int) -> void:
 		if int(p.inventory.get(entry["id"], 0)) <= 0:
 			_say("You have no %s left." % Data.ITEMS[entry["id"]]["name"].to_lower())
 		else:
-			world.activate_item(p, entry["id"])
+			link.use_item(entry["id"])
 		return
 	var spell: Dictionary = Data.SPELLS[entry["id"]]
 	if not spell.has("range"):
-		world.try_cast(p, entry["id"], _friendly_tile(entry["id"]))
+		link.cast(entry["id"], _friendly_tile(entry["id"]))
 		return
 	if not _target_valid():
 		var near: Array = _hostiles_in_reach()
@@ -1008,23 +827,21 @@ func _use_hot(index: int) -> void:
 	if _target == null:
 		_say("Nothing to target nearby.")
 	else:
-		world.try_cast(p, entry["id"], _target.pos)
+		link.cast(entry["id"], _target.pos)
 
 
 ## Puts what a bag square or spell row stands for on a quick slot.
 func _assign_hot(index: int, what: Dictionary) -> void:
 	if what.is_empty():
 		return
-	if world.set_hot(world.player, index, what["kind"], what["id"]):
-		var label: String = Data.ITEMS[what["id"]]["name"] if what["kind"] == "item" else Data.SPELLS[what["id"]]["name"]
-		_say("%s is on quick slot %d." % [label, (index + 1) % 10])
+	link.set_hot(index, what["kind"], what["id"])
 	_panel_sig = ""
 
 
 ## Right-click on a bag square or spell row: put it on the first free slot.
 func _on_source_input(event: InputEvent, what: Dictionary) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		var free: int = world.first_free_hot(world.player)
+		var free: int = _first_free_hot()
 		if free < 0:
 			_say("Every quick slot is taken. Right-click one to empty it.")
 		else:
@@ -1034,8 +851,8 @@ func _on_source_input(event: InputEvent, what: Dictionary) -> void:
 ## Right-click on a quick slot empties it.
 func _on_hot_input(event: InputEvent, index: int) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		if world.clear_hot(world.player, index):
-			_panel_sig = ""
+		link.clear_hot(index)
+		_panel_sig = ""
 
 
 func _show_tab(id: String) -> void:
@@ -1044,10 +861,18 @@ func _show_tab(id: String) -> void:
 
 
 ## Runs a keyboard command from a button, so both do exactly the same thing.
-func _press_key(code: int) -> void:
+## A side-panel button standing for an action's key: the key itself when it
+## has one (so an open map or menu sees it as it would see the key), else
+## the action.
+func _press_action(act: String) -> void:
+	var codes: Array = keys.keys_of(act)
+	if codes.is_empty():
+		if snap != null:
+			_do_action(act, false)
+		return
 	var ev := InputEventKey.new()
-	ev.physical_keycode = code
-	ev.keycode = code
+	ev.physical_keycode = codes[0]
+	ev.keycode = codes[0]
 	ev.pressed = true
 	_unhandled_input(ev)
 
@@ -1059,11 +884,11 @@ func row_label(control) -> String:
 ## The place line under the minimap: the town when inside one, otherwise the
 ## area or the dungeon floor with its level band.
 func zone_title() -> String:
-	if world == null:
+	if snap == null:
 		return ""
-	var m = world.map
-	if m.town != "" and m.is_safe(world.player.pos):
-		return "%s (%s)" % [m.town, "enemy town" if world.enemy_town(world.player) else "safe"]
+	var m = snap.zone
+	if m.town != "" and m.is_safe(snap.me.pos):
+		return "%s (%s)" % [m.town, "enemy town" if m.side in ["concord", "host"] and Rules.side_group(snap.me.side) != m.side else "safe"]
 	return "%s, levels %d-%d" % [_place(m), m.levels.x, m.levels.y]
 
 
@@ -1105,7 +930,7 @@ func _bare(name: String) -> String:
 
 ## Whether the player's side is safe in district `m`'s city.
 func _city_safe_for_you(m) -> bool:
-	return m.side in ["", "free"] or World.side_group(world.player.side) == m.side
+	return m.side in ["", "free"] or Rules.side_group(snap.me.side) == m.side
 
 
 ## How a place reads on a label: a district by its short name and "safe" (or
@@ -1150,7 +975,7 @@ func floor_count(dungeon_id: String) -> int:
 
 ## Green when the band is below the character, red when above, yellow around it.
 func band_colour(levels: Vector2i) -> Color:
-	var lv: int = world.player.level
+	var lv: int = snap.me.level
 	if levels == Vector2i.ZERO:
 		return PARCHMENT
 	if lv < levels.x - 1:
@@ -1175,21 +1000,21 @@ func edge_side(m, at: Vector2i) -> String:
 
 ## Signposts: what lies through each way out within two tiles of the character.
 func signposts() -> Array[String]:
-	var p = world.player
+	var p = snap.me
 	var lines: Array[String] = []
-	for at in world.map.exits:
-		if world.distance(at, p.pos) > 2:
+	for at in snap.zone.exits:
+		if Rules.distance(at, p.pos) > 2:
 			continue
-		var e: Dictionary = world.map.exits[at]
-		var there = world.zones[e["to"]]["map"] if world.zones.has(e["to"]) else null
+		var e: Dictionary = snap.zone.exits[at]
+		var there = link.zone_info(e["to"]) if link.has_zone(e["to"]) else null
 		if there == null:
 			continue
 		var line: String
 		match e.get("kind", "gate"):
 			"gate":
-				line = "%s: %s" % [edge_side(world.map, at).capitalize(), _label_of(there)]
+				line = "%s: %s" % [edge_side(snap.zone, at).capitalize(), _label_of(there)]
 				if not _is_district(there):
-					line = "%s: %s, levels %d-%d" % [edge_side(world.map, at).capitalize(), _place(there), there.levels.x, there.levels.y]
+					line = "%s: %s, levels %d-%d" % [edge_side(snap.zone, at).capitalize(), _place(there), there.levels.x, there.levels.y]
 			"city":
 				# A city gate (MAPS 8): into a district, or out to its moor.
 				if _is_district(there):
@@ -1202,8 +1027,8 @@ func signposts() -> Array[String]:
 				line = "Up: %s" % _place(there)
 			_:
 				line = "Down: %s, levels %d-%d" % [_place(there), there.levels.x, there.levels.y]
-				if p.level < World.entry_level(there):
-					line += " (needs level %d)" % World.entry_level(there)
+				if p.level < Rules.entry_level(there):
+					line += " (needs level %d)" % Rules.entry_level(there)
 		if not lines.has(line):
 			lines.append(line)
 	return lines
@@ -1231,35 +1056,125 @@ func _make_label(at: Vector2) -> Label:
 ## The hour and day of this computer, for who is online (PEOPLE 7.6).
 func _sync_clock() -> void:
 	var now: Dictionary = Time.get_datetime_dict_from_system()
-	world.hour = float(now["hour"]) + float(now["minute"]) / 60.0
-	world.weekend = int(now["weekday"]) == 0 or int(now["weekday"]) == 6
+	var hour: float = float(now["hour"]) + float(now["minute"]) / 60.0
+	link.set_clock(hour, int(now["weekday"]) == 0 or int(now["weekday"]) == 6)
+	_set_daylight(hour)
+
+
+## The world's tint for the hour; lights keep their own strength. In the
+## dungeons, which have no sky, a mild dim that the lights lift (PO22b).
+func _set_daylight(hour: float) -> void:
+	if _daylight == null:
+		return
+	var h: float = (hour if hour_override < 0.0 else hour_override) if night_enabled else 12.0
+	var tint: Color = Daylight.tint(h)
+	if str(snap.zone.kind) == "floor" and night_enabled:
+		tint = FLOOR_AMBIENT
+	elif str(snap.zone.kind) == "floor":
+		tint = Color.WHITE
+	_daylight.color = tint
+	var undo := Color(1.0 / tint.r, 1.0 / tint.g, 1.0 / tint.b)
+	_glow_layer.self_modulate = undo
+	_light_top.self_modulate = undo
+	_fire_bright = undo
+
+
+## A snapshot has come with gaps between snapshots, or a body that the
+## server sends less often (the send budget, SCALE 18.3): each such body
+## starts sliding from where it is drawn now to where the server says it is,
+## over the gap between its own changes, not the snapshots', so a far walker
+## that arrives every 400 ms glides for 400 ms instead of jumping and standing.
+func _start_blends() -> void:
+	var zone: String = str(snap.zone.name)
+	if zone != _blend_zone:
+		_blend_zone = zone
+		_blend.clear()
+		_last_move.clear()
+	var span: float = float(_view_gap) / Rules.TICKS_PER_SECOND
+	for id in snap.bodies:
+		var e = snap.bodies[id]
+		var to := Vector2(e.pos)
+		var rec = _blend.get(id)
+		var last: Dictionary = _last_move.get(id, {})
+		var moved: bool = (rec != null and rec["to"] != to) or (rec == null and not last.is_empty() and last["pos"] != to)
+		# How long this body sat still before this change: a body held back is
+		# many ticks between changes; a walker sent every time is about a step.
+		var gap_ticks: int = snap.tick - int(last.get("tick", snap.tick)) if not last.is_empty() else 0
+		var held_gap: bool = moved and gap_ticks > 2 * _view_gap and gap_ticks <= HELD_GAP_MAX
+		# A move that arrives late (its step began two ticks ago or more): the
+		# server held the body back, and its walk would be over before it showed.
+		var late: bool = moved and snap.tick - e.moved_tick >= 2
+		var held: bool = held_gap or late
+		if moved:
+			_last_move[id] = {"pos": to, "tick": snap.tick}
+		elif last.is_empty():
+			_last_move[id] = {"pos": to, "tick": snap.tick}
+		if _view_gap <= 1 and not held:
+			if moved:
+				_blend.erase(id)
+			continue
+		var this_span: float = span
+		if held:
+			var drawn_now: Vector2 = _blend_at(rec) if rec != null else (Vector2(last["pos"]) if not last.is_empty() else to)
+			var tiles: int = maxi(1, int(round(drawn_now.distance_to(to))))
+			var ticks: int = gap_ticks if held_gap else maxi(1, e.move_delay) * tiles
+			this_span = float(clampi(ticks, 1, HELD_GAP_MAX)) / Rules.TICKS_PER_SECOND
+		if rec == null:
+			if moved and held:
+				_blend[id] = {"from": Vector2(last["pos"]) if not last.is_empty() else to, "to": to, "span": this_span, "t0": _view_clock}
+			else:
+				_blend[id] = {"from": to, "to": to, "span": this_span, "t0": _view_clock}
+			continue
+		if rec["to"] == to:
+			continue
+		var drawn: Vector2 = _blend_at(rec)
+		if drawn.distance_to(to) > BLEND_JUMP:
+			drawn = to
+		_blend[id] = {"from": drawn, "to": to, "span": this_span, "t0": _view_clock}
+	for id in _blend.keys():
+		if not snap.bodies.has(id):
+			_blend.erase(id)
+	for id in _last_move.keys():
+		if not snap.bodies.has(id):
+			_last_move.erase(id)
+
+
+func _blend_at(rec: Dictionary) -> Vector2:
+	return rec["from"].lerp(rec["to"], clampf((_view_clock - float(rec["t0"])) / float(rec["span"]), 0.0, 1.0))
+
+
+## Moves the step-blending clock on: back to zero when a newer snapshot
+## arrives, otherwise running on in real time.
+func _tick_view_clock(delta: float) -> void:
+	if snap.tick != _view_tick:
+		var gap: int = snap.tick - _view_tick if _view_tick >= 0 else 1
+		_view_tick = snap.tick
+		_view_acc = 0.0
+		_view_gap = gap if gap > 0 and gap <= 6 else 1
+		_start_blends()
+	_view_acc = minf(_view_acc + delta, VIEW_ACC_MAX)
+	_view_clock += delta
 
 
 func _process(delta: float) -> void:
-	if world == null:
+	if not _online.is_empty():
+		Online.process(self, delta)
+	if link == null:
 		return
-	if world.tick % World.TICKS_PER_SECOND == 0:
+	if snap.tick % Rules.TICKS_PER_SECOND == 0:
 		_sync_clock()
-	_acc += delta
-	var dt: float = 1.0 / World.TICKS_PER_SECOND
-	var steps := 0
+	var dt: float = 1.0 / Rules.TICKS_PER_SECOND
 	var since: int = _prof_start()
-	# A tick's zones are spread over the frames until the next tick (a slice
-	# of time each frame), so no single frame carries the whole world.
-	if world.mid_tick():
-		world.step_some(FRAME_SLICE_US)
-	while _acc >= dt and steps < 5:
-		if world.mid_tick():
-			world.step_some(-1)
-		_held_input()
-		world.step_begin()
-		world.step_some(FRAME_SLICE_US)
-		_acc -= dt
-		steps += 1
-	if steps == 5:
-		_acc = 0.0
+	# The link owns the clock: held keys, then the queued intents, then the
+	# tick, its zones spread over the frames (docs/SERVER.md 8.1).
+	_acc = link.advance(delta)
+	snap = link.snapshot()
+	_tick_view_clock(delta)
+	_refresh_picks()
+	npc_memory.update(str(snap.zone.name), snap.bodies, snap.me.pos)
 	_prof_add("simulation", since)
 	_drain_events()
+	_sound_scene(delta)
 	for bid in _bubbles.keys():
 		_bubbles[bid]["ttl"] = float(_bubbles[bid]["ttl"]) - delta
 		if float(_bubbles[bid]["ttl"]) <= 0.0:
@@ -1267,6 +1182,7 @@ func _process(delta: float) -> void:
 	_autosave_left -= delta
 	if _autosave_left <= 0.0:
 		autosave()
+	_advance_save_job()
 	if _save_thread != null and _save_thread.is_started() and not _save_thread.is_alive():
 		_finish_save()
 	for f in _floaters:
@@ -1276,7 +1192,7 @@ func _process(delta: float) -> void:
 	for s in _shots:
 		s["ttl"] -= delta
 	_shots = _shots.filter(func(s): return s["ttl"] > 0.0)
-	_camera.position = _visual_pos(world.player) + Vector2(TILE, TILE) * 0.5
+	_camera.position = _visual_pos(snap.me) + Vector2(TILE, TILE) * 0.5
 	_gate_fade = maxf(0.0, _gate_fade - delta)
 	if not _plate.is_empty():
 		_plate["ttl"] = float(_plate["ttl"]) - delta
@@ -1288,6 +1204,10 @@ func _process(delta: float) -> void:
 			_banner = {}
 	since = _prof_start()
 	_update_hud()
+	if not _friends.is_empty() and _friends["panel"].visible:
+		Friends.refresh(self, _friends)
+	if not _ptrade.is_empty() and snap != null:
+		PlayerTrade.refresh(self, _ptrade)
 	_prof_add("_update_hud", since)
 	since = _prof_start()
 	_refresh_panel()
@@ -1298,45 +1218,54 @@ func _process(delta: float) -> void:
 	_chrome.queue_redraw()
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
+	_light_top.queue_redraw()
 	queue_redraw()
 
 
 # --- input -----------------------------------------------------------------
 
 func _held_input() -> void:
-	var p = world.player
-	if _menu or _map_open or not world.question().is_empty():
+	var p = snap.me
+	if _menu or _map_open or _settings != null or _chat_typing() or not snap.question.is_empty():
 		return
 	var dir := Vector2i.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if keys.held("move_up"):
 		dir = Vector2i(0, -1)
-	elif Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	elif keys.held("move_down"):
 		dir = Vector2i(0, 1)
-	elif Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	elif keys.held("move_left"):
 		dir = Vector2i(-1, 0)
-	elif Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	elif keys.held("move_right"):
 		dir = Vector2i(1, 0)
 	if dir != Vector2i.ZERO:
-		world.try_move(p, dir)
-	if Input.is_physical_key_pressed(KEY_SPACE):
-		world.try_attack(p)
-	elif Input.is_physical_key_pressed(KEY_F):
-		world.try_gather(p)
+		link.move(dir)
+	if keys.held("attack"):
+		link.attack()
+	elif keys.held("gather"):
+		link.gather()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world == null:
+	if _settings != null:
+		# The settings screen takes every key and click it does not use itself.
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			close_settings()
+		get_viewport().set_input_as_handled()
 		return
-	var p = world.player
-	if event is InputEventKey and event.pressed and not world.question().is_empty():
+	if _chat_typing():
+		return
+	if snap == null:
+		return
+	var p = snap.me
+	if event is InputEventKey and event.pressed and not snap.question.is_empty():
 		# An open question (the harbour master, the Free Speaker, the shrine)
 		# takes the keys until it is answered: number keys choose, Esc closes.
-		var options: Array = world.question()["options"]
+		var options: Array = snap.question["options"]
 		var pick: int = HOT_KEYS.find(event.physical_keycode)
 		if event.physical_keycode == KEY_ESCAPE:
-			world.answer("later")
+			link.answer("later")
 		elif pick >= 0 and pick < options.size():
-			world.answer(str(options[pick][0]))
+			link.answer(str(options[pick][0]))
 		get_viewport().set_input_as_handled()
 		return
 	# The team window takes 1, 2 and Esc while open (its orders and closing).
@@ -1359,8 +1288,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var aimed: Vector2i = _target_tile(get_canvas_transform().affine_inverse() * event.position)
 		# In safe mode a click on a friend picks it for your friendly spells,
 		# and attacks nothing (docs/AI.md H1).
-		var clicked = world.entity_at(aimed)
-		if p.safe_mode and clicked != null and clicked != p and world.friend(p, clicked):
+		var clicked = snap.body_at(aimed)
+		if p.safe_mode and clicked != null and clicked != p and clicked.friend:
 			_friend = clicked
 			_say("Friend: %s." % clicked.display_name)
 			return
@@ -1374,95 +1303,127 @@ func _unhandled_input(event: InputEvent) -> void:
 		_target = clicked if clicked != p else _target
 		var spell: String = _attack_spell(p)
 		if Combat.is_ranged(p):
-			world.try_shoot(p, aimed)
+			link.shoot(aimed)
 		elif _throwable(p) != "" and spell == "":
 			# No bow and no attack spell: a click throws, one knife or axe a
 			# throw, like an arrow from a bow.
-			world.try_throw(p, _throwable(p), aimed)
+			link.throw_item(_throwable(p), aimed)
 		elif spell == "":
 			_say("You know no attack spell.")
 		else:
-			world.try_cast(p, spell, aimed)
+			link.cast(spell, aimed)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and p.ghost:
 		# A ghost right-clicks a priest beside it to live again (IAO).
-		world.touch_priest(p, _target_tile(get_canvas_transform().affine_inverse() * event.position))
+		link.touch_priest(_target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		# Right click always casts, so a bow user who knows spells can still use them.
 		var chosen: String = _attack_spell(p)
 		if chosen != "":
-			world.try_cast(p, chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
+			link.cast(chosen, _target_tile(get_canvas_transform().affine_inverse() * event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
-				_use_hot(HOT_KEYS.find(event.physical_keycode))
-			KEY_N: open_map("area")
-			KEY_H: world.try_cast(p, "mend", _friendly_tile("mend"))
-			KEY_I: _show_tab("inventory")
-			KEY_U: _show_tab("spells")
-			KEY_O: world.try_hide(p)
-			KEY_F6: world.try_meditate(p)
-			KEY_J: world.try_ride(p)
-			KEY_TAB:
-				_open_menu(1)
-			KEY_B:
-				_book_mode = "" if _book_mode == "bestiary" else "bestiary"
-				_book_sig = ""
-				_team_open = false
-			KEY_K:
-				_book_mode = "" if _book_mode == "sheet" else "sheet"
-				_book_sig = ""
-				_team_open = false
-			KEY_L:
-				_team_open = not _team_open
-				_team_sig = ""
-				if _team_open:
-					_book_mode = ""
-			KEY_T:
-				if event.shift_pressed:
-					_cycle_friend()
-				else:
-					_cycle_target()
-			KEY_ESCAPE:
-				if _friend != null:
-					_friend = null
-					_say("Friend cleared.")
-			KEY_R: _fire_at_target()
-			KEY_E:
-				var was: String = _trade
-				# Nobody hears a ghost (a priest is right-clicked instead).
-				if p.ghost:
-					world.talk(p)
-				elif world.facing_vendor(p):
-					_trade = "" if _trade == "shop" else "shop"
-				elif world.facing_banker(p):
-					_trade = "" if _trade == "bank" else "bank"
-				elif world.facing_crafter(p) and not world.has_quest_for(p):
-					_trade = "" if _trade == "forge" else "forge"
-				elif not world.talk(p):
-					_say("There is nobody to talk to here.")
-				# Opening a shop, vault or forge hands the keys to its list.
-				if _trade != "" and was == "":
-					_open_menu(0)
-			KEY_G:
-				if not world.try_pickup(p):
-					_say("There is nothing here to pick up.")
-			KEY_F5: autosave()
-			KEY_F3: _debug_ai = not _debug_ai
-			KEY_F7:
-				old_world_art = not old_world_art
-				_say("The older world art." if old_world_art else "The new world art.")
-			KEY_P: world.toggle_safe_mode(p)
-			KEY_Y: world.accept_invite()
-			KEY_M:
-				set_sound(not sound_on)
-				_say("Sound on." if sound_on else "Sound off.")
-			KEY_F9:
-				if FileAccess.file_exists(save_path):
-					_finish_save()
-					DirAccess.remove_absolute(save_path)
-					_remove_zone_files(save_path)
-				_save_id = ""
-				_show_creation()
+		var act: String = keys.action_for(event.physical_keycode)
+		if act == "" and event.physical_keycode == KEY_ESCAPE:
+			act = "escape"
+		if act != "":
+			_do_action(act, event.shift_pressed)
+
+
+## What a key (or a button standing for one) does. `act` is a name from
+## view/bindings.gd, or "escape".
+func _do_action(act: String, shift: bool) -> void:
+	var p = snap.me
+	if act.begins_with("hot_"):
+		_use_hot(int(act.trim_prefix("hot_")) - 1)
+		return
+	match act:
+		"map": open_map("area")
+		"mend": link.cast("mend", _friendly_tile("mend"))
+		"inventory": _show_tab("inventory")
+		"spells": _show_tab("spells")
+		"hide": link.hide()
+		"meditate": link.meditate()
+		"ride": link.ride()
+		"bag":
+			_open_menu(1)
+		"bestiary":
+			_book_mode = "" if _book_mode == "bestiary" else "bestiary"
+			_book_sig = ""
+			_team_open = false
+		"sheet":
+			_book_mode = "" if _book_mode == "sheet" else "sheet"
+			_book_sig = ""
+			_team_open = false
+		"team":
+			_team_open = not _team_open
+			_team_sig = ""
+			if _team_open:
+				_book_mode = ""
+		"target":
+			if shift:
+				_cycle_friend()
+			else:
+				_cycle_target()
+		"chat":
+			_chat_open()
+		"friends":
+			if not _friends.is_empty() and _friends["panel"].visible:
+				close_friends()
+			else:
+				open_friends()
+		"trade":
+			toggle_trade()
+		"escape":
+			if not _ptrade.is_empty() and _ptrade["panel"].visible:
+				close_trade()
+			elif not _friends.is_empty() and _friends["panel"].visible:
+				close_friends()
+			elif _friend != null:
+				_friend = null
+				_say("Friend cleared.")
+			else:
+				open_settings()
+		"shoot": _fire_at_target()
+		"talk":
+			var was: String = _trade
+			# Nobody hears a ghost (a priest is right-clicked instead).
+			if p.ghost:
+				link.talk()
+			elif snap.facing["vendor"]:
+				_trade = "" if _trade == "shop" else "shop"
+			elif snap.facing["banker"]:
+				_trade = "" if _trade == "bank" else "bank"
+			elif snap.facing["crafter_free"]:
+				_trade = "" if _trade == "forge" else "forge"
+			else:
+				link.talk()
+			# Opening a shop, vault or forge hands the keys to its list.
+			if _trade != "" and was == "":
+				_open_menu(0)
+		"pickup":
+			link.pickup()
+		"save": autosave()
+		"debug":
+			_debug_ai = not _debug_ai
+			link.debug = _debug_ai
+			link.invalidate()
+		"old_art":
+			old_world_art = not old_world_art
+			_say("The older world art." if old_world_art else "The new world art.")
+		"safe": link.toggle_safe_mode()
+		"accept": link.accept_invite()
+		"sound":
+			set_sound(not sound_on)
+			_say("Sound on." if sound_on else "Sound off.")
+		"new_game":
+			if not _online.is_empty():
+				Online.logout(self)
+				return
+			if FileAccess.file_exists(save_path):
+				_finish_save()
+				DirAccess.remove_absolute(save_path)
+				_remove_zone_files(save_path)
+			_save_id = ""
+			_show_creation()
 
 
 # --- keyboard menu and targeting ---------------------------------------------
@@ -1481,6 +1442,11 @@ func _close_menu() -> void:
 
 
 func _menu_key(code: int) -> void:
+	# The bag and talk keys close the menu they opened (whatever they are bound to).
+	if code in keys.keys_of("bag") or code in keys.keys_of("talk"):
+		_close_menu()
+		_menu_highlight()
+		return
 	match code:
 		KEY_UP, KEY_W: _menu_row -= 1
 		KEY_DOWN, KEY_S: _menu_row += 1
@@ -1492,7 +1458,7 @@ func _menu_key(code: int) -> void:
 			var list: Array = _col_buttons[_menu_col]
 			if _menu_row >= 0 and _menu_row < list.size():
 				list[_menu_row].pressed.emit()
-		KEY_ESCAPE, KEY_TAB, KEY_E:
+		KEY_ESCAPE:
 			_close_menu()
 			return
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
@@ -1535,18 +1501,18 @@ func menu_selection():
 
 
 func _hostiles_in_reach() -> Array:
-	var p = world.player
+	var p = snap.me
 	var found: Array = []
-	for id in world.entities:
-		var e = world.entities[id]
-		if e.alive and e.kind == "npc" and e.hostile and world.distance(e.pos, p.pos) <= 9:
+	for id in snap.bodies:
+		var e = snap.bodies[id]
+		if e.alive and e.kind == "npc" and e.hostile and Rules.distance(e.pos, p.pos) <= 9:
 			found.append(e)
-	found.sort_custom(func(a, b): return world.distance(a.pos, p.pos) < world.distance(b.pos, p.pos))
+	found.sort_custom(func(a, b): return Rules.distance(a.pos, p.pos) < Rules.distance(b.pos, p.pos))
 	return found
 
 
 func _target_valid() -> bool:
-	return _target != null and _target.alive and world.entities.has(_target.id) and world.distance(_target.pos, world.player.pos) <= 9
+	return _target != null and _target.alive and snap.bodies.has(_target.id) and Rules.distance(_target.pos, snap.me.pos) <= 9
 
 
 ## T picks the nearest creature, then the next nearest on each press.
@@ -1563,38 +1529,38 @@ func _cycle_target() -> void:
 
 ## Friends within 8 tiles, nearest first (teammates will come first, T1).
 func _friends_in_reach() -> Array:
-	var p = world.player
+	var p = snap.me
 	var found: Array = []
-	for id in world.entities:
-		var e = world.entities[id]
-		if e != p and world.friend(p, e) and world.distance(e.pos, p.pos) <= 8:
+	for id in snap.bodies:
+		var e = snap.bodies[id]
+		if e != p and e.friend and Rules.distance(e.pos, p.pos) <= 8:
 			found.append(e)
-	found.sort_custom(func(a, b): return world.distance(a.pos, p.pos) < world.distance(b.pos, p.pos) or (world.distance(a.pos, p.pos) == world.distance(b.pos, p.pos) and a.id < b.id))
+	found.sort_custom(func(a, b): return Rules.distance(a.pos, p.pos) < Rules.distance(b.pos, p.pos) or (Rules.distance(a.pos, p.pos) == Rules.distance(b.pos, p.pos) and a.id < b.id))
 	return found
 
 
 ## The picked friend is still there: alive, here, a friend, within 12 tiles;
 ## or a friend's ghost (for Revive) that is still a ghost.
 func _friend_valid() -> bool:
-	var p = world.player
-	if _friend == null or not world.entities.has(_friend.id) or world.distance(_friend.pos, p.pos) > 12:
+	var p = snap.me
+	if _friend == null or not snap.bodies.has(_friend.id) or Rules.distance(_friend.pos, p.pos) > 12:
 		return false
-	return world.friend(p, _friend) or _ghost_friend(_friend)
+	return _friend.friend or _ghost_friend(_friend)
 
 
 ## A ghost Revive may raise for you: a character's, a teammate's or one
 ## not of the other side (World._ghost_near's rule).
 func _ghost_friend(g) -> bool:
-	var p = world.player
-	return g != null and g != p and g.ghost and World.is_character(g) and (World.Group.mates(p, g) or not World.enemies(p, g))
+	var p = snap.me
+	return g != null and g != p and g.ghost and Rules.is_character(g) and (Group.mates(p, g) or not Rules.enemies(p, g))
 
 
 ## The friend's ghost drawn under `world_pos`, or null.
 func _ghost_at(world_pos: Vector2):
 	var best = null
 	var best_d := INF
-	for id in world.entities:
-		var g = world.entities[id]
+	for id in snap.bodies:
+		var g = snap.bodies[id]
 		if not _ghost_friend(g):
 			continue
 		var origin: Vector2 = _visual_pos(g)
@@ -1623,17 +1589,17 @@ func _cycle_friend() -> void:
 ## it is a friendly spell, the friend is in reach and sight, and (for a cure)
 ## has something it cures or (for a heal) is hurt; otherwise your own tile.
 func _friendly_tile(id: String) -> Vector2i:
-	var p = world.player
+	var p = snap.me
 	var spell: Dictionary = Data.SPELLS[id]
 	# Revive goes to the picked ghost when it is in reach; else, as the rules
 	# do, to the ghost nearest you.
 	if str(spell.get("kind", "")) == "revive":
-		if _friend_valid() and _friend.ghost and world.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
+		if _friend_valid() and _friend.ghost and Rules.distance(_friend.pos, p.pos) <= int(spell.get("reach", 6)):
 			return _friend.pos
 		return p.pos
 	if not spell.get("friendly", false) or not _friend_valid() or _friend.ghost:
 		return p.pos
-	if world.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not world.has_los(p.pos, _friend.pos):
+	if Rules.distance(_friend.pos, p.pos) > int(spell.get("reach", 6)) or not snap.zone.has_los(p.pos, _friend.pos):
 		return p.pos
 	var needs: bool = spell.has("heal_min") and _friend.hp < _friend.max_hp
 	for effect in spell.get("cures", []):
@@ -1653,7 +1619,7 @@ func _throwable(p) -> String:
 
 
 func _fire_at_target() -> void:
-	var p = world.player
+	var p = snap.me
 	if not _target_valid():
 		var near: Array = _hostiles_in_reach()
 		_target = near[0] if not near.is_empty() else null
@@ -1661,14 +1627,14 @@ func _fire_at_target() -> void:
 		_say("Nothing to target nearby.")
 		return
 	if Combat.is_ranged(p):
-		world.try_shoot(p, _target.pos)
+		link.shoot(_target.pos)
 	elif _throwable(p) != "":
 		# No bow: throw a knife or an axe from the bag (Throwing, PLAN 7.9).
-		world.try_throw(p, _throwable(p), _target.pos)
+		link.throw_item(_throwable(p), _target.pos)
 	elif _attack_spell(p) == "":
 		_say("You know no attack spell.")
 	else:
-		world.try_cast(p, _attack_spell(p), _target.pos)
+		link.cast(_attack_spell(p), _target.pos)
 
 
 # --- events, HUD, persistence ----------------------------------------------
@@ -1687,33 +1653,90 @@ func set_sound(on: bool) -> void:
 func _apply_sound() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
 	if _sound_button != null:
-		_sound_button.text = "Sound %s  M" % ("on" if sound_on else "off")
+		_sound_button.text = "Sound %s  %s" % ["on" if sound_on else "off", keys.text("sound")]
 
 
-func _play(sound_name: String) -> void:
-	var stream = _art.sound(sound_name)
-	if stream == null:
-		return
-	var player: AudioStreamPlayer = _players[_next_player]
-	_next_player = (_next_player + 1) % _players.size()
-	player.stream = stream
-	player.play()
+## Plays a sound from a link event: `pos` is where it happened (a tile), or
+## null for right at the player. The sound layer does the rest (bus, distance,
+## limit on copies); a file in assets/sfx/ wins over the placeholder tone.
+func _play(sound_name: String, pos = null, bus := "effects") -> void:
+	var offset := Vector2.ZERO
+	if typeof(pos) == TYPE_VECTOR2I and snap != null:
+		offset = Vector2(pos - snap.me.pos)
+	_sound.play(sound_name, bus, offset, _art.sound(sound_name))
+
+
+## Footsteps (the player's own tile changed, by the ground) and the ambience
+## of the place, from the snapshot the view already has.
+func _sound_scene(delta: float) -> void:
+	var here: Vector2i = snap.me.pos
+	var zone_name: String = str(snap.zone.name)
+	if zone_name == _step_zone and here != _step_pos and snap.me.alive:
+		_play(SoundLayer.step_for(snap.zone.get_tile(here)), null)
+	_step_pos = here
+	_step_zone = zone_name
+	_amb_check -= delta
+	if _amb_check <= 0.0:
+		_amb_check = 1.0
+		var near_water := false
+		for dy in range(-5, 6):
+			for dx in range(-5, 6):
+				var q := here + Vector2i(dx, dy)
+				if snap.zone.in_bounds(q) and snap.zone.get_tile(q) == Tiles.WATER:
+					near_water = true
+		var in_town: bool = _is_district(snap.zone) or (snap.zone.town != "" and snap.zone.is_safe(here))
+		_sound.ambience(SoundLayer.ambience_for(str(snap.zone.kind), near_water, in_town))
+		_sound.music(SoundLayer.music_kind(str(snap.zone.kind), in_town, _boss_fighting_you() != null, str(snap.zone.landmass) == "isle"))
+
+
+## Events waiting for their moment: {"ev", "due"} in the order told.
+var _event_queue: Array = []
+## The longest an event is held back to keep the spacing of its tick (s).
+const EVENT_SPACE_MAX := 0.2
+
+
+## The events that are due now. A snapshot every second tick (10 Hz) brings
+## the events of two ticks together; each is held back by the ticks between
+## it and the first of its batch, so a blow and its answer still sound and
+## show a twentieth of a second apart (SCALE S3). At 20 Hz there is one tick
+## in a batch and nothing waits.
+func _due_events() -> Array:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var fresh: Array = link.take_events()
+	if not fresh.is_empty():
+		var first: int = 1 << 30
+		for ev in fresh:
+			first = mini(first, int(ev.get("tick", first)))
+		for ev in fresh:
+			var gap: float = float(int(ev.get("tick", first)) - first) / Rules.TICKS_PER_SECOND
+			_event_queue.append({"ev": ev, "due": now + minf(maxf(gap, 0.0), EVENT_SPACE_MAX)})
+	var out: Array = []
+	var rest: Array = []
+	for item in _event_queue:
+		if float(item["due"]) <= now:
+			out.append(item["ev"])
+		else:
+			rest.append(item)
+	_event_queue = rest
+	return out
 
 
 func _drain_events() -> void:
 	var saving := false
-	for ev in world.events:
-		# The rest of the world runs on; only the player's zone is shown.
-		if str(ev.get("zone", world.map.name)) != world.map.name and not ev.get("global", false):
-			continue
+	# The link hands over the events of the player's zone (and the global
+	# ones): the rest of the world runs on unseen.
+	for ev in _due_events():
 		if ev["type"] == "travel":
 			saving = true
+		var where = ev.get("pos")
 		if ev["type"] == "hit":
-			_play("hurt" if ev["on_player"] else "hit")
+			_play(SoundLayer.hit_sound(str(ev.get("weapon", "")), ev["on_player"]), where)
+		elif ev["type"] == "shot":
+			_play("whoosh" if ev.has("spell") else "arrow", where)
 		elif EVENT_SOUNDS.has(ev["type"]):
-			_play(EVENT_SOUNDS[ev["type"]])
+			_play(EVENT_SOUNDS[ev["type"]], where)
 		elif ev["type"] == "info" and str(ev.get("text", "")).begins_with("You pick up"):
-			_play("pickup")
+			_play("coin" if " gold" in str(ev["text"]) else "pickup")
 		var at: Vector2 = Vector2(ev.get("pos", Vector2i.ZERO)) * TILE + Vector2(TILE * 0.5, 0)
 		match ev["type"]:
 			"spell", "shot":
@@ -1742,6 +1765,11 @@ func _drain_events() -> void:
 					# Other people's fights stay off your console.
 					if ev["on_player"] or ev.get("by_player", false):
 						_say(line, tint, "combat")
+			"chat":
+				var shown: Dictionary = Chat.show_line(ev, snap.me.display_name)
+				if str(ev.get("channel", "")) == "whisper" and str(ev.get("from", "")) != snap.me.display_name:
+					_last_whisper = str(ev["from"])
+				_say(shown["text"], shown["colour"], "talk")
 			"shrug":
 				_float(at + Vector2(0, -24), "resisted", Color("cfd3da"))
 			"event":
@@ -1770,19 +1798,19 @@ func _drain_events() -> void:
 				_float(at, ev["text"], Color("9be07a"))
 			"death":
 				var dtext: String = str(ev["text"])
-				var near_me: bool = typeof(ev.get("pos")) != TYPE_VECTOR2I or World.distance(ev["pos"], world.player.pos) <= 8
+				var near_me: bool = typeof(ev.get("pos")) != TYPE_VECTOR2I or Rules.distance(ev["pos"], snap.me.pos) <= 8
 				if dtext.begins_with("You") or near_me:
 					_say(dtext, Color("ff8a7a") if dtext.begins_with("You died") else BRASS, "combat")
 			"talk":
 				_say(ev["text"], Color("9fd8ff"), "talk")
 			"travel":
 				_say(ev["text"], Color("9be07a"))
-				var there = world.zones[ev["zone"]]["map"] if world.zones.has(str(ev.get("zone", ""))) else world.map
+				var there = link.zone_info(ev["zone"]) if link.has_zone(str(ev.get("zone", ""))) else snap.zone
 				var sub_line: String = "levels %d-%d" % [there.levels.x, there.levels.y]
 				if there.town != "":
-					sub_line = "the town of %s is safe" % there.town if there.side in ["", "free"] or World.side_group(world.player.side) == there.side \
+					sub_line = "the town of %s is safe" % there.town if there.side in ["", "free"] or Rules.side_group(snap.me.side) == there.side \
 						else "the town of %s is your enemy's" % there.town
-				var came_from = world.zones[_last_zone]["map"] if world.zones.has(_last_zone) else null
+				var came_from = link.zone_info(_last_zone) if link.has_zone(_last_zone) else null
 				if _is_district(there) and _is_district(came_from) and came_from.landmass == there.landmass:
 					# A street between two districts (owner's sheet, 1): no
 					# banner, the district's short name for a moment.
@@ -1806,18 +1834,19 @@ func _drain_events() -> void:
 					_banner = {"title": _place(there), "sub": sub_line, "colour": band_colour(there.levels), "ttl": 2.5}
 				_last_zone = str(ev["zone"])
 			"refused":
+				_play("error", null, "interface")
 				_say(ev["text"], BAND_ABOVE)
 			"speech":
 				# Bubbles for everyone in sight; the console only for those near you.
-				if typeof(ev.get("pos")) != TYPE_VECTOR2I or World.distance(ev["pos"], world.player.pos) <= 6:
+				if typeof(ev.get("pos")) != TYPE_VECTOR2I or Rules.distance(ev["pos"], snap.me.pos) <= 6:
 					_say("%s: %s" % [ev["name"], ev["text"]], Color("d8d8e8"), "talk")
 				# At most a few bubbles at once, the nearest first.
 				if _bubbles.size() >= MAX_BUBBLES:
 					var far_id := -1
 					var far_d := -1
 					for bid in _bubbles:
-						var be = world.entities.get(bid)
-						var bd: int = World.distance(be.pos, world.player.pos) if be != null else 999
+						var be = snap.bodies.get(bid)
+						var bd: int = Rules.distance(be.pos, snap.me.pos) if be != null else 999
 						if bd > far_d:
 							far_d = bd
 							far_id = bid
@@ -1829,13 +1858,18 @@ func _drain_events() -> void:
 				_say(ev["text"], Color("9fd8ff"), "talk")
 			"info":
 				_say(ev["text"])
-	world.events.clear()
 	if saving:
 		autosave()
 
 
 func _float(at: Vector2, text: String, col: Color) -> void:
-	_floaters.append({"pos": at, "text": text, "color": col, "ttl": 0.9})
+	# Events that arrive together (10 snapshots a second hold two ticks of
+	# them) must not print on top of each other: a younger one above.
+	var lift := 0.0
+	for f in _floaters:
+		if float(f["ttl"]) > 0.7 and absf(f["pos"].x - at.x) < 24.0 and absf(f["pos"].y - at.y) < 14.0 + lift:
+			lift += 13.0
+	_floaters.append({"pos": at + Vector2(0, -lift), "text": text, "color": col, "ttl": 0.9})
 
 
 func _say(text: String, colour: Color = PARCHMENT, kind: String = "system") -> void:
@@ -1861,43 +1895,39 @@ func _show_console() -> void:
 
 
 func _update_hud() -> void:
-	var p = world.player
-	var asker = world.entities.get(int(world.invite.get("from", -1))) if not world.invite.is_empty() else null
-	_invite_line.visible = asker != null and _creation == null
-	if asker != null:
-		_invite_line.text = "%s asks to team up: Y" % asker.display_name
+	var p = snap.me
+	var asker: Dictionary = snap.invite
+	_invite_line.visible = not asker.is_empty() and _creation == null
+	if not asker.is_empty():
+		_invite_line.text = "%s asks to team up: Y" % asker["name"]
 	var lines: Array[String] = []
 	for qid in p.quests:
 		if p.quests[qid]["state"] == "active":
 			var q: Dictionary = Data.QUESTS[qid]
-			lines.append("Quest: %s %d/%d" % [q["name"], world.quest_progress(p, qid), int(q["count"])])
+			lines.append("Quest: %s %d/%d" % [q["name"], int(snap.quest_progress.get(qid, 0)), int(q["count"])])
 	for effect in p.effects:
 		var info: Dictionary = Data.EFFECTS[effect]
 		if info.get("harmful", false):
-			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(world.effect_left(p, effect)) / World.TICKS_PER_SECOND)])
+			lines.append("You are %s (%ds)." % [str(info["name"]).to_lower(), ceili(float(int(p.effects.get(effect, 0))) / Rules.TICKS_PER_SECOND)])
 	if not p.alive:
 		lines.append("You are a ghost. Stand beside a priest and right-click them." if p.ghost else "You are dead...")
-	elif world.ground.has(p.pos):
+	elif snap.ground.has(p.pos):
 		lines.append("There is loot here - press G to pick it up.")
-	if not world.event.is_empty() and str(world.event["kind"]) == "border":
-		var ev: Dictionary = world.event
-		var left: int = maxi(0, (int(ev["ends"]) - world.tick) / World.TICKS_PER_SECOND)
+	var ev: Dictionary = snap.world_event
+	if not ev.is_empty() and str(ev["kind"]) == "border":
+		var left: int = maxi(0, (int(ev["ends"]) - snap.tick) / Rules.TICKS_PER_SECOND)
 		lines.append("The Border (the Marches): Concord %ds, Host %ds of %ds - %d:%02d left" % [
 			int(ev["progress"]["concord"]), int(ev["progress"]["host"]), World.Events.BORDER_HOLD, left / 60, left % 60])
-	if not world.event.is_empty() and str(world.event["kind"]) in ["relic", "caravan"]:
-		var ev2: Dictionary = world.event
-		var left2: int = maxi(0, (int(ev2["ends"]) - world.tick) / World.TICKS_PER_SECOND)
-		var where: String = str(world.zones[World.Events.zone_of(world)]["map"].title) if world.zones.has(World.Events.zone_of(world)) else ""
-		if str(ev2["kind"]) == "relic":
-			var holder = World.Events.carrier(world)
-			var state: String = ("carried by %s" % holder.display_name) if holder != null else "buried, dig it up with F"
+	if not ev.is_empty() and str(ev["kind"]) in ["relic", "caravan"]:
+		var left2: int = maxi(0, (int(ev["ends"]) - snap.tick) / Rules.TICKS_PER_SECOND)
+		var where: String = str(ev["where"])
+		if str(ev["kind"]) == "relic":
+			var state: String = ("carried by %s" % ev["holder"]) if str(ev["holder"]) != "" else "buried, dig it up with F"
 			if p.carrying == "relic":
-				var drop: Dictionary = World.Events.relic_drop(world, World.side_group(p.side))
-				state = "you carry it: bring it outside %s" % (world.zones[drop["zone"]]["map"].town if not drop.is_empty() else "a town of your side")
+				state = "you carry it: bring it outside %s" % (str(ev["drop_town"]) if str(ev["drop_town"]) != "" else "a town of your side")
 			lines.append("The Relic (%s): %s - %d:%02d left" % [where, state, left2 / 60, left2 % 60])
 		else:
-			var cv = World.Events.caravan(world)
-			var hp_txt: String = ("%d%%" % int(100.0 * cv.hp / cv.max_hp)) if cv != null else "lost"
+			var hp_txt: String = ("%d%%" % int(ev["caravan_hp"])) if int(ev["caravan_hp"]) >= 0 else "lost"
 			lines.append("The Caravan (%s): health %s - %d:%02d left" % [where, hp_txt, left2 / 60, left2 % 60])
 	if p.meditating:
 		lines.append("Meditating: +%d mana a second (F6 or moving stands you up)." % Combat.meditation_gain(p))
@@ -1922,14 +1952,13 @@ func _team_button(text: String, action: Callable) -> Button:
 
 
 func _team_toggle_hold() -> void:
-	var g = world.groups.get(world.player.group)
-	if g != null:
-		world.set_team_hold(not bool(g["hold"]))
+	if not snap.team["rows"].is_empty():
+		link.set_team_hold(not bool(snap.team["hold"]))
 		_team_sig = ""
 
 
 func _team_leave() -> void:
-	world.leave_team()
+	link.leave_team()
 	_team_sig = ""
 
 
@@ -1955,12 +1984,11 @@ func _team_bar(share: float, colour: Color) -> Control:
 ## marked, with a health bar, a mana bar for casters and the zone when
 ## elsewhere; the orders below. Rebuilt only when something shown changed.
 func _refresh_team() -> void:
-	_team_win.visible = _team_open and world != null
+	_team_win.visible = _team_open and snap != null
 	if not _team_win.visible:
 		return
-	var rows: Array = world.team_rows()
-	var g = world.groups.get(world.player.group)
-	var hold: bool = g != null and bool(g["hold"])
+	var rows: Array = snap.team["rows"]
+	var hold: bool = bool(snap.team["hold"])
 	var sig: String = "%s|%s" % [str(rows), hold]
 	if sig == _team_sig:
 		return
@@ -2024,7 +2052,7 @@ func _refresh_book() -> void:
 	_book.visible = _book_mode != ""
 	if _book_mode == "":
 		return
-	var p = world.player
+	var p = snap.me
 	var sig: String = "%s|%s|%s|%s|%d" % [_book_mode, p.bestiary, p.skills, p.equipment, p.level]
 	if sig == _book_sig:
 		return
@@ -2036,21 +2064,20 @@ func _refresh_book() -> void:
 	if _book_mode == "sheet":
 		var sheet: Array[String] = []
 		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
-		var follows: String = "Follows %s" % Data.SIDE_NAMES.get(p.side, "no one")
-		if p.side == "unsworn" and p.former_side != "":
-			follows = "A renegade of %s" % Data.SIDE_NAMES[p.former_side]
+		var standing: String = {"concord": "Concord", "unsworn": "Unsworn", "host": "Ember Host"}.get(p.side, "none")
+		var follows: String = "Standing: %s" % standing
 		follows += "   Safe mode %s (P)" % ("on" if p.safe_mode else "off")
-		sheet.append("%s.   Faction points: Concord %d, Host side %d" % [follows, int(p.points.get("concord", 0)), int(p.points.get("host", 0))])
-		var rep_side: String = World.side_group(p.side)
+		sheet.append("%s.   Kills: %d of the Unsworn and the Host, %d in all" % [follows, p.army_kills, p.ember_kills])
+		var rep_side: String = Rules.side_group(p.side)
 		if rep_side != "":
 			var rep: int = int(p.reputation.get(rep_side, 0))
 			var legend: String = ("   Legend of the %s" % ("Concord" if rep_side == "concord" else "Host")) if rep >= Data.LEGEND_REPUTATION else ""
 			sheet.append("Reputation %d (better prices from %d, best at %d)%s" % [rep, Data.REPUTATION_FROM, Data.REPUTATION_FULL, legend])
 		if p.pardon_left > 0:
-			sheet.append("Pardon in %s of play" % World._play_time(p.pardon_left))
+			sheet.append("Pardon in %s of play" % Rules.play_time(p.pardon_left))
 		if p.army != "":
-			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d points" % World.points_for_rank(p.army, p.rank + 1)
-			sheet.append("%s (rank %d of %d, %s)" % [World.army_title(p), p.rank, Data.MAX_RANK, next_rank])
+			var next_rank: String = "the highest rank" if p.rank >= Data.MAX_RANK else "next rank at %d kills" % Armies.kills_for_rank(p.army, p.rank + 1)
+			sheet.append("%s (rank %d of %d, %s)" % [Armies.army_title(p), p.rank, Data.MAX_RANK, next_rank])
 		sheet.append("")
 		for key in Data.ATTRIBUTES:
 			# With what worn rings and amulets add (ITEMS I6).
@@ -2094,7 +2121,7 @@ func _refresh_book() -> void:
 		var rank: String = "unranked" if int(entry["rank"]) == 0 else str(Data.BESTIARY_TIERS[int(entry["rank"]) - 1][1])
 		var next: String = ""
 		if int(entry["rank"]) < Data.BESTIARY_TIERS.size():
-			next = ", next rank at %d" % int(World.marks_for(id)[int(entry["rank"])])
+			next = ", next rank at %d" % int(Quests.marks_for(id)[int(entry["rank"])])
 		lines.append("%s  -  level %d %s%s" % [n["name"], int(n["level"]), n["family"], "  (boss)" if n.get("boss", false) else ""])
 		lines.append("    %d killed, %s%s" % [int(entry["kills"]), rank, next])
 		for feat in Data.FEATS:
@@ -2102,7 +2129,7 @@ func _refresh_book() -> void:
 		var drops: Array[String] = ["gold %d-%d" % [int(n["gold"][0]), int(n["gold"][1])]]
 		for drop in n.get("drops", []):
 			var chance: float = float(drop[1]) * 100.0
-			drops.append("%s %s%%" % [World.drop_label(p, id, drop[0]), str(snappedf(chance, 0.1)) if chance < 1.0 else str(int(round(chance)))])
+			drops.append("%s %s%%" % [Rules.drop_label(p, id, drop[0]), str(snappedf(chance, 0.1)) if chance < 1.0 else str(int(round(chance)))])
 		lines.append("    drops: " + ", ".join(drops))
 		lines.append("")
 		_book_rows.add_child(_bestiary_row(id, lines.slice(lines.size() - 3 - Data.FEATS.size() - 1)))
@@ -2116,12 +2143,12 @@ func _refresh_book() -> void:
 ## Rebuilds the side panel and the trade window, but only when what they
 ## show has changed.
 func _refresh_panel() -> void:
-	var p = world.player
-	if _trade == "shop" and not world.facing_vendor(p):
+	var p = snap.me
+	if _trade == "shop" and not snap.facing["vendor"]:
 		_trade = ""
-	if _trade == "bank" and not world.facing_banker(p):
+	if _trade == "bank" and not snap.facing["banker"]:
 		_trade = ""
-	if _trade == "forge" and not world.facing_crafter(p):
+	if _trade == "forge" and not snap.facing["crafter_here"]:
 		_trade = ""
 	if _target != null and not _target_valid():
 		_target = null
@@ -2129,7 +2156,7 @@ func _refresh_panel() -> void:
 		_friend = null
 	_trade_win.visible = _trade != ""
 	var sig: String = "%s|%s|%s|%d|%s|%d|%d|%s|%s|%d|%s" % [
-		p.inventory, p.equipment, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get(world.crafter_trade(p) if world.crafter_trade(p) != "" else "smithing", 0)),
+		p.inventory, p.equipment, _trade, p.gold, p.bank, p.bank_gold, int(p.skills.get(snap.facing["crafter"] if snap.facing["crafter"] != "" else "smithing", 0)),
 		_tab, _chosen_spell, p.level, p.hotbar,
 	] + ("|%s|%s" % [p.learned, _technique_waits(p)] if _tab == "spells" else "")
 	if sig == _panel_sig:
@@ -2146,29 +2173,29 @@ func _refresh_panel() -> void:
 	for id in _tab_buttons:
 		_tab_buttons[id].button_pressed = id == _tab
 
-	var bag_action: Callable = world.activate_item
+	var bag_action: Callable = link.use_item
 	_panel_target = _offer_box
 	if _trade == "shop":
 		_panel_title("Merchant")
-		for id in world.shop_list():
+		for id in snap.shop:
 			var item: Dictionary = Data.ITEMS[id]
 			var bundle: int = int(item.get("bundle", 1))
 			var label_text: String = item["name"] if bundle == 1 else "%s x%d" % [item["name"], bundle]
-			_panel_button("%s   %dg" % [label_text, Combat.buy_price(p, id) * bundle], world.try_buy.bind(p, id), "item_" + id)
-		bag_action = world.try_sell
+			_panel_button("%s   %dg" % [label_text, Combat.buy_price(p, id) * bundle], link.buy.bind(id), "item_" + id)
+		bag_action = link.sell
 	elif _trade == "bank":
 		_panel_title("Vault - %d gold stored" % p.bank_gold)
-		_panel_button("Deposit all gold (%d)" % p.gold, world.deposit_gold.bind(p, p.gold))
-		_panel_button("Withdraw all gold", world.withdraw_gold.bind(p, p.bank_gold))
+		_panel_button("Deposit all gold (%d)" % p.gold, link.deposit_gold.bind(p.gold))
+		_panel_button("Withdraw all gold", link.withdraw_gold.bind(p.bank_gold))
 		_panel_title("Stored %d/%d" % [p.bank.size(), Data.BANK_STACKS])
 		for id in p.bank:
-			_panel_button("%s x%d" % [Data.ITEMS[id]["name"], int(p.bank[id])], world.withdraw.bind(p, id), "item_" + id)
-		bag_action = world.deposit
+			_panel_button("%s x%d" % [Data.ITEMS[id]["name"], int(p.bank[id])], link.withdraw.bind(id), "item_" + id)
+		bag_action = link.deposit
 	elif _trade == "forge":
 		# Each artisan's own trade (PLAN 7.3): the smith's forge, the
 		# carpenter's workbench, the tailor's loom, the alchemist's still, the
 		# cook's kitchen.
-		var trade: String = world.crafter_trade(p)
+		var trade: String = snap.facing["crafter"]
 		if trade == "":
 			trade = "smithing"
 		var smithing: int = int(p.skills.get(trade, 0))
@@ -2189,7 +2216,7 @@ func _refresh_panel() -> void:
 			var line: String = "%s: %s" % [product, ", ".join(parts)]
 			if int(recipe["skill"]) > 0:
 				line += "  (skill %d)" % int(recipe["skill"])
-			_panel_button(line, world.craft.bind(p, id), "item_" + id)
+			_panel_button(line, link.craft.bind(id), "item_" + id)
 	if _trade != "":
 		var wanted: Vector2 = _offer_box.get_combined_minimum_size()
 		var width: float = maxf(PANEL_WIDTH, wanted.x) + 14.0
@@ -2202,7 +2229,7 @@ func _refresh_panel() -> void:
 	_bag_grid.visible = _tab == "inventory"
 	_spell_box.visible = _tab == "spells"
 	if _tab == "spells":
-		var known: Array = world.spells_of(p)
+		var known: Array = snap.spells
 		if known.is_empty():
 			var none := Label.new()
 			none.text = "A %s knows no spells." % Data.CLASSES[p.class_id]["name"].to_lower()
@@ -2215,7 +2242,7 @@ func _refresh_panel() -> void:
 				# Some cost stamina only (Second Wind, SPELLS S4).
 				var hp_pct: int = int(spell.get("hp_pct", 0))
 				line = ("%s   %d%% health, %d stamina" % [spell["name"], hp_pct, int(spell["sta"])]) if hp_pct > 0 else ("%s   %d stamina" % [spell["name"], int(spell["sta"])])
-				var wait: int = int(p.spell_ready.get(id, 0)) - world.tick
+				var wait: int = int(p.spell_ready.get(id, 0)) - snap.tick
 				if wait > 0 and Combat.meets_gate(p, id):
 					line += "   (ready in %ds)" % ceili(wait / 20.0)
 			# Its gate (SPELLS S0): Magic for mana spells, level for warrior spells.
@@ -2241,14 +2268,14 @@ func _refresh_panel() -> void:
 		for slot in Data.SLOTS:
 			var worn: String = p.equipment.get(slot, "")
 			var name_text: String = Data.ITEMS[worn]["name"] if worn != "" else "-"
-			_add_slot(_gear_row, "%s: %s" % [slot.capitalize(), name_text], worn, 0, world.unequip.bind(p, slot), true, slot)
+			_add_slot(_gear_row, "%s: %s" % [slot.capitalize(), name_text], worn, 0, link.unequip.bind(slot), true, slot)
 		var shown := 0
 		for id in p.inventory:
 			var item: Dictionary = Data.ITEMS[id]
 			var text: String = "%s x%d" % [item["name"], int(p.inventory[id])]
 			if _trade == "shop":
 				text += "   +%dg" % Combat.sell_price(p, id) if not item.get("no_sell", false) else "   (not bought)"
-			_add_slot(_bag_grid, text, id, int(p.inventory[id]), bag_action.bind(p, id), true, "")
+			_add_slot(_bag_grid, text, id, int(p.inventory[id]), bag_action.bind(id), true, "")
 			shown += 1
 		for i in range(shown, Data.MAX_STACKS):
 			_add_slot(_bag_grid, "", "", 0, Callable(), false, "")
@@ -2363,7 +2390,7 @@ func _add_slot(into: Container, label: String, item_id: String, count: int, acti
 
 ## One square of the quick-slot bar: its key, and the item or spell on it.
 func _add_hot_slot(index: int) -> void:
-	var p = world.player
+	var p = snap.me
 	var entry: Dictionary = p.hotbar[index]
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(SLOT, SLOT)
@@ -2414,7 +2441,7 @@ func _add_hot_slot(index: int) -> void:
 ## Clicking a spell on the Spells tab: a healing spell is cast at once, an
 ## attack spell becomes the one that clicks and R will use.
 func _use_spell(id: String) -> void:
-	var p = world.player
+	var p = snap.me
 	var spell: Dictionary = Data.SPELLS[id]
 	if spell.has("range"):
 		if not Combat.meets_gate(p, id):
@@ -2423,7 +2450,7 @@ func _use_spell(id: String) -> void:
 		_chosen_spell = id
 		_say("%s readied." % spell["name"])
 	else:
-		world.try_cast(p, id, _friendly_tile(id))
+		link.cast(id, _friendly_tile(id))
 
 
 func _panel_title(text: String) -> void:
@@ -2458,16 +2485,70 @@ func _panel_button(text: String, action: Callable, icon_name: String = "") -> vo
 ## closes. The whole world is written to a temporary file first and then put
 ## in place, so a crash mid-write never spoils the save.
 func autosave(wait: bool = false) -> void:
-	# Never while dead: a save is always of a living character.
-	if world == null or (not world.player.alive and not world.player.ghost):
+	var since: int = _prof_start()
+	_autosave(wait)
+	_prof_add("autosave", since)
+
+
+func _autosave(wait: bool) -> void:
+	# Online the server keeps the character.
+	if not _online.is_empty():
 		return
-	# The world is copied here, on the main thread (about 30 ms); turning it
-	# into text and writing the file (the slow part, 100 ms and more for the
-	# whole world) runs on a thread, so play does not stutter. Closing the
-	# game or losing focus waits for it.
+	# Never while dead: a save is always of a living character.
+	if snap == null or (not snap.me.alive and not snap.me.ghost):
+		return
+	# The world is copied on the main thread; turning it into text and
+	# writing the file (the slow part) runs on a thread, so play does not
+	# stutter. The copy of the zones (about 14 ms in all) is taken a few
+	# zones a frame (`_advance_save_job`), so no frame holds it whole; a save
+	# that must be whole at once (closing, losing focus, a change of zone)
+	# copies it here. Closing the game or losing focus waits for the thread.
 	# Only the zones changed since the last save (docs/SPEED.md S7c): the
 	# rest are already on disk, one file each.
-	var state: Dictionary = world.save_state(true)
+	if not wait and link.has_method("save_begin"):
+		if _save_job.is_empty():
+			_save_job = link.save_begin()
+			_save_tries = 0
+		_autosave_left = AUTOSAVE_SECONDS
+		return
+	_drop_save_job()
+	_start_save(link.save_state(true), wait)
+
+
+## A save in pieces that is not going to finish: its zones were marked clean
+## and are not in any file, so every zone goes in the next save.
+func _drop_save_job() -> void:
+	if not _save_job.is_empty():
+		_save_job = {}
+		link.mark_all_changed()
+
+
+## One slice of the save in pieces: a few zones copied; the last slice makes
+## the state and hands it to the thread. If a body changed zone meanwhile the
+## zones would not agree: it starts again, and after three tries copies it whole.
+func _advance_save_job() -> void:
+	if _save_job.is_empty():
+		return
+	if snap == null or (not snap.me.alive and not snap.me.ghost):
+		_drop_save_job()
+		return
+	var since: int = _prof_start()
+	if link.save_step(_save_job, SAVE_PIECE):
+		var state: Dictionary = link.save_end(_save_job)
+		_save_job = {}
+		if state.is_empty():
+			link.mark_all_changed()
+			_save_tries += 1
+			if _save_tries >= 3:
+				_start_save(link.save_state(true), false)
+			else:
+				_save_job = link.save_begin()
+		else:
+			_start_save(state, false)
+	_prof_add("autosave", since)
+
+
+func _start_save(state: Dictionary, wait: bool) -> void:
 	state["save_id"] = _save_id
 	_finish_save()
 	_autosave_left = AUTOSAVE_SECONDS
@@ -2545,11 +2626,13 @@ func _exit_tree() -> void:
 ## Waits for a save in progress, if any, and reports a failure.
 func _finish_save() -> void:
 	if _save_thread != null and _save_thread.is_started():
+		var since: int = _prof_start()
 		if not _save_thread.wait_to_finish():
 			_say("Could not save.")
 			# Every zone goes in the next save: nothing is lost (S7c).
-			if world != null:
-				world.mark_all_changed()
+			if link != null:
+				link.mark_all_changed()
+		_prof_add("save_wait", since)
 	_save_thread = null
 
 
@@ -2557,9 +2640,11 @@ func _finish_save() -> void:
 
 ## Pixel position of an entity, interpolated between tiles while it walks.
 func _visual_pos(e) -> Vector2:
+	if _blend.has(e.id):
+		return _blend_at(_blend[e.id]) * TILE
 	var t := 1.0
 	if e.move_delay > 0:
-		var elapsed: float = float(world.tick - e.moved_tick) + _acc * World.TICKS_PER_SECOND
+		var elapsed: float = float(snap.tick - e.moved_tick) + _view_acc * Rules.TICKS_PER_SECOND
 		t = clampf(elapsed / float(e.move_delay), 0.0, 1.0)
 	return Vector2(e.prev_pos).lerp(Vector2(e.pos), t) * TILE
 
@@ -2575,8 +2660,8 @@ func _view_tiles() -> Array[int]:
 ## Who stands in view, alive or a ghost, back to front.
 func _view_actors(x0: int, y0: int, x1: int, y1: int) -> Array:
 	var actors: Array = []
-	for id in world.entities:
-		var e = world.entities[id]
+	for id in snap.bodies:
+		var e = snap.bodies[id]
 		if (e.alive or e.ghost) and e.pos.x >= x0 and e.pos.x <= x1 and e.pos.y >= y0 and e.pos.y <= y1:
 			actors.append(e)
 	actors.sort_custom(func(a, b): return a.pos.y < b.pos.y)
@@ -2585,41 +2670,7 @@ func _view_actors(x0: int, y0: int, x1: int, y1: int) -> Array:
 
 ## The ground layer: tiles and loot, under the glows and everyone.
 func _paint_ground(ci: CanvasItem) -> void:
-	if world == null:
-		return
-	var since: int = _prof_start()
-	var v: Array[int] = _view_tiles()
-	for y in range(v[1], v[3] + 1):
-		for x in range(v[0], v[2] + 1):
-			_draw_tile(ci, Vector2i(x, y))
-	# Props lying flat on the ground (crop beds): under every shadow and body.
-	var flat: Dictionary = _props_in_view(v[0], v[1], v[2], v[3], true)
-	for r in flat:
-		_draw_prop_row(ci, flat, r)
-	# Standing props' shadows, with the trees'.
-	for at in world.map.props_in(Rect2i(v[0] - _prop_reach().x, v[1], v[2] - v[0] + 1 + 2 * _prop_reach().x, v[3] - v[1] + 1 + _prop_reach().y)):
-		var kind: String = world.map.props[at]
-		var s = _prop_info(kind).get("shadow", null)
-		if bool(Props.KINDS[kind].get("shadow", false)) and s is Array and s.size() == 3:
-			_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + Vector2(float(s[0]), float(s[1])), float(s[2]))
-	# Trees' shadows, once all the ground is down (one spills into the next tile).
-	for y in range(v[1], v[3] + 1):
-		for x in range(v[0], v[2] + 1):
-			var t: int = world.map.get_tile(Vector2i(x, y))
-			if _tree_is_prop(t) and world.map.in_bounds(Vector2i(x, y)):
-				var shade: Array = _tree_shadow(t, Vector2i(x, y))
-				_draw_shadow(ci, Vector2(x, y) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET) + shade[0], shade[1])
-	for at in world.ground:
-		if at.x >= v[0] and at.x <= v[2] and at.y >= v[1] and at.y <= v[3]:
-			if not old_world_art:
-				_draw_shadow(ci, Vector2(at) * TILE + Vector2(TILE * 0.5, TILE - SHADOW_FEET - 2.0), 9.0)
-			_draw_loot(ci, at, world.ground[at])
-	if not old_world_art:
-		for e in _view_actors(v[0], v[1], v[2], v[3]):
-			if e.ghost or e.sailing or (e.hidden and e != world.player):
-				continue
-			_draw_shadow(ci, _visual_pos(e) + Vector2(TILE * 0.5, TILE - SHADOW_FEET), _shadow_half_width(e))
-	_prof_add("_paint_ground", since)
+	Ground._paint_ground(self, ci)
 
 
 ## Shadows on the ground (docs/world-art, the owner's "B with shadows"): a
@@ -2642,7 +2693,7 @@ func _shadow_half_width(e) -> float:
 	var width := 20.0
 	if e.mounted != "":
 		width = 30.0
-	elif not World.is_character(e):
+	elif not Rules.is_character(e):
 		var info: Dictionary = _creature_info(e.template)
 		if not info.is_empty():
 			var bb: Array = info["bbox"]
@@ -2676,7 +2727,7 @@ func _draw_shadow(ci: CanvasItem, centre: Vector2, half_width: float) -> void:
 
 
 func _draw() -> void:
-	if world == null:
+	if snap == null:
 		return
 	var since: int = _prof_start()
 	var v: Array[int] = _view_tiles()
@@ -2710,27 +2761,28 @@ func _draw() -> void:
 
 	# Ground about to be struck (frost rain and the like): a pulsing blue
 	# patch, brighter as the strike nears.
-	for mark in world.marked_ground():
+	for mark in snap.marked_ground:
 		var mc: Vector2i = mark["centre"]
 		var rad: int = int(mark["radius"])
 		var area := Rect2(Vector2(mc - Vector2i(rad, rad)) * TILE, Vector2(rad * 2 + 1, rad * 2 + 1) * TILE)
-		var glow: float = 0.18 + 0.12 * sin(world.tick * 0.6) + 0.25 * (1.0 - clampf(float(mark["left"]) / 20.0, 0.0, 1.0))
+		var glow: float = 0.18 + 0.12 * sin(snap.tick * 0.6) + 0.25 * (1.0 - clampf(float(mark["left"]) / 20.0, 0.0, 1.0))
 		draw_rect(area, Color(0.55, 0.8, 1.0, glow))
 		draw_rect(area, Color(0.75, 0.9, 1.0, 0.9), false, 2.0)
 		draw_rect(Rect2(Vector2(mc) * TILE, Vector2(TILE, TILE)), Color(0.85, 0.95, 1.0, 0.5))
 
 	# The Border's crossing, while the event runs here (FACTIONS 7): gold,
 	# filled by how far each side has held it.
-	if not world.event.is_empty() and str(world.event["kind"]) == "border" and str(world.event["zone"]) == world.map.name:
-		var br: Rect2i = World.Events.rect_of(world)
+	var wev: Dictionary = snap.world_event
+	if not wev.is_empty() and str(wev["kind"]) == "border" and str(wev["zone"]) == snap.zone.name:
+		var br: Rect2i = wev["rect"]
 		var zone_rect := Rect2(Vector2(br.position) * TILE, Vector2(br.size) * TILE)
-		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.12 + 0.05 * sin(world.tick * 0.2)))
+		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.12 + 0.05 * sin(snap.tick * 0.2)))
 		draw_rect(zone_rect, Color(1.0, 0.82, 0.3, 0.9), false, 3.0)
 
 	# The Relic's mark while it lies in this area: a gold cross.
-	if not world.event.is_empty() and str(world.event["kind"]) == "relic" and int(world.event["carrier"]) < 0 and str(world.event["zone"]) == world.map.name:
-		var mark := Vector2(int(world.event["at"][0]), int(world.event["at"][1])) * TILE
-		var gold := Color(1.0, 0.82, 0.3, 0.75 + 0.25 * sin(world.tick * 0.3))
+	if not wev.is_empty() and str(wev["kind"]) == "relic" and int(wev["carrier"]) < 0 and str(wev["zone"]) == snap.zone.name:
+		var mark := Vector2(wev["at"]) * TILE
+		var gold := Color(1.0, 0.82, 0.3, 0.75 + 0.25 * sin(snap.tick * 0.3))
 		draw_line(mark + Vector2(6, 6), mark + Vector2(TILE - 6, TILE - 6), gold, 4.0)
 		draw_line(mark + Vector2(TILE - 6, 6), mark + Vector2(6, TILE - 6), gold, 4.0)
 
@@ -2738,18 +2790,17 @@ func _draw() -> void:
 	# (trees drawn as props above have none).
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
-			var top: int = world.map.get_tile(Vector2i(x, y))
-			if (top == Tiles.TREE or top == Tiles.PINE) and world.map.in_bounds(Vector2i(x, y)) and not _tree_is_prop(top):
+			var top: int = snap.zone.get_tile(Vector2i(x, y))
+			if (top == Tiles.TREE or top == Tiles.PINE) and snap.zone.in_bounds(Vector2i(x, y)) and not _tree_is_prop(top):
 				_draw_canopy(Vector2i(x, y), top == Tiles.PINE)
 	_prof_add("_draw", since)
-
 
 
 ## The quest card (IAO puts it under the minimap; here it sits at the top
 ## right of the game view, under the console): the quest followed, its
 ## progress and where to go. The arrow in the view points the way.
 func _paint_quest_card(ci: Control) -> void:
-	var p = world.player
+	var p = snap.me
 	if p.ghost:
 		var gbox := Rect2(Vector2(VIEW.end.x - 318.0, VIEW.position.y + 10.0), Vector2(306.0, 50.0))
 		ci.draw_rect(gbox, Color(0.08, 0.1, 0.16, 0.85))
@@ -2757,17 +2808,18 @@ func _paint_quest_card(ci: Control) -> void:
 		ci.draw_string(_serif, gbox.position + Vector2(10, 19), "You are a ghost", HORIZONTAL_ALIGNMENT_LEFT, gbox.size.x - 20, 15, Color("bfe0ff"))
 		ci.draw_string(_font, gbox.position + Vector2(10, 39), "Stand beside a priest (the arrow) and right-click them", HORIZONTAL_ALIGNMENT_LEFT, gbox.size.x - 20, 12, PARCHMENT)
 		return
-	var qid: String = world.tracked_quest(p)
+	var qid: String = str(snap.tracked.get("id", ""))
 	if qid == "":
 		return
 	var q: Dictionary = Data.QUESTS[qid]
-	var done: bool = world.quest_progress(p, qid) >= int(q["count"]) and q["kind"] != "visit"
+	var progress: int = int(snap.tracked["progress"])
+	var done: bool = progress >= int(q["count"]) and q["kind"] != "visit"
 	var box := Rect2(Vector2(VIEW.end.x - 318.0, VIEW.position.y + 10.0), Vector2(306.0, 50.0))
 	ci.draw_rect(box, Color(INK.r, INK.g, INK.b, 0.82))
 	ci.draw_rect(box, BRASS_DIM, false, 1.5)
 	var title: String = q["name"]
 	if q["kind"] != "visit":
-		title += "  %d/%d" % [world.quest_progress(p, qid), int(q["count"])]
+		title += "  %d/%d" % [progress, int(q["count"])]
 	ci.draw_string(_serif, box.position + Vector2(10, 19), title, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20, 15, BRASS)
 	var hint: String = "Done: go back to whoever gave it" if done else str(q["hint"])
 	ci.draw_string(_font, box.position + Vector2(10, 39), hint, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20, 12, PARCHMENT)
@@ -2775,7 +2827,7 @@ func _paint_quest_card(ci: Control) -> void:
 
 ## The harbour master's question, answered with the number keys or Esc.
 func _paint_harbour(ci: Control) -> void:
-	var ask: Dictionary = world.question()
+	var ask: Dictionary = snap.question
 	var options: Array = ask["options"]
 	var box := Rect2(VIEW.get_center() - Vector2(240, 40 + options.size() * 12), Vector2(480, 64 + options.size() * 24))
 	ci.draw_rect(box, Color(INK.r, INK.g, INK.b, 0.95))
@@ -2790,19 +2842,7 @@ func _paint_harbour(ci: Control) -> void:
 ## (IAO shows them over the health bar): a coloured square with the effect's
 ## first letter and the seconds left.
 func _paint_status_badges(ci: Control, right: Vector2) -> void:
-	var p = world.player
-	var x: float = right.x
-	for effect in p.effects:
-		var info: Dictionary = Data.EFFECTS[effect]
-		if not info.has("icon"):
-			continue
-		var secs: int = ceili(float(world.effect_left(p, effect)) / World.TICKS_PER_SECOND)
-		var box := Rect2(Vector2(x - 34.0, right.y), Vector2(32.0, 16.0))
-		var tint := Color(str(info["icon"]))
-		ci.draw_rect(box, tint.darkened(0.55))
-		ci.draw_rect(box, tint, false, 1.0)
-		ci.draw_string(_font, box.position + Vector2(0, 12), "%s %d" % [str(info["name"]).substr(0, 1), secs], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 11, tint.lightened(0.3))
-		x -= 36.0
+	Actors._paint_status_badges(self, ci, right)
 
 
 ## A framed bar with its value written on it.
@@ -2823,7 +2863,7 @@ func _paint_bar(ci: Control, at: Vector2, size: Vector2, value: int, full: int, 
 ## A picture of the map, one pixel per tile, showing only what the character
 ## has seen. It is redrawn whenever more of the map becomes known.
 func _minimap_texture():
-	return _map_texture(world.map)
+	return _map_texture(snap.zone)
 
 
 ## The same picture for any map (the map screen shows other areas and floors).
@@ -2859,7 +2899,7 @@ func _mini_colour(tile: int) -> Color:
 
 
 func _map_texture(m):
-	var seen: PackedByteArray = world.explored.get(m.name, PackedByteArray())
+	var seen: PackedByteArray = snap.explored.get(m.name, PackedByteArray())
 	var known: int = seen.count(1)
 	if _mini.has(m.name) and _mini_seen.get(m.name, -1) == known:
 		return _mini[m.name]
@@ -2892,12 +2932,12 @@ func open_map(tab: String) -> void:
 		return
 	_map_open = true
 	_map_tab = tab
-	_map_area = world.map.name if world.map.kind == "area" else _area_of(world.map)
+	_map_area = snap.zone.name if snap.zone.kind == "area" else _area_of(snap.zone)
 	_map_land = str(index_area(_map_area).get("landmass", ""))
 	_map_cursor = _area_grid(_map_area)
-	if world.map.kind == "floor":
-		_map_dungeon = world.map.dungeon
-		_map_floor = world.map.floor - 1
+	if snap.zone.kind == "floor":
+		_map_dungeon = snap.zone.dungeon
+		_map_floor = snap.zone.floor - 1
 	elif _map_dungeon == "" or not known_dungeons().has(_map_dungeon):
 		var known: Array = known_dungeons()
 		_map_dungeon = known[0] if known.size() > 0 else ""
@@ -2905,8 +2945,11 @@ func open_map(tab: String) -> void:
 
 
 func _map_key(code: int, shift: bool) -> void:
+	if code in keys.keys_of("map"):
+		_map_open = false
+		return
 	match code:
-		KEY_N, KEY_ESCAPE:
+		KEY_ESCAPE:
 			_map_open = false
 		KEY_TAB:
 			var i: int = MAP_TABS.find(_map_tab)
@@ -2936,7 +2979,7 @@ func _map_key(code: int, shift: bool) -> void:
 				_map_land = lands[(i + (1 if code == KEY_PAGEDOWN else lands.size() - 1)) % lands.size()]
 				_map_cursor = Vector2i.ZERO
 				for a in world_index.get("areas", []):
-					if a["landmass"] == _map_land and world.visited.has(a["id"]):
+					if a["landmass"] == _map_land and snap.visited.has(a["id"]):
 						_map_cursor = _area_grid(str(a["id"]))
 		KEY_ENTER, KEY_KP_ENTER:
 			if _map_tab == "world":
@@ -2945,9 +2988,9 @@ func _map_key(code: int, shift: bool) -> void:
 				if land != "" and not shift and known_lands().has(land):
 					# A city's moor: Enter opens the city (owner's sheet, 5).
 					_map_land = land
-					var here: String = world.map.name if world.map.kind == "area" else _area_of(world.map)
+					var here: String = snap.zone.name if snap.zone.kind == "area" else _area_of(snap.zone)
 					_map_cursor = _area_grid(here) if str(index_area(here).get("landmass", "")) == land else _area_grid(str(WorldSpec.AREAS[id]["city"].values()[0]))
-				elif id != "" and world.visited.has(id):
+				elif id != "" and snap.visited.has(id):
 					_map_area = id
 					_map_tab = "area"
 
@@ -2955,9 +2998,9 @@ func _map_key(code: int, shift: bool) -> void:
 ## Any district of city landmass `land`, for its side and name.
 func index_area_map(land: String):
 	for id in WorldSpec.AREAS:
-		if str(WorldSpec.AREAS[id].get("landmass", "")) == land and world.zones.has(id):
-			return world.zones[id]["map"]
-	return world.map
+		if str(WorldSpec.AREAS[id].get("landmass", "")) == land and link.has_zone(id):
+			return link.zone_info(id)
+	return snap.zone
 
 
 ## Who you find in a district, for the city view: "Bank · Shop · Temple".
@@ -3016,7 +3059,7 @@ func known_lands() -> Array:
 	var lands: Array = []
 	for land in world_index.get("landmasses", {}):
 		for a in world_index.get("areas", []):
-			if a["landmass"] == land and world.visited.has(a["id"]) and not lands.has(land):
+			if a["landmass"] == land and snap.visited.has(a["id"]) and not lands.has(land):
 				lands.append(land)
 	return lands
 
@@ -3039,7 +3082,7 @@ func _area_of(m) -> String:
 	for d in world_index.get("dungeons", []):
 		if d["id"] == m.dungeon:
 			return str(d["entrance"])
-	return world.start_zone
+	return snap.start_zone
 
 
 func dungeon_floors(id: String) -> Array:
@@ -3055,9 +3098,9 @@ func known_dungeons() -> Array:
 	for d in world_index.get("dungeons", []):
 		var found := false
 		for f in d["floors"]:
-			if world.visited.has(f):
+			if snap.visited.has(f):
 				found = true
-		var area = world.zones[d["entrance"]]["map"] if world.zones.has(d["entrance"]) else null
+		var area = link.zone_info(d["entrance"]) if link.has_zone(d["entrance"]) else null
 		if area != null and not found:
 			for at in area.exits:
 				if area.exits[at]["kind"] == "entrance" and seen_on(area, at):
@@ -3069,12 +3112,12 @@ func known_dungeons() -> Array:
 
 ## Whether the character has seen tile `at` of map `m` (any map, not only the current one).
 func seen_on(m, at: Vector2i) -> bool:
-	var flags: PackedByteArray = world.explored.get(m.name, PackedByteArray())
+	var flags: PackedByteArray = snap.explored.get(m.name, PackedByteArray())
 	return flags.size() == m.width * m.height and m.in_bounds(at) and flags[at.y * m.width + at.x] == 1
 
 
 func seen_share(m) -> float:
-	var flags: PackedByteArray = world.explored.get(m.name, PackedByteArray())
+	var flags: PackedByteArray = snap.explored.get(m.name, PackedByteArray())
 	return float(flags.count(1)) / float(maxi(1, m.width * m.height))
 
 
@@ -3083,7 +3126,7 @@ func seen_share(m) -> float:
 func world_cells() -> Dictionary:
 	var cells := {}
 	for a in world_index.get("areas", []):
-		if a["landmass"] == _map_land and world.visited.has(a["id"]):
+		if a["landmass"] == _map_land and snap.visited.has(a["id"]):
 			cells[str(a["id"])] = "visited"
 	for id in cells.keys():
 		var g: Vector2i = _area_grid(id)
@@ -3095,140 +3138,7 @@ func world_cells() -> Dictionary:
 
 
 func _paint_map(ci: Control) -> void:
-	var window := Rect2(VIEW.position + Vector2(70, 26), VIEW.size - Vector2(140, 110))
-	ci.draw_rect(window, INK)
-	ci.draw_rect(window, BRASS_DIM, false, 2.0)
-	# Tab strip.
-	var tab_w: float = 130.0
-	var x0: float = window.position.x + (window.size.x - tab_w * MAP_TABS.size()) * 0.5
-	for i in range(MAP_TABS.size()):
-		var t: String = MAP_TABS[i]
-		var r := Rect2(Vector2(x0 + i * tab_w, window.position.y + 8.0), Vector2(tab_w - 8.0, 24.0))
-		var on: bool = t == _map_tab
-		ci.draw_rect(r, BRASS_DIM.darkened(0.3) if on else Color(0.05, 0.045, 0.04))
-		ci.draw_rect(r, BRASS if on else BRASS_DIM, false, 1.0)
-		ci.draw_string(_serif, r.position + Vector2(0, 17), t.capitalize(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, BRASS if on else PARCHMENT)
-	var inner := Rect2(window.position + Vector2(16, 44), window.size - Vector2(32, 92))
-	var legend := ""
-	match _map_tab:
-		"world":
-			legend = _paint_world_tab(ci, inner)
-		"dungeon":
-			legend = _paint_dungeon_tab(ci, inner)
-		_:
-			var m = world.zones[_map_area]["map"] if world.zones.has(_map_area) else world.map
-			legend = _paint_area_tab(ci, inner, m)
-	ci.draw_string(_font, Vector2(window.position.x, window.end.y - 30.0), legend, HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 12, PARCHMENT)
-	ci.draw_string(_font, Vector2(window.position.x, window.end.y - 12.0), "Tab: next tab   Arrows: move   Enter: open   N or Esc: close",
-		HORIZONTAL_ALIGNMENT_CENTER, window.size.x, 11, BRASS_DIM.lightened(0.3))
-
-
-func _paint_world_tab(ci: Control, inner: Rect2) -> String:
-	var land_title: String = str(world_index.get("landmasses", {}).get(_map_land, {}).get("title", ""))
-	var more: String = "   (PgUp/PgDn: other lands)" if known_lands().size() > 1 else ""
-	var in_city: bool = _map_land.begins_with("city_")
-	if in_city:
-		land_title += ", the city   (safe)" if _city_safe_for_you(index_area_map(_map_land)) else ", the city   (enemy town)"
-	ci.draw_string(_serif, Vector2(inner.position.x, inner.position.y + 14), land_title.substr(0, 1).to_upper() + land_title.substr(1) + more,
-		HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 17, BRASS)
-	inner = Rect2(inner.position + Vector2(0, 24), inner.size - Vector2(0, 24))
-	var grid: Array = land_grid()
-	var cols: int = int(grid[0])
-	var rows: int = int(grid[1])
-	var cell := Vector2(floorf(inner.size.x / cols), floorf(minf(inner.size.y / rows, inner.size.x / cols * 0.62)))
-	var origin: Vector2 = inner.get_center() - Vector2(cols, rows) * cell * 0.5
-	var cells: Dictionary = world_cells()
-	var here: String = world.map.name if world.map.kind == "area" else _area_of(world.map)
-	var home: String = world.player.home_zone if world.player.home_zone != "" else world.start_zone
-	var boxes := {}
-	for id in cells:
-		var g: Vector2i = _area_grid(id)
-		boxes[id] = Rect2(origin + Vector2(g) * cell + Vector2(10, 10), cell - Vector2(20, 20))
-	if in_city:
-		# The city wall round its districts, and its gates on the outer walls.
-		var wall := Rect2(origin + Vector2(2, 2), Vector2(cols, rows) * cell - Vector2(4, 4))
-		ci.draw_rect(wall, Color("5c5a62"), false, 5.0)
-		var moor: String = _city_moor(_map_land)
-		for id in WorldSpec.AREAS.get(moor, {}).get("city", {}).values():
-			var gc: Rect2 = Rect2(origin + Vector2(_area_grid(str(id))) * cell, cell)
-			var side: String = _gate_side(moor, str(id))
-			var gate_at: Vector2 = {"north": Vector2(gc.get_center().x, wall.position.y), "south": Vector2(gc.get_center().x, wall.end.y),
-				"west": Vector2(wall.position.x, gc.get_center().y), "east": Vector2(wall.end.x, gc.get_center().y)}.get(side, gc.get_center())
-			_paint_gate_mark(ci, gate_at + Vector2(0, 4), 0.9)
-	# Roads between neighbouring cells first, under the boxes.
-	for id in cells:
-		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var other: String = area_at(_area_grid(id) + d)
-			if boxes.has(other):
-				ci.draw_line(boxes[id].get_center(), boxes[other].get_center(), BRASS_DIM, 3.0)
-	for id in cells:
-		var a: Dictionary = index_area(id)
-		var r: Rect2 = boxes[id]
-		var known: bool = cells[id] == "visited"
-		ci.draw_rect(r, Color(0.09, 0.08, 0.06) if known else Color(0.04, 0.036, 0.03))
-		ci.draw_rect(r, BRASS_DIM, false, 1.5)
-		if not known:
-			ci.draw_string(_serif, r.position + Vector2(0, r.size.y * 0.5 + 8), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, BRASS_DIM)
-			continue
-		var lv := Vector2i(int(a["levels"][0]), int(a["levels"][1]))
-		var title: String = str(a["title"]) + (" *" if str(a["town"]) != "" else "")
-		var city_land: String = _city_land_of(id)
-		if in_city:
-			# A district: its short name, who you find there, safe.
-			var there = world.zones[id]["map"]
-			ci.draw_string(_serif, r.position + Vector2(0, 22), _short_place(there), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, BRASS)
-			var folk_lines: Array[String] = _wrap_words(_district_folk(id), r.size.x - 12.0, 11)
-			for k in range(mini(2, folk_lines.size())):
-				ci.draw_string(_font, r.position + Vector2(0, 40 + k * 15), folk_lines[k], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, PARCHMENT)
-		elif city_land != "":
-			# A city's moor: the city's name, a small wall mark, the moor.
-			var city_title: String = str(world_index.get("landmasses", {}).get(city_land, {}).get("title", ""))
-			ci.draw_string(_serif, r.position + Vector2(0, 22), city_title, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, BRASS)
-			var tw: float = _serif.get_string_size(city_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			var mark := Rect2(Vector2(r.get_center().x + tw * 0.5 + 5.0, r.position.y + 11.0), Vector2(18, 10))
-			ci.draw_rect(mark, Color("5c5a62"))
-			ci.draw_rect(mark, Color.BLACK, false, 1.0)
-			ci.draw_line(mark.position + Vector2(9, 0), mark.position + Vector2(9, 10), Color("3c3a40"), 1.0)
-			ci.draw_string(_font, r.position + Vector2(0, 40), "the moor %d-%d" % [lv.x, lv.y], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, band_colour(lv))
-		else:
-			ci.draw_string(_serif, r.position + Vector2(0, 22), title, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, BRASS)
-			ci.draw_string(_font, r.position + Vector2(0, 40), "levels %d-%d" % [lv.x, lv.y], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, band_colour(lv))
-		var marks: Array[String] = []
-		if str(a["dungeon"]) != "" and known_dungeons().has(str(a["dungeon"])):
-			marks.append("v dungeon")
-		if a.get("harbour", false):
-			marks.append("harbour")
-		if id == home:
-			marks.append("home")
-		if id == here:
-			marks.push_front("@ you")
-		if marks.size() > 0:
-			var marks_y: float = minf(57.0, r.size.y - 6.0)
-			if in_city:
-				marks_y = minf(74.0, r.size.y - 6.0)
-			ci.draw_string(_font, r.position + Vector2(0, marks_y), "  ".join(marks), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11,
-				Color.WHITE if id == here else PARCHMENT)
-	# Cursor.
-	var cur := Rect2(origin + Vector2(_map_cursor) * cell + Vector2(4, 4), cell - Vector2(8, 8))
-	ci.draw_rect(cur, Color.WHITE, false, 2.0)
-	var picked: String = area_at(_map_cursor)
-	if picked == "" or not cells.has(picked):
-		return "Cursor: unexplored land.    @ you   * town   v dungeon   ? not yet visited"
-	if cells[picked] == "unknown":
-		return "Cursor: a place you have not been to yet. A way leads there from next door."
-	var info: Dictionary = index_area(picked)
-	var m = world.zones[picked]["map"]
-	if _city_land_of(picked) != "" and not in_city and known_lands().has(_city_land_of(picked)):
-		return "Cursor: %s, around the city of %s, levels %d-%d    (Enter: the city   Shift+Enter: the moor)" % [info["title"],
-			str(world_index.get("landmasses", {}).get(_city_land_of(picked), {}).get("title", "")), int(info["levels"][0]), int(info["levels"][1])]
-	var parts: Array[String] = ["%s, levels %d-%d" % [info["title"], int(info["levels"][0]), int(info["levels"][1])], "%d%% explored" % int(round(seen_share(m) * 100.0))]
-	if in_city:
-		parts[0] = "%s, %s (%s)" % [_city_name(m), _short_place(m), "safe" if _city_safe_for_you(m) else "enemy town"]
-	if str(info["town"]) != "":
-		parts.append("town of %s" % info["town"])
-	if str(info["dungeon"]) != "" and known_dungeons().has(str(info["dungeon"])):
-		parts.append(_dungeon_title(str(info["dungeon"])))
-	return "Cursor: " + "  ·  ".join(parts) + "    (Enter: open)"
+	MapScreen._paint_map(self, ci)
 
 
 func _dungeon_title(id: String) -> String:
@@ -3237,113 +3147,6 @@ func _dungeon_title(id: String) -> String:
 			var t: String = str(d["title"])
 			return t.substr(0, 1).to_upper() + t.substr(1)
 	return id
-
-
-## One map drawn to fit `inner`: explored tiles, the edges with where they
-## lead, entrances and stairs, people, and you when you are on it.
-func _paint_area_tab(ci: Control, inner: Rect2, m) -> String:
-	var title: String = _place(m)
-	var head: String = "%s   levels %d-%d" % [title, m.levels.x, m.levels.y]
-	if _is_district(m):
-		head = "%s, %s   (%s)" % [_city_name(m), _short_place(m), "safe" if _city_safe_for_you(m) else "enemy town"]
-	ci.draw_string(_serif, Vector2(inner.position.x, inner.position.y + 14), head,
-		HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 17, BRASS)
-	var area := Rect2(inner.position + Vector2(0, 24), inner.size - Vector2(0, 24))
-	var scale: float = floorf(minf(area.size.x / m.width, area.size.y / m.height))
-	var drawn := Rect2(area.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
-	ci.draw_rect(drawn, Color(0.02, 0.018, 0.016))
-	ci.draw_texture_rect(_map_texture(m), drawn, false)
-	ci.draw_rect(drawn, BRASS_DIM, false, 1.0)
-	var sides := {}
-	var city_gates: Array[Vector2] = []
-	var city_title := ""
-	for at in m.exits:
-		var e: Dictionary = m.exits[at]
-		var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
-		var to = world.zones[e["to"]]["map"] if world.zones.has(e["to"]) else null
-		if e.get("kind", "gate") == "gate":
-			ci.draw_rect(Rect2(drawn.position + Vector2(at) * scale, Vector2(scale, scale)), BRASS)
-			sides[edge_side(m, at)] = e["to"]
-		elif e["kind"] == "city":
-			# A city gate (owner's districts sheet, 4): a gate mark, and its
-			# name outside the wall on its own side.
-			_paint_gate_mark(ci, spot, 1.0)
-			if to == null:
-				continue
-			if _is_district(to):
-				city_gates.append(spot)
-				city_title = _city_name(to).to_upper()
-				var side: String = _gate_side(m.name, to.name)
-				var name_text: String = "%s gate" % _bare(_short_place(to))
-				var off: Vector2 = {"north": Vector2(0, -12), "south": Vector2(0, 22), "west": Vector2(-6, 20), "east": Vector2(6, 20)}.get(side, Vector2(12, 5))
-				var align := HORIZONTAL_ALIGNMENT_CENTER
-				var box_x: float = spot.x + off.x - 100.0
-				if side == "west":
-					align = HORIZONTAL_ALIGNMENT_RIGHT
-					box_x = spot.x + off.x - 200.0
-				elif side == "east":
-					align = HORIZONTAL_ALIGNMENT_LEFT
-					box_x = spot.x + off.x
-				ci.draw_string_outline(_font, Vector2(box_x, spot.y + off.y), name_text, align, 200, 12, 4, Color.BLACK)
-				ci.draw_string(_font, Vector2(box_x, spot.y + off.y), name_text, align, 200, 12, _label_colour(to))
-			else:
-				var out_text: String = "gate to %s" % _place(to)
-				ci.draw_string_outline(_font, spot + Vector2(11, 5), out_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
-				ci.draw_string(_font, spot + Vector2(11, 5), out_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BRASS)
-		elif seen_on(m, at):
-			ci.draw_rect(Rect2(spot - Vector2(5, 5), Vector2(10, 10)), BRASS)
-			var verb: String = {"up": "up to ", "path": "path to ", "dock": "dock to "}.get(str(e["kind"]), "down to ")
-			var leads: String = verb + (_place(to) if to != null else "?")
-			ci.draw_string_outline(_font, spot + Vector2(9, 5), leads, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
-			ci.draw_string(_font, spot + Vector2(9, 5), leads, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BRASS)
-	if city_gates.size() >= 2:
-		# The walled city seen from its moor, named in its middle.
-		var mid := Vector2.ZERO
-		for g in city_gates:
-			mid += g
-		mid /= city_gates.size()
-		ci.draw_string_outline(_serif, mid + Vector2(-100, -4), city_title, HORIZONTAL_ALIGNMENT_CENTER, 200, 11, 4, Color.BLACK)
-		ci.draw_string(_serif, mid + Vector2(-100, -4), city_title, HORIZONTAL_ALIGNMENT_CENTER, 200, 11, BRASS)
-	# One label per open edge, in the middle of that side (lower when a
-	# walled city stands in the middle).
-	var side_drop: float = drawn.size.y * 0.3 if city_gates.size() >= 2 else 0.0
-	for side in sides:
-		var there = world.zones[sides[side]]["map"] if world.zones.has(sides[side]) else null
-		if there == null:
-			continue
-		var text: String = _label_of(there)
-		var pos: Vector2
-		var align := HORIZONTAL_ALIGNMENT_CENTER
-		match side:
-			"north": pos = Vector2(drawn.position.x, drawn.position.y + 16)
-			"south": pos = Vector2(drawn.position.x, drawn.end.y - 8)
-			"west":
-				pos = Vector2(drawn.position.x + 6, drawn.get_center().y - 10 + side_drop)
-				align = HORIZONTAL_ALIGNMENT_LEFT
-			_:
-				pos = Vector2(drawn.position.x, drawn.get_center().y - 10 + side_drop)
-				align = HORIZONTAL_ALIGNMENT_RIGHT
-		ci.draw_string_outline(_font, pos, text, align, drawn.size.x - 6, 13, 4, Color.BLACK)
-		ci.draw_string(_font, pos, text, align, drawn.size.x - 6, 13, _label_colour(there))
-	if m == world.map:
-		for id in world.entities:
-			var e = world.entities[id]
-			if e.kind == "npc" and not e.hostile and e.alive and world.is_explored(e.pos):
-				var spot: Vector2 = drawn.position + (Vector2(e.pos) + Vector2(0.5, 0.5)) * scale
-				ci.draw_rect(Rect2(spot - Vector2(3, 3), Vector2(6, 6)), Color("7fc4ff"))
-				ci.draw_string_outline(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color.BLACK)
-				ci.draw_string(_font, spot + Vector2(6, -3), e.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("bfe6ff"))
-		var qid: String = world.tracked_quest(world.player)
-		var goal: Dictionary = world.quest_goal(world.player, qid) if qid != "" else {}
-		if not goal.is_empty() and goal["zone"] == m.name:
-			# The tracked quest's goal on this map (owner's sheet, 6).
-			var g: Vector2 = drawn.position + (Vector2(goal["pos"]) + Vector2(0.5, 0.5)) * scale
-			ci.draw_colored_polygon(PackedVector2Array([g + Vector2(0, -8), g + Vector2(7, 0), g + Vector2(0, 8), g + Vector2(-7, 0)]), Color.BLACK)
-			ci.draw_colored_polygon(PackedVector2Array([g + Vector2(0, -5), g + Vector2(4.5, 0), g + Vector2(0, 5), g + Vector2(-4.5, 0)]), Color("ffd24d"))
-		var here: Vector2 = drawn.position + (Vector2(world.player.pos) + Vector2(0.5, 0.5)) * scale
-		ci.draw_circle(here, 5.0, Color.BLACK)
-		ci.draw_circle(here, 3.5, Color.WHITE)
-	return "%d%% of this map seen.   White dot: you.   Brass edges: ways to the next area.   Blue: people." % int(round(seen_share(m) * 100.0))
 
 
 ## A city gate's mark on a map: a small grey gatehouse with a dark arch.
@@ -3356,41 +3159,13 @@ func _paint_gate_mark(ci: CanvasItem, at: Vector2, s: float) -> void:
 	ci.draw_rect(Rect2(at + Vector2(-w * 0.55, -h * 0.05), Vector2(w * 1.1, h * 0.45)), Color("140f0c"))
 
 
-func _paint_dungeon_tab(ci: Control, inner: Rect2) -> String:
-	var known: Array = known_dungeons()
-	if _map_dungeon == "" or not known.has(_map_dungeon):
-		ci.draw_string(_serif, inner.get_center(), "You have not found a dungeon yet.", HORIZONTAL_ALIGNMENT_CENTER, -1, 16, PARCHMENT)
-		return "Dungeons appear here once you have seen their entrance."
-	var floors: Array = dungeon_floors(_map_dungeon)
-	ci.draw_string(_serif, Vector2(inner.position.x, inner.position.y + 14), "%s   (%d of %d known; Left/Right: other dungeons)" % [_dungeon_title(_map_dungeon), known.find(_map_dungeon) + 1, known.size()],
-		HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 17, BRASS)
-	var list_x: float = inner.position.x
-	for i in range(floors.size()):
-		var f = world.zones[floors[i]]["map"]
-		var reached: bool = world.visited.has(f.name)
-		var y: float = inner.position.y + 50.0 + i * 26.0
-		var line: String = "Floor %d   %d-%d   %s" % [i + 1, f.levels.x, f.levels.y, ("explored %d%%" % int(round(seen_share(f) * 100.0))) if reached else "not reached"]
-		if world.map == f:
-			line += "   <- you"
-		if i == _map_floor:
-			ci.draw_rect(Rect2(Vector2(list_x - 4, y - 16), Vector2(270, 22)), BRASS_DIM.darkened(0.3))
-		ci.draw_string(_font, Vector2(list_x, y), line, HORIZONTAL_ALIGNMENT_LEFT, 270, 13, band_colour(f.levels) if reached else PARCHMENT.darkened(0.3))
-	var chosen = world.zones[floors[_map_floor]]["map"]
-	var box := Rect2(inner.position + Vector2(290, 30), inner.size - Vector2(290, 30))
-	if world.visited.has(chosen.name):
-		_paint_area_tab(ci, box, chosen)
-	else:
-		ci.draw_string(_font, box.get_center(), "Not reached yet.", HORIZONTAL_ALIGNMENT_CENTER, -1, 14, PARCHMENT)
-	return "Up/Down: choose a floor.   Floors you have not reached are listed but not drawn."
-
-
 ## Everything on the interface that is drawn rather than clicked: the minimap
 ## and place name, and on the side panel the name, level, gold, bars and stats.
 func _paint_chrome(ci: Control) -> void:
-	if world == null:
+	if snap == null:
 		return
-	var p = world.player
-	var m = world.map
+	var p = snap.me
+	var m = snap.zone
 	var x: float = VIEW.size.x + 12.0
 	var w: float = SIDE_W - 24.0
 	ci.draw_string(_serif, Vector2(x, 28.0), p.display_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, BRASS)
@@ -3438,76 +3213,27 @@ func _paint_chrome(ci: Control) -> void:
 		_paint_map(ci)
 	if not _plate.is_empty() and not _map_open:
 		_paint_plate(ci)
-	if not _banner.is_empty() and not _map_open:
+	if not _banner.is_empty() and not _map_open and not _window_open():
 		_paint_banner(ci)
 	if not _map_open:
 		_paint_quest_card(ci)
-	if not world.question().is_empty():
+	if not snap.question.is_empty():
 		_paint_harbour(ci)
 
 
 ## The minimap: explored tiles, the character, creatures in sight, ways out,
 ## and at each edge with a gate the name of the area it leads to.
 func _paint_minimap(ci: Control, box: Rect2) -> void:
-	var p = world.player
-	var m = world.map
-	ci.draw_rect(box, Color(0.02, 0.018, 0.016))
-	var scale: float = minf((box.size.x - 4.0) / m.width, (box.size.y - 4.0) / m.height)
-	var drawn := Rect2(box.get_center() - Vector2(m.width, m.height) * scale * 0.5, Vector2(m.width, m.height) * scale)
-	ci.draw_texture_rect(_minimap_texture(), drawn, false)
-	var labelled := {}
-	for at in m.exits:
-		var e: Dictionary = m.exits[at]
-		var spot: Vector2 = drawn.position + (Vector2(at) + Vector2(0.5, 0.5)) * scale
-		if e.get("kind", "gate") == "gate":
-			# Open edges: a brass line along the edge, one label per side.
-			ci.draw_rect(Rect2(drawn.position + Vector2(at) * scale, Vector2(maxf(scale, 1.5), maxf(scale, 1.5))), BRASS)
-			var side: String = edge_side(m, at)
-			if labelled.has(side) or not world.zones.has(e["to"]):
-				continue
-			labelled[side] = true
-			var there = world.zones[e["to"]]["map"]
-			var name_text: String = _bare(_short_place(there)) if _is_district(there) else _place(there)
-			var pos: Vector2
-			var align := HORIZONTAL_ALIGNMENT_CENTER
-			match side:
-				"north":
-					pos = Vector2(drawn.position.x, drawn.position.y + 9.0)
-				"south":
-					pos = Vector2(drawn.position.x, drawn.end.y - 3.0)
-				"west":
-					pos = Vector2(drawn.position.x + 2.0, drawn.get_center().y + 3.0)
-					align = HORIZONTAL_ALIGNMENT_LEFT
-				_:
-					pos = Vector2(drawn.position.x, drawn.get_center().y + 3.0)
-					align = HORIZONTAL_ALIGNMENT_RIGHT
-			ci.draw_string_outline(_font, pos, name_text, align, drawn.size.x - 4.0, 9, 3, Color.BLACK)
-			ci.draw_string(_font, pos, name_text, align, drawn.size.x - 4.0, 9, _label_colour(there))
-		elif e.get("kind", "") == "city":
-			_paint_gate_mark(ci, spot, 0.45)
-		elif world.is_explored(at):
-			# Stairs and entrances: a small triangle pointing the way they go.
-			var tip: float = 4.0 if e.get("kind", "") == "up" else -4.0
-			ci.draw_colored_polygon(PackedVector2Array([spot + Vector2(-4, -tip * 0.5), spot + Vector2(4, -tip * 0.5), spot + Vector2(0, tip)]), BRASS)
-	for id in world.entities:
-		var e = world.entities[id]
-		if e.alive and e != p and world.distance(e.pos, p.pos) <= 14:
-			var dot: Color = Color("e0463c") if e.hostile else Color("7fc4ff")
-			if e.kind == "adventurer":
-				dot = Color("ff6a5a") if World.enemies(e, p) else Color("7fe0a0")
-			ci.draw_rect(Rect2(drawn.position + Vector2(e.pos) * scale - Vector2(1, 1), Vector2(2.5, 2.5)), dot)
-	ci.draw_rect(Rect2(drawn.position + Vector2(p.pos) * scale - Vector2(2, 2), Vector2(4.5, 4.5)), Color.WHITE)
-	if _is_district(m):
-		# A 2 by 2 key of the city, your district lit (owner's sheet, 3).
-		var grid: Array = world_index.get("landmasses", {}).get(str(m.landmass), {}).get("grid", [1, 1])
-		var mine: Vector2i = _area_grid(m.name)
-		var key_at: Vector2 = Vector2(drawn.position.x + 3.0, drawn.end.y - 3.0 - int(grid[1]) * 8.0)
-		for gx in range(int(grid[0])):
-			for gy in range(int(grid[1])):
-				var cell := Rect2(key_at + Vector2(gx * 9.0, gy * 8.0), Vector2(8.0, 7.0))
-				ci.draw_rect(cell, BRASS if Vector2i(gx, gy) == mine else Color(0.16, 0.13, 0.1))
-				ci.draw_rect(cell, Color.BLACK, false, 1.0)
-	ci.draw_rect(box, BRASS_DIM, false, 2.0)
+	MapScreen._paint_minimap(self, ci, box)
+
+
+## Is a window (friends, team, bestiary and character, a merchant) open in the
+## view? The banner stays out of its way.
+func _window_open() -> bool:
+	for w in [_friends.get("panel") if _friends is Dictionary else null, _ptrade.get("panel") if _ptrade is Dictionary else null, _team_win, _book, _trade_win]:
+		if w != null and w.visible:
+			return true
+	return false
 
 
 ## The banner shown for a moment on entering a new place.
@@ -3544,28 +3270,16 @@ func _to_screen(world_pos: Vector2) -> Vector2:
 ## The tile the quest card's arrow points at: the quest's goal when it is on
 ## this map, otherwise the way out toward it (or the harbour master).
 func quest_arrow_tile() -> Vector2i:
-	# A ghost is shown the way to the nearest priest instead.
-	if world.player.ghost:
-		var holy: Dictionary = world.nearest_priest()
-		if holy.is_empty():
-			return Vector2i(-1, -1)
-		return holy["pos"] if holy["zone"] == world.map.name else world.way_toward(holy["zone"])
-	var qid: String = world.tracked_quest(world.player)
-	if qid == "":
-		return Vector2i(-1, -1)
-	var goal: Dictionary = world.quest_goal(world.player, qid)
-	if goal.is_empty():
-		return Vector2i(-1, -1)
-	if goal["zone"] == world.map.name:
-		return goal["pos"]
-	return world.way_toward(goal["zone"])
+	# A ghost is shown the way to the nearest priest instead (the link
+	# works that out).
+	return snap.guide_tile
 
 
 ## IAO's quest arrow: over the goal when it is on screen, otherwise at the
 ## edge of the view pointing toward it.
 func _paint_quest_arrow(ci: Control) -> void:
 	var t: Vector2i = quest_arrow_tile()
-	if t.x < 0 or not (world.player.alive or world.player.ghost):
+	if t.x < 0 or not (snap.me.alive or snap.me.ghost):
 		return
 	var at: Vector2 = _to_screen(Vector2(t) * TILE + Vector2(TILE * 0.5, -TILE * 0.1))
 	# Clear of the quick-slot bar along the bottom of the view.
@@ -3573,7 +3287,7 @@ func _paint_quest_arrow(ci: Control) -> void:
 	var gold := Color("ffd24d")
 	var leads: String = _quest_arrow_leads(t)
 	if inner.has_point(at):
-		var bob: float = sin(world.tick * 0.25) * 4.0
+		var bob: float = sin(snap.tick * 0.25) * 4.0
 		var tip: Vector2 = at + Vector2(0, -26 + bob)
 		var tri := PackedVector2Array([tip, tip + Vector2(-9, -14), tip + Vector2(9, -14)])
 		ci.draw_colored_polygon(tri, Color.BLACK)
@@ -3603,10 +3317,10 @@ func _paint_quest_arrow(ci: Control) -> void:
 ## Where the quest arrow's tile leads when it is a way out: "to the High
 ## Square", "through the Keep gate"; "" when it is the goal itself.
 func _quest_arrow_leads(t: Vector2i) -> String:
-	if not world.map.exits.has(t):
+	if not snap.zone.exits.has(t):
 		return ""
-	var e: Dictionary = world.map.exits[t]
-	var to = world.zones[e["to"]]["map"] if world.zones.has(e["to"]) else null
+	var e: Dictionary = snap.zone.exits[t]
+	var to = link.zone_info(e["to"]) if link.has_zone(e["to"]) else null
 	if to == null:
 		return ""
 	match str(e.get("kind", "gate")):
@@ -3618,7 +3332,7 @@ func _quest_arrow_leads(t: Vector2i) -> String:
 
 
 func _paint_overlay(ci: Control) -> void:
-	if world == null:
+	if snap == null:
 		return
 	_paint_badges(ci)
 	_paint_boss_bar(ci)
@@ -3632,8 +3346,8 @@ func _paint_overlay(ci: Control) -> void:
 		var friend_feet: Vector2 = _to_screen(_visual_pos(_friend) + Vector2(TILE * 0.5, TILE * 0.9))
 		ci.draw_arc(friend_feet, 22.0, 0.0, TAU, 28, Color(0, 0, 0, 0.5), 4.0)
 		ci.draw_arc(friend_feet, 22.0, 0.0, TAU, 28, Color(0.45, 0.9, 0.55, 0.75), 2.0)
-	for id in world.entities:
-		var e = world.entities[id]
+	for id in snap.bodies:
+		var e = snap.bodies[id]
 		if not e.alive and not e.ghost:
 			continue
 		# A figure drawn from gear frames stands taller than the older sprites.
@@ -3642,15 +3356,15 @@ func _paint_overlay(ci: Control) -> void:
 			continue
 		var name_col: Color = Color("ff9a8a") if e.hostile else (Color("ffffff") if e.kind == "player" else Color("bfe6ff"))
 		# A beast that will not start a fight with you (G1): muted grey.
-		if e.hostile and e.kind == "npc" and world.ignores(e, world.player):
+		if e.hostile and e.kind == "npc" and e.ignores_me:
 			name_col = Color("9a9a9a")
 		if e.kind == "adventurer":
 			# Adventurers' names in their side's colour (FACTIONS 2); red for an enemy of yours.
-			name_col = Color("ff6a5a") if World.enemies(e, world.player) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))
+			name_col = Color("ff6a5a") if Rules.enemies(e, snap.me) else (Color("9fd0ff") if e.side == "concord" else Color("c8c8d0"))
 			if e.rich:
 				name_col = name_col.lerp(Color("ffd24d"), 0.35)
 		# Your teammates (docs/AI.md T5): names in brass, a brass ring.
-		if e != world.player and World.Group.mates(e, world.player):
+		if e != snap.me and Group.mates(e, snap.me):
 			name_col = BRASS
 			var mate_feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
 			ci.draw_arc(mate_feet, 21.0, 0.0, TAU, 28, Color(0, 0, 0, 0.5), 4.0)
@@ -3666,34 +3380,27 @@ func _paint_overlay(ci: Control) -> void:
 			ci.draw_rect(bub, Color(0, 0, 0, 0.6), false, 1.0)
 			ci.draw_string(_font, bub.position + Vector2(0, 14), said, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(0.1, 0.1, 0.12))
 		# What it is thinking, for debugging (F3, PEOPLE 4.3).
-		if _debug_ai and (e.kind == "adventurer" or world.is_townsfolk(e)):
-			var tgt = world.entities.get(e.target_id)
-			var line: String = "%s%s  L%d" % [e.activity, (": " + tgt.display_name) if tgt != null else "", e.level]
-			if e.errand != "":
-				line = "%s %s%s" % [e.activity, e.errand, (" #%d" % (world.spot_queue(e.errand).find(e.id) + 1)) if e.booked >= 0 else ""]
-			ci.draw_string_outline(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
-			ci.draw_string(_font, top + Vector2(-90, 12), line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color("b0ffb0"))
+		if _debug_ai and e.debug_line != "":
+			ci.draw_string_outline(_font, top + Vector2(-90, 12), e.debug_line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
+			ci.draw_string(_font, top + Vector2(-90, 12), e.debug_line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color("b0ffb0"))
 			# A teammate's team: its intent and focus (docs/AI.md T5).
-			var tg = world.groups.get(e.group)
-			if tg != null:
-				var focus = world.entities.get(int(tg["focus"]))
-				var tline: String = "team %d %s, focus %s%s" % [int(tg["id"]), str(tg["intent"]), focus.display_name if focus != null else "none", ", waiting" if bool(tg["hold"]) else ""]
-				ci.draw_string_outline(_font, top + Vector2(-90, 24), tline, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
-				ci.draw_string(_font, top + Vector2(-90, 24), tline, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, BRASS)
+			if e.debug_team_line != "":
+				ci.draw_string_outline(_font, top + Vector2(-90, 24), e.debug_team_line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color.BLACK)
+				ci.draw_string(_font, top + Vector2(-90, 24), e.debug_team_line, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, BRASS)
 		# An army's title over the name, in its colour (FACTIONS 5.3).
 		if (e.kind == "player" or e.kind == "adventurer") and e.army != "":
 			var title_col: Color = Color("9fc4ff") if e.army == "dawn_guard" else Color("ff8a6a")
-			ci.draw_string_outline(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 4, Color.BLACK)
-			ci.draw_string(_font, top + Vector2(-110, -21), World.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, title_col)
+			ci.draw_string_outline(_font, top + Vector2(-110, -21), Armies.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 4, Color.BLACK)
+			ci.draw_string(_font, top + Vector2(-110, -21), Armies.army_title(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 11, title_col)
 		if e.hp < e.max_hp:
 			ci.draw_rect(Rect2(top + Vector2(-23, -2), Vector2(46, 6)), Color.BLACK)
 			ci.draw_rect(Rect2(top + Vector2(-22, -1), Vector2(44.0 * e.hp / e.max_hp, 4)), Color("e0463c"))
 		# A Legend of its side shines gold (FACTIONS 8).
-		if World.is_character(e) and int(e.reputation.get(World.side_group(e.side), 0)) >= Data.LEGEND_REPUTATION and e.alive:
+		if Rules.is_character(e) and int(e.reputation.get(Rules.side_group(e.side), 0)) >= Data.LEGEND_REPUTATION and e.alive:
 			var aura: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.95))
 			ci.draw_arc(aura, 22.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.3, 0.8), 3.0)
 		# IAO's claim ring: the creature you are fighting is yours.
-		if e.claimed_by == world.player.id and e.alive:
+		if e.claimed_by == snap.me.id and e.alive:
 			var claim_feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.95))
 			ci.draw_arc(claim_feet, 18.0, 0.0, TAU, 24, Color.BLACK, 4.0)
 			ci.draw_arc(claim_feet, 18.0, 0.0, TAU, 24, Color("7fd07f"), 2.0)
@@ -3701,7 +3408,7 @@ func _paint_overlay(ci: Control) -> void:
 			# A broken ring turning slowly at the creature's feet.
 			var feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
 			for k in range(6):
-				var from_angle: float = k * TAU / 6.0 + world.tick * 0.06
+				var from_angle: float = k * TAU / 6.0 + snap.tick * 0.06
 				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, Color.BLACK, 5.0)
 				ci.draw_arc(feet, 22.0, from_angle, from_angle + 0.6, 6, PARALYSED_COLOUR, 2.5)
 		_paint_hold_marks(ci, e, top)
@@ -3712,95 +3419,6 @@ func _paint_overlay(ci: Control) -> void:
 			continue
 		ci.draw_string_outline(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, 5, Color.BLACK)
 		ci.draw_string(_font, at + Vector2(-60, 0), f["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 18, f["color"])
-
-
-## A herb patch: a tuft of leaves with a red and a blue flower.
-func _draw_herb(ci: CanvasItem, origin: Vector2) -> void:
-	for leaf in [Vector2(10, 22), Vector2(16, 18), Vector2(22, 22), Vector2(13, 26), Vector2(19, 26)]:
-		ci.draw_circle(origin + leaf, 3.5, Color("2f6a2a"))
-	ci.draw_circle(origin + Vector2(12, 17), 2.5, Color("d0463a"))
-	ci.draw_circle(origin + Vector2(21, 16), 2.5, Color("5a7ad8"))
-
-
-func _draw_flecks(ci: CanvasItem, origin: Vector2, colour: Color) -> void:
-	for f in [Vector2(19, 21), Vector2(11, 20), Vector2(17, 13), Vector2(22, 16), Vector2(14, 25)]:
-		ci.draw_circle(origin + f, 2.4, colour)
-
-
-func _draw_tile(ci: CanvasItem, p: Vector2i) -> void:
-	var origin := Vector2(p) * TILE
-	var rect := Rect2(origin, Vector2(TILE, TILE))
-	if not world.map.in_bounds(p):
-		ci.draw_rect(rect, Color("16241a"))
-		return
-	var tile: int = world.map.get_tile(p)
-	# The new world art holds the ore's rock and the herb's plant in the
-	# picture, clear round it: the ground of the nearest walkable neighbour
-	# goes under it first, in that neighbour's own picture (owner, B1 v2).
-	var pic = _world_tile(tile, p)
-	if pic != null:
-		if _tree_is_prop(tile):
-			# A tree is drawn standing, as a prop: under it, its neighbour's ground.
-			# In a thick wood with no open neighbour, its own ground (WORLD_TILES:
-			# snow under pines, grass under trees).
-			# Its own ground (WORLD_TILES: grass under trees, snow under pines)
-			# when any neighbour has it, so a wood by a path keeps its grass;
-			# else the nearest open neighbour's (ash under a dead tree).
-			var below: Array = _ground_under(p)
-			var own: int = _tree_own_ground(tile)
-			var ground_pic = null
-			if below[1] != p and below[0] != own and not _ground_near(p, own):
-				ground_pic = _world_tile(below[0], below[1])
-			ci.draw_texture_rect(ground_pic if ground_pic != null else pic, rect, false)
-			return
-		if tile in GROUND_UNDER:
-			var under: Array = _ground_under(p)
-			var floor_pic = _world_tile(under[0], under[1])
-			if floor_pic != null:
-				ci.draw_texture_rect(floor_pic, rect, false)
-		ci.draw_texture_rect(pic, rect, false)
-		return
-	var tex = _tile_texture(tile, p)
-	if tex != null:
-		ci.draw_texture_rect(tex, rect, false)
-		if ORE_FLECKS.has(tile):
-			_draw_flecks(ci, origin, ORE_FLECKS[tile])
-		if tile == Tiles.HERB:
-			_draw_herb(ci, origin)
-		return
-	var shade: float = 1.0 - float(((p.x * 73856093) ^ (p.y * 19349663)) & 7) * 0.012
-	var base: Color = TILE_COLORS[tile]
-	ci.draw_rect(rect, Color(base.r * shade, base.g * shade, base.b * shade))
-	match tile:
-		Tiles.WATER:
-			ci.draw_line(origin + Vector2(6, 11), origin + Vector2(16, 11), Color("6fa8dc"), 2.0)
-			ci.draw_line(origin + Vector2(15, 22), origin + Vector2(26, 22), Color("6fa8dc"), 2.0)
-		Tiles.WALL:
-			ci.draw_rect(Rect2(origin, Vector2(TILE, 6)), Color("8d8f99"))
-			ci.draw_rect(Rect2(origin + Vector2(0, TILE - 4), Vector2(TILE, 4)), Color("4a4c54"))
-			ci.draw_line(origin + Vector2(16, 6), origin + Vector2(16, TILE - 4), Color("55575f"), 1.0)
-		Tiles.FLOOR:
-			ci.draw_rect(rect, Color("9c8862"), false, 1.0)
-		Tiles.TREE:
-			ci.draw_rect(Rect2(origin + Vector2(13, 14), Vector2(6, 16)), Color("5b3d24"))
-		Tiles.BRONZE_ORE, Tiles.SILVER_ORE, Tiles.GOLD_ORE:
-			ci.draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
-			ci.draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
-			_draw_flecks(ci, origin, ORE_FLECKS[tile])
-		Tiles.ORE:
-			ci.draw_circle(origin + Vector2(16, 19), 12.0, Color("6f7078"))
-			ci.draw_circle(origin + Vector2(12, 15), 7.0, Color("8b8d96"))
-			ci.draw_circle(origin + Vector2(19, 21), 2.5, Color("c9772e"))
-			ci.draw_circle(origin + Vector2(11, 20), 2.0, Color("c9772e"))
-			ci.draw_circle(origin + Vector2(17, 13), 2.0, Color("c9772e"))
-		Tiles.STAIRS_UP:
-			for i in range(4):
-				var step: float = 3.0 + i * 3.5
-				ci.draw_rect(Rect2(origin + Vector2(step, step), Vector2(TILE - step * 2.0, TILE - step * 2.0)), Color("8a8074").lightened(i * 0.12))
-		Tiles.STAIRS:
-			for i in range(4):
-				var inset: float = 3.0 + i * 3.5
-				ci.draw_rect(Rect2(origin + Vector2(inset, inset), Vector2(TILE - inset * 2.0, TILE - inset * 2.0)), Color("6b6258").darkened(i * 0.22))
 
 
 ## The new world art for this tile (WORLD_TILES), or null for the older art.
@@ -3817,7 +3435,7 @@ func _world_tile(tile: int, p: Vector2i):
 	var count: int = WORLD_TILES[tile][1]
 	var mix: int = absi((p.x * 73856093) ^ (p.y * 19349663)) % count
 	if tile in WORLD_MOVING:
-		return pics[((world.tick / 12) % 2) * count + mix]
+		return pics[((snap.tick / 12) % 2) * count + mix]
 	return pics[mix]
 
 
@@ -3835,16 +3453,16 @@ var _under_map = null
 ## The ground under an ore or herb tile: the nearest walkable neighbour's
 ## (the four sides, then the corners), else grass where it stands.
 func _ground_under(p: Vector2i) -> Array:
-	if _under_map != world.map:
+	if _under_map != snap.zone:
 		_under.clear()
-		_under_map = world.map
+		_under_map = snap.zone
 	if _under.has(p):
 		return _under[p]
 	var found: Array = [Tiles.GRASS, p]
 	for d in NEIGHBOURS:
 		var q: Vector2i = p + d
-		if world.map.in_bounds(q) and world.map.get_tile(q) in GROUND_KINDS:
-			found = [world.map.get_tile(q), q]
+		if snap.zone.in_bounds(q) and snap.zone.get_tile(q) in GROUND_KINDS:
+			found = [snap.zone.get_tile(q), q]
 			break
 	_under[p] = found
 	return found
@@ -3952,7 +3570,7 @@ func _tree_set(tile: int) -> Array:
 ## Which kind stands at `p` (a hash of the position, apart from the one that
 ## picks the look, so kind and look do not go together).
 func _tree_kind(tile: int, p: Vector2i) -> String:
-	var kind: String = Props.tree_kind(tile, world.map.biome, p)
+	var kind: String = Props.tree_kind(tile, snap.zone.biome, p)
 	if _tree_kind_set(kind).is_empty():
 		var kinds: Array = _tree_kinds_drawn(tile)
 		return kinds[0] if not kinds.is_empty() else kind
@@ -3967,7 +3585,7 @@ func _tree_own_ground(tile: int) -> int:
 ## Whether any of `p`'s eight neighbours is `ground`.
 func _ground_near(p: Vector2i, ground: int) -> bool:
 	for d in NEIGHBOURS:
-		if world.map.in_bounds(p + d) and world.map.get_tile(p + d) == ground:
+		if snap.zone.in_bounds(p + d) and snap.zone.get_tile(p + d) == ground:
 			return true
 	return false
 
@@ -4024,7 +3642,7 @@ func _trees_in_view(x0: int, y0: int, x1: int, y1: int) -> Dictionary:
 	for y in range(y0, y1 + reach.y + 1):
 		for x in range(x0 - reach.x, x1 + reach.x + 1):
 			var p := Vector2i(x, y)
-			if world.map.in_bounds(p) and _tree_is_prop(world.map.get_tile(p)):
+			if snap.zone.in_bounds(p) and _tree_is_prop(snap.zone.get_tile(p)):
 				if not rows.has(y):
 					rows[y] = []
 				rows[y].append(p)
@@ -4097,8 +3715,8 @@ func _prop_reach() -> Vector2i:
 func _props_in_view(x0: int, y0: int, x1: int, y1: int, flat: bool) -> Dictionary:
 	var rows := {}
 	var r: Vector2i = _prop_reach()
-	for at in world.map.props_in(Rect2i(x0 - r.x, y0, x1 - x0 + 1 + 2 * r.x, y1 - y0 + 1 + r.y + 1)):
-		if bool(_prop_info(world.map.props[at]).get("flat", false)) != flat:
+	for at in snap.zone.props_in(Rect2i(x0 - r.x, y0, x1 - x0 + 1 + 2 * r.x, y1 - y0 + 1 + r.y + 1)):
+		if bool(_prop_info(snap.zone.props[at]).get("flat", false)) != flat:
 			continue
 		if not rows.has(at.y):
 			rows[at.y] = []
@@ -4108,7 +3726,7 @@ func _props_in_view(x0: int, y0: int, x1: int, y1: int, flat: bool) -> Dictionar
 
 func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
 	for at in rows.get(row, []):
-		var kind: String = world.map.props[at]
+		var kind: String = snap.zone.props[at]
 		var pics: Array = _prop_set(kind)
 		if pics.is_empty():
 			continue
@@ -4121,6 +3739,19 @@ func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
 		if info.has("base"):
 			base = Vector2(float(info["base"][0]), float(info["base"][1]))
 		ci.draw_texture_rect(tex, Rect2(Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base, size), false)
+		if info.has("fire"):
+			_draw_fire(ci, at, info["fire"])
+
+
+## The flames of the prop at `at` (index "fire": base offsets from the prop's
+## base point, and sizes), drawn in code: view/fire.gd.
+func _draw_fire(ci: CanvasItem, at: Vector2i, fires: Array) -> void:
+	var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
+	var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
+	var foot := Vector2(at) * TILE + Vector2(TILE * 0.5, TILE)
+	for i in range(fires.size()):
+		var f: Dictionary = fires[i]
+		Fire.draw(ci, foot + Vector2(float(f["x"]), float(f["y"])), float(f["s"]), t, h + 1.7 * i, _fire_bright)
 
 
 ## Which look of `kind` stands at `at`: an animated kind's frame by the
@@ -4129,7 +3760,7 @@ func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
 func _prop_look(kind: String, at: Vector2i, count: int) -> int:
 	var info: Dictionary = _prop_info(kind)
 	if info.has("frames"):
-		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+		var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
 		return (int(t * float(info.get("fps", 6))) + absi(at.x * 7 + at.y * 13)) % count
 	if bool(info.get("joins", false)):
 		# Neighbours of the same kind join; so do tiles the index names in
@@ -4139,9 +3770,9 @@ func _prop_look(kind: String, at: Vector2i, count: int) -> int:
 		var mask := 0
 		for d in [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]:
 			var q: Vector2i = at + d[0]
-			if str(world.map.props.get(q, "")) == kind:
+			if str(snap.zone.props.get(q, "")) == kind:
 				mask += int(d[1])
-			elif not with.is_empty() and world.map.in_bounds(q) and with.has(str(WORLD_TILES.get(world.map.get_tile(q), [""])[0])):
+			elif not with.is_empty() and snap.zone.in_bounds(q) and with.has(str(WORLD_TILES.get(snap.zone.get_tile(q), [""])[0])):
 				mask += int(d[1])
 		return mini(mask, count - 1)
 	return absi((at.x * 73856093) ^ (at.y * 19349663)) % count
@@ -4149,7 +3780,7 @@ func _prop_look(kind: String, at: Vector2i, count: int) -> int:
 
 func _draw_tree_row(rows: Dictionary, row: int) -> void:
 	for p in rows.get(row, []):
-		var tile: int = world.map.get_tile(p)
+		var tile: int = snap.zone.get_tile(p)
 		var kind: String = _tree_kind(tile, p)
 		var pics: Array = _tree_kind_set(kind)
 		var tex = pics[absi((p.x * 73856093) ^ (p.y * 19349663)) % pics.size()]
@@ -4166,132 +3797,16 @@ func _tile_texture(tile: int, p: Vector2i):
 	if count <= 1:
 		return _art.texture(base)
 	if tile == Tiles.WATER or tile == Tiles.LAVA:
-		return _art.texture("%s_%d" % [base, (world.tick / 12) % count])
+		return _art.texture("%s_%d" % [base, (snap.tick / 12) % count])
 	return _art.texture("%s_%d" % [base, absi((p.x * 73856093) ^ (p.y * 19349663)) % count])
 
 
-func _draw_loot(ci: CanvasItem, at: Vector2i, pile: Dictionary) -> void:
-	var origin := Vector2(at) * TILE
-	# Line B's pile in the world-art style (ef59a92b): 64 by 64 at two pixels
-	# a unit, one tile, its shadow in the picture. The older one otherwise.
-	var tex = null if old_world_art else _art.texture("world/loot")
-	if tex == null:
-		tex = _art.texture("loot")
-	if tex != null:
-		ci.draw_texture_rect(tex, Rect2(origin, Vector2(TILE, TILE)), false)
-		return
-	if not pile["items"].is_empty():
-		ci.draw_circle(origin + Vector2(16, 20), 7.0, Color("7a5230"))
-		ci.draw_rect(Rect2(origin + Vector2(13, 10), Vector2(6, 5)), Color("5e3d22"))
-	if int(pile["gold"]) > 0:
-		ci.draw_circle(origin + Vector2(10, 24), 3.5, Color("f2c230"))
-		ci.draw_circle(origin + Vector2(16, 26), 3.5, Color("ffd84d"))
-		ci.draw_circle(origin + Vector2(22, 24), 3.5, Color("f2c230"))
-
-
 func _draw_canopy(p: Vector2i, pine: bool = false) -> void:
-	var leaves = _art.texture("canopy_pine" if pine else "canopy")
-	if leaves != null:
-		draw_texture_rect(leaves, Rect2(Vector2(p) * TILE + Vector2(-8, -34), Vector2(48, 48)), false)
-		return
-	if _art.texture("tile_tree") != null:
-		return
-	var centre := Vector2(p) * TILE + Vector2(16, 8)
-	draw_circle(centre, 15.0, Color("2c5e2a"))
-	draw_circle(centre + Vector2(-4, -4), 9.0, Color("3d7a38"))
+	Ground._draw_canopy(self, p, pine)
 
 
 func _draw_actor(e) -> void:
-	var origin: Vector2 = _visual_pos(e)
-	if e.meditating:
-		_draw_meditation(e, origin)
-	# On horseback: the horse under the rider (a drawn horse until the art
-	# pass), the rider a little higher.
-	if e.mounted != "":
-		_draw_horse(e, origin)
-		origin += Vector2(0, -8)
-	if e.sailing:
-		_draw_boat(origin)
-	# Hidden: you see yourself faintly; others do not see you at all.
-	if e.hidden and e != world.player:
-		return
-	# Gear art (docs/GEAR_ART.md): when everything it wears has frames of its
-	# own, the character is built from them; otherwise the older sprite.
-	if World.is_character(e) and not e.ghost and _draw_gear(e, origin):
-		_gear_tall[e.id] = true
-		_draw_swing(e, origin)
-		return
-	_gear_tall.erase(e.id)
-	# World art (docs/world-art/CREATURES.md): creatures and townsfolk from
-	# their own frames; otherwise the older sprite.
-	_creature_drawn.erase(e.id)
-	if not World.is_character(e) and _draw_creature(e, origin):
-		_creature_drawn[e.id] = true
-		_draw_swing(e, origin)
-		return
-	var look: String = e.template
-	var dir_name: String = DIR_NAMES.get(e.heading, "d")
-	var frame := 0
-	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
-		frame = WALK_CYCLE[(world.tick / 3) % WALK_CYCLE.size()]
-	var rect := Rect2(origin + Vector2(0, -TILE * 0.5), Vector2(TILE, TILE * 1.5))
-	var tex = null
-	# What the player holds is drawn as separate layers over a bare body, so
-	# the sprite always shows the weapon and shield actually equipped.
-	var layers: Array = []
-	if World.is_character(e):
-		# A class without art of its own borrows another's (the Assassin, the Rogue's).
-		var art_class: String = str(Data.CLASSES.get(e.class_id, {}).get("art", e.class_id))
-		look = "%s_%s" % [art_class, e.race_id]
-		var size_tag: String = "s" if e.race_id in ["dwarf", "halfling"] else "n"
-		if e.equipment.has("weapon"):
-			var kind: String = Data.ITEMS[e.equipment["weapon"]].get("look", "sword")
-			layers.append(_art.texture("weapon_%s_%s_%s_%d" % [kind, size_tag, dir_name, frame]))
-		if e.equipment.has("shield"):
-			layers.append(_art.texture("shield_%s_%s_%d" % [size_tag, dir_name, frame]))
-	tex = _art.texture("actor_%s_%s_%d" % [look, dir_name, frame])
-	if tex == null and World.is_character(e):
-		tex = _art.texture("actor_%s_%s_%d" % [str(Data.CLASSES.get(e.class_id, {}).get("art", e.class_id)), dir_name, frame])
-		layers.clear()
-	# A ghost is drawn pale and see-through, bobbing a little, without its gear.
-	if e.ghost and tex != null:
-		var bob: float = sin(world.tick * 0.15) * 2.0
-		draw_texture_rect(tex, Rect2(rect.position + Vector2(0, -3 + bob), rect.size), false, Color(0.75, 0.88, 1.0, 0.45))
-		return
-	if tex != null:
-		if dir_name == "u":
-			for layer in layers:
-				if layer != null:
-					draw_texture_rect(layer, rect, false)
-		var shade: Color = Color(e.tint) if e.tint != "" else Color.WHITE
-		if e.hidden:
-			shade.a = 0.35
-		if e.meditating:
-			# Seated: a little lower.
-			rect.position.y += 5.0
-		draw_texture_rect(tex, rect, false, shade)
-		if dir_name != "u":
-			for layer in layers:
-				if layer != null:
-					draw_texture_rect(layer, rect, false)
-	else:
-		var body := Color(e.color)
-		draw_rect(Rect2(origin + Vector2(8, 28), Vector2(16, 3)), Color(0, 0, 0, 0.3))
-		draw_rect(Rect2(origin + Vector2(9, 10), Vector2(14, 18)), body)
-		draw_rect(Rect2(origin + Vector2(9, 10), Vector2(14, 18)), body.darkened(0.45), false, 1.0)
-		draw_circle(origin + Vector2(16, 5), 6.0, Color("e9c9a0") if e.template != "wolf" else body.lightened(0.2))
-		var hand: Vector2 = origin + Vector2(16, 18)
-		draw_line(hand, hand + Vector2(e.heading) * 13.0, Color("e8e8ee"), 2.0)
-	_draw_swing(e, origin)
-
-
-## A short arc in front of anyone who has just swung.
-func _draw_swing(e, origin: Vector2) -> void:
-	var swing: int = world.cooldown_left(e, "attack")
-	if swing > World.ATTACK_DELAY - 4 and swing <= World.ATTACK_DELAY:
-		var centre: Vector2 = origin + Vector2(16, 12) + Vector2(e.heading) * 14.0
-		var angle: float = Vector2(e.heading).angle()
-		draw_arc(centre, 9.0, angle - 1.1, angle + 1.1, 10, Color(1, 1, 1, 0.85), 1.5)
+	Actors._draw_actor(self, e)
 
 
 ## Back to front, the parts of a character for each facing (docs/GEAR_ART.md
@@ -4338,8 +3853,8 @@ func _draw_creature(e, origin: Vector2) -> bool:
 	if old_world_art:
 		return false
 	var frame := 0
-	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
-		frame = WALK_CYCLE[(world.tick / 3) % WALK_CYCLE.size()]
+	if e.move_delay > 0 and snap.tick - e.moved_tick < e.move_delay:
+		frame = WALK_CYCLE[(snap.tick / 3) % WALK_CYCLE.size()]
 	var tail: String = "%s_%d" % [DIR_NAMES.get(e.heading, "d"), frame]
 	# A region's kind (an Ember Wolf, say) has frames of its own colours
 	# (Line B, ce4b98f2): no tint over them. Without them, the plain frames
@@ -4353,7 +3868,7 @@ func _draw_creature(e, origin: Vector2) -> bool:
 	if info.is_empty() or tex == null:
 		return false
 	var shade: Color = Color(e.tint) if e.tint != "" and key == e.template else Color.WHITE
-	if world.effect_left(e, "slowed") > 0:
+	if int(e.effects.get("slowed", 0)) > 0:
 		shade = shade * SLOWED_TINT
 	if e.hidden:
 		shade.a = 0.35
@@ -4365,9 +3880,9 @@ func _draw_creature(e, origin: Vector2) -> bool:
 ## has a skin for it (Data.REGION_SKINS, as World sets its tint) and Line B
 ## drew that skin; else its template.
 func _creature_key(e) -> String:
-	if not Data.REGION_SKINS.get(world.map.landmass, {}).has(e.template):
+	if not Data.REGION_SKINS.get(snap.zone.landmass, {}).has(e.template):
 		return e.template
-	var key: String = "%s@%s" % [e.template, world.map.landmass]
+	var key: String = "%s@%s" % [e.template, snap.zone.landmass]
 	return key if not _creature_info(key).is_empty() else e.template
 
 
@@ -4389,38 +3904,7 @@ const GEAR_SHORT: Array[String] = ["dwarf", "halfling", "gnome"]
 
 ## For tools/gear_preview.gd: whether `e` would be drawn from gear frames now.
 func _draw_gear_check(e) -> bool:
-	return _gear_textures(e).size() > 0
-
-
-## Draws a character from the frames of what it wears (assets/gear/, made by
-## tools/gear_art.py). False, drawing nothing, when any worn piece has no
-## frames yet, so a half-drawn outfit never shows.
-func _draw_gear(e, origin: Vector2) -> bool:
-	var textures: Dictionary = _gear_textures(e)
-	if textures.is_empty():
-		return false
-	var dir_name: String = DIR_NAMES.get(e.heading, "d")
-	var rect: Rect2 = _gear_rect(e, origin)
-	var shade := Color.WHITE
-	if world.effect_left(e, "slowed") > 0:
-		shade = SLOWED_TINT
-	if e.hidden:
-		shade.a = 0.35
-	# A "light" glow also brightens the figure a little (GEAR_ART 6.1): the
-	# parts drawn overbright in the glow's colour, pulsing with it.
-	for aura in _auras_of(e):
-		if aura["shape"] == "light" and not old_world_art:
-			var c := Color(str(aura["colour"]))
-			var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
-			var k: float = LIGHT_ON_FIGURE * (0.72 + 0.28 * sin(t * 2.4))
-			shade = Color(shade.r + k * c.r, shade.g + k * c.g, shade.b + k * c.b, shade.a)
-			break
-	var disarmed: bool = world.effect_left(e, "disarmed") > 0
-	for slot in GEAR_ORDER[dir_name]:
-		if textures.has(slot):
-			var tone: Color = shade * DISARMED_SHADE if disarmed and slot == "weapon" else shade
-			draw_texture_rect(textures[slot], rect, false, tone)
-	return true
+	return Actors._draw_gear_check(self, e)
 
 
 ## A slowed body's cool tint (owner's sheet, 7).
@@ -4482,33 +3966,7 @@ func _auras_of(e) -> Array:
 ## everyone: each glowing character's glows, behind where it stands. Only
 ## characters drawn from gear frames glow.
 func _paint_glows(ci: CanvasItem) -> void:
-	if world == null:
-		return
-	var since: int = _prof_start()
-	var v: Array[int] = _view_tiles()
-	for e in _view_actors(v[0], v[1], v[2], v[3]):
-		if not World.is_character(e) and not e.ghost and not e.hidden:
-			_draw_boss_glow(ci, e)
-		if not World.is_character(e) or e.ghost or (e.hidden and e != world.player):
-			continue
-		var auras: Array = _auras_of(e)
-		if auras.is_empty() or not _draw_gear_check(e):
-			continue
-		var origin: Vector2 = _visual_pos(e)
-		if e.mounted != "":
-			origin += Vector2(0, -8)
-		var at: Vector2 = _gear_rect(e, origin).position - AURA_FRAME_AT
-		var short: bool = e.race_id in GEAR_SHORT
-		# Smooth between ticks, and out of step with everyone else's.
-		var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
-		for aura in auras:
-			var shape: String = aura["shape"]
-			var spot: Vector2 = at + Vector2(0, AURA_SHORT_DROP[shape] if short else 0.0)
-			_draw_aura(ci, shape, Color(str(aura["colour"])), spot, t, 0.35 if e.hidden else 1.0)
-	_paint_body_fx(ci, v)
-	_paint_spell_fx(ci)
-	_paint_prop_lights(ci, v)
-	_prof_add("_paint_glows", since)
+	Actors._paint_glows(self, ci)
 
 
 ## Holds and the gate on a body, on the overlay (screen space): rooted, a
@@ -4519,30 +3977,30 @@ func _paint_hold_marks(ci: Control, e, top: Vector2) -> void:
 	if not e.alive:
 		return
 	var feet: Vector2 = _to_screen(_visual_pos(e) + Vector2(TILE * 0.5, TILE * 0.9))
-	if world.effect_left(e, "rooted") > 0:
+	if int(e.effects.get("rooted", 0)) > 0:
 		_squashed_arc(ci, feet, 21.0, 0.0, TAU, Color("78a046"), 2.5)
 		for k in range(6):
 			var a: float = k * TAU / 6.0 + 0.3
 			var at: Vector2 = feet + Vector2(cos(a) * 19.0, sin(a) * 8.0)
 			ci.draw_line(at, at + Vector2(cos(a) * 4.0, -9.0), Color.BLACK, 4.0)
 			ci.draw_line(at, at + Vector2(cos(a) * 4.0, -9.0), Color("5a8232"), 2.0)
-	if world.effect_left(e, "steadied") > 0:
+	if int(e.effects.get("steadied", 0)) > 0:
 		_squashed_arc(ci, feet, 20.0, 0.0, TAU, Color("c8c8d2"), 1.5)
-	if world.effect_left(e, "disarmed") > 0:
+	if int(e.effects.get("disarmed", 0)) > 0:
 		# A small cross at the weapon hand (a creature: over its middle).
 		var hand: Vector2 = _to_screen(_gear_hand(e)) if _draw_gear_check(e) else feet + Vector2(0, -TILE * 0.6)
 		for d in [Vector2(5, 5), Vector2(5, -5)]:
 			ci.draw_line(hand - d, hand + d, Color.BLACK, 4.0)
 		for d in [Vector2(5, 5), Vector2(5, -5)]:
 			ci.draw_line(hand - d, hand + d, Color("dc6e50"), 2.0)
-	if world.effect_left(e, "blinded") > 0:
+	if int(e.effects.get("blinded", 0)) > 0:
 		var head: Vector2 = top + Vector2(0, 14)
 		for k in range(3):
-			var a0: float = k * 1.05 + world.tick * 0.08
+			var a0: float = k * 1.05 + snap.tick * 0.08
 			ci.draw_arc(head, 9.0 + k * 3.0, a0, a0 + 3.8, 12, Color("3c3c46"), 2.0)
 	if e.gate_at > 0:
 		var wait: float = float(Data.SPELLS["homeward_gate"].get("wait", 100))
-		var done: float = clampf(1.0 - float(e.gate_at - world.tick) / wait, 0.0, 1.0)
+		var done: float = clampf(1.0 - float(e.gate_at - snap.tick) / wait, 0.0, 1.0)
 		_squashed_arc(ci, feet, 26.0, 0.0, TAU, Color(0.25, 0.25, 0.25, 0.9), 2.5)
 		_squashed_arc(ci, feet, 26.0, -PI * 0.5, -PI * 0.5 + TAU * done, Color("ffdc78"), 2.5)
 
@@ -4654,26 +4112,26 @@ func _paint_spell_fx(ci: CanvasItem) -> void:
 ## bubble, slow blue motes on the slowed, a cool shimmer round your own
 ## veiled figure (others veiled are not seen at all).
 func _paint_body_fx(ci: CanvasItem, v: Array[int]) -> void:
-	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
+	var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
 	for e in _view_actors(v[0], v[1], v[2], v[3]):
-		if not e.alive or e.effects.is_empty() or (e.hidden and e != world.player):
+		if not e.alive or e.effects.is_empty() or (e.hidden and e != snap.me):
 			continue
 		var origin: Vector2 = _visual_pos(e)
 		var corner: Vector2 = _gear_rect(e, origin).position - AURA_FRAME_AT
-		if world.effect_left(e, "warded") > 0:
+		if int(e.effects.get("warded", 0)) > 0:
 			_draw_aura(ci, "bubble", Color("78c8ff"), corner, t + e.id, 0.6)
 		for effect in BODY_MOTES:
-			if world.effect_left(e, effect) > 0:
+			if int(e.effects.get(effect, 0)) > 0:
 				_draw_aura(ci, "embers", BODY_MOTES[effect][0], corner, t + e.id + effect.length(), BODY_MOTES[effect][1])
-		if e == world.player and world.effect_left(e, "veiled") > 0:
+		if e == snap.me and int(e.effects.get("veiled", 0)) > 0:
 			_draw_aura(ci, "light", Color("4a5a80"), corner, t, 1.0)
 	# A readied blow (SPELLS S4-S5): a small glow at the weapon hand while
 	# it waits, on anyone drawn from gear frames.
 	for e in _view_actors(v[0], v[1], v[2], v[3]):
-		if not e.alive or e.next_blow.is_empty() or (e.hidden and e != world.player):
+		if not e.alive or e.next_blow.is_empty() or (e.hidden and e != snap.me):
 			continue
 		var blow: Dictionary = e.next_blow
-		if world.tick > int(blow.get("until", 0)) or int(blow.get("left", 0)) <= 0:
+		if snap.tick > int(blow.get("until", 0)) or int(blow.get("left", 0)) <= 0:
 			continue
 		var look: Array = READIED_BLOW.get(str(blow.get("what", "")), [])
 		if look.is_empty() or not _draw_gear_check(e):
@@ -4705,75 +4163,24 @@ const LIGHT_PIC_REACH := 19.0
 
 
 func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
-	var tex = _art.texture("gear/aura/light")
-	if tex == null:
-		return
-	var r: Vector2i = _prop_reach()
-	var found: Array = []
-	for at in world.map.props_in(Rect2i(v[0] - r.x - 2, v[1] - 2, v[2] - v[0] + 5 + 2 * r.x, v[3] - v[1] + 5 + r.y)):
-		if _prop_info(world.map.props[at]).has("light"):
-			found.append(at)
-	if found.is_empty():
-		return
-	var me: Vector2i = world.player.pos
-	found.sort_custom(func(a, b): return (a - me).length_squared() < (b - me).length_squared())
-	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc
-	for i in range(mini(found.size(), PROP_LIGHTS_MAX)):
-		var at: Vector2i = found[i]
-		var kind: String = world.map.props[at]
-		var info: Dictionary = _prop_info(kind)
-		var light: Dictionary = info["light"]
-		var pics: Array = _prop_set(kind)
-		var look: int = _prop_look(kind, at, maxi(1, pics.size())) if not info.has("frames") else 0
-		var c = light.get("colour", "ffffff")
-		var colour := Color(str(c[look % c.size()]) if c is Array else str(c))
-		var k := 0.62
-		if bool(info.get("flicker", kind.contains("torch") or kind.contains("brazier"))):
-			var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
-			k *= 0.82 + 0.12 * sin(t * 11.0 + h) + 0.06 * sin(t * 17.3 + h * 2.0)
-		# Its centre: the upper part of the drawn box (the flame, the stone).
-		var size := Vector2(float(info["size"][0]), float(info["size"][1]))
-		var base := Vector2(float(info["base"][0]), float(info["base"][1]))
-		var box: Array = info.get("box", [0, 0, size.x, size.y])
-		var spot := Vector2((float(box[0]) + float(box[2])) * 0.5, float(box[1]) + (float(box[3]) - float(box[1])) * 0.25)
-		var centre: Vector2 = Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base + spot
-		var grow: float = float(light.get("radius", 40)) / LIGHT_PIC_REACH
-		ci.draw_set_transform(centre, 0.0, Vector2(grow, grow))
-		ci.draw_texture_rect(tex, Rect2(-AURA_CENTRE["light"], AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_lights = Glow.collect(self, v)
+	Glow.paint_ground(ci, _lights)
 
 
-## Bosses (docs/world-art B3.4): the light glow behind each, in a bright
-## version of the boss's own colour, grown to its frame and centred on its
-## body. Only with the creature frames (the older sprites have none).
-func _draw_boss_glow(ci: CanvasItem, e) -> void:
-	if old_world_art or not bool(Data.NPCS.get(e.template, {}).get("boss", false)):
-		return
-	var info: Dictionary = _creature_info(e.template)
-	var tex = _art.texture("gear/aura/light")
-	if info.is_empty() or tex == null:
-		return
-	var rect: Rect2 = _creature_rect(_visual_pos(e), info)
-	var bb: Array = info["bbox"]
-	var body: Vector2 = rect.position + Vector2(float(bb[0]) + float(bb[2]), float(bb[1]) + float(bb[3])) * 0.5
-	var grow: float = maxf(rect.size.x / GEAR_FRAME.x, rect.size.y / GEAR_FRAME.y) * 1.15
-	var own := Color(str(Data.NPCS[e.template]["color"]))
-	var colour: Color = Color.from_hsv(own.h, clampf(own.s, 0.35, 0.85), 1.0)
-	var t: float = world.tick / float(World.TICKS_PER_SECOND) + _acc + e.id * 1.618
-	var k: float = 0.72 + 0.28 * sin(t * 2.4)
-	var centre: Vector2 = AURA_CENTRE["light"]
-	ci.draw_set_transform(body, 0.0, Vector2(grow, grow))
-	ci.draw_texture_rect(tex, Rect2(-centre, AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+## The halo of the same lights over the props and bodies (view/glow.gd).
+func _paint_light_top(ci: CanvasItem) -> void:
+	var since: int = _prof_start()
+	Glow.paint_top(ci, _lights)
+	_prof_add("_paint_light_top", since)
 
 
 ## The boss fighting you, or null: a living boss in view whose target you
 ## are, who holds a grudge against you, or whom you have targeted.
 func _boss_fighting_you():
-	var p = world.player
+	var p = snap.me
 	var v: Array[int] = _view_tiles()
 	for e in _view_actors(v[0], v[1], v[2], v[3]):
-		if e.alive and not World.is_character(e) and bool(Data.NPCS.get(e.template, {}).get("boss", false)):
+		if e.alive and not Rules.is_character(e) and bool(Data.NPCS.get(e.template, {}).get("boss", false)):
 			if e.target_id == p.id or e.threat.has(p.id) or _target == e:
 				return e
 	return null
@@ -4796,49 +4203,7 @@ func _paint_boss_bar(ci: Control) -> void:
 ## turns, the bubble drifts, the sparks fall, the embers rise, the ring
 ## breathes.
 func _draw_aura(ci: CanvasItem, shape: String, colour: Color, at: Vector2, t: float, strength: float) -> void:
-	var tex = _art.texture("gear/aura/" + shape)
-	if tex == null:
-		return
-	var tint := Color(colour.r, colour.g, colour.b, strength)
-	match shape:
-		"light":
-			var k: float = 0.72 + 0.28 * sin(t * 2.4)
-			tint = Color(colour.r * k, colour.g * k, colour.b * k, strength)
-			ci.draw_texture_rect(tex, Rect2(at, AURA_SIZE), false, tint)
-		"burst":
-			var centre: Vector2 = AURA_CENTRE["burst"]
-			ci.draw_set_transform(at + centre, t * 0.3, Vector2.ONE)
-			ci.draw_texture_rect(tex, Rect2(-centre, AURA_SIZE), false, tint)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		"bubble":
-			# Its picture is lit nearly all over: at full strength it turns a
-			# light floor white, so it is added at a little over half.
-			var drift := Vector2(sin(t * 0.9) * 1.5, sin(t * 0.63 + 1.0) * 1.2)
-			tint = Color(colour.r * 0.55, colour.g * 0.55, colour.b * 0.55, strength)
-			ci.draw_texture_rect(tex, Rect2(at + drift, AURA_SIZE), false, tint)
-		"sparks", "embers":
-			# The picture scrolled by `shift` rows, wrapping, band by band so
-			# each band can fade by its height.
-			var shift: float = fposmod(t * (SPARKS_SPEED if shape == "sparks" else -EMBERS_SPEED), AURA_SIZE.y)
-			var y0 := 0.0
-			while y0 < AURA_SIZE.y:
-				var k: float = _aura_fade(shape, y0 + AURA_BAND * 0.5)
-				if k > 0.0:
-					var band_tint := Color(colour.r, colour.g, colour.b, strength * k)
-					var src: float = fposmod(y0 - shift, AURA_SIZE.y)
-					var first: float = minf(AURA_BAND, AURA_SIZE.y - src)
-					ci.draw_texture_rect_region(tex, Rect2(at + Vector2(0, y0), Vector2(AURA_SIZE.x, first)), Rect2(0, src, AURA_SIZE.x, first), band_tint)
-					if first < AURA_BAND:
-						ci.draw_texture_rect_region(tex, Rect2(at + Vector2(0, y0 + first), Vector2(AURA_SIZE.x, AURA_BAND - first)), Rect2(0, 0, AURA_SIZE.x, AURA_BAND - first), band_tint)
-				y0 += AURA_BAND
-		"ring":
-			# Round the feet, breathing a little in size and strength.
-			var z: float = 1.0 + 0.06 * sin(t * 1.8)
-			var k: float = 0.75 + 0.25 * sin(t * 1.8 + 1.0)
-			var feet: Vector2 = AURA_CENTRE["ring"]
-			ci.draw_set_transform(at + feet, 0.0, Vector2(z, z))
-			ci.draw_texture_rect(tex, Rect2(-feet, AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, strength))
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	Actors._draw_aura(self, ci, shape, colour, at, t, strength)
 
 
 ## How strongly the sparks or embers show at row `y` of their picture, 0 to 1.
@@ -4862,36 +4227,6 @@ func _prof_start() -> int:
 func _prof_add(part: String, since: int) -> void:
 	if _prof_on:
 		frame_prof[part] = int(frame_prof.get(part, 0)) + Time.get_ticks_usec() - since
-
-
-## The frame of each part `e` wears, by slot, for its facing and step; empty
-## when any worn piece has none.
-func _gear_textures(e) -> Dictionary:
-	var looks := {}
-	for slot in ["armor", "helmet", "shield", "weapon"]:
-		var id: String = str(e.equipment.get(slot, ""))
-		if id == "":
-			continue
-		var look: String = str(Data.ITEMS.get(id, {}).get("gear", ""))
-		if look == "":
-			return {}
-		looks[slot] = look
-	if not looks.has("armor"):
-		looks["armor"] = "bare"
-	var body: String = "short" if e.race_id in GEAR_SHORT else "tall"
-	var dir_name: String = DIR_NAMES.get(e.heading, "d")
-	var frame := 0
-	if e.move_delay > 0 and world.tick - e.moved_tick < e.move_delay:
-		frame = 1 + (world.tick / 3) % 4
-	# A strike or a cast shows over standing and walking (GEAR_ART 8.3, A4);
-	# if any part lacks that frame, the plain one, so nobody flickers to
-	# the older sprite.
-	var act: int = _action_frame(e)
-	if act > 0:
-		var acting: Dictionary = _gear_textures_at(looks.duplicate(), e, "%s_%s_%d" % [body, dir_name, act])
-		if not acting.is_empty():
-			return acting
-	return _gear_textures_at(looks, e, "%s_%s_%d" % [body, dir_name, frame])
 
 
 ## `e` standing, facing down, from its gear frames, cut to its outline, as
@@ -4955,120 +4290,23 @@ var _cast_seen := {}
 func _action_frame(e) -> int:
 	if old_world_art:
 		return 0
-	var swing: int = world.cooldown_left(e, "attack")
+	var swing: int = int(e.cooldown["attack"])
 	var since: int = World.ATTACK_DELAY - swing
 	if swing > 0 and since >= 0 and since < STRIKE_TICKS:
 		return 5 if since < STRIKE_TICKS / 2 else 6
 	var seen: Array = _cast_seen.get(e.id, [e.cast_at, -1000])
 	if e.cast_at > int(seen[0]) and _cast_seen.has(e.id):
-		seen = [e.cast_at, world.tick]
+		seen = [e.cast_at, snap.tick]
 	elif e.cast_at != int(seen[0]):
 		seen = [e.cast_at, int(seen[1])]
 	_cast_seen[e.id] = seen
-	return 7 if world.tick - int(seen[1]) < CAST_SHOW else 0
-
-
-## The meditation aura (owner, 2026-11-30): it changes every 10 levels,
-## from a faint ring to a crown of light, and pulses as mana comes back.
-func _draw_meditation(e, origin: Vector2) -> void:
-	var tier: int = clampi(int(e.level) / 10, 0, 5)
-	var feet: Vector2 = origin + Vector2(TILE * 0.5, TILE * 0.85)
-	var t: float = world.tick / 20.0 + _acc
-	var pulse: float = 0.5 + 0.5 * sin(t * 3.0)
-	match tier:
-		0:
-			# Levels 1-9: a soft blue ring that breathes.
-			draw_arc(feet, 12.0 + pulse * 3.0, 0.0, TAU, 24, Color(0.5, 0.7, 1.0, 0.5 + 0.3 * pulse), 2.0)
-		1:
-			# 10-19: the ring and two motes circling.
-			draw_arc(feet, 14.0, 0.0, TAU, 24, Color(0.5, 0.75, 1.0, 0.6), 2.0)
-			for k in range(2):
-				var a: float = t * 2.0 + k * PI
-				draw_circle(feet + Vector2(cos(a) * 16.0, sin(a) * 6.0 - 10.0), 2.5, Color(0.75, 0.9, 1.0, 0.9))
-		2:
-			# 20-29: green motes rising.
-			draw_arc(feet, 15.0, 0.0, TAU, 28, Color(0.45, 0.9, 0.55, 0.55), 2.0)
-			for k in range(5):
-				var rise: float = fposmod(t * 18.0 + k * 9.0, 36.0)
-				draw_circle(feet + Vector2(-12.0 + k * 6.0, -rise), 2.0, Color(0.6, 1.0, 0.6, 1.0 - rise / 36.0))
-		3:
-			# 30-39: a turning violet circle of runes.
-			var pts := PackedVector2Array()
-			for k in range(7):
-				var a: float = t * 0.8 + k * TAU / 6.0
-				pts.append(feet + Vector2(cos(a) * 18.0, sin(a) * 7.0))
-			draw_polyline(pts, Color(0.75, 0.5, 1.0, 0.8), 2.0)
-			draw_arc(feet, 20.0, 0.0, TAU, 32, Color(0.6, 0.4, 1.0, 0.35 + 0.3 * pulse), 1.5)
-		4:
-			# 40-49: golden rays.
-			for k in range(8):
-				var a: float = t * 0.6 + k * TAU / 8.0
-				draw_line(feet + Vector2(cos(a), sin(a) * 0.4) * 10.0, feet + Vector2(cos(a), sin(a) * 0.4) * (20.0 + pulse * 6.0), Color(1.0, 0.85, 0.35, 0.7), 2.0)
-			draw_arc(feet, 12.0, 0.0, TAU, 24, Color(1.0, 0.9, 0.5, 0.7), 2.0)
-		_:
-			# 50: a double crown of light with orbs.
-			draw_arc(feet, 14.0, 0.0, TAU, 28, Color(1.0, 0.95, 0.8, 0.8), 2.0)
-			draw_arc(feet, 22.0 + pulse * 2.0, 0.0, TAU, 36, Color(1.0, 0.85, 0.4, 0.6), 2.0)
-			for k in range(4):
-				var a: float = t * 1.5 + k * TAU / 4.0
-				draw_circle(feet + Vector2(cos(a) * 22.0, sin(a) * 9.0 - 14.0), 3.0, Color(1.0, 0.95, 0.7, 0.95))
+	return 7 if snap.tick - int(seen[1]) < CAST_SHOW else 0
 
 
 ## The character's states as small badges at the bottom left of the view:
 ## safe mode, meditating, hidden, well fed, carrying the Relic, renegade,
 ## beginner, warded by a Knot.
 func _paint_badges(ci: Control) -> void:
-	var p = world.player
-	var badges: Array = []
-	badges.append(["SAFE", Color("5fae5f")] if p.safe_mode else ["UNSAFE", Color("d0503a")])
-	if p.mounted != "":
-		badges.append(["MOUNTED", Color("c89a5a")])
-	if p.sailing:
-		badges.append(["SAILING", Color("6aa8d8")])
-	if p.meditating:
-		badges.append(["MEDITATING", Color("6a8fe0")])
-	if p.hidden:
-		badges.append(["HIDDEN", Color("8a8a96")])
-	if p.effects.has("well_fed"):
-		badges.append(["WELL FED", Color("d0a040")])
-	if p.carrying == "relic":
-		badges.append(["RELIC", Color("e8c050")])
-	if p.side == "unsworn":
-		badges.append(["RENEGADE", Color("b03030")])
-	if p.newcomer:
-		badges.append(["BEGINNER", Color("a0c8a0")])
-	# Carrying a Warding Knot (docs/ITEMS.md I8): a death will not cost the bag.
-	var knots: int = int(p.inventory.get("warding_knot", 0))
-	if knots > 0:
-		badges.append(["WARDED" if knots == 1 else "WARDED x%d" % knots, Color("b89cff")])
-	var at := Vector2(VIEW.position.x + 10.0, VIEW.end.y - 88.0)
-	for b in badges:
-		var text: String = b[0]
-		var width: float = 12.0 + text.length() * 7.5
-		var box := Rect2(at, Vector2(width, 18.0))
-		ci.draw_rect(box, Color(0, 0, 0, 0.6))
-		ci.draw_rect(box, b[1], false, 1.5)
-		ci.draw_string(_font, at + Vector2(6, 13), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, b[1])
-		at.x += width + 6.0
+	Actors._paint_badges(self, ci)
 
 
-## A horse under its rider, by its tier's colour, facing the rider's way.
-func _draw_horse(e, origin: Vector2) -> void:
-	var coat: Color = {"riding_horse": Color("8a5a32"), "war_horse": Color("4a3a30"), "destrier": Color("d8d0c0")}.get(e.mounted, Color("8a5a32"))
-	var side: float = -1.0 if e.heading == Vector2i(-1, 0) else 1.0
-	var body := Rect2(origin + Vector2(4, 16), Vector2(24, 11))
-	draw_rect(Rect2(origin + Vector2(6, 30), Vector2(20, 3)), Color(0, 0, 0, 0.3))
-	for leg in [7.0, 11.0, 21.0, 25.0]:
-		draw_rect(Rect2(origin + Vector2(leg - 1.5, 25), Vector2(3, 7)), coat.darkened(0.3))
-	draw_rect(body, coat)
-	var head_x: float = 26.0 if side > 0 else 0.0
-	draw_rect(Rect2(origin + Vector2(head_x, 10), Vector2(7, 9)), coat)
-	draw_rect(Rect2(origin + Vector2(head_x + (1.0 if side > 0 else 2.0), 10), Vector2(4, 3)), coat.darkened(0.45))
-
-
-## A rowboat under its rower (a drawn boat until the art pass).
-func _draw_boat(origin: Vector2) -> void:
-	var hull := PackedVector2Array([origin + Vector2(2, 22), origin + Vector2(30, 22), origin + Vector2(26, 31), origin + Vector2(6, 31)])
-	draw_colored_polygon(hull, Color("7a5230"))
-	draw_line(origin + Vector2(2, 22), origin + Vector2(30, 22), Color("a87a4a"), 2.0)
-	draw_line(origin + Vector2(0, 26), origin + Vector2(8, 34), Color("c8a878"), 2.0)

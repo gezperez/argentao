@@ -11,6 +11,12 @@ in section 3.
 
 ### Where it stands (2026-12-03, end of round)
 
+**Added 2026-12-03:** `docs/TWEAKS.md` (R1 to R5), small rule changes built in
+GDScript before ENGINE E4. Built by the Engine line after SV2 (owner: two
+sessions only, Engine and Server; the Server line does SV4 meanwhile). R3 and R4
+touch `sim/world.gd`, which the Server line rewrites in SV2: agree the
+functions first, or build after SV2.
+
 The owner closed the round on 2026-12-03: each line finishes its step,
 lands everything on main, and waits. No new steps start until the owner
 plans the next round. Every finished branch is in main (`more-tests`,
@@ -31,7 +37,10 @@ plans the next round. Every finished branch is in main (`more-tests`,
 **The next round (owner, 2026-12-03): performance and server mode first,
 then the rest.** Its plan is `docs/SERVER.md`: the file split, S8 and S9,
 then the seam, many players, accounts, the network and a cloud server
-(steps SV1 to SV8). The rule plans wait behind it.
+(steps SV1 to SV8). The rule plans wait behind it. **Re-planned the same
+day in `docs/ENGINE.md`:** the whole simulation goes to C++ (line Engine:
+G1 to G3, E0 to E11) beside line Server (SV1 to SV8); S8 is dropped and
+S9 is ENGINE E3; rule changes wait for the flip (ENGINE E9).
 
 Each plan starts with a "Where it stands (2026-12-03)" section: what is
 done, the next steps and the open questions. `docs/DECISIONS.md` gathers

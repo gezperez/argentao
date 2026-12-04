@@ -6,12 +6,16 @@ extends RefCounted
 
 const Steer = preload("res://sim/ai/steer.gd")
 const R = preload("res://sim/ai/act.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 const ACTIVITY := "guard"
 
 
 static func tick(w, e, m: Dictionary) -> int:
 	var g = w.groups.get(e.group)
+	if Recorder.acting:
+		var gd = g["guard"] if g != null and g.has("guard") else null
+		Recorder.act_ask(w, "guard", [], "-" if gd == null else "%d/%d/%d/%d/%d" % [int(gd["at"][0]), int(gd["at"][1]), int(gd["until"]), int(gd["safe"][0]), int(gd["safe"][1])])
 	if g == null or not g.has("guard"):
 		return R.DONE
 	var guard: Dictionary = g["guard"]

@@ -26,6 +26,11 @@ brass accent, serif headings, framed panels, darker and richer art),
 
 ## Where it stands (2026-12-03)
 
+**Polish (`docs/POLISH.md`, after the port):** night is settled as moody
+but readable (PO12, ART R4: about 40% darker with a blue tint); a plain
+clothes set (PO13); the accepted art still on branches lands (PO14); the
+interface trim from a sample sheet (PO15).
+
 **Done** (the steps of 4.1, built by the plans that replaced them):
 - R0, the sample: the gear sample sheet, `docs/GEAR_ART.md` G0
   (f1e486d0), and line B's world sample, B0 (124b60ac).
@@ -42,7 +47,8 @@ brass accent, serif headings, framed panels, darker and richer art),
   props and buildings (4151754b, 8308eccb); animated props and their
   light (01295243); the loot pile (ef59a92b).
 - R5, creatures and bosses: all creatures redrawn (8ebcb209), in the game
-  (48828066); a glow behind every boss and its health bar (f7f72b17);
+  (48828066); a glow behind every boss and its health bar (f7f72b17; the glow was removed,
+  TWEAKS R1);
   the newer creatures as they came (a8d16727, df4114e3).
 - R6, the interface, in part: the creation portrait, the minimap and the
   bestiary on the new art (226a3697).
@@ -65,16 +71,13 @@ brass accent, serif headings, framed panels, darker and richer art),
 
 **Open questions:**
 1. Night: wanted now, and how dark? (R4.)
-2. Big bosses: only drawn big, or standing on several tiles too?
-   (Question 4 below; `docs/DECISIONS.md` 25 recommends drawn big only.)
-3. Old or new look for the world: the 2015 look (stone, iron,
-   parchment) or today's? (Question 3; DECISIONS 24 recommends today's
-   for the interface, the earthier one for the world.)
+2. *(Settled: big bosses are only drawn big, DECISIONS 25; the interface
+   in today's look and the world in the older, earthier one, DECISIONS 24.)*
+3. *(Settled with 2.)*
 4. The interface trim (R6): a sample sheet first, or is the interface
    good enough as it is?
-5. Who draws: questions 2 and 6 are settled in practice (the tools
-   draw everything; one body per gender, short bodies for dwarves and
-   gnomes). Any single piece to be redrawn by hand?
+5. *(Settled: the tool draws everything and any piece may be redrawn by
+   hand later, DECISIONS 4; two bodies, tall and short, DECISIONS 26.)*
 6. **Soft edges between kinds of ground** (grass to road, sand, water;
    `docs/world-art/GROUND-STUDY.md` option F): (a) edge and corner pieces,
    about 13 per pair of kinds (line B), with a neighbour lookup in the
@@ -92,6 +95,84 @@ brass accent, serif headings, framed panels, darker and richer art),
    inn, smithy) lack the detail Thornhold's have (eaves, sills, dormers,
    steps, lanterns, ivy, front gables): (a) redraw them with the same
    recipe so all towns match (a sample sheet first); (b) keep them.
+
+
+### Drawn for the Client line (DECISIONS 53 to 56, 2026-12-04)
+
+The owner said yes to all four; the art is drawn and in `assets/`. Each
+needs rules and map work before it shows in the game, which is the Client
+line's (it wires them in); nothing below is in `sim/` or the maps yet.
+
+**54, paving and planks** (`python3 tools/world_art.py town-ground`;
+sample `docs/world-art/town-ground-sample.png`). Three new ground kinds,
+64 by 64, four looks each, picked by the position hash like the rest:
+- `assets/world/paving_0..3.png`: flagstones for town squares.
+- `assets/world/street_0..3.png`: setts for streets.
+- `assets/world/planks_0..3.png`: boards for quays and piers. The boards
+  run east and west; a pier running north and south looks right as it is
+  (boards across a walker going north), so no turned set is drawn.
+Needs: three walkable tile ids in `sim/tiles.gd` (PAVING, STREET, PLANKS;
+sound and footsteps as FLOOR for paving and street, as the bridge for
+planks), their rows in `view/main.gd`'s tile table (`["paving", 4]`,
+`["street", 4]`, `["planks", 4]`), the minimap colours, and the maps
+(Thornhold's squares and streets, MAPS 8; the harbour towns' quays) to
+place them.
+
+**53, soft edges** (`python3 tools/world_art.py ground-edges`; sample
+`docs/world-art/ground-edges-sample.png`, hard edges left, soft right).
+95 see-through overlays, 64 by 64, in `assets/world/edges/` with an
+`index.json`. Kinds rank road < dirt < sand < grass < snow; a higher kind
+spills a ragged lip onto a lower neighbour. For each tile the view draws
+the tile, then for every higher kind round it:
+- `<kind>_<mask>.png`, mask = the sides where that kind lies (N=1, E=2,
+  S=4, W=8; 1 to 15);
+- `<kind>_<ne|se|sw|nw>.png` for a diagonal neighbour of that kind when
+  neither side beside that corner is.
+Water instead gets `shore_*` the same way for any land beside it
+(shallows and foam); lava, walls, floors and the new paving keep hard
+edges. `edges_for()` in `tools/world_art.py` is the lookup written out as
+the reference. Needs: only the view (`view/main.gd`'s ground pass, line
+A's part of option F); no rules or map change. The overlays are static,
+so water's two frames still show under them.
+
+**55, town walls** (`python3 tools/world_art.py props-extra town_wall
+town_tower town_gate`, drawn in `tools/world_props.py`; sample
+`docs/world-art/town-walls-sample.png`, every piece in
+`docs/world-art/props-walls.png`). Three props of one tile each in
+`assets/world/props/` with their `index.json` entries, all `joins` and
+`joins_with` each other, picked by neighbour mask (N=1, E=2, S=4, W=8) as
+the fence and the bridge are:
+- `town_wall_0..15`: the curtain wall, a walk and battlements on top,
+  its arms toward each neighbour (a lone piece, mask 0, runs east-west).
+- `town_tower_0..15`: the same arms under a round tower with a slate cone
+  and a flag; for the ring's corners and every few tiles along a run.
+- `town_gate_0`: a gate in a wall running east-west; the way goes north
+  and south through its arch. `town_gate_1`: a gate in a wall running
+  north-south; the way goes east and west under the walk (the passage is
+  hidden under the wall, as walking through a gateway should look).
+  The view picks look 0 when the gate has an east or west wall neighbour,
+  else 1 (index key `gate`).
+The pictures are one tile wide and end at the tile's foot, so arms meet
+the next piece without a seam. Needs: a `town_wall` kind in the props
+rules (MAPS 8 table: 1 by 1, blocks all) with `town_tower` the same and
+`town_gate` blocking nothing (or only its two wall sides), the view's
+join lookup treating the three as one family (`joins_with`), and
+Thornhold's moor ring (about 30 by 22 tiles, four gates) placed on the
+map.
+
+**56, the first town buildings** (`python3 tools/world_art.py
+first-town`; sample `docs/world-art/first-town-sample.png`, each as it
+was beside the new). `house_s`, `house_m`, `temple`, `bank`, `smithy` and
+`inn` redrawn with Thornhold's recipe: the small house a front gable,
+dormers on the rest, timber framing and braces, shutters and flower
+boxes, lamps by the doors, steps, a round window and lancets on the
+temple, columns, pediment, barred windows and a coin sign on the bank, an
+awning, anvil, quench tub and hammer sign on the smithy, the mug sign and
+a barrel on the inn. Same footprints, the same file names; only their
+`index.json` entries changed (two pictures grew two units at the top, so
+their base point moved with the picture). Needs: nothing in the rules or
+maps; the robot's pixel shots of towns will differ and want new
+references (Client line).
 
 ---
 
@@ -148,8 +229,10 @@ of 2015 and 2016 and its wiki of 2013 (through the Internet Archive).
   colours (red, blue, gold, white, green, black) as different pieces,
   and each piece exists for tall and short bodies and for men and
   women.
-- **Bosses are big**: several times a character's size, with a glow
-  around them and a framed health bar.
+- **Bosses are big**: several times a character's size, with a framed
+  health bar. **No glow on any creature, bosses included** (owner,
+  2026-12-03, TWEAKS R1: a glow must not hint at a drop); characters keep
+  their worn gear's glow.
 - **Names float over heads**, coloured by side (blue, red).
 
 **Its item icons** (old wiki): a small square on black; the piece seen
@@ -359,8 +442,8 @@ With `docs/ITEMS.md` I4 (fine) and I5 (signature, boss):
 
 - Creatures redrawn in the palette, leaner and darker, each family
   with a silhouette of its own (PLAN 7.5).
-- Bosses two to three times a character's size, a soft glow in the
-  family's colour, a framed health bar at the top of the view while one
+- Bosses two to three times a character's size (no glow: TWEAKS R1), a
+  framed health bar at the top of the view while one
   is fighting you.
 - A boss's size is art only: it still stands on one tile unless the
   owner asks for big bodies in the rules (question 4).
@@ -378,24 +461,9 @@ With `docs/ITEMS.md` I4 (fine) and I5 (signature, boss):
 
 ## 5. Questions for the owner
 
-1. **How close?** The plan follows ImperiumAO's style and draws
-   everything anew. If you meant closer than that (its actual look for
-   particular things), say which things.
-2. **Who draws?** The plan keeps the script (no downloads, everything
-   consistent, slow to make beautiful). Other ways: you or an artist
-   draw pixel art by hand for the pieces that matter most (the player's
-   gear, bosses), or an image tool. Which?
-3. **Old or new?** Its 2015 look (heavy stone and iron, blackletter,
-   parchment) or today's (near-black, thin brass, clean capitals)? The
-   plan follows today's for the interface, which is what PLAN 2 already
-   describes.
-4. **Big bosses**: only drawn big, or also standing on several tiles?
-5. **How much first?** R0 and R1 change the whole game's look for
-   little work. R2 (worn gear) is the big step and the one that most
-   makes it feel like the reference. Start there after R1?
-6. **Bodies**: the reference draws each piece for tall and short
-   bodies and for men and women. We have five races and two genders.
-   One body shape per gender for now (planned), or per race too?
+All six are answered in `docs/DECISIONS.md` (23 how close: in ideas and
+still original; 4 who draws; 24 old or new; 25 big bosses; 27 worn gear
+first; 26 bodies). Open ones are kept in DECISIONS only.
 
 ---
 

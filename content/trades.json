@@ -1,0 +1,22 @@
+{
+	"smithing": {
+		"name": "Forge",
+		"verb": "forge"
+	},
+	"carpentry": {
+		"name": "Workbench",
+		"verb": "make"
+	},
+	"tailoring": {
+		"name": "Loom",
+		"verb": "sew"
+	},
+	"alchemy": {
+		"name": "Still",
+		"verb": "brew"
+	},
+	"cooking": {
+		"name": "Kitchen",
+		"verb": "cook"
+	}
+}
