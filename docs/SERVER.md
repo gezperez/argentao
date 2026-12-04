@@ -1341,25 +1341,36 @@ try, unban), `test_ban_address` (kick, new link refused, bad address, unban),
 `HELLO_OK` carries `"social": true`; a client sends CHAT only to a server that
 said so (else `NetLink.chat` falls back to the old zone-wide `say` intent), so
 a new client on an older server is not kicked for an "unknown packet". An older
-client never sends them and ignores a packet type it does not know. The way
-to make everyone take the new client is the existing one: raise `min_pack` in
-the server's version.json, and a client below it gets UPDATE_NEEDED (tested in
-`test_chat_old_server_and_client`).
+client never sends them and ignores a packet type it does not know.
+A new client's HELLO carries `"social": true` too (`Conn.social`); to a
+connection without it the server sends a line as an `info` console line
+("Name: text", "[Team] ..."), because an old client ignores `CHAT_IN` and would
+be deaf (tested). The old world "chat" event over the snapshot is gone. **A
+`min_pack` bump goes with the release that brings the chat**: raise `min_pack`
+in the server's version.json and a client below it gets UPDATE_NEEDED (tested in
+`test_chat_old_server_and_client`). The handler for `SOCIAL` and the sender
+that uses it come in the same merge; `HELLO_OK.social` means chat and the
+friends packets are both handled.
 
 **18.2 Channels** (`server/chat.gd`): `say` reaches players of the speaker's
 zone within `SAY_RADIUS` (12) tiles; `zone` everyone in the zone; `team` the
 speaker's team wherever its members are (a message in words if there is
 none); `whisper` one online character by name (any case) and the sender. The
-old `say` intent now means `zone`. Every line: control characters out, cut to
-200, `names.mask` (SV8 13.2), then the one chat bucket per connection
-(burst 5, one every 2 s). Whispers: at most 3 different people in 10 seconds.
+old `say` intent now means `zone`. Every line: control characters and
+invisible or reordering characters out (C0 and C1 controls, soft hyphen,
+zero-width and bidi marks and overrides such as U+202E, line and paragraph
+separators, BOM, tag characters), cut to 200, `names.mask` (SV8 13.2), then the one chat bucket per connection
+(burst 5, one every 2 s); a line over the limit is dropped, and the speaker is told "You are talking too fast." at most once every 5 seconds. The chat holds the server only through a weak reference (no cycle). Whispers: at most 3 different people in 10 seconds.
 A line goes to a recipient's connection only; nothing is stored but the report
 ring below.
 
-**18.3 What the server keeps.** The last 200 lines in memory (`Chat.ring`: time,
-channel, zone, speaker and account, target, text, accounts that heard it), for
-reports (PO10). They hold other players' words: they stay in the server's
-memory and data folder and are never sent to any client.
+**18.3 What the server keeps.** The last 2000 lines in memory (`Chat.ring`:
+time, channel, zone, speaker and account, target, text, accounts that heard it),
+for reports (PO10): enough for a busy zone to still hold the lines of a report
+filed a few minutes later. **Whispers are kept too** (their text, target and
+who heard them), so a report can show them. They hold other players' words:
+they stay in the server's memory (lost on a restart, so a report copies its
+lines when it is filed) and are never sent to any client.
 
 **18.4 Client.** `view/chat.gd`: Enter (a binding, `chat`) opens the line,
 Enter sends, Esc closes; plain text is `say`; `/s /z /t /w Name text`
@@ -1371,7 +1382,7 @@ hear: "Nobody hears you".
 `friend_add`, `friend_accept`, `friend_decline`, `friend_remove`, `mute`,
 `unmute`, `list`; the answer is a line in the player's console and a fresh
 `SOCIAL_STATE` 41 `{friends: [{name, online, zone}], incoming: [names],
-muted: [names]}`. The server also re-sends the state about once a second when
+muted: [names]}` (the names are for display). The server also re-sends the state about once a second (each connection on its own tick of the 20, with one name map per pass) when
 it changed (a friend arriving or leaving, or moving zone).
 - Friends are **characters by name**, kept per account. A request goes only to
   a character that is online now (the server knows its account from the
@@ -1381,7 +1392,12 @@ it changed (a friend arriving or leaving, or moving zone).
 - Limits: 100 friends, 100 muted, 30 waiting requests per account, 10 requests
   an hour per account, and `Limits.take_social` (burst 8, then one every 2 s)
   per connection.
-- A muted character's chat (any channel) is not delivered to the muter.
+- Mutes are kept **by account** (`{name, account}`; the account is read off the
+  connection of the named character, or off the chat ring if it spoke
+  lately): a muted player does not get through by using another of his
+  characters, and a name deleted and made again by someone else does not
+  inherit a mute. A muted account's chat (any channel) is not delivered to the
+  muter.
 - Stored: `<data>/accounts_data/social/<account>.json` (friends, incoming,
   muted), written whole through `Store`; a damaged file reads as empty. It
   holds other players' character names; it is part of `accounts_data/`, so the
@@ -1409,6 +1425,13 @@ words): `<data>/reports.json`, `<data>/penalties.json`, `<data>/moderation.log`.
 - *The moderation log* (`<data>/moderation.log`, appended, one line each):
   every report and every admin action: warn, mute, unmute, kick, ban, unban,
   report closed. The server's own log also gets reports. Keep these files out
-  of any public place: they are in the data folder, with the backups of 13.6
-  only if the owner adds them (`accounts_data/` and `world/` are what
-  `deploy/backup.sh` takes today).
+  of any public place. The backups (13.6) take them (Server line, deploy/backup.sh).
+- *How long it is kept.* They hold players' words, so nothing is kept for
+  ever: **a closed report is dropped 90 days after it was closed**
+  (`Reports.KEEP_DAYS`); an **open report is never dropped**: past 1000 open
+  ones (`Reports.MAX_OPEN`) a new report is refused in words until the owner
+  closes some. **`moderation.log` is moved to `moderation.log.1` past 1 MB**
+  (`Penalties.LOG_MAX`; one older file kept, the one before is deleted), so
+  at most about 2 MB of it exist. Warnings and mutes stay on the account
+  (penalties.json) until the owner removes them. Friend requests waiting in a
+  list do not expire; a decline clears them (30 per account at most).

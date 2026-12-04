@@ -15,6 +15,7 @@
 #include "engine/combat.h"
 #include "engine/creature.h"
 #include "engine/steer.h"
+#include "engine/idle.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
 #include "engine/items.h"
@@ -52,7 +53,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -381,6 +382,10 @@ int main(int argc, char** argv) {
             c.has_target = f[5] == "1";
             const json::Value turn_ctx = json::parse(f[8]);
             for (const auto& kv : turn_ctx.find("holders")->o) c.holders[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.b;
+            if (const json::Value* lo = turn_ctx.find("los"))
+                for (const auto& q : lo->a) c.los.push_back(q.i != 0);
+            if (const json::Value* ra = turn_ctx.find("rally"))
+                for (const auto& q : ra->a) c.rally.push_back(q.i);
             for (const auto& re : split(f[12], ';')) {
                 if (re.empty()) continue;
                 auto kind_rest = split(re, ':', 2);
@@ -388,7 +393,7 @@ int main(int argc, char** argv) {
                 creature::Nested nn;
                 nn.dice_after = std::strtoll(at[2].c_str(), nullptr, 10);
                 auto args = split(at[0], ',');
-                if (kind_rest[0] == "cast" || kind_rest[0] == "move") nn.ok = args.back() == "1";
+                if (kind_rest[0] == "cast" || kind_rest[0] == "move" || kind_rest[0] == "charge" || kind_rest[0] == "pounce") nn.ok = args.back() == "1";
                 c.nested.push_back(nn);
             }
             std::vector<std::string> reactions;
@@ -396,6 +401,7 @@ int main(int argc, char** argv) {
             std::string got;
             for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
             if (!(e == want)) fail("turn creature", line.substr(0, 100));
+            else if (!(e.ab == creature::abilities_from_json(json::parse(f[13])))) fail("turn abilities", line.substr(0, 100));
             else if (c.has_target && !(t == t_want)) { std::string tk; for (const auto& kv : t.tokens) tk += std::to_string(kv.first) + ":" + kv.second.kind + std::to_string(kv.second.until) + " "; fail("turn target got " + tk + " pos " + std::to_string(t.x) + "," + std::to_string(t.y), f[11] + " tick " + f[2] + " " + f[8]); }
             else if (got != f[12]) fail("turn reactions " + got, line.substr(0, 100));
             else if (int64_t(dice.state()) != std::strtoll(f[9].c_str(), nullptr, 10)) fail("turn dice after", line.substr(0, 100));
@@ -438,6 +444,33 @@ int main(int argc, char** argv) {
             else if (!(e == want)) fail("steer walker", line.substr(0, 100));
             else if (c.searches_left != std::strtoll(f[4].c_str(), nullptr, 10)) fail("steer searches", line.substr(0, 100));
             else if (got != f[13]) fail("steer reactions " + got, line.substr(0, 100));
+        } else if (f[0] == "idle") {
+            // idle|dice before|tick|ztick|zone step|decision steps|ticks per second|quiet|sleeping|creature|near answers|outcome|dice after|reactions
+            ++idles;
+            idle::Body e = idle::body_from_json(json::parse(f[9]));
+            idle::Context c;
+            c.tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            c.ztick = std::strtoll(f[3].c_str(), nullptr, 10);
+            c.zone_step = std::strtoll(f[4].c_str(), nullptr, 10);
+            c.decision_steps = std::strtoll(f[5].c_str(), nullptr, 10);
+            c.ticks_per_second = std::strtoll(f[6].c_str(), nullptr, 10);
+            c.quiet = f[7] == "1";
+            c.sleeping = f[8] == "1";
+            const json::Value nr = json::parse(f[10]);
+            for (const auto& q : nr.a) c.near.push_back(q.i != 0);
+            for (const auto& re : split(f[13], ';')) {
+                if (re.empty()) continue;
+                auto at = split(split(re, ':', 2)[1], '@');
+                c.dice_after_move = std::strtoll(at[2].c_str(), nullptr, 10);
+                c.move_ok = split(at[0], ',').back() == "1";
+            }
+            std::vector<std::string> reactions;
+            std::string out = idle::dispatch(dice, c, e, reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (out != f[11]) fail("idle outcome " + out, line.substr(0, 100));
+            else if (got != f[13]) fail("idle reactions " + got, line.substr(0, 100));
+            else if (int64_t(dice.state()) != std::strtoll(f[12].c_str(), nullptr, 10)) fail("idle dice after", line.substr(0, 100));
         } else if (f[0] == "due") {
             // due|tick|id,state,asleep;...|dead_next before|id,in dead,asleep,respawn_at,alive;...|dead_next after
             ++due_lines;
@@ -479,6 +512,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

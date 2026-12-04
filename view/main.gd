@@ -1811,9 +1811,8 @@ func _refresh_book() -> void:
 	if _book_mode == "sheet":
 		var sheet: Array[String] = []
 		sheet.append("%s, a level %d %s %s" % [p.display_name, p.level, Data.RACES[p.race_id]["name"].to_lower(), Data.CLASSES[p.class_id]["name"].to_lower()])
-		var follows: String = "Follows %s" % Data.SIDE_NAMES.get(p.side, "no one")
-		if p.side == "unsworn" and p.former_side != "":
-			follows = "A renegade of %s" % Data.SIDE_NAMES[p.former_side]
+		var standing: String = {"concord": "Concord", "unsworn": "Unsworn", "host": "Ember Host"}.get(p.side, "none")
+		var follows: String = "Standing: %s" % standing
 		follows += "   Safe mode %s (P)" % ("on" if p.safe_mode else "off")
 		sheet.append("%s.   Kills: %d of the Unsworn and the Host, %d in all" % [follows, p.army_kills, p.ember_kills])
 		var rep_side: String = Rules.side_group(p.side)
@@ -2906,7 +2905,7 @@ func _paint_chrome(ci: Control) -> void:
 		_paint_map(ci)
 	if not _plate.is_empty() and not _map_open:
 		_paint_plate(ci)
-	if not _banner.is_empty() and not _map_open:
+	if not _banner.is_empty() and not _map_open and not _window_open():
 		_paint_banner(ci)
 	if not _map_open:
 		_paint_quest_card(ci)
@@ -2918,6 +2917,15 @@ func _paint_chrome(ci: Control) -> void:
 ## and at each edge with a gate the name of the area it leads to.
 func _paint_minimap(ci: Control, box: Rect2) -> void:
 	MapScreen._paint_minimap(self, ci, box)
+
+
+## Is a window (friends, team, bestiary and character, a merchant) open in the
+## view? The banner stays out of its way.
+func _window_open() -> bool:
+	for w in [_friends.get("panel") if _friends is Dictionary else null, _team_win, _book, _trade_win]:
+		if w != null and w.visible:
+			return true
+	return false
 
 
 ## The banner shown for a moment on entering a new place.

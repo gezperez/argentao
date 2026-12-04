@@ -58,7 +58,7 @@ Every key can be changed in the settings (Esc in the game, or Settings on the ti
 | G | Pick up the loot on your tile |
 | N | Open or close the map: Tab and Shift+Tab switch World / Area / Dungeon, arrows move the cursor or pick a floor, Enter opens the area under the cursor, Esc closes |
 | M | Sound on or off (all music and effects; off by default, remembered between sessions) |
-| P | Safe mode on or off: on (the default), you never strike your own faction; off, striking your own makes you a renegade |
+| P | Safe mode on or off: on (the default), you never strike your own faction; off, striking your own makes you Unsworn |
 | F5 | Save the game now |
 | F3 | Show or hide what each adventurer nearby is doing (debug) |
 | F7 | Switch between the new and the older world art |

@@ -64,6 +64,88 @@ std::string ids(int64_t a, int64_t b, int64_t c, int64_t d) {
     return std::to_string(a) + "," + std::to_string(b) + "," + std::to_string(c) + "," + std::to_string(d);
 }
 
+bool los(Context& ctx) {
+    const bool r = ctx.next_los < ctx.los.size() ? bool(ctx.los[ctx.next_los]) : false;
+    ++ctx.next_los;
+    return r;
+}
+
+int64_t spec_int(const Value* sp, const char* k) { return sp != nullptr ? as_int(sp->find(k), 0) : 0; }
+
+// AbilityHold: a strike from the sky or a gaze being gathered. Always spends the turn.
+void hold(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target& t, std::vector<std::string>& reactions) {
+    const std::string me = std::to_string(e.id);
+    if (e.ab.has_rain) {
+        if (ctx.tick < e.ab.rain_at) return;
+        e.ab.has_rain = false;  // World._rain_falls clears it, then hits
+        e.ab.rain_ability.clear();
+        e.ab.rain_at = e.ab.rain_x = e.ab.rain_y = 0;
+        nested(dice, ctx, reactions, "rain_falls:" + me, false);
+        return;
+    }
+    if (ctx.tick < e.ab.gaze_at) return;
+    const Value* sp = spells.find(false, e.ab.gaze_ability);
+    e.ab.has_gaze = false;
+    e.ab.gaze_ability.clear();
+    e.ab.gaze_at = 0;
+    if (t.alive && distance(e.x, e.y, t.x, t.y) <= spec_int(sp, "range") && los(ctx))
+        nested(dice, ctx, reactions, "apply:" + std::to_string(t.id) + "," + as_str(sp->find("effect")) + "," + std::to_string(spec_int(sp, "ticks")) + ",0," + me, false);
+}
+
+// Abilities.tick: each ready kind by its own rule; true when one spent the turn.
+bool use_abilities(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target& t, std::vector<std::string>& reactions) {
+    const std::string me = std::to_string(e.id);
+    for (const auto& ability : e.abilities) {
+        const Value* sp = spells.find(false, ability);
+        auto due = e.ab.ready.find(ability);
+        if (ctx.tick < (due == e.ab.ready.end() ? 0 : due->second)) continue;
+        const std::string kind = as_str(sp != nullptr ? sp->find("kind") : nullptr);
+        const int64_t far = distance(e.x, e.y, t.x, t.y);
+        const int64_t cooldown = spec_int(sp, "cooldown");
+        if (kind == "fury") {
+            if (e.hp * 2 < e.max_hp && !e.fury) {
+                nested(dice, ctx, reactions, "apply:" + me + ",fury," + std::to_string(spec_int(sp, "ticks")), false);
+                e.ab.ready[ability] = int64_t(1) << 40;
+            }
+        } else if (kind == "gaze") {
+            if (far <= spec_int(sp, "range") && los(ctx)) {
+                e.ab.has_gaze = true;
+                e.ab.gaze_ability = ability;
+                e.ab.gaze_at = ctx.tick + spec_int(sp, "warn");
+                e.ab.ready[ability] = ctx.tick + cooldown;
+                return true;
+            }
+        } else if (kind == "charge" || kind == "pounce") {
+            if (nested(dice, ctx, reactions, kind + ":" + me, true).ok) {
+                e.ab.ready[ability] = ctx.tick + cooldown;
+                return true;
+            }
+        } else if (kind == "rain") {
+            if (far <= spec_int(sp, "range") && los(ctx)) {
+                e.ab.has_rain = true;
+                e.ab.rain_ability = ability;
+                e.ab.rain_at = ctx.tick + spec_int(sp, "warn");
+                e.ab.rain_x = t.x;
+                e.ab.rain_y = t.y;
+                e.ab.ready[ability] = ctx.tick + cooldown;
+                return true;
+            }
+        } else if (kind == "rally") {
+            for (int64_t ally : ctx.rally)
+                nested(dice, ctx, reactions, "apply:" + std::to_string(ally) + "," + as_str(sp->find("effect")) + "," + std::to_string(spec_int(sp, "ticks")), false);
+            if (!ctx.rally.empty()) e.ab.ready[ability] = ctx.tick + cooldown;
+        } else if (kind == "pull") {
+            if (far > 1 && far <= spec_int(sp, "range") && los(ctx)) {
+                nested(dice, ctx, reactions, "pull:" + ids(t.id, e.x, e.y, spec_int(sp, "pull")), false);
+                nested(dice, ctx, reactions, "apply:" + std::to_string(t.id) + "," + as_str(sp->find("effect")) + "," + std::to_string(spec_int(sp, "ticks")) + ",0," + me, false);
+                e.ab.ready[ability] = ctx.tick + cooldown;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 bool Body::operator==(const Body& o) const {
@@ -92,7 +174,34 @@ Body body_from_json(const Value& v) {
     b.guard_post = as_bool(v.find("guard_post"));
     b.faction = as_str(v.find("faction"));
     b.casts = as_str(v.find("casts"));
+    b.hp = as_int(v.find("hp"), 0);
+    b.max_hp = as_int(v.find("max_hp"), 0);
+    b.fury = as_bool(v.find("fury"));
+    if (const Value* a = v.find("abilities"))
+        for (const auto& q : a->a) b.abilities.push_back(q.s);
+    if (const Value* ab = v.find("ab")) b.ab = abilities_from_json(*ab);
     return b;
+}
+
+Abilities abilities_from_json(const Value& v) {
+    Abilities a;
+    if (const Value* r = v.find("ready"))
+        for (const auto& kv : r->o) a.ready[kv.first] = as_int(&kv.second, 0);
+    const Value* g = v.find("gaze");
+    if (g != nullptr && g->type == Value::Type::Object) {
+        a.has_gaze = true;
+        a.gaze_ability = as_str(g->find("ability"));
+        a.gaze_at = as_int(g->find("at"), 0);
+    }
+    const Value* r = v.find("rain");
+    if (r != nullptr && r->type == Value::Type::Object) {
+        a.has_rain = true;
+        a.rain_ability = as_str(r->find("ability"));
+        a.rain_at = as_int(r->find("at"), 0);
+        a.rain_x = as_int(&r->find("centre")->a.at(0), 0);
+        a.rain_y = as_int(&r->find("centre")->a.at(1), 0);
+    }
+    return a;
 }
 
 Target target_from_json(const Value& v) {
@@ -100,6 +209,8 @@ Target target_from_json(const Value& v) {
     t.x = as_int(&v.find("pos")->a.at(0), 0);
     t.y = as_int(&v.find("pos")->a.at(1), 0);
     t.is_char = as_bool(v.find("is_char"));
+    t.alive = as_bool(v.find("alive"));
+    t.id = as_int(v.find("id"), 0);
     if (const Value* tk = v.find("tokens"))
         for (const auto& kv : tk->o) t.tokens[std::strtoll(kv.first.c_str(), nullptr, 10)] = {kv.second.a.at(0).s, as_int(&kv.second.a.at(1), 0)};
     return t;
@@ -109,6 +220,11 @@ void turn(const spells::Table& spells, Dice& dice, Context& ctx, Body& e, Target
     const std::string me = std::to_string(e.id);
     if (ctx.has_target) {
         const int64_t dx = t.x - e.x, dy = t.y - e.y;
+        if (!e.abilities.empty() && (e.ab.has_rain || e.ab.has_gaze)) {
+            hold(spells, dice, ctx, e, t, reactions);
+            return;
+        }
+        if (!e.abilities.empty() && use_abilities(spells, dice, ctx, e, t, reactions)) return;
         if (std::llabs(dx) + std::llabs(dy) == 1) {  // CreatureMelee
             e.flank_until = -1;
             e.heading_x = dx;
