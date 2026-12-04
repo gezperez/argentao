@@ -925,3 +925,118 @@ costs a few bytes). `tools/section_check.gd` includes it: 16 steps, 4,872 bytes,
 all equal. Cost left in GDScript per player per tick is `to_sparse(me)` plus
 `Wire2.block` (about 90 us); a changed-flag per player (the Engine's per-body
 version, once it covers the cold record) lets even that be skipped on quiet ticks.
+
+
+## 18. S8 design: zone caps, copies and time dilation (2026-12-04, Server line; for the owner's choice, nothing built)
+
+Three valves, in the order they act: **a cap** (stops the problem coming in),
+**copies** (give the crowd more room), **time dilation** (survives what got in).
+The owner chooses the five things in 18.6; the rest follows from numbers.
+
+### 18.1 The numbers that drive the cap [M = bench, E = extrapolated]
+
+Budget: one tick is 50 ms; the world's own step is 2 to 10 ms and intents 2 to 9 ms
+at 25 to 55 players, so about **40 ms** is left for snapshots on one core. Costs
+after P1, S3 (10 Hz send) and S4 (interest box), `tools/snapshot_bench.gd`:
+
+| players in one zone | ms a tick, send every tick [M] | at 10 Hz (half send each tick) [E] | fits 40 ms? |
+|---|---:|---:|---|
+| 55 in a plaza | 34 | about 17 | yes |
+| 200 in a plaza | 230 | about 115 | no, 3x |
+| 200 spread over a big zone (scaled from the 1,000 row) | about 65 [E] | about 33 [E] | yes |
+| 1,000 spread (whole server) | 323 | about 165 | no, 4x: needs S5/S7 |
+
+So on one core today: **about 100 players in a crowd** (a plaza, a town, an event),
+**about 300 spread**. The native builder (S5, E9) is expected to take a crowded
+pair from 18 to 25 us to about 0.2 us, which moves the crowd cap to **about 400**
+and the spread one past the 1,000 the owner wants; until E9, the cap is what
+keeps a city event from missing the tick for the whole server.
+
+### 18.2 The cap
+
+A per-zone limit on **players** (creatures and adventurers do not count; they
+are cheap and bounded by the map). Default 100, towns 150, a number per zone in
+`content/` (`player_cap`), raised after E9 by measurement, not by hope. The
+count is read at the two places a player enters a zone: **login** and **an exit
+tile**. When the zone is full:
+
+- *At an exit:* the move is refused like a blocked tile and the player is told
+  once: "The way to Thornhold is crowded. Try again in a moment." No queue, no
+  loss: they stand where they were.
+- *At login:* the character is placed in a **copy** of their zone if it has one
+  (18.3), else in the nearest zone with room that is not a danger to them, with
+  the same message; never refused outright (a full server is the only refusal,
+  `max_connections`, "server busy").
+- Teammates, mail and quest turn-ins do not bypass it (one rule, no exceptions
+  to test); a character already inside is never removed to make room.
+
+### 18.3 Copies
+
+A copy is a second **Zone record from the same map** with its own bodies, ground,
+dice (SV3 gives every zone its own) and clock: "Thornhold (2)". Players meet
+only those in their copy. Which zones may have copies is a choice (18.6): **towns
+and hubs yes**; lairs, bosses and anything the world's story needs once (the
+event's caravan, a named boss's respawn clock, the economy's one market) **no**.
+Rules: a copy is opened when the original is full and closed when empty for a
+minute; its creatures and townsfolk are repopulated fresh, never saved (only
+characters are saved: their zone name loses the copy number, and login puts
+them in whichever copy has room); a party member can ask "join" to enter a
+friend's copy if it has room; chat's zone channel is per copy, the friends list
+shows "Thornhold (2)". A copy costs the memory of one zone's bodies and, once
+threads exist (S7, E10), is the natural unit to put on another core: this is
+what lets a 1,000-player event run on 4 cores rather than 1.
+
+### 18.4 Time dilation
+
+When a zone's own step plus its viewers' snapshots exceed its share of the tick
+(its smoothed cost over the last 20 steps above 60% of 50 ms), the zone **steps
+less often**: every 2nd tick (10 Hz), then every 3rd, at most every 4th (5 Hz),
+and back when it falls under 30% (the gap stops it flapping). The rest of the
+server keeps 20 Hz. What the players see: monsters and townsfolk react later,
+spells and blows land on the zone's step instead of the tick (a player's own
+cooldowns stay on the tick clock, so fights are not slower, only coarser), their
+own steps are taken on the next step (up to 150 ms later at 4x), and a line in
+the console: "The area is crowded; things move slowly." Movement stays smooth
+because snapshots carry the previous position and the client interpolates.
+
+**How it meets the zone clock** (`sim/world.gd` `_step_zone`,
+`engine/include/engine/zoneclock.h`, the Engine line's port): each zone already
+has its own step count, the tick it last ran, `zone_step` (how many ticks one
+step covers) and `decision_steps`; far zones already run every 4th tick and
+catch up by the rules of SPEED S2/S5: "ready at" times stay on the tick, per-second
+work happens once per boundary crossed, a body ready at tick 101 and acted at 104
+is not charged the 3 ticks. A dilated zone is the same thing with a factor that is
+**chosen by load instead of by distance**: it needs one more input to
+`zoneclock::step` and `order` (a `slow` factor beside `tier`), which is the Engine
+line's file: I will ask for it when this is approved, not before.
+
+**Determinism.** Today a run is a pure function of the inputs per tick, and every
+zone has its own dice, so zones do not disturb each other's rolls. Dilation makes the
+schedule depend on how fast the machine is, which breaks "same inputs, same
+world" unless the schedule is itself recorded: each change of a zone's factor is
+**logged as an input** (`zone, tick, factor`, in the same recorder stream that
+already carries each zone's `steps/last/tier`), so a recording replays with the
+very schedule it ran, in GDScript and C++ alike. Tests, recordings and the native
+proofs (replays, shadows) run with dilation **off** unless a test scripts a factor.
+Bounds that keep it fair: never above 4, never on a zone the player is not in
+(far zones are already slow), and a cap on how long a zone may stay dilated
+(10 minutes, then it refuses entrants like a full zone and the log says why).
+
+### 18.5 What gets built, in order, once approved (1 week)
+
+1. The cap and the exit/login messages, with a test (a full zone refuses at the
+   exit and at login, 5 min). 2. Zone load measurement (EMA of step plus snapshot
+   cost per zone, shown by `stats`). 3. Dilation behind a setting, with the
+   recorded factor, and the Engine line's `slow` input; test: a dilated zone gives
+   the same fight outcomes within 3 points over 200 duels (SPEED S2's test) and
+   the replay of its own recording matches. 4. Copies for the zones the owner
+   names. 5. A load test with 200 bots in one zone through each valve.
+
+### 18.6 For the owner
+
+1. **The caps**: 100 a zone, 150 for towns, until E9 (then measure again)?
+2. **Which zones may have copies**: towns and hubs only?
+3. **A full zone**: refuse the exit with a message (my recommendation) or queue?
+4. **Login into a full zone**: put them in a copy, else the nearest zone with room?
+5. **Dilation**: accept monsters and townsfolk reacting up to 4x slower in a
+   crowded zone, instead of everyone's lag, with the message above?
