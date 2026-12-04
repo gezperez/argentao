@@ -21,6 +21,7 @@
 #include "engine/space.h"
 #include "engine/spells.h"
 #include "engine/steer.h"
+#include "engine/think.h"
 #include "engine/world.h"
 #include "engine/zoneclock.h"
 
@@ -32,6 +33,8 @@ struct Env {
     int64_t tick = 0;
     int width = 0, height = 0;
     std::vector<uint8_t> flags;
+    bool town_here = false, event_here = false;  // the map has a town; an event is on in this zone (not built: the step stops when it is asked)
+    bool beginner = false;                  // GameMap.beginner(): the Isle and the grounds (no fights between characters)
     bool has_player = false, quiet = true, sleeping = true, turns_open = true, random_spawns = true;
     zoneclock::Consts clock;
     const json::Value* items = nullptr;   // content/items.json (a drop's line decides whether it is named in the bestiary)
@@ -39,6 +42,7 @@ struct Env {
     const spells::Table* spells = nullptr;  // the creatures' spells (a turn reads them)
     const effects::Table* fx = nullptr;     // content/effects.json (applying an effect reads it)
     const combat::Tables* combat = nullptr;  // classes, items and races (a blow reads them)
+    const think::Tables* think = nullptr;    // the adventurers' rules (decisions, reflexes, acts), E7a e1b
     std::string side;                       // the map's side ("concord", "host", ...), "" for none
     int32_t side_faction = -1;              // the faction id of the map's side (GameMap.side), -1 for none
 };
@@ -49,6 +53,7 @@ struct CharState {
     combat::Body cb;                            // what a blow reads of it (skills, attributes, what it wears)
     upkeep::Body ub;                            // its practice, skill bases, last fight, survival and meditation skills
     std::map<int64_t, creature::Token> tokens;  // the attack tokens held on it, by attacker
+    int64_t speak_ready = 0;                    // an adventurer's next word (Entity.speak_ready)
 };
 
 // The zone's runtime: the tiles bodies stand on (World.occupancy) kept beside the rows.
@@ -61,6 +66,7 @@ struct Runtime {
     Space space;                                     // the zone's walls for find_path (zone id 1)
     std::unordered_map<int32_t, steer::Walker> walkers;  // Steer's per-body state (path, waits), made from the saved record on first use
     std::unordered_map<int32_t, CharState> chars;    // the characters of the zone
+    std::unordered_map<int32_t, think::Chain> minds; // the adventurers' minds (docs/ENGINE.md E7a e1b), made from the saved record on first use
     std::unordered_map<int32_t, bool> hurt_player;   // World.hurt_player of a creature that struck a player
     std::unordered_set<int32_t> arrived;             // who came back to life this tick (Senses.near leaves them out)
     int64_t searches_left = 0;                       // World.searches_left: the zone's path searches of this step

@@ -10,8 +10,6 @@
 
 namespace engine::think {
 
-using json::Value;
-
 Tables::Tables(const std::string& root) : decide(root), spells(root) {
     reflex_k.drink_at = decide.constant("drink_at");
     reflex_k.mana_drink_at = decide.constant("mana_drink_at");
@@ -26,8 +24,6 @@ Tables::Tables(const std::string& root) : decide(root), spells(root) {
 }
 
 namespace {
-
-constexpr int64_t ASKED_AT_DEFAULT = -3 * 60 * 20;
 
 std::vector<std::string> split(const std::string& s, char sep, size_t max = 0) {
     std::vector<std::string> out;
@@ -49,141 +45,74 @@ std::string join(const std::vector<std::string>& v) {
     return s;
 }
 
-// The body the phases share: the four bodies of the families, kept in step. A phase changes its own; `publish_*` puts what it
-// changed into the others.
-struct Chain {
-    decide::Body d;
-    act::Body a;
-    tasks::Body t;
-    reflex::Body r;
-
-    void parse(const Value& b, bool first) {
-        decide::Body nd = decide::body_from_json(b);
-        act::Body na = act::body_from_json(b);
-        tasks::Body nt = tasks::body_from_json(b);
-        reflex::Body nr = reflex::body_from_json(b);
-        if (first) {
-            d = nd;
-            a = na;
-            t = nt;
-            r = nr;
-            return;
-        }
-        // What the world changed between two phases (a potion, a cast) and the rules do not: the health, the mana, the
-        // potions, the spells' readiness and the clocks.
-        const decide::Facts keep = d.facts;
-        d.facts = nd.facts;
-        d.facts.x = keep.x;
-        d.facts.y = keep.y;
-        d.facts.home_x = keep.home_x;
-        d.facts.home_y = keep.home_y;
-        d.facts.errand = keep.errand;
-        d.facts.asked_at = keep.asked_at;
-        a.move_at = na.move_at;
-        a.mana = na.mana;
-        a.ztick = na.ztick;
-        nr.group = r.group;
-        nr.target_id = r.target_id;
-        nr.activity = r.activity;
-        nr.x = r.x;
-        nr.y = r.y;
-        r = nr;
-    }
-
-    // What the phases' bodies differ in from `b`, the body the recording shows at the start of a phase.
-    std::string differs(const Value& b) const {
-        const decide::Body wd = decide::body_from_json(b);
-        const act::Body wa = act::body_from_json(b);
-        const tasks::Body wt = tasks::body_from_json(b);
-        std::string s = a.diff(wa);
-        if (!s.empty()) return "act body: " + s;
-        if (!(d == wd)) return "decide body (group " + std::to_string(d.group) + "/" + std::to_string(wd.group) + ", target " + std::to_string(d.target_id) + "/" +
-                               std::to_string(wd.target_id) + ", activity " + d.activity + "/" + wd.activity + ", why " + d.why + "/" + wd.why + ")";
-        if (!(t == wt)) return "task body (activity " + t.activity + "/" + wt.activity + ")";
-        return "";
-    }
-
-    void publish_d() {
-        a.group = t.group = r.group = d.group;
-        a.target_id = t.target_id = r.target_id = d.target_id;
-        a.activity = t.activity = r.activity = d.activity;
-        a.errand = t.errand = d.facts.errand;
-        a.booked = t.booked = d.booked;
-        a.wait_until = t.wait_until = d.wait_until;
-        a.has_task = t.has_task = d.has_task;
-        t.task_name = d.task_name;
-        t.task_at = d.task_at;
-        a.loot_x = d.loot_x;
-        a.loot_y = d.loot_y;
-        a.has_invitee = d.invitee >= 0;
-        a.invitee = d.invitee;
-        a.asked = d.asked;
-        if (d.facts.asked_at != ASKED_AT_DEFAULT || a.has_asked_at) {
-            a.has_asked_at = true;
-            a.asked_at = d.facts.asked_at;
-        }
-    }
-
-    void publish_a() {
-        d.group = t.group = r.group = a.group;
-        d.target_id = t.target_id = r.target_id = a.target_id;
-        d.activity = t.activity = r.activity = a.activity;
-        d.facts.errand = t.errand = a.errand;
-        d.booked = t.booked = a.booked;
-        d.wait_until = t.wait_until = a.wait_until;
-        t.errands_done = a.errands_done;
-        d.facts.x = t.x = r.x = a.x;
-        d.facts.y = t.y = r.y = a.y;
-        t.heading_x = a.heading_x;
-        t.heading_y = a.heading_y;
-        t.blocked_ticks = a.blocked_ticks;
-        t.path_fails = a.path_fails;
-        d.facts.home_x = a.home_x;
-        d.facts.home_y = a.home_y;
-        d.loot_x = a.loot_x;
-        d.loot_y = a.loot_y;
-        d.invitee = a.has_invitee ? a.invitee : -1;
-        d.asked = a.asked;
-        if (a.has_asked_at) d.facts.asked_at = a.asked_at;
-        t.next = a.next;
-        if (a.has_task && !t.has_task) {  // Tasks.start
-            t.task_name = d.task_name = "town_trip";
-            t.task_at = d.task_at = 0;
-        }
-        if (!a.has_task) {
-            t.task_name.clear();
-            d.task_name.clear();
-            t.task_at = d.task_at = 0;
-        }
-        t.has_task = d.has_task = a.has_task;
-    }
-
-    void publish_t() {
-        d.group = a.group = r.group = t.group;
-        d.target_id = a.target_id = r.target_id = t.target_id;
-        d.activity = a.activity = r.activity = t.activity;
-        d.facts.errand = a.errand = t.errand;
-        d.booked = a.booked = t.booked;
-        d.wait_until = a.wait_until = t.wait_until;
-        a.errands_done = t.errands_done;
-        d.facts.x = a.x = r.x = t.x;
-        d.facts.y = a.y = r.y = t.y;
-        a.heading_x = t.heading_x;
-        a.heading_y = t.heading_y;
-        a.blocked_ticks = t.blocked_ticks;
-        a.path_fails = t.path_fails;
-        a.next = t.next;
-        a.has_task = d.has_task = t.has_task;
-        d.task_name = t.task_name;
-        d.task_at = t.task_at;
-    }
-};
-
 std::string result_name(int r) {
     return r == act::DONE ? "done" : r == act::FAILED ? "failed" : r == act::HANDOVER ? "handover" : "running";
 }
 
 }  // namespace
+
+std::string run(const Tables& tb, Chain& c, Dice& dice, int64_t tick, int64_t ztick, int64_t steps, int64_t session_end, Live& live) {
+    std::vector<std::string> out;
+    // The reflexes: a potion, then a spell.
+    for (const char* part : {"drink", "spells"}) {
+        reflex::Context rc;
+        rc.tick = tick;
+        rc.ztick = ztick;
+        rc.world = live.call;
+        if (std::string(part) == "drink") reflex::drink(tb.reflex_k, dice, rc, c.r, out);
+        else reflex::spells(tb.reflex_k, tb.spells, dice, rc, c.r, out);
+        if (!live.stopped.empty()) return live.stopped;
+        // What a potion or a cast changed is read back from the row by the caller before the next tick; the phases after read their own copy.
+        c.d.facts.hp = c.r.hp;
+        c.d.facts.mana = c.r.mana;
+        c.d.facts.red = c.r.red;
+        c.a.mana = c.r.mana;
+    }
+    bool ended = false;
+    if (session_end >= 0 && tick >= session_end) {
+        calls::Log log(dice, {});
+        log.world = live.call;
+        const bool busy = tasks::logout(log, tick, c.t);
+        if (!live.stopped.empty()) return live.stopped;
+        c.publish_t();
+        ended = busy;
+    }
+    if (!ended) {
+        if ((ztick + c.d.id) % steps == 0 || c.d.activity.empty()) {
+            decide::Context dc;
+            dc.tick = tick;
+            dc.g1 = dc.g2 = c.d.group;
+            dc.world = [&](const std::string& head) { return live.decide_call(head, dc); };
+            if (live.context) live.context(dc);
+            if (!live.stopped.empty()) return live.stopped;
+            std::vector<std::string> reacts;
+            decide::decide(tb.decide, dice, dc, "adventurer", c.d, reacts);
+            if (!live.stopped.empty()) return live.stopped;
+            if (!dc.errors.empty()) {
+                live.stopped = "the decision: " + dc.errors[0];
+                return live.stopped;
+            }
+            c.publish_d();
+        }
+        const std::string name = act::action_name(c.a.activity);
+        calls::Log log(dice, {});
+        log.world = live.call;
+        int result = act::run(name, log, tb.act_k, tb.errands, tick, c.a);
+        if (!live.stopped.empty()) return live.stopped;
+        c.publish_a();
+        if (result == act::SEE_TASK_LINE) {
+            calls::Log tl(dice, {});
+            tl.world = live.call;
+            result = tasks::tick(tl, tick, c.t);
+            if (!live.stopped.empty()) return live.stopped;
+            c.publish_t();
+            c.a.next = c.t.next;
+            act::finish(c.a, result);
+            c.publish_a();
+        }
+    }
+    return "";
+}
 
 std::string check(const Tables& tb, const std::string& line, Counts& counts) {
     const auto f = split(line, '|', 9);

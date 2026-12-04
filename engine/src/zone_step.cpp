@@ -5,10 +5,14 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <set>
+#include <sstream>
 
+#include "engine/adventurer.h"
 #include "engine/creature.h"
+#include "engine/senses.h"
 #include "engine/ground.h"
 #include "engine/idle.h"
 #include "engine/space.h"
@@ -61,8 +65,11 @@ CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size
     auto have = rt.chars.find(h.id);
     if (have != rt.chars.end()) return have->second;
     const Warm& m = z.warm[row];
-    const json::Value& saved = z.cold[row].saved;
+    // A player's record is the character itself; an adventurer's holds it under "character".
+    const json::Value* inner = z.cold[row].saved.find("character");
+    const json::Value& saved = inner != nullptr ? *inner : z.cold[row].saved;
     CharState cs;
+    cs.speak_ready = jint(z.cold[row].saved.find("speak_ready"), 0);
     combat::Body& cb = cs.cb;
     cb.is_char = true;
     cb.cls = jstr(saved.find("class_id"));
@@ -117,11 +124,32 @@ int64_t after(const Env& env, const Hot& h, int64_t old_at, int64_t n, int64_t z
 // World.try_move for a creature (npc, not ghost, no effects, nothing carried or ridden).
 bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t dy, int64_t zone_step) {
     if ((!h.alive && !h.ghost) || env.tick < h.move_at || h.move_delay <= 0) return false;
+    const size_t row = size_t(&h - z.hot.data());
+    if (h.kind != Kind::Npc) {  // a character: the branches of World.try_move that are not built stop the step by name
+        if (h.ghost || h.mounted || h.sailing || h.meditating || z.warm[row].gate_at > 0) {
+            rt.stopped = "a character that is a ghost, mounted, sailing, meditating or in a gate moving";
+            return false;
+        }
+    }
     h.heading_x = int32_t(dx);
     h.heading_y = int32_t(dy);
     const int64_t tx = h.x + dx, ty = h.y + dy;
     const bool inside = tx >= 0 && ty >= 0 && tx < env.width && ty < env.height;
     const uint8_t f = inside ? env.flags[size_t(ty * env.width + tx)] : uint8_t(kBlocked);
+    if ((f & kBlocked) && h.kind != Kind::Npc && inside && !rt.occupancy.count(int32_t(ty * env.width + tx))) {
+        // water is a road with a boat in the bag (by_boat): not built
+        const json::Value* ch = z.cold[row].saved.find("character");
+        const json::Value* inv = ch != nullptr ? ch->find("inventory") : nullptr;
+        if (inv != nullptr && env.items != nullptr)
+            for (const auto& kv : inv->o) {
+                const json::Value* it = env.items->find(kv.first);
+                const json::Value* boat = it != nullptr ? it->find("boat") : nullptr;
+                if (boat != nullptr && boat->type == json::Value::Type::Bool && boat->b) {
+                    rt.stopped = "a character with a boat at the water";
+                    return false;
+                }
+            }
+    }
     if ((f & kBlocked) || rt.occupancy.count(int32_t(ty * env.width + tx))) return false;
     // Creatures keep out of towns (soldiers to their own side's: not handled, the zone has no faction bodies) and off the ways out.
     if (h.kind == Kind::Npc && (f & kSafe) && (h.hostile || (h.faction >= 0 && h.faction != env.side_faction))) return false;
@@ -143,6 +171,42 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     h.moved_tick = env.tick;
     (void)z;
     return true;
+}
+
+// Steer.toward / Steer.away over a row (the walker is made from the saved record on first use); the walker's state after is the answer.
+steer::Walker& walker_of(Zone& z, Runtime& rt, Hot& h, size_t i) {
+    auto wit = rt.walkers.find(h.id);
+    if (wit == rt.walkers.end()) wit = rt.walkers.emplace(h.id, steer::walker_from_json(z.cold[i].saved)).first;
+    steer::Walker& wk = wit->second;
+    wk.id = h.id;
+    wk.pos = {h.x, h.y};
+    wk.move_at = h.move_at;
+    wk.blocked_ticks = h.blocked_ticks;
+    return wk;
+}
+
+steer::Context steer_context(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t zone_step) {
+    steer::Context sc;
+    sc.tick = env.tick;
+    sc.searches_left = rt.searches_left;
+    sc.clear_fn = [&](steer::Vec dir, steer::Vec goal, bool on) {  // Steer._clear
+        if (dir.x == 0 && dir.y == 0) return false;
+        const int64_t tx = h.x + dir.x, ty = h.y + dir.y;
+        if (tx < 0 || ty < 0 || tx >= env.width || ty >= env.height) return false;
+        const uint8_t f = env.flags[size_t(ty * env.width + tx)];
+        return (steer::Vec{tx, ty} != goal || on) && !(f & kBlocked) && !rt.occupancy.count(int32_t(ty * env.width + tx)) && !(f & kExit);
+    };
+    sc.move_fn = [&, zone_step](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, zone_step); };
+    sc.route_fn = [&](steer::Vec goal, int64_t rad) {  // World.find_path
+        std::vector<int32_t> occupied;
+        occupied.reserve(rt.occupancy.size());
+        for (const auto& kv : rt.occupancy) occupied.push_back(kv.first);
+        const bool avoid_safe = h.hostile || (h.faction >= 0 && h.faction != env.side_faction);
+        std::vector<steer::Vec> route;
+        for (const Tile& p : rt.space.find_path(1, {h.x, h.y}, {int(goal.x), int(goal.y)}, int(rad), avoid_safe, true, occupied)) route.push_back({p.x, p.y});
+        return route;
+    };
+    return sc;
 }
 
 
@@ -634,33 +698,8 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
         try_attack(z, rt, env, w, dice, i, clock.zone_step);
     };
     cx.steer_fn = [&](int64_t gx, int64_t gy, int64_t radius, bool onto) {
-        auto wit = rt.walkers.find(h.id);
-        if (wit == rt.walkers.end()) wit = rt.walkers.emplace(h.id, steer::walker_from_json(z.cold[i].saved)).first;
-        steer::Walker& wk = wit->second;
-        wk.id = h.id;
-        wk.pos = {h.x, h.y};
-        wk.move_at = h.move_at;
-        wk.blocked_ticks = h.blocked_ticks;
-        steer::Context sc;
-        sc.tick = env.tick;
-        sc.searches_left = rt.searches_left;
-        sc.clear_fn = [&](steer::Vec dir, steer::Vec goal, bool on) {  // Steer._clear
-            if (dir.x == 0 && dir.y == 0) return false;
-            const int64_t tx = h.x + dir.x, ty = h.y + dir.y;
-            if (tx < 0 || ty < 0 || tx >= env.width || ty >= env.height) return false;
-            const uint8_t f = env.flags[size_t(ty * env.width + tx)];
-            return (steer::Vec{tx, ty} != goal || on) && !(f & kBlocked) && !rt.occupancy.count(int32_t(ty * env.width + tx)) && !(f & kExit);
-        };
-        sc.move_fn = [&](int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
-        sc.route_fn = [&](steer::Vec goal, int64_t rad) {  // World.find_path
-            std::vector<int32_t> occupied;
-            occupied.reserve(rt.occupancy.size());
-            for (const auto& kv : rt.occupancy) occupied.push_back(kv.first);
-            const bool avoid_safe = h.hostile || (h.faction >= 0 && h.faction != env.side_faction);
-            std::vector<steer::Vec> route;
-            for (const Tile& p : rt.space.find_path(1, {h.x, h.y}, {int(goal.x), int(goal.y)}, int(rad), avoid_safe, true, occupied)) route.push_back({p.x, p.y});
-            return route;
-        };
+        steer::Walker& wk = walker_of(z, rt, h, i);
+        steer::Context sc = steer_context(z, rt, env, h, clock.zone_step);
         std::vector<std::string> rx;
         const bool ok = steer::toward(sc, wk, steer::Vec{gx, gy}, radius, onto, rx);
         rt.searches_left = sc.searches_left;
@@ -681,6 +720,192 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
 }
 
 }  // namespace
+
+// An adventurer's tick (Reasoner._think_adventurer) over its row: the phases ask the world through the functions below, which answer from the
+// rows; what is not built stops the step by name. The mind is made from the saved record on first use and kept in the runtime.
+std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t i, const zoneclock::StepOut& clock) {
+    if (env.think == nullptr) return "no rules for adventurers";
+    Hot& h = z.hot[i];
+    auto have = rt.minds.find(h.id);
+    if (have == rt.minds.end()) have = rt.minds.emplace(h.id, adventurer::make_chain(w, z, i)).first;
+    think::Chain& chain = have->second;
+    adventurer::refresh(chain, w, z, i, clock.ztick);
+    think::Live live;
+    live.call = [&](const std::string& kind, const std::string& args) -> std::string {
+        auto stop = [&]() -> std::string {
+            live.stopped = "an adventurer's call of the world: " + kind + " " + args;
+            return "";
+        };
+        auto walked = [&](bool ok) {
+            const steer::Walker& wk = rt.walkers.at(h.id);
+            return std::string(ok ? "1/" : "0/") + std::to_string(h.x) + "/" + std::to_string(h.y) + "/" + std::to_string(h.heading_x) + "/" +
+                   std::to_string(h.heading_y) + "/" + std::to_string(wk.path_fails) + "/" + std::to_string(h.blocked_ticks);
+        };
+        auto numbers = [&](const std::string& list) {
+            std::vector<int64_t> out;
+            std::istringstream in(list);
+            std::string part;
+            while (std::getline(in, part, ',')) out.push_back(std::strtoll(part.c_str(), nullptr, 10));
+            return out;
+        };
+        if (kind == "ask") {
+            const std::string name = args.substr(0, args.find(','));
+            if (name == "fight_target") {
+                auto sl = h.target_id >= 0 ? z.slot.find(int32_t(h.target_id)) : z.slot.end();
+                if (sl == z.slot.end() || !z.hot[size_t(sl->second)].live || !z.hot[size_t(sl->second)].alive) return "-";
+                const Hot& t = z.hot[size_t(sl->second)];
+                return std::to_string(t.id) + "/" + std::to_string(t.x) + "/" + std::to_string(t.y);
+            }
+            if (name == "los") {
+                auto sl = z.slot.find(int32_t(h.target_id));
+                if (sl == z.slot.end()) return stop();
+                const Hot& t = z.hot[size_t(sl->second)];
+                return rt.space.has_los(1, {h.x, h.y}, {t.x, t.y}) ? "1" : "0";
+            }
+            if (name == "front_d") {
+                if (h.group >= 0) return stop();
+                return "-1";
+            }
+            if (name == "needy") {  // Senses.needy within 6 of it, itself left out: only "nobody" is built
+                for (const Hot& o : z.hot)
+                    if (o.live && o.kind != Kind::Npc && o.id != h.id && o.alive && std::max(std::abs(o.x - h.x), std::abs(o.y - h.y)) <= 6 &&
+                        (o.hp * 2 < o.max_hp || !z.warm[size_t(&o - z.hot.data())].effects.empty()))
+                        return stop();
+                return "-";
+            }
+            if (name == "ranged") {
+                const CharState& cs = char_state(z, rt, env, w, i);
+                const std::string* wp = cs.cb.worn_in("weapon");
+                const json::Value* it = wp != nullptr && env.items != nullptr ? env.items->find(*wp) : nullptr;
+                const json::Value* rg = it != nullptr ? it->find("ranged") : nullptr;
+                return rg != nullptr && rg->type == json::Value::Type::Bool && rg->b ? "1" : "0";
+            }
+            if (name == "spell") {
+                if (h.max_mana <= 0) return "-";
+                return stop();
+            }
+            if (name == "per_step") {
+                const double p = 0.05;
+                const double v = clock.zone_step <= 1 ? p : 1.0 - std::pow(1.0 - p, double(clock.zone_step));
+                int64_t bits;
+                std::memcpy(&bits, &v, sizeof bits);
+                return std::to_string(bits);
+            }
+            return stop();
+        }
+        if (kind == "steer") {
+            const bool toward = args.rfind("toward,", 0) == 0;
+            if (!toward && args.rfind("away,", 0) != 0) return stop();
+            const std::vector<int64_t> n = numbers(args.substr(args.find(',') + 1));
+            steer::Walker& wk = walker_of(z, rt, h, i);
+            steer::Context sc = steer_context(z, rt, env, h, clock.zone_step);
+            std::vector<std::string> rx;
+            bool ok = false;
+            if (toward) {
+                ok = steer::toward(sc, wk, steer::Vec{n[0], n[1]}, n[2], n[3] != 0, rx);
+            } else {
+                static const int DX[4] = {0, 0, -1, 1}, DY[4] = {-1, 1, 0, 0};
+                for (int k = 0; k < 4; ++k) {
+                    const int tx = h.x + DX[k], ty = h.y + DY[k];
+                    const bool inside = tx >= 0 && ty >= 0 && tx < env.width && ty < env.height;
+                    sc.free_tile[k] = inside && !(env.flags[size_t(ty * env.width + tx)] & kBlocked) && !rt.occupancy.count(int32_t(ty * env.width + tx)) &&
+                                      !(env.flags[size_t(ty * env.width + tx)] & kExit);
+                }
+                ok = steer::away(sc, wk, steer::Vec{n[0], n[1]}, rx);
+            }
+            rt.searches_left = sc.searches_left;
+            h.blocked_ticks = wk.blocked_ticks;
+            return walked(ok);
+        }
+        if (kind == "move") {
+            const std::vector<int64_t> n = numbers(args);
+            const bool ok = try_move(z, rt, env, h, n[1], n[2], clock.zone_step);
+            if (!rt.stopped.empty()) return "";
+            return std::string(ok ? "1/" : "0/") + std::to_string(h.x) + "/" + std::to_string(h.y) + "/" + std::to_string(h.heading_x) + "/" + std::to_string(h.heading_y);
+        }
+        return stop();
+    };
+    live.decide_call = [&](const std::string& head, decide::Context&) -> int64_t {
+        auto bits = [](double d) {
+            int64_t b;
+            std::memcpy(&b, &d, sizeof b);
+            return b;
+        };
+        const senses::Area ar{&w, &z, &env, &rt, env.beginner};
+        if (head == "ask:target_valid") {  // Inputs.target_valid
+            bool ok = false;
+            if (h.target_id >= 0) {
+                auto sl = z.slot.find(int32_t(h.target_id));
+                if (sl != z.slot.end() && z.hot[size_t(sl->second)].live) {
+                    const Hot& t = z.hot[size_t(sl->second)];
+                    ok = t.alive && senses::can_harm(ar, i, size_t(sl->second)) && !senses::peaceful(ar, i, size_t(sl->second)) &&
+                         std::max(std::abs(t.x - h.x), std::abs(t.y - h.y)) <= 12 + 4;
+                }
+            }
+            return bits(ok ? 1.0 : 0.0);
+        }
+        if (head == "ask:greet_players") {  // Effects.greet: the players within three tiles that are not enemies
+            int64_t near = 0;
+            for (const Hot& o : z.hot)
+                if (o.live && o.kind == Kind::Player && o.alive && std::max(std::abs(o.x - h.x), std::abs(o.y - h.y)) <= 3 && !senses::enemies(w, o, h)) ++near;
+            return near;
+        }
+        if (head.rfind("then:", 0) == 0) {  // the decision's own effects are done by the body; the world's part is the greeting's words and a meditation
+            if (head == "then:meditate") live.stopped = "an adventurer meditating";
+            return 0;
+        }
+        if (head.rfind("say:", 0) == 0) {  // World.speak: a line drawn from the situation's, at most one every SPEAK_EVERY ticks
+            CharState& cs = char_state(z, rt, env, w, i);
+            const int64_t n = env.speech != nullptr ? env.speech->lines(head.substr(4)) : 0;
+            if (env.tick < cs.speak_ready || n == 0) return 0;
+            dice.between(0, n - 1);
+            cs.speak_ready = env.tick + kill::SPEAK_EVERY;
+            return 0;
+        }
+        if (head == "ask:invite_candidate") {  // Group.invitee over the characters within ASK_RANGE: only "nobody near" is built
+            for (const Hot& o : z.hot)
+                if (o.live && o.kind != Kind::Npc && o.id != h.id && std::max(std::abs(o.x - h.x), std::abs(o.y - h.y)) <= 10) {
+                    live.stopped = "an adventurer with another character near to ask";
+                    return 0;
+                }
+            return bits(0.0);
+        }
+        if (head == "ask:needs_town" && !env.town_here) return bits(0.0);  // Group.needs_town: no town on this map
+        if (head == "ask:event_here" && !env.event_here) return bits(0.0);  // Events.answers: no event on
+        live.stopped = "an adventurer's decision asks the world: " + head;
+        return 0;
+    };
+    live.context = [&](decide::Context& ctx) {
+        if (h.group >= 0) {
+            live.stopped = "an adventurer in a team";
+            return;
+        }
+        senses::Area ar{&w, &z, &env, &rt, env.beginner};
+        const senses::Look l = senses::look(ar, i);
+        decide::Percept& p = ctx.p;
+        for (int32_t id : l.foes) p.foes.push_back(id);
+        p.ally_foe = l.ally_foe;
+        p.prey = l.prey;
+        p.pile_x = l.pile_x;
+        p.pile_y = l.pile_y;
+        p.allies = l.allies;
+        p.hostiles = l.hostiles;
+        for (int32_t id : l.enemies) {
+            const Hot& c = z.hot[size_t(z.slot.at(id))];
+            decide::Enemy en;
+            en.id = id;
+            en.level = c.level;
+            en.hp = c.hp;
+            en.max_hp = c.max_hp;
+            en.enemies = senses::enemies(w, h, c);
+            p.enemies.push_back(en);
+        }
+    };
+    const std::string why = think::run(*env.think, chain, dice, env.tick, clock.ztick, clock.decision_steps, jint(z.cold[i].saved.find("mind") != nullptr ? z.cold[i].saved.find("mind")->find("session_end") : nullptr, -1), live);
+    if (!why.empty()) return why;
+    adventurer::write_back(chain, w, z, i);
+    return "";
+}
 
 std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
     zoneclock::StepIn in;
@@ -717,7 +942,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         if (!h.alive) return "a dead body outside the dead list";
         const Warm& m = z.warm[i];
         if (h.kind != Kind::Npc && !m.effects.empty()) return "effects";
-        if (h.kind == Kind::Player) {
+        if (h.kind != Kind::Npc) {
             // A player standing still: its upkeep (the health and stamina it mends, survival out of a fight); its turns come from its keys.
             if (h.meditating) return "a player who is meditating";
             CharState& cs = char_state(z, rt, env, w, i);
@@ -728,6 +953,11 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
             h.hp = b.hp; h.mana = b.mana; h.sta = b.sta;
             if (b.survival != cs.ub.survival) z.warm[i].skills.set(nm(w.names.skills, "survival"), b.survival);
             cs.ub = b;
+            if (h.kind == Kind::Adventurer) {
+                const std::string why = adventurer_tick(z, rt, env, w, dice, i, clock);
+                if (!why.empty()) return why;
+                if (!rt.stopped.empty()) return rt.stopped;
+            }
             continue;
         }
         if (!m.effects.empty()) {
