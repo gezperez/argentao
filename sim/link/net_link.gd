@@ -120,6 +120,19 @@ func reset_password(name: String, code: String, password: String) -> void:
 	_send(Wire.RESET_DO, {"name": name, "code": code, "password": password})
 
 
+## Confirms a new account's email address with the code from the mail; the server answers like a login (op "confirm", characters) and
+## the connection is in the lobby (docs/SERVER.md 13.12).
+func confirm_account(name: String, code: String) -> void:
+	result = {}
+	_send(Wire.CONFIRM, {"name": name, "code": code})
+
+
+## Asks for a new confirmation code (the same answer whether or not the account waits for one).
+func resend_code(name: String) -> void:
+	result = {}
+	_send(Wire.RESEND, {"name": name})
+
+
 func list_characters() -> void:
 	result = {}
 	_send(Wire.LIST, {})
@@ -207,7 +220,7 @@ func _receive(bytes: PackedByteArray) -> void:
 			if d.has("characters"):
 				characters = d["characters"]
 			match str(d.get("op", "")):
-				"login":
+				"login", "confirm":
 					if d.get("ok", false):
 						phase = "lobby"
 				"enter":

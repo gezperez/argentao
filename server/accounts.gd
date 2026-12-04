@@ -83,11 +83,13 @@ func check_new(name: String, password: String, email: String) -> String:
 
 ## Stores an account whose password is already hashed (the server hashes on
 ## another thread, then stores here on the tick's).
-func add_account(name: String, hashed: String, email: String) -> Dictionary:
+func add_account(name: String, hashed: String, email: String, confirmed: bool = true) -> Dictionary:
 	if has_account(name):
 		return _no("That name is taken.")
 	var data := {"version": 1, "name": name, "email": email, "hash": hashed,
 		"characters": [], "created": Time.get_unix_time_from_system(), "legacy_imported": false}
+	if not confirmed:
+		data["confirmed"] = false
 	if not Store.write_json(_account_path(name), data):
 		return _no("The account could not be saved.")
 	return {"ok": true, "error": ""}
@@ -180,6 +182,18 @@ static func _code_hash(salt: String, code: String) -> String:
 ## and the tries left; a code made before is replaced. {"ok", "code", "email"};
 ## not ok for an unknown account or one with no address.
 func begin_reset(name: String, now: int) -> Dictionary:
+	return _begin_code(name, "reset", now)
+
+
+## The same for the confirmation of a new account (SERVER 13.12): its own code in
+## the account file (`confirm`), the same format, expiry and tries.
+func begin_confirm(name: String, now: int) -> Dictionary:
+	if is_confirmed(name):
+		return _no("not waiting for confirmation")
+	return _begin_code(name, "confirm", now)
+
+
+func _begin_code(name: String, key: String, now: int) -> Dictionary:
 	var data: Dictionary = _read_account(name)
 	if data.is_empty() or not valid_email(str(data.get("email", ""))):
 		return _no("no such account or no address")
@@ -189,7 +203,7 @@ func begin_reset(name: String, now: int) -> Dictionary:
 	for b in bytes:
 		code += RESET_ALPHABET[int(b) % RESET_ALPHABET.length()]
 	var salt: String = crypto.generate_random_bytes(8).hex_encode()
-	data["reset"] = {"hash": _code_hash(salt, code), "salt": salt, "expires": now + RESET_SECONDS, "tries": 0}
+	data[key] = {"hash": _code_hash(salt, code), "salt": salt, "expires": now + RESET_SECONDS, "tries": 0}
 	if not Store.write_json(_account_path(name), data):
 		return _no("could not save")
 	return {"ok": true, "error": "", "code": "%s-%s-%s" % [code.substr(0, 4), code.substr(4, 4), code.substr(8, 4)], "email": str(data["email"])}
@@ -199,13 +213,22 @@ func begin_reset(name: String, now: int) -> Dictionary:
 ## else why not, in words. A wrong code costs one of the tries (the code dies
 ## with the last); an old one is dropped.
 func check_reset(name: String, code: String, now: int) -> String:
+	return _check_code(name, "reset", code, now)
+
+
+## "" when `code` is the account's current confirmation code (same rules).
+func check_confirm(name: String, code: String, now: int) -> String:
+	return _check_code(name, "confirm", code, now)
+
+
+func _check_code(name: String, key: String, code: String, now: int) -> String:
 	var data: Dictionary = _read_account(name)
-	var r = data.get("reset")
+	var r = data.get(key)
 	var bad := "That code is wrong or has run out. Ask for a new one."
 	if typeof(r) != TYPE_DICTIONARY:
 		return bad
 	if now > int(r.get("expires", 0)) or int(r.get("tries", 0)) >= RESET_TRIES:
-		data.erase("reset")
+		data.erase(key)
 		Store.write_json(_account_path(name), data)
 		return bad
 	var given: String = _code_text(code)
@@ -218,7 +241,7 @@ func check_reset(name: String, code: String, now: int) -> String:
 		return ""
 	r["tries"] = int(r.get("tries", 0)) + 1
 	if int(r["tries"]) >= RESET_TRIES:
-		data.erase("reset")
+		data.erase(key)
 	Store.write_json(_account_path(name), data)
 	return bad
 
@@ -236,11 +259,59 @@ func finish_reset(name: String, new_hash: String, now: int) -> bool:
 	return Store.write_json(_account_path(name), data)
 
 
+## Whether the account has confirmed its address. An account made before
+## confirmation existed has no `confirmed` key and counts as confirmed.
+func is_confirmed(name: String) -> bool:
+	var data: Dictionary = _read_account(name)
+	return not data.is_empty() and data.get("confirmed", true) == true
+
+
+## Marks the account confirmed and spends its code; false when there is none
+## left that has not run out (so a code works once).
+func finish_confirm(name: String, now: int) -> bool:
+	var data: Dictionary = _read_account(name)
+	var r = data.get("confirm")
+	if data.is_empty() or typeof(r) != TYPE_DICTIONARY or now > int(r.get("expires", 0)):
+		return false
+	data.erase("confirm")
+	data["confirmed"] = true
+	return Store.write_json(_account_path(name), data)
+
+
+## Deletes the accounts still unconfirmed `max_age` seconds after they were made
+## (name and address are free again); returns their names.
+func purge_unconfirmed(now: int, max_age: int) -> Array:
+	var gone: Array = []
+	var accounts_dir: String = root + "/accounts"
+	for f in DirAccess.get_files_at(accounts_dir):
+		if not f.ends_with(".json"):
+			continue
+		var a: Dictionary = Store.read_json(accounts_dir + "/" + f)
+		if a.get("confirmed", true) == true:
+			continue
+		if now - int(a.get("created", now)) >= max_age and a.get("characters", []).is_empty():
+			gone.append(str(a.get("name", "")))
+	for n in gone:
+		delete_account(n)
+	return gone
+
+
+## How many accounts wait for confirmation.
+func unconfirmed_count() -> int:
+	var n := 0
+	var accounts_dir: String = root + "/accounts"
+	for f in DirAccess.get_files_at(accounts_dir):
+		if f.ends_with(".json") and Store.read_json(accounts_dir + "/" + f).get("confirmed", true) != true:
+			n += 1
+	return n
+
+
 ## The account without its hash.
 func account(name: String) -> Dictionary:
 	var data: Dictionary = _read_account(name)
 	data.erase("hash")
 	data.erase("reset")
+	data.erase("confirm")
 	return data
 
 

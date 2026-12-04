@@ -55,7 +55,7 @@ do_start() {
 	if [ -f "$data/console.out" ] && [ "$(wc -c < "$data/console.out")" -gt 1048576 ]; then
 		tail -c 1048576 "$data/console.out" > "$data/console.out.tmp" && mv "$data/console.out.tmp" "$data/console.out"
 	fi
-	nohup tools/server_run.sh --data "$data" "${@}" >> "$data/console.out" 2>&1 &
+	nohup tools/server_run.sh --data "$data" --no-confirm "${@}" >> "$data/console.out" 2>&1 &
 	echo $! > "$pidfile"
 	for _ in $(seq 1 60); do
 		if tools/server_admin.sh status >/dev/null 2>&1; then

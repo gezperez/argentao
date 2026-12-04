@@ -24,6 +24,7 @@ const TESTS: Array[String] = [
 	"test_ops_scripts",
 	"test_password_reset_accounts",
 	"test_password_reset_over_the_wire",
+	"test_email_confirmation",
 ]
 
 var _dirs: Array = []
@@ -436,6 +437,73 @@ func test_password_reset_accounts() -> void:
 	check(not a.finish_reset("Forgot", h, 9000) and a.check_reset("Forgot", made["code"], 9000) != "", "and spends the code: it works once")
 	check(not a.login("Forgot", "old password")["ok"], "the old password no longer works")
 	check(not a.account("Forgot").has("reset") and not a.account("Forgot").has("hash"), "the account's public view has neither")
+	_cleanup()
+
+
+## Email confirmation of a new account (SERVER 13.12): the code is mailed at
+## registration, a login before it has the code "unconfirmed" and no session,
+## CONFIRM confirms and logs in, RESEND is rate limited with no leak, the code
+## works once and dies after 5 wrong tries, an older account loads as confirmed,
+## and an account never confirmed is deleted after 7 days (name and address free).
+func test_email_confirmation() -> void:
+	var s = _server()
+	s.confirm_required = true
+	var mail = FakeMailer.new()
+	s.mailer = mail
+	var clock := [1000000]
+	s.unix_now = func(): return clock[0]
+	var c = _client(s)
+	check(_auth(s, c), "connected")
+	var r: Dictionary = _ask(s, c, func(): c.register("Newbie", "a password!!", "n@example.com"))
+	check(r["ok"] and r.get("confirm", false) == true and mail.sent.size() == 1 and mail.sent[0]["to"] == "n@example.com", "registering mails a code")
+	var code: String = mail.last_code()
+	check(code.length() == 14 and not s.accounts.is_confirmed("Newbie"), "the code has the reset format; the account is not confirmed")
+	_steps(s, 160)
+	r = _ask(s, c, func(): c.login("Newbie", "a password!!"))
+	check(not r["ok"] and r.get("code", "") == "unconfirmed" and c.phase == "auth", "a login with the right password is refused with the code unconfirmed and no session")
+	_steps(s, 160)
+	r = _ask(s, c, func(): c.login("Newbie", "wrong password"))
+	check(not r["ok"] and r.get("code", "") == "" and r["error"].contains("Wrong name"), "a wrong password is still just wrong")
+	r = _ask(s, c, func(): c.resend_code("Ghost"))
+	check(r["ok"] and r["message"].contains("If that account") and mail.sent.size() == 1, "RESEND for an unknown account: the same answer, no mail")
+	_steps(s, 6000)
+	r = _ask(s, c, func(): c.resend_code("Newbie"))
+	check(r["ok"] and mail.sent.size() == 2, "RESEND for a waiting account sends a new code")
+	var second: String = mail.last_code()
+	r = _ask(s, c, func(): c.resend_code("Newbie"))
+	check(not r["ok"] and r["error"].contains("Too many"), "and asking again at once is limited")
+	r = _ask(s, c, func(): c.confirm_account("Newbie", code))
+	check(not r["ok"] and r["error"].contains("wrong or has run out"), "the first code was replaced by the second")
+	r = _ask(s, c, func(): c.confirm_account("Newbie", second))
+	check(r["ok"] and c.phase == "lobby" and s.accounts.is_confirmed("Newbie"), "the right code confirms and logs in (%s)" % str(r.get("error", "")))
+	var d = _client(s)
+	check(_auth(s, d), "another client")
+	r = _ask(s, d, func(): d.confirm_account("Newbie", second))
+	check(not r["ok"], "the code works once")
+	_steps(s, 160)
+	r = _ask(s, d, func(): d.login("Newbie", "a password!!"))
+	check(r["ok"], "afterwards the account logs in normally")
+	c.close()
+	d.close()
+	# Five wrong tries kill a code; an old one is refused.
+	var e = _client(s)
+	check(_auth(s, e), "a third client")
+	_ask(s, e, func(): e.register("Slowpoke", "a password!!", "s@example.com"))
+	var slow: String = mail.last_code()
+	for i in range(Accounts.RESET_TRIES):
+		s.ticks += 20 * 400
+		_ask(s, e, func(): e.confirm_account("Slowpoke", "AAAA-AAAA-AAAA"))
+	s.ticks += 20 * 400
+	r = _ask(s, e, func(): e.confirm_account("Slowpoke", slow))
+	check(not r["ok"], "five wrong tries kill the code, the right one too")
+	e.close()
+	# An older account (no "confirmed" key) is confirmed; the unconfirmed one is purged after 7 days.
+	check(s.accounts.is_confirmed("Newbie") and not s.accounts.is_confirmed("Slowpoke") and s.accounts.unconfirmed_count() == 1, "one account waits")
+	check(s.accounts.purge_unconfirmed(int(Time.get_unix_time_from_system()) + 6 * 86400, 7 * 86400).is_empty(), "6 days: kept")
+	var gone: Array = s.accounts.purge_unconfirmed(int(Time.get_unix_time_from_system()) + 8 * 86400, 7 * 86400)
+	check(gone == ["Slowpoke"] and not s.accounts.has_account("Slowpoke") and s.accounts.has_account("Newbie"), "8 days: the unconfirmed one is deleted, the confirmed one stays")
+	check(s.accounts.check_new("Slowpoke", "a password!!", "s@example.com") == "", "its name is free again")
+	s.shutdown()
 	_cleanup()
 
 

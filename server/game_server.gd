@@ -66,6 +66,9 @@ var _stats_packets := 0
 
 var _acc := 0.0
 var _stop_check := 0.0
+## Unconfirmed accounts older than this are deleted (SERVER 13.12); checked every hour of real time.
+const UNCONFIRMED_DAYS := 7
+var _purge_wait := 5.0
 var _stat_n := 0
 var _stat_sum := 0.0
 var _stat_max := 0.0
@@ -117,6 +120,9 @@ func start(cfg: Dictionary) -> bool:
 			log.error("mail settings not used: %s" % why[0])
 	net.mailer.log_to = net.log_to
 	net.send_every = maxi(1, int(cfg.get("send_every", 2)))
+	net.confirm_required = cfg.get("confirm", false) == true
+	if net.confirm_required and net.mailer.describe() == "no mail service":
+		log.warn("new accounts must confirm their email address but there is no mail service: nobody can confirm. Set up mail.json (docs/DEPLOY.md) or start with --no-confirm")
 	if cfg.has("wire2"):
 		net.wire2_allowed = cfg["wire2"] == true
 	if int(cfg.get("hash_jobs", 0)) > 0:
@@ -125,6 +131,9 @@ func start(cfg: Dictionary) -> bool:
 		net.hash_waiting = int(cfg["hash_waiting"])
 	if int(cfg.get("max_connections", 0)) > 0:
 		net.max_connections = int(cfg["max_connections"])
+	# The per-viewer send budget (SCALE 18.3): off unless asked for, until measured in a real crowd.
+	if bool(cfg.get("budget", false)):
+		net.budget = net.SendBudget.settings(cfg.get("budget_settings", {}))
 	if bool(cfg.get("interest", true)):
 		net.interest_in = Vector2i(20, 15)
 		net.interest_out = Vector2i(24, 18)
@@ -145,6 +154,7 @@ func start(cfg: Dictionary) -> bool:
 		log.warn("a trade was in flight when the server stopped: both characters were written from the journal (see trades.log)")
 	log.info("bans: %d on the list" % net.bans.count())
 	log.info("mail: %s" % net.mailer.describe())
+	log.info("email confirmation: %s (%d accounts waiting)" % ["required for new accounts" if net.confirm_required else "off", accounts.unconfirmed_count()])
 	_set_versions(cfg)
 	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
 	log.info("name filter: %d entries" % listed)
@@ -263,6 +273,10 @@ func process(delta: float) -> int:
 			log.info("stop file found")
 			stopping = true
 			return 0
+	_purge_wait -= delta
+	if _purge_wait <= 0.0:
+		_purge_wait = 3600.0
+		purge_unconfirmed()
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var n := 0
@@ -292,6 +306,17 @@ func process(delta: float) -> int:
 	return n
 
 
+## Deletes the accounts that never confirmed (SERVER 13.12), logging how many in
+## the server log and the moderation log. Returns their names.
+func purge_unconfirmed() -> Array:
+	var now: int = int(Time.get_unix_time_from_system())
+	var gone: Array = accounts.purge_unconfirmed(now, UNCONFIRMED_DAYS * 86400)
+	if not gone.is_empty():
+		log.info("%d unconfirmed accounts older than %d days deleted" % [gone.size(), UNCONFIRMED_DAYS])
+		net.penalties.record(now, "purge: %d unconfirmed accounts older than %d days deleted (%s)" % [gone.size(), UNCONFIRMED_DAYS, ", ".join(gone)])
+	return gone
+
+
 ## One line: the tick times since `stats reset` (p50, p99, max, in ms), what the
 ## server sent down since then, and its own memory. `tools/load_test.sh` reads it.
 func stats_text() -> String:
@@ -316,9 +341,9 @@ func stats_text() -> String:
 func prof_text() -> String:
 	var n: int = maxi(1, _tick_ms.size())
 	var snaps: int = maxi(1, net.prof_snaps)
-	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send %.2f history %.2f ms; %.1f players a tick, %.1f bodies in each" % [
+	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send %.2f history %.2f ms; %.1f players a tick, %.1f bodies in each, %.1f held back by the budget a tick" % [
 		float(net.prof_build_us) / 1000.0 / n, float(net.prof_state_us) / 1000.0 / n, float(net.prof_diff_us) / 1000.0 / n,
-		float(net.prof_send_us) / 1000.0 / n, float(net.prof_hist_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps]
+		float(net.prof_send_us) / 1000.0 / n, float(net.prof_hist_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps, float(net.prof_held) / n]
 	if not world.profile:
 		return out + "; world profile off (start with --profile)"
 	var steps: int = maxi(1, int(world.prof.get("steps", 0)))
@@ -450,6 +475,7 @@ func command(line: String) -> String:
 				net.prof_send_us = 0
 				net.prof_hist_us = 0
 				net.prof_bodies = 0
+				net.prof_held = 0
 				net.prof_snaps = 0
 				world.prof = {}
 				return "stats reset"

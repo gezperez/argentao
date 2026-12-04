@@ -14,6 +14,7 @@ extends RefCounted
 
 const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
+const SendBudget = preload("res://server/send_budget.gd")
 const Chat = preload("res://server/chat.gd")
 const Social = preload("res://server/social.gd")
 const Trade = preload("res://server/trade.gd")
@@ -35,6 +36,9 @@ const GRACE_TICKS := 100
 var max_connections := 64
 ## Whether a client may ask for the v2 body section (--wire2 0 turns it off).
 var wire2_allowed := true
+## Whether a new account must confirm its address before it can log in (SERVER 13.12). The server program turns it on
+## (--no-confirm turns it off); tests and local servers without mail leave it off.
+var confirm_required := false
 ## Hashes at once and waiting (--hash-jobs, --hash-waiting): see MAX_JOBS.
 var hash_jobs := MAX_JOBS
 var hash_waiting := MAX_WAITING
@@ -144,6 +148,10 @@ var send_every := 1
 var interest_in := Vector2i.ZERO
 var interest_out := Vector2i.ZERO
 var prof_bodies := 0
+## Bodies the send budget held back this far (SCALE 18.3).
+var prof_held := 0
+## The per-viewer send budget (server/send_budget.gd): {} is off.
+var budget: Dictionary = {}
 var prof_snaps := 0
 var sent_bytes := 0
 
@@ -500,6 +508,12 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 		Wire.RESET_DO:
 			if c.state == "auth":
 				_reset_do(c, d)
+		Wire.CONFIRM:
+			if c.state == "auth":
+				_confirm(c, d)
+		Wire.RESEND:
+			if c.state == "auth":
+				_resend(c, d)
 		Wire.LIST:
 			if c.state == "lobby":
 				_result(c, "list", true, "", {"characters": accounts.characters(c.account)})
@@ -708,7 +722,11 @@ func _job_done(c: Conn, info: Dictionary, result) -> void:
 			_result(c, "reset", false, "That code is wrong or has run out. Ask for a new one.")
 		return
 	if info["kind"] == "register":
-		var made: Dictionary = accounts.add_account(info["name"], str(result), info["email"])
+		var made: Dictionary = accounts.add_account(info["name"], str(result), info["email"], not confirm_required)
+		if made["ok"] and confirm_required:
+			_mail_confirm(info["name"])
+			_result(c, "register", true, "", {"confirm": true, "message": CONFIRM_ANSWER})
+			return
 		_result(c, "register", made["ok"], made["error"])
 		return
 	if not result["ok"]:
@@ -717,9 +735,70 @@ func _job_done(c: Conn, info: Dictionary, result) -> void:
 		return
 	limits.login_ok(info["name"])
 	accounts.finish_login(info["name"], result)
-	c.account = str(accounts.account(info["name"])["name"])
+	if not accounts.is_confirmed(info["name"]):
+		# The right password, but the address is not confirmed: no session (the code "unconfirmed" tells the screen to ask for it).
+		_result(c, "login", false, "Confirm your email address first: enter the code we mailed you.", {"code": "unconfirmed"})
+		return
+	_enter_lobby(c, info["name"], "login")
+
+
+func _enter_lobby(c: Conn, name: String, op: String) -> void:
+	c.account = str(accounts.account(name)["name"])
 	c.state = "lobby"
-	_result(c, "login", true, "", {"characters": accounts.characters(c.account)})
+	_result(c, op, true, "", {"characters": accounts.characters(c.account)})
+
+
+## Email confirmation (SERVER 13.12). The same answers whether or not the account
+## exists or is waiting; the limits are the reset ones.
+const CONFIRM_ANSWER := "We sent a code to your email address. Enter it to confirm your account. It is good for 30 minutes."
+const RESEND_ANSWER := "If that account is waiting for confirmation, a new code was sent. It is good for 30 minutes."
+
+
+func _mail_confirm(name: String) -> void:
+	var made: Dictionary = accounts.begin_confirm(name, _unix())
+	if not made["ok"]:
+		return
+	var body := "Welcome to IridiumAO, %s!\n\nYour confirmation code: %s\n\nEnter it in the game to confirm your email address. It works once and for 30 minutes; you can ask for a new one on the same screen. If you did not make this account, ignore this mail: it is deleted after 7 days." % [name, made["code"]]
+	if mailer.send(made["email"], "Confirm your IridiumAO account", body):
+		_log("info", "confirmation code mailed for account %s" % name)
+	else:
+		_log("warn", "confirmation code for account %s could not be mailed (%s)" % [name, mailer.describe()])
+
+
+func _confirm(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	var code = d.get("code", "")
+	if typeof(name) != TYPE_STRING or typeof(code) != TYPE_STRING:
+		_kick(c, "bad packet")
+		return
+	if bans.account_banned(name):
+		_result(c, "confirm", false, BANNED_WORDS)
+		return
+	var wait: float = limits.login_wait(name, c.addr)
+	if wait > 0.0:
+		_result(c, "confirm", false, "Too many tries. Wait %s and try again." % Limits.wait_words(wait))
+		return
+	var bad: String = accounts.check_confirm(name, code, _unix())
+	if bad != "" or not accounts.finish_confirm(name, _unix()):
+		limits.login_failed(name, c.addr)
+		_result(c, "confirm", false, "That code is wrong or has run out. Ask for a new one.")
+		return
+	limits.login_ok(name)
+	_log("info", "account %s confirmed its address" % name)
+	_enter_lobby(c, name, "confirm")
+
+
+func _resend(c: Conn, d: Dictionary) -> void:
+	var name = d.get("name", "")
+	if typeof(name) != TYPE_STRING:
+		_kick(c, "bad packet")
+		return
+	if not limits.reset_allowed(c.addr, name):
+		_result(c, "resend", false, "Too many requests. Try again later.")
+		return
+	if accounts.has_account(name) and not accounts.is_confirmed(name):
+		_mail_confirm(name)
+	_result(c, "resend", true, "", {"message": RESEND_ANSWER})
 
 
 # --- characters -------------------------------------------------------------
@@ -1004,6 +1083,8 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 		base_tick = c.acked
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
+	if not budget.is_empty() and base_tick >= 0:
+		prof_held += SendBudget.apply(state["bodies"], base.get("bodies", {}), int(state["me"]), tick / maxi(1, send_every), budget)
 	var d: Dictionary
 	var bb := PackedByteArray()
 	if c.wire2:
