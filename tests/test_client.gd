@@ -10,6 +10,7 @@ const UpdateInfo = preload("res://view/update_info.gd")
 const Title = preload("res://view/title.gd")
 const SettingsScreen = preload("res://view/settings_screen.gd")
 const Bindings = preload("res://view/bindings.gd")
+const SoundLayer = preload("res://view/sound.gd")
 
 const TESTS: Array[String] = [
 	"test_no_server_files_in_the_client",
@@ -30,6 +31,7 @@ const TESTS: Array[String] = [
 	"test_own_user_folder",
 	"test_title_screen",
 	"test_settings_values",
+	"test_sound_layer",
 	"test_bindings_table",
 	"test_bindings_rebinding",
 	"test_readme_keys",
@@ -441,6 +443,38 @@ func test_settings_values() -> void:
 	for bus in SettingsScreen.BUSES:
 		check(v.has(bus), "a volume for " + bus)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## POLISH PO1: buses, volumes, positional voices, the limit on copies.
+func test_sound_layer() -> void:
+	var layer: Node2D = SoundLayer.new()
+	layer.setup()
+	for key in SoundLayer.BUS_NAMES:
+		check(AudioServer.get_bus_index(SoundLayer.BUS_NAMES[key]) != -1, "a bus for " + key)
+	SoundLayer.apply_volumes({"master": 1.0, "music": 0.5, "effects": 0.0, "ambience": 1.0, "interface": 1.0})
+	check(AudioServer.is_bus_mute(SoundLayer.bus_index("effects")), "volume 0 mutes a bus")
+	check(not AudioServer.is_bus_mute(SoundLayer.bus_index("music")) and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(SoundLayer.bus_index("music"))), 0.5), "a volume sets the bus")
+	SoundLayer.apply_volumes(SettingsScreen.DEFAULTS)
+	check(not AudioServer.is_bus_mute(SoundLayer.bus_index("effects")), "full volume unmutes it")
+	check(layer.tone("hit").get_length() > 0.05 and layer.tone("hit") == layer.tone("hit"), "a placeholder tone is made once, with no file")
+	# Copies: three of one sound at once, a fourth refused; another sound is free.
+	var t := 1000
+	check(layer.play("death", "effects", Vector2.ZERO, null, t), "a sound plays")
+	check(not layer.play("death", "effects", Vector2.ZERO, null, t + 10), "the same sound again within the gap is refused")
+	check(layer.play("death", "effects", Vector2.ZERO, null, t + 50) and layer.play("death", "effects", Vector2.ZERO, null, t + 100), "up to three copies play")
+	check(not layer.play("death", "effects", Vector2.ZERO, null, t + 150), "a fourth copy is refused")
+	check(layer.play("miss", "effects", Vector2.ZERO, null, t + 150), "another sound is not limited by it")
+	check(layer.play("death", "effects", Vector2.ZERO, null, t + 2000), "when the copies have ended it plays again")
+	# Distance: placed at the offset, and far ones are not heard.
+	check(layer.play("coin", "interface", Vector2(3, -2), null, t + 3000) and layer.voices[layer._name.find("coin")].position == Vector2(3, -2), "a voice sits where it happened")
+	check(layer.voices[layer._name.find("coin")].bus == "Interface", "on the bus asked for")
+	check(not layer.play("spell", "effects", Vector2(SoundLayer.HEARD_TILES + 1, 0), null, t + 3000), "too far to be heard")
+	# The pool is bounded.
+	for i in range(30):
+		layer.play("n%d" % i, "effects", Vector2.ZERO, null, t + 4000)
+	check(layer.voices.size() == SoundLayer.VOICES, "the pool never grows")
+	layer.stop_all()
+	layer.free()
 
 
 ## POLISH PO6: the table of actions.
