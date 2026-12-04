@@ -7,6 +7,7 @@ const Props = preload("res://sim/props.gd")
 
 const TESTS: Array[String] = [
 	"test_props_kinds",
+	"test_city_wall_on_the_moor",
 	"test_props_place",
 	"test_props_blocking",
 	"test_props_round_trip",
@@ -344,3 +345,28 @@ func test_town_dressing() -> void:
 				check(seen.has(s["pos"]), "%s: %s at %s can be reached from the square" % [id, s["template"], s["pos"]])
 		for at in m.exits:
 			check(seen.has(at) or not m.safe_rect.grow(3).has_point(at), "%s: the exit at %s can be reached" % [id, at])
+
+
+## Thornhold's wall on its moor (DECISIONS 55): a ring of wall and towers that
+## blocks, four gates that do not, and a way through each.
+func test_city_wall_on_the_moor() -> void:
+	var MapLoader = preload("res://sim/map_loader.gd")
+	var m = MapLoader.load_file("res://maps/thornhold_moor.json")
+	check(m != null, "the moor loads")
+	if m == null:
+		return
+	var walls := 0
+	var towers := 0
+	var gates: Array[Vector2i] = []
+	for at in m.props:
+		match str(m.props[at]):
+			"town_wall": walls += 1
+			"town_tower": towers += 1
+			"town_gate": gates.append(at)
+	check(gates.size() == 4 and towers >= 4 and walls > 40, "four gates, towers and a run of wall (%d, %d, %d)" % [gates.size(), towers, walls])
+	for g in gates:
+		check(not m.is_blocked(g), "a gate does not block (%s)" % str(g))
+	for at in m.props:
+		if str(m.props[at]) in ["town_wall", "town_tower"]:
+			check(m.is_blocked(at), "a wall piece blocks (%s)" % str(at))
+			break

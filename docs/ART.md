@@ -153,7 +153,7 @@ the fence and the bridge are:
   The view picks look 0 when the gate has an east or west wall neighbour,
   else 1 (index key `gate`).
 The pictures are one tile wide and end at the tile's foot, so arms meet
-the next piece without a seam. Needs: a `town_wall` kind in the props
+the next piece without a seam. *Wired 2026-12-04 (Client line): the three kinds are in `sim/props.gd`, `MapGen._build_city` rings the moor's city with wall pieces (a tower at each corner and every 6 tiles), `town_gate` stands on each of the four gate tiles, maps rebuilt; test `test_city_wall_on_the_moor`.* Needs (done): a `town_wall` kind in the props
 rules (MAPS 8 table: 1 by 1, blocks all) with `town_tower` the same and
 `town_gate` blocking nothing (or only its two wall sides), the view's
 join lookup treating the three as one family (`joins_with`), and
