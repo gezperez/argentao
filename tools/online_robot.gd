@@ -200,6 +200,21 @@ func _run() -> void:
 		seen.save_png(OS.get_environment("CHAT_SHOT").replace("chat.png", "logged_out.png"))
 	await click(main._online["ui"]["logout"])
 	check("Log out returns to the login form", main._online.get("step") == "form")
+	# The server is full (SCALE 18.6): a bot is first in line, the game second.
+	var was_max: int = game.net.max_connections
+	game.net.max_connections = 0
+	var waiter = NetLink.new()
+	waiter.connect_to("ws://" + url)
+	check("a first client waits in line", await wait_for(func(): waiter.pump(); return waiter.queue_ahead == 0))
+	await fill(url, account, "", "wrong-one", "")
+	await click(main._online["ui"]["go"])
+	check("the login screen says the game is waiting, with its place", await wait_for(func(): waiter.pump(); return status() == "Waiting for a place: 1 ahead"), status())
+	check("it is still connecting, not failed", main._online.get("step") == "connecting")
+	game.net.max_connections = game.net.conns.size() + 1
+	check("the number falls on the screen as the line moves", await wait_for(func(): waiter.pump(); return status() == "Waiting for a place: 0 ahead"), status())
+	waiter.close()
+	check("when a place opens the sign-in goes on by itself (a wrong password is said plainly)", await wait_for(func(): return main._online.get("step") == "form" and status().contains("Wrong")), status())
+	game.net.max_connections = was_max
 	await fill(url, account, "", "wrong-one", "")
 	await click(main._online["ui"]["go"])
 	check("a wrong password is said plainly", await wait_for(func(): return main._online.get("step") == "form" and status().contains("Wrong")), status())
