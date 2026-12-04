@@ -281,6 +281,28 @@ Not features; small; each with a test:
   `Events.BORDER_HOLD`). The rest of the forwards are for the Engine line's
   next pass over `world.gd`.
 
+- **PO21. Towns: lights, dressing and paths** (owner, 2026-12-04: "we need
+  to add more torches and stuff to cities, maybe some paths too in the
+  maps"; the Coordinator called it PO19, which was already taken). One town
+  per commit, built from `tools/build_maps.gd` (a final pass of its own,
+  seeded by the area id, so nothing else in the world changes), full suite
+  per commit; before and after screenshots, day and night, for the owner.
+  1. **Lights** in every city and town: torches and braziers at the
+     square, the gates, the main road and beside doors. All are props
+     whose light the night keeps at full strength (PO12). `torch_wall` is
+     anchored on a wall tile, so on building faces the stands are used.
+  2. **Dressing** from props already drawn (barrels, crates, stalls,
+     benches, fountain, weapon racks, notice boards, lamp posts). Nothing
+     new to download; a prop a town clearly needs and lacks is listed here
+     and asked of the owner.
+  3. **Paths**: worn dirt or stone paths joining the gates, the square, the
+     shops, the bank and the trainer, the exits into the wilds, and trails
+     between zone exits on wild maps. Floor tiles only: nothing blocks
+     movement.
+  Rules: no prop blocks a door, a road, an NPC's spot or a spawn. Props
+  that block walking move creatures, so `same_world` recordings differ on
+  the dressed maps; each commit says which and why.
+
 ## 7. Already planned elsewhere (not repeated here)
 
 TWEAKS R1 to R5; ENGINE E4 to E11; SERVER SV3, SV8, the browser spike and

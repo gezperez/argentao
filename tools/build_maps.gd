@@ -11,6 +11,7 @@ const MapLoader = preload("res://sim/map_loader.gd")
 const WorldSpec = preload("res://sim/world_spec.gd")
 const Tiles = preload("res://sim/tiles.gd")
 const CityGen = preload("res://sim/city_gen.gd")
+const TownDressing = preload("res://sim/town_dressing.gd")
 
 const SEED := 20261130
 ## Dungeons added after the world was first built (docs/MAPS.md step 7), in
@@ -175,6 +176,9 @@ func _init() -> void:
 			"id": dungeon_id, "title": WorldSpec.DUNGEONS[dungeon_id]["title"], "entrance": id,
 			"floors": names, "levels": [int(first[0]), int(final[1])],
 		})
+
+	# Lights, dressing and paths for the dressed towns (POLISH PO21).
+	TownDressing.apply(maps)
 
 	# Write every map, then the index; remove map files no longer in the world.
 	# MAPS_OUT=/a/folder/ writes them there instead, to compare a change
