@@ -70,7 +70,9 @@ CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size
     const json::Value& saved = inner != nullptr ? *inner : z.cold[row].saved;
     CharState cs;
     cs.speak_ready = jint(z.cold[row].saved.find("speak_ready"), 0);
-    cs.last_hit = jint(z.cold[row].saved.find("last_hit"), -1);
+    cs.last_hit = jint(saved.find("last_hit"), -1);
+    cs.xp = jint(saved.find("xp"), 0);
+    if (const json::Value* nc = saved.find("newcomer")) cs.newcomer = nc->type == json::Value::Type::Bool && nc->b;
     combat::Body& cb = cs.cb;
     cb.is_char = true;
     cb.cls = jstr(saved.find("class_id"));
@@ -582,7 +584,15 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         return;
     }
     t.hp -= dmg;
-    if (t.hp <= 0) rt.stopped = "the kill of a creature by a character";
+    if (t.hp > 0) return;
+    z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
+    z.rng = int64_t(dice.state());
+    const std::string why = kill_creature(z, rt, env, w, t.id, s.id);
+    dice.set_state(uint64_t(z.rng));
+    rt.sleepers->clear();
+    rt.sleepers->insert(z.asleep.begin(), z.asleep.end());
+    rt.any_asleep = !rt.sleepers->empty();
+    if (!why.empty()) rt.stopped = why;
 }
 
 void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
@@ -873,6 +883,17 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
                 if (h.group >= 0) return stop();
                 return "-1";
             }
+            if (name == "foe") {  // Senses.foes_on: the first, nearest
+                const senses::Area ar{&w, &z, &env, &rt, env.beginner};
+                const std::vector<int32_t> foes = senses::foes_on(ar, i);
+                if (foes.empty()) return "-";
+                const Hot& f = z.hot[size_t(z.slot.at(foes[0]))];
+                return std::to_string(f.x) + "/" + std::to_string(f.y);
+            }
+            if (name == "loot_ground") {
+                const Pile* p = ground::find(z, int32_t(chain.a.loot_x), int32_t(chain.a.loot_y));
+                return p == nullptr ? "-" : p->bag ? "b" : "p";
+            }
             if (name == "entity" || name == "foes_on") {
                 auto sl = z.slot.find(int32_t(std::strtoll(args.c_str() + args.find(',') + 1, nullptr, 10)));
                 const bool there = sl != z.slot.end() && z.hot[size_t(sl->second)].live;
@@ -946,6 +967,40 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             rt.searches_left = sc.searches_left;
             h.blocked_ticks = wk.blocked_ticks;
             return walked(ok);
+        }
+        if (kind == "pickup") {  // World.try_pickup: the gold and what fits in the bag (MAX_STACKS 20), the pile gone when empty
+            Pile* p = ground::find(z, h.x, h.y);
+            if (!h.alive || p == nullptr) return "0";
+            if (ground::owned_by_other(*p, env.tick, h.id)) return "0";
+            Cold& cd = z.cold[i];
+            bool got = false;
+            if (p->gold > 0) {
+                const json::Value* ch = cd.saved.find("character");
+                json::Value* gold = const_cast<json::Value*>(ch != nullptr ? ch->find("gold") : nullptr);
+                if (gold == nullptr || gold->type != json::Value::Type::Int) return stop();
+                gold->i += p->gold;
+                p->gold = 0;
+                got = true;
+            }
+            std::vector<std::string> taken;
+            for (size_t k = 0; k < p->items.size(); ++k) {
+                const std::string& item = p->items.at(k).first;
+                const int64_t count = p->items.at(k).second;
+                const int64_t* have_n = cd.inventory.find(item);
+                if (have_n == nullptr && cd.inventory.size() >= 20) continue;
+                cd.inventory.set(item, (have_n != nullptr ? *have_n : 0) + count);
+                taken.push_back(item);
+                got = true;
+            }
+            for (const std::string& item : taken) p->items.erase(item);
+            if (p->items.empty()) {
+                for (size_t k = 0; k < z.ground.size(); ++k)
+                    if (&z.ground[k] == p) {
+                        z.ground.erase(z.ground.begin() + long(k));
+                        break;
+                    }
+            }
+            return got ? "1" : "0";
         }
         if (kind == "say") {
             speak(args);
@@ -1225,11 +1280,60 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
     kill::Char killer;
     killer.id = killer_id >= 0 ? killer_id : h.id;
     killer.kind = "npc";
+    CharState* kcs = nullptr;
+    size_t ki = 0;
+    {
+        auto ks = killer_id >= 0 && killer_id != h.id ? z.slot.find(killer_id) : z.slot.end();
+        if (ks != z.slot.end() && z.hot[size_t(ks->second)].live && z.hot[size_t(ks->second)].kind != Kind::Npc) {
+            ki = size_t(ks->second);
+            const Hot& kh = z.hot[ki];
+            if (kh.kind != Kind::Adventurer) return "a kill by a player";
+            if (kh.group >= 0) return "a kill by a character in a team";
+            if (t_body.faction.size()) return "a kill of a soldier by a character";
+            // _remember_kill: what the near characters remember of each other and of the kill; only "nothing to note" is built.
+            int64_t fought = 0;
+            for (size_t k = 0; k < m.threat.size(); ++k) {
+                auto fs = z.slot.find(int32_t(m.threat.at(k).first));
+                if (fs != z.slot.end() && z.hot[size_t(fs->second)].live && z.hot[size_t(fs->second)].kind != Kind::Npc && m.threat.at(k).second >= 100) ++fought;
+            }
+            if (fought >= 2) return "a kill that two friends fought (their memories of each other)";
+            auto vs = h.target_id >= 0 ? z.slot.find(int32_t(h.target_id)) : z.slot.end();
+            if (vs != z.slot.end() && z.hot[size_t(vs->second)].live && vs->second != int32_t(ki) && z.hot[size_t(vs->second)].alive &&
+                z.hot[size_t(vs->second)].hp * 10 < z.hot[size_t(vs->second)].max_hp * 3)
+                return "a kill that saves a body under 30% health (its memory of the killer)";
+            auto os = h.claimed_by >= 0 ? z.slot.find(int32_t(h.claimed_by)) : z.slot.end();
+            if (os != z.slot.end() && z.hot[size_t(os->second)].live && os->second != int32_t(ki)) return "a kill of what another character had claimed (its memory)";
+            kcs = &char_state(z, rt, env, w, ki);
+            killer.kind = "adventurer";
+            killer.group = -1;
+            killer.level = kh.level; killer.xp = kcs->xp; killer.hp = kh.hp; killer.max_hp = kh.max_hp; killer.hp_gain = kh.hp_gain;
+            killer.mana = kh.mana; killer.max_mana = kh.max_mana; killer.mana_gain = kh.mana_gain; killer.sta = kh.sta; killer.max_sta = kh.max_sta;
+            killer.min_hit = kh.min_hit; killer.max_hit = kh.max_hit;
+            killer.luck = kcs->cb.skills.count("luck") ? kcs->cb.skills["luck"] : 0;
+            killer.luck_base = kcs->ub.skill_base.count("luck") ? kcs->ub.skill_base["luck"] : 0;
+            killer.luck_practice = kcs->ub.practice.count("luck") ? kcs->ub.practice["luck"] : 0;
+            killer.speak_ready = kcs->speak_ready;
+            killer.newcomer = kcs->newcomer;
+        }
+    }
     std::vector<kill::Char> team;
     Dice dice;
     dice.set_state(uint64_t(z.rng));
     kill::Result r = kill::kill_creature(*env.speech, dice, env.tick, env.turns_open, t_body, c, killer, team, t_body.faction);
     z.rng = int64_t(dice.state());
+    if (kcs != nullptr) {  // what the kill did to the killer: experience, levels, luck, words
+        Hot& kh = z.hot[ki];
+        kh.level = killer.level; kh.max_hp = killer.max_hp; kh.hp = killer.hp; kh.max_mana = killer.max_mana; kh.mana = killer.mana;
+        kh.max_sta = killer.max_sta; kh.sta = killer.sta; kh.min_hit = killer.min_hit; kh.max_hit = killer.max_hit;
+        kcs->xp = killer.xp;
+        kcs->cb.level = killer.level; kcs->cb.min_hit = killer.min_hit; kcs->cb.max_hit = killer.max_hit; kcs->ub.level = killer.level;
+        kcs->speak_ready = killer.speak_ready;
+        if (killer.luck != (kcs->cb.skills.count("luck") ? kcs->cb.skills["luck"] : 0)) {
+            kcs->cb.skills["luck"] = killer.luck;
+            z.warm[ki].skills.set(nm(w.names.skills, "luck"), killer.luck);
+        }
+        kcs->ub.practice["luck"] = killer.luck_practice;
+    }
     h.hp = 0;
     h.alive = false;
     m.effects.clear();

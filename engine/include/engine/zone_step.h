@@ -54,7 +54,8 @@ struct CharState {
     combat::Body cb;                            // what a blow reads of it (skills, attributes, what it wears)
     upkeep::Body ub;                            // its practice, skill bases, last fight, survival and meditation skills
     std::map<int64_t, creature::Token> tokens;  // the attack tokens held on it, by attacker
-    int64_t speak_ready = 0, last_hit = -1;     // Entity.speak_ready, Entity.last_hit (the id of the last body it struck)
+    bool newcomer = false;                      // still on the Isle's level cap
+    int64_t speak_ready = 0, last_hit = -1, xp = 0;     // Entity.speak_ready, Entity.last_hit (the id of the last body it struck)
                        // an adventurer's next word (Entity.speak_ready)
 };
 

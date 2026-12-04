@@ -196,7 +196,7 @@ func _init() -> void:
 			tkeys.sort()
 			for k in tkeys:
 				tk.append("%d:%s:%d" % [k, e.tokens[k]["kind"], int(e.tokens[k]["until"])])
-			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d hit %d@%d" % [e.speak_ready, e.last_hit, e.last_hit_tick]) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
+			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d xp %d gold %d hit %d@%d" % [e.speak_ready, e.xp, e.gold, e.last_hit, e.last_hit_tick]) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
 		var fx := PackedStringArray()
 		for name in e.effects:
 			fx.append("%s:%d:%d:%d" % [name, int(e.effects[name]), int(e.effect_power.get(name, 0)), int(e.effect_source.get(name, -1))])
