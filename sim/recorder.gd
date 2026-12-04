@@ -28,6 +28,36 @@ static var lines := PackedStringArray()
 static var _index := {}
 
 
+## The recording is kept in files by family (docs/ENGINE.md E6): blows (E4: melee, shots, effects, damage, kills, the ground, casts...,
+## with their `S` snapshots), creatures (E5: target, turn, steer, idle), adventurers (E6: decide, reflex, task, act) and groups.
+const FAMILIES := ["blows", "creatures", "adventurers", "groups"]
+const CREATURE_KINDS := ["target", "turn", "steer", "idle"]
+const ADVENTURER_KINDS := ["decide", "reflex", "task", "act"]
+
+
+static func family_of(line: String) -> String:
+	var kind: String = line.substr(0, line.find("|"))
+	if kind in CREATURE_KINDS:
+		return "creatures"
+	if kind in ADVENTURER_KINDS:
+		return "adventurers"
+	if kind == "group":
+		return "groups"
+	return "blows"
+
+
+## Writes `dir`/blows.rec, creatures.rec, adventurers.rec and groups.rec (all four, empty ones too).
+static func write_families(dir: String) -> Dictionary:
+	var files := {}
+	for fam in FAMILIES:
+		files[fam] = FileAccess.open("%s/%s.rec" % [dir, fam], FileAccess.WRITE)
+	for line in lines:
+		files[family_of(line)].store_line(line)
+	for fam in FAMILIES:
+		files[fam].close()
+	return {}
+
+
 static func clear() -> void:
 	lines = PackedStringArray()
 	_index = {}
