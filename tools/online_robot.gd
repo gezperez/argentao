@@ -128,6 +128,20 @@ func _run() -> void:
 	await tap(KEY_F9)
 	check("F9 logs out to the character list", await wait_for(func(): return main._online.get("step") == "lobby" and main.link == null), str(main._online.get("step")))
 	check("the character is saved in the list", main._online["ui"]["rows"].size() == 1)
+	await frames(4)
+	var backs: Array = main._layer.get_children().filter(func(c): return c.name == "Backdrop" and not c.is_queued_for_deletion())
+	check("logged out: a backdrop, not the live map, is behind the character list", backs.size() == 1)
+	check("and the side panel, the hud and the quick slots are hidden", not main._side.visible and not main._hud.visible and not main._hot_row.visible and not main._top.visible)
+	var painted: bool = false
+	for at in [Vector2i(20, 640), Vector2i(60, 640), Vector2i(545, 270)]:
+		var px: Color = (root.get_texture().get_image()).get_pixelv(at)
+		painted = painted or px.v > 0.3
+	check("no chip or name of the live map is drawn over the backdrop", not painted)
+	var seen: Image = root.get_texture().get_image()
+	var corner: Color = seen.get_pixel(12, seen.get_height() / 2)
+	check("the screen edge is the dark backdrop colour", corner.is_equal_approx(Color(0.055, 0.05, 0.08)) or corner.v < 0.2, str(corner))
+	if OS.get_environment("CHAT_SHOT") != "":
+		seen.save_png(OS.get_environment("CHAT_SHOT").replace("chat.png", "logged_out.png"))
 	await click(main._online["ui"]["logout"])
 	check("Log out returns to the login form", main._online.get("step") == "form")
 	await fill(url, account, "", "wrong-one", "")
