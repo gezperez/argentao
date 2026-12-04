@@ -123,6 +123,51 @@ func _init() -> void:
 				if bad < 4:
 					print("step %d: id %d shown natively, not by GDScript" % [step, id])
 		added += mine.size() - before
+	bad += _class_check(lines, w)
 	print("  coverage: %d adventurers in the zone, mate %s" % [picked, str(mate != null)])
 	print("section check: %d steps, %d bytes in all, %s" % [STEPS, bytes, "all equal" if bad == 0 else "%d DIFFER" % bad])
 	quit(0)
+
+
+## The same sections through the Godot class (native/src/argentao_snapshot.cpp, SCALE 18.7e): viewer A's bytes equal the
+## standalone builder's (which compares values; the class skips by version), and a second viewer B on the same instance (sharing the
+## zone's fields with A) is sent the very bytes it gets alone on another instance. Returns the number of differences.
+func _class_check(lines: PackedStringArray, w) -> int:
+	if not ClassDB.class_exists("ArgentaoSnapshot"):
+		print("  class: ArgentaoSnapshot not built, skipped")
+		return 0
+	var b_id := -1
+	for id in w.entities:
+		var c = w.entities[id]
+		if c != w.player and c.kind == "adventurer" and not c.hidden and c.alive:
+			b_id = id
+			break
+	var root := ProjectSettings.globalize_path("res://")
+	var both = ClassDB.instantiate("ArgentaoSnapshot")
+	var alone = ClassDB.instantiate("ArgentaoSnapshot")
+	var bad := 0
+	var reused := 0
+	for step in STEPS:
+		var save := FileAccess.get_file_as_string("/tmp/section_save%d.json" % step)
+		var own := PackedByteArray()
+		own.append_array(FileAccess.get_file_as_string("/tmp/section_own%d.hex" % step).hex_decode())
+		if not both.load(root, save) or not alone.load(root, save):
+			print("class: step %d: the save does not load" % step)
+			return 1
+		var t: int = both.tick()
+		var base: int = t - 1 if step > 0 else -1
+		var a: PackedByteArray = both.section(w.player.id, base, own)
+		if a != lines[step].hex_decode():
+			bad += 1
+			print("class: step %d: viewer's section differs from the standalone builder's (%d against %d bytes)" % [step, a.size(), lines[step].hex_decode().size()])
+		var bs: PackedByteArray = both.section(b_id, base, PackedByteArray())
+		var ba: PackedByteArray = alone.section(b_id, base, PackedByteArray())
+		if bs != ba or bs.is_empty():
+			bad += 1
+			print("class: step %d: a second viewer's section differs when the zone's fields are shared (%d against %d bytes)" % [step, bs.size(), ba.size()])
+	var st: Dictionary = both.stats()
+	print("  class: %d steps, fields built %d, answered from the shared %d, versions kept %d" % [STEPS, st["built"], st["reused"], st["kept"]])
+	if int(st["reused"]) == 0 or int(st["kept"]) == 0:
+		bad += 1
+		print("class: nothing was shared, or no version was kept (%s)" % str(st))
+	return bad
