@@ -1,0 +1,210 @@
+{
+ "destrier": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 123,
+  "over": true,
+  "scale": 1.55,
+  "seat": {
+   "short": [
+    0,
+    -28
+   ],
+   "tall": [
+    0,
+    -24
+   ]
+  },
+  "size": [
+   152,
+   128
+  ]
+ },
+ "dire_warg": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 123,
+  "over": true,
+  "scale": 1.6,
+  "seat": {
+   "short": [
+    0,
+    -24
+   ],
+   "tall": [
+    0,
+    -20
+   ]
+  },
+  "size": [
+   160,
+   128
+  ]
+ },
+ "griffin": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 147,
+  "over": true,
+  "scale": 1.4,
+  "seat": {
+   "short": [
+    0,
+    -43
+   ],
+   "tall": [
+    0,
+    -39
+   ]
+  },
+  "size": [
+   184,
+   152
+  ]
+ },
+ "mule": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 91,
+  "over": true,
+  "scale": 1.15,
+  "seat": {
+   "short": [
+    0,
+    -16
+   ],
+   "tall": [
+    0,
+    -12
+   ]
+  },
+  "size": [
+   112,
+   96
+  ]
+ },
+ "riding_horse": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 99,
+  "over": true,
+  "scale": 1.3,
+  "seat": {
+   "short": [
+    0,
+    -21
+   ],
+   "tall": [
+    0,
+    -17
+   ]
+  },
+  "size": [
+   128,
+   104
+  ]
+ },
+ "war_horse": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 115,
+  "over": true,
+  "scale": 1.42,
+  "seat": {
+   "short": [
+    0,
+    -25
+   ],
+   "tall": [
+    0,
+    -21
+   ]
+  },
+  "size": [
+   144,
+   120
+  ]
+ },
+ "war_warg": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 115,
+  "over": true,
+  "scale": 1.45,
+  "seat": {
+   "short": [
+    0,
+    -20
+   ],
+   "tall": [
+    0,
+    -16
+   ]
+  },
+  "size": [
+   144,
+   120
+  ]
+ },
+ "warg": {
+  "dirs": [
+   "d",
+   "l",
+   "r",
+   "u"
+  ],
+  "frames": 5,
+  "ground": 107,
+  "over": true,
+  "scale": 1.32,
+  "seat": {
+   "short": [
+    0,
+    -17
+   ],
+   "tall": [
+    0,
+    -13
+   ]
+  },
+  "size": [
+   128,
+   112
+  ]
+ }
+}
