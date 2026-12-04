@@ -3668,6 +3668,11 @@
 			31
 		],
 		[
+			"torch_stand",
+			45,
+			32
+		],
+		[
 			"ford",
 			8,
 			33
@@ -3748,6 +3753,16 @@
 			38
 		],
 		[
+			"torch_stand",
+			45,
+			38
+		],
+		[
+			"torch_stand",
+			50,
+			38
+		],
+		[
 			"reeds",
 			64,
 			40
@@ -3761,6 +3776,26 @@
 			"reeds",
 			65,
 			41
+		],
+		[
+			"torch_stand",
+			40,
+			42
+		],
+		[
+			"torch_stand",
+			46,
+			42
+		],
+		[
+			"torch_stand",
+			49,
+			42
+		],
+		[
+			"torch_stand",
+			52,
+			42
 		],
 		[
 			"reeds",
@@ -3798,6 +3833,21 @@
 			44
 		],
 		[
+			"torch_stand",
+			38,
+			44
+		],
+		[
+			"brazier",
+			44,
+			44
+		],
+		[
+			"torch_stand",
+			57,
+			44
+		],
+		[
 			"ford",
 			11,
 			45
@@ -3808,6 +3858,36 @@
 			45
 		],
 		[
+			"torch_stand",
+			28,
+			45
+		],
+		[
+			"torch_stand",
+			34,
+			45
+		],
+		[
+			"brazier",
+			53,
+			45
+		],
+		[
+			"torch_stand",
+			61,
+			45
+		],
+		[
+			"torch_stand",
+			67,
+			45
+		],
+		[
+			"torch_stand",
+			57,
+			46
+		],
+		[
 			"bridge",
 			12,
 			47
@@ -3860,6 +3940,11 @@
 		[
 			"bridge",
 			17,
+			48
+		],
+		[
+			"flower_bush",
+			51,
 			48
 		],
 		[
@@ -3883,6 +3968,16 @@
 			49
 		],
 		[
+			"flower_bush",
+			51,
+			49
+		],
+		[
+			"torch_stand",
+			57,
+			49
+		],
+		[
 			"lily_pad",
 			19,
 			50
@@ -3891,6 +3986,31 @@
 			"reeds",
 			32,
 			50
+		],
+		[
+			"torch_stand",
+			34,
+			50
+		],
+		[
+			"torch_stand",
+			57,
+			50
+		],
+		[
+			"torch_stand",
+			61,
+			50
+		],
+		[
+			"brazier",
+			44,
+			51
+		],
+		[
+			"brazier",
+			52,
+			51
 		],
 		[
 			"lily_pad",
@@ -3938,6 +4058,26 @@
 			53
 		],
 		[
+			"torch_stand",
+			40,
+			53
+		],
+		[
+			"torch_stand",
+			46,
+			53
+		],
+		[
+			"torch_stand",
+			49,
+			53
+		],
+		[
+			"torch_stand",
+			52,
+			53
+		],
+		[
 			"reeds",
 			19,
 			54
@@ -3971,6 +4111,16 @@
 			"reeds",
 			25,
 			56
+		],
+		[
+			"torch_stand",
+			45,
+			57
+		],
+		[
+			"torch_stand",
+			50,
+			57
 		],
 		[
 			"reeds",
@@ -4011,6 +4161,16 @@
 			"reeds",
 			85,
 			62
+		],
+		[
+			"torch_stand",
+			45,
+			63
+		],
+		[
+			"torch_stand",
+			50,
+			63
 		],
 		[
 			"reeds",

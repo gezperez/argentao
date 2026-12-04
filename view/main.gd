@@ -579,8 +579,8 @@ func _reset_view() -> void:
 	_say("%s-%s quick slots - %s menu - %s pick up - %s talk or trade - %s/%s tabs - %s meditate - %s hide - %s ride - %s bestiary - %s skills - %s map - %s save - %s new" % [keys.text("hot_1"), keys.text("hot_10"), keys.text("bag"), keys.text("pickup"), keys.text("talk"), keys.text("inventory"), keys.text("spells"), keys.text("meditate"), keys.text("hide"), keys.text("ride"), keys.text("bestiary"), keys.text("sheet"), keys.text("map"), keys.text("save"), keys.text("new_game")])
 
 
-func _show_creation() -> void:
-	Creation._show_creation(self)
+func _show_creation(notice: String = "", name: String = "") -> void:
+	Creation._show_creation(self, notice, name)
 
 
 ## The creation screen's Back: online the character list, offline a fresh draft.
@@ -1619,11 +1619,43 @@ func _sound_scene(delta: float) -> void:
 		_sound.music(SoundLayer.music_kind(str(snap.zone.kind), in_town, _boss_fighting_you() != null, str(snap.zone.landmass) == "isle"))
 
 
+## Events waiting for their moment: {"ev", "due"} in the order told.
+var _event_queue: Array = []
+## The longest an event is held back to keep the spacing of its tick (s).
+const EVENT_SPACE_MAX := 0.2
+
+
+## The events that are due now. A snapshot every second tick (10 Hz) brings
+## the events of two ticks together; each is held back by the ticks between
+## it and the first of its batch, so a blow and its answer still sound and
+## show a twentieth of a second apart (SCALE S3). At 20 Hz there is one tick
+## in a batch and nothing waits.
+func _due_events() -> Array:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var fresh: Array = link.take_events()
+	if not fresh.is_empty():
+		var first: int = 1 << 30
+		for ev in fresh:
+			first = mini(first, int(ev.get("tick", first)))
+		for ev in fresh:
+			var gap: float = float(int(ev.get("tick", first)) - first) / Rules.TICKS_PER_SECOND
+			_event_queue.append({"ev": ev, "due": now + minf(maxf(gap, 0.0), EVENT_SPACE_MAX)})
+	var out: Array = []
+	var rest: Array = []
+	for item in _event_queue:
+		if float(item["due"]) <= now:
+			out.append(item["ev"])
+		else:
+			rest.append(item)
+	_event_queue = rest
+	return out
+
+
 func _drain_events() -> void:
 	var saving := false
 	# The link hands over the events of the player's zone (and the global
 	# ones): the rest of the world runs on unseen.
-	for ev in link.take_events():
+	for ev in _due_events():
 		if ev["type"] == "travel":
 			saving = true
 		var where = ev.get("pos")

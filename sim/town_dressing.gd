@@ -14,7 +14,7 @@ const Tiles = preload("res://sim/tiles.gd")
 const Props = preload("res://sim/props.gd")
 
 ## The towns dressed so far.
-const DRESSED: Array[String] = ["valemoor", "thornhold"]
+const DRESSED: Array[String] = ["valemoor", "thornhold", "thornhold_keep", "thornhold_harbour", "thornhold_lowtown", "black_isles", "elderwood", "gullhaven_isle", "mirefen", "saltmere", "southwood", "thornhold_fields", "cinderfall_fields", "saltmere_fields", "wreck_beach"]
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 ## Torch posts along a road: every this many road tiles.
@@ -25,6 +25,10 @@ static func apply(maps: Dictionary) -> void:
 	for id in DRESSED:
 		if maps.has(id):
 			dress(maps[id])
+	for id in maps:
+		var m = maps[id]
+		if m.kind == "area" and m.town == "" and m.biome != "sea" and m.biome != "city":
+			trails(m)
 
 
 ## Dresses one town map. Returns what it did: {"lights", "dressing", "path_tiles"}.
@@ -101,6 +105,83 @@ static func dress(m) -> Dictionary:
 			if Props.KINDS[kind].has("door") and r.has_point(at):
 				report["path_tiles"] += _path(m, m.spawn, Props.door(kind, at))
 	return report
+
+
+## Trails on a wild map (POLISH PO21): a worn dirt trail joining the ways out
+## of the map, one run of exits on each edge and every entrance, each joined
+## to a crossing near the middle, over grass only, so nothing is blocked. Returns the tiles turned.
+static func trails(m) -> int:
+	var nodes: Array[Vector2i] = []
+	var edge := {}
+	for at in m.exits:
+		var e: Dictionary = m.exits[at]
+		if e["kind"] == "gate" or e["kind"] == "city":
+			var side: int = 0 if at.y == 0 else (1 if at.y == m.height - 1 else (2 if at.x == 0 else 3))
+			if not edge.has(side):
+				edge[side] = []
+			edge[side].append(at)
+		else:
+			nodes.append(at)
+	for side in edge:
+		var run: Array = edge[side]
+		run.sort_custom(func(a, b): return a.x + a.y < b.x + b.y)
+		# The middle of the longest unbroken run of exit tiles on this edge.
+		var start := 0
+		var best_len := 0
+		var best_mid: Vector2i = run[0]
+		for i in range(1, run.size() + 1):
+			if i == run.size() or (run[i] - run[i - 1]).length_squared() > 1:
+				if i - start > best_len:
+					best_len = i - start
+					best_mid = run[(start + i - 1) / 2]
+				start = i
+		nodes.append(best_mid)
+	if nodes.is_empty():
+		return 0
+	# Every way out joins a crossing near the middle of the map.
+	var hub := Vector2i(m.width / 2, m.height / 2)
+	for r in range(0, 48):
+		var found := false
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := hub + Vector2i(dx, dy)
+				if max(absi(dx), absi(dy)) == r and not m.is_blocked(t) and not m.exits.has(t) and m.get_tile(t) != Tiles.WATER:
+					hub = t
+					found = true
+					break
+			if found:
+				break
+		if found:
+			break
+	var turned := 0
+	for n in nodes:
+		turned += _trail(m, n, hub)
+	return turned
+
+
+## A wandering line of worn ground from `a` to `b`: grass only (anything
+## else, and every prop and exit, is left as it is), so walking is never
+## changed.
+static func _trail(m, a: Vector2i, b: Vector2i) -> int:
+	var delta: Vector2 = Vector2(b - a)
+	var steps: int = int(maxf(absf(delta.x), absf(delta.y)))
+	if steps <= 0:
+		return 0
+	var across := Vector2(-delta.y, delta.x).normalized()
+	var phase: float = float(_hash(a) % 628) / 100.0
+	var turned := 0
+	var last := Vector2i(-1, -1)
+	for i in range(steps + 1):
+		var wobble: float = 2.2 * sin(float(i) * 0.11 + phase) + 1.2 * sin(float(i) * 0.31 + phase * 2.0)
+		# Fade the wobble out at both ends so the trail meets the exit and the hub.
+		wobble *= minf(1.0, minf(float(i), float(steps - i)) / 6.0)
+		var p := Vector2i((Vector2(a) + delta * (float(i) / steps) + across * wobble).round())
+		for q in [p, Vector2i(p.x, last.y) if last.x >= 0 and p.x != last.x and p.y != last.y else p]:
+			if m.in_bounds(q) and m.get_tile(q) == Tiles.GRASS and not m.exits.has(q) and m.prop_on(q) == Vector2i(-1, -1):
+				m.set_tile(q, Tiles.DIRT)
+				turned += 1
+		last = p
+	return turned
 
 
 ## Spawns inside a town that are people (townsfolk and service folk), not
@@ -320,6 +401,14 @@ static func _nearest_exit(m, from: Vector2i) -> Vector2i:
 	return best
 
 
+## A scrambled number for a tile, for the grass costs of a path (the plain
+## hash above has runs along a column).
+static func _noise(p: Vector2i) -> int:
+	var h: int = (p.x * 374761393 + p.y * 668265263) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return (h ^ (h >> 16)) & 0x7fffffff
+
+
 static func _hash(p: Vector2i) -> int:
 	return absi((p.x * 73856093) ^ (p.y * 19349663)) >> 3
 
@@ -346,7 +435,9 @@ static func _path(m, a: Vector2i, b: Vector2i) -> int:
 			var q: Vector2i = p + d
 			if m.is_blocked(q) or (m.exits.has(q) and q != b):
 				continue
-			var step := 1 if m.get_tile(q) != Tiles.GRASS else 3
+			# Grass costs a little different at each tile, so equal ways are
+			# not tied and a trail wanders instead of hugging an edge.
+			var step := 1 if m.get_tile(q) != Tiles.GRASS else 3 + _noise(q) % 3
 			var c: int = int(cost[p]) + step
 			if not cost.has(q) or c < int(cost[q]):
 				cost[q] = c

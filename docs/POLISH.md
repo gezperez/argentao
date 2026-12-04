@@ -308,6 +308,12 @@ Not features; small; each with a test:
   same pass fits them); the other three Thornhold districts and the
   wild-map trails are next. No bench is drawn: asked of the owner when
   wanted.
+  *All towns, the four camps and the Thornhold districts are done* (one
+  commit each); *wild-map trails done:* from the middle of the longest run
+  of exits on each edge, and from every entrance, a wandering trail of
+  dirt over grass only to a crossing near the middle of the map (about 17
+  wild maps; the rest are snow, sand or ash, which stay as they are).
+  Picture: `docs/towns/trails_before_after.png` (trails in yellow).
 - **PO22. Better torch and brazier fire** (owner, 2026-12-04: "I dont like
   the fire effect from the torchs, we need to improve that later"). Planned,
   not started; after PO21. The flame of `torch_wall`, `torch_stand` and
