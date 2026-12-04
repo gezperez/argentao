@@ -884,8 +884,12 @@
   "fps": 3,
   "frames": 4,
   "light": {
-   "colour": "ffc060",
-   "radius": 80
+   "at": {
+    "x": 10,
+    "y": -41
+   },
+   "colour": "ffa850",
+   "radius": 72
   },
   "looks": 4,
   "ppu": 2,
