@@ -88,10 +88,18 @@ The game has no sound today.
   outside towns, and the wilds; a need with no file plays the game's own tune.
   Downloaded and approved one by one (all CC0, in `assets/audio/music/`, credits
   in `assets/audio/CREDITS.md`): town *Celtic Loop*, wilds *Treasure Hunter*,
-  dungeon *Dungeon Ambience*, boss *The Fire Dragon* (29.5 MB wav, accepted by
+  dungeon *Dungeon Ambience* (later replaced, see below), boss *The Fire Dragon* (29.5 MB wav, accepted by
   the owner), the Isle *Mysterious Winds*. The mood was chosen by the owner on
   the pages; the tracks are pastoral or ambient rather than a full orchestral
   fantasy score, so a richer set (CC-BY, with credits) can replace any of them.
+
+  **Decision (owner, 2026-12-04): music by place.** Dungeons more mysterious,
+  cities (safe zones) their own calm music, unsafe zones (the wilds, where fights
+  happen) a different, tenser track; all in the same mood, picked by the zone's
+  safe flag and its kind, cross-fading on zone change; boss fights and the Isle as
+  planned. Done: dungeons *Dark Cavern Ambient* (replaced *Dungeon Ambience*),
+  unsafe outdoor zones *Evil Awaits* (used under CC0), cities keep *Celtic Loop*.
+  *Treasure Hunter* is in the repo but not played.
 
 ## 2. Shipping (owner: all four)
 
