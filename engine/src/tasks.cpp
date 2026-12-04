@@ -37,11 +37,15 @@ int step(calls::Log& log, int64_t tick, Body& e, const std::string& s) {
         }
         // Towns.walk_queue: it may have moved (and turned); what it left of the body comes with the answer: ok/x/y/heading.
         auto w = split(log.call("walk_queue", ""), '/');
-        if (w.size() == 5) {
+        if (w.size() == 5 || w.size() == 7) {
             e.x = std::strtoll(w[1].c_str(), nullptr, 10);
             e.y = std::strtoll(w[2].c_str(), nullptr, 10);
             e.heading_x = std::strtoll(w[3].c_str(), nullptr, 10);
             e.heading_y = std::strtoll(w[4].c_str(), nullptr, 10);
+            if (w.size() == 7) {  // the step's counters (E6g)
+                e.blocked_ticks = std::strtoll(w[5].c_str(), nullptr, 10);
+                e.path_fails = std::strtoll(w[6].c_str(), nullptr, 10);
+            }
         }
         if (w.empty() || w[0] != "1") return RUNNING;
         const std::string folk = log.call("ask", "folk," + arg);  // fx/fy/ex/ey, the counter's folk and where e stands now
@@ -119,6 +123,8 @@ Body body_from_json(const Value& v) {
     b.errand = as_str(v.find("errand"));
     b.next = as_str(v.find("next"));
     b.activity = as_str(v.find("activity"));
+    b.blocked_ticks = as_int(v.find("blocked_ticks"), 0);
+    b.path_fails = as_int(v.find("path_fails"), 0);
     return b;
 }
 
@@ -175,11 +181,15 @@ bool logout(calls::Log& log, int64_t tick, Body& e) {
         if (steps >= 0 && steps <= 25) {
             e.activity = "leaving";
             auto w = split(log.call("walk_to_spawn", ""), '/');  // Towns.walk_to moved it: x/y/heading
-            if (w.size() == 4) {
+            if (w.size() == 4 || w.size() == 6) {
                 e.x = std::strtoll(w[0].c_str(), nullptr, 10);
                 e.y = std::strtoll(w[1].c_str(), nullptr, 10);
                 e.heading_x = std::strtoll(w[2].c_str(), nullptr, 10);
                 e.heading_y = std::strtoll(w[3].c_str(), nullptr, 10);
+                if (w.size() == 6) {
+                    e.blocked_ticks = std::strtoll(w[4].c_str(), nullptr, 10);
+                    e.path_fails = std::strtoll(w[5].c_str(), nullptr, 10);
+                }
             }
             return true;
         }

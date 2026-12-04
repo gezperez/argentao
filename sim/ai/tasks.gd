@@ -124,7 +124,7 @@ static func _walk(w, e, spot: String) -> int:
 		return Act.RUNNING
 	var b: int = w.rng.state
 	var walked: bool = Towns.walk_queue(w, e)
-	Recorder.reflex_react("walk_queue", [], "%d/%d/%d/%d/%d" % [1 if walked else 0, e.pos.x, e.pos.y, e.heading.x, e.heading.y], b, w.rng.state)
+	Recorder.reflex_react("walk_queue", [], "%d/%d/%d/%d/%d/%d/%d" % [1 if walked else 0, e.pos.x, e.pos.y, e.heading.x, e.heading.y, e.blocked_ticks, e.path_fails], b, w.rng.state)
 	if not walked:
 		return Act.RUNNING
 	var folk = w.entities.get(Towns.town_spots(w)[spot]["folk"])

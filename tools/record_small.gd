@@ -37,6 +37,15 @@ func _init() -> void:
 		_teams_player()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "thinks":
+		# tests/data/e6g_small.rec: the actions' scenes and the logouts, as whole ticks of an adventurer (E6g).
+		think_mode = true
+		Recorder.think_every = 1
+		_actions()
+		_thinks_logouts()
+		Recorder.think_every = 0
+		_write()
+		return
 	if OS.get_environment("RECORD_SET") == "actions":
 		# tests/data/e6f_small.rec: the actions' scenes (E6f).
 		_actions()
@@ -81,11 +90,25 @@ func _init() -> void:
 	_write()
 
 
+## The actions' scenes run whole ticks (E6g): reflexes, logout, decision and action as one line `think`.
+var think_mode := false
+
+
+func _run(Reasoner, w, a, whole := true) -> void:
+	# The common activities as whole ticks a quarter of the time (the file would be too big); the rare ones always.
+	if a.activity in ["fight", "roam", "stay", "rest", "follow"] and (w.tick / 3 + a.id) % 4 != 0:
+		whole = false
+	if think_mode and whole:
+		Reasoner.think(w, a)
+	else:
+		Reasoner.act(w, a)
+
+
 func _write() -> void:
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
-	if OS.get_environment("RECORD_SET") in ["adventurers", "actions"]:
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
 	f.close()
 	print("recorded %d lines" % Recorder.lines.size())
@@ -1046,7 +1069,7 @@ func _teams() -> void:
 ## roaming; following, staying, guarding and holding; returning home; invitations to adventurers and the player), a relic and a border
 ## event, crossing zones after a leader, a town (the trip's start, and the townsfolk's errands).
 func _actions() -> void:
-	Recorder.all_acts = true
+	Recorder.all_acts = not think_mode
 	_actions_field()
 	_actions_zones()
 	_actions_town()
@@ -1156,7 +1179,7 @@ func _actions_field() -> void:
 						if l != null and step % 4 == 0:
 							w.try_move(l, [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)][(step / 8) % 4])
 							l.moved_tick = w.tick
-			Reasoner.act(w, a)
+			_run(Reasoner, w, a, assigned[i] != "fight" or i % 3 == 0)
 
 
 ## Zones: a leader in another zone (one gate away, two gates away, a dock that is no way, none), and a relic and a border event.
@@ -1212,7 +1235,7 @@ func _actions_zones() -> void:
 				if a.activity == "" and w.entities.has(a.id):
 					a.activity = "cross" if step % 5 != 4 else "follow"
 				if w.entities.has(a.id):
-					Reasoner.act(w, a)
+					_run(Reasoner, w, a)
 		if step == 30:
 			w.move_to_zone(leaders[3], "act_near", Vector2i(7, 7))
 	# an event: a relic carried by the other side, and a border
@@ -1242,7 +1265,7 @@ func _actions_zones() -> void:
 			a.move_at = 0
 			if a.activity == "":
 				a.activity = "event"
-			Reasoner.act(w2, a)
+			_run(Reasoner, w2, a)
 
 
 ## A town: the start of the town trip (and its end when the errand is gone), and the townsfolk's errands.
@@ -1281,7 +1304,42 @@ func _actions_town() -> void:
 				a.errand = "" if i % 2 == 0 else "merchant"
 				a.activity = "town"
 			if a.activity == "town":
-				Reasoner.act(w, a)
+				_run(Reasoner, w, a)
+
+
+## Logging out as part of the tick (E6g): in the field, in a fight, in a team, on a town trip, near a town and in it.
+func _thinks_logouts() -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var w = World.new(17, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	w.map.town = "Hollow"
+	w.map.side = "concord"
+	w.map.safe_rect = Rect2i(28, 28, 10, 10)
+	w.map.spawn = Vector2i(33, 33)
+	w.spawn_npc("merchant", Vector2i(31, 31))
+	w.spawn_npc("banker", Vector2i(35, 31))
+	var field: Array = []
+	for i in range(10):
+		var a = _adv_at(w, ["warrior", "cleric"][i % 2], "concord", 15, Vector2i(5 + i * 2, 5), 9100 + i)
+		a.session_end = 0
+		field.append(a)
+	var wolf = w.spawn_npc("wolf", Vector2i(5, 8))
+	field[3].target_id = wolf.id
+	field[3].activity = "fight"
+	wolf.target_id = field[4].id
+	field[5].activity = "town"
+	field[5].errand = "merchant"
+	Group.form(w, field[6], field[7])
+	field[8].pos = Vector2i(30, 30)
+	field[9].pos = Vector2i(33, 22)
+	for step in range(70):
+		w.tick += 5
+		w.ztick += 1
+		for a in field:
+			if a.alive and a.session_end >= 0:
+				a.move_at = 0
+				Reasoner.think(w, a)
 
 
 ## The player's side of the teams (E6e2): asking (no, yes forming, yes joining, full), invitations taken up (lapsed, gone, taken, other side,

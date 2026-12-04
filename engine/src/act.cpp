@@ -630,13 +630,27 @@ int run(const std::string& action, calls::Log& log, const Consts& k, const Erran
     else if (action == "hold_here") result = hold_here(c);
     else if (action == "errand") return errand(c);  // the townsperson's: no dispatch
     else result = roam(c);
+    finish(e, result);
+    return result;
+}
+
+void finish(Body& e, int result) {
     if (result == DONE || result == FAILED) {
         e.activity.clear();
     } else if (result == HANDOVER) {
         e.activity = activity_of(e.next);
         e.next.clear();
     }
-    return result;
+}
+
+std::string action_name(const std::string& activity) {
+    static const std::map<std::string, std::string> names = {{"town", "town_trip"}, {"return", "return_home"}, {"follow", "follow_slot"},
+                                                              {"cross", "follow_out"}, {"hold", "hold_here"}};
+    if (activity == "fight" || activity == "flee" || activity == "loot" || activity == "rest" || activity == "event" || activity == "invite" ||
+        activity == "guard" || activity == "stay")
+        return activity;
+    auto it = names.find(activity);
+    return it == names.end() ? "roam" : it->second;
 }
 
 }  // namespace engine::act

@@ -115,6 +115,18 @@ static func think(w, e) -> void:
 static func _think_adventurer(w, e) -> void:
 	if not e.alive:
 		return
+	# One line for the whole tick (docs/ENGINE.md E6g): the phases write into it.
+	if Recorder.on and Recorder.think_wanted(e):
+		var session_end: int = e.session_end
+		var dice_before: int = w.rng.state
+		Recorder.think_start(w)
+		_think_rules(w, e)
+		Recorder.think_line(w, dice_before, session_end, e)
+		return
+	_think_rules(w, e)
+
+
+static func _think_rules(w, e) -> void:
 	var t_reflex: int = Time.get_ticks_usec() if w.profile else 0
 	Reflexes.drink(w, e)
 	Reflexes.spells(w, e)

@@ -20,6 +20,7 @@
 #include "engine/reflex.h"
 #include "engine/tasks.h"
 #include "engine/act.h"
+#include "engine/think.h"
 #include "engine/content.h"
 #include "engine/team.h"
 #include "engine/effects.h"
@@ -64,6 +65,9 @@ int main(int argc, char** argv) {
             if (const json::Value* a = constants->find("keep_away")) act_k.keep_away = a->i;
         }
     }
+    const think::Tables think_tables(argv[1]);
+    think::Counts think_counts;
+    long thinks = 0;
     const act::Errands act_errands = act::errands_from(content::load_table(argv[1], "errands"));
     std::ifstream in(argv[2]);
     if (!in) {
@@ -613,6 +617,10 @@ int main(int argc, char** argv) {
             else if (log.joined() != f[8]) fail("act " + f[1] + " reactions " + log.joined().substr(0, 300), f[8].substr(0, 300));
             else if (int64_t(dice.state()) != std::strtoll(f[7].c_str(), nullptr, 10)) fail("act " + f[1] + " dice after", line.substr(0, 1500));
             }
+        } else if (f[0] == "think") {
+            ++thinks;
+            const std::string err = think::check(think_tables, line, think_counts);
+            if (!err.empty()) fail("think " + err, line.substr(0, 400));
         } else if (f[0] == "group") {
             // group|rule|dice before|tick|input|output|dice after|reactions
             ++groups_n;
@@ -689,6 +697,10 @@ int main(int argc, char** argv) {
         } else {
             fail("unknown line", line);
         }
+    }
+    if (thinks > 0) {
+        std::printf("replay: %ld whole ticks of an adventurer:\n", thinks);
+        for (const auto& kv : think_counts) std::printf("replay:   %s %lld\n", kv.first.c_str(), (long long)kv.second);
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
     std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld actions, %ld team rules, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, acts, groups_n, due_lines, skipped, bad);

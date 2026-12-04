@@ -50,4 +50,10 @@ Errands errands_from(const json::Value& table);
 // `next`); returns the result, or SEE_TASK_LINE for the town trip that goes on in its task list.
 int run(const std::string& action, calls::Log& log, const Consts& k, const Errands& errands, int64_t tick, Body& e);
 
+// Reasoner._action_name: the action an activity runs.
+std::string action_name(const std::string& activity);
+// The end of Reasoner._act for a result that came later (the town trip's task list): DONE and FAILED end the activity, HANDOVER
+// starts `next`.
+void finish(Body& e, int result);
+
 }  // namespace engine::act

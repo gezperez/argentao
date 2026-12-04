@@ -672,7 +672,7 @@ static var all_decisions := false
 
 ## Every 4th adventurer's decisions in the bench; all of them in the small scenes.
 static func decide_wanted(e) -> bool:
-	return all_decisions or e.id % 4 == 0
+	return thinking or all_decisions or e.id % 4 == 0
 
 
 static func _bits(x: float) -> int:
@@ -687,10 +687,16 @@ static func _pairs(d: Dictionary) -> Array:
 
 
 static func decide_body(e) -> String:
+	if thinking:
+		return JSON.stringify(_union(_think_w, e))
+	return JSON.stringify(_decide_dict(e))
+
+
+static func _decide_dict(e) -> Dictionary:
 	var threat := []
 	for id in e.threat:
 		threat.append([id, e.threat[id]])
-	return JSON.stringify({"id": e.id, "group": e.group, "decisions": e.decisions, "threat": threat, "why": str(e.mind.get("why", "")),
+	return {"id": e.id, "group": e.group, "decisions": e.decisions, "threat": threat, "why": str(e.mind.get("why", "")),
 		"activity": e.activity, "target_id": e.target_id,
 		# what the inputs read (E6b); the floats as bits
 		"hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "red": int(e.inventory.get("red_potion", 0)),
@@ -700,7 +706,7 @@ static func decide_body(e) -> String:
 		# what the winning option's effect sets (E6d)
 		"task": [str(e.mind["task"]["name"]), int(e.mind["task"]["at"])] if e.mind.has("task") else null, "booked": e.booked,
 		"wait_until": e.wait_until, "loot_at": [e.loot_at.x, e.loot_at.y], "team_resting": e.mind.has("team_resting"),
-		"invitee": e.mind.get("invitee"), "asked": _pairs(e.mind.get("asked", {}))})
+		"invitee": e.mind.get("invitee"), "asked": _pairs(e.mind.get("asked", {}))}
 
 
 ## What the look saw and what a team shows the inputs: recorded after Senses.look.
@@ -748,6 +754,10 @@ static func decide_ask(c: Callable, x, before: int, after: int) -> void:
 
 ## `decide|dice before|tick|profile|creature before|context|dice after|creature after|reactions`
 static func decide_line(w, dice_before: int, profile: String, before: String, e) -> void:
+	if thinking:
+		_think_phases.append('{"p":"decide","pf":%s,"b":%s,"ctx":%s,"rx":%s}' % [JSON.stringify(profile), _bj(before), JSON.stringify(_decide_ctx), JSON.stringify(";".join(_decide_reacts))])
+		deciding = false
+		return
 	lines.append("decide|%d|%d|%s|%s|%s|%d|%s|%s" % [dice_before, w.tick, profile, before, JSON.stringify(_decide_ctx), w.rng.state, decide_body(e), ";".join(_decide_reacts)])
 	deciding = false
 
@@ -771,7 +781,7 @@ static var _reflex_reacts := PackedStringArray()
 
 ## Every 4th adventurer when something is up (hurt, an effect on it, every 4th tick of a fight, a friend in need near) and a quiet sample; all in the small scenes.
 static func reflex_wanted(w, e, part: String) -> bool:
-	if all_reflex:
+	if all_reflex or thinking:
 		return true
 	if e.id % 4 != 0:
 		return false
@@ -786,13 +796,19 @@ static func reflex_wanted(w, e, part: String) -> bool:
 
 ## What the reflexes read of the body.
 static func reflex_body(w, e) -> String:
+	if thinking:
+		return JSON.stringify(_union(w, e))
+	return JSON.stringify(_reflex_dict(w, e))
+
+
+static func _reflex_dict(w, e) -> Dictionary:
 	var classes: Dictionary = Data.CLASSES.get(e.class_id, {})
-	return JSON.stringify({"id": e.id, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "item_at": e.item_at,
+	return {"id": e.id, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "item_at": e.item_at,
 		"cast_at": e.cast_at, "red": int(e.inventory.get("red_potion", 0)), "blue": int(e.inventory.get("blue_potion", 0)), "sta": e.sta,
 		"max_sta": e.max_sta, "level": e.level, "magic": int(e.skills.get("magic", 0)), "group": e.group, "target_id": e.target_id,
 		"pos": [e.pos.x, e.pos.y], "mender": str(classes.get("role", "front")) == "mender", "next_blow_empty": e.next_blow.is_empty(),
 		"loyal": _bits(e.loyal), "activity": e.activity, "effects": e.effects.keys(), "class_spells": classes.get("spells", []),
-		"learned": e.learned, "grandfathered": e.grandfathered, "spell_ready": e.spell_ready})
+		"learned": e.learned, "grandfathered": e.grandfathered, "spell_ready": e.spell_ready}
 
 
 static func reflex_start() -> void:
@@ -808,6 +824,10 @@ static func reflex_react(kind: String, args: Array, value: String, before: int, 
 
 ## `reflex|part|dice before|tick|ztick|body|dice after|reactions`
 static func reflex_line(part: String, w, dice_before: int, before: String) -> void:
+	if thinking:
+		_think_phases.append('{"p":"%s","b":%s,"rx":%s}' % [part, _bj(before), JSON.stringify(";".join(_reflex_reacts))])
+		reflexing = false
+		return
 	lines.append("reflex|%s|%d|%d|%d|%s|%d|%s" % [part, dice_before, w.tick, w.ztick, before, w.rng.state, ";".join(_reflex_reacts)])
 	reflexing = false
 
@@ -816,14 +836,24 @@ static func reflex_line(part: String, w, dice_before: int, before: String) -> vo
 
 ## What a task list and a logout read and change of the body.
 static func task_body(e) -> String:
-	return JSON.stringify({"id": e.id, "group": e.group, "pos": [e.pos.x, e.pos.y], "heading": [e.heading.x, e.heading.y], "booked": e.booked,
+	if thinking:
+		return JSON.stringify(_union(_think_w, e))
+	return JSON.stringify(_task_dict(e))
+
+
+static func _task_dict(e) -> Dictionary:
+	return {"id": e.id, "group": e.group, "pos": [e.pos.x, e.pos.y], "heading": [e.heading.x, e.heading.y], "booked": e.booked,
 		"wait_until": e.wait_until, "errands_done": e.errands_done, "target_id": e.target_id, "logout_at": e.logout_at,
 		"task": [str(e.mind["task"]["name"]), int(e.mind["task"]["at"])] if e.mind.has("task") else null, "errand": e.errand,
-		"next": str(e.mind.get("next", "")), "activity": e.activity})
+		"next": str(e.mind.get("next", "")), "activity": e.activity}
 
 
 ## `task|dice before|tick|body before|body after|result|dice after|reactions`, and the same for `logout`.
 static func task_line(kind: String, w, dice_before: int, before: String, e, result: int) -> void:
+	if thinking:
+		_think_phases.append('{"p":"%s","b":%s,"rx":%s,"r":%d}' % [kind, _bj(before), JSON.stringify(";".join(_reflex_reacts)), result])
+		reflexing = false
+		return
 	lines.append("%s|%d|%d|%s|%s|%d|%d|%s" % [kind, dice_before, w.tick, before, task_body(e), result, w.rng.state, ";".join(_reflex_reacts)])
 	reflexing = false
 
@@ -836,22 +866,28 @@ static var all_acts := false
 
 ## Every 16th adventurer's action and every 8th townsperson's errand (a whole crowd would drown the file); all in the small scenes.
 static func act_wanted(e) -> bool:
-	return all_acts or e.id % (16 if e.kind == "adventurer" else 8) == 0
+	return thinking or all_acts or e.id % (16 if e.kind == "adventurer" else 8) == 0
 
 
 ## What the actions read and change of the body.
 static func act_body(w, e) -> String:
+	if thinking:
+		return JSON.stringify(_union(w, e))
+	return JSON.stringify(_act_dict(w, e))
+
+
+static func _act_dict(w, e) -> Dictionary:
 	var m: Dictionary = e.mind
 	var ls = m.get("last_seen")
 	var at = m.get("hold_at")
-	return JSON.stringify({"id": e.id, "pos": [e.pos.x, e.pos.y], "heading": [e.heading.x, e.heading.y], "move_at": e.move_at, "activity": e.activity,
+	return {"id": e.id, "pos": [e.pos.x, e.pos.y], "heading": [e.heading.x, e.heading.y], "move_at": e.move_at, "activity": e.activity,
 		"target_id": e.target_id, "group": e.group, "loot_at": [e.loot_at.x, e.loot_at.y], "home": [e.home.x, e.home.y], "path_fails": e.path_fails,
 		"blocked_ticks": e.blocked_ticks, "fight_seen": e.fight_seen, "fight_seen_id": e.fight_seen_id, "mana": e.mana,
 		"last_seen": [int(ls[0]), int(ls[1]), int(ls[2]), int(ls[3])] if ls != null else null, "next": str(m.get("next", "")),
 		"hold_at": [int(at[0]), int(at[1])] if at != null else null, "invitee": int(m["invitee"]) if m.has("invitee") else null,
 		"asked_at": int(m["asked_at"]) if m.has("asked_at") else null, "asked": _pairs(m.get("asked", {})), "errand": e.errand,
 		"wait_until": e.wait_until, "booked": e.booked, "errands_done": e.errands_done, "goal": [e.goal.x, e.goal.y],
-		"has_task": m.has("task"), "ztick": w.ztick})
+		"has_task": m.has("task"), "ztick": w.ztick}
 
 
 static func act_start() -> void:
@@ -871,6 +907,11 @@ static func act_ask(w, name: String, args: Array, value: String) -> void:
 
 ## `act|action|dice before|tick|body before|body after|result|dice after|reactions`; the result -1 is "see the task line".
 static func act_line(action: String, w, dice_before: int, before: String, e, result: int) -> void:
+	if thinking:
+		_think_phases.append('{"p":"act","n":%s,"b":%s,"rx":%s,"r":%d}' % [JSON.stringify(action), _bj(before), JSON.stringify(";".join(_reflex_reacts)), result])
+		reflexing = false
+		acting = false
+		return
 	lines.append("act|%s|%d|%d|%s|%s|%d|%d|%s" % [action, dice_before, w.tick, before, act_body(w, e), result, w.rng.state, ";".join(_reflex_reacts)])
 	reflexing = false
 	acting = false
@@ -886,6 +927,53 @@ static func act_k() -> String:
 	return JSON.stringify({"hunt": P.HUNT_RADIUS, "roam": P.ROAM_RADIUS, "keep_away": P.KEEP_AWAY, "search_ticks": M.SEARCH_TICKS,
 		"sight_every": F.SIGHT_EVERY, "invite_ticks": G.INVITE_TICKS, "ask_every": G.ASK_EVERY_TICKS, "ask_again": G.ASK_AGAIN_TICKS,
 		"invite_calm": G.INVITE_CALM, "keep_steps": S.KEEP_STEPS, "give_up": load("res://sim/ai/actions/errand.gd").GIVE_UP_TICKS})
+
+
+# --- one whole tick of an adventurer (docs/ENGINE.md E6g) ----------------------------------
+
+## Every `think_every`th adventurer's whole tick, recorded as one line (0: none). The phases (reflexes, logout, decide, act, task)
+## then write into the line instead of their own: each with the body at its start, its reactions and its result.
+static var think_every := 0
+static var thinking := false
+static var _think_phases := PackedStringArray()
+static var _think_w = null
+static var _think_last := ""
+
+
+## A phase's body at its start; `null` when it is the one the phase before had (nothing changed: the file is half the size).
+static func _bj(body: String) -> String:
+	if body == _think_last:
+		return "null"
+	_think_last = body
+	return body
+
+
+static func think_wanted(e) -> bool:
+	return think_every > 0 and not thinking and e.id % think_every == 0
+
+
+## What every phase reads and changes of the body: the bodies of the four families in one.
+static func _union(w, e) -> Dictionary:
+	var d: Dictionary = _decide_dict(e)
+	d.merge(_reflex_dict(w, e))
+	d.merge(_task_dict(e))
+	d.merge(_act_dict(w, e))
+	return d
+
+
+static func think_start(w) -> void:
+	thinking = true
+	_think_w = w
+	_think_last = ""
+	_think_phases = PackedStringArray()
+
+
+## `think|dice before|tick|ztick|decision steps|session end|body after|dice after|phases`
+static func think_line(w, dice_before: int, session_end: int, e) -> void:
+	lines.append("think|%d|%d|%d|%d|%d|%s|%d|[%s]" % [dice_before, w.tick, w.ztick, w.decision_steps(), session_end, JSON.stringify(_union(w, e)), w.rng.state,
+		",".join(_think_phases)])
+	thinking = false
+	_think_w = null
 
 
 # --- teams (docs/ENGINE.md E6e) ----------------------------------------------------------

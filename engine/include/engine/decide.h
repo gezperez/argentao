@@ -111,6 +111,9 @@ struct Context {
     size_t next = 0;
 };
 
+// The context of a recorded decision: its `context` JSON (the team ids, the percept) and its reactions (the answers of the world).
+Context context_from(int64_t tick, const json::Value& ctx, const std::string& reactions);
+
 void decide(const Table& table, Dice& dice, Context& ctx, const std::string& profile, Body& e, std::vector<std::string>& reactions);
 
 // Memory.note on `people` (id -> -100..100), and Memory.level_cap.

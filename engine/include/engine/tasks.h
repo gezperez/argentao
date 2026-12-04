@@ -16,6 +16,7 @@ constexpr int64_t LOGOUT_TICKS = 10 * 20;
 struct Body {
     int64_t id = 0, group = -1, x = 0, y = 0, heading_x = 0, heading_y = 1, booked = -1, wait_until = 0, errands_done = 0, task_at = 0;
     int64_t target_id = -1, logout_at = -1;
+    int64_t blocked_ticks = 0, path_fails = 0;  // what a walk of the world leaves (not compared by the task and logout lines)
     bool has_task = false;
     std::string errand, task_name, next, activity;
     bool operator==(const Body& o) const;

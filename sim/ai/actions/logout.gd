@@ -65,7 +65,7 @@ static func _run_rules(w, e) -> bool:
 				e.activity = "leaving"
 				var b2: int = w.rng.state
 				Towns.walk_to(w, e, w.map.spawn)
-				Recorder.reflex_react("walk_to_spawn", [], "%d/%d/%d/%d" % [e.pos.x, e.pos.y, e.heading.x, e.heading.y], b2, w.rng.state)
+				Recorder.reflex_react("walk_to_spawn", [], "%d/%d/%d/%d/%d/%d" % [e.pos.x, e.pos.y, e.heading.x, e.heading.y, e.blocked_ticks, e.path_fails], b2, w.rng.state)
 				return true
 	if e.logout_at < 0:
 		e.logout_at = w.tick + Sessions.LOGOUT_TICKS
