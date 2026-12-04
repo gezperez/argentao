@@ -131,6 +131,7 @@ CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size
     ub.is_char = true;
     ub.last_fight = jint(saved.find("last_fight"), -100000);
     ub.survival = cb.skills.count("survival") ? cb.skills["survival"] : 0;
+    ub.sta_carry = jint(saved.find("sta_carry"), 0);
     ub.meditation = cb.skills.count("meditation") ? cb.skills["meditation"] : 0;
     if (const json::Value* pr = saved.find("practice"))
         for (const auto& kv : pr->o) ub.practice[kv.first] = jint(&kv.second);
@@ -589,6 +590,7 @@ void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::
     const int64_t before = v;
     upkeep::try_raise(k, cs.ub, skill, v, success);
     if (v == before) return;
+    if (skill == "survival") cs.ub.survival = v;  // the upkeep reads it from there
     cs.cb.skills[skill] = v;
     z.warm[row].skills.set(nm(w.names.skills, skill), v);
 }
@@ -902,6 +904,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (s.sta < 5) return;  // ATTACK_STAMINA
     s.sta -= 5;
+    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true);  // R8: effort trains Survival
     if (s.hidden || z.warm[si].gate_at > 0) {
         rt.stopped = "a character that strikes while hidden or in a gate";
         return;
@@ -1025,6 +1028,7 @@ bool try_shoot_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     }
     s.meditating = false;  // _act_breaks_stillness
     s.sta -= 5;
+    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true);  // R8
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(ATTACK_DELAY) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (*have > 1) cd.inventory.set(ammo, *have - 1);
     else cd.inventory.erase(ammo);
@@ -1141,6 +1145,7 @@ void spell_skills_back(Zone& z, Runtime& rt, const Env& env, const World& w, siz
         if (!cs.cb.skills.count(kv.first) || cs.cb.skills[kv.first] != kv.second) {
             cs.cb.skills[kv.first] = kv.second;
             z.warm[row].skills.set(nm(w.names.skills, kv.first), kv.second);
+            if (kv.first == "survival") cs.ub.survival = kv.second;  // a technique's stamina trained it (R8)
         }
     cs.ub.practice = b.cb.practice;
 }

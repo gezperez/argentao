@@ -122,6 +122,8 @@ var max_mana := 0
 var mana := 0
 var max_sta := 0
 var sta := 0
+## Hundredths of a stamina point earned and not yet paid (Survival speeds the regeneration, docs/TWEAKS.md R8); below 100, saved with the body.
+var sta_carry := 0
 var min_hit := 1
 var max_hit := 1
 var armor := 0
@@ -310,7 +312,7 @@ func to_dict(now: int = 0) -> Dictionary:
 	return {
 		"display_name": display_name, "class_id": class_id, "zone": zone, "home_zone": home_zone, "newcomer": newcomer, "ghost": ghost, "side": side, "army_kills": army_kills, "ember_kills": ember_kills, "side_changes": side_changes, "army": army, "rank": rank, "armies_joined": armies_joined.duplicate(), "pardon_left": pardon_left, "concord_kills": concord_kills, "war_kills": war_kills.duplicate(), "reputation": reputation.duplicate(), "carrying": carrying, "safe_mode": safe_mode, "former_side": former_side, "meditating": meditating, "hidden": hidden, "last_fight": last_fight, "hide_ready": hide_ready, "mounted": mounted, "sailing": sailing, "gender": gender, "head": head, "origin": origin,
 		"group": group, "last_hit": last_hit, "last_hit_tick": last_hit_tick,
-		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta,
+		"race_id": race_id, "attrs": attrs.duplicate(), "max_sta": max_sta, "sta": sta, "sta_carry": sta_carry,
 		"hp_gain": hp_gain, "mana_gain": mana_gain,
 		"pos": [pos.x, pos.y],
 		"level": level, "xp": xp, "gold": gold,
@@ -342,7 +344,7 @@ func to_npc_dict(now: int = 0) -> Dictionary:
 		# reads that history (docs/SPEED.md S5); old saves, never below 0,
 		# load the same.
 		"move_cd": move_at - now, "attack_cd": attack_at - now, "cast_cd": cast_at - now,
-		"item_cd": item_at - now, "mana": mana, "sta": sta,
+		"item_cd": item_at - now, "mana": mana, "sta": sta, "sta_carry": sta_carry,
 		"effects": _effects_left(now), "effect_power": effect_power.duplicate(), "effect_source": effect_source.duplicate(),
 		"ability_ready": ability_ready.duplicate(), "flank_until": flank_until, "sure_blow": sure_blow,
 		"first_blow_tick": first_blow_tick, "hurt_player": hurt_player,
@@ -432,6 +434,7 @@ func from_npc_dict(d: Dictionary, now: int = 0) -> void:
 	item_at = now + int(d.get("item_cd", 0))
 	mana = int(d.get("mana", mana))
 	sta = int(d.get("sta", sta))
+	sta_carry = int(d.get("sta_carry", sta_carry))
 	effects = {}
 	for key in d.get("effects", {}):
 		if Data.EFFECTS.has(str(key)):
@@ -630,6 +633,7 @@ func from_dict(d: Dictionary, now: int = 0) -> void:
 		max_mana = Combat._mana_base(c, wit) + mana_gain * maxi(0, level - 1)
 		mana = max_mana
 	sta = int(d.get("sta", max_sta))
+	sta_carry = int(d.get("sta_carry", 0))
 	bestiary = {}
 	var book = d.get("bestiary", {})
 	for key in book:

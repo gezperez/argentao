@@ -11,7 +11,7 @@ if [ ! -x engine/build/engine_tests ] || ! ls native/bin/libargentao.* > /dev/nu
 fi
 status=0
 # A binary older than the sources makes every shadow below fail in confusing ways ("cannot do yet ... characters"): say it first.
-if [ -n "$(find engine/src engine/include engine/apps -newer engine/build/zone_shadow \( -name '*.cpp' -o -name '*.h' \) 2>/dev/null | head -1)" ]; then
+if [ -n "$(find engine/src engine/include -newer engine/build/zone_shadow \( -name '*.cpp' -o -name '*.h' \) 2>/dev/null | head -1)" ]; then
 	echo "native: engine/build is older than engine/src: rebuild first (tools/build_native.sh, or make in engine/build)"
 	exit 1
 fi

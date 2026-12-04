@@ -376,6 +376,7 @@ bool cast_technique(Dice& dice, Context& ctx, Body& e, Body* target, const std::
     if (e.sta < as_int(sp.find("sta"), 0)) return false;
     e.fx.hp -= hp_cost;
     e.sta -= as_int(sp.find("sta"), 0);
+    raise(e, "survival");  // R8: effort trains it
     e.spell_ready[id] = ctx.tick + as_int(sp.find("cooldown"), 0);
     effects::act_breaks_stillness(e.fx, ctx.tick);
     cure_body(ctx, e, cures);

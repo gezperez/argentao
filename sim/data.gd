@@ -301,6 +301,9 @@ const MEDITATE_PER_SKILL := 0.0004
 const CALM_TICKS := 5 * 20
 const SURVIVAL_BASE := 0.004
 const SURVIVAL_PER_SKILL := 0.0002
+## Survival also speeds the stamina that comes back every few ticks, in a fight and out of it (docs/TWEAKS.md R8): the base amount is
+## multiplied by (100 + Survival * this) / 100, kept in hundredths in `Entity.sta_carry` so the fraction is not lost.
+const SURVIVAL_STA_REGEN_PCT := 1
 ## Stabbing: chance of a deep wound with a stabbing weapon, by skill and
 ## level, scaled by the class's aptitude, capped.
 const STAB_BASE := 0.04

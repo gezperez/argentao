@@ -557,14 +557,20 @@ func test_warrior_spells() -> void:
 	var p = w.player
 	raise_to(p, 8)
 	var magic0: int = int(p.skills.get("magic", 0))
-	var practice0: String = str(p.practice)
+	var practice0_d: Dictionary = p.practice.duplicate()
+	var survival0: int = int(p.practice.get("survival", 0))
 	w.apply_effect(p, "paralysed", 60)
 	var hp0: int = p.hp
 	var price: int = maxi(1, p.max_hp * 10 / 100)
 	check(w.try_cast(p, "break_free", p.pos), "a paralysed level 8 warrior breaks free")
 	check(not p.effects.has("paralysed") and w.has_effect(p, "steadied"), "it is free, and steadied")
 	check(p.hp == hp0 - price and p.sta == p.max_sta - 25, "for a tenth of its health and 25 stamina")
-	check(w.tick >= p.cast_at and int(p.skills.get("magic", 0)) == magic0 and str(p.practice) == practice0, "with no cast cooldown and no Magic practice")
+	# R8: the stamina it costs is a practice of Survival, and nothing else is practised.
+	var practice_now: Dictionary = p.practice.duplicate()
+	practice_now.erase("survival")
+	var practice_was: Dictionary = practice0_d.duplicate()
+	practice_was.erase("survival")
+	check(w.tick >= p.cast_at and int(p.skills.get("magic", 0)) == magic0 and str(practice_now) == str(practice_was) and int(p.practice.get("survival", 0)) > survival0, "with no cast cooldown and no Magic practice (Survival practised)")
 	# Twice in a row: the second waits 200 ticks.
 	w.apply_effect(p, "rooted", 60)
 	check(not w.try_cast(p, "break_free", p.pos) and p.effects.has("rooted"), "a second Break Free at once is refused")

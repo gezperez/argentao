@@ -2,6 +2,7 @@ extends "res://tests/base.gd"
 ## Moving, fighting, spells, classes, creatures' abilities, skills and effects.
 
 const TESTS: Array[String] = [
+	"test_survival_by_effort",
 	"test_event_weapon_kind",
 	"test_hiding_moves",
 	"test_move_and_cooldown",
@@ -49,6 +50,72 @@ const Recorder = preload("res://sim/recorder.gd")
 
 
 ## Hit, miss and block events say what struck (docs/SERVER.md 8.7).
+func test_survival_by_effort() -> void:
+	# docs/TWEAKS.md R8: Survival trains when stamina is spent, and speeds stamina back.
+	var w = new_char("warrior")
+	var p = w.player
+	p.skills["survival"] = 0
+	p.practice.erase("survival")
+	# A blow.
+	w.spawn_npc("bandit", Vector2i(6, 5)).skills["melee"] = 0
+	p.pos = Vector2i(5, 5)
+	p.heading = Vector2i(1, 0)
+	w.try_attack(p)
+	check(int(p.practice.get("survival", 0)) == Data.PRACTICE_SUCCESS, "a blow is a practice of Survival (%d)" % int(p.practice.get("survival", 0)))
+	# A gathering stroke.
+	var g = new_char("warrior")
+	var gp = g.player
+	g.map.set_tile(Vector2i(5, 6), Tiles.TREE)
+	g.add_item(gp, "hatchet")
+	gp.heading = Vector2i(0, 1)
+	run(g, World.GATHER_DELAY)
+	gp.practice.erase("survival")
+	g.try_gather(gp)
+	check(int(gp.practice.get("survival", 0)) == Data.PRACTICE_SUCCESS, "a gathering stroke is a practice of Survival (%d)" % int(gp.practice.get("survival", 0)))
+	# A hide try.
+	var h = new_char("assassin")
+	var hp = h.player
+	hp.practice.erase("survival")
+	hp.hide_ready = 0
+	h.try_hide(hp)
+	check(int(hp.practice.get("survival", 0)) == Data.PRACTICE_SUCCESS, "a hide try is a practice of Survival (%d)" % int(hp.practice.get("survival", 0)))
+	# Mending out of a fight no longer trains it.
+	var r = open_world()
+	var rp = r.player
+	rp.hp = 10
+	rp.last_fight = r.tick - Data.CALM_TICKS
+	rp.practice.erase("survival")
+	run(r, World.REGEN_INTERVAL * 5)
+	check(not rp.practice.has("survival") and int(rp.skills.get("survival", 0)) == 0, "resting out of a fight trains nothing")
+	# Stamina comes back faster with Survival, in a fight and out of it.
+	for calm in [false, true]:
+		var back := []
+		for sv in [0, 100]:
+			var q = open_world()
+			var qp = q.player
+			qp.skills["survival"] = sv
+			qp.sta = 0
+			qp.sta_carry = 0
+			qp.hp = qp.max_hp
+			qp.last_fight = q.tick - (Data.CALM_TICKS if calm else 0)
+			if not calm:
+				qp.last_fight = q.tick + 100000
+			run(q, World.REGEN_INTERVAL)
+			back.append(qp.sta)
+		check(back[0] > 0 and back[1] == back[0] * 2 or (calm and back[1] > back[0]), "stamina returns about twice as fast at Survival 100 (%s, calm %s)" % [str(back), str(calm)])
+	# The hundredths are kept, not lost: Survival 10 pays 2.2 a step, so 5 steps give 11.
+	var c = open_world()
+	var cp = c.player
+	cp.skills["survival"] = 10
+	cp.sta = 0
+	cp.sta_carry = 0
+	cp.last_fight = c.tick + 100000
+	run(c, World.REGEN_INTERVAL / 4 * 5)
+	check(cp.sta == 11 and cp.sta_carry == 0, "the fraction is carried: 5 steps at Survival 10 give 11 (%d, carry %d)" % [cp.sta, cp.sta_carry])
+	# The out-of-fight bonus is the one it was.
+	check(Combat.survival_gain(cp, 100) == int(round(100 * (Data.SURVIVAL_BASE + 10 * Data.SURVIVAL_PER_SKILL))), "the out-of-fight bonus is unchanged")
+
+
 func test_event_weapon_kind() -> void:
 	var w = open_world()
 	var p = w.player

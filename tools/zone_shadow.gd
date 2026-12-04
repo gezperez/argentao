@@ -246,7 +246,7 @@ func _init() -> void:
 			wkeys.sort()
 			for k in wkeys:
 				wk.append("%d:%d" % [int(k), int(e.war_kills[k])])
-			who += " side %s army %s former %s pardon %d safe %d rank %d war %d/%d/%d/%s" % [e.side if e.side != "" else "-", e.army if e.army != "" else "-", e.former_side if e.former_side != "" else "-", e.pardon_left, 1 if e.safe_mode else 0, e.rank, e.army_kills, e.ember_kills, e.concord_kills, ",".join(wk) if not wk.is_empty() else "-"]
+			who += " carry %d side %s army %s former %s pardon %d safe %d rank %d war %d/%d/%d/%s" % [e.sta_carry, e.side if e.side != "" else "-", e.army if e.army != "" else "-", e.former_side if e.former_side != "" else "-", e.pardon_left, 1 if e.safe_mode else 0, e.rank, e.army_kills, e.ember_kills, e.concord_kills, ",".join(wk) if not wk.is_empty() else "-"]
 			var sr := PackedStringArray()
 			var srk: Array = e.spell_ready.keys()
 			srk.sort()
