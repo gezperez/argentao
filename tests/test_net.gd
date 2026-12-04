@@ -13,6 +13,7 @@ const TESTS: Array[String] = [
 	"test_wire_values",
 	"test_wire_packets_and_intents",
 	"test_wire_deltas",
+	"test_wire_snapshot_shared_equals_plain",
 	"test_net_login_and_see_each_other",
 	"test_net_blow_changes_health",
 	"test_net_dropped_link_grace",
@@ -100,6 +101,52 @@ func test_wire_packets_and_intents() -> void:
 		if not Wire.INTENTS_ARGS.has(name):
 			missing.append(name)
 	check(missing.is_empty(), "every intent of the link is in the table: %s" % str(missing))
+
+
+## The server's shared per-zone block (LocalLink.wire_snapshot) gives every
+## player the very state the plain snapshot gives: friends, enemies, mates,
+## ghosts, hidden bodies, players in other zones, tick after tick.
+func test_wire_snapshot_shared_equals_plain() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var a = w.player
+	var b = w.add_player(here, at + Vector2i(1, 0), "warrior", "human", "Bea", "concord")
+	var c = w.add_player(here, at + Vector2i(0, 1), "mage", "human", "Cid", "host")
+	var d = w.add_player(here, at + Vector2i(1, 1), "assassin", "human", "Dov", "concord")
+	var other: String = ""
+	for name in w.zones:
+		if name != here:
+			other = name
+			break
+	var f = w.add_player(other, w.zones[other]["map"].spawn, "warrior", "human", "Eve", "concord")
+	d.hidden = true
+	c.ghost = true
+	var links: Array = []
+	for pl in [a, b, c, d, f]:
+		links.append(LocalLink.new(w, pl.id))
+	var compared := 0
+	var shared_dicts := 0
+	for t in range(12):
+		w.step()
+		var cache := {}
+		var states: Array = []
+		for link in links:
+			link.invalidate()
+			var plain: Dictionary = Wire.snapshot_to_state(link.snapshot())
+			var fast: Dictionary = Wire.snapshot_to_state(link.wire_snapshot(cache))
+			if plain != fast:
+				check(false, "tick %d: the shared state of player %d equals the plain one" % [t, link.pid])
+				return
+			compared += 1
+			states.append(fast)
+		# Two players of one zone hold the same dictionary object for a body
+		# that looks the same to both (a townsperson, a creature).
+		for id in states[0]["bodies"]:
+			if states[1]["bodies"].has(id) and is_same(states[0]["bodies"][id], states[1]["bodies"][id]):
+				shared_dicts += 1
+	check(compared == 60, "5 players, 12 ticks, every state equal (%d)" % compared)
+	check(shared_dicts > 0, "bodies that look alike to two players are one dictionary (%d shared)" % shared_dicts)
 
 
 func test_wire_deltas() -> void:

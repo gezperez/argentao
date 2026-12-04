@@ -366,6 +366,74 @@ the model in 2.1; 15 today is measured].
 | S8 | F8 zone caps, time dilation, MAX_JOBS | Server | 1 week | bounds the event |
 | S9 | gateway + zone servers, only if S5/S7 measured short | Server | 6 to 10 weeks | not planned |
 
+### Results as each step lands (measured, same setup: `LOAD_BURST=0 SECONDS_EACH=60 tools/load_test.sh 25 55`, M2 Pro, debug library, spread over two cities)
+
+**S1 (commit 7b3f9dc8): history 64 → 16, unchanged dictionaries shared between states.**
+
+| | before | after |
+|---|---|---|
+| 25 players, peak RSS | 326 MB | **189 MB** |
+| 55 players, peak RSS | 678 MB | **310 MB** |
+| server alone | 159 MB | 159 MB |
+| marginal per player (peak − alone) / players | 6.7 MB | **1.2 MB at 25, 2.7 MB at 55** |
+| tick p50, 25 / 55 players | 52.7 / 273 ms | 63.9 / 285 ms (noise, see below) |
+| diff per (player, body) pair | 9.8 µs | 11.4 µs |
+
+Memory is the gain: **÷1.7 at 25 and ÷2.2 at 55 in peak RSS, and 2.5 to 5×
+in what each player adds** [M]. The 55-player run was shorter than planned
+in both runs (the tick is 5× over, so 60 s gave only 200 ticks). CPU is
+unchanged within the noise of a shared machine (the second run had a 2 s
+stall at 25 players that is not in any code path of the change; p50 moved
+the wrong way by 10 to 20%, and the diff pair cost rose about 1.6 µs from
+the extra identity pass, which is real and small). The measured tick did
+not move because S1 is memory, not CPU (SCALE 8, F1). Tests: server, net,
+link and hardening groups 447 checks green; the full suite parts 1 to 8
+green; the native replays pass once the debug library is rebuilt after the
+merge (a stale library shows E6 "differs"); online robot 68 checks, 0
+failed. No rule change: the sim is not touched.
+
+**S2 (commit 2970b85a): one block of body dictionaries per zone per tick.**
+`LocalLink.wire_snapshot` builds each other body once per zone per tick
+(`_body` plus `to_sparse`) and every player in the zone gets the same
+dictionary object; only `friend`, `enemy`, `mate`, `ghost_friend` and
+`ignores_me` are worked out per viewer (a copy only when one is true).
+`Wire.snapshot_to_state` takes the bodies from `Snapshot.other_sparse`.
+The state a player gets is equal to the plain snapshot's: the new test
+`test_wire_snapshot_shared_equals_plain` compares 5 players (friend, enemy
+faction, ghost, hidden, another zone) over 12 ticks. Same setup as S1,
+after S1:
+
+| | S1 only | S1 + S2 |
+|---|---|---|
+| 25 players, tick p50 / p99 / max | 63.9 / 223 / 2186 ms (noisy) | **23.4 / 37.7 / 52.4 ms**, 1 tick of 1,201 over 50 |
+| 55 players, tick p50 / p99 | 284.5 / 484.6 ms | **61.2 / 82.3 ms** |
+| snapshots per tick, 25 / 55 | 63.9 / 264.7 ms | 20.8 / 55.4 ms |
+| build per tick, 25 / 55 | 17.5 / 68.6 ms | 5.6 / 18.0 ms |
+| state per tick, 25 / 55 | 27.2 / 110.4 ms | **1.4 / 3.4 ms** |
+| diff per tick, 25 / 55 | 9.1 / 41.3 ms | 7.0 / 16.4 ms |
+| send per tick, 25 / 55 | 7.4 / 34.3 ms | 5.8 / 14.4 ms |
+| bodies in each snapshot, 25 / 55 | 31.8 / 64.0 | 21.0 / 39.2 |
+| build + state per (player, body) pair, 25 / 55 | 49.7 / 53.8 µs (S1 baseline) | **13.3 / 9.9 µs** |
+| peak RSS, 25 / 55 | 189 / 310 MB | 189 / 255 MB |
+
+Read it by the per-pair line: the bodies in each snapshot are fewer now
+because the bots spread out when the server keeps its tick (when it ran at
+5× over they stood in the city), so the p50 gain mixes two things; the
+per-pair cost fell **3.7× at 25 players and 5.4× at 55** [M], which is
+what the plan said (3× at 10 per zone, 5× at 100). The diff and the send are
+now the largest parts: **diff 7 + send 6 = 12.8 of 20.8 ms at 25 players**,
+which is where S3 (rate), S4 (grid) and S5 (native encoder) work. Bytes per
+player per second rose (25.8 kB/s at 25) only because the server now keeps
+all 20 snapshots a second (before it kept about 14). Fits under 50 ms with
+p99 38 ms at 25; 55 players run at 61 ms, so **about 40 to 45 players per
+core** [M, from p50 61 ms at 55 and 23 ms at 25], as planned. Tests:
+net, server, link, hardening, social and trade groups 732 checks green; the
+full suite 8 parts green (exit 0); online robot 68 checks passed, 0 failed
+(its own teardown, `main._players` in `view/main.gd` from the merge of
+`server-round`, throws after the checks and the 300 s watchdog then marks the
+run failed: not this change, the S1 run showed the same). No rule change:
+the sim is not touched.
+
 S1 to S4 are **all server-side, none changes a rule or waits for the
 engine port**, and take the server from 15 to about 150 to 250 players a
 core in GDScript (spread, and the city event no longer squared). S5 is the
