@@ -1036,8 +1036,12 @@ the repository. The client takes `wss://` addresses, and a bare domain name
 with no port as `wss://` on 443 (`view/online.gd`, tested).
 
 **13.6 Backups.** `deploy/backup.sh <data> <dest> [keep]` writes a dated
-`argentao-YYYYmmdd-HHMMSS.tar.gz` of `accounts_data/` (accounts and
-characters) and `world/`, asking the running server to `save` first when the
+`argentao-YYYYmmdd-HHMMSS.tar.gz` of `accounts_data/` (accounts, characters
+and friends/mutes in `social/`), `world/`, `bans.json`, `reports.json`,
+`penalties.json`, `moderation.log`, `blocked_names.txt` and `min_version.json`
+(each when it exists; not the admin token, `STOP` or the logs; the report and
+penalty files hold other players' words, so keep the backups private), asking
+the running server to `save` first when the
 admin channel answers, and keeps the newest `keep` (14). Every file the server
 writes is whole (written aside and moved), so a copy taken while it runs holds
 whole files; the world's zones may be a few minutes apart, which the server

@@ -422,7 +422,7 @@ func test_title_screen() -> void:
 
 ## POLISH PO5: what settings.cfg holds, with defaults and limits.
 func test_settings_values() -> void:
-	var path := "user://test_settings_values.cfg"
+	var path := "user://test_settings_values_%d.cfg" % OS.get_process_id()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var v: Dictionary = SettingsScreen.read(path)
 	check(v == SettingsScreen.DEFAULTS, "no file: every default (windowed, 100%, full volume)")
@@ -468,7 +468,7 @@ func test_bindings_table() -> void:
 
 
 func test_bindings_rebinding() -> void:
-	var path := "user://test_bindings.cfg"
+	var path := "user://test_bindings_%d.cfg" % OS.get_process_id()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var b = Bindings.new(path)
 	check(b.is_default(), "no file: the defaults")

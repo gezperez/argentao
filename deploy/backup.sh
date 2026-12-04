@@ -1,12 +1,14 @@
 #!/bin/bash
-# Backs up the server's accounts, characters and world (docs/SERVER.md 13.6).
+# Backs up what the server keeps (docs/SERVER.md 13.6): accounts, characters
+# and friends (accounts_data/), the world, the bans, reports and penalties
+# (bans.json, reports.json, penalties.json), the moderation log, the owner's
+# blocked_names.txt and min_version.json.
 #
 #   deploy/backup.sh <data folder> <backup folder> [keep]
 #
-# Writes <backup folder>/argentao-YYYYmmdd-HHMMSS.tar.gz with accounts_data/
-# (accounts and characters) and world/ (the zone files and meta.json), then
-# deletes all but the newest `keep` (default 14). Logs and the admin token are
-# not part of it. Every file the server writes is written whole and moved into
+# Writes <backup folder>/argentao-YYYYmmdd-HHMMSS.tar.gz with those of the
+# files above that exist, then deletes all but the newest `keep` (default 14).
+# Logs, the admin token and the STOP file are not part of it. Every file the server writes is written whole and moved into
 # place, so a copy made while it runs holds whole files; the world's zones may
 # be a few minutes apart (the server saves it every five minutes), which the
 # server tolerates. If the admin channel answers, the server is first asked to
@@ -23,7 +25,9 @@ if [ -x "$here/../tools/server_admin.sh" ] && [ -r "$data/admin_token" ]; then
 fi
 name="argentao-$(date +%Y%m%d-%H%M%S).tar.gz"
 parts=(accounts_data)
-[ -d "$data/world" ] && parts+=(world)
+for extra in world bans.json reports.json penalties.json moderation.log blocked_names.txt min_version.json; do
+	[ -e "$data/$extra" ] && parts+=("$extra")
+done
 tar -czf "$dest/$name.part" -C "$data" "${parts[@]}"
 mv "$dest/$name.part" "$dest/$name"
 echo "$dest/$name"

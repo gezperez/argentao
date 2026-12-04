@@ -6,7 +6,8 @@
 # The backup is unpacked beside the data folder and looked at (it must hold
 # accounts_data and, if it had one, world with its meta.json); only then are
 # the folder's own accounts_data and world moved aside, to
-# <name>.before-restore-<date>, and the new ones moved in. Nothing is deleted.
+# <name>.before-restore-<date>, and the new ones moved in (every file the
+# backup holds: see backup.sh). Nothing is deleted.
 set -e
 file="${1:?usage: restore.sh <backup file> <data folder>}"
 data="${2:?usage: restore.sh <backup file> <data folder>}"
@@ -25,8 +26,8 @@ if [ -d "$tmp/world" ] && [ ! -f "$tmp/world/meta.json" ]; then
 	exit 1
 fi
 stamp="$(date +%Y%m%d-%H%M%S)"
-for part in accounts_data world; do
-	[ -d "$data/$part" ] && mv "$data/$part" "$data/$part.before-restore-$stamp"
-	[ -d "$tmp/$part" ] && mv "$tmp/$part" "$data/$part"
+for part in accounts_data world bans.json reports.json penalties.json moderation.log blocked_names.txt min_version.json; do
+	[ -e "$data/$part" ] && mv "$data/$part" "$data/$part.before-restore-$stamp"
+	[ -e "$tmp/$part" ] && mv "$tmp/$part" "$data/$part"
 done
 echo "restored $file into $data (the old files are in *.before-restore-$stamp)"
