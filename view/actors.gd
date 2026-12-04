@@ -12,11 +12,39 @@ static func _draw_actor(main, e) -> void:
 	var origin: Vector2 = main._visual_pos(e)
 	if e.meditating:
 		_draw_meditation(main, e, origin)
-	# On horseback: the horse under the rider (a drawn horse until the art
-	# pass), the rider a little higher.
+	# On horseback: the mount under the rider (its frames from
+	# assets/gear/mount/, else a drawn horse), the rider lifted to the seat;
+	# the mount's "over" picture goes over the rider.
+	var over = null
+	var over_at := Rect2()
 	if e.mounted != "":
-		_draw_horse(main, e, origin)
-		origin += Vector2(0, -8)
+		var info: Dictionary = main._mount_info(e.mounted)
+		var frames: Array = main._mount_textures(e, info) if not info.is_empty() else []
+		if frames.is_empty():
+			_draw_horse(main, e, origin)
+		else:
+			var shade := Color.WHITE
+			if int(e.effects.get("slowed", 0)) > 0:
+				shade = main.SLOWED_TINT
+			if e.hidden:
+				shade.a = 0.35
+			over_at = main._mount_rect(origin, info)
+			if not (e.hidden and e != main.snap.me):
+				main.draw_texture_rect(frames[0], over_at, false, shade)
+				over = frames[1]
+		origin += Vector2(0, main._mount_lift(e))
+	_draw_actor_body(main, e, origin)
+	if over != null:
+		var shade := Color.WHITE
+		if int(e.effects.get("slowed", 0)) > 0:
+			shade = main.SLOWED_TINT
+		if e.hidden:
+			shade.a = 0.35
+		main.draw_texture_rect(over, over_at, false, shade)
+
+
+## The rider (or the bare actor) at `origin`.
+static func _draw_actor_body(main, e, origin: Vector2) -> void:
 	if e.sailing:
 		_draw_boat(main, origin)
 	# Hidden: you see yourself faintly; others do not see you at all.
@@ -182,8 +210,7 @@ static func _paint_glows(main, ci: CanvasItem) -> void:
 		if auras.is_empty() or not _draw_gear_check(main, e):
 			continue
 		var origin: Vector2 = main._visual_pos(e)
-		if e.mounted != "":
-			origin += Vector2(0, -8)
+		origin += Vector2(0, main._mount_lift(e))
 		var at: Vector2 = main._gear_rect(e, origin).position - main.AURA_FRAME_AT
 		var short: bool = e.race_id in main.GEAR_SHORT
 		# Smooth between ticks, and out of step with everyone else's.

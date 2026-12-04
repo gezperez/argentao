@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation", "ground_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation", "ground_shots": "creation", "mount_shots": "creation",
 }
 
 
@@ -1406,6 +1406,29 @@ func part_edge_shots() -> void:
 ## Thornhold's districts. GROUND_ZONES picks them (default the High Square, the
 ## Harbour); each is shot at the district's spawn and, if it has a pier, there.
 ## TOWN_TAG names the files.
+func part_mount_shots() -> void:
+	section("Mounts under their riders")
+	await settle()
+	var w = main.world
+	var p = w.player
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	var looks: PackedStringArray = (OS.get_environment("MOUNTS") if OS.get_environment("MOUNTS") != "" else "riding_horse,war_horse,destrier,mule,griffin,warg,war_warg,dire_warg").split(",")
+	var heads := {"d": Vector2i(0, 1), "r": Vector2i(1, 0), "u": Vector2i(0, -1), "l": Vector2i(-1, 0)}
+	var dirs: String = OS.get_environment("MOUNT_DIRS") if OS.get_environment("MOUNT_DIRS") != "" else "dru"
+	for look in looks:
+		check("%s has frames" % look, not main._mount_info(look).is_empty())
+		for d in dirs:
+			p.mounted = look
+			p.heading = heads[d]
+			await frames(6)
+			p.heading = heads[d]
+			await frames(2)
+			await shot("mount_%s_%s" % [look, d])
+	p.mounted = ""
+	main.night_enabled = false
+
+
 func part_ground_shots() -> void:
 	section("Town ground pictures")
 	await settle()

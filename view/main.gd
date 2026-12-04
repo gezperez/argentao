@@ -2695,7 +2695,8 @@ var _shadow_mesh: ArrayMesh
 func _shadow_half_width(e) -> float:
 	var width := 20.0
 	if e.mounted != "":
-		width = 30.0
+		var info: Dictionary = _mount_info(e.mounted)
+		width = 30.0 if info.is_empty() else minf(float(info["size"][0]) * 0.5, 64.0)
 	elif not Rules.is_character(e):
 		var info: Dictionary = _creature_info(e.template)
 		if not info.is_empty():
@@ -3899,7 +3900,7 @@ func _actor_top(e) -> float:
 			info = _creature_info(e.template)
 		if not info.is_empty():
 			return TILE + 3.0 - float(info["frame"][1]) + float(info["top_any"]) - 2.0
-	return -TILE * (0.8 if _gear_tall.has(e.id) else 0.5)
+	return -TILE * (0.8 if _gear_tall.has(e.id) else 0.5) + _mount_lift(e)
 ## A gear frame is 56 by 80 and stands on the bottom middle of its tile.
 const GEAR_FRAME := Vector2(56, 80)
 const GEAR_SHORT: Array[String] = ["dwarf", "halfling", "gnome"]
@@ -3922,6 +3923,58 @@ func _gear_rect(e, origin: Vector2) -> Rect2:
 	if e.meditating:
 		rect.position.y += 5.0
 	return rect
+
+
+## Mount frames (docs/MOUNTS.md; assets/gear/mount/, made by tools/gear_recipes.py):
+## per look {"size", "ground", "seat": {"short"|"tall": [x, y]}, "frames", ...}.
+## A frame is drawn as is, centred on its tile with its ground row on the
+## tile's bottom - 2 (as a gear frame); the rider is lifted by the seat. A
+## second picture, "_over", is drawn over the rider (what hides its legs).
+const MOUNT_INDEX := "res://assets/gear/mount/index.json"
+var _mounts = null
+
+
+## A mount's entry in the index, {} when it has no frames (or F7 asks for the older art).
+func _mount_info(look: String) -> Dictionary:
+	if old_world_art or look == "":
+		return {}
+	if _mounts == null:
+		_mounts = {}
+		if FileAccess.file_exists(MOUNT_INDEX):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(MOUNT_INDEX))
+			if parsed is Dictionary:
+				_mounts = parsed
+	return _mounts.get(look, {})
+
+
+## How far up (negative) `e`'s rider is drawn: the seat of its mount's art,
+## else a little (the drawn horse of before the art), 0 on foot.
+func _mount_lift(e) -> float:
+	if e.mounted == "":
+		return 0.0
+	var info: Dictionary = _mount_info(e.mounted)
+	if info.is_empty():
+		return -8.0
+	return float(info["seat"]["short" if e.race_id in GEAR_SHORT else "tall"][1])
+
+
+## Where a mount's frame goes, `origin` being where its tile is drawn.
+func _mount_rect(origin: Vector2, info: Dictionary) -> Rect2:
+	var size := Vector2(float(info["size"][0]), float(info["size"][1]))
+	return Rect2(origin + Vector2(TILE * 0.5 - size.x * 0.5, TILE - 2.0 - float(info["ground"])), size)
+
+
+## The mount frame of `e` for its facing and step: [whole, over], null for a
+## picture it lacks.
+func _mount_textures(e, info: Dictionary) -> Array:
+	var frame := 0
+	if e.move_delay > 0 and snap.tick - e.moved_tick < e.move_delay:
+		frame = 1 + (snap.tick / 3) % 4
+	var name := "gear/mount/%s_%s_%d" % [e.mounted, DIR_NAMES.get(e.heading, "d"), frame]
+	var whole = _art.texture(name)
+	if whole == null:
+		return []
+	return [whole, _art.texture(name + "_over") if info.get("over", false) else null]
 
 
 ## Glows (docs/GEAR_ART.md 6). The pictures (tools/gear_art.py auras) are 72
@@ -4150,8 +4203,7 @@ func _paint_body_fx(ci: CanvasItem, v: Array[int]) -> void:
 ## Where `e`'s weapon hand is, in world units (a gear figure).
 func _gear_hand(e) -> Vector2:
 	var origin: Vector2 = _visual_pos(e)
-	if e.mounted != "":
-		origin += Vector2(0, -8)
+	origin += Vector2(0, _mount_lift(e))
 	return _gear_rect(e, origin).position + GEAR_HAND.get(DIR_NAMES.get(e.heading, "d"), GEAR_HAND["d"])
 
 
