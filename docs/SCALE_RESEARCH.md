@@ -120,3 +120,56 @@ Ordered by expected gain:
 Items 5 and 7 are cheap and can come early in GDScript. Items 1, 2 and 7
 are the server's own cost and do not wait for the engine port.
 `docs/SCALE.md` will put measured numbers against each.
+
+## Crowds with no cap on a place (read 2026-12-04, coordinator)
+
+The owner rejected per-zone player caps (SCALE 18's proposal). What other
+games do when many players stand in one spot:
+
+- **Most big games do cap or split.** WoW splits a crowded realm's world into
+  parallel copies ("layering"); players complain a busy city feels empty
+  because friends land in another layer
+  ([Warcraft Wiki](https://warcraft.wiki.gg/wiki/Layering),
+  [forum](https://eu.forums.blizzard.com/en/wow/t/%F0%9F%8C%8F-wow-forever-rp-ruleset-layeringsharding/637074)).
+  ESO caps its war zone per faction and queues the rest
+  ([forum](https://forums.elderscrollsonline.com/en/discussion/662640/how-many-players-can-get-in-cyro-now)).
+  Copies split the crowd the owner wants together, so they do not fit.
+- **EVE Online takes everyone and slows the place down.** Time dilation
+  slows one overloaded system's clock, down to 10%, so all actions stay in
+  order and nobody is refused; its makers call it a stopgap
+  ([EVE Uni](https://wiki.eveuniversity.org/Time_dilation),
+  [Engadget](https://www.engadget.com/2011-04-22-eves-anti-lag-time-dilation-concept-explained.html),
+  [PC Gamer](https://www.pcgamer.com/eve-onlines-mad-time-dilation-tech-beats-lag/)).
+- **Guild Wars 2 tried hiding far players server-side (culling) and players
+  hated losing sight of enemies;** it moved to client render settings
+  ([Engadget](https://www.engadget.com/2013-03-14-its-the-end-of-culling-as-we-know-it-in-guild-wars-2-wvw.html)).
+  Lesson: never hide threats; reduce detail, not information.
+- **Priority by distance.** Nearer things update often, farther ones less,
+  unchanged ones not at all ([patent](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/8527657),
+  [GameDev.net](https://www.gamedev.net/forums/topic/504525-mmo-sending-to-client-with-max-bandwidth/4290685/),
+  [wirepair](https://wirepair.org/2025/12/20/netcode-optimizations-for-mmorpgs/));
+  save bandwidth on detail, never on warnings or fast threats
+  ([multiplayguide](https://multiplayguide.com/blog/multiplayer-interest-management-player-trust/)).
+- **Split a hot zone across machines or cores** by space (kd-tree, quad-tree,
+  Voronoi), keeping neighbours together
+  ([kd-tree paper](https://www.researchgate.net/publication/260731905_A_Fine_Granularity_Load_Balancing_Technique_for_MMOG_Servers_Using_a_KD-Tree_to_Partition_the_Space),
+  [locality paper](https://www.eecg.utoronto.ca/~amza/papers/f87-chen.pdf),
+  [Photon](https://blog.photonengine.com/building-a-seamless-mmo-backend-across-machines/)).
+  Large, and hard with a deterministic world; last.
+
+### Recommendation (no caps, no copies)
+
+1. **Make a crowd cheap** (biggest lever): the native snapshot builder (S5,
+   live at E9, about 400 in one spot per core), then threads.
+2. **A per-player budget with priority by distance**, applied by the server:
+   every player in view is always sent, but nearer ones every update and far
+   ones every 2nd to 4th update, with enemies, attackers and your target always
+   at full rate. Bytes per player stay flat however big the crowd.
+3. **Client detail settings**: past N characters on screen, far ones are drawn
+   simpler (no gear layers, no names unless hovered); never hidden.
+4. **Time dilation as the last valve** for one zone (EVE's way): creatures,
+   townsfolk and timers of that zone slow up to 4x, recorded as an input so the
+   world stays reproducible, with a console line saying the area is crowded.
+5. **Only a whole-server limit**: the most connections one machine holds,
+   with a short login queue if it is ever reached; no place in the world ever
+   refuses a player.
