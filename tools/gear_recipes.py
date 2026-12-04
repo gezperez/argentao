@@ -2304,6 +2304,797 @@ def scroll_icons(out_dir, spells=None):
         gear_sample.RES = old
 
 
+# --- mounts (docs/MOUNTS.md 1): the mounts under their riders -------------------------------------------
+# A mount frame is placed like the gear frames: its ground row on the tile's bottom - 2, centred on the
+# tile. Each frame has two layers: the whole mount, drawn under the rider, and "over", the parts that hide
+# the rider's standing legs (the near flank and legs from the side, head, neck and chest from the front,
+# rump and tail from behind), drawn over the rider. The rider is the ordinary gear figure, lifted by the
+# mount's seat so its hips sit in the saddle. Sizes and seats per mount: MOUNT_FRAMES (and index.json).
+
+MAT.setdefault("coat_chestnut", (ramp("1e0e06", "36190a", "522610", "6e3618", "8a4a24", "a46236", "bc7c4c"), 0.25, 0.6, None))
+MAT.setdefault("coat_bay", (ramp("160a06", "2a120a", "40200f", "582e16", "723e1e", "8c522a", "a6683a"), 0.3, 0.6, None))
+MAT.setdefault("coat_black", (ramp("08080a", "121214", "1c1c20", "28282c", "36363a", "48474a", "5e5c5e"), 0.35, 0.6, None))
+MAT.setdefault("coat_grey", (ramp("3a3a3c", "56565a", "727276", "8e8e92", "aaaaae", "c6c6c8", "e2e2e2"), 0.3, 0.6, None))
+MAT.setdefault("coat_dun", (ramp("2a1e0c", "48341a", "6a4e28", "8e6c3a", "b08c52", "ccaa6c", "e4c88a"), 0.3, 0.6, None))
+MAT.setdefault("coat_lion", (ramp("2a1a0a", "462c12", "64421c", "865a28", "a87638", "c4924e", "dcb06a"), 0.2, 0.7, None))
+MAT.setdefault("feather", (ramp("4a4a52", "6a6a74", "8c8c96", "aeaeb6", "cacad0", "e2e2e6", "f6f6f8"), 0.2, 0.6, None))
+MAT.setdefault("mane_dark", (ramp("060404", "0e0a08", "18120e", "221a14", "2e241c", "3c3026", "4c3e32"), 0.2, 0.9, "fur"))
+MAT.setdefault("mane_pale", (ramp("4a4640", "66625a", "827d74", "9e988e", "bab4a8", "d4cec2", "ece8de"), 0.2, 0.9, "fur"))
+
+MAT.setdefault("coat_mule", (ramp("1a1612", "2c2620", "403830", "564c42", "6e6256", "887a6c", "a29484"), 0.15, 0.7, None))
+
+# The mounts, a rising ladder (the owner, 2026-12-03: the first sample is the mule; every step up
+# bigger as well as richer; the destrier epic; the griffin dwarfing them all; then "still too small":
+# every horse a good deal larger beside its rider). Each horse is drawn at a
+# common size (96 by 80, hooves on row 75) and scaled by "k" into its own frame. What each wears:
+#   pack, halter            the mule's: a pack saddle loaded with a bedroll, a sack and a pot; a rope halter
+#   cloth / trim            the saddle cloth and its edge; collar: a breast collar with rosettes
+#   stockings               dark lower legs
+#   mail                    rings over neck and body
+#   caparison, fringe, trellis, emblem   a long cloth to the knees, its fringe, a lattice, the sun
+#   plate, plate_trim, engraved          the metal of the barding, its gilded edge, engraving inside
+#   chanfron, spike, horn, crinet, peytral, flanchard, crupper   the barding's pieces
+#   plume, plume_size       a crest on the head
+HORSES = {
+    "mule": dict(k=1.15, coat="coat_mule", mane="mane_dark", ears=1.8, pack=True, halter=True, cloth="undyed",
+                 pale_muzzle=True),
+    "riding_horse": dict(k=1.3, coat="coat_bay", mane="mane_dark", stockings=True, cloth="blue", trim="brass",
+                         fittings="brass", collar=True),
+    "war_horse": dict(k=1.42, coat="coat_black", mane="mane_dark", cloth="crimson", trim="brass", fittings="brass",
+                      mail="mail", caparison="crimson", fringe="brass", plate="steel", plate_trim="brass",
+                      chanfron=True, spike=True, crinet=5, peytral=True, collar=True),
+    "destrier": dict(k=1.55, coat="coat_grey", mane="mane_pale", cloth="blue", trim="brass", fittings="brass",
+                     caparison="blue", fringe="brass", trellis="brass", emblem=True, plate="silver",
+                     plate_trim="brass", engraved=True, chanfron=True, horn=True, crinet=6, peytral=True,
+                     flanchard=True, crupper=True, plume="blue", plume_size=1.6),
+}
+GRIFFIN_K = 1.4
+
+# The orcs' wargs (docs/MOUNTS.md 3.1), in step with the three horses and as big: great wolves under
+# crude orc gear, rising from a pelt saddle and rope to spiked iron and bone.
+#   coat, ruff              the wolf's fur and the shaggy ruff at its neck
+#   pelt, rope              a fur saddle pad and rope girths (the warg's)
+#   studs                   iron-studded leather barding over back and chest
+#   paint                   red war paint: stripes on the flank, a hand on the chest
+#   plate                   crude iron plates riveted on head, neck, chest and flank
+#   spikes                  iron spikes along the neck and on the collar
+#   horns                   bone horns on the head plate; skull: a skull on the chest plate
+#   rag                     a tattered cloth under the saddle; eyes: their colour
+MAT.setdefault("coat_wolf", (ramp("1c1a18", "322e2a", "4c4640", "6a625a", "8a8076", "aaa094", "cac2b6"), 0.0, 1.0, "fur"))
+MAT.setdefault("coat_wolf_dark", (ramp("100e0e", "1e1a1a", "302a28", "443c38", "5a504a", "72665e", "8c8076"), 0.0, 1.0, "fur"))
+MAT.setdefault("coat_wolf_black", (ramp("060606", "0e0d0e", "181618", "242124", "322e32", "433e42", "585256"), 0.05, 1.0, "fur"))
+MAT.setdefault("iron_black", (ramp("08080a", "141418", "222228", "34343c", "4a4a54", "66666e", "8a8a90"), 0.6, 0.8, None))
+MAT.setdefault("eye_amber", (ramp("3a1a02", "6a3404", "9a5408", "c87a10", "eaa020", "fcc848", "fff0a0"), 1.0, 0.4, None))
+MAT.setdefault("eye_red", (ramp("2a0000", "5a0202", "8e0606", "c81010", "f02a1a", "ff6a40", "ffc0a0"), 1.0, 0.4, None))
+MAT.setdefault("beak_horn", (ramp("2a1e04", "4e3a08", "7a5c0e", "a88014", "d0a420", "ecc844", "fff090"), 0.5, 0.5, None))
+WARGS = {
+    "warg": dict(k=1.32, coat="coat_wolf", ruff="fur", pelt=True, rope=True, eyes="eye_amber", rag="undyed"),
+    "war_warg": dict(k=1.45, coat="coat_wolf_dark", ruff="coat_wolf", studs=True, paint=True, plate="iron",
+                     spikes=3, eyes="eye_amber", rag="crimson"),
+    "dire_warg": dict(k=1.6, coat="coat_wolf_black", ruff="coat_wolf_dark", studs=True, paint=True,
+                      plate="iron_black", spikes=6, horns=True, skull=True, eyes="eye_red", rag="crimson"),
+}
+
+
+def _mount_frame_of(k, unit=(96, 80, 75), back=30.0):
+    """A mount's frame, ground row and seat at scale k: drawn at the unit size, its back `back` units
+    above the ground there; the rider is lifted so its hips sit in the saddle."""
+    w = int(math.ceil(unit[0] * k / 8.0) * 8)
+    h = int(math.ceil(unit[1] * k / 8.0) * 8)
+    ground = h - (unit[1] - unit[2])
+    return dict(frame=(w, h), ground=ground, k=k,
+                seat={"tall": (0, int(round(back * k - 22))), "short": (0, int(round(back * k - 18)))})
+
+
+MOUNT_FRAMES = {look: _mount_frame_of(v["k"]) for look, v in HORSES.items()}
+MOUNT_FRAMES["griffin"] = _mount_frame_of(GRIFFIN_K, unit=(128, 104, 99), back=43.5)
+MOUNT_FRAMES.update({look: _mount_frame_of(v["k"], back=26.5) for look, v in WARGS.items()})
+for _f in MOUNT_FRAMES.values():          # the lift is upward: a negative y
+    _f["seat"] = {b: (0, -v[1]) for b, v in _f["seat"].items()}
+MOUNT_SEAT = MOUNT_FRAMES["riding_horse"]["seat"]
+
+
+def _horse_legs(step):
+    """Each leg's (forward shift, lift) at a walk step: the diagonal pairs move together."""
+    if step is None:
+        return {"nf": (0, 0), "nh": (0, 0), "ff": (0, 0), "fh": (0, 0)}
+    a = (3.0, 0.0, -3.0, 0.0)[step]
+    lift = (0.0, 2.2, 0.0, 2.2)[step]
+    up_a = 1 if step == 1 else 0                      # which pair is lifted in the middle steps
+    return {"nf": (a, lift if up_a else 0), "fh": (a, lift if up_a else 0),
+            "ff": (-a, 0 if up_a else lift), "nh": (-a, 0 if up_a else lift)}
+
+
+def _rivets(part, pts, mat="silver"):
+    for (x, y) in pts:
+        part.px(x, y, mat, 6)
+
+
+def horse(facing, step, look):
+    """One horse frame as (whole, over), drawn at the common size (96 by 80, hooves on row 75)."""
+    k = HORSES[look]
+    coat, mane, cloth, trim = k["coat"], k["mane"], k.get("cloth"), k.get("trim")
+    plate, ptrim, mail, capar = k.get("plate"), k.get("plate_trim"), k.get("mail"), k.get("caparison")
+    fit = k.get("fittings") or "dleather"
+    whole, over = Part(), Part()
+    cx, gy = 48.0, 75.0
+    legs = _horse_legs(step)
+    bob = 0.0 if step in (None, 0, 2) else -0.8
+    by = 54.0 + bob
+    hoof = "mane_dark"
+    ears = k.get("ears", 1.0)
+    body = mail or coat
+
+    def both(name, mat, form, trim_=None):
+        whole.add(name, mat, form, trim_)
+        over.add(name, mat, form, trim_)
+
+    def leg_trim(top):
+        if k.get("stockings"):
+            return lambda x, y, h: "mane_dark" if y > top + 9 else None
+        return None
+
+    def leg(part, x, top, shift, lift):
+        part.add("leg", coat, tube(x, x + shift, top, gy - 2.5 - lift, 2.4, 2.0, 1.3), leg_trim(top))
+        part.add("hoof", hoof, ell(x + shift, gy - 1.4 - lift, 2.4, 1.6, 1.0))
+
+    edge = lambda mat_: (lambda x, y, h: mat_ if mat_ and h < 0.45 else None)
+
+    def metal(x, y, h):
+        """The barding's surface: a gilded edge, and engraving inside on the finest."""
+        if ptrim and h < 0.45:
+            return ptrim
+        if k.get("engraved") and h > 0.8 and (int(x * 1.7) + int(y * 1.3)) % 9 == 0:
+            return ptrim
+        return None
+    cloth_folds = lambda fr, tr, hem: (lambda x, y, h: (fr if fr and y > hem - 1.6 else
+                                       (tr if tr and (abs((x + y) % 6.0 - 3.0) < 0.35 or abs((x - y) % 6.0 - 3.0) < 0.35) else None)))
+
+    if facing == "right":
+        for key, x in (("ff", cx + 12), ("fh", cx - 12)):
+            leg(whole, x - 1, by + 3, legs[key][0], legs[key][1])
+        sway = {None: 0.0, 0: 0.8, 1: 0.3, 2: -0.8, 3: -0.3}[step]
+        whole.add("tail", mane, path([(cx - 20, by - 5), (cx - 26, by + 1), (cx - 25 + sway, by + 13)], 2.8, 1.4, 0.3))
+        whole.add("neck", body, path([(cx + 13, by - 1), (cx + 19, by - 11), (cx + 22, by - 18)], 5.2, 1.5, 0.2))
+        whole.add("mane", mane, path([(cx + 10, by - 6), (cx + 16, by - 15), (cx + 20, by - 22)], 2.4, 1.4))
+        for i in range(k.get("crinet", 0)):            # plates down the neck, each riveted
+            t = (i + 0.5) / k["crinet"]
+            x, y = cx + 12 + 10 * t, by - 4 - 16 * t
+            whole.add("crinet", plate, ell(x, y, 4.0, 2.6, 1.6), metal)
+            whole.px(x - 1.5, y - 0.5, plate, 6)
+        whole.add("head", coat, path([(cx + 21, by - 21), (cx + 27, by - 16), (cx + 31, by - 13)], 3.8, 1.5, 0.2))
+        whole.add("muzzle", coat, ell(cx + 31, by - 13, 3.0, 2.6, 1.4),
+                  lambda x, y, h: hoof if x > cx + 32.5 else ("undyed" if k.get("pale_muzzle") else None))
+        whole.add("ear", coat, bar(cx + 20, by - 22, cx + 19 - (ears - 1) * 1.2, by - 22 - 4 * ears, 1.2, 1.4, 0.6))
+        if k.get("chanfron"):                          # the face plate, riveted, a spike or a gilded horn
+            whole.add("chanfron", plate, path([(cx + 21, by - 22), (cx + 26, by - 18), (cx + 30, by - 15)], 3.0, 1.9, 0.3), metal)
+            _rivets(whole, [(cx + 23, by - 21), (cx + 27, by - 17)], plate)
+            if k.get("spike"):
+                whole.add("spike", plate, bar(cx + 24, by - 20, cx + 27, by - 25, 1.1, 2.0, 0.95))
+            if k.get("horn"):
+                whole.add("horn", "brass", bar(cx + 24, by - 20, cx + 28, by - 27, 1.3, 2.2, 0.95))
+        if k.get("plume"):
+            ps = k.get("plume_size", 1.0)
+            whole.add("plume", k["plume"], path([(cx + 21, by - 23), (cx + 19, by - 23 - 7 * ps), (cx + 20 - 10 * ps, by - 24 - 9 * ps)],
+                                                2.2 * ps, 1.6, 0.6))
+            whole.add("plume_base", "brass", ell(cx + 21, by - 23, 1.8, 1.6, 1.6))
+        whole.px(cx + 25, by - 18, "_white", 0)
+        if k.get("halter"):                            # a rope halter and its lead
+            whole.add("halter", "undyed", bar(cx + 28, by - 17, cx + 30, by - 11, 0.5, 1.2))
+            whole.add("halter2", "undyed", bar(cx + 24, by - 19, cx + 31, by - 15, 0.5, 1.2))
+            whole.add("lead", "undyed", path([(cx + 30, by - 11), (cx + 22, by - 4), (cx + 9, by - 8)], 0.5, 1.2))
+        else:
+            whole.add("rein", fit, bar(cx + 28, by - 14, cx + 6, by - 8, 0.5, 1.2))
+            if k.get("fittings"):
+                whole.px(cx + 28, by - 16, fit, 6)     # a rosette on the bridle
+        # the body and what is on it, in the over layer too so it covers the rider's legs
+        belly = (lambda x, y, h: "undyed" if k.get("pale_muzzle") and y > by + 5 else None)
+        both("rump", body, ell(cx - 12, by - 1.5, 9.0, 8.4, 1.4), belly)
+        both("chest", body, ell(cx + 12, by - 1, 8.0, 8.4, 1.4), belly)
+        both("barrel", body, ell(cx, by, 17.0, 7.8, 1.3), belly)
+        if capar:
+            hem = by + 11.0
+            both("caparison", capar, slab(cx, by - 7, hem, 19.5, 21.0, 0.8, 0.25), cloth_folds(k.get("fringe"), k.get("trellis"), hem))
+            if k.get("fringe"):
+                for part in (whole, over):
+                    for x in range(int(cx - 19), int(cx + 20), 2):
+                        part.px(x, hem + 0.5, k["fringe"], 5 if x % 4 == 0 else 3)
+        if k.get("crupper"):
+            both("crupper", plate, cut(ell(cx - 13, by - 3, 9.0, 7.0, 1.6), lambda x, y: 1 if y > by + 1 else -1), metal)
+            for part in (whole, over):
+                _rivets(part, [(cx - 19, by - 3), (cx - 13, by - 9), (cx - 7, by - 3)], plate)
+        if k.get("flanchard"):
+            both("flanchard", plate, ell(cx + 1, by + 0.5, 6.5, 4.6, 1.5), metal)
+        if k.get("emblem"):
+            for part in (whole, over):
+                _sun(part, cx - 10, by + 4, "brass")
+                part.px(cx - 10, by + 4, "brass", 6)
+        if k.get("peytral"):
+            both("peytral", plate, ell(cx + 15, by - 1, 5.0, 7.4, 1.7), metal)
+            for part in (whole, over):
+                _rivets(part, [(cx + 16, by - 6), (cx + 18, by - 1), (cx + 16, by + 4)], plate)
+        if k.get("collar"):
+            both("collar", "leather", path([(cx + 9, by - 6), (cx + 16, by - 2), (cx + 12, by + 5)], 0.9, 1.4))
+            for part in (whole, over):
+                part.px(cx + 16, by - 2, fit, 6)
+        if k.get("pack"):                              # the mule's load: a bedroll, a sack, a pot
+            both("sack", "pale", ell(cx - 7, by + 1, 6.0, 5.0, 1.3), lambda x, y, h: "undyed" if abs(y - (by - 1)) < 0.6 else None)
+            both("bedroll", "undyed", ell(cx - 9, by - 9, 6.5, 3.0, 1.3), lambda x, y, h: "dleather" if abs(abs(x - (cx - 9)) - 3) < 0.6 else None)
+            both("pot", "iron", ell(cx - 14, by + 4, 2.6, 2.4, 1.4))
+            both("packsaddle", "wood", bar(cx - 3, by - 9, cx + 5, by - 4, 1.0, 1.2))
+        if cloth:
+            both("cloth", cloth, slab(cx + 1, by - 7, by + 3, 8.0, 9.0, 0.6, 0.3), edge(trim))
+        both("girth", "dleather", bar(cx + 4, by - 6, cx + 4, by + 7, 0.9, 1.2))
+        both("saddle", "leather", ell(cx + 1, by - 7.5, 7.5, 2.6, 1.3), lambda x, y, h: "dleather" if h < 0.6 else None)
+        if k.get("fittings"):
+            both("pommel", fit, ell(cx + 7, by - 9, 1.4, 1.4, 1.6))
+            both("cantle", "leather", bar(cx - 5, by - 8, cx - 6, by - 12, 1.3, 1.3))
+        both("stirrup", "dleather", bar(cx + 1, by - 5, cx + 1, by + 6, 0.5, 1.2))
+        both("iron", fit if k.get("fittings") else "iron", ell(cx + 1, by + 7, 1.5, 1.0, 1.2))
+        for key, x in (("nf", cx + 12), ("nh", cx - 12)):
+            leg(whole, x, by + 3, legs[key][0], legs[key][1])
+            leg(over, x, by + 3, legs[key][0], legs[key][1])
+        return whole, over
+
+    if facing == "down":
+        for key, x in (("fh", cx - 7), ("nh", cx + 7)):       # the hind legs, behind
+            leg(whole, x, by + 2, 0.0, legs[key][1])
+        whole.add("rump", body, ell(cx, by - 3, 12.5, 7.5, 1.2))
+        if cloth:
+            whole.add("cloth", cloth, ell(cx, by - 5, 11.0, 4.0, 0.8), edge(trim))
+        whole.add("tailtip", mane, ell(cx + 9, by + 2, 2.0, 3.0, 1.2))
+        for part in (whole, over):
+            if k.get("pack"):                                 # the load hangs either side
+                for sg in (-1, 1):
+                    part.add("sack", "pale" if sg < 0 else "undyed", ell(cx + sg * 12, by - 1, 4.0, 5.0, 1.3))
+            if capar:                                         # the caparison falls either side of the chest
+                for sg in (-1, 1):
+                    part.add("caparison", capar, slab(cx + sg * 10.5, by - 6, by + 10, 3.2, 3.8, 0.7, 0.3),
+                             edge(k.get("fringe") or trim))
+            for key, x in (("ff", cx - 5), ("nf", cx + 5)):
+                leg(part, x, by + 2, 0.0, legs[key][1])
+            part.add("chest", body, ell(cx, by, 10.0, 8.0, 1.4))
+            if k.get("peytral"):
+                part.add("peytral", plate, ell(cx, by + 0.5, 8.4, 6.2, 1.7), metal)
+                _rivets(part, [(cx - 6, by), (cx + 6, by), (cx, by - 4)], plate)
+                if k.get("emblem"):
+                    _sun(part, cx, by + 1, "brass")
+            elif k.get("collar"):
+                part.add("collar", "leather", bar(cx - 7, by - 3, cx + 7, by - 3, 0.9, 1.3))
+                part.px(cx, by - 3, fit, 6)
+            # (kept low and narrow, so the rider's face shows over the ears; the bigger the horse, the lower)
+            hb = by + 10.0 * max(0.0, k["k"] - 1.0)
+            part.add("neck", body, tube(cx, cx, hb - 16, hb - 3, 4.2, 6.2, 1.5))
+            part.add("mane", mane, ell(cx, hb - 20, 2.6, 2.2, 1.2))
+            for sg in (-1, 1):
+                part.add("ear", coat, bar(cx + sg * 2.8, hb - 19, cx + sg * (3.8 + (ears - 1) * 1.6), hb - 19 - 3.5 * ears, 1.0, 1.4, 0.6))
+            part.add("head", coat, ell(cx, hb - 13, 4.2, 6.8, 1.6))
+            if k.get("chanfron"):
+                part.add("chanfron", plate, ell(cx, hb - 14, 3.6, 5.6, 1.9), metal)
+                _rivets(part, [(cx, hb - 18), (cx, hb - 11)], plate)
+                if k.get("horn"):
+                    part.add("horn", "brass", bar(cx, hb - 18, cx, hb - 24, 1.2, 2.2, 0.95))
+                elif k.get("spike"):
+                    part.add("spike", plate, bar(cx, hb - 18, cx, hb - 22, 1.0, 2.0, 0.95))
+            part.add("muzzle", coat, ell(cx, hb - 7, 3.4, 2.5, 1.4),
+                     lambda x, y, h: hoof if y > hb - 6 else ("undyed" if k.get("pale_muzzle") else None))
+            for sg in (-1, 1):
+                part.px(cx + sg * 3.2, hb - 14, "_white", 0)
+            part.add("bridle", "undyed" if k.get("halter") else fit, bar(cx - 3.9, hb - 10.5, cx + 3.9, hb - 10.5, 0.5, 1.2))
+            if k.get("plume"):                              # from the side of the head, so the rider's face shows
+                ps = k.get("plume_size", 1.0)
+                part.add("plume", k["plume"], path([(cx + 4, hb - 17), (cx + 8, hb - 20 - 2 * ps), (cx + 13, hb - 20 - 3 * ps)],
+                                                    1.6 * ps, 1.6, 0.6))
+        return whole, over
+
+    # facing up: the horse walks away; its rump and tail are nearest
+    for key, x in (("ff", cx - 5), ("nf", cx + 5)):          # the forelegs, behind
+        leg(whole, x, by + 2, 0.0, legs[key][1])
+    whole.add("neck", body, tube(cx, cx, by - 22, by - 4, 4.6, 6.0, 1.5))
+    whole.add("head", coat, ell(cx, by - 23, 4.4, 4.0, 1.4), metal if k.get("chanfron") else None)
+    whole.add("mane", mane, tube(cx, cx, by - 24, by - 5, 1.6, 1.8, 1.5))
+    for sg in (-1, 1):
+        whole.add("ear", coat, bar(cx + sg * 3.0, by - 25, cx + sg * (4.0 + (ears - 1) * 1.6), by - 25 - 4 * ears, 1.1, 1.4, 0.6))
+    if k.get("plume"):
+        ps = k.get("plume_size", 1.0)
+        whole.add("plume", k["plume"], tube(cx, cx, by - 24 - 9 * ps, by - 24, 1.4 * ps, 2.4 * ps, 1.6))
+    if cloth:
+        whole.add("cloth", cloth, ell(cx, by - 6, 11.0, 4.0, 0.8), edge(trim))
+    for part in (whole, over):
+        for key, x in (("fh", cx - 7), ("nh", cx + 7)):
+            leg(part, x, by + 2, 0.0, legs[key][1])
+        part.add("rump", body, ell(cx, by - 1, 12.0, 9.0, 1.4))
+        if capar:
+            part.add("caparison", capar, slab(cx, by - 6, by + 10, 12.5, 13.5, 0.8, 0.3),
+                     cloth_folds(k.get("fringe"), k.get("trellis"), by + 10))
+        if k.get("crupper"):
+            part.add("crupper", plate, cut(ell(cx, by - 4, 10.0, 6.0, 1.6), lambda x, y: 1 if y > by else -1), metal)
+            _rivets(part, [(cx - 6, by - 3), (cx, by - 8), (cx + 6, by - 3)], plate)
+        if k.get("emblem"):
+            _sun(part, cx, by + 3, "brass")
+            part.px(cx, by + 3, "brass", 6)
+        if k.get("pack"):
+            part.add("bedroll", "undyed", ell(cx, by - 9, 7.0, 3.0, 1.3), lambda x, y, h: "dleather" if abs(abs(x - cx) - 3.5) < 0.6 else None)
+            for sg in (-1, 1):
+                part.add("sack", "pale" if sg < 0 else "undyed", ell(cx + sg * 12, by - 1, 4.0, 5.0, 1.3))
+        sway = {None: 0.0, 0: 1.0, 1: 0.3, 2: -1.0, 3: -0.3}[step]
+        part.add("tail", mane, path([(cx, by - 7), (cx + sway, by + 2), (cx + sway * 1.5, by + 13)], 2.8, 1.4, 0.3))
+    return whole, over
+
+
+def griffin(facing, step, look="griffin"):
+    """The griffin, a great boss's mount, drawn at 128 by 104 (paws on row 99) and scaled up: a lion's
+    body, haunches and tufted tail; an eagle's broad breast, neck, large proud head and taloned forelegs;
+    wings raised and spread, their feathers layered (coverts, secondaries, primaries tipped in gold);
+    a crowned gold helm, a gold breastplate with a red stone, gold plates at the wing roots, a violet
+    caparison trellised and fringed in gold."""
+    whole, over = Part(), Part()
+    cx, gy = 64.0, 99.0
+    legs = _horse_legs(step)
+    bob = 0.0 if step in (None, 0, 2) else -1.0
+    by = gy - 33.0 + bob
+    plume, gold, capar, talon = "feather", "brass", "violet", "mane_dark"
+
+    def both(name, mat, form, trim_=None):
+        whole.add(name, mat, form, trim_)
+        over.add(name, mat, form, trim_)
+    goldwork = lambda x, y, h: ("dawn" if h < 0.5 else ("w" if False else ("dawn" if (int(x * 1.6) + int(y * 1.2)) % 9 == 0 and h > 0.9 else None)))
+    scales = lambda x, y, h: "dawn" if (int(x / 2.5) + int(y / 2.0)) % 2 == 0 and h < 1.2 else None
+
+    def foreleg(part, x, top, shift, lift):               # an eagle's: feathered above, gold scales, talons
+        part.add("thigh", plume, tube(x, x + shift * 0.5, top, top + 12, 5.6, 4.4, 1.3), scales)
+        part.add("shank", "dawn", tube(x + shift * 0.5, x + shift, top + 12, gy - 3 - lift, 3.2, 2.6, 1.3),
+                 lambda xx, yy, h: gold if int(yy) % 3 == 0 else None)
+        for dx in (-2.6, 0.0, 2.6):
+            part.add("talon", talon, bar(x + shift, gy - 3.0 - lift, x + shift + dx * 1.3 + 1.4, gy - 0.5 - lift, 1.2, 1.2, 0.75))
+
+    def hindleg(part, x, top, shift, lift):               # a lion's: a heavy haunch, a broad paw
+        part.add("hock", "coat_lion", tube(x, x + shift, top, gy - 3 - lift, 5.6, 3.6, 1.3))
+        part.add("paw", "coat_lion", ell(x + shift + 0.8, gy - 2.0 - lift, 4.4, 2.6, 1.2))
+
+    def wing(part, shoulder, wrist, tip, droop=1.0):
+        """A raised wing: its leading edge runs shoulder - wrist - tip. The secondaries hang back from
+        the arm; the primaries fan out from the hand, turning from hanging down to pointing along the
+        wing, their tips gold; a row of coverts lies over the roots of both."""
+        (sx, sy), (wx, wy), (tx, ty) = shoulder, wrist, tip
+        out = 1.0 if tx > sx else -1.0                     # which way the wing reaches
+        def unit(vx, vy):
+            n = math.hypot(vx, vy) or 1.0
+            return vx / n, vy / n
+        along = unit(tx - wx, ty - wy)
+        down = unit(-out * 0.45, 1.0 * droop)
+        part.add("web", plume, path([(sx, sy + 6), (wx - out * 2, wy + 10), (tx - out * 6, ty + 12)], 8.0, 0.6))
+
+        def feather(x0, y0, dx, dy, ln, half, tipped):
+            ex, ey = x0 + dx * ln, y0 + dy * ln
+            mx_, my_ = x0 + dx * ln * 0.55 - dy * 1.2, y0 + dy * ln * 0.55 + dx * 1.2
+            part.add("feather", plume, path([(x0, y0), (mx_, my_), (ex, ey)], half, 1.3, 0.3),
+                     (lambda xx, yy, h, ex=ex, ey=ey: gold if tipped and math.hypot(xx - ex, yy - ey) < 4.5 else
+                      ("dawn" if h < 0.55 else None)))
+        for i in range(8):                                  # secondaries: hanging back from the arm
+            t = (i + 0.5) / 8
+            x0, y0 = sx + (wx - sx) * t, sy + (wy - sy) * t
+            dx, dy = unit(down[0] - out * 0.15 * t, down[1])
+            feather(x0, y0, dx, dy, 15.0 + 8.0 * t, 4.0, False)
+        for i in range(9):                                  # primaries: a fan from the hand
+            t = (i + 0.5) / 9
+            x0, y0 = wx + (tx - wx) * t * 0.7, wy + (ty - wy) * t * 0.7
+            dx, dy = unit(down[0] * (1 - t) + along[0] * t, down[1] * (1 - t) + along[1] * t)
+            feather(x0, y0, dx, dy, 26.0 - 6.0 * t, 4.2, True)
+        for i in range(12):                                 # coverts over the roots
+            t = (i + 0.5) / 12
+            if t < 0.5:
+                x0, y0 = sx + (wx - sx) * t * 2, sy + (wy - sy) * t * 2
+            else:
+                x0, y0 = wx + (tx - wx) * (t - 0.5) * 2, wy + (ty - wy) * (t - 0.5) * 2
+            feather(x0, y0, down[0], down[1], 7.5, 3.4, False)
+        part.add("edge", plume, path([(sx, sy), (wx, wy), (tx, ty)], 2.6, 1.6, 0.3), lambda x, y, h: "dawn" if h < 0.7 else None)
+        part.add("root", gold, ell(sx, sy, 5.0, 4.0, 1.8), goldwork)
+        part.px(sx - 1, sy - 1, gold, 6)
+
+    if facing == "right":
+        # the wings rise behind the rider: the far one first, a little higher
+        wing(whole, (cx + 4, by - 10), (cx - 4, by - 44), (cx - 34, by - 56))
+        wing(whole, (cx + 1, by - 7), (cx - 8, by - 40), (cx - 40, by - 50))
+        foreleg(whole, cx + 15, by + 3, legs["ff"][0], legs["ff"][1])
+        hindleg(whole, cx - 20, by + 2, legs["fh"][0], legs["fh"][1])
+        sway = {None: 0.0, 0: 1.2, 1: 0.4, 2: -1.2, 3: -0.4}[step]
+        whole.add("tail", "coat_lion", path([(cx - 28, by - 4), (cx - 37, by + 4), (cx - 36 + sway, by + 18)], 1.8, 1.3, 0.2))
+        whole.add("tuft", "leather", ell(cx - 35 + sway, by + 21, 3.4, 4.6, 1.4), lambda x, y, h: "mane_dark" if h < 0.6 else None)
+        # a thick feathered neck, then an eagle's head: a flat brow jutting over a fierce eye, the
+        # yellow cere and the great hooked beak, hackles at the nape, a gold head plate swept back
+        hy = by - 27.0                                    # the head's middle: low on a short, thick neck
+        whole.add("neck", plume, path([(cx + 14, by - 5), (cx + 20, by - 14), (cx + 24, hy + 5)], 9.6, 1.5, 0.15), scales)
+        for (x0, y0, x1, y1) in ((cx + 22, hy - 3, cx + 13, hy - 1), (cx + 21, hy + 1, cx + 12, hy + 5),
+                                 (cx + 22, hy + 4, cx + 14, hy + 10), (cx + 23, hy - 5, cx + 15, hy - 6)):
+            whole.add("hackle", plume, bar(x0, y0, x1, y1, 2.4, 1.3, 0.9), lambda x, y, h: "dawn" if h < 0.5 else None)
+        whole.add("head", plume, ell(cx + 27, hy + 0.5, 7.6, 6.6, 1.5))
+        whole.add("face", plume, bar(cx + 27, hy - 0.5, cx + 34, hy - 0.5, 5.0, 1.5, 0.35))
+        whole.add("cheek", plume, ell(cx + 30, hy + 3.5, 4.6, 3.0, 1.2), lambda x, y, h: "dawn" if h < 0.6 else None)
+        whole.add("cere", "beak_horn", ell(cx + 34, hy - 0.4, 2.4, 2.8, 1.4))
+        whole.add("beak", "beak_horn", path([(cx + 33, hy - 0.2), (cx + 38.5, hy - 1.0), (cx + 42, hy + 1.4), (cx + 42.2, hy + 5.4)],
+                                            3.9, 1.8, 0.92),
+                  lambda x, y, h: "mane_dark" if y > hy + 3.6 and x > cx + 40.5 else ("dawn" if h > 1.45 else None))
+        whole.add("mandible", "beak_horn", bar(cx + 34, hy + 3.0, cx + 39.5, hy + 3.8, 1.4, 1.2, 0.6))
+        whole.add("gape", "mane_dark", bar(cx + 32.5, hy + 2.2, cx + 39.5, hy + 3.0, 0.45, 1.0))
+        whole.px(cx + 35, hy - 0.8, "mane_dark", 1)        # the nostril
+        whole.add("stripe", "mane_dark", bar(cx + 29, hy - 0.2, cx + 24, hy + 1.2, 0.5, 1.0, 0.8))
+        whole.add("eye", "eye_amber", ell(cx + 31, hy - 0.6, 1.6, 1.3, 1.6))
+        whole.px(cx + 31.3, hy - 0.6, "mane_dark", 0)
+        whole.add("brow", plume, bar(cx + 27, hy - 3.6, cx + 34, hy - 2.0, 1.4, 1.8),
+                  lambda x, y, h: "dawn" if y > hy - 2.6 else None)
+        # the head plate: gold down the crown to the cere, three blades swept back, a red stone
+        whole.add("helm", gold, path([(cx + 20, hy - 4.4), (cx + 26, hy - 6.4), (cx + 33, hy - 4.0)], 2.1, 1.9, 0.5), goldwork)
+        whole.add("stone", "gem_red", ell(cx + 27, hy - 6.0, 1.4, 1.4, 2.4))
+        whole.add("crest", capar, path([(cx + 19, hy - 6), (cx + 11, hy - 9), (cx + 5, hy - 6)], 2.6, 1.4, 0.7))
+        # the body and its trappings, in the over layer too
+        both("haunch", "coat_lion", ell(cx - 20, by - 1, 12.5, 11.5, 1.4))
+        both("barrel", "coat_lion", ell(cx - 4, by, 23.0, 10.5, 1.3))
+        both("breast", plume, ell(cx + 14, by - 3, 13.0, 13.0, 1.4), scales)
+        hem = by + 13.0
+        both("caparison", capar, slab(cx - 4, by - 9, hem, 23.0, 25.0, 0.8, 0.25),
+             lambda x, y, h: gold if y > hem - 1.8 else (gold if (abs((x + y) % 7.0 - 3.5) < 0.35 or abs((x - y) % 7.0 - 3.5) < 0.35) else None))
+        for part in (whole, over):
+            for x in range(int(cx - 28), int(cx + 21), 2):
+                part.px(x, hem + 0.5, gold, 5 if x % 4 == 0 else 3)
+            _sun(part, cx - 10, by + 2, gold)
+            part.px(cx - 10, by + 2, gold, 6)
+        both("breastplate", gold, ell(cx + 18, by - 4, 7.4, 10.0, 1.8), goldwork)
+        both("stone", "gem_red", ell(cx + 19, by - 5, 2.0, 2.2, 2.4))
+        for part in (whole, over):
+            _rivets(part, [(cx + 15, by - 11), (cx + 21, by - 11), (cx + 15, by + 3), (cx + 21, by + 3)], gold)
+        both("saddle", "leather", ell(cx + 1, by - 10, 9.0, 3.0, 1.3), lambda x, y, h: gold if h < 0.5 else None)
+        both("cantle", gold, bar(cx - 7, by - 11, cx - 9, by - 17, 1.8, 1.4), goldwork)
+        both("pommel", gold, ell(cx + 9, by - 12, 1.8, 1.8, 1.6))
+        both("stirrup", "dleather", bar(cx + 1, by - 8, cx + 1, by + 9, 0.6, 1.2))
+        both("iron", gold, ell(cx + 1, by + 10, 1.8, 1.2, 1.2))
+        foreleg(whole, cx + 17, by + 3, legs["nf"][0], legs["nf"][1])
+        foreleg(over, cx + 17, by + 3, legs["nf"][0], legs["nf"][1])
+        hindleg(whole, cx - 18, by + 2, legs["nh"][0], legs["nh"][1])
+        hindleg(over, cx - 18, by + 2, legs["nh"][0], legs["nh"][1])
+        return whole, over
+
+    def head_front(part, y0):
+        """The eagle's head from the front: broad and flat-topped, the brows a frown over the eyes set
+        either side, the beak hooked down the middle, a gold plate down the crown."""
+        part.add("head", plume, ell(cx, y0, 8.0, 7.0, 1.6))
+        for sg in (-1, 1):
+            part.add("cheek", plume, ell(cx + sg * 4.6, y0 + 3.2, 3.6, 3.0, 1.2), lambda x, y, h: "dawn" if h < 0.6 else None)
+            part.add("eye", "eye_amber", ell(cx + sg * 4.4, y0 - 0.2, 1.5, 1.2, 1.6))
+            part.px(cx + sg * 4.4, y0 - 0.2, "mane_dark", 0)
+            part.add("brow", plume, bar(cx + sg * 1.6, y0 - 1.4, cx + sg * 7.0, y0 - 3.4, 1.3, 1.8),
+                     lambda x, y, h: "dawn" if h < 0.7 else None)
+        part.add("cere", "beak_horn", ell(cx, y0 + 0.8, 2.8, 1.8, 1.4))
+        part.add("beak", "beak_horn", tube(cx, cx, y0 + 1.0, y0 + 9.0, 2.8, 0.9, 1.8),
+                 lambda x, y, h: "mane_dark" if y > y0 + 7.4 else ("dawn" if h > 1.4 else None))
+        part.add("gape", "mane_dark", bar(cx - 2.6, y0 + 3.2, cx + 2.6, y0 + 3.2, 0.4, 1.0))
+        part.add("helm", gold, tube(cx, cx, y0 - 7.0, y0 - 1.4, 2.6, 1.6, 1.9), goldwork)
+        for sg in (-1, 0, 1):
+            part.add("blade", gold, bar(cx + sg * 2.2, y0 - 6.0, cx + sg * 5.0, y0 - 11.0 - (1.5 if sg == 0 else 0), 1.0, 1.8, 0.9), goldwork)
+        part.add("stone", "gem_red", ell(cx, y0 - 5.0, 1.3, 1.3, 2.4))
+
+    if facing == "down":
+        for sg in (-1, 1):                                # wings raised and spread either side
+            wing(whole, (cx + sg * 12, by - 9), (cx + sg * 30, by - 40), (cx + sg * 52, by - 46), droop=0.8) if sg > 0 else \
+                wing(whole, (cx - 12, by - 9), (cx - 30, by - 40), (cx - 52, by - 46), droop=0.8)
+        for key, x in (("fh", cx - 10), ("nh", cx + 10)):
+            hindleg(whole, x, by + 2, 0.0, legs[key][1])
+        whole.add("haunch", "coat_lion", ell(cx, by - 2, 17.0, 8.5, 1.2))
+        for part in (whole, over):
+            for sg in (-1, 1):
+                part.add("caparison", capar, slab(cx + sg * 15, by - 7, by + 13, 3.6, 4.4, 0.7, 0.3),
+                         lambda x, y, h: gold if y > by + 11 or h < 0.4 else None)
+            for key, x in (("ff", cx - 7), ("nf", cx + 7)):
+                foreleg(part, x, by + 2, 0.0, legs[key][1])
+            part.add("breast", plume, ell(cx, by - 2, 14.0, 12.0, 1.4), scales)
+            part.add("breastplate", gold, ell(cx, by, 9.6, 8.0, 1.8), goldwork)
+            part.add("stone", "gem_red", ell(cx, by, 2.2, 2.4, 2.4))
+            _rivets(part, [(cx - 6, by - 4), (cx + 6, by - 4), (cx - 6, by + 4), (cx + 6, by + 4)], gold)
+            # the head bowed low on the chest, so the rider shows from the shoulders up behind it
+            part.add("neck", plume, tube(cx, cx, by - 9, by - 4, 7.0, 9.0, 1.5), scales)
+            head_front(part, by - 7)
+        return whole, over
+
+    # facing up: the lion's rump and tail nearest, the wings rising either side, the head beyond
+    for sg in (-1, 1):
+        wing(whole, (cx + sg * 12, by - 9), (cx + sg * 30, by - 40), (cx + sg * 52, by - 46), droop=0.8)
+    for key, x in (("ff", cx - 7), ("nf", cx + 7)):
+        foreleg(whole, x, by + 2, 0.0, legs[key][1])
+    whole.add("neck", plume, tube(cx, cx, by - 24, by - 6, 6.0, 8.0, 1.5), scales)
+    whole.add("head", plume, ell(cx, by - 26, 7.6, 6.8, 1.5), scales)
+    for (x0, x1) in ((-4, -7), (0, 0), (4, 7)):           # hackles at the nape
+        whole.add("hackle", plume, bar(cx + x0, by - 24, cx + x1, by - 17, 2.2, 1.3, 0.9), lambda x, y, h: "dawn" if h < 0.5 else None)
+    whole.add("helm", gold, tube(cx, cx, by - 33, by - 24, 2.4, 2.8, 1.9), goldwork)
+    for sg in (-1, 0, 1):
+        whole.add("blade", gold, bar(cx + sg * 2.2, by - 31, cx + sg * 5.0, by - 36 - (1.5 if sg == 0 else 0), 1.0, 1.8, 0.9), goldwork)
+    whole.add("crest", capar, tube(cx, cx, by - 30, by - 20, 1.6, 2.6, 1.4))
+    for part in (whole, over):
+        for key, x in (("fh", cx - 10), ("nh", cx + 10)):
+            hindleg(part, x, by + 2, 0.0, legs[key][1])
+        part.add("rump", "coat_lion", ell(cx, by - 1, 17.0, 11.5, 1.4))
+        part.add("caparison", capar, slab(cx, by - 9, by + 13, 16.5, 17.5, 0.8, 0.3),
+                 lambda x, y, h: gold if y > by + 11 or h < 0.4 else
+                 (gold if (abs((x + y) % 7.0 - 3.5) < 0.35 or abs((x - y) % 7.0 - 3.5) < 0.35) else None))
+        _sun(part, cx, by + 2, gold)
+        part.px(cx, by + 2, gold, 6)
+        sway = {None: 0.0, 0: 1.2, 1: 0.4, 2: -1.2, 3: -0.4}[step]
+        part.add("tail", "coat_lion", path([(cx, by - 9), (cx + sway, by + 5), (cx + sway * 1.6, by + 16)], 1.8, 1.3, 0.2))
+        part.add("tuft", "leather", ell(cx + sway * 1.7, by + 19, 3.4, 4.4, 1.4), lambda x, y, h: "mane_dark" if h < 0.6 else None)
+    return whole, over
+
+
+def warg(facing, step, look):
+    """One warg frame as (whole, over), drawn at the horses' common size (96 by 80, paws on row 75): a
+    great wolf, long and deep-chested, a shaggy ruff, a heavy head with pricked ears, a bushy tail;
+    its orc gear as WARGS says."""
+    k = WARGS[look]
+    coat, ruff, eyes = k["coat"], k["ruff"], k["eyes"]
+    plate, rag = k.get("plate"), k.get("rag")
+    whole, over = Part(), Part()
+    cx, gy = 48.0, 75.0
+    legs = _horse_legs(step)
+    bob = 0.0 if step in (None, 0, 2) else -0.8
+    by = 57.0 + bob
+    claw = "mane_dark"
+
+    def both(name, mat, form, trim_=None):
+        whole.add(name, mat, form, trim_)
+        over.add(name, mat, form, trim_)
+
+    def riveted(x, y, h):
+        return "iron" if (int(x * 1.3) + int(y * 1.1)) % 13 == 0 and h > 0.9 else None
+
+    def foreleg(part, x, top, shift, lift):
+        part.add("leg", coat, tube(x, x + shift, top, gy - 2.6 - lift, 4.2, 2.5, 1.3))
+        part.add("paw", coat, ell(x + shift + 0.9, gy - 1.9 - lift, 3.6, 2.1, 1.2))
+        for dx in (-0.6, 1.2, 3.0):
+            part.px(x + shift + dx + 0.6, gy - 0.6 - lift, claw, 1)
+
+    def hindleg(part, x, top, shift, lift):              # the hock bends back
+        part.add("thigh", coat, ell(x, top + 1, 6.4, 7.0, 1.3))
+        part.add("leg", coat, path([(x - 1, top + 4), (x - 4 + shift * 0.5, top + 9), (x - 2 + shift, gy - 2.6 - lift)], 2.8, 1.3, 0.2))
+        part.add("paw", coat, ell(x - 1 + shift, gy - 1.9 - lift, 3.6, 2.1, 1.2))
+        for dx in (-1.6, 0.2, 2.0):
+            part.px(x - 1 + shift + dx, gy - 0.6 - lift, claw, 1)
+
+    def ruff_spikes(part, pts, mat):                     # shaggy tufts, pointing back and down
+        for (x0, y0, x1, y1) in pts:
+            part.add("ruff", mat, bar(x0, y0, x1, y1, 2.2, 1.3, 0.9))
+
+    paint = (lambda x, y, h: "crimson" if k.get("paint") and h > 0.5 and abs((x * 0.8 - y) % 9.0 - 4.5) < 0.9 and y > by - 2 else None)
+
+    if facing == "right":
+        for key, x in (("ff", cx + 13), ("fh", cx - 15)):
+            (foreleg if key == "ff" else hindleg)(whole, x - 1, by + 2, legs[key][0], legs[key][1])
+        sway = {None: 0.0, 0: 1.0, 1: 0.4, 2: -1.0, 3: -0.4}[step]
+        whole.add("tail", coat, path([(cx - 22, by - 6), (cx - 31, by - 4), (cx - 35 + sway, by + 6)], 4.6, 1.3, 0.5),
+                  lambda x, y, h: ruff if x < cx - 32 else None)
+        # the neck, ruff and heavy head, low and thrust forward
+        whole.add("neck", coat, path([(cx + 12, by - 3), (cx + 18, by - 8), (cx + 22, by - 11)], 8.0, 1.4, 0.15))
+        ruff_spikes(whole, [(cx + 21, by - 16, cx + 13, by - 15), (cx + 20, by - 12, cx + 11, by - 9),
+                            (cx + 21, by - 8, cx + 14, by - 2), (cx + 18, by - 4, cx + 13, by + 3),
+                            (cx + 16, by - 15, cx + 8, by - 11), (cx + 23, by - 6, cx + 19, by + 1)], ruff)
+        hy = by - 13.0
+        whole.add("ear_far", coat, bar(cx + 22, hy - 4, cx + 22.5, hy - 12, 2.4, 1.3, 1.0), lambda x, y, h: "coat_wolf_black" if h < 0.6 else None)
+        whole.add("skull", coat, ell(cx + 26, hy, 7.6, 6.4, 1.5))
+        whole.add("snout", coat, bar(cx + 28, hy - 0.5, cx + 40, hy + 2.0, 3.6, 1.4, 0.3),
+                  lambda x, y, h: ruff if y > hy + 2.6 else None)
+        whole.add("jaw", coat, bar(cx + 26, hy + 4.0, cx + 37, hy + 5.0, 2.2, 1.2, 0.3), lambda x, y, h: ruff if h < 0.8 else None)
+        whole.add("lip", "coat_wolf_black", bar(cx + 30, hy + 3.2, cx + 39, hy + 3.6, 0.55, 1.0))
+        whole.add("nose", "coat_wolf_black", ell(cx + 40.4, hy + 1.6, 1.8, 1.5, 1.3))
+        whole.add("fang", "bone", bar(cx + 37, hy + 3.0, cx + 37.4, hy + 6.4, 0.7, 1.2, 0.8))
+        whole.add("fang2", "bone", bar(cx + 33, hy + 3.2, cx + 33.3, hy + 5.6, 0.55, 1.2, 0.8))
+        whole.add("brow", coat, bar(cx + 26, hy - 3.6, cx + 33, hy - 1.8, 1.5, 1.6), lambda x, y, h: "coat_wolf_black" if h < 0.5 else None)
+        whole.add("eye", eyes, ell(cx + 30.6, hy - 0.6, 1.5, 0.9, 1.6))
+        whole.px(cx + 30.8, hy - 0.6, "coat_wolf_black", 0)
+        whole.add("ear", coat, bar(cx + 23.5, hy - 4, cx + 25, hy - 13, 2.6, 1.4, 1.0),
+                  lambda x, y, h: "coat_wolf_black" if h < 0.5 else ("fur" if h > 1.1 and y > hy - 9 else None))
+        if plate:                                         # a crude riveted face plate
+            whole.add("faceplate", plate, path([(cx + 22, hy - 5), (cx + 29, hy - 3.2), (cx + 37, hy - 0.6)], 2.8, 1.8, 0.4), riveted)
+            _rivets(whole, [(cx + 25, hy - 5), (cx + 32, hy - 2.4)], plate)
+        if k.get("horns"):                                # bone horns curling back from the plate
+            for dx, mat_ in ((2.0, "pale"), (0.0, "bone")):   # the far horn, then the near one
+                whole.add("horn", mat_, path([(cx + 26 + dx, hy - 4), (cx + 24 + dx, hy - 10), (cx + 18 + dx, hy - 13), (cx + 13 + dx, hy - 11)], 2.6, 1.6, 0.85),
+                          lambda x, y, h: "coat_wolf_dark" if int(x + y) % 3 == 0 and h > 0.6 else None)
+        if k.get("rope"):                                 # a rope bridle and a bone charm
+            whole.add("bridle", "undyed", bar(cx + 31, hy - 3, cx + 32, hy + 5, 0.55, 1.2))
+            whole.add("rein", "undyed", path([(cx + 31, hy + 2), (cx + 20, by - 5), (cx + 7, by - 8)], 0.5, 1.2))
+            whole.add("charm", "bone", ell(cx + 30.5, hy + 6, 1.4, 1.6, 1.2))
+            whole.px(cx + 30, hy + 6, "coat_wolf_black", 1)
+        else:
+            whole.add("rein", "dleather", path([(cx + 31, hy + 2), (cx + 20, by - 5), (cx + 7, by - 8)], 0.6, 1.2))
+        # the body and its gear, in the over layer too so it covers the rider's legs
+        belly = lambda x, y, h: ruff if y > by + 5 else None
+        both("haunch", coat, ell(cx - 15, by - 2.5, 10.0, 9.6, 1.4), belly)
+        both("barrel", coat, ell(cx - 2, by - 1.5, 17.0, 8.4, 1.3), belly)
+        both("chest", coat, ell(cx + 12, by - 0.5, 10.5, 11.5, 1.4), belly)
+        ruff_spikes(over, [(cx + 18, by - 3, cx + 13, by + 3), (cx + 19, by + 2, cx + 15, by + 8)], ruff)
+        ruff_spikes(whole, [(cx + 19, by + 2, cx + 15, by + 8)], ruff)
+        if k.get("paint"):
+            for part in (whole, over):
+                for i in range(3):                         # claw-mark stripes on the haunch
+                    x0 = cx - 19 + i * 2.6
+                    part.add("paint", "crimson", bar(x0, by - 6, x0 + 1.8, by + 3, 0.6, 1.5, 0.6))
+                part.add("hand", "crimson", ell(cx + 14, by + 3, 2.0, 2.2, 1.5))
+        if rag:                                           # a ragged cloth under the saddle
+            hem = by + 7.0
+            both("rag", rag, slab(cx - 1, by - 7, hem, 8.5, 10.5, 0.7, 0.2),
+                 lambda x, y, h: None if y < hem - 2.5 or int(x) % 3 else "dleather")
+        if k.get("studs"):                                # studded leather over back and chest
+            both("barding", "dleather", slab(cx - 1, by - 8, by + 2, 13.0, 14.0, 0.8, 0.25),
+                 lambda x, y, h: "silver" if int(x) % 3 == 0 and int(y) % 3 == 0 else None)
+        if plate:
+            both("chestplate", plate, ell(cx + 15, by + 0.5, 5.2, 7.6, 1.7), riveted)
+            both("flank", plate, ell(cx - 14, by - 3, 6.6, 5.4, 1.5), riveted)
+            for part in (whole, over):
+                _rivets(part, [(cx + 15, by - 5), (cx + 17, by + 1), (cx + 15, by + 6), (cx - 18, by - 4), (cx - 10, by - 4)], plate)
+            if k.get("skull"):
+                both("skull_charm", "bone", ell(cx + 16, by, 2.6, 2.4, 1.5),
+                     lambda x, y, h: "coat_wolf_black" if (abs(x - (cx + 15)) < 0.6 or abs(x - (cx + 17)) < 0.6) and abs(y - (by - 0.5)) < 0.7 else None)
+        for i in range(k.get("spikes", 0)):               # iron spikes down the neck
+            t = (i + 0.5) / max(1, k["spikes"])
+            x, y = cx + 10 + 11 * t, by - 6 - 9 * t
+            whole.add("spike", plate or "iron", bar(x, y, x - 3, y - 4.5, 1.2, 2.0, 0.95))
+        if k.get("pelt"):                                 # a fur pad under a plain saddle
+            both("pelt", "fur", ell(cx - 1, by - 6.5, 9.5, 3.4, 1.0), lambda x, y, h: "dleather" if h < 0.4 else None)
+        both("girth", "undyed" if k.get("rope") else "dleather", bar(cx + 3, by - 6, cx + 4, by + 6, 0.8, 1.2))
+        both("saddle", "leather", ell(cx, by - 8, 7.0, 2.4, 1.3), lambda x, y, h: "dleather" if h < 0.6 else None)
+        both("cantle", "leather" if not plate else plate, bar(cx - 6, by - 8, cx - 7, by - 12, 1.3, 1.3))
+        both("pommel", "bone", bar(cx + 6, by - 9, cx + 7.5, by - 12.5, 0.9, 1.3, 0.7))
+        both("stirrup", "dleather", bar(cx, by - 6, cx, by + 5, 0.5, 1.2))
+        both("iron", plate or "iron", ell(cx, by + 6, 1.5, 1.0, 1.2))
+        if k.get("spikes"):                               # the spiked collar
+            both("collar", "dleather", path([(cx + 9, by - 7), (cx + 15, by - 4), (cx + 14, by + 3)], 1.2, 1.4))
+            for part in (whole, over):
+                for (x, y) in ((cx + 12, by - 6), (cx + 15, by - 2), (cx + 15, by + 2)):
+                    part.add("collar_spike", plate or "iron", bar(x, y, x + 2.6, y - 1.4, 0.8, 1.6, 0.95))
+        foreleg(whole, cx + 13, by + 3, legs["nf"][0], legs["nf"][1])
+        foreleg(over, cx + 13, by + 3, legs["nf"][0], legs["nf"][1])
+        hindleg(whole, cx - 14, by + 1, legs["nh"][0], legs["nh"][1])
+        hindleg(over, cx - 14, by + 1, legs["nh"][0], legs["nh"][1])
+        return whole, over
+
+    if facing == "down":
+        for key, x in (("fh", cx - 8), ("nh", cx + 8)):
+            hindleg(whole, x + 1, by + 1, 0.0, legs[key][1])
+        whole.add("back", coat, ell(cx, by - 3, 13.0, 7.0, 1.2))
+        sway = {None: 0.0, 0: 1.0, 1: 0.4, 2: -1.0, 3: -0.4}[step]
+        whole.add("tailtip", ruff, ell(cx + 11 + sway, by - 5, 3.0, 4.0, 1.2))
+        for part in (whole, over):
+            if rag:
+                for sg in (-1, 1):
+                    part.add("rag", rag, slab(cx + sg * 11, by - 6, by + 6, 3.0, 3.6, 0.7, 0.3),
+                             lambda x, y, h: "dleather" if y > by + 4 and int(x) % 3 == 0 else None)
+            for key, x in (("ff", cx - 5.5), ("nf", cx + 5.5)):
+                foreleg(part, x, by + 3, 0.0, legs[key][1])
+            part.add("chest", coat, ell(cx, by, 12.0, 10.0, 1.4), lambda x, y, h: ruff if y > by + 5 else None)
+            ruff_spikes(part, [(cx - 7, by - 5, cx - 11, by + 2), (cx + 7, by - 5, cx + 11, by + 2),
+                               (cx - 4, by - 2, cx - 6, by + 5), (cx + 4, by - 2, cx + 6, by + 5)], ruff)
+            if plate:
+                part.add("chestplate", plate, ell(cx, by + 2, 6.6, 5.4, 1.7), riveted)
+                _rivets(part, [(cx - 4, by), (cx + 4, by), (cx, by + 5)], plate)
+                if k.get("skull"):
+                    part.add("skull_charm", "bone", ell(cx, by + 1.5, 2.4, 2.2, 1.5))
+                    part.px(cx - 1, by + 1, "coat_wolf_black", 0)
+                    part.px(cx + 1, by + 1, "coat_wolf_black", 0)
+            if k.get("paint") and not plate:
+                part.add("hand", "crimson", ell(cx, by + 2, 2.2, 2.4, 1.5))
+            if k.get("spikes"):
+                part.add("collar", "dleather", bar(cx - 8, by - 4, cx + 8, by - 4, 1.1, 1.3))
+                for dx in (-6, -2, 2, 6):
+                    part.add("collar_spike", plate or "iron", bar(cx + dx, by - 4, cx + dx * 1.3, by - 6.5, 0.7, 1.6, 0.95))
+            # the head, low on the chest so the rider shows over it
+            hy = by - 10.0
+            for sg in (-1, 1):
+                part.add("ear", coat, bar(cx + sg * 5.2, hy - 3, cx + sg * 7.6, hy - 12, 2.5, 1.4, 1.0),
+                         lambda x, y, h: "coat_wolf_black" if h < 0.5 else ("fur" if h > 1.0 else None))
+            part.add("skull", coat, ell(cx, hy, 7.6, 6.2, 1.5), lambda x, y, h: ruff if abs(x - cx) > 6 else None)
+            part.add("snout", coat, ell(cx, hy + 4.6, 3.8, 4.2, 1.5), lambda x, y, h: ruff if y > hy + 6 else None)
+            part.add("nose", "coat_wolf_black", ell(cx, hy + 6.4, 1.7, 1.2, 1.3))
+            for sg in (-1, 1):
+                part.add("fang", "bone", bar(cx + sg * 1.8, hy + 7, cx + sg * 1.8, hy + 9.2, 0.55, 1.2, 0.8))
+                part.add("brow", coat, bar(cx + sg * 1.2, hy - 1.2, cx + sg * 5, hy - 2.6, 1.0, 1.6), lambda x, y, h: "coat_wolf_black" if h < 0.5 else None)
+                part.add("eye", eyes, ell(cx + sg * 3.2, hy - 0.2, 1.2, 0.8, 1.6))
+                part.px(cx + sg * 3.2, hy - 0.2, "coat_wolf_black", 0)
+            if plate:
+                part.add("faceplate", plate, tube(cx, cx, hy - 5, hy + 3, 2.6, 2.0, 1.8), riveted)
+                _rivets(part, [(cx, hy - 3)], plate)
+            if k.get("horns"):
+                for sg in (-1, 1):
+                    part.add("horn", "bone", path([(cx + sg * 2.4, hy - 4), (cx + sg * 7, hy - 7), (cx + sg * 10, hy - 4), (cx + sg * 10.5, hy)], 1.5, 1.6, 0.9),
+                             lambda x, y, h: "pale" if h < 0.5 else None)
+            if k.get("rope"):
+                part.add("bridle", "undyed", bar(cx - 3.4, hy + 3, cx + 3.4, hy + 3, 0.5, 1.2))
+                part.add("charm", "bone", ell(cx + 4.5, hy + 6, 1.3, 1.5, 1.2))
+        return whole, over
+
+    # facing up: the warg walks away; its haunches and bushy tail are nearest
+    for key, x in (("ff", cx - 5.5), ("nf", cx + 5.5)):
+        foreleg(whole, x, by + 2, 0.0, legs[key][1])
+    whole.add("neck", coat, tube(cx, cx, by - 15, by - 3, 5.0, 7.5, 1.5))
+    whole.add("skull", coat, ell(cx, by - 15, 7.0, 5.4, 1.4))
+    ruff_spikes(whole, [(cx - 4, by - 11, cx - 9, by - 4), (cx + 4, by - 11, cx + 9, by - 4), (cx, by - 11, cx, by - 4)], ruff)
+    for sg in (-1, 1):
+        whole.add("ear", coat, bar(cx + sg * 4.6, by - 17, cx + sg * 6.6, by - 26, 2.5, 1.4, 1.0))
+    if plate:
+        whole.add("faceplate", plate, tube(cx, cx, by - 19, by - 13, 2.4, 2.4, 1.8), riveted)
+    if k.get("horns"):
+        for sg in (-1, 1):
+            whole.add("horn", "bone", path([(cx + sg * 2.4, by - 18), (cx + sg * 7, by - 21), (cx + sg * 10, by - 18), (cx + sg * 10.5, by - 14)], 1.5, 1.6, 0.9))
+    for i in range(k.get("spikes", 0)):
+        t = (i + 0.5) / max(1, k["spikes"])
+        whole.add("spike", plate or "iron", bar(cx, by - 12 + 8 * t, cx, by - 15 + 8 * t, 1.0, 2.0, 0.95))
+    for part in (whole, over):
+        for key, x in (("fh", cx - 8), ("nh", cx + 8)):
+            hindleg(part, x + 1, by + 1, 0.0, legs[key][1])
+        part.add("rump", coat, ell(cx, by - 1.5, 13.5, 10.5, 1.4), lambda x, y, h: ruff if y > by + 5 else None)
+        if rag:
+            part.add("rag", rag, slab(cx, by - 7, by + 5, 11.0, 12.0, 0.8, 0.3),
+                     lambda x, y, h: "dleather" if y > by + 3 and int(x) % 3 == 0 else None)
+        if k.get("studs"):
+            part.add("barding", "dleather", slab(cx, by - 8, by - 1, 9.5, 10.5, 0.8, 0.25),
+                     lambda x, y, h: "silver" if int(x) % 3 == 0 and int(y) % 3 == 0 else None)
+        if plate:
+            part.add("rumpplate", plate, cut(ell(cx, by - 4, 9.5, 6.0, 1.6), lambda x, y: 1 if y > by - 1 else -1), riveted)
+            _rivets(part, [(cx - 6, by - 3), (cx, by - 8), (cx + 6, by - 3)], plate)
+        if k.get("paint"):
+            for sg in (-1, 1):
+                for i in range(2):
+                    x0 = cx + sg * (7 + i * 2.4)
+                    part.add("paint", "crimson", bar(x0, by - 3, x0 + sg * 0.6, by + 4, 0.6, 1.5, 0.6))
+        if k.get("pelt"):
+            part.add("pelt", "fur", ell(cx, by - 7, 8.0, 3.4, 1.0))
+        sway = {None: 0.0, 0: 1.4, 1: 0.5, 2: -1.4, 3: -0.5}[step]
+        part.add("tail", coat, path([(cx, by - 6), (cx + sway, by + 3), (cx + sway * 1.6, by + 12)], 3.8, 1.3, 0.5),
+                 lambda x, y, h: ruff if y > by + 8 else None)
+    return whole, over
+
+
+def _placed(p, k, src, dst):
+    """The Part scaled by k about `src` and moved so `src` lands on `dst` (forms, trims and pixels)."""
+    (sx, sy), (dx, dy) = src, dst
+    back = lambda x, y: (sx + (x - dx) / k, sy + (y - dy) / k)
+    q = Part()
+    for name, mat, form, trim in p.shapes:
+        q.add(name, mat, (lambda form: lambda x, y: form(*back(x, y)))(form),
+              (lambda trim: (lambda x, y, h: trim(*back(x, y), h)) if trim else None)(trim))
+    for (x, y, mat, tone) in p.pixels:
+        X, Y = dx + (x + 0.5 - sx) * k, dy + (y + 0.5 - sy) * k
+        n = max(1, int(round(k)))                 # a hand-set pixel grows with the mount
+        for oy in range(n):
+            for ox in range(n):
+                q.px(X - 0.5 + ox - (n - 1) / 2.0, Y - 0.5 + oy - (n - 1) / 2.0, mat, tone)
+    return q
+
+
+def mount_frame(look, d, n):
+    """The (whole, over) pictures of one mount frame, d in d l r u and n 0 to 4 as the gear frames."""
+    import gear_sample
+    facing = {"d": "down", "u": "up", "r": "right", "l": "right"}[d]
+    step = (None, 0, 1, 2, 3)[n]
+    f = MOUNT_FRAMES[look]
+    w, h = f["frame"]
+    if look == "griffin":
+        parts = griffin(facing, step, look)
+        src = (64.0, 99.0)
+    elif look in WARGS:
+        parts = warg(facing, step, look)
+        src = (48.0, 75.0)
+    else:
+        parts = horse(facing, step, look)
+        src = (48.0, 75.0)
+    parts = [_placed(p_, f["k"], src, (w / 2.0, float(f["ground"]))) for p_ in parts]
+    old = (gear_sample.W, gear_sample.H)
+    gear_sample.W, gear_sample.H = w, h
+    try:
+        ims = [gear_sample.render(part, seed=1) for part in parts]
+    finally:
+        gear_sample.W, gear_sample.H = old
+    if d == "l":
+        from PIL import Image as _Image
+        ims = [im.transpose(_Image.FLIP_LEFT_RIGHT) for im in ims]
+    return ims
+
 def head_styled(s, skin="skin_soft", hair="hair_brown", style="short", beard=None, ears=False, tusks=False):
     """head_soft with a hair style, a beard, pointed ears or tusks (GEAR_BUILD P). The eyes are
     head_soft's and never change: two dark eyes with a glint, nothing else.
@@ -2678,6 +3469,77 @@ for _k, _fn in list(LOOKS["weapon"].items()):
 REFERENCE = {"armor": "bare", "head": "human_m_0"}
 
 
+# --- rendering the mounts into assets/gear/mount/ (docs/MOUNTS.md next step 1) -------------------------
+MOUNT_ITEM_ICONS = ("riding_horse", "war_horse", "destrier", "warg", "war_warg", "dire_warg")  # the mule and griffin: none yet
+
+
+def mount_art(out_dir):
+    """Write assets/gear/mount/<look>_<d>_<n>.png (the whole mount) and <look>_<d>_<n>_over.png (what hides
+    the rider's legs), d in d l r u, n 0 (standing) to 4 (walk steps 0 to 3), and index.json: for each
+    look its frame size, ground row (from the frame's top) and the seat (x, y offset of the rider)."""
+    import json
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    index = {}
+    for look, f in MOUNT_FRAMES.items():
+        w, h = f["frame"]
+        for d in "dlru":
+            for n in range(5):
+                whole, over = mount_frame(look, d, n)[:2]
+                whole.save(os.path.join(out_dir, "%s_%s_%d.png" % (look, d, n)))
+                over.save(os.path.join(out_dir, "%s_%s_%d_over.png" % (look, d, n)))
+        index[look] = {"size": [w, h], "ground": f["ground"], "scale": f["k"],
+                       "seat": {b: list(v) for b, v in f["seat"].items()},
+                       "dirs": list("dlru"), "frames": 5, "over": True}
+    with open(os.path.join(out_dir, "index.json"), "w") as fh:
+        json.dump(index, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+
+
+def mount_icons(out_dir):
+    """Write assets/item_<id>.png, 64 by 64: the mount seen from the side, standing, cropped and fitted."""
+    import os
+    from PIL import Image
+    for look in MOUNT_ITEM_ICONS:
+        whole = mount_frame(look, "r", 0)[0]
+        box = whole.getbbox()
+        im = whole.crop(box)
+        s = min(58.0 / im.width, 58.0 / im.height)
+        im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+        icon = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        icon.paste(im, ((64 - im.width) // 2, (64 - im.height) // 2), im)
+        icon.save(os.path.join(out_dir, "item_%s.png" % look))
+
+
+def mount_sheet(path, dirs="dlru"):
+    """A contact sheet of every mount frame: a block a mount, rows the directions, columns the five frames
+    (whole mount with its over layer pasted on top, as the rider would see it)."""
+    from PIL import Image, ImageDraw
+    pad, blocks = 6, []
+    for look in MOUNT_FRAMES:
+        w, h = MOUNT_FRAMES[look]["frame"]
+        sheet = Image.new("RGBA", (5 * (w + pad), len(dirs) * (h + pad) + 12), (58, 74, 52, 255))
+        ImageDraw.Draw(sheet).text((2, 0), look, fill=(255, 255, 255, 255))
+        for r, d in enumerate(dirs):
+            for n in range(5):
+                whole, over = mount_frame(look, d, n)[:2]
+                im = whole.copy()
+                im.alpha_composite(over)
+                sheet.alpha_composite(im, (n * (w + pad), 12 + r * (h + pad)))
+        blocks.append(sheet)
+    W2 = max(b.width for b in blocks)
+    cols = 2
+    rows = [blocks[i:i + cols] for i in range(0, len(blocks), cols)]
+    H2 = sum(max(b.height for b in r) for r in rows)
+    out = Image.new("RGBA", (cols * W2, H2), (58, 74, 52, 255))
+    y = 0
+    for r in rows:
+        for i, b in enumerate(r):
+            out.alpha_composite(b, (i * W2, y))
+        y += max(b.height for b in r)
+    out.save(path)
+
+
 if __name__ == "__main__":
     import os
     import sys
@@ -2687,3 +3549,9 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["jewels"]:      # python3 tools/gear_recipes.py jewels
         jewel_icons(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets"))
         print("wrote the %d jewellery icons" % len(JEWELS))
+    if sys.argv[1:] == ["mounts"]:      # python3 tools/gear_recipes.py mounts
+        _root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        mount_art(os.path.join(_root, "assets", "gear", "mount"))
+        mount_icons(os.path.join(_root, "assets"))
+        mount_sheet(os.path.join(_root, "docs", "gear", "mount_frames_sheet.png"))
+        print("wrote the %d mounts, %d icons and the sheet" % (len(MOUNT_FRAMES), len(MOUNT_ITEM_ICONS)))
