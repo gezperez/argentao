@@ -310,6 +310,10 @@ bool random_spot(Zone& z, Runtime& rt, const Env& env, Dice& dice, int32_t& rx, 
 void tick_respawn(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w) {
     Hot& h = z.hot[i];
     if (env.tick < h.respawn_at) return;
+    if (h.kind != Kind::Npc) {
+        rt.stopped = "an adventurer coming back";
+        return;
+    }
     int32_t ax = 0, ay = 0;
     bool found;
     if (env.random_spawns && spawns_anywhere(w, h.template_id)) {
@@ -488,9 +492,111 @@ void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::
     z.warm[row].skills.set(nm(w.names.skills, skill), v);
 }
 
+// World._kill for an adventurer killed by a creature (_kill_rules, then _adventurer_dies): it joins the dead list, says a word, remembers where and
+// to what level it died, and out in the open drops what it carries in a bag. Its coming back and the other killers stop by name.
+void kill_character(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t ti, int32_t killer_id) {
+    Hot& t = z.hot[ti];
+    Warm& tm = z.warm[ti];
+    Cold& cd = z.cold[ti];
+    auto ks = z.slot.find(killer_id);
+    if (t.kind != Kind::Adventurer) { rt.stopped = "the death of a player"; return; }
+    if (ks == z.slot.end() || z.hot[size_t(ks->second)].kind != Kind::Npc) { rt.stopped = "the death of a character killed by a character (war points)"; return; }
+    if (t.group >= 0) { rt.stopped = "the death of a character in a team"; return; }
+    const json::Value* ch = cd.saved.find("character");
+    const json::Value* carry = ch != nullptr ? ch->find("carrying") : nullptr;
+    if (carry != nullptr && carry->type == json::Value::Type::String && !carry->s.empty()) { rt.stopped = "the death of a carrier of the Relic"; return; }
+    if (!tm.effects.empty()) { rt.stopped = "the death of a character with an effect"; return; }
+    CharState& cs = char_state(z, rt, env, w, ti);
+    const Hot& killer = z.hot[size_t(ks->second)];
+    t.hp = 0;
+    t.alive = false;
+    rt.occupancy.erase(int32_t(t.y * env.width + t.x));
+    file(rt, t);
+    // speak(e, "died")
+    const int64_t lines = env.speech != nullptr ? env.speech->lines("died") : 0;
+    if (env.tick >= cs.speak_ready && lines > 0) {
+        dice.between(0, lines - 1);
+        cs.speak_ready = env.tick + kill::SPEAK_EVERY;
+    }
+    // e.mind["died_at"] = {zone, level, tick}
+    json::Value* top = const_cast<json::Value*>(cd.saved.find("mind"));
+    json::Value* state = top != nullptr ? const_cast<json::Value*>(top->find("state")) : nullptr;
+    if (state == nullptr || state->type != json::Value::Type::Object) { rt.stopped = "an adventurer without a mind record"; return; }
+    json::Value died;
+    died.type = json::Value::Type::Object;
+    died.o.emplace_back("zone", json::Value());
+    died.o.back().second.type = json::Value::Type::String;
+    died.o.back().second.s = z.name;
+    died.o.emplace_back("level", json::Value::make_int(killer.level));
+    died.o.emplace_back("tick", json::Value::make_int(env.tick));
+    bool had = false;
+    for (auto& kv : state->o)
+        if (kv.first == "died_at") { kv.second = died; had = true; }
+    if (!had) state->o.emplace_back("died_at", died);
+    effects::FxBody fb;
+    fb.id = t.id;
+    fb.last_turn = t.last_turn;
+    t.respawn_at = effects::due(env.tick, env.turns_open, fb, 30 * env.clock.ticks_per_second);  // ADVENTURER_RESPAWN_TICKS
+    std::vector<int64_t> dead(z.dead.begin(), z.dead.end());
+    std::set<int64_t> asleep(z.asleep.begin(), z.asleep.end());
+    ground::rest_dead(dead, asleep, z.dead_next, t.id, t.respawn_at);
+    z.dead.assign(dead.begin(), dead.end());
+    z.asleep.assign(asleep.begin(), asleep.end());
+    rt.sleepers->insert(t.id);  // the step's own set: the body rests from now
+    rt.any_asleep = true;
+    t.activity = -1;
+    t.target_id = -1;
+    // Out in the open (not safe ground, or an enemy's town) it drops all it carries and wears but permanent gear, and its purse under 10,000.
+    const bool safe = env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)] & kSafe;
+    auto group_of_side = [&](const std::string& side) { return effects::side_group(side); };
+    const bool enemy_town = (env.side == "concord" || env.side == "host") && group_of_side(t.side >= 0 ? w.sides.name(t.side) : std::string()) != env.side;
+    if (safe && !enemy_town) return;
+    auto permanent = [&](const std::string& item) {
+        const json::Value* it = env.items != nullptr ? env.items->find(item) : nullptr;
+        const json::Value* pm = it != nullptr ? it->find("permanent") : nullptr;
+        return pm != nullptr && pm->type == json::Value::Type::Bool && pm->b;
+    };
+    for (size_t k = 0; k < tm.equipment.size(); ++k) {
+        const std::string& worn = w.names.items.name(tm.equipment.at(k).second);
+        const json::Value* it = env.combat != nullptr ? env.combat->item(worn) : nullptr;
+        const json::Value* at = it != nullptr ? it->find("attrs") : nullptr;
+        if (permanent(worn) || (at != nullptr && (at->find("constitution") != nullptr || at->find("intelligence") != nullptr))) {
+            rt.stopped = "an adventurer's death with permanent or attribute-giving gear (refresh_worn)";
+            return;
+        }
+    }
+    std::vector<std::string> kept;
+    for (size_t k = 0; k < cd.inventory.size(); ++k) {
+        const std::string item = cd.inventory.at(k).first;
+        if (permanent(item)) kept.push_back(item);
+    }
+    for (size_t k = 0; k < cd.inventory.size(); ++k) {
+        const std::string& item = cd.inventory.at(k).first;
+        if (!permanent(item)) ground::drop(z, env.tick, t.x, t.y, item, cd.inventory.at(k).second, 0);
+    }
+    SmallMap<std::string, int64_t> left;
+    for (const std::string& item : kept) left.set(item, *cd.inventory.find(item));
+    cd.inventory = left;
+    for (size_t k = 0; k < tm.equipment.size(); ++k) ground::drop(z, env.tick, t.x, t.y, w.names.items.name(tm.equipment.at(k).second), 1, 0);
+    tm.equipment = SmallMap<Name, Name>();
+    cs.cb.equipment.clear();
+    cs.cb.worn.clear();
+    json::Value* gold = const_cast<json::Value*>(ch != nullptr ? ch->find("gold") : nullptr);
+    if (gold != nullptr && gold->type == json::Value::Type::Int && gold->i > 0 && gold->i < 10000) {
+        ground::drop(z, env.tick, t.x, t.y, "", 0, gold->i);
+        gold->i = 0;
+    }
+    if (Pile* p = ground::find(z, t.x, t.y)) {
+        p->bag = true;
+        p->expires = -1;
+    }
+}
+
 // Memory.note on an adventurer's saved mind: `people` {id: -100..100}, at most 8; the entry nearest zero (then the lowest id) makes room.
 void memory_note(Zone& z, size_t row, int64_t other, int64_t amount) {
-    json::Value* mind = const_cast<json::Value*>(z.cold[row].saved.find("mind"));
+    json::Value* top = const_cast<json::Value*>(z.cold[row].saved.find("mind"));
+    if (top == nullptr || top->type != json::Value::Type::Object) return;
+    json::Value* mind = const_cast<json::Value*>(top->find("state"));  // Entity.mind is the record's `state`
     if (mind == nullptr || mind->type != json::Value::Type::Object) return;
     json::Value* people = const_cast<json::Value*>(mind->find("people"));
     if (people == nullptr) {
@@ -636,7 +742,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     }
     if (tchar) {
         t.hp -= dmg;
-        if (t.hp <= 0) rt.stopped = "the death of a character";
+        if (t.hp <= 0) kill_character(z, rt, env, w, dice, ti, s.id);
         return;
     }
     if (t.faction < 0) {
@@ -723,7 +829,7 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
         if (t.kind == Kind::Player) rt.hurt_player[s.id] = true;
         t.hp -= dmg;
         if (t.hp <= 0) {
-            rt.stopped = "the death of a character";
+            kill_character(z, rt, env, w, dice, ti, s.id);
             return;
         }
     } else {
