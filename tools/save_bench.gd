@@ -85,4 +85,15 @@ func _run(n: int, ticks: int) -> void:
 			zones_inc += s2["zones"].size()
 			made += 1
 	var json_bytes: int = JSON.stringify(st).length()
+	# By work, not wall time (a loaded machine moves the times): characters and bytes in a tick, bodies in a world copy.
+	var per_slot := 0
+	for sl in play._slots:
+		per_slot = maxi(per_slot, play._slots[sl].size())
+	var char_bytes := 0
+	for char_id in play.online:
+		char_bytes += JSON.stringify(w.player_save(w.players[int(play.online[char_id]["player"])])).length()
+	var bodies := 0
+	for zn in st["zones"]:
+		bodies += (st["zones"][zn].get("entities", []) as Array).size() if st["zones"][zn].get("entities") is Array else 0
+	print("%4d players, by work: autosave at most %d characters a tick, %.1f KB a character file, %.1f KB a tick on average (%.0f KB a minute); world copy %d zones, %d bodies, %.1f MB json, in pieces of at most 8 zones: %d ticks, about %.0f KB a tick" % [n, per_slot, float(char_bytes) / maxi(1, play.online.size()) / 1024.0, float(char_bytes) / 1200.0 / 1024.0, float(char_bytes) / 1024.0, zones_full, bodies, json_bytes / 1048576.0, ceili(zones_full / 8.0), float(json_bytes) / ceili(zones_full / 8.0) / 1024.0])
 	print("%4d players: autosave staggered: worst tick %.2f ms, %.2f ms a minute in all | all at once (old) %.1f ms (%d files; copy alone %.1f ms) | world state: full %.1f ms (%d zones, %.1f MB json), changed-only %.1f ms (%.1f zones)" % [n, worst / 1000.0, total / 1000.0, float(t_chars) / rounds / 1000.0, files, float(t_copy) / rounds / 1000.0, t_full / 1000.0, zones_full, json_bytes / 1048576.0, float(t_inc) / maxi(1, made) / 1000.0, float(zones_inc) / maxi(1, made)])
