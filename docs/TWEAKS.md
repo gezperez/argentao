@@ -295,7 +295,7 @@ porting combat; the Engine line is told when each lands so its recordings
 
 R8 (Survival, added 2026-12-04) comes after combat and the upkeep are
 already in C++, so the Engine line builds it in GDScript and C++ together,
-in one commit between two E7a slices, when the coordinator gives the word.
+in one commit between two E7a slices. Owner, 2026-12-04: "Yes, build it now".
 
 The Server line is on SV2, which rewrites parts of `sim/world.gd`; R3 and R4
 touch `world.gd` too (`try_shoot`, `try_throw`, respawn and `populate`).
