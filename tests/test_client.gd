@@ -489,7 +489,10 @@ func test_sound_layer() -> void:
 	layer.ambience("sea")
 	check(layer.ambience_kind() == "sea", "the ambience is set")
 	for name in SoundLayer.FILES:
-		check(layer.recorded(name) != null and layer.recorded(name).get_length() > 0.0, "the recorded sound for " + name + " loads")
+		var files = SoundLayer.FILES[name]
+		for f in (files if files is Array else [files]):
+			check(ResourceLoader.exists(f) and load(f).get_length() > 0.0, "the recorded file loads: " + f.get_file())
+	check(layer.recorded("hit") != layer.recorded("hit"), "several files of one sound are taken in turn")
 	check(FileAccess.file_exists("res://assets/audio/CREDITS.md") and "Kenney" in FileAccess.get_file_as_string("res://assets/audio/CREDITS.md"), "the credits file names the pack")
 	for name in ["arrow", "whoosh", "click", "coin"]:
 		check(layer.tone(name).get_length() > 0.0, "a tone for " + name)

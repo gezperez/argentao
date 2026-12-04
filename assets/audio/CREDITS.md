@@ -15,5 +15,14 @@ source, licence, and which files of it are in the game.
 - Licence: CC0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
   (the pack's own License.txt is in `kenney_rpg/`).
 - Downloaded 2026-12-04 with the owner's approval (zip of 964,837 bytes, 50 sounds).
-- In the game: `handleCoins.ogg` (coins), `doorClose_1.ogg` (a gate), `footstep00.ogg`
-  (steps on stone), `knifeSlice.ogg` (a hit), `handleSmallLeather.ogg` (picking up).
+- In the game: `handleCoins.ogg` (coins), `doorClose_1.ogg` (a gate),
+  `handleSmallLeather.ogg` (picking up).
+
+## Kenney, Impact Sounds 1.0 (2019-12-19)
+- Author: Kenney (www.kenney.nl). Source: https://kenney.nl/assets/impact-sounds
+- Licence: CC0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
+  (the pack's own License.txt is in `kenney_impact/`).
+- Downloaded 2026-12-04 with the owner's approval (zip of 800,850 bytes, 130 sounds).
+- In the game: `impactPlate_medium_000-002` (a hit), `impactPunch_medium_000-002` (you are hit),
+  `impactMetal_heavy_000-001` (a block), `footstep_grass_000-002`, `footstep_snow_000-002`,
+  `footstep_concrete_000-002` (steps on grass, snow and stone).

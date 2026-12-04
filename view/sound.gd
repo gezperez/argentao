@@ -44,9 +44,13 @@ const FILES := {
 	"error": "res://assets/audio/kenney_interface/error_001.ogg",
 	"coin": "res://assets/audio/kenney_rpg/handleCoins.ogg",
 	"gate": "res://assets/audio/kenney_rpg/doorClose_1.ogg",
-	"step_stone": "res://assets/audio/kenney_rpg/footstep00.ogg",
-	"hit": "res://assets/audio/kenney_rpg/knifeSlice.ogg",
 	"pickup": "res://assets/audio/kenney_rpg/handleSmallLeather.ogg",
+	"hit": ["res://assets/audio/kenney_impact/impactPlate_medium_000.ogg", "res://assets/audio/kenney_impact/impactPlate_medium_001.ogg", "res://assets/audio/kenney_impact/impactPlate_medium_002.ogg"],
+	"hurt": ["res://assets/audio/kenney_impact/impactPunch_medium_000.ogg", "res://assets/audio/kenney_impact/impactPunch_medium_001.ogg", "res://assets/audio/kenney_impact/impactPunch_medium_002.ogg"],
+	"block": ["res://assets/audio/kenney_impact/impactMetal_heavy_000.ogg", "res://assets/audio/kenney_impact/impactMetal_heavy_001.ogg"],
+	"step_grass": ["res://assets/audio/kenney_impact/footstep_grass_000.ogg", "res://assets/audio/kenney_impact/footstep_grass_001.ogg", "res://assets/audio/kenney_impact/footstep_grass_002.ogg"],
+	"step_snow": ["res://assets/audio/kenney_impact/footstep_snow_000.ogg", "res://assets/audio/kenney_impact/footstep_snow_001.ogg", "res://assets/audio/kenney_impact/footstep_snow_002.ogg"],
+	"step_stone": ["res://assets/audio/kenney_impact/footstep_concrete_000.ogg", "res://assets/audio/kenney_impact/footstep_concrete_001.ogg", "res://assets/audio/kenney_impact/footstep_concrete_002.ogg"],
 }
 
 var voices: Array[AudioStreamPlayer2D] = []
@@ -59,6 +63,7 @@ var _tones := {}
 var _amb: AudioStreamPlayer
 var _amb_kind := ""
 var _loops := {}
+var _turn := {}
 var played := 0
 var refused := 0
 
@@ -120,10 +125,15 @@ static func apply_volumes(v: Dictionary) -> void:
 
 
 ## The recorded file of a sound, or null (then the placeholder tone is used).
+## Several files for one name are taken in turn, so a sound does not repeat exactly.
 func recorded(sound_name: String):
-	if FILES.has(sound_name) and ResourceLoader.exists(FILES[sound_name]):
-		return load(FILES[sound_name])
-	return null
+	if not FILES.has(sound_name):
+		return null
+	var path = FILES[sound_name]
+	if path is Array:
+		_turn[sound_name] = (int(_turn.get(sound_name, -1)) + 1) % path.size()
+		path = path[_turn[sound_name]]
+	return load(path) if ResourceLoader.exists(path) else null
 
 
 ## A short placeholder tone, made once and kept.
