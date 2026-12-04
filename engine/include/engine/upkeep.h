@@ -11,7 +11,7 @@
 namespace engine::upkeep {
 
 struct Consts {
-    int64_t regen_interval = 40, ticks_per_second = 20, calm_ticks = 5 * 20, skill_cap = 100, max_level = 50;
+    int64_t regen_interval = 40, ticks_per_second = 20, calm_ticks = 5 * 20, skill_cap = 100, max_level = 50, sta_regen_pct = 1;  // sta_regen_pct: Data.SURVIVAL_STA_REGEN_PCT (R8)
     int64_t practice_success = 50, practice_failure = 20, practice_first = 200;
     double practice_growth = 1.05, survival_base = 0.004, survival_per_skill = 0.0002, meditate_base = 0.01, meditate_per_skill = 0.0004;
 };
@@ -22,6 +22,7 @@ struct Body {
     int64_t id = 0, hp = 0, max_hp = 0, mana = 0, max_mana = 0, sta = 0, max_sta = 0, regen = 0, level = 1, last_fight = 0;
     bool meditating = false, is_char = false, well_fed = false;
     int64_t survival = 0, meditation = 0;
+    int64_t sta_carry = 0;  // hundredths of a stamina point earned and not yet paid (Entity.sta_carry, R8)
     std::map<std::string, int64_t> practice, skill_base;  // by skill (order does not matter to the rules; the lines compare as maps)
     bool operator==(const Body& o) const;
 };

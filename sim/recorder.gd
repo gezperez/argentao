@@ -317,7 +317,7 @@ static func cast_body(w, e, spell_id := "") -> String:
 	var d: Dictionary = _state(e, asleep != null and asleep.has(e.id))
 	var snap: Dictionary = JSON.parse_string(snapshot_of(e))
 	# Only the skills a cast reads (Magic to cast, Resistance to be hit), to keep the lines short.
-	snap["skills"] = {"magic": e.skills.get("magic", 0), "resistance": e.skills.get("resistance", 0)}
+	snap["skills"] = {"magic": e.skills.get("magic", 0), "resistance": e.skills.get("resistance", 0), "survival": e.skills.get("survival", 0)}
 	snap["attrs"] = {}
 	d["snap"] = snap
 	d["class"] = e.class_id
@@ -326,7 +326,7 @@ static func cast_body(w, e, spell_id := "") -> String:
 	d["cast_at"] = e.cast_at
 	d["ward"] = e.ward
 	d["spell_ready"] = e.spell_ready
-	d["skill_base"] = {"magic": e.skill_base.get("magic", 0), "resistance": e.skill_base.get("resistance", 0)}
+	d["skill_base"] = {"magic": e.skill_base.get("magic", 0), "resistance": e.skill_base.get("resistance", 0), "survival": e.skill_base.get("survival", 0)}
 	d["sta"] = e.sta
 	d["max_sta"] = e.max_sta
 	d["ghost"] = e.ghost
@@ -945,7 +945,7 @@ static func upkeep_wanted(e) -> bool:
 static func upkeep_body(e) -> String:
 	return JSON.stringify({"id": e.id, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "sta": e.sta, "max_sta": e.max_sta,
 		"regen": e.regen, "level": e.level, "last_fight": e.last_fight, "meditating": e.meditating, "char": e.kind == "player" or e.kind == "adventurer",
-		"well_fed": e.effects.has("well_fed"), "skills": {"survival": int(e.skills.get("survival", 0)), "meditation": int(e.skills.get("meditation", 0))},
+		"well_fed": e.effects.has("well_fed"), "sta_carry": e.sta_carry, "skills": {"survival": int(e.skills.get("survival", 0)), "meditation": int(e.skills.get("meditation", 0))},
 		"practice": e.practice, "skill_base": e.skill_base})
 
 
@@ -964,7 +964,7 @@ static func upkeep_k() -> String:
 	return JSON.stringify({"regen_interval": load("res://sim/world.gd").REGEN_INTERVAL, "ticks_per_second": load("res://sim/world.gd").TICKS_PER_SECOND, "calm_ticks": Data.CALM_TICKS, "skill_cap": C.SKILL_CAP,
 		"max_level": Data.MAX_LEVEL, "practice_success": Data.PRACTICE_SUCCESS, "practice_failure": Data.PRACTICE_FAILURE, "practice_first": Data.PRACTICE_FIRST_POINT,
 		"practice_growth": _bits(Data.PRACTICE_GROWTH), "survival_base": _bits(Data.SURVIVAL_BASE), "survival_per_skill": _bits(Data.SURVIVAL_PER_SKILL),
-		"meditate_base": _bits(Data.MEDITATE_BASE), "meditate_per_skill": _bits(Data.MEDITATE_PER_SKILL)})
+		"meditate_base": _bits(Data.MEDITATE_BASE), "meditate_per_skill": _bits(Data.MEDITATE_PER_SKILL), "sta_regen_pct": Data.SURVIVAL_STA_REGEN_PCT})
 
 
 # --- the zone's clock and who runs (docs/ENGINE.md E7a) -----------------------------------

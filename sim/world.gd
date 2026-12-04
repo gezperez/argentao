@@ -1329,6 +1329,7 @@ func try_attack(e) -> bool:
 				_emit("info", {"text": "You are too tired to fight."})
 			return false
 		e.sta -= ATTACK_STAMINA
+		Combat.try_raise(rng, e, "survival", true)  # R8: effort trains it
 	_act_breaks_stillness(e)
 	var target = entity_at(e.pos + e.heading)
 	if target != null and target.alive and e.kind == "player" and target.kind == "npc" and _claimed_by_other(target, e):
@@ -1457,6 +1458,7 @@ func try_shoot(e, target_pos: Vector2i) -> bool:
 		_tell(e, "You are too tired to fight.")
 		return false
 	e.sta -= ATTACK_STAMINA
+	Combat.try_raise(rng, e, "survival", true)  # R8
 	# Bows follow the same speed rules as blows: Frenzy hastens, slowed slows.
 	e.attack_at = _after(e, e.attack_at, int(round(ATTACK_DELAY * _cooldown_scale(e, true))))
 	_act_breaks_stillness(e)
@@ -1997,6 +1999,7 @@ func _cast_technique(e, spell_id: String, spell: Dictionary, target_pos: Vector2
 		return false
 	e.hp -= hp_cost
 	e.sta -= int(spell["sta"])
+	Combat.try_raise(rng, e, "survival", true)  # R8
 	e.spell_ready[spell_id] = tick + int(spell["cooldown"])
 	_act_breaks_stillness(e)
 	if spell.has("cures"):
@@ -3593,7 +3596,13 @@ func _upkeep(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool, last:
 
 func _upkeep_rules(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool) -> void:
 	for k in sta_n:
-		e.sta = mini(e.max_sta, e.sta + (4 if e.effects.has("well_fed") else 2))
+		var back: int = 4 if e.effects.has("well_fed") else 2
+		if is_character(e):
+			# Survival speeds it (R8): the base amount times (100 + Survival) percent, the hundredths kept in the carry.
+			e.sta_carry += back * (100 + mini(int(e.skills.get("survival", 0)), Combat.SKILL_CAP) * Data.SURVIVAL_STA_REGEN_PCT)
+			back = e.sta_carry / 100
+			e.sta_carry -= back * 100
+		e.sta = mini(e.max_sta, e.sta + back)
 	for k in regen_n:
 		e.hp = mini(e.max_hp, e.hp + 1)
 		e.mana = mini(e.max_mana, e.mana + 2)
@@ -3601,7 +3610,6 @@ func _upkeep_rules(e, sta_n: int, regen_n: int, seconds: int, second_tick: bool)
 		if is_character(e) and tick - e.last_fight >= Data.CALM_TICKS and (e.hp < e.max_hp or e.sta < e.max_sta):
 			e.hp = mini(e.max_hp, e.hp + Combat.survival_gain(e, e.max_hp))
 			e.sta = mini(e.max_sta, e.sta + Combat.survival_gain(e, e.max_sta))
-			Combat.try_raise(rng, e, "survival", true)
 	if e.meditating:
 		for k in seconds:
 			if e.meditating:
