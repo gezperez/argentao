@@ -20,7 +20,14 @@ var main
 var game
 var passed := 0
 var failed := 0
-var dir := "user://online_robot"
+## One folder per run: every worktree shares Godot's user:// folder, and two
+## robots (or a robot and a test run) must not delete each other's files.
+var dir := "user://online_robot_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+## A robot that is stuck fails within this many seconds instead of hanging
+## (a normal run takes well under a third of it).
+var TIME_LIMIT: float = float(OS.get_environment("ROBOT_TIME_LIMIT")) if OS.get_environment("ROBOT_TIME_LIMIT") != "" else 300.0
+var _started := 0
+var _last_check := ""
 var account := "robo%d" % (randi() % 100000)
 var mail = FakeMailer.new()
 ## A second player, for the chat section.
@@ -28,6 +35,7 @@ var bot = null
 
 
 func _initialize() -> void:
+	_started = Time.get_ticks_msec()
 	_remove_dir(dir)
 	DirAccess.make_dir_recursive_absolute(dir)
 	game = GameServer.new()
@@ -250,6 +258,13 @@ func finish() -> void:
 # --- helpers ------------------------------------------------------------------
 
 func _process(delta: float) -> bool:
+	if _started > 0 and Time.get_ticks_msec() - _started > int(TIME_LIMIT * 1000.0):
+		failed += 1
+		print("   FAIL  the robot timed out after %d s; the last check was: %s" % [int(TIME_LIMIT), _last_check])
+		print("\n%d checks passed, %d failed." % [passed, failed])
+		_remove_dir(dir)
+		quit(1)
+		return true
 	if game != null and game.started:
 		game.process(delta)
 	if bot != null:
@@ -258,6 +273,7 @@ func _process(delta: float) -> bool:
 
 
 func check(what: String, ok: bool, detail: String = "") -> void:
+	_last_check = what
 	if ok:
 		passed += 1
 		print("   ok    %s" % what)
