@@ -7,6 +7,12 @@ extends SceneTree
 ##                        reverse proxy does TLS in front: SV8)
 ##   --admin-port <n>     the admin channel on 127.0.0.1 (default 7778; 0: none)
 ##   --autosave <ticks>   between character saves (default 1200, a minute)
+##   --hash-rounds <n>    PBKDF2 rounds when the C++ library is not loaded (default
+##                        200000; the load test lowers it so bots can sign up)
+##   --profile <0|1>      the world's own profiler (admin `stats prof`; costs two
+##                        clock reads a body, for measuring only)
+##   --create-max <n>     accounts one address may make an hour (default 5; the
+##                        load test makes dozens from localhost)
 ## The admin command `stop`, or a file named STOP in the data folder, ends it
 ## cleanly: everyone is saved and the world written. GDScript cannot trap a
 ## signal, so `tools/server_run.sh` (the entry point of the container too)
@@ -34,6 +40,10 @@ func _initialize() -> void:
 			"--address": cfg["address"] = value
 			"--admin-port": cfg["admin_port"] = int(value)
 			"--autosave": cfg["autosave_ticks"] = int(value)
+			"--create-max": cfg["create_max"] = int(value)
+			"--hash-rounds": cfg["hash_rounds"] = int(value)
+			"--profile": cfg["profile"] = value != "0"
+			"--send-every": cfg["send_every"] = int(value)
 			_:
 				printerr("unknown option %s" % key)
 				quit(2)

@@ -25,7 +25,7 @@ if [ -x "$here/../tools/server_admin.sh" ] && [ -r "$data/admin_token" ]; then
 fi
 name="argentao-$(date +%Y%m%d-%H%M%S).tar.gz"
 parts=(accounts_data)
-for extra in world bans.json reports.json penalties.json moderation.log blocked_names.txt min_version.json; do
+for extra in world bans.json reports.json penalties.json moderation.log moderation.log.1 trades.log trades.log.1 trade_pending.json blocked_names.txt min_version.json; do
 	[ -e "$data/$extra" ] && parts+=("$extra")
 done
 tar -czf "$dest/$name.part" -C "$data" "${parts[@]}"

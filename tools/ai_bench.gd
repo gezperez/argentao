@@ -17,6 +17,7 @@ extends SceneTree
 ##   BENCH_WORLD=quiet      online peak 100 at 4 am: an empty night
 ##   BENCH_WORLD=big        every zone twice (`<name>_b`, its exits to the
 ##                          copies) and online peak 1,200: how the cost grows
+##   BENCH_ALLNEAR=1        every zone at full rules (far tier and outline off)
 ##   BENCH_OUTLINE=1        the far world in outline (S7) on; =0 off
 
 const World = preload("res://sim/world.gd")
@@ -71,6 +72,11 @@ func _bench(seed_value: int, kind: String, mode: String) -> Dictionary:
 	# BENCH_OUTLINE=1 / 0: the far world in outline on or off (SPEED S7).
 	if OS.get_environment("BENCH_OUTLINE") != "" and "outline_on" in w:
 		w.outline_on = OS.get_environment("BENCH_OUTLINE") == "1"
+	# BENCH_ALLNEAR=1: every zone at full rules (no far tier, no outline): what the
+	# world costs when players are in all of it (docs/SCALE.md).
+	if OS.get_environment("BENCH_ALLNEAR") == "1":
+		w.far_zones = false
+		w.outline_on = false
 	print("built %s world, seed %d, in %.1f s" % [kind if kind != "" else "evening", seed_value, (Time.get_ticks_msec() - t_build) / 1000.0])
 	for i in WARMUP_TICKS:
 		w.step()

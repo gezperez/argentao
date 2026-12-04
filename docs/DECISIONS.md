@@ -620,3 +620,24 @@ Numbers only you can judge by playing.
 - A scalability study comes first (Server line, with the Engine line):
   where the time and memory go, and what moves to C++ or to more cores or
   machines to reach 1,000. Hosting waits for its answer.
+
+## Scaling: start S1 and S2 (owner, 2026-12-04)
+
+- After reading the Server line's SCALE.md summary: start **S1** (cut each
+  connection's snapshot history, share data; memory) and **S2** (one update
+  block per zone per tick, shared by its players). Server-only; no rule
+  changes. The other SCALE.md questions (10 Hz send, interest radius, zone
+  caps, hosting) are asked one at a time.
+- Interest radius: each player gets only what is within or a little beyond
+  their view (about 28 x 17 tiles), plus their party and the minimap on
+  their own channel (owner, 2026-12-04; SCALE.md question 2, step S4).
+
+## Music direction (owner, 2026-12-04)
+
+- The mood of The Lord of the Rings films: orchestral fantasy, strings and
+  horns, choirs, Celtic and folk instruments; calm towns, epic bosses,
+  haunting dungeons. Not that score itself (copyrighted): free-licensed
+  tracks in that mood, each download approved by the owner (POLISH PO3).
+- Music by place (owner, 2026-12-04): dungeons get more mysterious music;
+  cities their own (calm) music; unsafe zones (the wilds, where fights
+  happen) a different, tenser track.

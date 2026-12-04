@@ -1041,7 +1041,7 @@ with no port as `wss://` on 443 (`view/online.gd`, tested).
 **13.6 Backups.** `deploy/backup.sh <data> <dest> [keep]` writes a dated
 `argentao-YYYYmmdd-HHMMSS.tar.gz` of `accounts_data/` (accounts, characters
 and friends/mutes in `social/`), `world/`, `bans.json`, `reports.json`,
-`penalties.json`, `moderation.log`, `blocked_names.txt` and `min_version.json`
+`penalties.json`, `moderation.log` (and its rotated `moderation.log.1`), `trades.log` (and `trades.log.1`), `trade_pending.json` (only exists during a trade's two saves), `blocked_names.txt` and `min_version.json`
 (each when it exists; not the admin token, `STOP` or the logs; the report and
 penalty files hold other players' words, so keep the backups private), asking
 the running server to `save` first when the

@@ -18,6 +18,7 @@ const Reports = preload("res://server/reports.gd")
 const NetServer = preload("res://server/net_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
 const Bans = preload("res://server/bans.gd")
+const HttpMailer = preload("res://server/http_mailer.gd")
 const WorldStore = preload("res://server/world_store.gd")
 const Admin = preload("res://server/admin.gd")
 const Password = preload("res://server/password.gd")
@@ -56,6 +57,13 @@ const ALERT_TICKS := 1200
 var _last_drop_tick := -100000
 var saves := 0
 
+## Tick durations (ms) since the last `stats reset`, at most STATS_KEEP of them
+## (about 33 minutes): what the `stats` command reads.
+const STATS_KEEP := 40000
+var _tick_ms := PackedFloat32Array()
+var _stats_bytes := 0
+var _stats_packets := 0
+
 var _acc := 0.0
 var _stop_check := 0.0
 var _stat_n := 0
@@ -83,6 +91,7 @@ func start(cfg: Dictionary) -> bool:
 	if world == null:
 		log.error("the world could not be made")
 		return false
+	world.profile = bool(cfg.get("profile", false))
 	if WorldStore.exists(data_dir + "/world"):
 		var state: Dictionary = WorldStore.load_all(data_dir + "/world")
 		if world.load_world_state(state):
@@ -98,6 +107,18 @@ func start(cfg: Dictionary) -> bool:
 			log.warn(text)
 		else:
 			log.info(text)
+	if cfg.get("mailer") == null:
+		# The owner's mail settings, if there are any (server/http_mailer.gd).
+		var why: Array = []
+		var real = HttpMailer.from_file(data_dir + "/mail.json", why)
+		if real != null:
+			net.mailer = real
+		elif not why.is_empty():
+			log.error("mail settings not used: %s" % why[0])
+	net.mailer.log_to = net.log_to
+	net.send_every = maxi(1, int(cfg.get("send_every", 1)))
+	if int(cfg.get("create_max", 0)) > 0:
+		net.limits.create_max = int(cfg["create_max"])
 	net.bans = Bans.new(data_dir + "/bans.json")
 	net.social = Social.new(data_dir + "/accounts_data/social")
 	net.penalties = Penalties.new(data_dir + "/penalties.json", data_dir + "/moderation.log")
@@ -255,8 +276,52 @@ func process(delta: float) -> int:
 	return n
 
 
+## One line: the tick times since `stats reset` (p50, p99, max, in ms), what the
+## server sent down since then, and its own memory. `tools/load_test.sh` reads it.
+func stats_text() -> String:
+	var n: int = _tick_ms.size()
+	if n == 0:
+		return "ticks 0"
+	var sorted: PackedFloat32Array = _tick_ms.duplicate()
+	sorted.sort()
+	var over: int = 0
+	for ms in _tick_ms:
+		if ms > 50.0:
+			over += 1
+	return "ticks %d p50 %.2f p99 %.2f max %.2f over50 %d sent_bytes %d sent_packets %d playing %d connected %d mem_mb %.0f world_ms %.2f snap_ms %.2f intents_ms %.2f" % [n,
+		sorted[n / 2], sorted[mini(n - 1, int(n * 0.99))], sorted[n - 1], over, net.sent_bytes - _stats_bytes, net.sent_packets - _stats_packets,
+		world.players.size(), net.conns.size(), float(OS.get_static_memory_usage()) / 1048576.0,
+		float(net.prof_world_us) / 1000.0 / n, float(net.prof_snap_us) / 1000.0 / n, float(net.prof_intents_us) / 1000.0 / n]
+
+
+## Where a tick goes since `stats reset`, per tick in ms: the snapshot's parts
+## (per tick, all players), and, when the server was started with --profile, the
+## world's (creatures, adventurers, townsfolk, the rest of the step).
+func prof_text() -> String:
+	var n: int = maxi(1, _tick_ms.size())
+	var snaps: int = maxi(1, net.prof_snaps)
+	var out := "snapshots per tick: build %.2f state %.2f diff %.2f send %.2f history %.2f ms; %.1f players a tick, %.1f bodies in each" % [
+		float(net.prof_build_us) / 1000.0 / n, float(net.prof_state_us) / 1000.0 / n, float(net.prof_diff_us) / 1000.0 / n,
+		float(net.prof_send_us) / 1000.0 / n, float(net.prof_hist_us) / 1000.0 / n, float(net.prof_snaps) / n, float(net.prof_bodies) / snaps]
+	if not world.profile:
+		return out + "; world profile off (start with --profile)"
+	var steps: int = maxi(1, int(world.prof.get("steps", 0)))
+	var step_us: float = float(world.prof.get("step", 0)) / steps
+	var named: float = 0.0
+	out += "; world per tick (us, profiled): step %.0f" % step_us
+	for k in ["creatures", "adventurers", "townsfolk"]:
+		var v: float = float(world.prof.get(k, 0)) / steps
+		named += v
+		out += ", %s %.0f" % [k, v]
+	out += ", rest %.0f (senses %.0f outline %.0f teams %.0f)" % [step_us - named, float(world.prof.get("senses", 0)) / steps,
+		float(world.prof.get("outline", 0)) / steps, float(world.prof.get("teams", 0)) / steps]
+	return out
+
+
 func _time_tick(ms: float) -> void:
 	ticks_run += 1
+	if _tick_ms.size() < STATS_KEEP:
+		_tick_ms.append(ms)
 	_stat_n += 1
 	_stat_sum += ms
 	_stat_max = maxf(_stat_max, ms)
@@ -328,7 +393,7 @@ func command(line: String) -> String:
 	var arg: String = parts[1].strip_edges() if parts.size() > 1 else ""
 	match parts[0].to_lower():
 		"help":
-			return "who | status | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | trades [name] [n] | stop | quit"
+			return "who | status | stats [reset|prof] | mailtest <address> | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | trades [name] [n] | stop | quit"
 		"who":
 			var rows: Array = net.online()
 			if rows.is_empty():
@@ -350,6 +415,31 @@ func command(line: String) -> String:
 					why.append("the clock fell behind and dropped ticks")
 				text = "ALERT: %s in the last minute. %s" % [" and ".join(why), text]
 			return text
+		"mailtest":
+			if not arg.contains("@") or arg.contains(" "):
+				return "usage: mailtest <address>"
+			log.info("admin: mailtest %s" % arg)
+			return "queued (%s); see the log for the outcome" % net.mailer.describe() if net.mailer.send(arg, "IridiumAO mail test", "This is a test mail from your IridiumAO server.") else "no mail service is set up (%s): put mail.json in the data folder" % net.mailer.describe()
+		"stats":
+			if arg == "reset":
+				_tick_ms.clear()
+				_stats_bytes = net.sent_bytes
+				_stats_packets = net.sent_packets
+				net.prof_intents_us = 0
+				net.prof_world_us = 0
+				net.prof_snap_us = 0
+				net.prof_build_us = 0
+				net.prof_state_us = 0
+				net.prof_diff_us = 0
+				net.prof_send_us = 0
+				net.prof_hist_us = 0
+				net.prof_bodies = 0
+				net.prof_snaps = 0
+				world.prof = {}
+				return "stats reset"
+			if arg == "prof":
+				return prof_text()
+			return stats_text()
 		"save":
 			net.play.save_all()
 			var started_save: bool = save_world()
@@ -505,6 +595,8 @@ func shutdown() -> void:
 	if admin != null:
 		admin.stop()
 	net.shutdown()
+	net.mailer.shutdown()
+	net.mailer.log_to = Callable()
 	net.log_to = Callable()   # it holds this server, which holds the net
 	wait_for_save()
 	var state: Dictionary = world.save_state(_saved_full)
