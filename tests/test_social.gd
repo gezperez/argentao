@@ -11,6 +11,7 @@ const ViewChat = preload("res://view/chat.gd")
 const Social = preload("res://server/social.gd")
 const Penalties = preload("res://server/penalties.gd")
 const Reports = preload("res://server/reports.gd")
+const Stub = preload("res://tests/social_stub.gd")
 const GameServer = preload("res://server/game_server.gd")
 
 const TESTS: Array[String] = [
@@ -20,6 +21,8 @@ const TESTS: Array[String] = [
 	"test_chat_old_server_and_client",
 	"test_friends_store",
 	"test_friends_over_the_wire",
+	"test_mute_and_requests_over_the_wire",
+	"test_social_push_at_fifty_players",
 	"test_penalties_and_reports_store",
 	"test_moderation_over_the_wire",
 ]
@@ -299,6 +302,12 @@ func test_friends_store() -> void:
 	# A muted asker is not told.
 	s.apply("bob", "Bob", "mute", "Dora", _who("Dora", "dora"), 1010)
 	check(s.apply("dora", "Dora", "friend_add", "Bob", _who("Bob", "bob"), 1011).begins_with("Asked") and s.state("bob", online)["incoming"].is_empty(), "a request from someone Bob muted is quietly dropped")
+	check(not s.stored, "and nothing is stored, so no one is told")
+	s.apply("erin", "Erin", "friend_add", "Bob", _who("Bob", "bob"), 1012)
+	check(s.stored, "a request that is stored says so")
+	var before_asked: int = s._sent.get("dora", []).size()
+	s.apply("dora", "Dora", "friend_add", "Bob", _who("Bob", "bob"), 1013)
+	check(s._sent.get("dora", []).size() == before_asked + 1, "a quietly dropped request still counts in the hour")
 	# Limits.
 	var t = Social.new()
 	var sent := 0
@@ -355,6 +364,66 @@ func test_friends_over_the_wire() -> void:
 	_cleanup()
 
 
+## A muted player's friend request does not reach the muter, not even as a line.
+func test_mute_and_requests_over_the_wire() -> void:
+	var s = _server()
+	var t: Array = _three(s)
+	var b = t[1]
+	var c = t[2]
+	b.social_op("mute", "Cara")
+	check(_until(s, t, func(): return b.social_state.get("muted", []) == ["Cara"]), "Bob mutes Cara")
+	c.social_op("friend_add", "Bob")
+	var told: Array = []
+	_until(s, t, func():
+		told.append_array(b.take_events().filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("friend")))
+		return false, 800)
+	check(told.is_empty() and b.social_state.get("incoming", []).is_empty(), "Bob hears nothing of her request")
+	s.stop()
+	_cleanup()
+
+
+## The once-a-second push: 50 players with full friend lists must not stretch a tick.
+func test_social_push_at_fifty_players() -> void:
+	var s = _server()
+	var dir := _root()
+	s.social = Social.new(dir)
+	var names: Array = []
+	for i in range(50):
+		names.append("P%d" % i)
+	for i in range(50):
+		var conn = NetServer.Conn.new()
+		conn.ws = WebSocketPeer.new()
+		conn.state = "playing"
+		conn.account = "acct%d" % i
+		conn.key = "k%d" % i
+		var link = Stub.new()
+		link.pid = 90000 + i
+		conn.link = link
+		var pl = Stub.new()
+		pl.display_name = names[i]
+		pl.zone = "z%d" % (i % 5)
+		s.world.players[link.pid] = pl
+		s.conns.append(conn)
+		var d: Dictionary = s.social.data(conn.account)
+		for j in range(Social.MAX_FRIENDS):
+			d["friends"].append({"name": "P%d" % ((i + j + 1) % 50) if j < 49 else "Gone%d" % j, "account": "x"})
+	var worst := 0
+	var pushed := 0
+	for tick in range(NetServer.SOCIAL_EVERY):
+		s.ticks = tick
+		var t0: int = Time.get_ticks_usec()
+		s._push_social()
+		worst = maxi(worst, Time.get_ticks_usec() - t0)
+	check(worst < 20000, "the push stays under 20 ms on any tick (worst %d us)" % worst)
+	for conn in s.conns:
+		pushed += 1 if s._social_sent.has(conn.key) else 0
+	check(pushed == 50, "and every connection got its state within %d ticks (%d)" % [NetServer.SOCIAL_EVERY, pushed])
+	s.world.players.clear()
+	s.conns.clear()
+	s.stop()
+	_cleanup()
+
+
 func test_penalties_and_reports_store() -> void:
 	var dir := _root()
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -370,6 +439,28 @@ func test_penalties_and_reports_store() -> void:
 	check(p.warn_count("bob") == 2, "warnings are counted")
 	check(p.take_pending("bob") == ["be kind", "last time"] and p.take_pending("bob").is_empty(), "pending warnings are shown once")
 	check(Penalties.new(dir + "/penalties.json").warn_count("bob") == 2, "warnings are kept")
+	# Reports: open ones are never dropped; closed ones go after KEEP_DAYS.
+	var rp = Reports.new(dir + "/reports_keep.json")
+	var day := 86400
+	var id1: int = rp.add(1000, "A", "a", "X", "x", "r", [])
+	var id2: int = rp.add(1001, "B", "b", "Y", "y", "r", [])
+	rp.close(id1)
+	rp.get_report(id1)["closed_at"] = 1000
+	rp.add(1000 + Reports.KEEP_DAYS * day - 5, "C", "c", "Z", "z", "r", [])
+	check(not rp.get_report(id1).is_empty(), "a closed report younger than %d days stays" % Reports.KEEP_DAYS)
+	rp.add(1000 + Reports.KEEP_DAYS * day + 10, "D", "d", "W", "w", "r", [])
+	check(rp.get_report(id1).is_empty() and not rp.get_report(id2).is_empty(), "a closed one past it goes; the open one stays however old")
+	for i in range(Reports.MAX_OPEN):
+		rp.list.append({"id": 100000 + i, "at": 5, "closed": false, "lines": []})
+	check(rp.why_not("z1", "T", 9999999).contains("Too many reports"), "past %d open reports a new one is refused, none is dropped" % Reports.MAX_OPEN)
+	# The moderation log is rotated by size.
+	var lg: String = dir + "/rot.log"
+	var big := FileAccess.open(lg, FileAccess.WRITE)
+	big.store_string("x".repeat(Penalties.LOG_MAX + 10))
+	big.close()
+	var pl2 = Penalties.new(dir + "/pen2.json", lg)
+	pl2.record(1000, "after rotation")
+	check(FileAccess.file_exists(lg + ".1") and FileAccess.get_file_as_string(lg).contains("after rotation") and FileAccess.get_file_as_string(lg).length() < 200, "past LOG_MAX the log moves to .1 and a fresh one starts")
 	var line: String = p.record(3000, "admin: kick bob")
 	check(line.ends_with("admin: kick bob") and FileAccess.get_file_as_string(dir + "/moderation.log").contains("admin: kick bob"), "the moderation log gets the line")
 	p.record(3001, "admin: ban account x")

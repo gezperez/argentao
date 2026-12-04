@@ -1379,7 +1379,7 @@ hear: "Nobody hears you".
 `friend_add`, `friend_accept`, `friend_decline`, `friend_remove`, `mute`,
 `unmute`, `list`; the answer is a line in the player's console and a fresh
 `SOCIAL_STATE` 41 `{friends: [{name, online, zone}], incoming: [names],
-muted: [names]}` (the names are for display). The server also re-sends the state about once a second when
+muted: [names]}` (the names are for display). The server also re-sends the state about once a second (each connection on its own tick of the 20, with one name map per pass) when
 it changed (a friend arriving or leaving, or moving zone).
 - Friends are **characters by name**, kept per account. A request goes only to
   a character that is online now (the server knows its account from the
@@ -1422,6 +1422,13 @@ words): `<data>/reports.json`, `<data>/penalties.json`, `<data>/moderation.log`.
 - *The moderation log* (`<data>/moderation.log`, appended, one line each):
   every report and every admin action: warn, mute, unmute, kick, ban, unban,
   report closed. The server's own log also gets reports. Keep these files out
-  of any public place: they are in the data folder, with the backups of 13.6
-  only if the owner adds them (`accounts_data/` and `world/` are what
-  `deploy/backup.sh` takes today).
+  of any public place. The backups (13.6) take them (Server line, deploy/backup.sh).
+- *How long it is kept.* They hold players' words, so nothing is kept for
+  ever: **a closed report is dropped 90 days after it was closed**
+  (`Reports.KEEP_DAYS`); an **open report is never dropped**: past 1000 open
+  ones (`Reports.MAX_OPEN`) a new report is refused in words until the owner
+  closes some. **`moderation.log` is moved to `moderation.log.1` past 1 MB**
+  (`Penalties.LOG_MAX`; one older file kept, the one before is deleted), so
+  at most about 2 MB of it exist. Warnings and mutes stay on the account
+  (penalties.json) until the owner removes them. Friend requests waiting in a
+  list do not expire; a decline clears them (30 per account at most).

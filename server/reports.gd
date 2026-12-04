@@ -11,7 +11,10 @@ const Store = preload("res://server/store.gd")
 
 const PER_ACCOUNT_HOUR := 3
 const PER_TARGET_HOUR := 1
-const MAX_KEPT := 500
+## Closed reports are kept this long (days), then dropped; open ones never are.
+const KEEP_DAYS := 90
+## Past this many open reports a new one is refused in words (nothing is dropped).
+const MAX_OPEN := 1000
 const LINES := 20
 
 var path := ""
@@ -40,6 +43,8 @@ func _save() -> void:
 
 ## "" when this account may report this target now, else the words.
 func why_not(reporter_account: String, target: String, now: int) -> String:
+	if open_count() >= MAX_OPEN:
+		return "Too many reports are waiting for the owner; try again later."
 	var a: Array = _within(["r:" + reporter_account.to_lower()], now)
 	if a.size() >= PER_ACCOUNT_HOUR:
 		return "You have made too many reports this hour."
@@ -67,8 +72,7 @@ func add(now: int, reporter: String, reporter_account: String, target: String, t
 	next_id += 1
 	list.append({"id": id, "at": now, "reporter": reporter, "reporter_account": reporter_account, "target": target,
 		"target_account": target_account, "reason": reason, "lines": lines, "closed": false})
-	while list.size() > MAX_KEPT:
-		list.pop_front()
+	purge(now)
 	for k in ["r:" + reporter_account.to_lower(), "t:%s:%s" % [reporter_account.to_lower(), target.to_lower()]]:
 		_recent[k] = _recent.get(k, []) + [now]
 	_save()
@@ -88,8 +92,21 @@ func close(id: int) -> bool:
 	if r.is_empty() or r["closed"]:
 		return false
 	r["closed"] = true
+	r["closed_at"] = Time.get_unix_time_from_system()
 	_save()
 	return true
+
+
+## Drops closed reports older than KEEP_DAYS (open ones stay). Returns how many.
+func purge(now: int) -> int:
+	var kept: Array = []
+	for r in list:
+		if r["closed"] and now - int(r.get("closed_at", r["at"])) > KEEP_DAYS * 86400:
+			continue
+		kept.append(r)
+	var gone: int = list.size() - kept.size()
+	list = kept
+	return gone
 
 
 func open_count() -> int:

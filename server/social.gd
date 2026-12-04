@@ -19,6 +19,9 @@ const MAX_INCOMING := 30
 const REQUESTS_PER_HOUR := 10
 
 var root := ""
+## True when the last `apply` stored a friend request for someone (so the
+## server tells them); a request to someone who muted the asker is not.
+var stored := false
 var _cache := {}      # lower-case account -> data
 var _sent := {}       # account -> [unix times of requests]
 
@@ -103,6 +106,7 @@ func state(account: String, online_zone: Callable) -> Dictionary:
 ## "account"} of the named character when it is online, else {}. Returns the
 ## words for the player ("" when nothing is to be said).
 func apply(account: String, me: String, op: String, name: String, other: Dictionary, now: int) -> String:
+	stored = false
 	var d: Dictionary = data(account)
 	name = name.strip_edges()
 	if name == "" or name.length() > 40:
@@ -127,11 +131,12 @@ func apply(account: String, me: String, op: String, name: String, other: Diction
 				return "Your friend list is full (%d)." % MAX_FRIENDS
 			if theirs["incoming"].size() >= MAX_INCOMING:
 				return "%s has too many requests waiting." % shown
-			if is_muted(other["account"], account):
-				return "Asked %s." % shown   # no word that they muted you
 			if not _take_request(account, now):
 				return "You have asked too many people this hour."
+			if is_muted(other["account"], account):
+				return "Asked %s." % shown   # no word that they muted you; counted, nothing stored
 			theirs["incoming"].append({"name": me, "account": account})
+			stored = true
 			_save(other["account"])
 			return "Asked %s to be your friend." % shown
 		"friend_accept":
