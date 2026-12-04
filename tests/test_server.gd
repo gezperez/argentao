@@ -506,7 +506,9 @@ func test_admin_commands() -> void:
 	c.connect_to("ws://127.0.0.1:%d" % g.net.port)
 	check(_enter(g, c, "Alice", true), "a client plays")
 	check(_admin(g, "who").begins_with("Alice (account Alice) level 1 in"), "who lists who is online")
-	check(_admin(g, "status").begins_with("tick ") and _admin(g, "status").contains("1 playing"), "status says how it goes")
+	# Under load (other test processes) a tick can run long, and status then opens with an ALERT line: count the state, not the start.
+	var status: String = _admin(g, "status")
+	check(status.contains("tick ") and status.contains("1 playing"), "status says how it goes: %s" % status.substr(0, 120))
 	check(_admin(g, "help").contains("kick"), "help lists the commands")
 	check(_admin(g, "say hello everybody") == "told 1", "say tells everyone online")
 	var heard: Array = []
