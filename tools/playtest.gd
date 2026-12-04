@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation", "ground_shots": "creation", "mount_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation", "edge_shots": "creation", "ground_shots": "creation", "mount_shots": "creation", "ui_shots": "creation",
 }
 
 
@@ -1488,6 +1488,28 @@ func part_mount_shots() -> void:
 	p.move_delay = 0
 	p.mounted = ""
 	main.night_enabled = false
+
+
+## The interface as it is today, for the sample sheet of PO15 (tools/po15_sample.py):
+## the shop open beside the merchant (the bag, the trade window), a few chat
+## lines with names, the quick slots. One picture, "ui_today".
+func part_ui_shots() -> void:
+	section("Interface today")
+	await settle()
+	var w = main.world
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	w.travel("valemoor", w.zones["valemoor"]["map"].spawn + Vector2i(0, 1))
+	await frames(20)
+	check("walked next to the merchant", await walk_next_to(npc("merchant")))
+	main._say("Aldric: Well met, travellers.", Color("ffffff"), "chat")
+	main._say("Maren: Anyone for the cellars?", Color("ffffff"), "chat")
+	main._say("Thorn: Hold the gate!", Color("ffffff"), "chat")
+	await tap(KEY_E)
+	check("E opens the shop", main._trade == "shop", main._trade)
+	await frames(10)
+	await shot("ui_today")
+	await tap(KEY_E)
 
 
 func part_ground_shots() -> void:
