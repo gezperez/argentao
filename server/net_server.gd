@@ -14,6 +14,7 @@ extends RefCounted
 
 const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
+const Chat = preload("res://server/chat.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Play = preload("res://server/play.gd")
 const World = preload("res://sim/world.gd")
@@ -86,6 +87,11 @@ var min_pack := 0
 var names := NameFilter.new()
 ## The owner's bans (accounts and addresses); the game server loads the file.
 var bans := Bans.new()
+## Chat (server/chat.gd). `social` (friends and mutes, PO9) and `penalties`
+## (admin mutes and warnings, PO10) are set by the game server, or stay null.
+var chat = Chat.new(self)
+var social = null
+var penalties = null
 ## What sends mail (docs/SERVER.md 13.8); the base class sends nothing.
 var mailer = Mailer.new()
 ## A Callable(level, text) the server log hangs here, or invalid.
@@ -125,6 +131,7 @@ func stop() -> void:
 			c.job = null
 		_close(c, "server stopping")
 	conns.clear()
+	chat.net = null   # the chat holds this, and this holds the chat
 	tcp.stop()
 
 
@@ -367,7 +374,7 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 			_update_needed(c, behind)
 			return
 		c.state = "auth"
-		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS})
+		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS, "social": true})
 		return
 	if typeof(d) != TYPE_DICTIONARY:
 		d = {}
@@ -400,6 +407,9 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 		Wire.INTENTS:
 			if c.state == "playing":
 				_intents(c, d.get("list", []))
+		Wire.CHAT:
+			if c.state == "playing" and c.link != null:
+				_chat(c, d)
 		Wire.ACK:
 			if c.state == "playing":
 				var t: int = int(d.get("tick", -1)) if typeof(d.get("tick", -1)) == TYPE_INT else -1
@@ -680,6 +690,7 @@ func _leave(c: Conn) -> void:
 ## stays for the grace period.
 func _dropped(c: Conn) -> void:
 	limits.forget(c.key)
+	chat.forget(c.key)
 	if c.job != null:
 		# Not waited for (that would hold the tick up for the whole hash):
 		# joined by _reap_orphans once it is done, and counted meanwhile.
@@ -705,8 +716,7 @@ func _intents(c: Conn, list) -> void:
 			c.over += 1
 			continue
 		if it[0] == "say":
-			if limits.take_chat(c.key):
-				_say(c, str(it[1][0]))
+			_say(c, str(it[1][0]))
 		elif c.link.queue.size() < MAX_QUEUE:
 			c.link._intent(it[0], it[1])
 	if dropped:
@@ -717,21 +727,55 @@ func _intents(c: Conn, list) -> void:
 		c.over = 0
 
 
-## Speech to everyone in the player's zone (the offline game has none).
+## The old `say` intent: speech to the whole zone.
 func _say(c: Conn, text: String) -> void:
-	var p = world.players.get(c.link.pid) if c.link != null else null
-	if p == null:
+	_tell(c, chat.send(c, "zone", "", text))
+
+
+## A CHAT packet: {channel, to, text}, each checked for its type.
+func _chat(c: Conn, d: Dictionary) -> void:
+	var channel = d.get("channel", "")
+	var to = d.get("to", "")
+	var text = d.get("text", "")
+	if typeof(channel) != TYPE_STRING or typeof(to) != TYPE_STRING or typeof(text) != TYPE_STRING or to.length() > 40 or text.length() > 400:
 		return
-	var clean := ""
-	for ch in text:
-		if ch.unicode_at(0) >= 32 and ch.unicode_at(0) != 127:
-			clean += ch
-	clean = names.mask(clean.strip_edges())
-	if clean == "":
-		return
-	world._use_zone(p.zone)
-	world._emit("chat", {"text": clean, "from": p.display_name, "id": p.id, "pos": p.pos})
-	world._settle_zone()
+	_tell(c, chat.send(c, channel, to, text))
+
+
+## What the sender is told when a line did not go out ("dropped": nothing).
+func _tell(c: Conn, words: String) -> void:
+	if words != "" and words != "dropped" and c.link != null:
+		var p = world.players.get(c.link.pid)
+		if p != null:
+			world._hear(p, {"type": "info", "text": words, "zone": p.zone})
+
+
+## Sends one packet to a connection (the chat and social code use this).
+func deliver(c: Conn, type: int, payload) -> void:
+	_send(c, type, payload)
+
+
+## The connections with a character in the world.
+func playing() -> Array:
+	var out: Array = []
+	for c in conns:
+		if not c.dead and c.kicking == 0 and c.state == "playing" and c.link != null and world.players.has(c.link.pid):
+			out.append(c)
+	return out
+
+
+## The playing connection whose character is called `name` (any case), or null.
+func find_playing(name: String):
+	var want: String = name.strip_edges().to_lower()
+	for c in playing():
+		if world.players[c.link.pid].display_name.to_lower() == want:
+			return c
+	return null
+
+
+## Unix time (replaceable by tests, `unix_now`).
+func wall_time() -> int:
+	return _unix()
 
 
 func _send_snapshot(c: Conn) -> void:

@@ -175,6 +175,11 @@ func _apply(p, name: String, a: Array) -> void:
 		_: push_error("LocalLink: unknown intent " + name)
 
 
+## The offline game has nobody to hear a chat line.
+func chat(_channel: String, _to: String, _text: String) -> void:
+	_note("Nobody hears you: chat needs the online game.")
+
+
 ## A message the world has no event for (an intent that found nothing to
 ## do): handed to the screen like any `info` event.
 func _note(text: String) -> void:
