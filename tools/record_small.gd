@@ -42,6 +42,11 @@ func _init() -> void:
 		_upkeep()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "ladder":
+		# tests/data/e7a_ladder.rec.gz: the zone clock with the overload ladder stepping through 1 to 3 and back (SCALE 18.12).
+		_zones(true)
+		_write()
+		return
 	if OS.get_environment("RECORD_SET") == "zones":
 		# tests/data/e7a_zones.rec.gz: the zone clock and who runs (E7a).
 		_zones()
@@ -123,7 +128,7 @@ func _write() -> void:
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
-	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep", "zones"]:
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions", "thinks", "upkeep", "zones", "ladder"]:
 		f.store_line("act|k|%s" % Recorder.act_k())
 		f.store_line("upkeep|k|%s" % Recorder.upkeep_k())
 		f.store_line("zclock|k|%s" % Recorder.zclock_k())
@@ -1370,7 +1375,7 @@ func _upkeep() -> void:
 
 
 ## The zone clock and who runs (E7a): a chain of zones, the player moving along it, zones added, the far and outline switches turned.
-func _zones() -> void:
+func _zones(ladder: bool = false) -> void:
 	var home = GMap.new(12, 12)
 	home.name = "z0"
 	home.spawn = Vector2i(2, 2)
@@ -1392,6 +1397,11 @@ func _zones() -> void:
 			w.spawn_npc("rat", w._free_near(Vector2i(4 + k, 4)))
 	w._use_zone("z0")
 	for step in range(1400):
+		if ladder:
+			# The player travels (150, 300, 1000, 1200), so zones with and without one use the levels; at 600 to 700 the far zones are off.
+			var levels := {100: 1, 250: 2, 400: 3, 550: 2, 650: 1, 750: 0, 850: 2, 950: 3, 1100: 1, 1300: 0}
+			if levels.has(step):
+				w.set_ladder(int(levels[step]))
 		match step:
 			150: w.travel("z1", w.zones["z1"]["map"].spawn)
 			300: w.travel("z4", w.zones["z4"]["map"].spawn)
@@ -1410,7 +1420,7 @@ func _zones() -> void:
 		w.step()
 	var kept := PackedStringArray()
 	for line in Recorder.lines:
-		if line.begins_with("zclock|") or line.begins_with("zorder|"):
+		if line.begins_with("zclock|") or line.begins_with("zorder|") or line.begins_with("ladder|"):
 			kept.append(line)
 	Recorder.lines = kept
 	Recorder.all_zclock = false
