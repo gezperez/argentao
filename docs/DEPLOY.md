@@ -70,9 +70,61 @@ WantedBy=multi-user.target
 10 4 * * *  argentao  /opt/argentao/deploy/backup.sh /var/lib/argentao /var/backups/argentao 14
 ```
 
-Copy `/var/backups/argentao` off the machine too (the provider's snapshot, or
-`rsync` to another place): a backup on the same disk is not one. To restore,
-stop the server, `deploy/restore.sh <backup file> /var/lib/argentao`, start it.
+To restore, stop the server, `deploy/restore.sh <backup file> /var/lib/argentao`,
+start it.
+
+### Backups off the machine
+
+A backup on the same disk is lost with the disk. `deploy/offsite.sh` copies the
+newest one to another place and **checks the copy** against a SHA-256 made
+before it left; it fails loudly if they differ.
+
+```
+# after backup.sh, in the same cron line or the next one (04:30)
+30 4 * * *  argentao  /opt/argentao/deploy/offsite.sh /var/backups/argentao user@other-host:/srv/argentao-backups
+30 4 * * *  argentao  /opt/argentao/deploy/offsite.sh /var/backups/argentao /mnt/second-disk/argentao 14
+```
+
+The destination is a folder (a second disk; a synced folder such as iCloud
+Drive or Dropbox on your own Mac) or `user@host:/path` (ssh keys, no
+password). A folder destination keeps the newest 14; a remote one is
+pruned by its owner. A backup holds the accounts' password hashes and
+emails: keep the destination private.
+
+### Rehearse a restore
+
+`deploy/rehearse.sh <backup file>` restores a backup into a scratch folder,
+starts a real server on it with other ports (it touches nothing live),
+asks for its status and stops it, then prints `REHEARSAL OK`. Do it once now
+and once a month: a backup nobody has restored is a hope, not a backup.
+`tests/test_hardening.gd` runs the same chain on every full suite.
+
+### Logs
+
+The server writes `<data>/logs/server.log` and rotates it by size itself: at
+1 MB it becomes `server.log.1`, older ones shift up to `.5`, the one past that
+is deleted (so about 6 MB at most; `test_log_rotation` checks it). Nothing to
+install. Moderation, trade and console files: `moderation.log` and `trades.log`
+rotate at their own size limits (kept in the backup); `console.out` (what the
+server prints, only when started with `tools/server_ctl.sh`) is cut to the
+last megabyte at each start. A quick look: `ls -l /var/lib/argentao/logs`.
+
+## A server on your own machine (no systemd)
+
+`tools/server_ctl.sh` runs the server in the background and talks to it:
+
+```
+tools/server_ctl.sh start            # data ./server_data, ports 7777 / 7778
+tools/server_ctl.sh status           # running? ticks? exits 1 when it does not answer
+tools/server_ctl.sh restart          # clean stop (everyone saved), then start
+tools/server_ctl.sh stop
+```
+
+Options after `start` are the server's own (`--port`, `--data`, ...). The
+launcher's pid is in `<data>/server.pid`. `stop` waits up to 90 s for the
+save and never kills it. It does not come back by itself after the Mac
+restarts or sleeps; for that use launchd (a `LaunchAgent` running
+`tools/server_ctl.sh start`) or just start it when you sit down to play.
 
 ## Updating the game
 
