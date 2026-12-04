@@ -1,3 +1,4 @@
+#include <stdexcept>
 #include "engine/zone_step.h"
 
 #include <algorithm>
@@ -48,8 +49,14 @@ int64_t jint(const json::Value* v, int64_t fallback = 0) {
 std::string jstr(const json::Value* v) { return v != nullptr && v->type == json::Value::Type::String ? v->s : std::string(); }
 }  // namespace
 
+// A name of the warm block's tables as its number: the tables hold every name of the content, so an unknown one is a bug, not a case.
+Name nm(const Interner& table, const std::string& name) {
+    const Name n = table.find(name);
+    if (n < 0) throw std::runtime_error("the warm block has no name " + name);
+    return n;
+}
+
 CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row) {
-    (void)w;
     Hot& h = z.hot[row];
     auto have = rt.chars.find(h.id);
     if (have != rt.chars.end()) return have->second;
@@ -64,13 +71,14 @@ CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size
     cb.min_hit = h.min_hit;
     cb.max_hit = h.max_hit;
     cb.armor = h.armor;
-    for (size_t k = 0; k < m.skills.size(); ++k) cb.skills[m.skills.at(k).first] = m.skills.at(k).second;
-    for (size_t k = 0; k < m.attrs.size(); ++k) cb.attrs[m.attrs.at(k).first] = m.attrs.at(k).second;
+    for (size_t k = 0; k < m.skills.size(); ++k) cb.skills[w.names.skills.name(m.skills.at(k).first)] = m.skills.at(k).second;
+    for (size_t k = 0; k < m.attrs.size(); ++k) cb.attrs[w.names.attrs.name(m.attrs.at(k).first)] = m.attrs.at(k).second;
     for (size_t k = 0; k < m.equipment.size(); ++k) {
-        cb.equipment.emplace_back(m.equipment.at(k).first, m.equipment.at(k).second);
+        const std::string& worn = w.names.items.name(m.equipment.at(k).second);
+        cb.equipment.emplace_back(w.names.slots.name(m.equipment.at(k).first), worn);
         // Combat.worn_attrs: what the worn pieces add to each attribute
         if (env.combat != nullptr)
-            if (const json::Value* item = env.combat->item(m.equipment.at(k).second))
+            if (const json::Value* item = env.combat->item(worn))
                 if (const json::Value* at = item->find("attrs"))
                     for (const auto& kv : at->o) cb.worn[kv.first] += jint(&kv.second);
     }
@@ -331,9 +339,9 @@ void apply_effect_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
     fb.alive = t.alive;
     fb.kind = "npc";
     fb.last_turn = t.last_turn;
-    for (size_t k = 0; k < tm.effects.size(); ++k) fb.effects[tm.effects.at(k).first] = tm.effects.at(k).second;
-    for (size_t k = 0; k < tm.effect_power.size(); ++k) fb.power[tm.effect_power.at(k).first] = tm.effect_power.at(k).second;
-    for (size_t k = 0; k < tm.effect_source.size(); ++k) fb.source[tm.effect_source.at(k).first] = tm.effect_source.at(k).second;
+    for (size_t k = 0; k < tm.effects.size(); ++k) fb.effects[w.names.effects.name(tm.effects.at(k).first)] = tm.effects.at(k).second;
+    for (size_t k = 0; k < tm.effect_power.size(); ++k) fb.power[w.names.effects.name(tm.effect_power.at(k).first)] = tm.effect_power.at(k).second;
+    for (size_t k = 0; k < tm.effect_source.size(); ++k) fb.source[w.names.effects.name(tm.effect_source.at(k).first)] = tm.effect_source.at(k).second;
     const json::Value* tpl = w.npcs.find(w.templates.name(t.template_id));
     auto num = [&](const char* k, double fallback) {
         const json::Value* v = tpl != nullptr ? tpl->find(k) : nullptr;
@@ -343,9 +351,9 @@ void apply_effect_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
     fb.control = num("control", t.boss ? 0.5 : 1.0);  // Data.BOSS_EFFECT_SHARE
     rt.sleepers->erase(t.id);  // wake
     if (!effects::apply_effect(*env.fx, dice, env.tick, env.turns_open, fb, effect, ticks, power, source, stacks)) return;
-    for (const auto& kv : fb.effects) tm.effects.set(kv.first, kv.second);
-    for (const auto& kv : fb.power) tm.effect_power.set(kv.first, kv.second);
-    for (const auto& kv : fb.source) tm.effect_source.set(kv.first, kv.second);
+    for (const auto& kv : fb.effects) tm.effects.set(nm(w.names.effects, kv.first), kv.second);
+    for (const auto& kv : fb.power) tm.effect_power.set(nm(w.names.effects, kv.first), kv.second);
+    for (const auto& kv : fb.source) tm.effect_source.set(nm(w.names.effects, kv.first), kv.second);
 }
 
 // World._damage on a creature (from `source`, a body of the zone; the creature itself when that one has left): wake, the threat on the one
@@ -378,38 +386,39 @@ void damage_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
 void tick_effects_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t i, int64_t seconds) {
     Hot& h = z.hot[i];
     Warm& m = z.warm[i];
-    std::vector<std::string> keys;
+    std::vector<Name> keys;
     for (size_t k = 0; k < m.effects.size(); ++k) keys.push_back(m.effects.at(k).first);
-    for (const std::string& effect : keys) {
+    for (const Name key : keys) {
+        const std::string& effect = w.names.effects.name(key);
         if (!h.alive) return;
         if (!effect_built(effect)) {
             rt.stopped = "the effect " + effect;
             return;
         }
         for (int64_t k = 0; k < seconds; ++k) {
-            const int64_t* src = m.effect_source.find(effect);
-            const int64_t* pw = m.effect_power.find(effect);
+            const int64_t* src = m.effect_source.find(key);
+            const int64_t* pw = m.effect_power.find(key);
             damage_row(z, rt, env, w, dice, i, src != nullptr ? int32_t(*src) : h.id, std::max<int64_t>(1, pw != nullptr ? *pw : 1));
             if (!rt.stopped.empty() || !h.alive) return;
         }
-        if (env.tick < *m.effects.find(effect)) continue;
-        m.effects.erase(effect);
-        m.effect_power.erase(effect);
-        m.effect_source.erase(effect);
+        if (env.tick < *m.effects.find(key)) continue;
+        m.effects.erase(key);
+        m.effect_power.erase(key);
+        m.effect_source.erase(key);
     }
 }
 
 // A creature's blow on a creature (World.try_attack, then _damage and, if it kills, _kill): the target is whoever stands on the tile the
 // attacker faces. The attacker has no effects and no abilities here (a turn that would use them stops first), the target is not a character.
 // Combat.try_raise for one of a character's skills: practice, and a point when enough is earned (the skill is on the row's map too).
-void raise_skill(Zone& z, size_t row, CharState& cs, const std::string& skill, bool success) {
+void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::string& skill, bool success) {
     const upkeep::Consts k;
     int64_t v = cs.cb.skills.count(skill) ? cs.cb.skills[skill] : 0;
     const int64_t before = v;
     upkeep::try_raise(k, cs.ub, skill, v, success);
     if (v == before) return;
     cs.cb.skills[skill] = v;
-    z.warm[row].skills.set(skill, v);
+    z.warm[row].skills.set(nm(w.names.skills, skill), v);
 }
 
 void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
@@ -438,13 +447,13 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     if (safe && (env.side != "concord" && env.side != "host" ? true : !enemies)) return;
     for (const Warm* body : {&z.warm[si], &tm})
         for (size_t k = 0; k < body->effects.size(); ++k)
-            if (tchar || !effect_built(body->effects.at(k).first)) {
-                rt.stopped = "the effect " + body->effects.at(k).first;
+            if (tchar || !effect_built(w.names.effects.name(body->effects.at(k).first))) {
+                rt.stopped = "the effect " + w.names.effects.name(body->effects.at(k).first);
                 return;
             }
     auto body = [&](const Hot& h, const Warm& m) {
         combat::Body b;
-        for (size_t k = 0; k < m.skills.size(); ++k) b.skills[m.skills.at(k).first] = m.skills.at(k).second;  // a creature's melee and evasion
+        for (size_t k = 0; k < m.skills.size(); ++k) b.skills[w.names.skills.name(m.skills.at(k).first)] = m.skills.at(k).second;  // a creature's melee and evasion
         b.is_char = false;
         b.family = h.family >= 0 ? w.families.name(h.family) : std::string();
         b.level = h.level;
@@ -457,7 +466,7 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     CharState* cs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
     const combat::Body defender = tchar ? cs->cb : body(t, tm);
     const int64_t dmg = combat::roll_melee(*env.combat, dice, attacker, defender);
-    if (tchar) raise_skill(z, ti, *cs, "evasion", dmg < 0);  // every blow aimed at a character trains its Tactics; a dodge teaches most
+    if (tchar) raise_skill(z, w, ti, *cs, "evasion", dmg < 0);  // every blow aimed at a character trains its Tactics; a dodge teaches most
     if (dmg < 0) return;  // a miss (its event is not built: E7b)
     if (tchar) {
         // A blow that would land can still be stopped on a shield (a creature has no stabbing weapon, no paralysing blow).
@@ -465,7 +474,7 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
         if (guard > 0.0) {
             const double roll = dice.unit();
             const bool stopped = roll < guard;
-            raise_skill(z, ti, *cs, "defense", stopped);
+            raise_skill(z, w, ti, *cs, "defense", stopped);
             if (stopped) return;
         }
         // _damage on a character: the fight is on, the player is hurt by it, the hit points fall.
@@ -717,7 +726,7 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
             b.regen = h.regen; b.level = h.level; b.meditating = false;
             upkeep::run(uk, env.tick, last_before, b);
             h.hp = b.hp; h.mana = b.mana; h.sta = b.sta;
-            if (b.survival != cs.ub.survival) z.warm[i].skills.set("survival", b.survival);
+            if (b.survival != cs.ub.survival) z.warm[i].skills.set(nm(w.names.skills, "survival"), b.survival);
             cs.ub = b;
             continue;
         }
