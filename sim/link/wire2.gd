@@ -141,7 +141,7 @@ static func plain(sparse: Dictionary) -> Dictionary:
 ## relation fields, as `Wire.snapshot_to_state` makes them); `old` is {} for a
 ## full state. `cache` (optional, shared between viewers of one zone and one
 ## tick) holds id -> {"block"} and -id-1 -> {"delta", "from", "to"} so each is
-## made once; a delta is reused only for the same pair of body objects.
+## made once; a delta is reused only for the same pair of bodies (equal contents).
 ## `me_id` is the viewer's own body: it carries the private part (bag, bank, quests ...) that nobody else
 ## may be sent, so its block and delta never enter the cache nor come from it.
 static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}, me_id: int = -1) -> PackedByteArray:
@@ -191,14 +191,23 @@ static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}, me
 		if is_same(po, pb) or po == pb:
 			continue
 		var d := PackedByteArray()
-		# Cached by the pair of objects: viewers with the same base share it.
-		var c2 = cache.get(-id - 1) if id != me_id else null
-		if c2 != null and is_same(c2["from"], po) and is_same(c2["to"], pb):
-			d = c2["delta"]
-		else:
+		# Cached by the pair of bodies (up to 4 pairs a body: viewers whose last sent state is of different ages): viewers
+		# with the same base share it.
+		var found := false
+		var pairs = cache.get(-id - 1) if id != me_id else null
+		if pairs != null:
+			for pr in pairs:
+				if (is_same(pr[0], po) or pr[0] == po) and (is_same(pr[1], pb) or pr[1] == pb):
+					d = pr[2]
+					found = true
+					break
+		if not found:
 			d = delta(po, pb)
 			if id != me_id:
-				cache[-id - 1] = {"delta": d, "from": po, "to": pb}
+				if pairs == null:
+					cache[-id - 1] = [[po, pb, d]]
+				elif pairs.size() < 4:
+					pairs.append([po, pb, d])
 		Wire._varint(dl, id)
 		dl.append_array(d)
 		ndl += 1

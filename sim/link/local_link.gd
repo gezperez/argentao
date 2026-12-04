@@ -38,6 +38,10 @@ var _view_ids := {}
 ## The last frozen ground of each zone (this process): when a tick's copy equals it the old object is
 ## kept, so a state's ground is the same object tick after tick and the diff is one identity test.
 static var _frozen_prev := {}
+## zone name -> {body id -> {"b": its sparse dictionary, "f": {relation flags -> that dictionary with them}}}, kept from tick to
+## tick: a body whose sparse dictionary equals last tick's keeps the OLD object, and so do its flagged copies, so for every
+## viewer a body that did not change is one identity test in the section and the diffs (docs/SCALE.md 18.10c).
+static var _sparse_prev := {}
 ## Cells of the zone block's hash, in tiles (a power of two: shifted).
 const CELL_SHIFT := 3
 
@@ -360,6 +364,10 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 	var bodies: Dictionary = block["bodies"]
 	var rels: Dictionary = block["rel"]
 	var pv: Array = _viewer_rel(p)
+	var zkeep: Dictionary = _sparse_prev.get(world.map.name, {})
+	if zkeep.size() > world.entities.size() * 2:
+		zkeep = {}
+	_sparse_prev[world.map.name] = zkeep
 	var ids: Array
 	if interest_in.x > 0:
 		ids = _ids_in_box(p, block)
@@ -375,12 +383,17 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 			var b = _body(e, false)
 			b.townsfolk = world.is_townsfolk(e)
 			base = Wire.to_sparse(b, Body)
+			var keep = zkeep.get(id)
+			if keep != null and keep["b"] == base:
+				base = keep["b"]
+			else:
+				zkeep[id] = {"b": base, "f": {}}
 			bodies[id] = base
 		var rel = rels.get(id)
 		if rel == null:
 			rel = _body_rel(e)
 			rels[id] = rel
-		s.other_sparse[id] = _relate_fast(base, rel, pv)
+		s.other_sparse[id] = _relate_fast(base, rel, pv, zkeep[id]["f"] if zkeep.has(id) else null)
 
 
 ## The zone's bodies by cell, built by the first player who looks in a tick.
@@ -507,7 +520,7 @@ func _viewer_rel(p) -> Array:
 
 
 ## `_relate_sparse` from the two precomputed halves.
-func _relate_fast(base: Dictionary, rel: Array, pv: Array) -> Dictionary:
+func _relate_fast(base: Dictionary, rel: Array, pv: Array, made = null) -> Dictionary:
 	var friend: bool = rel[0] and (pv[0] == rel[1] or (pv[1] and rel[2]))
 	var enemy: bool = pv[2] != "" and rel[3] != "" and pv[2] != rel[3]
 	var mate: bool = pv[3] >= 0 and pv[3] == rel[4]
@@ -515,6 +528,10 @@ func _relate_fast(base: Dictionary, rel: Array, pv: Array) -> Dictionary:
 	var ignores_me: bool = pv[5] and pv[4] >= rel[6]
 	if not (friend or enemy or mate or ghost_friend or ignores_me):
 		return base
+	# One copy per combination of flags, shared by every viewer (and kept while the body is unchanged).
+	var key: int = int(friend) | (int(enemy) << 1) | (int(mate) << 2) | (int(ghost_friend) << 3) | (int(ignores_me) << 4)
+	if made != null and made.has(key):
+		return made[key]
 	var d: Dictionary = base.duplicate()
 	if friend:
 		d["friend"] = true
@@ -526,6 +543,8 @@ func _relate_fast(base: Dictionary, rel: Array, pv: Array) -> Dictionary:
 		d["ghost_friend"] = true
 	if ignores_me:
 		d["ignores_me"] = true
+	if made != null:
+		made[key] = d
 	return d
 
 
