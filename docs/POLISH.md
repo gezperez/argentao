@@ -50,6 +50,14 @@ The game has no sound today.
 - **PO6. Key rebinding.** Every action's key changeable in settings,
   conflicts refused; the README key table is generated from the bindings
   so it never drifts again (DECISIONS 36).
+  **Built (view/bindings.gd):** one table of actions with up to two keys
+  each, saved under `[keys]` in `settings.cfg` (only changes); a Keys screen
+  in the settings (click a slot, press the key; a key another action has is
+  refused by name; Esc and Enter are kept; reset to defaults). Fixed on
+  purpose: Esc, Enter, the arrows and WASD in menus and the map, the number
+  keys that answer a question or fill a quick slot from the bag menu, Shift
+  on the target key (friend). The README table between the keys markers is
+  written by `tools/readme_keys.gd`; a test fails when it drifts.
 - **PO7. A signed macOS app.** Export templates (a download), an exported
   `.app`, signed and notarised. Needs the owner's Apple developer account;
   the owner runs the signing step. The unsigned build, installer and updater come first, in

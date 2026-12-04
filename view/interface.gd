@@ -101,7 +101,7 @@ static func _build_interface(main) -> void:
 	main._team_leave_button = main._team_button("Leave the team  2", main._team_leave)
 	team_buttons.add_child(main._team_hold_button)
 	team_buttons.add_child(main._team_leave_button)
-	team_buttons.add_child(main._team_button("Close  L", main._team_close))
+	team_buttons.add_child(main._team_button("Close  " + main.keys.text("team"), main._team_close))
 	team_box.add_child(team_buttons)
 	main._layer.add_child(main._team_win)
 
@@ -211,17 +211,20 @@ static func _build_interface(main) -> void:
 	menu.position = Vector2(4, 524)
 	menu.add_theme_constant_override("h_separation", 4)
 	menu.add_theme_constant_override("v_separation", 4)
-	for entry in [["Bestiary  B", KEY_B], ["Character  K", KEY_K], ["Map  N", KEY_N], ["Sound  M", KEY_M], ["New  F9", KEY_F9], ["Team  L", KEY_L]]:
+	for entry in [["Bestiary", "bestiary"], ["Character", "sheet"], ["Map", "map"], ["Sound", "sound"], ["New", "new_game"], ["Team", "team"]]:
 		var item := Button.new()
-		item.text = entry[0]
+		item.text = "%s  %s" % [entry[0], main.keys.text(entry[1])]
+		item.set_meta("action", entry[1])
+		item.set_meta("name", entry[0])
+		main._key_buttons.append(item)
 		item.focus_mode = Control.FOCUS_NONE
 		item.custom_minimum_size = Vector2(94, 24)
 		item.add_theme_font_size_override("font_size", 12)
-		item.pressed.connect(main._press_key.bind(entry[1]))
+		item.pressed.connect(main._press_action.bind(entry[1]))
 		menu.add_child(item)
-		if entry[1] == KEY_M:
+		if entry[1] == "sound":
 			main._sound_button = item
-		if entry[1] == KEY_F9:
+		if entry[1] == "new_game":
 			main._new_button = item
 	main._apply_sound()
 	side_root.add_child(menu)
