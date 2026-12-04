@@ -3,6 +3,7 @@
 // asleep (`_may_sleep`), idles (`_dormant`, `_idle`: the once-a-second 45 % step), or goes on to its turn. Whether
 // anyone is near (Senses.anyone_near) and whether loot lies under it are recorded context; the step is a reaction.
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,8 @@ struct Context {
     bool quiet = false, sleeping = true, move_ok = false;
     std::vector<bool> near;  // each anyone_near answer, in the order asked
     size_t next_near = 0;
+    // The zone step's own move (E7a): when set, the wander step is done by this (it returns try_move's answer) instead of read from the line.
+    std::function<bool(int64_t id, int64_t dx, int64_t dy)> mover;
 };
 
 // "sleep", "idle" or "think". The step of an idle comes back as the reaction `move:id,dx,dy,ok@before@after`.

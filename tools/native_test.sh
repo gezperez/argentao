@@ -90,5 +90,20 @@ else
 	cat "$tmp/shadow.txt"
 	status=1
 fi
+# E7a: the zone shadow. A creature-only zone runs in GDScript; its save goes to the C++ zone step, which runs the same ticks over its
+# own rows; the dumps of the zone must be equal (tools/zone_shadow.gd: SCENE, SLEEP, WARM, TICKS).
+if [ -x engine/build/zone_shadow ]; then
+	for variant in "SLEEP=1" "SLEEP=0" "SLEEP=0 SCENE=far" "SLEEP=1 SCENE=far WARM=40"; do
+		zs="$tmp/zs"; rm -rf "$zs"; mkdir -p "$zs"
+		env $variant OUT="$zs" godot --headless --path . --script res://tools/zone_shadow.gd > "$zs/gd.log" 2>&1 < /dev/null
+		if engine/build/zone_shadow . "$zs" > "$zs/cpp.txt" 2> "$zs/err.txt" && [ -s "$zs/gd_dump.txt" ] && cmp -s "$zs/cpp.txt" "$zs/gd_dump.txt"; then
+			echo "native: zone shadow ($variant): $(grep '^zone shadow' "$zs/gd.log" | cut -c14-)"
+		else
+			echo "native: the zone shadow ($variant) differs:"
+			cat "$zs/err.txt"; diff "$zs/cpp.txt" "$zs/gd_dump.txt" | head -6
+			status=1
+		fi
+	done
+fi
 rm -rf "$tmp"
 exit $status
