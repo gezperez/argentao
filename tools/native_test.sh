@@ -110,5 +110,18 @@ if [ -x engine/build/zone_shadow ]; then
 		fi
 	done
 fi
+# E7a e1a: the percept shadow. The bench world runs 600 ticks in GDScript; for every adventurer what Senses.look and foes_on see
+# (foes, an ally's foe, prey, enemies, allies, hostiles, the pile to loot) must equal what the C++ rows give (tools/percept_dump.gd: WARM, SEED).
+if [ -x engine/build/percept_shadow ]; then
+	ps="$tmp/ps"; rm -rf "$ps"; mkdir -p "$ps"
+	OUT="$ps" WARM=600 godot --headless --path . --script res://tools/percept_dump.gd > "$ps/gd.log" 2>&1 < /dev/null
+	if engine/build/percept_shadow . "$ps" > "$ps/cpp.txt" 2> "$ps/err.txt" && [ -s "$ps/percepts.txt" ] && cmp -s "$ps/cpp.txt" "$ps/percepts.txt"; then
+		echo "native: percept shadow: $(grep '^percept shadow' "$ps/gd.log" | cut -c17-), $(grep -c 'foes [0-9]' "$ps/percepts.txt") with foes, $(grep -c 'prey [0-9]' "$ps/percepts.txt") with prey: 0 differ"
+	else
+		echo "native: the percept shadow differs:"
+		cat "$ps/err.txt"; diff "$ps/cpp.txt" "$ps/percepts.txt" | head -6
+		status=1
+	fi
+fi
 rm -rf "$tmp"
 exit $status
