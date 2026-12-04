@@ -46,6 +46,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	main = MainScene.instantiate()
+	main.night_enabled = false
 	main.save_path = dir + "/save.json"
 	main.settings_path = dir + "/settings.cfg"
 	main.quiet_world = true
