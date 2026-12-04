@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_wire_deltas",
 	"test_wire_snapshot_shared_equals_plain",
 	"test_wire2_bodies_round_trip",
+	"test_wire2_on_the_wire",
 	"test_interest_box",
 	"test_send_every_two_loses_no_event",
 	"test_net_login_and_see_each_other",
@@ -433,6 +434,38 @@ func test_net_login_and_see_each_other() -> void:
 	var per: int = (a.recv_bytes - before_bytes) / maxi(1, a.recv_packets - before_packets)
 	print("    note: first packets %d bytes in all, later %d bytes a packet" % [before_bytes, per])
 	check(per * 5 < before_bytes, "later snapshots are a small part of the first (%d against %d bytes)" % [per, before_bytes])
+	a.close()
+	b.close()
+	s.shutdown()
+	_cleanup()
+
+
+## Wire v2 end to end (SCALE 15): a client that asks for it (HELLO "wire2") gets
+## the body section and ends up holding exactly the bodies the server sent it;
+## one that does not ask still gets v1.
+func test_wire2_on_the_wire() -> void:
+	var s = _server()
+	var a = _client(s)
+	var b = _client(s)
+	a.want_wire2 = true
+	check(_play(s, a, "Alice", "concord") and _play(s, b, "Bob", "host"), "a v2 client and a v1 client are in")
+	check(a.wire2 and not b.wire2, "the server said yes to the one that asked only")
+	var pa = _body_of(s, "Alice")
+	var pb = _body_of(s, "Bob")
+	for i in range(30):
+		if i % 3 == 0:
+			pb.pos += Vector2i(1 if i % 6 == 0 else -1, 0)
+		_until(s, [a, b], func(): return false, 2)
+	var conn = null
+	for c in s.conns:
+		if c.link != null and c.link.pid == pa.id:
+			conn = c
+	check(conn != null and conn.wire2, "the connection is a v2 one")
+	var sent: Dictionary = conn.history.get(a._last_tick, {})
+	check(not sent.is_empty() and a._state["bodies"] == sent["bodies"], "the client holds the bodies the server sent (%d)" % a._state.get("bodies", {}).size())
+	check(a.resyncs == 0 and b.resyncs == 0, "no resync")
+	var me = a.snapshot().me
+	check(me != null and me.id == pa.id and me.private, "the client's own body arrives with its private part")
 	a.close()
 	b.close()
 	s.shutdown()

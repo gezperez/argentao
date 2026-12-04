@@ -117,6 +117,8 @@ func start(cfg: Dictionary) -> bool:
 			log.error("mail settings not used: %s" % why[0])
 	net.mailer.log_to = net.log_to
 	net.send_every = maxi(1, int(cfg.get("send_every", 2)))
+	if cfg.has("wire2"):
+		net.wire2_allowed = cfg["wire2"] == true
 	if int(cfg.get("hash_jobs", 0)) > 0:
 		net.hash_jobs = int(cfg["hash_jobs"])
 	if int(cfg.get("hash_waiting", 0)) > 0:

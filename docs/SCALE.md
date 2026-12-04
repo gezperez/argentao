@@ -833,9 +833,15 @@ because the native `SnapshotBuilder` should emit exactly this (blocks encoded
 once per zone per tick, deltas cached per base tick, relations as bits), and
 the Client line can write and test its decoder against `wire2.gd` now.
 
-**Switch-on.** A capability bit in `HELLO` (`wire2`) lets a client ask for v2;
-the server answers per connection, so v1 and v2 clients can share a server
-during the change. Planned with the native builder at E9; until then v1.
+**Switch-on (built).** A client asks in `HELLO` (`"wire2": true`; `NetLink.want_wire2`,
+default false); the server answers in `HELLO_OK` (`"wire2"`) per connection, so v1
+and v2 clients share a server (`--wire2 0` refuses it). A v2 connection gets
+`"bf"` (the field names) in its `ZONE` message and `{"t","base","d","bb","e"}`
+snapshots; the client applies `d` to the state without bodies and then
+`Wire2.apply(bb, state["bodies"])`, and a refused section is the same resync ACK
+as today. The producer is `Wire2.section` (GDScript) for now; the native builder
+replaces it at E9 without changing the protocol. Test: `test_wire2_on_the_wire`.
+The Client line turns `want_wire2` on and runs the online robot with it.
 
 
 ## 16. S0: the sign-in limit (2026-12-04, Server line)
