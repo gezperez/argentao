@@ -66,6 +66,9 @@ var _stats_packets := 0
 
 var _acc := 0.0
 var _stop_check := 0.0
+## Unconfirmed accounts older than this are deleted (SERVER 13.12); checked every hour of real time.
+const UNCONFIRMED_DAYS := 7
+var _purge_wait := 5.0
 var _stat_n := 0
 var _stat_sum := 0.0
 var _stat_max := 0.0
@@ -117,6 +120,9 @@ func start(cfg: Dictionary) -> bool:
 			log.error("mail settings not used: %s" % why[0])
 	net.mailer.log_to = net.log_to
 	net.send_every = maxi(1, int(cfg.get("send_every", 2)))
+	net.confirm_required = cfg.get("confirm", false) == true
+	if net.confirm_required and net.mailer.describe() == "no mail service":
+		log.warn("new accounts must confirm their email address but there is no mail service: nobody can confirm. Set up mail.json (docs/DEPLOY.md) or start with --no-confirm")
 	if cfg.has("wire2"):
 		net.wire2_allowed = cfg["wire2"] == true
 	if int(cfg.get("hash_jobs", 0)) > 0:
@@ -145,6 +151,7 @@ func start(cfg: Dictionary) -> bool:
 		log.warn("a trade was in flight when the server stopped: both characters were written from the journal (see trades.log)")
 	log.info("bans: %d on the list" % net.bans.count())
 	log.info("mail: %s" % net.mailer.describe())
+	log.info("email confirmation: %s (%d accounts waiting)" % ["required for new accounts" if net.confirm_required else "off", accounts.unconfirmed_count()])
 	_set_versions(cfg)
 	var listed: int = net.names.load_file("res://server/blocked_names.txt") + net.names.load_file(data_dir + "/blocked_names.txt")
 	log.info("name filter: %d entries" % listed)
@@ -263,6 +270,10 @@ func process(delta: float) -> int:
 			log.info("stop file found")
 			stopping = true
 			return 0
+	_purge_wait -= delta
+	if _purge_wait <= 0.0:
+		_purge_wait = 3600.0
+		purge_unconfirmed()
 	_acc += delta
 	var dt: float = 1.0 / World.TICKS_PER_SECOND
 	var n := 0
@@ -290,6 +301,17 @@ func process(delta: float) -> int:
 	if world.tick % 1200 == 0 and n > 0:
 		_set_clock(world)
 	return n
+
+
+## Deletes the accounts that never confirmed (SERVER 13.12), logging how many in
+## the server log and the moderation log. Returns their names.
+func purge_unconfirmed() -> Array:
+	var now: int = int(Time.get_unix_time_from_system())
+	var gone: Array = accounts.purge_unconfirmed(now, UNCONFIRMED_DAYS * 86400)
+	if not gone.is_empty():
+		log.info("%d unconfirmed accounts older than %d days deleted" % [gone.size(), UNCONFIRMED_DAYS])
+		net.penalties.record(now, "purge: %d unconfirmed accounts older than %d days deleted (%s)" % [gone.size(), UNCONFIRMED_DAYS, ", ".join(gone)])
+	return gone
 
 
 ## One line: the tick times since `stats reset` (p50, p99, max, in ms), what the

@@ -665,7 +665,7 @@ func test_signal_stop_and_restart() -> void:
 	var zone_then := ""
 	var pids: Array = []
 	for round in range(2):
-		var pid: int = OS.create_process("/bin/bash", [script, "--data", dir, "--port", str(port), "--admin-port", "0", "--autosave", "40", "--parent", str(OS.get_process_id())])
+		var pid: int = OS.create_process("/bin/bash", [script, "--data", dir, "--port", str(port), "--admin-port", "0", "--autosave", "40", "--no-confirm", "--parent", str(OS.get_process_id())])
 		check(pid > 0, "the server process starts (%d)" % round)
 		pids.append(pid)
 		var c = NetLink.new()

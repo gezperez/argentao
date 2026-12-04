@@ -144,6 +144,7 @@ func _run() -> void:
 	check("a walk is seen back from the server", main.snap.me.pos != start, str(start))
 	check("the v2 body section is %s" % ("on" if wire2 else "off"), main.link != null and main.link.get("wire2") == wire2, str(main.link.get("wire2")))
 	await frames(40)
+	await confirm_section(url)
 	await chat_section(url)
 	await frames(40)
 	await interest_section()
@@ -275,6 +276,33 @@ func interest_section() -> void:
 
 
 ## Chat between two players: a second client, "Botty", in the same city.
+## The email confirmation path (SERVER 13.12), with a bot of its own: the server asks for it for this one account only.
+func confirm_section(url: String) -> void:
+	print("\n-- Email confirmation")
+	var conf = NetLink.new()
+	conf.want_wire2 = wire2
+	conf.connect_to("ws://" + url)
+	check("a bot connects", await wait_for(func(): conf.pump(); return conf.phase == "auth"))
+	game.net.confirm_required = true
+	var before: int = mail.sent.size()
+	var acct := "confy%d" % (randi() % 100000)
+	conf.register(acct, "secret-conf-1", "confy@example.com")
+	check("registering says a code was mailed", await wait_for(func(): conf.pump(); return not conf.result.is_empty()) and conf.result.get("confirm", false) == true)
+	game.net.confirm_required = false
+	check("the code is in the mail to the address", mail.sent.size() == before + 1 and mail.sent[-1]["to"] == "confy@example.com" and mail.last_code().length() == 14)
+	var first: String = mail.last_code()
+	conf.login(acct, "secret-conf-1")
+	await wait_for(func(): conf.pump(); return not conf.result.is_empty())
+	check("a login before confirming is told so, with no session", conf.result.get("code", "") == "unconfirmed" and conf.phase == "auth", str(conf.result))
+	conf.confirm_account(acct, "AAAA-AAAA-AAAA")
+	await wait_for(func(): conf.pump(); return not conf.result.is_empty())
+	check("a wrong code is refused in plain words", not conf.result.get("ok", true) and str(conf.result.get("error", "")).contains("wrong or has run out"), str(conf.result))
+	conf.confirm_account(acct, first)
+	check("the right code confirms and logs in", await wait_for(func(): conf.pump(); return conf.phase == "lobby"), str(conf.result))
+	conf.close()
+	mail.sent.clear()
+
+
 func chat_section(url: String) -> void:
 	print("\n-- Chat")
 	bot = NetLink.new()

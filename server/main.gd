@@ -15,6 +15,8 @@ extends SceneTree
 ##                        loot and sounds near them; docs/SCALE.md 13)
 ##   --send-every <n>     a snapshot every n-th tick (default 2: 10 Hz; 1 is 20 Hz)
 ##   --max-connections <n>  the cap on connections (default 64)
+##   --no-confirm         new accounts need no email confirmation (local and test servers
+##                        with no mail service; a real server must confirm: SERVER 13.12)
 ##   --wire2 <0|1>        whether a client may ask for the v2 body section (default 1)
 ##   --hash-jobs <n>      password hashes at once (default 2: set it to the free cores)
 ##   --hash-waiting <n>   sign-ins waiting for a hash before "server busy" (default 8;
@@ -36,11 +38,16 @@ var _ending := false
 func _initialize() -> void:
 	set_auto_accept_quit(false)
 	Engine.max_fps = 200
-	var cfg := {"port": 7777, "admin_port": 7778}
+	# A real server makes new accounts confirm their address (SERVER 13.12); --no-confirm for local ones.
+	var cfg := {"port": 7777, "admin_port": 7778, "confirm": true}
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var i := 0
 	while i < args.size():
 		var key: String = args[i]
+		if key == "--no-confirm":
+			cfg["confirm"] = false
+			i += 1
+			continue
 		var value: String = args[i + 1] if i + 1 < args.size() else ""
 		match key:
 			"--data": cfg["data"] = value

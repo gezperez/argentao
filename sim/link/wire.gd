@@ -43,6 +43,9 @@ const CHAT := 14
 const SOCIAL := 15
 ## A trade operation (docs/SERVER.md 19): {op, name | items, gold | rev}.
 const TRADE := 16
+## Email confirmation of a new account (docs/SERVER.md 13.12): CONFIRM {name, code} confirms and logs in; RESEND {name} asks for a new code.
+const CONFIRM := 17
+const RESEND := 18
 # Down (server to client).
 const HELLO_OK := 32
 const RESULT := 33
