@@ -7,6 +7,13 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script res://tools/load_bots.gd -- \
 ##     --port 7777 --n 25 --seconds 90 [--cities thornhold,...] [--burst 5]
+##     [--stay] [--prefix Lb] [--spacing 0.2] [--go-file path] [--wire2 1]
+##
+## --stay: the bots mill about where they spawned (a crowd in one place) instead of walking out of the city.
+## --prefix: the first letters of the names, so several bot processes (tools/load_test.sh LOAD_PROCS) do not clash.
+## --spacing: seconds between one connection and the next while setting up.
+## --go-file: after READY, wait until this file exists (the runner makes it when every process is READY) so the
+## processes warm up and measure together. --wire2 1: ask for the v2 body section (default 0, as the client).
 ##
 ## It prints lines the script reads: READY (all in the world), MEASURE_START,
 ## BURST (five logins at once), MEASURE_END, RESULT.
@@ -22,6 +29,10 @@ var n := 10
 var seconds := 90.0
 var cities: Array = ["thornhold"]
 var prefix := "Lb"
+var stay := false
+var spacing := 0.2
+var go_file := ""
+var want_wire2 := false
 var bots: Array = []
 var burst_bots: Array = []
 var phase := "setup"
@@ -69,6 +80,14 @@ func _initialize() -> void:
 			"--seconds": seconds = float(value)
 			"--burst": burst_n = int(value)
 			"--cities": cities = Array(value.split(",", false))
+			"--stay":
+				stay = true
+				i += 1
+				continue
+			"--prefix": prefix = value
+			"--spacing": spacing = float(value)
+			"--go-file": go_file = value
+			"--wire2": want_wire2 = value in ["1", "true", "on"]
 			_:
 				printerr("unknown option %s" % key)
 				quit(2)
@@ -89,7 +108,7 @@ func _initialize() -> void:
 
 ## A name of letters only ("Lbaa", "Lbab", ...): the character and the account.
 func _name(k: int) -> String:
-	return prefix + char(97 + (k / 26) % 26) + char(97 + k % 26)
+	return prefix + char(97 + (k / 676) % 26) + char(97 + (k / 26) % 26) + char(97 + k % 26)
 
 
 func _process(delta: float) -> bool:
@@ -99,6 +118,9 @@ func _process(delta: float) -> bool:
 			_setup(delta)
 		"warm":
 			_drive(bots, delta)
+			if go_file != "" and not FileAccess.file_exists(go_file):
+				t_phase = 0.0
+				return false
 			if t_phase >= 8.0:
 				_start_measure()
 		"measure":
@@ -123,7 +145,7 @@ func _process(delta: float) -> bool:
 
 func _setup(delta: float) -> void:
 	var all: Array = bots + burst_bots
-	if _setup_started < all.size() and t_phase >= 0.2 * _setup_started:
+	if _setup_started < all.size() and t_phase >= spacing * _setup_started:
 		_connect(all[_setup_started])
 		_setup_started += 1
 	var ready := 0
@@ -139,13 +161,14 @@ func _setup(delta: float) -> void:
 			b.state = "away"
 		phase = "warm"
 		t_phase = 0.0
-	elif t_phase > 240.0:
+	elif t_phase > maxf(240.0, spacing * all.size() * 3.0 + 120.0):
 		print("FAIL setup took too long: %d of %d ready" % [ready, all.size()])
 		quit(1)
 
 
 func _connect(b: Bot) -> void:
 	b.link = NetLink.new()
+	b.link.want_wire2 = want_wire2
 	b.link.connect_to("ws://127.0.0.1:%d" % port)
 	b.state = "connecting"
 	b.t = 0.0
@@ -321,7 +344,7 @@ func _walk(b: Bot, snap, me) -> void:
 		b.last_pos = me.pos
 	if b.stuck > 12 or b.dir_left <= 0:
 		b.dir_left = 20 + rng.randi() % 40
-		var heading: Vector2i = _toward_exit(snap, me)
+		var heading: Vector2i = Vector2i.ZERO if stay else _toward_exit(snap, me)
 		if b.stuck > 12 or heading == Vector2i.ZERO:
 			heading = Vector2i(rng.randi() % 3 - 1, rng.randi() % 3 - 1)
 		b.heading = heading
