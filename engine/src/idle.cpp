@@ -18,6 +18,7 @@ int64_t as_int(const Value* v) {
 bool as_bool(const Value* v) { return v != nullptr && v->type == Value::Type::Bool && v->b; }
 
 bool near(Context& c) {
+    if (c.near_fn) return c.near_fn();
     const bool r = c.next_near < c.near.size() ? bool(c.near[c.next_near]) : false;
     ++c.next_near;
     return r;

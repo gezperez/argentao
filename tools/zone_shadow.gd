@@ -3,6 +3,7 @@ extends SceneTree
 ## step (engine/build/zone_shadow), which runs the same ticks over its own rows; the two dumps of the creature zone are compared.
 ## The proof of E7 from here on: dump equality, not recorded answers.
 ##   SCENE   creatures (default): wolves, rats and deer wandering in a zone nobody is near; tier 0.
+##           watched: a player stands still in a far corner of the zone (watchers 1: the senses grid answers; nobody is within reach).
 ##           far: the same zone two exits from the player (tier 1: its step comes every FAR_EVERY ticks).
 ##   SLEEP   0: creatures never fall asleep, so they all wander (default 1).
 ##   RANDOM  0: creatures come back near their homes, not at random spots (default 1, the game's).
@@ -32,7 +33,7 @@ func _init() -> void:
 	home.spawn = Vector2i(2, 2)
 	var w = World.new(int(_env("SEED", "5")), home)
 	w.spawn_player(Vector2i(2, 2), "warrior")
-	var field = GameMap.new(36, 28)
+	var field = GameMap.new(64 if scene == "watched" else 36, 40 if scene == "watched" else 28)
 	field.name = "z1"
 	field.spawn = Vector2i(2, 2)
 	# Some trees and a pond, so bodies meet walls.
@@ -64,6 +65,8 @@ func _init() -> void:
 			if e != null and i % 5 == 0:
 				e.hp = maxi(1, e.max_hp / 3)
 	w._use_zone("z0")
+	if scene == "watched":
+		w.travel("z1", Vector2i(61, 37))
 	w.sleeping = _env("SLEEP", "1") == "1"
 	w.random_spawns = _env("RANDOM", "1") == "1"
 	for i in range(warm):
@@ -80,11 +83,12 @@ func _init() -> void:
 	spec.store_line("flags %s" % field.native_flags().hex_encode())
 	spec.store_line("tier %d" % int(z.get("tier", 0)))
 	spec.store_line("quiet %d" % (1 if int(z.get("watchers", 0)) == 0 else 0))
+	spec.store_line("player %d" % (1 if w._zone_has_player("z1") else 0))
 	spec.store_line("sleeping %d" % (1 if w.sleeping else 0))
 	spec.store_line("random %d" % (1 if w.random_spawns else 0))
 	var ran := PackedStringArray()
 	var kill_every: int = int(_env("KILLS", "0"))
-	var ids: Array = w.zones["z1"]["entities"].keys()
+	var ids: Array = w.zones["z1"]["entities"].keys().filter(func(id): return w.zones["z1"]["entities"][id].kind == "npc")
 	var n_kills := 0
 	for i in range(ticks):
 		w.events.clear()
@@ -124,7 +128,7 @@ func _init() -> void:
 	for id in ids2:
 		var e = zg["entities"][id]
 		var moved: bool = e.moved_tick > saved_tick
-		lines.append("row %d heading %d,%d home %d,%d respawn %s claim %d rest %d moved %s" % [e.id, e.heading.x, e.heading.y, e.home.x, e.home.y,
+		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-"])
 	lines.append("dead %s" % ",".join(PackedStringArray(zg.get("dead", {}).keys().map(func(i): return str(i)))))
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)

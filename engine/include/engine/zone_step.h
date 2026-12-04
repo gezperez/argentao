@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "engine/dice.h"
+#include "engine/grid.h"
 #include "engine/kill.h"
 #include "engine/world.h"
 #include "engine/zoneclock.h"
@@ -32,8 +33,11 @@ struct Runtime {
     std::unordered_map<int32_t, int32_t> occupancy;  // y * width + x -> id
     std::vector<int32_t> spawn_tiles;                // World._spawn_tiles_of, in reading order (made on first use)
     bool spawn_tiles_made = false;
+    Grid grid;                                       // the senses grid (Senses): the bodies filed by plane, kept with the rows
+    int grid_id = 1;
+    std::string stopped;                             // set by a rule that needs what is not built yet
 };
-Runtime make_runtime(const Zone& z, int width);
+Runtime make_runtime(const Zone& z, int width, int height);
 
 // A creature's death by nothing a character did (killer = itself): World._kill for a creature, on the rows (the kill rules of E4b, the pile
 // on its tile, the dead list). `turns_open` is the Env's. Returns "" or what it cannot do.

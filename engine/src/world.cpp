@@ -166,7 +166,10 @@ bool read_template(World& w, const std::string& name, Hot& h, Warm& m, Cold& c) 
     h.boss = as_bool(get(*t, "boss"), false);
     h.regen = as_int(get(*t, "regen"));
     h.family = w.families.intern(as_str(get(*t, "family")));
-    h.faction = w.factions.intern(as_str(get(*t, "side")));
+    {
+        const std::string side = as_str(get(*t, "side"));
+        h.faction = side.empty() ? -1 : w.factions.intern(side);  // -1: none (rows.h)
+    }
     m.xp_reward = as_int(get(*t, "xp"));
     m.gold_min = int_at(get(*t, "gold"), 0, 0);
     m.gold_max = int_at(get(*t, "gold"), 1, 0);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -13,10 +14,25 @@
 
 namespace engine::zone_step {
 
-Runtime make_runtime(const Zone& z, int width) {
+namespace {
+
+// Entity._regrid's plane: 0 characters, 1 soldiers, 2 hostile creatures, 3 the rest.
+int plane_of(const Hot& h) {
+    if (h.kind != Kind::Npc) return 0;
+    return h.faction >= 0 ? 1 : (h.hostile ? 2 : 3);
+}
+void file(Runtime& rt, const Hot& h) { rt.grid.file(rt.grid_id, h.id, h.alive ? plane_of(h) : -1, h.x, h.y); }
+
+}  // namespace
+
+Runtime make_runtime(const Zone& z, int width, int height) {
     Runtime rt;
-    for (const Hot& h : z.hot)
-        if (h.live && h.alive && !h.ghost) rt.occupancy[h.y * width + h.x] = h.id;
+    rt.grid.reset(rt.grid_id, width, height);
+    for (const Hot& h : z.hot) {
+        if (!h.live) continue;
+        if (h.alive && !h.ghost) rt.occupancy[h.y * width + h.x] = h.id;
+        if (h.alive) file(rt, h);
+    }
     return rt;
 }
 
@@ -41,12 +57,14 @@ bool try_move(Zone& z, Runtime& rt, const Env& env, Hot& h, int64_t dx, int64_t 
     // Creatures keep out of towns (soldiers to their own side's: not handled, the zone has no faction bodies) and off the ways out.
     if (h.kind == Kind::Npc && (f & kSafe) && (h.hostile || h.faction >= 0)) return false;
     if (h.kind == Kind::Npc && (f & kExit)) return false;
+    if (h.faction >= 0) rt.stopped = "a soldier moving (it wakes the sleepers round it)";
     rt.occupancy.erase(int32_t(h.y * env.width + h.x));
     h.prev_x = h.x;
     h.prev_y = h.y;
     h.x = int32_t(tx);
     h.y = int32_t(ty);
     rt.occupancy[int32_t(ty * env.width + tx)] = h.id;
+    file(rt, h);
     const int64_t step_ticks = int64_t(std::llround(double(h.move_delay) * 1.0));
     h.move_at = after(env, h, h.move_at, step_ticks, zone_step);
     h.moved_tick = env.tick;
@@ -181,6 +199,7 @@ void tick_respawn(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w
     h.y = h.prev_y = ay;
     h.move_at = h.attack_at = h.cast_at = 0;
     rt.occupancy[int32_t(ay * env.width + ax)] = h.id;
+    file(rt, h);
 }
 
 // World._respawn_due over the dead list.
@@ -241,6 +260,11 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         if (!h.alive) return "a dead body outside the dead list";
         const Warm& m = z.warm[i];
         if (!m.effects.empty()) return "effects";
+        if (h.kind == Kind::Player) {
+            // A player standing still, whole and not meditating: nothing of its own happens in the step (its turns come from its keys).
+            if (h.hp < h.max_hp || h.mana < h.max_mana || h.sta < h.max_sta || h.meditating || h.regen > 0) return "a player who is hurt, tired or meditating";
+            continue;
+        }
         // Upkeep: a creature has no skills; the survival and meditation parts do not apply.
         {
             upkeep::Body b;
@@ -272,10 +296,21 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         c.quiet = env.quiet;
         c.sleeping = env.sleeping;
         c.mover = [&](int64_t, int64_t dx, int64_t dy) { return try_move(z, rt, env, h, dx, dy, clock.zone_step); };
+        // Senses.anyone_near: a live body in the buckets round it (characters; for a soldier, the other soldiers too).
+        c.near_fn = [&]() {
+            std::vector<int32_t> ids;
+            rt.grid.candidates(rt.grid_id, h.x, h.y, int(h.aggro_range), h.faction >= 0, h.id, 1 << 30, ids);
+            for (int32_t id : ids) {
+                auto sl = z.slot.find(id);
+                if (sl != z.slot.end() && z.hot[size_t(sl->second)].live && z.hot[size_t(sl->second)].alive) return true;
+            }
+            return false;
+        };
         std::vector<std::string> reactions;
         const std::string out = idle::dispatch(dice, c, e, reactions);
+        if (!rt.stopped.empty()) return rt.stopped;
         if (out == "sleep") asleep.insert(h.id);
-        else if (out == "think") return "creatures that think";
+        else if (out == "think") return "creatures that think (body " + std::to_string(h.id) + " at " + std::to_string(h.x) + "," + std::to_string(h.y) + ", aggro " + std::to_string(h.aggro_range) + ", threat " + std::to_string(e.threat) + ", target " + std::to_string(h.target_id) + ")";
         (void)reactions;
     }
     z.rng = int64_t(dice.state());
@@ -337,6 +372,7 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
     m.effect_power.clear();
     m.effect_source.clear();
     rt.occupancy.erase(int32_t(h.y * env.width + h.x));
+    file(rt, h);  // dead: out of the grid
     h.respawn_at = r.respawn_at;
     ground::apply_kill(z, env.tick, h.x, h.y, r);
     m.threat.clear();

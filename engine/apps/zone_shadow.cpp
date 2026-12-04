@@ -48,6 +48,7 @@ int main(int argc, char** argv) {
                 for (size_t i = 0; i + 1 < hex.size(); i += 2) env.flags.push_back(uint8_t(std::stoi(hex.substr(i, 2), nullptr, 16)));
             } else if (key == "tier") ls >> tier;
             else if (key == "quiet") { int q; ls >> q; env.quiet = q != 0; }
+            else if (key == "player") { int q; ls >> q; env.has_player = q != 0; }
             else if (key == "random") { int q; ls >> q; env.random_spawns = q != 0; }
             else if (key == "sleeping") { int q; ls >> q; env.sleeping = q != 0; }
             else if (key == "kill") { int64_t t; int32_t id; ls >> t >> id; kills.push_back({t, id}); }
@@ -60,7 +61,7 @@ int main(int argc, char** argv) {
         kill::Speech speech(argv[1]);
         env.items = &items;
         env.speech = &speech;
-        zone_step::Runtime rt = zone_step::make_runtime(z, env.width);
+        zone_step::Runtime rt = zone_step::make_runtime(z, env.width, env.height);
         size_t next_kill = 0;
         auto do_kills = [&](int64_t before_tick) {
             for (; next_kill < kills.size() && kills[next_kill].first < before_tick; ++next_kill) {
@@ -103,8 +104,8 @@ int main(int argc, char** argv) {
             const bool moved = h->moved_tick > saved_tick;
             if (moved) std::snprintf(buf, sizeof buf, "%d,%d@%lld", h->prev_x, h->prev_y, (long long)h->moved_tick);
             std::string mv = moved ? buf : "-";
-            std::snprintf(buf, sizeof buf, "row %d heading %d,%d home %d,%d respawn %s claim %lld rest %d moved ", h->id, h->heading_x, h->heading_y, h->home_x,
-                          h->home_y, h->alive ? "-" : std::to_string(h->respawn_at).c_str(), (long long)h->claimed_by, rested.count(h->id) ? 1 : 0);
+            std::snprintf(buf, sizeof buf, "row %d heading %d,%d home %s respawn %s claim %lld rest %d moved ", h->id, h->heading_x, h->heading_y,
+                          h->kind == Kind::Npc ? (std::to_string(h->home_x) + "," + std::to_string(h->home_y)).c_str() : "-", h->alive ? "-" : std::to_string(h->respawn_at).c_str(), (long long)h->claimed_by, rested.count(h->id) ? 1 : 0);
             std::puts((std::string(buf) + mv).c_str());
         }
         std::string dead = "dead ";
