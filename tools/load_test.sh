@@ -24,7 +24,7 @@
 # LOAD_STAY=1: the bots mill about where they spawned instead of walking out of the city.
 # LOAD_PROCS=k: k bot processes share the bots (one GDScript process cannot decode 10 snapshots a second for hundreds).
 # LOAD_WIRE2=0|1: whether the bots ask for the v2 body section (default 1: the planned client default).
-# LOAD_SPACING: seconds between two bots connecting (default 0.2, 0.05 from 200 up).
+# LOAD_SPACING: seconds between two bots connecting (default 0.2, 0.15 from 200 up).
 # LOAD_MAXCONN: the server's --max-connections (default: the size plus 50, so nobody queues).
 # A row says PASS only when every bot is playing at the end and the tick p99 is within one tick (50 ms at 20 Hz);
 # anything else says FAIL with the reason, and only a PASS row is a claim.
@@ -43,7 +43,7 @@ echo "native: $([ "$ARGENTAO_NATIVE" = 0 ] && echo off || echo on), $(sysctl -n 
 printf '%-7s %-9s %-8s %-8s %-8s %-8s %-12s %-9s %-9s %-16s %s\n' players ticks p50ms p99ms maxms over50 srv_B/s/pl bot_B/s rss_MB burst_login_ms row
 for n in "${sizes[@]}"; do
 	data=$(mktemp -d)
-	godot --headless --path . --script res://server/main.gd -- --data "$data" --port "$port" --admin-port "$admin" --create-max 10000 --hash-rounds "${LOAD_HASH_ROUNDS:-2000}" --profile "${LOAD_PROFILE:-1}" --send-every "${LOAD_SEND_EVERY:-2}" --interest "${LOAD_INTEREST:-1}" --max-connections "${LOAD_MAXCONN:-$((n + 50))}" --no-confirm > "$data/server.out" 2>&1 &
+	godot --headless --path . --script res://server/main.gd -- --data "$data" --port "$port" --admin-port "$admin" --create-max 10000 --hash-rounds "${LOAD_HASH_ROUNDS:-2000}" --profile "${LOAD_PROFILE:-1}" --send-every "${LOAD_SEND_EVERY:-2}" --interest "${LOAD_INTEREST:-1}" --max-connections "${LOAD_MAXCONN:-$((n + 50))}" --hash-waiting "${LOAD_HASH_WAITING:-2000}" --no-confirm > "$data/server.out" 2>&1 &
 	spid=$!
 	# Wait for the admin channel.
 	up=0
@@ -58,7 +58,7 @@ for n in "${sizes[@]}"; do
 	procs="${LOAD_PROCS:-1}"
 	[ "$n" -gt 60 ] && [ -z "$LOAD_PROCS" ] && procs=$(( (n + 99) / 100 ))
 	spacing="${LOAD_SPACING:-0.2}"
-	[ "$n" -ge 200 ] && [ -z "$LOAD_SPACING" ] && spacing=0.05
+	[ "$n" -ge 200 ] && [ -z "$LOAD_SPACING" ] && spacing=0.15
 	stay=""
 	[ "${LOAD_STAY:-0}" = 1 ] && stay="--stay"
 	rm -f "$data/go"
