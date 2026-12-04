@@ -107,6 +107,12 @@ func _init() -> void:
 					adv.side = sides[k % sides.size()]
 				if adv != null and _env("SOCIABLE", "") != "":
 					adv.sociable = float(_env("SOCIABLE", "0.5"))  # SOCIABLE=0.9: it asks anyone to team up
+				if adv != null and _env("MAGIC", "") != "":
+					adv.skills["magic"] = int(_env("MAGIC", "0"))  # MAGIC=100: the gates of the high spells (an aura, a ward) are open
+				if adv != null and _env("LEARN", "") != "":
+					for sp_id in _env("LEARN", "").split(",", false):
+						if not adv.learned.has(sp_id):
+							adv.learned.append(sp_id)  # LEARN=hallowed_ground,second_skin: spells a scroll teaches
 				if adv != null and _env("ADV_HP", "0") != "0":
 					adv.max_hp = int(_env("ADV_HP", "0"))
 					adv.hp = adv.max_hp
@@ -233,6 +239,12 @@ func _init() -> void:
 			for k in wkeys:
 				wk.append("%d:%d" % [int(k), int(e.war_kills[k])])
 			who += " war %d/%d/%d/%s" % [e.army_kills, e.ember_kills, e.concord_kills, ",".join(wk) if not wk.is_empty() else "-"]
+			var sr := PackedStringArray()
+			var srk: Array = e.spell_ready.keys()
+			srk.sort()
+			for k in srk:
+				sr.append("%s:%d" % [str(k), int(e.spell_ready[k])])
+			who += " sr %s nb %s" % [",".join(sr) if not sr.is_empty() else "-", ("%s/%d/%d/%d" % [str(e.next_blow["what"]), int(e.next_blow["left"]), int(e.next_blow["until"]), int(e.next_blow["ticks"])]) if not e.next_blow.is_empty() else "-"]
 		lines.append("row %d heading %d,%d home %s respawn %s claim %d rest %d moved %s faction %s decisions %d flank %d blocked %d threat %s steer %d/%d/%d,%d/%s" % [e.id, e.heading.x, e.heading.y, "%d,%d" % [e.home.x, e.home.y] if e.kind == "npc" else "-",
 			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-",
 			e.faction if e.faction != "" else "-", e.decisions - int(decided.get(id, 0)), e.flank_until, e.blocked_ticks, ",".join(threat) if not threat.is_empty() else "-",
