@@ -208,6 +208,16 @@ func test_chat_limits_and_filter() -> void:
 	h = _hear(s, t)
 	check(h[1].size() == 1, "and speech works again after a wait")
 	s.limits.now += 60.0
+	for i in range(12):
+		a.chat("say", "", "again %d" % i)
+	var slow: Array = []
+	_until(s, t, func():
+		slow.append_array(a.take_events().filter(func(ev): return ev["type"] == "info" and str(ev["text"]).contains("too fast")))
+		return false, 600)
+	check(slow.size() == 1, "a speaker over the limit is told once, not for every line (%d)" % slow.size())
+	_hear(s, t, 300)
+	s.limits.now += 60.0
+	s.limits.now += 60.0
 	s.names.load_file("res://server/blocked_names.txt")
 	var word: String = s.names.words[0]
 	a.chat("say", "", "you " + word + " there")
@@ -221,6 +231,7 @@ func test_chat_limits_and_filter() -> void:
 	check(Chat.clean_text("a\u202Eb\u200Bc\u2028d\u0085e\u2066f\uFEFFg") == "abcdefg", "bidi overrides, zero-width, line separators and C1 controls are stripped")
 	check(Chat.clean_text("caf\u00e9 \u4e2d\u6587 \U0001F600") == "caf\u00e9 \u4e2d\u6587 \U0001F600", "letters, CJK and emoji stay")
 	check(Chat.RING >= 2000, "the report ring holds 2000 lines or more")
+	check(s.chat.net == s, "the chat reaches its server through a weak reference")
 	check(s.chat._whisper_allowed("fresh", "x") and s.chat._whisper_allowed("fresh", "y") and s.chat._whisper_allowed("fresh", "z") and not s.chat._whisper_allowed("fresh", "w"), "but not a fourth person inside ten seconds (one connection)")
 	check(s.chat._whisper_allowed("fresh", "x"), "while a person already whispered to is still allowed")
 	s.stop()

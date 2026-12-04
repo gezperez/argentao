@@ -1357,7 +1357,7 @@ old `say` intent now means `zone`. Every line: control characters and
 invisible or reordering characters out (C0 and C1 controls, soft hyphen,
 zero-width and bidi marks and overrides such as U+202E, line and paragraph
 separators, BOM, tag characters), cut to 200, `names.mask` (SV8 13.2), then the one chat bucket per connection
-(burst 5, one every 2 s). Whispers: at most 3 different people in 10 seconds.
+(burst 5, one every 2 s); a line over the limit is dropped, and the speaker is told "You are talking too fast." at most once every 5 seconds. The chat holds the server only through a weak reference (no cycle). Whispers: at most 3 different people in 10 seconds.
 A line goes to a recipient's connection only; nothing is stored but the report
 ring below.
 

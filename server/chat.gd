@@ -23,7 +23,17 @@ const RING := 2000
 const WHISPER_TARGETS := 3
 const WHISPER_WINDOW := 10.0
 
-var net
+## The server holds this chat and the chat must not hold the server back (a
+## reference cycle would never be freed): a weak reference.
+var net:
+	get:
+		return _net_ref.get_ref() if _net_ref != null else null
+	set(v):
+		_net_ref = weakref(v) if v != null else null
+var _net_ref: WeakRef = null
+## When a connection was last told it talks too fast (limits clock).
+const SLOW_TELL := 5.0
+var _slow_told := {}
 ## {"at", "channel", "zone", "from", "account", "to", "text", "heard": [accounts]}
 var ring: Array = []
 var _whispers := {}   # connection key -> [[time, lower-case target]]
@@ -42,6 +52,11 @@ func send(c, channel: String, to: String, text: String) -> String:
 	if p == null:
 		return "dropped"
 	if not net.limits.take_chat(c.key):
+		# Told now and then, not for every dropped line.
+		var now: float = net.limits.now
+		if now - float(_slow_told.get(c.key, -100.0)) >= SLOW_TELL:
+			_slow_told[c.key] = now
+			return "You are talking too fast."
 		return "dropped"
 	if net.penalties != null:
 		var blocked: String = net.penalties.mute_words(c.account, net.wall_time())
@@ -175,3 +190,4 @@ func _whisper_allowed(key: String, target: String) -> bool:
 
 func forget(key: String) -> void:
 	_whispers.erase(key)
+	_slow_told.erase(key)
