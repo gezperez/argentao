@@ -2212,6 +2212,7 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
         chain.d.facts.hp = h.hp;
         chain.d.facts.mana = h.mana;
         chain.d.facts.red = r.red;
+        chain.d.facts.meditating = h.meditating;  // a cast or a blow breaks the stillness: the decision after it reads that
         chain.a.mana = h.mana;
     };
     live.call = [&](const std::string& kind, const std::string& args) -> std::string {
