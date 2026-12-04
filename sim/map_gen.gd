@@ -18,6 +18,8 @@ const TOWN_H := 14
 ## A capital's walled city as seen from its moor (MAPS 8).
 const CITY_W := 30
 const CITY_H := 22
+## Along the city wall, a tower this many tiles apart (and at every corner).
+const TOWER_EVERY := 6
 ## Areas renamed after the world was first built, by their old id, so their
 ## shared edges and rivers come out as before.
 const EDGE_ALIAS := {"thornhold_moor": "thornhold"}
@@ -234,6 +236,9 @@ static func generate(seed_value: int, spec: Dictionary = {}, area_id: String = "
 		gates["east"] = Vector2i(town.end.x - 1, mid.y)
 		for side in gates:
 			m.set_tile(gates[side], Tiles.ROAD)
+			# The wall's gate stands on it; the way goes through the arch.
+			m.remove_prop(gates[side])
+			m.add_prop("town_gate", gates[side])
 			# The ground in front of each gate stays open, roads or not.
 			var out: Vector2i = gates[side] + WorldSpec.SIDES[side]
 			if m.is_blocked(out):
@@ -837,6 +842,14 @@ static func _build_city(m, city: Rect2i) -> void:
 	for y in range(inner.position.y + 2, inner.end.y, 3):
 		for x in range(inner.position.x + 2, inner.end.x - 1, 4):
 			m.add_prop("rooftops", Vector2i(x, y))
+	# The wall's pieces round the ring: a tower at each corner and every TOWER_EVERY tiles along a run.
+	for y in range(city.position.y, city.end.y):
+		for x in range(city.position.x, city.end.x):
+			if x != city.position.x and y != city.position.y and x != city.end.x - 1 and y != city.end.y - 1:
+				continue
+			var along: int = (x - city.position.x) if (y == city.position.y or y == city.end.y - 1) else (y - city.position.y)
+			var corner: bool = (x == city.position.x or x == city.end.x - 1) and (y == city.position.y or y == city.end.y - 1)
+			m.add_prop("town_tower" if corner or along % TOWER_EVERY == 0 else "town_wall", Vector2i(x, y))
 
 
 static func _build_town(m, town: Rect2i) -> void:
