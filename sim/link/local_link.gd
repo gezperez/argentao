@@ -28,6 +28,15 @@ var _zones := {}
 var _snap = null
 ## Ask for the AI debug lines on bodies (F3).
 var debug := false
+## The interest box of `wire_snapshot` (docs/SCALE.md 13), half-sizes in
+## tiles: a body enters the player's view inside `interest_in` and stays
+## until it is outside `interest_out`. (0, 0) sends the whole zone.
+var interest_in := Vector2i.ZERO
+var interest_out := Vector2i.ZERO
+## Ids of the bodies the last wire snapshot held (for the box's hysteresis).
+var _view_ids := {}
+## Cells of the zone block's hash, in tiles (a power of two: shifted).
+const CELL_SHIFT := 3
 
 
 func _init(w: World, player_id: int = -1) -> void:
@@ -293,7 +302,8 @@ func _build_here(cache = null):
 		for b in s.bodies.values():
 			if b != s.me:
 				_relate(b, world.entities.get(b.id), p)
-	s.ground = world.ground
+	if cache == null or debug or interest_in.x <= 0:
+		s.ground = world.ground
 	s.question = world.question(p)
 	s.facing = {
 		"vendor": world.facing_vendor(p), "banker": world.facing_banker(p),
@@ -329,10 +339,16 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 	var zone: String = world.map.name
 	var block: Dictionary = cache.get(zone, {})
 	if block.is_empty() or block["tick"] != world.tick:
-		block = {"tick": world.tick, "bodies": {}}
+		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null}
 		cache[zone] = block
 	var bodies: Dictionary = block["bodies"]
-	for id in world.entities:
+	var ids: Array
+	if interest_in.x > 0:
+		ids = _ids_in_box(p, block)
+		s.ground = _ground_in_box(p, block)
+	else:
+		ids = world.entities.keys()
+	for id in ids:
 		var e = world.entities[id]
 		if e == p or e.hidden:
 			continue
@@ -343,6 +359,79 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 			base = Wire.to_sparse(b, Body)
 			bodies[id] = base
 		s.other_sparse[id] = _relate_sparse(base, e, p)
+
+
+## The zone's bodies by cell, built by the first player who looks in a tick.
+func _cells(block: Dictionary) -> Dictionary:
+	if block["cells"] == null:
+		var cells := {}
+		for id in world.entities:
+			var e = world.entities[id]
+			if e.hidden:
+				continue
+			var at := Vector2i(e.pos.x >> CELL_SHIFT, e.pos.y >> CELL_SHIFT)
+			if cells.has(at):
+				cells[at].append(id)
+			else:
+				cells[at] = [id]
+		block["cells"] = cells
+	return block["cells"]
+
+
+## Ids in the player's box: inside the inner one, or in the outer one and in
+## view last time, or a teammate. Remembers the result for next time.
+func _ids_in_box(p, block: Dictionary) -> Array:
+	var cells: Dictionary = _cells(block)
+	var c: Vector2i = p.pos
+	var out: Array = []
+	var seen := {}
+	for cy in range((c.y - interest_out.y) >> CELL_SHIFT, ((c.y + interest_out.y) >> CELL_SHIFT) + 1):
+		for cx in range((c.x - interest_out.x) >> CELL_SHIFT, ((c.x + interest_out.x) >> CELL_SHIFT) + 1):
+			var list = cells.get(Vector2i(cx, cy))
+			if list == null:
+				continue
+			for id in list:
+				var at: Vector2i = world.entities[id].pos
+				var dx: int = absi(at.x - c.x)
+				var dy: int = absi(at.y - c.y)
+				if (dx <= interest_in.x and dy <= interest_in.y) or (_view_ids.has(id) and dx <= interest_out.x and dy <= interest_out.y):
+					out.append(id)
+					seen[id] = true
+	var g = world.groups.get(p.group)
+	if g != null:
+		for mid in g["members"]:
+			var m = world.entities.get(int(mid))
+			if m != null and not seen.has(m.id) and m != p:
+				out.append(m.id)
+				seen[m.id] = true
+	_view_ids = seen
+	return out
+
+
+## The loot piles inside the inner box (a piece of the ground a player
+## cannot see is not sent).
+func _ground_in_box(p, block: Dictionary) -> Dictionary:
+	if block["gcells"] == null:
+		var gcells := {}
+		for at in world.ground:
+			var key := Vector2i(at.x >> CELL_SHIFT, at.y >> CELL_SHIFT)
+			if gcells.has(key):
+				gcells[key].append(at)
+			else:
+				gcells[key] = [at]
+		block["gcells"] = gcells
+	var gcells: Dictionary = block["gcells"]
+	var c: Vector2i = p.pos
+	var out := {}
+	for cy in range((c.y - interest_in.y) >> CELL_SHIFT, ((c.y + interest_in.y) >> CELL_SHIFT) + 1):
+		for cx in range((c.x - interest_in.x) >> CELL_SHIFT, ((c.x + interest_in.x) >> CELL_SHIFT) + 1):
+			var list = gcells.get(Vector2i(cx, cy))
+			if list == null:
+				continue
+			for at in list:
+				if absi(at.x - c.x) <= interest_in.x and absi(at.y - c.y) <= interest_in.y:
+					out[at] = world.ground[at]
+	return out
 
 
 ## `base` (a body as nobody in particular sees it) with what `e` is to `p`
