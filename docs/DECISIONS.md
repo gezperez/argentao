@@ -638,3 +638,6 @@ Numbers only you can judge by playing.
   horns, choirs, Celtic and folk instruments; calm towns, epic bosses,
   haunting dungeons. Not that score itself (copyrighted): free-licensed
   tracks in that mood, each download approved by the owner (POLISH PO3).
+- Music by place (owner, 2026-12-04): dungeons get more mysterious music;
+  cities their own (calm) music; unsafe zones (the wilds, where fights
+  happen) a different, tenser track.
