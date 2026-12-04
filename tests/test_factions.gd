@@ -7,6 +7,7 @@ const TESTS: Array[String] = [
 	"test_change_sides",
 	"test_armies",
 	"test_war",
+	"test_level_floor_and_cities",
 	"test_events",
 	"test_events_h2",
 ]
@@ -366,6 +367,50 @@ func test_war() -> void:
 
 
 ## Phase H1 (docs/FACTIONS.md 7-8): the event clock, the Border, reputation.
+## FACTIONS 12.8 step 2: a player under level 10 is safe from every character
+## (creatures still strike), and nobody fights a person inside a city.
+func test_level_floor_and_cities() -> void:
+	var w = open_world()
+	var a = w.player
+	var young = w.add_player("overworld", Vector2i(6, 5), "warrior", "human", "Young", "host")
+	a.level = 20
+	young.level = 9
+	a.safe_mode = false
+	check(not w._can_harm(a, young), "a player under level 10 cannot be harmed by a player")
+	young.level = 9
+	var adv = null
+	for id in w.entities:
+		if w.entities[id].kind == "adventurer":
+			adv = w.entities[id]
+			break
+	if adv != null:
+		adv.level = 20
+		adv.side = "host"
+		check(not w._can_harm(adv, young), "nor by an adventurer")
+	young.level = 10
+	check(w._can_harm(a, young) and w._can_harm(young, a), "at level 10 they may fight")
+	var troll = null
+	for id in w.entities:
+		var e = w.entities[id]
+		if e.kind == "npc" and e.hostile and e.faction == "":
+			troll = e
+			break
+	young.level = 5
+	if troll != null:
+		check(w._can_harm(troll, young) or not troll.hostile, "creatures still can")
+	# A city: rivals of two sides do not fight inside it.
+	var t = shipped_world()
+	var p = t.player
+	p.side = "concord"
+	p.level = 20
+	p.safe_mode = false
+	t.travel("thornhold", t.zones["thornhold"]["map"].spawn)
+	var spot: Vector2i = t.zones["thornhold"]["map"].spawn + Vector2i(1, 0)
+	var q = t.add_player("thornhold", spot, "warrior", "human", "Rival", "host")
+	q.level = 20
+	check(t.map.is_safe(p.pos) and World.enemies(p, q) and t.peaceful(p, q), "in a city rivals of two sides are at peace")
+
+
 func test_events() -> void:
 	var w = marches_world()
 	Events.tick(w)
