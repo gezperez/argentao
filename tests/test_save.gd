@@ -1,6 +1,8 @@
 extends "res://tests/base.gd"
 ## Saving and loading, a world that goes on the same after a load, determinism.
 
+const LocalLink = preload("res://sim/link/local_link.gd")
+
 const TESTS: Array[String] = [
 	"test_save_round_trip",
 	"test_persistent_world",
@@ -12,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_save_timers",
 	"test_save_changed_zones",
 	"test_dormant_same",
+	"test_save_in_pieces",
 ]
 
 ## Fields of sim/entity.gd that a save does not keep, on purpose: caches,
@@ -490,3 +493,46 @@ func test_dormant_same() -> void:
 		save_diff(b.save_state(), pair[0].save_state(), "save", lines)
 		var changed: Array = lines.filter(func(line): return not str(line).contains(": type int became float"))
 		check(changed.is_empty(), "the world with %s is the whole one" % pair[1], "; ".join(kinds_of(changed).slice(0, 8)))
+
+
+## The offline autosave in pieces (a few zones a frame): with no tick between
+## the pieces it makes the very state `save_state(true)` makes, so the files are
+## the same bytes; a body that changes zone meanwhile spoils it ({}), so the
+## caller begins again; and what it copies is marked clean like the rest.
+func test_save_in_pieces() -> void:
+	var w = shipped_world()
+	for i in range(30):
+		w.step()
+	var link = LocalLink.new(w)
+	w.mark_all_changed()
+	var whole: Dictionary = w.save_state(true)
+	w.mark_all_changed()
+	var job: Dictionary = link.save_begin()
+	check(job["names"].size() == whole["zones"].size(), "the pieces cover the zones the whole save does (%d)" % job["names"].size())
+	var slices := 0
+	while not link.save_step(job, 2):
+		slices += 1
+	var state: Dictionary = link.save_end(job)
+	check(slices >= 2, "it takes several slices (%d)" % slices)
+	check(JSON.stringify(state) == JSON.stringify(whole), "pieces and whole make the same bytes")
+	check(w.save_zone_names(true).is_empty(), "every copied zone is clean")
+	# A body crossing zones between the pieces: no state.
+	w.mark_all_changed()
+	job = link.save_begin()
+	link.save_step(job, 2)
+	var moved = null
+	for id in w.entities:
+		if w.entities[id].kind != "player":
+			moved = w.entities[id]
+			break
+	check(moved != null, "there is a body to move")
+	if moved != null:
+		var other: String = ""
+		for name in w.zones:
+			if name != w.map.name:
+				other = name
+				break
+		w.move_to_zone(moved, other, w.zones[other]["map"].spawn)
+		while not link.save_step(job, 2):
+			pass
+		check(link.save_end(job).is_empty(), "a body that changed zone spoils a save in pieces")

@@ -120,6 +120,30 @@ func _run() -> void:
 	while Time.get_ticks_usec() - start < int(wait * 1000000.0):
 		p.hp = p.max_hp
 		await process_frame
+	if _env("PROBE_SAVE", "") != "":
+		# PROBE_SAVE=1: ten autosaves, two seconds apart, the main thread's time of each in ms.
+		var spent: Array[float] = []
+		for k in range(10):
+			for f in range(120):
+				p.hp = p.max_hp
+				await process_frame
+			if k == 0:
+				var tt: int = Time.get_ticks_usec()
+				var st: Dictionary = main.link.save_state(true)
+				var parts := []
+				for zn in st["zones"]:
+					parts.append(zn)
+				var first: float = (Time.get_ticks_usec() - tt) / 1000.0
+				tt = Time.get_ticks_usec()
+				main.link.save_state(false)
+				print("save_state(true): %.1f ms, zones %s; save_state(false), every zone: %.1f ms" % [first, str(parts), (Time.get_ticks_usec() - tt) / 1000.0])
+				main.link.mark_all_changed()
+			var t0: int = Time.get_ticks_usec()
+			main.autosave()
+			spent.append((Time.get_ticks_usec() - t0) / 1000.0)
+		var sorted_spent := spent.duplicate()
+		sorted_spent.sort()
+		print("autosave on the main thread in %s: median %.1f ms, worst %.1f ms, best %.1f ms; all %s" % [zone, sorted_spent[5], sorted_spent[9], sorted_spent[0], str(spent)])
 	var before: Dictionary = main.frame_prof.duplicate()
 	var times: Array[int] = []
 	start = Time.get_ticks_usec()

@@ -265,6 +265,11 @@ const SKILL_GROUPS := [
 	["Trades", ["smithing", "carpentry", "tailoring", "alchemy", "cooking"]],
 ]
 var _save_thread: Thread = null
+## A save being copied a few zones a frame, and how many times it began again.
+var _save_job := {}
+var _save_tries := 0
+## Zones copied a frame.
+const SAVE_PIECE := 2
 ## Time given each frame to the world's tick in progress (microseconds).
 const FRAME_SLICE_US := 6000
 const BUBBLE_SECONDS := 3.0
@@ -1173,6 +1178,7 @@ func _process(delta: float) -> void:
 	_autosave_left -= delta
 	if _autosave_left <= 0.0:
 		autosave()
+	_advance_save_job()
 	if _save_thread != null and _save_thread.is_started() and not _save_thread.is_alive():
 		_finish_save()
 	for f in _floaters:
@@ -2487,13 +2493,58 @@ func _autosave(wait: bool) -> void:
 	# Never while dead: a save is always of a living character.
 	if snap == null or (not snap.me.alive and not snap.me.ghost):
 		return
-	# The world is copied here, on the main thread (about 30 ms); turning it
-	# into text and writing the file (the slow part, 100 ms and more for the
-	# whole world) runs on a thread, so play does not stutter. Closing the
-	# game or losing focus waits for it.
+	# The world is copied on the main thread; turning it into text and
+	# writing the file (the slow part) runs on a thread, so play does not
+	# stutter. The copy of the zones (about 14 ms in all) is taken a few
+	# zones a frame (`_advance_save_job`), so no frame holds it whole; a save
+	# that must be whole at once (closing, losing focus, a change of zone)
+	# copies it here. Closing the game or losing focus waits for the thread.
 	# Only the zones changed since the last save (docs/SPEED.md S7c): the
 	# rest are already on disk, one file each.
-	var state: Dictionary = link.save_state(true)
+	if not wait and link.has_method("save_begin"):
+		if _save_job.is_empty():
+			_save_job = link.save_begin()
+			_save_tries = 0
+		_autosave_left = AUTOSAVE_SECONDS
+		return
+	_drop_save_job()
+	_start_save(link.save_state(true), wait)
+
+
+## A save in pieces that is not going to finish: its zones were marked clean
+## and are not in any file, so every zone goes in the next save.
+func _drop_save_job() -> void:
+	if not _save_job.is_empty():
+		_save_job = {}
+		link.mark_all_changed()
+
+
+## One slice of the save in pieces: a few zones copied; the last slice makes
+## the state and hands it to the thread. If a body changed zone meanwhile the
+## zones would not agree: it starts again, and after three tries copies it whole.
+func _advance_save_job() -> void:
+	if _save_job.is_empty():
+		return
+	if snap == null or (not snap.me.alive and not snap.me.ghost):
+		_drop_save_job()
+		return
+	var since: int = _prof_start()
+	if link.save_step(_save_job, SAVE_PIECE):
+		var state: Dictionary = link.save_end(_save_job)
+		_save_job = {}
+		if state.is_empty():
+			link.mark_all_changed()
+			_save_tries += 1
+			if _save_tries >= 3:
+				_start_save(link.save_state(true), false)
+			else:
+				_save_job = link.save_begin()
+		else:
+			_start_save(state, false)
+	_prof_add("autosave", since)
+
+
+func _start_save(state: Dictionary, wait: bool) -> void:
 	state["save_id"] = _save_id
 	_finish_save()
 	_autosave_left = AUTOSAVE_SECONDS
