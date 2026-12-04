@@ -60,6 +60,7 @@ struct Context {
     bool turns_open = false;
     Aim aim = Aim::None;
     std::vector<Nested> nested;
+    std::vector<int64_t> touched;  // aura: the caster, then the teammates in reach (World._cast_aura), as the recording says
     size_t next = 0;
 };
 
