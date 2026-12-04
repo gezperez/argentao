@@ -41,6 +41,7 @@ const GROUPS := {
 	"forged": "res://tests/test_forged.gd",
 	"zones": "res://tests/test_zones.gd",
 	"social": "res://tests/test_social.gd",
+	"trade": "res://tests/test_trade.gd",
 	"client": "res://tests/test_client.gd",
 	"update": "res://tests/test_update.gd",
 	"changed": "res://tests/test_changed.gd",

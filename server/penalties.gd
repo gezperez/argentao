@@ -109,18 +109,24 @@ func warn_count(account: String) -> int:
 func record(unix: int, text: String) -> String:
 	var line: String = "%s %s" % [Time.get_datetime_string_from_unix_time(unix).replace("T", " "), text]
 	if log_path != "":
-		if FileAccess.file_exists(log_path):
-			var big := FileAccess.open(log_path, FileAccess.READ)
-			var size: int = big.get_length() if big != null else 0
-			if big != null:
-				big.close()
-			if size > LOG_MAX:
-				# One older file is kept: moderation.log.1 replaces the last one.
-				DirAccess.remove_absolute(log_path + ".1")
-				DirAccess.rename_absolute(log_path, log_path + ".1")
-		var f := FileAccess.open(log_path, FileAccess.READ_WRITE) if FileAccess.file_exists(log_path) else FileAccess.open(log_path, FileAccess.WRITE)
-		if f != null:
-			f.seek_end()
-			f.store_line(line)
-			f.close()
+		append_line(log_path, line)
 	return line
+
+
+## Appends one line to a log file, moving it to `<path>.1` first once it is
+## past LOG_MAX bytes (one older file is kept). Used by the moderation log and
+## the trade log.
+static func append_line(path: String, line: String) -> void:
+	if FileAccess.file_exists(path):
+		var big := FileAccess.open(path, FileAccess.READ)
+		var size: int = big.get_length() if big != null else 0
+		if big != null:
+			big.close()
+		if size > LOG_MAX:
+			DirAccess.remove_absolute(path + ".1")
+			DirAccess.rename_absolute(path, path + ".1")
+	var f := FileAccess.open(path, FileAccess.READ_WRITE) if FileAccess.file_exists(path) else FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line(line)
+		f.close()

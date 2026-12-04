@@ -33,6 +33,8 @@ var kicked := ""
 var update := {}
 ## Whether the server takes the chat and social packets (HELLO_OK said so).
 var social := false
+## Whether the server takes TRADE packets (HELLO_OK said so); `trade_state` (game_link.gd) is what it last said.
+var trade := false
 ## Whether HELLO tells the server this client reads chat packets (tests turn it off to play an old client).
 var announce_social := true
 ## What this client says it is; read from version.json at connect, replaceable.
@@ -192,6 +194,7 @@ func _receive(bytes: PackedByteArray) -> void:
 		Wire.HELLO_OK:
 			phase = "auth"
 			social = typeof(d) == TYPE_DICTIONARY and d.get("social", false) == true
+			trade = typeof(d) == TYPE_DICTIONARY and d.get("trade", false) == true
 		Wire.RESULT:
 			if typeof(d) != TYPE_DICTIONARY:
 				return
@@ -228,6 +231,9 @@ func _receive(bytes: PackedByteArray) -> void:
 		Wire.SOCIAL_STATE:
 			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("friends")) == TYPE_ARRAY and typeof(d.get("incoming")) == TYPE_ARRAY and typeof(d.get("muted")) == TYPE_ARRAY:
 				social_state = d
+		Wire.TRADE_STATE:
+			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("state")) == TYPE_STRING:
+				trade_state = d
 		Wire.KICK:
 			kicked = str(d.get("reason", "")) if typeof(d) == TYPE_DICTIONARY else ""
 			phase = "closed"
@@ -235,6 +241,7 @@ func _receive(bytes: PackedByteArray) -> void:
 
 func _reset_game() -> void:
 	social_state = {}
+	trade_state = {}
 	_states = {}
 	_state = {}
 	_last_tick = -1
@@ -335,6 +342,15 @@ func chat(channel: String, to: String, text: String) -> void:
 func social_op(op: String, name: String, extra: String = "") -> void:
 	if social:
 		_send(Wire.SOCIAL, {"op": op, "name": name, "reason": extra})
+
+
+## A trade operation (TRADE, docs/SERVER.md 19): "ask" (`name`), "accept",
+## "decline", "cancel", "offer" (`items`, `gold`), "confirm" (`rev`).
+func trade_op(op: String, extra: Dictionary = {}) -> void:
+	if trade:
+		var d := {"op": op}
+		d.merge(extra)
+		_send(Wire.TRADE, d)
 
 
 func take_events() -> Array:
