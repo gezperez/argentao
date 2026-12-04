@@ -232,6 +232,14 @@ Not features; small; each with a test:
     all three fail. Other checks that read state right after a plain key or
     click (not through `click_button`) may still race; add `world_ticks(2)`
     there when one flakes.
+  - **Cleric/gladiator window (2026-12-04, Client line):** two different
+    failures, each once, neither repeating: `FAIL  the spell on quick slot 6
+    casts at the nearest creature  [mana 58->89, prey alive false, target none,
+    a creature near was hit true]` (the creature died between the click and the
+    check) in a full run, and `FAIL  its blows paralysed a creature in the real
+    game` in one of five side-by-side copies (the other four passed 106/0).
+    Both depend on dice and timing in a fight; watch for a third before
+    changing the checks.
 - **PO19. Stale docs.** *(Done 2026-12-03 except SPLIT D1, the full
   rewrite of PLAN.md: PLAN section 8 and 7.1, SPELLS, PEOPLE, WORLD, FIXES,
   ART, MOUNTS and CLASSES no longer hold questions or numbers that
