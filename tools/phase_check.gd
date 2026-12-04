@@ -16,6 +16,9 @@ const SendBudget = preload("res://server/send_budget.gd")
 const Base = preload("res://tests/base.gd")
 
 
+var leaks := 0
+
+
 func _env(name: String, fallback: int) -> int:
 	return int(OS.get_environment(name)) if OS.get_environment(name) != "" else fallback
 
@@ -27,6 +30,7 @@ class Viewer:
 	var last := {}
 	var last_bodies := {}
 	var parts: Array = []
+	var client := {}
 
 
 func _init() -> void:
@@ -118,7 +122,8 @@ func _init() -> void:
 							if pa[0][key] != pb[0].get(key):
 								print("   d[%s]: %s ... vs %s" % [key, str(pa[0][key]).substr(0, 200), str(pb[0].get(key)).substr(0, 200)])
 	print("phase check: %d viewers, %d ticks, chunks of %d, budget %s, %d loot: %d packets (%d bytes), %d differ" % [n, ticks, chunk, "on" if budget_on else "off", loot, packets, bytes, differ])
-	quit(1 if differ > 0 else 0)
+	print("privacy: %d bodies with a private part seen by someone else" % leaks)
+	quit(1 if differ > 0 or leaks > 0 else 0)
 
 
 ## One viewer's wire-v2 snapshot packet for this tick, as the bytes the server would send.
@@ -133,6 +138,13 @@ func _packet(w, v: Viewer, cache: Dictionary, wcache: Dictionary, budget: Dictio
 	var d: Dictionary = Wire.diff(v.last, state, true)
 	var sec: PackedByteArray = Wire2.section(v.last_bodies, nb, wcache, int(state["me"]))
 	v.parts = [d, sec]
+	# What this viewer's client holds after the section: nobody but the viewer may have a private part in it.
+	if Wire2.apply(sec, v.client):
+		var bad: Array = Wire2.leaks(v.client, int(state["me"]))
+		if not bad.is_empty():
+			leaks += bad.size()
+			if leaks <= 3:
+				print("LEAK tick %d viewer %d sees a private part on bodies %s" % [t, int(state["me"]), bad])
 	v.last = state
 	v.last_bodies = nb
 	return Wire.pack(Wire.SNAPSHOT, {"t": w.tick, "base": 0, "d": d, "e": [], "bb": sec})
