@@ -176,7 +176,7 @@ func _apply(p, name: String, a: Array) -> void:
 
 
 ## Friends need other people: the online game.
-func social_op(_op: String, _name: String) -> void:
+func social_op(_op: String, _name: String, _extra: String = "") -> void:
 	_note("Friends and mutes need the online game.")
 
 

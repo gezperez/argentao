@@ -9,6 +9,9 @@ const Accounts = preload("res://server/accounts.gd")
 const Chat = preload("res://server/chat.gd")
 const ViewChat = preload("res://view/chat.gd")
 const Social = preload("res://server/social.gd")
+const Penalties = preload("res://server/penalties.gd")
+const Reports = preload("res://server/reports.gd")
+const GameServer = preload("res://server/game_server.gd")
 
 const TESTS: Array[String] = [
 	"test_chat_parse",
@@ -17,6 +20,8 @@ const TESTS: Array[String] = [
 	"test_chat_old_server_and_client",
 	"test_friends_store",
 	"test_friends_over_the_wire",
+	"test_penalties_and_reports_store",
+	"test_moderation_over_the_wire",
 ]
 
 var _dirs: Array = []
@@ -134,6 +139,7 @@ func test_chat_parse() -> void:
 	check(ViewChat.parse("/r back", "Bob")["to"] == "Bob" and ViewChat.parse("/r back").has("error"), "/r needs someone who whispered")
 	check(ViewChat.parse("/w Bob").has("error") and ViewChat.parse("/w").has("error") and ViewChat.parse("/dance").has("error"), "missing text, name, or an unknown command is an error in words")
 	check(ViewChat.parse("   ")["error"] == "" and ViewChat.parse("a".repeat(500))["text"].length() == ViewChat.MAX_LEN, "an empty line says nothing; a long one is cut")
+	check(ViewChat.parse("/report Mallory selling gold") == {"report": "Mallory", "reason": "selling gold"} and ViewChat.parse("/report").has("error"), "/report Name why")
 	var shown: Dictionary = ViewChat.show_line({"channel": "whisper", "from": "Bob", "to": "Alice", "text": "hi"}, "Alice")
 	check(shown["text"] == "Bob whispers: hi", "a whisper to me")
 	check(ViewChat.show_line({"channel": "whisper", "from": "Alice", "to": "Bob", "text": "hi"}, "Alice")["text"] == "To Bob: hi", "and my own whisper")
@@ -328,4 +334,148 @@ func test_friends_over_the_wire() -> void:
 	_until(s, t, func(): return false, 200)
 	check(true, "a flood of operations is limited, not an error")
 	s.stop()
+	_cleanup()
+
+
+func test_penalties_and_reports_store() -> void:
+	var dir := _root()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var p = Penalties.new(dir + "/penalties.json", dir + "/moderation.log")
+	check(p.mute_words("alice", 1000) == "", "nobody is muted at first")
+	p.mute("Alice", 1000, 10, "spam")
+	check(p.mute_words("alice", 1000).contains("10 min"), "a mute says how long is left (%s)" % p.mute_words("alice", 1000))
+	check(p.mute_words("ALICE", 1000 + 599) != "" and p.mute_words("alice", 1000 + 600) == "", "it ends on time, any case")
+	check(Penalties.new(dir + "/penalties.json").mute_words("alice", 1100) != "", "a mute survives a restart")
+	check(p.unmute("alice", 1100) and not p.unmute("alice", 1100) and p.mute_words("alice", 1100) == "", "unmute")
+	p.warn("Bob", 2000, "be kind")
+	p.warn("Bob", 2001, "last time")
+	check(p.warn_count("bob") == 2, "warnings are counted")
+	check(p.take_pending("bob") == ["be kind", "last time"] and p.take_pending("bob").is_empty(), "pending warnings are shown once")
+	check(Penalties.new(dir + "/penalties.json").warn_count("bob") == 2, "warnings are kept")
+	var line: String = p.record(3000, "admin: kick bob")
+	check(line.ends_with("admin: kick bob") and FileAccess.get_file_as_string(dir + "/moderation.log").contains("admin: kick bob"), "the moderation log gets the line")
+	p.record(3001, "admin: ban account x")
+	check(FileAccess.get_file_as_string(dir + "/moderation.log").split("\n", false).size() == 2, "and appends, one line each")
+	# Reports.
+	var r = Reports.new(dir + "/reports.json")
+	check(r.why_not("a", "Mallory", 100) == "", "a first report is allowed")
+	var id: int = r.add(100, "Al", "a", "Mallory", "m", "spam", [{"at": 99, "channel": "zone", "from": "Mallory", "to": "", "text": "buy gold"}])
+	check(id == 1 and r.open_count() == 1, "it is filed")
+	check(r.why_not("a", "mallory", 101).contains("already reported"), "the same target twice in an hour is refused")
+	r.add(102, "Al", "a", "Two", "t", "x", [])
+	r.add(103, "Al", "a", "Three", "t3", "x", [])
+	check(r.why_not("a", "Four", 104).contains("too many"), "three reports an hour per account")
+	check(r.why_not("a", "Four", 100 + 3601) == "", "and the hour passes")
+	check(Reports.new(dir + "/reports.json").get_report(1)["lines"][0]["text"] == "buy gold", "reports and their lines are read back")
+	check(r.close(1) and not r.close(1) and r.open_count() == 2, "closing")
+	check(r.summary(5).size() == 2 and r.summary(1).size() == 1, "the summary lists open ones, newest first")
+	_cleanup()
+
+
+func _game(dir: String):
+	var g = GameServer.new()
+	var w = linked_world()
+	w.remove_player(w.player.id)
+	check(g.start({"data": dir, "world": w, "port": 0, "admin_port": -1, "hash_rounds": 50, "quiet": true}), "the server starts")
+	return g
+
+
+func _run(g, clients: Array, done: Callable, max_ms: int = 5000) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < max_ms:
+		g.process(0.05)
+		for c in clients:
+			c.advance(0.05)
+		if done.call():
+			return true
+		OS.delay_msec(1)
+	return false
+
+
+func _enter(g, c, name: String) -> bool:
+	if not _run(g, [c], func(): return c.phase == "auth"):
+		return false
+	c.register(name, "correct horse", name + "@example.com")
+	if not _run(g, [c], func(): return not c.result.is_empty()) or not c.result["ok"]:
+		return false
+	c.login(name, "correct horse")
+	if not _run(g, [c], func(): return c.phase == "lobby"):
+		return false
+	c.create_character({"name": name, "class_id": "warrior", "race_id": "human", "gender": "male", "head": 0, "side": "concord"})
+	if not _run(g, [c], func(): return not c.result.is_empty()) or not c.result["ok"]:
+		return false
+	c.enter(c.result["id"])
+	return _run(g, [c], func(): return c.phase == "playing" and c.snapshot() != null)
+
+
+func _lines(g, clients: Array, ms: int = 400) -> Array:
+	var out: Array = []
+	for c in clients:
+		out.append([])
+	_run(g, clients, func():
+		for i in range(clients.size()):
+			out[i].append_array(clients[i].take_events().filter(func(ev): return ev["type"] == "chat" or ev["type"] == "info"))
+		return false, ms)
+	return out
+
+
+func test_moderation_over_the_wire() -> void:
+	var dir := _root()
+	var g = _game(dir)
+	var a = NetLink.new()
+	var b = NetLink.new()
+	a.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	b.connect_to("ws://127.0.0.1:%d" % g.net.port)
+	check(_enter(g, a, "Alice") and _enter(g, b, "Bob"), "two players enter")
+	_lines(g, [a, b], 200)
+	g.net.limits.now += 0.0
+	a.chat("zone", "", "buy cheap gold here")
+	_lines(g, [a, b], 300)
+	# A report.
+	b.social_op("report", "Alice", "selling gold")
+	var told: Array = _lines(g, [a, b])
+	check(told[1].any(func(ev): return str(ev.get("text", "")).contains("report about Alice was sent")), "Bob is thanked in words")
+	check(g.net.reports.list.size() == 1 and g.net.reports.list[0]["target"] == "Alice" and g.net.reports.list[0]["reporter_account"] == "Bob", "the report is filed with both names")
+	check(g.net.reports.list[0]["lines"].any(func(l): return l["text"] == "buy cheap gold here"), "with the line Bob heard")
+	b.social_op("report", "Alice", "again")
+	told = _lines(g, [a, b])
+	check(told[1].any(func(ev): return str(ev.get("text", "")).contains("already reported")), "a second report of her this hour is refused in words")
+	b.social_op("report", "Nobody", "")
+	told = _lines(g, [a, b])
+	check(told[1].any(func(ev): return str(ev.get("text", "")).contains("No one called Nobody")), "a report of no one is told so")
+	a.social_op("report", "Alice", "")
+	told = _lines(g, [a, b])
+	check(told[0].any(func(ev): return str(ev.get("text", "")).contains("yourself")), "not of yourself")
+	# The admin's side.
+	check(g.command("reports").contains("Bob (Bob) reports Alice (Alice): selling gold"), "the admin lists it")
+	check(g.command("report show 1").contains("buy cheap gold here") and g.command("report show 1").contains("[zone] Alice"), "and shows the lines attached")
+	check(g.command("report show 9").contains("no report"), "a report that is not there")
+	check(g.command("warn Alice stop selling gold").begins_with("warned Alice"), "warn")
+	told = _lines(g, [a, b], 1500)
+	check(told[0].any(func(ev): return str(ev.get("text", "")).contains("[Warning from the server] stop selling gold")), "Alice sees the warning")
+	check(not told[1].any(func(ev): return str(ev.get("text", "")).contains("Warning")), "Bob does not")
+	check(g.command("mute alice 10 spam").begins_with("muted Alice for 10"), "mute (by character name, kept on the account)")
+	g.net.limits.now += 30.0
+	a.chat("zone", "", "still talking")
+	told = _lines(g, [a, b])
+	check(told[1].is_empty() and told[0].any(func(ev): return str(ev.get("text", "")).contains("You are muted")), "a muted player's line is dropped and she is told why")
+	check(g.command("mute alice x").begins_with("usage:") and g.command("mute nobody 5").contains("nobody called"), "mute asks for what it needs")
+	check(g.command("unmute alice") == "unmuted Alice", "unmute")
+	g.net.limits.now += 30.0
+	a.chat("zone", "", "free again")
+	told = _lines(g, [a, b])
+	check(told[1].any(func(ev): return ev.get("text", "") == "free again"), "she speaks again")
+	g.command("kick Bob")
+	g.command("ban account Alice spam")
+	g.command("unban account Alice")
+	g.command("report close 1")
+	var log_text: String = FileAccess.get_file_as_string(dir + "/moderation.log")
+	for needle in ["report #1 Bob (Bob) -> Alice (Alice): selling gold", "admin: warn Alice: stop selling gold", "admin: mute Alice for 10 min: spam", "admin: unmute Alice", "admin: kick Bob", "admin: ban account Alice", "admin: unban account Alice", "admin: report #1 closed"]:
+		check(log_text.contains(needle), "the moderation log has: " + needle)
+	check(g.command("reports") == "no open reports", "closed reports leave the list")
+	g.shutdown()
+	# A restart keeps the reports and the log.
+	var g2 = _game(dir)
+	check(g2.net.reports.list.size() == 1 and g2.net.reports.list[0]["closed"], "reports survive a restart")
+	g2.shutdown()
 	_cleanup()

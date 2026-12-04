@@ -16,6 +16,8 @@ const Wire = preload("res://sim/link/wire.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 const Chat = preload("res://server/chat.gd")
 const Social = preload("res://server/social.gd")
+const Penalties = preload("res://server/penalties.gd")
+const Reports = preload("res://server/reports.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Play = preload("res://server/play.gd")
 const World = preload("res://sim/world.gd")
@@ -92,7 +94,8 @@ var bans := Bans.new()
 ## (admin mutes and warnings, PO10) are set by the game server, or stay null.
 var chat = Chat.new(self)
 var social = Social.new()
-var penalties = null
+var penalties = Penalties.new()
+var reports = Reports.new()
 ## What sends mail (docs/SERVER.md 13.8); the base class sends nothing.
 var mailer = Mailer.new()
 ## A Callable(level, text) the server log hangs here, or invalid.
@@ -778,6 +781,9 @@ func _social(c: Conn, d: Dictionary) -> void:
 	if oc != null:
 		other = {"name": world.players[oc.link.pid].display_name, "account": oc.account}
 	var words: String = ""
+	if op == "report":
+		_tell(c, _report(c, p, name, str(d.get("reason", ""))))
+		return
 	if op != "list":
 		words = social.apply(c.account, p.display_name, op, name, other, _unix())
 	if words != "":
@@ -789,12 +795,43 @@ func _social(c: Conn, d: Dictionary) -> void:
 		_push_social(oc)
 
 
+## A player reports another: the target is online, or spoke lately (its
+## account is read off the chat ring). The last lines the reporter could see
+## go with it. Returns the words for the reporter.
+func _report(c: Conn, p, name: String, reason: String) -> String:
+	var target: String = name.strip_edges()
+	if target == "" or target.length() > 40:
+		return "Report whom?"
+	var oc = find_playing(target)
+	var target_account := ""
+	if oc != null:
+		target = world.players[oc.link.pid].display_name
+		target_account = oc.account
+	else:
+		target_account = chat.account_of(target)
+	if target_account == "":
+		return "No one called %s is online or spoke lately." % target
+	if target_account.to_lower() == c.account.to_lower():
+		return "You cannot report yourself."
+	var now: int = _unix()
+	var why: String = reports.why_not(c.account, target, now)
+	if why != "":
+		return why
+	var text: String = Chat.clean_text(reason)
+	var id: int = reports.add(now, p.display_name, c.account, target, target_account, text if text != "" else "(no reason given)", chat.lines_for(c.account, Reports.LINES))
+	_log("info", "report #%d: %s (%s) reports %s (%s): %s" % [id, p.display_name, c.account, target, target_account, text])
+	penalties.record(now, "report #%d %s (%s) -> %s (%s): %s" % [id, p.display_name, c.account, target, target_account, text])
+	return "Thank you: your report about %s was sent to the server's owner." % target
+
+
 ## Sends the friends, requests and mutes to `only`, or to every playing
 ## connection whose state changed (who is online changes it).
 func _push_social(only = null) -> void:
 	for c in playing():
 		if only != null and c != only:
 			continue
+		for line in penalties.take_pending(c.account):
+			_tell(c, "[Warning from the server] " + str(line))
 		var st: Dictionary = social.state(c.account, func(n: String) -> String:
 			var fc = find_playing(n)
 			return world.players[fc.link.pid].zone if fc != null else "")

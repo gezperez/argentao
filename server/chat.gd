@@ -88,6 +88,27 @@ func send(c, channel: String, to: String, text: String) -> String:
 	return ""
 
 
+## The last `n` lines `account` could see (it heard them, or spoke them),
+## copied for a report.
+func lines_for(account: String, n: int) -> Array:
+	var out: Array = []
+	for i in range(ring.size() - 1, -1, -1):
+		var e: Dictionary = ring[i]
+		if str(e["account"]).to_lower() == account.to_lower() or account in e["heard"]:
+			out.push_front({"at": e["at"], "channel": e["channel"], "from": e["from"], "to": e["to"], "text": e["text"]})
+			if out.size() >= n:
+				break
+	return out
+
+
+## The account that spoke as `name` lately, "" if no line in the ring.
+func account_of(name: String) -> String:
+	for i in range(ring.size() - 1, -1, -1):
+		if str(ring[i]["from"]).to_lower() == name.to_lower():
+			return str(ring[i]["account"])
+	return ""
+
+
 static func clean_text(text: String) -> String:
 	var out := ""
 	for ch in text:

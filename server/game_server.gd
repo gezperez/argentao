@@ -13,6 +13,8 @@ const World = preload("res://sim/world.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const Accounts = preload("res://server/accounts.gd")
 const Social = preload("res://server/social.gd")
+const Penalties = preload("res://server/penalties.gd")
+const Reports = preload("res://server/reports.gd")
 const NetServer = preload("res://server/net_server.gd")
 const ServerLog = preload("res://server/server_log.gd")
 const Bans = preload("res://server/bans.gd")
@@ -98,6 +100,8 @@ func start(cfg: Dictionary) -> bool:
 			log.info(text)
 	net.bans = Bans.new(data_dir + "/bans.json")
 	net.social = Social.new(data_dir + "/accounts_data/social")
+	net.penalties = Penalties.new(data_dir + "/penalties.json", data_dir + "/moderation.log")
+	net.reports = Reports.new(data_dir + "/reports.json")
 	log.info("bans: %d on the list" % net.bans.count())
 	log.info("mail: %s" % net.mailer.describe())
 	_set_versions(cfg)
@@ -320,7 +324,7 @@ func command(line: String) -> String:
 	var arg: String = parts[1].strip_edges() if parts.size() > 1 else ""
 	match parts[0].to_lower():
 		"help":
-			return "who | status | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | stop | quit"
+			return "who | status | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | stop | quit"
 		"who":
 			var rows: Array = net.online()
 			if rows.is_empty():
@@ -356,7 +360,10 @@ func command(line: String) -> String:
 			if arg == "":
 				return "kick whom?"
 			log.info("admin: kick %s" % arg)
+			_record("kick %s" % arg)
 			return "kicked %s" % arg if net.kick(arg) else "nobody called %s" % arg
+		"warn", "mute", "unmute", "reports", "report":
+			return _moderation_command(parts[0].to_lower(), arg)
 		"ban", "unban":
 			return _ban_command(parts[0].to_lower() == "ban", arg)
 		"bans":
@@ -385,6 +392,7 @@ func _ban_command(adding: bool, arg: String) -> String:
 	if not adding:
 		var had: bool = net.bans.remove_account(target) if kind == "account" else net.bans.remove_address(target)
 		log.info("admin: unban %s %s" % [kind, target])
+		_record("unban %s %s" % [kind, target])
 		return "unbanned %s %s" % [kind, target] if had else "%s %s was not banned" % [kind, target]
 	var fresh: bool = net.bans.add_account(target, reason, now) if kind == "account" else net.bans.add_address(target, reason, now)
 	var seen := ""
@@ -397,7 +405,78 @@ func _ban_command(adding: bool, arg: String) -> String:
 			seen = "; it is connected from %s (ban address <ip> to cover that too)" % ", ".join(addrs)
 	var out: int = net.enforce_bans()
 	log.info("admin: ban %s %s (%s), %d removed" % [kind, target, reason, out])
+	_record("ban %s %s (%s)" % [kind, target, reason])
 	return "%s %s %s, %d connection%s closed%s" % ["banned" if fresh else "already banned:", kind, target, out, "" if out == 1 else "s", seen]
+
+
+## One line in the moderation log (`<data>/moderation.log`) for an admin action.
+func _record(text: String) -> void:
+	net.penalties.record(int(Time.get_unix_time_from_system()), "admin: " + text)
+
+
+## The account a name means: a character playing now, else an account name.
+func _account_named(name: String) -> String:
+	var c = net.find_playing(name)
+	if c != null:
+		return c.account
+	return name if accounts.has_account(name) else ""
+
+
+## `warn`, `mute`, `unmute`, `reports` and `report show|close` (docs/SERVER.md
+## 18.6). Every change goes to the moderation log.
+func _moderation_command(verb: String, arg: String) -> String:
+	var now: int = int(Time.get_unix_time_from_system())
+	var parts: PackedStringArray = arg.split(" ", false, 2)
+	match verb:
+		"warn":
+			if parts.size() < 2:
+				return "usage: warn <character or account> <text>"
+			var who: String = _account_named(parts[0])
+			if who == "":
+				return "nobody called %s (a character that is playing, or an account)" % parts[0]
+			var text: String = arg.substr(parts[0].length()).strip_edges()
+			net.penalties.warn(who, now, text)
+			_record("warn %s: %s" % [who, text])
+			return "warned %s (%d warning%s so far); the player sees it within a second, or when next playing" % [who, net.penalties.warn_count(who), "" if net.penalties.warn_count(who) == 1 else "s"]
+		"mute":
+			if parts.size() < 2 or not parts[1].is_valid_int() or int(parts[1]) < 1 or int(parts[1]) > 43200:
+				return "usage: mute <character or account> <minutes 1 to 43200> [reason]"
+			var who2: String = _account_named(parts[0])
+			if who2 == "":
+				return "nobody called %s (a character that is playing, or an account)" % parts[0]
+			var reason: String = parts[2].strip_edges() if parts.size() > 2 else "no reason given"
+			net.penalties.mute(who2, now, int(parts[1]), reason)
+			_record("mute %s for %s min: %s" % [who2, parts[1], reason])
+			return "muted %s for %s minutes" % [who2, parts[1]]
+		"unmute":
+			if parts.is_empty():
+				return "usage: unmute <character or account>"
+			var who3: String = _account_named(parts[0])
+			if who3 == "":
+				return "nobody called %s (a character that is playing, or an account)" % parts[0]
+			var was: bool = net.penalties.unmute(who3, now)
+			_record("unmute %s" % who3)
+			return "unmuted %s" % who3 if was else "%s was not muted" % who3
+		"reports":
+			var n: int = int(parts[0]) if not parts.is_empty() and parts[0].is_valid_int() else 10
+			var rows: Array = net.reports.summary(clampi(n, 1, 50))
+			return "no open reports" if rows.is_empty() else "%d open; newest first\n%s" % [net.reports.open_count(), "\n".join(rows)]
+		"report":
+			if parts.size() < 2 or not parts[0].to_lower() in ["show", "close"] or not parts[1].is_valid_int():
+				return "usage: report show <id> | report close <id>"
+			var id: int = int(parts[1])
+			var r: Dictionary = net.reports.get_report(id)
+			if r.is_empty():
+				return "no report #%d" % id
+			if parts[0].to_lower() == "close":
+				var was_open: bool = net.reports.close(id)
+				_record("report #%d closed" % id)
+				return "closed report #%d" % id if was_open else "report #%d was already closed" % id
+			var out: PackedStringArray = ["#%d%s %s (%s) reports %s (%s): %s" % [id, " (closed)" if r["closed"] else "", r["reporter"], r["reporter_account"], r["target"], r["target_account"], r["reason"]]]
+			for l in r["lines"]:
+				out.append("  %s [%s] %s%s: %s" % [Time.get_datetime_string_from_unix_time(int(l["at"])).replace("T", " ").substr(11), l["channel"], l["from"], (" -> " + str(l["to"])) if str(l["to"]) != "" else "", l["text"]])
+			return "\n".join(out)
+	return "unknown command (help)"
 
 
 # --- the end ----------------------------------------------------------------

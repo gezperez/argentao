@@ -8,6 +8,7 @@ extends RefCounted
 ##   /z hello       everyone in the zone   /t hello   your team
 ##   /w Name hello  a whisper (a name with spaces in quotes: /w "Two Words" hi)
 ##   /r hello       a reply to whoever whispered you last
+##   /report Name why   tells the server's owner about a player (with the last chat lines)
 
 const CHANNELS := ["say", "zone", "team", "whisper"]
 const MAX_LEN := 200
@@ -31,6 +32,11 @@ static func parse(line: String, last_whisper: String = "") -> Dictionary:
 			return _line("zone", "", rest)
 		"/t", "/team", "/p", "/party":
 			return _line("team", "", rest)
+		"/report":
+			var who: String = rest.get_slice(" ", 0)
+			if who == "":
+				return {"error": "Report whom? /report Name reason."}
+			return {"report": who, "reason": rest.substr(who.length()).strip_edges()}
 		"/r", "/reply":
 			if last_whisper == "":
 				return {"error": "Nobody has whispered you yet."}
@@ -49,7 +55,7 @@ static func parse(line: String, last_whisper: String = "") -> Dictionary:
 			if name == "":
 				return {"error": "Whisper to whom? /w Name message."}
 			return _line("whisper", name, rest)
-	return {"error": "Unknown command %s. Chat commands: /s /z /t /w /r." % head}
+	return {"error": "Unknown command %s. Chat commands: /s /z /t /w /r /report." % head}
 
 
 static func _line(channel: String, to: String, text: String) -> Dictionary:
