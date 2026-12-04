@@ -15,6 +15,7 @@ const TESTS: Array[String] = [
 	"test_wire_deltas",
 	"test_wire_snapshot_shared_equals_plain",
 	"test_interest_box",
+	"test_send_every_two_loses_no_event",
 	"test_net_login_and_see_each_other",
 	"test_net_blow_changes_health",
 	"test_net_dropped_link_grace",
@@ -375,6 +376,37 @@ func test_net_login_and_see_each_other() -> void:
 	check(per * 5 < before_bytes, "later snapshots are a small part of the first (%d against %d bytes)" % [per, before_bytes])
 	a.close()
 	b.close()
+	s.shutdown()
+	_cleanup()
+
+
+## 10 Hz sending (`send_every` 2): half the snapshots, and every event told to
+## a player still arrives, batched into the next send, in order.
+func test_send_every_two_loses_no_event() -> void:
+	var s = _server()
+	var a = _client(s)
+	check(_play(s, a, "Alice", "concord"), "Alice is in")
+	var pa = _body_of(s, "Alice")
+	s.send_every = 2
+	var before: int = s.sent_packets
+	a.take_events()
+	var heard: Array = []
+	for i in range(20):
+		s.world._emit("info", {"text": "n%d" % i, "to_player": pa.id})
+		_until(s, [a], func(): return false, 1)
+		for ev in a.take_events():
+			if ev.get("type", "") == "info" and str(ev.get("text", "")).begins_with("n"):
+				heard.append(str(ev["text"]))
+	_until(s, [a], func(): return false, 6)
+	for ev in a.take_events():
+		if ev.get("type", "") == "info" and str(ev.get("text", "")).begins_with("n"):
+			heard.append(str(ev["text"]))
+	var want: Array = []
+	for i in range(20):
+		want.append("n%d" % i)
+	check(heard == want, "all 20 events arrive, in order (%d heard)" % heard.size())
+	check(s.sent_packets - before < 20 * 3 / 2 + 8, "and about half the ticks sent a snapshot (%d packets)" % (s.sent_packets - before))
+	a.close()
 	s.shutdown()
 	_cleanup()
 
