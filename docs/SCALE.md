@@ -1125,6 +1125,11 @@ and the shared-block cache with a per-body version that the memos above stand in
   values; 328 versions kept, so the skip is exercised) and equal GDScript's decoded bodies; a second viewer on the same instance, sharing the
   zone's fields, gets the very bytes it gets alone; no private part in any other body. `phase_check` 7,084,890 bytes, 0 differ, 0 leaks.
   Tests: `test_native_snap_flag`.
+- **The per-body sparse dictionary in GDScript** (`LocalLink._sparse_other`): a body as nobody in particular sees it is made directly (no
+  `Body` object, no walk over all its 90 fields, private ones left out), once per body per tick per zone. Same fields, same bytes
+  (`test_sparse_body_direct`: the block of each equals the generic path's for creatures, townsfolk, adventurers, players, ghosts,
+  hurt, mounted; `phase_check` 7,084,890 bytes, 0 differ). Per body, same machine and moment: about 20 to 25 us against 120 to 170 us (the
+  machine was loaded; quiet it was 41 us for the old path), so roughly 5 times cheaper; it was 14 of the 46 ms of the build at 200.
 
 ### 18.8 Open for the owner
 
