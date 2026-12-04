@@ -196,6 +196,8 @@ static func _connect(main, url: String, then: String) -> void:
 	var o: Dictionary = main._online
 	_close_net(main)
 	o["net"] = NetLink.new()
+	# Wire v2 body sections (SCALE 15): off until chosen; WIRE2=1 asks for them.
+	o["net"].want_wire2 = OS.get_environment("WIRE2") in ["1", "true", "on"]
 	o["step"] = "connecting"
 	o["then"] = then
 	o["wait"] = 0.0
