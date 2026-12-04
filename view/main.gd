@@ -222,6 +222,8 @@ var _glow_layer: Node2D
 var _daylight: CanvasModulate
 ## Off in the robots' pixel checks, which must not depend on the hour.
 var night_enabled := true
+## A fixed hour for the tint (screenshots); negative: the computer's clock.
+var hour_override := -1.0
 ## The character sheet's skill groups.
 const SKILL_GROUPS := [
 	["Combat", ["melee", "brawling", "stabbing", "evasion", "defense", "archery", "throwing", "magic", "resistance"]],
@@ -1016,7 +1018,7 @@ func _sync_clock() -> void:
 func _set_daylight(hour: float) -> void:
 	if _daylight == null:
 		return
-	var h: float = hour if night_enabled else 12.0
+	var h: float = (hour if hour_override < 0.0 else hour_override) if night_enabled else 12.0
 	if str(snap.zone.kind) == "floor":
 		h = 12.0
 	_daylight.color = Daylight.tint(h)
