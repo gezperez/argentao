@@ -66,22 +66,28 @@ static func describe(rng: RandomNumberGenerator, band: Vector2i, landmass: Strin
 	# Squaring a fair roll leans toward the bottom of the band.
 	var level: int = lo + int(floor(pow(Dice.unit(rng), 1.6) * float(hi - lo + 1)))
 	level = clampi(level, lo, hi)
-	# Concord or Host by birth (FACTIONS 11); a few have turned renegade.
-	var side: String = "concord" if Dice.unit(rng) < 0.58 else "host"
+	# Everyone is born Concord (FACTIONS 12.2); a few have turned Unsworn.
+	# This draw was the Host's share by birth (FACTIONS 11); it stays so every
+	# later draw of a world keeps its place (the calibrations hang on them).
+	Dice.unit(rng)
+	var side := "concord"
 	var former := ""
 	var beginner: bool = landmass == "isle" or landmass.begins_with("grounds_")
 	if not beginner and Dice.unit(rng) < 0.06:
 		former = side
 		side = "unsworn"
 	# Army members among them (P5): some Concord veterans serve in the Dawn
-	# Guard, some Unsworn at the top in the Ember Host, at a rank of their own.
+	# Guard, some Unsworn at level 35 and up in the Ember Host (so the Host
+	# starts small), at a rank of their own.
 	var army := ""
 	var rank := 0
 	for army_id in Data.ARMIES:
 		var a: Dictionary = Data.ARMIES[army_id]
-		if side == str(a["side"]) and level >= int(a["level"]) and Dice.unit(rng) < 0.4:
+		if side == str(a["from"]) and level >= int(a["level"]) and Dice.unit(rng) < 0.4:
 			army = army_id
 			rank = clampi(1 + (level - int(a["level"])) * 2 + Dice.between(rng, 0, 3), 1, Data.MAX_RANK)
+	if army != "":
+		side = str(Data.ARMIES[army]["side"])
 	var spec := {
 		"army": army, "rank": rank, "former_side": former,
 		"class": cls, "race": race, "name": make_name(rng, race), "level": level, "side": side,

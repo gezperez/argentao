@@ -91,7 +91,7 @@ static func _show_creation(main) -> void:
 	main._class_about.custom_minimum_size = Vector2(290, 0)
 	middle.add_child(main._class_about)
 	middle.add_child(main._heading("City of origin", 18))
-	middle.add_child(_choice_row(main, Data.ORIGIN_CITIES, "city", 3))
+	middle.add_child(_choice_row(main, Data.start_cities(), "city", 3))
 	main._city_line = Label.new()
 	main._city_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main._city_line.custom_minimum_size = Vector2(290, 0)
@@ -190,7 +190,7 @@ static func _update_draft(main) -> void:
 	if main._creation == null or main._portrait == null:
 		return
 	if main._draft.get("city", "") != "":
-		main._draft["faction"] = Data.ORIGIN_CITIES[main._draft["city"]]["faction"]
+		main._draft["faction"] = "concord"
 	# The link builds the drafted body in a scratch world of its own.
 	var p = LocalLink.preview_body(main._draft["class"], main._draft["race"], main._draft["gender"], int(main._draft["head"]))
 	# The figure as it will walk out: its race, gender and face, and the
@@ -226,7 +226,7 @@ static func _update_draft(main) -> void:
 		Data.RACES[ranked[0]]["name"], Data.RACES[ranked[1]]["name"]]
 	main._class_about.text = "%s: %s\n%s: %s" % [cls["name"], cls["about"], race["name"], race["about"]]
 	if main._draft["city"] == "":
-		main._city_line.text = "Choose a city: it is also your faction. The Concord starts in Thornhold or Saltmere, the Ember Host in Cinderfall."
+		main._city_line.text = "Choose a city. Everyone starts in the Concord, in Thornhold or Saltmere; the Unsworn and the Ember Host are made in play."
 	else:
 		var city: Dictionary = Data.ORIGIN_CITIES[main._draft["city"]]
 		main._city_line.text = "%s %s" % [city["about"], Data.FACTIONS[city["faction"]]["about"]]

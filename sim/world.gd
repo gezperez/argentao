@@ -4433,11 +4433,15 @@ func player_save(p) -> Dictionary:
 func character_new(zone_name: String, class_id: String, race_id: String, char_name: String, faction: String, gender: String, head: int, city: String = "") -> Dictionary:
 	if not zones.has(zone_name) or not Data.CLASSES.has(class_id) or not Data.RACES.has(race_id):
 		return {}
+	# Everyone starts Concord, in a start city (FACTIONS 12.2): the `faction`
+	# asked for is ignored (an old client may still send "host").
+	if city != "" and not Data.start_cities().has(city):
+		return {}
 	var home: String = map.name
 	_use_zone(zone_name)
 	var at: Vector2i = _free_near(map.spawn)
 	_use_zone(home)
-	var e = add_player(zone_name, at, class_id, race_id, char_name, faction)
+	var e = add_player(zone_name, at, class_id, race_id, char_name, "concord")
 	e.gender = gender
 	e.head = head
 	if city != "" and zones.has(city):
