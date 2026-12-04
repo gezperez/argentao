@@ -10,6 +10,11 @@ if [ ! -x engine/build/engine_tests ] || ! ls native/bin/libargentao.* > /dev/nu
 	exit 0
 fi
 status=0
+# A binary older than the sources makes every shadow below fail in confusing ways ("cannot do yet ... characters"): say it first.
+if [ -n "$(find engine/src engine/include engine/apps -newer engine/build/zone_shadow \( -name '*.cpp' -o -name '*.h' \) 2>/dev/null | head -1)" ]; then
+	echo "native: engine/build is older than engine/src: rebuild first (tools/build_native.sh, or make in engine/build)"
+	exit 1
+fi
 engine/build/engine_tests || status=1
 godot --headless --path . --script res://tests/native_check.gd 2>&1 | grep -E "^native|ERROR"
 [ "${PIPESTATUS[0]}" = 0 ] || status=1
