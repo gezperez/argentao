@@ -4,6 +4,7 @@
 // recording, and the replay fails when the reactions it makes differ from the recorded ones.
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,13 +47,19 @@ struct Log {
     std::vector<Answer> answers;
     size_t next = 0;
     std::vector<std::string> errors, out;
+    // Driven by the world's own rows instead of a recording (docs/ENGINE.md E7a e1b): when set, a call is answered by this function, which
+    // does what the world does (drawing the dice as it does) and returns the value; the reaction is noted as before.
+    std::function<std::string(const std::string& kind, const std::string& args)> world;
     Log(Dice& d, std::vector<Answer> a) : dice(d), answers(std::move(a)) {}
 
     std::string call(const std::string& kind, const std::string& args) {
         std::string value;
         const int64_t before = int64_t(dice.state());
         int64_t after = before;
-        if (next < answers.size()) {
+        if (world) {
+            value = world(kind, args);
+            after = int64_t(dice.state());
+        } else if (next < answers.size()) {
             value = answers[next].value;
             after = answers[next].dice_after;
             ++next;
