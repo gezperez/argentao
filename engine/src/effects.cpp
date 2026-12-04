@@ -164,6 +164,16 @@ void turn_renegade(FxBody& e) {
 
 }  // namespace
 
+void act_breaks_stillness(FxBody& e, int64_t tick) {
+    if (e.meditating) e.meditating = false;
+    if (e.hidden) {
+        e.ambush = true;
+        e.effects.erase("veiled");
+        end_hide(e, tick);
+    }
+    if (e.gate_at > 0) e.gate_at = 0;
+}
+
 bool damage(int64_t tick, FxBody& target, FxBody& source, int64_t dmg, bool owner_alive, std::vector<Reaction>& reactions) {
     target.asleep = false;  // wake
     const bool other = &source != &target;

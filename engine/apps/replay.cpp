@@ -17,6 +17,7 @@
 #include "engine/ground.h"
 #include "engine/items.h"
 #include "engine/kill.h"
+#include "engine/spells.h"
 
 using namespace engine;
 
@@ -40,6 +41,7 @@ int main(int argc, char** argv) {
     effects::Table fx_table(argv[1]);
     kill::Speech speech(argv[1]);
     items::Table item_table(argv[1]);
+    spells::Table spell_table(argv[1]);
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -47,7 +49,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -288,6 +290,41 @@ int main(int argc, char** argv) {
             if (!(e == want)) fail("respawn state", line);
             else if (got != f[11]) fail("respawn reactions " + got, line);
             else if (int64_t(dice.state()) != std::strtoll(f[8].c_str(), nullptr, 10)) fail("respawn dice after", line);
+        } else if (f[0] == "cast") {
+            // cast|dice before|tick|turns open|zone step|spell|aim|caster before|target before|dice after|result|caster after|target after|reactions
+            ++casts;
+            spells::Body e = spells::body_from_json(json::parse(f[7]));
+            spells::Body want = spells::body_from_json(json::parse(f[11]));
+            spells::Context c;
+            c.tick = std::strtoll(f[2].c_str(), nullptr, 10);
+            c.turns_open = f[3] == "1";
+            c.zone_step = std::strtoll(f[4].c_str(), nullptr, 10);
+            c.aim = f[6] == "other" ? spells::Aim::Other : (f[6] == "self" ? spells::Aim::Self : spells::Aim::None);
+            for (const auto& re : split(f[13], ';')) {
+                if (re.empty()) continue;
+                auto kind_rest = split(re, ':', 2);
+                if (kind_rest[0] != "damage" && kind_rest[0] != "effect") continue;
+                auto at = split(kind_rest[1], '@');
+                spells::Nested nn;
+                nn.dice_after = uint64_t(std::strtoll(at[2].c_str(), nullptr, 10));
+                if (kind_rest[0] == "damage") nn.alive = split(at[0], ',').at(2) == "1";
+                c.nested.push_back(nn);
+            }
+            spells::Body other, other_want;
+            const bool has_other = f[6] == "other";
+            if (has_other) {
+                other = spells::body_from_json(json::parse(f[8]));
+                other_want = spells::body_from_json(json::parse(f[12]));
+            }
+            std::vector<std::string> reactions;
+            bool ok = spells::cast(item_table, spell_table, tables, dice, c, e, has_other ? &other : nullptr, f[5], reactions);
+            std::string got;
+            for (const auto& re : reactions) got += (got.empty() ? "" : ";") + re;
+            if (ok != (f[10] == "1")) fail("cast result", line);
+            else if (!(e == want)) fail("cast caster " + e.diff(want) + " // " + line.substr(0, 60), "");
+            else if (has_other && !(other == other_want)) fail("cast target " + other.diff(other_want), line.substr(0, 80));
+            else if (got != f[13]) fail("cast reactions " + got, line);
+            else if (int64_t(dice.state()) != std::strtoll(f[9].c_str(), nullptr, 10)) fail("cast dice after", line);
         } else if (f[0] == "due") {
             // due|tick|id,state,asleep;...|dead_next before|id,in dead,asleep,respawn_at,alive;...|dead_next after
             ++due_lines;
@@ -329,6 +366,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }
