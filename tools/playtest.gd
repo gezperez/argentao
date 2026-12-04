@@ -1413,6 +1413,49 @@ func part_mount_shots() -> void:
 	var p = w.player
 	main.night_enabled = false
 	main._set_daylight(12.0)
+	# An open, empty spot: nothing blocking within three tiles, nobody within two.
+	var zone: String = OS.get_environment("MOUNT_ZONE") if OS.get_environment("MOUNT_ZONE") != "" else "thornhold_fields"
+	var map = w.zones[zone]["map"]
+	w.travel(zone, map.spawn)
+	await frames(10)
+	var spot := Vector2i(-1, -1)
+	var best := 99999
+	var others: Array[Vector2i] = []
+	for id in w.entities:
+		if w.entities[id] != p and w.entities[id].alive:
+			others.append(w.entities[id].pos)
+	for y in range(4, map.height - 4):
+		for x in range(4, map.width - 4):
+			var t := Vector2i(x, y)
+			var open := true
+			for o in others:
+				if Rules.distance(o, t) <= 6:
+					open = false
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					if map.is_blocked(t + Vector2i(dx, dy)):
+						open = false
+			if not open:
+				continue
+			var d: int = Rules.distance(t, map.spawn)
+			if d < best and (map.is_safe(t) or best == 99999):
+				best = d
+				spot = t
+	check("an open spot in %s" % zone, spot.x >= 0)
+	w.travel(zone, spot)
+	await frames(10)
+	var near := 0
+	for id in w.entities:
+		var f = w.entities[id]
+		if f != p and f.alive and Rules.distance(f.pos, p.pos) <= 2:
+			near += 1
+	check("nobody within two tiles", near == 0, str(near))
+	# Let the zone banner fade.
+	for i in range(600):
+		if main._banner.is_empty():
+			break
+		await frames(1)
+	check("the banner has faded", main._banner.is_empty())
 	var looks: PackedStringArray = (OS.get_environment("MOUNTS") if OS.get_environment("MOUNTS") != "" else "riding_horse,war_horse,destrier,mule,griffin,warg,war_warg,dire_warg").split(",")
 	var heads := {"d": Vector2i(0, 1), "r": Vector2i(1, 0), "u": Vector2i(0, -1), "l": Vector2i(-1, 0)}
 	var dirs: String = OS.get_environment("MOUNT_DIRS") if OS.get_environment("MOUNT_DIRS") != "" else "dru"
@@ -1421,10 +1464,28 @@ func part_mount_shots() -> void:
 		for d in dirs:
 			p.mounted = look
 			p.heading = heads[d]
+			p.move_delay = 0
 			await frames(6)
-			p.heading = heads[d]
-			await frames(2)
 			await shot("mount_%s_%s" % [look, d])
+			# One walking frame: moved this tick, a long step.
+			p.move_delay = 100000
+			p.moved_tick = w.tick
+			await frames(1)
+			p.moved_tick = w.tick
+			await shot("mount_%s_%s_walk" % [look, d])
+	# A passer-by one tile north, then one south, then beside (draw order).
+	if OS.get_environment("MOUNT_NEIGHBOUR") != "":
+		p.mounted = "destrier"
+		p.heading = Vector2i(1, 0)
+		p.move_delay = 0
+		for off in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0)]:
+			var porter = w.spawn_npc("porter", p.pos + off)
+			await frames(4)
+			await shot("mount_neighbour_%d_%d" % [off.x, off.y])
+			if porter != null:
+				w.remove_entity(porter) if w.has_method("remove_entity") else null
+				porter.pos = Vector2i(-50, -50)
+	p.move_delay = 0
 	p.mounted = ""
 	main.night_enabled = false
 
