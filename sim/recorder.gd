@@ -55,6 +55,7 @@ static func write_families(dir: String) -> Dictionary:
 		files[family_of(line)].store_line(line)
 	if all_acts or not lines.is_empty():
 		files["adventurers"].store_line("act|k|%s" % act_k())
+		files["blows"].store_line("upkeep|k|%s" % upkeep_k())
 	for fam in FAMILIES:
 		files[fam].close()
 	return {}
@@ -927,6 +928,41 @@ static func act_k() -> String:
 	return JSON.stringify({"hunt": P.HUNT_RADIUS, "roam": P.ROAM_RADIUS, "keep_away": P.KEEP_AWAY, "search_ticks": M.SEARCH_TICKS,
 		"sight_every": F.SIGHT_EVERY, "invite_ticks": G.INVITE_TICKS, "ask_every": G.ASK_EVERY_TICKS, "ask_again": G.ASK_AGAIN_TICKS,
 		"invite_calm": G.INVITE_CALM, "keep_steps": S.KEEP_STEPS, "give_up": load("res://sim/ai/actions/errand.gd").GIVE_UP_TICKS})
+
+
+# --- the upkeep of a body in the zone's step (docs/ENGINE.md E7a) --------------------------
+
+static var all_upkeep := false
+
+
+## Every 32nd body in the bench; all in the small scenes.
+static func upkeep_wanted(e) -> bool:
+	return all_upkeep or e.id % 32 == 0
+
+
+static func upkeep_body(e) -> String:
+	return JSON.stringify({"id": e.id, "hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "sta": e.sta, "max_sta": e.max_sta,
+		"regen": e.regen, "level": e.level, "last_fight": e.last_fight, "meditating": e.meditating, "char": e.kind == "player" or e.kind == "adventurer",
+		"well_fed": e.effects.has("well_fed"), "skills": {"survival": int(e.skills.get("survival", 0)), "meditation": int(e.skills.get("meditation", 0))},
+		"practice": e.practice, "skill_base": e.skill_base})
+
+
+static func upkeep_start() -> void:
+	pass
+
+
+## `upkeep|tick|last|body before|body after`
+static func upkeep_line(w, last: int, before: String, e) -> void:
+	lines.append("upkeep|%d|%d|%s|%s" % [w.tick, last, before, upkeep_body(e)])
+
+
+## The constants the upkeep reads (checked by C++ against its own).
+static func upkeep_k() -> String:
+	var C = load("res://sim/combat.gd")
+	return JSON.stringify({"regen_interval": load("res://sim/world.gd").REGEN_INTERVAL, "ticks_per_second": load("res://sim/world.gd").TICKS_PER_SECOND, "calm_ticks": Data.CALM_TICKS, "skill_cap": C.SKILL_CAP,
+		"max_level": Data.MAX_LEVEL, "practice_success": Data.PRACTICE_SUCCESS, "practice_failure": Data.PRACTICE_FAILURE, "practice_first": Data.PRACTICE_FIRST_POINT,
+		"practice_growth": _bits(Data.PRACTICE_GROWTH), "survival_base": _bits(Data.SURVIVAL_BASE), "survival_per_skill": _bits(Data.SURVIVAL_PER_SKILL),
+		"meditate_base": _bits(Data.MEDITATE_BASE), "meditate_per_skill": _bits(Data.MEDITATE_PER_SKILL)})
 
 
 # --- one whole tick of an adventurer (docs/ENGINE.md E6g) ----------------------------------

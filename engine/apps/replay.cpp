@@ -21,6 +21,7 @@
 #include "engine/tasks.h"
 #include "engine/act.h"
 #include "engine/think.h"
+#include "engine/upkeep.h"
 #include "engine/content.h"
 #include "engine/team.h"
 #include "engine/effects.h"
@@ -67,7 +68,8 @@ int main(int argc, char** argv) {
     }
     const think::Tables think_tables(argv[1]);
     think::Counts think_counts;
-    long thinks = 0;
+    long thinks = 0, upkeeps = 0;
+    upkeep::Consts upkeep_k;
     const act::Errands act_errands = act::errands_from(content::load_table(argv[1], "errands"));
     // A recording is plain text or gzip (`.gz`, read through `gzip -dc`: tests/data keeps them compressed).
     std::string path = argv[2];
@@ -636,6 +638,18 @@ int main(int argc, char** argv) {
             else if (log.joined() != f[8]) fail("act " + f[1] + " reactions " + log.joined().substr(0, 300), f[8].substr(0, 300));
             else if (int64_t(dice.state()) != std::strtoll(f[7].c_str(), nullptr, 10)) fail("act " + f[1] + " dice after", line.substr(0, 1500));
             }
+        } else if (f[0] == "upkeep") {
+            if (f[1] == "k") {
+                const std::string bad_k = upkeep::check_consts(upkeep_k, json::parse(f[2]));
+                if (!bad_k.empty()) fail("upkeep constant " + bad_k + " differs", line.substr(0, 300));
+            } else {
+                // upkeep|tick|last|body before|body after
+                ++upkeeps;
+                upkeep::Body e = upkeep::body_from_json(json::parse(f[3]));
+                const upkeep::Body want = upkeep::body_from_json(json::parse(f[4]));
+                upkeep::run(upkeep_k, std::strtoll(f[1].c_str(), nullptr, 10), std::strtoll(f[2].c_str(), nullptr, 10), e);
+                if (!(e == want)) fail("upkeep body", line.substr(0, 400));
+            }
         } else if (f[0] == "think") {
             ++thinks;
             const std::string err = think::check(think_tables, line, think_counts);
@@ -717,6 +731,7 @@ int main(int argc, char** argv) {
             fail("unknown line", line);
         }
     }
+    if (upkeeps > 0) std::printf("replay: %ld upkeeps\n", upkeeps);
     if (thinks > 0) {
         std::printf("replay: %ld whole ticks of an adventurer:\n", thinks);
         for (const auto& kv : think_counts) std::printf("replay:   %s %lld\n", kv.first.c_str(), (long long)kv.second);
