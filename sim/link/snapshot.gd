@@ -17,6 +17,9 @@ var ground := {}
 ## Set by `LocalLink.wire_snapshot`: `ground` and `marked_ground` are the zone's frozen copies for this
 ## tick (made once, shared by every viewer, never changed), so `Wire.snapshot_to_state` need not copy them.
 var frozen := false
+## Set by `LocalLink.wire_snapshot`: the zone's kept bodies (id -> {"b", "f", "nm"}); "nm" is the tick of the last change to a body
+## beyond its motion, which the send budget reads to hold a body back without comparing it.
+var changes := {}
 var me: Body = null
 ## Set only by `LocalLink.wire_snapshot` (the server): id -> the sparse
 ## dictionary of every other body, already as `Wire` sends it. `bodies` then

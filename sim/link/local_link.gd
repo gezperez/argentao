@@ -13,6 +13,7 @@ extends "res://sim/link/game_link.gd"
 
 const World = preload("res://sim/world.gd")
 const Data = preload("res://sim/data.gd")
+const Wire2 = preload("res://sim/link/wire2.gd")
 const Snapshot = preload("res://sim/link/snapshot.gd")
 const Body = preload("res://sim/link/body.gd")
 const ZoneInfo = preload("res://sim/link/zone_info.gd")
@@ -364,10 +365,13 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 	var bodies: Dictionary = block["bodies"]
 	var rels: Dictionary = block["rel"]
 	var pv: Array = _viewer_rel(p)
-	var zkeep: Dictionary = _sparse_prev.get(world.map.name, {})
+	# Per world: ticks mean nothing across worlds (tests run several in one process).
+	var zname := "%d/%s" % [world.get_instance_id(), world.map.name]
+	var zkeep: Dictionary = _sparse_prev.get(zname, {})
 	if zkeep.size() > world.entities.size() * 2:
 		zkeep = {}
-	_sparse_prev[world.map.name] = zkeep
+	_sparse_prev[zname] = zkeep
+	s.changes = zkeep
 	var ids: Array
 	if interest_in.x > 0:
 		ids = _ids_in_box(p, block)
@@ -387,7 +391,11 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 			if keep != null and keep["b"] == base:
 				base = keep["b"]
 			else:
-				zkeep[id] = {"b": base, "f": {}}
+				# "nm": the tick of the last change beyond motion (this one, when the body is new or more than its motion changed).
+				var nm: int = world.tick
+				if keep != null and Wire2.only_motion(keep["b"], base):
+					nm = int(keep["nm"])
+				zkeep[id] = {"b": base, "f": {}, "nm": nm}
 			bodies[id] = base
 		var rel = rels.get(id)
 		if rel == null:
@@ -448,7 +456,7 @@ func _ids_in_box(p, block: Dictionary) -> Array:
 func _ground_frozen(block: Dictionary) -> Dictionary:
 	if block["ground"] == null:
 		var g: Dictionary = world.ground.duplicate(true)
-		var zone: String = world.map.name
+		var zone := "%d/%s" % [world.get_instance_id(), world.map.name]
 		var prev = _frozen_prev.get(zone)
 		if prev != null and prev == g:
 			g = prev

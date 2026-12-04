@@ -17,6 +17,7 @@ const TESTS: Array[String] = [
 	"test_wire2_bodies_round_trip",
 	"test_wire2_on_the_wire",
 	"test_send_budget",
+	"test_send_budget_fast_path_equals_comparing",
 	"test_relations_once_per_zone",
 	"test_wire2_no_private_leak",
 	"test_wire2_cache_keeps_private_parts_out",
@@ -1067,3 +1068,48 @@ func test_relations_once_per_zone() -> void:
 				if bad < 4:
 					print("   differs: %s sees %s (%s): want %s got %s" % [pl.display_name, e.display_name, e.kind, want, got])
 	check(pairs > 200 and bad == 0, "%d pairs, %d differ" % [pairs, bad])
+
+
+## The budget's fast path (the kept bodies' "last change beyond motion" tick) holds exactly the bodies that
+## comparing the two dictionaries holds, over a walking crowd with fights and relation changes.
+func test_send_budget_fast_path_equals_comparing() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var pls: Array = [w.player]
+	for i in range(14):
+		pls.append(w.add_player(here, at + Vector2i(rng.randi_range(-12, 12), rng.randi_range(-12, 12)), "warrior", "human", "W%d" % i, "concord" if i % 3 != 0 else "host"))
+	var link = LocalLink.new(w, w.player.id)
+	link.interest_in = Vector2i(20, 15)
+	link.interest_out = Vector2i(24, 18)
+	var cfg := SendBudget.settings({"min_bodies": 0, "near": 2, "mid": 5})
+	var last: Dictionary = {}
+	var last_tick := -1
+	var held_total := 0
+	var bad := 0
+	for t in range(60):
+		for pl in pls:
+			if rng.randi() % 3 != 0:
+				w.try_move(pl, [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][rng.randi() % 4])
+		if t % 11 == 5:
+			pls[3].hp = maxi(1, pls[3].hp - 4)
+		if t % 17 == 9:
+			pls[4].side = "host" if pls[4].side == "concord" else "concord"
+		w.step()
+		link.invalidate()
+		var snap = link.wire_snapshot({})
+		var nb: Dictionary = Wire.snapshot_to_state(snap)["bodies"]
+		var slow: Dictionary = nb.duplicate()
+		var fast: Dictionary = nb.duplicate()
+		if last_tick >= 0:
+			var hs: int = SendBudget.apply(slow, last, w.player.id, t, cfg)
+			var hf: int = SendBudget.apply(fast, last, w.player.id, t, cfg, snap.changes, last_tick)
+			held_total += hf
+			if hs != hf or slow != fast:
+				bad += 1
+		last = fast
+		last_tick = w.tick
+	check(held_total > 20, "bodies were held (%d)" % held_total)
+	check(bad == 0, "the fast path and the comparison agree on every tick (%d differ)" % bad)
