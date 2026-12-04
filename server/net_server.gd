@@ -27,6 +27,7 @@ const Versions = preload("res://sim/link/versions.gd")
 const GRACE_TICKS := 100
 var max_connections := 64
 var _job_seq := 0
+var _orphans: Array = []   # Threads of connections that went away mid-hash
 const MAX_INTENTS_PER_PACKET := 32
 const MAX_QUEUE := 64
 ## Intents dropped for rate in a row before the connection is ended.
@@ -110,7 +111,14 @@ func listen(at_port: int = 0, address: String = "127.0.0.1") -> int:
 
 
 func stop() -> void:
+	# A server going down waits for its hashes (a few hundred ms at most).
+	for t in _orphans:
+		t.wait_to_finish()
+	_orphans.clear()
 	for c in conns:
+		if c.job != null:
+			c.job.wait_to_finish()
+			c.job = null
 		_close(c, "server stopping")
 	conns.clear()
 	tcp.stop()
@@ -120,6 +128,7 @@ func stop() -> void:
 
 ## Reads every socket and handles what came in; accepts new clients.
 func poll() -> void:
+	_reap_orphans()
 	limits.now = float(ticks) / World.TICKS_PER_SECOND
 	while tcp.is_connection_available():
 		var stream: StreamPeerTCP = tcp.take_connection()
@@ -476,6 +485,7 @@ func _start_job(c: Conn, info: Dictionary, work: Callable) -> void:
 
 ## Starts waiting jobs (at most MAX_JOBS at once) and finishes done ones.
 func _jobs(c: Conn) -> void:
+	_reap_orphans()
 	if c.job != null and not c.job.is_alive():
 		var result = c.job.wait_to_finish()
 		var info: Dictionary = c.job_info
@@ -508,8 +518,19 @@ func _oldest_waiting() -> int:
 	return low
 
 
+## Joins the hashes of dropped connections that have finished.
+func _reap_orphans() -> void:
+	var keep: Array = []
+	for t in _orphans:
+		if t.is_alive():
+			keep.append(t)
+		else:
+			t.wait_to_finish()
+	_orphans = keep
+
+
 func _running() -> int:
-	var n := 0
+	var n: int = _orphans.size()
 	for c in conns:
 		if c.job != null:
 			n += 1
@@ -624,7 +645,9 @@ func _leave(c: Conn) -> void:
 func _dropped(c: Conn) -> void:
 	limits.forget(c.key)
 	if c.job != null:
-		c.job.wait_to_finish()
+		# Not waited for (that would hold the tick up for the whole hash):
+		# joined by _reap_orphans once it is done, and counted meanwhile.
+		_orphans.append(c.job)
 		c.job = null
 	if c.state == "playing" and c.char_id != "" and play.online.has(c.char_id):
 		lingering[c.char_id] = {"until": ticks + GRACE_TICKS, "account": c.account}

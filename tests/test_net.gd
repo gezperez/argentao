@@ -24,6 +24,7 @@ const TESTS: Array[String] = [
 	"test_net_five_logins_tick_latency",
 	"test_net_hash_queue_limit",
 	"test_net_login_moves_old_hash",
+	"test_net_drop_mid_hash_keeps_the_tick",
 ]
 
 var _dirs: Array = []
@@ -442,8 +443,49 @@ func test_net_login_moves_old_hash() -> void:
 	if Password.native_available():
 		check(now.begins_with("argon2id$") and Password.verify("correct horse", now), "and its hash is Argon2id after")
 	else:
-		check(now == old_hash, "(no library: the hash stays PBKDF2)")
+		# No library: PBKDF2, made again at today's rounds (it had 1000).
+		check(now.begins_with("pbkdf2-sha256$200000$") and Password.verify("correct horse", now), "(no library: PBKDF2 at today's rounds)")
 	c.close()
+	s.shutdown()
+	_cleanup()
+
+
+## A client that logs in and drops at once: its hash is not waited for, the
+## tick goes on, and it still counts against MAX_JOBS until it ends.
+func test_net_drop_mid_hash_keeps_the_tick() -> void:
+	var s = _server(200000)
+	var worst := 0.0
+	for i in range(2):
+		s.accounts.create_account("quick%d" % i, "correct horse", "q%d@example.com" % i)
+	var clients: Array = []
+	for i in range(2):
+		var c = _client(s)
+		clients.append(c)
+		_until(s, [c], func(): return c.phase == "auth")
+	for i in range(2):
+		clients[i].login("quick%d" % i, "correct horse")
+	var t0: int = Time.get_ticks_msec()
+	while s._running() < 2 and Time.get_ticks_msec() - t0 < 3000:
+		s.poll()
+		s.step()
+		for c in clients:
+			c.advance(0.05)
+		OS.delay_msec(1)
+	check(s._running() == 2, "both hashes are running")
+	for c in clients:
+		c.close()
+	var seen_orphans := 0
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 4000 and (s._running() > 0 or s.conns.size() > 0):
+		var a: int = Time.get_ticks_usec()
+		s.poll()
+		s.step()
+		worst = maxf(worst, (Time.get_ticks_usec() - a) / 1000.0)
+		seen_orphans = maxi(seen_orphans, s._orphans.size())
+		OS.delay_msec(1)
+	print("    note: two clients dropped mid-hash: longest tick %.1f ms" % worst)
+	check(worst < 100.0, "the tick is not held up by a dropped hash (longest %.1f ms)" % worst)
+	check(s._running() == 0 and s._orphans.is_empty(), "the finished hashes are joined")
 	s.shutdown()
 	_cleanup()
 
