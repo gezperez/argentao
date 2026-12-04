@@ -313,6 +313,11 @@ func load_character(name: String, id: String) -> Dictionary:
 	return migrate(Store.read_json(_character_path(id)))
 
 
+## True while the account still has this character (it is not deleted).
+func has_character(name: String, id: String) -> bool:
+	return _owns(name, id)
+
+
 func delete_character(name: String, id: String) -> bool:
 	if not _owns(name, id):
 		return false

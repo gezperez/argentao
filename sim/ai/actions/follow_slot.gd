@@ -10,6 +10,7 @@ extends RefCounted
 const Group = preload("res://sim/ai/group.gd")
 const Steer = preload("res://sim/ai/steer.gd")
 const R = preload("res://sim/ai/act.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 const ACTIVITY := "follow"
 ## How far a search for the way to the leader may look.
@@ -22,6 +23,8 @@ const MOVING_TICKS := 10
 
 static func tick(w, e, m: Dictionary) -> int:
 	var leader = Group.leader_of(w, e)
+	if Recorder.acting:
+		Recorder.act_ask(w, "leader", [], "-" if leader == null or w.zone_of(leader.id) != w.map.name else "%d/%d/%d" % [leader.pos.x, leader.pos.y, leader.moved_tick])
 	if leader == null or w.zone_of(leader.id) != w.map.name:
 		return R.DONE
 	if w.distance(e.pos, leader.pos) > NEAR:

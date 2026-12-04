@@ -26,6 +26,17 @@ The game has no sound today.
   (hit, miss, block, cast, death, level up, loot, gold, door, gate), never
   from the rules. Positional in the zone (quieter and panned with distance
   from the player). A limit on how many of one sound play at once.
+  **Built (2026-12-04, Client line).** `view/sound.gd`: four buses (Music,
+  Effects, Ambience, Interface) under Master, made at start; the PO5 sliders set
+  their volumes (0 mutes the bus). Effects are 12 pooled `AudioStreamPlayer2D`
+  voices placed at the event's offset from the player (the listener, at the
+  origin): quieter and panned with distance, not heard past 14 tiles. At most 3
+  copies of one sound at once and no restart within 40 ms. Sounds come only from
+  link events (hit, hurt, miss, block, spell, shot, heal, level, death, gather,
+  travel, pickup, coin, gate); a file in `assets/sfx/` wins, otherwise a short
+  tone made in code. Gaps for PO2: interface clicks, door sounds, footsteps,
+  weapon families; ambience bus is empty until PO3. Test: `test_sound_layer`.
+
 - **PO2. Effects.** Hits by weapon family, blocks (shield), arrows and
   throws, each spell school, creature voices by family, footsteps by ground,
   interface clicks, coins. Source: free-licensed packs (CC0 first), each

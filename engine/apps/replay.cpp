@@ -19,6 +19,8 @@
 #include "engine/decide.h"
 #include "engine/reflex.h"
 #include "engine/tasks.h"
+#include "engine/act.h"
+#include "engine/content.h"
 #include "engine/team.h"
 #include "engine/effects.h"
 #include "engine/ground.h"
@@ -52,6 +54,17 @@ int main(int argc, char** argv) {
     spells::Table spell_table(argv[1]);
     decide::Table decide_table(argv[1]);
     reflex::SpellTable reflex_spells(argv[1]);
+    act::Consts act_k;
+    {
+        const json::Value profiles = content::load_table(argv[1], "profiles");
+        const json::Value* constants = profiles.find("constants");
+        if (constants != nullptr) {
+            if (const json::Value* h = constants->find("hunt_radius")) act_k.hunt = h->i;
+            if (const json::Value* r = constants->find("roam_radius")) act_k.roam = r->i;
+            if (const json::Value* a = constants->find("keep_away")) act_k.keep_away = a->i;
+        }
+    }
+    const act::Errands act_errands = act::errands_from(content::load_table(argv[1], "errands"));
     std::ifstream in(argv[2]);
     if (!in) {
         std::printf("replay: cannot read %s\n", argv[2]);
@@ -59,7 +72,7 @@ int main(int argc, char** argv) {
     }
     std::unordered_map<int, combat::Body> bodies;
     std::string line;
-    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0, tasks_n = 0, logouts = 0, groups_n = 0;
+    long n = 0, bad = 0, melee = 0, shot = 0, shield = 0, applied = 0, expired = 0, skipped = 0, damaged = 0, killed = 0, respawned = 0, used = 0, due_lines = 0, swept = 0, owned_checks = 0, casts = 0, targets = 0, turns = 0, steers = 0, idles = 0, decides = 0, memories = 0, reflexes = 0, tasks_n = 0, logouts = 0, groups_n = 0, acts = 0;
     std::map<std::string, long> drawing;  // reactions that moved the dice
     auto fail = [&](const std::string& what, const std::string& l) {
         if (++bad <= 5) std::printf("replay: %s: %s\n", what.c_str(), l.c_str());
@@ -580,6 +593,26 @@ int main(int argc, char** argv) {
             else if (result != std::atoi(f[5].c_str())) fail(f[0] + " result", line.substr(0, 1500));
             else if (log.joined() != f[7]) fail(f[0] + " reactions " + log.joined().substr(0, 200), f[7].substr(0, 200));
             else if (int64_t(dice.state()) != std::strtoll(f[6].c_str(), nullptr, 10)) fail(f[0] + " dice after", line.substr(0, 1500));
+        } else if (f[0] == "act") {
+            if (f[1] == "k") {
+                const std::string bad_k = act::check_consts(act_k, json::parse(f[2]));
+                if (!bad_k.empty()) fail("act constant " + bad_k + " differs", line.substr(0, 300));
+            } else {
+            // act|action|dice before|tick|body before|body after|result|dice after|reactions
+            ++acts;
+            act::Body e = act::body_from_json(json::parse(f[4]));
+            act::Body want = act::body_from_json(json::parse(f[5]));
+            dice.set_state(uint64_t(std::strtoll(f[2].c_str(), nullptr, 10)));
+            calls::Log log(dice, calls::parse(f[8]));
+            const int64_t tick = std::strtoll(f[3].c_str(), nullptr, 10);
+            const int result = act::run(f[1], log, act_k, act_errands, tick, e);
+            if (!log.errors.empty()) fail("act " + f[1] + " " + log.errors[0], line.substr(0, 1500));
+            else if (log.next != log.answers.size()) fail("act " + f[1] + " left answers unused", line.substr(0, 1500));
+            else if (!e.diff(want).empty()) fail("act " + f[1] + " body differs in " + e.diff(want), line.substr(0, 1500));
+            else if (result != std::atoi(f[6].c_str())) fail("act " + f[1] + " result " + std::to_string(result), line.substr(0, 1500));
+            else if (log.joined() != f[8]) fail("act " + f[1] + " reactions " + log.joined().substr(0, 300), f[8].substr(0, 300));
+            else if (int64_t(dice.state()) != std::strtoll(f[7].c_str(), nullptr, 10)) fail("act " + f[1] + " dice after", line.substr(0, 1500));
+            }
         } else if (f[0] == "group") {
             // group|rule|dice before|tick|input|output|dice after|reactions
             ++groups_n;
@@ -658,6 +691,6 @@ int main(int argc, char** argv) {
         }
     }
     for (const auto& kv : drawing) std::printf("replay: reaction %s drew dice %ld times\n", kv.first.c_str(), kv.second);
-    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld team rules, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, groups_n, due_lines, skipped, bad);
+    std::printf("replay: %ld lines (%ld melee, %ld shots, %ld shield tries, %ld effects, %ld expiries, %ld hits, %ld kills, %ld sweeps, %ld owner checks, %ld respawns, %ld uses, %ld casts, %ld targets, %ld turns, %ld steers, %ld idles, %ld decisions, %ld memories, %ld reflexes, %ld tasks, %ld logouts, %ld actions, %ld team rules, %ld due, %ld skipped): %ld differ\n", n, melee, shot, shield, applied, expired, damaged, killed, swept, owned_checks, respawned, used, casts, targets, turns, steers, idles, decides, memories, reflexes, tasks_n, logouts, acts, groups_n, due_lines, skipped, bad);
     return bad == 0 ? 0 : 1;
 }

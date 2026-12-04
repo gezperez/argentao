@@ -15,6 +15,7 @@ const Profiles = preload("res://sim/ai/profiles.gd")
 const R = preload("res://sim/ai/act.gd")
 const Group = preload("res://sim/ai/group.gd")
 const Memory = preload("res://sim/ai/memory.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 const ACTIVITY := "fight"
 ## How often a fighter not beside its target looks whether it is in sight.
@@ -22,7 +23,10 @@ const SIGHT_EVERY := 4
 
 
 static func tick(w, e: Entity, m: Dictionary) -> int:
+	var rec: bool = Recorder.acting
 	var t: Entity = w.entities.get(e.target_id) if e.target_id >= 0 else null
+	if rec:
+		Recorder.act_ask(w, "fight_target", [], "-" if t == null or not t.alive else "%d/%d/%d" % [t.id, t.pos.x, t.pos.y])
 	if t == null or not t.alive:
 		m.erase("last_seen")
 		return R.DONE
@@ -38,6 +42,8 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 	if not beside:
 		if (w.ztick + e.id) % SIGHT_EVERY == 0 or e.fight_seen_id != t.id:
 			e.fight_seen = w.has_los(e.pos, t.pos)
+			if rec:
+				Recorder.act_ask(w, "los", [], "1" if e.fight_seen else "0")
 			e.fight_seen_id = t.id
 			looked = true
 		seen = e.fight_seen
@@ -59,33 +65,64 @@ static func tick(w, e: Entity, m: Dictionary) -> int:
 	# the target: archers and casters stand further off than the nearest
 	# front one; a back blade waits until a front one is beside the target.
 	var front_d: int = Group.front_distance(w, e, t)
-	if Combat.is_ranged(e):
+	if rec:
+		Recorder.act_ask(w, "front_d", [], str(front_d))
+	var ranged: bool = Combat.is_ranged(e)
+	if rec:
+		Recorder.act_ask(w, "ranged", [], "1" if ranged else "0")
+	if ranged:
 		if front_d >= 0 and far <= front_d and w.tick >= e.move_at and Steer.keep_range(w, e, t.pos, front_d + 1, 7):
 			return R.RUNNING
 		# Step back from what reaches it; cornered, shoot point-blank.
 		if far < 2 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
 			return R.RUNNING
 		if far <= 7 and seen:
-			w.try_shoot(e, t.pos)
+			var b: int = w.rng.state
+			var ok: bool = w.try_shoot(e, t.pos)
+			if rec:
+				Recorder.act_call(w, "shoot", [t.pos.x, t.pos.y], "%d/%d/%d" % [1 if ok else 0, e.heading.x, e.heading.y], b)
 		else:
 			R.step_toward(w, e, t.pos)
 		return R.RUNNING
 	var spell: String = _remembered_spell(w, e)
-	if spell != "" and e.mana >= Combat.spell_cost(e, Data.SPELLS[spell]):
-		if front_d >= 0 and far <= front_d and w.tick >= e.move_at and Steer.keep_range(w, e, t.pos, front_d + 1, int(Data.SPELLS[spell]["range"])):
+	var cost := 0
+	var reach := 0
+	var range_ := 0
+	if spell != "":
+		cost = Combat.spell_cost(e, Data.SPELLS[spell])
+		range_ = int(Data.SPELLS[spell].get("range", 0))
+		reach = Combat.reach(e, range_)
+	if rec:
+		Recorder.act_ask(w, "spell", [], "-" if spell == "" else "%s/%d/%d/%d" % [spell, cost, range_, reach])
+	if spell != "" and e.mana >= cost:
+		if front_d >= 0 and far <= front_d and w.tick >= e.move_at and Steer.keep_range(w, e, t.pos, front_d + 1, range_):
 			return R.RUNNING
 		if far < Profiles.KEEP_AWAY - 1 and w.tick >= e.move_at and Steer.away(w, e, t.pos):
 			return R.RUNNING
-		if far <= Combat.reach(e, int(Data.SPELLS[spell]["range"])) and seen:
+		if far <= reach and seen:
 			var opener: String = _opener(w, e, t, far)
-			if opener == "" or not w.try_cast(e, opener, t.pos):
-				w.try_cast(e, spell, t.pos)
+			if rec:
+				Recorder.act_ask(w, "opener", [], opener if opener != "" else "-")
+			var b: int = w.rng.state
+			var ok: bool = false
+			if opener != "":
+				ok = w.try_cast(e, opener, t.pos)
+				if rec:
+					Recorder.act_call(w, "cast", [opener, t.pos.x, t.pos.y], "%d/%d/%d" % [1 if ok else 0, e.heading.x, e.heading.y], b)
+			if opener == "" or not ok:
+				b = w.rng.state
+				ok = w.try_cast(e, spell, t.pos)
+				if rec:
+					Recorder.act_call(w, "cast", [spell, t.pos.x, t.pos.y], "%d/%d/%d" % [1 if ok else 0, e.heading.x, e.heading.y], b)
 		else:
 			R.step_toward(w, e, t.pos)
 		return R.RUNNING
 	if beside:
 		e.heading = d
+		var b: int = w.rng.state
 		w.try_attack(e)
+		if rec:
+			Recorder.act_call(w, "attack", [], "1/%d/%d" % [e.heading.x, e.heading.y], b)
 	elif front_d > 1 and far - 1 <= front_d:
 		# Not ahead of the front: it waits for a front teammate to close.
 		pass
