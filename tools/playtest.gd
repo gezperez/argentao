@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation",
 }
 
 
@@ -1296,6 +1296,29 @@ func part_river_shots() -> void:
 			await frames(12)
 			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
 	main.night_enabled = false
+
+
+## Dressed dungeons (POLISH PO14, DRESS_ALL): the first floor of each place in
+## DUNGEON_ZONES (default a few of the older ones), two pictures apiece, from a
+## room a little way in. TOWN_TAG names the files; PLAYTEST_ONLY=dungeon_shots.
+func part_dungeon_shots() -> void:
+	section("Dungeon pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var zones: String = OS.get_environment("DUNGEON_ZONES") if OS.get_environment("DUNGEON_ZONES") != "" else "old_cellars_1,rootdeep_1,sunken_crypt_1,highcrag_mines_1"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		var props: int = map.props.size()
+		check("%s is dressed (%d props)" % [zone, props], props > 0)
+		w.travel(zone, map.spawn + Vector2i(0, 1))
+		await frames(60)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%d" % [tag, zone, k])
 
 
 func walk_to_valemoor() -> void:
