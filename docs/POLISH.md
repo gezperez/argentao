@@ -198,7 +198,7 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
 - **PO15. Interface trim (ART R6):** brass frames, gold headings, names
   coloured by side, from a sample sheet the owner approves first; icons for
   Release and Break Free.
-  *Owner, 2026-12-04: variant B (richer) of the sample sheet `docs/shots/po15_sample.png` (tool `tools/po15_sample.py`): bevelled brass frames with engraved corner brackets and rivets along the edges, wood planks behind the panels, inset slots, gold gradient headings with a jewelled rule, brass slot rims with a glow on the selected slot, softened side colours with a dark outline, 64 px Release (open padlock) and Break Free (snapped chain) icons. The first sheet was turned down as too plain.*
+  *Owner, 2026-12-04: variant B (richer) of the sample sheet `docs/shots/po15_sample.png` (tool `tools/po15_sample.py`): bevelled brass frames with engraved corner brackets and rivets along the edges, wood planks behind the panels, inset slots, gold gradient headings with a jewelled rule, brass slot rims with a glow on the selected slot, softened side colours with a dark outline, 64 px Release (open padlock) and Break Free (snapped chain) icons. The first sheet was turned down as too plain.* *Built in the interface (070fcda6), merged 27d60652; NPC chat lines stay plain until chat events carry a side.*
 
 ## 5. After all of it
 
