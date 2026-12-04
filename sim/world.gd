@@ -1466,7 +1466,7 @@ func try_cast(e, spell_id: String, target_pos: Vector2i) -> bool:
 		return _try_cast(e, spell_id, target_pos)
 	var spell: Dictionary = book[spell_id]
 	var kind: String = str(spell.get("kind", "" if is_character(e) else "bolt"))
-	if not kind in ["bolt", "heal", "cure"] or spell.has("sta"):
+	if not kind in ["bolt", "heal", "cure", "hold", "ward", "aura", "veil"] or spell.has("sta"):
 		return _try_cast(e, spell_id, target_pos)
 	var dice_before: int = rng.state
 	var before: String = Recorder.cast_body(self, e, spell_id)
@@ -1584,6 +1584,17 @@ func _foe_target(e, spell: Dictionary, target_pos: Vector2i):
 	return target
 
 
+## A cast's effect on `t`: the nested apply_effect, written down as a reaction while recording.
+func _cast_effect(e, t, effect: String, ticks: int, power: int) -> void:
+	if not Recorder.on:
+		apply_effect(t, effect, ticks, power, e)
+		return
+	Recorder.cast_mark(self, e)
+	var before_fx: int = rng.state
+	apply_effect(t, effect, ticks, power, e)
+	Recorder.cast_react("effect", [t.id, effect, ticks, power], before_fx, rng.state)
+
+
 ## "hold" (SPELLS S1): a control effect on one foe, through apply_effect,
 ## so creatures' control shares, bosses' shorter holds and the paralysis
 ## rule (no new paralysis while steadied) apply as for every other.
@@ -1591,16 +1602,20 @@ func _cast_hold(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var target = _foe_target(e, spell, target_pos)
 	if target == null:
 		return false
+	Recorder.cast_target(self, e, target)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": target.pos, "spell": spell_id})
-	apply_effect(target, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+	_cast_effect(e, target, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)))
 	# A hold is a hostile act: struck with no blow, and some threat.
+	var before_hit: int = rng.state
 	_damage(target, 0, e, true)
+	Recorder.cast_react("damage", [target.id, 0, 1 if target.alive else 0], before_hit, rng.state)
 	if target.kind == "npc" or (target.kind == "adventurer" and is_character(e)):
 		target.threat[e.id] = int(target.threat.get(e.id, 0)) + int(spell.get("mana", 0)) * 100
+		Recorder.cast_react("threat_add", [target.id, e.id, int(spell.get("mana", 0)) * 100], rng.state, rng.state)
 	return true
 
 
@@ -1610,19 +1625,21 @@ func _cast_ward(e, spell_id: String, spell: Dictionary, target_pos: Vector2i) ->
 	var t = _friendly_target(e, spell, target_pos)
 	if t == null:
 		return false
+	Recorder.cast_target(self, e, t)
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
 	if _heard():
 		_emit("spell", {"from": e.pos, "pos": t.pos, "spell": spell_id})
 	if spell.has("effect"):
-		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+		_cast_effect(e, t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)))
 	# Several at once (Oathguard, SPELLS S5): [effect, ticks, power] each.
 	for each in spell.get("effects", []):
-		apply_effect(t, str(each[0]), int(each[1]), int(each[2]), e)
+		_cast_effect(e, t, str(each[0]), int(each[1]), int(each[2]))
 	# The next blow readied (Blessed Edge, SPELLS S5).
 	if spell.has("next_blow"):
 		e.next_blow = {"what": str(spell["next_blow"]), "left": 1, "until": tick + int(spell["ticks"]), "ticks": int(spell.get("blow_ticks", 0))}
+		Recorder.cast_react("next_blow", [e.id, str(spell["next_blow"]), tick + int(spell["ticks"]), int(spell.get("blow_ticks", 0))], rng.state, rng.state)
 	return true
 
 
@@ -1641,7 +1658,7 @@ func _cast_aura(e, spell_id: String, spell: Dictionary) -> bool:
 			if m != null and m != e and m.alive and m.zone == e.zone and distance(m.pos, e.pos) <= int(spell.get("reach", 5)):
 				touched.append(m)
 	for t in touched:
-		apply_effect(t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)), e)
+		_cast_effect(e, t, str(spell["effect"]), int(spell["ticks"]), int(spell.get("power", 0)))
 	return true
 
 
@@ -1738,8 +1755,9 @@ func _cast_veil(e, spell_id: String, spell: Dictionary) -> bool:
 	_pay_spell(e, spell_id, spell)
 	_act_breaks_stillness(e)
 	Combat.try_raise(rng, e, "magic")
-	apply_effect(e, str(spell["effect"]), int(spell["ticks"]), 0, e)
+	_cast_effect(e, e, str(spell["effect"]), int(spell["ticks"]), 0)
 	e.hidden = true
+	Recorder.cast_react("hide", [e.id], rng.state, rng.state)
 	_emit("hide", {"pos": e.pos, "id": e.id, "on": true})
 	_tell(e, "You fade from sight.")
 	return true

@@ -219,6 +219,68 @@ bool cast_cure(const combat::Tables& ct, Dice& dice, Context& ctx, Body& e, Body
     return true;
 }
 
+std::string effect_args(int64_t id, const std::string& name, int64_t ticks, int64_t power) {
+    return std::to_string(id) + "," + name + "," + std::to_string(ticks) + "," + std::to_string(power);
+}
+
+// "hold": a control effect on one foe, then struck with no blow and some threat.
+bool cast_hold(Dice& dice, Context& ctx, Body& e, Body* target, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    if (ctx.aim != Aim::Other || target == nullptr) return false;
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    nested(dice, ctx, reactions, "effect", effect_args(target->fx.id, as_str(sp.find("effect"), ""), as_int(sp.find("ticks"), 0), as_int(sp.find("power"), 0)));
+    nested(dice, ctx, reactions, "damage", std::to_string(target->fx.id) + ",0");
+    if (target->fx.kind == "npc" || (target->fx.kind == "adventurer" && e.cb.is_char)) {
+        const uint64_t d = dice.state();
+        note(reactions, "threat_add", std::to_string(target->fx.id) + "," + std::to_string(e.fx.id) + "," + std::to_string(as_int(sp.find("mana"), 0) * 100), d, d);
+    }
+    return true;
+}
+
+// "ward": helpful effects on a friend in reach, else the caster; the next blow readied.
+bool cast_ward(Dice& dice, Context& ctx, Body& e, Body* target, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    if (ctx.aim == Aim::None) return false;
+    Body& t = ctx.aim == Aim::Self ? e : *target;
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    if (sp.find("effect") != nullptr)
+        nested(dice, ctx, reactions, "effect", effect_args(t.fx.id, as_str(sp.find("effect"), ""), as_int(sp.find("ticks"), 0), as_int(sp.find("power"), 0)));
+    if (const Value* each = sp.find("effects"))
+        for (const auto& x : each->a)
+            nested(dice, ctx, reactions, "effect", effect_args(t.fx.id, x.a.at(0).s, as_int(&x.a.at(1), 0), as_int(&x.a.at(2), 0)));
+    if (sp.find("next_blow") != nullptr) {
+        const uint64_t d = dice.state();
+        note(reactions, "next_blow",
+             std::to_string(e.fx.id) + "," + as_str(sp.find("next_blow"), "") + "," + std::to_string(ctx.tick + as_int(sp.find("ticks"), 0)) + "," +
+                 std::to_string(as_int(sp.find("blow_ticks"), 0)),
+             d, d);
+    }
+    return true;
+}
+
+// "aura": the spell's effect on the caster and the teammates in reach.
+bool cast_aura(Dice& dice, Context& ctx, Body& e, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    for (int64_t t : ctx.touched)
+        nested(dice, ctx, reactions, "effect", effect_args(t, as_str(sp.find("effect"), ""), as_int(sp.find("ticks"), 0), as_int(sp.find("power"), 0)));
+    return true;
+}
+
+// "veil": hidden for the spell's time; the body's hidden flag is the world's reaction.
+bool cast_veil(Dice& dice, Context& ctx, Body& e, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    nested(dice, ctx, reactions, "effect", effect_args(e.fx.id, as_str(sp.find("effect"), ""), as_int(sp.find("ticks"), 0), 0));
+    const uint64_t d = dice.state();
+    note(reactions, "hide", std::to_string(e.fx.id), d, d);
+    return true;
+}
+
 }  // namespace
 
 Table::Table(const std::string& root) {
@@ -300,6 +362,10 @@ bool cast(const items::Table& items, const Table& table, const combat::Tables& c
     if (kind == "bolt") return cast_bolt(combat, dice, ctx, caster, target, spell_id, *sp, reactions);
     if (kind == "heal") return cast_heal(combat, dice, ctx, caster, target, spell_id, *sp, reactions);
     if (kind == "cure") return cast_cure(combat, dice, ctx, caster, target, spell_id, *sp, reactions);
+    if (kind == "hold") return cast_hold(dice, ctx, caster, target, spell_id, *sp, reactions);
+    if (kind == "ward") return cast_ward(dice, ctx, caster, target, spell_id, *sp, reactions);
+    if (kind == "aura") return cast_aura(dice, ctx, caster, spell_id, *sp, reactions);
+    if (kind == "veil") return cast_veil(dice, ctx, caster, spell_id, *sp, reactions);
     return false;
 }
 

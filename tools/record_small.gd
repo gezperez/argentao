@@ -52,6 +52,7 @@ func _init() -> void:
 	_kills(w)
 	_uses(w)
 	_casts(w)
+	_casts_more(w)
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
@@ -347,3 +348,54 @@ func _casts(w) -> void:
 	w.try_cast(caster, "hex", victim.pos)
 	caster.alive = true
 	w.try_cast(caster, "no_such_spell", victim.pos)
+
+
+## Holds, wards, auras and veils: the same casters, on a creature, an enemy character, a friend and themselves,
+## alone and in a team (the aura reaches the teammates in reach).
+func _casts_more(w) -> void:
+	var spells: Array = ["snare", "bind", "second_skin", "envenom", "blind", "veil", "hallowed_ground", "blessed_edge", "oathguard"]
+	var k := 0
+	for cls in ["mage", "cleric", "paladin", "warrior"]:
+		for level in [3, 40]:
+			var at := Vector2i(4 + (k % 8) * 4, 4 + (k / 8) * 6)
+			var e = _adv_at(w, cls, "concord", level, at, 1600 + k)
+			var foe = w.spawn_npc("wolf", w._free_near(at + Vector2i(2, 0)))
+			var host = _adv_at(w, "warrior", "host", level, at + Vector2i(0, 2), 1700 + k)
+			var mate = _adv_at(w, "cleric", "concord", level, at + Vector2i(-2, 0), 1800 + k)
+			k += 1
+			for b in [foe, host, mate]:
+				b.max_hp = 100000
+				b.hp = 100000
+			for id in spells:
+				if not e.learned.has(id):
+					e.learned.append(id)
+			var team := false
+			for magic in [0, 100]:
+				for variant in (["plain"] if magic == 0 else ["plain", "hidden", "dry", "team"]):
+					e.skills["magic"] = magic
+					e.mana = e.max_mana
+					e.hidden = false
+					e.effects.erase("hidden")
+					e.effects.erase("veiled")
+					e.spell_ready.clear()
+					if variant == "hidden":
+						e.hidden = true
+						e.effects["hidden"] = w.tick + 500
+					if variant == "dry":
+						e.mana = 5
+					if variant == "team" and not team:
+						Group.form(w, e, mate)
+						team = true
+					for id in spells:
+						var kind: String = Data.SPELLS[id]["kind"]
+						var targets: Array = [foe, host] if kind == "hold" else ([mate, e] if kind == "ward" else [e])
+						for target in targets:
+							w.tick += 700
+							w._zone_step = 1 if magic == 0 else 3
+							e.cast_at = 0
+							e.mana = e.max_mana if variant != "dry" else 5
+							foe.effects.erase("paralysed")
+							foe.effects.erase("steadied")
+							w.try_cast(e, id, target.pos)
+						w.tick += 5
+						w.try_cast(e, id, e.pos)  # at once again: a cooldown
