@@ -410,6 +410,11 @@ func test_profiles_table() -> void:
 		rest[o["name"]] = o
 	check(is_equal_approx(float(rest["rest"]["why"][0][2]), Profiles.REST_BELOW), "the rest option carries REST_BELOW")
 	check(is_equal_approx(float(rest["keep_resting"]["why"][1][2]), Profiles.REST_UNTIL), "keep_resting carries REST_UNTIL")
+	var reasoner = load("res://sim/ai/reasoner.gd")
+	var acts: Dictionary = Profiles._DOC["activities"]
+	for name in acts:
+		check(reasoner.ACTIONS[name].ACTIVITY == acts[name], "the activity of %s is %s" % [name, acts[name]])
+	check(acts.size() == reasoner.ACTIONS.size(), "profiles.json names every adventurer action's activity")
 	check(Profiles.SETTINGS["adventurer"]["inertia"] == 1.2 and Profiles.PROFILES["beast"] == ["creature"], "the adventurer keeps its inertia, the beast its package")
 
 

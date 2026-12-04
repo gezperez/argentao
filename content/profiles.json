@@ -97,5 +97,21 @@
 			{"name": "hunt", "rank": 20, "do": "fight", "target": "who_prey", "why": [["prey", "switch"]]},
 			{"name": "roam", "rank": 0, "do": "roam", "clear_target": true, "then": "greet", "why": []}
 		]
+	},
+	"activities": {
+		"fight": "fight",
+		"flee": "flee",
+		"loot": "loot",
+		"rest": "rest",
+		"roam": "roam",
+		"follow_slot": "follow",
+		"follow_out": "cross",
+		"invite": "invite",
+		"guard": "guard",
+		"stay": "stay",
+		"hold_here": "hold",
+		"town_trip": "town",
+		"return_home": "return",
+		"event": "event"
 	}
 }
