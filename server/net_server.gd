@@ -25,6 +25,7 @@ const World = preload("res://sim/world.gd")
 const Limits = preload("res://server/limits.gd")
 const NameFilter = preload("res://server/name_filter.gd")
 const Mailer = preload("res://server/mailer.gd")
+const Wire2 = preload("res://sim/link/wire2.gd")
 const Bans = preload("res://server/bans.gd")
 const Versions = preload("res://sim/link/versions.gd")
 
@@ -32,6 +33,8 @@ const Versions = preload("res://sim/link/versions.gd")
 ## character is saved and taken out, and the same character may come back.
 const GRACE_TICKS := 100
 var max_connections := 64
+## Whether a client may ask for the v2 body section (--wire2 0 turns it off).
+var wire2_allowed := true
 ## Hashes at once and waiting (--hash-jobs, --hash-waiting): see MAX_JOBS.
 var hash_jobs := MAX_JOBS
 var hash_waiting := MAX_WAITING
@@ -72,6 +75,8 @@ class Conn:
 	var kicking := 0
 	## The client said (HELLO "social") that it reads CHAT_IN; an older one hears chat as console lines.
 	var social := false
+	## The client said (HELLO "wire2") that it reads the v2 body section (docs/SCALE.md 15).
+	var wire2 := false
 	var full := false
 	var banned := false
 	var told_full := false
@@ -477,7 +482,8 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 			return
 		c.state = "auth"
 		c.social = d.get("social", false) == true
-		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS, "social": true, "trade": true})
+		c.wire2 = wire2_allowed and d.get("wire2", false) == true
+		_send(c, Wire.HELLO_OK, {"v": Wire.VERSION, "tick": world.tick, "max_characters": Accounts.MAX_CHARACTERS, "social": true, "trade": true, "wire2": c.wire2})
 		return
 	if typeof(d) != TYPE_DICTIONARY:
 		d = {}
@@ -987,7 +993,10 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 	var state: Dictionary = Wire.snapshot_to_state(snap)
 	var t2: int = Time.get_ticks_usec()
 	if str(state["zone"]) != c.zone_sent:
-		_send(c, Wire.ZONE, Wire.zone_to_dict(snap.zone))
+		var zd: Dictionary = Wire.zone_to_dict(snap.zone)
+		if c.wire2:
+			zd["bf"] = Wire2.fields()
+		_send(c, Wire.ZONE, zd)
 		c.zone_sent = str(state["zone"])
 	var base_tick := -1
 	var base: Dictionary = {}
@@ -995,9 +1004,27 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 		base_tick = c.acked
 		base = c.history[c.acked]
 	var tick: int = int(state["tick"])
-	var d: Dictionary = Wire.diff(base, state, true)
+	var d: Dictionary
+	var bb := PackedByteArray()
+	if c.wire2:
+		# The bodies leave the generic diff and travel as one section (SCALE 15).
+		var rest: Dictionary = state.duplicate()
+		rest.erase("bodies")
+		var base_rest: Dictionary = base.duplicate()
+		base_rest.erase("bodies")
+		d = Wire.diff(base_rest, rest, true)
+		for k in rest:
+			state[k] = rest[k]
+		if not shared.has("w2"):
+			shared["w2"] = {}
+		bb = Wire2.section(base.get("bodies", {}), state["bodies"], shared["w2"])
+	else:
+		d = Wire.diff(base, state, true)
 	var t3: int = Time.get_ticks_usec()
-	_send(c, Wire.SNAPSHOT, {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()})
+	var packet := {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()}
+	if c.wire2:
+		packet["bb"] = bb
+	_send(c, Wire.SNAPSHOT, packet)
 	var t3b: int = Time.get_ticks_usec()
 	c.history[tick] = state
 	for t in c.history.keys():

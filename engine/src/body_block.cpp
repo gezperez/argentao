@@ -196,6 +196,74 @@ Fields body_fields(const World& w, const Zone& z, size_t row, const Look& look, 
     return fl;
 }
 
+namespace {
+bool read_varint(const std::vector<uint8_t>& b, size_t& pos, uint64_t& n) {
+    n = 0;
+    for (int i = 0; i < 10; ++i) {
+        if (pos >= b.size()) return false;
+        uint8_t x = b[pos++];
+        n |= uint64_t(x & 0x7F) << (7 * i);
+        if (!(x & 0x80)) return true;
+    }
+    return false;
+}
+
+// Steps over one Variant of Wire's encoding.
+bool skip_value(const std::vector<uint8_t>& b, size_t& pos, int depth) {
+    if (depth > 24 || pos >= b.size()) return false;
+    uint64_t n = 0;
+    switch (b[pos++]) {
+        case 0: case 1: case 2: return true;
+        case 3: return read_varint(b, pos, n);
+        case 4: pos += 8; return pos <= b.size();
+        case 5: case 9:
+            if (!read_varint(b, pos, n) || n > b.size() - pos) return false;
+            pos += n;
+            return true;
+        case 6:
+            if (!read_varint(b, pos, n) || n > b.size()) return false;
+            for (uint64_t i = 0; i < n; ++i)
+                if (!skip_value(b, pos, depth + 1)) return false;
+            return true;
+        case 7:
+            if (!read_varint(b, pos, n) || n > b.size()) return false;
+            for (uint64_t i = 0; i < 2 * n; ++i)
+                if (!skip_value(b, pos, depth + 1)) return false;
+            return true;
+        case 8: return read_varint(b, pos, n) && read_varint(b, pos, n);
+        case 10:
+            for (int i = 0; i < 4; ++i)
+                if (!read_varint(b, pos, n)) return false;
+            return true;
+        case 11:
+            if (!read_varint(b, pos, n) || n > b.size()) return false;
+            for (uint64_t i = 0, m = n, v = 0; i < m; ++i)
+                if (!read_varint(b, pos, v)) return false;
+            return true;
+    }
+    return false;
+}
+}  // namespace
+
+bool fields_from_block(const std::vector<uint8_t>& block, Fields& out) {
+    out = Fields();
+    size_t pos = 0;
+    for (int k = 0; k < 32; ++k) {
+        if (pos >= block.size()) return false;
+        uint8_t x = block[pos++];
+        for (int j = 0; j < 7; ++j)
+            if (x & (1u << j)) out.idx.push_back(k * 7 + j);
+        if (!(x & 0x80)) break;
+    }
+    for (size_t i = 0; i < out.idx.size(); ++i) {
+        out.start.push_back(uint32_t(out.vals.size()));
+        size_t from = pos;
+        if (!skip_value(block, pos, 0)) return false;
+        out.vals.insert(out.vals.end(), block.begin() + long(from), block.begin() + long(pos));
+    }
+    return pos == block.size();
+}
+
 void write_bitset(const std::vector<int>& idx, std::vector<uint8_t>& out) {
     if (idx.empty()) {
         out.push_back(0);

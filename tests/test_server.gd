@@ -411,6 +411,7 @@ func test_http_mailer_requests() -> void:
 	var r2: Dictionary = fake2.requests[0]
 	var d2 = JSON.parse_string(r2["body"])
 	check(r2["head"].begins_with("POST /emails HTTP/1.1") and r2["head"].to_lower().contains("authorization: bearer secret-key-123"), "Resend: its path and a bearer key")
+	check(r2["head"].to_lower().contains("user-agent: iridiumao-server"), "with a User-Agent (Resend refuses requests without one)")
 	check(d2["from"] == "IridiumAO <no-reply@example.org>" and d2["to"] == ["carol@example.com"] and d2["text"] == "text body", "with from, to and text")
 	m2.shutdown()
 	fake2.stop()

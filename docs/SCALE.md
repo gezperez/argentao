@@ -833,9 +833,15 @@ because the native `SnapshotBuilder` should emit exactly this (blocks encoded
 once per zone per tick, deltas cached per base tick, relations as bits), and
 the Client line can write and test its decoder against `wire2.gd` now.
 
-**Switch-on.** A capability bit in `HELLO` (`wire2`) lets a client ask for v2;
-the server answers per connection, so v1 and v2 clients can share a server
-during the change. Planned with the native builder at E9; until then v1.
+**Switch-on (built).** A client asks in `HELLO` (`"wire2": true`; `NetLink.want_wire2`,
+default false); the server answers in `HELLO_OK` (`"wire2"`) per connection, so v1
+and v2 clients share a server (`--wire2 0` refuses it). A v2 connection gets
+`"bf"` (the field names) in its `ZONE` message and `{"t","base","d","bb","e"}`
+snapshots; the client applies `d` to the state without bodies and then
+`Wire2.apply(bb, state["bodies"])`, and a refused section is the same resync ACK
+as today. The producer is `Wire2.section` (GDScript) for now; the native builder
+replaces it at E9 without changing the protocol. Test: `test_wire2_on_the_wire`.
+The Client line turns `want_wire2` on and runs the online robot with it.
 
 
 ## 16. S0: the sign-in limit (2026-12-04, Server line)
@@ -896,3 +902,26 @@ applies it with `Wire2.apply`: **6 steps, 3,657 bytes, all equal** (enters,
 removals, deltas, and relation flags added and removed). Still the caller's, not
 built yet: which bodies a viewer is shown (the interest box with hysteresis, the
 cells, who sees whom: hidden, ghosts, teammates) and the flags themselves.
+
+**Visibility** (`visible_to`, `build_cells` in `engine/src/snapshot.cpp`): the
+interest box with hysteresis over an 8x8-tile grid built once a zone-tick,
+teammates from the world's list of teams (as `_ids_in_box` reads it), hidden and
+self left out, and the five relation flags (friend, enemy by side group, mate by
+group, ghost_friend, ignores_me by level gap). `tools/section_check.gd` now
+leaves all of it to the native side and checks the shown set and every flag
+against GDScript's: **16 steps (one save a tick, a viewer who walks every third
+tick), 4,615 bytes, all equal**, with a hidden adventurer, a ghost, a teammate 40
+tiles away and a host-side adventurer in the zone. (Note: a saved body's own
+`group` and the world's team list can disagree in a hand-made team; the box reads
+the list, the `mate` flag reads the body, in GDScript and here alike.)
+
+**The viewer's own body (private part)** stays GDScript's: it is built by
+`to_sparse` of the player's body (mana, xp, gold, inventory, bank, hotbar,
+quests, bestiary... live in the Cold record and GDScript objects, in many types)
+and handed to the native builder as a finished block; `fields_from_block`
+(`engine/src/body_block.cpp`) splits it by walking Wire's Variant encoding, so it
+travels in the same section as a delta against the last one sent (a quiet player
+costs a few bytes). `tools/section_check.gd` includes it: 16 steps, 4,872 bytes,
+all equal. Cost left in GDScript per player per tick is `to_sparse(me)` plus
+`Wire2.block` (about 90 us); a changed-flag per player (the Engine's per-body
+version, once it covers the cold record) lets even that be skipped on quiet ticks.

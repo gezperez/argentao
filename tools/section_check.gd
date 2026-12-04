@@ -8,10 +8,11 @@ const World = preload("res://sim/world.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const Wire = preload("res://sim/link/wire.gd")
 const Wire2 = preload("res://sim/link/wire2.gd")
+const Group = preload("res://sim/ai/group.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 
-const STEPS := 6
-const GAP := 7
+const STEPS := 16
+const GAP := 1
 
 
 func _init() -> void:
@@ -30,42 +31,46 @@ func _init() -> void:
 	for i in range(300):
 		w.events.clear()
 		w.step()
+	# Cases the box alone does not cover: a hidden body, a ghost, a teammate far away, an enemy-side adventurer.
+	var picked := 0
+	var mate = null
+	for id in w.entities:
+		var c = w.entities[id]
+		if c == w.player or c.kind != "adventurer":
+			continue
+		match picked:
+			0: c.hidden = true
+			1: c.ghost = true
+			2: mate = c
+			3: c.side = "host"
+		picked += 1
+	if mate != null:
+		Group.form(w, w.player, mate)
+		mate.pos += Vector2i(40, 0)  # far outside the box: only the team brings it in
 	var link = LocalLink.new(w, w.player.id)
 	link.interest_in = Vector2i(20, 15)
 	link.interest_out = Vector2i(24, 18)
-	var args := [ProjectSettings.globalize_path("res://")]
+	var args := [ProjectSettings.globalize_path("res://"), str(w.player.id)]
 	var shown: Array = []
 	for step in STEPS:
-		# The viewer walks on every other step: bodies enter and leave the box.
-		if step % 2 == 1:
-			w.player.pos += Vector2i(9 if step % 4 == 1 else -9, 0)
-		for t in GAP:
-			w.events.clear()
-			w.step()
-			link.invalidate()
-			var cache := {}
-			var st: Dictionary = Wire.snapshot_to_state(link.wire_snapshot(cache))
-			if t == GAP - 1:
-				var bodies: Dictionary = st["bodies"].duplicate()
-				bodies.erase(w.player.id)
-				# Relation flags that change between steps (not the world's own: a mechanism check).
-				if step in [2, 3] and not bodies.is_empty():
-					var first_id: int = bodies.keys()[0]
-					var sp: Dictionary = bodies[first_id].duplicate()
-					sp["friend"] = true
-					if step == 3:
-						sp["enemy"] = true
-					bodies[first_id] = sp
-				shown.append(bodies)
-				var vis := FileAccess.open("/tmp/section_vis%d.txt" % step, FileAccess.WRITE)
-				for id in bodies:
-					vis.store_line("%s %d %d" % [w.map.name, id, Wire2.flags_of(bodies[id])])
-				vis.close()
-				var s := FileAccess.open("/tmp/section_save%d.json" % step, FileAccess.WRITE)
-				s.store_string(JSON.stringify(w.save_state(), "", false))
-				s.close()
-				args.append("/tmp/section_save%d.json" % step)
-				args.append("/tmp/section_vis%d.txt" % step)
+		# The viewer walks every third step: bodies enter and leave the box.
+		if step % 3 == 2:
+			w.player.pos += Vector2i(9 if step % 6 == 2 else -9, 0)
+		w.events.clear()
+		w.step()
+		link.invalidate()
+		var st: Dictionary = Wire.snapshot_to_state(link.wire_snapshot({}))
+		var bodies: Dictionary = st["bodies"].duplicate()
+		# The viewer's own body, private part included, is made here and goes in as a block.
+		var own: Dictionary = bodies[w.player.id]
+		var oh := FileAccess.open("/tmp/section_own%d.hex" % step, FileAccess.WRITE)
+		oh.store_string(Wire2.block(Wire2.plain(own)).hex_encode())
+		oh.close()
+		shown.append(bodies)
+		var sv := FileAccess.open("/tmp/section_save%d.json" % step, FileAccess.WRITE)
+		sv.store_string(JSON.stringify(w.save_state(), "", false))
+		sv.close()
+		args.append("/tmp/section_save%d.json:/tmp/section_own%d.hex" % [step, step])
 	var out := []
 	var code := OS.execute("engine/build/snapshot_check", args, out, true)
 	if code != 0:
@@ -95,6 +100,8 @@ func _init() -> void:
 		for id in shown[step]:
 			if not mine.has(id):
 				bad += 1
+				if bad < 4:
+					print("step %d: id %d shown by GDScript, missing natively" % [step, id])
 				continue
 			var want: Dictionary = shown[step][id].duplicate()
 			var got: Dictionary = mine[id].duplicate()
@@ -108,6 +115,9 @@ func _init() -> void:
 		for id in mine.keys():
 			if not shown[step].has(id):
 				bad += 1
+				if bad < 4:
+					print("step %d: id %d shown natively, not by GDScript" % [step, id])
 		added += mine.size() - before
+	print("  coverage: %d adventurers in the zone, mate %s" % [picked, str(mate != null)])
 	print("section check: %d steps, %d bytes in all, %s" % [STEPS, bytes, "all equal" if bad == 0 else "%d DIFFER" % bad])
 	quit(0)

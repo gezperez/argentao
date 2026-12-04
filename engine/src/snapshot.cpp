@@ -1,7 +1,15 @@
 #include "engine/snapshot.h"
 
+#include <cstdlib>
+
+#include "engine/senses.h"
+
 namespace engine {
 namespace {
+
+constexpr int CELL_SHIFT = 3;
+constexpr int64_t AGGRO_LEVEL_GAP = 10;
+int64_t cell_key(int cx, int cy) { return (int64_t(cx) << 32) ^ int64_t(uint32_t(cy)); }
 
 void varint(std::vector<uint8_t>& o, uint64_t n) {
     while (true) {
@@ -96,6 +104,72 @@ std::vector<uint8_t> build_section(const Sent& base, const std::vector<Shown>& n
     out.insert(out.end(), delta.begin(), delta.end());
     varint(out, nrel);
     out.insert(out.end(), rel.begin(), rel.end());
+    return out;
+}
+
+ZoneCells build_cells(const World& w, const Zone& z) {
+    ZoneCells zc;
+    for (const auto& g : w.groups.o)
+        if (const json::Value* members = g.second.find("members"))
+            for (const auto& m : members->a) zc.teams[std::atoll(g.first.c_str())].push_back(int32_t(m.i));
+    for (size_t i = 0; i < z.hot.size(); ++i) {
+        const Hot& h = z.hot[i];
+        if (!h.live || h.hidden) continue;
+        zc.cells[cell_key(h.x >> CELL_SHIFT, h.y >> CELL_SHIFT)].push_back(int32_t(i));
+    }
+    return zc;
+}
+
+std::vector<Shown> visible_to(const World& w, const Zone& z, const ZoneCells& zc, size_t viewer_row, const Box& box,
+                              std::unordered_map<int32_t, bool>& view, int64_t tick) {
+    const Hot& p = z.hot[viewer_row];
+    std::vector<int32_t> rows;
+    std::unordered_map<int32_t, bool> seen;
+    for (int cy = (p.y - box.out_y) >> CELL_SHIFT; cy <= ((p.y + box.out_y) >> CELL_SHIFT); ++cy)
+        for (int cx = (p.x - box.out_x) >> CELL_SHIFT; cx <= ((p.x + box.out_x) >> CELL_SHIFT); ++cx) {
+            auto it = zc.cells.find(cell_key(cx, cy));
+            if (it == zc.cells.end()) continue;
+            for (int32_t r : it->second) {
+                const Hot& h = z.hot[size_t(r)];
+                const int dx = std::abs(h.x - p.x), dy = std::abs(h.y - p.y);
+                if ((dx <= box.in_x && dy <= box.in_y) || (view.count(h.id) && dx <= box.out_x && dy <= box.out_y)) {
+                    rows.push_back(r);
+                    seen[h.id] = true;
+                }
+            }
+        }
+    if (p.group >= 0) {
+        auto it = zc.teams.find(p.group);
+        if (it != zc.teams.end())
+            for (int32_t id : it->second) {
+                auto at = z.slot.find(id);
+                if (at == z.slot.end() || !z.hot[size_t(at->second)].live) continue;
+                const int32_t r = at->second;
+                if (!seen.count(id) && size_t(r) != viewer_row) {
+                    rows.push_back(r);
+                    seen[id] = true;
+                }
+            }
+    }
+    view = seen;
+    const int32_t host = w.sides.find("host"), unsworn = w.sides.find("unsworn");
+    std::vector<Shown> out;
+    for (int32_t r : rows) {
+        if (size_t(r) == viewer_row) continue;
+        const Hot& e = z.hot[size_t(r)];
+        if (e.hidden) continue;
+        Shown s;
+        s.id = e.id;
+        s.fields = body_fields(w, z, size_t(r), look_of(w, z, size_t(r)), tick);
+        const bool character = senses::is_character(e);
+        const bool friend_ = e.alive && !e.ghost && character && (e.id == p.id || e.side == p.side || ((p.side == host || p.side == unsworn) && (e.side == host || e.side == unsworn)));
+        const bool enemy = senses::enemies(w, p, e);
+        const bool mate = p.group >= 0 && p.group == e.group;
+        const bool ghost_friend = e.id != p.id && e.ghost && character && (mate || !enemy);
+        const bool ignores_me = e.kind == Kind::Npc && e.hostile && e.faction < 0 && !e.boss && senses::is_character(p) && p.level >= e.level + AGGRO_LEVEL_GAP;
+        s.flags = uint8_t((friend_ ? 1 : 0) | (enemy ? 2 : 0) | (mate ? 4 : 0) | (ghost_friend ? 8 : 0) | (ignores_me ? 16 : 0));
+        out.push_back(std::move(s));
+    }
     return out;
 }
 

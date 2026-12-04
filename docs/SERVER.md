@@ -1088,8 +1088,14 @@ the last minute.` An operator's own monitor (a cron that greps `status` for
 `ALERT`, or the log) can mail or message from there; the server sends nothing
 itself. Test: `test_long_tick_alert` (a limit of 0 ms; a 3-second stall).
 
-**13.8 Password reset.** Built behind a mail interface; **which real mail
-service sends it is the owner's choice and is open** (see 13.9).
+**13.8 Password reset.** Built behind a mail interface; **the owner chose
+Resend** (DECISIONS 106ad7c6): `server/http_mailer.gd` already speaks its API
+(`provider: "resend"` in `<data>/mail.json`: one POST to `/emails` per mail with
+the key as a bearer token, on a worker thread, three tries on a network error,
+5xx or 429, the key and the whole address never logged, tested against a local
+fake endpoint in `tests/test_server.gd`). No separate Resend class was needed:
+the one HTTP mailer carries both Brevo's and Resend's request shapes. What the
+owner sets up is in docs/DEPLOY.md ("Mail for the reset code").
 
 - *Asking.* The login form's "Forgot your password?" opens one screen with two
   steps. "Send me a code" sends `RESET_REQ {name}`. The answer is always the
@@ -1159,8 +1165,10 @@ mean one character. Nothing renames a character later (no rename feature).
 
 **13.9 Open, and left.**
 
-- **Which mail service sends the reset code** (owner's choice; the interface
-  is ready; its key goes in the data folder or the environment, not the repo).
+- **The Resend account, key and sending domain** (the owner's: no sign-up, key
+  or real send was made; the code is written and tested against a fake endpoint,
+  so the first live send is the real test: `mailtest <address>`). Steps in
+  docs/DEPLOY.md.
 - **The client's real address behind the proxy.** Per-address limits (13.1)
   see 127.0.0.1 for everyone while Caddy is in front. Either Caddy limits by
   address itself (its rate-limit module) or the server reads `X-Forwarded-For`

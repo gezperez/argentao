@@ -12,7 +12,8 @@ extends "res://server/mailer.gd"
 ## and for tests only "base_url": "http://127.0.0.1:<port>" (no TLS, no real
 ## service). The two providers' request shapes are the ones their public API
 ## documents; they were written without an account, so the first live send is
-## the real test (`tools/server_admin.sh "mailtest <address>"`).
+## the real test (`tools/server_admin.sh "mailtest <address>"`). The owner chose
+## Resend (docs/DECISIONS.md 106ad7c6): its setup is in docs/DEPLOY.md.
 
 const PROVIDERS := {
 	"brevo": {"host": "api.brevo.com", "path": "/v3/smtp/email"},
@@ -171,7 +172,8 @@ func _request(job: Dictionary) -> Dictionary:
 		var parts: PackedStringArray = rest.split(":")
 		host = parts[0]
 		port = int(parts[1]) if parts.size() > 1 else (443 if tls else 80)
-	var headers: PackedStringArray = ["Content-Type: application/json", "Accept: application/json"]
+	# Resend refuses a request with no User-Agent (HTTPClient adds none).
+	var headers: PackedStringArray = ["Content-Type: application/json", "Accept: application/json", "User-Agent: iridiumao-server"]
 	var payload: Dictionary
 	if provider == "brevo":
 		headers.append("api-key: " + key)
