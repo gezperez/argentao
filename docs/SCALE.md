@@ -1173,6 +1173,33 @@ decoded view, GDScript path; it detects the old bug, tried by putting it back) a
 native section), both clean. **The risk to guard when the native producer gets a per-zone shared block cache (E9):**
 key it by (body id, public view) and never put the viewer's own body in it, as `Wire2.section(..., me_id)` does.
 
+### 18.10c The section loop skips what did not change (2026-12-04)
+
+The v2 section visited every body of every viewer every send: 7 microseconds a body even when nothing had changed
+(a flagged copy per viewer, `plain()` copies, a deep compare, a delta made again for each viewer). Instead of a list
+of changed ids handed to the loop, the **identity of the objects now says it**: `LocalLink._sparse_prev` keeps, per
+zone and body, last tick's sparse dictionary and its flagged copies, and a body whose dictionary equals last tick's
+keeps the old object (one deep compare per body per tick for the whole zone, not per viewer); the flagged copies are one
+per combination of flags and shared by every viewer; so for an unchanged body `Wire2.section` meets `is_same(old, new)`
+on its first line and goes on. The delta cache now keeps up to 4 (from, to) pairs a body and matches by content, so
+viewers whose last state is of different ages (the budget, slow acks) still share. The same information for the native
+path is the per-body version the Engine line has agreed to (a row changed since the viewer's base tick), which gives the
+same skip without any object identity.
+
+Bench, 200 in the 61x61 plaza, ms a tick for all viewers, pure GDScript (before -> after, section alone in brackets):
+
+| case | before | after |
+|---|---:|---:|
+| standing still (`v2`) | 189 (88) | **100 (27)** |
+| everyone walking every tick (`v2`, BENCH_MOVE=1) | 502 (398) | **181 (106)** |
+| walking, send budget on (`v2+budget`) | 384 (216) | **237 (86)** |
+
+The packets are byte for byte the same as before (`phase_check`: 0 of 2,400 and 0 of 4,800 differ, same 2,339,228 bytes;
+no private part seen by anyone else). Worth knowing: with the budget on the GDScript path is now about 56 ms a tick
+(200 viewers) slower than without it, the cost of its own pass (`SendBudget.apply`, 5 microseconds a changed body); it saves
+37% of the bytes (1,982 against 3,169 a snapshot) and the client's work, so it stays on; the native builder does the same pass
+over rows at a fraction of that.
+
 ### 18.11 Saves and the tick (2026-12-04, measured with `tools/save_bench.gd`)
 
 Rule (DECISIONS 670c0bab): a save never slows the tick. Two periodic saves run on the tick's thread:
