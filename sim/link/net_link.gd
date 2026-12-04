@@ -28,6 +28,9 @@ var characters: Array = []
 var error := ""
 ## Why the server ended the connection, when it said.
 var kicked := ""
+## How many are ahead of this client in the login queue (the server was full), or -1 when it is not waiting.
+var queue_ahead := -1
+var queue_total := 0
 ## The server's refusal on grounds of version, when it said so (docs/SERVER.md
 ## 15): {"reason": "app" | "pack" | "wire", "app", "pack", "min_app",
 ## "min_pack", "wire"}; empty otherwise. `kicked` is "update" then.
@@ -208,7 +211,12 @@ func _receive(bytes: PackedByteArray) -> void:
 		return
 	var d = p["payload"]
 	match p["type"]:
+		Wire.QUEUE:
+			if typeof(d) == TYPE_DICTIONARY and typeof(d.get("ahead")) == TYPE_INT:
+				queue_ahead = int(d["ahead"])
+				queue_total = int(d.get("total", 0))
 		Wire.HELLO_OK:
+			queue_ahead = -1
 			phase = "auth"
 			social = typeof(d) == TYPE_DICTIONARY and d.get("social", false) == true
 			trade = typeof(d) == TYPE_DICTIONARY and d.get("trade", false) == true

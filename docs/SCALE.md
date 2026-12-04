@@ -1036,6 +1036,16 @@ sent every few seconds); a queued connection costs a socket and no tick time. A 
 player who goes idle is not queued out (that would be a cap on play). Entering a zone is
 never refused: a gate always works, however many are on the other side.
 
+**Built (2026-12-04).** `NetServer`: a connection that arrives when `conns.size() >= max_connections` joins `waiting_room` (first
+come, first served) instead of being refused; it is told `Wire.QUEUE {ahead, total}` when its socket opens and every
+`QUEUE_EVERY` (60 ticks, 3 s); what it sent (its HELLO) stays in its socket until it has a place, then it goes into `conns` and
+HELLO_OK ends the wait. A waiting connection is not in `conns` (no idle kick, no per-tick work beyond its socket poll and the
+small packet every 3 s), and one that closes leaves the line. Only past `max_queue` (4,096) is it told "full" as before. Admin
+`status` and the log line show "N waiting for a place". Client side: `NetLink.queue_ahead` (-1 when not waiting) and
+`queue_total` are set from the message; **the screen text "Waiting for a place: N ahead" is the Client line's** (view/online.gd).
+Test `test_net_login_queue` (max_connections 2, five clients: places 0, 1, 2; one leaves and the first goes in; one gives up
+and the next moves up; not kicked as idle).
+
 ### 18.7 What is built, in order
 
 1. **Level 0** is the E9/E10 work already planned (S5 native producer swap-in, S7 threads),
@@ -1051,6 +1061,20 @@ never refused: a gate always works, however many are on the other side.
 6. **Progressive load tests** (`tools/load_test.sh`, bots in one place): 200, 500, 1,000,
    2,000 players, recording tick p99 and which ladder step they reached; the target is
    claimed only for the row that passed.
+
+#### 18.7b Level 0 rest built: events encoded once (2026-12-04)
+
+Of the three shared things, two were already shared: the loot (`_ground_frozen`: one copy per zone per tick, the same object
+while unchanged, so the diff is an identity test) and the effects on bodies (inside the shared body blocks). What was still
+made once per viewer is the **event list** (sounds, hits, effects, texts): the same dictionaries sat in every viewer's inbox and
+each viewer's packet encoded them again. `LocalLink.take_events_raw(cache)` now hands the server each event as `Wire.Raw`
+bytes made once per tick (keyed by content; an event naming the viewer, with `target_id`, `source_id` or `mine_id`, has up to 8
+readings, each made once). The packet is byte for byte the one it was (`Wire.Raw` writes the bytes `_write` would), so no
+client change. Test `test_events_encoded_once`: every viewer's packet equals the unshared one's and decodes to its own events.
+
+Bench (`BENCH_N=200 BENCH_SPREAD=30 BENCH_MOVE=1 BENCH_EVENTS=30 BENCH_MODES=v2+budget,v2+budget+raw`, ms for all 200 viewers,
+walking plaza, 30 events a tick every viewer hears): encode 95 -> 18 ms, tick **273 -> 186 ms**, 5,449 bytes a snapshot both.
+With no events the two are the same (175 against 177): nothing is lost when it is quiet.
 
 ### 18.8 Open for the owner
 

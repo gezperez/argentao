@@ -63,6 +63,9 @@ const SOCIAL_STATE := 41
 ## The trade as this player sees it: {state, partner, incoming, mine, theirs,
 ## my_ok, their_ok, rev, settle}, or {state: "closed", reason, done?}.
 const TRADE_STATE := 42
+## The server is full and this client waits for a place (SCALE 18.6): {ahead, total}, sent when it joins the line
+## and every few seconds. Its HELLO is held until it has a place; HELLO_OK then ends the wait.
+const QUEUE := 43
 
 # Value tags.
 const T_NULL := 0
@@ -110,6 +113,17 @@ static func _varint(out: PackedByteArray, n: int) -> void:
 
 static func _zig(n: int) -> int:
 	return (n << 1) ^ (n >> 63)
+
+
+## A value already encoded: written as it is. `Wire.raw(v)` makes one; a packet holding it is byte for byte the packet holding `v`.
+class Raw:
+	var bytes := PackedByteArray()
+
+
+static func raw(v) -> Raw:
+	var r := Raw.new()
+	_write(r.bytes, v, 0)
+	return r
 
 
 static func _write(out: PackedByteArray, v, depth: int) -> void:
@@ -168,6 +182,13 @@ static func _write(out: PackedByteArray, v, depth: int) -> void:
 			_varint(out, v.size())
 			for n in v:
 				_varint(out, _zig(n))
+		TYPE_OBJECT:
+			if v is Raw:
+				# Encoded once for every viewer that is sent it (SCALE 18.7): the same bytes `_write` would make.
+				out.append_array(v.bytes)
+			else:
+				push_error("Wire.encode: cannot send an object")
+				out.append(T_NULL)
 		_:
 			push_error("Wire.encode: cannot send type %d" % typeof(v))
 			out.append(T_NULL)

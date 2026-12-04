@@ -34,6 +34,10 @@ const Versions = preload("res://sim/link/versions.gd")
 ## character is saved and taken out, and the same character may come back.
 const GRACE_TICKS := 100
 var max_connections := 64
+## The login queue (SCALE 18.6): past `max_connections` a connection waits in `waiting_room` (first come, first served) and is
+## told its place every QUEUE_EVERY ticks; what it sent waits in its socket until it has one. Past `max_queue` it is told "full".
+var max_queue := 4096
+var waiting_room: Array = []
 ## Whether a client may ask for the v2 body section (--wire2 0 turns it off).
 var wire2_allowed := true
 ## Whether a new account must confirm its address before it can log in (SERVER 13.12). The server program turns it on
@@ -59,6 +63,8 @@ const MAX_JOBS := 2
 const MAX_WAITING := 8
 ## A connection silent this long is dropped (seconds).
 const IDLE_SECONDS := 30.0
+## Ticks between the places a waiting connection is told (every 3 seconds).
+const QUEUE_EVERY := 60
 
 class Conn:
 	var ws: WebSocketPeer
@@ -90,6 +96,8 @@ class Conn:
 	## The client said (HELLO "wire2") that it reads the v2 body section (docs/SCALE.md 15).
 	var wire2 := false
 	var full := false
+	## Tick at which this waiting connection was last told its place (-1: not yet).
+	var queue_told := -1
 	var banned := false
 	var told_full := false
 	var addr := ""
@@ -193,6 +201,9 @@ func stop() -> void:
 			c.job = null
 		_close(c, "server stopping")
 	conns.clear()
+	for c in waiting_room:
+		_close(c, "server stopping")
+	waiting_room.clear()
 	chat.net = null   # the chat holds this, and this holds the chat
 	trade.net = null
 	tcp.stop()
@@ -215,10 +226,14 @@ func poll() -> void:
 		c.ws.inbound_buffer_size = Wire.MAX_UP * 2
 		c.ws.max_queued_packets = 128
 		c.ws.accept_stream(stream)
-		# Full: told so, in words the client shows, then closed.
-		c.full = conns.size() >= max_connections
 		c.banned = bans.address_banned(c.addr)
+		# Full: it waits in the queue; with the queue full too it is told so, in words the client shows, then closed.
+		if not c.banned and conns.size() >= max_connections and waiting_room.size() < max_queue:
+			waiting_room.append(c)
+			continue
+		c.full = conns.size() >= max_connections
 		conns.append(c)
+	_queue_step()
 	for c in conns.duplicate():
 		c.ws.poll()
 		match c.ws.get_ready_state():
@@ -245,6 +260,29 @@ func poll() -> void:
 		if c.dead:
 			_dropped(c)
 			conns.erase(c)
+
+
+## The login queue: the ones whose turn has come go in, the rest are told their place now and then, the ones that gave
+## up leave. A waiting connection costs its socket's poll and a small packet every QUEUE_EVERY ticks, no tick time.
+func _queue_step() -> void:
+	if waiting_room.is_empty():
+		return
+	var i := 0
+	while i < waiting_room.size():
+		var c: Conn = waiting_room[i]
+		c.ws.poll()
+		var st: int = c.ws.get_ready_state()
+		if st == WebSocketPeer.STATE_CLOSED:
+			waiting_room.remove_at(i)
+			continue
+		if conns.size() < max_connections:
+			waiting_room.remove_at(i)
+			conns.append(c)
+			continue
+		if st == WebSocketPeer.STATE_OPEN and (c.queue_told < 0 or ticks - c.queue_told >= QUEUE_EVERY):
+			c.queue_told = ticks
+			_send(c, Wire.QUEUE, {"ahead": i, "total": waiting_room.size()})
+		i += 1
 
 
 ## One tick: queued intents are applied, the world steps, every player is
@@ -1129,7 +1167,7 @@ func _send_snapshot(c: Conn, shared: Dictionary) -> void:
 	else:
 		d = Wire.diff(base, state, true)
 	var t3: int = Time.get_ticks_usec()
-	var packet := {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events()}
+	var packet := {"t": tick, "base": base_tick, "d": d, "e": c.link.take_events_raw(shared)}
 	if c.wire2:
 		packet["bb"] = bb
 	_send(c, Wire.SNAPSHOT, packet)
