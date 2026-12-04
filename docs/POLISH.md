@@ -41,6 +41,12 @@ The game has no sound today.
   "Play online / Play offline" menu, plus Settings and Quit.
 - **PO5. Settings.** Volume per bus (PO1), window or fullscreen,
   interface scale, saved in `settings.cfg`.
+  **Built (view/settings_screen.gd):** window or fullscreen, interface
+  scale (75 to 200%), the M sound switch, and five volume sliders (master,
+  music, effects, ambience, interface), all saved in `settings.cfg`
+  (`[display]`, `[audio]`). Only master does anything today; the other four
+  are stored and marked "(not yet)" until PO1 makes their buses. From the
+  title screen's Settings button, or Esc in the game.
 - **PO6. Key rebinding.** Every action's key changeable in settings,
   conflicts refused; the README key table is generated from the bindings
   so it never drifts again (DECISIONS 36).

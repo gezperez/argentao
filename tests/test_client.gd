@@ -8,6 +8,7 @@ const UpdateClient = preload("res://view/update_client.gd")
 const AppUpdate = preload("res://view/app_update.gd")
 const UpdateInfo = preload("res://view/update_info.gd")
 const Title = preload("res://view/title.gd")
+const SettingsScreen = preload("res://view/settings_screen.gd")
 
 const TESTS: Array[String] = [
 	"test_no_server_files_in_the_client",
@@ -27,6 +28,7 @@ const TESTS: Array[String] = [
 	"test_update_texts",
 	"test_own_user_folder",
 	"test_title_screen",
+	"test_settings_values",
 ]
 
 
@@ -412,3 +414,26 @@ func test_title_screen() -> void:
 	panel.free()
 	main._layer.free()
 	main.free()
+
+
+## POLISH PO5: what settings.cfg holds, with defaults and limits.
+func test_settings_values() -> void:
+	var path := "user://test_settings_values.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var v: Dictionary = SettingsScreen.read(path)
+	check(v == SettingsScreen.DEFAULTS, "no file: every default (windowed, 100%, full volume)")
+	SettingsScreen.write(path, "display", "fullscreen", true)
+	SettingsScreen.write(path, "display", "scale", 9.0)
+	SettingsScreen.write(path, "audio", "music", 0.4)
+	SettingsScreen.write(path, "audio", "effects", -3.0)
+	SettingsScreen.write(path, "audio", "sound_on", true)
+	v = SettingsScreen.read(path)
+	check(v["fullscreen"] == true, "fullscreen is read back")
+	check(v["scale"] == 2.0, "a scale out of range is clamped")
+	check(is_equal_approx(v["music"], 0.4) and v["effects"] == 0.0 and v["master"] == 1.0, "volumes are read, clamped, and default when missing")
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	check(cfg.get_value("audio", "sound_on", false) == true, "other keys in the file are kept")
+	for bus in SettingsScreen.BUSES:
+		check(v.has(bus), "a volume for " + bus)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
