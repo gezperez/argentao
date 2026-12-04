@@ -24,6 +24,7 @@ func _init() -> void:
 		_turns(w)
 		_abilities(w)
 		_steers(w)
+		_idles(w)
 		_write()
 		return
 	var races: Array = ["human", "dwarf", "halfling"]
@@ -640,3 +641,38 @@ func _abilities(w) -> void:
 				if step % 5 == 4:
 					target.alive = true
 				Reasoner.think_creature(w, c)
+
+
+## Asleep, idling or thinking: quiet and busy zones, decision ticks and not, a creature hurt, on loot, with a grudge, a guard, a soldier.
+func _idles(w) -> void:
+	Recorder.idle_all = true
+	var z: Dictionary = w.zones[w.map.name]
+	var asleep: Dictionary = w._asleep_of(z)
+	var k := 0
+	for template in ["wolf", "concord_soldier", "bandit", "rat"]:
+		for scene in range(12):
+			var c = w.spawn_npc(template, w._free_near(Vector2i(4 + (k % 17) * 2, 36 + (k / 17) % 3)))
+			k += 1
+			c.home = c.pos
+			match scene % 6:
+				1:
+					c.hp = c.max_hp - 1
+				2:
+					c.threat[1] = 5
+				3:
+					c.guard_post = true
+				4:
+					w.ground[c.pos] = {"items": {}, "gold": 1, "expires": w.tick + 1000, "bag": false}
+				5:
+					c.target_id = 1
+			for step in range(8):
+				w.tick += 3 + step
+				w.ztick += 1
+				w._zone_quiet = scene % 2 == 0
+				w._zone_decision_steps = 1 + (scene % 3)
+				w.sleeping = scene % 5 != 4
+				w._zone_step = 1 if scene < 9 else 4
+				c.move_at = 0 if step % 2 == 0 else c.move_at
+				w._creature_dispatch(c, asleep)
+				asleep.erase(c.id)
+	Recorder.idle_all = false
