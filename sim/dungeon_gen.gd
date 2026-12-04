@@ -121,9 +121,9 @@ static func generate(seed_value: int, dungeon_id: String, n: int, w: int = 48, h
 	return m
 
 
-## Whether every dungeon is dressed (step 6, waiting for the owner's yes on
-## docs/maps/dungeons-sample.png); until then only the new places are.
-const DRESS_ALL := false
+## Whether every dungeon is dressed (step 6; the owner said yes, DECISIONS 43,
+## docs/maps/dungeons-sample.png). `DRESSED` is kept for turning it off again.
+const DRESS_ALL := true
 const DRESSED: Array[String] = ["undercroft", "bog_warrens", "wreckers_cave", "coiled_temple"]
 ## Themes whose rooms hold pools (a marsh, tide pools, a sunken temple's).
 const POOL_THEMES: Array[String] = ["marsh", "seacave", "sunken"]
