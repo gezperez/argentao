@@ -57,8 +57,8 @@ const FILES := {
 ## here plays `fallback` (the game's own tune). Credits: assets/audio/CREDITS.md.
 const MUSIC := {
 	"town": "res://assets/audio/music/town_celtic_loop.mp3",
-	"dungeon": "res://assets/audio/music/dungeon_ambience.ogg",
-	"wilds": "res://assets/audio/music/wilds_treasure_hunter.mp3",
+	"dungeon": "res://assets/audio/music/dungeon_dark_cavern.ogg",
+	"wilds": "res://assets/audio/music/wilds_evil_awaits.mp3",
 	"boss": "res://assets/audio/music/boss_fire_dragon_loop.wav",
 	"isle": "res://assets/audio/music/isle_mysterious_winds.mp3",
 }
