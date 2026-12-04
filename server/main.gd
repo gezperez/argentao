@@ -43,6 +43,7 @@ func _initialize() -> void:
 			"--create-max": cfg["create_max"] = int(value)
 			"--hash-rounds": cfg["hash_rounds"] = int(value)
 			"--profile": cfg["profile"] = value != "0"
+			"--send-every": cfg["send_every"] = int(value)
 			_:
 				printerr("unknown option %s" % key)
 				quit(2)

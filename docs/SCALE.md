@@ -1,0 +1,399 @@
+# Scale: what it takes to hold 1,000 players (Server line, 2026-12-04)
+
+The owner's target is **about 1,000 real players at once** (DECISIONS
+2026-12-04). This is the measured study that comes before any code: where
+every millisecond and megabyte goes today, how each grows with players, what
+1,000 would cost on today's code, what each fix gains, and the order to do
+them in. Nothing here is built; the experiments that were run changed no
+rule and are listed in section 1.
+
+**Marking.** Every number is **[M]** measured, **[E]** estimated (reasoned
+from measured ones, or quoted from another line) or **[R]** research
+(`docs/SCALE_RESEARCH.md`). **Builds.** All [M] numbers are from one machine,
+a **Mac with an Apple M2 Pro, not the cloud machine**, the editor binary
+`godot --headless` (4.7.2), the **release** C++ library
+(`tools/build_native.sh release`, loaded in place of the debug one) unless a
+line says "debug lib". The release and debug libraries gave the same server
+numbers within noise (the snapshot path is GDScript, and the world's C++ is
+small today), so the library choice is not what matters yet. Window: 60 s per
+size after 8 s of warm-up, bots over a real WebSocket on localhost (walk to
+a gate, fight what they meet, chat every 20 to 60 s, ask for friends), world
+profiler on (two clock reads a body: it adds about 3 to 5% to the world line).
+The bots and the server share the Mac, so the server's numbers are if
+anything a little worse than a dedicated machine's.
+
+## 1. What was run
+
+`tools/load_test.sh` (bots: `tools/load_bots.gd`) starts a headless server
+and N bots, resets the server's counters when the measuring starts and reads
+them at its end. The server's admin `stats` and `stats prof` (new;
+`--profile 1` turns the world profiler on) give tick percentiles, bytes sent,
+and the tick split below. `BENCH_ALLNEAR=1 tools/ai_bench.gd` (new switch)
+runs the bench world with every zone at full rules.
+
+Experiment switches added for the study, off by default: `--send-every n`
+(a snapshot every n-th tick per player; section 6.3), `LOAD_BURST`,
+`LOAD_CITIES`, `LOAD_SEND_EVERY`.
+
+## 2. Where a tick goes, measured
+
+Budget: one tick is 50 ms (20 per second). Players are spread over two
+cities (`thornhold`, `saltmere`) and walk out of them, so they end up in a
+dozen zones; "1 city" puts them all in `thornhold`.
+
+| players | tick p50 / p99 / max (ms) [M] | world | intents | snapshots | bodies in each snapshot | down per player |
+|---|---|---|---|---|---|---|
+| 3 | 12.5 / 23.2 / 30.1 | 5.2 ms | 0.16 ms | 7.6 ms | 31 | 11.9 kB/s |
+| 24 | 76.5 / 86.9 / 107.9 | 3.6 ms | 1.05 ms | 69.6 ms | 52 | 7.2 kB/s |
+| 55 | 233.8 / 262.9 / 267.3 | 4.4 ms | 6.3 ms | 212.0 ms | 69 | 5.2 kB/s |
+| 25, 1 city | 40.5 / 63.2 / 72.3 | 2.3 ms | 1.5 ms | 38.0 ms | 22 | 22.4 kB/s |
+| 55, 1 city | 250.9 / 270.4 / 276.8 | 2.2 ms | 7.4 ms | 228.9 ms | 64 | 8.9 kB/s |
+
+At 15 players (debug lib, 1 city, earlier run) the p50 was 17.9 ms and p99
+32.7 ms [M]: **about 15 to 25 players fit under 50 ms on one core today**,
+depending on how many share a zone.
+
+**The tick is the snapshots.** From 24 players up, 90 to 97% of the tick is
+the per-player snapshot; the world is 2 to 5 ms and does not grow with
+players.
+
+### 2.1 The snapshot, split (ms per tick, all players together) [M]
+
+| players (spread) | build | state | diff | send | history |
+|---|---|---|---|---|---|
+| 3 | 2.44 | 3.67 | 0.72 | 0.55 (send+history) | |
+| 25 (every tick) | 23.8 | 36.8 | 4.9 | 4.0 | 1.4 |
+| 55 | 65.9 | 102.0 | 17.9 | 21.4 (send+history) | |
+
+- **build**: `LocalLink._build`, one `Body` object per entity of the
+  player's zone (about 60 field copies each) and `_relate` per body.
+- **state**: `Wire.snapshot_to_state`, every `Body` turned into a sparse
+  dictionary by 60 `obj.get(field)` reflection calls.
+- **diff**: `Wire.diff` against the last acknowledged state (also a
+  dictionary compare per body).
+- **send**: `_send` (encode, WebSocket `put_packet`) and the events.
+- **history**: keeping the last 64 states per player.
+
+Per (player, body) pair at 25 players: build 18 µs, state 28 µs, diff 4 µs,
+send 3 µs, history 1 µs: **about 55 µs a pair** [M]. At 3, 24 and 55 players
+the whole snapshot cost per pair is 81, 54 and 56 µs; in one city 69 and
+65 µs. So **snapshot cost = about 60 µs × Σ over players of (bodies in that
+player's zone)** [M model, fits the five runs within 30%].
+
+**Encoding and sending is only about 5 to 10% of it.** The WebSocket is not
+the problem; building and flattening the world around each player, in
+GDScript, once per player per tick, is.
+
+### 2.2 The world tick (µs per tick, profiler on) [M]
+
+| players | step | creatures | adventurers | townsfolk | the rest |
+|---|---|---|---|---|---|
+| 3 | 5,176 | 1,423 | 1,719 | 348 | 1,687 |
+| 24 | 3,598 | 976 | 1,258 | 254 | 1,110 |
+| 55 | 4,369 | 1,260 | 1,586 | 264 | 1,258 |
+
+"The rest" is the zone loop, timers, grid rebuilds, teams, events, the
+outline; effects are inside each body's turn and are not separable without a
+per-effect profiler (not built: they are small in the profile). The world is
+about 30% creatures, 38% adventurers, 7% townsfolk, 25% rest, and is flat in
+players: it grows with the number of **zones with a player near**, not with
+the players (3 players in 3 zones cost more than 24 in a few).
+
+**All zones awake** (`BENCH_ALLNEAR=1`, the bench world: 96 zones, 600
+adventurers, 2,928 creatures, 142 townsfolk, one player, far tier and
+outline off) [M, release lib]: **17.6 ms average** a tick, p99 38 ms,
+adventurers 10.7 ms, creatures 3.7 ms, townsfolk 0.9 ms. With the normal
+tiers and outline the same world costs **2.0 ms** (p99 3.9 ms). So the
+outline tiers save 15.6 ms (8.7 times); with players everywhere, they are
+gone, and the world costs up to 17.6 ms on today's GDScript. **That is the
+ceiling of the world on today's code: about 18 ms, flat after the first
+dozens of occupied zones** [M, one world seed].
+
+### 2.3 Memory [M, RSS from `ps`]
+
+| | |
+|---|---|
+| Server with nobody connected, 2 s after start | **308 MB** |
+| Peak at 3 / 24 / 55 players (spread) | 321 / 403 / 848 MB |
+| Peak at 25 / 55 players, 1 city | 524 / 955 MB |
+| Marginal per player | **3.4 to 12 MB**, growing with the bodies per snapshot |
+
+The 953 MB seen before was a one-city run: 308 MB is the world, the other
+645 MB is 55 players, **about 12 MB each, not 17**. The growth with bodies
+per snapshot points at `Conn.history` (64 full state dictionaries per
+player, 60 fields per body, nothing shared between ticks): 69 bodies × 64
+states × about 1.5 kB [E] is about 6.5 MB a player, and the rest is each
+player's `Snapshot` and `Body` objects and GC slack. A snapshot with 2 s of
+history (`HISTORY` 64 is 3.2 s) holds ten times more than a client's round
+trip needs.
+
+The 308 MB base is the 96 zones, their entities and the loaded content; the
+Engine line expects 1 to 2 kB a body in C++ (section 7) [E].
+
+### 2.4 Not measured separately (said plainly)
+
+Intents are 0.2 ms at 3 players and 6 to 7 ms at 55: roughly **linear in
+players** (about 0.12 ms each), mostly the intent queue and the `flush`;
+**saves** (`save_all` every 1200 ticks) and **logins** (hashing on 2 worker
+threads, then entering the world) were not given their own timers: the max
+tick in each 60 s window (267 ms at 55, against a p99 of 263) shows no
+spike a save would add on top. Burst of 5 logins at 55 players took 0.5 to
+0.8 s, almost all of it waiting for 230 ms ticks. Both belong to step S0
+(section 11). Bytes: 5 to 12 kB/s a player down in spread runs, 9 to 22 in
+one city [M]; up is small.
+
+## 3. How each cost grows
+
+| cost | grows with | at 1,000 players |
+|---|---|---|
+| snapshot build, state, diff | **players × bodies in their zone**, so in a zone with P players of B = npcs + P bodies it is P × (npcs + P): **per player squared** | the whole problem |
+| send, history | players × bodies (the same product, small factor) | 10 to 15% of the above |
+| memory: history, snapshots | players × bodies in their zone × 64 | the second problem |
+| intents | players (linear) | 0.12 ms × 1,000 = 120 ms [E] |
+| world tick | occupied zones (flat above about 20) | ≤ 18 ms [M ceiling] |
+| outline, tiers | flat | none: nothing is outline once players are everywhere |
+| bytes down | players × bodies changing near them | see 4 |
+
+## 4. 1,000 players on today's code [E from the model in 2.1]
+
+Cost per pair 60 µs; tick budget 50 ms = 833 pairs a tick on one core.
+
+- **Realistic peak**: 400 players in 4 cities (100 each, each city zone
+  holds about 35 npcs, so B = 135) and 600 over 60 zones (10 each, B = 40):
+  4 × 100 × 135 + 600 × 40 = 78,000 pairs → **4.7 s a tick**, **94 times
+  the budget**; world 18 ms; memory 308 MB + 1,000 × about 8 MB = **8 GB**;
+  down 1,000 × 7 kB = **7 MB/s (56 Mbit/s)**.
+- **Worst case**, an event with all 1,000 in one zone: B = 1,035,
+  1.04 million pairs → **62 s a tick**, memory in the tens of GB.
+- The ratio between realistic and worst is the squared term: **a city event
+  is 13 times worse than the realistic peak**, and nothing in the engine
+  limits it today.
+
+So: **today's server cannot hold 1,000 by a factor of about 100, and the
+factor is almost entirely one thing: building a private snapshot for every
+player out of every body in the zone, in GDScript.** The world itself, the
+part the Engine line is porting, is worth 18 ms at most.
+
+## 5. Where the research is right and wrong for us (SCALE_RESEARCH.md)
+
+| # | idea | applies? | what it gains here |
+|---|---|---|---|
+| 1 | One thread per zone, several zones per process (Albion about 190 players a core, native) | **Yes**, our zones own their state (SV3); the number is a native number. In GDScript the same layout gives about 15 a core today. | E10 plus the snapshot phase on the pool: ×(cores−1) [E] |
+| 2 | Interest management, shared per-cell lists | **Yes, the biggest one**, and it matters for us twice: it removes the squared term and it is what lets a block be built once and copied. Section 8. | 4× in a 100-player city, unbounded in an event [E] |
+| 3 | Small deltas, compact fields (WoW 2.6 kB/s) | **Partly.** We already diff against the acked state. The wire is a Variant dictionary, not bits: 5 to 12 kB/s is 2 to 4× WoW, not 8× (the research used the 22 kB/s of the one-city 25-player run). Quantised binary deltas get to 2 to 3 kB/s. | bytes ÷3 [E], CPU small |
+| 4 | Send less often than you simulate | **Yes and measured**: section 6.3. Snapshot CPU is per snapshot, so 10 Hz halves it. | **−47% tick measured** at 25 and 55 players. Bytes did not fall (the delta spans two ticks). |
+| 5 | AI level of detail | **Little, today.** The world is 4 ms of a 230 ms tick; the outline already is the far level. It matters after the snapshot is fixed, for the all-zones-awake 17.6 ms ceiling (and it changes rules: owner's yes, after E9, Engine line). | ≤ 10 ms [E] |
+| 6 | Staggered reasoner | **Not worth it now.** Whole world reasoners (creatures + adventurers + townsfolk) are 3.0 of 4.4 ms; halving them frees 1.5 ms of a 230 ms tick. Rules change, same_world differs. | ≤ 1.5 ms (at 17.6 ms ceiling: up to 5 ms) [E] |
+| 7 | Wake, don't poll | Already there (E5e sleeping). Part of the world cost. | none new |
+| 8 | Data-oriented native layout | **Yes**: the engine hot rows (E2) are the arrays the native snapshot reads. Memory: the 17 MB per player in the research is **12 MB marginal** [M], and most of it is snapshots and history, not bodies. | memory ÷10 with S1 and S4 |
+| 9 | Shared paths | Path search is 0.2 per tick in the bench [M]. **No.** | none |
+| 10 | Time dilation, zone caps, copies | **Yes, as a safety valve**, cheap, because every zone has its own tick. | bounds the worst case |
+
+Where the research is wrong for us: it ranks "the C++ world" eighth, as if
+it were the main cost; **measured, the world is 2 to 4% of the tick today and
+a ceiling of 18 ms**. The ranking should be: shared snapshot and interest
+(server's own, not blocked), native snapshot (server's own), threads, then
+the engine port.
+
+## 6. Experiments that were quick
+
+### 6.1 History and memory
+Not changed. Estimated, see S1.
+
+### 6.2 Staggered reasoner
+Not run: the whole reasoner is 3.0 ms of the world's 4.4 and the world is
+2% of the tick. It becomes worth measuring after S4, when the world is what
+is left.
+
+### 6.3 Snapshot every second tick (`--send-every 2`) [M]
+
+| players | every tick (p50 / snapshots) | every 2nd tick (p50 / snapshots) | change |
+|---|---|---|---|
+| 25 | 79.4 ms / 73.6 ms | 41.8 ms / 34.9 ms | **−47%** tick, −53% snapshot |
+| 55 | 233.8 ms / 212.0 ms | 124.0 ms / 105.7 ms | **−47%** tick, −50% snapshot |
+
+Exactly the half the model predicts. Bytes per second did not fall (6.7 →
+11.2 kB/s at 25, 5.2 → 5.4 at 55; the delta now spans two ticks and the
+base is the last acknowledged state). It is a **flat 2× in GDScript**,
+cheap (one line on the server), but the client must interpolate between
+10 Hz snapshots (the view moves tile by tile, so this is a client change)
+and it does not fix the squared term. It is a stopgap, not the answer.
+
+## 7. What the Engine line removes, and when
+
+Engine line's schedule (its message, 2026-12-04, **estimates**): E6 done mid
+December, E7 mid January, E8 end January, **E9 (the flip) mid February**,
+E10 (zones on cores) end February or early March 2027, holidays and reviews
+could add two weeks. Their expectation for the rules in C++ over flat rows is
+20 to 50× faster than GDScript: the 3.8 ms of creatures, adventurers,
+townsfolk and "rest" at 30 to 55 players would be about **0.1 to 0.3 ms**,
+and the all-zones-awake ceiling of 17.6 ms about **0.4 to 0.9 ms** [E]. Memory
+target 1 to 2 kB a body.
+
+**What E9 does not do**: it flips the tick and the world state, **not** the
+per-player snapshot, diff and wire path (their answer, point 3). That path
+is 90 to 97% of today's tick and is the server's own cost; so after E9 on
+today's server **a tick at 55 players would still be about 230 ms**, and at
+1,000 players several seconds. Engine's advice, which this study adopts: write
+the encoder in `native/` against flat arrays (id, kind, pos, heading, hp,
+flags per body per zone), filled in bulk from the GDScript bodies now and
+read straight from the engine's hot rows after E9; the interest grid shared
+per cell. Their offer: the exact row layout (docs/ENGINE.md) with stable field
+names. E10: the snapshot phase can run on the pool after a zone's step (a
+barrier, then per-player snapshots grouped by zone; per-player diff state
+private to the player; hot rows only, no GDScript on pool threads).
+
+## 8. The fixes, each with its gain (all [E] unless marked)
+
+### F1. History and memory (small, GDScript, no rule change)
+`HISTORY` 64 → 16 (a client that does not acknowledge within 0.8 s gets a
+full state, as today after 3.2 s), and each state keeps the **same body
+dictionary object as the previous one when the body did not change** (a
+comparison already done by the diff; Godot dictionaries are shared by
+reference). Memory per player: ÷4 to ÷8, about **1 to 2 MB** instead of 4 to
+12. CPU: history 1 to 2 ms of 75, no change. Gain at 1,000 players: 8 GB →
+about 2 GB.
+
+### F2. One block per zone per tick (GDScript, no rule change)
+Build and flatten each entity **once per tick per zone** (the
+`to_sparse` result of its fields), and give every player in the zone the
+same dictionary objects, adding only what is truly private (the player's own
+body, `_relate`, the player's quests, spells, shop…). Build+state is **75%**
+of the snapshot [M]; it becomes B × 45 µs per zone instead of P × B × 45 µs.
+For a zone with 10 players, about 3×; with 100, about 7×; the diff (4 µs a
+pair), the send and the private part (about 10 µs a pair) stay. Whole
+snapshot: **about 3× at 10 per zone, 5× at 100** [E]. Gain for the realistic
+peak: 4.7 s → about 1.1 s a tick. Still 22× over budget: GDScript alone does
+not reach 1,000. Needs a check that Godot's `==` on dictionaries holds an
+identity shortcut (else the diff costs the same); it is the first thing to
+measure in S2.
+
+### F3. Per-cell interest grid (GDScript first, then native; client change)
+Each tile cell (say 8×8) keeps the list of bodies in it, and a player's
+snapshot is the cells within a radius (inner radius 20 tiles in, outer 24
+out, so bodies do not flicker); bodies further away are sent at 1/4 the rate
+or not at all (the map and the minimap need only places). With the view
+about 28 × 17 tiles, **a snapshot carries 20 to 35 bodies however many
+players the zone holds**: the squared term is gone, pairs are
+1,000 × 30 = 30,000 regardless of an event. Realistic peak 78,000 → 30,000
+pairs (2.6×), **event 1.04 million → 30,000 (35×)**. With F2's shared blocks
+per cell: build once per cell, the private part per player. **Needs the
+client to cope with bodies appearing and leaving** (the diff already deletes
+absent keys; the view must not treat a missing body as dead) and the server's
+chat/team/social paths do not read snapshots. Size: 2 weeks, Server + Client.
+
+### F4. Native snapshot encoder in `native/` (C++)
+Everything in build, state, diff and encode over flat arrays: the
+`obj.get()` loops and dictionary compares become memcmp over packed rows and
+a binary delta (quantised positions, 1 to 2 bytes per field; Gaffer's
+numbers [R]). Cost per pair: **1 to 2 µs** instead of 55 [E: about 30×; typical
+for this kind of port, Engine line quotes 20 to 50× for rules code]. With F3's
+30 pairs per player: 1,000 × 30 × 2 µs = **60 ms a tick on one core, 8 to
+10 ms on 8** [E]. Bytes: **2 to 3 kB/s a player**, one third of today. It
+depends on F3 for its size and, for its best form, on E9 (hot rows read in
+place); before E9 it is filled from the GDScript bodies in bulk, which
+costs about 5 µs a body [E]: 4,000 bodies = 20 ms a tick, and it is shared
+by all players of a cell. Size: 3 to 4 weeks, Server line with the Engine
+line's row layout. The "send" line (encode the diff dictionary and hand it to the
+WebSocket) is **about 160 µs per packet** at 25 players (4.0 ms / 25) [M],
+mostly Variant encoding of the diff dictionary, which the binary delta
+replaces; the WebSocket `put_packet` alone is not separated yet (S0) and is
+guessed at 10 to 20 µs [E]: 20,000 packets a second at 1,000 players and 20 Hz
+is then 0.2 to 0.4 of a core. Godot's WebSocket service runs on the main
+thread, so at 1,000 connections it is the one thing that cannot move to the
+pool without moving connections to a second process (the gateway, F7).
+
+### F5. Zones and snapshots on several cores (E10)
+After a zone's step the world is read-only. Zones in parallel (needs SV3,
+already done) and then the snapshot phase in parallel. The world's cost per
+zone is small; the gain is mostly in snapshots. ×(cores−1) with 8 cores
+[E]. Engine line, end of February.
+
+### F6. The world with nobody near
+Measured: outline and tiers make the world 2.0 ms instead of 17.6 ms with one
+player [M]. With players across many zones they switch off, and the world
+costs up to 17.6 ms (flat). After E9: 0.4 to 0.9 ms [E, Engine's 20 to 50×].
+**Not a scaling problem; the outline is the thing that protects an empty
+night**, not the thing that protects 1,000.
+
+### F7. One process or several?
+With F2 to F5 the per-tick work for 1,000 players is about: snapshots 10 ms on
+8 cores, world 1 to 2 ms, intents about 0.1 ms × 1,000 = 100 ms [E, linear,
+GDScript: this one needs its own look; it is `flush` and the queue per
+connection] , WebSocket 1 core. **One process on an 8-core machine is
+plausible** [E]. A split into a gateway (WebSockets, login, accounts, chat,
+social) and zone servers would be needed only if (a) the WebSocket service
+on one thread saturates before 1,000, or (b) one machine's cores run out.
+Size of that change: large, **6 to 10 weeks** [E], because chat, friends,
+trading, reports, mail and saves are all in the server process today and
+cross-zone things become messages (SV3's queue is the start; Engine says E10
+does not build it). Recommendation: **do not plan it; measure after F4 and
+decide**.
+
+### F8. Safety valves
+A per-zone player cap with copies of a zone (a "second Thornhold") when a
+city event overloads one map, and per-zone time dilation (a zone that
+misses its budget runs its tick at 10 Hz rather than dropping the whole
+server) [R, EVE, Guild Wars 2]. Cheap once zones have their own tick; it is
+what bounds the worst case. Size: 1 week, Server.
+
+## 9. Intents, saves and logins at 1,000
+
+Not measured at that scale; honest estimates, to be measured in S0: intents
+0.12 ms per player-tick → 120 ms [E, GDScript] and must also be cut
+(the `flush` per connection each tick; batching by zone, or native);
+autosave 1 character a 1200 ticks each = 1,000 saves a minute: write cost
+about 1 ms each [E] = 1 s a minute, to be spread over the minute, not done in
+one tick; logins: Argon2id 64 MiB on two threads, about 0.1 s each [E, not timed here]: a restart with 1,000 players coming back in a minute is about 100 s of
+hash CPU on 2 threads: **raise MAX_JOBS to the core count** when the machine
+has the cores.
+
+## 10. Order, owners, and players per core after each step
+
+"Players per core" is **spread, 50 ms tick, GDScript until S4** [E from
+the model in 2.1; 15 today is measured].
+
+| step | what | owner | size | players per core after |
+|---|---|---|---|---|
+| S0 | measuring: timers for saves, logins, intents; `stats prof`; the all-zones and city-event load runs (bots in one zone ×200) | Server | done (partly), 1 week | 15 (today, M) |
+| S1 | F1 history cut + shared dictionaries; memory | Server | 3 days | 15, memory ÷4–8 |
+| S2 | F2 one block per zone per tick | Server | 1 week | 40 to 45 |
+| S3 | send at 10 Hz (6.3) as a stopgap if the owner wants a quick demo | Server + Client | 2 days + client | 80 (×2) |
+| S4 | F3 interest grid, near/far rates | Server + Client | 2 weeks | 150 to 250, event-proof |
+| S5 | F4 native snapshot encoder over flat arrays, binary delta | Server (native/) + Engine for the row layout | 3 to 4 weeks | 500 to 800 (WebSocket limited) |
+| S6 | E7 to E9 the world in C++ (Engine's schedule: Feb 2027) | Engine | in progress | world ≤ 1 ms |
+| S7 | E10 zones + snapshot phase on the pool | Engine + Server | 1 to 2 weeks, end Feb/Mar 2027 | ×(cores−1) → **1,000 on 8 cores** |
+| S8 | F8 zone caps, time dilation, MAX_JOBS | Server | 1 week | bounds the event |
+| S9 | gateway + zone servers, only if S5/S7 measured short | Server | 6 to 10 weeks | not planned |
+
+S1 to S4 are **all server-side, none changes a rule or waits for the
+engine port**, and take the server from 15 to about 150 to 250 players a
+core in GDScript (spread, and the city event no longer squared). S5 is the
+step that makes 1,000 reachable. **Nothing before S1 is needed; S1 and S2 can
+start the day the owner agrees.**
+
+## 11. Machine and monthly cost for 1,000 [E, to be confirmed from price pages]
+
+After S1 to S7 a machine for 1,000 players needs, [E]: **8 vCPU (shared
+is fine for a tile game, dedicated safer), 8 to 16 GB** (308 MB world +
+1,000 × about 1 to 2 MB + headroom), and bandwidth: 1,000 × 2.5 kB/s =
+2.5 MB/s = 20 Mbit/s at peak; if peak is held round the clock 6.5 TB a
+month, **realistically 25 to 40% of that, 2 to 3 TB** [E]. A host with
+generous or unmetered transfer matters more than the CPU: Lightsail São
+Paulo's 1.5 TB at the $12 level (SERVER 6.6) would be passed (overage $0.09
+per GB: $45 to $135 a month on 0.5 to 1.5 TB over), while Hetzner includes
+20 TB but is in Europe (about 250 ms to Argentina, SERVER 6.6). I have not
+re-read the 8 vCPU price pages today; my estimate is **$40 to $120 a month for
+the machine plus transfer $0 to $135**, and the owner's choice between
+latency and traffic. The earlier ~$15/month recommendation (SERVER 6.6) is
+for **tens of players** and stays as the launch machine; **do not size for
+1,000 until S4 numbers exist.**
+
+## 12. Open questions for the owner
+
+1. Is the 10 Hz send for a first demo acceptable (client interpolates)?
+2. Interest radius: the view is about 28 × 17 tiles; may far things (a boss
+   across the map) be invisible until near? Party members and the minimap
+   need their own channel.
+3. A zone player cap, with copies, when a city holds a crowd: yes or no?
+4. Hosting latency against traffic cost (section 11).

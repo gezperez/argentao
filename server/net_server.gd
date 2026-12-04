@@ -126,6 +126,9 @@ var prof_state_us := 0
 var prof_diff_us := 0
 var prof_send_us := 0
 var prof_hist_us := 0
+## EXPERIMENT (docs/SCALE.md): a snapshot only every n-th tick per connection
+## (1 = every tick, the rule). Clients are not yet written for less.
+var send_every := 1
 var prof_bodies := 0
 var prof_snaps := 0
 var sent_bytes := 0
@@ -223,6 +226,8 @@ func step() -> void:
 	ticks += 1
 	for c in conns:
 		if c.state == "playing" and c.link != null and not c.dead:
+			if send_every > 1 and (ticks + c.get_instance_id()) % send_every != 0:
+				continue
 			c.link.invalidate()
 			_send_snapshot(c)
 	var t3: int = Time.get_ticks_usec()
