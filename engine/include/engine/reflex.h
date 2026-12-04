@@ -52,6 +52,9 @@ private:
     json::Value spells_;
 };
 
+// The context of a recorded reflex: the answers of its reactions.
+Context context_from(int64_t tick, int64_t ztick, const std::string& reactions);
+
 void drink(const Consts& k, Dice& dice, Context& ctx, const Body& e, std::vector<std::string>& reactions);
 void spells(const Consts& k, const SpellTable& table, Dice& dice, Context& ctx, const Body& e, std::vector<std::string>& reactions);
 

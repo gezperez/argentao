@@ -330,4 +330,28 @@ void spells(const Consts& k, const SpellTable& table, Dice& dice, Context& ctx, 
     }
 }
 
+Context context_from(int64_t tick, int64_t ztick, const std::string& reactions) {
+    Context c;
+    c.tick = tick;
+    c.ztick = ztick;
+    size_t at = 0;
+    while (at <= reactions.size()) {
+        size_t semi = reactions.find(';', at);
+        if (semi == std::string::npos) semi = reactions.size();
+        const std::string re = reactions.substr(at, semi - at);
+        at = semi + 1;
+        if (re.empty()) continue;
+        const std::string rest = re.substr(re.find(':') + 1);
+        const size_t a1 = rest.find('@');
+        const size_t a2 = rest.find('@', a1 + 1);
+        Nested nn;
+        nn.dice_after = std::strtoll(rest.substr(a2 + 1).c_str(), nullptr, 10);
+        const std::string head = rest.substr(0, a1);
+        const size_t eq = head.find('=');
+        nn.value = eq == std::string::npos ? std::string() : head.substr(eq + 1);
+        c.nested.push_back(nn);
+    }
+    return c;
+}
+
 }  // namespace engine::reflex

@@ -423,4 +423,62 @@ int64_t level_cap(bool has_died, const std::string& died_zone, int64_t died_leve
     return died_level - 1;
 }
 
+Context context_from(int64_t tick, const Value& dctx, const std::string& reactions) {
+    Context c;
+    c.tick = tick;
+    if (const Value* g = dctx.find("g1")) c.g1 = g->i;
+    if (const Value* g = dctx.find("g2")) c.g2 = g->i;
+    if (const Value* g = dctx.find("invitee")) c.invitee = g->i;
+    if (const Value* pj = dctx.find("percept")) {
+        auto num = [](const Value* v) { return v != nullptr ? v->i : int64_t(0); };
+        auto flag = [](const Value* v) { return v != nullptr && v->type == Value::Type::Bool && v->b; };
+        for (const auto& q : pj->find("foes")->a) c.p.foes.push_back(q.i);
+        c.p.ally_foe = num(pj->find("ally_foe"));
+        c.p.prey = num(pj->find("prey"));
+        c.p.pile_x = num(pj->find("pile_x"));
+        c.p.pile_y = num(pj->find("pile_y"));
+        c.p.allies = num(pj->find("allies"));
+        c.p.hostiles = num(pj->find("hostiles"));
+        c.p.banker = flag(pj->find("banker"));
+        for (const auto& q : pj->find("enemies")->a) c.p.enemies.push_back({q.a[0].i, q.a[1].i, q.a[2].i, q.a[3].i, q.a[4].i != 0});
+        const Value* tm = pj->find("team");
+        if (tm != nullptr && tm->type == Value::Type::Object) {
+            c.p.has_team = true;
+            c.p.team.leader = num(tm->find("leader"));
+            c.p.team.moved = num(tm->find("moved"));
+            c.p.team.leader_found = flag(tm->find("leader_found"));
+            c.p.team.leader_here = flag(tm->find("leader_here"));
+            c.p.team.hold = flag(tm->find("hold"));
+            c.p.team.guard_here = flag(tm->find("guard_here"));
+            c.p.team.leader_safe = flag(tm->find("leader_safe"));
+            c.p.team.intent = tm->find("intent")->s;
+            c.p.team.role = tm->find("role")->s;
+            const Value* lp = tm->find("leader_pos");
+            c.p.team.leader_x = lp->a[0].i;
+            c.p.team.leader_y = lp->a[1].i;
+        }
+    }
+    size_t at = 0;
+    while (at <= reactions.size()) {
+        size_t semi = reactions.find(';', at);
+        if (semi == std::string::npos) semi = reactions.size();
+        const std::string re = reactions.substr(at, semi - at);
+        at = semi + 1;
+        if (re.empty()) continue;
+        const size_t colon = re.find(':');
+        const std::string kind = re.substr(0, colon);
+        const std::string rest = re.substr(colon + 1);
+        const size_t a1 = rest.find('@');
+        const size_t a2 = rest.find('@', a1 + 1);
+        Nested nn;
+        nn.dice_after = std::strtoll(rest.substr(a2 + 1).c_str(), nullptr, 10);
+        if (kind == "ask" || kind == "target") {
+            const std::string head = rest.substr(0, a1);
+            nn.value = std::strtoll(head.substr(head.rfind(',') + 1).c_str(), nullptr, 10);
+        }
+        c.nested.push_back(nn);
+    }
+    return c;
+}
+
 }  // namespace engine::decide
