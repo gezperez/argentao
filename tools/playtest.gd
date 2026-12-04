@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation",
 }
 
 
@@ -1095,18 +1095,72 @@ func part_smithing() -> void:
 ## name, PLAYTEST_ONLY=night_looks. Four screenshots, no checks beyond the
 ## tint being applied.
 func part_night_looks() -> void:
-	section("Night: dusk and full night, wilds and town")
+	section("Night: dusk and full night, town and wilds")
 	await settle()
+	var w = main.world
+	var p = w.player
 	main.night_enabled = true
-	for place in ["wilds", "town"]:
-		if place == "town":
-			await walk_to_valemoor()
-		for hour in [19.5, 23.0]:
+	await walk_to_valemoor()
+	await walk_to(w.map.spawn)   # in through the gate, to the square
+	check("the town pair is taken in a safe place", w.map.is_safe(p.pos), "%s %s" % [p.zone, p.pos])
+	await _night_pair("town")
+	# The wilds: an unsafe area, walked up to a creature so one is in view.
+	check("walked on to Southfields", await travel_to("southfields"), p.zone)
+	p.hp = p.max_hp
+	var prey = null
+	for id in main.snap.bodies:
+		var e = main.snap.bodies[id]
+		if e.alive and e.hostile and (prey == null or w.distance(e.pos, p.pos) < w.distance(prey.pos, p.pos)):
+			prey = e
+	check("there is a creature to walk up to", prey != null)
+	if prey != null:
+		await walk_toward(prey.pos, 6)
+	p.hp = p.max_hp
+	await frames(3)
+	check("the wilds pair is taken outside a safe zone", not w.map.is_safe(p.pos), "%s %s" % [p.zone, p.pos])
+	var near := 0
+	for id in main.snap.bodies:
+		var e = main.snap.bodies[id]
+		if e.alive and e.hostile and absi(e.pos.x - p.pos.x) <= 9 and absi(e.pos.y - p.pos.y) <= 5:
+			near += 1
+	check("with a creature in the picture", near > 0, str(near))
+	await _night_pair("wilds")
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
+## Dusk (19:30) then full night (23:00), a screenshot each, named for the place.
+func _night_pair(place: String) -> void:
+	for hour in [19.5, 23.0]:
+		main.hour_override = hour
+		main._set_daylight(hour)
+		await frames(3)
+		check("the world is tinted at %.1f in the %s" % [hour, place], main._daylight.color != Color.WHITE)
+		await shot("night_%s_%s" % [place, "dusk" if hour < 21.0 else "night"])
+
+
+## The square of each town in TOWNS (area ids, comma separated; default
+## valemoor), by day and at full night, for before-and-after pictures of the
+## towns' lights and paths (POLISH PO21). TOWN_TAG names the files. Run by
+## name: TOWNS=valemoor TOWN_TAG=before PLAYTEST_ONLY=town_shots.
+func part_town_shots() -> void:
+	section("Town pictures")
+	await settle()
+	var w = main.world
+	var p = w.player
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var towns: String = OS.get_environment("TOWNS") if OS.get_environment("TOWNS") != "" else "valemoor"
+	main.night_enabled = true
+	for zone in towns.split(","):
+		w.move_to_zone(p, zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		await frames(20)
+		check("in %s" % zone, p.zone == zone, p.zone)
+		for hour in [12.0, 23.0]:
 			main.hour_override = hour
 			main._set_daylight(hour)
-			await frames(3)
-			check("the world is tinted at %.1f" % hour, main._daylight.color != Color.WHITE)
-			await shot("night_%s_%d" % [place, int(hour)])
+			await frames(4)
+			await shot("%s_%s_%s" % [tag, zone, "day" if hour < 18.0 else "night"])
 	main.hour_override = -1.0
 	main.night_enabled = false
 	main._set_daylight(12.0)
