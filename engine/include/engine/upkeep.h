@@ -27,6 +27,9 @@ struct Body {
 };
 Body body_from_json(const json::Value& v);
 
+// Combat.try_raise for a skill whose value is `value` (the caller keeps it): practice, and one more point when enough is earned.
+void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success);
+
 // The part of the zone's loop between the effects' tick and the body's turn, for the ticks `last` (when the zone last ran) to `tick`.
 void run(const Consts& k, int64_t tick, int64_t last, Body& e);
 

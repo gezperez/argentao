@@ -39,6 +39,65 @@ Runtime make_runtime(const Zone& z, int width, int height) {
 }
 
 namespace {
+int64_t jint(const json::Value* v, int64_t fallback = 0) {
+    if (v == nullptr) return fallback;
+    if (v->type == json::Value::Type::Int) return v->i;
+    if (v->type == json::Value::Type::Double) return int64_t(v->d);
+    return fallback;
+}
+std::string jstr(const json::Value* v) { return v != nullptr && v->type == json::Value::Type::String ? v->s : std::string(); }
+}  // namespace
+
+CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row) {
+    (void)w;
+    Hot& h = z.hot[row];
+    auto have = rt.chars.find(h.id);
+    if (have != rt.chars.end()) return have->second;
+    const Warm& m = z.warm[row];
+    const json::Value& saved = z.cold[row].saved;
+    CharState cs;
+    combat::Body& cb = cs.cb;
+    cb.is_char = true;
+    cb.cls = jstr(saved.find("class_id"));
+    cb.race = jstr(saved.find("race_id"));
+    cb.level = h.level;
+    cb.min_hit = h.min_hit;
+    cb.max_hit = h.max_hit;
+    cb.armor = h.armor;
+    for (size_t k = 0; k < m.skills.size(); ++k) cb.skills[m.skills.at(k).first] = m.skills.at(k).second;
+    for (size_t k = 0; k < m.attrs.size(); ++k) cb.attrs[m.attrs.at(k).first] = m.attrs.at(k).second;
+    for (size_t k = 0; k < m.equipment.size(); ++k) {
+        cb.equipment.emplace_back(m.equipment.at(k).first, m.equipment.at(k).second);
+        // Combat.worn_attrs: what the worn pieces add to each attribute
+        if (env.combat != nullptr)
+            if (const json::Value* item = env.combat->item(m.equipment.at(k).second))
+                if (const json::Value* at = item->find("attrs"))
+                    for (const auto& kv : at->o) cb.worn[kv.first] += jint(&kv.second);
+    }
+    upkeep::Body& ub = cs.ub;
+    ub.id = h.id;
+    ub.level = h.level;
+    ub.is_char = true;
+    ub.last_fight = jint(saved.find("last_fight"), -100000);
+    ub.survival = cb.skills.count("survival") ? cb.skills["survival"] : 0;
+    ub.meditation = cb.skills.count("meditation") ? cb.skills["meditation"] : 0;
+    if (const json::Value* pr = saved.find("practice"))
+        for (const auto& kv : pr->o) ub.practice[kv.first] = jint(&kv.second);
+    if (const json::Value* sb = saved.find("skill_base"))
+        for (const auto& kv : sb->o) ub.skill_base[kv.first] = jint(&kv.second);
+    if (const json::Value* tk = saved.find("tokens"))
+        for (const auto& kv : tk->o) cs.tokens[std::strtoll(kv.first.c_str(), nullptr, 10)] = {jstr(kv.second.find("kind")), jint(kv.second.find("until"))};
+    return rt.chars.emplace(h.id, std::move(cs)).first->second;
+}
+
+bool hurt_player_of(const Zone& z, const Runtime& rt, size_t row) {
+    auto it = rt.hurt_player.find(z.hot[row].id);
+    if (it != rt.hurt_player.end()) return it->second;
+    const json::Value* v = z.cold[row].saved.find("hurt_player");
+    return v != nullptr && v->type == json::Value::Type::Bool && v->b;
+}
+
+namespace {
 
 // World._after for a creature's step.
 int64_t after(const Env& env, const Hot& h, int64_t old_at, int64_t n, int64_t zone_step, bool step = true) {
@@ -198,6 +257,7 @@ void tick_respawn(Zone& z, size_t i, Runtime& rt, const Env& env, const World& w
     m.effect_power.clear();
     m.effect_source.clear();
     m.ability_ready.clear();
+    rt.hurt_player[h.id] = false;
     h.hp = h.max_hp;
     h.mana = h.max_mana;
     h.sta = h.max_sta;
@@ -341,6 +401,17 @@ void tick_effects_row(Zone& z, Runtime& rt, const Env& env, const World& w, Dice
 
 // A creature's blow on a creature (World.try_attack, then _damage and, if it kills, _kill): the target is whoever stands on the tile the
 // attacker faces. The attacker has no effects and no abilities here (a turn that would use them stops first), the target is not a character.
+// Combat.try_raise for one of a character's skills: practice, and a point when enough is earned (the skill is on the row's map too).
+void raise_skill(Zone& z, size_t row, CharState& cs, const std::string& skill, bool success) {
+    const upkeep::Consts k;
+    int64_t v = cs.cb.skills.count(skill) ? cs.cb.skills[skill] : 0;
+    const int64_t before = v;
+    upkeep::try_raise(k, cs.ub, skill, v, success);
+    if (v == before) return;
+    cs.cb.skills[skill] = v;
+    z.warm[row].skills.set(skill, v);
+}
+
 void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
     Hot& s = z.hot[si];
     if (!s.alive || env.tick < s.attack_at) return;
@@ -355,20 +426,19 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
     Hot& t = z.hot[ti];
     Warm& tm = z.warm[ti];
     if (!t.alive) return;
-    if (t.kind != Kind::Npc) {
-        rt.stopped = "a blow at a character";
-        return;
-    }
-    // _can_harm: two that are not characters; soldiers of opposite sides fight, creatures do not.
+    const bool tchar = t.kind != Kind::Npc;
+    // _can_harm: soldiers of opposite sides fight each other, creatures do not; a soldier fights a character of the other side, a creature
+    // any character it is hostile to.
     const std::string ga = group_of(w, s), gb = group_of(w, t);
     const bool enemies = !ga.empty() && !gb.empty() && ga != gb;
-    if (s.id == t.id || !(s.faction >= 0 && t.faction >= 0 && enemies)) return;
+    if (s.id == t.id) return;
+    if (!(tchar ? (s.faction >= 0 ? enemies : s.hostile) : (s.faction >= 0 && t.faction >= 0 && enemies))) return;
     // peaceful: where either stands on safe ground
     const bool safe = (env.flags[size_t(s.y) * size_t(env.width) + size_t(s.x)] & kSafe) || (env.flags[size_t(t.y) * size_t(env.width) + size_t(t.x)] & kSafe);
     if (safe && (env.side != "concord" && env.side != "host" ? true : !enemies)) return;
     for (const Warm* body : {&z.warm[si], &tm})
         for (size_t k = 0; k < body->effects.size(); ++k)
-            if (!effect_built(body->effects.at(k).first)) {
+            if (tchar || !effect_built(body->effects.at(k).first)) {
                 rt.stopped = "the effect " + body->effects.at(k).first;
                 return;
             }
@@ -383,13 +453,37 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
         b.armor = h.armor;
         return b;
     };
-    const combat::Body attacker = body(s, z.warm[si]), defender = body(t, tm);
+    const combat::Body attacker = body(s, z.warm[si]);
+    CharState* cs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
+    const combat::Body defender = tchar ? cs->cb : body(t, tm);
     const int64_t dmg = combat::roll_melee(*env.combat, dice, attacker, defender);
+    if (tchar) raise_skill(z, ti, *cs, "evasion", dmg < 0);  // every blow aimed at a character trains its Tactics; a dodge teaches most
     if (dmg < 0) return;  // a miss (its event is not built: E7b)
-    // block_chance and stab_chance are 0 for a creature (no shield, no stabbing weapon), a creature has no paralysing blow; its on-hit abilities
-    // would have stopped the turn.
-    damage_row(z, rt, env, w, dice, ti, s.id, dmg);
-    if (!rt.stopped.empty() || !t.alive) return;
+    if (tchar) {
+        // A blow that would land can still be stopped on a shield (a creature has no stabbing weapon, no paralysing blow).
+        const double guard = combat::block_chance(*env.combat, cs->cb);
+        if (guard > 0.0) {
+            const double roll = dice.unit();
+            const bool stopped = roll < guard;
+            raise_skill(z, ti, *cs, "defense", stopped);
+            if (stopped) return;
+        }
+        // _damage on a character: the fight is on, the player is hurt by it, the hit points fall.
+        if (t.meditating || t.hidden) {
+            rt.stopped = "a character struck while hidden or meditating";
+            return;
+        }
+        cs->ub.last_fight = env.tick;
+        if (t.kind == Kind::Player) rt.hurt_player[s.id] = true;
+        t.hp -= dmg;
+        if (t.hp <= 0) {
+            rt.stopped = "the death of a character";
+            return;
+        }
+    } else {
+        damage_row(z, rt, env, w, dice, ti, s.id, dmg);
+        if (!rt.stopped.empty() || !t.alive) return;
+    }
     // A creature's on-hit abilities (venom, rending, burning): a chance each after a blow that landed.
     const json::Value* tpl = w.npcs.find(w.templates.name(s.template_id));
     const json::Value* abilities = tpl != nullptr ? tpl->find("abilities") : nullptr;
@@ -404,6 +498,10 @@ void try_attack(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice
         }
         const double roll = dice.unit();
         if (!(roll < (chance->type == json::Value::Type::Int ? double(chance->i) : chance->d))) continue;
+        if (tchar) {
+            rt.stopped = "an effect on a character (" + ab.s + ")";
+            return;
+        }
         auto num = [&](const char* k, int64_t fallback) {
             const json::Value* v = sp->find(k);
             return v == nullptr ? fallback : (v->type == json::Value::Type::Int ? v->i : int64_t(v->d));
@@ -484,7 +582,7 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     const int64_t best = targeting::choose_target(c, tc, reactions);
     if (!reactions.empty()) {
         const Hot* old = row(old_target);
-        if (old != nullptr && old->kind != Kind::Npc) return "tokens (a character's target given up)";
+        if (old != nullptr && old->kind != Kind::Npc) char_state(z, rt, env, w, size_t(z.slot.at(old->id))).tokens.erase(h.id);  // _set_target hands the token back
     }
     h.decisions = c.decisions;
     h.target_id = int64_t(c.target_id);
@@ -505,10 +603,17 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     }
     creature::Target t;
     const Hot* tr = best >= 0 ? row(best) : nullptr;
+    creature::Context cx;
+    CharState* tcs = nullptr;
     if (tr != nullptr) {
         t.id = tr->id; t.x = tr->x; t.y = tr->y; t.is_char = tr->kind != Kind::Npc; t.alive = tr->alive;
+        if (t.is_char) {
+            tcs = &char_state(z, rt, env, w, size_t(z.slot.at(tr->id)));
+            t.tokens = tcs->tokens;
+            for (const auto& kv : t.tokens)  // the holders that are there and alive
+                if (const Hot* holder = row(kv.first)) cx.holders[kv.first] = holder->alive;
+        }
     }
-    creature::Context cx;
     cx.tick = env.tick;
     cx.zone_step = clock.zone_step;
     cx.turns_open = env.turns_open;
@@ -556,6 +661,7 @@ std::string think(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& di
     const int64_t heading_x0 = b.heading_x, heading_y0 = b.heading_y;
     creature::turn(*env.spells, dice, cx, b, t, reactions);
     if (!cx.unbuilt.empty()) return "a creature's " + cx.unbuilt + " (body " + std::to_string(h.id) + ")";
+    if (tcs != nullptr) tcs->tokens = t.tokens;
     if (!rt.stopped.empty()) return rt.stopped;
     h.flank_until = b.flank_until;
     if (b.heading_x != heading_x0 || b.heading_y != heading_y0) {  // the turn turned it (a step turns it on the row itself)
@@ -603,8 +709,16 @@ std::string step(Zone& z, Runtime& rt, const Env& env, const World& w) {
         const Warm& m = z.warm[i];
         if (h.kind != Kind::Npc && !m.effects.empty()) return "effects";
         if (h.kind == Kind::Player) {
-            // A player standing still, whole and not meditating: nothing of its own happens in the step (its turns come from its keys).
-            if (h.hp < h.max_hp || h.mana < h.max_mana || h.sta < h.max_sta || h.meditating || h.regen > 0) return "a player who is hurt, tired or meditating";
+            // A player standing still: its upkeep (the health and stamina it mends, survival out of a fight); its turns come from its keys.
+            if (h.meditating) return "a player who is meditating";
+            CharState& cs = char_state(z, rt, env, w, i);
+            upkeep::Body b = cs.ub;
+            b.hp = h.hp; b.max_hp = h.max_hp; b.mana = h.mana; b.max_mana = h.max_mana; b.sta = h.sta; b.max_sta = h.max_sta;
+            b.regen = h.regen; b.level = h.level; b.meditating = false;
+            upkeep::run(uk, env.tick, last_before, b);
+            h.hp = b.hp; h.mana = b.mana; h.sta = b.sta;
+            if (b.survival != cs.ub.survival) z.warm[i].skills.set("survival", b.survival);
+            cs.ub = b;
             continue;
         }
         if (!m.effects.empty()) {

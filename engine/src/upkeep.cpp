@@ -46,7 +46,7 @@ int64_t skill_cap(const Consts& k, const Body& e, const std::string& skill) {
 }
 
 // Combat.try_raise for a skill kept in `survival` or `meditation`.
-void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success) {
+void try_raise_impl(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success) {
     if (!e.is_char) return;
     if (value >= std::min(k.skill_cap, skill_cap(k, e, skill))) return;
     auto it = e.practice.find(skill);
@@ -61,6 +61,8 @@ void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& valu
 }
 
 }  // namespace
+
+void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success) { try_raise_impl(k, e, skill, value, success); }
 
 std::string check_consts(const Consts& c, const Value& k) {
     const std::pair<const char*, int64_t> ints[] = {{"regen_interval", c.regen_interval}, {"ticks_per_second", c.ticks_per_second},
@@ -118,14 +120,14 @@ void run(const Consts& k, int64_t tick, int64_t last, Body& e) {
         if (e.is_char && tick - e.last_fight >= k.calm_ticks && (e.hp < e.max_hp || e.sta < e.max_sta)) {
             e.hp = std::min(e.max_hp, e.hp + survival_gain(k, e, e.max_hp));
             e.sta = std::min(e.max_sta, e.sta + survival_gain(k, e, e.max_sta));
-            try_raise(k, e, "survival", e.survival, true);
+            try_raise_impl(k, e, "survival", e.survival, true);
         }
     }
     if (e.meditating) {
         for (int64_t i = 0; i < seconds; ++i) {
             if (!e.meditating) break;
             e.mana = std::min(e.max_mana, e.mana + meditation_gain(k, e));
-            try_raise(k, e, "meditation", e.meditation, true);
+            try_raise_impl(k, e, "meditation", e.meditation, true);
             if (e.mana >= e.max_mana) e.meditating = false;
         }
     }
