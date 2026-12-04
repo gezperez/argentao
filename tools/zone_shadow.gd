@@ -115,6 +115,18 @@ func _init() -> void:
 		for item in pile["items"]:
 			line += " %s:%d" % [item, int(pile["items"][item])]
 		lines.append(line)
+	# What the dump does not hold (docs/ENGINE.md E7a): per body its heading, home, respawn tick (the dead's: a living body's is not kept), claim, whether it rests, and (when it
+	# moved during the run, since neither engine keeps them across a save) where it came from and when; then the dead list in order.
+	var saved_tick: int = w.tick - ticks
+	var rested: Dictionary = zg.get("asleep", {})
+	var ids2: Array = zg["entities"].keys()
+	ids2.sort()
+	for id in ids2:
+		var e = zg["entities"][id]
+		var moved: bool = e.moved_tick > saved_tick
+		lines.append("row %d heading %d,%d home %d,%d respawn %s claim %d rest %d moved %s" % [e.id, e.heading.x, e.heading.y, e.home.x, e.home.y,
+			(str(e.respawn_at) if not e.alive else "-"), e.claimed_by, 1 if rested.has(id) else 0, "%d,%d@%d" % [e.prev_pos.x, e.prev_pos.y, e.moved_tick] if moved else "-"])
+	lines.append("dead %s" % ",".join(PackedStringArray(zg.get("dead", {}).keys().map(func(i): return str(i)))))
 	var d := FileAccess.open(out + "/gd_dump.txt", FileAccess.WRITE)
 	d.store_string("\n".join(lines) + "\n")
 	d.close()
