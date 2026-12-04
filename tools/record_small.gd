@@ -36,6 +36,11 @@ func _init() -> void:
 		_teams()
 		_write()
 		return
+	if OS.get_environment("RECORD_SET") == "actions":
+		# tests/data/e6f_small.rec: the actions' scenes (E6f).
+		_actions()
+		_write()
+		return
 	var races: Array = ["human", "dwarf", "halfling"]
 	var classes: Array = Data.CLASSES.keys()
 	var creatures: Array = ["wolf", "bandit", "bandit_archer"]
@@ -79,6 +84,8 @@ func _write() -> void:
 	var f := FileAccess.open(OS.get_environment("RECORD_OUT"), FileAccess.WRITE)
 	for line in Recorder.lines:
 		f.store_line(line)
+	if OS.get_environment("RECORD_SET") in ["adventurers", "actions"]:
+		f.store_line("act|k|%s" % Recorder.act_k())
 	f.close()
 	print("recorded %d lines" % Recorder.lines.size())
 	quit()
@@ -1032,3 +1039,246 @@ func _teams() -> void:
 		m.inventory["red_potion"] = i % 3
 		w.tick += 7000
 		Group.member_notes(w, m, 0.85)
+
+
+## The actions (E6f): a field with a wall and a gap (fights near, far, behind the wall, at range, by casters and in teams; fleeing; loot;
+## roaming; following, staying, guarding and holding; returning home; invitations to adventurers and the player), a relic and a border
+## event, crossing zones after a leader, a town (the trip's start, and the townsfolk's errands).
+func _actions() -> void:
+	Recorder.all_acts = true
+	_actions_field()
+	_actions_zones()
+	_actions_town()
+	Recorder.all_acts = false
+
+
+func _actions_field() -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var Senses = load("res://sim/ai/senses.gd")
+	var w = World.new(31, GMap.new(50, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	for x in range(5, 45):
+		if x != 20:
+			w.map.set_tile(Vector2i(x, 20), 4)
+	for p in [Vector2i(44, 30), Vector2i(46, 30), Vector2i(45, 29), Vector2i(45, 31)]:
+		w.map.set_tile(p, 4)
+	var classes: Array = Data.CLASSES.keys()
+	var crowd: Array = []
+	var assigned: Array = []
+	for i in range(64):
+		var a = _adv_at(w, classes[i % classes.size()], "concord", 10 + (i * 3) % 40, Vector2i(3 + (i % 16) * 2, 3 + (i / 16) * 3), 8000 + i)
+		a.home = a.pos
+		a.mana = a.max_mana
+		crowd.append(a)
+		assigned.append(["fight", "fight", "fight", "fight", "flee", "loot", "rest", "", "follow", "stay", "guard", "hold", "return", "invite", "", "fight"][i % 16])
+	# teams: fighters with fronts and backs, a leader that walks with followers, stayers and a guard
+	for base in [0, 16, 32, 48]:
+		Group.form(w, crowd[base], crowd[base + 1])
+		Group.join(w, crowd[base].group, crowd[base + 2])
+		Group.join(w, crowd[base].group, crowd[base + 3])
+	for base in [8, 24, 40, 56]:
+		Group.form(w, crowd[base + 2], crowd[base])
+		Group.join(w, crowd[base].group, crowd[base + 1])
+		Group.join(w, crowd[base].group, crowd[base + 3])
+	var loners: Array = []
+	for i in range(6):
+		loners.append(_adv_at(w, classes[i % classes.size()], "concord", 12 + i, Vector2i(30 + i, 14), 8200 + i))
+	Group.form(w, loners[4], loners[5])
+	var foes: Array = []
+	for i in range(40):
+		var spot := Vector2i(3 + (i % 20) * 2, 6 + (i / 20) * 2) if i % 4 != 3 else Vector2i(4 + (i % 20) * 2, 24 + (i / 20))
+		var c = w.spawn_npc(["wolf", "bandit", "skeleton", "rat"][i % 4], w._free_near(spot))
+		c.max_hp = 100000
+		c.hp = 100000
+		foes.append(c)
+	Senses.rebuild(w)
+	for step in range(70):
+		w.tick += 3
+		w.ztick += 1
+		w.searches_left = 8 if step % 7 != 0 else 1
+		for i in range(crowd.size()):
+			var a = crowd[i]
+			if not a.alive or (i == 62 and step % 9 == 0):
+				continue
+			a.move_at = 0 if (step + i) % 3 != 0 else a.move_at
+			a.mana = a.max_mana if step % 11 != 0 else 0
+			if a.activity == "" and assigned[i] != "":
+				a.activity = assigned[i]
+			match assigned[i]:
+				"fight":
+					var f = foes[(i * 3 + step / 20) % foes.size()]
+					if a.target_id < 0 or step % 25 == 0:
+						a.target_id = f.id
+					if step % 17 == 0:
+						f.pos = f.pos + Vector2i(1, 0) if w.is_walkable(f.pos + Vector2i(1, 0)) else f.pos
+				"flee":
+					var f = foes[(i + step / 15) % foes.size()]
+					if step % 30 == 0:
+						f.pos = w._free_near(a.pos + Vector2i(1, 0))
+					f.target_id = a.id
+					Senses.rebuild(w)
+				"loot":
+					if not w.ground.has(a.loot_at) and step % 6 == 0:
+						var spot: Vector2i = a.pos + Vector2i(3 - step % 5, step % 4)
+						if w.is_walkable(spot):
+							w.drop_on_ground(spot, "", 0, 10 + step)
+							if step % 12 == 0:
+								w.ground[spot]["bag"] = true
+							a.loot_at = spot
+				"invite":
+					a.group = -1
+					if not a.mind.has("invitee"):
+						var them = [loners[(step + i) % 6], w.player, loners[(step / 2 + i) % 6], crowd[(i + 17) % 64]][(step + i) % 4]
+						if step % 10 == 3:
+							them = loners[step % 4] if step % 20 != 3 else crowd[(i + 5) % 64]
+						a.mind["invitee"] = them.id
+						them.last_fight = w.tick - 20 if step % 3 == 0 else -100000
+				"hold":
+					if not a.mind.has("hold_at") or step % 40 == 0:
+						a.mind["hold_at"] = [a.pos.x + 4 - step % 9, a.pos.y + 2 + step % 3]
+				"return":
+					if a.activity == "return" and w.distance(a.pos, a.home) < 12:
+						a.home = a.pos + Vector2i(step % 25 - 5, 26 - (step % 4) * 8)
+						if step % 5 == 0:
+							a.path_fails = 3
+				"guard":
+					var g = w.groups.get(a.group)
+					if g != null and step % 30 == 0:
+						g["guard"] = {"at": [a.pos.x + 2, a.pos.y + 1], "safe": [a.pos.x + 5, a.pos.y], "until": w.tick + 60, "zone": w.map.name}
+					elif g != null and step % 30 == 15:
+						g.erase("guard")
+				"follow":
+					var g = w.groups.get(a.group)
+					if g != null:
+						var l = w.body_by_id(int(g["leader"]))
+						if l != null and step % 4 == 0:
+							w.try_move(l, [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)][(step / 8) % 4])
+							l.moved_tick = w.tick
+			Reasoner.act(w, a)
+
+
+## Zones: a leader in another zone (one gate away, two gates away, a dock that is no way, none), and a relic and a border event.
+func _actions_zones() -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Group = load("res://sim/ai/group.gd")
+	var home = GMap.new(40, 40)
+	home.name = "act_home"
+	home.spawn = Vector2i(2, 2)
+	var w = World.new(33, home)
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	var near = GMap.new(20, 20)
+	near.name = "act_near"
+	near.spawn = Vector2i(3, 3)
+	var far = GMap.new(20, 20)
+	far.name = "act_far"
+	far.spawn = Vector2i(4, 4)
+	var isle = GMap.new(20, 20)
+	isle.name = "act_isle"
+	isle.spawn = Vector2i(5, 5)
+	home.exits[Vector2i(30, 8)] = {"to": "act_near", "at": near.spawn, "kind": "gate"}
+	home.exits[Vector2i(30, 20)] = {"to": "act_near", "at": near.spawn, "kind": "gate"}
+	home.exits[Vector2i(8, 30)] = {"to": "act_isle", "at": isle.spawn, "kind": "dock"}
+	near.exits[Vector2i(10, 10)] = {"to": "act_far", "at": far.spawn, "kind": "gate"}
+	near.exits[Vector2i(2, 3)] = {"to": "act_home", "at": Vector2i(29, 8), "kind": "gate"}
+	w.add_zone(near)
+	w.add_zone(far)
+	w.add_zone(isle)
+	var Senses = load("res://sim/ai/senses.gd")
+	Recorder.all_acts = true
+	var crowd: Array = []
+	for i in range(12):
+		var a = _adv_at(w, "warrior", "concord", 20, Vector2i(24 + i % 4, 6 + i / 4 * 12), 8500 + i)
+		a.home = a.pos
+		crowd.append(a)
+	var leaders: Array = []
+	for i in range(4):
+		var l = _adv_at(w, "cleric", "concord", 20, Vector2i(5 + i, 5), 8600 + i)
+		Group.form(w, l, crowd[i * 3])
+		Group.join(w, l.group, crowd[i * 3 + 1])
+		Group.join(w, l.group, crowd[i * 3 + 2])
+		leaders.append(l)
+	w.move_to_zone(leaders[0], "act_near", Vector2i(5, 5))
+	w.move_to_zone(leaders[1], "act_far", Vector2i(6, 6))
+	w.move_to_zone(leaders[2], "act_isle", Vector2i(6, 6))
+	for step in range(60):
+		w.tick += 4
+		w.ztick += 1
+		w.searches_left = 8
+		for a in crowd:
+			if a.alive:
+				a.move_at = 0
+				if a.activity == "" and w.entities.has(a.id):
+					a.activity = "cross" if step % 5 != 4 else "follow"
+				if w.entities.has(a.id):
+					Reasoner.act(w, a)
+		if step == 30:
+			w.move_to_zone(leaders[3], "act_near", Vector2i(7, 7))
+	# an event: a relic carried by the other side, and a border
+	var ev = GMap.new(40, 40)
+	ev.name = "act_event"
+	ev.spawn = Vector2i(2, 2)
+	var w2 = World.new(35, ev)
+	w2.spawn_player(Vector2i(2, 2), "warrior")
+	var runners: Array = []
+	for i in range(16):
+		var a = _adv_at(w2, ["warrior", "mage", "hunter", "cleric"][i % 4], "concord", 24, Vector2i(4 + i * 2, 6 + (i % 3) * 3), 8700 + i)
+		a.home = a.pos
+		runners.append(a)
+	var carrier = _adv_at(w2, "warrior", "host", 24, Vector2i(30, 30), 8750)
+	w2.event = {"kind": "relic", "zone": w2.map.name, "carrier": carrier.id, "carrier_zone": w2.map.name, "at": [30, 30], "ends": w2.tick + 100000}
+	for step in range(40):
+		w2.tick += 4
+		w2.ztick += 1
+		w2.searches_left = 8
+		if step == 14:
+			w2.event = {"kind": "border", "zone": w2.map.name, "rect": [20, 20, 6, 6], "ends": w2.tick + 100000, "progress": {"concord": 0, "host": 0}, "contrib": {}, "squad": []}
+		if step == 28:
+			w2.event = {"kind": "relic", "zone": w2.map.name, "carrier": -1, "carrier_zone": w2.map.name, "at": [10, 30], "ends": w2.tick + 100000}
+		if step % 10 == 0:
+			carrier.pos = w2._free_near(Vector2i(8 + step / 3, 14 + step / 5))
+		for a in runners:
+			a.move_at = 0
+			if a.activity == "":
+				a.activity = "event"
+			Reasoner.act(w2, a)
+
+
+## A town: the start of the town trip (and its end when the errand is gone), and the townsfolk's errands.
+func _actions_town() -> void:
+	var Reasoner = load("res://sim/ai/reasoner.gd")
+	var Towns = load("res://sim/towns.gd")
+	var Errand = load("res://sim/ai/actions/errand.gd")
+	var w = World.new(37, GMap.new(40, 40))
+	w.spawn_player(Vector2i(2, 2), "warrior")
+	w.map.town = "Hollow"
+	w.map.side = "concord"
+	w.map.safe_rect = Rect2i(10, 10, 20, 20)
+	w.map.spawn = Vector2i(20, 20)
+	w.spawn_npc("merchant", Vector2i(14, 14))
+	w.spawn_npc("banker", Vector2i(26, 14))
+	w.spawn_npc("healer", Vector2i(20, 12))
+	var folk: Array = []
+	for i in range(8):
+		folk.append(w.spawn_npc(["citizen", "porter", "fisher", "child"][i % 4], w._free_near(Vector2i(12 + i, 22 + i % 3))))
+	var advs: Array = []
+	for i in range(6):
+		var a = _adv_at(w, ["warrior", "cleric", "mage"][i % 3], "concord", 20 + i, Vector2i(15 + i, 17), 8800 + i)
+		a.home = a.pos
+		advs.append(a)
+	for step in range(150):
+		w.tick += 4
+		w.ztick += 1
+		w.searches_left = 8
+		for f in folk:
+			f.move_at = 0
+			Errand.tick(w, f, null)
+		for i in range(advs.size()):
+			var a = advs[i]
+			a.move_at = 0
+			if step % 40 == i * 5:
+				a.errand = "" if i % 2 == 0 else "merchant"
+				a.activity = "town"
+			if a.activity == "town":
+				Reasoner.act(w, a)
+

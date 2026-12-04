@@ -7,6 +7,7 @@ extends RefCounted
 const Data = preload("res://sim/data.gd")
 const Group = preload("res://sim/ai/group.gd")
 const R = preload("res://sim/ai/act.gd")
+const Recorder = preload("res://sim/recorder.gd")
 
 const ACTIVITY := "invite"
 
@@ -14,6 +15,11 @@ const ACTIVITY := "invite"
 static func tick(w, e, m: Dictionary) -> int:
 	var them = w.entities.get(int(m.get("invitee", -1)))
 	m.erase("invitee")
+	if Recorder.acting:
+		var g0 = w.groups.get(them.group) if them != null else null
+		Recorder.act_ask(w, "invitee", [], "-" if them == null else "%s/%d/%d/%d/%d/%d/%d" % [them.kind, 1 if them.alive else 0, them.last_fight,
+			1 if them.kind == "player" and not w.question(them).is_empty() else 0, 1 if not them.invite.is_empty() else 0,
+			them.group, -1 if g0 == null else g0["members"].size()])
 	if them == null or not them.alive or e.group >= 0:
 		return R.FAILED
 	if them.kind == "player":
@@ -24,24 +30,38 @@ static func tick(w, e, m: Dictionary) -> int:
 		var g = w.groups.get(them.group)
 		if g != null and g["members"].size() >= Data.TEAM_MAX:
 			return _try_soon(w, m, them)
-		w.speak(e, "team_ask")
+		_say(w, e, "team_ask")
 		them.invite = {"from": e.id, "until": w.tick + Group.INVITE_TICKS}
+		if Recorder.acting:
+			Recorder.act_call(w, "set_invite", [them.id, e.id, w.tick + Group.INVITE_TICKS], "", w.rng.state)
 		return R.DONE
-	w.speak(e, "team_ask")
+	_say(w, e, "team_ask")
 	var answer: Dictionary = Group.willing(w, e, them)
+	if Recorder.acting:
+		Recorder.act_ask(w, "willing", [], "%d/%s" % [Recorder._bits(float(answer["score"])), str(answer["reason"])])
 	if float(answer["score"]) < Data.TEAM_ACCEPT:
-		w.speak(them, "team_no_" + str(answer["reason"]))
+		_say(w, them, "team_no_" + str(answer["reason"]))
 		return R.DONE
+	var b: int = w.rng.state
 	if them.group >= 0:
 		Group.join(w, them.group, e)
+		if Recorder.acting:
+			Recorder.act_call(w, "join", [them.group, e.id], "", b)
 	else:
-		Group.form(w, e, them)
-	w.speak(them, "team_yes")
+		var gid: int = Group.form(w, e, them)
+		if Recorder.acting:
+			Recorder.act_call(w, "form", [e.id, them.id], str(gid), b)
+	_say(w, them, "team_yes")
 	return R.DONE
 
 
-## The player could not see an invitation now (docs/FIXES.md F6): not
-## counted as asked; it may try again in 20 seconds (400 ticks).
+static func _say(w, who, situation: String) -> void:
+	var b: int = w.rng.state
+	w.speak(who, situation)
+	if Recorder.acting:
+		Recorder.act_call(w, "say", [who.id, situation], "", b)
+
+
 static func _try_soon(w, m: Dictionary, them) -> int:
 	m["asked_at"] = w.tick - Group.ASK_EVERY_TICKS + 400
 	if not m.has("asked"):

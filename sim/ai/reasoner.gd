@@ -401,6 +401,37 @@ static func _param_value(param, w, e, p: Dictionary) -> float:
 
 ## Runs the action of e.activity for one tick and applies its result.
 static func act(w, e) -> void:
+	# Recorded for the C++ port (docs/ENGINE.md E6f): one line a tick, the calls of the world as reactions. A town trip with
+	# its list running writes its own `task` line (and a short `act` line from TownTrip).
+	if not Recorder.on or e.kind != "adventurer" or not Recorder.act_wanted(e) or (e.activity == "town" and e.errand != ""):
+		_act(w, e)
+		return
+	var name: String = _action_name(e.activity)
+	var dice_before: int = w.rng.state
+	var before: String = Recorder.act_body(w, e)
+	Recorder.act_start()
+	var result: int = _act(w, e)
+	Recorder.act_line(name, w, dice_before, before, e, result)
+
+
+static func _action_name(activity: String) -> String:
+	match activity:
+		"fight", "flee", "loot", "rest", "event", "invite", "guard", "stay":
+			return activity
+		"town":
+			return "town_trip"
+		"return":
+			return "return_home"
+		"follow":
+			return "follow_slot"
+		"cross":
+			return "follow_out"
+		"hold":
+			return "hold_here"
+	return "roam"
+
+
+static func _act(w, e) -> int:
 	var result: int
 	match e.activity:
 		"fight":
@@ -437,6 +468,7 @@ static func act(w, e) -> void:
 		var next: String = str(e.mind.get("next", ""))
 		e.mind.erase("next")
 		e.activity = ACTIONS[next].ACTIVITY
+	return result
 
 
 ## One step toward `goal` (sim/ai/act.gd).

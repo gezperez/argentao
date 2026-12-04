@@ -53,6 +53,8 @@ static func write_families(dir: String) -> Dictionary:
 		files[fam] = FileAccess.open("%s/%s.rec" % [dir, fam], FileAccess.WRITE)
 	for line in lines:
 		files[family_of(line)].store_line(line)
+	if all_acts or not lines.is_empty():
+		files["adventurers"].store_line("act|k|%s" % act_k())
 	for fam in FAMILIES:
 		files[fam].close()
 	return {}
@@ -824,6 +826,66 @@ static func task_body(e) -> String:
 static func task_line(kind: String, w, dice_before: int, before: String, e, result: int) -> void:
 	lines.append("%s|%d|%d|%s|%s|%d|%d|%s" % [kind, dice_before, w.tick, before, task_body(e), result, w.rng.state, ";".join(_reflex_reacts)])
 	reflexing = false
+
+
+# --- the actions (docs/ENGINE.md E6f) --------------------------------------------------------
+
+static var acting := false
+static var all_acts := false
+
+
+## Every 16th adventurer's action and every 8th townsperson's errand (a whole crowd would drown the file); all in the small scenes.
+static func act_wanted(e) -> bool:
+	return all_acts or e.id % (16 if e.kind == "adventurer" else 8) == 0
+
+
+## What the actions read and change of the body.
+static func act_body(w, e) -> String:
+	var m: Dictionary = e.mind
+	var ls = m.get("last_seen")
+	var at = m.get("hold_at")
+	return JSON.stringify({"id": e.id, "pos": [e.pos.x, e.pos.y], "heading": [e.heading.x, e.heading.y], "move_at": e.move_at, "activity": e.activity,
+		"target_id": e.target_id, "group": e.group, "loot_at": [e.loot_at.x, e.loot_at.y], "home": [e.home.x, e.home.y], "path_fails": e.path_fails,
+		"blocked_ticks": e.blocked_ticks, "fight_seen": e.fight_seen, "fight_seen_id": e.fight_seen_id, "mana": e.mana,
+		"last_seen": [int(ls[0]), int(ls[1]), int(ls[2]), int(ls[3])] if ls != null else null, "next": str(m.get("next", "")),
+		"hold_at": [int(at[0]), int(at[1])] if at != null else null, "invitee": int(m["invitee"]) if m.has("invitee") else null,
+		"asked_at": int(m["asked_at"]) if m.has("asked_at") else null, "asked": _pairs(m.get("asked", {})), "errand": e.errand,
+		"wait_until": e.wait_until, "booked": e.booked, "errands_done": e.errands_done, "goal": [e.goal.x, e.goal.y],
+		"has_task": m.has("task"), "ztick": w.ztick})
+
+
+static func act_start() -> void:
+	reflex_start()
+	acting = true
+
+
+## A call of the world inside an action, with the dice before it: `kind:args=value@before@after`.
+static func act_call(w, kind: String, args: Array, value: String, before: int) -> void:
+	reflex_react(kind, args, value, before, w.rng.state)
+
+
+## A question of the world inside an action (no dice).
+static func act_ask(w, name: String, args: Array, value: String) -> void:
+	reflex_react("ask", [name] + args, value, w.rng.state, w.rng.state)
+
+
+## `act|action|dice before|tick|body before|body after|result|dice after|reactions`; the result -1 is "see the task line".
+static func act_line(action: String, w, dice_before: int, before: String, e, result: int) -> void:
+	lines.append("act|%s|%d|%d|%s|%s|%d|%d|%s" % [action, dice_before, w.tick, before, act_body(w, e), result, w.rng.state, ";".join(_reflex_reacts)])
+	reflexing = false
+	acting = false
+
+
+## The constants the actions read (checked by C++ against its own).
+static func act_k() -> String:
+	var P = load("res://sim/ai/profiles.gd")
+	var G = load("res://sim/ai/group.gd")
+	var M = load("res://sim/ai/memory.gd")
+	var F = load("res://sim/ai/actions/fight.gd")
+	var S = load("res://sim/ai/steer.gd")
+	return JSON.stringify({"hunt": P.HUNT_RADIUS, "roam": P.ROAM_RADIUS, "keep_away": P.KEEP_AWAY, "search_ticks": M.SEARCH_TICKS,
+		"sight_every": F.SIGHT_EVERY, "invite_ticks": G.INVITE_TICKS, "ask_every": G.ASK_EVERY_TICKS, "ask_again": G.ASK_AGAIN_TICKS,
+		"invite_calm": G.INVITE_CALM, "keep_steps": S.KEEP_STEPS, "give_up": load("res://sim/ai/actions/errand.gd").GIVE_UP_TICKS})
 
 
 # --- teams (docs/ENGINE.md E6e) ----------------------------------------------------------
