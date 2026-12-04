@@ -234,7 +234,7 @@ func part_creation() -> void:
 	check("clicked race Dwarf", await click_button(main._creation, "Dwarf"))
 	check("clicked class Hunter", await click_button(main._creation, "Hunter"))
 	check("Create waits for a name and a city", main._create_button.disabled)
-	check("the cities of origin are the factions' own: Cinderfall makes one of the Host", await click_button(main._creation, "Cinderfall") and main._draft["faction"] == "host")
+	check("everyone starts Concord: Cinderfall is not a start", find_buttons(main._creation, "Cinderfall").is_empty())
 	check("clicked Thornhold: the Concord", await click_button(main._creation, "Thornhold") and main._draft["faction"] == "concord")
 	check("no free town and no renegades on offer", find_buttons(main._creation, "Eldergrove").is_empty() and find_buttons(main._creation, "Unsworn").is_empty())
 	check("the attributes are shown, with the race's changes", find_nodes(main._creation, "Label").any(func(l): return l.text == "Agility") and find_nodes(main._creation, "Label").any(func(l): return l.text == "+3"))

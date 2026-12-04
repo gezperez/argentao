@@ -688,3 +688,18 @@ other yet (a PEOPLE follow-up).
 keeps its rank (counter set to entry + (rank - 1) * 100, rank clamped to 10),
 anyone else starts at 0; `points` is ignored and no longer written. Tested by
 `test_old_save_points_become_kills`.
+
+**Step 4 done** (2026-12-03): creation is Concord only. `World.character_new`
+ignores the faction asked for (an old client may still send "host") and
+refuses a city that is not a start (`content/origin_cities.json` gets
+`"start": true/false`; Cinderfall is false; `Data.start_cities()`); the creation
+screen (`view/creation.gd`) lists only the start cities and says everyone starts
+in the Concord. Adventurers are all born Concord (the old 58/42 draw is kept
+as a discarded draw so every later draw of a world keeps its place); 6% of
+those not on the Isle or the grounds are Unsworn; at level 35 a Concord may
+serve in the Dawn Guard and an Unsworn in the Ember Host (so the Host starts
+small and grows with the Unsworn; a Host member's side is `host`). Roster
+characters born in a city's grounds are Concord, and none is born in
+Cinderfall's. Tests that made a Host player at creation make a Concord and set
+the side by hand (`test_net_blow_changes_health`). Host adventurers still do
+not hunt each other (PEOPLE follow-up).

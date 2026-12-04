@@ -247,6 +247,14 @@ static var SIDE_NAMES: Dictionary = Content.table("side_names")
 ## tint is laid over the sprite. Thornhold's grounds keep the plain ones.
 static var REGION_SKINS: Dictionary = Content.table("region_skins")
 static var ORIGIN_CITIES: Dictionary = Content.table("origin_cities")
+## The cities a new character may start from: everyone starts Concord, in
+## Thornhold or Saltmere (FACTIONS 12.2); Cinderfall is not a start.
+static func start_cities() -> Dictionary:
+	var out := {}
+	for id in ORIGIN_CITIES:
+		if bool(ORIGIN_CITIES[id].get("start", false)):
+			out[id] = ORIGIN_CITIES[id]
+	return out
 static var GENDERS: Dictionary = Content.table("genders")
 ## Heads to pick from per race and gender (art for them comes later).
 const HEADS := 4
