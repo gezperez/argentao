@@ -11,6 +11,7 @@
 
 #include "engine/content.h"
 #include "engine/kill.h"
+#include "engine/think.h"
 #include "engine/world.h"
 #include "engine/zone_step.h"
 
@@ -68,6 +69,8 @@ int main(int argc, char** argv) {
         env.combat = &combat_tables;
         effects::Table fx_table(argv[1]);
         env.fx = &fx_table;
+        think::Tables think_tables(argv[1]);
+        env.think = &think_tables;
         env.side = side;
         env.side_faction = side.empty() ? -1 : w.factions.find(side);
         zone_step::Runtime rt = zone_step::make_runtime(z, env.width, env.height);
@@ -149,7 +152,7 @@ int main(int argc, char** argv) {
                 for (size_t k = 0; k < z.warm[at].skills.size(); ++k) skills[w.names.skills.name(z.warm[at].skills.at(k).first)] = z.warm[at].skills.at(k).second;
                 std::string tokens;
                 for (const auto& kv : cs.tokens) tokens += (tokens.empty() ? "" : ",") + std::to_string(kv.first) + ":" + kv.second.kind + ":" + std::to_string(kv.second.until);
-                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + " tokens " + (tokens.empty() ? "-" : tokens);
+                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + (h->kind == Kind::Adventurer ? " speak " + std::to_string(cs.speak_ready) : std::string()) + " tokens " + (tokens.empty() ? "-" : tokens);
             }
             std::puts((std::string(buf) + mv + extra).c_str());
         }
