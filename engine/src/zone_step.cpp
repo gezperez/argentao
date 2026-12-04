@@ -864,10 +864,12 @@ void land_blow_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& 
     if (t.faction < 0) {
         auto owner = t.claimed_by >= 0 ? z.slot.find(int32_t(t.claimed_by)) : z.slot.end();
         if (owner == z.slot.end() || !z.hot[size_t(owner->second)].live || !z.hot[size_t(owner->second)].alive) t.claimed_by = s.id;
-    } else {
-        rt.stopped = "a character striking a soldier";
+    } else if (side_group(w.factions.name(t.faction)) == side_group(s.side >= 0 ? w.sides.name(s.side) : std::string())) {
+        // FACTIONS 8 and 11: a blow on a soldier of its own side costs reputation and makes a renegade (the world's; can_harm lets only a player do it).
+        rt.stopped = "a character striking a soldier of its own side (reputation, renegade)";
         return;
     }
+    // A soldier of another side: no claim (only a creature without a faction is claimed), the hit points fall like a creature's.
     t.hp -= dmg;
     if (t.hp > 0) return;
     z.asleep.assign(rt.sleepers->begin(), rt.sleepers->end());
@@ -904,7 +906,7 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     s.attack_at = after(env, s, s.attack_at, int64_t(std::llround(double(s.attack_delay) * fx_scale(env, w, z.warm[si], true))), zone_step, false);
     if (s.sta < 5) return;  // ATTACK_STAMINA
     s.sta -= 5;
-    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true, true);  // R8b: effort trains Survival, a quarter of a blow
+    raise_skill(z, w, si, char_state(z, rt, env, w, si), "survival", true, true);  // R8c: effort trains Survival, half a blow
     if (s.hidden || z.warm[si].gate_at > 0) {
         rt.stopped = "a character that strikes while hidden or in a gate";
         return;
@@ -2866,7 +2868,6 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
             ki = size_t(ks->second);
             const Hot& kh = z.hot[ki];
             if (kh.kind != Kind::Adventurer) return "a kill by a player";
-            if (t_body.faction.size()) return "a kill of a soldier by a character";
             // _remember_kill: two friends who both had threat on it (100: one point of damage) +10 each way; the one it was attacking, under
             // 30% health and saved by someone else, +25 for the killer; the one who had claimed it, -20 for someone else's kill.
             std::vector<int32_t> fought;

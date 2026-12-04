@@ -2013,10 +2013,9 @@ func test_far_progress() -> void:
 	# at most 1.5 times as many, owner 2026-12-03) the experience is a fifth
 	# of what it was, so the same noise is a larger share (6,778 against 5,622).
 	check(absi(int(gained["far_field"]) - int(gained["near_field"])) <= int(0.2 * float(gained["near_field"])), "as much far as near (within 20%%: %d against %d)" % [gained["far_field"], gained["near_field"]])
-	# The reference measured on 2026-12-04 after TWEAKS R8b (Survival from effort,
-	# a quarter practice; was 6,778 at R4, 6,570 at R8's full practice): level-4
-	# crews gain a little less than when mending trained Survival.
-	check(absi(int(gained["near_field"]) - 5899) <= int(0.1 * 5899.0), "experience is where TWEAKS R8b measured it (%d against 5899, within 10%%)" % gained["near_field"])
+	# The reference measured on 2026-12-04 after TWEAKS R8c (Survival from effort,
+	# half a practice; 5,899 at R8b's quarter, 6,570 at R8's full, 6,778 at R4).
+	check(absi(int(gained["near_field"]) - 6580) <= int(0.1 * 6580.0), "experience is where TWEAKS R8c measured it (%d against 6580, within 10%%)" % gained["near_field"])
 	check(absi(int(deaths["far_field"]) - int(deaths["near_field"])) <= 2, "and die as often (%d against %d)" % [deaths["far_field"], deaths["near_field"]])
 
 

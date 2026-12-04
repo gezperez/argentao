@@ -62,7 +62,7 @@ func test_survival_by_effort() -> void:
 	p.pos = Vector2i(5, 5)
 	p.heading = Vector2i(1, 0)
 	w.try_attack(p)
-	check(int(p.practice.get("survival", 0)) == Data.PRACTICE_EFFORT, "a blow is a quarter practice of Survival (%d)" % int(p.practice.get("survival", 0)))
+	check(int(p.practice.get("survival", 0)) == Data.PRACTICE_EFFORT, "a blow is a half practice of Survival (%d)" % int(p.practice.get("survival", 0)))
 	# A gathering stroke.
 	var g = new_char("warrior")
 	var gp = g.player
@@ -72,14 +72,14 @@ func test_survival_by_effort() -> void:
 	run(g, World.GATHER_DELAY)
 	gp.practice.erase("survival")
 	g.try_gather(gp)
-	check(int(gp.practice.get("survival", 0)) == Data.PRACTICE_EFFORT, "a gathering stroke is a quarter practice of Survival (%d)" % int(gp.practice.get("survival", 0)))
+	check(int(gp.practice.get("survival", 0)) == Data.PRACTICE_EFFORT, "a gathering stroke is a half practice of Survival (%d)" % int(gp.practice.get("survival", 0)))
 	# A hide try.
 	var h = new_char("assassin")
 	var hp = h.player
 	hp.practice.erase("survival")
 	hp.hide_ready = 0
 	h.try_hide(hp)
-	check(int(hp.practice.get("survival", 0)) == Data.PRACTICE_EFFORT, "a hide try is a quarter practice of Survival (%d)" % int(hp.practice.get("survival", 0)))
+	check(int(hp.practice.get("survival", 0)) == Data.PRACTICE_EFFORT, "a hide try is a half practice of Survival (%d)" % int(hp.practice.get("survival", 0)))
 	# Mending out of a fight no longer trains it.
 	var r = open_world()
 	var rp = r.player
