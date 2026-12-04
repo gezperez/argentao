@@ -923,10 +923,6 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     }
     const json::Value* cls = env.combat->klass(cs.cb.cls);
     const bool unarmed = combat::is_unarmed(*env.combat, cs.cb);
-    if (unarmed && flag(cls, "paralyse")) {
-        rt.stopped = "a paralysing blow";
-        return;
-    }
     combat::Body defender;
     if (tchar) {
         defender = tcs->cb;
@@ -962,6 +958,11 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         }
     }
     if (dmg_stab >= 0) dmg = dmg_stab;
+    double stun = 0.0;
+    if (unarmed && flag(cls, "paralyse")) {
+        const int64_t skill = std::min<int64_t>(cs.cb.skills.count("brawling") ? cs.cb.skills["brawling"] : 0, 100);
+        stun = std::min(0.05 + double(skill) * 0.002 + double(std::max<int64_t>(0, s.level - 1)) * 0.002, 0.35);
+    }
     land_blow_char(z, rt, env, w, dice, si, ti, dmg);
     if (!rt.stopped.empty()) return;
     // Blessed Edge: the next blow that lands disarms its target (the stale check runs whether or not the target lives).
@@ -971,8 +972,15 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         ++rt.cast_kinds["disarm"];
         apply_effect_row(z, rt, env, w, dice, ti, "disarmed", disarm_ticks, 0, s.id, 1, zone_step);
     }
-    // Eclipse Fist is not built: a fist blow with it readied stops by name.
-    if (unarmed && next_blow_is(z, env, w, si, "eclipse")) rt.stopped = "a readied blow (eclipse)";
+    // Eclipse Fist: the next fist blow that lands surely paralyses; a class of fists (the gladiator) paralyses now and then (Combat.paralyse_chance).
+    if (unarmed && next_blow_is(z, env, w, si, "eclipse")) {
+        spend_next_blow(z, si);
+        stun = 1.0;
+    }
+    if (stun > 0.0 && z.hot[ti].alive && dice.unit() < stun) {
+        ++rt.cast_kinds["paralyse"];
+        apply_effect_row(z, rt, env, w, dice, ti, "paralysed", 60, 0, s.id, 1, zone_step);  // Data.PARALYSE_TICKS
+    }
 }
 
 // World.try_shoot for a character with a bow at the body on tile (tx, ty): true when the shot left the bow (it may still miss or be stopped on a
@@ -1136,6 +1144,7 @@ void spell_write_back(Zone& z, Runtime& rt, const Env& env, const World& w, size
     Hot& h = z.hot[row];
     if (h.kind == Kind::Npc) return;
     h.mana = b.mana;
+    h.sta = b.sta;  // a technique is paid in stamina
     h.cast_at = b.cast_at;
     h.hp = b.fx.hp;
     h.meditating = b.fx.meditating;  // a cast breaks the stillness
@@ -1275,8 +1284,8 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
     const json::Value* sp = env.spells->find(true, id);
     if (sp == nullptr) return false;
     const json::Value* kind = sp->find("kind");
-    const bool built = kind != nullptr && (kind->s == "bolt" || kind->s == "heal" || kind->s == "cure" || kind->s == "hold" || kind->s == "ward" || kind->s == "aura" || kind->s == "area");
-    if (sp->find("sta") != nullptr || !built) {
+    const bool built = kind != nullptr && (kind->s == "bolt" || kind->s == "heal" || kind->s == "cure" || kind->s == "hold" || kind->s == "ward" || kind->s == "aura" || kind->s == "area" || kind->s == "blow");
+    if (!built) {
         // What stops a cast whatever its aim: the checks every spell shares fail before anything is done, so only a spell that would go off stops.
         spells::Body probe = spell_body(z, rt, env, w, si);
         const items::ClassInfo* kl = env.item_table->klass(probe.class_id);
@@ -1451,7 +1460,7 @@ bool try_cast_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& d
                 nb.what = nm(w.names.blows, a[1]);
                 nb.left = 1;
                 nb.until = std::stoll(a[2]);
-                nb.ticks = std::stoll(a[3]);
+                nb.ticks = a.size() > 3 ? std::stoll(a[3]) : 0;  // a technique's readied blow carries no length
             }
         }
     }
