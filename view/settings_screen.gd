@@ -3,12 +3,11 @@ extends RefCounted
 ##   [display]  fullscreen (bool), scale (0.75 to 2.0, the interface scale)
 ##   [audio]    sound_on (bool, the M key), master, music, effects, ambience,
 ##              interface (0.0 to 1.0, a volume each)
-## Only master does anything today. The other four are stored for the sound
-## layer (PO1, which makes the music, effects, ambience and interface buses)
-## and have no effect until then.
+## Each is the volume of a bus the sound layer makes (view/sound.gd); 0 mutes it.
 
 const UpdateInfo = preload("res://view/update_info.gd")
 const Bindings = preload("res://view/bindings.gd")
+const SoundLayer = preload("res://view/sound.gd")
 
 const BUSES: Array[String] = ["master", "music", "effects", "ambience", "interface"]
 const SCALES: Array[float] = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -45,7 +44,7 @@ static func apply(main, v: Dictionary) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
 	if win != null and not is_equal_approx(win.content_scale_factor, float(v["scale"])):
 		win.content_scale_factor = float(v["scale"])
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(v["master"]), 0.0001)))
+	SoundLayer.apply_volumes(v)
 
 
 ## Opens the screen over whatever is showing; `main._settings` holds it.
@@ -103,7 +102,7 @@ static func open(main) -> void:
 	for bus in BUSES:
 		var row := HBoxContainer.new()
 		var label := Label.new()
-		label.text = bus.capitalize() + (" volume" if bus == "master" else " volume (not yet)")
+		label.text = bus.capitalize() + (" volume (no sounds yet)" if bus == "ambience" else " volume")
 		label.custom_minimum_size = Vector2(230, 0)
 		row.add_child(label)
 		var slider := HSlider.new()
