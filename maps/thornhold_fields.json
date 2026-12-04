@@ -1036,6 +1036,16 @@
 			31
 		],
 		[
+			"torch_stand",
+			45,
+			32
+		],
+		[
+			"torch_stand",
+			50,
+			32
+		],
+		[
 			"ford",
 			80,
 			32
@@ -1086,6 +1096,16 @@
 			35
 		],
 		[
+			"torch_stand",
+			45,
+			38
+		],
+		[
+			"torch_stand",
+			50,
+			38
+		],
+		[
 			"bush",
 			22,
 			39
@@ -1104,6 +1124,16 @@
 			"lily_pad",
 			77,
 			41
+		],
+		[
+			"torch_stand",
+			46,
+			42
+		],
+		[
+			"torch_stand",
+			49,
+			42
 		],
 		[
 			"reeds",
@@ -1126,6 +1156,41 @@
 			43
 		],
 		[
+			"brazier",
+			44,
+			44
+		],
+		[
+			"torch_stand",
+			57,
+			44
+		],
+		[
+			"torch_stand",
+			28,
+			45
+		],
+		[
+			"torch_stand",
+			34,
+			45
+		],
+		[
+			"brazier",
+			53,
+			45
+		],
+		[
+			"torch_stand",
+			61,
+			45
+		],
+		[
+			"torch_stand",
+			67,
+			45
+		],
+		[
 			"reeds",
 			87,
 			45
@@ -1136,9 +1201,104 @@
 			46
 		],
 		[
+			"torch_stand",
+			38,
+			46
+		],
+		[
+			"torch_stand",
+			57,
+			46
+		],
+		[
+			"flower_bush",
+			51,
+			48
+		],
+		[
+			"torch_stand",
+			38,
+			49
+		],
+		[
+			"flower_bush",
+			45,
+			49
+		],
+		[
+			"torch_stand",
+			28,
+			50
+		],
+		[
+			"torch_stand",
+			34,
+			50
+		],
+		[
+			"torch_stand",
+			38,
+			50
+		],
+		[
+			"torch_stand",
+			57,
+			50
+		],
+		[
+			"torch_stand",
+			61,
+			50
+		],
+		[
+			"torch_stand",
+			67,
+			50
+		],
+		[
+			"brazier",
+			44,
+			51
+		],
+		[
+			"brazier",
+			52,
+			52
+		],
+		[
+			"torch_stand",
+			40,
+			53
+		],
+		[
+			"torch_stand",
+			46,
+			53
+		],
+		[
+			"torch_stand",
+			49,
+			53
+		],
+		[
+			"torch_stand",
+			52,
+			53
+		],
+		[
 			"bush",
 			30,
 			56
+		],
+		[
+			"torch_stand",
+			45,
+			57
+		],
+		[
+			"torch_stand",
+			50,
+			57
 		],
 		[
 			"bush",
@@ -1159,6 +1319,11 @@
 			"bush",
 			55,
 			62
+		],
+		[
+			"torch_stand",
+			50,
+			63
 		],
 		[
 			"bush",

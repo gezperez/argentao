@@ -10,7 +10,9 @@ const MapLoader = preload("res://sim/map_loader.gd")
 const LocalLink = preload("res://sim/link/local_link.gd")
 
 
-static func _show_creation(main) -> void:
+## `notice`: a line shown above the name (a refused name online), with `name`
+## put back in the field so it can be changed.
+static func _show_creation(main, notice: String = "", name: String = "") -> void:
 	main.snap = null
 	main.link = null
 	main._hud.text = ""
@@ -28,6 +30,12 @@ static func _show_creation(main) -> void:
 	var title: Label = main._heading("Character", 26)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
+	if notice != "":
+		var warn := Label.new()
+		warn.text = notice
+		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		warn.add_theme_color_override("font_color", Color("e87060"))
+		box.add_child(warn)
 	var name_row := HBoxContainer.new()
 	name_row.add_child(main._heading("Name", 16))
 	var name_edit := LineEdit.new()
@@ -37,6 +45,9 @@ static func _show_creation(main) -> void:
 	name_edit.text_changed.connect(func(text): main._draft["name"] = text.strip_edges(); _update_draft(main))
 	name_row.add_child(name_edit)
 	box.add_child(name_row)
+	if name != "":
+		name_edit.text = name
+		main._draft["name"] = name.strip_edges()
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 18)

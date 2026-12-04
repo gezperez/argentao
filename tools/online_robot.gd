@@ -108,6 +108,23 @@ func _run() -> void:
 	await click_text(main._creation, "Create")
 	check("the character is made", await wait_for(func(): return main._online.get("step") == "lobby" and main._online["ui"]["rows"].size() == 1), status())
 	check("the list names it", main._online["ui"]["rows"][0]["name"] == "Roby")
+	# A name is taken whatever its case: the form returns with the reason and the name.
+	await click(main._online["ui"]["new"])
+	await click_text(main._creation, "Hunter")
+	await click_text(main._creation, "Thornhold")
+	edit = find_nodes(main._creation, "LineEdit")[0]
+	edit.text = "ROBY"
+	edit.text_changed.emit("ROBY")
+	await frames(2)
+	await click_text(main._creation, "Create")
+	check("a taken name brings the form back", await wait_for(func(): return main._online.get("step") == "creating" and main._creation != null and not main._creation.is_queued_for_deletion(), 300))
+	var said: bool = false
+	for l in find_nodes(main._creation, "Label"):
+		said = said or str(l.text).contains("That name is taken")
+	check("it says the name is taken", said)
+	check("and keeps the name in the field", find_nodes(main._creation, "LineEdit")[0].text == "ROBY")
+	await click_text(main._creation, "Back")
+	check("Back returns to the list, still one character", await wait_for(func(): return main._online.get("step") == "lobby") and main._online["ui"]["rows"].size() == 1)
 
 	print("\n-- In the world")
 	await click(main._online["ui"]["rows"][0]["enter"])

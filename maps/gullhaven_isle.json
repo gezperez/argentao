@@ -1003,6 +1003,16 @@
 			31
 		],
 		[
+			"torch_stand",
+			45,
+			32
+		],
+		[
+			"torch_stand",
+			50,
+			32
+		],
+		[
 			"reeds",
 			16,
 			33
@@ -1038,6 +1048,16 @@
 			37
 		],
 		[
+			"torch_stand",
+			45,
+			38
+		],
+		[
+			"torch_stand",
+			50,
+			38
+		],
+		[
 			"reeds",
 			68,
 			38
@@ -1051,6 +1071,26 @@
 			"reeds",
 			16,
 			41
+		],
+		[
+			"torch_stand",
+			40,
+			42
+		],
+		[
+			"torch_stand",
+			46,
+			42
+		],
+		[
+			"torch_stand",
+			49,
+			42
+		],
+		[
+			"torch_stand",
+			52,
+			42
 		],
 		[
 			"reeds",
@@ -1068,9 +1108,54 @@
 			44
 		],
 		[
+			"torch_stand",
+			38,
+			44
+		],
+		[
+			"brazier",
+			44,
+			44
+		],
+		[
 			"reeds",
 			68,
 			44
+		],
+		[
+			"torch_stand",
+			28,
+			45
+		],
+		[
+			"torch_stand",
+			34,
+			45
+		],
+		[
+			"brazier",
+			53,
+			45
+		],
+		[
+			"torch_stand",
+			61,
+			45
+		],
+		[
+			"torch_stand",
+			67,
+			45
+		],
+		[
+			"torch_stand",
+			38,
+			46
+		],
+		[
+			"torch_stand",
+			57,
+			46
 		],
 		[
 			"lily_pad",
@@ -1083,14 +1168,74 @@
 			48
 		],
 		[
+			"flower_bush",
+			51,
+			48
+		],
+		[
 			"bush",
 			18,
 			49
 		],
 		[
+			"torch_stand",
+			38,
+			49
+		],
+		[
+			"flower_bush",
+			45,
+			49
+		],
+		[
+			"flower_bush",
+			51,
+			49
+		],
+		[
+			"torch_stand",
+			57,
+			49
+		],
+		[
+			"torch_stand",
+			28,
+			50
+		],
+		[
+			"torch_stand",
+			34,
+			50
+		],
+		[
+			"torch_stand",
+			57,
+			50
+		],
+		[
+			"torch_stand",
+			61,
+			50
+		],
+		[
+			"torch_stand",
+			67,
+			50
+		],
+		[
 			"reeds",
 			16,
 			51
+		],
+		[
+			"brazier",
+			44,
+			51
+		],
+		[
+			"torch_stand",
+			49,
+			53
 		],
 		[
 			"bush",
@@ -1113,6 +1258,16 @@
 			57
 		],
 		[
+			"torch_stand",
+			45,
+			57
+		],
+		[
+			"torch_stand",
+			50,
+			57
+		],
+		[
 			"reeds",
 			16,
 			59
@@ -1130,6 +1285,16 @@
 		[
 			"reeds",
 			16,
+			63
+		],
+		[
+			"torch_stand",
+			45,
+			63
+		],
+		[
+			"torch_stand",
+			50,
 			63
 		],
 		[
