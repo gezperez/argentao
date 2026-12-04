@@ -214,12 +214,13 @@ int main(int argc, char** argv) {
                          " asked_at " + (ch->a.has_asked_at ? std::to_string(ch->a.asked_at) : std::string("-"));
                 const json::Value* chr = z.cold[at].saved.find("character");
                 auto cint = [&](const char* key, int64_t def) { const json::Value* f = chr != nullptr ? chr->find(key) : nullptr; return f != nullptr && f->type == json::Value::Type::Int ? f->i : def; };
+                auto cstr = [&](const char* key) -> std::string { const json::Value* f = chr != nullptr ? chr->find(key) : nullptr; return f != nullptr && f->type == json::Value::Type::String && !f->s.empty() ? f->s : std::string("-"); };
                 std::map<int64_t, int64_t> wars;
                 if (const json::Value* wk = chr != nullptr ? chr->find("war_kills") : nullptr)
                     for (const auto& kv : wk->o) wars[std::strtoll(kv.first.c_str(), nullptr, 10)] = kv.second.i;
                 std::string war;
                 for (const auto& kv : wars) war += (war.empty() ? "" : ",") + std::to_string(kv.first) + ":" + std::to_string(kv.second);
-                extra += " rank " + std::to_string(cint("rank", 0)) + " war " + std::to_string(cint("army_kills", 0)) + "/" + std::to_string(cint("ember_kills", 0)) + "/" + std::to_string(cint("concord_kills", 0)) + "/" + (war.empty() ? "-" : war);
+                extra += " side " + (h->side >= 0 ? w.sides.name(h->side) : std::string("-")) + " army " + cstr("army") + " former " + cstr("former_side") + " pardon " + std::to_string(cint("pardon_left", -1)) + " safe " + std::to_string(chr != nullptr && chr->find("safe_mode") != nullptr && chr->find("safe_mode")->b ? 1 : 0) + " rank " + std::to_string(cint("rank", 0)) + " war " + std::to_string(cint("army_kills", 0)) + "/" + std::to_string(cint("ember_kills", 0)) + "/" + std::to_string(cint("concord_kills", 0)) + "/" + (war.empty() ? "-" : war);
                 std::map<std::string, int64_t> srm;
                 if (const json::Value* sr = chr != nullptr ? chr->find("spell_ready") : nullptr)
                     for (const auto& kv : sr->o) srm[kv.first] = kv.second.i;
