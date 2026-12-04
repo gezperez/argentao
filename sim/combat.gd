@@ -547,13 +547,13 @@ static func practice_needed(value: int) -> int:
 ## than a failure; enough of them buys the next point, and the price rises
 ## with the skill. Nothing is earned while the skill is at its level's cap.
 ## Returns whether the skill went up. (`rng` is unused: practice is certain.)
-static func try_raise(_rng: RandomNumberGenerator, e, skill: String, success: bool = true) -> bool:
+static func try_raise(_rng: RandomNumberGenerator, e, skill: String, success: bool = true, effort: bool = false) -> bool:
 	if not is_char(e):
 		return false
 	var v: int = int(e.skills.get(skill, 0))
 	if v >= mini(SKILL_CAP, skill_cap(e, skill)):
 		return false
-	var earned: int = int(e.practice.get(skill, 0)) + (Data.PRACTICE_SUCCESS if success else Data.PRACTICE_FAILURE)
+	var earned: int = int(e.practice.get(skill, 0)) + (Data.PRACTICE_EFFORT if effort else (Data.PRACTICE_SUCCESS if success else Data.PRACTICE_FAILURE))
 	var cost: int = practice_needed(v)
 	if earned < cost:
 		e.practice[skill] = earned

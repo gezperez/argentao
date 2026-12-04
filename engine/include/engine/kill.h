@@ -16,7 +16,7 @@ namespace engine::kill {
 // Constants of sim/data.gd and sim/world.gd the kill reads.
 constexpr double LUCK_GOLD = 0.002, LUCK_DROPS = 0.003;
 constexpr int64_t SKILL_CAP = 100, MAX_LEVEL = 50, ISLE_LEVEL_CAP = 15;
-constexpr int64_t PRACTICE_SUCCESS = 50, PRACTICE_FAILURE = 20, PRACTICE_FIRST_POINT = 200;
+constexpr int64_t PRACTICE_SUCCESS = 50, PRACTICE_FAILURE = 20, PRACTICE_FIRST_POINT = 200, PRACTICE_EFFORT = PRACTICE_SUCCESS / 4;
 constexpr double PRACTICE_GROWTH = 1.05;
 constexpr int64_t SPEAK_EVERY = 400, LOOT_OWNED_TICKS = 600;
 constexpr int64_t PARDON_MAX_TICKS = 10 * 3600 * 20, PARDON_PER_KILL = 5 * 60 * 20;

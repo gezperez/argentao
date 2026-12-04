@@ -46,11 +46,11 @@ int64_t skill_cap(const Consts& k, const Body& e, const std::string& skill) {
 }
 
 // Combat.try_raise for a skill kept in `survival` or `meditation`.
-void try_raise_impl(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success) {
+void try_raise_impl(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success, bool effort) {
     if (!e.is_char) return;
     if (value >= std::min(k.skill_cap, skill_cap(k, e, skill))) return;
     auto it = e.practice.find(skill);
-    const int64_t earned = (it == e.practice.end() ? 0 : it->second) + (success ? k.practice_success : k.practice_failure);
+    const int64_t earned = (it == e.practice.end() ? 0 : it->second) + (effort ? k.practice_effort : success ? k.practice_success : k.practice_failure);
     const int64_t cost = rounded(double(k.practice_first) * std::pow(k.practice_growth, double(value)));
     if (earned < cost) {
         e.practice[skill] = earned;
@@ -62,12 +62,12 @@ void try_raise_impl(const Consts& k, Body& e, const std::string& skill, int64_t&
 
 }  // namespace
 
-void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success) { try_raise_impl(k, e, skill, value, success); }
+void try_raise(const Consts& k, Body& e, const std::string& skill, int64_t& value, bool success, bool effort) { try_raise_impl(k, e, skill, value, success, effort); }
 
 std::string check_consts(const Consts& c, const Value& k) {
     const std::pair<const char*, int64_t> ints[] = {{"regen_interval", c.regen_interval}, {"ticks_per_second", c.ticks_per_second},
         {"calm_ticks", c.calm_ticks}, {"skill_cap", c.skill_cap}, {"max_level", c.max_level}, {"practice_success", c.practice_success},
-        {"practice_failure", c.practice_failure}, {"practice_first", c.practice_first}, {"sta_regen_pct", c.sta_regen_pct}};
+        {"practice_failure", c.practice_failure}, {"practice_first", c.practice_first}, {"practice_effort", c.practice_effort}, {"sta_regen_pct", c.sta_regen_pct}};
     for (const auto& p : ints)
         if (I(k.find(p.first), -999999) != p.second) return p.first;
     const std::pair<const char*, double> floats[] = {{"practice_growth", c.practice_growth}, {"survival_base", c.survival_base},
@@ -135,7 +135,7 @@ void run(const Consts& k, int64_t tick, int64_t last, Body& e) {
         for (int64_t i = 0; i < seconds; ++i) {
             if (!e.meditating) break;
             e.mana = std::min(e.max_mana, e.mana + meditation_gain(k, e));
-            try_raise_impl(k, e, "meditation", e.meditation, true);
+            try_raise_impl(k, e, "meditation", e.meditation, true, false);
             if (e.mana >= e.max_mana) e.meditating = false;
         }
     }
