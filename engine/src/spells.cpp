@@ -136,6 +136,28 @@ void mend(Dice& dice, Body& e, Body& t, int64_t amount, std::vector<std::string>
          std::to_string(e.fx.id) + "," + std::to_string(t.fx.id) + "," + std::to_string(amount * 100 * THREAT_HEAL_PCT / 100), d, d);
 }
 
+// Combat.resist: the Resistance skill removes a share of magic, then warded gear; being hit trains the skill.
+int64_t resisted(const combat::Tables& ct, Body& target, int64_t raw) {
+    raise(target, "resistance");
+    const int64_t skill = std::min<int64_t>(target.cb.skills.count("resistance") ? target.cb.skills["resistance"] : 0, kill::SKILL_CAP);
+    double share = double(skill) * RESIST_PER_SKILL + double(std::max<int64_t>(0, target.cb.level - 1)) * RESIST_PER_LEVEL;
+    share = std::min(share, RESIST_CAP);
+    const int64_t blessed = target.cb.has_effect("blessed") && target.cb.effect_power.count("blessed") ? target.cb.effect_power["blessed"] : 0;
+    const double kept = (1.0 - share) * (1.0 - std::min(double(combat::bonus_of(ct, target.cb, "magic_resist") + blessed), 75.0) / 100.0);
+    return std::max<int64_t>(1, int64_t(double(raw) * kept));
+}
+
+// World.cure: ends each effect the body has (paralysis leaves it steadied).
+void cure_body(const Context& ctx, Body& t, const std::vector<std::string>& cures) {
+    for (const auto& c : cures) {
+        if (!t.fx.effects.count(c)) continue;
+        t.fx.effects.erase(c);
+        t.fx.power.erase(c);
+        t.fx.source.erase(c);
+        if (c == "paralysed") t.fx.effects["steadied"] = effects::due(ctx.tick, ctx.turns_open, t.fx, effects::STEADIED_TICKS);
+    }
+}
+
 bool cast_bolt(const combat::Tables& ct, Dice& dice, Context& ctx, Body& e, Body* target, const std::string& id, const Value& sp,
                std::vector<std::string>& reactions) {
     if (ctx.aim != Aim::Other || target == nullptr) return false;
@@ -149,13 +171,7 @@ bool cast_bolt(const combat::Tables& ct, Dice& dice, Context& ctx, Body& e, Body
         const int64_t a = combat::absorb_of(ct, dice, target->cb);
         dmg = std::max<int64_t>(1, raw - a);
     } else if (target->cb.is_char) {
-        raise(*target, "resistance");
-        const int64_t skill = std::min<int64_t>(target->cb.skills.count("resistance") ? target->cb.skills["resistance"] : 0, kill::SKILL_CAP);
-        double share = double(skill) * RESIST_PER_SKILL + double(std::max<int64_t>(0, target->cb.level - 1)) * RESIST_PER_LEVEL;
-        share = std::min(share, RESIST_CAP);
-        const int64_t blessed = target->cb.has_effect("blessed") && target->cb.effect_power.count("blessed") ? target->cb.effect_power["blessed"] : 0;
-        const double kept = (1.0 - share) * (1.0 - std::min(double(combat::bonus_of(ct, target->cb, "magic_resist") + blessed), 75.0) / 100.0);
-        dmg = std::max<int64_t>(1, int64_t(double(raw) * kept));
+        dmg = resisted(ct, *target, raw);
     } else {
         const int64_t a = combat::absorb_of(ct, dice, target->cb);
         dmg = std::max<int64_t>(1, raw - a / 2 - target->ward);
@@ -202,13 +218,7 @@ bool cast_cure(const combat::Tables& ct, Dice& dice, Context& ctx, Body& e, Body
     if (!ails && (sp.find("heal_min") == nullptr || t.fx.hp >= t.fx.max_hp)) return false;
     pay(ctx, e, id, sp);
     effects::act_breaks_stillness(e.fx, ctx.tick);
-    for (const auto& c : cures) {
-        if (!t.fx.effects.count(c)) continue;
-        t.fx.effects.erase(c);
-        t.fx.power.erase(c);
-        t.fx.source.erase(c);
-        if (c == "paralysed") t.fx.effects["steadied"] = effects::due(ctx.tick, ctx.turns_open, t.fx, effects::STEADIED_TICKS);
-    }
+    cure_body(ctx, t, cures);
     if (sp.find("heal_min") != nullptr) {
         int64_t lo = 0, hi = 0;
         spell_range(ct, e, sp, "heal_min", "heal_max", lo, hi);
@@ -281,6 +291,99 @@ bool cast_veil(Dice& dice, Context& ctx, Body& e, const std::string& id, const V
     return true;
 }
 
+// "area": every body the world chose takes the spell as a bolt, each resisting on its own.
+bool cast_area(const combat::Tables& ct, Dice& dice, Context& ctx, Body& e, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    if (ctx.aim != Aim::Area) return false;
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    for (Body* t : ctx.area) {
+        int64_t lo = 0, hi = 0;
+        spell_range(ct, e, sp, "min", "max", lo, hi);
+        const int64_t raw = dice.between(lo, hi);
+        int64_t dmg = 0;
+        if (t->cb.is_char) {
+            dmg = resisted(ct, *t, raw);
+        } else {
+            const int64_t a = combat::absorb_of(ct, dice, t->cb);
+            dmg = std::max<int64_t>(1, raw - a / 2 - t->ward);
+        }
+        const Nested n = nested(dice, ctx, reactions, "damage", std::to_string(t->fx.id) + "," + std::to_string(dmg));
+        if (sp.find("effect") != nullptr && n.alive) {
+            const double roll = dice.unit();
+            if (roll < as_double(sp.find("effect_chance"), 1.0))
+                nested(dice, ctx, reactions, "effect",
+                       effect_args(t->fx.id, as_str(sp.find("effect"), ""), as_int(sp.find("effect_ticks"), 0), as_int(sp.find("effect_power"), 0)));
+        }
+    }
+    return true;
+}
+
+// "revive": the ghost the world found is raised by the priest's own code (a reaction of the world).
+bool cast_revive(Dice& dice, Context& ctx, Body& e, Body* target, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    if (ctx.aim != Aim::Other || target == nullptr) return false;
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    char share[32];
+    std::snprintf(share, sizeof share, "%g", as_double(sp.find("share"), 0.25));
+    const uint64_t d = dice.state();
+    note(reactions, "resurrect", std::to_string(target->fx.id) + "," + share, d, d);
+    return true;
+}
+
+// "gate": after the spell's wait standing still, home. Only the player; not in a fight, not with the Relic.
+bool cast_gate(Context& ctx, Body& e, const std::string& id, const Value& sp) {
+    if (e.fx.kind != "player" || e.ghost || e.carries_relic) return false;
+    if (ctx.tick - e.fx.last_fight < GATE_CALM_TICKS) return false;
+    pay(ctx, e, id, sp);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    raise(e, "magic");
+    e.fx.gate_at = ctx.tick + as_int(sp.find("wait"), 0);
+    return true;
+}
+
+// A warrior's technique, paid in health and stamina (no Magic practice, no dice of its own).
+bool cast_technique(Dice& dice, Context& ctx, Body& e, Body* target, const std::string& id, const Value& sp, std::vector<std::string>& reactions) {
+    const std::string kind = as_str(sp.find("kind"), "");
+    const bool held = kind == "hold";
+    if (held) {
+        if (ctx.aim != Aim::Other || target == nullptr) return false;
+        if (as_bool(sp.find("creatures_only")) && target->fx.kind != "npc") return false;
+    }
+    if (sp.find("heal_pct") != nullptr && e.fx.hp >= e.fx.max_hp) return false;
+    const std::vector<std::string> cures = str_list(sp.find("cures"));
+    if (sp.find("cures") != nullptr) {
+        bool ails = false;
+        for (const auto& c : cures)
+            if (e.fx.effects.count(c)) ails = true;
+        if (!ails) return false;
+    }
+    const std::string effect = as_str(sp.find("effect"), "");
+    if (!held && sp.find("effect") != nullptr && e.fx.effects.count(effect)) return false;
+    const int64_t hp_pct = as_int(sp.find("hp_pct"), 0);
+    const int64_t hp_cost = hp_pct > 0 ? std::max<int64_t>(1, e.fx.max_hp * hp_pct / 100) : 0;
+    if (hp_cost > 0 && e.fx.hp <= hp_cost) return false;
+    if (e.sta < as_int(sp.find("sta"), 0)) return false;
+    e.fx.hp -= hp_cost;
+    e.sta -= as_int(sp.find("sta"), 0);
+    e.spell_ready[id] = ctx.tick + as_int(sp.find("cooldown"), 0);
+    effects::act_breaks_stillness(e.fx, ctx.tick);
+    cure_body(ctx, e, cures);
+    if (held) {
+        nested(dice, ctx, reactions, "effect", effect_args(target->fx.id, effect, as_int(sp.find("ticks"), 0), 0));
+        nested(dice, ctx, reactions, "damage", std::to_string(target->fx.id) + ",0");
+    } else if (sp.find("effect") != nullptr) {
+        nested(dice, ctx, reactions, "effect", effect_args(e.fx.id, effect, as_int(sp.find("ticks"), 0), 0));
+    }
+    if (sp.find("heal_pct") != nullptr) mend(dice, e, e, std::max<int64_t>(1, e.fx.max_hp * as_int(sp.find("heal_pct"), 0) / 100), reactions);
+    if (sp.find("next_blow") != nullptr) {
+        const uint64_t d = dice.state();
+        note(reactions, "next_blow", std::to_string(e.fx.id) + "," + as_str(sp.find("next_blow"), "") + "," + std::to_string(ctx.tick + as_int(sp.find("ticks"), 0)), d, d);
+    }
+    return true;
+}
+
 }  // namespace
 
 Table::Table(const std::string& root) {
@@ -299,7 +402,8 @@ bool Table::blocks_cast(const std::string& effect) const {
 
 bool Body::operator==(const Body& o) const {
     return fx == o.fx && cb.skills == o.cb.skills && cb.practice == o.cb.practice && class_id == o.class_id && mana == o.mana &&
-           max_mana == o.max_mana && cast_at == o.cast_at && ward == o.ward && spell_ready == o.spell_ready &&
+           max_mana == o.max_mana && cast_at == o.cast_at && ward == o.ward && sta == o.sta && max_sta == o.max_sta && ghost == o.ghost &&
+           carries_relic == o.carries_relic && spell_ready == o.spell_ready &&
            skill_base == o.skill_base && learned == o.learned && grandfathered == o.grandfathered;
 }
 
@@ -312,6 +416,7 @@ std::string Body::diff(const Body& o) const {
     add(cb.skills != o.cb.skills, "skills");
     add(cb.practice != o.cb.practice, "practice");
     add(mana != o.mana, "mana");
+    add(sta != o.sta || max_sta != o.max_sta || ghost != o.ghost || carries_relic != o.carries_relic, "sta/ghost/relic");
     add(cast_at != o.cast_at, "cast_at");
     add(spell_ready != o.spell_ready, "spell_ready");
     add(ward != o.ward || max_mana != o.max_mana || class_id != o.class_id || skill_base != o.skill_base || learned != o.learned ||
@@ -329,6 +434,10 @@ Body body_from_json(const Value& v) {
     b.max_mana = as_int(v.find("max_mana"), 0);
     b.cast_at = as_int(v.find("cast_at"), 0);
     b.ward = as_int(v.find("ward"), 0);
+    b.sta = as_int(v.find("sta"), 0);
+    b.max_sta = as_int(v.find("max_sta"), 0);
+    b.ghost = as_bool(v.find("ghost"));
+    b.carries_relic = as_bool(v.find("carries_relic"));
     b.spell_ready = int_map(v.find("spell_ready"));
     b.skill_base = int_map(v.find("skill_base"));
     b.learned = str_list(v.find("learned"));
@@ -357,7 +466,7 @@ bool cast(const items::Table& items, const Table& table, const combat::Tables& c
     } else if (ctx.tick < caster.cast_at) {
         return false;
     }
-    if (sp->find("sta") != nullptr) return false;  // a warrior's technique: a later slice
+    if (sp->find("sta") != nullptr) return cast_technique(dice, ctx, caster, target, spell_id, *sp, reactions);
     if (caster.mana < spell_cost(caster, *sp)) return false;
     if (kind == "bolt") return cast_bolt(combat, dice, ctx, caster, target, spell_id, *sp, reactions);
     if (kind == "heal") return cast_heal(combat, dice, ctx, caster, target, spell_id, *sp, reactions);
@@ -365,6 +474,9 @@ bool cast(const items::Table& items, const Table& table, const combat::Tables& c
     if (kind == "hold") return cast_hold(dice, ctx, caster, target, spell_id, *sp, reactions);
     if (kind == "ward") return cast_ward(dice, ctx, caster, target, spell_id, *sp, reactions);
     if (kind == "aura") return cast_aura(dice, ctx, caster, spell_id, *sp, reactions);
+    if (kind == "area") return cast_area(combat, dice, ctx, caster, spell_id, *sp, reactions);
+    if (kind == "revive") return cast_revive(dice, ctx, caster, target, spell_id, *sp, reactions);
+    if (kind == "gate") return cast_gate(ctx, caster, spell_id, *sp);
     if (kind == "veil") return cast_veil(dice, ctx, caster, spell_id, *sp, reactions);
     return false;
 }

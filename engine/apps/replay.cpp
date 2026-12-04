@@ -299,7 +299,7 @@ int main(int argc, char** argv) {
             c.tick = std::strtoll(f[2].c_str(), nullptr, 10);
             c.turns_open = f[3] == "1";
             c.zone_step = std::strtoll(f[4].c_str(), nullptr, 10);
-            c.aim = f[6] == "other" ? spells::Aim::Other : (f[6] == "self" ? spells::Aim::Self : spells::Aim::None);
+            c.aim = f[6] == "other" ? spells::Aim::Other : (f[6] == "self" ? spells::Aim::Self : (f[6] == "area" ? spells::Aim::Area : spells::Aim::None));
             for (const auto& re : split(f[13], ';')) {
                 if (re.empty()) continue;
                 auto kind_rest = split(re, ':', 2);
@@ -317,6 +317,12 @@ int main(int argc, char** argv) {
                 other = spells::body_from_json(json::parse(f[8]));
                 other_want = spells::body_from_json(json::parse(f[12]));
             }
+            std::vector<spells::Body> area, area_want;
+            if (f[6] == "area") {
+                for (const auto& b : json::parse(f[8]).a) area.push_back(spells::body_from_json(b));
+                for (const auto& b : json::parse(f[12]).a) area_want.push_back(spells::body_from_json(b));
+                for (auto& b : area) c.area.push_back(&b);
+            }
             std::vector<std::string> reactions;
             bool ok = spells::cast(item_table, spell_table, tables, dice, c, e, has_other ? &other : nullptr, f[5], reactions);
             std::string got;
@@ -324,6 +330,8 @@ int main(int argc, char** argv) {
             if (ok != (f[10] == "1")) fail("cast result", line);
             else if (!(e == want)) fail("cast caster " + e.diff(want) + " // " + line.substr(0, 60), "");
             else if (has_other && !(other == other_want)) fail("cast target " + other.diff(other_want), line.substr(0, 80));
+            else if (area.size() != area_want.size()) fail("cast area size", line.substr(0, 80));
+            else if ([&] { for (size_t i = 0; i < area.size(); ++i) if (!(area[i] == area_want[i])) return true; return false; }()) fail("cast area body", line.substr(0, 80));
             else if (got != f[13]) fail("cast reactions " + got, line);
             else if (int64_t(dice.state()) != std::strtoll(f[9].c_str(), nullptr, 10)) fail("cast dice after", line);
         } else if (f[0] == "due") {
