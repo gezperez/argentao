@@ -1585,7 +1585,6 @@ func part_quit() -> void:
 		DirAccess.remove_absolute(SAVE)
 	if failed > 0:
 		# Silence the game before a hard stop, so the exit itself is clean.
-		main._music.stop()
 		main._sound.stop_all()
 		await frames(30)
 		quit(1)

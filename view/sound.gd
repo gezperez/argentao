@@ -53,6 +53,18 @@ const FILES := {
 	"step_stone": ["res://assets/audio/kenney_impact/footstep_concrete_000.ogg", "res://assets/audio/kenney_impact/footstep_concrete_001.ogg", "res://assets/audio/kenney_impact/footstep_concrete_002.ogg"],
 }
 
+## Music by need ("town", "wilds", "dungeon", "boss", "isle"); a need with no file
+## here plays `fallback` (the game's own tune). Credits: assets/audio/CREDITS.md.
+const MUSIC := {
+	"town": "res://assets/audio/music/town_celtic_loop.mp3",
+	"dungeon": "res://assets/audio/music/dungeon_ambience.ogg",
+	"wilds": "res://assets/audio/music/wilds_treasure_hunter.mp3",
+	"boss": "res://assets/audio/music/boss_fire_dragon_loop.wav",
+	"isle": "res://assets/audio/music/isle_mysterious_winds.mp3",
+}
+const MUSIC_DB := -14.0
+const FADE := 1.5
+
 var voices: Array[AudioStreamPlayer2D] = []
 ## Per voice: the sound name it plays and when it ends (ms), for the copy limit.
 var _name: Array[String] = []
@@ -60,6 +72,10 @@ var _until: Array[int] = []
 var _last_start := {}
 var _tones := {}
 ## Sounds played and refused since the start (tests, and the console).
+var fallback: AudioStream
+var _mus: Array[AudioStreamPlayer] = []
+var _mus_kind := ""
+var _mus_stream: AudioStream
 var _amb: AudioStreamPlayer
 var _amb_kind := ""
 var _loops := {}
@@ -86,6 +102,12 @@ func setup() -> void:
 		_until.append(0)
 	# The player is the listener, always at the origin; voices sit at the
 	# offset of the event from the player.
+	for i in range(2):
+		var m := AudioStreamPlayer.new()
+		m.bus = BUS_NAMES["music"]
+		m.volume_db = -60.0
+		add_child(m)
+		_mus.append(m)
 	_amb = AudioStreamPlayer.new()
 	_amb.bus = BUS_NAMES["ambience"]
 	_amb.volume_db = -40.0
@@ -205,7 +227,62 @@ func play(sound_name: String, bus: String = "effects", offset: Vector2 = Vector2
 	return true
 
 
+## Which music a place wants: the boss track while a boss fights you, caves and
+## dungeon floors, towns, and otherwise the wilds.
+static func music_kind(zone_kind: String, in_town: bool, boss: bool, isle: bool = false) -> String:
+	if boss:
+		return "boss"
+	if zone_kind == "floor":
+		return "dungeon"
+	if in_town:
+		return "town"
+	return "isle" if isle else "wilds"
+
+
+## The stream for a need: its file, or the fallback tune.
+func music_stream(kind: String) -> AudioStream:
+	var path: String = MUSIC.get(kind, "")
+	if path != "" and ResourceLoader.exists(path):
+		var st = load(path)
+		if st is AudioStreamWAV:
+			st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			st.loop_end = int(st.get_length() * st.mix_rate)
+		elif "loop" in st:
+			st.loop = true
+		return st
+	return fallback
+
+
+## Cross-fades to the music of a need; the same stream already playing goes on.
+func music(kind: String) -> void:
+	var st := music_stream(kind)
+	_mus_kind = kind
+	if st == null or st == _mus_stream:
+		return
+	_mus_stream = st
+	if not is_inside_tree():
+		return
+	var incoming := _mus[0] if not _mus[0].playing else _mus[1]
+	var outgoing := _mus[1] if incoming == _mus[0] else _mus[0]
+	incoming.stream = st
+	incoming.volume_db = -60.0
+	incoming.play()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(incoming, "volume_db", MUSIC_DB, FADE)
+	if outgoing.playing:
+		tw.tween_property(outgoing, "volume_db", -60.0, FADE)
+		tw.chain().tween_callback(outgoing.stop)
+
+
+func music_kind_now() -> String:
+	return _mus_kind
+
+
 func stop_all() -> void:
+	for m in _mus:
+		if m.is_inside_tree():
+			m.stop()
+	_mus_stream = null
 	for i in range(voices.size()):
 		if voices[i].is_inside_tree():
 			voices[i].stop()
