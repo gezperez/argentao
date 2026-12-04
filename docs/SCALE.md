@@ -1417,6 +1417,17 @@ message that the save journals (SCALE 19.2, 19.3), and with the per-zone world s
 the files per zone. Until then the world save stays as it is; a server with many zones changed will show it in the
 log line "world save: N zones made in X ms".
 
+*Built for 1,000 (2026-12-04, Server line):* measured by work (`tools/save_bench.gd`, `BENCH_N=1000`; times on a loaded machine mean little):
+the character autosave is at most **1 character a tick** (13.8 KB a file, 11.5 KB a tick on average, 13.8 MB a minute), worst tick 8.9 ms
+on a machine at load 15 (0.65 ms when quiet); the world copy is 96 zones, 3,283 bodies, 2.4 MB of JSON, 23 ms made at once.
+The world copy is now **in pieces** (`GameServer.save_world(true)`, the periodic one): when more than 12 zones changed they are copied
+8 a tick (12 ticks, about 0.2 MB a tick), using the pieces the offline client already has (`World.save_zone_names / save_one_zone / save_head`).
+The consistency rule above holds because the copy is **dropped and made again when a body moved between zones meanwhile**
+(`World.zone_moves`; the zones copied so far are marked changed again, so nothing is lost); after 3 such tries it is made at once, as before.
+Admin `save` and shutdown still copy at once (shutdown first gives up a copy under way). The files are byte for byte those of the copy
+at once when the world stands still (`test_world_save_in_pieces`: also no tick over 8 zones, the drop, the cap of tries, and a given-up copy
+leaves every zone changed). The earlier text that said a piecewise copy was unsafe is superseded by this rule.
+
 ## 19. S9 design: more than one machine (2026-12-04, Server line; nothing to build yet)
 
 The long-term target is **10,000 human players in one world** (DECISIONS 670c0bab). One

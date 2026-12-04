@@ -30,6 +30,7 @@ const TESTS: Array[String] = [
 	"test_http_mailer_in_the_server",
 	"test_long_tick_alert",
 	"test_restart_keeps_world_and_character",
+	"test_world_save_in_pieces",
 	"test_signal_stop_and_restart",
 ]
 
@@ -783,4 +784,84 @@ func test_load_line() -> void:
 	check(heaviest.size() >= 1 and heaviest.max() > 0, "every zone that stepped has a step time (%d zones)" % heaviest.size())
 	c.close()
 	g.shutdown()
+	_cleanup()
+
+
+## Every file under `dir` (relative path -> bytes), for comparing two world folders.
+func _tree(dir: String, rel: String = "") -> Dictionary:
+	var out := {}
+	var d := DirAccess.open(dir + rel)
+	if d == null:
+		return out
+	for f in d.get_files():
+		out[rel + "/" + f] = FileAccess.get_file_as_bytes(dir + rel + "/" + f)
+	for sub in d.get_directories():
+		out.merge(_tree(dir, rel + "/" + sub))
+	return out
+
+
+## The world save's copy in pieces (SCALE 18.11): no tick copies more than its share of zones, the files equal those of the copy made
+## at once, a body moving between zones drops the copy and it is made again, and after the tries it is made at once.
+func test_world_save_in_pieces() -> void:
+	var dir_a: String = _root()
+	var dir_b: String = _root()
+	var a = _game(dir_a, shipped_world())
+	var b = _game(dir_b, shipped_world())
+	var total: int = a.world.zones.size()
+	check(total > GameServer.PIECE_MIN, "the shipped world has more zones than the piece threshold (%d)" % total)
+	# At once (b) and in pieces (a), the world standing still between.
+	b.world.mark_all_changed()
+	check(b.save_world(false), "the copy at once starts")
+	b.wait_for_save()
+	a.world.mark_all_changed()
+	check(a.save_world(true) and not a._pieces.is_empty() and a._save_thread == null, "in pieces: nothing copied yet, a job is under way")
+	var ticks := 0
+	var worst := 0
+	while not a._pieces.is_empty() and ticks < 100:
+		var before: int = a._pieces["parts"].size()
+		a._pieces_step()
+		var after: int = a._pieces["parts"].size() if not a._pieces.is_empty() else total
+		worst = maxi(worst, after - before)
+		ticks += 1
+	check(worst <= GameServer.PIECE_ZONES and ticks >= total / GameServer.PIECE_ZONES, "no tick copied more than %d zones (worst %d over %d ticks)" % [GameServer.PIECE_ZONES, worst, ticks])
+	a.wait_for_save()
+	var ta: Dictionary = _tree(dir_a + "/world")
+	var tb: Dictionary = _tree(dir_b + "/world")
+	var same: bool = not ta.is_empty() and ta.keys().size() == tb.keys().size()
+	for k in ta:
+		if not tb.has(k) or ta[k] != tb[k]:
+			same = false
+	check(same, "the files of the copy in pieces are byte for byte those of the copy at once (%d files)" % ta.size())
+	# A body moves between zones during the copy: dropped, zones changed again, made again.
+	a.world.mark_all_changed()
+	a._piece_tries = 0
+	check(a.save_world(true), "a second copy starts")
+	a._pieces_step()
+	a._pieces_step()
+	a.world.zone_moves += 1
+	var guard := 0
+	while a.piece_drops == 0 and guard < 100:
+		a._pieces_step()
+		guard += 1
+	check(a.piece_drops == 1 and not a._pieces.is_empty() and a._pieces["names"].size() == total, "a body moved: the copy was dropped and every zone is to be copied again (%d)" % a._pieces.get("names", []).size())
+	# After the tries it is made at once.
+	a._cancel_pieces()
+	a.world.mark_all_changed()
+	a._piece_tries = GameServer.PIECE_TRIES
+	check(a.save_world(true) and a._pieces.is_empty() and a._save_thread != null, "after the tries the copy is made at once")
+	a.wait_for_save()
+	# A shutdown during a copy loses no zone: the zones taken so far are marked changed again.
+	a.world.mark_all_changed()
+	a._piece_tries = 0
+	a.save_world(true)
+	a._pieces_step()
+	a._pieces_step()
+	a._cancel_pieces()
+	var dirty := 0
+	for z in a.world.zones:
+		if a.world.zones[z].get("dirty", true):
+			dirty += 1
+	check(dirty == total, "a copy given up leaves every zone changed (%d of %d)" % [dirty, total])
+	a.shutdown()
+	b.shutdown()
 	_cleanup()
