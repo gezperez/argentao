@@ -1680,8 +1680,8 @@ func _sound_scene(delta: float) -> void:
 				var q := here + Vector2i(dx, dy)
 				if snap.zone.in_bounds(q) and snap.zone.get_tile(q) == Tiles.WATER:
 					near_water = true
-		_sound.ambience(SoundLayer.ambience_for(str(snap.zone.kind), near_water))
 		var in_town: bool = _is_district(snap.zone) or (snap.zone.town != "" and snap.zone.is_safe(here))
+		_sound.ambience(SoundLayer.ambience_for(str(snap.zone.kind), near_water, in_town))
 		_sound.music(SoundLayer.music_kind(str(snap.zone.kind), in_town, _boss_fighting_you() != null, str(snap.zone.landmass) == "isle"))
 
 

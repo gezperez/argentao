@@ -34,6 +34,8 @@ const TONES := {
 ## Ambience loops made in code: [seconds, whole swells per loop, noise lowpass 0..1, drips].
 const AMBIENCE := {
 	"wind": [4.0, 2, 0.04, 0], "sea": [6.0, 3, 0.1, 0], "cave": [6.0, 1, 0.01, 4],
+	# A town's murmur: noise and a few low voices (whole cycles per loop) that rise and fall unevenly.
+	"crowd": [8.0, 13, 0.07, 0],
 }
 ## The ground a tile sounds like underfoot (Tiles ids); anything else is "stone".
 const GROUND_STEPS := {0: "grass", 1: "dirt", 2: "water", 10: "snow", 12: "sand", 13: "dirt", 18: "grass"}
@@ -318,11 +320,13 @@ static func step_for(tile: int) -> String:
 	return "step_" + str(GROUND_STEPS.get(tile, "stone"))
 
 
-## Which ambience belongs to a place: caves and dungeon floors drip, a shore
-## (water close by) has the sea, the rest has wind.
-static func ambience_for(zone_kind: String, water_near: bool) -> String:
+## Which ambience belongs to a place: caves and dungeon floors drip, a town
+## murmurs, a shore (water close by) has the sea, the rest has wind.
+static func ambience_for(zone_kind: String, water_near: bool, in_town: bool = false) -> String:
 	if zone_kind == "floor":
 		return "cave"
+	if in_town:
+		return "crowd"
 	return "sea" if water_near else "wind"
 
 
@@ -346,6 +350,16 @@ func loop(kind: String) -> AudioStreamWAV:
 		var swell := 0.55 + 0.45 * sin(TAU * t * float(spec[1]))
 		y += float(spec[2]) * (rng.randf_range(-1.0, 1.0) - y)
 		var s := y * swell * 1.6 * (0.0 if kind == "cave" else 1.0)
+		if kind == "crowd":
+			# Three uneven rises and falls, each carrying a low voice.
+			var a := 0.5 + 0.5 * sin(TAU * t * 5.0 + 0.4)
+			var b := 0.5 + 0.5 * sin(TAU * t * 7.0 + 2.1)
+			var c := 0.5 + 0.5 * sin(TAU * t * 11.0 + 4.0)
+			var ts: float = float(i) / MIX_RATE
+			s = y * (0.7 + 0.3 * swell) * 1.2 \
+				+ 0.05 * a * a * sin(TAU * 176.0 * ts + 2.0 * sin(TAU * 5.0 * ts)) \
+				+ 0.045 * b * b * sin(TAU * 232.0 * ts + 2.0 * sin(TAU * 4.0 * ts)) \
+				+ 0.04 * c * c * sin(TAU * 296.0 * ts + 2.0 * sin(TAU * 6.0 * ts))
 		for at in drips:
 			var k: int = i - int(at)
 			if k >= 0 and k < 2200:
