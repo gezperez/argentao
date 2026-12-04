@@ -745,3 +745,154 @@ them explicitly). Events carry their `tick` so a client can space what a
 and trade groups, the full suite, the online robot 81/0 on the server's own
 defaults.
 
+### P1 measured (2026-12-04): rain marks once per zone, and what the fixed cost is made of
+
+`world.marked_ground()` scans **every body of the zone** and was called once
+per player per snapshot: a hidden square (1,000 players in one zone = 1,000
+scans of 1,000 bodies). It is now in the zone block, once a tick (commit
+below). Bench, 1,000 players spread (`BENCH_SPREAD=250`, 30 ticks, box on;
+steady state, the first tick's full states excluded by the long run):
+
+| ms a tick, all 1,000 players | before P1 | after P1 |
+|---|---|---|
+| total | 554 (6 ticks, includes first full states) | **323** (30 ticks) |
+| snapshot / state / diff / encode | 388 / 48 / 24 / 92 | 192 / 58 / 32 / 39 |
+
+The same 1,000 players per player and send: **0.32 ms** (was 0.55; the earlier
+number included the first, whole, 13 kB state of each). What is left per
+player is: own body 22 µs + `to_sparse` of it 60 µs (**the player's 60
+private fields read by reflection each send, though they rarely change**),
+the box 16 µs, `snapshot_to_state` 58 µs (15 container copies), diff of the
+unchanged parts 32 µs, encode of a 40-byte delta 39 µs. At 10 Hz that is
+**160 ms a tick for 1,000 spread players on one core**, 3× the budget: this
+is the number the native builder (S5) and the pool (E10) must beat. I did **not**
+add a revision counter on the player's private fields: they change in many
+places (`try_raise` on every blow, xp, gold, loot) and a missed bump would
+show stale data; the safe version is the native builder reading rows with
+a real changed-flag, which is S5's job. P1 as proposed (private part cached)
+is therefore **not done, by choice**; what is done is the rain-mark scan.
+
+
+
+## 15. Wire v2: the body section (2026-12-04, Server line; for the Client line's decoder)
+
+**What changes.** Today `SNAPSHOT` carries `{"t","base","d","e"}` where `d` is
+a generic dictionary diff and the bodies are inside it as per-id patches. In
+v2 the bodies leave `d` and travel as one byte string `"bb"`:
+`{"t","base","d","bb","e"}`; `d` is the same diff as now over the state
+**without** `"bodies"`. The client keeps `state["bodies"]` (id -> sparse body
+dictionary, relation fields included, exactly as now), applies `d` to the rest
+and `Wire2.apply(bb, state["bodies"])` to the bodies; everything after
+(`state_to_snapshot`, `from_sparse`) is unchanged. Full state (`base = -1`):
+`bb` is a section against no bodies, so every body arrives as a full block.
+
+**The section** (all counts and ids are LEB128 varints as `Wire._varint`):
+`removed` (n, ids), `full` (n, then id + block each), `delta` (n, then id +
+delta each), `rel` (n, then id + one flags byte each).
+
+- A **bitset** is 7 bits to a byte, low bits first, bit 7 set when more bytes
+  follow; no bytes past the last set bit (an empty set is one 0 byte).
+- A **block** is the bitset of the fields present, then their values in field
+  order, each value in `Wire`'s Variant encoding (so `Wire._read` decodes it).
+  A full block replaces the body.
+- A **delta** is the bitset of fields set, their values, then the bitset of
+  fields cleared (back to the default: erase from the dictionary). It changes
+  the body the client holds; a delta for an id the client does not hold means
+  "ask for a full state".
+- **Fields** are numbered by the list the server sends once in the `ZONE`
+  message as `"bf"`: the names of `Body`'s fields in declaration order, without
+  the five relation fields. (`Wire2.fields()` derives the same list; use the
+  sent one when present.)
+- **Relations** are not fields of a block: the `rel` flags byte is bit 0
+  `friend`, 1 `enemy`, 2 `mate`, 3 `ghost_friend`, 4 `ignores_me`; the client
+  stores them as the same boolean keys in the body dictionary (set when the bit
+  is on, erased when off). `rel` lists only bodies whose flags changed since the
+  base state, and every new body that has any; flags 0 clears.
+- Order of work in the decoder: removed, full, delta, rel (a `rel` entry for a
+  body that is not there refuses the whole section).
+
+The reference is `sim/link/wire2.gd` (`Wire2.section` makes it, `Wire2.apply`
+reads it), tested by `test_wire2_bodies_round_trip` (40 ticks, 3 viewers with
+hidden, ghost, friend, moving bodies; delta and full; junk and cut sections
+refused). Not on by default: the server still sends v1 until the switch below.
+
+**What the GDScript version measured** (bench, `BENCH_MODES=shared+box,v2`,
+ms a tick for all players, one plaza, 10 Hz not applied):
+
+| players | v1 total | v2 total | encode | diff/section | bytes a snapshot |
+|---:|---:|---:|---:|---:|---:|
+| 55 | 31.2 | 28.6 | 8.8 -> 1.3 | 5.9 -> 10.5 | 1,421 -> 1,196 |
+| 200 | 183.8 | 170.8 | 57.4 -> 4.8 | 35.6 -> 80.4 | 2,261 -> 1,768 |
+
+So in GDScript the encode cost moves into the section loop (6 us a pair of
+dictionary lookups and appends) and the total gains only about 7%, bytes about
+16–22%. **S5a is therefore not worth wiring into the server in GDScript**: the
+per-pair loop itself is the cost, and only the native builder removes it (a
+pair becomes a version compare and a memcpy, about 0.2 us). The layout stays
+because the native `SnapshotBuilder` should emit exactly this (blocks encoded
+once per zone per tick, deltas cached per base tick, relations as bits), and
+the Client line can write and test its decoder against `wire2.gd` now.
+
+**Switch-on.** A capability bit in `HELLO` (`wire2`) lets a client ask for v2;
+the server answers per connection, so v1 and v2 clients can share a server
+during the change. Planned with the native builder at E9; until then v1.
+
+
+## 16. S0: the sign-in limit (2026-12-04, Server line)
+
+Measured (Argon2id m=64 MiB, t=4, p=1, M2 Pro): a hash 110 ms, a check 113 ms,
+64 MiB of memory each. Sign-ins and sign-ups run on worker threads, never in
+the tick, at most `hash_jobs` (default 2) at once, `hash_waiting` (default 8)
+waiting, the rest refused "server busy" (they retry).
+
+- **Throughput** is `hash_jobs / 0.11 s`: 2 jobs about 18 sign-ins a second,
+  8 jobs about 70 a second; memory `hash_jobs x 64 MiB`.
+- **The 120-bot load run** stuck because 120 bots arrived at once: 2 running +
+  8 waiting = 10 in flight, 110 refused. That is the queue limit, not a CPU
+  limit; the refused bots retry, so the wave clears at 18 a second (about 7
+  seconds), but the retry storm is noise.
+- **A restart wave of 1,000 players** takes 1000 / 18 = 55 s at 2 jobs, 14 s at
+  8 jobs. Waiting is better than refusing: use `--hash-jobs <free cores minus
+  the tick's> --hash-waiting 64` on the real machine (a 64-deep wait is 3.5 s at
+  18 a second). Both are now options of the server (defaults unchanged, so
+  nothing moves until the machine is chosen: SERVER 6.6).
+- **Not measured:** saves (a character save is a small file write on the tick,
+  `stats` shows autosave ms), and intents (1.9 ms a tick at 25 players in the
+  S1 table; it scales with players, not with this limit).
+
+
+## 17. S5 native builder: first slice (2026-12-04, Server line)
+
+`engine/src/body_block.cpp` (`body_block`, `look_of`) builds the public v2 block
+of one body from the rows (Hot, Warm, names) and a `Look`; `engine/apps/body_blocks`
+prints the blocks of a save and `tools/body_blocks.gd` (run by
+`tools/native_test.sh`) reads each back with `Wire2.read_block` and compares it
+field by field with what GDScript shows of the same body (`LocalLink._body`,
+`to_sparse`). On the bench world, with reputation, a gate, a readied blow and an
+effect added to adventurers: **58 of 58 bodies equal** (equipment, cooldowns,
+effects, next_blow, gate_at, reputation, activity, errand, class colour included).
+Not yet covered by the data of that world: gender, head, army, rank, mounted,
+carrying, booked, tint, sailing, ghost, hidden, meditating, threat, target_id
+(encoded the same way, nothing to compare). Facts found: a creature keeps the
+entity defaults class `wanderer`, race `human`, side `concord`; `zone` is shown
+only for characters; `townsfolk` is set by `LocalLink._build`, not `_body`; a
+character's colour is its class colour; `prev_pos` and `moved_tick` are not
+restored by the loader (live rows at E9 have them).
+Open for the Engine line: the `Look` fields (gender, head, army, rank, color,
+tint, carrying, errand, booked, mounted) are read from the save's record
+(`Cold.saved`) for now; E9 rows should carry them, and a per-body version so an
+unchanged body costs one compare. Next slices: the zone section builder
+(per-viewer removed / full / delta / relation bits, interest box and cells) and
+the viewer's private part, then the Godot class and the `wire2` switch.
+
+**Section builder** (`engine/src/snapshot.cpp`, `engine/apps/snapshot_check`,
+proof `tools/section_check.gd` in `native_test.sh`): `build_section(base, now,
+next)` makes the v2 section of what a viewer is shown now against what it was
+last sent: ids that left, full blocks for new ones, deltas by comparing the
+bodies' field bytes (set and cleared fields), relation flags that changed. The
+proof saves the bench world six times while a viewer with the interest box on
+walks (bodies enter and leave), builds each section against the one before, and
+applies it with `Wire2.apply`: **6 steps, 3,657 bytes, all equal** (enters,
+removals, deltas, and relation flags added and removed). Still the caller's, not
+built yet: which bodies a viewer is shown (the interest box with hysteresis, the
+cells, who sees whom: hidden, ghosts, teammates) and the flags themselves.

@@ -4,6 +4,7 @@
 // for a zone no character is near and where nobody dies. What it does not do yet stops it (`unsupported` says what), not guesses:
 // effects, creatures that think (threats, targets), characters, towns and travel.
 #include <cstdint>
+#include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -11,6 +12,8 @@
 #include <vector>
 
 #include "engine/combat.h"
+#include "engine/creature.h"
+#include "engine/upkeep.h"
 #include "engine/dice.h"
 #include "engine/effects.h"
 #include "engine/grid.h"
@@ -40,6 +43,14 @@ struct Env {
     int32_t side_faction = -1;              // the faction id of the map's side (GameMap.side), -1 for none
 };
 
+// What a character's row does not hold (the player's private part stays a cold record, ENGINE.md E7a): made on first use from the saved
+// record, then kept by the step.
+struct CharState {
+    combat::Body cb;                            // what a blow reads of it (skills, attributes, what it wears)
+    upkeep::Body ub;                            // its practice, skill bases, last fight, survival and meditation skills
+    std::map<int64_t, creature::Token> tokens;  // the attack tokens held on it, by attacker
+};
+
 // The zone's runtime: the tiles bodies stand on (World.occupancy) kept beside the rows.
 struct Runtime {
     std::unordered_map<int32_t, int32_t> occupancy;  // y * width + x -> id
@@ -49,6 +60,8 @@ struct Runtime {
     int grid_id = 1;
     Space space;                                     // the zone's walls for find_path (zone id 1)
     std::unordered_map<int32_t, steer::Walker> walkers;  // Steer's per-body state (path, waits), made from the saved record on first use
+    std::unordered_map<int32_t, CharState> chars;    // the characters of the zone
+    std::unordered_map<int32_t, bool> hurt_player;   // World.hurt_player of a creature that struck a player
     std::unordered_set<int32_t> arrived;             // who came back to life this tick (Senses.near leaves them out)
     int64_t searches_left = 0;                       // World.searches_left: the zone's path searches of this step
     std::set<int32_t>* sleepers = nullptr;           // the step's asleep set (a blow wakes its target)
@@ -56,6 +69,8 @@ struct Runtime {
     std::string stopped;                             // set by a rule that needs what is not built yet
 };
 Runtime make_runtime(const Zone& z, int width, int height);
+CharState& char_state(Zone& z, Runtime& rt, const Env& env, const World& w, size_t row);
+bool hurt_player_of(const Zone& z, const Runtime& rt, size_t row);
 
 // A creature's death by nothing a character did (killer = itself): World._kill for a creature, on the rows (the kill rules of E4b, the pile
 // on its tile, the dead list). `turns_open` is the Env's. `killer` is the body that struck it (-1: itself). Returns "" or what it cannot do.

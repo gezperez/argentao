@@ -49,6 +49,10 @@ Nested nested(Dice& dice, Context& ctx, std::vector<std::string>& reactions, con
     Nested n = ctx.next < ctx.nested.size() ? ctx.nested[ctx.next] : Nested{};
     ++ctx.next;
     const uint64_t before = dice.state();
+    if (ctx.world) {
+        n.value = ctx.world(head);
+        n.dice_after = int64_t(dice.state());
+    }
     std::string what = head;
     if (with_value) what += "," + std::to_string((long long)n.value);
     note_reaction(reactions, what, before, uint64_t(n.dice_after));

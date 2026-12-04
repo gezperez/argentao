@@ -93,7 +93,7 @@ fi
 # E7a: the zone shadow. A creature-only zone runs in GDScript; its save goes to the C++ zone step, which runs the same ticks over its
 # own rows; the dumps of the zone must be equal (tools/zone_shadow.gd: SCENE, SLEEP, WARM, TICKS).
 if [ -x engine/build/zone_shadow ]; then
-	for variant in "SLEEP=1" "SLEEP=0" "SLEEP=0 SCENE=far" "SLEEP=1 SCENE=far WARM=40" "KILLS=11 SLEEP=1 SCENE=far WARM=40 TICKS=1500" "KILLS=9 RANDOM=0 SLEEP=0 TICKS=1500" "KILLS=40 SLEEP=1 TICKS=7000" "SCENE=watched SLEEP=1 TICKS=600" "SCENE=watched SLEEP=0 KILLS=13 RANDOM=0 TICKS=1500" "SCENE=soldiers SLEEP=0 WARM=0 GAP=7 TICKS=19" "SCENE=soldiers SLEEP=0 WARM=0 GAP=6 SOLDIERS=10 TICKS=16 SEED=4" "SCENE=soldiers SLEEP=0 WARM=10 GAP=6 SOLDIERS=10 TICKS=3000 SOLDIER_HP=200 SEED=4" "SCENE=soldiers SLEEP=0 WARM=0 GAP=7 SOLDIERS=8 TICKS=3000 SOLDIER_HP=40 SEED=9 KILLS=50" "SCENE=soldiers SLEEP=0 WARM=0 GAP=6 SOLDIERS=10 TICKS=3000 SOLDIER_HP=120 SEED=4 CAMP_A=concord_soldier CAMP_B=ember_soldier" "SCENE=soldiers SLEEP=0 WARM=5 GAP=7 SOLDIERS=8 TICKS=4000 SOLDIER_HP=200 SEED=9 CAMP_A=ember_raider CAMP_B=concord_soldier"; do
+	for variant in "SLEEP=1" "SLEEP=0" "SLEEP=0 SCENE=far" "SLEEP=1 SCENE=far WARM=40" "KILLS=11 SLEEP=1 SCENE=far WARM=40 TICKS=1500" "KILLS=9 RANDOM=0 SLEEP=0 TICKS=1500" "KILLS=40 SLEEP=1 TICKS=7000" "SCENE=watched SLEEP=1 TICKS=600" "SCENE=watched SLEEP=0 KILLS=13 RANDOM=0 TICKS=1500" "SCENE=soldiers SLEEP=0 WARM=0 GAP=7 TICKS=19" "SCENE=soldiers SLEEP=0 WARM=0 GAP=6 SOLDIERS=10 TICKS=16 SEED=4" "SCENE=soldiers SLEEP=0 WARM=10 GAP=6 SOLDIERS=10 TICKS=3000 SOLDIER_HP=200 SEED=4" "SCENE=soldiers SLEEP=0 WARM=0 GAP=7 SOLDIERS=8 TICKS=3000 SOLDIER_HP=40 SEED=9 KILLS=50" "SCENE=soldiers SLEEP=0 WARM=0 GAP=6 SOLDIERS=10 TICKS=3000 SOLDIER_HP=120 SEED=4 CAMP_A=concord_soldier CAMP_B=ember_soldier" "SCENE=soldiers SLEEP=0 WARM=5 GAP=7 SOLDIERS=8 TICKS=4000 SOLDIER_HP=200 SEED=9 CAMP_A=ember_raider CAMP_B=concord_soldier" "SCENE=hunted SLEEP=0 WARM=0 TICKS=400" "SCENE=hunted SLEEP=0 WARM=0 TICKS=3000 PLAYER_HP=3000 SEED=2 KILLS=30" "SCENE=hunted SLEEP=0 WARM=10 TICKS=2000 PLAYER_HP=3000 SEED=9 PX=10 PY=10"; do
 		zs="$tmp/zs"; rm -rf "$zs"; mkdir -p "$zs"
 		env $variant OUT="$zs" godot --headless --path . --script res://tools/zone_shadow.gd > "$zs/gd.log" 2>&1 < /dev/null
 		if engine/build/zone_shadow . "$zs" > "$zs/cpp.txt" 2> "$zs/err.txt" && [ -s "$zs/gd_dump.txt" ] && cmp -s "$zs/cpp.txt" "$zs/gd_dump.txt"; then
@@ -109,6 +109,43 @@ if [ -x engine/build/zone_shadow ]; then
 			status=1
 		fi
 	done
+fi
+# E7a e1a: the percept shadow. The bench world runs 600 ticks in GDScript; for every adventurer what Senses.look and foes_on see
+# (foes, an ally's foe, prey, enemies, allies, hostiles, the pile to loot) must equal what the C++ rows give (tools/percept_dump.gd: WARM, SEED).
+if [ -x engine/build/percept_shadow ]; then
+	ps="$tmp/ps"; rm -rf "$ps"; mkdir -p "$ps"
+	OUT="$ps" WARM=600 godot --headless --path . --script res://tools/percept_dump.gd > "$ps/gd.log" 2>&1 < /dev/null
+	if engine/build/percept_shadow . "$ps" > "$ps/cpp.txt" 2> "$ps/err.txt" && [ -s "$ps/percepts.txt" ] && cmp -s "$ps/cpp.txt" "$ps/percepts.txt"; then
+		echo "native: percept shadow: $(grep '^percept shadow' "$ps/gd.log" | cut -c17-), $(grep -c 'foes [0-9]' "$ps/percepts.txt") with foes, $(grep -c 'prey [0-9]' "$ps/percepts.txt") with prey: 0 differ"
+	else
+		echo "native: the percept shadow differs:"
+		cat "$ps/err.txt"; diff "$ps/cpp.txt" "$ps/percepts.txt" | head -6
+		status=1
+	fi
+fi
+# S5: the native snapshot builder's body blocks (wire v2, engine/src/body_block.cpp) read back equal to what GDScript shows of the
+# same bodies (tools/body_blocks.gd).
+if [ -x engine/build/body_blocks ]; then
+	bb=$(godot --headless --path . --script res://tools/body_blocks.gd 2>&1 | grep -E "^body blocks|differs:")
+	if echo "$bb" | grep -qE "^body blocks: ([0-9]+) bodies, \\1 equal" && ! echo "$bb" | grep -q "differs:"; then
+		echo "native: $(echo "$bb" | head -1 | sed 's/ (prev_pos.*//')"
+	else
+		echo "native: the native body blocks differ from GDScript's:"
+		echo "$bb" | head -8
+		status=1
+	fi
+fi
+# S5: the native section builder (removed, full, delta, relation flags: engine/src/snapshot.cpp) applied by GDScript's Wire2 gives the
+# bodies GDScript showed, over six saves of a walking viewer (tools/section_check.gd).
+if [ -x engine/build/snapshot_check ]; then
+	sc=$(godot --headless --path . --script res://tools/section_check.gd 2>&1 | grep -E "^section check|differs")
+	if echo "$sc" | grep -q "all equal" && ! echo "$sc" | grep -q "differs"; then
+		echo "native: $(echo "$sc" | grep '^section check')"
+	else
+		echo "native: the native sections differ from GDScript's:"
+		echo "$sc" | head -8
+		status=1
+	fi
 fi
 rm -rf "$tmp"
 exit $status

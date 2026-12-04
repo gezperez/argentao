@@ -14,6 +14,7 @@ const TESTS: Array[String] = [
 	"test_wire_packets_and_intents",
 	"test_wire_deltas",
 	"test_wire_snapshot_shared_equals_plain",
+	"test_wire2_bodies_round_trip",
 	"test_interest_box",
 	"test_send_every_two_loses_no_event",
 	"test_net_login_and_see_each_other",
@@ -103,6 +104,64 @@ func test_wire_packets_and_intents() -> void:
 		if not Wire.INTENTS_ARGS.has(name):
 			missing.append(name)
 	check(missing.is_empty(), "every intent of the link is in the table: %s" % str(missing))
+
+
+const Wire2 = preload("res://sim/link/wire2.gd")
+
+
+## Wire v2 (SCALE 15): the body section made against an older state and
+## applied by the decoder gives the new state's bodies exactly, for every
+## viewer, with friends, enemies, mates, ghosts and hidden bodies; a full one
+## (no base) does too; and a section that does not fit is refused.
+func test_wire2_bodies_round_trip() -> void:
+	var w = shipped_world()
+	var here: String = w.map.name
+	var at: Vector2i = w.player.pos
+	var a = w.player
+	var b = w.add_player(here, at + Vector2i(1, 0), "warrior", "human", "Bea", "concord")
+	var c = w.add_player(here, at + Vector2i(0, 1), "mage", "human", "Cid", "host")
+	b.hp = 5
+	c.ghost = true
+	var links: Array = []
+	for pl in [a, b, c]:
+		links.append(LocalLink.new(w, pl.id))
+	var before := {}
+	var cached := {}
+	var ok := true
+	var sections := 0
+	var delta_bytes := 0
+	var full_bytes := 0
+	for t in range(40):
+		w.step()
+		if t == 10:
+			a.hidden = true
+			b.pos += Vector2i(2, 0)
+		if t == 20:
+			a.hidden = false
+			c.hp = max(1, c.hp - 3)
+		var cache := {}
+		for link in links:
+			link.invalidate()
+			var new_bodies: Dictionary = Wire.snapshot_to_state(link.wire_snapshot(cache))["bodies"]
+			var old: Dictionary = before.get(link.pid, {})
+			var sec: PackedByteArray = Wire2.section(old, new_bodies, cache.get("w2", {}))
+			var got: Dictionary = old.duplicate()
+			if not Wire2.apply(sec, got) or got != new_bodies:
+				ok = false
+			var fresh := {}
+			var fsec: PackedByteArray = Wire2.section({}, new_bodies)
+			if not Wire2.apply(fsec, fresh) or fresh != new_bodies:
+				ok = false
+			sections += 1
+			if not old.is_empty():
+				delta_bytes += sec.size()
+				full_bytes += fsec.size()
+			before[link.pid] = new_bodies
+	check(ok, "a v2 section applied to the old bodies gives the new ones, deltas and full (%d sections)" % sections)
+	check(delta_bytes * 2 < full_bytes, "deltas are much smaller than full sections (%d vs %d bytes)" % [delta_bytes, full_bytes])
+	var junk := PackedByteArray([5, 1, 2, 3])
+	check(not Wire2.apply(junk, {}), "a junk section is refused")
+	check(not Wire2.apply(Wire2.section({}, {7: {"hp": 3}}).slice(0, 3), {}), "a cut section is refused")
 
 
 ## The server's shared per-zone block (LocalLink.wire_snapshot) gives every

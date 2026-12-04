@@ -6,6 +6,7 @@
 // and `use:item=count after`, `say:situation=`, with the dice before and after. The dice the reflex draws itself (the loyalty
 // roll of a friend's cure) are drawn here.
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -37,6 +38,8 @@ struct Nested {
 };
 
 struct Context {
+    // Driven by the world's rows (E7a e1b): answers a call of the world itself, drawing the dice as the world does.
+    std::function<std::string(const std::string& kind, const std::string& args)> world;
     int64_t tick = 0, ztick = 0;
     std::vector<Nested> nested;
     size_t next = 0;

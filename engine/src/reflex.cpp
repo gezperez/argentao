@@ -56,7 +56,10 @@ struct Run {
     std::string call(const std::string& kind, const std::string& args) {
         std::string value;
         int64_t before = int64_t(dice.state()), after = before;
-        if (ctx.next < ctx.nested.size()) {
+        if (ctx.world) {
+            value = ctx.world(kind, args);
+            after = int64_t(dice.state());
+        } else if (ctx.next < ctx.nested.size()) {
             value = ctx.nested[ctx.next].value;
             after = ctx.nested[ctx.next].dice_after;
             ++ctx.next;

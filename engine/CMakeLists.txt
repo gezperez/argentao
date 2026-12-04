@@ -47,6 +47,17 @@ add_executable(intern_dump apps/intern_dump.cpp)
 target_link_libraries(intern_dump PRIVATE argentao_engine)
 target_compile_options(intern_dump PRIVATE -Wall -Wextra -Werror)
 
+add_executable(percept_shadow apps/percept_shadow.cpp)
+target_link_libraries(percept_shadow PRIVATE argentao_engine)
+target_compile_options(percept_shadow PRIVATE -Wall -Wextra -Werror)
 add_executable(zone_shadow apps/zone_shadow.cpp)
 target_link_libraries(zone_shadow PRIVATE argentao_engine)
 target_compile_options(zone_shadow PRIVATE -Wall -Wextra -Werror)
+
+add_executable(body_blocks apps/body_blocks.cpp)
+target_link_libraries(body_blocks PRIVATE argentao_engine)
+target_compile_options(body_blocks PRIVATE -Wall -Wextra -Werror)
+
+add_executable(snapshot_check apps/snapshot_check.cpp)
+target_link_libraries(snapshot_check PRIVATE argentao_engine)
+target_compile_options(snapshot_check PRIVATE -Wall -Wextra -Werror)
