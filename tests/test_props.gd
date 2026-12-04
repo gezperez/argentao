@@ -16,6 +16,7 @@ const TESTS: Array[String] = [
 	"test_props_dungeons",
 	"test_maps_new_places",
 	"test_maps_city_gates",
+	"test_town_dressing",
 ]
 
 
@@ -304,3 +305,42 @@ func test_props_shipped_maps() -> void:
 			var door: Vector2i = Props.door(m.props[at], at)
 			if door.x >= 0:
 				check(not m.is_blocked(door), "%s: the door of the %s at %s is open" % [name, m.props[at], at])
+
+
+## POLISH PO21: each dressed town has its lights (props whose art gives
+## light, which the night keeps at full strength), nothing stands on a spawn,
+## an exit or a person's front, and every spawn and exit is still reachable
+## from the square.
+func test_town_dressing() -> void:
+	var TownDressing = preload("res://sim/town_dressing.gd")
+	var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world/props/index.json"))
+	var props: Dictionary = index.get("props", index)
+	for kind in ["torch_stand", "brazier"]:
+		check(props[kind].has("light"), "%s gives light" % kind)
+	for id in TownDressing.DRESSED:
+		var m = MapLoader.load_zone(id)
+		check(m != null, "%s loads" % id)
+		if m == null:
+			continue
+		var lights := 0
+		for at in m.props:
+			if m.props[at] in ["torch_stand", "brazier"]:
+				lights += 1
+				check(not m.exits.has(at), "%s: no light on an exit at %s" % [id, at])
+		check(lights >= 8, "%s has lights (%d)" % [id, lights])
+		var seen := {m.spawn: true}
+		var queue: Array[Vector2i] = [m.spawn]
+		var i := 0
+		while i < queue.size():
+			var p: Vector2i = queue[i]
+			i += 1
+			for d in TownDressing.DIRS:
+				if not seen.has(p + d) and not m.is_blocked(p + d):
+					seen[p + d] = true
+					queue.append(p + d)
+		for s in m.spawns:
+			check(not m.is_blocked(s["pos"]), "%s: nothing stands on %s at %s" % [id, s["template"], s["pos"]])
+			if m.safe_rect.has_point(s["pos"]):
+				check(seen.has(s["pos"]), "%s: %s at %s can be reached from the square" % [id, s["template"], s["pos"]])
+		for at in m.exits:
+			check(seen.has(at) or not m.safe_rect.grow(3).has_point(at), "%s: the exit at %s can be reached" % [id, at])

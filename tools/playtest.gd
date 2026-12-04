@@ -1153,7 +1153,7 @@ func part_town_shots() -> void:
 	var towns: String = OS.get_environment("TOWNS") if OS.get_environment("TOWNS") != "" else "valemoor"
 	main.night_enabled = true
 	for zone in towns.split(","):
-		w.move_to_zone(p, zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
+		w.travel(zone, w.zones[zone]["map"].spawn + Vector2i(0, 1))
 		await frames(20)
 		check("in %s" % zone, p.zone == zone, p.zone)
 		for hour in [12.0, 23.0]:
