@@ -334,6 +334,49 @@ func enforce_bans() -> int:
 	return n
 
 
+## Deletes one of an account's characters: refused while it is in the world
+## (log it out first); its name leaves friend lists and requests. Returns ""
+## or what to tell the player.
+func delete_character(account: String, char_id: String) -> String:
+	if play.online.has(char_id):
+		return "That character is in the world. Log it out first."
+	var cname: String = accounts.character_name(account, char_id)
+	if cname == "" or not accounts.delete_character(account, char_id):
+		return "No such character."
+	# Another character of the account may carry the same name (names are not
+	# unique): then the friends keep pointing at it.
+	var still := false
+	for ch in accounts.characters(account):
+		if str(ch["name"]).to_lower() == cname.to_lower():
+			still = true
+	if not still and social != null:
+		social.forget_character(account, cname)
+	return ""
+
+
+## Deletes an account and everything of it: its players removed from the world,
+## its characters, its friends and mutes everywhere, the open reports about it.
+## Bans stay. Returns a summary, or "" when there is no such account.
+func delete_account(account: String) -> String:
+	if not accounts.has_account(account):
+		return ""
+	for char_id in play.online.keys():
+		if str(play.online[char_id]["account"]).to_lower() == account.to_lower():
+			_remove_online(char_id)
+	for c in conns:
+		if c.account.to_lower() == account.to_lower() and not c.dead:
+			_send(c, Wire.KICK, {"reason": "This account was deleted."})
+			c.account = ""
+			c.state = "auth"
+			c.kicking = 8
+	var r: Dictionary = accounts.delete_account(account)
+	if not r["ok"]:
+		return ""
+	var entries: int = social.forget_account(account) if social != null else 0
+	var closed: int = reports.close_about(account) if reports != null else 0
+	return "%d characters, %d friend/request/mute entries, %d open reports closed" % [r["names"].size(), entries, closed]
+
+
 ## Takes a player out now (by character name or account name): saved, out of
 ## the world, the link told and closed. Returns whether anyone was found.
 func kick(who: String) -> bool:
@@ -343,17 +386,22 @@ func kick(who: String) -> bool:
 		var p = world.players.get(int(info["player"]))
 		if p == null or (p.display_name.to_lower() != want and str(info["account"]).to_lower() != want):
 			continue
-		for c in conns:
-			if c.char_id == char_id:
-				_send(c, Wire.KICK, {"reason": "You were removed by the server."})
-				c.link = null
-				c.char_id = ""
-				c.state = "lobby"
-				c.kicking = 8
-		lingering.erase(char_id)
-		play.logout(char_id)
+		_remove_online(char_id)
 		return true
 	return false
+
+
+## One character out of the world: saved, its link told and closed.
+func _remove_online(char_id: String) -> void:
+	for c in conns:
+		if c.char_id == char_id:
+			_send(c, Wire.KICK, {"reason": "You were removed by the server."})
+			c.link = null
+			c.char_id = ""
+			c.state = "lobby"
+			c.kicking = 8
+	lingering.erase(char_id)
+	play.logout(char_id)
 
 
 # --- packets ----------------------------------------------------------------
@@ -451,8 +499,8 @@ func _handle(c: Conn, bytes: PackedByteArray) -> void:
 				_create(c, d)
 		Wire.DELETE:
 			if c.state == "lobby":
-				var ok: bool = accounts.delete_character(c.account, str(d.get("id", "")))
-				_result(c, "delete", ok, "" if ok else "No such character.", {"characters": accounts.characters(c.account)})
+				var why: String = delete_character(c.account, str(d.get("id", "")))
+				_result(c, "delete", why == "", why, {"characters": accounts.characters(c.account)})
 		Wire.ENTER:
 			if c.state == "lobby":
 				_enter(c, str(d.get("id", "")))

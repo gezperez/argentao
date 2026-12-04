@@ -21,6 +21,7 @@ const TESTS: Array[String] = [
 	"test_forged_over_the_wire",
 	"test_server_address_typed",
 	"test_backup_and_restore",
+	"test_ops_scripts",
 	"test_password_reset_accounts",
 	"test_password_reset_over_the_wire",
 ]
@@ -288,6 +289,57 @@ func _sh(script: String, args: Array) -> Array:
 	var out: Array = []
 	var code: int = OS.execute("/bin/bash", [ProjectSettings.globalize_path("res://deploy/" + script)] + args, out, true)
 	return [code, "".join(out)]
+
+
+## The owner's local-server scripts: the off-machine copy (checked, pruned),
+## start / status / stop of a real server process, and a restore rehearsal.
+func test_ops_scripts() -> void:
+	var data: String = _root()
+	var backups: String = _root()
+	var off: String = _root()
+	DirAccess.make_dir_recursive_absolute(data + "/accounts_data")
+	DirAccess.make_dir_recursive_absolute(backups)
+	for n in ["20200101-000000", "20200102-000000", "20200103-000000"]:
+		var f := FileAccess.open(backups + "/argentao-%s.tar.gz" % n, FileAccess.WRITE)
+		f.store_string("backup " + n)
+		f.close()
+	# The newest backup goes off the machine and is checked.
+	var r: Array = _sh("offsite.sh", [backups, off, "2"])
+	check(r[0] == 0 and FileAccess.file_exists(off + "/argentao-20200103-000000.tar.gz"), "the newest backup is copied off (%s)" % str(r[1]).strip_edges())
+	check(FileAccess.get_file_as_string(off + "/argentao-20200103-000000.tar.gz") == "backup 20200103-000000", "and arrives whole")
+	_sh("offsite.sh", [backups, off, "2"])
+	var f2 := FileAccess.open(backups + "/argentao-20200104-000000.tar.gz", FileAccess.WRITE)
+	f2.store_string("backup 4")
+	f2.close()
+	_sh("offsite.sh", [backups, off, "2"])
+	var f3 := FileAccess.open(backups + "/argentao-20200105-000000.tar.gz", FileAccess.WRITE)
+	f3.store_string("backup 5")
+	f3.close()
+	_sh("offsite.sh", [backups, off, "2"])
+	var kept: PackedStringArray = DirAccess.get_files_at(off)
+	check(kept.size() == 2 and "argentao-20200105-000000.tar.gz" in kept and "argentao-20200104-000000.tar.gz" in kept, "a folder destination keeps the newest two: %s" % str(kept))
+	check(_sh("offsite.sh", [off + "/nothing-here", off])[0] != 0, "no backup, no copy")
+	# A real server through the controller, then a rehearsal on a backup of it.
+	var ctl: String = ProjectSettings.globalize_path("res://tools/server_ctl.sh")
+	var env_data: String = data
+	var run := func(args: Array) -> Array:
+		var out: Array = []
+		var code: int = OS.execute("/bin/bash", ["-c", "ARGENTAO_DATA='%s' ARGENTAO_ADMIN_PORT=17982 '%s' %s 2>&1" % [env_data, ctl, " ".join(args)]], out, true)
+		return [code, "".join(out)]
+	check(run.call(["status"])[0] == 1, "status says not running before a start")
+	r = run.call(["start", "--port", "17981", "--admin-port", "17982", "--hash-rounds", "1000"])
+	check(r[0] == 0, "start brings the server up (%s)" % str(r[1]).strip_edges().right(120))
+	r = run.call(["status"])
+	check(r[0] == 0 and str(r[1]).contains("running") and str(r[1]).contains("tick"), "status shows it running with its ticks")
+	check(run.call(["start", "--port", "17981", "--admin-port", "17982"])[1].contains("already running"), "a second start does nothing")
+	var made: Array = _sh("backup.sh", [data, backups, "9"])
+	check(made[0] == 0, "a backup of the live server (%s)" % str(made[1]).strip_edges().right(80))
+	r = run.call(["stop"])
+	check(r[0] == 0 and run.call(["status"])[0] == 1, "stop ends it and status agrees")
+	var rh: Array = []
+	var rcode: int = OS.execute("/bin/bash", [ProjectSettings.globalize_path("res://deploy/rehearse.sh"), str(made[1]).strip_edges(), "17983", "17984"], rh, true)
+	check(rcode == 0 and "".join(rh).contains("REHEARSAL OK"), "the rehearsal restores the backup and starts a server on it (%s)" % "".join(rh).strip_edges().right(120))
+	_cleanup()
 
 
 func test_backup_and_restore() -> void:

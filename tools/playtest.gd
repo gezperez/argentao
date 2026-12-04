@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation",
 }
 
 
@@ -1091,6 +1091,27 @@ func part_smithing() -> void:
 
 
 ## A new character starts at the castaways' camp; the town is a walk south.
+## Dusk and full night, in the wilds and in a town (POLISH PO12): run by
+## name, PLAYTEST_ONLY=night_looks. Four screenshots, no checks beyond the
+## tint being applied.
+func part_night_looks() -> void:
+	section("Night: dusk and full night, wilds and town")
+	await settle()
+	main.night_enabled = true
+	for place in ["wilds", "town"]:
+		if place == "town":
+			await walk_to_valemoor()
+		for hour in [19.5, 23.0]:
+			main.hour_override = hour
+			main._set_daylight(hour)
+			await frames(3)
+			check("the world is tinted at %.1f" % hour, main._daylight.color != Color.WHITE)
+			await shot("night_%s_%d" % [place, int(hour)])
+	main.hour_override = -1.0
+	main.night_enabled = false
+	main._set_daylight(12.0)
+
+
 func walk_to_valemoor() -> void:
 	var p = main.world.player
 	check("walked south from the camp to Valemoor", await travel_to("valemoor"), p.zone)

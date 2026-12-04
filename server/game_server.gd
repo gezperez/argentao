@@ -399,7 +399,7 @@ func command(line: String) -> String:
 	var arg: String = parts[1].strip_edges() if parts.size() > 1 else ""
 	match parts[0].to_lower():
 		"help":
-			return "who | status | stats [reset|prof] | mailtest <address> | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | trades [name] [n] | stop | quit"
+			return "who | status | stats [reset|prof] | mailtest <address> | save | say <text> | kick <name> | ban account <name> [reason] | ban address <ip> [reason] | delete account <name> yes | unban account <name> | unban address <ip> | bans | warn <name> <text> | mute <name> <minutes> [reason] | unmute <name> | reports [n] | report show <id> | report close <id> | trades [name] [n] | stop | quit"
 		"who":
 			var rows: Array = net.online()
 			if rows.is_empty():
@@ -462,6 +462,16 @@ func command(line: String) -> String:
 			log.info("admin: kick %s" % arg)
 			_record("kick %s" % arg)
 			return "kicked %s" % arg if net.kick(arg) else "nobody called %s" % arg
+		"delete":
+			var dparts: PackedStringArray = arg.split(" ", false)
+			if dparts.size() != 3 or dparts[0].to_lower() != "account" or dparts[2].to_lower() != "yes":
+				return "usage: delete account <name> yes   (removes the account, its characters, its friends and mutes; cannot be undone; bans stay)"
+			var done: String = net.delete_account(dparts[1])
+			if done == "":
+				return "no account called %s" % dparts[1]
+			log.info("admin: delete account %s (%s)" % [dparts[1], done])
+			_record("delete account %s" % dparts[1])
+			return "deleted account %s: %s" % [dparts[1], done]
 		"warn", "mute", "unmute", "reports", "report":
 			return _moderation_command(parts[0].to_lower(), arg)
 		"ban", "unban":

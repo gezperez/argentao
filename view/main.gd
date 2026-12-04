@@ -168,6 +168,13 @@ var _friends: Dictionary = {}
 var _ptrade: Dictionary = {}
 var _art = Art.new()
 var _acc := 0.0
+## Seconds since the snapshot last changed tick: a body's step blends on this
+## clock, not on the client's own beat, so it stays smooth when snapshots come
+## every 100 ms instead of 50 (SCALE S3). Capped, so a late one does not
+## carry bodies on past their tile.
+var _view_acc := 0.0
+var _view_tick := -1
+const VIEW_ACC_MAX := 0.25
 var _camera: Camera2D
 var _hud: Label
 var _log: Array[String] = []
@@ -222,6 +229,8 @@ var _glow_layer: Node2D
 var _daylight: CanvasModulate
 ## Off in the robots' pixel checks, which must not depend on the hour.
 var night_enabled := true
+## A fixed hour for the tint (screenshots); negative: the computer's clock.
+var hour_override := -1.0
 ## The character sheet's skill groups.
 const SKILL_GROUPS := [
 	["Combat", ["melee", "brawling", "stabbing", "evasion", "defense", "archery", "throwing", "magic", "resistance"]],
@@ -1016,11 +1025,20 @@ func _sync_clock() -> void:
 func _set_daylight(hour: float) -> void:
 	if _daylight == null:
 		return
-	var h: float = hour if night_enabled else 12.0
+	var h: float = (hour if hour_override < 0.0 else hour_override) if night_enabled else 12.0
 	if str(snap.zone.kind) == "floor":
 		h = 12.0
 	_daylight.color = Daylight.tint(h)
 	_glow_layer.self_modulate = Daylight.undo(h)
+
+
+## Moves the step-blending clock on: back to zero when a newer snapshot
+## arrives, otherwise running on in real time.
+func _tick_view_clock(delta: float) -> void:
+	if snap.tick != _view_tick:
+		_view_tick = snap.tick
+		_view_acc = 0.0
+	_view_acc = minf(_view_acc + delta, VIEW_ACC_MAX)
 
 
 func _process(delta: float) -> void:
@@ -1036,6 +1054,7 @@ func _process(delta: float) -> void:
 	# tick, its zones spread over the frames (docs/SERVER.md 8.1).
 	_acc = link.advance(delta)
 	snap = link.snapshot()
+	_tick_view_clock(delta)
 	_refresh_picks()
 	npc_memory.update(str(snap.zone.name), snap.bodies, snap.me.pos)
 	_prof_add("simulation", since)
@@ -1695,7 +1714,13 @@ func _drain_events() -> void:
 
 
 func _float(at: Vector2, text: String, col: Color) -> void:
-	_floaters.append({"pos": at, "text": text, "color": col, "ttl": 0.9})
+	# Events that arrive together (10 snapshots a second hold two ticks of
+	# them) must not print on top of each other: a younger one above.
+	var lift := 0.0
+	for f in _floaters:
+		if float(f["ttl"]) > 0.7 and absf(f["pos"].x - at.x) < 24.0 and absf(f["pos"].y - at.y) < 14.0 + lift:
+			lift += 13.0
+	_floaters.append({"pos": at + Vector2(0, -lift), "text": text, "color": col, "ttl": 0.9})
 
 
 func _say(text: String, colour: Color = PARCHMENT, kind: String = "system") -> void:
@@ -2415,7 +2440,7 @@ func _finish_save() -> void:
 func _visual_pos(e) -> Vector2:
 	var t := 1.0
 	if e.move_delay > 0:
-		var elapsed: float = float(snap.tick - e.moved_tick) + _acc * Rules.TICKS_PER_SECOND
+		var elapsed: float = float(snap.tick - e.moved_tick) + _view_acc * Rules.TICKS_PER_SECOND
 		t = clampf(elapsed / float(e.move_delay), 0.0, 1.0)
 	return Vector2(e.prev_pos).lerp(Vector2(e.pos), t) * TILE
 
