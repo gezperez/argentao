@@ -379,7 +379,7 @@ func _block(cache: Dictionary) -> Dictionary:
 	var zone: String = world.map.name
 	var block: Dictionary = cache.get(zone, {})
 	if block.is_empty() or block["tick"] != world.tick:
-		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null, "rel": {}}
+		block = {"tick": world.tick, "bodies": {}, "cells": null, "gcells": null, "marked": world.marked_ground(), "ground": null, "rel": {}, "vm": {}}
 		cache[zone] = block
 	return block
 
@@ -403,15 +403,22 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 		s.ground = _ground_in_box(p, block)
 	else:
 		ids = world.entities.keys()
+	# Viewers who bring the same to a relation (side, side-group, team, a character) are told the same about every body whose
+	# threshold for ignoring does not depend on their level (all but the hostile creatures): one answer per body for them all.
+	var vkey := "%s/%s/%s/%d/%s" % [pv[0], pv[1], pv[2], pv[3], pv[5]]
+	var vmemo: Dictionary = block["vm"].get(vkey, {})
+	block["vm"][vkey] = vmemo
 	for id in ids:
+		var memo = vmemo.get(id)
+		if memo != null and id != p.id:
+			s.other_sparse[id] = memo
+			continue
 		var e = world.entities[id]
 		if e == p or e.hidden:
 			continue
 		var base = bodies.get(id)
 		if base == null:
-			var b = _body(e, false)
-			b.townsfolk = world.is_townsfolk(e)
-			base = Wire.to_sparse(b, Body)
+			base = _sparse_other(e)
 			var keep = zkeep.get(id)
 			if keep != null and keep["b"] == base:
 				base = keep["b"]
@@ -426,7 +433,10 @@ func _share_bodies(s, p, cache: Dictionary) -> void:
 		if rel == null:
 			rel = _body_rel(e)
 			rels[id] = rel
-		s.other_sparse[id] = _relate_fast(base, rel, pv, zkeep[id]["f"] if zkeep.has(id) else null)
+		var told: Dictionary = _relate_fast(base, rel, pv, zkeep[id]["f"] if zkeep.has(id) else null)
+		s.other_sparse[id] = told
+		if rel[6] == 1 << 30:
+			vmemo[id] = told
 
 
 ## The zone's bodies by cell, built by the first player who looks in a tick.
@@ -749,6 +759,115 @@ func _relate(b, e, p) -> void:
 		if tg != null:
 			var focus = world.entities.get(int(tg["focus"]))
 			b.debug_team_line = "team %d %s, focus %s%s" % [int(tg["id"]), str(tg["intent"]), focus.display_name if focus != null else "none", ", waiting" if bool(tg["hold"]) else ""]
+
+
+## The sparse body of a creature or player as nobody in particular sees it (what `Wire.to_sparse(_body(e, false), Body)` makes, with
+## `townsfolk` set), made directly: no Body object and no walk over all its fields. Generated from Body's public fields in their order;
+## `test_sparse_body_direct` holds it to the generic path (bytes of the block equal) for every kind of body.
+func _sparse_other(e) -> Dictionary:
+	var d := {}
+	if e.id != 0:
+		d["id"] = e.id
+	if e.kind != "npc":
+		d["kind"] = e.kind
+	if e.template != "":
+		d["template"] = e.template
+	if e.class_id != "":
+		d["class_id"] = e.class_id
+	if e.race_id != "":
+		d["race_id"] = e.race_id
+	if e.display_name != "":
+		d["display_name"] = e.display_name
+	if e.gender != "male":
+		d["gender"] = e.gender
+	if e.head != 0:
+		d["head"] = e.head
+	if e.side != "":
+		d["side"] = e.side
+	if e.group != -1:
+		d["group"] = e.group
+	if e.army != "":
+		d["army"] = e.army
+	if e.rank != 0:
+		d["rank"] = e.rank
+	if e.color != "ffffff":
+		d["color"] = e.color
+	if e.tint != "":
+		d["tint"] = e.tint
+	if e.pos != Vector2i.ZERO:
+		d["pos"] = e.pos
+	if e.prev_pos != Vector2i.ZERO:
+		d["prev_pos"] = e.prev_pos
+	if e.heading != Vector2i(0, 1):
+		d["heading"] = e.heading
+	if e.hp != 1:
+		d["hp"] = e.hp
+	if e.max_hp != 1:
+		d["max_hp"] = e.max_hp
+	if e.level != 1:
+		d["level"] = e.level
+	if e.alive != true:
+		d["alive"] = e.alive
+	if e.ghost != false:
+		d["ghost"] = e.ghost
+	if e.hidden != false:
+		d["hidden"] = e.hidden
+	if e.hostile != false:
+		d["hostile"] = e.hostile
+	if e.sailing != false:
+		d["sailing"] = e.sailing
+	if e.mounted != "":
+		d["mounted"] = e.mounted
+	if e.meditating != false:
+		d["meditating"] = e.meditating
+	if e.carrying != "":
+		d["carrying"] = e.carrying
+	if e.activity != "":
+		d["activity"] = e.activity
+	if e.errand != "":
+		d["errand"] = e.errand
+	if e.booked != -1:
+		d["booked"] = e.booked
+	if e.moved_tick != -1000:
+		d["moved_tick"] = e.moved_tick
+	if e.move_delay != 6:
+		d["move_delay"] = e.move_delay
+	if e.target_id != -1:
+		d["target_id"] = e.target_id
+	if e.zone != "":
+		d["zone"] = e.zone
+	if e.cast_at != 0:
+		d["cast_at"] = e.cast_at
+	if e.gate_at != 0:
+		d["gate_at"] = e.gate_at
+	if e.claimed_by != -1:
+		d["claimed_by"] = e.claimed_by
+	if e.rich != false:
+		d["rich"] = e.rich
+	if not e.next_blow.is_empty():
+		d["next_blow"] = e.next_blow.duplicate(true)
+	if not e.reputation.is_empty():
+		d["reputation"] = e.reputation.duplicate(true)
+	if not e.equipment.is_empty():
+		d["equipment"] = e.equipment.duplicate(true)
+	if not e.threat.is_empty():
+		var th := {}
+		for id in e.threat:
+			th[id] = true
+		d["threat"] = th
+	if not e.effects.is_empty():
+		var fx := {}
+		for name in e.effects:
+			fx[name] = world.effect_left(e, name)
+		d["effects"] = fx
+	var cd := {}
+	for which in ["move", "attack", "cast", "item"]:
+		cd[which] = world.cooldown_left(e, which)
+	if cd != {"move": 0, "attack": 0, "cast": 0, "item": 0}:
+		d["cooldown"] = cd
+	if world.is_townsfolk(e):
+		d["townsfolk"] = true
+	return d
 
 
 func _body(e, mine: bool):

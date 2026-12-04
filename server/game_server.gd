@@ -91,6 +91,12 @@ func start(cfg: Dictionary) -> bool:
 	log = ServerLog.new(data_dir + "/logs", int(cfg.get("log_bytes", 1024 * 1024)))
 	log.echo = not bool(cfg.get("quiet", false))
 	log.info("starting: data %s" % data_dir)
+	# The native snapshot builder (SCALE 18.7e): off unless asked for; asked for without the native library it is refused, not ignored.
+	if bool(cfg.get("native_snap", false)):
+		if OS.get_environment("ARGENTAO_NATIVE") == "0" or not ClassDB.class_exists("ArgentaoSnapshot"):
+			log.error("--native-snap: the native library is not loaded (tools/build_native.sh), so the native snapshot builder cannot be used; not starting")
+			return false
+		log.info("native snapshot builder: loaded (ArgentaoSnapshot). It builds from the C++ world's rows, which are live from E9; until then the GDScript builder sends")
 	accounts = Accounts.new(data_dir + "/accounts_data", int(cfg.get("hash_rounds", 200000)))
 	world = cfg.get("world")
 	if world == null:
@@ -127,6 +133,8 @@ func start(cfg: Dictionary) -> bool:
 	net.confirm_required = cfg.get("confirm", false) == true
 	if net.confirm_required and net.mailer.describe() == "no mail service":
 		log.warn("new accounts must confirm their email address but there is no mail service: nobody can confirm. Set up mail.json (docs/DEPLOY.md) or start with --no-confirm")
+	if bool(cfg.get("native_snap", false)):
+		net.native_snap = ClassDB.instantiate("ArgentaoSnapshot")
 	if cfg.has("wire2"):
 		net.wire2_allowed = cfg["wire2"] == true
 	if int(cfg.get("hash_jobs", 0)) > 0:

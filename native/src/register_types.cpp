@@ -3,6 +3,7 @@
 
 #include "argentao_engine.h"
 #include "argentao_password.h"
+#include "argentao_snapshot.h"
 #include "argentao_space.h"
 #include "argentao_think.h"
 
@@ -16,6 +17,7 @@ static void initialize_argentao(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(ArgentaoSpace);
     GDREGISTER_CLASS(ArgentaoPassword);
     GDREGISTER_CLASS(ArgentaoThink);
+    GDREGISTER_CLASS(ArgentaoSnapshot);
 }
 
 static void uninitialize_argentao(ModuleInitializationLevel level) {

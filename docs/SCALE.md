@@ -1008,7 +1008,7 @@ below 60% for 10)**, and says so in `stats` and the log, not to the players:
 | 3 | environment: ground items' decay, plant growth, weather and light work moved to every 10th tick | none in a minute of play |
 | 4 | far replication: class 3 bodies every 6th send; sounds and effects beyond the interest box dropped | far bodies jump |
 
-**Each step's change is logged as an input** (`step, tick, level`) in the recorder
+**Each step's change is logged as an input (made concrete in 18.12)** (`step, tick, level`) in the recorder
 stream that already carries each zone's `steps/last/tier`, so a recording replays with
 the very schedule it ran, in GDScript and C++ alike (same rule as 18.5). Tests, replays and
 the native proofs run with the ladder at 0 unless a test scripts a level.
@@ -1089,6 +1089,133 @@ With no events the two are the same (175 against 177): nothing is lost when it i
 Nothing is claimed: no row passes. The 200 row says the snapshot phase is the whole cost (126 of 152 ms; world step 4.7 ms) on the
 GDScript producer, as the plaza bench said (186 ms for 200 walking); the native producer (E9) and the pool (S7) are what move it.
 The machine was shared (load average 10 to 14), so the absolute numbers are pessimistic, but not by a factor of three.
+
+#### 18.7d Before E9: the snapshot phase cut (2026-12-04, same bytes)
+
+Snapshot bench, 200 walking plaza, v2 + budget, ms for all 200 viewers (`phase_check` 2,400 packets, 7,084,890 bytes, 0 differ,
+0 leaks, before and after every step):
+
+| step | build | section | whole tick |
+|---|---:|---:|---:|
+| before | 61 | 78 | 173 |
+| `Wire2.section`: the relation change and the delta of an old/new pair made once per pair of shared objects; flags read only for changed bodies | 55 | 35 | 123 |
+| build: one relation answer per body per viewer class (side, side-group, team, a character) per zone per tick | 46 | 35 | 117 |
+
+**-32% in the bench.** The load row cannot show it cleanly: the machine was at load average 10 to 12 and the world step itself
+doubled (4.7 -> 9.6 ms) between runs, so the 200 row (p50 131 ms, p99 301 ms, FAIL) is only a floor. What is left in the build, per tick:
+the viewer's own private body (7 ms), the interest box scan (11 ms), a sparse dictionary made per body per tick (14 ms) and the per-viewer loop.
+Native section builder (S5) against saved rows: `tools/section_check.gd` 16 steps all equal, no private field in any other body;
+percept shadow 0 differ; body blocks 58 equal. It is not switched on: it waits for E9 (rows live in C++), the Godot class,
+and the shared-block cache with a per-body version that the memos above stand in for in GDScript.
+
+#### 18.7e S5 pieces that do not wait for E9 (2026-12-04)
+
+- **Shared blocks with a per-body version** (`engine/snapshot.h` `SharedBlocks`): the fields of a body are made once a tick per zone, for
+  every viewer, and carry `ver`, the tick they last changed (equal to last tick's, the version is kept). A section skips a body
+  whose version is the one the viewer holds without comparing values; the relation flags are still checked. Before this each viewer made
+  the fields of every body it was shown.
+- **The Godot class** `ArgentaoSnapshot` (`native/src/argentao_snapshot.cpp`): `load(root, save_json)`, `section(viewer, base_tick, own_block)`,
+  `forget_before`, `forget`, `tick`, `stats`. It keeps per viewer what it built per tick (the server's acked history) and the
+  outer-box memory. Rows come from a save today; from E9 `load` becomes a bind to the live world.
+- **`--native-snap`** (off by default): without the native library the server refuses to start and says why; with it the server holds
+  the class (`NetServer.native_snap`) and logs that it sends with the GDScript builder until E9. **Switching on at E9 is then:** the
+  world's rows live, `NetServer._send_snapshot` taking `native_snap.section(...)` in place of `Wire2.section` when the flag is set
+  (with the send budget's held bodies handed in as the bodies not to refresh, which the per-body version makes a lookup).
+- Proof (`tools/section_check.gd`, 16 saved steps): the class's bytes for the viewer equal the standalone builder's (which compares
+  values; 328 versions kept, so the skip is exercised) and equal GDScript's decoded bodies; a second viewer on the same instance, sharing the
+  zone's fields, gets the very bytes it gets alone; no private part in any other body. `phase_check` 7,084,890 bytes, 0 differ, 0 leaks.
+  Tests: `test_native_snap_flag`.
+- **The per-body sparse dictionary in GDScript** (`LocalLink._sparse_other`): a body as nobody in particular sees it is made directly (no
+  `Body` object, no walk over all its 90 fields, private ones left out), once per body per tick per zone. Same fields, same bytes
+  (`test_sparse_body_direct`: the block of each equals the generic path's for creatures, townsfolk, adventurers, players, ghosts,
+  hurt, mounted; `phase_check` 7,084,890 bytes, 0 differ). Per body, same machine and moment: about 20 to 25 us against 120 to 170 us (the
+  machine was loaded; quiet it was 41 us for the old path), so roughly 5 times cheaper; it was 14 of the 46 ms of the build at 200.
+
+### 18.12 Level 2 and dilation: the inputs, where they sit, how they are logged and replayed (design, nothing built; 2026-12-04)
+
+Server line, for agreement with the Engine line (section 18.12.7 lists the questions to it). **No sim code until the owner and the
+coordinator have read this.** It makes 18.4 and 18.5 concrete; where it differs from them it says so.
+
+**18.12.1 Two ladders, not one.** 18.4 has one list of four steps. The measurements say the overload comes in two kinds that need
+different steps: at 200 in a plaza the world step is 5 to 10 ms and the snapshots 100 to 126 ms (18.7c), while a world of many
+zones with few players is the other way round. Shedding AI (18.4 steps 1 to 3) does almost nothing for the plaza; thinning
+replication (step 4) does nothing for a world that is slow to step. So the controller (Server line, `server/ladder.gd`) reads the
+two phases separately (`World.zone_us` total against the snapshot phase's time, both already measured) and climbs the ladder of
+the phase that is over:
+
+| ladder | steps | touches the sim? |
+|---|---|---|
+| **R** (replication; server only) | R1 class 3 bodies every 6th send; R2 sounds and effects beyond the interest box dropped; R3 a dilated zone is sent only on the ticks it stepped (18.12.5) | no: nothing to replay |
+| **A** (ambient sim) | A1 ambient AI thinned; A2 far searches capped; A3 environment work on a longer period | yes: inputs below |
+| **D** (dilation, the last resort) | one zone steps every 2nd, 3rd, 4th tick | yes: input below |
+
+Hysteresis as 18.4: up above 85% of the tick for 2 s, down below 60% for 10 s, one step at a time, per ladder. D is entered only
+when R and A are both at their top and the tick is still over; it is left first.
+
+**18.12.2 The sim inputs.** The sim never measures time. Four small integers arrive per zone step, decided outside it:
+
+| input | values | where it acts |
+|---|---|---|
+| `tier` (exists) | 0 near, 1 far, 2 outline | zone order, `zone_step` |
+| `amb` (A1, A3) | 1 normal; 2 at A1; 4 at A3 | `decision_steps` of a zone **with no player** becomes `max(1, DECISION_TICKS * 2 * amb / zone_step)` (today `* 2 / zone_step`) |
+| `scap` (A2) | 8 normal (`Steer.SEARCHES_PER_TICK`); 2 from A2 | `searches_left` at the top of `_step_zone`, zones with no player only |
+| `envp` (A3) | 1 normal; 10 from A3 (seconds) | the once-a-second environment work (`_sweep_ground`, `_respawn_due`'s sweep) runs when a boundary of `TPS * envp` ticks was crossed since the zone last ran it (a new zone field `env_last`, saved with `last`), as `seconds` is worked out now |
+| `slow` (D) | 1; 2, 3 or 4 for one zone | the zone steps only on ticks where `(tick + i) % slow == 0`, `i` its place in `_far_order`; its `zone_step` becomes `max(tier step, slow)` |
+
+A zone with a player is **never** touched by A1 to A3 (a player must always see the full AI near them), and D leaves the players'
+own rules alone except the step rate. A zone in outline (tier 2) ignores all four (it runs by `due`). A level is a table
+(`Data.LADDER`: level -> {amb, scap, envp}), so the C++ port holds the same table and checks it against the recording's constants
+line (`zclock|k` grows `ladder_k`, as `far_every` and `decision_ticks` are checked today).
+
+**18.12.3 Where they sit in the zone step.** GDScript, `World._step_zone` (`sim/world.gd`): `searches_left = scap` replaces the
+constant on its first line; `_zone_decision_steps = decision_steps()` reads `amb`; `_zone_step` is worked out with `slow`; the
+second-tick block uses `env_seconds` (boundaries of `TPS*envp`) for `_sweep_ground` while `seconds` keeps driving upkeep and effects.
+`_zone_order_rules` skips a zone whose `slow` says it does not step this tick, exactly as it skips a far zone today. C++,
+`engine::zoneclock`: `StepIn` gains `amb, scap, envp, slow, env_last`; `StepOut` gains `searches, env_n` and its existing
+`decision_steps` and `zone_step` use them; `OrderIn` gains the `slow` list. Nothing else in the zone step reads them: a body
+that decides, searches or sweeps asks the zone's own numbers, as it asks `ztick` today.
+
+**18.12.4 How the recorder logs them.** The ladder level and the slows are **inputs**, written when they change (and once at the
+start of a recording), not measurements:
+`ladder|<tick>|<level>` and `dilate|<tick>|<zone>|<slow>`; the existing `zclock` line carries the four values in its inputs and
+`searches`, `env_n` in its outputs, so the C++ replay checks the arithmetic every 16th tick like the rest. A recording with no such
+lines is level 0 and slow 1 everywhere: **every existing recording, `same_world` baseline and test is unchanged by construction.**
+The setter is one function, `World.set_ladder(level, slows)`, called by the server's controller at the top of a tick (never inside
+a zone step); the recorder logs from it; a replay harness calls the same function from the lines.
+
+**18.12.5 Dilation, in more detail.** Time inside a zone is "ready at tick N" for cooldowns and effects and per-boundary for the
+second work, so a zone that steps every k-th tick loses nothing but resolution: a blow ready at tick 7 lands at the step at tick 8.
+Things the design settles:
+- *Players in a dilated zone.* Their intents must not run ahead of the world: a player acting every tick against a monster acting
+  every 3rd is a free advantage. So a dilated zone's intents are applied **at its step** (`LocalLink.flush` for its players moves to
+  the top of that zone's step; the delay is at most `slow - 1` ticks, 150 ms at 4). Same rule as the S9 per-zone message queue
+  (SCALE 19), so it costs nothing later. Open question 3 below.
+- *Sends.* A zone's state changes only at its steps, so **its viewers are sent only on the ticks it stepped** (R3): a zone at
+  slow 2 halves its snapshot cost too, which is what a sim-bound crowd needs most. Their acks and history work per sent tick as today.
+- *Messages to the player:* the console line "The area is crowded; things move slowly." when it begins, one when it ends.
+- *No cap on its length* (as 18.5), never above 4, back down at 30% of the tick.
+
+**18.12.6 The replay tests** (nothing in them runs a ladder unless the test scripts one):
+1. `test_ladder_replay` (GDScript): world A runs 1,200 ticks of the bench scene with a scripted profile (levels 0, 1, 2, 3, 0 and one zone slowed 2 then 3 then 1) with the recorder on;
+   world B, same seed, is driven only by the `ladder` and `dilate` lines A wrote; their body dumps are equal at every 20th tick.
+2. `test_ladder_zero_is_unchanged`: the same 1,200 ticks at level 0 against a world that never calls `set_ladder`: dumps equal at every tick.
+3. `test_ladder_save_load`: save at tick 600 mid-profile, load, feed the rest of the schedule: equal to the run that did not stop (`env_last` is in the save).
+4. `test_dilation_players_wait`: a player's move queued in a slow-3 zone is applied at the zone's step, not before; the monster's blow lands on its step; nothing is lost or doubled across 300 ticks; cooldown counts as ticks.
+5. `test_ladder_controller` (server): a synthetic load trace goes up after 2 s above 85%, down after 10 s below 60%, one step at a time, per ladder, and every change is logged; dilation is entered only with R and A at the top.
+6. Engine side: `replay` over the zclock lines of a recording made with ladder levels 1 to 3 and a slowed zone: 0 differ (the arithmetic), and the C++ `zone_shadow` run with the same schedule against the GDScript world: 0 differ.
+7. A bounded-effect check at each level over 2,000 ticks: no body lost or duplicated, every hit point within bounds, no player's state touched by A1 to A3.
+
+**18.12.7 For the Engine line (answers wanted; where they disagree the doc changes).**
+1. Is `slow` the same mechanism as the far `zone_step` in `zoneclock::order` (a place in `far_order`, `(tick + i) % k`), so the C++ change is one more input and a `max`? Or does `last`/`steps` need more?
+2. `env_last` as a zone field in the save (and the C++ `Zone`), with the environment work in C++ keyed to boundaries of `TPS * envp`: which functions are the environment work in the port today (ground sweep, respawn sweep, anything else)?
+3. Intents of a dilated zone applied at its step: does the C++ zone step have an inbox for the player's intents yet (E8), or is it still `flush` before the tick?
+4. The ladder table in the constants line (`ladder_k`): format and where C++ keeps it.
+5. Do `scap` and `amb` change any dice draw count (a skipped decision draws nothing)? I assume the replay is by schedule so it does not matter, but the shadow's dice comparison must run with the same schedule.
+6. Does the shadow (`zone_shadow`) run a zone alone: if so the slow input is just a step it does not run.
+
+**18.12.8 Where this differs from 18.4 and 18.5.** (a) Two ladders by phase instead of one list, with the reason in 18.12.1. (b) Step 4's replication parts are
+server-only and need no replay input. (c) Dilation also thins the sends of that zone, and a dilated zone's intents wait for its step.
+(d) Environment work is by boundary of `envp` seconds, not "every 10th tick", so it keeps the zone clock's rule of one catch-up per boundary.
 
 ### 18.8 Open for the owner
 

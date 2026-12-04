@@ -19,7 +19,7 @@ const TESTS: Array[String] = [
 	"test_world_store",
 	"test_clock_and_catch_up",
 	"test_admin_commands",
-	"test_load_line",
+	"test_load_line", "test_native_snap_flag",
 	"test_admin_token",
 	"test_bans_file",
 	"test_ban_account",
@@ -734,6 +734,25 @@ func test_signal_stop_and_restart() -> void:
 		if OS.is_process_running(pid):
 			OS.execute("/bin/kill", ["-TERM", str(pid)])
 	_cleanup()
+
+## `--native-snap` (SCALE 18.7e) is off by default; asked for with the native library missing the server refuses to start (and says
+## why); with the library it holds an ArgentaoSnapshot and still sends with the GDScript builder until E9's rows.
+func test_native_snap_flag() -> void:
+	var dir: String = _root()
+	var off = _game(dir, null, {})
+	check(off.net.native_snap == null, "off by default")
+	off.shutdown()
+	var saved: String = OS.get_environment("ARGENTAO_NATIVE")
+	OS.set_environment("ARGENTAO_NATIVE", "0")
+	var g = GameServer.new()
+	var refused: bool = not g.start({"data": _root(), "world": _small_world(), "port": 0, "admin_port": -1, "hash_rounds": 50, "quiet": true, "native_snap": true})
+	OS.set_environment("ARGENTAO_NATIVE", saved)
+	check(refused, "asked for without the native library it refuses to start")
+	if ClassDB.class_exists("ArgentaoSnapshot"):
+		var on = _game(_root(), null, {"native_snap": true})
+		check(on.net.native_snap != null and on.net.native_snap.has_method("section"), "with the library it holds the native builder")
+		on.shutdown()
+
 
 
 ## The load line (SERVER 13.13): tick time, missed ticks, CPU, bandwidth, memory, AI time, the heaviest zones and

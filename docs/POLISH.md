@@ -46,7 +46,8 @@ The game has no sound today.
   approved 2026-12-04): `click` and `error`, listed in `assets/audio/CREDITS.md`.
   Still to come: the Kenney RPG Audio and Impact Sounds packs (each needs the
   owner's yes), creature voices, doors (there are no door objects: gates
-  already sound). Crowd ambience made in code 2026-12-04: a town's murmur
+  already sound). Crowd ambience made in code 2026-12-04 (owner heard the
+  samples and said yes; merged 4e300bf9): a town's murmur
   (noise and three low voices rising and falling, 8 s loop, level between
   wind and sea) plays in towns and districts (`SoundLayer.ambience_for(...,
   in_town)`); dungeons still drip. Not heard by the owner yet.

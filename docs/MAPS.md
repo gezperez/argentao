@@ -583,9 +583,9 @@ shores and landmarks); Thornhold in four districts; the Undercroft and the
 Bog Warrens; the Wreckers' Cave, the Shoal Isles with Gullhaven, and the
 Coiled Temple, with their fourteen creatures.
 
-Built but switched off, waiting for the owner: dungeon dressing for the
-seventeen older dungeons (`DungeonGen.DRESS_ALL`; sample
-`docs/maps/dungeons-sample.png`).
+Dungeon dressing for the seventeen older dungeons is on (`DungeonGen.DRESS_ALL`
+true, owner's yes, DECISIONS 43; maps rebuilt with `tools/build_maps.gd` on
+2026-12-04, only dungeon files changed).
 
 Open questions for the owner:
 

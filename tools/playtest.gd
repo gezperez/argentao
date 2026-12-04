@@ -76,7 +76,7 @@ const SETUP := {
 	"save_and_reload": ["creation", "panels", "town"], "hunting": ["creation", "panels", "town"], "travel": "creation",
 	"spells_and_melee": "new_character", "meditate_and_hide": "new_character", "teams": "new_character",
 	"woodcutting": "new_character", "smithing": "new_character", "death": "new_character", "team_invite": "new_character", "team_panel": "new_character",
-	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation",
+	"warrior_campaign": "keyboard_warrior", "busy_world": "creation", "night_looks": "creation", "town_shots": "creation", "fire_shots": "creation", "glow_shots": "creation", "river_shots": "creation", "dungeon_shots": "creation", "prop_shots": "creation",
 }
 
 
@@ -1255,6 +1255,109 @@ func part_glow_shots() -> void:
 	main.hour_override = -1.0
 	main.night_enabled = false
 	main._set_daylight(12.0)
+
+
+## Bridges and fords (POLISH PO14): one of each, by day, four pictures apiece.
+## TOWN_TAG names the files; PLAYTEST_ONLY=river_shots.
+func part_river_shots() -> void:
+	section("River crossing pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	for kind in ["bridge", "ford"]:
+		var found := ""
+		var at := Vector2i.ZERO
+		for zone in w.zones:
+			var map = w.zones[zone]["map"]
+			if map.kind == "floor":
+				continue
+			for q in map.props:
+				if str(map.props[q]) == kind:
+					found = zone
+					at = q
+					break
+			if found != "":
+				break
+		check("a %s exists in a zone" % kind, found != "")
+		if found == "":
+			continue
+		var map = w.zones[found]["map"]
+		# Stand one tile beside it, so the crossing is in the middle of the picture.
+		var spot := at
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if not map.is_blocked(at + d):
+				spot = at + d
+				break
+		w.travel(found, spot)
+		await frames(120)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
+	main.night_enabled = false
+
+
+## Dressed dungeons (POLISH PO14, DRESS_ALL): the first floor of each place in
+## DUNGEON_ZONES (default a few of the older ones), two pictures apiece, from a
+## room a little way in. TOWN_TAG names the files; PLAYTEST_ONLY=dungeon_shots.
+func part_dungeon_shots() -> void:
+	section("Dungeon pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var zones: String = OS.get_environment("DUNGEON_ZONES") if OS.get_environment("DUNGEON_ZONES") != "" else "old_cellars_1,rootdeep_1,sunken_crypt_1,highcrag_mines_1"
+	for zone in zones.split(","):
+		check("%s exists" % zone, w.zones.has(zone))
+		if not w.zones.has(zone):
+			continue
+		var map = w.zones[zone]["map"]
+		var props: int = map.props.size()
+		check("%s is dressed (%d props)" % [zone, props], props > 0)
+		w.travel(zone, map.spawn + Vector2i(0, 1))
+		await frames(60)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%d" % [tag, zone, k])
+
+
+## Pictures of props by kind (POLISH PO14): for each kind in PROP_KINDS
+## (default the Shoal Isles' props) the first zone holding one, two pictures
+## from a tile beside it. TOWN_TAG names the files; PLAYTEST_ONLY=prop_shots.
+func part_prop_shots() -> void:
+	section("Prop pictures")
+	await settle()
+	var w = main.world
+	var tag: String = OS.get_environment("TOWN_TAG") if OS.get_environment("TOWN_TAG") != "" else "shot"
+	var kinds: String = OS.get_environment("PROP_KINDS") if OS.get_environment("PROP_KINDS") != "" else "wreckage,lantern,serpent_pillar,nets"
+	main.night_enabled = false
+	main._set_daylight(12.0)
+	for kind in kinds.split(","):
+		var found := ""
+		var at := Vector2i.ZERO
+		for zone in w.zones:
+			var map = w.zones[zone]["map"]
+			for q in map.props:
+				if str(map.props[q]) == kind:
+					found = zone
+					at = q
+					break
+			if found != "":
+				break
+		check("a %s exists in a zone" % kind, found != "")
+		if found == "":
+			continue
+		var map = w.zones[found]["map"]
+		var spot := at
+		for d in [Vector2i(0, 2), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+			if not map.is_blocked(at + d):
+				spot = at + d
+				break
+		w.travel(found, spot)
+		await frames(90)
+		for k in range(2):
+			await frames(12)
+			await shot("%s_%s_%s_%d" % [tag, kind, found, k])
 
 
 func walk_to_valemoor() -> void:

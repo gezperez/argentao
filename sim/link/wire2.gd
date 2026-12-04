@@ -172,11 +172,13 @@ static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}, me
 		if not new.has(id):
 			Wire._varint(removed, id)
 			nrem += 1
+	var memo: Dictionary = cache.get("m", {})
+	cache["m"] = memo
 	for id in new:
 		var b: Dictionary = new[id]
 		var o = old.get(id)
-		var fl: int = flags_of(b)
 		if o == null:
+			var fl: int = flags_of(b)
 			var blk: PackedByteArray
 			if id == me_id:
 				blk = block(plain(b))
@@ -196,36 +198,52 @@ static func section(old: Dictionary, new: Dictionary, cache: Dictionary = {}, me
 			continue
 		if o is Dictionary and is_same(o, b):
 			continue
-		var ofl: int = flags_of(o)
-		if ofl != fl:
-			Wire._varint(rel, id)
-			rel.append(fl)
-			nrel += 1
-		var po: Dictionary = plain(o)
-		var pb: Dictionary = plain(b)
-		if is_same(po, pb) or po == pb:
-			continue
-		var d := PackedByteArray()
-		# Cached by the pair of bodies (up to 4 pairs a body: viewers whose last sent state is of different ages): viewers
-		# with the same base share it.
-		var found := false
-		var pairs = cache.get(-id - 1) if id != me_id else null
-		if pairs != null:
-			for pr in pairs:
-				if (is_same(pr[0], po) or pr[0] == po) and (is_same(pr[1], pb) or pr[1] == pb):
-					d = pr[2]
-					found = true
+		# What turning `o` into `b` takes (its relation change and its delta) is the same for every viewer that holds the
+		# same two objects (shared copies: viewers of one base and one flag combination): worked out once per pair.
+		var mine: bool = id == me_id
+		var entries = null if mine else memo.get(id)
+		var hit = null
+		if entries != null:
+			for e in entries:
+				if is_same(e[0], o) and is_same(e[1], b):
+					hit = e
 					break
-		if not found:
-			d = delta(po, pb)
-			if id != me_id:
-				if pairs == null:
-					cache[-id - 1] = [[po, pb, d]]
-				elif pairs.size() < 4:
-					pairs.append([po, pb, d])
-		Wire._varint(dl, id)
-		dl.append_array(d)
-		ndl += 1
+		if hit == null:
+			var fl: int = flags_of(b)
+			var rel_new: int = fl if flags_of(o) != fl else -1
+			var po: Dictionary = plain(o)
+			var pb: Dictionary = plain(b)
+			var d = null
+			if not (is_same(po, pb) or po == pb):
+				# Cached by the pair of plain bodies too (up to 4 pairs a body: viewers whose last sent state is of different
+				# ages): viewers with equal contents but other objects share it.
+				var pairs = cache.get(-id - 1) if not mine else null
+				if pairs != null:
+					for pr in pairs:
+						if (is_same(pr[0], po) or pr[0] == po) and (is_same(pr[1], pb) or pr[1] == pb):
+							d = pr[2]
+							break
+				if d == null:
+					d = delta(po, pb)
+					if not mine:
+						if pairs == null:
+							cache[-id - 1] = [[po, pb, d]]
+						elif pairs.size() < 4:
+							pairs.append([po, pb, d])
+			hit = [o, b, rel_new, d]
+			if not mine:
+				if entries == null:
+					memo[id] = [hit]
+				elif entries.size() < 4:
+					entries.append(hit)
+		if hit[2] >= 0:
+			Wire._varint(rel, id)
+			rel.append(hit[2])
+			nrel += 1
+		if hit[3] != null:
+			Wire._varint(dl, id)
+			dl.append_array(hit[3])
+			ndl += 1
 	var out := PackedByteArray()
 	Wire._varint(out, nrem)
 	out.append_array(removed)
