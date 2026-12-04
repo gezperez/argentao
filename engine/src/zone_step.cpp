@@ -488,6 +488,35 @@ void raise_skill(Zone& z, const World& w, size_t row, CharState& cs, const std::
     z.warm[row].skills.set(nm(w.names.skills, skill), v);
 }
 
+// Memory.note on an adventurer's saved mind: `people` {id: -100..100}, at most 8; the entry nearest zero (then the lowest id) makes room.
+void memory_note(Zone& z, size_t row, int64_t other, int64_t amount) {
+    json::Value* mind = const_cast<json::Value*>(z.cold[row].saved.find("mind"));
+    if (mind == nullptr || mind->type != json::Value::Type::Object) return;
+    json::Value* people = const_cast<json::Value*>(mind->find("people"));
+    if (people == nullptr) {
+        mind->o.emplace_back("people", json::Value());
+        people = &mind->o.back().second;
+        people->type = json::Value::Type::Object;
+    }
+    const std::string key = std::to_string(other);
+    json::Value* have = nullptr;
+    for (auto& kv : people->o)
+        if (kv.first == key) have = &kv.second;
+    if (have == nullptr && people->o.size() >= 8) {
+        size_t drop = 0;
+        for (size_t k = 1; k < people->o.size(); ++k) {
+            const int64_t a = std::llabs(people->o[k].second.i), b = std::llabs(people->o[drop].second.i);
+            if (a < b || (a == b && std::strtoll(people->o[k].first.c_str(), nullptr, 10) < std::strtoll(people->o[drop].first.c_str(), nullptr, 10))) drop = k;
+        }
+        people->o.erase(people->o.begin() + long(drop));
+    }
+    if (have == nullptr) {
+        people->o.emplace_back(key, json::Value::make_int(0));
+        have = &people->o.back().second;
+    }
+    have->i = std::clamp<int64_t>(have->i + amount, -100, 100);
+}
+
 // World.try_attack for a character striking a creature (the target a character, a stabbing or paralysing blow, a readied blow, a hidden
 // attacker and a kill are not built: they stop the step by name). Combat's skill raises and the dice come in GDScript's order.
 void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice& dice, size_t si, int64_t zone_step) {
@@ -522,9 +551,16 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     if (!t.alive) return;
     const senses::Area ar{&w, &z, &env, &rt, env.beginner};
     if (!senses::can_harm(ar, si, ti) || senses::peaceful(ar, si, ti)) return;
-    if (t.kind != Kind::Npc) {
-        rt.stopped = "a character's blow on a character";
-        return;
+    const bool tchar = t.kind != Kind::Npc;
+    CharState* tcs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
+    if (tchar) {  // the reactions of a blow between characters: only the plain ones are built
+        const std::string sa = s.side >= 0 ? w.sides.name(s.side) : std::string(), sb = t.side >= 0 ? w.sides.name(t.side) : std::string();
+        if ((sa == "concord" || sa == "host") && sa == sb) rt.stopped = "a blow between two of the same side (a renegade)";
+        else if (s.group >= 0 || t.group >= 0) rt.stopped = "a blow between characters in teams";
+        else if (t.meditating || t.hidden || z.warm[ti].gate_at > 0) rt.stopped = "a blow on a character who is meditating, hidden or in a gate";
+        else if (t.kind == Kind::Player) rt.stopped = "a blow on a player";
+        else if (!z.warm[ti].effects.empty()) rt.stopped = "a blow on a character with an effect";
+        if (!rt.stopped.empty()) return;
     }
     const json::Value* cls = env.combat->klass(cs.cb.cls);
     const bool unarmed = combat::is_unarmed(*env.combat, cs.cb);
@@ -537,22 +573,36 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
         return;
     }
     Warm& tm = z.warm[ti];
-    if (!tm.effects.empty()) {
+    if (!tchar && !tm.effects.empty()) {
         rt.stopped = "a blow on a creature with an effect";
         return;
     }
     combat::Body defender;
-    for (size_t k = 0; k < tm.skills.size(); ++k) defender.skills[w.names.skills.name(tm.skills.at(k).first)] = tm.skills.at(k).second;
-    defender.is_char = false;
-    defender.family = t.family >= 0 ? w.families.name(t.family) : std::string();
-    defender.level = t.level;
-    defender.min_hit = t.min_hit;
-    defender.max_hit = t.max_hit;
-    defender.armor = t.armor;
+    if (tchar) {
+        defender = tcs->cb;
+    } else {
+        for (size_t k = 0; k < tm.skills.size(); ++k) defender.skills[w.names.skills.name(tm.skills.at(k).first)] = tm.skills.at(k).second;
+        defender.is_char = false;
+        defender.family = t.family >= 0 ? w.families.name(t.family) : std::string();
+        defender.level = t.level;
+        defender.min_hit = t.min_hit;
+        defender.max_hit = t.max_hit;
+        defender.armor = t.armor;
+    }
     int64_t dmg = combat::roll_melee(*env.combat, dice, cs.cb, defender);
     int64_t dmg_stab = -1;
     raise_skill(z, w, si, cs, unarmed ? "brawling" : "melee", dmg >= 0);
+    if (tchar) raise_skill(z, w, ti, *tcs, "evasion", dmg < 0);  // every blow aimed at a character trains its Tactics; a dodge teaches most
     if (dmg < 0) return;  // a miss (its event is not built: E7b)
+    if (tchar) {  // a blow that would land can still be stopped on a shield
+        const double guard = combat::block_chance(*env.combat, tcs->cb);
+        if (guard > 0.0) {
+            const double roll = dice.unit();
+            const bool stopped = roll < guard;
+            raise_skill(z, w, ti, *tcs, "defense", stopped);
+            if (stopped) return;
+        }
+    }
     // Combat.stab_chance: a stabbing weapon sometimes strikes deep (Stabbing is a skill: practice on every blow).
     if (flag(wi, "stab")) {
         auto dbl = [](const json::Value* v, double fallback) { return v == nullptr ? fallback : v->type == json::Value::Type::Int ? double(v->i) : v->d; };
@@ -574,8 +624,21 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     cs.ub.last_fight = env.tick;
     cs.last_hit = t.id;
     s.last_hit_tick = env.tick;
-    if (int64_t* th = tm.threat.find(s.id)) *th += dmg * 100;
-    else tm.threat.set(s.id, dmg * 100);
+    if (tchar) {
+        tcs->ub.last_fight = env.tick;
+        if (int64_t* th = tm.threat.find(s.id)) *th += dmg * 100;
+        else tm.threat.set(s.id, dmg * 100);
+        memory_note(z, ti, s.id, -60);  // a character striking an adventurer is remembered
+    } else if (int64_t* th = tm.threat.find(s.id)) {
+        *th += dmg * 100;
+    } else {
+        tm.threat.set(s.id, dmg * 100);
+    }
+    if (tchar) {
+        t.hp -= dmg;
+        if (t.hp <= 0) rt.stopped = "the death of a character";
+        return;
+    }
     if (t.faction < 0) {
         auto owner = t.claimed_by >= 0 ? z.slot.find(int32_t(t.claimed_by)) : z.slot.end();
         if (owner == z.slot.end() || !z.hot[size_t(owner->second)].live || !z.hot[size_t(owner->second)].alive) t.claimed_by = s.id;
@@ -1075,12 +1138,18 @@ std::string adventurer_tick(Zone& z, Runtime& rt, const Env& env, const World& w
             speak(head.substr(4));
             return 0;
         }
-        if (head == "ask:invite_candidate") {  // Group.invitee over the characters within ASK_RANGE: only "nobody near" is built
-            for (const Hot& o : z.hot)
-                if (o.live && o.kind != Kind::Npc && o.id != h.id && std::max(std::abs(o.x - h.x), std::abs(o.y - h.y)) <= 10) {
-                    live.stopped = "an adventurer with another character near to ask";
+        if (head == "ask:invite_candidate") {  // Group.invitee over the characters within ASK_RANGE: only "nobody it could team with" is built
+            std::vector<int32_t> near;
+            rt.grid.near(rt.grid_id, h.x, h.y, 8, 1, near);  // Senses.CHARS
+            const std::string mine = h.side >= 0 && w.sides.name(h.side) == "concord" ? "concord" : "ash";
+            for (int32_t id : near) {
+                const Hot& o = z.hot[size_t(z.slot.at(id))];
+                if (o.id == h.id || o.kind == Kind::Npc) continue;
+                if ((o.side >= 0 && w.sides.name(o.side) == "concord" ? "concord" : "ash") == mine) {
+                    live.stopped = "an adventurer with a character of its side near to ask";
                     return 0;
                 }
+            }
             return bits(0.0);
         }
         if (head == "ask:needs_town" && !env.town_here) return bits(0.0);  // Group.needs_town: no town on this map
@@ -1290,19 +1359,35 @@ std::string kill_creature(Zone& z, Runtime& rt, const Env& env, const World& w, 
             if (kh.kind != Kind::Adventurer) return "a kill by a player";
             if (kh.group >= 0) return "a kill by a character in a team";
             if (t_body.faction.size()) return "a kill of a soldier by a character";
-            // _remember_kill: what the near characters remember of each other and of the kill; only "nothing to note" is built.
-            int64_t fought = 0;
+            // _remember_kill: two friends who both had threat on it (100: one point of damage) +10 each way; the one it was attacking, under
+            // 30% health and saved by someone else, +25 for the killer; the one who had claimed it, -20 for someone else's kill.
+            std::vector<int32_t> fought;
             for (size_t k = 0; k < m.threat.size(); ++k) {
                 auto fs = z.slot.find(int32_t(m.threat.at(k).first));
-                if (fs != z.slot.end() && z.hot[size_t(fs->second)].live && z.hot[size_t(fs->second)].kind != Kind::Npc && m.threat.at(k).second >= 100) ++fought;
+                if (fs != z.slot.end() && z.hot[size_t(fs->second)].live && z.hot[size_t(fs->second)].kind != Kind::Npc && m.threat.at(k).second >= 100)
+                    fought.push_back(fs->second);
             }
-            if (fought >= 2) return "a kill that two friends fought (their memories of each other)";
+            std::sort(fought.begin(), fought.end(), [&](int32_t a, int32_t b) { return z.hot[size_t(a)].id < z.hot[size_t(b)].id; });
+            auto friends = [&](const Hot& a, const Hot& b) {
+                if (!b.alive || b.ghost || b.kind == Kind::Npc) return false;
+                if (a.id == b.id || a.side == b.side) return true;
+                auto sd = [&](const Hot& x) { return x.side >= 0 ? w.sides.name(x.side) : std::string(); };
+                const std::string sa = sd(a), sb = sd(b);
+                return (sa == "host" || sa == "unsworn") && (sb == "host" || sb == "unsworn");
+            };
+            for (size_t a = 0; a < fought.size(); ++a)
+                for (size_t b = a + 1; b < fought.size(); ++b)
+                    if (friends(z.hot[size_t(fought[a])], z.hot[size_t(fought[b])])) {
+                        if (z.hot[size_t(fought[a])].kind == Kind::Adventurer) memory_note(z, size_t(fought[a]), z.hot[size_t(fought[b])].id, 10);
+                        if (z.hot[size_t(fought[b])].kind == Kind::Adventurer) memory_note(z, size_t(fought[b]), z.hot[size_t(fought[a])].id, 10);
+                    }
             auto vs = h.target_id >= 0 ? z.slot.find(int32_t(h.target_id)) : z.slot.end();
             if (vs != z.slot.end() && z.hot[size_t(vs->second)].live && vs->second != int32_t(ki) && z.hot[size_t(vs->second)].alive &&
-                z.hot[size_t(vs->second)].hp * 10 < z.hot[size_t(vs->second)].max_hp * 3)
-                return "a kill that saves a body under 30% health (its memory of the killer)";
+                z.hot[size_t(vs->second)].hp * 10 < z.hot[size_t(vs->second)].max_hp * 3 && z.hot[size_t(vs->second)].kind == Kind::Adventurer)
+                memory_note(z, size_t(vs->second), kh.id, 25);
             auto os = h.claimed_by >= 0 ? z.slot.find(int32_t(h.claimed_by)) : z.slot.end();
-            if (os != z.slot.end() && z.hot[size_t(os->second)].live && os->second != int32_t(ki)) return "a kill of what another character had claimed (its memory)";
+            if (os != z.slot.end() && z.hot[size_t(os->second)].live && os->second != int32_t(ki) && z.hot[size_t(os->second)].kind == Kind::Adventurer)
+                memory_note(z, size_t(os->second), kh.id, -20);
             kcs = &char_state(z, rt, env, w, ki);
             killer.kind = "adventurer";
             killer.group = -1;

@@ -23,6 +23,18 @@ static int64_t jint_of(const json::Value& saved, const char* key) {
     return v != nullptr && v->type == json::Value::Type::Int ? v->i : 0;
 }
 
+static std::string people_of(const json::Value& saved) {
+    const json::Value* mind = saved.find("mind");
+    const json::Value* people = mind != nullptr ? mind->find("people") : nullptr;
+    std::vector<std::pair<int64_t, int64_t>> list;
+    if (people != nullptr)
+        for (const auto& kv : people->o) list.push_back({std::strtoll(kv.first.c_str(), nullptr, 10), kv.second.i});
+    std::sort(list.begin(), list.end());
+    std::string out;
+    for (const auto& p : list) out += (out.empty() ? "" : ",") + std::to_string(p.first) + ":" + std::to_string(p.second);
+    return out.empty() ? "-" : out;
+}
+
 static std::string read(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     std::stringstream ss;
@@ -160,7 +172,7 @@ int main(int argc, char** argv) {
                 for (size_t k = 0; k < z.warm[at].skills.size(); ++k) skills[w.names.skills.name(z.warm[at].skills.at(k).first)] = z.warm[at].skills.at(k).second;
                 std::string tokens;
                 for (const auto& kv : cs.tokens) tokens += (tokens.empty() ? "" : ",") + std::to_string(kv.first) + ":" + kv.second.kind + ":" + std::to_string(kv.second.until);
-                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + (h->kind == Kind::Adventurer ? " speak " + std::to_string(cs.speak_ready) + " xp " + std::to_string(cs.xp) + " gold " + std::to_string(jint_of(z.cold[at].saved, "gold")) + " hit " + std::to_string(cs.last_hit) + "@" + std::to_string(h->last_hit_tick) : std::string()) + " tokens " + (tokens.empty() ? "-" : tokens);
+                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + (h->kind == Kind::Adventurer ? " speak " + std::to_string(cs.speak_ready) + " xp " + std::to_string(cs.xp) + " gold " + std::to_string(jint_of(z.cold[at].saved, "gold")) + " hit " + std::to_string(cs.last_hit) + "@" + std::to_string(h->last_hit_tick) + " people " + people_of(z.cold[at].saved) : std::string()) + " tokens " + (tokens.empty() ? "-" : tokens);
             }
             std::puts((std::string(buf) + mv + extra).c_str());
         }
