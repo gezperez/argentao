@@ -1060,8 +1060,8 @@ never refused: a gate always works, however many are on the other side.
 
 ### 18.9 Level 1 built: the send budget (2026-12-04)
 
-`server/send_budget.gd`, switched by `--budget 1` (default off until it has been watched in a
-real crowd). On the viewer's own state, before the diff, a body that is only **walking**
+`server/send_budget.gd`, **on by default** since the Client line judged far walkers (jitter 0.52 against 0.23 without
+the budget and 1.63 before their held-walker fix); `--budget 0` restores the old behaviour. On the viewer's own state, before the diff, a body that is only **walking**
 (fields `pos`, `prev_pos`, `heading`, `moved_tick`, `activity`, `cooldown`) and is far is replaced by
 the version the client already holds (the acked history state), so the diff and the v2 section
 skip it and the history stays what the client believes. Rules as in 18.3: within 6 tiles full
