@@ -3471,25 +3471,49 @@ func _step_zone() -> void:
 				what = "townsfolk"
 			elif e.npc_role == 2:
 				pass
-			elif sleeping and e.faction == "" and not e.guard_post and (ztick + e.id) % _zone_decision_steps == 0 \
-					and _may_sleep(e) and (_zone_quiet or not Senses.anyone_near(self, e)):
-				# Nothing to do and nobody near: asleep until something wakes it
-				# (S3). It stands where it is.
-				asleep[e.id] = true
-				what = "creatures"
-			elif _dormant(e):
-				_idle(e)
-				what = "creatures"
 			else:
-				# Straight to the creatures' walk: this branch already knows the
-				# kind (Reasoner.think would ask again, every creature, every tick).
-				Reasoner.think_creature(self, e)
+				_creature_dispatch(e, asleep)
 				what = "creatures"
 		elif e.kind == "adventurer":
 			Reasoner.think(self, e)
 			what = "adventurers"
 		if profile and what != "":
 			prof[what] = int(prof.get(what, 0)) + Time.get_ticks_usec() - t0
+
+
+## A creature's or soldier's tick (docs/ENGINE.md E5e): asleep, idling or thinking.
+func _creature_dispatch(e, asleep: Dictionary) -> void:
+	if not Recorder.on or not Recorder.idle_wanted(e):
+		_creature_dispatch_rules(e, asleep)
+		return
+	var dice_before: int = rng.state
+	var before: String = Recorder.idle_body(self, e)
+	Recorder.idle_start()
+	var outcome: String = _creature_dispatch_rules(e, asleep)
+	Recorder.idle_line(self, dice_before, before, outcome)
+
+
+func _creature_dispatch_rules(e, asleep: Dictionary) -> String:
+	if sleeping and e.faction == "" and not e.guard_post and (ztick + e.id) % _zone_decision_steps == 0 \
+			and _may_sleep(e) and (_zone_quiet or not _anyone_near(e)):
+		# Nothing to do and nobody near: asleep until something wakes it
+		# (S3). It stands where it is.
+		asleep[e.id] = true
+		return "sleep"
+	if _dormant(e):
+		_idle(e)
+		return "idle"
+	# Straight to the creatures' walk: this branch already knows the kind
+	# (Reasoner.think would ask again, every creature, every tick).
+	Reasoner.think_creature(self, e)
+	return "think"
+
+
+## Senses.anyone_near, its answer written down when an idle line is recorded.
+func _anyone_near(e) -> bool:
+	var near: bool = Senses.anyone_near(self, e)
+	Recorder.idle_near(near)
+	return near
 
 
 func _tick_respawn(e) -> void:
@@ -3586,7 +3610,7 @@ func _dormant(e) -> bool:
 	# wanders: no need to look at the grid either.
 	if (ztick + e.id) % _zone_decision_steps != 0:
 		return true
-	return not Senses.anyone_near(self, e)
+	return not _anyone_near(e)
 
 
 ## Wakes `e` if it sleeps (docs/SPEED.md S3). `e` is of the zone in use.
@@ -3880,7 +3904,12 @@ func _idle(e) -> void:
 	if Dice.unit(rng) < 0.45:
 		var wander: Vector2i = DIRS[Dice.between(rng, 0, 3)]
 		if distance(e.pos + wander, e.home) <= WANDER_RADIUS:
-			try_move(e, wander)
+			if Recorder.idling:
+				var before: int = rng.state
+				var ok: bool = try_move(e, wander)
+				Recorder.idle_react("move", [e.id, wander.x, wander.y, 1 if ok else 0], before, rng.state)
+			else:
+				try_move(e, wander)
 
 
 # --- who fights whom (docs/PEOPLE.md 6) ----------------------------------------
