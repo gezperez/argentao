@@ -673,12 +673,40 @@ static func decide_wanted(e) -> bool:
 	return all_decisions or e.id % 4 == 0
 
 
+static func _bits(x: float) -> int:
+	return PackedFloat64Array([x]).to_byte_array().decode_s64(0)
+
+
 static func decide_body(e) -> String:
 	var threat := []
 	for id in e.threat:
 		threat.append([id, e.threat[id]])
 	return JSON.stringify({"id": e.id, "group": e.group, "decisions": e.decisions, "threat": threat, "why": str(e.mind.get("why", "")),
-		"activity": e.activity, "target_id": e.target_id})
+		"activity": e.activity, "target_id": e.target_id,
+		# what the inputs read (E6b); the floats as bits
+		"hp": e.hp, "max_hp": e.max_hp, "mana": e.mana, "max_mana": e.max_mana, "red": int(e.inventory.get("red_potion", 0)),
+		"bold": _bits(e.bold), "loyal": _bits(e.loyal), "greedy": _bits(e.greedy), "sociable": _bits(e.sociable), "level": e.level,
+		"side": e.side, "errand": e.errand, "pos": [e.pos.x, e.pos.y], "home": [e.home.x, e.home.y], "gold": e.gold, "rich": e.rich,
+		"meditating": e.meditating, "asked_at": e.mind.get("asked_at"), "short_since": e.mind.get("short_since")})
+
+
+## What the look saw and what a team shows the inputs: recorded after Senses.look.
+static func decide_percept(w, e, p: Dictionary) -> void:
+	var enemies := []
+	for c in p["enemies"]:
+		enemies.append([c.id, c.level, c.hp, c.max_hp, 1 if w.enemies(e, c) else 0])
+	var team = null
+	var g = w.groups.get(e.group)
+	if g != null:
+		var leader = w.body_by_id(int(g["leader"]))
+		var here: bool = leader != null and w.zone_of(leader.id) == w.map.name
+		team = {"leader": int(g["leader"]), "leader_found": leader != null, "leader_here": here, "hold": bool(g["hold"]), "intent": str(g.get("intent", "hunt")),
+			"guard_here": g.has("guard") and str(g["guard"]["zone"]) == w.map.name, "leader_safe": here and w.map.is_safe(leader.pos),
+			"leader_pos": [leader.pos.x, leader.pos.y] if leader != null else [0, 0], "moved": leader.moved_tick if leader != null else 0,
+			"role": str(Data.CLASSES.get(e.class_id, {}).get("role", "front"))}
+	_decide_ctx["percept"] = {"foes": p["foes"].map(func(c): return c.id), "ally_foe": p["ally_foe"].id if p["ally_foe"] != null else -1,
+		"prey": p["prey"].id if p["prey"] != null else -1, "pile_x": p["pile"].x, "allies": p["allies"], "hostiles": p["hostiles"],
+		"enemies": enemies, "team": team, "banker": load("res://sim/towns.gd").town_spots(w).has("banker")}
 
 
 static func decide_start() -> void:

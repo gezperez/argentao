@@ -273,6 +273,8 @@ static func _decide_rules(w, e: Entity, profile: String) -> void:
 			Group.member_notes(w, e, Profiles.REST_UNTIL)
 	var p: Dictionary = Senses.look(w, e)
 	Recorder.decide_set("g2", e.group)
+	if Recorder.deciding:
+		Recorder.decide_percept(w, e, p)
 	var running: String = str(e.mind.get("why", ""))
 	# The compiled table, flat and typed: walked by index, it costs about
 	# what the old chain of ifs did.
