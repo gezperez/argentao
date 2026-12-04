@@ -55,7 +55,8 @@ done
 status=0
 for i in $(seq 1 "$n"); do
 	wait "${pids[$((i - 1))]}" || status=1
-	echo "part $i/$n: $(tail -1 "$out/$i.log")"
+	# The summary line ("N checks, M failures"), not whatever the process printed last (a cleanup error at exit hides it).
+	echo "part $i/$n: $(grep -E "checks," "$out/$i.log" | tail -1 | grep . || tail -1 "$out/$i.log")"
 	grep -E "^FAIL|assertion failed|SCRIPT ERROR|Parse Error" "$out/$i.log" | sed 's/^/    /'
 done
 # Keep the measured times for the next deal (the newest of each test wins).

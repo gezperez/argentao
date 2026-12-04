@@ -68,7 +68,7 @@ elif [ -n "$groups" ]; then
 	out=$(TESTS=$list godot --headless --path . --script res://tests/run_tests.gd 2>&1)
 	rc=$?
 	echo "$out" | grep -E "^FAIL|assertion failed|SCRIPT ERROR|Parse Error"
-	echo "groups: $(echo "$out" | tail -1)"
+	echo "groups: $(echo "$out" | grep -E "checks," | tail -1 | grep . || echo "$out" | tail -1)"
 	[ $rc -ne 0 ] && status=1
 	if [ $native = 1 ]; then tools/native_test.sh || status=1; fi
 	if [ $online = 1 ]; then
