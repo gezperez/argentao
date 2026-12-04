@@ -54,7 +54,7 @@ const PLAYER_FLOOR := 10
 ## A kill of someone this many levels or more below does not count
 ## (owner: "10 or more", SERVER.md 6.7).
 const KILL_GAP := 10
-const ARMY_START := {"dawn_guard": 300, "host": 500}
+const ARMY_START := {"dawn_guard": 300, "ember_host": 500}
 const RANK_EVERY := 100
 const MAX_RANK := 10
 

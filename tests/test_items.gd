@@ -312,19 +312,18 @@ func test_new_quests() -> void:
 	check(Data.QUESTS["br_matriarch"]["target"] == "obsidian_matriarch" and Data.QUESTS["sw_rootwarden"]["target"] == "rootwarden", "and the new bosses are quest targets")
 	# The Concord's quartermaster in Saltmere.
 	p.side = "concord"
-	p.points = {"concord": 0}
 	p.reputation = {}
 	w.travel("saltmere", w.zones["saltmere"]["map"].spawn)
 	check(face_npc(w, "concord_quartermaster") and w.talk(p) and p.quests.has("fq_concord_captain"), "the Concord's quartermaster gives its people a war quest")
 	w._count_kill(p, "ember_captain")
 	w.talk(p)
-	check(int(p.points["concord"]) == 120 and int(p.reputation.get("concord", 0)) == 60, "paid in faction points and reputation (%s, %s)" % [str(p.points), str(p.reputation)])
+	check(int(p.reputation.get("concord", 0)) == 60, "paid in reputation (%s)" % str(p.reputation))
 	w.talk(p)
 	check(p.quests.has("fq_concord_soldiers"), "then the standing order: five Ember soldiers")
 	for i in range(5):
 		w._count_kill(p, "ember_soldier")
 	w.talk(p)
-	check(p.quests["fq_concord_soldiers"]["state"] == "done" and int(p.points["concord"]) == 180, "done once")
+	check(p.quests["fq_concord_soldiers"]["state"] == "done", "done once")
 	w.talk(p)
 	check(p.quests.has("fq_concord_soldiers") and p.quests["fq_concord_soldiers"]["state"] == "active", "and it can be taken again")
 	# One of the Host gets nothing from the Concord.

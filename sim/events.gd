@@ -158,13 +158,11 @@ static func _end_border(w, winner: String) -> void:
 	_end(w)
 
 
-static func reward(w, e, points: int, rep: int) -> void:
-	var wallet: String = w.side_group(e.side)
-	if wallet == "":
+static func reward(w, e, _points: int, rep: int) -> void:
+	if w.side_group(e.side) == "":
 		return
-	e.points[wallet] = int(e.points.get(wallet, 0)) + points
 	change_reputation(w, e, rep)
-	w._tell(e, "+%d faction points and +%d reputation." % [points, rep])
+	w._tell(e, "+%d reputation." % rep)
 
 
 ## Reputation with one's own side (FACTIONS 8): only events raise it, at
