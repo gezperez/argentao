@@ -6,6 +6,7 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <map>
@@ -28,7 +29,10 @@ public:
     // The section for `viewer` at the loaded world's tick against what it was last built for it at `base_tick` (-1: nothing, all
     // full). `own_block`: the viewer's own body block (its private part is GDScript's), put first; may be empty. Empty array when
     // the viewer is in no zone or `base_tick` is unknown (ask for a full one with -1).
-    PackedByteArray section(int viewer, int base_tick, const PackedByteArray &own_block);
+    PackedByteArray section(int viewer, int base_tick, const PackedByteArray &own_block, const PackedInt32Array &held = PackedInt32Array());
+    // `held`: ids the send budget holds back this send. Each is sent as the viewer already has it (its fields and version in the
+    // base), so it makes no delta, and the history keeps what the client believes; its relation flags are still current. An id the
+    // base does not hold is sent in full whatever.
     // What is kept for `viewer` older than `tick` is dropped; `forget` drops the viewer (it left).
     void forget_before(int viewer, int tick);
     void forget(int viewer);
