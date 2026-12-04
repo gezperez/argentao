@@ -33,6 +33,33 @@ bool same_value(const Fields& a, size_t i, const Fields& b, size_t j) {
 
 }  // namespace
 
+void SharedBlocks::begin(int64_t tick) {
+    if (tick == tick_) return;
+    // The ones nobody asked for this tick are dropped: a body that is gone from the zone must not keep a version.
+    prev_ = std::move(cur_);
+    cur_.clear();
+    tick_ = tick;
+}
+
+const SharedBlocks::Entry& SharedBlocks::get(const World& w, const Zone& z, size_t row, int64_t tick) {
+    begin(tick);
+    const int32_t id = z.hot[row].id;
+    auto it = cur_.find(id);
+    if (it != cur_.end()) {
+        ++reused;
+        return it->second;
+    }
+    Entry e;
+    e.fields = body_fields(w, z, row, look_of(w, z, row), tick);
+    e.ver = tick;
+    auto p = prev_.find(id);
+    if (p != prev_.end() && p->second.fields.idx == e.fields.idx && p->second.fields.start == e.fields.start &&
+        p->second.fields.vals == e.fields.vals)
+        e.ver = p->second.ver, ++kept;
+    ++built;
+    return cur_.emplace(id, std::move(e)).first->second;
+}
+
 std::vector<uint8_t> build_section(const Sent& base, const std::vector<Shown>& now, Sent& next) {
     std::vector<uint8_t> removed, full, delta, rel;
     uint64_t nrem = 0, nfull = 0, ndelta = 0, nrel = 0;
@@ -65,6 +92,8 @@ std::vector<uint8_t> build_section(const Sent& base, const std::vector<Shown>& n
             rel.push_back(s.flags);
             ++nrel;
         }
+        // The same version of the same body: nothing to compare.
+        if (o.ver >= 0 && o.ver == s.ver) continue;
         // Fields set or changed, fields cleared (both lists ascending: a merge).
         std::vector<int> set_idx, clear_idx;
         std::vector<size_t> set_at;
@@ -121,7 +150,7 @@ ZoneCells build_cells(const World& w, const Zone& z) {
 }
 
 std::vector<Shown> visible_to(const World& w, const Zone& z, const ZoneCells& zc, size_t viewer_row, const Box& box,
-                              std::unordered_map<int32_t, bool>& view, int64_t tick) {
+                              std::unordered_map<int32_t, bool>& view, int64_t tick, SharedBlocks* shared) {
     const Hot& p = z.hot[viewer_row];
     std::vector<int32_t> rows;
     std::unordered_map<int32_t, bool> seen;
@@ -160,7 +189,13 @@ std::vector<Shown> visible_to(const World& w, const Zone& z, const ZoneCells& zc
         if (e.hidden) continue;
         Shown s;
         s.id = e.id;
-        s.fields = body_fields(w, z, size_t(r), look_of(w, z, size_t(r)), tick);
+        if (shared) {
+            const SharedBlocks::Entry& sh = shared->get(w, z, size_t(r), tick);
+            s.fields = sh.fields;
+            s.ver = sh.ver;
+        } else {
+            s.fields = body_fields(w, z, size_t(r), look_of(w, z, size_t(r)), tick);
+        }
         const bool character = senses::is_character(e);
         const bool friend_ = e.alive && !e.ghost && character && (e.id == p.id || e.side == p.side || ((p.side == host || p.side == unsworn) && (e.side == host || e.side == unsworn)));
         const bool enemy = senses::enemies(w, p, e);
