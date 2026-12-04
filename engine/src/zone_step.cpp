@@ -918,7 +918,8 @@ void try_attack_char(Zone& z, Runtime& rt, const Env& env, const World& w, Dice&
     CharState* tcs = tchar ? &char_state(z, rt, env, w, ti) : nullptr;
     if (tchar) {  // the reactions of a blow between characters: only the plain ones are built
         const std::string sa = s.side >= 0 ? w.sides.name(s.side) : std::string(), sb = t.side >= 0 ? w.sides.name(t.side) : std::string();
-        if ((sa == "concord" || sa == "host") && sa == sb) rt.stopped = "a blow between two of the same side (a renegade)";
+        if (sa == "concord" && sb == "concord") rt.stopped = "a blow between two of the Concord (a renegade: only a player strikes its own)";
+        else if (s.group >= 0 && s.group == t.group) rt.stopped = "a blow on a teammate (betrayal)";
         else if (t.hidden || z.warm[ti].gate_at > 0) rt.stopped = "a blow on a character who is hidden or in a gate";
         else if (t.kind == Kind::Player) rt.stopped = "a blow on a player";
         else
