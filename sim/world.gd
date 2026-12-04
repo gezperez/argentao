@@ -4518,11 +4518,6 @@ func save_state(changed_only: bool = false) -> Dictionary:
 	# Never half a tick in a save.
 	if mid_tick():
 		step_some(-1)
-	var seen := {}
-	for zone_name in explored:
-		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
-	# The whole world as it stands (Phase M): every creature and person in
-	# every zone, every pile on the ground, the clock and the dice.
 	var world_zones := {}
 	for zone_name in zones:
 		var z: Dictionary = zones[zone_name]
@@ -4530,6 +4525,45 @@ func save_state(changed_only: bool = false) -> Dictionary:
 			continue
 		z["dirty"] = false
 		world_zones[zone_name] = zone_part(zone_name)
+	return _save_head(world_zones)
+
+
+## Bodies that moved between zones, counted: a save taken in pieces
+## (`save_pieces_*`) is only whole if none did meanwhile.
+var zone_moves := 0
+
+
+## The zones a save in pieces will copy: the changed ones, as `save_state`.
+func save_zone_names(changed_only: bool = true) -> Array:
+	var out: Array = []
+	for zone_name in zones:
+		if not changed_only or zones[zone_name].get("dirty", true):
+			out.append(zone_name)
+	return out
+
+
+## One zone of a save in pieces, marked clean: what `save_state` makes of it.
+func save_one_zone(zone_name: String) -> Dictionary:
+	zones[zone_name]["dirty"] = false
+	return zone_part(zone_name)
+
+
+## The rest of a save: everything but the zones, as the world stands now.
+## A save in pieces takes its zones first, a few at a time over frames, and
+## this last, so the zone parts are the older ones a folder save already
+## allows (S7c: each says when it was saved).
+func save_head(world_zones: Dictionary) -> Dictionary:
+	if mid_tick():
+		step_some(-1)
+	return _save_head(world_zones)
+
+
+func _save_head(world_zones: Dictionary) -> Dictionary:
+	var seen := {}
+	for zone_name in explored:
+		seen[zone_name] = Marshalls.raw_to_base64(explored[zone_name])
+	# The whole world as it stands (Phase M): every creature and person in
+	# every zone, every pile on the ground, the clock and the dice.
 	# The dice's state is a 64-bit number: as text, so JSON keeps every digit.
 	# A server's world has no first player at times (SV6): its players are in
 	# their character files, and the world file keeps none of them.
@@ -5062,6 +5096,7 @@ func move_to_zone(e, zone_name: String, at: Vector2i) -> void:
 			from["occupancy"].erase(e.pos)
 		_watch(from, e, -1)
 		from["entities"].erase(e.id)
+		zone_moves += 1
 	_use_zone(zone_name)
 	var spot: Vector2i = _free_near(at)
 	if spot.x < 0:

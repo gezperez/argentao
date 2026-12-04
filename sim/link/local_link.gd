@@ -127,6 +127,31 @@ func save_state(full: bool) -> Dictionary:
 	return world.save_state(full)
 
 
+## A save in pieces (the offline autosave, so no frame holds the whole copy):
+## `save_begin`, `save_step` a few zones a frame until it says done, then
+## `save_end` for the state, or {} when a body moved between zones meanwhile
+## (the zones would not agree: begin again).
+func save_begin() -> Dictionary:
+	return {"names": world.save_zone_names(true), "next": 0, "parts": {}, "moves": world.zone_moves}
+
+
+func save_step(job: Dictionary, count: int) -> bool:
+	var names: Array = job["names"]
+	var n: int = mini(count, names.size() - int(job["next"]))
+	for i in range(n):
+		var zone_name: String = names[int(job["next"])]
+		job["next"] = int(job["next"]) + 1
+		if world.zones.has(zone_name):
+			job["parts"][zone_name] = world.save_one_zone(zone_name)
+	return int(job["next"]) >= names.size()
+
+
+func save_end(job: Dictionary) -> Dictionary:
+	if world.zone_moves != int(job["moves"]):
+		return {}
+	return world.save_head(job["parts"])
+
+
 func load_state(data: Dictionary) -> bool:
 	_snap = null
 	return world.load_state(data)
