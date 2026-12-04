@@ -266,7 +266,7 @@ none is planned yet.
 ## 6. The owner's answers (2026-12-03)
 
 1. **Language:** C++ through Godot's extension. No C#.
-2. **Size:** built for about **50 people online at once**; the hardware is
+2. **Size:** *(changed 2026-12-04: now **1,000 players at once**, DECISIONS)* built for about **50 people online at once**; the hardware is
    a small machine. S10 is built only if SV3's measurement says 50 does not
    fit one core.
 3. **Characters per account: 10.** **An email address on the account**
