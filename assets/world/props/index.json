@@ -1408,6 +1408,85 @@
    92.0
   ]
  },
+ "town_gate": {
+  "base": [
+   16.0,
+   96.0
+  ],
+  "box": [
+   1.5,
+   20.0,
+   30.5,
+   96.0
+  ],
+  "gate": [
+   "north-south",
+   "east-west"
+  ],
+  "joins": true,
+  "joins_with": [
+   "town_wall",
+   "town_tower",
+   "town_gate"
+  ],
+  "looks": 2,
+  "ppu": 2,
+  "shadow": null,
+  "size": [
+   32.0,
+   96.0
+  ]
+ },
+ "town_tower": {
+  "base": [
+   16.0,
+   142.0
+  ],
+  "box": [
+   0.0,
+   50.5,
+   32.0,
+   142.0
+  ],
+  "joins": true,
+  "joins_with": [
+   "town_wall",
+   "town_tower",
+   "town_gate"
+  ],
+  "looks": 16,
+  "ppu": 2,
+  "shadow": null,
+  "size": [
+   32.0,
+   142.0
+  ]
+ },
+ "town_wall": {
+  "base": [
+   16.0,
+   76.0
+  ],
+  "box": [
+   0.0,
+   3.5,
+   32.0,
+   76.0
+  ],
+  "joins": true,
+  "joins_with": [
+   "town_wall",
+   "town_tower",
+   "town_gate"
+  ],
+  "looks": 16,
+  "ppu": 2,
+  "shadow": null,
+  "size": [
+   32.0,
+   76.0
+  ]
+ },
  "training_dummy": {
   "base": [
    20.0,

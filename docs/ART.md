@@ -135,6 +135,31 @@ the reference. Needs: only the view (`view/main.gd`'s ground pass, line
 A's part of option F); no rules or map change. The overlays are static,
 so water's two frames still show under them.
 
+**55, town walls** (`python3 tools/world_art.py props-extra town_wall
+town_tower town_gate`, drawn in `tools/world_props.py`; sample
+`docs/world-art/town-walls-sample.png`, every piece in
+`docs/world-art/props-walls.png`). Three props of one tile each in
+`assets/world/props/` with their `index.json` entries, all `joins` and
+`joins_with` each other, picked by neighbour mask (N=1, E=2, S=4, W=8) as
+the fence and the bridge are:
+- `town_wall_0..15`: the curtain wall, a walk and battlements on top,
+  its arms toward each neighbour (a lone piece, mask 0, runs east-west).
+- `town_tower_0..15`: the same arms under a round tower with a slate cone
+  and a flag; for the ring's corners and every few tiles along a run.
+- `town_gate_0`: a gate in a wall running east-west; the way goes north
+  and south through its arch. `town_gate_1`: a gate in a wall running
+  north-south; the way goes east and west under the walk (the passage is
+  hidden under the wall, as walking through a gateway should look).
+  The view picks look 0 when the gate has an east or west wall neighbour,
+  else 1 (index key `gate`).
+The pictures are one tile wide and end at the tile's foot, so arms meet
+the next piece without a seam. Needs: a `town_wall` kind in the props
+rules (MAPS 8 table: 1 by 1, blocks all) with `town_tower` the same and
+`town_gate` blocking nothing (or only its two wall sides), the view's
+join lookup treating the three as one family (`joins_with`), and
+Thornhold's moor ring (about 30 by 22 tiles, four gates) placed on the
+map.
+
 ---
 
 ## 1. What we have

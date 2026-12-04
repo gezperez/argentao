@@ -4201,8 +4201,11 @@ PROP_NO_SHADOW = {"crop_bed"}
 
 
 def draw_prop(recipe, ss=None):
-    """Render a prop at PROP_RES pixels a unit; returns the picture and its base point in pixels."""
-    part, (w, h), (bx, by) = recipe
+    """Render a prop at PROP_RES pixels a unit; returns the picture and its base point in pixels.
+    A recipe may carry a fourth item, a function run on the finished picture (the town walls use it
+    to join their walks across pieces)."""
+    part, (w, h), (bx, by) = recipe[:3]
+    post = recipe[3] if len(recipe) > 3 else None
     old = g.SS
     if ss:
         g.SS = ss
@@ -4210,7 +4213,10 @@ def draw_prop(recipe, ss=None):
         im = render_at(scaled(part, PROP_RES, 0, 0, 0, 0), int(w * PROP_RES), int(h * PROP_RES), seed=5)
     finally:
         g.SS = old
-    return soften(im), (bx * PROP_RES, by * PROP_RES)
+    im = soften(im)
+    if post:
+        im = post(im)
+    return im, (bx * PROP_RES, by * PROP_RES)
 
 
 def dim_light(sc, lights, level=0.72, edge=0.35):

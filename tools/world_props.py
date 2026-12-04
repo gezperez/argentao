@@ -12,6 +12,7 @@ into assets/world/props/index.json; PROPS_EXTRA_META says what else a kind needs
 animation frames and their speed). This file imports world_art, never the reverse.
 
     python3 tools/world_props.py sheet <set>     a sheet of one set to look at: docs/world-art/props-<set>.png
+    python3 tools/world_props.py walls-sample    Thornhold's walls in a ring: docs/world-art/town-walls-sample.png
 """
 import math
 import os
@@ -879,6 +880,233 @@ def nets(look=0):
     return p, size, (bx, by)
 
 
+
+# --- Thornhold's town walls (DECISIONS 55, ART 8, MAPS 8 town_wall) -------------------------------
+#
+# Three joining kinds, one tile each, picked by neighbour mask (N=1, E=2, S=4, W=8) as the fence and
+# the bridge are; each joins any of the three:
+#   town_wall_<mask>   a curtain wall with a walk and battlements, its arms toward each neighbour
+#   town_tower_<mask>  the same arms under a round tower with a slate cone and a flag (corners and
+#                      every few tiles along a run)
+#   town_gate_0        a gate in a wall running east and west: an arch through it, the passage going
+#                      north and south, a raised portcullis, a banner over it
+#   town_gate_1        a gate in a wall running north and south: the walk bridges the passage, which
+#                      goes east and west under a small slate roof, the gate leaves open on both sides
+# The canvas is exactly one tile wide and ends at the tile's foot, so arms run off its edges and
+# meet the next piece without an outline; the wall rises WALL_H units above its footprint.
+
+WALL_H = 34.0             # units the wall rises
+WALL_T = 7.0              # half its thickness
+wa._shifted("t_wstone", "t_wstone_hi", 1, 0.3)
+
+
+def _wall_canvas(up):
+    W, H = 32, 32 + up
+    return Part(), (W, H), (16, H)
+
+
+def _union(*forms):
+    def f(x, y):
+        return max(fn(x, y) for fn in forms)
+    return f
+
+
+def _blotch(x, y):
+    """Soft patches that repeat every tile, so grime and moss meet across pieces."""
+    k = 2 * math.pi / 32.0
+    return math.sin(x * k * 2 + 0.7) + math.sin(y * k * 3 + x * k) + math.sin((x - y) * k + 2.1)
+
+
+def _wall_boxes(mask, cx, cy):
+    t = WALL_T
+    boxes = [(cx - t, cy - t, cx + t, cy + t)]
+    if mask & 1:
+        boxes.append((cx - t, cy - 18, cx + t, cy - t))
+    if mask & 4:
+        boxes.append((cx - t, cy + t, cx + t, cy + 18))
+    if mask & 2:
+        boxes.append((cx + t, cy - t, cx + 18, cy + t))
+    if mask & 8:
+        boxes.append((cx - 18, cy - t, cx - t, cy + t))
+    return boxes
+
+
+def _face_trim(foot):
+    """Courses of dressed stone, every other a joint staggered, grime and moss at the foot."""
+    def t(x, y, h):
+        up = foot - y                         # height above the ground
+        if up < 7 + 2 * math.sin(x * 0.5) and _blotch(x, y) > -0.6:
+            return "t_moss" if _blotch(x * 1.3, y) > 1.4 else "t_wstone_lo"
+        r = int(up / 5.5)
+        if up % 5.5 < 0.7:
+            return "t_wstone_lo"
+        if (x + (r % 2) * 8) % 16 < 0.7:
+            return "t_wstone_lo"
+        if _blotch(x, y * 0.7) > 2.2:
+            return "t_wstone_lo"
+        return None
+    return t
+
+
+def _top_trim(x, y, h):
+    """The wall-walk: large flags, a joint every 8 units both ways, moss in the cracks here and there."""
+    if (x % 8) < 0.6 or (y % 8) < 0.6:
+        return "t_moss" if _blotch(x, y) > 1.9 else "t_wstone"
+    return None
+
+
+def _wall_body(p, mask, cx, cy, hole=None):
+    """The faces of every box (one form), then the tops (one form), then the battlements."""
+    H = WALL_H
+    boxes = _wall_boxes(mask, cx, cy)
+    faces = [block(x0, y1 - H, x1, y1 + 2, 0.7, 0.8) for (x0, y0, x1, y1) in boxes]
+    face = _union(*faces)
+    if hole:
+        face = cut(face, hole)
+    foot = cy + WALL_T
+    p.add("wallface", "t_wstone", face, _face_trim(foot))
+    tops = [block(x0, y0 - H, x1, y1 - H, 0.9, 0.6) for (x0, y0, x1, y1) in boxes]
+    p.add("walltop", "t_wstone_hi", _union(*tops), _top_trim)
+    # battlements: a low parapet and merlons along every outer edge of the walk
+    t = WALL_T
+    segs = []                                       # (axis, fixed, a, b): footprint lines
+    for (sg, bit_out, bit_a, bit_b) in ((-1, 1, 8, 2), (1, 4, 8, 2)):      # north and south edges
+        y = cy + sg * t
+        if not mask & bit_out:
+            segs.append(("h", y, cx - t, cx + t))
+        for bit, (a, b) in ((8, (cx - 18, cx - t)), (2, (cx + t, cx + 18))):
+            if mask & bit:
+                segs.append(("h", y, a, b))
+    for (sg, bit_out) in ((-1, 8), (1, 2)):                                   # west and east edges
+        x = cx + sg * t
+        if not mask & bit_out:
+            segs.append(("v", x, cy - t, cy + t))
+        for bit, (a, b) in ((1, (cy - 18, cy - t)), (4, (cy + t, cy + 18))):
+            if mask & bit:
+                segs.append(("v", x, a, b))
+    for (ax, fixed, a, b) in segs:
+        if ax == "h":
+            yy = fixed - H + (-1.2 if fixed < cy else 1.2)
+            p.add("parapet", "t_wstone", block(a, yy - 3.2, b, yy + 1.2, 0.8, 0.5),
+                  lambda x, y, h: "t_wstone_lo" if y > yy - 0.2 else None)
+            x = a - (a % 8) + 1.5
+            while x < b:
+                if x + 4.5 > a and x < b:
+                    p.add("merlon", "t_wstone", block(max(a, x), yy - 6.5, min(b, x + 4.5), yy + 1.2, 1.0, 0.5),
+                          lambda xx, y, h: "t_wstone_lo" if y > yy - 0.2 else None)
+                x += 8
+        else:
+            xx_ = fixed + (-1.2 if fixed < cx else 1.2)
+            p.add("parapet", "t_wstone", block(xx_ - 1.4, a - H - 2.0, xx_ + 1.4, b - H, 0.8, 0.5))
+            y = a - (a % 8) + 1.5
+            while y < b:
+                if y + 4.0 > a:
+                    p.add("merlon", "t_wstone", block(xx_ - 1.8, max(a, y) - H - 4.5, xx_ + 1.8, min(b, y + 4.0) - H, 1.0, 0.5))
+                y += 8
+
+
+def _seam_fix(im, mask, cx, cy):
+    """Where an arm runs into the next piece north or south, the walk carries on: no outline across it."""
+    px = im.load()
+    k = wa.PROP_RES
+    x0, x1 = int((cx - WALL_T - 3) * k), int((cx + WALL_T + 3) * k)
+    if mask & 1:
+        r = int(round((cy - 18 - WALL_H) * k))
+        for y in range(max(0, r - 2), r + 3):
+            for x in range(x0, x1):
+                if 0 <= x < im.width and px[x, y][3]:
+                    px[x, y] = px[x, r + 4]
+    if mask & 4:
+        r = int(round((cy + 16 - WALL_H) * k))
+        for y in range(r - 3, r + 3):
+            for x in range(x0, x1):
+                if 0 <= x < im.width and px[x, y][3] and px[x, r - 5][3]:
+                    px[x, y] = px[x, r - 5]
+    return im
+
+
+def town_wall(mask):
+    """A curtain wall piece by its neighbours (any of town_wall, town_tower, town_gate)."""
+    p, size, (bx, by) = _wall_canvas(int(WALL_H) + 10)
+    cx, cy = bx, by - 16
+    if mask == 0:
+        mask = 2 | 8                                 # a lone piece runs east and west
+    _wall_body(p, mask, cx, cy)
+    return p, size, (bx, by), lambda im: _seam_fix(im, mask, cx, cy)
+
+
+def town_tower(mask):
+    """The wall's arms toward each neighbour, and a round tower over the joint."""
+    up = int(WALL_H) + 26 + 30 + 20
+    p, size, (bx, by) = _wall_canvas(up)
+    cx, cy = bx, by - 16
+    _wall_body(p, mask, cx, cy)
+    r = 11.5
+    yb = cy + r * 0.55 + 2
+    yt = yb - WALL_H - 14
+    wa.tower(p, cx, yb, yt, r, cone=20.0, window_y=yt + 12)
+    p.add("towerfoot", "t_wstone_lo", ell(cx, yb - 1.0, r + 0.4, 2.6, 0.4))
+    return p, size, (bx, by), lambda im: _seam_fix(im, mask, cx, cy)
+
+
+def town_gate(look):
+    """0: a gate in a wall running east and west (the way goes north and south through an arch).
+    1: a gate in a wall running north and south (the way goes east and west under the walk)."""
+    if look == 0:
+        p, size, (bx, by) = _wall_canvas(int(WALL_H) + 14)
+        cx, cy = bx, by - 16
+        foot = cy + WALL_T
+        aw, ah = 9.0, 25.0                           # half the arch's width, its height
+        ay = foot - ah + aw
+
+        def hole(x, y):
+            if abs(x - cx) > aw or y < foot - ah:
+                return -1
+            if y < ay and ((x - cx) / aw) ** 2 + ((y - ay) / aw) ** 2 > 1:
+                return -1
+            return 1
+        _wall_body(p, 2 | 8, cx, cy, hole)
+        # the passage seen through the arch: dark, the far end's light on the floor, the portcullis up
+        p.add("passage", "w_mortar", cut(block(cx - aw, foot - ah, cx + aw, foot + 2, 0.4, 0.4), lambda x, y: -hole(x, y)),
+              lambda x, y, h: "t_wstone_lo" if y > foot - 5 else None)
+        for k in range(-3, 4):
+            gx = cx + k * 2.6
+            p.add("portcullis", "iron", bar(gx, foot - ah + 1, gx, foot - ah + 8 - abs(k) * 0.6, 0.55, 1.0))
+        p.add("pbar", "iron", bar(cx - aw + 1, foot - ah + 5, cx + aw - 1, foot - ah + 5, 0.55, 1.0))
+        p.add("voussoir", "t_wstone_hi", cut(ell(cx, ay, aw + 2.6, aw + 2.6, 0.9), lambda x, y: 1 if y > ay or (((x - cx) / aw) ** 2 + ((y - ay) / aw) ** 2) < 1 else -1))
+        p.add("keystone", "t_wstone_hi", block(cx - 1.8, ay - aw - 3.2, cx + 1.8, ay - aw + 1.0, 1.1, 0.5))
+        for sg in (-1, 1):                           # lanterns either side of the arch
+            wa.lantern(p, cx + sg * (aw + 6) + (4 if sg < 0 else 0), foot - ah + 4)
+        for sg in (-1, 1):                           # the gate leaves, swung open against the passage walls
+            p.add("leaf", "t_timber", block(cx + sg * aw - (2.2 if sg > 0 else 0), foot - ah + aw * 0.6, cx + sg * aw + (0 if sg > 0 else 2.2), foot, 0.7, 0.5),
+                  lambda x, y, h: "iron" if abs(y - (foot - 6)) < 0.6 or abs(y - (foot - 15)) < 0.6 else None)
+        return p, size, (bx, by)
+    up = int(WALL_H) + 30
+    p, size, (bx, by) = _wall_canvas(up)
+    cx, cy = bx, by - 16
+    _wall_body(p, 1 | 4, cx, cy)
+    # the gatehouse roof over the walk, wider than the wall
+    rt, rb = cy - WALL_T - WALL_H - 14, cy + WALL_T - WALL_H + 3
+    ridge = rt + (rb - rt) * 0.42
+    p.add("gfront", "t_wstone", block(cx - 12, rb - 3, cx + 12, rb + 7, 0.8, 0.8), _face_trim(rb + 7))
+    p.add("gwin", "t_glass", block(cx - 1.4, rb + 0.5, cx + 1.4, rb + 5, 0.4, 0.5))
+    p.add("groof", "t_slate", wa.gable_roof(cx - 14.5, cx + 14.5, rt, rb, ridge), wa.shingles("t_slate", "t_slate_lo", rt, 4.0, 6.0))
+    p.add("gridge", "t_slate_lo", bar(cx - 14.5, ridge, cx + 14.5, ridge, 1.3, 1.3))
+    p.add("geaves", "t_timber", bar(cx - 14.5, rb - 1, cx + 14.5, rb - 1, 1.2, 1.1))
+    wa.flag(p, cx, ridge)
+    # the passage's mouths and the open leaves either side of the wall, on the ground
+    for sg in (-1, 1):
+        x = cx + sg * (WALL_T + 1.5)
+        p.add("mouth", "w_mortar", block(x - 1.5, cy - WALL_T - 4, x + 1.5, cy + WALL_T, 0.4, 0.5))
+        p.add("leaf", "t_timber", block(x + sg * 1.5 - 1.2, cy - WALL_T - 6, x + sg * 1.5 + 1.2, cy - WALL_T + 2, 0.8, 0.5),
+              lambda xx, y, h: "iron" if int(y) % 4 == 0 else None)
+    return p, size, (bx, by), lambda im: _seam_fix(im, 1 | 4, cx, cy)
+
+
+WALL_KINDS = ("town_wall", "town_tower", "town_gate")
+WALL_JOIN = {"joins": True, "joins_with": list(WALL_KINDS), "shadow": None}
+
+
 PROPS_EXTRA = {
     "training_dummy": lambda look=0: training_dummy(),
     "weapon_rack": lambda look=0: weapon_rack(),
@@ -913,6 +1141,9 @@ PROPS_EXTRA = {
     "lantern": lambda look=0: lantern(look),
     "serpent_pillar": lambda look=0: serpent_pillar(look),
     "nets": lambda look=0: nets(look),
+    "town_wall": lambda look=0: town_wall(look),
+    "town_tower": lambda look=0: town_tower(look),
+    "town_gate": lambda look=0: town_gate(look),
 }
 
 # What else a kind's index entry needs (line B's writer reads it): "looks" pictures (default 1); for
@@ -943,6 +1174,9 @@ PROPS_EXTRA_META = {
     "lantern": {"looks": 4, "frames": 4, "fps": 3, "light": {"radius": 80, "colour": "ffc060"}},
     "serpent_pillar": {"looks": 2},
     "nets": {"looks": 2, "flat": True, "shadow": None},
+    "town_wall": dict(WALL_JOIN, looks=16),
+    "town_tower": dict(WALL_JOIN, looks=16),
+    "town_gate": dict(WALL_JOIN, looks=2, gate=["north-south", "east-west"]),
 }
 
 SETS = {
@@ -952,6 +1186,7 @@ SETS = {
     "land": ("boulder", "bush", "palm", "cactus", "standing_stone"),
     "warrens": ("grate", "nest", "boardwalk", "lily_pad", "reeds", "drying_rack", "hut"),
     "shoals": ("wreckage", "lantern", "serpent_pillar", "nets"),
+    "walls": WALL_KINDS,
 }
 
 
@@ -1006,8 +1241,88 @@ def sheet(name):
     return out
 
 
+
+def walls_sample(cache=None):
+    """docs/world-art/town-walls-sample.png: a walled town's corner at the game's zoom: a ring of wall
+    with towers at its corners and along it, a gate in its south side and one in its east side, a
+    road through each, paving and houses inside, people at the south gate."""
+    cache = {} if cache is None else cache
+    z = 2
+    cols, rows = 16, 12
+    x0, y0, x1, y1 = 1, 2, 13, 9                  # the ring's tiles
+    ring = {}
+    for x in range(x0, x1 + 1):
+        ring[(x, y0)] = "town_wall"
+        ring[(x, y1)] = "town_wall"
+    for y in range(y0, y1 + 1):
+        ring[(x0, y)] = "town_wall"
+        ring[(x1, y)] = "town_wall"
+    for at in ((x0, y0), (x1, y0), (x0, y1), (x1, y1), (7, y0), (x0, 5), (4, y1), (10, y1)):
+        ring[at] = "town_tower"
+    ring[(7, y1)] = "town_gate"
+    ring[(x1, 5)] = "town_gate"
+    grass = [wa.at_res(wa.hd_grass, wa.HD, v) for v in range(4)]
+    road = [wa.at_res(wa.hd_road, wa.HD, v) for v in range(4)]
+    pave = [wa.at_res(wa.hd_paving, wa.HD, v) for v in range(4)]
+    street = [wa.at_res(wa.hd_street, wa.HD, v) for v in range(4)]
+    sc = Image.new("RGBA", (cols * 64, rows * 64))
+    for y in range(rows):
+        for x in range(cols):
+            if x0 < x < x1 and y0 < y < y1:
+                t = pave if (5 <= x <= 9 and 4 <= y <= 6) else (street if x == 7 or y == 5 else grass)
+            elif x == 7 and y > y1 or y == 5 and x > x1:
+                t = road
+            elif (x, y) in ring and ring[(x, y)] == "town_gate":
+                t = street
+            else:
+                t = grass
+            sc.paste(t[wa.vary(x, y) % 4], (x * 64, y * 64))
+
+    def piece(kind, look):
+        if (kind, look) not in cache:
+            cache[(kind, look)] = wa.draw_prop(PROPS_EXTRA[kind](look))
+        return cache[(kind, look)]
+
+    def mask_of(x, y):
+        return (1 if (x, y - 1) in ring else 0) | (2 if (x + 1, y) in ring else 0) | \
+               (4 if (x, y + 1) in ring else 0) | (8 if (x - 1, y) in ring else 0)
+    things = []
+    for (x, y), kind in ring.items():
+        m = mask_of(x, y)
+        look = (0 if m & 10 else 1) if kind == "town_gate" else m
+        im, (bx, by) = piece(kind, look)
+        things.append((y, 0, x, im, bx, by))
+    for (kind, x, y) in (("house_s", 4, 4), ("house_m", 11, 4), ("well", 8, 6), ("house_s", 4, 7), ("lamp_post", 9, 7)):
+        im = Image.open(os.path.join(wa.ROOT, "assets", "world", "props", "%s_0.png" % kind)).convert("RGBA")
+        import json
+        base = json.load(open(os.path.join(wa.ROOT, "assets", "world", "props", "index.json")))[kind]["base"]
+        things.append((y, 0, x, im, base[0] * 2, base[1] * 2))
+    cre = os.path.join(wa.ROOT, "assets", "world", "creatures")
+    figs = [(wa.character(), 8, 11), (Image.open(os.path.join(cre, "porter", "l_0.png")), 15, 5)]
+    for (im, x, y) in figs:
+        things.append((y, 1, x, im.convert("RGBA"), None, None))
+    for (y, fig, x, im, bx, by) in sorted(things, key=lambda q: (q[0], q[1])):
+        if fig:
+            wa._put_fig(sc, im, x, y)
+        else:
+            sc.alpha_composite(im, (int((x * 32 + 16) * z - bx), int((y + 1) * 32 * z - by)))
+    sheet = Image.new("RGB", (sc.width + 20, sc.height + 60), (12, 11, 13))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "Town walls (DECISIONS 55): town_wall, town_tower and town_gate, one tile each, joined by neighbour mask "
+                    "like the fence and the bridge. At the game's zoom.", fill=(232, 220, 190))
+    d.text((10, 24), "A gate in the south wall (the way runs north and south through the arch) and one in the east wall "
+                     "(the way runs east and west under the walk). The layout is a sketch.", fill=(210, 198, 170))
+    sheet.paste(sc.convert("RGB"), (10, 46))
+    out = os.path.join(wa.OUT, "town-walls-sample.png")
+    sheet.save(out)
+    print("wrote", os.path.relpath(out, wa.ROOT), sheet.size)
+    return out
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "sheet":
         sheet(sys.argv[2])
+    elif len(sys.argv) > 1 and sys.argv[1] == "walls-sample":
+        walls_sample()
     else:
         print(__doc__)
