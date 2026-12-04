@@ -172,6 +172,13 @@ All four need the server (SERVER SV5 to SV8) and the C++ engine.
   a blue tint at full night, everything still visible; torches, fires,
   lamps and spells give light around them. Dawn and dusk fade. A view-only
   change: the rules' day and night stay as they are.
+  *Built (Client line, 2026-12-04):* `view/daylight.gd` gives the tint by
+  the computer's hour (the hour `set_clock` already sends): dusk fades
+  18-21, full night 21-05, dawn fades 05-08; a `CanvasModulate` on the
+  world (the HUD is on its own layer, so it stays clear), and the glow
+  layer undoes the tint so torches, fires, lamps and spells keep their
+  strength. Dungeon floors have no sky and stay lit. Robots switch it off
+  (`main.night_enabled = false`) so pixel checks do not depend on the hour.
 - **PO13. Plain clothes.** About six items: shirt and trousers, dress,
   tunic, hood, apron, plus the Cloth robe from TWEAKS R5. The cheapest shop
   items and what townsfolk wear by role (smith's apron, merchant's tunic).

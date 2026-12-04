@@ -34,6 +34,7 @@ const TESTS: Array[String] = [
 	"test_settings_values",
 	"test_sound_layer",
 	"test_npc_memory",
+	"test_daylight",
 	"test_bindings_table",
 	"test_bindings_rebinding",
 	"test_readme_keys",
@@ -524,6 +525,24 @@ class Body:
 		pos = p
 		kind = k
 		hostile = h
+
+
+## PO12: night is a view tint by the hour: none by day, about 40% darker
+## and blue at full night, fading at dusk and dawn; lights undo it.
+func test_daylight() -> void:
+	var D = preload("res://view/daylight.gd")
+	check(D.tint(12.0) == Color.WHITE, "noon is not tinted")
+	check(D.tint(0.0) == D.NIGHT and D.tint(23.0) == D.NIGHT and D.tint(4.0) == D.NIGHT, "full night from 21 to 5")
+	var lum: float = D.NIGHT.r * 0.3 + D.NIGHT.g * 0.59 + D.NIGHT.b * 0.11
+	check(lum > 0.55 and lum < 0.65, "full night is about 40%% darker (%.2f)" % lum)
+	check(D.NIGHT.b > D.NIGHT.r, "night is blue")
+	var dusk: float = D.darkness(19.5)
+	check(dusk > 0.0 and dusk < 1.0 and D.darkness(19.0) < dusk and D.darkness(20.5) > dusk, "dusk fades in")
+	var dawn: float = D.darkness(6.5)
+	check(dawn > 0.0 and dawn < 1.0 and D.darkness(6.0) > dawn and D.darkness(7.5) < dawn, "dawn fades out")
+	check(D.darkness(26.0) == D.darkness(2.0), "the hour wraps")
+	var u: Color = D.undo(0.0)
+	check(absf(u.r * D.NIGHT.r - 1.0) < 0.001 and absf(u.b * D.NIGHT.b - 1.0) < 0.001, "lights undo the tint")
 
 
 ## SCALE S4: a body missing from the snapshot is out of view, not dead.

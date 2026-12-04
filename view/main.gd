@@ -3,6 +3,7 @@ extends Node2D
 ## the simulation and draws whatever state the simulation holds.
 
 const SoundLayer = preload("res://view/sound.gd")
+const Daylight = preload("res://view/daylight.gd")
 const NpcMemory = preload("res://view/npc_memory.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
@@ -218,6 +219,9 @@ var _tree_pics := {}
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
 var _glow_layer: Node2D
+var _daylight: CanvasModulate
+## Off in the robots' pixel checks, which must not depend on the hour.
+var night_enabled := true
 ## The character sheet's skill groups.
 const SKILL_GROUPS := [
 	["Combat", ["melee", "brawling", "stabbing", "evasion", "defense", "archery", "throwing", "magic", "resistance"]],
@@ -350,6 +354,9 @@ func _ready() -> void:
 	# Soft light, also when the burst turns: filtered, not pixel-sharp.
 	_glow_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_glow_layer)
+	# Night (PO12): the world's tint by the clock; the HUD is on its own layer.
+	_daylight = CanvasModulate.new()
+	add_child(_daylight)
 	_camera.zoom = Vector2(ZOOM, ZOOM)
 	# The game view is not the whole window, so the camera is shifted to keep
 	# the character in the middle of the view, not of the screen.
@@ -999,7 +1006,21 @@ func _make_label(at: Vector2) -> Label:
 ## The hour and day of this computer, for who is online (PEOPLE 7.6).
 func _sync_clock() -> void:
 	var now: Dictionary = Time.get_datetime_dict_from_system()
-	link.set_clock(float(now["hour"]) + float(now["minute"]) / 60.0, int(now["weekday"]) == 0 or int(now["weekday"]) == 6)
+	var hour: float = float(now["hour"]) + float(now["minute"]) / 60.0
+	link.set_clock(hour, int(now["weekday"]) == 0 or int(now["weekday"]) == 6)
+	_set_daylight(hour)
+
+
+## The world's tint for the hour; lights keep their own strength. Not
+## inside the dungeons, which have no sky.
+func _set_daylight(hour: float) -> void:
+	if _daylight == null:
+		return
+	var h: float = hour if night_enabled else 12.0
+	if str(snap.zone.kind) == "floor":
+		h = 12.0
+	_daylight.color = Daylight.tint(h)
+	_glow_layer.self_modulate = Daylight.undo(h)
 
 
 func _process(delta: float) -> void:

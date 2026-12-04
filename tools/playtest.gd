@@ -106,6 +106,7 @@ func _initialize() -> void:
 
 func _start_game() -> void:
 	main = MainScene.instantiate()
+	main.night_enabled = false
 	main.save_path = SAVE
 	main.show_start = false
 	main.settings_path = settings_file
