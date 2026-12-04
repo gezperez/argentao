@@ -589,6 +589,9 @@ the three classes SPELLS 4.6 gives it to: warrior, gladiator and mercenary. Bloo
 Left for later (SPELLS 4.7): Inner Flame (a bolt), Stillness, Vigour. Its machinery is the `disarmed` effect and the unarmed blow (C3
 above): the owner's yes on three spells plus that.
 
+**Owner, 2026-12-04: yes to C3 as drafted** (Spirit Tether, Iron Poise, Clear Mind, with the `disarmed` effect and the
+unarmed blow). Built after C5.
+
 **C4 Necromancer** (a caster's mana, `dagger` family; withering is its machinery, summons come with SPELLS S6)
 
 | Spell | M | Cost | What it does |
