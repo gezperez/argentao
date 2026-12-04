@@ -57,3 +57,7 @@ target_compile_options(zone_shadow PRIVATE -Wall -Wextra -Werror)
 add_executable(body_blocks apps/body_blocks.cpp)
 target_link_libraries(body_blocks PRIVATE argentao_engine)
 target_compile_options(body_blocks PRIVATE -Wall -Wextra -Werror)
+
+add_executable(snapshot_check apps/snapshot_check.cpp)
+target_link_libraries(snapshot_check PRIVATE argentao_engine)
+target_compile_options(snapshot_check PRIVATE -Wall -Wextra -Werror)

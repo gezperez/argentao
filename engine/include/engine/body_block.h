@@ -19,6 +19,20 @@ struct Look {
 
 Look look_of(const World& w, const Zone& z, size_t row);
 
+// A body's present fields: `idx` ascending (wire v2's field numbers), and field i's value bytes are vals[start[i]..start[i+1]).
+struct Fields {
+    std::vector<int> idx;
+    std::vector<uint32_t> start;
+    std::vector<uint8_t> vals;
+    size_t end_of(size_t i) const { return i + 1 < start.size() ? start[i + 1] : vals.size(); }
+};
+
+Fields body_fields(const World& w, const Zone& z, size_t row, const Look& look, int64_t tick);
+// The block of a body's fields: the bitset, then the values.
+void block_of(const Fields& f, std::vector<uint8_t>& out);
+// The bitset of field numbers (ascending), 7 bits a byte.
+void write_bitset(const std::vector<int>& idx, std::vector<uint8_t>& out);
+
 // Appends the block of row `row` of zone `z` as the public view shows it, at tick `tick` (relative times are made here).
 void body_block(const World& w, const Zone& z, size_t row, const Look& look, int64_t tick, std::vector<uint8_t>& out);
 
