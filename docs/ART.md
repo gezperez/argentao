@@ -160,6 +160,20 @@ join lookup treating the three as one family (`joins_with`), and
 Thornhold's moor ring (about 30 by 22 tiles, four gates) placed on the
 map.
 
+**56, the first town buildings** (`python3 tools/world_art.py
+first-town`; sample `docs/world-art/first-town-sample.png`, each as it
+was beside the new). `house_s`, `house_m`, `temple`, `bank`, `smithy` and
+`inn` redrawn with Thornhold's recipe: the small house a front gable,
+dormers on the rest, timber framing and braces, shutters and flower
+boxes, lamps by the doors, steps, a round window and lancets on the
+temple, columns, pediment, barred windows and a coin sign on the bank, an
+awning, anvil, quench tub and hammer sign on the smithy, the mug sign and
+a barrel on the inn. Same footprints, the same file names; only their
+`index.json` entries changed (two pictures grew two units at the top, so
+their base point moved with the picture). Needs: nothing in the rules or
+maps; the robot's pixel shots of towns will differ and want new
+references (Client line).
+
 ---
 
 ## 1. What we have
