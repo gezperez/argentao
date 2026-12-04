@@ -61,6 +61,8 @@ int main(int argc, char** argv) {
         if (!z.dead.empty()) z.dead_next = 0;  // a saved list has no next respawn: the first pass works it out
         json::Value items = content::load_table(argv[1], "items");
         kill::Speech speech(argv[1]);
+        json::Value stab = content::load_table(argv[1], "stab_aptitude");
+        env.stab_aptitude = &stab;
         env.items = &items;
         env.speech = &speech;
         spells::Table spell_table(argv[1]);
@@ -152,7 +154,7 @@ int main(int argc, char** argv) {
                 for (size_t k = 0; k < z.warm[at].skills.size(); ++k) skills[w.names.skills.name(z.warm[at].skills.at(k).first)] = z.warm[at].skills.at(k).second;
                 std::string tokens;
                 for (const auto& kv : cs.tokens) tokens += (tokens.empty() ? "" : ",") + std::to_string(kv.first) + ":" + kv.second.kind + ":" + std::to_string(kv.second.until);
-                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + (h->kind == Kind::Adventurer ? " speak " + std::to_string(cs.speak_ready) : std::string()) + " tokens " + (tokens.empty() ? "-" : tokens);
+                extra += " skills " + pairs(skills) + " practice " + pairs(cs.ub.practice) + " last_fight " + std::to_string(cs.ub.last_fight) + (h->kind == Kind::Adventurer ? " speak " + std::to_string(cs.speak_ready) + " hit " + std::to_string(cs.last_hit) + "@" + std::to_string(h->last_hit_tick) : std::string()) + " tokens " + (tokens.empty() ? "-" : tokens);
             }
             std::puts((std::string(buf) + mv + extra).c_str());
         }

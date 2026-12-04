@@ -62,7 +62,7 @@ func _init() -> void:
 	w.add_zone(field)
 	w._use_zone("z1")
 	var kinds: Array = ["wolf", "rat", "boar", "skeleton", "spider", "bandit", "beetle"]
-	if scene == "hunted":
+	if scene == "hunted" or scene == "adventurers":
 		kinds = ["wolf", "rat", "skeleton", "beetle"]  # no abilities: a creature's own abilities and effects on a character are not built
 	for i in range(int(_env("CREATURES", "30"))):
 		var at: Vector2i = w._free_near(Vector2i(8 + (i * 5) % 22, 6 + (i * 3) % 16))
@@ -196,7 +196,7 @@ func _init() -> void:
 			tkeys.sort()
 			for k in tkeys:
 				tk.append("%d:%s:%d" % [k, e.tokens[k]["kind"], int(e.tokens[k]["until"])])
-			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d" % e.speak_ready) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
+			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d hit %d@%d" % [e.speak_ready, e.last_hit, e.last_hit_tick]) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
 		var fx := PackedStringArray()
 		for name in e.effects:
 			fx.append("%s:%d:%d:%d" % [name, int(e.effects[name]), int(e.effect_power.get(name, 0)), int(e.effect_source.get(name, -1))])
