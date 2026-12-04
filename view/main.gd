@@ -4,6 +4,7 @@ extends Node2D
 
 const SoundLayer = preload("res://view/sound.gd")
 const Daylight = preload("res://view/daylight.gd")
+const Fire = preload("res://view/fire.gd")
 const NpcMemory = preload("res://view/npc_memory.gd")
 const MapLoader = preload("res://sim/map_loader.gd")
 const World = preload("res://sim/world.gd")
@@ -237,6 +238,8 @@ var _tree_pics := {}
 ## the glows added onto it, so everyone stands in front of both.
 var _ground_layer: Node2D
 var _glow_layer: Node2D
+## Multiplies a flame's colours so the night's tint does not dim it.
+var _fire_bright := Color.WHITE
 var _daylight: CanvasModulate
 ## Off in the robots' pixel checks, which must not depend on the hour.
 var night_enabled := true
@@ -1041,6 +1044,7 @@ func _set_daylight(hour: float) -> void:
 		h = 12.0
 	_daylight.color = Daylight.tint(h)
 	_glow_layer.self_modulate = Daylight.undo(h)
+	_fire_bright = Daylight.undo(h)
 
 
 ## A snapshot has come with gaps between snapshots: each body starts sliding
@@ -3616,6 +3620,19 @@ func _draw_prop_row(ci: CanvasItem, rows: Dictionary, row: int) -> void:
 		if info.has("base"):
 			base = Vector2(float(info["base"][0]), float(info["base"][1]))
 		ci.draw_texture_rect(tex, Rect2(Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base, size), false)
+		if info.has("fire"):
+			_draw_fire(ci, at, info["fire"])
+
+
+## The flames of the prop at `at` (index "fire": base offsets from the prop's
+## base point, and sizes), drawn in code: view/fire.gd.
+func _draw_fire(ci: CanvasItem, at: Vector2i, fires: Array) -> void:
+	var t: float = snap.tick / float(Rules.TICKS_PER_SECOND) + _acc
+	var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
+	var foot := Vector2(at) * TILE + Vector2(TILE * 0.5, TILE)
+	for i in range(fires.size()):
+		var f: Dictionary = fires[i]
+		Fire.draw(ci, foot + Vector2(float(f["x"]), float(f["y"])), float(f["s"]), t, h + 1.7 * i, _fire_bright)
 
 
 ## Which look of `kind` stands at `at`: an animated kind's frame by the
@@ -4050,16 +4067,22 @@ func _paint_prop_lights(ci: CanvasItem, v: Array[int]) -> void:
 		var c = light.get("colour", "ffffff")
 		var colour := Color(str(c[look % c.size()]) if c is Array else str(c))
 		var k := 0.62
+		var breath := 1.0
 		if bool(info.get("flicker", kind.contains("torch") or kind.contains("brazier"))):
 			var h: float = float(absi(at.x * 31 + at.y * 17) % 97)
-			k *= 0.82 + 0.12 * sin(t * 11.0 + h) + 0.06 * sin(t * 17.3 + h * 2.0)
+			var lvl: float = Fire.level(t, h)
+			k *= Fire.glow(lvl)
+			breath = 0.95 + 0.1 * lvl
 		# Its centre: the upper part of the drawn box (the flame, the stone).
 		var size := Vector2(float(info["size"][0]), float(info["size"][1]))
 		var base := Vector2(float(info["base"][0]), float(info["base"][1]))
 		var box: Array = info.get("box", [0, 0, size.x, size.y])
 		var spot := Vector2((float(box[0]) + float(box[2])) * 0.5, float(box[1]) + (float(box[3]) - float(box[1])) * 0.25)
 		var centre: Vector2 = Vector2(at) * TILE + Vector2(TILE * 0.5, TILE) - base + spot
-		var grow: float = float(light.get("radius", 40)) / LIGHT_PIC_REACH
+		if info.has("fire"):
+			var f: Dictionary = info["fire"][info["fire"].size() / 2]
+			centre = Vector2(at) * TILE + Vector2(TILE * 0.5 + float(f["x"]), TILE + float(f["y"]) - 6.0)
+		var grow: float = float(light.get("radius", 40)) / LIGHT_PIC_REACH * breath
 		ci.draw_set_transform(centre, 0.0, Vector2(grow, grow))
 		ci.draw_texture_rect(tex, Rect2(-AURA_CENTRE["light"], AURA_SIZE), false, Color(colour.r * k, colour.g * k, colour.b * k, 1.0))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

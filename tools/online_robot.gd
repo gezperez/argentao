@@ -22,6 +22,8 @@ var game
 ## ONLINE_INTEREST=1: the server sends only bodies near you (SCALE 13).
 var send_every: int = maxi(1, int(OS.get_environment("ONLINE_SEND_EVERY")))
 var interest: bool = OS.get_environment("ONLINE_INTEREST") in ["1", "true", "on"]
+## WIRE2=1: the clients ask for the v2 body section (SCALE 15).
+var wire2: bool = OS.get_environment("WIRE2") in ["1", "true", "on"]
 var passed := 0
 var failed := 0
 ## One folder per run: every worktree shares Godot's user:// folder, and two
@@ -140,6 +142,7 @@ func _run() -> void:
 		if main.snap.me.pos != start:
 			break
 	check("a walk is seen back from the server", main.snap.me.pos != start, str(start))
+	check("the v2 body section is %s" % ("on" if wire2 else "off"), main.link != null and main.link.get("wire2") == wire2, str(main.link.get("wire2")))
 	await frames(40)
 	await chat_section(url)
 	await frames(40)
@@ -275,6 +278,7 @@ func interest_section() -> void:
 func chat_section(url: String) -> void:
 	print("\n-- Chat")
 	bot = NetLink.new()
+	bot.want_wire2 = wire2
 	var acct := "botacct%d" % (randi() % 100000)
 	bot.connect_to("ws://" + url)
 	check("a second player connects", await wait_for(func(): return bot.phase == "auth"))

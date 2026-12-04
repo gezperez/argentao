@@ -309,6 +309,13 @@ void decide(const Table& table, Dice& dice, Context& ctx, const std::string& pro
         double computed = 0.0;
         const bool ported = eval(table, input, ctx, e, dice, computed);
         const uint64_t dice_mid = dice.state();
+        if (ported && ctx.world) {  // driven by the world's rows: a ported input is the world's answer, nothing to check it against
+            int64_t bits;
+            std::memcpy(&bits, &computed, sizeof bits);
+            ++ctx.next;
+            note_reaction(reactions, "ask:" + input + "," + std::to_string((long long)bits), dice_before, dice_mid);
+            return computed;
+        }
         if (ported) dice.set_state(dice_before);  // the draw is checked against the recording's, below
         const Nested n = nested(dice, ctx, reactions, "ask:" + input, true);
         if (ported && (std::memcmp(&computed, &n.value, sizeof computed) != 0 || int64_t(dice_mid) != n.dice_after))
@@ -355,10 +362,16 @@ void decide(const Table& table, Dice& dice, Context& ctx, const std::string& pro
     if (!o.say_change.empty() && e.activity != o.activity) nested(dice, ctx, reactions, "say:" + o.say_change, false);
     if (!o.activity.empty()) {
         if (!o.target.empty()) {
-            const Nested n = nested(dice, ctx, reactions, "target:" + o.target, true);
             int64_t mine = 0;
-            if (who(ctx, o.target, mine) && mine != n.value) ctx.errors.push_back("target " + o.target + " is " + std::to_string(mine) + " against " + std::to_string(n.value));
-            e.target_id = n.value;
+            if (ctx.world && who(ctx, o.target, mine)) {  // driven by the world's rows: the target the look and the courage rule hold
+                ++ctx.next;
+                note_reaction(reactions, "target:" + o.target + "," + std::to_string((long long)mine), dice.state(), dice.state());
+                e.target_id = mine;
+            } else {
+                const Nested n = nested(dice, ctx, reactions, "target:" + o.target, true);
+                if (who(ctx, o.target, mine) && mine != n.value) ctx.errors.push_back("target " + o.target + " is " + std::to_string(mine) + " against " + std::to_string(n.value));
+                e.target_id = n.value;
+            }
         }
         else if (o.clear) e.target_id = -1;
         e.activity = o.activity;

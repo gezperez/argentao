@@ -4,6 +4,7 @@ extends SceneTree
 ## The proof of E7 from here on: dump equality, not recorded answers.
 ##   SCENE   creatures (default): wolves, rats and deer wandering in a zone nobody is near; tier 0.
 ##           watched: a player stands still in a far corner of the zone (watchers 1: the senses grid answers; nobody is within reach).
+##           adventurers: the watched zone with ADV (3) adventurers of levels 1 to LEVEL (5) standing at PX,PY among the creatures; they reflex, decide and act.
 ##           hunted: the watched zone with the player standing among the creatures at PX,PY (PLAYER_HP hit points): they target, chase and strike it.
 ##           soldiers: the watched zone with two camps of soldiers (Concord and Host guards) GAP (14) tiles apart, SOLDIERS (4) of each side, SOLDIER_HP (0: full) hit points to start with, CAMP_A and CAMP_B the templates (concord_guard, host_guard): they choose targets and walk at each other.
 ##           far: the same zone two exits from the player (tier 1: its step comes every FAR_EVERY ticks).
@@ -18,6 +19,7 @@ const World = preload("res://sim/world.gd")
 const GameMap = preload("res://sim/game_map.gd")
 const Dump = preload("res://sim/dump.gd")
 const Tiles = preload("res://sim/tiles.gd")
+const Adventurers = preload("res://sim/adventurers.gd")
 
 
 func _env(name: String, fallback: String) -> String:
@@ -35,7 +37,7 @@ func _init() -> void:
 	home.spawn = Vector2i(2, 2)
 	var w = World.new(int(_env("SEED", "5")), home)
 	w.spawn_player(Vector2i(2, 2), "warrior")
-	var wide: bool = scene == "watched" or scene == "soldiers" or scene == "hunted"
+	var wide: bool = scene == "watched" or scene == "soldiers" or scene == "hunted" or scene == "adventurers"
 	var field = GameMap.new(64 if wide else 36, 40 if wide else 28)
 	field.name = "z1"
 	field.spawn = Vector2i(2, 2)
@@ -62,7 +64,7 @@ func _init() -> void:
 	var kinds: Array = ["wolf", "rat", "boar", "skeleton", "spider", "bandit", "beetle"]
 	if scene == "hunted":
 		kinds = ["wolf", "rat", "skeleton", "beetle"]  # no abilities: a creature's own abilities and effects on a character are not built
-	for i in range(30):
+	for i in range(int(_env("CREATURES", "30"))):
 		var at: Vector2i = w._free_near(Vector2i(8 + (i * 5) % 22, 6 + (i * 3) % 16))
 		if at.x >= 0:
 			var e = w.spawn_npc(kinds[i % kinds.size()], at)
@@ -80,8 +82,26 @@ func _init() -> void:
 					var sol = w.spawn_npc(pair[0], pair[1])
 					if frail > 0 and sol != null:
 						sol.hp = frail  # hurt, not weaker: the save keeps hp, not max_hp
+	if scene == "adventurers":
+		# ADV adventurers (level band 1 to LEVEL) among the creatures, standing about the middle of the field.
+		var arng := RandomNumberGenerator.new()
+		arng.seed = int(_env("SEED", "5"))
+		for k in range(int(_env("ADV", "3"))):
+			var spot: Vector2i = w._free_near(Vector2i(int(_env("PX", "20")) + k * 2, int(_env("PY", "14")) + (k % 2) * 3))
+			if spot.x >= 0:
+				var desc: Dictionary = Adventurers.describe(arng, Vector2i(1, int(_env("LEVEL", "5"))), "mainland")
+				# CLASSES=warrior,hunter keeps to those classes (the casters' fights are not built yet): draw again until one fits.
+				var allowed: PackedStringArray = _env("CLASSES", "").split(",", false)
+				var tries := 0
+				while not allowed.is_empty() and not (str(desc.get("class_id", desc.get("class", ""))) in allowed) and tries < 200:
+					desc = Adventurers.describe(arng, Vector2i(1, int(_env("LEVEL", "5"))), "mainland")
+					tries += 1
+				var adv = w.spawn_adventurer(desc, spot)
+				if adv != null and _env("ADV_HP", "0") != "0":
+					adv.max_hp = int(_env("ADV_HP", "0"))
+					adv.hp = adv.max_hp
 	w._use_zone("z0")
-	if scene == "watched" or scene == "soldiers":
+	if scene == "watched" or scene == "soldiers" or scene == "adventurers":
 		w.travel("z1", Vector2i(61, 37))
 	if scene == "hunted":
 		# The player stands among the creatures (PX, PY), tough enough to live through the run (hit points are saved, with max_hp).
@@ -176,7 +196,7 @@ func _init() -> void:
 			tkeys.sort()
 			for k in tkeys:
 				tk.append("%d:%s:%d" % [k, e.tokens[k]["kind"], int(e.tokens[k]["until"])])
-			who = " skills %s practice %s last_fight %d tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, ",".join(tk) if not tk.is_empty() else "-"]
+			who = " skills %s practice %s last_fight %d%s tokens %s" % [pairs.call(e.skills), pairs.call(e.practice), e.last_fight, (" speak %d" % e.speak_ready) if e.kind == "adventurer" else "", ",".join(tk) if not tk.is_empty() else "-"]
 		var fx := PackedStringArray()
 		for name in e.effects:
 			fx.append("%s:%d:%d:%d" % [name, int(e.effects[name]), int(e.effect_power.get(name, 0)), int(e.effect_source.get(name, -1))])
