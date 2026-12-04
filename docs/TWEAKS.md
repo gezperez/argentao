@@ -256,6 +256,10 @@ hiding `HIDE_STAMINA`, spells that cost stamina) trains nothing.
     like every skill. Training while mending stops (the skill is earned by
     effort, not by resting); first value: one practice per act, whatever its
     cost, to be tuned in BALANCE if it rises too fast for fighters.
+    **R8b (owner, 2026-12-04, after the first measure: warrior 0 → 26 in
+    15 min, at the level cap):** Survival rises 4x slower. Each act earns a
+    quarter of a weapon blow's practice (`PRACTICE_SUCCESS / 4`, kept exact
+    as an int), through the same practice system, with no dice.
   - **More Survival, faster stamina back, in and out of a fight.** The base
     stamina regeneration (`REGEN_INTERVAL / 4`, doubled when fed) grows with
     the skill: first value +1% per point, so twice as fast at 100. The
